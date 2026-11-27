@@ -16,21 +16,28 @@ public class ContextDependencyTests
     private const string HostProject = "FlowHub.Api";
 
     /// <summary>
-    /// コンテキストではなく、装置・ステーション・上位システムのポートを仮に実装するシミュレーター。組み立てだけが参照する。
+    /// コンテキストではなく、外の相手とのつなぎを受け持つプロジェクトと、それが参照してよい相手。組み立てだけが参照する。
+    /// <list type="bullet">
+    /// <item>シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）。</item>
+    /// <item>外部との窓口：AGV（交通整理）、装置・ステーション（消耗品の管理）、受け渡しの可否（配車）との通信を受け持つ。通信の形は clients/ の FlowHub.Client の DTO。</item>
+    /// </list>
     /// </summary>
-    private const string SimulatorProject = "FlowHub.Simulator";
-
-    /// <summary>シミュレーターが参照してよい相手（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）。</summary>
-    private static readonly string[] SimulatorAllowedReferences = ["FlowHub.Consumables", "FlowHub.Dispatching"];
+    private static readonly Dictionary<string, string[]> AdapterAllowedReferences = new()
+    {
+        ["FlowHub.Simulator"] = ["FlowHub.Consumables", "FlowHub.Dispatching"],
+        ["FlowHub.Gateway"] = ["FlowHub.Traffic", "FlowHub.Map", "FlowHub.Consumables", "FlowHub.Dispatching", "FlowHub.Client"],
+    };
 
     public static TheoryData<string> Contexts => new(AllowedReferences.Keys);
+
+    public static TheoryData<string> Adapters => new(AdapterAllowedReferences.Keys);
 
     [Fact]
     public void すべてのコンテキストが依存のルールの表に載っている()
     {
         var projects = Directory.GetDirectories(Path.Combine(RepositoryRoot, "src"))
             .Select(Path.GetFileName)
-            .Where(name => name is not (HostProject or SimulatorProject))
+            .Where(name => name != HostProject && !AdapterAllowedReferences.ContainsKey(name!))
             .Order()
             .ToArray();
 
@@ -61,26 +68,40 @@ public class ContextDependencyTests
         Assert.Empty(used.Except(AllowedReferences[context]));
     }
 
-    [Fact]
-    public void シミュレーターのプロジェクト参照は消耗品の管理と配車だけ()
+    [Theory]
+    [MemberData(nameof(Adapters))]
+    public void つなぎのプロジェクトの参照は参照してよい相手だけ(string adapter)
     {
-        var csproj = Path.Combine(RepositoryRoot, "src", SimulatorProject, $"{SimulatorProject}.csproj");
+        var csproj = Path.Combine(RepositoryRoot, "src", adapter, $"{adapter}.csproj");
         var referenced = XDocument.Load(csproj)
             .Descendants("ProjectReference")
             .Select(e => Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value));
 
-        Assert.Empty(referenced.Except(SimulatorAllowedReferences));
+        Assert.Empty(referenced.Except(AdapterAllowedReferences[adapter]));
     }
 
-    [Fact]
-    public void シミュレーターのアセンブリが使っているのは消耗品の管理と配車だけ()
+    [Theory]
+    [MemberData(nameof(Adapters))]
+    public void つなぎのアセンブリが使っているのは参照してよい相手だけ(string adapter)
     {
-        var used = Assembly.Load(SimulatorProject)
+        var used = Assembly.Load(adapter)
             .GetReferencedAssemblies()
             .Select(a => a.Name!)
             .Where(name => name.StartsWith("FlowHub.", StringComparison.Ordinal));
 
-        Assert.Empty(used.Except(SimulatorAllowedReferences));
+        Assert.Empty(used.Except(AdapterAllowedReferences[adapter]));
+    }
+
+    [Fact]
+    public void 配るクライアントはサーバーのプロジェクトを参照しない()
+    {
+        var clients = Path.Combine(RepositoryRoot, "clients");
+        var csprojs = Directory.Exists(clients) ? Directory.GetFiles(clients, "*.csproj", SearchOption.AllDirectories) : [];
+        var references = csprojs.SelectMany(csproj => XDocument.Load(csproj)
+            .Descendants("ProjectReference")
+            .Select(e => (Project: Path.GetFileName(csproj), Reference: e.Attribute("Include")!.Value)));
+
+        Assert.DoesNotContain(references, r => r.Reference.Replace('\\', '/').Contains("/src/", StringComparison.Ordinal));
     }
 
     private static string RepositoryRoot

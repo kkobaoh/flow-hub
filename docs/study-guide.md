@@ -46,7 +46,8 @@
 - [ ] [Application/TrafficService.cs](../src/FlowHub.Traffic/Application/TrafficService.cs)（約1,160行）
   - ロックの取り方、後始末を1か所にまとめる作り、ロックの外での通信を見ます。
 - [ ] [Infrastructure](../src/FlowHub.Traffic/Infrastructure/)
-  - [AgvEndpoints.cs](../src/FlowHub.Traffic/Infrastructure/AgvEndpoints.cs) は、[agv-protocol.md](agv-protocol.md) と見比べながら写します。
+- [ ] [Application/AgvLink.cs](../src/FlowHub.Traffic/Application/AgvLink.cs)（AGV とやり取りする窓口に見せる入り口）
+  - AGV の窓口は、外部との窓口 [FlowHub.Gateway の AgvEndpoints.cs](../src/FlowHub.Gateway/Agv/AgvEndpoints.cs) にあります。[agv-protocol.md](agv-protocol.md) と見比べながら写します。
 
 ## 第4段：配車 Dispatching（約2,200行）
 

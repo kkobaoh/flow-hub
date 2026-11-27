@@ -1,16 +1,17 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using FlowHub.Traffic;
 using FlowHub.Traffic.Application;
-using FlowHub.Traffic.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace FlowHub.Traffic.Infrastructure;
+namespace FlowHub.Gateway.Agv;
 
 /// <summary>
 /// AGV との通信の HTTP の窓口（docs/agv-protocol.md）。AGV がコマンドと位置を GET で取りに来て、通知を POST で送ってくる。
 /// </summary>
+/// <remarks>通信の形（JSON）は、この窓口で交通整理の公開の形（<see cref="AgvLink"/>）に写す。</remarks>
 public static class AgvEndpoints
 {
     private const string JsonContentType = "application/json";
@@ -19,7 +20,7 @@ public static class AgvEndpoints
     /// AGV との通信の窓口を登録する。
     /// </summary>
     public static RouteGroupBuilder MapAgvEndpoints(
-        this IEndpointRouteBuilder endpoints, TrafficService traffic, AgvEndpointOptions options, TimeProvider timeProvider)
+        this IEndpointRouteBuilder endpoints, AgvLink traffic, AgvEndpointOptions options, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(traffic);
@@ -40,7 +41,7 @@ public static class AgvEndpoints
     /// コマンドを取りに来た（ロングポーリング）。渡すコマンドがあればすぐに返し、なければできるまで待つ。待つ時間を過ぎたら空の配列を返す。
     /// </summary>
     private static async Task<IResult> GetCommandsAsync(
-        TrafficService traffic, AgvEndpointOptions options, TimeProvider timeProvider, string agvId, string? lastReceived, CancellationToken cancellationToken)
+        AgvLink traffic, AgvEndpointOptions options, TimeProvider timeProvider, string agvId, string? lastReceived, CancellationToken cancellationToken)
     {
         if (!long.TryParse(lastReceived, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var last) || last < -1)
         {
@@ -49,7 +50,7 @@ public static class AgvEndpoints
 
         var id = new AgvId(agvId);
         var deadline = timeProvider.GetUtcNow() + options.CommandWait;
-        if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvContact.Unconfigured)
+        if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvLinkContact.Unconfigured)
         {
             // 種類が決まっていない AGV には、切り離しの AGV と同じく、コマンドを渡さない（待つ時間を過ぎたら空の並び）
             await Task.Delay(options.CommandWait, timeProvider, cancellationToken).ConfigureAwait(false);
@@ -60,7 +61,7 @@ public static class AgvEndpoints
         {
             // 取り逃しのないよう、コマンドを取り出す前に、次の変化を待つ準備をしておく
             var changed = traffic.NextChangeAsync(id);
-            var commands = await traffic.HandleCommandRequestAsync(id, last, cancellationToken).ConfigureAwait(false);
+            var commands = await traffic.TakeCommandsAsync(id, last, cancellationToken).ConfigureAwait(false);
             var remaining = deadline - timeProvider.GetUtcNow();
             if (commands.Count > 0 || remaining <= TimeSpan.Zero)
             {
@@ -86,28 +87,34 @@ public static class AgvEndpoints
     /// <summary>
     /// 位置を取りに来た（再起動したとき）。最後に把握していた位置を返す。わからなければ 204。
     /// </summary>
-    private static async Task<IResult> GetPositionAsync(TrafficService traffic, string agvId, CancellationToken cancellationToken)
+    private static async Task<IResult> GetPositionAsync(AgvLink traffic, string agvId, CancellationToken cancellationToken)
     {
         var id = new AgvId(agvId);
-        if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvContact.Unconfigured)
+        if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvLinkContact.Unconfigured)
         {
             return Results.NoContent(); // 種類が決まっていない AGV の位置は、わからない
         }
 
-        var position = await traffic.HandlePositionRequestAsync(id, cancellationToken).ConfigureAwait(false);
+        var position = await traffic.PositionAsync(id, cancellationToken).ConfigureAwait(false);
         return position is null ? Results.NoContent() : Json(AgvMessages.Position(position));
     }
 
     /// <summary>
     /// 通知（完了、エラー、充電残量）が届いた。形式が読めなければ 400。受け付けても、無視しても 204 を返す。
     /// </summary>
-    private static async Task<IResult> PostNotificationAsync(TrafficService traffic, string agvId, HttpRequest request, CancellationToken cancellationToken)
+    private static async Task<IResult> PostNotificationAsync(AgvLink traffic, string agvId, HttpRequest request, CancellationToken cancellationToken)
     {
         var id = new AgvId(agvId);
-        if (!traffic.IsRegistered(id))
+        switch (traffic.Sender(id))
         {
-            // 種類が決まっていない AGV の通知は、受けて無視する。知らない AGV の通知では、登録しない
-            return traffic.IsUnconfigured(id) ? Results.NoContent() : Results.NotFound();
+            case AgvLinkSender.Registered:
+                break;
+            case AgvLinkSender.Unconfigured:
+                return Results.NoContent(); // 種類が決まっていない AGV の通知は、受けて無視する
+            case AgvLinkSender.Unknown:
+                return Results.NotFound(); // 知らない AGV の通知では、登録しない
+            default:
+                throw new InvalidOperationException("知らない AGV の扱いです。");
         }
 
         using var reader = new StreamReader(request.Body);
@@ -117,25 +124,9 @@ public static class AgvEndpoints
             return Results.BadRequest();
         }
 
-        await HandleAsync(traffic, id, notification, cancellationToken).ConfigureAwait(false);
+        await traffic.ReportAsync(id, notification, cancellationToken).ConfigureAwait(false);
         return Results.NoContent();
     }
-
-    private static Task HandleAsync(TrafficService traffic, AgvId id, AgvNotification notification, CancellationToken cancellationToken) =>
-        notification switch
-        {
-            MotionReceivedNotification n => traffic.HandleMotionReceivedAsync(id, n.Number, cancellationToken),
-            MovedNotification n => traffic.HandleMoveCompletedAsync(id, n.Number, n.Direction, n.Panel, cancellationToken),
-            RotatedNotification n => traffic.HandleRotationCompletedAsync(id, n.Number, n.Heading, cancellationToken),
-            CarrierLoweredNotification n => traffic.HandleCarrierLoweredAsync(id, n.Number, cancellationToken),
-            CarrierRaisedNotification n => traffic.HandleCarrierRaisedAsync(id, n.Number, cancellationToken),
-            CarrierHeightMeasuredNotification n => traffic.HandleCarrierHeightMeasuredAsync(id, n.Number, n.HeightMm, cancellationToken),
-            AlarmClearedNotification n => traffic.HandleAlarmClearedAsync(id, n.Number, cancellationToken),
-            PositionResetCompletedNotification n => traffic.HandlePositionResetCompletedAsync(id, n.Number, cancellationToken),
-            ErrorNotification n => traffic.HandleAgvErrorAsync(id, n.Kind, cancellationToken),
-            BatteryNotification n => traffic.HandleBatteryChangedAsync(id, n.Percent, cancellationToken),
-            _ => throw new InvalidOperationException($"未知の通知です：{notification.GetType().Name}"),
-        };
 
     private static IResult Json(JsonObject json) => Results.Content(json.ToJsonString(), JsonContentType);
 }

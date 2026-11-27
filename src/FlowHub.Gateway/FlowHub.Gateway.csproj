@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 外部との窓口（AGV、装置、ステーション、上位システム）。通信の形を、コンテキストの公開の形に写す。参照するのは FlowHub.Api だけ -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Gateway.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FlowHub.Traffic\FlowHub.Traffic.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- clients/ では、パッケージのバージョンを一元管理しない（既存のプロジェクトの書き方のまま） -->
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+</Project>
