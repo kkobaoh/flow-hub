@@ -10,6 +10,7 @@ using FlowHub.Consumables;
 using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching;
 using FlowHub.Dispatching.Infrastructure;
+using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Routing;
@@ -46,6 +47,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     private FlowHubSystem? _system;
     private WebApplication? _app;
     private HttpClient? _client;
+    private readonly CookieContainer _cookies = new();
 
     public FlowHubSystemTests() => _loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(_logs));
 
@@ -156,24 +158,23 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     [Fact]
     public async Task 初期設定のログインから管理者を作り使用済みのセッションを断る()
     {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
         var client = await ServeAsync(await StartAsync(), setupLogin: true);
-        async Task<string> FormToken(string path)
-        {
-            var json = JsonNode.Parse(await client.GetStringAsync(new Uri(path, UriKind.Relative), Token));
-            return json!["requestToken"]!.GetValue<string>();
-        }
 
-        async Task<HttpResponseMessage> Send(string path, string json, string csrf)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
-            request.Headers.Add("X-FlowHub-CSRF", csrf);
-            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-            return await client.SendAsync(request, Token);
-        }
-
+        var hubUri = new Uri("/hubs/screen/negotiate?negotiateVersion=1", UriKind.Relative);
+        using var anonymousHub = await client.PostAsync(hubUri, null, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousHub.StatusCode);
+        var statusUri = new Uri("/system/status", UriKind.Relative);
+        using var anonymousStatus = await client.GetAsync(statusUri, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousStatus.StatusCode);
+        using var anonymousStart = await Send("/system/start", "{}", "invalid");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousStart.StatusCode);
         var loginToken = await FormToken("/identity/setup/login-form");
         using var login = await Send("/identity/setup/login", """{"password":"initial-password"}""", loginToken);
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        using var setupHub = await client.PostAsync(hubUri, null, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, setupHub.StatusCode);
         var form = await FormToken("/identity/setup/form");
         using var forbidden = await Send("/identity/setup/administrator", """{"userId":"first"}""", "invalid");
         Assert.Equal(HttpStatusCode.BadRequest, forbidden.StatusCode);
@@ -190,6 +191,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.True(JsonNode.Parse(await firstLogin.Content.ReadAsStringAsync(Token))!["mustChangePassword"]!.GetValue<bool>());
         using var beforeChange = await client.GetAsync(new Uri("/identity/user/account", UriKind.Relative), Token);
         Assert.Equal(HttpStatusCode.Forbidden, beforeChange.StatusCode);
+        using var temporaryStatus = await client.GetAsync(statusUri, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, temporaryStatus.StatusCode);
+        using var temporaryHub = await client.PostAsync(hubUri, null, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, temporaryHub.StatusCode);
         var rolesPath = new Uri("/identity/user/roles", UriKind.Relative);
         using var temporaryRoles = await client.GetAsync(rolesPath, Token);
         Assert.Equal(HttpStatusCode.Forbidden, temporaryRoles.StatusCode);
@@ -206,6 +211,64 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.DoesNotContain("passwordHash", first.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         const string addPath = "/identity/user/users";
         var csrf = await FormToken("/identity/user/session");
+        const string savePath = "/identity/user/roles/save";
+        const string newRole = """{"name":" Ops ","minutes":"480"}""";
+        using var invalidSave = await Send(savePath, newRole, "invalid");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidSave.StatusCode);
+        using var createdRole = await Send(savePath, newRole, csrf);
+        Assert.Equal(HttpStatusCode.NoContent, createdRole.StatusCode);
+        using var duplicateRole = await Send(savePath, newRole, csrf);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateRole.StatusCode);
+        using var differentCase = await Send(savePath, """{"name":"ops","minutes":"1"}""", csrf);
+        Assert.Equal(HttpStatusCode.NoContent, differentCase.StatusCode);
+        using var huge = await Send(savePath, """{"name":"long","minutes":"99999999999999999999"}""", csrf);
+        Assert.Equal(HttpStatusCode.BadRequest, huge.StatusCode);
+        var savedRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
+        var ops = Assert.Single(savedRoles, r => r!["name"]!.GetValue<string>() == "Ops")!;
+        Assert.False(ops["isDefault"]!.GetValue<bool>());
+        Assert.Empty(ops["permissions"]!.AsArray());
+        var edited = new JsonObject { ["roleId"] = ops["id"]!.GetValue<string>(), ["name"] = "Night", ["minutes"] = "90" };
+        using var edit = await Send(savePath, edited.ToJsonString(), csrf);
+        Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);
+        var afterEdit = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
+        Assert.Equal(90, Assert.Single(afterEdit, r => r!["name"]!.GetValue<string>() == "Night")!["idleTimeoutMinutes"]!.GetValue<int>());
+        edited["name"] = "Later";
+        edited["minutes"] = "60";
+        using var laterEdit = await Send(savePath, edited.ToJsonString(), csrf);
+        Assert.Equal(HttpStatusCode.NoContent, laterEdit.StatusCode);
+        var latestRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
+        var latest = Assert.Single(latestRoles, r => r!["id"]!.GetValue<string>() == ops["id"]!.GetValue<string>())!;
+        Assert.Equal("Later", latest["name"]!.GetValue<string>());
+        Assert.Equal(60, latest["idleTimeoutMinutes"]!.GetValue<int>());
+        using var blankName = await Send(savePath, """{"name":"  ","minutes":"1"}""", csrf);
+        Assert.Equal(HttpStatusCode.BadRequest, blankName.StatusCode);
+        using var renameAdmin = await Send(savePath, """{"roleId":"admin","name":"changed","minutes":"30"}""", csrf);
+        const string permissionsPath = "/identity/user/roles/permissions";
+        const string manual = """[{"roleId":"viewer","permission":"manual","enabled":true}]""";
+        async Task CheckPermissions(string body, HttpStatusCode expected, string requestToken)
+        {
+            using var response = await Send(permissionsPath, body, requestToken);
+            Assert.Equal(expected, response.StatusCode);
+        }
+        await CheckPermissions(manual, HttpStatusCode.BadRequest, "invalid");
+        await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
+        const string otherCheck = """[{"roleId":"viewer","permission":"configure","enabled":true}]""";
+        await CheckPermissions(otherCheck, HttpStatusCode.NoContent, csrf);
+        await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
+        const string undo = """[{"roleId":"viewer","permission":"manual","enabled":false}]""";
+        await CheckPermissions(undo, HttpStatusCode.NoContent, csrf);
+        await CheckPermissions("""[{"roleId":"viewer","permission":"configure","enabled":false},{"roleId":"gone","permission":"manual","enabled":true}]""", HttpStatusCode.NotFound, csrf);
+        await CheckPermissions("""[{"roleId":"viewer","permission":"userAdmin","enabled":true}]""", HttpStatusCode.BadRequest, csrf);
+        await CheckPermissions("""[{"roleId":"admin","permission":"manual","enabled":false}]""", HttpStatusCode.BadRequest, csrf);
+        var permissionRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
+        var viewerPermissions = Assert.Single(permissionRoles, r => r!["id"]!.GetValue<string>() == "viewer")!["permissions"]!.AsArray();
+        Assert.Equal("configure", Assert.Single(viewerPermissions)!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.BadRequest, renameAdmin.StatusCode);
+        var adminEdit = new JsonObject { ["roleId"] = "admin", ["name"] = Assert.Single(roles, r => r!["fixed"]!.GetValue<bool>())!["name"]!.GetValue<string>(), ["minutes"] = "23" };
+        using var changeAdminTimeout = await Send(savePath, adminEdit.ToJsonString(), csrf);
+        Assert.Equal(HttpStatusCode.NoContent, changeAdminTimeout.StatusCode);
+        using var renewedAdmin = await client.GetAsync(rolesPath, Token);
+        Assert.Equal(TimeSpan.FromMinutes(23), TicketDuration(renewedAdmin));
         const string deleteRolePath = "/identity/user/roles/delete";
         const string deleteMaintenance = """{"roleId":"maintainer"}""";
         using var invalidDeletion = await Send(deleteRolePath, deleteMaintenance, "invalid");
@@ -253,16 +316,116 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var viewerCredentials = new JsonObject { ["userId"] = "new-user", ["password"] = issued }.ToJsonString();
         using var viewerLogin = await Send("/identity/user/login", viewerCredentials, await FormToken("/identity/user/form"));
         Assert.Equal(HttpStatusCode.OK, viewerLogin.StatusCode);
+        var draftUri = new Uri("/map/draft", UriKind.Relative);
+        using var temporaryDraft = await client.GetAsync(draftUri, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, temporaryDraft.StatusCode);
         using var viewerReady = await Send("/identity/user/initial-password", """{"password":"viewer-test-password"}""", await FormToken("/identity/user/session"));
         Assert.Equal(HttpStatusCode.OK, viewerReady.StatusCode);
-        var cookie = viewerReady.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith("FlowHub.User=", StringComparison.Ordinal));
-        var options = _app!.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>().Get("FlowHub.User");
-        var ticket = options.TicketDataFormat.Unprotect(cookie["FlowHub.User=".Length..cookie.IndexOf(';', StringComparison.Ordinal)])!;
-        Assert.Equal(TimeSpan.FromDays(7), ticket.Properties.ExpiresUtc - ticket.Properties.IssuedUtc);
+        TimeSpan? TicketDuration(HttpResponseMessage response)
+        {
+            var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith("FlowHub.User=", StringComparison.Ordinal));
+            var options = _app!.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>().Get("FlowHub.User");
+            var ticket = options.TicketDataFormat.Unprotect(cookie["FlowHub.User=".Length..cookie.IndexOf(';', StringComparison.Ordinal)])!;
+            return ticket.Properties.ExpiresUtc - ticket.Properties.IssuedUtc;
+        }
+        Assert.Equal(TimeSpan.FromDays(7), TicketDuration(viewerReady));
+        var accountUri = new Uri("/identity/user/account", UriKind.Relative);
+        var currentAccount = JsonNode.Parse(await client.GetStringAsync(accountUri, Token))!;
+        Assert.Equal("new-user", currentAccount["userId"]!.GetValue<string>());
+        Assert.Equal("configure", Assert.Single(currentAccount["permissions"]!.AsArray())!.GetValue<string>());
+        var viewerToken = await FormToken("/identity/user/session");
+        using var forbiddenStart = await Send("/system/start", "{}", viewerToken);
+        using var forbiddenStop = await Send("/system/stop", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenStart.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenStop.StatusCode);
+        Assert.Equal("stopped", await StatusAsync(client));
+        var logins = _app!.Services.GetRequiredService<UserLoginStore>();
+        var adminLogin = Assert.IsType<UserLoginResult.Accepted>(
+            await logins.LoginAsync("first", "permanent-test-password", TimeProvider.System.GetUtcNow(), 5, TimeSpan.FromMinutes(15), Token));
+        var enableOperation = new PermissionChange("viewer", "operation", true);
+        using var deniedEmergencyStop = await Send("/agvs/AGV-1/emergency-stop", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedEmergencyStop.StatusCode);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableOperation], Token));
+        using var allowedStart = await Send("/system/start", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.NoContent, allowedStart.StatusCode);
+        var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue);
+        var transportId = await _system!.Dispatching.RequestTransportAsync(order, Token);
+        var cancelPath = $"/transports/{transportId.Value}/cancel";
+        using var deniedCancel = await Send(cancelPath, "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedCancel.StatusCode);
+        var cancelPermission = new PermissionChange("viewer", "transportCancel", true);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [cancelPermission], Token));
+        using var allowedCancel = await Send(cancelPath, "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.OK, allowedCancel.StatusCode);
+        Assert.Equal("canceled", (string?)JsonNode.Parse(await allowedCancel.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [cancelPermission with { Enabled = false }], Token));
+        using var revokedCancel = await Send(cancelPath, "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, revokedCancel.StatusCode);
+        const string stocker = "/devices/DEV-1/stocker-setting";
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [new PermissionChange("viewer", "configure", false)], Token));
+        using var readableDraft = await client.GetAsync(draftUri, Token);
+        Assert.Equal(HttpStatusCode.OK, readableDraft.StatusCode);
+        foreach (var route in new[]
+        {
+            "process-types", "process-types/P/edit", "process-types/P/delete",
+            "varieties", "varieties/V/edit", "varieties/V/delete", "varieties/V/expected-arrivals",
+            "expected-arrivals/T/delete", "devices", "devices/D/edit", "devices/D/delete",
+            "stations", "stations/S/edit", "stations/S/delete",
+        })
+        {
+            using var deniedConfiguration = await Send($"/configuration/{route}", "{}", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedConfiguration.StatusCode);
+        }
+        foreach (var path in new[] { "/agv-types", "/agv-types/small/edit", "/agv-types/small/delete" })
+        {
+            using var deniedType = await Send(path, "{}", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedType.StatusCode);
+        }
+        foreach (var path in new[] { "/agv-registrations", "/agv-registrations/AGV-1/edit", "/agv-registrations/AGV-1/align", "/agv-registrations/AGV-1/delete" })
+        {
+            using var deniedRegistration = await Send(path, "{}", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedRegistration.StatusCode);
+        }
+        foreach (var path in new[] { "/map/draft", "/map/draft/validate", "/map/draft/publish" })
+        {
+            using var deniedDraft = await Send(path, "{}", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedDraft.StatusCode);
+        }
+        var consumableOps = new PermissionChange("viewer", "consumableOps", true);
+        using var deniedHeight = await Send("/map/carrier-heights/S", """{"heightMm":320}""", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedHeight.StatusCode);
+        foreach (var stockPath in new[] { "/consumables", "/consumables/T-9/edit", "/consumables/T-9/delete" })
+        {
+            using var deniedStock = await Send(stockPath, "{}", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedStock.StatusCode);
+        }
+        const string ship = "/consumables/T-9/ship";
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [consumableOps], Token));
+        using var allowedShip = await Send(ship, "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.OK, allowedShip.StatusCode);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [consumableOps with { Enabled = false }], Token));
+        foreach (var path in new[] { ship, "/consumables/T-9/correct", "/consumables/T-9/designate", "/consumables/T-9/cancel-designation" })
+        {
+            using var deniedConsumable = await Send(path, "{}", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedConsumable.StatusCode);
+        }
+        var editStocker = new PermissionChange("viewer", "stockerSetting", true);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [editStocker], Token));
+        using var setStocker = await Send(stocker, """{"counts":[{"variety":"DR-5","count":1}]}""", viewerToken);
+        Assert.Equal(HttpStatusCode.OK, setStocker.StatusCode);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [editStocker with { Enabled = false }], Token));
+        using var deniedClear = await Send(stocker, """{"counts":[]}""", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedClear.StatusCode);
+        Assert.Equal([new StockerLine(new VarietyId("DR-5"), 1, 0)], _system.Consumables.ReadStatuses().Devices.Single().Stocker);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableOperation with { Enabled = false }], Token));
+        using var revokedStop = await Send("/system/stop", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, revokedStop.StatusCode);
+        Assert.Equal("started", await StatusAsync(client));
         using var automatic = await client.GetAsync(new Uri("/system/status", UriKind.Relative), Token);
         Assert.Contains(automatic.Headers.GetValues("Set-Cookie"), value => value.StartsWith("FlowHub.User=", StringComparison.Ordinal));
-        using var negotiate = await client.PostAsync(new Uri("/hubs/screen/negotiate?negotiateVersion=1", UriKind.Relative), null, Token);
+        using var negotiate = await client.PostAsync(hubUri, null, Token);
         var transport = JsonNode.Parse(await negotiate.Content.ReadAsStringAsync(Token))!;
+        Assert.Equal("LongPolling", Assert.Single(transport["availableTransports"]!.AsArray())!["transport"]!.GetValue<string>());
         var connection = Uri.EscapeDataString(transport["connectionToken"]!.GetValue<string>());
         using var poll = await client.GetAsync(new Uri("/hubs/screen?id=" + connection, UriKind.Relative), Token);
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
@@ -280,6 +443,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var deniedDefault = await Send(defaultPath, chooseOperator, await FormToken("/identity/user/session"));
         Assert.Equal(HttpStatusCode.Forbidden, deniedDefault.StatusCode);
         using var viewerDeletion = await Send(deleteRolePath, chooseOperator, await FormToken("/identity/user/session"));
+        using var viewerSave = await Send(savePath, newRole, await FormToken("/identity/user/session"));
+        await CheckPermissions(manual, HttpStatusCode.Forbidden, await FormToken("/identity/user/session"));
+        Assert.Equal(HttpStatusCode.Forbidden, viewerSave.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, viewerDeletion.StatusCode);
     }
 
@@ -298,8 +464,38 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await _app.StartAsync(Token);
 
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        _client = new HttpClient { BaseAddress = new Uri(address) };
+        _client = new HttpClient(new HttpClientHandler { CookieContainer = _cookies }) { BaseAddress = new Uri(address) };
         return _client;
+    }
+
+    private async Task<string> FormToken(string path)
+    {
+        var json = JsonNode.Parse(await _client!.GetStringAsync(new Uri(path, UriKind.Relative), Token));
+        return json!["requestToken"]!.GetValue<string>();
+    }
+
+    private async Task<HttpResponseMessage> Send(string path, string json, string csrf)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
+        request.Headers.Add("X-FlowHub-CSRF", csrf);
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        return await _client!.SendAsync(request, Token);
+    }
+
+    private async Task<HttpClient> ServeSignedInScreenAsync(FlowHubSystem system)
+    {
+        var client = await ServeAsync(system, setupLogin: true);
+        using var setup = await Send("/identity/setup/login", """{"password":"initial-password"}""", await FormToken("/identity/setup/login-form"));
+        setup.EnsureSuccessStatusCode();
+        using var created = await Send("/identity/setup/administrator", """{"userId":"screen"}""", await FormToken("/identity/setup/form"));
+        created.EnsureSuccessStatusCode();
+        var password = JsonNode.Parse(await created.Content.ReadAsStringAsync(Token))!["temporaryPassword"]!.GetValue<string>();
+        var credentials = new JsonObject { ["userId"] = "screen", ["password"] = password };
+        using var login = await Send("/identity/user/login", credentials.ToJsonString(), await FormToken("/identity/user/form"));
+        login.EnsureSuccessStatusCode();
+        using var changed = await Send("/identity/user/initial-password", """{"password":"screen-test-password"}""", await FormToken("/identity/user/session"));
+        changed.EnsureSuccessStatusCode();
+        return client;
     }
 
     private static async Task<JsonArray> CommandsAsync(HttpClient client, long lastReceived, string agv = "AGV-1")
@@ -413,12 +609,16 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
 
         var initial = await StatusAsync(client);
-        using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
+        using var invalid = await Send("/system/start", "{}", "invalid");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("stopped", await StatusAsync(client));
+        var token = await FormToken("/identity/user/session");
+        using var started = await Send("/system/start", "{}", token);
         var afterStart = await StatusAsync(client);
-        using var stopped = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
+        using var stopped = await Send("/system/stop", "{}", token);
         var afterStop = await StatusAsync(client);
 
         Assert.Equal("stopped", initial);
@@ -433,11 +633,18 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
         var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
 
-        using var canceled = await client.PostAsync(new Uri($"/transports/{id.Value}/cancel", UriKind.Relative), null, Token);
-        using var unknown = await client.PostAsync(new Uri("/transports/999/cancel", UriKind.Relative), null, Token);
+        var cancel = $"/transports/{id.Value}/cancel";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        using var denied = await anonymous.PostAsync(new Uri(cancel, UriKind.Relative), null, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        using var invalid = await Send(cancel, "{}", "invalid");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var csrf = await FormToken("/identity/user/session");
+        using var canceled = await Send(cancel, "{}", csrf);
+        using var unknown = await Send("/transports/999/cancel", "{}", csrf);
 
         Assert.Equal(HttpStatusCode.OK, canceled.StatusCode);
         Assert.Equal("canceled", (string?)JsonNode.Parse(await canceled.Content.ReadAsStringAsync(Token))!["result"]);
@@ -466,7 +673,12 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        const string stop = "/agvs/AGV-1/emergency-stop";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, stop, "{}")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, stop, "{}")).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var notManual = await OperateAsync(client, "/agvs/AGV-1/manual/move", """{ "destination": "S" }"""); // 切り離し中
         var noPosition = await OperateAsync(client, "/agvs/AGV-1/control", """{ "status": "auto" }""");
@@ -479,6 +691,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, offMap.Status);
         Assert.Equal(HttpStatusCode.BadRequest, unknownStatus.Status);
         Assert.Equal(HttpStatusCode.NotFound, unknownAgv.Status);
+        Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), await OperateAsync(client, stop, "{}"));
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, new Pose("A", 0), Token);
+        var reset = (await CommandsAsync(client, -1)).Single()!;
+        using var resetCompleted = await client.PostAsync(new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"), Token);
+        resetCompleted.EnsureSuccessStatusCode();
+        Assert.Equal((HttpStatusCode.OK, "accepted"), await OperateAsync(client, stop, "{}"));
     }
 
     [Fact]
@@ -521,7 +740,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        const string path = "/devices/DEV-1/stocker-setting";
+        const string clear = """{"counts":[]}""";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, path, clear)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, path, clear)).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var saved = await OperateAsync(client, "/devices/DEV-1/stocker-setting", """{ "counts": [{ "variety": "DR-5", "count": 2 }] }""");
         var exceeds = await OperateAsync(client, "/devices/DEV-1/stocker-setting", """{ "counts": [{ "variety": "DR-5", "count": 2 }, { "variety": "DR-6", "count": 1 }] }""");
@@ -543,7 +768,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new AtStation(new StationId("ST-1")));
         system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 1)));
 
@@ -562,7 +788,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await system.Consumables.ReportReadAtStationAsync(new StationId("ST-1"), new ConsumableId("X-1"), Token); // 登録されていない ID は要確認
 
         var corrected = await OperateAsync(client, "/consumables/X-1/correct", """{ "variety": "DR-5", "condition": "used" }""");
@@ -583,7 +810,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new AtStation(new StationId("ST-1")));
         system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
 
@@ -606,7 +834,12 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        const string body = """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/consumables", body)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/consumables", body)).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         ConsumableRecord Record() => system.Consumables.ReadConsumables().Single();
 
         var registered = await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
@@ -636,7 +869,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
 
         var addedProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q", "carrier": "Y", "capacity": 3 }""");
@@ -682,9 +916,15 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []); // マップの受け渡しパネルは S と D
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        const string path = "/configuration/devices";
+        const string device = """{ "id": "DEV-2", "panel": "D", "slots": [2, 3] }""";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, path, device)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, path, device)).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
-        var added = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-2", "panel": "D", "slots": [2, 3] }""");
+        var added = await OperateAsync(client, path, device);
         var notTransfer = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "A", "slots": [1] }""");
         var taken = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "D", "slots": [1] }""");
         var noStocker = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "S", "slots": [] }""");
@@ -715,8 +955,11 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
-
+        var client = await ServeSignedInScreenAsync(system);
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/map/draft", "{}")).Status);
+        using var anonymousDraft = await anonymous.GetAsync(new Uri("/map/draft", UriKind.Relative), Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousDraft.StatusCode);
         var first = await GetJsonAsync(client, "/map/draft");
         Assert.Equal(0, (int)first["revision"]!);
         Assert.Null(first["savedAt"]);
@@ -725,7 +968,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         // 検証しない：つながりの先のパネルがなくても保存できる
         const string Draft = """{ "panelSizeMm": 1000, "panels": [{ "id": "P1", "type": "Normal", "hasChargingPin": false, "carrierLoweringHeading": null, "column": 0, "row": 0, "crossOffsetEastMm": 0, "crossOffsetSouthMm": 0, "outline": null }], "connections": [{ "from": "P1", "to": "NOWHERE", "distanceMm": 1000, "heading": 90, "oneWay": false }] }""";
-        var saved = await OperateAsync(client, "/map/draft", $$"""{ "revision": 0, "draft": {{Draft}} }""");
+        var save = $$"""{ "revision": 0, "draft": {{Draft}} }""";
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/map/draft", save)).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        var saved = await OperateAsync(client, "/map/draft", save);
         var stale = await OperateAsync(client, "/map/draft", $$"""{ "revision": 0, "draft": {{Draft}} }""");
         var noDraft = await OperateAsync(client, "/map/draft", """{ "revision": 1 }""");
 
@@ -743,7 +989,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         var published = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
         const string Broken = """{ "panelSizeMm": 1000, "panels": [{ "id": "P1", "type": "Normal", "hasChargingPin": false, "carrierLoweringHeading": null, "column": 0, "row": 0, "crossOffsetEastMm": 0, "crossOffsetSouthMm": 0, "outline": null }], "connections": [{ "from": "P1", "to": "NOWHERE", "distanceMm": 1000, "heading": 90, "oneWay": false }] }""";
 
@@ -760,7 +1007,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, new Pose("A", 0), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using (await client.PostAsync(
@@ -793,15 +1041,15 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync(); // 装置 DEV-1 は D、ステーション ST-1 は S
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         var published = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
         var withoutD = published.Replace("\"D\"", "\"D9\"", StringComparison.Ordinal);
 
         var validated = await PostJsonAsync(client, "/map/draft/validate", $$"""{ "draft": {{withoutD}} }""");
         var refused = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{withoutD}} }""");
-        using (await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token))
-        {
-        }
+        using var started = await Send("/system/start", "{}", await FormToken("/identity/user/session"));
+        started.EnsureSuccessStatusCode();
 
         var running = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{published}} }""");
 
@@ -816,9 +1064,15 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []); // 受け渡しパネルは S と D
         var system = await StartAsync();
-        var client = await ServeAsync(system);
-
-        var saved = await PostJsonAsync(client, "/map/carrier-heights/S", """{ "heightMm": 320 }""");
+        var client = await ServeSignedInScreenAsync(system);
+        const string path = "/map/carrier-heights/S";
+        const string set = """{ "heightMm": 320 }""";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, path, set)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, path, set)).Status);
+        Assert.Empty((await GetJsonAsync(client, "/map/draft"))["heights"]!.AsArray());
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        var saved = await PostJsonAsync(client, path, set);
         var heights = (await GetJsonAsync(client, "/map/draft"))["heights"]!.AsArray();
         var notTransfer = await PostJsonAsync(client, "/map/carrier-heights/A", """{ "heightMm": 320 }""");
         var zero = await OperateAsync(client, "/map/carrier-heights/S", """{ "heightMm": 0 }""");
@@ -855,7 +1109,12 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]); // 種類 small を AGV-1 が使う
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        const string addType = """{"id":"large","name":"大きい","forward":800,"backward":400,"rotation":90,"special":false}""";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/agv-types", addType)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/agv-types", addType)).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var added = await OperateAsync(client, "/agv-types", """{ "id": "large", "name": "大きい", "forward": 800, "backward": 400, "rotation": 90, "chargeAt": null, "resumeAt": null, "special": false }""");
         var sameId = await OperateAsync(client, "/agv-types", """{ "id": "large", "name": "別", "forward": 800, "backward": 400, "rotation": 90, "special": false }""");
@@ -896,7 +1155,12 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []); // 種類 small
         await SeedConsumablesAsync(); // キャリアの種類 X
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        const string registration = """{ "id": "AGV-5", "type": "small", "carrier": "X" }""";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/agv-registrations", registration)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/agv-registrations", registration)).Status);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await OperateAsync(client, "/agv-types", """{ "id": "large", "name": "大きい", "forward": 800, "backward": 400, "rotation": 90, "special": true }""");
 
         var added = await OperateAsync(client, "/agv-registrations", """{ "id": "AGV-5", "type": "small", "carrier": "X" }""");
@@ -923,9 +1187,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
-
-        Assert.Empty(await CommandsAsync(client, -1, "AGV-9"));
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        using var agv = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Empty(await CommandsAsync(agv, -1, "AGV-9"));
         // 知らせは、リクエストのあとの後始末で届く（応答が返ってから届くことがある）
         Assert.True(await EventuallyAsync(() => RegistrationOf(system, "AGV-9") is not null));
         Assert.Equal(new AgvRegistrationView("AGV-9", null, null, "unconfigured"), RegistrationOf(system, "AGV-9"));
@@ -944,7 +1209,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv2]); // AGV-1 は走行だけ、AGV-2 は配車だけ
         await SeedConsumablesAsync();
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var trafficOnly = await OperateAsync(client, "/agv-registrations/AGV-1/align", """{ "carrier": "X" }""");
         var dispatchOnly = await OperateAsync(client, "/agv-registrations/AGV-2/align", """{ "type": "small" }""");
@@ -965,7 +1231,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await dispatching.AddAgvTypeAsync("ghost", null, null, Token); // 配車の側にだけ、同じ ID の種類がある
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var result = await OperateAsync(client, "/agv-types", """{ "id": "ghost", "name": "幽霊", "forward": 800, "backward": 400, "rotation": 90, "special": false }""");
 
@@ -988,7 +1255,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync(startOnLaunch: true);
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
         var received = new SnapshotQueue<SystemStatusSnapshot>();
         await using var screen = await ConnectScreenAsync(client, received);
 
@@ -1006,7 +1273,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token); // D には外形がない
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
         var map = new SnapshotQueue<MapViewSnapshot>();
         await using var screen = await ConnectScreenAsync(client, new SnapshotQueue<SystemStatusSnapshot>(), map: map);
 
@@ -1025,7 +1292,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync(startOnLaunch: true);
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
         var receivedA = new SnapshotQueue<SystemStatusSnapshot>();
         var receivedB = new SnapshotQueue<SystemStatusSnapshot>();
         await using var screenA = await ConnectScreenAsync(client, receivedA);
@@ -1033,7 +1300,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var first = await receivedA.NextAsync();
         await receivedB.NextAsync();
 
-        using var stopped = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
+        using var stopped = await Send("/system/stop", "{}", await FormToken("/identity/user/session"));
         var changedA = await receivedA.NextAsync();
         var changedB = await receivedB.NextAsync();
 
@@ -1047,7 +1314,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
         var agvs = new SnapshotQueue<AgvsWire>();
         await using var screen = await ConnectScreenAsync(client, new SnapshotQueue<SystemStatusSnapshot>(), agvs);
 
@@ -1064,9 +1331,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(57, Assert.Single(changed.Agvs).BatteryPercent);
     }
 
-    private static async Task<HubConnection> ConnectScreenAsync(HttpClient client, SnapshotQueue<SystemStatusSnapshot> received, SnapshotQueue<AgvsWire>? agvs = null, SnapshotQueue<MapViewSnapshot>? map = null)
+    private async Task<HubConnection> ConnectScreenAsync(HttpClient client, SnapshotQueue<SystemStatusSnapshot> received, SnapshotQueue<AgvsWire>? agvs = null, SnapshotQueue<MapViewSnapshot>? map = null)
     {
-        var connection = new HubConnectionBuilder().WithUrl(new Uri(client.BaseAddress!, "/hubs/screen")).Build();
+        var connection = new HubConnectionBuilder().WithUrl(new Uri(client.BaseAddress!, "/hubs/screen"), options => options.Cookies = _cookies).Build();
         connection.On<SystemStatusSnapshot>("systemStatus", received.Add);
         connection.On<AgvsWire>("agvs", snapshot => agvs?.Add(snapshot));
         connection.On<MapViewSnapshot>("map", snapshot => map?.Add(snapshot));

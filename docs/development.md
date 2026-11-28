@@ -190,6 +190,277 @@ sequenceDiagram
     end
 ```
 
+ロールの追加と編集は、同じ API で保存します。
+
+```mermaid
+sequenceDiagram
+    actor A as 管理者
+    participant UI as ロール画面
+    participant API as 認証 API
+    participant DB as 認証 DB
+    A->>UI: 名前と無操作期限を入力して保存
+    UI->>API: POST /identity/user/roles/save（編集時は ID、CSRF トークン付き）
+    API->>DB: 管理者ロール行をロックし、操作者と対象を確認
+    alt 名前と期限が有効
+        API->>DB: ロールを追加または更新してコミット
+        API-->>UI: 保存成功
+        UI->>API: ロール一覧を再取得
+    else 保存できない
+        API-->>UI: エラー
+        UI-->>A: 入力を保持して理由を表示
+    end
+```
+
+管理画面は `GET /identity/user/account` の `userId` と `permissions` で、操作中のユーザーと管理権限を確認します。サーバーは要求ごとにユーザーと現在のロールを照合し、そのロールのパーミッションを返します。
+
+```mermaid
+sequenceDiagram
+    participant UI as ログイン中の管理画面
+    participant API as 認証 API
+    participant DB as 認証 DB
+    UI->>API: GET /identity/user/account（ログイン時の Cookie）
+    API->>DB: セッションを照合し、現在のロールとパーミッションを取得
+    API-->>UI: ユーザー ID と現在のパーミッション
+    UI->>UI: ユーザー管理の操作が可能かを判定
+```
+
+業務画面では操作の HTTP 応答、SignalR の接続交渉とロングポーリングの応答で認証失効を検出します。
+
+画面用ハブ `/hubs/screen` は通常のユーザー Cookie と初回パスワード変更済みの状態を要求します。接続交渉と各ポーリング要求で同じ認可ポリシーを使います。サーバーが提供する転送方式はロングポーリングです。未認証または初期設定専用の Cookie だけの場合は 401、仮パスワードの変更待ちは 403 です。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as サーバー
+    UI->>API: ログイン後に画面用ハブの接続を交渉
+    API-->>UI: 通常ログインを確認し接続を許可
+    UI->>API: ロングポーリング
+    API-->>UI: Cookie を検証し、画面の状態を返す
+    UI->>API: 業務 HTTP または SignalR の通信
+    API-->>UI: 401 未認証
+    UI->>UI: 操作を止め、再接続タイマーと SignalR 接続を終了
+    UI->>UI: /login に移動
+```
+
+運転状態の取得（`GET /system/status`）には通常ログインが必要です。スタートと停止は次の順番で受け付けます。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as 運転状態 API
+    participant DB as 認証 DB
+    participant D as 配車
+    UI->>API: セッションから CSRF トークンを取得
+    UI->>API: POST /system/start または /system/stop（Cookie・トークン付き）
+    API->>DB: 現在のユーザー・ロールの operation 権限を照合
+    alt 通常ログイン済み・操作権限あり・トークン有効
+        API->>D: スタートまたは停止
+        API-->>UI: 204
+    else 受け付け条件を満たさない
+        API-->>UI: 未認証は 401、変更待ち・権限不足は 403、トークン不正は 400
+    end
+```
+
+搬送の取りやめでは、サーバーが現在の権限を確認してから搬送番号を配車へ渡します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 搬送一覧
+    participant API as 搬送 API
+    participant D as 配車
+    UI->>API: POST /transports/{id}/cancel（Cookie・CSRF トークン付き）
+    API->>API: 通常ログイン、現在の transportCancel 権限、トークンを照合
+    alt すべて有効
+        API->>D: 指定した搬送を取りやめる
+        D-->>API: 搬送の段階に応じた結果
+        API-->>UI: 取りやめ結果（未知の搬送番号は 404）
+    else 権限不足
+        API-->>UI: 403
+        UI->>UI: 取りやめる権限がない旨を表示
+    end
+```
+
+ストッカー設定の保存では、画面を開いた後に変更された権限も反映します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 装置とストッカー画面
+    participant API as ストッカー設定 API
+    participant C as 消耗品の管理
+    UI->>API: POST /devices/{deviceId}/stocker-setting（品種別個数、Cookie、CSRF トークン）
+    API->>API: 通常ログインと現在の stockerSetting 権限を照合
+    alt 権限あり・トークン有効
+        API->>C: 指定した装置の設定を保存
+        C-->>API: 保存結果
+        API-->>UI: 保存結果を返す
+    else 権限不足
+        API-->>UI: 403（設定を保持）
+        UI->>UI: 変更する権限がないことを表示
+    end
+```
+
+消耗品の出庫・要確認の修正・指名・指名取消には消耗品操作権限、在庫の手入力（登録・修正・削除）には在庫手入力権限が必要です。どちらも画面を開いた後の権限変更を反映します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as 画面用 API
+    participant Service as 消耗品管理・搬送計画
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 操作を送信（認証 Cookie・CSRF トークン）
+    API->>API: ログイン状態・その操作に必要な現在の権限・トークンを確認
+    alt 許可
+        API->>Service: 対象の消耗品を操作
+        Service-->>API: 操作結果
+        API-->>UI: 操作結果
+    else 権限不足
+        API-->>UI: 403
+        UI->>UI: 権限がないことを表示
+    end
+```
+
+マップ編集画面で下書きを開くときは、閲覧のみのロールでも通常ログインが済んでいれば取得できます。
+
+```mermaid
+sequenceDiagram
+    participant UI as マップ編集画面
+    participant API as 画面用 API
+    UI->>API: GET /map/draft
+    alt 未ログイン
+        API-->>UI: 401
+    else 仮パスワード変更待ち
+        API-->>UI: 403
+    else 通常ログイン済み
+        API-->>UI: 下書きの状態・公開版番号・キャリアの高さ
+    end
+```
+
+マップの下書きは、保存・検証・公開のたびに現在の編集権限を確認します。検証後に権限が外れた場合も、公開時に拒否します。
+
+```mermaid
+sequenceDiagram
+    participant UI as マップ編集画面
+    participant API as 画面用 API
+    participant Store as 下書きの保存先
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 下書き・トークンを送信（保存・公開では版番号も送信）
+    API->>API: ログイン状態・現在の編集権限・トークンを確認
+    alt 権限不足
+        API-->>UI: 403（要求した操作の権限がないことを表示）
+    else 認証・権限・トークンが有効
+        alt 検証
+            API-->>UI: 検証で見つかった問題の一覧
+        else 保存
+            API->>Store: 版番号が一致すれば保存
+            Store-->>API: 保存結果と現在の版番号
+            API-->>UI: 保存済み、または競合
+        else 公開
+            API->>API: 版番号・公開条件・マップの内容を確認
+            API-->>UI: 公開した版番号、または公開できない理由
+        end
+    end
+```
+
+キャリアの高さは公開中の版の受け渡しパネルに設定します。高さを消すときも同じ権限を確認します。
+
+```mermaid
+sequenceDiagram
+    participant UI as マップ編集画面
+    participant API as 画面用 API
+    participant Map as マップ
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 対象パネル・高さ（解除時は null）・トークンを送信
+    API->>API: ログイン状態・現在の編集権限・トークンを確認
+    alt 権限不足
+        API-->>UI: 403（高さを変更する権限がないことを表示）
+    else 認証・権限・トークンが有効
+        API->>Map: 公開中の受け渡しパネルの高さを設定・解除
+        Map-->>API: 設定結果
+        API-->>UI: 保存した高さ、解除結果、または変更できない理由
+    end
+```
+
+画面から AGV 本体や種類を登録・変更・削除するときは、送信時点で構成を変更する権限があるかを確認します。交通整理と配車で AGV の登録が食い違い、「登録をそろえる」を選んだ場合も同じ流れです。
+
+```mermaid
+sequenceDiagram
+    participant UI as AGV と AGV の種類の登録画面
+    participant API as 画面用 API
+    participant Catalog as AGV と種類の登録管理
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 本体や種類の登録・変更・削除、または登録をそろえる要求を送信
+    API->>API: ログイン状態・現在の configure 権限・トークンを確認
+    alt 権限不足
+        API-->>UI: 403（登録を変更する権限がないことを表示）
+    else 操作を許可
+        API->>Catalog: 指定された操作を実行
+        Catalog-->>API: 操作結果
+        API-->>UI: 操作結果
+    end
+```
+
+消耗品の構成画面では、加工の種類・品種・入庫の予定・装置・ステーションを変更するたびに、現在の権限を確認します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 消耗品の構成画面
+    participant API as 画面用 API
+    participant Service as 消耗品の管理
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 構成の変更内容とトークンを送信
+    API->>API: ログイン状態・configure 権限・トークンを確認
+    alt 権限不足
+        API-->>UI: 403（構成を変更する権限がないことを表示）
+    else 操作を許可
+        API->>Service: 指定された構成変更を実行
+        Service-->>API: 操作結果
+        API-->>UI: 操作結果
+    end
+```
+
+AGV のカードで緊急停止を押すと、確認ダイアログを挟まずに送信を開始します。
+
+```mermaid
+sequenceDiagram
+    participant UI as AGV のカード
+    participant API as 画面用 API
+    participant Traffic as 交通整理
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 対象 AGV の緊急停止とトークンを送信
+    API->>API: ログイン状態・現在の緊急停止権限・トークンを確認
+    alt 権限不足
+        API-->>UI: 403（カードに理由を表示）
+    else 操作を許可
+        API->>Traffic: 対象 AGV の緊急停止を要求
+        API-->>UI: 受付結果
+    end
+```
+
+パーミッション表の保存では、各チェックの変更先の値をサーバーに渡します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 管理者の画面
+    participant API as 認証 API
+    participant DB as 認証 DB
+    UI->>API: POST /identity/user/roles/permissions（変更したチェックと CSRF トークン）
+    API->>DB: 管理者ロール行をロックし、操作者・変更内容・対象ロールを確認
+    alt すべての対象が存在する
+        API->>DB: 指定されたチェックだけを更新し、一括でコミット
+        API-->>UI: 保存成功
+    else 変更対象のロールが削除済み
+        API-->>UI: 404（全件取り消し）
+        UI->>UI: 保存できなかった理由を表示
+    end
+    UI->>API: 最新の一覧を取得
+```
+
 ロール一覧から新規ユーザーのデフォルトを変更する流れです。
 
 ```mermaid

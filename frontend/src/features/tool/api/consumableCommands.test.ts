@@ -52,12 +52,33 @@ describe('sendConsumableCommand', () => {
   });
 
   const respond = (status: number, body?: unknown) =>
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body === undefined ? null : JSON.stringify(body), { status })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(body === undefined ? null : JSON.stringify(body), { status })));
 
   it('サーバーが返した結果を返す', async () => {
     respond(200, { result: 'inAssignedTransport' });
 
     await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('inAssignedTransport');
+  });
+  it('在庫の削除を拒否されたら手入力の権限不足を表示する', async () => {
+    respond(403);
+    const result = await sendConsumableCommand('', { kind: 'delete', consumable: 'T-1' }, 10_000);
+    expect(consumableNotice('delete', result)).toBe('在庫を手入力する権限がありません。');
+  });
+  it('出庫を拒否されたら権限不足を表示する', async () => {
+    respond(403);
+    const result = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
+    expect(consumableNotice('ship', result)).toBe('この消耗品を操作する権限がありません。');
+  });
+  it('ストッカー設定は CSRF トークンを付け、権限不足を画面に伝える', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'DEV-1', counts: [] }, 10_000);
+    expect(fetch).toHaveBeenLastCalledWith('/devices/DEV-1/stocker-setting', expect.objectContaining({
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+    }));
+    expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません。');
   });
 
   it('知らない結果、断られた、応答がないときは failed（やり直さない）', async () => {

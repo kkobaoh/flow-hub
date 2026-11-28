@@ -1,5 +1,6 @@
+import { screenFetch } from '../../shared/api/screenSession';
 import type { Permission } from '../auth/permissions';
-import type { Duration, Role, UserAccount } from './users';
+import type { Duration, PermissionChange, Role, UserAccount } from './users';
 
 export interface UserDirectory {
   readonly currentUserId: string;
@@ -30,7 +31,7 @@ interface UserWire {
 export class DirectoryAccessError extends Error {}
 
 async function read(name: string, signal: AbortSignal): Promise<Response> {
-  const response = await fetch('/identity/user/' + name, { signal, cache: 'no-store' });
+  const response = await screenFetch('/identity/user/' + name, { signal, cache: 'no-store' });
   if (response.status === 401 || response.status === 403) throw new DirectoryAccessError();
   if (!response.ok) throw new Error('一覧を取得できませんでした。');
   return response;
@@ -48,13 +49,12 @@ export async function fetchUserDirectory(signal: AbortSignal): Promise<UserDirec
   const readAt = performance.now();
   const users: UserWire[] = await response.json();
   const roles: RoleWire[] = await (await read('roles', signal)).json();
-  const account: { userId: string } = await (await read('account', signal)).json();
-  const currentRole = users.find(user => user.id === account.userId)?.role;
+  const account: { userId: string; permissions: Permission[] } = await (await read('account', signal)).json();
   const firstExpiry = users.reduce((first, user) => user.lockedUntil ? Math.min(first, Date.parse(user.lockedUntil)) : first, Infinity);
   const now = Number.isFinite(serverTime) ? serverTime + (performance.now() - readAt) : Date.now();
   return {
     currentUserId: account.userId,
-    canAddUser: roles.some(role => role.id === currentRole && role.fixed),
+    canAddUser: account.permissions.includes('userAdmin'),
     ...(Number.isFinite(firstExpiry) && { refreshAfterMs: Math.max(1, firstExpiry - now) }),
     users: users.map(user => ({
       id: user.id, role: user.role, lastLogin: user.lastLogin ? new Date(user.lastLogin) : null,
@@ -68,15 +68,32 @@ export async function fetchUserDirectory(signal: AbortSignal): Promise<UserDirec
   };
 }
 
-async function postDirectory(path: string, data: Record<string, string>): Promise<Response> {
-  const form = await fetch('/identity/user/session', { cache: 'no-store' });
+async function postDirectory(path: string, data: Record<string, string> | readonly PermissionChange[]): Promise<Response> {
+  const form = await screenFetch('/identity/user/session', { cache: 'no-store' });
   if (!form.ok) throw new Error('ログイン状態を確認してください。');
   const { requestToken } = await form.json();
-  return fetch('/identity/user/' + path, {
+  return screenFetch('/identity/user/' + path, {
     method: 'POST', cache: 'no-store',
     headers: { 'Content-Type': 'application/json', 'X-FlowHub-CSRF': requestToken },
     body: JSON.stringify(data),
   });
+}
+
+export async function saveRole(id: string | null, role: { name: string; timeout: Duration }): Promise<void> {
+  const minutes = role.timeout.amount * { days: 1440, hours: 60, minutes: 1 }[role.timeout.unit];
+  const response = await postDirectory('roles/save', { ...(id === null ? {} : { roleId: id }), name: role.name, minutes: String(minutes) });
+  if (response.status === 409) throw new Error('このロール名はすでに使われています。');
+  if (response.status === 400) throw new Error(await response.json().catch(() => '入力内容とログイン状態を確認してください。'));
+  if (response.status === 403) throw new Error('ロールの保存には管理者権限が必要です。');
+  if (response.status === 404) throw new Error('対象のロールが見つかりません。');
+  if (!response.ok) throw new Error('ロールの保存結果を確認できませんでした。');
+}
+
+export async function savePermissions(changes: readonly PermissionChange[]): Promise<void> {
+  const response = await postDirectory('roles/permissions', changes);
+  if (response.status === 404) throw new Error('対象のロールが削除されたため、変更をすべて取り消しました。一覧を読み直します。');
+  if (response.status === 403) throw new Error('パーミッションの保存には管理者権限が必要です。');
+  if (!response.ok) throw new Error('パーミッションの保存結果を確認できませんでした。一覧を読み直します。');
 }
 
 export async function deleteRole(roleId: string): Promise<void> {

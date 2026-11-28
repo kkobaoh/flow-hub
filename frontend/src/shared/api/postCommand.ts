@@ -1,10 +1,37 @@
+import { screenFetch } from './screenSession';
 /** 画面からの操作の結果。応答がない・断られたときは failed（やり直さない）。 */
 export type CommandResult = 'ok' | 'failed';
+
+export async function postWithSession(baseUrl: string, path: string, timeoutMs: number, body?: unknown): Promise<Response> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const session = await screenFetch(`${baseUrl}/identity/user/session`, { cache: 'no-store', signal });
+  if (!session.ok) throw new Error(`ログイン状態を確認できませんでした（${session.status}）。`);
+  const { requestToken } = await session.json();
+  const headers: Record<string, string> = { 'X-FlowHub-CSRF': requestToken };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  return screenFetch(`${baseUrl}${path}`, { method: 'POST', headers, signal, body: JSON.stringify(body) });
+}
+
+/** CSRF トークン付きで操作を送り、権限不足と業務上の結果を呼び出し元に返す。 */
+export async function postSessionOperation<T extends string>(
+  baseUrl: string, path: string, timeoutMs: number, body: unknown, results: readonly T[],
+): Promise<T | 'forbidden' | 'failed'> {
+  try {
+    const response = await postWithSession(baseUrl, path, timeoutMs, body);
+    if (response.status === 403) return 'forbidden';
+    if (!response.ok) return 'failed';
+    const result: unknown = (await response.json()).result;
+    return results.find(candidate => candidate === result) ?? 'failed';
+  } catch (error) {
+    console.warn(`${path} の結果を確認できませんでした。`, error);
+    return 'failed';
+  }
+}
 
 /** HTTP の窓口へ POST で送る。応答がない（timeoutMs を過ぎた）・つながらない・断られたときは failed にして、やり直さない。 */
 export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
   try {
-    const response = await fetch(`${baseUrl}${path}`, { method: 'POST', signal: AbortSignal.timeout(timeoutMs) });
+    const response = await postWithSession(baseUrl, path, timeoutMs);
     return response.ok ? 'ok' : 'failed';
   } catch (error) {
     console.warn(`${path} を送れませんでした。`, error);
@@ -23,14 +50,16 @@ export async function postOperation<T extends string>(
   body: unknown,
   timeoutMs: number,
   results: ReadonlySet<T>,
-): Promise<T | 'refused' | 'failed'> {
+  withSession = false,
+): Promise<T | 'refused' | 'failed' | 'forbidden'> {
   try {
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = withSession ? await postWithSession(baseUrl, path, timeoutMs, body) : await screenFetch(`${baseUrl}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
+    if (withSession && response.status === 403) return 'forbidden';
     if (response.status === 409) {
       return 'refused';
     }

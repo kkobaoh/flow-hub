@@ -1,3 +1,5 @@
+import { screenFetch } from '../../../shared/api/screenSession';
+import { postWithSession } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
 import type { MapDraft } from '../mapEdit';
 import { heading, panelId, type Connection, type Panel, type PanelType } from '../model';
@@ -26,10 +28,10 @@ export interface CarrierHeight {
 /** キャリアの高さを入れた結果。saved なら、今の設定（空にしたら null）も返す。 */
 export type CarrierHeightOutcome =
   | { readonly result: 'saved'; readonly height: CarrierHeight | null }
-  | { readonly result: 'notTransferPanel' | 'noMap' | 'failed' };
+  | { readonly result: 'notTransferPanel' | 'noMap' | 'forbidden' | 'failed' };
 
 /** 下書きを保存した結果。stale は、読んだあとにほかの人が保存したか公開した（保存していない）。 */
-export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly revision: number } | { readonly result: 'failed' };
+export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly revision: number } | { readonly result: 'failed' } | { readonly result: 'forbidden' };
 
 const PANEL_TYPES: ReadonlySet<string> = new Set<PanelType>(['Normal', 'Transfer', 'Standby', 'SpecialTransfer']);
 
@@ -85,12 +87,8 @@ function parseHeight(value: Record<string, unknown>): CarrierHeight {
 /** キャリアの高さを入れる（null で設定なしにする。すぐ使う）。応答がなければ failed（やり直さない）。 */
 export async function saveCarrierHeight(baseUrl: string, panel: string, heightMm: number | null, timeoutMs: number): Promise<CarrierHeightOutcome> {
   try {
-    const response = await fetch(`${baseUrl}/map/carrier-heights/${encodeURIComponent(panel)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ heightMm }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await postWithSession(baseUrl, `/map/carrier-heights/${encodeURIComponent(panel)}`, timeoutMs, { heightMm });
+    if (response.status === 403) return { result: 'forbidden' };
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body)) {
       if (body.result === 'saved') {
@@ -111,6 +109,8 @@ export async function saveCarrierHeight(baseUrl: string, panel: string, heightMm
 /** 画面に出す、キャリアの高さの結果の知らせ（保存できたら null）。 */
 export function carrierHeightNotice(panel: string, outcome: CarrierHeightOutcome): string | null {
   switch (outcome.result) {
+    case 'forbidden':
+      return 'キャリアの高さを変更する権限がありません。';
     case 'saved':
       return null;
     case 'notTransferPanel':
@@ -193,7 +193,7 @@ export function toWireDraft(draft: MapDraft): Record<string, unknown> {
 /** 下書きを読む。timeoutMs を過ぎても応答がないか、形が正しくなければ failed（やり直さない）。 */
 export async function loadMapDraft(baseUrl: string, timeoutMs: number): Promise<MapDraftLoad | 'failed'> {
   try {
-    const response = await fetch(`${baseUrl}/map/draft`, { signal: AbortSignal.timeout(timeoutMs) });
+    const response = await screenFetch(`${baseUrl}/map/draft`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
       console.warn(`マップの下書きを読めませんでした（${response.status}）。`);
       return 'failed';
@@ -210,12 +210,8 @@ const SAVE_RESULTS: ReadonlySet<'saved' | 'stale'> = new Set(['saved', 'stale'] 
 /** 下書きを保存する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。 */
 export async function saveMapDraft(baseUrl: string, revision: number, draft: MapDraft, timeoutMs: number): Promise<MapDraftSaveOutcome> {
   try {
-    const response = await fetch(`${baseUrl}/map/draft`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revision, draft: toWireDraft(draft) }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await postWithSession(baseUrl, '/map/draft', timeoutMs, { revision, draft: toWireDraft(draft) });
+    if (response.status === 403) return { result: 'forbidden' };
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && typeof body.result === 'string' && (SAVE_RESULTS as ReadonlySet<string>).has(body.result) && typeof body.revision === 'number') {
       return { result: body.result as 'saved' | 'stale', revision: body.revision };
@@ -234,12 +230,8 @@ export const VALIDATION_FAILED = '検証できませんでした。サーバー�
 /** 下書きをサーバーで検証し、見つかった問題を返す（保存はしない）。検証できなければ、そのことを問題として返す（やり直さない）。 */
 export async function validateMapDraft(baseUrl: string, draft: MapDraft, timeoutMs: number): Promise<readonly string[]> {
   try {
-    const response = await fetch(`${baseUrl}/map/draft/validate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ draft: toWireDraft(draft) }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await postWithSession(baseUrl, '/map/draft/validate', timeoutMs, { draft: toWireDraft(draft) });
+    if (response.status === 403) return ['マップを検証する権限がありません。'];
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && Array.isArray(body.problems) && body.problems.every((p) => typeof p === 'string')) {
       return body.problems as string[];
@@ -260,7 +252,7 @@ export async function validateMapDraft(baseUrl: string, draft: MapDraft, timeout
  */
 export type MapPublishOutcome =
   | { readonly result: 'published'; readonly version: number; readonly agvs: readonly string[] }
-  | { readonly result: 'stale' | 'running' | 'failed' }
+  | { readonly result: 'stale' | 'running' | 'failed' | 'forbidden' }
   | { readonly result: 'agvMoving'; readonly agvs: readonly string[] }
   | { readonly result: 'problems'; readonly problems: readonly string[] };
 
@@ -269,12 +261,8 @@ const strings = (value: unknown): value is string[] => Array.isArray(value) && v
 /** 下書きを公開する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。 */
 export async function publishMapDraft(baseUrl: string, revision: number, draft: MapDraft, timeoutMs: number): Promise<MapPublishOutcome> {
   try {
-    const response = await fetch(`${baseUrl}/map/draft/publish`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revision, draft: toWireDraft(draft) }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await postWithSession(baseUrl, '/map/draft/publish', timeoutMs, { revision, draft: toWireDraft(draft) });
+    if (response.status === 403) return { result: 'forbidden' };
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && strings(body.problems) && strings(body.agvs)) {
       switch (body.result) {
@@ -302,6 +290,8 @@ export async function publishMapDraft(baseUrl: string, revision: number, draft: 
 /** 画面に出す、公開の結果の知らせ（公開できたら null）。 */
 export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
   switch (outcome.result) {
+    case 'forbidden':
+      return 'マップを公開する権限がありません。';
     case 'published':
       return null;
     case 'stale':
@@ -322,6 +312,8 @@ export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
 /** 画面に出す、下書きの保存の結果の知らせ（保存できたら null）。 */
 export function mapDraftNotice(outcome: MapDraftSaveOutcome): string | null {
   switch (outcome.result) {
+    case 'forbidden':
+      return 'マップの下書きを保存する権限がありません。';
     case 'saved':
       return null;
     case 'stale':

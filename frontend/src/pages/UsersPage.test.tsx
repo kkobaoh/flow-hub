@@ -156,7 +156,8 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
   });
 
   it('ロールを加える：時間は数と単位で入れる', () => {
-    const { container, onSaveRole } = setup();
+    const onSaveRole = vi.fn();
+    const { container } = render(<UsersPage readOnly users={users} roles={roles} onSaveRole={onSaveRole} />);
 
     click(tab(container, 'ロール'));
     click(byText(container, 'ロールを加える'));
@@ -168,6 +169,18 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     click(byText(d, 'ロールを保存する'));
 
     expect(onSaveRole).toHaveBeenCalledWith(null, { name: '点検', timeout: { amount: 30, unit: 'minutes' } });
+  });
+
+  it('保存済みの固定管理者ロールは無操作期限だけを編集できる', () => {
+    const onSaveRole = vi.fn();
+    const { container } = render(<UsersPage readOnly users={users} roles={roles} onSaveRole={onSaveRole} />);
+    click(tab(container, 'ロール'));
+    click(byText(row(container, '管理者'), '変える'));
+    const d = container.querySelector('[role="dialog"]')!;
+    expect(d.querySelector('[aria-label="ロールの名前"]')).toBeNull();
+    change(d.querySelector<HTMLInputElement>('[aria-label="ログインしておける時間"]')!, '2');
+    click(byText(d, 'ロールを保存する'));
+    expect(onSaveRole).toHaveBeenCalledWith('admin', { name: '管理者', timeout: { amount: 2, unit: 'hours' } });
   });
 
   it('パーミッション：管理者の列と「すべての画面を見る」は変えられず、変えたら保存できる', () => {
@@ -197,5 +210,22 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
 
     expect(byText(container, 'ユーザーを加える').disabled).toBe(true);
     expect(container.textContent).toContain('管理者のロールで使えます');
+  });
+
+  it('一覧の再取得でほかの管理者の変更を表示し、自分が変更したチェックだけを保存する', async () => {
+    const onSavePermissions = vi.fn();
+    const show = (data: Role[]) => <UsersPage readOnly users={users} roles={data} onSavePermissionChanges={onSavePermissions} />;
+    const { container, rerender } = render(show(roles));
+    click(tab(container, 'ロール'));
+    const manual = container.querySelector<HTMLInputElement>('input[aria-label="夜勤：マニュアル操作"]')!;
+    expect(manual.disabled).toBe(false);
+    click(manual);
+    click(manual);
+    expect(byText(container, 'パーミッションを保存する').disabled).toBe(true);
+    click(manual);
+    rerender(show(roles.map(role => role.id === 'night' ? { ...role, permissions: new Set(['operation']) } : role)));
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="夜勤：運転状態のスタート・停止"]')!.checked).toBe(true);
+    await act(async () => click(byText(container, 'パーミッションを保存する')));
+    expect(onSavePermissions).toHaveBeenCalledWith([{ roleId: 'night', permission: 'manual', enabled: true }]);
   });
 });

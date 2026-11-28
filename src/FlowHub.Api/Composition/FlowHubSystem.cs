@@ -106,7 +106,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Task Initialize(DbContext context, CancellationToken token) => Databases.InitializeAsync(context, database, token);
 
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
-        var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
+        var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
         var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
         if (!setupComplete && !settings.HasSetupPassword)
         {
@@ -278,7 +278,11 @@ internal sealed partial class FlowHubSystem : IDisposable
             // リクエストが途中で切れても、受け付けた処理のイベントは届け、画面へ様子を送る
             await AfterWorkAsync(CancellationToken.None).ConfigureAwait(false);
         });
-        app.MapHub<ScreenHub>("/hubs/screen", options => options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15));
+        app.MapHub<ScreenHub>("/hubs/screen", options =>
+        {
+            options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+            options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
+        }).RequireAuthorization(UserLoginEndpoints.Ready);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider);
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider);

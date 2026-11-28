@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FlowHub.Identity.Infrastructure;
 
 public sealed record UserSession(string UserId, string CredentialStamp, bool MustChangePassword);
+public sealed record CurrentAccount(string UserId, IReadOnlyList<string> Permissions);
 
 public enum RoleChangeResult { Changed, Forbidden, NotFound, LastAdministrator }
 
@@ -64,15 +65,27 @@ public sealed class UserLoginStore
 
     internal UserLoginStore(DbContextOptions<IdentityDbContext> options) => _options = options;
 
-    public async Task<TimeSpan> GetIdleTimeoutAsync(string userId, TimeSpan? administratorOverride, CancellationToken token)
+    public async Task<CurrentAccount?> GetCurrentAccountAsync(UserSession session, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        await using var db = new IdentityDbContext(_options);
+        var account = await (from user in db.Users.AsNoTracking()
+                             join role in db.Roles on user.RoleId equals role.Id
+                             where user.Id == session.UserId && !user.MustChangePassword
+                             select new { User = user, Permissions = role.Permissions.Select(p => p.Permission).ToList() })
+            .SingleOrDefaultAsync(token).ConfigureAwait(false);
+        return account is not null && Session(account.User) == session
+            ? new CurrentAccount(session.UserId, account.Permissions) : null;
+    }
+
+    public async Task<TimeSpan> GetIdleTimeoutAsync(string userId, CancellationToken token)
     {
         await using var db = new IdentityDbContext(_options);
         var role = await (from user in db.Users
                           join r in db.Roles on user.RoleId equals r.Id
                           where user.Id == userId
-                          select new { r.Id, r.IdleTimeoutTicks }).SingleAsync(token).ConfigureAwait(false);
-        return role.Id == InitialRoles.Administrator.Id && administratorOverride.HasValue
-            ? administratorOverride.Value : TimeSpan.FromTicks(role.IdleTimeoutTicks);
+                          select r.IdleTimeoutTicks).SingleAsync(token).ConfigureAwait(false);
+        return TimeSpan.FromTicks(role);
     }
 
     public async Task<AddUserResult> AddAsync(UserSession actor, string userId, CancellationToken token)
@@ -110,6 +123,60 @@ public sealed class UserLoginStore
             .ExecuteUpdateAsync(change => change.SetProperty(r => r.Name, r => r.Name), token).ConfigureAwait(false);
         var caller = await db.Users.FindAsync([actor.UserId], token).ConfigureAwait(false);
         return !actor.MustChangePassword && caller is not null && Session(caller) == actor && caller.RoleId == InitialRoles.Administrator.Id;
+    }
+
+    public async Task<SaveRoleResult> SaveRoleAsync(UserSession actor, string? roleId, string? name, string? minutes, DateTimeOffset now, CancellationToken token)
+    {
+        await using var db = new IdentityDbContext(_options);
+        await using var transaction = await db.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        if (!await LockAndCheckAdministratorAsync(db, actor, token).ConfigureAwait(false)) return SaveRoleResult.Forbidden;
+        name = name?.Trim();
+        if (string.IsNullOrEmpty(name)) return SaveRoleResult.InvalidName;
+        if (!RoleRules.TryGetIdleTimeout(minutes, now, out var timeout))
+            return SaveRoleResult.InvalidTimeout;
+        var role = roleId is null ? new RoleRow { Id = Guid.NewGuid().ToString("N"), Name = name } :
+            await db.Roles.SingleOrDefaultAsync(r => r.Id == roleId, token).ConfigureAwait(false);
+        if (role is null) return SaveRoleResult.NotFound;
+        if (role.Id == InitialRoles.Administrator.Id && role.Name != name) return SaveRoleResult.InvalidName;
+        if (await db.Roles.AnyAsync(r => r.Name == name && r.Id != role.Id, token).ConfigureAwait(false)) return SaveRoleResult.Duplicate;
+        role.Name = name;
+        role.IdleTimeoutTicks = timeout.Ticks;
+        role.IdleTimeoutInitialized = true;
+        if (roleId is null) db.Roles.Add(role);
+        await db.SaveChangesAsync(token).ConfigureAwait(false);
+        await transaction.CommitAsync(token).ConfigureAwait(false);
+        return SaveRoleResult.Saved;
+    }
+
+    public async Task<SavePermissionsResult> SavePermissionsAsync(UserSession actor, IReadOnlyList<PermissionChange> changes, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        await using var db = new IdentityDbContext(_options);
+        await using var transaction = await db.Database.BeginTransactionAsync(token).ConfigureAwait(false);
+        if (!await LockAndCheckAdministratorAsync(db, actor, token).ConfigureAwait(false)) return SavePermissionsResult.Forbidden;
+        var cells = new HashSet<(string, string)>();
+        foreach (var change in changes)
+        {
+            if (change is null || string.IsNullOrEmpty(change.RoleId) || change.RoleId == InitialRoles.Administrator.Id
+                || !RoleDirectory.EditablePermissions.Contains(change.Permission) || !cells.Add((change.RoleId, change.Permission)))
+                return SavePermissionsResult.Invalid;
+        }
+        var ids = changes.Select(change => change.RoleId).Distinct().ToArray();
+        var roles = await db.Roles.Where(role => ids.Contains(role.Id)).Include(role => role.Permissions)
+            .ToDictionaryAsync(role => role.Id, token).ConfigureAwait(false);
+        if (roles.Count != ids.Length) return SavePermissionsResult.NotFound;
+        foreach (var change in changes)
+        {
+            var permissions = roles[change.RoleId].Permissions;
+            var row = permissions.Find(p => p.Permission == change.Permission);
+            if (change.Enabled && row is null)
+                permissions.Add(new RolePermissionRow { RoleId = change.RoleId, Permission = change.Permission });
+            else if (!change.Enabled && row is not null)
+                db.Remove(row);
+        }
+        await db.SaveChangesAsync(token).ConfigureAwait(false);
+        await transaction.CommitAsync(token).ConfigureAwait(false);
+        return SavePermissionsResult.Saved;
     }
 
     public async Task<DeleteRoleResult> DeleteRoleAsync(UserSession actor, string roleId, CancellationToken token)

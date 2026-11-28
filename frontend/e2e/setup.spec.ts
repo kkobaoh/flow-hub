@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { screenSessionFile } from '../playwright.config';
 
 test('初期設定は一度だけ完了でき、もう一つのセッションからは管理者を増やせない', async ({ page, browser, baseURL }) => {
   const other = await browser.newContext({ baseURL });
   try {
     const second = await other.newPage();
     await second.goto('/#/users');
-    await expect(second.getByRole('link', { name: 'ログイン画面へ' })).toBeVisible();
+    await expect(second).toHaveURL(/\/login$/);
     for (const tab of [page, second]) {
       await tab.goto('/setup');
       await tab.getByLabel('設置先のパスワード').fill('e2e-only-setup-password');
@@ -60,6 +61,40 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     await expect(page.getByRole('cell', { name: 'admin01', exact: true })).toHaveCount(0);
     await page.getByRole('tab', { name: 'ロール' }).click();
     await expect(page.getByRole('checkbox', { name: '管理者：ユーザーとロールの管理' })).toBeChecked();
+    await page.getByRole('button', { name: 'ロールを加える' }).click();
+    const roleDialog = page.getByRole('dialog');
+    await roleDialog.getByLabel('ロールの名前').fill(' 夜勤 ');
+    await roleDialog.getByRole('button', { name: 'ロールを保存する' }).click();
+    const night = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '夜勤', exact: true }) }).first();
+    await expect(night).toContainText('8時間');
+    await night.getByRole('button', { name: '変える', exact: true }).click();
+    await roleDialog.getByLabel('ロールの名前').fill('夜間運用');
+    await roleDialog.getByLabel('ログインしておける時間').fill('2');
+    await roleDialog.getByRole('button', { name: 'ロールを保存する' }).click();
+    await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: '夜間運用', exact: true }) }).first()).toContainText('2時間');
+    const manual = page.getByRole('checkbox', { name: '夜間運用：マニュアル操作', exact: true });
+    await manual.check();
+    const saved = page.waitForResponse(response => response.url().endsWith('/identity/user/roles/permissions'));
+    await page.getByRole('button', { name: 'パーミッションを保存する' }).click();
+    expect((await saved).status()).toBe(204);
+    await page.reload();
+    await page.getByRole('tab', { name: 'ロール' }).click();
+    await expect(manual).toBeChecked();
+    const viewerManual = page.getByRole('checkbox', { name: '閲覧のみ：マニュアル操作', exact: true });
+    await viewerManual.check();
+    await manual.uncheck();
+    const rolesResponse = await page.request.get('/identity/user/roles');
+    const roleList: { id: string; name: string }[] = await rolesResponse.json();
+    const token = await page.request.get('/identity/user/session');
+    const removed = await page.request.post('/identity/user/roles/delete', {
+      headers: { 'X-FlowHub-CSRF': (await token.json()).requestToken },
+      data: { roleId: roleList.find(role => role.name === '夜間運用')!.id },
+    });
+    expect(removed.status()).toBe(204);
+    await page.getByRole('button', { name: 'パーミッションを保存する' }).click();
+    await expect(page.getByRole('alert')).toContainText('対象のロールが削除された');
+    await expect(manual).toHaveCount(0);
+    await expect(viewerManual).not.toBeChecked();
     await page.getByRole('tab', { name: 'ユーザー', exact: true }).click();
     await page.getByRole('button', { name: 'ユーザーを加える' }).click();
     const dialog = page.getByRole('dialog');
@@ -93,7 +128,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     const self = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'first-admin', exact: true }) });
     await expect(self.getByRole('button', { name: '仮のパスワードにする' })).toBeDisabled();
     const resetPath = '/identity/user/users/temporary-password';
-    const adminSession = await page.request.get('/identity/user/session');
+    const adminSession = await page.request.get('/identity/user/session', { maxRetries: 1 });
     const adminToken = (await adminSession.json()).requestToken;
     expect((await page.request.post(resetPath, { data: { userId: 'operator02' } })).status()).toBe(400);
     expect((await page.request.post(resetPath, {
@@ -115,8 +150,11 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     const firstAdminRole = page.getByLabel('first-admin のロール');
     const operatorRole = page.getByLabel('operator02 のロール');
     await expect(firstAdminRole).toBeDisabled();
+    const readPermissions = async () => (await (await second.request.get('/identity/user/account')).json()).permissions as string[];
+    expect(await readPermissions()).not.toContain('userAdmin');
     await operatorRole.selectOption('admin');
     await expect(firstAdminRole).toBeEnabled();
+    expect(await readPermissions()).toContain('userAdmin');
     await page.reload();
     await expect(operatorRole).toHaveValue('admin');
     await firstAdminRole.selectOption('viewer');
@@ -178,10 +216,12 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
         });
         return response.status();
       }));
-    expect(attempts.sort()).toEqual([204, 409]);
+    expect([...attempts].sort()).toEqual([204, 409]);
     const directory = await second.request.get('/identity/user/users');
     const accounts: { role: string }[] = await directory.json();
     expect(accounts.filter(user => user.role === 'admin')).toHaveLength(1);
+    const adminContext = attempts[0] === 409 ? page.context() : other;
+    await adminContext.storageState({ path: screenSessionFile });
   } finally {
     await other.close();
   }

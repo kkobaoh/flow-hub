@@ -95,64 +95,90 @@ describe('loadMapDraft と saveMapDraft', () => {
   it('検証する。見つかった問題を返し、応答がなければ、検証できなかったことを問題として返す', async () => {
     const fetch = vi
       .fn()
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ problems: ['P1 がつながっていません。'] }), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockRejectedValueOnce(new Error('切れた'));
     vi.stubGlobal('fetch', fetch);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     expect(await validateMapDraft('', draft, 1000)).toEqual(['P1 がつながっていません。']);
-    expect((fetch.mock.calls[0] as [string, RequestInit])[0]).toBe('/map/draft/validate');
-    expect(JSON.parse((fetch.mock.calls[0] as [string, RequestInit])[1].body as string)).toEqual({ draft: wireDraft });
+    expect((fetch.mock.calls[1] as [string, RequestInit])[0]).toBe('/map/draft/validate');
+    expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ draft: wireDraft });
+    expect(await validateMapDraft('', draft, 1000)).toEqual(['マップを検証する権限がありません。']);
     expect(await validateMapDraft('', draft, 1000)).toEqual([VALIDATION_FAILED]);
   });
 
   it('キャリアの高さを入れる・空にする。断られたら理由を出す', async () => {
     const fetch = vi
       .fn()
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'saved', height: { panel: 'D1', heightMm: 350, source: 'manual', setAt: '2026-11-26T09:00:00Z' } }), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'saved', height: null }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'notTransferPanel', height: null }), { status: 200 }));
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'notTransferPanel', height: null }), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal('fetch', fetch);
 
     expect(await saveCarrierHeight('', 'D1', 350, 1000)).toEqual({ result: 'saved', height: { heightMm: 350, source: 'manual', at: new Date('2026-11-26T09:00:00Z') } });
-    expect((fetch.mock.calls[0] as [string, RequestInit])[0]).toBe('/map/carrier-heights/D1');
+    expect(fetch.mock.calls[1]).toEqual(['/map/carrier-heights/D1', expect.objectContaining({
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+    })]);
     expect(await saveCarrierHeight('', 'D1', null, 1000)).toEqual({ result: 'saved', height: null });
-    expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ heightMm: null });
+    expect(JSON.parse((fetch.mock.calls[3] as [string, RequestInit])[1].body as string)).toEqual({ heightMm: null });
     expect(carrierHeightNotice('P1', await saveCarrierHeight('', 'P1', 350, 1000))).toBe('P1 は、公開中の版の受け渡しパネルではないので、保存しませんでした。');
+    expect(carrierHeightNotice('D1', await saveCarrierHeight('', 'D1', null, 1000))).toBe('キャリアの高さを変更する権限がありません。');
   });
 
   it('公開する。結果ごとに中身を返し、応答がなければ failed', async () => {
     const reply = (body: object) => new Response(JSON.stringify({ version: 0, problems: [], agvs: [], ...body }), { status: 200 });
     const fetch = vi
       .fn()
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(reply({ result: 'published', version: 4, agvs: ['AGV-2'] }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(reply({ result: 'agvMoving', agvs: ['AGV-1'] }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(reply({ result: 'problems', problems: ['P1 がつながっていません。'] }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockRejectedValueOnce(new Error('切れた'));
     vi.stubGlobal('fetch', fetch);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'published', version: 4, agvs: ['AGV-2'] });
-    expect((fetch.mock.calls[0] as [string, RequestInit])[0]).toBe('/map/draft/publish');
-    expect(JSON.parse((fetch.mock.calls[0] as [string, RequestInit])[1].body as string)).toEqual({ revision: 3, draft: wireDraft });
+    expect((fetch.mock.calls[1] as [string, RequestInit])[0]).toBe('/map/draft/publish');
+    expect(JSON.parse((fetch.mock.calls[1] as [string, RequestInit])[1].body as string)).toEqual({ revision: 3, draft: wireDraft });
     const moving = await publishMapDraft('', 3, draft, 1000);
     expect(mapPublishNotice(moving)).toBe('AGV-1 が走っているので、公開しませんでした。止まってから、公開してください。');
     expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('公開しませんでした。P1 がつながっていません。');
+    expect(mapPublishNotice(await publishMapDraft('', 3, draft, 1000))).toBe('マップを公開する権限がありません。');
     expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
   });
 
   it('保存する。古い番号なら stale、応答がなければ failed', async () => {
     const fetch = vi
       .fn()
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'saved', revision: 4 }), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ result: 'stale', revision: 5 }), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockRejectedValueOnce(new Error('切れた'));
     vi.stubGlobal('fetch', fetch);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'saved', revision: 4 });
-    expect(JSON.parse((fetch.mock.calls[0] as [string, RequestInit])[1].body as string)).toEqual({ revision: 3, draft: wireDraft });
+    expect(fetch.mock.calls[1]).toEqual(['/map/draft', expect.objectContaining({
+      headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
+      body: JSON.stringify({ revision: 3, draft: wireDraft }),
+    })]);
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'stale', revision: 5 });
+    expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'forbidden' });
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
   });
 });
