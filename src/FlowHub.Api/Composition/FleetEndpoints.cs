@@ -25,7 +25,7 @@ internal static partial class FleetEndpoints
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var types = endpoints.MapGroup("/agv-types").RequireScreenCommand("configure");
+        var types = endpoints.MapGroup("/agv-types").RequirePage("viewAgvs").RequireScreenCommand("configure");
         types.MapPost("", (TypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV の種類を加える", body.Id ?? "", () => catalog.AddTypeAsync(body.ToInput(body.Id), cancellationToken)));
 

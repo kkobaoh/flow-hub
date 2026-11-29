@@ -32,14 +32,15 @@ internal static partial class MapDraftEndpoints
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
-        endpoints.MapGet("/map/draft", () =>
+        var mapPage = endpoints.MapGroup("/map").RequirePage("viewMapEdit");
+        mapPage.MapGet("/draft", () =>
         {
             var state = map.ReadDraft();
             var draft = state.Saved?.Draft ?? (map.Current is { Drawing: not null } current ? MapDraft.FromSnapshot(current) : null);
             return Results.Json(new DraftResponse(state.Revision, state.Saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
         }).RequireAuthorization(UserLoginEndpoints.Ready);
 
-        var edits = endpoints.MapGroup("/map").RequireScreenCommand("configure");
+        var edits = mapPage.MapGroup("").RequireScreenCommand("configure");
         edits.MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
         {
             if (string.IsNullOrWhiteSpace(panel) || body.HeightMm is <= 0)

@@ -120,7 +120,7 @@ internal sealed partial class MapPublisher(
             await notices.PostAsync(
                 $"マップの版{version}を公開し、{string.Join("、", names)} を切り離しにしました",
                 "いるパネルが新しい版にないため、位置がわからなくなりました。位置を指定して、切り離しから戻してください。",
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, "viewMapEdit").ConfigureAwait(false);
         }
 
         return new MapPublishOutcome(MapPublishResult.Published, version, [], names);

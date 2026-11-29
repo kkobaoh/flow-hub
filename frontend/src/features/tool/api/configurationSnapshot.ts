@@ -78,7 +78,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     }),
     devices: records(value.devices, '装置').map((d) => {
       const id = text(d.id, '装置の ID');
-      if (!Array.isArray(d.slots) || d.slots.length === 0) {
+      if (!Array.isArray(d.slots) || (d.slots.length === 0 && value.locationsOnly !== true)) {
         throw new TypeError(`装置 ${id} のストッカーが正しくありません。`);
       }
       const slots = d.slots.map((n: unknown) => positiveInteger(n, `装置 ${id} のスロットの数`));

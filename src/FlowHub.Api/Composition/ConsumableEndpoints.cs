@@ -32,7 +32,7 @@ internal static partial class ConsumableEndpoints
         ArgumentNullException.ThrowIfNull(toolPlanning);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var stockerSettings = endpoints.MapGroup("/devices/{deviceId}").RequireScreenCommand("stockerSetting");
+        var stockerSettings = endpoints.MapGroup("/devices/{deviceId}").RequirePage("viewDevices").RequireScreenCommand("stockerSetting");
         stockerSettings.MapPost("/stocker-setting", (string deviceId, StockerSettingBody body, CancellationToken cancellationToken) =>
         {
             if (consumables.Devices.All(d => d.Value != deviceId))
@@ -54,7 +54,7 @@ internal static partial class ConsumableEndpoints
             });
         });
 
-        var operations = endpoints.MapGroup("/consumables/{id}").RequireScreenCommand("consumableOps");
+        var operations = endpoints.MapGroup("/consumables/{id}").RequirePage("viewStation").RequireScreenCommand("consumableOps");
         operations.MapPost("/ship", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "出庫", id, async () =>
             {
@@ -82,8 +82,8 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        MapDesignationEndpoints(operations, toolPlanning, logger);
-        MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequireScreenCommand("stockEdit"), consumables, toolPlanning, logger);
+        MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables").RequireScreenCommand("consumableOps"), toolPlanning, logger);
+        MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage("viewConsumables").RequireScreenCommand("stockEdit"), consumables, toolPlanning, logger);
     }
 
     private static void MapManualEntryEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger)

@@ -12,6 +12,7 @@ type State = { kind: 'loading' | 'failed' } | { kind: 'ready'; account: Account 
 
 export function useCurrentAccount(screen: string, target: string | null, connection: string, fixture?: Account) {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [lastAccount, setLastAccount] = useState<Account | null>(null);
   const [attempt, setAttempt] = useState(0);
   const refresh = useCallback(() => setAttempt(value => value + 1), []);
   const reconnecting = useRef(false);
@@ -32,7 +33,11 @@ export function useCurrentAccount(screen: string, target: string | null, connect
         const response = await screenFetch('/identity/user/account', { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) throw new Error('本人情報を取得できませんでした。');
         const data: { userId: string; roleName: string; permissions: Permission[] } = await response.json();
-        if (!controller.signal.aborted) setState({ kind: 'ready', account: { ...data, permissions: new Set(data.permissions) } });
+        if (!controller.signal.aborted) {
+          const account = { ...data, permissions: new Set(data.permissions) };
+          setLastAccount(account);
+          setState({ kind: 'ready', account });
+        }
       } catch {
         if (!controller.signal.aborted) setState({ kind: 'failed' });
       }
@@ -40,5 +45,5 @@ export function useCurrentAccount(screen: string, target: string | null, connect
     void load();
     return () => controller.abort();
   }, [screen, target, attempt, fixture]);
-  return { account: fixture ?? (state.kind === 'ready' ? state.account : null), failed: !fixture && state.kind === 'failed', refresh };
+  return { lastAccount: fixture ?? lastAccount, account: fixture ?? (state.kind === 'ready' ? state.account : null), failed: !fixture && state.kind === 'failed', refresh };
 }

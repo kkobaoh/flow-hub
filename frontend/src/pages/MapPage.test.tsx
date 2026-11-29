@@ -190,6 +190,14 @@ describe('MapPage', () => {
     expect(onOpenEquipment).toHaveBeenCalledWith('devices', 'DEV-1');
   });
 
+  it('マップだけを閲覧できる人には設備の詳細と消耗品検索を表示しない', () => {
+    const { container } = render(<MapPage {...props({ user: { name: '担当', role: 'マップ', visible: new Set(['viewMap']) } })} />);
+    click(container.querySelector('[data-equipment="DEV-1"]')!);
+    expect(card(container)).toBeNull();
+    click(container.querySelector('button[aria-label="一覧"]')!);
+    expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(['AGV']);
+  });
+
   it('一覧のボタンで、左に一覧を出す。もう一度押すと閉じる', () => {
     const { container } = render(<MapPage {...props()} />);
     const listButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="一覧"]')!;

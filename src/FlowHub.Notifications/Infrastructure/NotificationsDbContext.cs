@@ -12,6 +12,7 @@ internal sealed class NoticeRow
 
     public string Title { get; set; } = string.Empty;
 
+    public string? RequiredPermission { get; set; }
     public string Detail { get; set; } = string.Empty;
 }
 

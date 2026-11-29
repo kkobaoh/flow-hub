@@ -345,6 +345,16 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var logins = _app!.Services.GetRequiredService<UserLoginStore>();
         var adminLogin = Assert.IsType<UserLoginResult.Accepted>(
             await logins.LoginAsync("first", "permanent-test-password", TimeProvider.System.GetUtcNow(), 5, TimeSpan.FromMinutes(15), Token));
+        var hideDirectory = new PermissionChange("viewer", "viewUsers", false);
+        var hideDraft = new PermissionChange("viewer", "viewMapEdit", false);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [hideDirectory, hideDraft], Token));
+        foreach (var path in new[] { "/identity/user/users", "/identity/user/roles", "/map/draft" })
+        {
+            using var hidden = await client.GetAsync(new Uri(path, UriKind.Relative), Token);
+            Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
+        }
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session,
+            [hideDirectory with { Enabled = true }, hideDraft with { Enabled = true }], Token));
         var enableOperation = new PermissionChange("viewer", "operation", true);
         const string controlPath = "/agvs/AGV-1/control";
         const string leaveDetached = """{"status":"assignmentPaused","panel":"A","heading":0}""";

@@ -10,6 +10,10 @@ const wire = {
 };
 
 describe('parseConfiguration', () => {
+  it('編集マップ用の設備一覧は、スロットの中身を受け取らずに表示できる', () => {
+    const devices = [{ id: 'DEV-1', panel: 'D1', slots: [], occupied: [], inUse: false }];
+    expect(parseConfiguration({ ...wire, locationsOnly: true, devices }).devices[0]?.panel).toBe('D1');
+  });
   it('サーバーから届いた消耗品の構成を、型にする（入庫の予定と在庫にある ID を、対応させた ID にまとめる）', () => {
     expect(parseConfiguration(wire)).toEqual({
       version: 3,

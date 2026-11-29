@@ -33,7 +33,7 @@ internal static partial class ConfigurationEndpoints
         ArgumentNullException.ThrowIfNull(transferPanels);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var commands = endpoints.MapGroup("/configuration").RequireScreenCommand("configure");
+        var commands = endpoints.MapGroup("/configuration").RequirePage("viewConsumableConfig").RequireScreenCommand("configure");
         MapEquipmentEndpoints(commands, consumables, transferPanels, logger);
 
         commands.MapPost("/process-types", (ProcessTypeBody body, CancellationToken cancellationToken) =>

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import type { Permissions } from '../auth/permissions';
 import { indicatorLight, lightLabel, type AgvId } from '../fleet/agv';
 import { attentionTag, type EquipmentId } from '../tool/equipment';
 import type { PanelId } from './model';
@@ -27,6 +28,7 @@ export interface ConsumableHit {
 }
 
 export interface ListPanelProps {
+  readonly visible?: Permissions | undefined;
   readonly agvs: readonly AgvDetail[];
   readonly equipment: readonly EquipmentDetail[];
   /** 消耗品を ID で探す。 */
@@ -65,7 +67,7 @@ interface Row {
 }
 
 /** 一覧（左に出す）。AGV・装置・ステーション・消耗品を探して選ぶ。 */
-export function ListPanel({ agvs, equipment, searchConsumables, isChargingPanel = () => false, onSelect, onHighlight, onClose }: ListPanelProps) {
+export function ListPanel({ agvs, equipment, visible, searchConsumables, isChargingPanel = () => false, onSelect, onHighlight, onClose }: ListPanelProps) {
   const searchId = useId();
   const [tab, setTab] = useState<Tab>('agv');
   const [queries, setQueries] = useState<Readonly<Record<Tab, string>>>({ agv: '', device: '', station: '', consumable: '' });
@@ -129,7 +131,7 @@ export function ListPanel({ agvs, equipment, searchConsumables, isChargingPanel 
       <div className="sticky top-0 z-1 bg-paper">
         <CardHeader titleId="list-title" title="一覧" numeric={false} onClose={onClose} />
         <div role="tablist" aria-label="一覧の種類" className="grid grid-cols-4 border-b border-line">
-          {TABS.map(([key, name]) => (
+          {TABS.filter(([key]) => !visible || key === 'agv' || visible.has(({ device: 'viewDevices', station: 'viewStation', consumable: 'viewConsumables' } as const)[key])).map(([key, name]) => (
             <button
               key={key}
               type="button"

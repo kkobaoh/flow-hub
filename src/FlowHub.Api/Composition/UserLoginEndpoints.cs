@@ -79,7 +79,7 @@ internal static class UserLoginEndpoints
             .AddPolicy(Ready, p => p.AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser().RequireClaim("stage", "ready"));
     }
 
-    internal static RouteGroupBuilder RequireScreenCommand(this RouteGroupBuilder group, string permission, string? alternative = null)
+    internal static RouteGroupBuilder RequirePage(this RouteGroupBuilder group, string permission)
     {
         group.RequireAuthorization(Ready);
         return group.AddEndpointFilter(async (invocation, next) =>
@@ -87,6 +87,21 @@ internal static class UserLoginEndpoints
             var http = invocation.HttpContext;
             var store = http.RequestServices.GetRequiredService<UserLoginStore>();
             var account = await store.GetCurrentAccountAsync(ReadTicket(http.User)!, http.RequestAborted).ConfigureAwait(false);
+            if (account is null) return Results.Unauthorized();
+            if (!account.Permissions.Contains(permission)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            http.Features.Set(account);
+            return await next(invocation).ConfigureAwait(false);
+        });
+    }
+
+    internal static RouteGroupBuilder RequireScreenCommand(this RouteGroupBuilder group, string permission, string? alternative = null)
+    {
+        group.RequireAuthorization(Ready);
+        return group.AddEndpointFilter(async (invocation, next) =>
+        {
+            var http = invocation.HttpContext;
+            var store = http.RequestServices.GetRequiredService<UserLoginStore>();
+            var account = http.Features.Get<CurrentAccount>() ?? await store.GetCurrentAccountAsync(ReadTicket(http.User)!, http.RequestAborted).ConfigureAwait(false);
             if (account is null) return Results.Unauthorized();
             if (!account.Permissions.Contains(permission) && (alternative is null || !account.Permissions.Contains(alternative)))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -165,9 +180,10 @@ internal static class UserLoginEndpoints
             var account = await store.GetCurrentAccountAsync(ReadTicket(user)!, token).ConfigureAwait(false);
             return account is null ? Results.Unauthorized() : Results.Ok(account);
         }).RequireAuthorization(Ready);
-        group.MapGet("/roles", (RoleDirectory directory, CancellationToken token) => directory.ListAsync(token))
+        var directoryPages = group.MapGroup("").RequirePage("viewUsers");
+        directoryPages.MapGet("/roles", (RoleDirectory directory, CancellationToken token) => directory.ListAsync(token))
             .RequireAuthorization(Ready);
-        group.MapGet("/users", (UserLoginStore store, CancellationToken token) => store.ListAsync(clock.GetUtcNow(), token))
+        directoryPages.MapGet("/users", (UserLoginStore store, CancellationToken token) => store.ListAsync(clock.GetUtcNow(), token))
             .RequireAuthorization(Ready);
         group.MapPost("/users", async (SetupEndpoints.CreateRequest request, HttpContext context, IAntiforgery csrf, UserLoginStore store, CancellationToken token) =>
         {
@@ -282,7 +298,7 @@ internal static class UserLoginEndpoints
         }).RequireAuthorization(SignedIn);
     }
 
-    private static UserSession? ReadTicket(ClaimsPrincipal? principal)
+    internal static UserSession? ReadTicket(ClaimsPrincipal? principal)
     {
         var id = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         var stamp = principal?.FindFirstValue("credential");

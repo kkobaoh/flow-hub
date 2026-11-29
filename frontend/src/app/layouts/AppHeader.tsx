@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RunIndicator } from '../../features/system/systemStatus';
-import { screens, type ScreenKey } from '../screens';
+import { screens, pagePermission, type ScreenKey } from '../screens';
 
 export interface SignedInUser {
+  readonly visible?: import('../../features/auth/permissions').Permissions;
   readonly name: string;
   /** ロールの名前。 */
   readonly role: string;
@@ -32,6 +33,7 @@ const smallButton =
 /** どの画面にも出す上の帯。左に名前と運転状態、右にユーザーとメニュー。名前を押すと、マップの画面へ移る。 */
 export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout }: AppHeaderProps) {
   const [open, setOpen] = useState(false);
+  const allowed = screens.filter(s => !user.visible || user.visible.has(pagePermission[s.key]));
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,6 +76,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         type="button"
         data-home=""
         aria-label="FlowHub（マップの画面へ）"
+        disabled={!!user.visible && !user.visible.has(pagePermission.map)}
         onClick={() => choose('map')}
         className="-mx-1 rounded-md px-1 font-number text-2xl leading-none font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
@@ -131,10 +134,10 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
                 </button>
               </div>
             </div>
-            {screens.filter((s) => !s.setting).map((s) => entry(s.key, s.title))}
-            <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] font-bold text-ink-muted">設定</div>
-            {screens.filter((s) => s.setting).map((s) => entry(s.key, s.title))}
-            <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] text-ink-muted">{mapVersion}</div>
+            {allowed.filter((s) => !s.setting).map((s) => entry(s.key, s.title))}
+            {allowed.some(s => s.setting) && <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] font-bold text-ink-muted">設定</div>}
+            {allowed.filter((s) => s.setting).map((s) => entry(s.key, s.title))}
+            {(!user.visible || user.visible.has(pagePermission.map)) && <div className="mx-3 mt-2 mb-1 border-t border-line pt-2 text-[13px] text-ink-muted">{mapVersion}</div>}
           </nav>
         )}
       </div>

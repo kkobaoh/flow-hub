@@ -34,6 +34,14 @@ public static class NotificationsDatabase
         await using (var context = new NotificationsDbContext(options))
         {
             await initialize(context, cancellationToken).ConfigureAwait(false);
+            if (context.Database.IsSqlite())
+            {
+                await using var upgrade = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                var columns = await context.Database.SqlQueryRaw<string>("""SELECT name AS Value FROM pragma_table_info('notices')""").ToListAsync(cancellationToken).ConfigureAwait(false);
+                if (!columns.Contains("RequiredPermission"))
+                    await context.Database.ExecuteSqlRawAsync("ALTER TABLE notices ADD COLUMN RequiredPermission TEXT NULL", cancellationToken).ConfigureAwait(false);
+                await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         var board = new DbNoticeBoard(() => new NotificationsDbContext(options), new InMemoryNoticeBoard(timeProvider, capacity));
@@ -61,12 +69,12 @@ public sealed class DbNoticeBoard : INoticeBoard
 
     public IReadOnlyList<Notice> Recent => _memory.Recent;
 
-    public async Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken)
+    public async Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken, string? requiredPermission = null)
     {
-        var notice = _memory.Create(title, detail);
+        var notice = _memory.Create(title, detail, requiredPermission);
         await using (var context = _createContext())
         {
-            context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail });
+            context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail, RequiredPermission = requiredPermission });
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
@@ -89,7 +97,7 @@ public sealed class DbNoticeBoard : INoticeBoard
             .ConfigureAwait(false);
         foreach (var row in rows)
         {
-            _memory.Keep(new Notice(row.Sequence, row.At, row.Title, row.Detail));
+            _memory.Keep(new Notice(row.Sequence, row.At, row.Title, row.Detail) { RequiredPermission = row.RequiredPermission });
         }
     }
 }

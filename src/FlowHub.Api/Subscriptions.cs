@@ -45,7 +45,7 @@ internal sealed partial class TransportInterruptedNotifier(ILogger<TransportInte
         return notices.PostAsync(
             "搬送を中断しました",
             $"搬送 #{integrationEvent.Transport} を、AGV の異常か、経路が見つからないために中断しました。位置リセットのあと、搬送の一覧でやり直すか取りやめるかを選んでください。",
-            cancellationToken);
+            cancellationToken, "viewTransports");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）を中断しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -63,7 +63,7 @@ internal sealed partial class MoveBlockedNotifier(ILogger<MoveBlockedNotifier> l
         return notices.PostAsync(
             "予約が取れずに止まっています",
             $"{integrationEvent.Agv} が、パネル {integrationEvent.Destination} へ向かう予約を待っています。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はパネル {Destination} へ向かう予約が取れず、止まっています。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -81,7 +81,7 @@ internal sealed partial class NoChargingPortAvailableNotifier(ILogger<NoCharging
         return notices.PostAsync(
             "行ける充電ポートがありません",
             $"{integrationEvent.Agv} は、充電ポートが空いたら向かいます。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が行ける充電ポートがありません。空いたら向かわせます。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -100,7 +100,7 @@ internal sealed partial class AgvAutoRegisteredNotifier(ILogger<AgvAutoRegistere
         await notices.PostAsync(
             "AGV を登録しました",
             $"{integrationEvent.Agv} から初めて通信があったので、登録しました。AGV と AGV の種類の登録の画面で、種類とキャリアの種類を入れてください。入れるまでは動かしません。",
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, "viewAgvs").ConfigureAwait(false);
         await reloadFleet(cancellationToken).ConfigureAwait(false);
     }
 
@@ -119,7 +119,7 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
         return notices.PostAsync(
             "マニュアルの動作を途中で止めました",
             $"{integrationEvent.Agv} は、マニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はマニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -137,7 +137,7 @@ internal sealed partial class NoParkingSpaceNotifier(ILogger<NoParkingSpaceNotif
         return notices.PostAsync(
             "止める場所がなく、その場で止めました",
             $"運転状態を停止にしたとき、{integrationEvent.Agv} を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めました。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} を止める待機パネルも受け渡しパネルも空いていないので、その場で止めました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]

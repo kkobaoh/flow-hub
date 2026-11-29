@@ -16,6 +16,8 @@ public sealed record Notice
         Detail = detail;
     }
 
+    public string? RequiredPermission { get; init; }
+
     /// <summary>知らせた順の番号（1 から）。画面は、どこまで見たかをこの番号で覚える。</summary>
     public long Sequence { get; }
 

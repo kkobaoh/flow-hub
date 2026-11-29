@@ -14,7 +14,7 @@ import { useCurrentAccount, type Account } from '../features/auth/useCurrentAcco
 import { userLogin } from '../features/auth/userLogin';
 import { endScreenSession } from '../shared/api/screenSession';
 import { MainLayout } from './layouts/MainLayout';
-import { screens, type ScreenKey } from './screens';
+import { screens, pagePermission, type ScreenKey } from './screens';
 import { StationPage } from '../pages/StationPage';
 import { DispatchPage } from '../pages/DispatchPage';
 import { fixProblem } from '../features/tool/station';
@@ -23,7 +23,7 @@ import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
 import { latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from '../features/alarm/messageList';
 import type { CommandResult } from '../shared/api/postCommand';
-import type { ServerLink } from './realtime/link';
+import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
@@ -95,9 +95,22 @@ export interface AppProps {
  */
 export function App({ link, fixtureAccount }: AppProps) {
   const [route, navigate] = useRoute();
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const access = useCurrentAccount(route.screen, route.target, connection, fixtureAccount);
+  const accessKey = JSON.stringify([access.lastAccount?.userId, ...[...(access.lastAccount?.permissions ?? [])].sort()]);
+  return <BusinessScreen key={accessKey} link={link} route={route} navigate={navigate} access={access} onConnection={setConnection} />;
+}
+
+function BusinessScreen({ link, route, navigate, access, onConnection }: {
+  link: ServerLink; route: Route; navigate: ReturnType<typeof useRoute>[1]; access: ReturnType<typeof useCurrentAccount>;
+  onConnection: (state: ConnectionState) => void;
+}) {
   const server = useServer(link);
-  const { account, failed, refresh } = useCurrentAccount(route.screen, route.target, server.connection, fixtureAccount);
-  const user = { name: account?.userId ?? '－', role: account?.roleName ?? '－' };
+  useEffect(() => onConnection(server.connection), [server.connection, onConnection]);
+  const { account, failed, refresh, lastAccount } = access;
+  const visible = lastAccount?.permissions ?? noPermissions;
+  const canRead = visible.has(pagePermission[route.screen]);
+  const user = { name: lastAccount?.userId ?? '－', role: lastAccount?.roleName ?? '－', visible };
   const permissions = account?.permissions ?? noPermissions;
   const run = runIndicator(server.status);
   const [sending, setSending] = useState(false);
@@ -127,7 +140,7 @@ export function App({ link, fixtureAccount }: AppProps) {
     const result = await link.loadMapDraft();
     setDraftView((view) => (result === 'failed' ? { kind: 'failed' } : { kind: 'loaded', load: result, key: (view.kind === 'loaded' ? view.key : 0) + 1 }));
   }, [link]);
-  const onMapEdit = route.screen === 'mapEdit';
+  const onMapEdit = route.screen === 'mapEdit' && canRead;
   useEffect(() => {
     if (!onMapEdit) {
       setDraftView({ kind: 'loading' }); // 次に開いたときに読み直す
@@ -460,7 +473,12 @@ export function App({ link, fixtureAccount }: AppProps) {
       {logoutError && <p role="alert">{logoutError}</p>}
       {failed && <div role="alert">操作権限を取得できませんでした。 <button type="button" className="underline" onClick={refresh}>再取得</button></div>}
       {!SERVER_SCREENS.has(route.screen) && <p className="m-0 bg-estop-plate px-3 py-1 text-center text-xs font-bold text-graphite">この画面は、見本のデータです</p>}
-      {route.screen === 'map' && layout.panels.length === 0 ? (
+      {!canRead ? (
+        <MainLayout {...frame} current={route.screen} title={!lastAccount ? '本人情報の確認' : window.location.hash ? 'この画面を閲覧する権限がありません' : '画面を選択'}>
+          {screens.filter(s => visible.has(pagePermission[s.key])).map(s =>
+            <button key={s.key} type="button" className="rounded border p-3 text-left" onClick={() => navigate(s.key)}>{s.title}</button>)}
+        </MainLayout>
+      ) : route.screen === 'map' && layout.panels.length === 0 ? (
         <MainLayout {...frame} current="map" title="全体の様子（マップ）">
           <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">
             {serverMap === null ? 'マップを読み込んでいます。' : 'マップがまだ公開されていません。マップの編集の画面で公開してください。'}

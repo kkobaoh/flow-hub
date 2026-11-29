@@ -177,7 +177,12 @@ export function MapPage(props: MapPageProps) {
               equipment={equipment}
               selectedEquipment={chosenEquipment?.id ?? null}
               highlightedEquipment={emphasis?.kind === 'equipment' ? emphasis.id : null}
-              onSelectEquipment={(id) => setDrawer({ kind: 'equipment', id, fromList: false })}
+              onSelectEquipment={(id) => {
+                const item = equipment.find((entry) => entry.id === id);
+                if (item && (props.user.visible?.has(item.kind === 'station' ? 'viewStation' : 'viewDevices') ?? true)) {
+                  setDrawer({ kind: 'equipment', id, fromList: false });
+                }
+              }}
               onHighlightEquipment={(id) => setHovered(id ? { kind: 'equipment', id } : null)}
               focus={focusPanel ? crossPoint(panelOf(layout, focusPanel), layout.panelSizeMm) : null}
               covered={cardCovers()}
@@ -227,6 +232,7 @@ export function MapPage(props: MapPageProps) {
         >
           {drawer.kind === 'list' ? (
             <ListPanel
+              visible={props.user.visible}
               agvs={agvs}
               equipment={equipment}
               searchConsumables={props.searchConsumables}

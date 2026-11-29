@@ -31,7 +31,7 @@ internal static partial class AgvOperationEndpoints
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var group = endpoints.MapGroup("/agvs/{agvId}");
+        var group = endpoints.MapGroup("/agvs/{agvId}").RequirePage("viewMap");
         Task<IResult> Run(string agvId, string operation, Func<AgvId, Task<string>> action) => RunAsync(traffic, logger, agvId, operation, action);
 
         var emergencyStop = group.MapGroup("/emergency-stop").RequireScreenCommand("emergencyStop");

@@ -12,7 +12,7 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   window.location.hash = '#/map';
   const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'started' },
     map: { version: 1, mapVersion: 1, layout: sampleLayout, equipment: [] } });
-  let permissions = ['operation'];
+  let permissions = ['viewMap', 'operation'];
   let fail = false;
   const fetch = vi.fn(async (path: string) => path === '/system/stop' ? new Response(null, { status: 403 })
     : fail ? new Response(null, { status: 503 }) : Response.json({ userId: 'night', roleName: '夜勤', permissions }));
@@ -22,10 +22,10 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   await act(async () => {});
   expect(container.querySelector('header')?.textContent).toContain('night（夜勤）');
   expect(buttons()).toEqual([false, false]);
-  permissions = [];
+  permissions = ['viewMap'];
   await act(async () => { await screenFetch('/system/stop', { method: 'POST' }); });
   expect(buttons()).toEqual([true, true]);
-  permissions = ['operation'];
+  permissions = ['viewMap', 'operation'];
   act(() => link.emitConnection('reconnecting'));
   await act(async () => link.emitConnection('connected'));
   expect(buttons()).toEqual([false, false]);
@@ -41,4 +41,13 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   fail = false;
   await act(async () => click(retry));
   expect(buttons()).toEqual([false, false]);
+});
+
+it('閲覧を許可していないマップの代わりに許可ページだけを案内する', async () => {
+  window.location.hash = '';
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ userId: 'ops', roleName: '夜勤', permissions: ['viewStation'] })));
+  const { container } = render(<App link={createFakeLink({ connection: 'connected' })} />);
+  await act(async () => {});
+  expect(container.querySelector('main')?.textContent).toContain('ステーションの在庫');
+  expect(container.querySelector('main')?.textContent).not.toContain('マップを読み込んでいます');
 });

@@ -17,6 +17,8 @@ internal sealed record ConfigurationSnapshot(
     IReadOnlyList<DeviceConfigurationWire> Devices,
     IReadOnlyList<StationConfigurationWire> Stations)
 {
+    public bool LocationsOnly { get; init; }
+
     public static ConfigurationSnapshot From(long version, ConsumablesConfigurationView configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

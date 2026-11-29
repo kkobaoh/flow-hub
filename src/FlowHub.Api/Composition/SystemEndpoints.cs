@@ -18,7 +18,7 @@ internal static class SystemEndpoints
         var group = endpoints.MapGroup("/system");
         group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }))
             .RequireAuthorization(UserLoginEndpoints.Ready);
-        var commands = group.MapGroup("").RequireScreenCommand("operation");
+        var commands = group.MapGroup("").RequirePage("viewMap").RequireScreenCommand("operation");
         commands.MapPost("/start", async (CancellationToken cancellationToken) =>
         {
             return await dispatching.StartAsync(cancellationToken).ConfigureAwait(false) switch

@@ -26,7 +26,7 @@ internal static partial class AgvRegistrationEndpoints
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var registrations = endpoints.MapGroup("/agv-registrations").RequireScreenCommand("configure");
+        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage("viewAgvs").RequireScreenCommand("configure");
         registrations.MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を加える", body.Id ?? "", () => catalog.AddAgvAsync(body.Id ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
