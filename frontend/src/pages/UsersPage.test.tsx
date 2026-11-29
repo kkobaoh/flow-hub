@@ -186,7 +186,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(onSaveRole).toHaveBeenCalledWith('admin', { name: '管理者', timeout: { amount: 2, unit: 'hours' } });
   });
 
-  it('パーミッション：管理者の列と「すべての画面を見る」は変えられず、変えたら保存できる', () => {
+  it('パーミッション：管理者の列は固定し、ほかのロールの閲覧と作業は選択できる', () => {
     const { container, onSavePermissions } = setup();
 
     click(tab(container, 'ロール'));
@@ -196,15 +196,15 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(box('管理者：ユーザーとロールの管理').checked).toBe(true);
     expect(box('夜勤：ユーザーとロールの管理').checked).toBe(false);
     expect(box('夜勤：ユーザーとロールの管理').disabled).toBe(true);
-    expect(box('夜勤：すべての画面を見る').disabled).toBe(true);
-    expect(box('夜勤：すべての画面を見る').checked).toBe(true);
+    expect(box('夜勤：全体の様子（マップ）の閲覧').disabled).toBe(false);
+    
     expect(save.disabled).toBe(true);
 
     click(box('夜勤：マニュアル操作'));
     click(save);
 
     const saved = onSavePermissions.mock.calls[0]![0] as ReadonlyMap<string, ReadonlySet<string>>;
-    expect([...saved.get('night')!]).toEqual(['manual']);
+    expect(saved.get('night')).toEqual(new Set([...initialRoles.閲覧のみ, 'manual']));
     expect(saved.has('admin')).toBe(false);
   });
 

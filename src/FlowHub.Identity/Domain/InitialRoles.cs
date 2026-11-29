@@ -4,6 +4,15 @@ namespace FlowHub.Identity.Domain;
 
 internal enum Permission
 {
+    ViewMap,
+    ViewTransports,
+    ViewDevices,
+    ViewStation,
+    ViewConsumables,
+    ViewMapEdit,
+    ViewAgvs,
+    ViewConsumableConfig,
+    ViewUsers,
     Operation,
     EmergencyStop,
     TransportCancel,
@@ -23,11 +32,11 @@ internal static class InitialRoles
     internal sealed record Definition(string Id, string Name, RoleKind Kind, bool IsDefault, TimeSpan IdleTimeout, FrozenSet<Permission> Permissions);
 
     internal static Definition Viewer { get; } = new("viewer", "閲覧のみ", RoleKind.Editable, true,
-        TimeSpan.FromDays(7), FrozenSet<Permission>.Empty);
+        TimeSpan.FromDays(7), Permissions(Permission.ViewMap, Permission.ViewTransports, Permission.ViewDevices, Permission.ViewStation, Permission.ViewConsumables, Permission.ViewMapEdit, Permission.ViewAgvs, Permission.ViewConsumableConfig, Permission.ViewUsers));
 
     internal static Definition Operator { get; } = new("operator", "運用", RoleKind.Editable, false, TimeSpan.FromHours(8),
-        Permissions(Permission.Operation, Permission.EmergencyStop, Permission.TransportCancel,
-            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps));
+        Permissions([.. Viewer.Permissions, Permission.Operation, Permission.EmergencyStop, Permission.TransportCancel,
+            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps]));
 
     internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.Recovery,

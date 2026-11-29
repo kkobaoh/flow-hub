@@ -84,15 +84,26 @@ public class RoleDirectoryTests
         var viewer = Assert.Single(roles, r => r.IsDefault);
         Assert.Equal("閲覧のみ", viewer.Name);
         Assert.Equal(TimeSpan.FromDays(7), viewer.IdleTimeout);
-        Assert.Empty(viewer.Permissions);
+        Assert.Equal(9, viewer.Permissions.Count);
+        Assert.Contains("viewUsers", viewer.Permissions);
         var admin = Assert.Single(roles, r => r.Fixed);
         Assert.Equal("admin", admin.Id);
         Assert.Equal(TimeSpan.FromHours(3), admin.IdleTimeout);
         Assert.Contains("userAdmin", admin.Permissions);
         Assert.All(roles.Where(r => !r.Fixed), r => Assert.DoesNotContain("userAdmin", r.Permissions));
-        legacy.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'";
+        // 旧形式で作成された独自ロールにも、一度だけ全ページを付与する。
+        legacy.CommandText = """
+            INSERT INTO roles (Id, Name, IsDefault, IdleTimeoutTicks, IdleTimeoutInitialized)
+            VALUES ('night', '夜勤', 0, 288000000000, 1);
+            PRAGMA user_version = 0;
+            """;
+        legacy.ExecuteNonQuery();
+        await Open(3);
+        Assert.Equal(9, Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions.Count);
+        legacy.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers'";
         legacy.ExecuteNonQuery();
         await Open(4);
+        Assert.DoesNotContain("viewUsers", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.IsDefault).Permissions);
         Assert.Equal(TimeSpan.FromHours(3), Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Fixed).IdleTimeout);
         Assert.Contains(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Name == "夜間運用");
     }

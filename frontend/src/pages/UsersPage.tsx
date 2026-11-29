@@ -47,7 +47,6 @@ type Dialog =
   | { readonly kind: 'role'; readonly target: Role | null }
   | { readonly kind: 'deleteRole'; readonly target: Role };
 
-const VIEW_ALL = 'すべての画面を見る';
 
 /** ユーザーとロールの管理（docs/screens.md の「9 ユーザーとロールの管理」）。 */
 type DirectoryProps = Pick<UsersPageProps, 'users' | 'roles'> & {
@@ -381,16 +380,6 @@ function PermissionMatrix({
             </tr>
           </thead>
           <tbody>
-            <tr className="border-b border-disabled-border">
-              <th scope="row" className="px-3 py-2 text-left font-normal">
-                {VIEW_ALL}
-              </th>
-              {roles.map((r) => (
-                <td key={r.id} className="px-3 py-2 text-center">
-                  <input type="checkbox" checked disabled aria-label={`${r.name}：${VIEW_ALL}`} className="size-5 accent-graphite" />
-                </td>
-              ))}
-            </tr>
             {permissionLabels.map(([p, label]) => (
               <tr key={p} className="border-b border-disabled-border">
                 <th scope="row" className="px-3 py-2 text-left font-normal">

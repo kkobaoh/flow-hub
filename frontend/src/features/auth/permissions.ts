@@ -1,5 +1,14 @@
 /** パーミッション（docs/screens.md の「パーミッションと最初のロール」の各行）。 */
 export type Permission =
+  | 'viewMap'
+  | 'viewTransports'
+  | 'viewDevices'
+  | 'viewStation'
+  | 'viewConsumables'
+  | 'viewMapEdit'
+  | 'viewAgvs'
+  | 'viewConsumableConfig'
+  | 'viewUsers'
   | 'operation' // 運転状態のスタート・停止
   | 'emergencyStop' // 緊急停止
   | 'transportCancel' // 搬送の取りやめ、中断した搬送のやり直し・取りやめ
@@ -15,7 +24,7 @@ export type Permission =
 
 export type Permissions = ReadonlySet<Permission>;
 
-const viewer: Permission[] = [];
+const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'operation', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableOps'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'recovery', 'manual', 'stockEdit'];
 const admin: Permission[] = [...maintainer, 'configure', 'userAdmin'];
@@ -30,6 +39,15 @@ export const initialRoles = {
 
 /** 画面に出すパーミッションの名前（docs/screens.md の表の順）。「すべての画面を見る」は、どのロールも持つので入れない。 */
 export const permissionLabels: readonly (readonly [Permission, string])[] = [
+  ['viewMap', '全体の様子（マップ）の閲覧'],
+  ['viewTransports', '搬送の一覧の閲覧'],
+  ['viewDevices', '装置とストッカーの閲覧'],
+  ['viewStation', 'ステーションの在庫の閲覧'],
+  ['viewConsumables', '消耗品の検索と手入力の閲覧'],
+  ['viewMapEdit', 'マップの編集の閲覧'],
+  ['viewAgvs', 'AGV と AGV の種類の登録の閲覧'],
+  ['viewConsumableConfig', '消耗品の構成の閲覧'],
+  ['viewUsers', 'ユーザーとロールの管理の閲覧'],
   ['operation', '運転状態のスタート・停止'],
   ['emergencyStop', '緊急停止'],
   ['transportCancel', '搬送の取りやめ、中断した搬送のやり直し・取りやめ'],

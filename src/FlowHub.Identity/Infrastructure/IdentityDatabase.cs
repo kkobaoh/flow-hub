@@ -129,6 +129,13 @@ public static class IdentityDatabase
             {
                 await context.Database.ExecuteSqlRawAsync("ALTER TABLE users ADD COLUMN LockGeneration INTEGER NOT NULL DEFAULT 0", cancellationToken).ConfigureAwait(false);
             }
+            var versions = await context.Database.SqlQueryRaw<int>("PRAGMA user_version").ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (versions.Single() < 1)
+                await context.Database.ExecuteSqlRawAsync("""
+                    WITH pages(name) AS (VALUES ('viewMap'), ('viewTransports'), ('viewDevices'), ('viewStation'), ('viewConsumables'), ('viewMapEdit'), ('viewAgvs'), ('viewConsumableConfig'), ('viewUsers'))
+                    INSERT OR IGNORE INTO role_permissions (RoleId, Permission) SELECT roles.Id, pages.name FROM roles CROSS JOIN pages;
+                    PRAGMA user_version = 1;
+                    """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         await RoleDirectory.InitializeAsync(context, cancellationToken).ConfigureAwait(false);

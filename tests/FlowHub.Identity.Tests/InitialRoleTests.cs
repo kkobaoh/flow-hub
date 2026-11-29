@@ -11,12 +11,12 @@ public class InitialRoleTests
             Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps };
         Permission[] maintenance = [.. operation, Permission.ControlAdvanced, Permission.Recovery, Permission.Manual, Permission.StockEdit];
 
-        Assert.Empty(InitialRoles.Viewer.Permissions);
+        Assert.Equal(9, InitialRoles.Viewer.Permissions.Count);
         Assert.Equal(TimeSpan.FromDays(7), InitialRoles.Viewer.IdleTimeout);
         Assert.True(InitialRoles.Viewer.IsDefault);
-        Assert.True(InitialRoles.Operator.Permissions.SetEquals(operation));
-        Assert.True(InitialRoles.Maintainer.Permissions.SetEquals(maintenance));
-        Assert.True(InitialRoles.Administrator.Permissions.SetEquals([.. maintenance, Permission.Configure, Permission.UserAdmin]));
+        Assert.True(InitialRoles.Operator.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. operation]));
+        Assert.True(InitialRoles.Maintainer.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. maintenance]));
+        Assert.True(InitialRoles.Administrator.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. maintenance, Permission.Configure, Permission.UserAdmin]));
         Assert.Equal(RoleKind.Administrator, InitialRoles.Administrator.Kind);
         Assert.All(new[] { InitialRoles.Operator, InitialRoles.Maintainer, InitialRoles.Administrator }, role =>
         {

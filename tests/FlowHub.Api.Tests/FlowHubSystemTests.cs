@@ -264,7 +264,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await CheckPermissions("""[{"roleId":"admin","permission":"manual","enabled":false}]""", HttpStatusCode.BadRequest, csrf);
         var permissionRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var viewerPermissions = Assert.Single(permissionRoles, r => r!["id"]!.GetValue<string>() == "viewer")!["permissions"]!.AsArray();
-        Assert.Equal("configure", Assert.Single(viewerPermissions)!.GetValue<string>());
+        Assert.Equal("configure", Assert.Single(viewerPermissions, p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
         Assert.Equal(HttpStatusCode.BadRequest, renameAdmin.StatusCode);
         var adminEdit = new JsonObject { ["roleId"] = "admin", ["name"] = Assert.Single(roles, r => r!["fixed"]!.GetValue<bool>())!["name"]!.GetValue<string>(), ["minutes"] = "23" };
         using var changeAdminTimeout = await Send(savePath, adminEdit.ToJsonString(), csrf);
@@ -335,7 +335,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var currentAccount = JsonNode.Parse(await client.GetStringAsync(accountUri, Token))!;
         Assert.Equal("new-user", currentAccount["userId"]!.GetValue<string>());
         Assert.Equal("閲覧のみ", currentAccount["roleName"]!.GetValue<string>());
-        Assert.Equal("configure", Assert.Single(currentAccount["permissions"]!.AsArray())!.GetValue<string>());
+        Assert.Equal("configure", Assert.Single(currentAccount["permissions"]!.AsArray(), p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
         var viewerToken = await FormToken("/identity/user/session");
         using var forbiddenStart = await Send("/system/start", "{}", viewerToken);
         using var forbiddenStop = await Send("/system/stop", "{}", viewerToken);
