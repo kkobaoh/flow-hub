@@ -42,15 +42,14 @@ internal static partial class AgvOperationEndpoints
                 return Accepted;
             }));
 
-        var recovery = group.MapGroup("").RequireScreenCommand("recovery");
-        recovery.MapPost("/alarm-clear", (string agvId, CancellationToken cancellationToken) =>
+        group.MapGroup("").RequireScreenCommand("alarmClear").MapPost("/alarm-clear", (string agvId, CancellationToken cancellationToken) =>
             Run(agvId, "アラームクリア", async id =>
             {
                 await traffic.ClearAlarmAsync(id, cancellationToken).ConfigureAwait(false);
                 return Accepted;
             }));
 
-        recovery.MapPost("/position-reset", (string agvId, PositionBody body, CancellationToken cancellationToken) =>
+        group.MapGroup("").RequireScreenCommand("positionReset").MapPost("/position-reset", (string agvId, PositionBody body, CancellationToken cancellationToken) =>
             Run(agvId, "位置リセット", async id =>
             {
                 var position = body.ToPose() ?? throw new ArgumentException("位置（パネルと向き）を指定してください。", nameof(body));

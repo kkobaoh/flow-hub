@@ -99,12 +99,16 @@ public class RoleDirectoryTests
             INSERT INTO role_permissions VALUES ('night', 'consumableOps');
             INSERT INTO role_permissions VALUES ('night', 'stockEdit');
             INSERT INTO role_permissions VALUES ('night', 'manual');
+            INSERT INTO role_permissions VALUES ('night', 'recovery');
             PRAGMA user_version = 0;
             """;
         legacy.ExecuteNonQuery();
         await Open(3);
         var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
-        Assert.Equal(21, migrated.Count);
+        Assert.Equal(23, migrated.Count);
+        Assert.Contains("alarmClear", migrated);
+        Assert.Contains("positionReset", migrated);
+        Assert.DoesNotContain("recovery", migrated);
         Assert.Contains("manualMove", migrated);
         Assert.Contains("manualStep", migrated);
         Assert.Contains("manualCarrier", migrated);

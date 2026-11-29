@@ -197,6 +197,16 @@ describe('AgvCard', () => {
     expect(byText(container, '位置リセット').disabled).toBe(false);
   });
 
+  it.each(['alarmClear', 'positionReset'] as const)('%s だけを許可した場合は対応する復旧操作だけを押せる', (permission) => {
+    const { container, rerender } = render(<AgvCard {...props({ permissions: new Set([permission]) })} />);
+    expect(byText(container, 'アラームクリア').disabled).toBe(permission !== 'alarmClear');
+    expect(byText(container, '位置リセット').disabled).toBe(permission !== 'positionReset');
+    click(byText(container, permission === 'alarmClear' ? 'アラームクリア' : '位置リセット'));
+    expect(dialog(container)).not.toBeNull();
+    rerender(<AgvCard {...props({ permissions: new Set() })} />);
+    expect(dialog(container)).toBeNull();
+  });
+
   it('運用のロールには、復旧のボタンを出さず、1行の注記にする', () => {
     const { container } = render(<AgvCard {...props({ permissions: initialRoles.運用 })} />);
 

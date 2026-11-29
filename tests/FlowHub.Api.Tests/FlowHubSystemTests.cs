@@ -382,7 +382,6 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, paused.StatusCode);
         using var deniedEmergencyStop = await Send("/agvs/AGV-1/emergency-stop", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedEmergencyStop.StatusCode);
-        var recovery = new PermissionChange("viewer", "recovery", true);
         var manualRequests = new[]
         {
             ("manualMove", "move", """{"destination":"S"}"""),
@@ -407,20 +406,25 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var revokedManual = await Send(path, body, viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, revokedManual.StatusCode);
         }
-        var recoveryRequests = new[] { ("/agvs/AGV-9/alarm-clear", "{}"), ("/agvs/AGV-9/position-reset", """{"panel":"A","heading":0}""") };
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [recovery], Token));
-        using var anonymousRecovery = new HttpClient { BaseAddress = client.BaseAddress };
-        foreach (var (path, body) in recoveryRequests)
+        var recoveryRequests = new[]
         {
+            ("alarmClear", "/agvs/AGV-9/alarm-clear", "{}"),
+            ("positionReset", "/agvs/AGV-9/position-reset", """{"panel":"A","heading":0}"""),
+        };
+        using var anonymousRecovery = new HttpClient { BaseAddress = client.BaseAddress };
+        foreach (var (permission, path, body) in recoveryRequests)
+        {
+            var change = new PermissionChange("viewer", permission, true);
             Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymousRecovery, path, body)).Status);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
             using var invalidRecoveryToken = await Send(path, body, "invalid");
             Assert.Equal(HttpStatusCode.BadRequest, invalidRecoveryToken.StatusCode);
-            using var allowedRecovery = await Send(path, body, viewerToken);
-            Assert.Equal(HttpStatusCode.NotFound, allowedRecovery.StatusCode); // 権限確認後に未登録の AGV を検出
-        }
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [recovery with { Enabled = false }], Token));
-        foreach (var (path, body) in recoveryRequests)
-        {
+            foreach (var (required, route, command) in recoveryRequests)
+            {
+                using var response = await Send(route, command, viewerToken);
+                Assert.Equal(required == permission ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden, response.StatusCode);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
             using var revokedRecovery = await Send(path, body, viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, revokedRecovery.StatusCode);
         }

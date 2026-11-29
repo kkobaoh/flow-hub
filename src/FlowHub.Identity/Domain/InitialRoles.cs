@@ -24,7 +24,8 @@ internal enum Permission
     Designate,
     CancelDesignation,
     ControlAdvanced,
-    Recovery,
+    AlarmClear,
+    PositionReset,
     ManualMove,
     ManualStep,
     ManualCarrier,
@@ -47,7 +48,7 @@ internal static class InitialRoles
             Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation]));
 
     internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),
-        Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.Recovery,
+        Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.AlarmClear, Permission.PositionReset,
             Permission.ManualMove, Permission.ManualStep, Permission.ManualCarrier, Permission.StockCreate, Permission.StockUpdate, Permission.StockDelete]));
 
     internal static Definition Administrator { get; } = new("admin", "管理者", RoleKind.Administrator, false, TimeSpan.FromHours(8),

@@ -156,7 +156,9 @@ export function AgvCard({
   // 緊急停止のほかの操作は、つながっていないときと、送って結果を待っているあいだは押せない
   const locked = offline || sending;
   // 押せなくなったら（つながりが切れたなど）、確かめる画面も閉じる
-  if (locked && asking !== null) {
+  const canClearAlarm = permissions.has('alarmClear');
+  const canResetPosition = permissions.has('positionReset');
+  if (asking !== null && (locked || (asking.kind === 'alarmClear' && !canClearAlarm) || (asking.kind === 'positionReset' && !canResetPosition))) {
     setAsking(null);
   }
   const chooseControl = (status: ControlStatus) => {
@@ -169,7 +171,7 @@ export function AgvCard({
     }
   };
   const stopNote = detached ? NO_COMMAND : permissions.has('emergencyStop') ? null : '緊急停止は、操作権限が必要です。';
-  const canRecover = permissions.has('recovery');
+  const canRecover = canClearAlarm || canResetPosition;
 
   return (
     <section aria-labelledby={`agv-${agv.id}`} className="flex flex-col bg-paper text-graphite">
@@ -265,18 +267,20 @@ export function AgvCard({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={detached || agv.control === 'locked' || locked}
+              disabled={!canClearAlarm || detached || agv.control === 'locked' || locked}
               title={agv.control === 'locked' ? 'ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。' : undefined}
               onClick={() => setAsking({ kind: 'alarmClear' })}
               className={plainButton}
             >
               アラームクリア
             </button>
-            <button type="button" disabled={detached || locked} onClick={() => setAsking({ kind: 'positionReset' })} className={plainButton}>
+            <button type="button" disabled={!canResetPosition || detached || locked} onClick={() => setAsking({ kind: 'positionReset' })} className={plainButton}>
               位置リセット
             </button>
           </div>
-          {agv.control === 'locked' && <p className="m-0 text-xs text-ink-muted">ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。</p>}
+          {!canClearAlarm && <p className="m-0 text-xs text-ink-muted">アラームクリアには操作権限が必要です。</p>}
+          {!canResetPosition && <p className="m-0 text-xs text-ink-muted">位置リセットには操作権限が必要です。</p>}
+          {canClearAlarm && agv.control === 'locked' && <p className="m-0 text-xs text-ink-muted">ロック中は、アラームクリアを送れません（AGV が続きを走り出すため）。</p>}
           {detached && <p className="m-0 text-xs text-ink-muted">{NO_COMMAND}</p>}
         </div>
       ) : null}
