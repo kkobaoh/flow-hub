@@ -225,6 +225,6 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
     expect(byText(row(container, '[加工B]'), '消す').disabled).toBe(true);
-    expect(container.textContent).toContain('消耗品の構成は、管理者のロールで使えます。');
+    expect(container.textContent).toContain('消耗品の構成は、構成の権限が必要です。');
   });
 });

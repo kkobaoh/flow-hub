@@ -70,7 +70,7 @@ type Dialog =
   | { readonly kind: 'station'; readonly target: StationConfig | null }
   | { readonly kind: 'delete'; readonly what: string; readonly name: string; readonly run: () => void };
 
-const NO_PERMISSION = '消耗品の構成は、管理者のロールで使えます。';
+const NO_PERMISSION = '消耗品の構成は、構成の権限が必要です。';
 const OFFLINE = 'サーバーとつながっていないので、消耗品の構成を加えたり変えたりできません。';
 const num = 'font-number text-[17px] font-semibold';
 

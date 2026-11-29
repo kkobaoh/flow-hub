@@ -69,7 +69,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const opened = records.find((r) => r.id === selected) ?? null;
-  const registerBlocked = permissions.has('stockEdit') ? (props.offline ? MANUAL_OFFLINE : null) : '在庫の手入力は、保守以上のロールで使えます。';
+  const registerBlocked = permissions.has('stockEdit') ? (props.offline ? MANUAL_OFFLINE : null) : '在庫の手入力は、操作権限が必要です。';
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

@@ -49,7 +49,7 @@ describe('agvChangeBlockedReason（AGV を変える・消すのを押せない�
   });
 
   it('管理者でなければ使えない', () => {
-    expect(agvChangeBlockedReason(entry('AGV-1'), initialRoles.保守)).toBe('AGV と AGV の種類の登録は、管理者のロールで使えます。');
+    expect(agvChangeBlockedReason(entry('AGV-1'), initialRoles.保守)).toBe('AGV と AGV の種類の登録は、構成の権限が必要です。');
   });
 });
 

@@ -186,7 +186,7 @@ export interface PublishInput {
 /** 公開を押せない理由。検証が通った下書きで、運転状態が停止、走っている AGV がないときだけ公開できる。 */
 export function publishBlockedReason(input: PublishInput): string | null {
   if (!input.allowed) {
-    return 'マップの編集・公開は、管理者のロールで使えます。';
+    return 'マップの編集・公開は、構成の権限が必要です。';
   }
   if (input.validated === null) {
     return '先に「確かめる（検証）」を押してください。';

@@ -105,7 +105,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     click(tab(container, '走っている'));
 
     expect(button(rowOf(container, 12), '取りやめる').disabled).toBe(true);
-    expect(container.textContent).toContain('運用以上のロールで使えます');
+    expect(container.textContent).toContain('操作権限が必要です');
   });
 
   it('タブに搬送がないときは、そのことを出す', () => {

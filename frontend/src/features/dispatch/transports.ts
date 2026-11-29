@@ -37,7 +37,7 @@ export function initialTransportTab(transports: readonly Transport[]): Transport
   return transports.some((t) => t.status.stage === 'suspended') ? 'suspended' : 'running';
 }
 
-const NO_PERMISSION = '搬送の取りやめとやり直しは、運用以上のロールで使えます。';
+const NO_PERMISSION = '搬送の取りやめとやり直しは、操作権限が必要です。';
 const OFFLINE = 'サーバーとつながっていないので、取りやめられません。';
 const SUSPENDED = '中断した搬送のやり直しと取りやめは、まだできません（異常のときの扱いを決めてから作ります）。';
 

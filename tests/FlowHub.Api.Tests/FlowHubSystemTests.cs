@@ -331,6 +331,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var accountUri = new Uri("/identity/user/account", UriKind.Relative);
         var currentAccount = JsonNode.Parse(await client.GetStringAsync(accountUri, Token))!;
         Assert.Equal("new-user", currentAccount["userId"]!.GetValue<string>());
+        Assert.Equal("閲覧のみ", currentAccount["roleName"]!.GetValue<string>());
         Assert.Equal("configure", Assert.Single(currentAccount["permissions"]!.AsArray())!.GetValue<string>());
         var viewerToken = await FormToken("/identity/user/session");
         using var forbiddenStart = await Send("/system/start", "{}", viewerToken);
@@ -369,6 +370,25 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var deniedEmergencyStop = await Send("/agvs/AGV-1/emergency-stop", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedEmergencyStop.StatusCode);
         var recovery = new PermissionChange("viewer", "recovery", true);
+        var manualPermission = new PermissionChange("viewer", "manual", true);
+        var manualRequests = new[] { ("move", """{"destination":"S"}"""), ("step", """{"kind":"forward"}"""), ("carrier", """{"action":"raise"}""") };
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [manualPermission], Token));
+        using var anonymousManual = new HttpClient { BaseAddress = client.BaseAddress };
+        foreach (var (operation, body) in manualRequests)
+        {
+            var path = $"/agvs/AGV-9/manual/{operation}";
+            Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymousManual, path, body)).Status);
+            using var invalidManual = await Send(path, body, "invalid");
+            Assert.Equal(HttpStatusCode.BadRequest, invalidManual.StatusCode);
+            using var allowedManual = await Send(path, body, viewerToken);
+            Assert.Equal(HttpStatusCode.NotFound, allowedManual.StatusCode);
+        }
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [manualPermission with { Enabled = false }], Token));
+        foreach (var (operation, body) in manualRequests)
+        {
+            using var revokedManual = await Send($"/agvs/AGV-1/manual/{operation}", body, viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, revokedManual.StatusCode);
+        }
         var recoveryRequests = new[] { ("/agvs/AGV-9/alarm-clear", "{}"), ("/agvs/AGV-9/position-reset", """{"panel":"A","heading":0}""") };
         Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [recovery], Token));
         using var anonymousRecovery = new HttpClient { BaseAddress = client.BaseAddress };
@@ -752,7 +772,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
-        var client = await ServeAsync(system);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, new Pose("A", 0), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var completed = await client.PostAsync(

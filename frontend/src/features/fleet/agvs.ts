@@ -64,7 +64,7 @@ export type TypeMode =
   | { readonly mode: 'add'; readonly existingIds: readonly string[]; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults }
   | { readonly mode: 'edit'; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults };
 
-const CONFIGURE = 'AGV と AGV の種類の登録は、管理者のロールで使えます。';
+const CONFIGURE = 'AGV と AGV の種類の登録は、構成の権限が必要です。';
 
 export function configureBlockedReason(permissions: Permissions): string | null {
   return permissions.has('configure') ? null : CONFIGURE;

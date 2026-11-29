@@ -76,6 +76,7 @@ export type ManualOutcome =
   | 'arrivalHeadingNotAllowed'
   /** 今の AGV の状態では、受け付けられなかった。 */
   | 'refused'
+  | 'forbidden'
   /** 応答がなく、届いたかわからない。 */
   | 'failed';
 
@@ -96,6 +97,8 @@ export function outcomeMessage(kind: 'move' | 'step' | 'carrier', outcome: Manua
       return 'このパネルでは、着いたらキャリアを下ろす角度を向きます。ほかの向きは指定できません。';
     case 'refused':
       return '今の AGV の状態では、受け付けられませんでした。AGV の様子を確かめてください。';
+    case 'forbidden':
+      return 'マニュアル操作を行う権限がありません。';
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。AGV の様子を確かめてください。';
   }

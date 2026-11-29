@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FlowHub.Identity.Infrastructure;
 
 public sealed record UserSession(string UserId, string CredentialStamp, bool MustChangePassword);
-public sealed record CurrentAccount(string UserId, IReadOnlyList<string> Permissions);
+public sealed record CurrentAccount(string UserId, string RoleName, IReadOnlyList<string> Permissions);
 
 public enum RoleChangeResult { Changed, Forbidden, NotFound, LastAdministrator }
 
@@ -72,10 +72,10 @@ public sealed class UserLoginStore
         var account = await (from user in db.Users.AsNoTracking()
                              join role in db.Roles on user.RoleId equals role.Id
                              where user.Id == session.UserId && !user.MustChangePassword
-                             select new { User = user, Permissions = role.Permissions.Select(p => p.Permission).ToList() })
+                             select new { User = user, RoleName = role.Name, Permissions = role.Permissions.Select(p => p.Permission).ToList() })
             .SingleOrDefaultAsync(token).ConfigureAwait(false);
         return account is not null && Session(account.User) == session
-            ? new CurrentAccount(session.UserId, account.Permissions) : null;
+            ? new CurrentAccount(session.UserId, account.RoleName, account.Permissions) : null;
     }
 
     public async Task<TimeSpan> GetIdleTimeoutAsync(string userId, CancellationToken token)

@@ -20,7 +20,7 @@ namespace FlowHub.Api.Composition;
 /// - 位置のパネルをほかの AGV が予約していた：200 と <c>reserved</c>。
 /// - 今の状態では受け付けられない（マニュアルでない、走っている途中など）：409 と <c>notAllowed</c>。状態は何も変えていない。
 /// - 頼みの形が正しくない（知らないステータス、マップにないパネルなど）：400。知らない AGV：404。
-/// 緊急停止と復旧操作では通常ログイン・各操作の権限・CSRF トークンを確認する。
+/// すべての操作で通常ログイン・各操作の権限・CSRF トークンを確認する。
 /// </remarks>
 internal static partial class AgvOperationEndpoints
 {
@@ -73,7 +73,8 @@ internal static partial class AgvOperationEndpoints
                 return await dispatching.ChangeControlStatusAsync(id, target, position, cancellationToken, CheckPermission).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
-        group.MapPost("/manual/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
+        var manual = group.MapGroup("/manual").RequireScreenCommand("manual");
+        manual.MapPost("/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルの行き先", async id =>
             {
                 var destination = string.IsNullOrWhiteSpace(body.Destination) ? throw new ArgumentException("行き先を指定してください。", nameof(body)) : new PanelId(body.Destination);
@@ -90,7 +91,7 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        group.MapPost("/manual/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
+        manual.MapPost("/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルの1つずつの動作", async id =>
             {
                 var result = await traffic.ManualStepAsync(id, body.ToStep(), cancellationToken).ConfigureAwait(false);
@@ -103,7 +104,7 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        group.MapPost("/manual/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
+        manual.MapPost("/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルのキャリアの上げ下げ", async id =>
             {
                 switch (body.Action)

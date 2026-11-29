@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { App } from './App';
+import { initialRoles } from '../features/auth/permissions';
 import { createFakeLink } from '../testing/fakeLink';
 import type { AgvsSnapshot } from '../features/fleet/api/agvSnapshots';
 import type { ServerLink } from './realtime/link';
@@ -33,7 +34,7 @@ function storyLink(): ServerLink {
 const meta = {
   title: 'App',
   component: App,
-  args: { link: storyLink() },
+  args: { link: storyLink(), fixtureAccount: { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 } },
 } satisfies Meta<typeof App>;
 
 export default meta;

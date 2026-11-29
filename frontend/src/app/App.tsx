@@ -9,7 +9,8 @@ import { matchesQuery } from '../shared/utils/listing';
 import { MapEditPage } from '../pages/MapEditPage';
 import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
-import { initialRoles } from '../features/auth/permissions';
+import type { Permissions } from '../features/auth/permissions';
+import { useCurrentAccount, type Account } from '../features/auth/useCurrentAccount';
 import { MainLayout } from './layouts/MainLayout';
 import { screens, type ScreenKey } from './screens';
 import { StationPage } from '../pages/StationPage';
@@ -38,8 +39,7 @@ import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoa
 import { cancelNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
 
-const user = { name: '[ユーザー名]', role: '管理者' } as const;
-const permissions = initialRoles.管理者;
+const noPermissions: Permissions = new Set();
 
 /** マップが届くまで、またはまだ公開されていないときのマップ（パネルがない）。 */
 const EMPTY_LAYOUT: MapLayout = { panelSizeMm: 1000, panels: [], connections: [] };
@@ -83,15 +83,20 @@ function Loading({ what }: { readonly what: string }) {
 export interface AppProps {
   /** サーバーとのつながり（本物は main.tsx で作る。テストと Storybook は偽物）。 */
   readonly link: ServerLink;
+  /** Storybook とテストで表示する本人情報。通常はサーバーから取得する。 */
+  readonly fixtureAccount?: Account;
 }
 
 /**
  * 画面の入り口。マップ、運転状態、AGV、メッセージ、搬送の一覧、装置とストッカー、ステーションの在庫、消耗品の検索はサーバーとつないで、届いた様子を出す。ほかは、まだ見本のデータで画面を動かす。
  * 見本のデータを操作した結果は、この中で覚えて、画面が切り替わるようにしている。
  */
-export function App({ link }: AppProps) {
+export function App({ link, fixtureAccount }: AppProps) {
   const [route, navigate] = useRoute();
   const server = useServer(link);
+  const { account, failed, refresh } = useCurrentAccount(route.screen, route.target, server.connection, fixtureAccount);
+  const user = { name: account?.userId ?? '－', role: account?.roleName ?? '－' };
+  const permissions = account?.permissions ?? noPermissions;
   const run = runIndicator(server.status);
   const [sending, setSending] = useState(false);
   // メッセージは、サーバーに残しているものと、その画面だけの知らせ（操作が届かなかった、など）を混ぜて出す
@@ -357,7 +362,7 @@ export function App({ link }: AppProps) {
           />
         );
       case 'users':
-        return <UserDirectoryPage />;
+        return <UserDirectoryPage canManage={permissions.has('userAdmin')} />;
       case 'mapEdit':
         if (draftView.kind === 'failed') {
           return (
@@ -431,6 +436,7 @@ export function App({ link }: AppProps) {
   return (
     <>
       <ConnectionBanner connection={server.connection} />
+      {failed && <div role="alert">操作権限を取得できませんでした。 <button type="button" className="underline" onClick={refresh}>再取得</button></div>}
       {!SERVER_SCREENS.has(route.screen) && <p className="m-0 bg-estop-plate px-3 py-1 text-center text-xs font-bold text-graphite">この画面は、見本のデータです</p>}
       {route.screen === 'map' && layout.panels.length === 0 ? (
         <MainLayout {...frame} current="map" title="全体の様子（マップ）">

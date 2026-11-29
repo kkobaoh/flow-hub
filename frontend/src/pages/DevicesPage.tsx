@@ -187,7 +187,7 @@ function SettingSection({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const allowed = permissions.has('stockerSetting');
-  const blocked = !allowed ? 'ストッカーの設定は、運用以上のロールで使えます。' : offline ? 'サーバーとつながっていないので、設定を変えられません。' : null;
+  const blocked = !allowed ? 'ストッカーの設定は、操作権限が必要です。' : offline ? 'サーバーとつながっていないので、設定を変えられません。' : null;
   const save = async (rows: readonly SavedRow[]) => {
     setSaving(true);
     setNotice(null);

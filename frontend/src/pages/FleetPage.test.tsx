@@ -212,6 +212,6 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
 
     expect(byText(container, 'AGV を加える').disabled).toBe(true);
     expect(byText(container, '種類を加える').disabled).toBe(true);
-    expect(container.textContent).toContain('管理者のロールで使えます');
+    expect(container.textContent).toContain('構成の権限が必要です');
   });
 });

@@ -75,7 +75,7 @@ export function stateLabel(state: StationItemState): string {
   }
 }
 
-const NO_PERMISSION = '出庫と、要確認の消耗品を直すのは、運用以上のロールで使えます。';
+const NO_PERMISSION = '出庫と、要確認の消耗品を直すのは、操作権限が必要です。';
 
 /**
  * 出庫を押せない理由（押せるなら null）。出庫を頼んだものは出せない。

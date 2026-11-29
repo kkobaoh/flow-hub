@@ -54,9 +54,9 @@ describe('initialTransportTab（開いたときのタブ）', () => {
 
 describe('押せない理由', () => {
   it('パーミッションがなければ、取りやめもやり直しも押せない', () => {
-    expect(cancelBlockedReason(transport(1), initialRoles.閲覧のみ, false)).toContain('運用以上のロール');
-    expect(retryBlockedReason(initialRoles.閲覧のみ)).toContain('運用以上のロール');
-    expect(permissionNote(initialRoles.閲覧のみ)).toContain('運用以上のロール');
+    expect(cancelBlockedReason(transport(1), initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
+    expect(retryBlockedReason(initialRoles.閲覧のみ)).toContain('操作権限が必要です');
+    expect(permissionNote(initialRoles.閲覧のみ)).toContain('操作権限が必要です');
     expect(permissionNote(initialRoles.運用)).toBeNull();
   });
 

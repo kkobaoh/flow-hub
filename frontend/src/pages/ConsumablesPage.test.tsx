@@ -223,6 +223,6 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
 
     expect(byText(container, '手入力で登録する').disabled).toBe(true);
     expect(byText(container, '記録を直す').disabled).toBe(true);
-    expect(container.textContent).toContain('保守以上のロールで使えます');
+    expect(container.textContent).toContain('操作権限が必要です');
   });
 });

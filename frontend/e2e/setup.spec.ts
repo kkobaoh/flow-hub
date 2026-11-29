@@ -152,9 +152,15 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     await expect(firstAdminRole).toBeDisabled();
     const readPermissions = async () => (await (await second.request.get('/identity/user/account')).json()).permissions as string[];
     expect(await readPermissions()).not.toContain('userAdmin');
+    await second.goto('/#/map');
+    await expect(second.locator('header')).toContainText('operator02（閲覧のみ）');
+    await expect(second.getByRole('group', { name: '運転状態' }).getByRole('button', { name: '停止' })).toBeDisabled();
     await operatorRole.selectOption('admin');
     await expect(firstAdminRole).toBeEnabled();
     expect(await readPermissions()).toContain('userAdmin');
+    await second.reload();
+    await expect(second.locator('header')).toContainText('operator02（管理者）');
+    await expect(second.getByRole('group', { name: '運転状態' }).getByRole('button', { name: '停止' })).toBeEnabled();
     await page.reload();
     await expect(operatorRole).toHaveValue('admin');
     await firstAdminRole.selectOption('viewer');

@@ -85,8 +85,7 @@ export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly pa
 /** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
 export function sendAgvCommand(baseUrl: string, id: AgvId, command: AgvCommand, timeoutMs: number): Promise<AgvCommandResult> {
   const { path, body } = agvCommandRequest(id, command);
-  const withSession = command.kind === 'emergencyStop' || command.kind === 'alarmClear' || command.kind === 'positionReset' || command.kind === 'control';
-  return postOperation(baseUrl, path, body, timeoutMs, SERVER_RESULTS, withSession);
+  return postOperation(baseUrl, path, body, timeoutMs, SERVER_RESULTS);
 }
 
 /** カードに出す、操作の結果の知らせ（受け付けたときは null）。マニュアル操作は、マニュアル操作の欄が出す。 */
@@ -119,5 +118,5 @@ export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']
 
 /** 操作の結果を、マニュアル操作の欄の言葉にする。マニュアル操作で返らないはずのもの（reserved）は failed にする。 */
 export function toManualOutcome(result: AgvCommandResult): ManualOutcome {
-  return result === 'reserved' || result === 'forbidden' ? 'failed' : result;
+  return result === 'reserved' ? 'failed' : result;
 }

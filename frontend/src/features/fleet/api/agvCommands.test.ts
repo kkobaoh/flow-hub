@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agvId } from '../agv';
+import { outcomeMessage } from '../manual';
 import { heading, panelId } from '../../routing/model';
 import { agvCommandRequest, commandNotice, sendAgvCommand, toManualOutcome } from './agvCommands';
 
@@ -79,16 +80,27 @@ describe('sendAgvCommand', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['move', { kind: 'manualMove', destination: P3, arrival: null }],
+    ['step', { kind: 'manualStep', step: { kind: 'forward' } }],
+    ['carrier', { kind: 'manualCarrier', action: 'raise' }],
+  ] as const)('マニュアル操作 %s の権限不足を操作欄に表示する', async (kind, command) => {
+    respond(403);
+    const result = await sendAgvCommand('', agv, command, 1000);
+    expect(outcomeMessage(kind, toManualOutcome(result))).toBe('マニュアル操作を行う権限がありません。');
+  });
+
   it('JSON を POST で送り、決めた時間であきらめる', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
-    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ result: 'accepted' }), { status: 200 }));
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(Response.json({ result: 'accepted' }));
     vi.stubGlobal('fetch', fetch);
 
     await sendAgvCommand('http://api', agv, { kind: 'manualCarrier', action: 'raise' }, 10_000);
 
     expect(fetch).toHaveBeenCalledWith(
       'http://api/agvs/AGV-1/manual/carrier',
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ action: 'raise' }), headers: { 'Content-Type': 'application/json' } }),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ action: 'raise' }), headers: { 'Content-Type': 'application/json', 'X-FlowHub-CSRF': 'csrf' } }),
     );
     expect(timeout).toHaveBeenCalledWith(10_000);
   });

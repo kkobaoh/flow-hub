@@ -134,6 +134,6 @@ describe('StationPage（ステーションの在庫）', () => {
 
     expect(byText(rowOf(container, 'T-0110'), '出庫する').disabled).toBe(true);
     expect(byText(rowOf(container, 'X-9001'), '確かめて直す').disabled).toBe(true);
-    expect(container.textContent).toContain('運用以上のロールで使えます');
+    expect(container.textContent).toContain('操作権限が必要です');
   });
 });

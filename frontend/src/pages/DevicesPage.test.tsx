@@ -181,6 +181,6 @@ describe('DevicesPage（装置とストッカー）', () => {
     const { container } = setup({ permissions: initialRoles.閲覧のみ });
 
     expect(byText(container, '設定を変える（段取り替え）').disabled).toBe(true);
-    expect(container.textContent).toContain('運用以上のロールで使えます');
+    expect(container.textContent).toContain('操作権限が必要です');
   });
 });

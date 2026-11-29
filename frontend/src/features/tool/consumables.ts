@@ -72,7 +72,7 @@ export function findConsumables(records: readonly ConsumableRecord[], query: str
 /** 記録を直す・消すのを押せない理由（押せるなら null）。 */
 export function editBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
   if (!permissions.has('stockEdit')) {
-    return '記録を直す・消すのは、保守以上のロールで使えます。';
+    return '記録を直す・消すのは、操作権限が必要です。';
   }
   switch (record.location.kind) {
     case 'agv':
@@ -93,7 +93,7 @@ export function editBlockedReason(record: ConsumableRecord, permissions: Permiss
   return null;
 }
 
-const NOMINATE_PERMISSION = '指名と AGV での交換は、運用以上のロールで使えます。';
+const NOMINATE_PERMISSION = '指名と AGV での交換は、操作権限が必要です。';
 
 /** 指名を押せない理由（押せるなら null）。ステーションにある、要確認でない新品で、予約も出庫の頼みもないものだけ。 */
 export function nominateBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {

@@ -70,6 +70,14 @@ const marker = (c: HTMLElement, id: string) => c.querySelector(`[data-agv="${id}
 const card = (c: HTMLElement) => c.querySelector('[data-agv-card]');
 
 describe('MapPage', () => {
+  it('運転権限を外すと運転状態は見えるまま切り替えを押せなくなる', () => {
+    const { container, rerender } = render(<MapPage {...props({ permissions: new Set(['operation']) })} />);
+    const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="運転状態"][role="group"] button')];
+    expect(buttons().map(button => button.disabled)).toEqual([false, false]);
+    rerender(<MapPage {...props({ permissions: new Set(['manual']) })} />);
+    expect(buttons().map(button => button.disabled)).toEqual([true, true]);
+  });
+
   it('上の帯、マップ、運転の切り替えを出す', () => {
     const { container } = render(<MapPage {...props()} />);
 

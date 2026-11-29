@@ -207,7 +207,7 @@ export function MapPage(props: MapPageProps) {
             <MessageTab open={railOpen} unreadCount={unreadCount} onToggle={() => setRailChoice(!railOpen)} />
           </div>
           <div data-keep-card="" className="absolute right-3 bottom-3 max-sm:bottom-14">
-            <RunSwitch run={props.run} disabled={props.runSwitchDisabled} onStart={props.onStart} onStop={props.onStop} />
+            <RunSwitch run={props.run} disabled={props.runSwitchDisabled || !permissions.has('operation')} onStart={props.onStart} onStop={props.onStop} />
           </div>
         </section>
         {railOpen && (

@@ -201,7 +201,7 @@ describe('AgvCard', () => {
     const { container } = render(<AgvCard {...props({ permissions: initialRoles.運用 })} />);
 
     expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'アラームクリア')).toBe(false);
-    expect(container.textContent).toContain('アラームクリア、位置リセット、マニュアル操作は、保守以上のロールで使えます。');
+    expect(container.textContent).toContain('アラームクリアと位置リセットには復旧の権限が必要です。');
   });
 
   it('保守のロールで、AGV がマニュアルのときだけ、マニュアル操作の欄を出す', () => {
@@ -211,7 +211,7 @@ describe('AgvCard', () => {
     expect(auto.container.querySelector('[data-testid="manual"]')).toBeNull();
     expect(auto.container.textContent).toContain('マニュアルに切り替えると、ここから行き先や1つずつの動作を送れます。');
 
-    const manualAgv = render(<AgvCard {...props({ manual, agv: { ...agv, control: 'manual' } })} />);
+    const manualAgv = render(<AgvCard {...props({ manual, permissions: new Set(['manual']), agv: { ...agv, control: 'manual' } })} />);
     expect(manualAgv.container.querySelector('[data-testid="manual"]')).not.toBeNull();
 
     const operator = render(<AgvCard {...props({ manual, permissions: initialRoles.運用, agv: { ...agv, control: 'manual' } })} />);

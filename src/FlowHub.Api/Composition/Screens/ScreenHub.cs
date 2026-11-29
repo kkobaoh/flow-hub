@@ -8,7 +8,7 @@ namespace FlowHub.Api.Composition.Screens;
 /// </summary>
 /// <remarks>
 /// 画面がつないだとき（つなぎ直したときも）に、今の様子を丸ごと送る。
-/// 今はログインなしで開く（認証は、ログインを作るときに付ける。docs/backlog.md）。
+/// 通常ログイン済みの利用者が接続できる。
 /// </remarks>
 internal sealed class ScreenHub(ScreenFeed feed) : Hub
 {

@@ -46,7 +46,7 @@ export function isMaintenanceChange(current: ControlStatus, target: ControlStatu
 function denialReason(target: ControlStatus, input: ControlInput): string | null {
   const advanced = isMaintenanceChange(input.current, target);
   if (advanced ? !input.permissions.has('controlAdvanced') : !input.permissions.has('controlBasic')) {
-    return advanced ? '保守以上のロールで切り替えられます。' : '運用以上のロールで切り替えられます。';
+    return advanced ? 'マニュアル・ロック・切り離しの切り替え権限が必要です。' : 'オート・割り当て停止の切り替え権限が必要です。';
   }
   if (input.current === 'detached') {
     return null; // 戻すときは、位置を指定してもらう

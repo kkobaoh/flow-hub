@@ -1,11 +1,15 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { change, click, render } from '../testing/render';
-import { App } from './App';
+import { App as BusinessApp, type AppProps } from './App';
+import { initialRoles } from '../features/auth/permissions';
 import { createFakeLink, type FakeLink } from '../testing/fakeLink';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+
+const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
+const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;
 
 /** サーバーから届いたことにするマップ（見本と同じ並び。気をつけることは、まだ届かないので空）。 */
 const serverMap: MapSnapshot = { version: 1, mapVersion: 3, layout: sampleLayout, equipment: sampleEquipment.map((e) => ({ ...e, attentions: [] })) };

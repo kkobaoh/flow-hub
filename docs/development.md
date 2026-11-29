@@ -220,11 +220,26 @@ sequenceDiagram
     participant DB as 認証 DB
     UI->>API: GET /identity/user/account（ログイン時の Cookie）
     API->>DB: セッションを照合し、現在のロールとパーミッションを取得
-    API-->>UI: ユーザー ID と現在のパーミッション
+    API-->>UI: ユーザー ID、現在のロール名（roleName）、パーミッション
     UI->>UI: ユーザー管理の操作が可能かを判定
 ```
 
 業務画面では操作の HTTP 応答、SignalR の接続交渉とロングポーリングの応答で認証失効を検出します。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as 認証 API
+    Note over UI: 初回表示・画面切り替え・再接続・操作の403
+    UI->>API: GET /identity/user/account
+    alt 取得成功
+        API-->>UI: ユーザー ID、ロール名、パーミッション
+        UI->>UI: 操作ごとのボタンに反映
+    else 取得失敗
+        UI->>UI: 閲覧を継続し、操作を無効化
+        UI->>API: 「再取得」で同じ要求を送信
+    end
+```
 
 画面用ハブ `/hubs/screen` は通常のユーザー Cookie と初回パスワード変更済みの状態を要求します。接続交渉と各ポーリング要求で同じ認可ポリシーを使います。サーバーが提供する転送方式はロングポーリングです。未認証または初期設定専用の Cookie だけの場合は 401、仮パスワードの変更待ちは 403 です。
 
@@ -462,6 +477,26 @@ sequenceDiagram
         API-->>UI: 受付結果
     else 権限不足
         API-->>UI: 403（カードに理由を表示）
+    end
+```
+
+マニュアル操作の移動・単発動作・キャリア昇降は、送信のたびに現在の権限を確認します。
+
+```mermaid
+sequenceDiagram
+    participant UI as マニュアル操作欄
+    participant API as 画面用 API
+    participant Traffic as 交通整理
+    UI->>API: セッション情報を取得
+    API-->>UI: CSRF トークン
+    UI->>API: 対象 AGV・操作内容・トークンを送信
+    API->>API: ログイン状態・manual 権限・トークンを確認
+    alt 権限不足
+        API-->>UI: 403（マニュアル操作欄に理由を表示）
+    else 操作を許可
+        API->>Traffic: 移動・単発動作・キャリア昇降を要求
+        Traffic-->>API: 受付結果
+        API-->>UI: 操作結果、または状態による拒否
     end
 ```
 

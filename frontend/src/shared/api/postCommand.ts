@@ -50,16 +50,10 @@ export async function postOperation<T extends string>(
   body: unknown,
   timeoutMs: number,
   results: ReadonlySet<T>,
-  withSession = false,
 ): Promise<T | 'refused' | 'failed' | 'forbidden'> {
   try {
-    const response = withSession ? await postWithSession(baseUrl, path, timeoutMs, body) : await screenFetch(`${baseUrl}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (withSession && response.status === 403) return 'forbidden';
+    const response = await postWithSession(baseUrl, path, timeoutMs, body);
+    if (response.status === 403) return 'forbidden';
     if (response.status === 409) {
       return 'refused';
     }

@@ -168,7 +168,7 @@ export function AgvCard({
       onChangeControl(agv.id, status, null);
     }
   };
-  const stopNote = detached ? NO_COMMAND : permissions.has('emergencyStop') ? null : '緊急停止は、運用以上のロールで使えます。';
+  const stopNote = detached ? NO_COMMAND : permissions.has('emergencyStop') ? null : '緊急停止は、操作権限が必要です。';
   const canRecover = permissions.has('recovery');
 
   return (
@@ -280,7 +280,7 @@ export function AgvCard({
           {detached && <p className="m-0 text-xs text-ink-muted">{NO_COMMAND}</p>}
         </div>
       ) : null}
-      {canRecover && permissions.has('manual') ? (
+      {permissions.has('manual') ? (
         agv.control === 'manual' ? (
           manual
         ) : (
@@ -289,7 +289,7 @@ export function AgvCard({
       ) : null}
       {canRecover ? null : (
         <p className="m-0 border-t border-line px-5 pt-3.5 pb-6 text-[13px] text-ink-muted">
-          アラームクリア、位置リセット、マニュアル操作は、保守以上のロールで使えます。
+          アラームクリアと位置リセットには復旧の権限が必要です。
         </p>
       )}
       {asking?.kind === 'control' && (

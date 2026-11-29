@@ -61,7 +61,7 @@ describe('findConsumables（ID で探す）', () => {
 
 describe('editBlockedReason（記録を直す・消すのを押せない理由）', () => {
   it('保守以上のロールでなければ、使えない', () => {
-    expect(editBlockedReason(record(), 運用)).toBe('記録を直す・消すのは、保守以上のロールで使えます。');
+    expect(editBlockedReason(record(), 運用)).toBe('記録を直す・消すのは、操作権限が必要です。');
   });
 
   it('AGV の中、加工部・受け渡し部、AGV を割り当て済みの搬送の予約付き、出庫を頼んだものは、直せない', () => {
@@ -93,7 +93,7 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
   });
 
   it('パーミッションがなければ、指名できない', () => {
-    expect(nominateBlockedReason(record(), initialRoles.閲覧のみ)).toBe('指名と AGV での交換は、運用以上のロールで使えます。');
+    expect(nominateBlockedReason(record(), initialRoles.閲覧のみ)).toBe('指名と AGV での交換は、操作権限が必要です。');
   });
 });
 
