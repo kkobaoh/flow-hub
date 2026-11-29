@@ -9,7 +9,8 @@ export type Permission =
   | 'viewAgvs'
   | 'viewConsumableConfig'
   | 'viewUsers'
-  | 'operation' // 運転状態のスタート・停止
+  | 'systemStart'
+  | 'systemStop'
   | 'emergencyStop' // 緊急停止
   | 'transportCancel' // 搬送の取りやめ、中断した搬送のやり直し・取りやめ
   | 'controlBasic' // コントロールステータス：オート ⇔ 割り当て停止
@@ -25,7 +26,7 @@ export type Permission =
 export type Permissions = ReadonlySet<Permission>;
 
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
-const operator: Permission[] = [...viewer, 'operation', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableOps'];
+const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableOps'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'recovery', 'manual', 'stockEdit'];
 const admin: Permission[] = [...maintainer, 'configure', 'userAdmin'];
 
@@ -48,7 +49,8 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['viewAgvs', 'AGV と AGV の種類の登録の閲覧'],
   ['viewConsumableConfig', '消耗品の構成の閲覧'],
   ['viewUsers', 'ユーザーとロールの管理の閲覧'],
-  ['operation', '運転状態のスタート・停止'],
+  ['systemStart', '運転状態のスタート'],
+  ['systemStop', '運転状態の停止'],
   ['emergencyStop', '緊急停止'],
   ['transportCancel', '搬送の取りやめ、中断した搬送のやり直し・取りやめ'],
   ['controlBasic', 'コントロールステータス：オート ⇔ 割り当て停止'],

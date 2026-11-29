@@ -12,7 +12,7 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   window.location.hash = '#/map';
   const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'started' },
     map: { version: 1, mapVersion: 1, layout: sampleLayout, equipment: [] } });
-  let permissions = ['viewMap', 'operation'];
+  let permissions = ['viewMap', 'systemStart', 'systemStop'];
   let fail = false;
   const fetch = vi.fn(async (path: string) => path === '/system/stop' ? new Response(null, { status: 403 })
     : fail ? new Response(null, { status: 503 }) : Response.json({ userId: 'night', roleName: '夜勤', permissions }));
@@ -25,7 +25,7 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   permissions = ['viewMap'];
   await act(async () => { await screenFetch('/system/stop', { method: 'POST' }); });
   expect(buttons()).toEqual([true, true]);
-  permissions = ['viewMap', 'operation'];
+  permissions = ['viewMap', 'systemStart', 'systemStop'];
   act(() => link.emitConnection('reconnecting'));
   await act(async () => link.emitConnection('connected'));
   expect(buttons()).toEqual([false, false]);

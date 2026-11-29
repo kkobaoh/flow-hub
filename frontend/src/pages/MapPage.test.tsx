@@ -71,9 +71,11 @@ const card = (c: HTMLElement) => c.querySelector('[data-agv-card]');
 
 describe('MapPage', () => {
   it('運転権限を外すと運転状態は見えるまま切り替えを押せなくなる', () => {
-    const { container, rerender } = render(<MapPage {...props({ permissions: new Set(['operation']) })} />);
+    const { container, rerender } = render(<MapPage {...props({ permissions: new Set(['systemStart']) })} />);
     const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="運転状態"][role="group"] button')];
-    expect(buttons().map(button => button.disabled)).toEqual([false, false]);
+    expect(buttons().map(button => button.disabled)).toEqual([false, true]);
+    rerender(<MapPage {...props({ permissions: new Set(['systemStop']) })} />);
+    expect(buttons().map(button => button.disabled)).toEqual([true, false]);
     rerender(<MapPage {...props({ permissions: new Set(['manual']) })} />);
     expect(buttons().map(button => button.disabled)).toEqual([true, true]);
   });

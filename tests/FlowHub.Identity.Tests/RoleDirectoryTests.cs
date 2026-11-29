@@ -95,11 +95,16 @@ public class RoleDirectoryTests
         legacy.CommandText = """
             INSERT INTO roles (Id, Name, IsDefault, IdleTimeoutTicks, IdleTimeoutInitialized)
             VALUES ('night', '夜勤', 0, 288000000000, 1);
+            INSERT INTO role_permissions VALUES ('night', 'operation');
             PRAGMA user_version = 0;
             """;
         legacy.ExecuteNonQuery();
         await Open(3);
-        Assert.Equal(9, Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions.Count);
+        var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
+        Assert.Equal(11, migrated.Count);
+        Assert.Contains("systemStart", migrated);
+        Assert.Contains("systemStop", migrated);
+        Assert.DoesNotContain("operation", migrated);
         legacy.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers'";
         legacy.ExecuteNonQuery();
         await Open(4);

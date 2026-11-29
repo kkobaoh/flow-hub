@@ -136,6 +136,14 @@ public static class IdentityDatabase
                     INSERT OR IGNORE INTO role_permissions (RoleId, Permission) SELECT roles.Id, pages.name FROM roles CROSS JOIN pages;
                     PRAGMA user_version = 1;
                     """, cancellationToken).ConfigureAwait(false);
+            if (versions.Single() < 2)
+                await context.Database.ExecuteSqlRawAsync("""
+                    WITH actions(name) AS (VALUES ('systemStart'), ('systemStop'))
+                    INSERT OR IGNORE INTO role_permissions (RoleId, Permission)
+                    SELECT RoleId, name FROM role_permissions CROSS JOIN actions WHERE Permission = 'operation';
+                    DELETE FROM role_permissions WHERE Permission = 'operation';
+                    PRAGMA user_version = 2;
+                    """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         await RoleDirectory.InitializeAsync(context, cancellationToken).ConfigureAwait(false);

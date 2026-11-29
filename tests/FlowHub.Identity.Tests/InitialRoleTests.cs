@@ -7,7 +7,7 @@ public class InitialRoleTests
     [Fact]
     public void 初期ロールの権限と無操作時間は権限表に従う()
     {
-        var operation = new[] { Permission.Operation, Permission.EmergencyStop, Permission.TransportCancel,
+        var operation = new[] { Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
             Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps };
         Permission[] maintenance = [.. operation, Permission.ControlAdvanced, Permission.Recovery, Permission.Manual, Permission.StockEdit];
 

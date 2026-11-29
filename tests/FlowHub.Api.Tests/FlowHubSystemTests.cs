@@ -355,7 +355,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
         Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session,
             [hideDirectory with { Enabled = true }, hideDraft with { Enabled = true }], Token));
-        var enableOperation = new PermissionChange("viewer", "operation", true);
+        var enableStart = new PermissionChange("viewer", "systemStart", true);
         const string controlPath = "/agvs/AGV-1/control";
         const string leaveDetached = """{"status":"assignmentPaused","panel":"A","heading":0}""";
         var basic = new PermissionChange("viewer", "controlBasic", true);
@@ -419,7 +419,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var revokedRecovery = await Send(path, body, viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, revokedRecovery.StatusCode);
         }
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableOperation], Token));
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableStart], Token));
+        using var deniedStop = await Send("/system/stop", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedStop.StatusCode);
         using var allowedStart = await Send("/system/start", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.NoContent, allowedStart.StatusCode);
         var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue);
@@ -491,10 +493,16 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var deniedClear = await Send(stocker, """{"counts":[]}""", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedClear.StatusCode);
         Assert.Equal([new StockerLine(new VarietyId("DR-5"), 1, 0)], _system.Consumables.ReadStatuses().Devices.Single().Stocker);
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableOperation with { Enabled = false }], Token));
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableStart with { Enabled = false }], Token));
         using var revokedStop = await Send("/system/stop", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, revokedStop.StatusCode);
         Assert.Equal("started", await StatusAsync(client));
+        var enableStop = new PermissionChange("viewer", "systemStop", true);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [enableStop], Token));
+        using var deniedStart = await Send("/system/start", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedStart.StatusCode);
+        using var allowedStop = await Send("/system/stop", "{}", viewerToken);
+        Assert.Equal(HttpStatusCode.NoContent, allowedStop.StatusCode);
         using var automatic = await client.GetAsync(new Uri("/system/status", UriKind.Relative), Token);
         Assert.Contains(automatic.Headers.GetValues("Set-Cookie"), value => value.StartsWith("FlowHub.User=", StringComparison.Ordinal));
         using var negotiate = await client.PostAsync(hubUri, null, Token);

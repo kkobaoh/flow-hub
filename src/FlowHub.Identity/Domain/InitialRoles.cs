@@ -13,7 +13,8 @@ internal enum Permission
     ViewAgvs,
     ViewConsumableConfig,
     ViewUsers,
-    Operation,
+    SystemStart,
+    SystemStop,
     EmergencyStop,
     TransportCancel,
     ControlBasic,
@@ -35,7 +36,7 @@ internal static class InitialRoles
         TimeSpan.FromDays(7), Permissions(Permission.ViewMap, Permission.ViewTransports, Permission.ViewDevices, Permission.ViewStation, Permission.ViewConsumables, Permission.ViewMapEdit, Permission.ViewAgvs, Permission.ViewConsumableConfig, Permission.ViewUsers));
 
     internal static Definition Operator { get; } = new("operator", "運用", RoleKind.Editable, false, TimeSpan.FromHours(8),
-        Permissions([.. Viewer.Permissions, Permission.Operation, Permission.EmergencyStop, Permission.TransportCancel,
+        Permissions([.. Viewer.Permissions, Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
             Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps]));
 
     internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),

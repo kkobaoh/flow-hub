@@ -226,8 +226,8 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     click(manual);
     expect(byText(container, 'パーミッションを保存する').disabled).toBe(true);
     click(manual);
-    rerender(show(roles.map(role => role.id === 'night' ? { ...role, permissions: new Set(['operation']) } : role)));
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="夜勤：運転状態のスタート・停止"]')!.checked).toBe(true);
+    rerender(show(roles.map(role => role.id === 'night' ? { ...role, permissions: new Set(['systemStart']) } : role)));
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="夜勤：運転状態のスタート"]')!.checked).toBe(true);
     await act(async () => click(byText(container, 'パーミッションを保存する')));
     expect(onSavePermissions).toHaveBeenCalledWith([{ roleId: 'night', permission: 'manual', enabled: true }]);
   });

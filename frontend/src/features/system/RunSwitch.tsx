@@ -7,6 +7,8 @@ export interface RunSwitchProps {
   readonly run: RunIndicator;
   /** 押せなくするか（サーバーとつながっていない、送っている途中など）。 */
   readonly disabled: boolean;
+  readonly canStart?: boolean;
+  readonly canStop?: boolean;
   /** 確かめたうえで、スタートにする。 */
   readonly onStart: () => void;
   /** 確かめたうえで、停止にする。 */
@@ -33,11 +35,11 @@ const confirmTexts = {
 const side = 'min-h-11 rounded-md px-4 disabled:cursor-not-allowed disabled:opacity-60 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 /** 運転のスタート・停止の切り替え。システム全体に効くので、確かめる画面を出してから切り替える。 */
-export function RunSwitch({ run, disabled, onStart, onStop }: RunSwitchProps) {
+export function RunSwitch({ run, disabled, canStart = true, canStop = true, onStart, onStop }: RunSwitchProps) {
   const [asking, setAsking] = useState<Asking>(null);
   const locked = disabled || run === 'unknown';
   // 確かめている途中で押せなくなったら（つながりが切れたなど）、確かめる画面も閉じる
-  if (locked && asking !== null) {
+  if (asking !== null && (locked || (asking === 'start' ? !canStart : !canStop))) {
     setAsking(null);
   }
   const texts = asking ? confirmTexts[asking] : null;
@@ -50,7 +52,7 @@ export function RunSwitch({ run, disabled, onStart, onStop }: RunSwitchProps) {
         <button
           type="button"
           aria-pressed={running}
-          disabled={locked}
+          disabled={locked || !canStart}
           onClick={() => run === 'stopped' && setAsking('start')}
           className={`${side} ${running ? 'bg-running text-white' : 'bg-transparent text-header-muted'}`}
         >
@@ -59,7 +61,7 @@ export function RunSwitch({ run, disabled, onStart, onStop }: RunSwitchProps) {
         <button
           type="button"
           aria-pressed={run === 'stopped'}
-          disabled={locked}
+          disabled={locked || !canStop}
           onClick={() => running && setAsking('stop')}
           className={`${side} ${run === 'stopped' ? 'bg-paper text-graphite' : 'bg-transparent text-header-muted'}`}
         >
