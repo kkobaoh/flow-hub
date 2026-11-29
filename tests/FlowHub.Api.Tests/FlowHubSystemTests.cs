@@ -474,6 +474,24 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedStock = await Send(stockPath, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedStock.StatusCode);
         }
+        const string recordBody = """{"id":"PERM-1","variety":"DR-5","condition":"new","location":{"kind":"station","station":"ST-1"}}""";
+        var stockActions = new[]
+        {
+            ("stockCreate", "/consumables", recordBody),
+            ("stockUpdate", "/consumables/PERM-1/edit", recordBody),
+            ("stockDelete", "/consumables/PERM-1/delete", "{}"),
+        };
+        foreach (var (granted, _, _) in stockActions)
+        {
+            var change = new PermissionChange("viewer", granted, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
+            foreach (var (required, route, body) in stockActions)
+            {
+                using var response = await Send(route, body, viewerToken);
+                Assert.Equal(required == granted ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
+        }
         var actions = new[]
         {
             ("consumableShip", "ship", "{}"),

@@ -97,12 +97,17 @@ public class RoleDirectoryTests
             VALUES ('night', '夜勤', 0, 288000000000, 1);
             INSERT INTO role_permissions VALUES ('night', 'operation');
             INSERT INTO role_permissions VALUES ('night', 'consumableOps');
+            INSERT INTO role_permissions VALUES ('night', 'stockEdit');
             PRAGMA user_version = 0;
             """;
         legacy.ExecuteNonQuery();
         await Open(3);
         var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
-        Assert.Equal(15, migrated.Count);
+        Assert.Equal(18, migrated.Count);
+        Assert.Contains("stockCreate", migrated);
+        Assert.Contains("stockUpdate", migrated);
+        Assert.Contains("stockDelete", migrated);
+        Assert.DoesNotContain("stockEdit", migrated);
         Assert.Contains("consumableShip", migrated);
         Assert.Contains("consumableCorrect", migrated);
         Assert.Contains("designate", migrated);

@@ -56,6 +56,13 @@ const search = (c: HTMLElement, q: string) => {
 };
 
 describe('ConsumablesPage（消耗品の検索と手入力）', () => {
+  it.each(['stockCreate', 'stockUpdate', 'stockDelete'] as const)('手入力の %s だけを許可できる', (permission) => {
+    const { container } = setup({ selected: base.id, permissions: new Set([permission]) });
+    expect(byText(container, '手入力で登録する').disabled).toBe(permission !== 'stockCreate');
+    expect(byText(container, '記録を直す').disabled).toBe(permission !== 'stockUpdate');
+    expect(byText(container, '記録を消す').disabled).toBe(permission !== 'stockDelete');
+  });
+
   it('ID がぴったり合うものがあれば、すぐに開く', () => {
     const { container, onOpen } = setup();
 

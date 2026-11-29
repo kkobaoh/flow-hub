@@ -69,7 +69,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
   const [results, setResults] = useState<{ readonly query: string; readonly hits: readonly ConsumableRecord[] } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const opened = records.find((r) => r.id === selected) ?? null;
-  const registerBlocked = permissions.has('stockEdit') ? (props.offline ? MANUAL_OFFLINE : null) : '在庫の手入力は、操作権限が必要です。';
+  const registerBlocked = permissions.has('stockCreate') ? (props.offline ? MANUAL_OFFLINE : null) : '在庫を登録するには操作権限が必要です。';
   // 在庫の手入力は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -230,7 +230,9 @@ function Detail({
   const offlineNote = offline ? 'サーバーとつながっていないので、指名も取り消しもできません。' : null;
   const nominateBlocked = nominateBlockedReason(r, permissions) ?? offlineNote;
   const cancelBlocked = cancelNominationBlockedReason(r, permissions) ?? offlineNote;
-  const editBlocked = editBlockedReason(r, permissions) ?? (offline ? MANUAL_OFFLINE : null);
+  const offlineReason = offline ? MANUAL_OFFLINE : null;
+  const editBlocked = editBlockedReason(r, permissions, 'stockUpdate') ?? offlineReason;
+  const deleteBlocked = editBlockedReason(r, permissions, 'stockDelete') ?? offlineReason;
   const send = async (operation: () => Promise<string | null>) => {
     setSending(true);
     setNotice(null);
@@ -311,11 +313,12 @@ function Detail({
             <button type="button" disabled={editBlocked !== null || manualSending} onClick={onEditRecord} className={plainButton}>
               記録を直す
             </button>
-            <button type="button" disabled={editBlocked !== null || manualSending} onClick={onDeleteRecord} className={plainButton}>
+            <button type="button" disabled={deleteBlocked !== null || manualSending} onClick={onDeleteRecord} className={plainButton}>
               記録を消す
             </button>
           </div>
           {editBlocked !== null && <p className={note}>{editBlocked}</p>}
+          {deleteBlocked !== null && deleteBlocked !== editBlocked && <p className={note}>{deleteBlocked}</p>}
         </div>
       </div>
     </section>

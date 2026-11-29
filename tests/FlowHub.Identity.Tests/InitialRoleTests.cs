@@ -9,7 +9,7 @@ public class InitialRoleTests
     {
         var operation = new[] { Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
             Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation };
-        Permission[] maintenance = [.. operation, Permission.ControlAdvanced, Permission.Recovery, Permission.Manual, Permission.StockEdit];
+        Permission[] maintenance = [.. operation, Permission.ControlAdvanced, Permission.Recovery, Permission.Manual, Permission.StockCreate, Permission.StockUpdate, Permission.StockDelete];
 
         Assert.Equal(9, InitialRoles.Viewer.Permissions.Count);
         Assert.Equal(TimeSpan.FromDays(7), InitialRoles.Viewer.IdleTimeout);

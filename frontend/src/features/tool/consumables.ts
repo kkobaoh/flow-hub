@@ -70,9 +70,9 @@ export function findConsumables(records: readonly ConsumableRecord[], query: str
 }
 
 /** 記録を直す・消すのを押せない理由（押せるなら null）。 */
-export function editBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
-  if (!permissions.has('stockEdit')) {
-    return '記録を直す・消すのは、操作権限が必要です。';
+export function editBlockedReason(record: ConsumableRecord, permissions: Permissions, action: 'stockUpdate' | 'stockDelete' = 'stockUpdate'): string | null {
+  if (!permissions.has(action)) {
+    return action === 'stockUpdate' ? '記録を直すには操作権限が必要です。' : '記録を消すには操作権限が必要です。';
   }
   switch (record.location.kind) {
     case 'agv':
