@@ -92,6 +92,14 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
     }
   });
 
+  it('指名による交換と指名取消を個別に許可できる', () => {
+    const nominated = record({ nomination: { device: 'DEV-1', assigned: false } });
+    expect(nominateBlockedReason(record(), new Set(['designate']))).toBeNull();
+    expect(cancelNominationBlockedReason(nominated, new Set(['designate']))).not.toBeNull();
+    expect(nominateBlockedReason(record(), new Set(['cancelDesignation']))).not.toBeNull();
+    expect(cancelNominationBlockedReason(nominated, new Set(['cancelDesignation']))).toBeNull();
+  });
+
   it('パーミッションがなければ、指名できない', () => {
     expect(nominateBlockedReason(record(), initialRoles.閲覧のみ)).toBe('指名と AGV での交換は、操作権限が必要です。');
   });

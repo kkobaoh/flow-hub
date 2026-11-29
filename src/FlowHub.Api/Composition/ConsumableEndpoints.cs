@@ -54,8 +54,8 @@ internal static partial class ConsumableEndpoints
             });
         });
 
-        var operations = endpoints.MapGroup("/consumables/{id}").RequirePage("viewStation").RequireScreenCommand("consumableOps");
-        operations.MapPost("/ship", (string id, CancellationToken cancellationToken) =>
+        var operations = endpoints.MapGroup("/consumables/{id}").RequirePage("viewStation");
+        operations.MapGroup("").RequireScreenCommand("consumableShip").MapPost("/ship", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "出庫", id, async () =>
             {
                 var result = await toolPlanning.RequestShipmentAsync(ToConsumable(id), cancellationToken).ConfigureAwait(false);
@@ -68,7 +68,7 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        operations.MapPost("/correct", (string id, CorrectionBody body, CancellationToken cancellationToken) =>
+        operations.MapGroup("").RequireScreenCommand("consumableCorrect").MapPost("/correct", (string id, CorrectionBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "要確認の修正", id, async () =>
             {
                 var variety = ToVariety(body.Variety);
@@ -82,7 +82,7 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables").RequireScreenCommand("consumableOps"), toolPlanning, logger);
+        MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables"), toolPlanning, logger);
         MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage("viewConsumables").RequireScreenCommand("stockEdit"), consumables, toolPlanning, logger);
     }
 
@@ -127,7 +127,7 @@ internal static partial class ConsumableEndpoints
 
     private static void MapDesignationEndpoints(IEndpointRouteBuilder endpoints, ToolPlanningService toolPlanning, ILogger logger)
     {
-        endpoints.MapPost("/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand("designate").MapPost("/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名", id, async () =>
             {
                 var device = string.IsNullOrWhiteSpace(body.Device) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceId(body.Device);
@@ -140,7 +140,7 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        endpoints.MapPost("/cancel-designation", (string id, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand("cancelDesignation").MapPost("/cancel-designation", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名の取り消し", id, async () =>
             {
                 var result = await toolPlanning.CancelDesignationAsync(ToConsumable(id), cancellationToken).ConfigureAwait(false);

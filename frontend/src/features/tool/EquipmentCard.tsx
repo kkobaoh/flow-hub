@@ -52,7 +52,7 @@ export function EquipmentCard({ equipment: e, permissions, onClose, onOpen, onBa
   const screen = device ? 'devices' : 'station';
   const primary = device
     ? { label: 'ストッカーの設定を変える（段取り替え）', allowed: permissions.has('stockerSetting') }
-    : { label: '要確認の消耗品を直す', allowed: permissions.has('consumableOps') };
+    : { label: '要確認の消耗品を直す', allowed: permissions.has('consumableCorrect') };
 
   return (
     <section aria-labelledby={`equipment-${e.id}`} className="flex flex-col bg-paper text-graphite">

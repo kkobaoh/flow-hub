@@ -19,7 +19,10 @@ internal enum Permission
     TransportCancel,
     ControlBasic,
     StockerSetting,
-    ConsumableOps,
+    ConsumableShip,
+    ConsumableCorrect,
+    Designate,
+    CancelDesignation,
     ControlAdvanced,
     Recovery,
     Manual,
@@ -37,7 +40,7 @@ internal static class InitialRoles
 
     internal static Definition Operator { get; } = new("operator", "運用", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Viewer.Permissions, Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
-            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps]));
+            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation]));
 
     internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.Recovery,

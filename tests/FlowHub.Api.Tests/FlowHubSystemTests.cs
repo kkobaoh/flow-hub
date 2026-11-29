@@ -467,7 +467,6 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedDraft = await Send(path, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedDraft.StatusCode);
         }
-        var consumableOps = new PermissionChange("viewer", "consumableOps", true);
         using var deniedHeight = await Send("/map/carrier-heights/S", """{"heightMm":320}""", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedHeight.StatusCode);
         foreach (var stockPath in new[] { "/consumables", "/consumables/T-9/edit", "/consumables/T-9/delete" })
@@ -475,15 +474,23 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedStock = await Send(stockPath, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedStock.StatusCode);
         }
-        const string ship = "/consumables/T-9/ship";
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [consumableOps], Token));
-        using var allowedShip = await Send(ship, "{}", viewerToken);
-        Assert.Equal(HttpStatusCode.OK, allowedShip.StatusCode);
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [consumableOps with { Enabled = false }], Token));
-        foreach (var path in new[] { ship, "/consumables/T-9/correct", "/consumables/T-9/designate", "/consumables/T-9/cancel-designation" })
+        var actions = new[]
         {
-            using var deniedConsumable = await Send(path, "{}", viewerToken);
-            Assert.Equal(HttpStatusCode.Forbidden, deniedConsumable.StatusCode);
+            ("consumableShip", "ship", "{}"),
+            ("consumableCorrect", "correct", """{"variety":"DR-5","condition":"new"}"""),
+            ("designate", "designate", """{"device":"DEV-1"}"""),
+            ("cancelDesignation", "cancel-designation", "{}"),
+        };
+        foreach (var (granted, _, _) in actions)
+        {
+            var change = new PermissionChange("viewer", granted, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
+            foreach (var (required, route, body) in actions)
+            {
+                using var response = await Send($"/consumables/T-9/{route}", body, viewerToken);
+                Assert.Equal(required == granted ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
         }
         var editStocker = new PermissionChange("viewer", "stockerSetting", true);
         Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [editStocker], Token));

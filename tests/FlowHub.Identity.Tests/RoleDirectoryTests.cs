@@ -96,12 +96,18 @@ public class RoleDirectoryTests
             INSERT INTO roles (Id, Name, IsDefault, IdleTimeoutTicks, IdleTimeoutInitialized)
             VALUES ('night', '夜勤', 0, 288000000000, 1);
             INSERT INTO role_permissions VALUES ('night', 'operation');
+            INSERT INTO role_permissions VALUES ('night', 'consumableOps');
             PRAGMA user_version = 0;
             """;
         legacy.ExecuteNonQuery();
         await Open(3);
         var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
-        Assert.Equal(11, migrated.Count);
+        Assert.Equal(15, migrated.Count);
+        Assert.Contains("consumableShip", migrated);
+        Assert.Contains("consumableCorrect", migrated);
+        Assert.Contains("designate", migrated);
+        Assert.Contains("cancelDesignation", migrated);
+        Assert.DoesNotContain("consumableOps", migrated);
         Assert.Contains("systemStart", migrated);
         Assert.Contains("systemStop", migrated);
         Assert.DoesNotContain("operation", migrated);

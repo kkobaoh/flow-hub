@@ -75,15 +75,13 @@ export function stateLabel(state: StationItemState): string {
   }
 }
 
-const NO_PERMISSION = '出庫と、要確認の消耗品を直すのは、操作権限が必要です。';
-
 /**
  * 出庫を押せない理由（押せるなら null）。出庫を頼んだものは出せない。
  * 届ける搬送に AGV を割り当て済みかは画面ではわからないので、送ってサーバーが断ったら知らせる。
  */
 export function shipBlockedReason(item: StationItem, permissions: Permissions): string | null {
-  if (!permissions.has('consumableOps')) {
-    return NO_PERMISSION;
+  if (!permissions.has('consumableShip')) {
+    return '出庫には操作権限が必要です。';
   }
   if (item.state.kind === 'shipping') {
     return '出庫を頼んでいます。';
@@ -93,7 +91,7 @@ export function shipBlockedReason(item: StationItem, permissions: Permissions): 
 
 /** 要確認の消耗品を直すのを、押せない理由（押せるなら null）。 */
 export function fixBlockedReason(permissions: Permissions): string | null {
-  return permissions.has('consumableOps') ? null : NO_PERMISSION;
+  return permissions.has('consumableCorrect') ? null : '要確認の消耗品を直すには操作権限が必要です。';
 }
 
 /** 出庫の確かめる画面に出す文。 */

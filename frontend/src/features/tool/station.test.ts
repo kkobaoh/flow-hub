@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialRoles } from '../auth/permissions';
-import { fixProblem, shipBlockedReason, shipNote, sortStationItems, stateLabel, type StationItem } from './station';
+import { fixBlockedReason, fixProblem, shipBlockedReason, shipNote, sortStationItems, stateLabel, type StationItem } from './station';
 
 function item(id: string, state: StationItem['state'] = { kind: 'available' }): StationItem {
   return { id, variety: '[品種A]', condition: '新品', receivedAt: new Date('2026-11-20T14:02:00'), state };
@@ -17,6 +17,13 @@ describe('sortStationItems（並べ方）', () => {
 describe('shipBlockedReason（出庫を押せない理由）', () => {
   it('届ける予約が付いていても押せる（AGV を割り当て済みかは、送ってサーバーが確かめる）', () => {
     expect(shipBlockedReason(item('T-1', { kind: 'reserved', device: 'DEV-1' }), initialRoles.運用)).toBeNull();
+  });
+
+  it('出庫と要確認の修正を個別に許可できる', () => {
+    expect(shipBlockedReason(item('T-1'), new Set(['consumableShip']))).toBeNull();
+    expect(fixBlockedReason(new Set(['consumableShip']))).not.toBeNull();
+    expect(shipBlockedReason(item('T-1'), new Set(['consumableCorrect']))).not.toBeNull();
+    expect(fixBlockedReason(new Set(['consumableCorrect']))).toBeNull();
   });
 
   it('届けない中古品も出庫できる', () => {

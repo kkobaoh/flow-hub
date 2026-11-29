@@ -15,7 +15,10 @@ export type Permission =
   | 'transportCancel' // 搬送の取りやめ、中断した搬送のやり直し・取りやめ
   | 'controlBasic' // コントロールステータス：オート ⇔ 割り当て停止
   | 'stockerSetting' // ストッカーの設定（段取り替え）
-  | 'consumableOps' // 要確認の消耗品の修正、出庫、指名、AGV での交換の指示
+  | 'consumableShip'
+  | 'consumableCorrect'
+  | 'designate'
+  | 'cancelDesignation'
   | 'controlAdvanced' // コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）
   | 'recovery' // アラームクリア、位置リセット
   | 'manual' // マニュアル操作
@@ -26,7 +29,7 @@ export type Permission =
 export type Permissions = ReadonlySet<Permission>;
 
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
-const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableOps'];
+const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'recovery', 'manual', 'stockEdit'];
 const admin: Permission[] = [...maintainer, 'configure', 'userAdmin'];
 
@@ -55,7 +58,10 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['transportCancel', '搬送の取りやめ、中断した搬送のやり直し・取りやめ'],
   ['controlBasic', 'コントロールステータス：オート ⇔ 割り当て停止'],
   ['stockerSetting', 'ストッカーの設定（段取り替え）'],
-  ['consumableOps', '要確認の消耗品の修正、出庫、指名、AGV での交換の指示'],
+  ['consumableShip', '消耗品の出庫'],
+  ['consumableCorrect', '要確認の消耗品の修正'],
+  ['designate', '消耗品の指名（AGV での交換を含む）'],
+  ['cancelDesignation', '消耗品の指名取消'],
   ['controlAdvanced', 'コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）'],
   ['recovery', 'アラームクリア、位置リセット'],
   ['manual', 'マニュアル操作'],

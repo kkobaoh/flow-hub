@@ -93,12 +93,10 @@ export function editBlockedReason(record: ConsumableRecord, permissions: Permiss
   return null;
 }
 
-const NOMINATE_PERMISSION = '指名と AGV での交換は、操作権限が必要です。';
-
 /** 指名を押せない理由（押せるなら null）。ステーションにある、要確認でない新品で、予約も出庫の頼みもないものだけ。 */
 export function nominateBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
-  if (!permissions.has('consumableOps')) {
-    return NOMINATE_PERMISSION;
+  if (!permissions.has('designate')) {
+    return '指名と AGV での交換は、操作権限が必要です。';
   }
   const can = record.location.kind === 'station' && !record.needsCheck && record.condition === '新品' && record.reservation === null && !record.shipping;
   return can ? null : '指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みもないものです。';
@@ -106,8 +104,8 @@ export function nominateBlockedReason(record: ConsumableRecord, permissions: Per
 
 /** 指名の取り消しを押せない理由（押せるなら null）。割り当て前なら取り消せる。 */
 export function cancelNominationBlockedReason(record: ConsumableRecord, permissions: Permissions): string | null {
-  if (!permissions.has('consumableOps')) {
-    return NOMINATE_PERMISSION;
+  if (!permissions.has('cancelDesignation')) {
+    return '指名の取り消しには操作権限が必要です。';
   }
   return record.nomination?.assigned ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。' : null;
 }

@@ -8,7 +8,7 @@ public class InitialRoleTests
     public void 初期ロールの権限と無操作時間は権限表に従う()
     {
         var operation = new[] { Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
-            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableOps };
+            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation };
         Permission[] maintenance = [.. operation, Permission.ControlAdvanced, Permission.Recovery, Permission.Manual, Permission.StockEdit];
 
         Assert.Equal(9, InitialRoles.Viewer.Permissions.Count);
