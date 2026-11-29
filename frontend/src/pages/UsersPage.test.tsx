@@ -166,9 +166,12 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     change(d.querySelector<HTMLInputElement>('input[aria-label="ロールの名前"]')!, '点検');
     change(d.querySelector<HTMLInputElement>('input[aria-label="ログインしておける時間"]')!, '30');
     change(d.querySelector<HTMLSelectElement>('select[aria-label="単位"]')!, 'minutes');
+    const emergencyStop = d.querySelector<HTMLInputElement>('input[aria-label="緊急停止"]')!;
+    expect(emergencyStop.checked).toBe(false);
+    click(emergencyStop);
     click(byText(d, 'ロールを保存する'));
 
-    expect(onSaveRole).toHaveBeenCalledWith(null, { name: '点検', timeout: { amount: 30, unit: 'minutes' } });
+    expect(onSaveRole).toHaveBeenCalledWith(null, { name: '点検', timeout: { amount: 30, unit: 'minutes' }, permissions: ['emergencyStop'] });
   });
 
   it('保存済みの固定管理者ロールは無操作期限だけを編集できる', () => {

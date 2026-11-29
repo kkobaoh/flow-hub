@@ -32,7 +32,7 @@ export interface UsersPageProps {
   /** ユーザーを加える（デフォルトのロールを付ける）。システムが作った仮のパスワードを返す。 */
   readonly onAddUser: (user: string) => Promise<string>;
   /** ロールを保存する。original は直すロールの id（加えるときは null）。 */
-  readonly onSaveRole: (original: string | null, role: { readonly name: string; readonly timeout: Duration }) => void | Promise<void>;
+  readonly onSaveRole: (original: string | null, role: { readonly name: string; readonly timeout: Duration; readonly permissions?: readonly Permission[] }) => void | Promise<void>;
   readonly onDeleteRole: (id: string) => void;
   readonly onMakeDefault: (id: string) => void;
   /** 管理者のロールを除く、ロールごとのパーミッション。 */
@@ -436,9 +436,10 @@ function RoleDialog({
 }: {
   readonly target: Role | null;
   readonly roles: readonly Role[];
-  readonly onSave: (role: { readonly name: string; readonly timeout: Duration }) => void | Promise<void>;
+  readonly onSave: (role: { readonly name: string; readonly timeout: Duration; readonly permissions?: readonly Permission[] }) => void | Promise<void>;
   readonly onCancel: () => void;
 }) {
+  const [selected, setSelected] = useState<readonly Permission[]>([]);
   const [draft, setDraft] = useState<RoleDraft>(
     target === null ? { name: '', amount: '8', unit: 'hours' } : { name: target.name, amount: String(target.timeout.amount), unit: target.timeout.unit },
   );
@@ -448,7 +449,7 @@ function RoleDialog({
     setBusy(true);
     setError('');
     try {
-      await onSave({ name: draft.name.trim(), timeout: { amount: Number(draft.amount), unit: draft.unit } });
+      await onSave({ name: draft.name.trim(), timeout: { amount: Number(draft.amount), unit: draft.unit }, ...(target === null && { permissions: selected }) });
       onCancel();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '保存結果を確認できませんでした。');
@@ -460,7 +461,6 @@ function RoleDialog({
   const problem = roleProblem(draft, roles, target?.id ?? null);
   return (
     <FormDialog title={target === null ? 'ロールを加える' : `${target.name} を変える`} onCancel={cancel}>
-      {target === null && <p className={note}>加えたロールは「{VIEW_ALL}」だけから始めます。操作のパーミッションは、ロールごとのパーミッションの表で許してください。</p>}
       {target?.fixed !== true && <TextField label="ロールの名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
       <div className="flex items-end gap-2">
         <div className="flex-1">
@@ -474,6 +474,17 @@ function RoleDialog({
           onChange={(unit) => setDraft((d) => ({ ...d, unit: unit as DurationUnit }))}
         />
       </div>
+      {target === null && <fieldset disabled={busy} className="grid gap-2">
+        <legend>付与するパーミッション</legend>
+        {permissionLabels.filter(([key]) => key !== 'userAdmin').map(([key, label]) => (
+          <label key={key} className="flex gap-2">
+            <input type="checkbox" aria-label={label} checked={selected.includes(key)} onChange={event => {
+              const checked = event.currentTarget.checked;
+              setSelected(previous => checked ? [...previous, key] : previous.filter(value => value !== key));
+            }} />{label}
+          </label>
+        ))}
+      </fieldset>}
       {error && <p role="alert">{error}</p>}
       <FormFooter problem={busy ? '保存中です。' : problem} saveLabel="ロールを保存する" onCancel={cancel} onSave={submit} />
     </FormDialog>

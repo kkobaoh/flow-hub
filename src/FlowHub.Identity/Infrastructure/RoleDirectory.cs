@@ -27,7 +27,7 @@ public sealed record RoleDetails(string Id, string Name, bool Fixed, bool IsDefa
 
 public enum DefaultRoleResult { Changed, Administrator, NotFound, Forbidden }
 
-public enum SaveRoleResult { Saved, InvalidName, InvalidTimeout, Duplicate, NotFound, Forbidden }
+public enum SaveRoleResult { Saved, InvalidName, InvalidTimeout, InvalidPermissions, Duplicate, NotFound, Forbidden }
 
 public sealed record PermissionChange(string RoleId, string Permission, [property: System.Text.Json.Serialization.JsonRequired] bool Enabled);
 public enum SavePermissionsResult { Saved, Invalid, NotFound, Forbidden }

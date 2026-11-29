@@ -25,7 +25,7 @@ internal static class UserLoginEndpoints
     }
 
     internal sealed record RoleChange(string UserId, string RoleId);
-    internal sealed record RoleSave(string? RoleId, string? Name, string? Minutes);
+    internal sealed record RoleSave(string? RoleId, string? Name, string? Minutes, string[]? Permissions);
     internal sealed record RoleRequest(string RoleId);
     internal sealed record OwnPassword(string CurrentPassword, string Password);
     internal sealed record UnlockRequest(string UserId, string LockToken);
@@ -210,11 +210,12 @@ internal static class UserLoginEndpoints
         group.MapPost("/roles/save", async (RoleSave request, HttpContext context, IAntiforgery csrf, UserLoginStore store, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
-            var result = await store.SaveRoleAsync(ReadTicket(context.User)!, request.RoleId, request.Name, request.Minutes, clock.GetUtcNow(), token).ConfigureAwait(false);
+            var result = await store.SaveRoleAsync(ReadTicket(context.User)!, request.RoleId, request.Name, request.Minutes, clock.GetUtcNow(), token, request.Permissions).ConfigureAwait(false);
             return result switch
             {
                 SaveRoleResult.Saved => Results.NoContent(),
                 SaveRoleResult.Forbidden => Results.StatusCode(StatusCodes.Status403Forbidden),
+                SaveRoleResult.InvalidPermissions => Results.BadRequest("選択したパーミッションを確認してください。"),
                 SaveRoleResult.InvalidName => Results.BadRequest("ロールの名前を確認してください。"),
                 SaveRoleResult.InvalidTimeout => Results.BadRequest("無操作期限を認証で扱える範囲の正の整数で入力してください。"),
                 SaveRoleResult.NotFound => Results.NotFound(),

@@ -212,7 +212,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         const string addPath = "/identity/user/users";
         var csrf = await FormToken("/identity/user/session");
         const string savePath = "/identity/user/roles/save";
-        const string newRole = """{"name":" Ops ","minutes":"480"}""";
+        const string newRole = """{"name":" Ops ","minutes":"480","permissions":["emergencyStop"]}""";
+        using var injected = await Send(savePath, """{"name":" Ops ","minutes":"480","permissions":["emergencyStop","userAdmin"]}""", csrf);
+        Assert.Equal(HttpStatusCode.BadRequest, injected.StatusCode);
         using var invalidSave = await Send(savePath, newRole, "invalid");
         Assert.Equal(HttpStatusCode.BadRequest, invalidSave.StatusCode);
         using var createdRole = await Send(savePath, newRole, csrf);
@@ -226,7 +228,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var savedRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var ops = Assert.Single(savedRoles, r => r!["name"]!.GetValue<string>() == "Ops")!;
         Assert.False(ops["isDefault"]!.GetValue<bool>());
-        Assert.Empty(ops["permissions"]!.AsArray());
+        Assert.Equal("emergencyStop", (string?)Assert.Single(ops["permissions"]!.AsArray()));
         var edited = new JsonObject { ["roleId"] = ops["id"]!.GetValue<string>(), ["name"] = "Night", ["minutes"] = "90" };
         using var edit = await Send(savePath, edited.ToJsonString(), csrf);
         Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);

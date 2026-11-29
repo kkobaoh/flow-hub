@@ -125,7 +125,7 @@ public sealed class UserLoginStore
         return !actor.MustChangePassword && caller is not null && Session(caller) == actor && caller.RoleId == InitialRoles.Administrator.Id;
     }
 
-    public async Task<SaveRoleResult> SaveRoleAsync(UserSession actor, string? roleId, string? name, string? minutes, DateTimeOffset now, CancellationToken token)
+    public async Task<SaveRoleResult> SaveRoleAsync(UserSession actor, string? roleId, string? name, string? minutes, DateTimeOffset now, CancellationToken token, IReadOnlyList<string>? permissions = null)
     {
         await using var db = new IdentityDbContext(_options);
         await using var transaction = await db.Database.BeginTransactionAsync(token).ConfigureAwait(false);
@@ -142,6 +142,13 @@ public sealed class UserLoginStore
         role.Name = name;
         role.IdleTimeoutTicks = timeout.Ticks;
         role.IdleTimeoutInitialized = true;
+        if (permissions is not null)
+        {
+            if (roleId is not null || permissions.Any(p => !RoleDirectory.EditablePermissions.Contains(p)))
+                return SaveRoleResult.InvalidPermissions;
+            foreach (var permission in permissions.Distinct(StringComparer.Ordinal))
+                role.Permissions.Add(new RolePermissionRow { RoleId = role.Id, Permission = permission });
+        }
         if (roleId is null) db.Roles.Add(role);
         await db.SaveChangesAsync(token).ConfigureAwait(false);
         await transaction.CommitAsync(token).ConfigureAwait(false);

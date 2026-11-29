@@ -68,7 +68,7 @@ export async function fetchUserDirectory(signal: AbortSignal): Promise<UserDirec
   };
 }
 
-async function postDirectory(path: string, data: Record<string, string> | readonly PermissionChange[]): Promise<Response> {
+async function postDirectory(path: string, data: Record<string, string | readonly Permission[]> | readonly PermissionChange[]): Promise<Response> {
   const form = await screenFetch('/identity/user/session', { cache: 'no-store' });
   if (!form.ok) throw new Error('ログイン状態を確認してください。');
   const { requestToken } = await form.json();
@@ -79,9 +79,9 @@ async function postDirectory(path: string, data: Record<string, string> | readon
   });
 }
 
-export async function saveRole(id: string | null, role: { name: string; timeout: Duration }): Promise<void> {
+export async function saveRole(id: string | null, role: { name: string; timeout: Duration; permissions?: readonly Permission[] }): Promise<void> {
   const minutes = role.timeout.amount * { days: 1440, hours: 60, minutes: 1 }[role.timeout.unit];
-  const response = await postDirectory('roles/save', { ...(id === null ? {} : { roleId: id }), name: role.name, minutes: String(minutes) });
+  const response = await postDirectory('roles/save', { ...(id === null ? { permissions: role.permissions ?? [] } : { roleId: id }), name: role.name, minutes: String(minutes) });
   if (response.status === 409) throw new Error('このロール名はすでに使われています。');
   if (response.status === 400) throw new Error(await response.json().catch(() => '入力内容とログイン状態を確認してください。'));
   if (response.status === 403) throw new Error('ロールの保存には管理者権限が必要です。');
