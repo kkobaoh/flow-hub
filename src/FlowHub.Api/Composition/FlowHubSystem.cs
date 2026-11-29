@@ -16,6 +16,7 @@ using FlowHub.Simulator;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Application;
+using FlowHub.Gateway.Agv;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -284,7 +285,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         }).RequireAuthorization(UserLoginEndpoints.Ready);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider);
-        app.MapAgvEndpoints(Traffic, _agvEndpoints, _timeProvider);
+        app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider);
         app.MapSystemEndpoints(Dispatching);
         app.MapTransportEndpoints(Dispatching);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));

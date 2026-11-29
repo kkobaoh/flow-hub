@@ -1,0 +1,5 @@
+<Project>
+
+  <!-- clients/ は配る DLL（FlowHub.Client。netstandard2.0）。既存の決まりのままビルドするので、リポジトリの共通設定（警告をエラーにする、コード分析など）は受け継がない -->
+
+</Project>

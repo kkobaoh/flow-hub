@@ -6,15 +6,15 @@ using FlowHub.BuildingBlocks;
 using FlowHub.Map;
 using FlowHub.Routing;
 using FlowHub.Traffic.Application;
-using FlowHub.Traffic.Domain;
-using FlowHub.Traffic.Infrastructure;
+using FlowHub.Traffic;
+using FlowHub.Gateway.Agv;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace FlowHub.Traffic.Tests;
+namespace FlowHub.Gateway.Tests;
 
 /// <summary>
 /// AGV との通信の HTTP の窓口（docs/agv-protocol.md）のテスト。ローカルにサーバーを立てて、HTTP で確かめる。
@@ -93,7 +93,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         _app = builder.Build();
-        _app.MapAgvEndpoints(_service, new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System);
+        _app.MapAgvEndpoints(new AgvLink(_service), new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System);
         await _app.StartAsync(None);
 
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -107,8 +107,8 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     private async Task ReadyAtAsync(string panel, int heading)
     {
         await _service.ResetPositionAsync(Agv, new Pose(panel, heading), None);
-        await _service.HandleCommandRequestAsync(Agv, -1, None);
-        await _service.HandlePositionResetCompletedAsync(Agv, 1, None);
+        await new AgvLink(_service).TakeCommandsAsync(Agv, -1, None);
+        await new AgvLink(_service).ReportAsync(Agv, new AgvPositionResetCompletedReport(1), None);
     }
 
     private static async Task<JsonNode> CommandsAsync(HttpClient client, long lastReceived)
@@ -211,9 +211,9 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [Fact]
     public void 特殊な前進と後退と回転の動作の形()
     {
-        var steps = new TravelCommand[] { new ForwardCommand(800, B, Special: true), new BackwardCommand(800, T, Special: true), new RotateSpecialCommand(215) };
+        var steps = new AgvStep[] { new AgvForwardStep(800, B, Special: true), new AgvBackwardStep(800, T, Special: true), new AgvRotateSpecialStep(new Heading(215)) };
 
-        var json = AgvMessages.Commands([new MotionCommand(5, steps)]);
+        var json = AgvMessages.Commands([new AgvMotionCommand(5, steps)]);
 
         AssertJson(
             """[{ "number": 5, "type": "motion", "steps": [{ "action": "forward_special", "distanceMm": 800, "panel": "B" }, { "action": "backward_special", "distanceMm": 800, "panel": "T" }, { "action": "rotate_special", "heading": 215 }] }]""",

@@ -3,7 +3,7 @@ using FlowHub.Map;
 using FlowHub.Notifications;
 using FlowHub.Simulator;
 using FlowHub.Traffic;
-using FlowHub.Traffic.Infrastructure;
+using FlowHub.Gateway.Agv;
 using Microsoft.Extensions.Configuration;
 
 namespace FlowHub.Api.Composition;

@@ -1,4 +1,4 @@
-namespace FlowHub.Traffic.Infrastructure;
+namespace FlowHub.Gateway.Agv;
 
 /// <summary>
 /// AGV との通信の窓口の設定。

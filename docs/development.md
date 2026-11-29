@@ -625,7 +625,10 @@ src/
   FlowHub.ToolPlanning/
   FlowHub.Consumables/
   FlowHub.Simulator/
+  FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/
+clients/                 （配る DLL。netstandard2.0。既存の決まりのまま）
+  FlowHub.Client/
 tests/
   FlowHub.Api.Tests/
   FlowHub.BuildingBlocks.Tests/
@@ -639,6 +642,7 @@ tests/
   FlowHub.ToolPlanning.Tests/
   FlowHub.Consumables.Tests/
   FlowHub.Simulator.Tests/
+  FlowHub.Gateway.Tests/
   FlowHub.IntegrationTests/
   FlowHub.ArchitectureTests/
 frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）

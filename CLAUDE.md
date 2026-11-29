@@ -176,8 +176,10 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator と Notifications のほかは線を省略）"]
+    Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator、Gateway、Notifications のほかは線を省略）"]
     Simulator["FlowHub.Simulator<br/>（装置・ステーション・上位システムの代わり）"]
+    Gateway["FlowHub.Gateway<br/>（外部との窓口：AGV、装置、ステーション）"]
+    Client["clients/FlowHub.Client<br/>（配る DLL。DTO を持つ。netstandard2.0）"]
     ToolPlanning["ToolPlanning<br/>消耗品の搬送計画"]
     Consumables["Consumables<br/>消耗品の管理"]
     Dispatching["Dispatching<br/>配車"]
@@ -188,6 +190,11 @@ flowchart TD
     Notifications["Notifications<br/>画面のメッセージ"]
 
     Api --> Simulator
+    Api --> Gateway
+    Gateway --> Traffic
+    Gateway --> Consumables
+    Gateway --> Dispatching
+    Gateway -->|"DTO だけを使う"| Client
     Api -->|"購読者がイベントを文にして渡す"| Notifications
     Simulator --> Consumables
     Simulator --> Dispatching
@@ -257,6 +264,13 @@ flowchart TD
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
 - `FlowHub.Api` は、各コンテキストの組み立てとエントリーポイントだけを担当します。
 - `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照してよいのは消耗品の管理と配車だけで、参照するのは `FlowHub.Api` だけです。
+- `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照してよいのは交通整理、マップ、消耗品の管理、配車、`FlowHub.Client` だけで、参照するのは `FlowHub.Api` だけです。
+  - コンテキストは、外の通信の形（DTO、JSON）を知りません。交通整理は、AGV とやり取りするための公開の形（`AgvOutgoingCommand`、`AgvReport` など）と入り口（`AgvLink`）だけを見せ、内部の型は出しません。
+- **`clients/`** には、AGV と装置に配る DLL（`FlowHub.Client`。1つの DLL で、使うメソッドで AGV 用か装置用かを分ける）を置きます。
+  - フレームワークは **netstandard2.0** です。配るのは DLL のファイルです。
+  - **DTO はクライアントが持ちます**。サーバーは `FlowHub.Gateway` だけが `FlowHub.Client` を参照し、DTO だけを使います（クライアントの実装は使いません）。
+  - 既存のクライアントを取り込むので、**既存の決まりのまま** ビルドします。`clients/Directory.Build.props` と `clients/Directory.Packages.props` で、このリポジトリの共通の設定（警告をエラーにする、コード分析、パッケージのバージョンの一元管理）を受け継がないようにしています。
+  - `clients/` は `src/` を参照しません（アーキテクチャテストで守らせます）。
 
 #### コンテキストの間のやり取り
 
