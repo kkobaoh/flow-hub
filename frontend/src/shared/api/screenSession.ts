@@ -12,7 +12,11 @@ export function watchScreenSession(stopScreen: () => void): void {
 }
 
 export function observeScreenStatus(status: number): void {
-  if (status === 401 && !expired && onExpired) {
+  if (status === 401) endScreenSession();
+}
+
+export function endScreenSession(): void {
+  if (!expired && onExpired) {
     expired = true;
     onExpired();
   }

@@ -226,6 +226,24 @@ sequenceDiagram
 
 業務画面では操作の HTTP 応答、SignalR の接続交渉とロングポーリングの応答で認証失効を検出します。
 
+業務画面のメニューで「ログアウト」を押したときの流れです。
+
+```mermaid
+sequenceDiagram
+    participant UI as 業務画面
+    participant API as 認証 API
+    UI->>API: GET /identity/user/session
+    alt ログイン中
+        API-->>UI: CSRF トークン
+        UI->>API: POST /identity/user/logout（トークン付き）
+        API-->>UI: 認証 Cookie を削除
+    else セッション失効済み
+        API-->>UI: 401
+    end
+    UI->>UI: 業務画面と SignalR 接続を終了し、/login へ移動
+    Note over UI,API: 履歴から業務画面に戻っても、再度認証を確認する
+```
+
 ```mermaid
 sequenceDiagram
     participant UI as 業務画面

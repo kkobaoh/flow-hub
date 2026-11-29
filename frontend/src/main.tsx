@@ -19,6 +19,9 @@ function currentPage() {
     case '/setup': return <SetupPage />;
     case '/login': return <UserLoginPage changeOwn={new URLSearchParams(window.location.search).has('change-password')} />;
     default:
+      window.addEventListener('pageshow', event => {
+        if (event.persisted) window.location.reload();
+      });
       watchScreenSession(() => {
         appRoot.unmount();
         window.location.replace('/login');

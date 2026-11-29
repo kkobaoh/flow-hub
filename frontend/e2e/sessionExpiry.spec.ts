@@ -10,6 +10,21 @@ async function submit(request: APIRequestContext, path: string, data: Record<str
   return response;
 }
 
+test('業務メニューでログアウトすると履歴にある業務画面へ戻っても操作できない', async ({ page }) => {
+  await page.goto('/#/map');
+  await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
+  await page.locator('button[aria-controls="main-menu"]').click();
+  await page.locator('[data-screen="transports"]').click();
+  await page.locator('button[aria-controls="main-menu"]').click();
+  await page.getByRole('button', { name: 'ログアウト' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel('ユーザー ID')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel('ユーザー ID')).toBeVisible();
+  expect((await page.request.get('/identity/user/account')).status()).toBe(401);
+});
+
 test('仮パスワード再発行後は接続済みの画面も次のポーリングでログイン画面に移る', async ({ request, browser, baseURL }) => {
   const userId = 'screen-session-test';
   const added = await submit(request, 'users', { userId });

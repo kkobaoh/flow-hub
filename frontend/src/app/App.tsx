@@ -11,6 +11,8 @@ import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
 import type { Permissions } from '../features/auth/permissions';
 import { useCurrentAccount, type Account } from '../features/auth/useCurrentAccount';
+import { userLogin } from '../features/auth/userLogin';
+import { endScreenSession } from '../shared/api/screenSession';
 import { MainLayout } from './layouts/MainLayout';
 import { screens, type ScreenKey } from './screens';
 import { StationPage } from '../pages/StationPage';
@@ -230,6 +232,22 @@ export function App({ link, fixtureAccount }: AppProps) {
       setLocalMessages((ms) => [...ms, { id, at: new Date(), ...commandFailed[kind], unread: true }]);
     }
   };
+  const loggingOut = useRef(false);
+  const [logoutError, setLogoutError] = useState('');
+  async function logout() {
+    if (loggingOut.current) return;
+    loggingOut.current = true;
+    setLogoutError('');
+    try {
+      const session = await userLogin.session();
+      if (session) await userLogin.logout(session.requestToken);
+      endScreenSession();
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'サーバーに接続できませんでした。');
+    } finally {
+      loggingOut.current = false;
+    }
+  }
   const frame = {
     run,
     user,
@@ -239,7 +257,7 @@ export function App({ link, fixtureAccount }: AppProps) {
     onMarkAllSeen: markAllSeen,
     onNavigate: go,
     onChangePassword: () => window.location.assign('/login?change-password'),
-    onLogout: () => {},
+    onLogout: logout,
   };
 
   const content = (r: Route): ReactNode => {
@@ -436,6 +454,7 @@ export function App({ link, fixtureAccount }: AppProps) {
   return (
     <>
       <ConnectionBanner connection={server.connection} />
+      {logoutError && <p role="alert">{logoutError}</p>}
       {failed && <div role="alert">操作権限を取得できませんでした。 <button type="button" className="underline" onClick={refresh}>再取得</button></div>}
       {!SERVER_SCREENS.has(route.screen) && <p className="m-0 bg-estop-plate px-3 py-1 text-center text-xs font-bold text-graphite">この画面は、見本のデータです</p>}
       {route.screen === 'map' && layout.panels.length === 0 ? (
