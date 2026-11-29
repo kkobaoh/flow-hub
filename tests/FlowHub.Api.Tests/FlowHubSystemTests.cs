@@ -1105,6 +1105,43 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task マップの公開中はスタートを待たせず断り公開後の再操作で開始する()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        var draft = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
+        var publishing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationToken = Token;
+        using var release = new ManualResetEventSlim();
+        _logs.OnRecorded = entry =>
+        {
+            if (entry.Category != typeof(MapPublisher).FullName) return;
+            publishing.TrySetResult();
+            release.Wait(cancellationToken);
+        };
+        var publish = PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{draft}} }""");
+        try
+        {
+            await publishing.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+            using var response = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token).WaitAsync(TimeSpan.FromSeconds(5), Token);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("mapPublishing", (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(Token))!["result"]);
+        }
+        finally
+        {
+            release.Set();
+            await publish;
+        }
+        Assert.Equal("published", (string?)(await publish)["result"]);
+        Assert.Equal("stopped", await StatusAsync(client));
+        using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
+        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal("started", await StatusAsync(client));
+    }
+
+    [Fact]
     public async Task 運転中と装置の受け渡しパネルがなくなる版は公開しない()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

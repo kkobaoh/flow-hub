@@ -226,10 +226,13 @@ export function App({ link, fixtureAccount }: AppProps) {
     } finally {
       setSending(false);
     }
-    if (result === 'failed') {
+    if (result !== 'ok') {
       messageCount.current += 1;
       const id = `run-${messageCount.current}`;
-      setLocalMessages((ms) => [...ms, { id, at: new Date(), ...commandFailed[kind], unread: true }]);
+      const notice = result === 'mapPublishing'
+        ? { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' }
+        : commandFailed[kind];
+      setLocalMessages((ms) => [...ms, { id, at: new Date(), ...notice, unread: true }]);
     }
   };
   const loggingOut = useRef(false);

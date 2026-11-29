@@ -1,6 +1,6 @@
 import { screenFetch } from './screenSession';
 /** 画面からの操作の結果。応答がない・断られたときは failed（やり直さない）。 */
-export type CommandResult = 'ok' | 'failed';
+export type CommandResult = 'ok' | 'failed' | 'mapPublishing';
 
 export async function postWithSession(baseUrl: string, path: string, timeoutMs: number, body?: unknown): Promise<Response> {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -32,6 +32,9 @@ export async function postSessionOperation<T extends string>(
 export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
   try {
     const response = await postWithSession(baseUrl, path, timeoutMs);
+    if (path === '/system/start' && response.status === 409 && (await response.json()).result === 'mapPublishing') {
+      return 'mapPublishing';
+    }
     return response.ok ? 'ok' : 'failed';
   } catch (error) {
     console.warn(`${path} を送れませんでした。`, error);

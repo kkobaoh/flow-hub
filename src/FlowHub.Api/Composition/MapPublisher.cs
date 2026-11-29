@@ -41,7 +41,7 @@ internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, I
 /// 公開できるのは、運転状態が停止で、走っている AGV がないときだけ。公開したら、すぐにその版に切り替え、下書きを消す。
 /// 装置やステーションの受け渡しパネルがない版は、検証の問題として断る。いるパネルが新しい版にない AGV は、公開する前に切り離しにする
 /// （公開に失敗しても、切り離しのまま。動かさない側に倒す）。
-/// 公開は1つずつ行う。運転状態のスタートとは同じロックで守っていないので、確かめてから公開するまでのごく短い間にスタートされることはありうる。
+/// 公開は1つずつ行い、配車は公開が終わるまで運転開始要求を断る。
 /// </remarks>
 internal sealed partial class MapPublisher(
     DbMapStore map,
@@ -77,52 +77,53 @@ internal sealed partial class MapPublisher(
                 return Refused(MapPublishResult.Stale);
             }
 
-            if (dispatching.IsRunning)
-            {
-                return Refused(MapPublishResult.Running);
-            }
-
-            var moving = traffic.ListAgvs().Where(a => a.State == AgvState.Moving || a.CarrierMoving).Select(a => a.Id.Value).Order(StringComparer.Ordinal).ToArray();
-            if (moving.Length > 0)
-            {
-                return new MapPublishOutcome(MapPublishResult.AgvMoving, 0, [], moving);
-            }
-
-            var result = draft.ToSnapshot(validation);
-            if (result.Snapshot is not { } snapshot)
-            {
-                return new MapPublishOutcome(MapPublishResult.Invalid, 0, [.. result.Errors.Select(e => e.Message)], []);
-            }
-
-            var problems = EquipmentProblems(snapshot);
-            if (problems.Length > 0)
-            {
-                return new MapPublishOutcome(MapPublishResult.Invalid, 0, problems, []);
-            }
-
-            // 先に切り離しにしてから公開する（公開したあとに、なくなったパネルにいる AGV が残らないように）
-            var detached = await traffic.DetachAgvsOffMapAsync(snapshot.Panels.Select(p => p.Id).ToHashSet(), cancellationToken).ConfigureAwait(false);
-            map.Publish(snapshot);
-            map.DeleteDraft();
-            await traffic.MapPublishedAsync(cancellationToken).ConfigureAwait(false);
-
-            var version = map.CurrentVersion;
-            var names = detached.Select(a => a.Value).ToArray();
-            LogPublished(logger, version, names.Length == 0 ? "なし" : string.Join("、", names));
-            if (names.Length > 0)
-            {
-                await notices.PostAsync(
-                    $"マップの版{version}を公開し、{string.Join("、", names)} を切り離しにしました",
-                    "いるパネルが新しい版にないため、位置がわからなくなりました。位置を指定して、切り離しから戻してください。",
-                    cancellationToken).ConfigureAwait(false);
-            }
-
-            return new MapPublishOutcome(MapPublishResult.Published, version, [], names);
+            return await dispatching.PublishMapWhileStoppedAsync(
+                () => PublishWhileStoppedAsync(draft, cancellationToken), Refused(MapPublishResult.Running), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task<MapPublishOutcome> PublishWhileStoppedAsync(MapDraft draft, CancellationToken cancellationToken)
+    {
+        var moving = traffic.ListAgvs().Where(a => a.State == AgvState.Moving || a.CarrierMoving).Select(a => a.Id.Value).Order(StringComparer.Ordinal).ToArray();
+        if (moving.Length > 0)
+        {
+            return new MapPublishOutcome(MapPublishResult.AgvMoving, 0, [], moving);
+        }
+
+        var result = draft.ToSnapshot(validation);
+        if (result.Snapshot is not { } snapshot)
+        {
+            return new MapPublishOutcome(MapPublishResult.Invalid, 0, [.. result.Errors.Select(e => e.Message)], []);
+        }
+
+        var problems = EquipmentProblems(snapshot);
+        if (problems.Length > 0)
+        {
+            return new MapPublishOutcome(MapPublishResult.Invalid, 0, problems, []);
+        }
+
+        // 先に切り離しにしてから公開する（公開したあとに、なくなったパネルにいる AGV が残らないように）
+        var detached = await traffic.DetachAgvsOffMapAsync(snapshot.Panels.Select(p => p.Id).ToHashSet(), cancellationToken).ConfigureAwait(false);
+        map.Publish(snapshot);
+        map.DeleteDraft();
+        await traffic.MapPublishedAsync(cancellationToken).ConfigureAwait(false);
+
+        var version = map.CurrentVersion;
+        var names = detached.Select(a => a.Value).ToArray();
+        LogPublished(logger, version, names.Length == 0 ? "なし" : string.Join("、", names));
+        if (names.Length > 0)
+        {
+            await notices.PostAsync(
+                $"マップの版{version}を公開し、{string.Join("、", names)} を切り離しにしました",
+                "いるパネルが新しい版にないため、位置がわからなくなりました。位置を指定して、切り離しから戻してください。",
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return new MapPublishOutcome(MapPublishResult.Published, version, [], names);
     }
 
     /// <summary>登録してある装置とステーションの受け渡しパネルが、新しい版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）か。</summary>

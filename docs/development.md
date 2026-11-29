@@ -373,6 +373,20 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
+    participant Map as マップ公開処理
+    participant Dispatch as 配車
+    participant UI as 運転操作画面
+    Map->>Dispatch: 停止を確認して公開を開始
+    UI->>Dispatch: スタート要求
+    Dispatch-->>UI: 409 mapPublishing（公開後の再操作を案内）
+    Map->>Dispatch: 公開処理が終了
+    Note over Dispatch: 停止を維持
+    UI->>Dispatch: 利用者が再度スタート
+    Dispatch-->>UI: 204
+```
+
+```mermaid
+sequenceDiagram
     participant UI as マップ編集画面
     participant API as 画面用 API
     participant Store as 下書きの保存先

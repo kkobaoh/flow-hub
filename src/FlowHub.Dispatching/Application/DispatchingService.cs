@@ -20,6 +20,7 @@ public sealed class DispatchingService(
     TimeProvider timeProvider) : IDispatchingService, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _mapPublications;
     private readonly TransportQueue _queue = new();
     private readonly Dictionary<TransportId, Transport> _transports = [];
     private readonly Dictionary<AgvId, AgvDispatch> _agvs = [];
@@ -382,12 +383,24 @@ public sealed class DispatchingService(
     /// 運転状態をスタートにする。一時停止していた搬送を続きから進め、待ち行列の搬送を割り当て、充電を待っていた AGV を充電ポートへ向かわせる。
     /// <see cref="OperationStarted"/> で知らせる（搬送計画が、不足と回収の判断を1回行う）。すでにスタートなら何もしない。
     /// </summary>
-    public Task StartAsync(CancellationToken cancellationToken) =>
-        RunAsync(async () =>
+    public Task<OperationStartResult> StartAsync(CancellationToken cancellationToken)
+    {
+        // 公開中に届いた要求を待ち行列に残さない。入場待ちの間に公開が始まった場合も中で確かめる。
+        if (Volatile.Read(ref _mapPublications) != 0)
         {
+            return Task.FromResult(OperationStartResult.MapPublishing);
+        }
+
+        return RunAsync(async () =>
+        {
+            if (Volatile.Read(ref _mapPublications) != 0)
+            {
+                return OperationStartResult.MapPublishing;
+            }
+
             if (_running)
             {
-                return false;
+                return OperationStartResult.Accepted;
             }
 
             _running = true;
@@ -407,8 +420,34 @@ public sealed class DispatchingService(
             }
 
             await PublishAsync("operation", m => new OperationStarted(m), cancellationToken).ConfigureAwait(false);
-            return true;
+            return OperationStartResult.Accepted;
         });
+    }
+
+    /// <summary>停止中だけ公開処理を実行し、その間のスタートを断る。公開中の交通整理や通知の処理に配車のロックを持ち越さない。</summary>
+    public async Task<T> PublishMapWhileStoppedAsync<T>(Func<Task<T>> publish, T runningResult, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_running) return runningResult;
+            Interlocked.Increment(ref _mapPublications);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        try
+        {
+            return await publish().ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _mapPublications);
+        }
+    }
 
     /// <summary>
     /// 運転状態を停止にする。新しい割り当て、充電に向かわせること、通り道を塞いでいる AGV をどかすことをやめ、

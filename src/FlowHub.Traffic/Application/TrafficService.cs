@@ -368,10 +368,7 @@ public sealed class TrafficService(
             }
 
             _evacuationEnabled = enabled;
-            if (_passingGate is not null)
-            {
-                ReplanAll();
-            }
+            ReplanAll();
 
             foreach (var entry in _agvs.Values)
             {
@@ -1057,6 +1054,9 @@ public sealed class TrafficService(
     /// </remarks>
     private void ReplanAll()
     {
+        // 初めて AGV を登録するまでは、経路もパネルを通る順番もない。
+        if (_passingGate is null) return;
+
         var map = PlanningMapFactory.FromMap(CurrentMap());
         var specialPanels = SpecialPanelHeadings();
         var obstacles = new List<PlanningObstacle>();
@@ -1092,7 +1092,7 @@ public sealed class TrafficService(
         var result = _fleetPlanner.Plan(request);
 
         // 全台の経路を入れ替えてから、まとめて区間を渡す（途中で渡すと、ほかの AGV の古い経路で順番を判断してしまうため）
-        _passingGate!.Update(result.PassingOrder);
+        _passingGate.Update(result.PassingOrder);
         foreach (var (entry, plan) in ordered.Zip(result.Plans))
         {
             entry.PlanStatus = entry.Destination is null ? null : plan.Status;

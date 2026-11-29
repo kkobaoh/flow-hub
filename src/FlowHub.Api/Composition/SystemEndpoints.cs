@@ -21,8 +21,12 @@ internal static class SystemEndpoints
         var commands = group.MapGroup("").RequireScreenCommand("operation");
         commands.MapPost("/start", async (CancellationToken cancellationToken) =>
         {
-            await dispatching.StartAsync(cancellationToken).ConfigureAwait(false);
-            return Results.NoContent();
+            return await dispatching.StartAsync(cancellationToken).ConfigureAwait(false) switch
+            {
+                OperationStartResult.Accepted => Results.NoContent(),
+                OperationStartResult.MapPublishing => Results.Conflict(new { result = "mapPublishing" }),
+                _ => throw new InvalidOperationException("未対応の運転開始結果です。"),
+            };
         });
         commands.MapPost("/stop", async (CancellationToken cancellationToken) =>
         {
