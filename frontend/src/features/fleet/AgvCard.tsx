@@ -280,7 +280,7 @@ export function AgvCard({
           {detached && <p className="m-0 text-xs text-ink-muted">{NO_COMMAND}</p>}
         </div>
       ) : null}
-      {permissions.has('manual') ? (
+      {permissions.has('manualMove') || permissions.has('manualStep') || permissions.has('manualCarrier') ? (
         agv.control === 'manual' ? (
           manual
         ) : (

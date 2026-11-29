@@ -76,7 +76,7 @@ describe('MapPage', () => {
     expect(buttons().map(button => button.disabled)).toEqual([false, true]);
     rerender(<MapPage {...props({ permissions: new Set(['systemStop']) })} />);
     expect(buttons().map(button => button.disabled)).toEqual([true, false]);
-    rerender(<MapPage {...props({ permissions: new Set(['manual']) })} />);
+    rerender(<MapPage {...props({ permissions: new Set(['manualMove']) })} />);
     expect(buttons().map(button => button.disabled)).toEqual([true, true]);
   });
 

@@ -73,8 +73,8 @@ internal static partial class AgvOperationEndpoints
                 return await dispatching.ChangeControlStatusAsync(id, target, position, cancellationToken, CheckPermission).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
-        var manual = group.MapGroup("/manual").RequireScreenCommand("manual");
-        manual.MapPost("/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
+        var manual = group.MapGroup("/manual");
+        manual.MapGroup("").RequireScreenCommand("manualMove").MapPost("/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルの行き先", async id =>
             {
                 var destination = string.IsNullOrWhiteSpace(body.Destination) ? throw new ArgumentException("行き先を指定してください。", nameof(body)) : new PanelId(body.Destination);
@@ -91,7 +91,7 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        manual.MapPost("/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
+        manual.MapGroup("").RequireScreenCommand("manualStep").MapPost("/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルの1つずつの動作", async id =>
             {
                 var result = await traffic.ManualStepAsync(id, body.ToStep(), cancellationToken).ConfigureAwait(false);
@@ -104,7 +104,7 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        manual.MapPost("/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
+        manual.MapGroup("").RequireScreenCommand("manualCarrier").MapPost("/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルのキャリアの上げ下げ", async id =>
             {
                 switch (body.Action)

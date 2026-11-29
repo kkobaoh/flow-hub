@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import type { Permissions } from '../auth/permissions';
 import { heading as toHeading, type Heading, type PanelId } from '../routing/model';
 import { manualAvailability, outcomeMessage, type ManualInput, type ManualOutcome } from './manual';
 
@@ -18,6 +19,7 @@ export interface DestinationOption {
 }
 
 export interface ManualPanelProps {
+  readonly permissions: Permissions;
   readonly input: ManualInput;
   readonly destinations: readonly DestinationOption[];
   /** 行き先へ動かす。arrival は着いたときの向き（指定しなければ null）。 */
@@ -47,7 +49,7 @@ function parseFreeHeading(text: string): Heading | null {
 }
 
 /** マニュアル操作の欄（AGV のカードの中に出す）。送れないものは押せなくし、理由を出す。 */
-export function ManualPanel({ input, destinations, onMove, onStep, onCarrier, offline }: ManualPanelProps) {
+export function ManualPanel({ permissions, input, destinations, onMove, onStep, onCarrier, offline }: ManualPanelProps) {
   const ids = { destination: useId(), arrival: useId(), free: useId() };
   const [mode, setMode] = useState<'destination' | 'steps'>('destination');
   const [destination, setDestination] = useState<string>(destinations[0]?.id ?? '');
@@ -57,7 +59,14 @@ export function ManualPanel({ input, destinations, onMove, onStep, onCarrier, of
   const sending = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const a = manualAvailability(input);
+  const available = manualAvailability(input);
+  const stepDenied = { allowed: false, reason: '単発動作には操作権限が必要です。' };
+  const a = {
+    destination: permissions.has('manualMove') ? available.destination : { allowed: false, reason: '移動には操作権限が必要です。' },
+    step: permissions.has('manualStep') ? available.step : stepDenied,
+    forwardBackward: permissions.has('manualStep') ? available.forwardBackward : stepDenied,
+    carrier: permissions.has('manualCarrier') ? available.carrier : { allowed: false, reason: 'キャリア昇降には操作権限が必要です。' },
+  };
   // 送ってから結果が返るまでと、つながっていないあいだは、どれも送れない
   const blocked = pending || offline;
   const fixedArrival = destinations.find((d) => d.id === destination)?.fixedArrival;

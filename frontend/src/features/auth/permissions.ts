@@ -21,7 +21,9 @@ export type Permission =
   | 'cancelDesignation'
   | 'controlAdvanced' // コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）
   | 'recovery' // アラームクリア、位置リセット
-  | 'manual' // マニュアル操作
+  | 'manualMove'
+  | 'manualStep'
+  | 'manualCarrier'
   | 'stockCreate'
   | 'stockUpdate'
   | 'stockDelete'
@@ -32,7 +34,7 @@ export type Permissions = ReadonlySet<Permission>;
 
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
-const maintainer: Permission[] = [...operator, 'controlAdvanced', 'recovery', 'manual', 'stockCreate', 'stockUpdate', 'stockDelete'];
+const maintainer: Permission[] = [...operator, 'controlAdvanced', 'recovery', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
 const admin: Permission[] = [...maintainer, 'configure', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
@@ -66,7 +68,9 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['cancelDesignation', '消耗品の指名取消'],
   ['controlAdvanced', 'コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）'],
   ['recovery', 'アラームクリア、位置リセット'],
-  ['manual', 'マニュアル操作'],
+  ['manualMove', 'マニュアル操作（移動）'],
+  ['manualStep', 'マニュアル操作（単発動作）'],
+  ['manualCarrier', 'マニュアル操作（キャリア昇降）'],
   ['stockCreate', '在庫の手入力（登録）'],
   ['stockUpdate', '在庫の手入力（修正）'],
   ['stockDelete', '在庫の手入力（削除）'],

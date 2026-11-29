@@ -10,6 +10,7 @@ const accepted = () => Promise.resolve<ManualOutcome>('accepted');
 
 function props(overrides: Partial<ManualPanelProps> = {}): ManualPanelProps {
   return {
+    permissions: new Set(['manualMove', 'manualStep', 'manualCarrier']),
     input: idle,
     destinations: [
       { id: panelId('SB'), label: 'SB（待機パネル）' },
@@ -42,6 +43,17 @@ function field<T extends HTMLElement>(root: ParentNode, label: string): T {
 }
 
 describe('ManualPanel', () => {
+  it.each(['manualMove', 'manualStep', 'manualCarrier'] as const)('%s だけを許可したときは対応する指示だけを送れる', (permission) => {
+    const { container } = render(<ManualPanel {...props()} permissions={new Set([permission])} />);
+    expect(byText(container, 'この行き先へ動かす').disabled).toBe(permission !== 'manualMove');
+    expect(byText(container, 'キャリアを上げる').disabled).toBe(permission !== 'manualCarrier');
+    expect(byText(container, 'キャリアを下げる').disabled).toBe(permission !== 'manualCarrier');
+    click(byText(container, '1つずつ動かす'));
+    for (const label of ['前進', '後退', '180°（南）', 'この角度に回す']) {
+      expect(byText(container, label).disabled).toBe(permission !== 'manualStep');
+    }
+  });
+
   it('行き先のパネルと、着いたときの向きを選んで送る', async () => {
     const onMove = vi.fn(accepted);
     const { container } = render(<ManualPanel {...props({ onMove })} />);

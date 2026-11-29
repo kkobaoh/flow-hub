@@ -72,7 +72,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     await roleDialog.getByLabel('ログインしておける時間').fill('2');
     await roleDialog.getByRole('button', { name: 'ロールを保存する' }).click();
     await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: '夜間運用', exact: true }) }).first()).toContainText('2時間');
-    const manual = page.getByRole('checkbox', { name: '夜間運用：マニュアル操作', exact: true });
+    const manual = page.getByRole('checkbox', { name: '夜間運用：マニュアル操作（移動）', exact: true });
     await manual.check();
     const saved = page.waitForResponse(response => response.url().endsWith('/identity/user/roles/permissions'));
     await page.getByRole('button', { name: 'パーミッションを保存する' }).click();
@@ -80,7 +80,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     await page.reload();
     await page.getByRole('tab', { name: 'ロール' }).click();
     await expect(manual).toBeChecked();
-    const viewerManual = page.getByRole('checkbox', { name: '閲覧のみ：マニュアル操作', exact: true });
+    const viewerManual = page.getByRole('checkbox', { name: '閲覧のみ：マニュアル操作（移動）', exact: true });
     await viewerManual.check();
     await manual.uncheck();
     const rolesResponse = await page.request.get('/identity/user/roles');

@@ -269,6 +269,7 @@ export function MapPage(props: MapPageProps) {
               notice={props.agvNotice(agv.id)}
               manual={
                 <ManualPanel
+                  permissions={permissions}
                   input={{ operation: agv.operation, activity: agv.manualActivity ?? 'none', heading: agv.position.kind === 'unknown' ? 'unknown' : agv.position.heading }}
                   destinations={props.destinations}
                   onMove={(destination, arrival) => props.onManualMove(agv.id, destination, arrival)}

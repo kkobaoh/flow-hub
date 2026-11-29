@@ -246,7 +246,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, blankName.StatusCode);
         using var renameAdmin = await Send(savePath, """{"roleId":"admin","name":"changed","minutes":"30"}""", csrf);
         const string permissionsPath = "/identity/user/roles/permissions";
-        const string manual = """[{"roleId":"viewer","permission":"manual","enabled":true}]""";
+        const string manual = """[{"roleId":"viewer","permission":"manualMove","enabled":true}]""";
         async Task CheckPermissions(string body, HttpStatusCode expected, string requestToken)
         {
             using var response = await Send(permissionsPath, body, requestToken);
@@ -257,11 +257,11 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         const string otherCheck = """[{"roleId":"viewer","permission":"configure","enabled":true}]""";
         await CheckPermissions(otherCheck, HttpStatusCode.NoContent, csrf);
         await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
-        const string undo = """[{"roleId":"viewer","permission":"manual","enabled":false}]""";
+        const string undo = """[{"roleId":"viewer","permission":"manualMove","enabled":false}]""";
         await CheckPermissions(undo, HttpStatusCode.NoContent, csrf);
-        await CheckPermissions("""[{"roleId":"viewer","permission":"configure","enabled":false},{"roleId":"gone","permission":"manual","enabled":true}]""", HttpStatusCode.NotFound, csrf);
+        await CheckPermissions("""[{"roleId":"viewer","permission":"configure","enabled":false},{"roleId":"gone","permission":"manualMove","enabled":true}]""", HttpStatusCode.NotFound, csrf);
         await CheckPermissions("""[{"roleId":"viewer","permission":"userAdmin","enabled":true}]""", HttpStatusCode.BadRequest, csrf);
-        await CheckPermissions("""[{"roleId":"admin","permission":"manual","enabled":false}]""", HttpStatusCode.BadRequest, csrf);
+        await CheckPermissions("""[{"roleId":"admin","permission":"manualMove","enabled":false}]""", HttpStatusCode.BadRequest, csrf);
         var permissionRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var viewerPermissions = Assert.Single(permissionRoles, r => r!["id"]!.GetValue<string>() == "viewer")!["permissions"]!.AsArray();
         Assert.Equal("configure", Assert.Single(viewerPermissions, p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
@@ -383,23 +383,28 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var deniedEmergencyStop = await Send("/agvs/AGV-1/emergency-stop", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedEmergencyStop.StatusCode);
         var recovery = new PermissionChange("viewer", "recovery", true);
-        var manualPermission = new PermissionChange("viewer", "manual", true);
-        var manualRequests = new[] { ("move", """{"destination":"S"}"""), ("step", """{"kind":"forward"}"""), ("carrier", """{"action":"raise"}""") };
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [manualPermission], Token));
+        var manualRequests = new[]
+        {
+            ("manualMove", "move", """{"destination":"S"}"""),
+            ("manualStep", "step", """{"kind":"forward"}"""),
+            ("manualCarrier", "carrier", """{"action":"raise"}"""),
+        };
         using var anonymousManual = new HttpClient { BaseAddress = client.BaseAddress };
-        foreach (var (operation, body) in manualRequests)
+        foreach (var (permission, operation, body) in manualRequests)
         {
             var path = $"/agvs/AGV-9/manual/{operation}";
             Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymousManual, path, body)).Status);
+            var change = new PermissionChange("viewer", permission, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
             using var invalidManual = await Send(path, body, "invalid");
             Assert.Equal(HttpStatusCode.BadRequest, invalidManual.StatusCode);
-            using var allowedManual = await Send(path, body, viewerToken);
-            Assert.Equal(HttpStatusCode.NotFound, allowedManual.StatusCode);
-        }
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [manualPermission with { Enabled = false }], Token));
-        foreach (var (operation, body) in manualRequests)
-        {
-            using var revokedManual = await Send($"/agvs/AGV-1/manual/{operation}", body, viewerToken);
+            foreach (var (required, route, command) in manualRequests)
+            {
+                using var response = await Send($"/agvs/AGV-9/manual/{route}", command, viewerToken);
+                Assert.Equal(required == permission ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden, response.StatusCode);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
+            using var revokedManual = await Send(path, body, viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, revokedManual.StatusCode);
         }
         var recoveryRequests = new[] { ("/agvs/AGV-9/alarm-clear", "{}"), ("/agvs/AGV-9/position-reset", """{"panel":"A","heading":0}""") };

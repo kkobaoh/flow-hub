@@ -211,8 +211,10 @@ describe('AgvCard', () => {
     expect(auto.container.querySelector('[data-testid="manual"]')).toBeNull();
     expect(auto.container.textContent).toContain('マニュアルに切り替えると、ここから行き先や1つずつの動作を送れます。');
 
-    const manualAgv = render(<AgvCard {...props({ manual, permissions: new Set(['manual']), agv: { ...agv, control: 'manual' } })} />);
-    expect(manualAgv.container.querySelector('[data-testid="manual"]')).not.toBeNull();
+    for (const permission of ['manualMove', 'manualStep', 'manualCarrier'] as const) {
+      const manualAgv = render(<AgvCard {...props({ manual, permissions: new Set([permission]), agv: { ...agv, control: 'manual' } })} />);
+      expect(manualAgv.container.querySelector('[data-testid="manual"]')).not.toBeNull();
+    }
 
     const operator = render(<AgvCard {...props({ manual, permissions: initialRoles.運用, agv: { ...agv, control: 'manual' } })} />);
     expect(operator.container.querySelector('[data-testid="manual"]')).toBeNull();

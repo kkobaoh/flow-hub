@@ -160,6 +160,14 @@ public static class IdentityDatabase
                     DELETE FROM role_permissions WHERE Permission = 'stockEdit';
                     PRAGMA user_version = 4;
                     """, cancellationToken).ConfigureAwait(false);
+            if (versions.Single() < 5)
+                await context.Database.ExecuteSqlRawAsync("""
+                    WITH actions(name) AS (VALUES ('manualMove'), ('manualStep'), ('manualCarrier'))
+                    INSERT OR IGNORE INTO role_permissions (RoleId, Permission)
+                    SELECT RoleId, name FROM role_permissions CROSS JOIN actions WHERE Permission = 'manual';
+                    DELETE FROM role_permissions WHERE Permission = 'manual';
+                    PRAGMA user_version = 5;
+                    """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         await RoleDirectory.InitializeAsync(context, cancellationToken).ConfigureAwait(false);

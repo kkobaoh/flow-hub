@@ -75,6 +75,7 @@ export const MaintainerManual: Story = {
     agv: { ...agv, control: 'manual', status: { ...agv.status, activity: 'idle' }, operation: 'idle', transport: null },
     manual: (
       <ManualPanel
+        permissions={initialRoles.保守}
         input={{ operation: 'idle', activity: 'none', heading: heading(90) }}
         destinations={[
           { id: panelId('SB'), label: 'SB（待機パネル）' },

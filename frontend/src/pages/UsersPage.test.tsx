@@ -192,7 +192,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     click(tab(container, 'ロール'));
     const box = (label: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
     const save = byText(container, 'パーミッションを保存する');
-    expect(box('管理者：マニュアル操作').disabled).toBe(true);
+    expect(box('管理者：マニュアル操作（移動）').disabled).toBe(true);
     expect(box('管理者：ユーザーとロールの管理').checked).toBe(true);
     expect(box('夜勤：ユーザーとロールの管理').checked).toBe(false);
     expect(box('夜勤：ユーザーとロールの管理').disabled).toBe(true);
@@ -200,11 +200,11 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     
     expect(save.disabled).toBe(true);
 
-    click(box('夜勤：マニュアル操作'));
+    click(box('夜勤：マニュアル操作（移動）'));
     click(save);
 
     const saved = onSavePermissions.mock.calls[0]![0] as ReadonlyMap<string, ReadonlySet<string>>;
-    expect(saved.get('night')).toEqual(new Set([...initialRoles.閲覧のみ, 'manual']));
+    expect(saved.get('night')).toEqual(new Set([...initialRoles.閲覧のみ, 'manualMove']));
     expect(saved.has('admin')).toBe(false);
   });
 
@@ -220,7 +220,7 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     const show = (data: Role[]) => <UsersPage readOnly users={users} roles={data} onSavePermissionChanges={onSavePermissions} />;
     const { container, rerender } = render(show(roles));
     click(tab(container, 'ロール'));
-    const manual = container.querySelector<HTMLInputElement>('input[aria-label="夜勤：マニュアル操作"]')!;
+    const manual = container.querySelector<HTMLInputElement>('input[aria-label="夜勤：マニュアル操作（移動）"]')!;
     expect(manual.disabled).toBe(false);
     click(manual);
     click(manual);
@@ -229,6 +229,6 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     rerender(show(roles.map(role => role.id === 'night' ? { ...role, permissions: new Set(['systemStart']) } : role)));
     expect(container.querySelector<HTMLInputElement>('input[aria-label="夜勤：運転状態のスタート"]')!.checked).toBe(true);
     await act(async () => click(byText(container, 'パーミッションを保存する')));
-    expect(onSavePermissions).toHaveBeenCalledWith([{ roleId: 'night', permission: 'manual', enabled: true }]);
+    expect(onSavePermissions).toHaveBeenCalledWith([{ roleId: 'night', permission: 'manualMove', enabled: true }]);
   });
 });
