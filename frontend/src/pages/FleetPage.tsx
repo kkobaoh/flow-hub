@@ -56,7 +56,10 @@ export function FleetPage(props: FleetPageProps) {
   const { entries, types, permissions } = props;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const blocked = configureBlockedReason(permissions);
-  const agvBlocked = blocked ?? (props.offline ? 'サーバーとつながっていないので、AGV を加えたり変えたりできません。' : null);
+  const missingVehicleActions = ([
+    ['agvAdd', '追加'], ['agvEdit', '変更'], ['agvDelete', '削除'], ['agvAlign', '登録をそろえる'],
+  ] as const).filter(([permission]) => !permissions.has(permission)).map(([, label]) => label);
+  const agvBlocked = props.offline ? 'サーバーとつながっていないので、AGV を加えたり変えたりできません。' : null;
   const typeBlocked = blocked ?? (props.offline ? 'サーバーとつながっていないので、種類を加えたり変えたりできません。' : null);
   // 種類の操作は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
@@ -82,17 +85,17 @@ export function FleetPage(props: FleetPageProps) {
 
   return (
     <>
-      {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
       <section aria-labelledby="agv-title" className={section}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="agv-title" className="m-0 text-lg font-bold">
             AGV
           </h2>
-          <button type="button" disabled={agvBlocked !== null || sending} onClick={() => setDialog({ kind: 'addAgv' })} className={plainButton}>
+          <button type="button" disabled={!permissions.has('agvAdd') || agvBlocked !== null || sending} onClick={() => setDialog({ kind: 'addAgv' })} className={plainButton}>
             AGV を加える
           </button>
         </div>
-        {blocked === null && agvBlocked !== null && <p className="m-0 text-sm font-bold">{agvBlocked}</p>}
+        {agvBlocked !== null && <p className="m-0 text-sm font-bold">{agvBlocked}</p>}
+        {missingVehicleActions.length > 0 && <p className="m-0 text-sm text-ink-muted">操作権限が必要です（{missingVehicleActions.join('、')}）。</p>}
         {noticeOf('agv')}
         <p className="m-0 text-sm text-ink-muted">新しく加えた AGV と、初めて通信してきて自動で登録した AGV は、切り離しから始めます（自動で登録した AGV は、種類とキャリアの種類を入れるまで動かしません）。マップの上に置いて位置リセットをしてから、コントロールステータスを切り替えてください。</p>
         <div className="relative overflow-x-auto">
@@ -123,7 +126,7 @@ export function FleetPage(props: FleetPageProps) {
               {sortAgvEntries(entries).map((e) => {
                 const odd = e.registration === 'trafficOnly' || e.registration === 'dispatchOnly';
                 const unconfigured = e.registration === 'unconfigured';
-                const reason = agvBlocked ?? (odd ? null : agvChangeBlockedReason(e, permissions));
+                const reason = agvBlocked ?? (odd ? null : agvChangeBlockedReason(e));
                 return (
                   <tr key={e.id} className={`border-b border-disabled-border ${odd || unconfigured ? 'bg-white' : ''}`}>
                     <td className={`${td} font-number text-[17px] font-bold`}>{e.id}</td>
@@ -134,19 +137,19 @@ export function FleetPage(props: FleetPageProps) {
                     <td className="px-3 py-1.5">
                       <RowActions reason={agvBlocked === null ? reason : null}>
                         {odd ? (
-                          <button type="button" disabled={reason !== null || sending} onClick={() => setDialog({ kind: 'alignAgv', entry: e })} className={darkButton}>
+                          <button type="button" disabled={!permissions.has('agvAlign') || reason !== null || sending} onClick={() => setDialog({ kind: 'alignAgv', entry: e })} className={darkButton}>
                             登録をそろえる
                           </button>
                         ) : unconfigured ? (
-                          <button type="button" disabled={reason !== null || sending} onClick={() => setDialog({ kind: 'changeAgv', entry: e })} className={darkButton}>
+                          <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => setDialog({ kind: 'changeAgv', entry: e })} className={darkButton}>
                             種類を入れる
                           </button>
                         ) : (
-                          <button type="button" disabled={reason !== null || sending} onClick={() => setDialog({ kind: 'changeAgv', entry: e })} className={plainButton}>
+                          <button type="button" disabled={!permissions.has('agvEdit') || reason !== null || sending} onClick={() => setDialog({ kind: 'changeAgv', entry: e })} className={plainButton}>
                             変える
                           </button>
                         )}
-                        <button type="button" disabled={reason !== null || sending} onClick={() => setDialog({ kind: 'deleteAgv', entry: e })} className={plainButton}>
+                        <button type="button" disabled={!permissions.has('agvDelete') || reason !== null || sending} onClick={() => setDialog({ kind: 'deleteAgv', entry: e })} className={plainButton}>
                           消す
                         </button>
                       </RowActions>
@@ -169,7 +172,7 @@ export function FleetPage(props: FleetPageProps) {
           </button>
         </div>
         <p className="m-0 text-sm text-ink-muted">変えた値は、次の割り当てと充電の判断から効きます。</p>
-        {blocked === null && typeBlocked !== null && <p className="m-0 text-sm font-bold">{typeBlocked}</p>}
+        {typeBlocked !== null && <p className="m-0 text-sm font-bold">{typeBlocked}</p>}
         {noticeOf('type')}
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[960px] border-collapse text-sm">

@@ -471,6 +471,24 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedRegistration = await Send(path, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedRegistration.StatusCode);
         }
+        var vehicleActions = new[]
+        {
+            ("agvAdd", "/agv-registrations", HttpStatusCode.BadRequest),
+            ("agvEdit", "/agv-registrations/AGV-9/edit", HttpStatusCode.BadRequest),
+            ("agvDelete", "/agv-registrations/AGV-9/delete", HttpStatusCode.OK),
+            ("agvAlign", "/agv-registrations/AGV-9/align", HttpStatusCode.OK),
+        };
+        foreach (var permission in new[] { "agvAdd", "agvEdit", "agvDelete", "agvAlign", "configure" })
+        {
+            var change = new PermissionChange("viewer", permission, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
+            foreach (var (required, path, permittedStatus) in vehicleActions)
+            {
+                using var response = await Send(path, "{}", viewerToken);
+                Assert.Equal(permission == required ? permittedStatus : HttpStatusCode.Forbidden, response.StatusCode);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
+        }
         foreach (var path in new[] { "/map/draft", "/map/draft/validate", "/map/draft/publish" })
         {
             using var deniedDraft = await Send(path, "{}", viewerToken);

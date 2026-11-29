@@ -48,6 +48,16 @@ const typeRow = (c: HTMLElement, name: string) => [...c.querySelectorAll('[aria-
 const dialog = (c: HTMLElement) => c.querySelector('[role="dialog"]')!;
 
 describe('FleetPage（AGV と AGV の種類の登録）', () => {
+  it.each(['agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'configure'] as const)('%s だけを付与したときは該当する登録操作だけを許可する', (permission) => {
+    const { container } = setup({ permissions: new Set([permission]) });
+    expect(byText(container, 'AGV を加える').disabled).toBe(permission !== 'agvAdd');
+    expect(byText(agvRow(container, 'AGV-2'), '変える').disabled).toBe(permission !== 'agvEdit');
+    expect(byText(agvRow(container, 'AGV-9'), '種類を入れる').disabled).toBe(permission !== 'agvEdit');
+    expect(byText(agvRow(container, 'AGV-2'), '消す').disabled).toBe(permission !== 'agvDelete');
+    expect(byText(agvRow(container, 'AGV-4'), '登録をそろえる').disabled).toBe(permission !== 'agvAlign');
+    expect(byText(container, '種類を加える').disabled).toBe(permission !== 'configure');
+  });
+
   it('登録が食い違っている AGV を上にし、番号の順に並べる', () => {
     const { container } = setup();
 

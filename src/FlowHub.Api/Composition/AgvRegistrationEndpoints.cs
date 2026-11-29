@@ -26,17 +26,17 @@ internal static partial class AgvRegistrationEndpoints
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage("viewAgvs").RequireScreenCommand("configure");
-        registrations.MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
+        var registrations = endpoints.MapGroup("/agv-registrations").RequirePage("viewAgvs");
+        registrations.MapGroup("").RequireScreenCommand("agvAdd").MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を加える", body.Id ?? "", () => catalog.AddAgvAsync(body.Id ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
-        registrations.MapPost("/{id}/edit", (string id, AgvBody body, CancellationToken cancellationToken) =>
+        registrations.MapGroup("").RequireScreenCommand("agvEdit").MapPost("/{id}/edit", (string id, AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を変える", id, () => catalog.ChangeAgvAsync(id, body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
-        registrations.MapPost("/{id}/align", (string id, AgvBody body, CancellationToken cancellationToken) =>
+        registrations.MapGroup("").RequireScreenCommand("agvAlign").MapPost("/{id}/align", (string id, AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV の登録をそろえる", id, () => catalog.AlignAgvAsync(id, body.Type, body.Carrier, cancellationToken)));
 
-        registrations.MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        registrations.MapGroup("").RequireScreenCommand("agvDelete").MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を消す", id, () => catalog.DeleteAgvAsync(id, cancellationToken)));
     }
 

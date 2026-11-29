@@ -64,7 +64,7 @@ export type TypeMode =
   | { readonly mode: 'add'; readonly existingIds: readonly string[]; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults }
   | { readonly mode: 'edit'; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults };
 
-const CONFIGURE = 'AGV と AGV の種類の登録は、構成の権限が必要です。';
+const CONFIGURE = 'AGV の種類の登録は、構成の権限が必要です。';
 
 export function configureBlockedReason(permissions: Permissions): string | null {
   return permissions.has('configure') ? null : CONFIGURE;
@@ -84,11 +84,7 @@ export function sortAgvEntries(entries: readonly AgvEntry[]): AgvEntry[] {
 }
 
 /** AGV の種類・キャリアの種類を変える、AGV を消すのを押せない理由。切り離しのときだけできる。 */
-export function agvChangeBlockedReason(entry: AgvEntry, permissions: Permissions): string | null {
-  const blocked = configureBlockedReason(permissions);
-  if (blocked !== null) {
-    return blocked;
-  }
+export function agvChangeBlockedReason(entry: AgvEntry): string | null {
   if (entry.control !== null && entry.control !== 'detached') {
     return `切り離しのときだけ、変えたり消したりできます（いまは${controlStatusLabel[entry.control]}）。`;
   }

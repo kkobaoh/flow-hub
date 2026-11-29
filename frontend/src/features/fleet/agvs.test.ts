@@ -44,13 +44,10 @@ describe('sortAgvEntries（並べ方）', () => {
 
 describe('agvChangeBlockedReason（AGV を変える・消すのを押せない理由）', () => {
   it('切り離しのときだけ変えたり消したりできる', () => {
-    expect(agvChangeBlockedReason(entry('AGV-1'), 管理者)).toBeNull();
-    expect(agvChangeBlockedReason(entry('AGV-1', { control: 'auto' }), 管理者)).toBe('切り離しのときだけ、変えたり消したりできます（いまはオート）。');
+    expect(agvChangeBlockedReason(entry('AGV-1'))).toBeNull();
+    expect(agvChangeBlockedReason(entry('AGV-1', { control: 'auto' }))).toBe('切り離しのときだけ、変えたり消したりできます（いまはオート）。');
   });
 
-  it('管理者でなければ使えない', () => {
-    expect(agvChangeBlockedReason(entry('AGV-1'), initialRoles.保守)).toBe('AGV と AGV の種類の登録は、構成の権限が必要です。');
-  });
 });
 
 describe('agvProblem（AGV を保存できない理由）', () => {
