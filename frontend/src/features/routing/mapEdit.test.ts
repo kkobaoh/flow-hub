@@ -145,7 +145,7 @@ describe('isDraftChanged と publishBlockedReason', () => {
   it('公開できるのは、検証が通った下書きで、運転状態が停止、走っている AGV がないとき', () => {
     const ok = { validated: d, problems: [], current: d, running: false, travelingAgvs: [], allowed: true } as const;
     expect(publishBlockedReason(ok)).toBeNull();
-    expect(publishBlockedReason({ ...ok, allowed: false })).toBe('マップの編集・公開は、構成の権限が必要です。');
+    expect(publishBlockedReason({ ...ok, allowed: false })).toBe('マップを公開する権限がありません。');
     expect(publishBlockedReason({ ...ok, validated: null })).toBe('先に「確かめる（検証）」を押してください。');
     expect(publishBlockedReason({ ...ok, current: placePanel(d, 'Normal', 1, 0) })).toBe('検証のあとに変えたところがあります。もう一度確かめてください。');
     expect(publishBlockedReason({ ...ok, problems: ['x'] })).toBe('検証で見つかった問題を直すと、公開できます。');

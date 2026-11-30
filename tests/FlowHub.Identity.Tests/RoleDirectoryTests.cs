@@ -106,7 +106,9 @@ public class RoleDirectoryTests
         legacy.ExecuteNonQuery();
         await Open(3);
         var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
-        Assert.Equal(33, migrated.Count);
+        Assert.Equal(35, migrated.Count);
+        Assert.Contains("mapEdit", migrated);
+        Assert.Contains("mapPublish", migrated);
         Assert.Contains("mapValidate", migrated);
         Assert.Contains("carrierHeight", migrated);
         Assert.Contains("agvTypeAdd", migrated);

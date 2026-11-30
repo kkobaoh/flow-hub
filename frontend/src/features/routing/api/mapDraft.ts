@@ -252,22 +252,23 @@ export async function validateMapDraft(baseUrl: string, draft: MapDraft, timeout
  */
 export type MapPublishOutcome =
   | { readonly result: 'published'; readonly version: number; readonly agvs: readonly string[] }
-  | { readonly result: 'stale' | 'running' | 'failed' | 'forbidden' }
+  | { readonly result: 'noSavedDraft' | 'stale' | 'running' | 'failed' | 'forbidden' }
   | { readonly result: 'agvMoving'; readonly agvs: readonly string[] }
   | { readonly result: 'problems'; readonly problems: readonly string[] };
 
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
 
 /** 下書きを公開する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。 */
-export async function publishMapDraft(baseUrl: string, revision: number, draft: MapDraft, timeoutMs: number): Promise<MapPublishOutcome> {
+export async function publishMapDraft(baseUrl: string, revision: number, draft: MapDraft | null, timeoutMs: number): Promise<MapPublishOutcome> {
   try {
-    const response = await postWithSession(baseUrl, '/map/draft/publish', timeoutMs, { revision, draft: toWireDraft(draft) });
+    const response = await postWithSession(baseUrl, '/map/draft/publish', timeoutMs, draft === null ? { revision } : { revision, draft: toWireDraft(draft) });
     if (response.status === 403) return { result: 'forbidden' };
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && strings(body.problems) && strings(body.agvs)) {
       switch (body.result) {
         case 'published':
           return { result: 'published', version: int(body.version, '公開した版の番号'), agvs: body.agvs };
+        case 'noSavedDraft':
         case 'stale':
         case 'running':
           return { result: body.result };
@@ -294,6 +295,8 @@ export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
       return 'マップを公開する権限がありません。';
     case 'published':
       return null;
+    case 'noSavedDraft':
+      return '保存済みの共有下書きがありません。編集担当者が保存すると公開できます。';
     case 'stale':
       return '読んだあとに、ほかの人が下書きを保存したか公開したので、公開しませんでした。「サーバーから読み直す」で読み直してください。';
     case 'running':

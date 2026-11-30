@@ -1,3 +1,4 @@
+using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Infrastructure;
 using Microsoft.AspNetCore.Builder;
@@ -20,7 +21,7 @@ namespace FlowHub.Api.Composition;
 /// - 検証する（<c>POST /map/draft/validate</c>、<c>{ "draft": … }</c>）：<c>{ "problems": [ "…" ] }</c>。公開するときと同じに検証し、見つかった問題を文で返す（保存はしない）。
 /// - 公開する（<c>POST /map/draft/publish</c>、<c>{ "revision", "draft" }</c>）：<c>{ "result", "version", "problems", "agvs" }</c>。
 ///   <c>published</c>（<c>agvs</c> は切り離しにした AGV）、<c>stale</c>、<c>running</c>、<c>agvMoving</c>（<c>agvs</c> は走っている AGV）、<c>problems</c>。
-/// キャリアの高さの変更と下書きの保存・検証・公開にはマップ編集権限と CSRF トークンが必要。
+/// 公開権限だけのときは revision のみを指定して共有下書きを公開する。各操作には対応する作業権限と CSRF トークンが必要。
 /// </remarks>
 internal static partial class MapDraftEndpoints
 {
@@ -75,18 +76,21 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new ValidateResponse(problems));
         });
 
-        commands.MapGroup("").RequireScreenCommand("configure").MapPost("/publish", async (SaveBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand("mapPublish").MapPost("/publish", async (HttpContext http, SaveBody body, CancellationToken cancellationToken) =>
         {
-            if (body.Revision is not { } revision || !IsWellFormed(body.Draft, out var draft))
+            if (body.Draft is not null && http.Features.Get<CurrentAccount>()?.Permissions.Contains("mapEdit") != true)
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (body.Revision is not { } revision || (body.Draft is not null && !IsWellFormed(body.Draft, out _)))
             {
                 LogRefused(logger);
                 return Results.BadRequest(new PublishResponse("invalid", 0, [], []));
             }
 
-            var outcome = await publisher.PublishAsync(revision, draft, cancellationToken).ConfigureAwait(false);
+            var outcome = await publisher.PublishAsync(revision, body.Draft, cancellationToken).ConfigureAwait(false);
             var result = outcome.Result switch
             {
                 MapPublishResult.Published => "published",
+                MapPublishResult.NoSavedDraft => "noSavedDraft",
                 MapPublishResult.Stale => "stale",
                 MapPublishResult.Running => "running",
                 MapPublishResult.AgvMoving => "agvMoving",
@@ -96,7 +100,7 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new PublishResponse(result, outcome.Version, outcome.Problems, outcome.Agvs));
         });
 
-        commands.MapGroup("").RequireScreenCommand("configure").MapPost("", (SaveBody body) =>
+        commands.MapGroup("").RequireScreenCommand("mapEdit").MapPost("", async (SaveBody body, CancellationToken cancellationToken) =>
         {
             if (body.Revision is not { } revision || !IsWellFormed(body.Draft, out var draft))
             {
@@ -104,7 +108,7 @@ internal static partial class MapDraftEndpoints
                 return Results.BadRequest(new SaveResponse("invalid", 0));
             }
 
-            var saved = map.SaveDraft(revision, draft, timeProvider.GetUtcNow());
+            var saved = await publisher.SaveDraftAsync(revision, draft, timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             var result = saved.Result switch
             {
                 MapDraftSaveResult.Saved => "saved",

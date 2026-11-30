@@ -51,7 +51,7 @@ export interface MapEditPageProps {
   /** 検証する（サーバーが確かめる）。見つかった問題を返す。 */
   readonly onValidate: (draft: MapDraft) => Promise<readonly string[]>;
   /** 公開する（確かめる画面で選んだあと）。断られたら、その理由の文を返す（公開できたら null）。 */
-  readonly onPublish: (draft: MapDraft) => Promise<string | null>;
+  readonly onPublish: (draft: MapDraft | null) => Promise<string | null>;
   /** キャリアの高さを保存する（null で設定なしにする）。すぐ使われる。 */
   readonly onSaveHeight: (panel: string, heightMm: number | null) => Promise<string | null>;
   /** 保存していない変更があるかを知らせる（ほかの画面へ移るときに確かめるため）。 */
@@ -87,7 +87,8 @@ const INTEGER = /^-?\d+$/;
 /** マップの編集（docs/screens.md の「6 マップの編集」）。パネルとつながりを置いて直し、下書きを保存し、検証してから公開する。 */
 export function MapEditPage(props: MapEditPageProps) {
   const { saved, permissions } = props;
-  const allowed = permissions.has('configure');
+  const allowed = permissions.has('mapEdit');
+  const canPublish = permissions.has('mapPublish');
   const [draft, setDraft] = useState<MapDraft>(saved);
   const [baseline, setBaseline] = useState<MapDraft>(saved);
   const [tool, setTool] = useState<Tool>('select');
@@ -146,9 +147,12 @@ export function MapEditPage(props: MapEditPageProps) {
     current: draft,
     running: props.running,
     travelingAgvs: props.travelingAgvs,
-    allowed,
+    allowed: canPublish,
+    validateAtPublish: !allowed || !permissions.has('mapValidate'),
   });
-  const publishReason = props.offline && allowed ? OFFLINE : publishBlocked;
+  const publishReason = !allowed && canPublish && props.savedAt === null
+    ? '保存済みの共有下書きがありません。編集担当者が保存すると公開できます。'
+    : props.offline && canPublish ? OFFLINE : publishBlocked;
 
   const pickTool = (t: Tool) => {
     setTool(t);
@@ -238,9 +242,8 @@ export function MapEditPage(props: MapEditPageProps) {
           {notice}
         </p>
       )}
-      {allowed && props.offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
-      {!props.offline && publishBlocked !== null && validation !== null && <p className={`${note} -mt-2 text-right`}>{publishBlocked}</p>}
-      {!allowed && <p className="m-0 text-sm font-bold">{publishBlocked}</p>}
+      {allowed && props.offline && publishReason !== OFFLINE && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
+      {publishReason !== null && <p className={note}>{publishReason}</p>}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[180px_minmax(0,1fr)_320px]">
         <nav aria-label="置くもの" className={`${section} gap-2`}>
@@ -380,7 +383,7 @@ export function MapEditPage(props: MapEditPageProps) {
         </aside>
       </div>
 
-      {confirming && (
+      {confirming && publishReason === null && (
         <ConfirmDialog
           title={`版${props.draftVersion}を公開しますか？`}
           body="公開すると、すぐにこの版で AGV を動かします。公開した版は、元に戻せません（前の版に戻すときは、前の版を写して直し、もう一度公開します）。"
@@ -389,7 +392,7 @@ export function MapEditPage(props: MapEditPageProps) {
           onConfirm={() => {
             const sent = draft;
             setConfirming(false);
-            void send(sent, () => props.onPublish(sent));
+            void send(sent, () => props.onPublish(allowed ? sent : null));
           }}
           onCancel={() => setConfirming(false)}
         />

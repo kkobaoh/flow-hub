@@ -18,6 +18,8 @@ internal enum MapPublishResult
     /// <summary>読んだあとに、ほかの人が下書きを保存したか公開した（公開していない）。</summary>
     Stale,
 
+    NoSavedDraft,
+
     /// <summary>運転状態がスタート（公開していない）。</summary>
     Running,
 
@@ -64,18 +66,34 @@ internal sealed partial class MapPublisher(
         return result.Snapshot is { } snapshot ? EquipmentProblems(snapshot) : [.. result.Errors.Select(e => e.Message)];
     }
 
-    /// <summary>下書きを公開する。</summary>
-    /// <param name="revision">読んだときの下書きの番号。</param>
-    public async Task<MapPublishOutcome> PublishAsync(int revision, MapDraft draft, CancellationToken cancellationToken)
+    public async Task<MapDraftSave> SaveDraftAsync(int revision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(draft);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (map.ReadDraft().Revision != revision)
+            return map.SaveDraft(revision, draft, savedAt);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>指定された下書きを公開する。内容の指定がなければ共有下書きを使う。</summary>
+    /// <param name="revision">読んだときの下書きの番号。</param>
+    public async Task<MapPublishOutcome> PublishAsync(int revision, MapDraft? draft, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var shared = map.ReadDraft();
+            if (shared.Revision != revision)
             {
                 return Refused(MapPublishResult.Stale);
             }
+
+            draft ??= shared.Saved?.Draft;
+            if (draft is null) return Refused(MapPublishResult.NoSavedDraft);
 
             return await dispatching.PublishMapWhileStoppedAsync(
                 () => PublishWhileStoppedAsync(draft, cancellationToken), Refused(MapPublishResult.Running), cancellationToken).ConfigureAwait(false);

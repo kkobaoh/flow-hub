@@ -176,6 +176,7 @@ export function isDraftChanged(saved: MapDraft, current: MapDraft): boolean {
 export interface PublishInput {
   /** 検証した下書き（まだなら null）と、見つかった問題。 */
   readonly validated: MapDraft | null;
+  readonly validateAtPublish?: boolean;
   readonly problems: readonly string[];
   readonly current: MapDraft;
   readonly running: boolean;
@@ -186,15 +187,15 @@ export interface PublishInput {
 /** 公開を押せない理由。検証が通った下書きで、運転状態が停止、走っている AGV がないときだけ公開できる。 */
 export function publishBlockedReason(input: PublishInput): string | null {
   if (!input.allowed) {
-    return 'マップの編集・公開は、構成の権限が必要です。';
+    return 'マップを公開する権限がありません。';
   }
-  if (input.validated === null) {
+  if (!input.validateAtPublish && input.validated === null) {
     return '先に「確かめる（検証）」を押してください。';
   }
-  if (isDraftChanged(input.validated, input.current)) {
+  if (!input.validateAtPublish && input.validated !== null && isDraftChanged(input.validated, input.current)) {
     return '検証のあとに変えたところがあります。もう一度確かめてください。';
   }
-  if (input.problems.length > 0) {
+  if (input.problems.length > 0 && (!input.validateAtPublish || input.validated === input.current)) {
     return '検証で見つかった問題を直すと、公開できます。';
   }
   if (input.running) {

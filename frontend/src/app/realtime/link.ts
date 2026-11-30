@@ -68,7 +68,7 @@ export interface ServerLink {
   /** マップの下書きをサーバーで検証し、見つかった問題を返す（検証できなければ、そのことを問題として返す）。 */
   validateMapDraft(draft: MapDraft): Promise<readonly string[]>;
   /** マップの下書きを公開する（読んだときの番号を渡す。応答がなければ failed。やり直さない）。 */
-  publishMapDraft(revision: number, draft: MapDraft): Promise<MapPublishOutcome>;
+  publishMapDraft(revision: number, draft: MapDraft | null): Promise<MapPublishOutcome>;
   /** 受け渡しパネルのキャリアの高さを入れる（null で設定なし。応答がなければ failed。やり直さない）。 */
   saveCarrierHeight(panel: string, heightMm: number | null): Promise<CarrierHeightOutcome>;
 }

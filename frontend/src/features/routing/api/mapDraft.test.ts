@@ -159,6 +159,16 @@ describe('loadMapDraft と saveMapDraft', () => {
     expect(await publishMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
   });
 
+  it('公開担当者は共有下書きの番号だけを送り、下書きがない場合は理由を受け取る', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
+      .mockResolvedValueOnce(Response.json({ result: 'noSavedDraft', version: 0, agvs: [], problems: [] }));
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await publishMapDraft('', 3, null, 1000)).toEqual({ result: 'noSavedDraft' });
+    expect(fetch.mock.calls[1]).toEqual(['/map/draft/publish', expect.objectContaining({ body: JSON.stringify({ revision: 3 }) })]);
+  });
+
   it('保存する。古い番号なら stale、応答がなければ failed', async () => {
     const fetch = vi
       .fn()

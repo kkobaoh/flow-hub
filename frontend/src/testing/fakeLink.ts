@@ -64,7 +64,7 @@ export interface FakeLink extends ServerLink {
   /** マップの下書きを検証したときの問題を決める（既定は、問題なし）。 */
   respondToMapDraftValidation(problems: readonly string[]): void;
   /** 公開を頼まれたマップの下書き（読んだときの番号と、中身）。 */
-  readonly publishedMapDrafts: readonly { readonly revision: number; readonly draft: MapDraft }[];
+  readonly publishedMapDrafts: readonly { readonly revision: number; readonly draft: MapDraft | null }[];
   /** マップの下書きを公開したときの答えを決める（既定は、版2として published）。 */
   respondToMapPublish(result: MapPublishOutcome): void;
   /** 入れるよう頼まれたキャリアの高さ。 */
@@ -141,7 +141,7 @@ export function createFakeLink(initial?: {
   let mapDraftSave: MapDraftSaveOutcome | null = null;
   const validatedMapDrafts: MapDraft[] = [];
   let mapDraftProblems: readonly string[] = [];
-  const publishedMapDrafts: { revision: number; draft: MapDraft }[] = [];
+  const publishedMapDrafts: { revision: number; draft: MapDraft | null }[] = [];
   let mapPublish: MapPublishOutcome = { result: 'published', version: 2, agvs: [] };
   let configurationResult: ConfigurationResult = 'saved';
 

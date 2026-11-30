@@ -355,6 +355,31 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
         Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session,
             [hideDirectory with { Enabled = true }, hideDraft with { Enabled = true }], Token));
+        var editDraft = new PermissionChange("viewer", "mapEdit", true);
+        var publishDraft = new PermissionChange("viewer", "mapPublish", true);
+        var shared = await GetJsonAsync(client, "/map/draft");
+        var draftJson = shared["draft"]!.ToJsonString();
+        var revision = (int)shared["revision"]!;
+        static string RevisionBody(int value) => new JsonObject { ["revision"] = value }.ToJsonString();
+        var content = $$"""{ "revision": {{revision}}, "draft": {{draftJson}} }""";
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [publishDraft], Token));
+        using var noDraft = await Send("/map/draft/publish", RevisionBody(revision), viewerToken);
+        Assert.Equal("noSavedDraft", (string?)JsonNode.Parse(await noDraft.Content.ReadAsStringAsync(Token))!["result"]);
+        using var suppliedDraft = await Send("/map/draft/publish", content, viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, suppliedDraft.StatusCode);
+        using var forbiddenSave = await Send("/map/draft", content, viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenSave.StatusCode);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [editDraft, publishDraft with { Enabled = false }], Token));
+        using var forbiddenPublish = await Send("/map/draft/publish", content, viewerToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenPublish.StatusCode);
+        using var savedDraft = await Send("/map/draft", content, viewerToken);
+        var savedRevision = (int)JsonNode.Parse(await savedDraft.Content.ReadAsStringAsync(Token))!["revision"]!;
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [publishDraft, editDraft with { Enabled = false }], Token));
+        using var stalePublish = await Send("/map/draft/publish", RevisionBody(revision), viewerToken);
+        Assert.Equal("stale", (string?)JsonNode.Parse(await stalePublish.Content.ReadAsStringAsync(Token))!["result"]);
+        using var savedPublish = await Send("/map/draft/publish", RevisionBody(savedRevision), viewerToken);
+        Assert.Equal("published", (string?)JsonNode.Parse(await savedPublish.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [publishDraft with { Enabled = false }], Token));
         var enableStart = new PermissionChange("viewer", "systemStart", true);
         const string controlPath = "/agvs/AGV-1/control";
         const string leaveDetached = """{"status":"assignmentPaused","panel":"A","heading":0}""";
@@ -1172,6 +1197,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Empty(ok["problems"]!.AsArray());
         Assert.Contains(broken["problems"]!.AsArray(), p => ((string)p!).Contains("NOWHERE", StringComparison.Ordinal));
         Assert.Equal(0, (int)(await GetJsonAsync(client, "/map/draft"))["revision"]!); // 検証では保存しない
+        var saved = await PostJsonAsync(client, "/map/draft", $$"""{ "revision": 0, "draft": {{Broken}} }""");
+        var refused = await PostJsonAsync(client, "/map/draft/publish", new JsonObject { ["revision"] = (int)saved["revision"]! }.ToJsonString());
+        Assert.Equal("problems", (string?)refused["result"]);
+        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("NOWHERE", StringComparison.Ordinal));
     }
 
     [Fact]

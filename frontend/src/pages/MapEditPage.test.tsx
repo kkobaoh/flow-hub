@@ -70,6 +70,22 @@ describe('MapEditPage（マップの編集）', () => {
     expect(byText(side(container), '高さを保存する').disabled).toBe(permission !== 'carrierHeight');
   });
 
+  it('公開担当者は保存済みの下書きを単独の検証権限なしで公開する', async () => {
+    const { container, onPublish } = setup({ permissions: new Set(['mapPublish']) });
+    expect(tool(container, 'Standby').disabled).toBe(true);
+    expect(byText(container, '確かめる（検証）').disabled).toBe(true);
+    click(byText(container, '版4を公開する'));
+    click(byText(container.querySelector('[role="alertdialog"]')!, '版4を公開する'));
+    await flush();
+    expect(onPublish).toHaveBeenCalledWith(null);
+  });
+
+  it('公開担当者は共有下書きがない場合に公開できない', () => {
+    const { container } = setup({ permissions: new Set(['mapPublish']), savedAt: null });
+    expect(byText(container, '版4を公開する').disabled).toBe(true);
+    expect(container.textContent).toContain('保存済みの共有下書きがありません');
+  });
+
   it('置くものを選んで、空いた格子にパネルを置き、選んだパネルの欄を出す', () => {
     const { container, onDirtyChange } = setup();
 
