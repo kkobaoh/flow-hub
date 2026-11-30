@@ -159,6 +159,7 @@ flowchart LR
 | 配車 | `FlowHub.Dispatching` | 搬送の要求の受け付け、要求の間の調停（必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、充電の判断、システムの運転状態（停止とスタート）。**運ぶものを知りません** | 持つ |
 | 消耗品の搬送計画 | `FlowHub.ToolPlanning` | 消耗品の搬送の必要時刻（優先順位）の計算、加工の種類でまとめること、届ける順番、頼んだ搬送の中身（画面の搬送の一覧のため） | 持つ |
 | 消耗品の管理 | `FlowHub.Consumables` | 消耗品、在庫、所在、ストッカーの設定、不足と設定外の判断、段取り替え | 持つ |
+| 利用者とロール | `FlowHub.Identity` | ログイン、利用者、ロールとパーミッション、操作がないままログインしておける時間、最初の管理者。画面とサーバーの通信で、ログインとパーミッションを確かめるもとになる | 持つ |
 | 画面のメッセージ | `FlowHub.Notifications` | 画面で知らせるメッセージを残し、新しいほうから決まった件数を出す。何を知らせるか（イベントを文にすること）は組み立て（FlowHub.Api）の購読者が決める | 持つ |
 | （将来）ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の必要時刻の計算、まとめ方。ワーク搬送を扱うときに作ります | － |
 
@@ -173,11 +174,12 @@ flowchart LR
 | Routing | なし |
 | PathPlanning | なし |
 | Notifications | なし |
+| Identity | なし |
 | Map | なし |
 
 ```mermaid
 flowchart TD
-    Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator、Gateway、Notifications のほかは線を省略）"]
+    Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator、Gateway、Notifications、Identity のほかは線を省略）"]
     Simulator["FlowHub.Simulator<br/>（装置・ステーション・上位システムの代わり）"]
     Gateway["FlowHub.Gateway<br/>（外部との窓口：AGV、装置、ステーション）"]
     Client["clients/FlowHub.Client<br/>（配る DLL。DTO を持つ。netstandard2.0）"]
@@ -189,6 +191,7 @@ flowchart TD
     PathPlanning["PathPlanning<br/>全台の経路の計画"]
     Map["Map<br/>マップ"]
     Notifications["Notifications<br/>画面のメッセージ"]
+    Identity["Identity<br/>利用者とロール"]
 
     Api --> Simulator
     Api --> Gateway
@@ -197,6 +200,7 @@ flowchart TD
     Gateway --> Dispatching
     Gateway -->|"DTO だけを使う"| Client
     Api -->|"購読者がイベントを文にして渡す"| Notifications
+    Api -->|"ログインとパーミッションを確かめる"| Identity
     Simulator --> Consumables
     Simulator --> Dispatching
     ToolPlanning --> Consumables
@@ -213,7 +217,7 @@ flowchart TD
 ```
 
 - 図の矢印は「参照してよい」向きです。イベントは、矢印と逆の向き（参照される側から、参照する側へ）に届きます。
-- BuildingBlocks は、Routing と PathPlanning 以外のすべてが参照してかまいません（図では省略）。Notifications は、どのコンテキストにも BuildingBlocks にも依存せず、組み立て（FlowHub.Api）だけが参照します。
+- BuildingBlocks は、Routing と PathPlanning 以外のすべてが参照してかまいません（図では省略）。Notifications と Identity は、どのコンテキストにも BuildingBlocks にも依存せず、組み立て（FlowHub.Api）だけが参照します。
 
 - **配車は、運ぶもの（消耗品やワーク）を知りません。** 搬送の要求は、運ぶものに依存しない汎用の形で受け取ります。
   - 要求には、要求元、運ぶものの参照（配車にとっては中身のわからない ID）、搬送元と搬送先、必要なキャリアの種類、まとめてよい組を表すキー、量、**必要時刻** を持たせます。
