@@ -39,6 +39,8 @@ internal enum Permission
     AgvTypeAdd,
     AgvTypeEdit,
     AgvTypeDelete,
+    MapValidate,
+    CarrierHeight,
     Configure,
     UserAdmin,
 }
@@ -59,7 +61,7 @@ internal static class InitialRoles
             Permission.ManualMove, Permission.ManualStep, Permission.ManualCarrier, Permission.StockCreate, Permission.StockUpdate, Permission.StockDelete]));
 
     internal static Definition Administrator { get; } = new("admin", "管理者", RoleKind.Administrator, false, TimeSpan.FromHours(8),
-        Permissions([.. Maintainer.Permissions, Permission.AgvAdd, Permission.AgvEdit, Permission.AgvDelete, Permission.AgvAlign, Permission.AgvTypeAdd, Permission.AgvTypeEdit, Permission.AgvTypeDelete, Permission.Configure, Permission.UserAdmin]));
+        Permissions([.. Maintainer.Permissions, Permission.AgvAdd, Permission.AgvEdit, Permission.AgvDelete, Permission.AgvAlign, Permission.AgvTypeAdd, Permission.AgvTypeEdit, Permission.AgvTypeDelete, Permission.MapValidate, Permission.CarrierHeight, Permission.Configure, Permission.UserAdmin]));
 
     private static FrozenSet<Permission> Permissions(params Permission[] permissions) => permissions.ToFrozenSet();
 }

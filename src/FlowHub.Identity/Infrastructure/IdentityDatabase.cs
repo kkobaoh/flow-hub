@@ -190,6 +190,13 @@ public static class IdentityDatabase
                     SELECT RoleId, name FROM role_permissions CROSS JOIN actions WHERE Permission = 'configure';
                     PRAGMA user_version = 8;
                     """, cancellationToken).ConfigureAwait(false);
+            if (versions.Single() < 9)
+                await context.Database.ExecuteSqlRawAsync("""
+                    WITH actions(name) AS (VALUES ('mapValidate'), ('carrierHeight'))
+                    INSERT OR IGNORE INTO role_permissions (RoleId, Permission)
+                    SELECT RoleId, name FROM role_permissions CROSS JOIN actions WHERE Permission = 'configure';
+                    PRAGMA user_version = 9;
+                    """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         await RoleDirectory.InitializeAsync(context, cancellationToken).ConfigureAwait(false);

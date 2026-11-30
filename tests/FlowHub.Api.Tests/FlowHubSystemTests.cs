@@ -514,6 +514,17 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedDraft = await Send(path, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedDraft.StatusCode);
         }
+        var currentDraft = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
+        foreach (var permission in new[] { "mapValidate", "carrierHeight", "configure" })
+        {
+            var grant = new PermissionChange("viewer", permission, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [grant], Token));
+            using var validation = await Send("/map/draft/validate", $$"""{"draft":{{currentDraft}}}""", viewerToken);
+            Assert.Equal(permission == "mapValidate" ? HttpStatusCode.OK : HttpStatusCode.Forbidden, validation.StatusCode);
+            using var height = await Send("/map/carrier-heights/S", """{"heightMm":320}""", viewerToken);
+            Assert.Equal(permission == "carrierHeight" ? HttpStatusCode.OK : HttpStatusCode.Forbidden, height.StatusCode);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [grant with { Enabled = false }], Token));
+        }
         using var deniedHeight = await Send("/map/carrier-heights/S", """{"heightMm":320}""", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedHeight.StatusCode);
         foreach (var stockPath in new[] { "/consumables", "/consumables/T-9/edit", "/consumables/T-9/delete" })

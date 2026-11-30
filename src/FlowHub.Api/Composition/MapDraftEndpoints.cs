@@ -40,8 +40,7 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new DraftResponse(state.Revision, state.Saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
         }).RequireAuthorization(UserLoginEndpoints.Ready);
 
-        var edits = mapPage.MapGroup("").RequireScreenCommand("configure");
-        edits.MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
+        mapPage.MapGroup("").RequireScreenCommand("carrierHeight").MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
         {
             if (string.IsNullOrWhiteSpace(panel) || body.HeightMm is <= 0)
             {
@@ -62,8 +61,8 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new HeightResponse(result, map.CarrierHeightSettingOf(id) is { } setting ? HeightView.From(id, setting) : null));
         });
 
-        var commands = edits.MapGroup("/draft");
-        commands.MapPost("/validate", (ValidateBody body) =>
+        var commands = mapPage.MapGroup("/draft");
+        commands.MapGroup("").RequireScreenCommand("mapValidate").MapPost("/validate", (ValidateBody body) =>
         {
             if (!IsWellFormed(body.Draft, out var draft))
             {
@@ -76,7 +75,7 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new ValidateResponse(problems));
         });
 
-        commands.MapPost("/publish", async (SaveBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand("configure").MapPost("/publish", async (SaveBody body, CancellationToken cancellationToken) =>
         {
             if (body.Revision is not { } revision || !IsWellFormed(body.Draft, out var draft))
             {
@@ -97,7 +96,7 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new PublishResponse(result, outcome.Version, outcome.Problems, outcome.Agvs));
         });
 
-        commands.MapPost("", (SaveBody body) =>
+        commands.MapGroup("").RequireScreenCommand("configure").MapPost("", (SaveBody body) =>
         {
             if (body.Revision is not { } revision || !IsWellFormed(body.Draft, out var draft))
             {

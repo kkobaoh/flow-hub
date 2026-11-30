@@ -219,7 +219,7 @@ export function MapEditPage(props: MapEditPageProps) {
           </button>
           <button
             type="button"
-            disabled={!allowed}
+            disabled={!permissions.has('mapValidate')}
             onClick={() => {
               const checked = draft;
               void props.onValidate(checked).then((problems) => setValidation({ draft: checked, problems }));
@@ -354,6 +354,7 @@ export function MapEditPage(props: MapEditPageProps) {
               panelId={panel.id}
               allowed={allowed}
               equipment={props.equipment}
+              canSetHeight={permissions.has('carrierHeight')}
               height={props.heights[panel.id]}
               onChange={setDraft}
               onRenamed={setSelected}
@@ -363,7 +364,7 @@ export function MapEditPage(props: MapEditPageProps) {
           {validation !== null && validation.draft === draft && (
             <div role={validation.problems.length > 0 ? 'alert' : 'status'} className={`rounded-lg border p-3 ${validation.problems.length > 0 ? 'border-attention bg-white' : 'border-running bg-white'}`}>
               {validation.problems.length === 0 ? (
-                <p className="m-0 text-sm font-bold text-running">検証で見つかった問題はありません。公開できます。</p>
+                <p className="m-0 text-sm font-bold text-running">検証で見つかった問題はありません。</p>
               ) : (
                 <>
                   <p className="m-0 text-sm font-bold text-attention">検証で見つかった問題 {validation.problems.length}件</p>
@@ -481,6 +482,7 @@ function IntInput({
 function PanelEditor({
   draft,
   panelId: id,
+  canSetHeight,
   allowed,
   equipment,
   height,
@@ -490,6 +492,7 @@ function PanelEditor({
 }: {
   readonly draft: MapDraft;
   readonly panelId: PanelId;
+  readonly canSetHeight: boolean;
   readonly allowed: boolean;
   readonly equipment: readonly { readonly id: string; readonly panel: string }[];
   readonly height: CarrierHeight | null | undefined;
@@ -656,7 +659,7 @@ function PanelEditor({
             </div>
             <button
               type="button"
-              disabled={!allowed || !heightOk || heightSending}
+              disabled={!canSetHeight || !heightOk || heightSending}
               onClick={() => void saveHeight(heightText.trim() === '' ? null : Number(heightText))}
               className={plainButton}
             >

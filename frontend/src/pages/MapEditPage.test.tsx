@@ -61,6 +61,15 @@ const side = (c: HTMLElement) => c.querySelector('[aria-labelledby="prop-title"]
 const flush = () => act(() => Promise.resolve());
 
 describe('MapEditPage（マップの編集）', () => {
+  it.each(['mapValidate', 'carrierHeight'] as const)('%s だけを許可した場合は対応する作業だけを実行できる', (permission) => {
+    const { container } = setup({ permissions: new Set([permission]) });
+    expect(tool(container, 'Standby').disabled).toBe(true);
+    expect(byText(container, '確かめる（検証）').disabled).toBe(permission !== 'mapValidate');
+    click(target(container, 'D1'));
+    change(side(container).querySelector<HTMLInputElement>('input[aria-label="キャリアの高さ"]')!, '350');
+    expect(byText(side(container), '高さを保存する').disabled).toBe(permission !== 'carrierHeight');
+  });
+
   it('置くものを選んで、空いた格子にパネルを置き、選んだパネルの欄を出す', () => {
     const { container, onDirtyChange } = setup();
 
