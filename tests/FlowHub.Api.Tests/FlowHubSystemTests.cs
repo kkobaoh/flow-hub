@@ -212,7 +212,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         const string addPath = "/identity/user/users";
         var csrf = await FormToken("/identity/user/session");
         const string savePath = "/identity/user/roles/save";
-        const string newRole = """{"name":" Ops ","minutes":"480","permissions":["emergencyStop"]}""";
+        const string newRole = """{"name":" Ops ","minutes":"480","permissions":["emergencyStop","viewConsumableConfig","arrivalAdd"]}""";
         using var injected = await Send(savePath, """{"name":" Ops ","minutes":"480","permissions":["emergencyStop","userAdmin"]}""", csrf);
         Assert.Equal(HttpStatusCode.BadRequest, injected.StatusCode);
         using var invalidSave = await Send(savePath, newRole, "invalid");
@@ -228,7 +228,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var savedRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var ops = Assert.Single(savedRoles, r => r!["name"]!.GetValue<string>() == "Ops")!;
         Assert.False(ops["isDefault"]!.GetValue<bool>());
-        Assert.Equal("emergencyStop", (string?)Assert.Single(ops["permissions"]!.AsArray()));
+        var expectedPermissions = new[] { "arrivalAdd", "emergencyStop", "viewConsumableConfig" };
+        Assert.Equal(expectedPermissions, ops["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         var edited = new JsonObject { ["roleId"] = ops["id"]!.GetValue<string>(), ["name"] = "Night", ["minutes"] = "90" };
         using var edit = await Send(savePath, edited.ToJsonString(), csrf);
         Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);
@@ -241,6 +242,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var latestRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var latest = Assert.Single(latestRoles, r => r!["id"]!.GetValue<string>() == ops["id"]!.GetValue<string>())!;
         Assert.Equal("Later", latest["name"]!.GetValue<string>());
+        Assert.Equal(expectedPermissions, latest["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         Assert.Equal(60, latest["idleTimeoutMinutes"]!.GetValue<int>());
         using var blankName = await Send(savePath, """{"name":"  ","minutes":"1"}""", csrf);
         Assert.Equal(HttpStatusCode.BadRequest, blankName.StatusCode);

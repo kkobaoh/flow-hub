@@ -186,6 +186,30 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(onSaveRole).toHaveBeenCalledWith('admin', { name: '管理者', timeout: { amount: 2, unit: 'hours' } });
   });
 
+  it('構成画面の閲覧と入庫予定の追加・解除を作成時と変更時に別々に保存する', async () => {
+    const onSaveRole = vi.fn();
+    const onSavePermissionChanges = vi.fn();
+    const show = (data: Role[]) => <UsersPage readOnly users={users} roles={data} onSaveRole={onSaveRole} onSavePermissionChanges={onSavePermissionChanges} />;
+    const { container, rerender } = render(show(roles));
+    click(tab(container, 'ロール'));
+    click(byText(container, 'ロールを加える'));
+    const dialog = container.querySelector('[role="dialog"]')!;
+    const checkbox = (root: Element, label: string) => root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    change(dialog.querySelector<HTMLInputElement>('[aria-label="ロールの名前"]')!, '入庫担当');
+    click(checkbox(dialog, '消耗品の構成の閲覧'));
+    click(checkbox(dialog, '入庫予定の追加'));
+    expect(checkbox(dialog, '入庫予定の解除').checked).toBe(false);
+    await act(async () => click(byText(dialog, 'ロールを保存する')));
+    expect(onSaveRole).toHaveBeenCalledWith(null, expect.objectContaining({ permissions: ['viewConsumableConfig', 'arrivalAdd'] }));
+
+    rerender(show([...roles, { id: 'arrival', name: '入庫担当', permissions: new Set(['viewConsumableConfig', 'arrivalAdd']),
+      timeout: { amount: 8, unit: 'hours' }, isDefault: false, fixed: false }]));
+    expect(checkbox(container, '入庫担当：入庫予定の追加').checked).toBe(true);
+    click(checkbox(container, '入庫担当：入庫予定の解除'));
+    await act(async () => click(byText(container, 'パーミッションを保存する')));
+    expect(onSavePermissionChanges).toHaveBeenCalledWith([{ roleId: 'arrival', permission: 'arrivalRemove', enabled: true }]);
+  });
+
   it('パーミッション：管理者の列は固定し、ほかのロールの閲覧と作業は選択できる', () => {
     const { container, onSavePermissions } = setup();
 

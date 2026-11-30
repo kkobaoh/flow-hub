@@ -152,9 +152,14 @@ public class RoleDirectoryTests
         Assert.Contains("systemStart", migrated);
         Assert.Contains("systemStop", migrated);
         Assert.DoesNotContain("operation", migrated);
-        legacy.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers'; DELETE FROM role_permissions WHERE RoleId = 'night' AND Permission IN ('agvDelete', 'agvTypeDelete')";
+        var migratedViewer = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.IsDefault);
+        Assert.Equal(viewer.Permissions.Order(StringComparer.Ordinal), migratedViewer.Permissions.Order(StringComparer.Ordinal));
+        legacy.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers'; DELETE FROM role_permissions WHERE RoleId = 'night' AND Permission IN ('agvDelete', 'agvTypeDelete', 'arrivalRemove')";
         legacy.ExecuteNonQuery();
         await Open(4);
+        var reopened = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night");
+        Assert.DoesNotContain("arrivalRemove", reopened.Permissions);
+        Assert.Contains("arrivalAdd", reopened.Permissions);
         Assert.DoesNotContain("agvTypeDelete", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions);
         Assert.DoesNotContain("agvDelete", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions);
         Assert.DoesNotContain("viewUsers", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.IsDefault).Permissions);
