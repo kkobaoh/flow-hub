@@ -1,0 +1,121 @@
+# システム構成図
+
+flow-hub を動かすときの、機械・プロセス・プロジェクト・DB のつながりです。2026-11-30 時点のコードから描いています。開発のときのつながり（Vite、E2E、統合テスト）は、docs/development.md の図にあります。
+
+## 全体
+
+```mermaid
+flowchart LR
+    subgraph users["利用者"]
+        Browser["ブラウザー<br/>画面（React の SPA）"]
+    end
+
+    subgraph field["現場"]
+        AGV["AGV"]
+        Device["装置"]
+        Station["ステーション"]
+        Upstream["上位システム"]
+    end
+
+    subgraph server["サーバー（ASP.NET、.NET 10。1つのプロセス）"]
+        subgraph api["FlowHub.Api（組み立てとエントリーポイント）"]
+            Hub["SignalR のハブ<br/>/hubs/screen<br/>様子を番号つきで丸ごと送る"]
+            Http["画面の HTTP の窓口<br/>/system、/transports、/agvs、/agv-types、<br/>/agv-registrations、/devices、/consumables、<br/>/configuration、/map/…、ログイン"]
+            Compose["組み立て・後始末（AfterWorkAsync）<br/>イベントを届けてから、画面へ様子を送る"]
+        end
+        Gateway["FlowHub.Gateway（外部との窓口）<br/>/agv/{agvId}/commands、/position、/notifications"]
+        Simulator["FlowHub.Simulator<br/>装置・ステーション・上位システムの代わり"]
+        Contexts["コンテキスト（下の図）"]
+    end
+
+    subgraph db["PostgreSQL（本番）／SQLite（開発・テスト）"]
+        Schemas[("コンテキストごとのスキーマ<br/>（SQLite はコンテキストごとのファイル）")]
+    end
+
+    Client["clients/FlowHub.Client<br/>（配る DLL。netstandard2.0。DTO を持つ）"]
+
+    Browser -->|"HTTP（操作）"| Http
+    Hub -->|"SignalR（様子）"| Browser
+    AGV -->|"HTTP：ロングポーリングで取りに来る、<br/>イベントが起きたら POST"| Gateway
+    Device -.->|"（予定）FlowHub.Client で<br/>ロングポーリングと POST"| Gateway
+    Client -.-|"DTO"| Gateway
+    Simulator -.-|"今は代わりをしている"| Device
+    Simulator -.- Station
+    Simulator -.- Upstream
+    api --> Gateway
+    api --> Simulator
+    api --> Contexts
+    Gateway --> Contexts
+    Simulator --> Contexts
+    Contexts --> Schemas
+```
+
+- 画面への様子は、運転状態、AGV、メッセージ、マップ、装置とステーション、搬送の一覧、消耗品の記録、AGV と種類の登録、消耗品の構成ごとに番号を付け、変わったときだけ送ります。
+- 画面の窓口とハブは、ログインして使います。パーミッションをサーバーでも確かめます。
+
+## サーバーの中（プロジェクトとスキーマ）
+
+```mermaid
+flowchart TD
+    Api["FlowHub.Api"]
+    Gateway["FlowHub.Gateway"]
+    Simulator["FlowHub.Simulator"]
+    Client["clients/FlowHub.Client"]
+
+    subgraph contexts["コンテキスト"]
+        Identity["Identity<br/>利用者とロール"]
+        ToolPlanning["ToolPlanning<br/>消耗品の搬送計画"]
+        Consumables["Consumables<br/>消耗品の管理"]
+        Dispatching["Dispatching<br/>配車"]
+        Traffic["Traffic<br/>交通整理"]
+        Routing["Routing<br/>ルーティング（計算だけ）"]
+        PathPlanning["PathPlanning<br/>全台の経路の計画（計算だけ）"]
+        Map["Map<br/>マップ"]
+        Notifications["Notifications<br/>画面のメッセージ"]
+    end
+
+    BuildingBlocks["BuildingBlocks<br/>イベントの仕組み"]
+
+    subgraph schemas["DB のスキーマ"]
+        SIdentity[("identity")]
+        SConsumables[("consumables")]
+        SDispatching[("dispatching")]
+        STraffic[("traffic")]
+        SMap[("map")]
+        SNotifications[("notifications")]
+    end
+
+    Api --> Identity
+    Api --> Notifications
+    Api --> ToolPlanning
+    Api --> Gateway
+    Api --> Simulator
+    Gateway --> Traffic
+    Gateway --> Consumables
+    Gateway --> Dispatching
+    Gateway -.->|"DTO だけ"| Client
+    Simulator --> Consumables
+    Simulator --> Dispatching
+    ToolPlanning --> Consumables
+    ToolPlanning --> Dispatching
+    ToolPlanning --> Map
+    Consumables --> Dispatching
+    Consumables --> Map
+    Dispatching --> Traffic
+    Dispatching --> Routing
+    Dispatching --> Map
+    Traffic --> Routing
+    Traffic --> PathPlanning
+    Traffic --> Map
+
+    Identity --- SIdentity
+    Consumables --- SConsumables
+    Dispatching --- SDispatching
+    Traffic --- STraffic
+    Map --- SMap
+    Notifications --- SNotifications
+```
+
+- 矢印は「参照してよい」向きです（CLAUDE.md の依存の向き）。イベントは逆の向き（参照される側から、参照する側へ）に、コミットのあとプロセスの中で届きます（BuildingBlocks の `InProcessEventBus`）。BuildingBlocks への線は省いています。
+- ルーティングと全台の経路の計画は状態を持たず、DB もありません。消耗品の搬送計画は、状態をメモリにだけ持ち、DB はありません。
+- `clients/` は `src/` を参照しません。サーバーで `FlowHub.Client` を参照するのは、外部との窓口だけです。
