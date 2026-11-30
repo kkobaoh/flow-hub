@@ -70,9 +70,6 @@ const commandFailed = {
   stop: { title: '停止できたかわかりません', detail: 'サーバーから応答がなかったか、受け付けられませんでした。表示の運転状態を確かめてください。' },
 } as const;
 
-/** サーバーとつないだデータで出す画面（ほかの画面には、見本のデータだと帯で知らせる）。 */
-const SERVER_SCREENS: ReadonlySet<ScreenKey> = new Set(['map', 'transports', 'devices', 'station', 'consumables', 'agvs', 'consumableConfig', 'users']);
-
 
 /** キャリアの種類の候補（いまある加工の種類のもの。重ねず、名前の順）。 */
 const carrierSuggestions = (kinds: readonly ProcessKind[]) => [...new Set(kinds.map((k) => k.carrier))].sort();
@@ -472,7 +469,6 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
       <ConnectionBanner connection={server.connection} />
       {logoutError && <p role="alert">{logoutError}</p>}
       {failed && <div role="alert">操作権限を取得できませんでした。 <button type="button" className="underline" onClick={refresh}>再取得</button></div>}
-      {!SERVER_SCREENS.has(route.screen) && <p className="m-0 bg-estop-plate px-3 py-1 text-center text-xs font-bold text-graphite">この画面は、見本のデータです</p>}
       {!canRead ? (
         <MainLayout {...frame} current={route.screen} title={!lastAccount ? '本人情報の確認' : window.location.hash ? 'この画面を閲覧する権限がありません' : '画面を選択'}>
           {screens.filter(s => visible.has(pagePermission[s.key])).map(s =>

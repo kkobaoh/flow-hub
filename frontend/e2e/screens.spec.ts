@@ -32,7 +32,6 @@ test('搬送の一覧：サーバーの搬送の一覧を、段階ごとのタ�
   // 搬送があるかどうかは、そのときのシミュレーターの動きによるので、タブがそろうことだけを確かめる
   const tabs = page.getByRole('tablist', { name: '搬送の段階' });
   await expect(tabs.getByRole('tab')).toHaveText([/^待ち行列\d+$/, /^走っている\d+$/, /^中断した\d+$/]);
-  await expect(page.getByText('この画面は、見本のデータです')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -109,7 +108,6 @@ test('消耗品の検索：サーバーの消耗品の記録から探す', async
   await page.getByRole('searchbox').fill('NO-SUCH-ID');
   await page.getByRole('button', { name: '探す' }).click();
   await expect(page.getByText('「NO-SUCH-ID」に合う消耗品はありません。ID を確かめてください。')).toBeVisible();
-  await expect(page.getByText('この画面は、見本のデータです')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
