@@ -1,7 +1,6 @@
 import type { AgvId } from './agv';
 import { controlStatusLabel, type ControlStatus } from './controlStatus';
 import { byIdNumber } from '../../shared/utils/listing';
-import type { Permissions } from '../auth/permissions';
 
 /** AGV の種類。速さと充電の値はいつも具体的な数（加えるときに省いた充電の値は、既定値で埋めてある）。 */
 export interface AgvType {
@@ -63,12 +62,6 @@ export interface ChargeDefaults {
 export type TypeMode =
   | { readonly mode: 'add'; readonly existingIds: readonly string[]; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults }
   | { readonly mode: 'edit'; readonly existingNames: readonly string[]; readonly defaults: ChargeDefaults };
-
-const CONFIGURE = 'AGV の種類の登録は、構成の権限が必要です。';
-
-export function configureBlockedReason(permissions: Permissions): string | null {
-  return permissions.has('configure') ? null : CONFIGURE;
-}
 
 export const registrationLabel: Record<Registration, string> = {
   both: '登録済み',
@@ -198,11 +191,7 @@ export function typeNameOf(types: readonly AgvType[], id: string): string {
 }
 
 /** 種類を消すのを押せない理由。使う AGV がなければ消せる。 */
-export function typeDeleteBlockedReason(type: AgvType, entries: readonly AgvEntry[], permissions: Permissions): string | null {
-  const blocked = configureBlockedReason(permissions);
-  if (blocked !== null) {
-    return blocked;
-  }
+export function typeDeleteBlockedReason(type: AgvType, entries: readonly AgvEntry[]): string | null {
   const users = entries
     .filter((e) => e.type === type.id)
     .map((e) => e.id)

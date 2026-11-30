@@ -12,9 +12,6 @@ import {
   type AgvType,
   type TypeDraft,
 } from './agvs';
-import { initialRoles } from '../auth/permissions';
-
-const 管理者 = initialRoles.管理者;
 
 function entry(id: string, overrides: Partial<AgvEntry> = {}): AgvEntry {
   return { id: agvId(id), type: '[種類A]', carrier: '[キャリアA]', control: 'detached', registration: 'both', ...overrides };
@@ -107,9 +104,9 @@ describe('typeProblem（AGV の種類を保存できない理由）', () => {
 
 describe('typeDeleteBlockedReason（種類を消すのを押せない理由）', () => {
   it('使う AGV があれば消せない', () => {
-    expect(typeDeleteBlockedReason(typeA, [entry('AGV-2'), entry('AGV-1'), entry('AGV-3', { type: '[種類B]' })], 管理者)).toBe(
+    expect(typeDeleteBlockedReason(typeA, [entry('AGV-2'), entry('AGV-1'), entry('AGV-3', { type: '[種類B]' })])).toBe(
       'AGV-1、AGV-2 が使っているので、消せません。',
     );
-    expect(typeDeleteBlockedReason(typeA, [entry('AGV-3', { type: '[種類B]' })], 管理者)).toBeNull();
+    expect(typeDeleteBlockedReason(typeA, [entry('AGV-3', { type: '[種類B]' })])).toBeNull();
   });
 });

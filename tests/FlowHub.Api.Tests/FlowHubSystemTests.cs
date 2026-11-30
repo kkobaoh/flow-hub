@@ -471,6 +471,26 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedRegistration = await Send(path, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedRegistration.StatusCode);
         }
+        const string typeBody = """{"id":"test","name":"試験用","forward":800,"backward":400,"rotation":90,"chargeAt":30,"resumeAt":90,"special":false}""";
+        var typeActions = new[]
+        {
+            ("agvTypeAdd", "/agv-types", typeBody, "saved"),
+            ("agvTypeEdit", "/agv-types/test/edit", typeBody, "saved"),
+            ("agvTypeDelete", "/agv-types/test/delete", "{}", "deleted"),
+        };
+        foreach (var permission in new[] { "agvTypeAdd", "agvTypeEdit", "agvTypeDelete", "configure" })
+        {
+            var change = new PermissionChange("viewer", permission, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
+            foreach (var (required, path, body, expected) in typeActions)
+            {
+                using var response = await Send(path, body, viewerToken);
+                Assert.Equal(permission == required ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
+                if (permission == required)
+                    Assert.Equal(expected, (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(Token))!["result"]);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
+        }
         var vehicleActions = new[]
         {
             ("agvAdd", "/agv-registrations", HttpStatusCode.BadRequest),

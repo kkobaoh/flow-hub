@@ -48,14 +48,17 @@ const typeRow = (c: HTMLElement, name: string) => [...c.querySelectorAll('[aria-
 const dialog = (c: HTMLElement) => c.querySelector('[role="dialog"]')!;
 
 describe('FleetPage（AGV と AGV の種類の登録）', () => {
-  it.each(['agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'configure'] as const)('%s だけを付与したときは該当する登録操作だけを許可する', (permission) => {
+  it.each(['agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'configure'] as const)('%s だけを付与したときは該当する登録操作だけを許可する', (permission) => {
     const { container } = setup({ permissions: new Set([permission]) });
     expect(byText(container, 'AGV を加える').disabled).toBe(permission !== 'agvAdd');
     expect(byText(agvRow(container, 'AGV-2'), '変える').disabled).toBe(permission !== 'agvEdit');
     expect(byText(agvRow(container, 'AGV-9'), '種類を入れる').disabled).toBe(permission !== 'agvEdit');
     expect(byText(agvRow(container, 'AGV-2'), '消す').disabled).toBe(permission !== 'agvDelete');
     expect(byText(agvRow(container, 'AGV-4'), '登録をそろえる').disabled).toBe(permission !== 'agvAlign');
-    expect(byText(container, '種類を加える').disabled).toBe(permission !== 'configure');
+    expect(byText(container, '種類を加える').disabled).toBe(permission !== 'agvTypeAdd');
+    expect(byText(typeRow(container, '[種類B]'), '変える').disabled).toBe(permission !== 'agvTypeEdit');
+    expect(byText(typeRow(container, '[種類B]'), '消す').disabled).toBe(permission !== 'agvTypeDelete');
+    expect(byText(typeRow(container, '[種類A]'), '消す').disabled).toBe(true);
   });
 
   it('登録が食い違っている AGV を上にし、番号の順に並べる', () => {
@@ -217,11 +220,11 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     expect(onDeleteType).toHaveBeenCalledWith('type-b');
   });
 
-  it('管理者でなければ、どの操作も使えず、理由を出す', () => {
+  it('登録の作業権限がなければ、どの操作も使えず、理由を出す', () => {
     const { container } = setup({ permissions: initialRoles.保守 });
 
     expect(byText(container, 'AGV を加える').disabled).toBe(true);
     expect(byText(container, '種類を加える').disabled).toBe(true);
-    expect(container.textContent).toContain('構成の権限が必要です');
+    expect(container.textContent).toContain('操作権限が必要です');
   });
 });

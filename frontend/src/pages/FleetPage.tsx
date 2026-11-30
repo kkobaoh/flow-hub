@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   agvChangeBlockedReason,
   agvProblem,
-  configureBlockedReason,
   registrationLabel,
   sortAgvEntries,
   toAgvType,
@@ -55,12 +54,14 @@ type Dialog =
 export function FleetPage(props: FleetPageProps) {
   const { entries, types, permissions } = props;
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const blocked = configureBlockedReason(permissions);
+  const missingTypeActions = ([
+    ['agvTypeAdd', '追加'], ['agvTypeEdit', '変更'], ['agvTypeDelete', '削除'],
+  ] as const).filter(([permission]) => !permissions.has(permission)).map(([, label]) => label);
   const missingVehicleActions = ([
     ['agvAdd', '追加'], ['agvEdit', '変更'], ['agvDelete', '削除'], ['agvAlign', '登録をそろえる'],
   ] as const).filter(([permission]) => !permissions.has(permission)).map(([, label]) => label);
   const agvBlocked = props.offline ? 'サーバーとつながっていないので、AGV を加えたり変えたりできません。' : null;
-  const typeBlocked = blocked ?? (props.offline ? 'サーバーとつながっていないので、種類を加えたり変えたりできません。' : null);
+  const typeBlocked = props.offline ? 'サーバーとつながっていないので、種類を加えたり変えたりできません。' : null;
   // 種類の操作は、送って結果を待つあいだは押せなくする。断られたら、理由を出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ readonly about: 'agv' | 'type'; readonly text: string } | null>(null);
@@ -167,12 +168,13 @@ export function FleetPage(props: FleetPageProps) {
           <h2 id="type-title" className="m-0 text-lg font-bold">
             AGV の種類
           </h2>
-          <button type="button" disabled={typeBlocked !== null || sending} onClick={() => setDialog({ kind: 'addType' })} className={plainButton}>
+          <button type="button" disabled={!permissions.has('agvTypeAdd') || typeBlocked !== null || sending} onClick={() => setDialog({ kind: 'addType' })} className={plainButton}>
             種類を加える
           </button>
         </div>
         <p className="m-0 text-sm text-ink-muted">変えた値は、次の割り当てと充電の判断から効きます。</p>
         {typeBlocked !== null && <p className="m-0 text-sm font-bold">{typeBlocked}</p>}
+        {missingTypeActions.length > 0 && <p className="m-0 text-sm text-ink-muted">操作権限が必要です（{missingTypeActions.join('、')}）。</p>}
         {noticeOf('type')}
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[960px] border-collapse text-sm">
@@ -190,7 +192,7 @@ export function FleetPage(props: FleetPageProps) {
             </thead>
             <tbody>
               {types.map((t) => {
-                const reason = typeDeleteBlockedReason(t, entries, permissions) ?? typeBlocked;
+                const reason = typeDeleteBlockedReason(t, entries) ?? typeBlocked;
                 return (
                   <tr key={t.id} className="border-b border-disabled-border">
                     <td className={`${td} font-bold`}>{t.name}</td>
@@ -202,11 +204,11 @@ export function FleetPage(props: FleetPageProps) {
                     <td className={`${td} font-number text-base font-semibold`}>{t.resumeAt}%</td>
                     <td className={td}>{t.special ? '走れる' : '走れない'}</td>
                     <td className="px-3 py-1.5">
-                      <RowActions reason={blocked === null && typeBlocked === null ? reason : null}>
-                        <button type="button" disabled={typeBlocked !== null || sending} onClick={() => setDialog({ kind: 'changeType', type: t })} className={plainButton}>
+                      <RowActions reason={typeBlocked === null ? reason : null}>
+                        <button type="button" disabled={!permissions.has('agvTypeEdit') || typeBlocked !== null || sending} onClick={() => setDialog({ kind: 'changeType', type: t })} className={plainButton}>
                           変える
                         </button>
-                        <button type="button" disabled={reason !== null || sending} onClick={() => setDialog({ kind: 'deleteType', type: t })} className={plainButton}>
+                        <button type="button" disabled={!permissions.has('agvTypeDelete') || reason !== null || sending} onClick={() => setDialog({ kind: 'deleteType', type: t })} className={plainButton}>
                           消す
                         </button>
                       </RowActions>

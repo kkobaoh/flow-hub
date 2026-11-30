@@ -32,7 +32,10 @@ export type Permission =
   | 'agvEdit'
   | 'agvDelete'
   | 'agvAlign'
-  | 'configure' // マップの編集・公開、AGV の種類の登録、消耗品の構成
+  | 'agvTypeAdd'
+  | 'agvTypeEdit'
+  | 'agvTypeDelete'
+  | 'configure' // マップの編集・公開、消耗品の構成
   | 'userAdmin'; // ユーザーとロールの管理
 
 export type Permissions = ReadonlySet<Permission>;
@@ -40,7 +43,7 @@ export type Permissions = ReadonlySet<Permission>;
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'configure', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'configure', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -84,6 +87,9 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['agvEdit', 'AGV の登録内容の変更'],
   ['agvDelete', 'AGV の削除'],
   ['agvAlign', 'AGV の登録の食い違いをそろえる'],
-  ['configure', 'マップの編集・公開、AGV の種類の登録、消耗品の構成'],
+  ['agvTypeAdd', 'AGV の種類の追加'],
+  ['agvTypeEdit', 'AGV の種類の変更'],
+  ['agvTypeDelete', 'AGV の種類の削除'],
+  ['configure', 'マップの編集・公開、消耗品の構成'],
   ['userAdmin', 'ユーザーとロールの管理'],
 ];
