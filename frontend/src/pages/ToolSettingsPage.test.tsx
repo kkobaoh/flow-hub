@@ -59,6 +59,14 @@ async function clickAndWait(button: Element) {
 }
 
 describe('ToolSettingsPage（消耗品の構成）', () => {
+  it('削除だけを許可したロールは加工の種類の追加と変更を押せない', () => {
+    const { container } = setup({ permissions: new Set(['processTypeDelete']) });
+    expect(byText(container, '加工の種類を加える').disabled).toBe(true);
+    const unused = row(container, '[加工B]');
+    expect(byText(unused, '変える').disabled).toBe(true);
+    expect(byText(unused, '消す').disabled).toBe(false);
+  });
+
   it('加工の種類を加える。キャリアの種類は文字で入れ、いまあるものを候補に出す', async () => {
     const { container, onSaveProcessKind } = setup();
 
@@ -133,6 +141,18 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(byText(row(container, '[加工B]'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
     expect(onDeleteProcessKind).toHaveBeenCalledWith('[加工B]');
+  });
+
+  it.each(['arrivalAdd', 'arrivalRemove'] as const)('入庫予定の %s だけを許可すると対応するボタンだけが使える', (permission) => {
+    const { container } = setup({ permissions: new Set([permission]) });
+    click(tab(container, '品種'));
+    click(byText(row(container, '[品種A]'), 'ID の対応'));
+    const d = dialog(container);
+    change(input(d, '加える ID'), 'T-0103');
+    const unused = [...d.querySelectorAll('li')].find((li) => li.textContent?.startsWith('T-0102'))!;
+    expect(byText(d, '加える').disabled).toBe(permission !== 'arrivalAdd');
+    expect(byText(unused, '外す').disabled).toBe(permission !== 'arrivalRemove');
+    expect(byText(container, '品種を加える').disabled).toBe(true);
   });
 
   it('品種の ID の対応：加えるのと外す。在庫にある ID は外せない', async () => {
@@ -225,6 +245,6 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
     expect(byText(row(container, '[加工B]'), '消す').disabled).toBe(true);
-    expect(container.textContent).toContain('消耗品の構成は、構成の権限が必要です。');
+    expect(container.textContent).toContain('このタブで許可されている構成操作はありません。');
   });
 });

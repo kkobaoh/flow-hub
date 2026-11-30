@@ -39,7 +39,20 @@ export type Permission =
   | 'carrierHeight'
   | 'mapEdit'
   | 'mapPublish'
-  | 'configure' // 消耗品の構成
+  | 'processTypeAdd'
+  | 'processTypeEdit'
+  | 'processTypeDelete'
+  | 'varietyAdd'
+  | 'varietyEdit'
+  | 'varietyDelete'
+  | 'deviceAdd'
+  | 'deviceEdit'
+  | 'deviceDelete'
+  | 'stationAdd'
+  | 'stationEdit'
+  | 'stationDelete'
+  | 'arrivalAdd'
+  | 'arrivalRemove'
   | 'userAdmin'; // ユーザーとロールの管理
 
 export type Permissions = ReadonlySet<Permission>;
@@ -47,7 +60,7 @@ export type Permissions = ReadonlySet<Permission>;
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'configure', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeEdit', 'processTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -98,6 +111,19 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['carrierHeight', 'キャリア高さの設定'],
   ['mapEdit', 'マップの編集・下書きの保存'],
   ['mapPublish', 'マップの公開'],
-  ['configure', '消耗品の構成'],
+  ['processTypeAdd', '加工の種類の追加'],
+  ['processTypeEdit', '加工の種類の変更'],
+  ['processTypeDelete', '加工の種類の削除'],
+  ['varietyAdd', '品種の追加'],
+  ['varietyEdit', '品種の変更'],
+  ['varietyDelete', '品種の削除'],
+  ['deviceAdd', '装置の追加'],
+  ['deviceEdit', '装置の変更'],
+  ['deviceDelete', '装置の削除'],
+  ['stationAdd', 'ステーションの追加'],
+  ['stationEdit', 'ステーションの変更'],
+  ['stationDelete', 'ステーションの削除'],
+  ['arrivalAdd', '入庫予定の追加'],
+  ['arrivalRemove', '入庫予定の解除'],
   ['userAdmin', 'ユーザーとロールの管理'],
 ];

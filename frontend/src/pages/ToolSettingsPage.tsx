@@ -70,7 +70,7 @@ type Dialog =
   | { readonly kind: 'station'; readonly target: StationConfig | null }
   | { readonly kind: 'delete'; readonly what: string; readonly name: string; readonly run: () => void };
 
-const NO_PERMISSION = '消耗品の構成は、構成の権限が必要です。';
+const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
 const OFFLINE = 'サーバーとつながっていないので、消耗品の構成を加えたり変えたりできません。';
 const num = 'font-number text-[17px] font-semibold';
 
@@ -78,13 +78,18 @@ const num = 'font-number text-[17px] font-semibold';
 export function ToolSettingsPage(props: ToolSettingsPageProps) {
   const [tab, setTab] = useState<Tab>('process');
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const allowed = props.permissions.has('configure');
+  const prefix = tab === 'process' ? 'processType' : tab;
+  const canAdd = props.permissions.has(`${prefix}Add`);
+  const canEdit = props.permissions.has(`${prefix}Edit`);
+  const canDelete = props.permissions.has(`${prefix}Delete`);
+  const canAddId = props.permissions.has('arrivalAdd');
+  const canRemoveId = props.permissions.has('arrivalRemove');
+  const allowed = canAdd || canEdit || canDelete || (tab === 'variety' && (canAddId || canRemoveId));
   const blocked = allowed ? null : NO_PERMISSION;
   const close = () => setDialog(null);
   const usedPanels = [...props.devices.map((d) => d.panel), ...props.stations.map((s) => s.panel)];
   const askDelete = (what: string, name: string, run: () => void) => setDialog({ kind: 'delete', what, name, run });
   // サーバーへ送る。送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
-  const serverAllowed = allowed && !props.offline;
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const send = async (operation: () => Promise<string | null>) => {
@@ -102,19 +107,19 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
     </p>
   );
 
-  /** 行の操作。enabled は、押せるか（ロールとつながり）。 */
-  const rowActions = (enabled: boolean, reason: string | null, onChange: () => void, onDelete: () => void, extra?: ReactNode) => (
-    <RowActions reason={enabled ? reason : null}>
+  const serverEnabled = !props.offline && !sending;
+
+  const rowActions = (reason: string | null, onChange: () => void, onDelete: () => void, extra?: ReactNode) => (
+    <RowActions reason={serverEnabled && canDelete ? reason : null}>
       {extra}
-      <button type="button" disabled={!enabled} onClick={onChange} className={plainButton}>
+      <button type="button" disabled={!serverEnabled || !canEdit} onClick={onChange} className={plainButton}>
         変える
       </button>
-      <button type="button" disabled={!enabled || reason !== null} onClick={onDelete} className={plainButton}>
+      <button type="button" disabled={!serverEnabled || !canDelete || reason !== null} onClick={onDelete} className={plainButton}>
         消す
       </button>
     </RowActions>
   );
-  const serverEnabled = serverAllowed && !sending;
 
   return (
     <>
@@ -139,7 +144,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         <Table
           note="加工の種類ごとに、キャリアの種類と、キャリアに入る個数を決めます。"
           addLabel="加工の種類を加える"
-          allowed={serverEnabled}
+          allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'process', target: null })}
           columns={['加工の種類', 'キャリアの種類', 'キャリアに入る個数']}
           notice={noticeLine}
@@ -151,7 +156,6 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
               <td className={`${td} ${num}`}>{k.capacity}</td>
               <td className="px-3 py-1.5">
                 {rowActions(
-                  serverEnabled,
                   processKindDeleteBlockedReason(k.name, props.varieties),
                   () => setDialog({ kind: 'process', target: k }),
                   () => askDelete('加工の種類', k.name, () => void send(() => props.onDeleteProcessKind(k.name))),
@@ -166,7 +170,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         <Table
           note="品種の間に互換性はありません。ステーションで読んだ ID をどの品種にするか（ID と品種の対応）を、前もって登録しておきます。"
           addLabel="品種を加える"
-          allowed={serverEnabled}
+          allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'variety', target: null })}
           columns={['品種', '加工の種類', '対応させた ID']}
           notice={noticeLine}
@@ -180,11 +184,10 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
                 <td className={`${td} ${num}`}>{v.ids.length}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
-                    serverEnabled,
                     varietyDeleteBlockedReason(v),
                     () => setDialog({ kind: 'variety', target: v }),
                     () => askDelete('品種', v.name, () => void send(() => props.onDeleteVariety(v.name))),
-                    <button type="button" disabled={!serverEnabled} onClick={() => setDialog({ kind: 'ids', target: v.name })} className={plainButton}>
+                    <button type="button" disabled={!serverEnabled || !(canAddId || canRemoveId)} onClick={() => setDialog({ kind: 'ids', target: v.name })} className={plainButton}>
                       ID の対応
                     </button>,
                   )}
@@ -198,7 +201,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         <Table
           note="装置ごとに、受け渡しパネルと、ストッカーごとのスロットの数を決めます。"
           addLabel="装置を加える"
-          allowed={serverEnabled}
+          allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'device', target: null })}
           columns={['装置', '受け渡しパネル', 'ストッカー']}
           notice={noticeLine}
@@ -212,7 +215,6 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
                 <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join('、')}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
-                    serverEnabled,
                     deviceDeleteBlockedReason(d),
                     () => setDialog({ kind: 'device', target: d }),
                     () => askDelete('装置', d.id, () => void send(() => props.onDeleteDevice(d.id))),
@@ -227,7 +229,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         <Table
           note="ステーションの仕様が決まるまでは、スペースの数は扱いません。ステーションの選び方のルールが決まるまでは、1台だけ登録できます。"
           addLabel="ステーションを加える"
-          allowed={serverEnabled && stationAddBlockedReason(props.stations) === null}
+          allowed={canAdd && serverEnabled && stationAddBlockedReason(props.stations) === null}
           onAdd={() => setDialog({ kind: 'station', target: null })}
           columns={['ステーション', '受け渡しパネル']}
           notice={noticeLine}
@@ -240,7 +242,6 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
                 <td className={td}>{s.panel}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
-                    serverEnabled,
                     stationDeleteBlockedReason(s),
                     () => setDialog({ kind: 'station', target: s }),
                     () => askDelete('ステーション', s.id, () => void send(() => props.onDeleteStation(s.id))),
@@ -251,7 +252,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         </Table>
       )}
 
-      {dialog?.kind === 'delete' && (
+      {dialog?.kind === 'delete' && canDelete && serverEnabled && (
         <ConfirmDialog
           title={`${dialog.name} を消しますか？`}
           body={`この${dialog.what}の登録を消します。消した登録は、元に戻せません。`}
@@ -264,7 +265,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'process' && (
+      {dialog?.kind === 'process' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
         <ProcessKindDialog
           target={dialog.target}
           existing={props.processKinds.map((k) => k.name)}
@@ -277,7 +278,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'variety' && (
+      {dialog?.kind === 'variety' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
         <VarietyDialog
           target={dialog.target}
           existing={props.varieties.map((v) => v.name)}
@@ -294,14 +295,15 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         <IdsDialog
           variety={dialog.target}
           varieties={props.varieties}
-          sending={sending || !serverAllowed}
+          canAdd={serverEnabled && canAddId}
+          canRemove={serverEnabled && canRemoveId}
           notice={noticeLine}
           onAdd={(variety, id) => void send(() => props.onAddId(variety, id))}
           onRemove={(variety, id) => void send(() => props.onRemoveId(variety, id))}
           onClose={close}
         />
       )}
-      {dialog?.kind === 'device' && (
+      {dialog?.kind === 'device' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
         <DeviceDialog
           target={dialog.target}
           existing={props.devices.map((d) => d.id)}
@@ -314,7 +316,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'station' && (
+      {dialog?.kind === 'station' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
         <StationDialog
           target={dialog.target}
           existing={props.stations.map((s) => s.id)}
@@ -438,7 +440,8 @@ function VarietyDialog({
 function IdsDialog({
   variety: name,
   varieties,
-  sending,
+  canAdd,
+  canRemove,
   notice,
   onAdd,
   onRemove,
@@ -446,8 +449,8 @@ function IdsDialog({
 }: {
   readonly variety: string;
   readonly varieties: readonly Variety[];
-  /** 送って結果を待っている（加える・外すを押せない）。 */
-  readonly sending: boolean;
+  readonly canAdd: boolean;
+  readonly canRemove: boolean;
   /** 断られた理由。 */
   readonly notice: ReactNode;
   readonly onAdd: (variety: string, id: string) => void;
@@ -469,7 +472,7 @@ function IdsDialog({
         </div>
         <button
           type="button"
-          disabled={sending || id.trim() === '' || problem !== null}
+          disabled={!canAdd || id.trim() === '' || problem !== null}
           onClick={() => {
             onAdd(name, id.trim());
             setId('');
@@ -492,7 +495,7 @@ function IdsDialog({
                 <span className="font-number text-[17px] font-semibold">{i}</span>
                 <span className="flex items-center gap-2">
                   {reason !== null && <span className={note}>在庫にある</span>}
-                  <button type="button" disabled={sending || reason !== null} title={reason ?? undefined} onClick={() => onRemove(name, i)} className={plainButton}>
+                  <button type="button" disabled={!canRemove || reason !== null} title={reason ?? undefined} onClick={() => onRemove(name, i)} className={plainButton}>
                     外す
                   </button>
                 </span>

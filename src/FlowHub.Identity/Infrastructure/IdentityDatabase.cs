@@ -204,6 +204,14 @@ public static class IdentityDatabase
                     SELECT RoleId, name FROM role_permissions CROSS JOIN actions WHERE Permission = 'configure';
                     PRAGMA user_version = 10;
                     """, cancellationToken).ConfigureAwait(false);
+            if (versions.Single() < 11)
+                await context.Database.ExecuteSqlRawAsync("""
+                    WITH actions(name) AS (VALUES ('processTypeAdd'), ('processTypeEdit'), ('processTypeDelete'), ('varietyAdd'), ('varietyEdit'), ('varietyDelete'), ('deviceAdd'), ('deviceEdit'), ('deviceDelete'), ('stationAdd'), ('stationEdit'), ('stationDelete'), ('arrivalAdd'), ('arrivalRemove'))
+                    INSERT OR IGNORE INTO role_permissions (RoleId, Permission)
+                    SELECT RoleId, name FROM role_permissions CROSS JOIN actions WHERE Permission = 'configure';
+                    DELETE FROM role_permissions WHERE Permission = 'configure';
+                    PRAGMA user_version = 11;
+                    """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         await RoleDirectory.InitializeAsync(context, cancellationToken).ConfigureAwait(false);

@@ -254,17 +254,17 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
         await CheckPermissions(manual, HttpStatusCode.BadRequest, "invalid");
         await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
-        const string otherCheck = """[{"roleId":"viewer","permission":"configure","enabled":true}]""";
+        const string otherCheck = """[{"roleId":"viewer","permission":"processTypeAdd","enabled":true}]""";
         await CheckPermissions(otherCheck, HttpStatusCode.NoContent, csrf);
         await CheckPermissions(manual, HttpStatusCode.NoContent, csrf);
         const string undo = """[{"roleId":"viewer","permission":"manualMove","enabled":false}]""";
         await CheckPermissions(undo, HttpStatusCode.NoContent, csrf);
-        await CheckPermissions("""[{"roleId":"viewer","permission":"configure","enabled":false},{"roleId":"gone","permission":"manualMove","enabled":true}]""", HttpStatusCode.NotFound, csrf);
+        await CheckPermissions("""[{"roleId":"viewer","permission":"processTypeAdd","enabled":false},{"roleId":"gone","permission":"manualMove","enabled":true}]""", HttpStatusCode.NotFound, csrf);
         await CheckPermissions("""[{"roleId":"viewer","permission":"userAdmin","enabled":true}]""", HttpStatusCode.BadRequest, csrf);
         await CheckPermissions("""[{"roleId":"admin","permission":"manualMove","enabled":false}]""", HttpStatusCode.BadRequest, csrf);
         var permissionRoles = JsonNode.Parse(await client.GetStringAsync(rolesPath, Token))!.AsArray();
         var viewerPermissions = Assert.Single(permissionRoles, r => r!["id"]!.GetValue<string>() == "viewer")!["permissions"]!.AsArray();
-        Assert.Equal("configure", Assert.Single(viewerPermissions, p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
+        Assert.Equal("processTypeAdd", Assert.Single(viewerPermissions, p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
         Assert.Equal(HttpStatusCode.BadRequest, renameAdmin.StatusCode);
         var adminEdit = new JsonObject { ["roleId"] = "admin", ["name"] = Assert.Single(roles, r => r!["fixed"]!.GetValue<bool>())!["name"]!.GetValue<string>(), ["minutes"] = "23" };
         using var changeAdminTimeout = await Send(savePath, adminEdit.ToJsonString(), csrf);
@@ -335,7 +335,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var currentAccount = JsonNode.Parse(await client.GetStringAsync(accountUri, Token))!;
         Assert.Equal("new-user", currentAccount["userId"]!.GetValue<string>());
         Assert.Equal("閲覧のみ", currentAccount["roleName"]!.GetValue<string>());
-        Assert.Equal("configure", Assert.Single(currentAccount["permissions"]!.AsArray(), p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
+        Assert.Equal("processTypeAdd", Assert.Single(currentAccount["permissions"]!.AsArray(), p => !((string)p!).StartsWith("view", StringComparison.Ordinal))!.GetValue<string>());
         var viewerToken = await FormToken("/identity/user/session");
         using var forbiddenStart = await Send("/system/start", "{}", viewerToken);
         using var forbiddenStop = await Send("/system/stop", "{}", viewerToken);
@@ -472,19 +472,39 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var revokedCancel = await Send(cancelPath, "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, revokedCancel.StatusCode);
         const string stocker = "/devices/DEV-1/stocker-setting";
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [new PermissionChange("viewer", "configure", false)], Token));
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [new PermissionChange("viewer", "processTypeAdd", false)], Token));
         using var readableDraft = await client.GetAsync(draftUri, Token);
         Assert.Equal(HttpStatusCode.OK, readableDraft.StatusCode);
-        foreach (var route in new[]
+        var configurationActions = new (string Permission, string Route)[]
         {
-            "process-types", "process-types/P/edit", "process-types/P/delete",
-            "varieties", "varieties/V/edit", "varieties/V/delete", "varieties/V/expected-arrivals",
-            "expected-arrivals/T/delete", "devices", "devices/D/edit", "devices/D/delete",
-            "stations", "stations/S/edit", "stations/S/delete",
-        })
+            ("processTypeAdd", "/process-types"),
+            ("processTypeEdit", "/process-types/UNKNOWN/edit"),
+            ("processTypeDelete", "/process-types/UNKNOWN/delete"),
+            ("varietyAdd", "/varieties"),
+            ("varietyEdit", "/varieties/UNKNOWN/edit"),
+            ("varietyDelete", "/varieties/UNKNOWN/delete"),
+            ("deviceAdd", "/devices"),
+            ("deviceEdit", "/devices/UNKNOWN/edit"),
+            ("deviceDelete", "/devices/UNKNOWN/delete"),
+            ("stationAdd", "/stations"),
+            ("stationEdit", "/stations/UNKNOWN/edit"),
+            ("stationDelete", "/stations/UNKNOWN/delete"),
+            ("arrivalAdd", "/varieties/UNKNOWN/expected-arrivals"),
+            ("arrivalRemove", "/expected-arrivals/UNKNOWN/delete"),
+        };
+        foreach (var (permission, route) in configurationActions)
         {
-            using var deniedConfiguration = await Send($"/configuration/{route}", "{}", viewerToken);
-            Assert.Equal(HttpStatusCode.Forbidden, deniedConfiguration.StatusCode);
+            var grant = new PermissionChange("viewer", permission, true);
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [grant], Token));
+            foreach (var action in configurationActions)
+            {
+                using var response = await Send($"/configuration{action.Route}", "{}", viewerToken);
+                if (action.Route == route)
+                    Assert.True(response.StatusCode is HttpStatusCode.OK or HttpStatusCode.BadRequest);
+                else
+                    Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            }
+            Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [grant with { Enabled = false }], Token));
         }
         foreach (var path in new[] { "/agv-types", "/agv-types/small/edit", "/agv-types/small/delete" })
         {
@@ -503,7 +523,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("agvTypeEdit", "/agv-types/test/edit", typeBody, "saved"),
             ("agvTypeDelete", "/agv-types/test/delete", "{}", "deleted"),
         };
-        foreach (var permission in new[] { "agvTypeAdd", "agvTypeEdit", "agvTypeDelete", "configure" })
+        foreach (var permission in new[] { "agvTypeAdd", "agvTypeEdit", "agvTypeDelete", "processTypeAdd" })
         {
             var change = new PermissionChange("viewer", permission, true);
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
@@ -523,7 +543,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("agvDelete", "/agv-registrations/AGV-9/delete", HttpStatusCode.OK),
             ("agvAlign", "/agv-registrations/AGV-9/align", HttpStatusCode.OK),
         };
-        foreach (var permission in new[] { "agvAdd", "agvEdit", "agvDelete", "agvAlign", "configure" })
+        foreach (var permission in new[] { "agvAdd", "agvEdit", "agvDelete", "agvAlign", "processTypeAdd" })
         {
             var change = new PermissionChange("viewer", permission, true);
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
@@ -540,7 +560,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             Assert.Equal(HttpStatusCode.Forbidden, deniedDraft.StatusCode);
         }
         var currentDraft = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
-        foreach (var permission in new[] { "mapValidate", "carrierHeight", "configure" })
+        foreach (var permission in new[] { "mapValidate", "carrierHeight", "processTypeAdd" })
         {
             var grant = new PermissionChange("viewer", permission, true);
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [grant], Token));
