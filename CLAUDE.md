@@ -163,19 +163,11 @@ flowchart LR
 | 画面のメッセージ | `FlowHub.Notifications` | 画面で知らせるメッセージを残し、新しいほうから決まった件数を出す。何を知らせるか（イベントを文にすること）は組み立て（FlowHub.Api）の購読者が決める | 持つ |
 | （将来）ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の必要時刻の計算、まとめ方。ワーク搬送を扱うときに作ります | － |
 
-依存の向き（矢印は参照の向き）：
+依存の向き：
 
-| コンテキスト | 参照してよい相手 |
-|---|---|
-| ToolPlanning | Consumables、Dispatching、Map |
-| Consumables | Dispatching、Map |
-| Dispatching | Traffic、Routing（割り当てのときに移動コストを聞く）、Map |
-| Traffic | Routing、PathPlanning、Map |
-| Routing | なし |
-| PathPlanning | なし |
-| Notifications | なし |
-| Identity | なし |
-| Map | なし |
+- **依存の向きの決まりのもとは、`tests/FlowHub.ArchitectureTests/ContextRules.cs` だけです。** プロジェクトごとに、役割（コンテキスト、BuildingBlocks、つなぎ、組み立て）と、参照してよい相手を書いてあります。アーキテクチャテストは、これをもとに、アセンブリが実際に使っている相手を確かめます。
+- 依存の向きを変えるときは、構成の決めごとなので、ユーザーに確認してから `ContextRules.cs` を直します。文書に同じ表を写しません（ずれるため）。
+- 下の図は、読むための絵です。決まりのもとではないので、`ContextRules.cs` と違っていたら図を直します。
 
 ```mermaid
 flowchart TD
@@ -217,7 +209,7 @@ flowchart TD
 ```
 
 - 図の矢印は「参照してよい」向きです。イベントは、矢印と逆の向き（参照される側から、参照する側へ）に届きます。
-- BuildingBlocks は、Routing と PathPlanning 以外のすべてが参照してかまいません（図では省略）。Notifications と Identity は、どのコンテキストにも BuildingBlocks にも依存せず、組み立て（FlowHub.Api）だけが参照します。
+- BuildingBlocks への線は、図では省いています（参照してよい相手は `ContextRules.cs`）。Notifications と Identity は、組み立て（FlowHub.Api）だけが参照します。
 
 - **配車は、運ぶもの（消耗品やワーク）を知りません。** 搬送の要求は、運ぶものに依存しない汎用の形で受け取ります。
   - 要求には、要求元、運ぶものの参照（配車にとっては中身のわからない ID）、搬送元と搬送先、必要なキャリアの種類、まとめてよい組を表すキー、量、**必要時刻** を持たせます。
@@ -268,8 +260,8 @@ flowchart TD
     - 接続文字列は **ユーザーシークレット** に置きます（リポジトリに入れないため）。雛型は `tests/FlowHub.IntegrationTests/secrets.template.json`、使い方は同じディレクトリの `README.md` にあります。環境変数があれば、そちらを優先します。
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
 - `FlowHub.Api` は、各コンテキストの組み立てとエントリーポイントだけを担当します。
-- `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照してよいのは消耗品の管理と配車だけで、参照するのは `FlowHub.Api` だけです。
-- `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照してよいのは交通整理、マップ、消耗品の管理、配車、`FlowHub.Client` だけで、参照するのは `FlowHub.Api` だけです。
+- `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
+- `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
   - コンテキストは、外の通信の形（DTO、JSON）を知りません。交通整理は、AGV とやり取りするための公開の形（`AgvOutgoingCommand`、`AgvReport` など）と入り口（`AgvLink`）だけを見せ、内部の型は出しません。
 - **`clients/`** には、AGV と装置に配る DLL（`FlowHub.Client`。1つの DLL で、使うメソッドで AGV 用か装置用かを分ける）を置きます。
   - フレームワークは **netstandard2.0** です。配るのは DLL のファイルです。
@@ -303,7 +295,7 @@ flowchart TD
 - テストがまだないテストプロジェクトには、csproj に `<AllowNoTests>true</AllowNoTests>` を付けます（0件でも失敗扱いにしないため）。**テストを書いたら外します。**
 - 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。
 - NuGet パッケージのバージョンは、`Directory.Packages.props` で **一元管理** します。各プロジェクトには、バージョンを書きません。
-- コンテキストの間の依存の向きは、`tests/FlowHub.ArchitectureTests` で守らせます。コンテキストを追加したり、依存の向きの表を変えたりしたときは、このテストの表も合わせて更新します。
+- プロジェクトの間の依存の向きは、`tests/FlowHub.ArchitectureTests` で守らせます。決まりのもとは `ContextRules.cs` です。プロジェクトを足したり、依存の向きを変えたりしたときは、`ContextRules.cs` を直します（`src/` のプロジェクトがすべて載っていないと、テストが落ちます）。
 - フロントエンドは React + TypeScript で作り、ほかのサードパーティーのライブラリは基本的に使いません（サーバー側と同じ方針）。画面のリアルタイム更新には SignalR を使います。画面の仕様は docs/screens.md にまとめます。
   - フロントエンドは **`frontend/`** に置きます。ビルドは **Vite**、見た目は **Tailwind CSS**、テストは **Vitest**、E2E テストは **Playwright**、部品の確かめは **Storybook** です。使い方は `frontend/README.md` にあります。
   - 画面のデザインの試作は、Artifact の「FlowHub 画面デザイン」にあります（https://claude.ai/artifact/WCtJNB5UUes8dXfkJBKxXf）。実装は、この試作をもとに進めます。
