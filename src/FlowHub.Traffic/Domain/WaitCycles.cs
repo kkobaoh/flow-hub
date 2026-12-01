@@ -1,0 +1,112 @@
+using System.Globalization;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Traffic.Domain;
+
+/// <summary>
+/// 待ちのグラフ（どの AGV がどの AGV を待っているか）から、待ちの輪を見つける。
+/// </summary>
+internal static class WaitCycles
+{
+    /// <summary>
+    /// 待ちの輪を1つ見つけ、輪の AGV を ID の順に返す。輪がなければ空。
+    /// 輪がいくつかあるときは、ID の順に辿って最初に見つけた輪にする（同じグラフなら、いつも同じ輪）。
+    /// </summary>
+    /// <param name="waitsFor">AGV ごとの、待っている相手。</param>
+    public static IReadOnlyList<AgvId> Find(IReadOnlyDictionary<AgvId, IReadOnlyCollection<AgvId>> waitsFor)
+    {
+        ArgumentNullException.ThrowIfNull(waitsFor);
+        var done = new HashSet<AgvId>();
+        foreach (var start in waitsFor.Keys.OrderBy(id => id.Value, StringComparer.Ordinal))
+        {
+            var path = new List<AgvId>();
+            if (Visit(start, waitsFor, done, path) is { Count: > 0 } cycle)
+            {
+                return [.. cycle.OrderBy(id => id.Value, StringComparer.Ordinal)];
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>深さ優先で辿り、今辿っている道に戻ってきたら、その輪を返す。</summary>
+    private static List<AgvId> Visit(AgvId agv, IReadOnlyDictionary<AgvId, IReadOnlyCollection<AgvId>> waitsFor, HashSet<AgvId> done, List<AgvId> path)
+    {
+        var index = path.IndexOf(agv);
+        if (index >= 0)
+        {
+            return path[index..];
+        }
+
+        if (done.Contains(agv))
+        {
+            return [];
+        }
+
+        path.Add(agv);
+        foreach (var next in (waitsFor.TryGetValue(agv, out var blockers) ? blockers : []).OrderBy(id => id.Value, StringComparer.Ordinal))
+        {
+            if (Visit(next, waitsFor, done, path) is { Count: > 0 } cycle)
+            {
+                return cycle;
+            }
+        }
+
+        path.RemoveAt(path.Count - 1);
+        done.Add(agv);
+        return [];
+    }
+}
+
+/// <summary>逃がす先の待機パネルと、そこまでの移動コスト（そこまでのパネルをすべて予約できるものだけ）。</summary>
+internal sealed record EvacuationOption(PanelId Standby, TimeSpan Cost);
+
+/// <summary>待ちの輪の中の AGV と、その AGV を逃がせる待機パネル。</summary>
+/// <param name="NeededBy">搬送の必要時刻。搬送のない移動なら null。</param>
+internal sealed record EvacuationCandidate(AgvId Agv, DateTimeOffset? NeededBy, IReadOnlyList<EvacuationOption> Options);
+
+/// <summary>待ちの輪を解くために、逃がすかどうかの判断。</summary>
+internal abstract record EvacuationDecision;
+
+/// <summary>この AGV を、この待機パネルへ逃がす。</summary>
+/// <param name="Reason">選んだ理由（ログと画面に出す）。</param>
+internal sealed record Evacuate(AgvId Agv, PanelId Standby, string Reason) : EvacuationDecision;
+
+/// <summary>どの AGV も逃がせない（逃がす先までの予約が取れない）。</summary>
+internal sealed record NoEvacuation : EvacuationDecision;
+
+/// <summary>
+/// 待ちの輪を解くために逃がす AGV と待機パネルを選ぶ（docs/domain.md「保険：デッドロックを検出して解消する」）。
+/// </summary>
+internal static class Evacuations
+{
+    /// <summary>
+    /// 搬送のない AGV を先に、搬送中どうしなら必要時刻が一番遅い AGV を、同じなら ID の順に選ぶ。逃がす先のない AGV は飛ばす。
+    /// 逃がす先は、移動コストが一番小さい待機パネル（同じならパネルの ID の順）。
+    /// </summary>
+    public static EvacuationDecision Choose(IEnumerable<EvacuationCandidate> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        var chosen = candidates
+            .Where(c => c.Options.Count > 0)
+            .OrderBy(c => c.NeededBy is not null)
+            .ThenByDescending(c => c.NeededBy)
+            .ThenBy(c => c.Agv.Value, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (chosen is null)
+        {
+            return new NoEvacuation();
+        }
+
+        var standby = chosen.Options
+            .OrderBy(o => o.Cost)
+            .ThenBy(o => o.Standby.Value, StringComparer.Ordinal)
+            .First();
+        var who = chosen.NeededBy is { } neededBy
+            ? $"搬送のない AGV がいないので、搬送の必要時刻（{neededBy.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}）が一番遅い AGV を選びました"
+            : "搬送のない AGV を選びました";
+        var where = $"逃がす先は、移動コスト（{standby.Cost.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}秒）が一番小さい空きの待機パネル {standby.Standby} です";
+        return new Evacuate(chosen.Agv, standby.Standby, $"{who}。{where}。");
+    }
+}
