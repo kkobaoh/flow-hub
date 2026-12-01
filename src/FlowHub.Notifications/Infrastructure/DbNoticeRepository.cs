@@ -1,3 +1,4 @@
+using FlowHub.Notifications.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Notifications.Infrastructure;
@@ -16,7 +17,7 @@ public static class NotificationsDatabase
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
     /// <param name="capacity">残す件数。</param>
-    public static async Task<DbNoticeBoard> OpenAsync(
+    public static async Task<INoticeBoard> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         TimeProvider timeProvider,
@@ -44,60 +45,43 @@ public static class NotificationsDatabase
             }
         }
 
-        var board = new DbNoticeBoard(() => new NotificationsDbContext(options), new InMemoryNoticeBoard(timeProvider, capacity));
+        var board = new NoticeBoard(new DbNoticeRepository(() => new NotificationsDbContext(options)), timeProvider, capacity);
         await board.LoadAsync(cancellationToken).ConfigureAwait(false);
         return board;
     }
 }
 
-/// <summary>
-/// 知らせの置き場（DB）。知らせるたびに DB に書き、決まった件数より古いものは DB からも消す。
-/// </summary>
-/// <remarks>
-/// 読むときは、メモリー上の写し（<see cref="InMemoryNoticeBoard"/>）から返す。写しには、DB に書けたものだけを入れる。
-/// </remarks>
-public sealed class DbNoticeBoard : INoticeBoard
+/// <summary>知らせを残す先（DB）。</summary>
+internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createContext) : INoticeRepository
 {
-    private readonly Func<NotificationsDbContext> _createContext;
-    private readonly InMemoryNoticeBoard _memory;
-
-    internal DbNoticeBoard(Func<NotificationsDbContext> createContext, InMemoryNoticeBoard memory)
+    public async Task<IReadOnlyList<Notice>> LoadRecentAsync(int count, CancellationToken cancellationToken)
     {
-        _createContext = createContext;
-        _memory = memory;
-    }
-
-    public IReadOnlyList<Notice> Recent => _memory.Recent;
-
-    public async Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken, string? requiredPermission = null)
-    {
-        var notice = _memory.Create(title, detail, requiredPermission);
-        await using (var context = _createContext())
-        {
-            context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail, RequiredPermission = requiredPermission });
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-            // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
-            var oldest = notice.Sequence - _memory.Capacity;
-            await context.Notices.Where(n => n.Sequence <= oldest).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        _memory.Keep(notice);
-        return notice;
-    }
-
-    /// <summary>新しいほうから決まった件数を読み、写しに入れる（開いたとき）。</summary>
-    internal async Task LoadAsync(CancellationToken cancellationToken)
-    {
-        await using var context = _createContext();
+        await using var context = createContext();
         var rows = await context.Notices
             .OrderByDescending(n => n.Sequence)
-            .Take(_memory.Capacity)
+            .Take(count)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        foreach (var row in rows)
-        {
-            _memory.Keep(new Notice(row.Sequence, row.At, row.Title, row.Detail) { RequiredPermission = row.RequiredPermission });
-        }
+        return [.. rows.Select(row => new Notice(row.Sequence, row.At, row.Title, row.Detail) { RequiredPermission = row.RequiredPermission })];
     }
+
+    public async Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        await using var context = createContext();
+        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail, RequiredPermission = notice.RequiredPermission });
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
+        await context.Notices.Where(n => n.Sequence <= oldestToDrop).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>知らせを残す先（メモリーの中）。DB を使わないときに使う。残す件数は手元で決めるので、ここでは何も持たない。</summary>
+internal sealed class InMemoryNoticeRepository : INoticeRepository
+{
+    public Task<IReadOnlyList<Notice>> LoadRecentAsync(int count, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Notice>>([]);
+
+    public Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken) => Task.CompletedTask;
 }

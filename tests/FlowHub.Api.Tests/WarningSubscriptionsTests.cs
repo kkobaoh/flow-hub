@@ -44,7 +44,7 @@ public class WarningSubscriptionsTests
     {
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
-        var board = new InMemoryNoticeBoard(Time);
+        var board = InMemoryNotices.Create(Time);
         var subscriptions = new EventSubscriptions();
         ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
         var bus = new InProcessEventBus(subscriptions);
@@ -119,7 +119,7 @@ public class WarningSubscriptionsTests
         var subscriptions = new EventSubscriptions();
         using var factory = LoggerFactory.Create(_ => { });
 
-        ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time), _ => Task.CompletedTask);
+        ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
         Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused)], subscriptions.SubscribedEventTypes);
     }
@@ -128,7 +128,7 @@ public class WarningSubscriptionsTests
     {
         using var provider = new RecordingLoggerProvider();
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
-        var board = new InMemoryNoticeBoard(Time);
+        var board = InMemoryNotices.Create(Time);
         var subscriptions = new EventSubscriptions();
         ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
         var bus = new InProcessEventBus(subscriptions);

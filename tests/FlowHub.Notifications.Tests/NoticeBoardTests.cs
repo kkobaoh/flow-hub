@@ -10,7 +10,7 @@ public sealed class NoticeBoardTests
     public async Task 知らせに番号を1から順に付け今の時刻を入れて新しい順に出す()
     {
         var clock = new SettableTimeProvider(T0);
-        var board = new InMemoryNoticeBoard(clock, capacity: 10);
+        var board = InMemoryNotices.Create(clock, capacity: 10);
 
         var first = await board.PostAsync("搬送を中断しました", "搬送 #11", Token);
         clock.Now = T0.AddMinutes(5);
@@ -25,7 +25,7 @@ public sealed class NoticeBoardTests
     [Fact]
     public async Task 残すのは新しいほうから決まった件数まで()
     {
-        var board = new InMemoryNoticeBoard(new SettableTimeProvider(T0), capacity: 2);
+        var board = InMemoryNotices.Create(new SettableTimeProvider(T0), capacity: 2);
 
         for (var i = 1; i <= 3; i++)
         {
@@ -38,7 +38,7 @@ public sealed class NoticeBoardTests
     [Fact]
     public void 件数は1以上()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryNoticeBoard(TimeProvider.System, capacity: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InMemoryNotices.Create(TimeProvider.System, capacity: 0));
     }
 
     [Fact]

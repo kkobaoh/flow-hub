@@ -23,7 +23,7 @@ internal sealed record FlowHubSettings(
     SimulatorOptions Simulator,
     string? InitialDataPath = null,
     bool StartOnLaunch = false,
-    int NoticeCapacity = InMemoryNoticeBoard.DefaultCapacity,
+    int NoticeCapacity = InMemoryNotices.DefaultCapacity,
     int MinimumCrossDistanceMm = MapValidationOptions.DefaultMinimumCrossDistanceMm,
     bool HasSetupPassword = false,
     TimeSpan? AdministratorIdleTimeout = null)
@@ -40,7 +40,7 @@ internal sealed record FlowHubSettings(
             configuration.GetSection("Simulator").Get<SimulatorOptions>() ?? new SimulatorOptions(),
             string.IsNullOrWhiteSpace(initialData) ? null : Path.Combine(contentRoot, initialData),
             configuration.GetValue<bool>("System:StartOnLaunch"),
-            configuration.GetValue("Notifications:Capacity", InMemoryNoticeBoard.DefaultCapacity),
+            configuration.GetValue("Notifications:Capacity", InMemoryNotices.DefaultCapacity),
             configuration.GetValue("Map:MinimumCrossDistanceMm", MapValidationOptions.DefaultMinimumCrossDistanceMm),
             !string.IsNullOrEmpty(configuration["Identity:SetupPassword"]),
             configuration.GetValue<TimeSpan?>("Identity:Administrator:IdleTimeout"));

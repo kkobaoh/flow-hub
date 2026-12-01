@@ -7,20 +7,20 @@ namespace FlowHub.Notifications.Tests;
 /// <summary>
 /// 知らせを DB に残す置き場のテスト。メモリ上の SQLite を使う（同じ接続を開いている間だけ中身が残る）。
 /// </summary>
-public sealed class DbNoticeBoardTests : IDisposable
+public sealed class NotificationsDatabaseTests : IDisposable
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 24, 9, 0, 0, TimeSpan.Zero);
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
-    public DbNoticeBoardTests() => _connection.Open();
+    public NotificationsDatabaseTests() => _connection.Open();
 
     public void Dispose() => _connection.Dispose();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>置き場を開く。同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<DbNoticeBoard> OpenAsync(int capacity) =>
+    private Task<INoticeBoard> OpenAsync(int capacity) =>
         NotificationsDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),

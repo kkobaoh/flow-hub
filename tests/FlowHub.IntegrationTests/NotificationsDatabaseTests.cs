@@ -1,4 +1,5 @@
 using FlowHub.Api.Database;
+using FlowHub.Notifications;
 using FlowHub.Notifications.Infrastructure;
 
 namespace FlowHub.IntegrationTests;
@@ -16,7 +17,7 @@ public class NotificationsDatabaseTests
         public override DateTimeOffset GetUtcNow() => new(2026, 11, 24, 18, 0, 0, TimeSpan.FromHours(9));
     }
 
-    private static Task<DbNoticeBoard> OpenAsync(DatabaseOptions options, int capacity) =>
+    private static Task<INoticeBoard> OpenAsync(DatabaseOptions options, int capacity) =>
         NotificationsDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, NotificationsDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
