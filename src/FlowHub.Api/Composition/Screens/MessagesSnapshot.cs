@@ -1,4 +1,5 @@
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 

@@ -1,7 +1,8 @@
 using System.Globalization;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Simulator;

@@ -1,5 +1,7 @@
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Composition.Screens;

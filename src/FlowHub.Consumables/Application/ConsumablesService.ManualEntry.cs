@@ -1,3 +1,5 @@
+using FlowHub.Consumables.Contracts;
+
 namespace FlowHub.Consumables.Application;
 
 /// <summary>
@@ -163,7 +165,7 @@ public sealed partial class ConsumablesService
                 AtTransferUnit u => u.Device == target.Device && u.PlannedSlot == target.Slot,
                 _ => false,
             });
-        var planned = _pending.Values.Any(p => p.Device == target.Device && p.Side == Dispatching.TransferSide.Unload && p.Slots.ContainsValue(target.Slot));
+        var planned = _pending.Values.Any(p => p.Device == target.Device && p.Side == Dispatching.Contracts.TransferSide.Unload && p.Slots.ContainsValue(target.Slot));
         return occupied || planned;
     }
 

@@ -1,4 +1,5 @@
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 

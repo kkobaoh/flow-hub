@@ -1,7 +1,9 @@
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 

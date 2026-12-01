@@ -1,5 +1,6 @@
 using FlowHub.Api.Database;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 

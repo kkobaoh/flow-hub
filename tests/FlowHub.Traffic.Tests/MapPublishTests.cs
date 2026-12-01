@@ -1,7 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 

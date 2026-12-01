@@ -1,6 +1,8 @@
 using System.Reflection;
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 
 namespace FlowHub.ArchitectureTests;
@@ -99,6 +101,24 @@ public class LayerAndEventRulesTests
             .ToArray();
 
         Assert.Empty(exposed);
+    }
+
+    /// <summary>
+    /// ほかのコンテキストに見せる型（インターフェース、record、enum、struct）は Contracts に置き、
+    /// 直下（FlowHub.コンテキスト）には、入り口（DB を使わない窓口を作るクラス、計算を始めるクラスなど）だけを置く。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void ほかのコンテキストに見せる型はContractsに置く(string context)
+    {
+        var misplaced = TypesOf(context)
+            .Where(type => type.IsVisible && type.Namespace == context)
+            .Where(type => type.IsInterface || type.IsEnum || type.IsValueType || type.GetMethod("<Clone>$") is not null)
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(misplaced);
     }
 
     // ---- イベント ----

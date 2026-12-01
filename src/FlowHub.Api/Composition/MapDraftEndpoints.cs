@@ -1,5 +1,6 @@
-using FlowHub.Identity;
+using FlowHub.Identity.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

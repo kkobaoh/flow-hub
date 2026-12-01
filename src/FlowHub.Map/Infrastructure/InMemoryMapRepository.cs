@@ -1,4 +1,5 @@
 using FlowHub.Map.Application;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Infrastructure;
 

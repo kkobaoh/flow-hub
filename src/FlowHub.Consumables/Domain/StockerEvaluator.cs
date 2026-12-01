@@ -1,3 +1,5 @@
+using FlowHub.Consumables.Contracts;
+
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>

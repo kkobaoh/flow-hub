@@ -1,6 +1,8 @@
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Infrastructure;
 

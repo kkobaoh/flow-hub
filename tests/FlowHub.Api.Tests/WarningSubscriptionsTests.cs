@@ -1,9 +1,14 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
-using FlowHub.Dispatching;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Tests;

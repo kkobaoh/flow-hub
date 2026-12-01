@@ -1,3 +1,5 @@
+using FlowHub.Consumables.Contracts;
+
 namespace FlowHub.Consumables.Tests;
 
 public class ConsumableIdsTests

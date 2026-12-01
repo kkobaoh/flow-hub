@@ -1,4 +1,5 @@
 using System.Globalization;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Domain;
 

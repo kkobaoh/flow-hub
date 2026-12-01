@@ -1,3 +1,5 @@
+using FlowHub.Identity.Contracts;
+
 namespace FlowHub.Identity.Domain;
 
 internal sealed record UserId

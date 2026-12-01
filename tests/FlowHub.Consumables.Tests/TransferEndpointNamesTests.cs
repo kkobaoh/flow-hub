@@ -1,4 +1,5 @@
 using FlowHub.Consumables.Domain;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 

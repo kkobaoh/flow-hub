@@ -1,5 +1,5 @@
 using FlowHub.Identity.Infrastructure;
-using FlowHub.Identity;
+using FlowHub.Identity.Contracts;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;

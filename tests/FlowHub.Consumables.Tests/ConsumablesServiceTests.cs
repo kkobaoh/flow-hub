@@ -1,8 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Domain;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 

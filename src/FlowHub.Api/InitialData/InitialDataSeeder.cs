@@ -1,13 +1,17 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Infrastructure;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Logging;
 

@@ -1,4 +1,6 @@
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Application;
 

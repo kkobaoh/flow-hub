@@ -1,9 +1,13 @@
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Consumables;
-using FlowHub.Dispatching;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Api.Tests;
 

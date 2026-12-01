@@ -1,5 +1,8 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Application;
 

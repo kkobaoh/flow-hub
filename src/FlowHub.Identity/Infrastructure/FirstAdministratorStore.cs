@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using FlowHub.Identity.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Infrastructure;
 

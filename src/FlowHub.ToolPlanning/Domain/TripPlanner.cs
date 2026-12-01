@@ -1,4 +1,6 @@
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
+using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 

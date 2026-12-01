@@ -1,3 +1,5 @@
+using FlowHub.Routing.Contracts;
+
 namespace FlowHub.Routing.Tests;
 
 public class RoutePlannerTests

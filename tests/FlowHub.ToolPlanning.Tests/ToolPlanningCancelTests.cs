@@ -1,10 +1,15 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 

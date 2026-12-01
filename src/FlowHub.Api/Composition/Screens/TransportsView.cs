@@ -1,5 +1,5 @@
-using FlowHub.Dispatching;
-using FlowHub.ToolPlanning;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 

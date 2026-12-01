@@ -1,3 +1,5 @@
+using FlowHub.Notifications.Contracts;
+
 namespace FlowHub.Notifications.Application;
 
 /// <summary>

@@ -1,4 +1,5 @@
 using FlowHub.Identity.Domain;
+using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Tests;
 

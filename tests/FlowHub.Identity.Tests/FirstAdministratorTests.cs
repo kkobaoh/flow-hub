@@ -1,4 +1,4 @@
-using FlowHub.Identity;
+using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;

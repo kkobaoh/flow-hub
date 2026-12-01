@@ -1,5 +1,6 @@
 using FlowHub.Api.Database;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Notifications.Infrastructure;
 
 namespace FlowHub.IntegrationTests;

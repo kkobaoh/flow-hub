@@ -1,12 +1,7 @@
-namespace FlowHub.Routing;
+using FlowHub.Routing.Contracts;
+using FlowHub.Routing.Domain;
 
-/// <summary>
-/// 経路探索。入力を受け取って経路を返すだけで、状態を持たない。
-/// </summary>
-public interface IRoutePlanner
-{
-    RouteResult Plan(RouteRequest request);
-}
+namespace FlowHub.Routing;
 
 /// <summary>
 /// 姿勢（ノードと向き）を状態とし、移動コスト（所要時間）が最小の経路を求める。

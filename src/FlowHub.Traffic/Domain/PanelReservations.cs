@@ -1,4 +1,6 @@
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Domain;
 

@@ -1,8 +1,10 @@
 using FlowHub.Api.Database;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Infrastructure;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.IntegrationTests;
 

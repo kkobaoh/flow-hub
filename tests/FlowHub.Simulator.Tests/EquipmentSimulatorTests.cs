@@ -1,5 +1,6 @@
 using FlowHub.Consumables;
-using FlowHub.Dispatching;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlowHub.Simulator.Tests;

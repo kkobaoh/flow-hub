@@ -1,9 +1,12 @@
 using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Application;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 using Microsoft.Extensions.Logging;
 

@@ -220,7 +220,7 @@ flowchart TD
 
 - Routing と PathPlanning 以外のコンテキストは、**`FlowHub.BuildingBlocks`** を参照してかまいません。**ルーティングと PathPlanning は BuildingBlocks にも依存しません。**
   - BuildingBlocks に入れるのは、**コンテキストの間のやり取りに使う技術的な部品だけ** です（`IIntegrationEvent`、`IEventSubscriber<T>`、`IEventPublisher`、イベントのメタデータ）。DDD の「設計の構成要素（Building Blocks）」とは別の意味です。
-  - **ドメインの概念は入れません。** ID の型（`AgvId`、`PanelId` など）も、その概念を持つコンテキストの公開インターフェースに置きます（例：`AgvId` は交通整理、`PanelId` はマップ）。
+  - **ドメインの概念は入れません。** ID の型（`AgvId`、`PanelId` など）も、その概念を持つコンテキストの `Contracts` に置きます（例：`AgvId` は交通整理、`PanelId` はマップ）。
   - BuildingBlocks は、どのコンテキストも参照しません。
 
 - **全台の経路の計画（PathPlanning）も、ほかのコンテキストに依存しません**（BuildingBlocks にも、ルーティングにも依存しません）。ルーティングと同じく、状態を持たない計算に限り、自分専用の入力の形（ノードと辺のグラフ、AGV の姿勢など）を持ちます。ルーティングを既存システムのルート計算に差し替えても、影響を受けないようにするためです。
@@ -243,7 +243,12 @@ flowchart TD
 
 - **1つのコンテキストを1つのプロジェクト** にします。
 - ほかのコンテキストに公開するインターフェースと DTO だけを `public` にし、**それ以外は `internal`** にします。テストからは `InternalsVisibleTo` で参照します。
-- コンテキストの中は、**`Domain`、`Application`、`Infrastructure` のフォルダ（名前空間）** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
+- コンテキストの中は、**`Contracts`、`Domain`、`Application`、`Infrastructure` のフォルダ（名前空間）** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
+  - **`Contracts`**：ほかのコンテキストに見せる型（ID などの値の型、公開する形、窓口のインターフェース、イベント、ポート）。ドメインの型のうち、外に渡すと決めたものだけを置き、軽々しく変えません。
+  - **`Domain`、`Application`**：中の型（`internal`）。自由に直せます。
+  - **`Infrastructure`**：DB や通信の実装（`internal`）。外に見せるのは、DB を開く入り口（`…Database`）だけです。
+  - **直下（`FlowHub.<コンテキスト>`）**：入り口など、技術的に要るものだけ（DB を使わない窓口を作るクラス、計算を始めるクラスなど）。
+  - Contracts と直下、Infrastructure の公開の決まりは、アーキテクチャテストで守らせます。
 - コンテキストの間の依存と、層の間の依存は、**アーキテクチャテストで機械的に守らせます**。
 - DB は、**コンテキストごとに PostgreSQL のスキーマを分けます**。ほかのコンテキストのテーブルは直接読みません。
 - DB とのやり取りには **EF Core** を使います。本番は **PostgreSQL**、テストとデバッグは **SQLite** で、設定で切り替えます。

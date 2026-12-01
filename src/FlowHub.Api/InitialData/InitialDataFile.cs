@@ -1,4 +1,5 @@
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Api.InitialData;
 

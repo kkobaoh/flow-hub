@@ -1,9 +1,11 @@
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Infrastructure;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 

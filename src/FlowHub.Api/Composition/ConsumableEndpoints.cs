@@ -1,5 +1,6 @@
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.ToolPlanning.Application;
 using Microsoft.AspNetCore.Builder;

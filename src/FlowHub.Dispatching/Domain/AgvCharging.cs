@@ -1,5 +1,8 @@
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Domain;
 

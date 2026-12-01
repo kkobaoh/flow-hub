@@ -1,4 +1,4 @@
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

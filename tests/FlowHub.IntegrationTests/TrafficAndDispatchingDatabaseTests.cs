@@ -1,8 +1,10 @@
 using FlowHub.Api.Database;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 
 namespace FlowHub.IntegrationTests;

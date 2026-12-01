@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FlowHub.Map.Application;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Infrastructure;
 

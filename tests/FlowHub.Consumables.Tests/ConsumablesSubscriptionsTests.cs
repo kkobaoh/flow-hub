@@ -1,6 +1,8 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -52,7 +54,7 @@ public class ConsumablesSubscriptionsTests
     {
         var stations = new RecordingStations();
         using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
-        service.RegisterStation(new StationLayout(new StationId("S1"), new Map.PanelId("S")));
+        service.RegisterStation(new StationLayout(new StationId("S1"), new Map.Contracts.PanelId("S")));
         var subscriptions = new EventSubscriptions();
         ConsumablesSubscriptions.Register(subscriptions, service);
         var bus = new InProcessEventBus(subscriptions);

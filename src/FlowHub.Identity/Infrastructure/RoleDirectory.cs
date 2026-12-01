@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FlowHub.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Infrastructure;
 

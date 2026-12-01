@@ -1,3 +1,5 @@
+using FlowHub.Map.Contracts;
+
 namespace FlowHub.Map.Tests;
 
 public class InMemoryMapTests

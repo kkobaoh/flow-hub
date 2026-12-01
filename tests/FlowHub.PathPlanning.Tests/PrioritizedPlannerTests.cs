@@ -1,3 +1,5 @@
+using FlowHub.PathPlanning.Contracts;
+
 namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>

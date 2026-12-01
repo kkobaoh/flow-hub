@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Domain;
 

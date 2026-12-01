@@ -1,6 +1,8 @@
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Infrastructure;
 

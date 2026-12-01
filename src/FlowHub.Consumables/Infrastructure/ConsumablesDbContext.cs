@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Infrastructure;
 

@@ -1,8 +1,11 @@
 using FlowHub.Api.Database;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Simulator;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Gateway.Agv;
 using Microsoft.Extensions.Configuration;
 

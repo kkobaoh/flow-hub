@@ -1,8 +1,11 @@
 using FlowHub.Dispatching.Application;
-using FlowHub.Identity;
+using FlowHub.Identity.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

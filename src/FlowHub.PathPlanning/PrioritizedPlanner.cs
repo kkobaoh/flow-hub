@@ -1,3 +1,6 @@
+using FlowHub.PathPlanning.Contracts;
+using FlowHub.PathPlanning.Domain;
+
 namespace FlowHub.PathPlanning;
 
 /// <summary>

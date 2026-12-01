@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Notifications.Infrastructure;
 

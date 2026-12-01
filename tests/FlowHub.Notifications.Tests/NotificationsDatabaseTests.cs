@@ -1,6 +1,7 @@
 using FlowHub.Notifications.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Notifications.Tests;
 

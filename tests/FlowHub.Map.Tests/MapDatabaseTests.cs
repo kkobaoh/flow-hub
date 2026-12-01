@@ -2,6 +2,7 @@ using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Tests;
 

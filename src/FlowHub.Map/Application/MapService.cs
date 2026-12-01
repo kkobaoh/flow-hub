@@ -1,3 +1,5 @@
+using FlowHub.Map.Contracts;
+
 namespace FlowHub.Map.Application;
 
 /// <summary>

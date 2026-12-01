@@ -1,7 +1,9 @@
 using FlowHub.Consumables;
-using FlowHub.Dispatching;
-using FlowHub.ToolPlanning;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 
