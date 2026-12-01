@@ -17,7 +17,9 @@ export type TransportStageWire =
   | 'loweringAtDestination'
   | 'transferringAtDestination'
   | 'raisingAtDestination'
-  | 'interrupted';
+  | 'interrupted'
+  | 'interruptedDuringTransfer'
+  | 'raisingForRetry';
 
 /** 段階を、画面に出す言葉にする（搬送の一覧の見本と同じ言い方）。 */
 export const STAGE_LABELS: Record<TransportStageWire, string> = {
@@ -30,6 +32,8 @@ export const STAGE_LABELS: Record<TransportStageWire, string> = {
   transferringAtDestination: '搬送先で受け渡し中',
   raisingAtDestination: '搬送先でキャリアを上げている',
   interrupted: '中断',
+  interruptedDuringTransfer: '中断（受け渡しの途中）',
+  raisingForRetry: 'やり直す前にキャリアを上げている',
 };
 
 /** サーバーから届く、割り当て済みの搬送。 */

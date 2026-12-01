@@ -3,6 +3,7 @@ import type { ServerHandlers } from '../../realtime/link';
 import { agvId } from '../../../features/fleet/agv';
 import { panelId } from '../../../features/routing/model';
 import { createMockLink } from './mockLink';
+import { createMockWorld } from './mockWorld';
 
 /** モックのつながりにつなぎ、届いた様子の最後を取り出せるようにする。 */
 function connect() {
@@ -105,5 +106,27 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(last('onTransports').transports).toEqual([]);
     expect(last('onMessages').messages[0]!.title).toBe('搬送 12 を取りやめました');
+  });
+
+  it('中断した搬送は、AGV が動かせればやり直すと走り出し、取りやめると一覧から消える', async () => {
+    const world = createMockWorld();
+    const base = world.transports[0]!;
+    world.transports = [
+      { ...base, id: 20, stage: 'interrupted', agv: 'AGV-1', notReady: null },
+      { ...base, id: 21, stage: 'interruptedDuringTransfer', agv: 'AGV-2', notReady: null },
+      { ...base, id: 22, stage: 'interrupted', agv: 'AGV-3', notReady: 'positionReset' },
+    ];
+    const link = createMockLink(world);
+
+    expect(await link.retryTransport(22)).toBe('agvNotReady');
+    expect(await link.retryTransport(21)).toBe('cannotRetryDuringTransfer');
+    expect(await link.retryTransport(20)).toBe('resumed');
+    expect(await link.cancelInterruptedTransport(21)).toBe('canceled');
+    expect(await link.retryTransport(12)).toBe('notInterrupted');
+
+    expect(world.transports.map((t) => [t.id, t.stage])).toEqual([
+      [20, 'movingToSource'],
+      [22, 'interrupted'],
+    ]);
   });
 });

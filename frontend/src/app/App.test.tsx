@@ -121,6 +121,7 @@ describe('App', () => {
             stage: 'movingToSource',
             agv: 'AGV-1',
             paused: false,
+            notReady: null,
           },
         ],
       }),

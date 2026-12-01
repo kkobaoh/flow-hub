@@ -1,8 +1,16 @@
 import type { AgvId } from '../fleet/agv';
 import type { Permissions } from '../auth/permissions';
 
-/** 搬送の段階（タブ）。 */
-export type TransportStatus = { readonly stage: 'queued' } | { readonly stage: 'running' } | { readonly stage: 'suspended' };
+/** 中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。動かせれば null。 */
+export type SuspensionNotReady = 'positionReset' | 'notAuto' | null;
+
+/**
+ * 搬送の段階（タブ）。中断した搬送は、やり直せるか（受け渡しの途中で中断したら取りやめだけ）と、AGV がまだ動かせない理由を持つ。
+ */
+export type TransportStatus =
+  | { readonly stage: 'queued' }
+  | { readonly stage: 'running' }
+  | { readonly stage: 'suspended'; readonly retry: 'allowed' | 'duringTransfer'; readonly notReady: SuspensionNotReady };
 
 export type TransportStage = TransportStatus['stage'];
 
@@ -38,23 +46,33 @@ export function initialTransportTab(transports: readonly Transport[]): Transport
 }
 
 const NO_PERMISSION = '搬送の取りやめとやり直しは、操作権限が必要です。';
-const OFFLINE = 'サーバーとつながっていないので、取りやめられません。';
-const SUSPENDED = '中断した搬送のやり直しと取りやめは、まだできません（異常のときの扱いを決めてから作ります）。';
+const OFFLINE = 'サーバーとつながっていないので、送れません。';
+const NOT_READY: Record<'positionReset' | 'notAuto', string> = {
+  positionReset: '位置リセットのあとに選べます。',
+  notAuto: 'コントロールステータスを自動にすると選べます。',
+};
+const DURING_TRANSFER = '受け渡しの途中で中断したので、やり直せません（取りやめだけ）。';
 
-/** 取りやめを押せない理由（押せるなら null）。中断した搬送は、まだ取りやめられない（未決事項 #10）。 */
+/** 取りやめを押せない理由（押せるなら null）。中断した搬送は、AGV が動かせるようになってから取りやめられる。 */
 export function cancelBlockedReason(transport: Transport, permissions: Permissions, offline: boolean): string | null {
   if (!permissions.has('transportCancel')) {
     return NO_PERMISSION;
   }
-  if (transport.status.stage === 'suspended') {
-    return SUSPENDED;
+  if (transport.status.stage === 'suspended' && transport.status.notReady !== null) {
+    return NOT_READY[transport.status.notReady];
   }
   return offline ? OFFLINE : null;
 }
 
-/** やり直すを押せない理由（押せるなら null）。中断した搬送のやり直しは、まだ作っていない（未決事項 #10）。 */
-export function retryBlockedReason(permissions: Permissions): string {
-  return permissions.has('transportCancel') ? SUSPENDED : NO_PERMISSION;
+/** 中断した搬送の「やり直す」を押せない理由（押せるなら null）。受け渡しの途中で中断した搬送は、やり直せない。 */
+export function retryBlockedReason(transport: Transport, permissions: Permissions, offline: boolean): string | null {
+  if (transport.status.stage !== 'suspended') {
+    throw new Error(`中断した搬送ではありません: #${transport.number}`);
+  }
+  if (transport.status.retry === 'duringTransfer') {
+    return permissions.has('transportCancel') ? DURING_TRANSFER : NO_PERMISSION;
+  }
+  return cancelBlockedReason(transport, permissions, offline);
 }
 
 /** 権限がないことの理由（画面の上に1つだけ出す）。権限があれば null。 */

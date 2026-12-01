@@ -157,7 +157,7 @@ export const demoTransports: readonly Transport[] = [
   },
   {
     number: 11,
-    status: { stage: 'suspended' },
+    status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' },
     kind: '回収する',
     from: 'DEV-1',
     to: 'ST-1',

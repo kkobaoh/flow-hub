@@ -37,7 +37,7 @@ import { agvRegistrationNotice, agvTypeNotice, type AgvRegistrationCommand } fro
 import { configurationNotice, type ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import type { ProcessKind } from '../features/tool/config';
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
-import { cancelNotice } from '../features/dispatch/api/transportCommands';
+import { cancelNotice, interruptedNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
 
 const noPermissions: Permissions = new Set();
@@ -284,6 +284,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             onCancel={async (n) => cancelNotice(await link.cancelTransport(n))}
+            onRetry={async (n) => interruptedNotice(await link.retryTransport(n))}
+            onCancelInterrupted={async (n) => interruptedNotice(await link.cancelInterruptedTransport(n))}
           />
         );
       case 'devices':

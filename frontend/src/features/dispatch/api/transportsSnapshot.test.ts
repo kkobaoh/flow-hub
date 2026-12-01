@@ -14,6 +14,7 @@ const wire = {
   stage: 'movingToDestination',
   agv: 'AGV-1',
   paused: false,
+  notReady: null,
 };
 
 describe('parseTransports', () => {
@@ -33,6 +34,7 @@ describe('parseTransports', () => {
     ['数が 0', { version: 1, transports: [{ ...wire, cargo: [{ variety: 'DR-5', count: 0 }] }] }],
     ['割り当て待ちなのに AGV がある', { version: 1, transports: [{ ...wire, stage: 'waiting' }] }],
     ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agv: null }] }],
+    ['知らない、まだ動かせない理由', { version: 1, transports: [{ ...wire, notReady: 'sleeping' }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseTransports(value)).toThrow();
   });
@@ -48,6 +50,7 @@ const data = (more: Partial<TransportData>): TransportData => ({
   stage: 'waiting',
   agv: null,
   paused: false,
+  notReady: null,
   ...more,
 });
 
@@ -61,7 +64,19 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
 
     expect(queued).toMatchObject({ number: 1, status: { stage: 'queued' }, agv: null, step: '割り当て待ち' });
     expect(running).toMatchObject({ number: 2, status: { stage: 'running' }, agv: 'AGV-1', step: '搬送元へ移動' });
-    expect(suspended).toMatchObject({ number: 3, status: { stage: 'suspended' }, agv: 'AGV-2', step: '中断' });
+    expect(suspended).toMatchObject({ number: 3, status: { stage: 'suspended', retry: 'allowed', notReady: null }, agv: 'AGV-2', step: '中断' });
+  });
+
+  it('受け渡しの途中で中断したものはやり直せない中断にし、AGV がまだ動かせない理由を持たせる', () => {
+    const [t] = toTransports([data({ stage: 'interruptedDuringTransfer', agv: 'AGV-2', notReady: 'positionReset' })]);
+
+    expect(t).toMatchObject({ status: { stage: 'suspended', retry: 'duringTransfer', notReady: 'positionReset' }, step: '中断（受け渡しの途中）' });
+  });
+
+  it('古いサーバーで、まだ動かせない理由の項目がなければ null とみなす', () => {
+    const { notReady: _, ...old } = wire;
+
+    expect(parseTransports({ version: 1, transports: [old] }).transports[0]?.notReady).toBeNull();
   });
 
   it('種類と運ぶものは、頼んだ側から聞いた目的と品種ごとの数で出す', () => {

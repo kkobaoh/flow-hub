@@ -12,7 +12,7 @@ import type { MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../fe
 import type { MapDraft } from '../features/routing/mapEdit';
 import { demoMapDraft } from '../app/demo/demo';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../features/fleet/api/fleetSnapshot';
-import type { TransportCancelResult } from '../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
 import type { MessagesSnapshot } from '../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
@@ -79,6 +79,12 @@ export interface FakeLink extends ServerLink {
   respondToAgvRegistrations(result: AgvRegistrationResult): void;
   /** 取りやめを頼まれた搬送（頼まれた順）。 */
   readonly canceledTransports: readonly number[];
+  /** やり直した中断した搬送（送った順）。 */
+  readonly retriedTransports: readonly number[];
+  /** 取りやめた中断した搬送（送った順）。 */
+  readonly canceledInterruptedTransports: readonly number[];
+  /** 中断した搬送のやり直し・取りやめに返す結果を決める。 */
+  respondToInterrupted(result: InterruptedTransportResult): void;
   /** 取りやめの結果を決める（既定は canceled）。holdResponses で止めておける。 */
   respondToCancel(result: TransportCancelResult): void;
 }
@@ -108,6 +114,9 @@ export function createFakeLink(initial?: {
   let agvResult: AgvCommandResult = 'accepted';
   const consumableCommands: ConsumableCommand[] = [];
   const canceledTransports: number[] = [];
+  const retriedTransports: number[] = [];
+  const canceledInterruptedTransports: number[] = [];
+  let interruptedResult: InterruptedTransportResult = 'resumed';
   const agvTypeCommands: AgvTypeCommand[] = [];
   let agvTypeResult: AgvTypeCommandResult | null = null;
   const agvRegistrationCommands: AgvRegistrationCommand[] = [];
@@ -159,6 +168,8 @@ export function createFakeLink(initial?: {
     agvCommands,
     consumableCommands,
     canceledTransports,
+    retriedTransports,
+    canceledInterruptedTransports,
     agvTypeCommands,
     agvRegistrationCommands,
     respondToAgvRegistrations(next) {
@@ -193,6 +204,17 @@ export function createFakeLink(initial?: {
         return Promise.resolve(answer);
       }
       return new Promise((resolve) => held.push(() => resolve(answer)));
+    },
+    respondToInterrupted(next) {
+      interruptedResult = next;
+    },
+    retryTransport(number) {
+      retriedTransports.push(number);
+      return Promise.resolve(interruptedResult);
+    },
+    cancelInterruptedTransport(number) {
+      canceledInterruptedTransports.push(number);
+      return Promise.resolve(interruptedResult);
     },
     respondToConsumables(next) {
       consumableResult = next;

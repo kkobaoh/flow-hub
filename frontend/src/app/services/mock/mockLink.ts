@@ -1,7 +1,7 @@
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
-import type { TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../../features/fleet/api/fleetSnapshot';
 import type { ConfigurationCommand, ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../../features/routing/api/mapDraft';
@@ -69,6 +69,40 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           }
           world.transports = world.transports.filter((t) => t !== transport);
           notice(`搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          return 'canceled';
+        },
+        (r) => r === 'canceled',
+      ),
+    retryTransport: (number) =>
+      change(
+        (): InterruptedTransportResult => {
+          const transport = world.transports.find((t) => t.id === number);
+          if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
+            return 'notInterrupted';
+          }
+          if (transport.notReady !== null) {
+            return 'agvNotReady';
+          }
+          if (transport.stage === 'interruptedDuringTransfer') {
+            return 'cannotRetryDuringTransfer';
+          }
+          world.transports = world.transports.map((t) => (t === transport ? { ...t, stage: 'movingToSource' } : t));
+          return 'resumed';
+        },
+        (r) => r === 'resumed',
+      ),
+    cancelInterruptedTransport: (number) =>
+      change(
+        (): InterruptedTransportResult => {
+          const transport = world.transports.find((t) => t.id === number);
+          if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
+            return 'notInterrupted';
+          }
+          if (transport.notReady !== null) {
+            return 'agvNotReady';
+          }
+          world.transports = world.transports.filter((t) => t !== transport);
+          notice(`中断した搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
           return 'canceled';
         },
         (r) => r === 'canceled',

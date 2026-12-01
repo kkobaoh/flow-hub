@@ -93,6 +93,7 @@ export function createMockWorld(): MockWorld {
         stage: 'waiting',
         agv: null,
         paused: false,
+        notReady: null,
       },
     ],
     messages: [

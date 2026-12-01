@@ -1,7 +1,7 @@
 import { agvId } from '../../fleet/agv';
 import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapshots';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { Transport, TransportStatus } from '../transports';
+import type { SuspensionNotReady, Transport, TransportStatus } from '../transports';
 
 /** 消耗品の搬送の目的（頼んだ側から聞いたもの）。 */
 export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv';
@@ -25,6 +25,8 @@ export interface TransportData {
   /** 割り当てた AGV（割り当て待ちなら null）。 */
   readonly agv: string | null;
   readonly paused: boolean;
+  /** 中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。選べるか、中断していなければ null。 */
+  readonly notReady: SuspensionNotReady;
 }
 
 /** サーバーから届く搬送の一覧。変わるたびに番号が進む。 */
@@ -90,6 +92,7 @@ function parseTransport(value: unknown): TransportData {
     stage,
     agv,
     paused: value.paused,
+    notReady: parseNotReady(value.notReady, what),
   };
 }
 
@@ -108,12 +111,14 @@ const KIND_LABELS: Record<TransportPurpose, string> = {
   returnFromAgv: '返す（AGV から）',
 };
 
-function statusOf(stage: TransportListStage): TransportStatus {
+function statusOf(stage: TransportListStage, notReady: SuspensionNotReady): TransportStatus {
   switch (stage) {
     case 'waiting':
       return { stage: 'queued' };
     case 'interrupted':
-      return { stage: 'suspended' };
+      return { stage: 'suspended', retry: 'allowed', notReady };
+    case 'interruptedDuringTransfer':
+      return { stage: 'suspended', retry: 'duringTransfer', notReady };
     default:
       return { stage: 'running' };
   }
@@ -131,7 +136,7 @@ function cargoText(t: TransportData): string {
 export function toTransports(transports: readonly TransportData[]): Transport[] {
   return transports.map((t) => ({
     number: t.id,
-    status: statusOf(t.stage),
+    status: statusOf(t.stage, t.notReady),
     kind: t.purpose === null ? '－' : KIND_LABELS[t.purpose],
     from: t.source,
     to: t.destination,
@@ -141,4 +146,15 @@ export function toTransports(transports: readonly TransportData[]): Transport[] 
     step: t.stage === 'waiting' ? '割り当て待ち' : STAGE_LABELS[t.stage],
     stepNote: t.paused ? '一時停止中' : '',
   }));
+}
+
+/** 中断した搬送の AGV が、まだ動かせない理由。古いサーバーで項目がなければ null とみなす。 */
+function parseNotReady(value: unknown, what: string): SuspensionNotReady {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (value === 'positionReset' || value === 'notAuto') {
+    return value;
+  }
+  throw new TypeError(`${what}AGV が動かせない理由がわかりません（${String(value)}）。`);
 }
