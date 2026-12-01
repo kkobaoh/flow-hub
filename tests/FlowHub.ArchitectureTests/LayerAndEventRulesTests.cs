@@ -82,6 +82,25 @@ public class LayerAndEventRulesTests
         Assert.Empty(Violations(context, Layer.Application, Layer.Infrastructure));
     }
 
+    /// <summary>
+    /// Infrastructure の層が外に見せるのは、DB を開く入り口（静的クラス「…Database」）だけにする。
+    /// 組み立てが Infrastructure の具体的な型に依存しないようにするため（EF Core が作るマイグレーションは除く）。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void Infrastructureの層が公開するのはDBを開く入り口だけ(string context)
+    {
+        var exposed = TypesOf(context)
+            .Where(type => type.IsVisible && LayerOf(type) == Layer.Infrastructure)
+            .Where(type => type.Namespace?.EndsWith(".Migrations", StringComparison.Ordinal) != true)
+            .Where(type => !(type.IsAbstract && type.IsSealed && type.Name.EndsWith("Database", StringComparison.Ordinal)))
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(exposed);
+    }
+
     // ---- イベント ----
 
     [Fact]
