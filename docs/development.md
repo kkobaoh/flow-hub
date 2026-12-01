@@ -663,3 +663,42 @@ tests/
   FlowHub.ArchitectureTests/
 frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）
 ```
+
+### コンテキストの中
+
+どのコンテキストも、同じフォルダ（名前空間）に分けます。マップを例にします。
+
+```
+FlowHub.Map/
+  InMemoryMap.cs        直下：入り口だけ（DB を使わない窓口を作る、など）
+  Contracts/            ほかのコンテキストに見せる型（public）
+    PanelId.cs            ID などの値の型
+    MapSnapshot.cs        外に渡すと決めた形
+    IMapStore.cs          窓口のインターフェース（読む側の IMapStore、編集する側の IMapEditor）
+  Domain/               中の判断と計算（internal）
+    MapValidator.cs
+  Application/          中の窓口とポート（internal）。ロック、手元の写し、決まりごと
+    MapService.cs
+    IMapRepository.cs     残す先のポート
+  Infrastructure/       DB の実装（internal）。外に見せるのは MapDatabase.OpenAsync だけ
+    DbMapRepository.cs
+    InMemoryMapRepository.cs
+    MapDbContext.cs
+    Migrations/
+```
+
+| 置き場 | 置くもの | 公開 | 変えるとき |
+|---|---|---|---|
+| `Contracts/` | ほかのコンテキストに見せる型：ID などの値の型、外に渡すと決めた形、窓口のインターフェース、イベント、組み立てが差すポート | public | 使う側への影響を考える（軽々しく変えない） |
+| `Domain/` | 判断と計算（副作用なし） | internal | 自由に直せる |
+| `Application/` | 窓口の実装、ロック、後始末、残す先のポート | internal（組み立てが作る窓口だけ public） | 自由に直せる |
+| `Infrastructure/` | DB や通信の実装 | internal（DB を開く入り口 `…Database` だけ public） | 自由に直せる |
+| 直下 | 入り口（DB を使わない窓口を作るクラス、DB を使わないときの実装、計算を始めるクラス） | public | 使う側への影響を考える |
+
+- 名前空間は、フォルダに合わせます（例：`FlowHub.Map.Contracts`）。
+- Routing と PathPlanning は、状態を持たない計算だけなので、`Application/` と `Infrastructure/` を持ちません。直下の `RoutePlanner`、`PrioritizedPlanner` が計算を始める入り口で、中の部品は `Domain/` に置きます。
+- アーキテクチャテストで、次を守らせます。
+  - 直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は `Contracts/` に置く）
+  - `Infrastructure/` が公開するのは、DB を開く入り口だけ
+  - 層の間の依存の向き
+- 利用者とロール（Identity）は、決まりごとが DB のトランザクションと一体なので、まだ `Infrastructure/` にあります（backlog #29）。

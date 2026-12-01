@@ -3,11 +3,11 @@
 このプロジェクトを写経して理解を深めるときの、おすすめの順番です。
 
 - **依存の少ない内側から外側へ** 進めます。
-- サーバー側の各コンテキストでは、**公開の型 → Domain → Application → Infrastructure** の順に、実装がある層を写します。
+- サーバー側の各コンテキストでは、**Contracts（ほかのコンテキストに見せる型）→ Domain → Application → Infrastructure → 直下の入り口** の順に、実装がある層を写します。フォルダの役割は [development.md の「コンテキストの中」](development.md#コンテキストの中) にあります。
 - どの段階でも、**対応するテストを先に写し**、Red を見てから本体を写すと、TDD の流れも一緒に追えます。
 - 写すときは、別のブランチか別のディレクトリで行います。
 
-2026-11-24 時点で、サーバー側の C# は約13,700行、フロントエンドの TypeScript・CSS は約10,200行です。ビルド生成物、マイグレーション、テスト、Storybook は集計から外しています。
+2026-12-01 時点で、サーバー側の C#（src/ のすべて）は約21,700行、フロントエンドの TypeScript・CSS は約14,300行です。ビルド生成物、マイグレーション、テスト、Storybook、テストの道具（testing/）は集計から外しています。各段の行数は、2026-11-24 に数えた目安です。
 
 ## 第0段：前提を頭に入れる（写経はしない）
 
@@ -17,7 +17,7 @@
 
 ## 第1段：土台（約200行）
 
-- [ ] [BuildingBlocks/Events.cs](../src/FlowHub.BuildingBlocks/Events.cs) → [InProcessEventBus.cs](../src/FlowHub.BuildingBlocks/InProcessEventBus.cs)
+- [ ] [BuildingBlocks/Contracts/Events.cs](../src/FlowHub.BuildingBlocks/Contracts/Events.cs) → [InProcessEventBus.cs](../src/FlowHub.BuildingBlocks/InProcessEventBus.cs)
   - イベントを介してコンテキスト同士をつなぐ仕組みを学びます。
 - [ ] [tests/FlowHub.ArchitectureTests](../tests/FlowHub.ArchitectureTests/)
   - 依存のルールを、コードでどう守らせているかがわかります。
@@ -25,55 +25,59 @@
 ## 第2段：マップと経路計算（約2,700行）
 
 - [ ] **Map**（約1,200行）
-  - [PanelId.cs](../src/FlowHub.Map/PanelId.cs)、[Heading.cs](../src/FlowHub.Map/Heading.cs)、[Panel.cs](../src/FlowHub.Map/Panel.cs)、[MapSnapshot.cs](../src/FlowHub.Map/MapSnapshot.cs)
+  - Contracts の [PanelId.cs](../src/FlowHub.Map/Contracts/PanelId.cs)、[Heading.cs](../src/FlowHub.Map/Contracts/Heading.cs)、[Panel.cs](../src/FlowHub.Map/Contracts/Panel.cs)、[MapSnapshot.cs](../src/FlowHub.Map/Contracts/MapSnapshot.cs)
   - → [Domain/MapValidator.cs](../src/FlowHub.Map/Domain/MapValidator.cs)
-  - → [MapDrawing.cs](../src/FlowHub.Map/MapDrawing.cs) → [Domain/MapDrawingValidator.cs](../src/FlowHub.Map/Domain/MapDrawingValidator.cs)。マップの描画データの検証は [MapDrawingTests.cs](../tests/FlowHub.Map.Tests/MapDrawingTests.cs) と一緒に追います。
-  - → [Infrastructure](../src/FlowHub.Map/Infrastructure/)
+  - → [Contracts/MapDrawing.cs](../src/FlowHub.Map/Contracts/MapDrawing.cs) → [Domain/MapDrawingValidator.cs](../src/FlowHub.Map/Domain/MapDrawingValidator.cs)。マップの描画データの検証は [MapDrawingTests.cs](../tests/FlowHub.Map.Tests/MapDrawingTests.cs) と一緒に追います。
+  - → [Contracts/IMapStore.cs](../src/FlowHub.Map/Contracts/IMapStore.cs)（読む側の窓口と、編集する側の窓口）→ [Application/MapService.cs](../src/FlowHub.Map/Application/MapService.cs) → [Application/IMapRepository.cs](../src/FlowHub.Map/Application/IMapRepository.cs)
+    - 決まりごとは MapService が受け持ち、残す先（ポート）は言われたとおりに読み書きするだけ、という分け方を見ます。ほかのコンテキストも同じ形です。
+  - → [Infrastructure](../src/FlowHub.Map/Infrastructure/)（[DbMapRepository.cs](../src/FlowHub.Map/Infrastructure/DbMapRepository.cs)、[InMemoryMapRepository.cs](../src/FlowHub.Map/Infrastructure/InMemoryMapRepository.cs)）→ 直下の [InMemoryMap.cs](../src/FlowHub.Map/InMemoryMap.cs)
   - 値の型と検証の書き方を学ぶのに、いちばん小さくて素直な題材です。
 - [ ] **Routing**（約400行）
-  - [RouteRequest.cs](../src/FlowHub.Routing/RouteRequest.cs) → [RouteGraph.cs](../src/FlowHub.Routing/RouteGraph.cs) → [RoutePlanner.cs](../src/FlowHub.Routing/RoutePlanner.cs) → [RouteResult.cs](../src/FlowHub.Routing/RouteResult.cs)
+  - Contracts の [RouteRequest.cs](../src/FlowHub.Routing/Contracts/RouteRequest.cs) → [RouteGraph.cs](../src/FlowHub.Routing/Contracts/RouteGraph.cs) → [RouteResult.cs](../src/FlowHub.Routing/Contracts/RouteResult.cs) → [IRoutePlanner.cs](../src/FlowHub.Routing/Contracts/IRoutePlanner.cs) → [Domain/Angles.cs](../src/FlowHub.Routing/Domain/Angles.cs) → 直下の [RoutePlanner.cs](../src/FlowHub.Routing/RoutePlanner.cs)
 - [ ] **PathPlanning**（約1,100行）
-  - [PlanningInput.cs](../src/FlowHub.PathPlanning/PlanningInput.cs) → [MotionGraph.cs](../src/FlowHub.PathPlanning/MotionGraph.cs) → [Occupancy.cs](../src/FlowHub.PathPlanning/Occupancy.cs) → [SafeIntervalSearch.cs](../src/FlowHub.PathPlanning/SafeIntervalSearch.cs) → [PrioritizedPlanner.cs](../src/FlowHub.PathPlanning/PrioritizedPlanner.cs)
+  - Contracts の [PlanningInput.cs](../src/FlowHub.PathPlanning/Contracts/PlanningInput.cs)、[PlanningOutput.cs](../src/FlowHub.PathPlanning/Contracts/PlanningOutput.cs) → Domain の [MotionGraph.cs](../src/FlowHub.PathPlanning/Domain/MotionGraph.cs) → [Occupancy.cs](../src/FlowHub.PathPlanning/Domain/Occupancy.cs) → [SafeIntervalSearch.cs](../src/FlowHub.PathPlanning/Domain/SafeIntervalSearch.cs) → 直下の [PrioritizedPlanner.cs](../src/FlowHub.PathPlanning/PrioritizedPlanner.cs)
   - アルゴリズムが重いので、難しければ後に回してもかまいません。
 
 ## 第3段：交通整理 Traffic（約3,600行。最大の山場）
 
-- [ ] 公開の型
-  - [AgvId.cs](../src/FlowHub.Traffic/AgvId.cs)、[ControlStatus.cs](../src/FlowHub.Traffic/ControlStatus.cs)、[TrafficEvents.cs](../src/FlowHub.Traffic/TrafficEvents.cs)、[ITrafficService.cs](../src/FlowHub.Traffic/ITrafficService.cs)
+- [ ] Contracts
+  - [AgvId.cs](../src/FlowHub.Traffic/Contracts/AgvId.cs)、[ControlStatus.cs](../src/FlowHub.Traffic/Contracts/ControlStatus.cs)、[TrafficEvents.cs](../src/FlowHub.Traffic/Contracts/TrafficEvents.cs)、[ITrafficService.cs](../src/FlowHub.Traffic/Contracts/ITrafficService.cs)、[ITrafficStore.cs](../src/FlowHub.Traffic/Contracts/ITrafficStore.cs)
 - [ ] Domain の小さな部品
   - [PanelReservations.cs](../src/FlowHub.Traffic/Domain/PanelReservations.cs)、[TravelCommand.cs](../src/FlowHub.Traffic/Domain/TravelCommand.cs)、[TravelSection.cs](../src/FlowHub.Traffic/Domain/TravelSection.cs)、[PassingOrderGate.cs](../src/FlowHub.Traffic/Domain/PassingOrderGate.cs)、[AgvCommand.cs](../src/FlowHub.Traffic/Domain/AgvCommand.cs)
 - [ ] [Domain/AgvTravel.cs](../src/FlowHub.Traffic/Domain/AgvTravel.cs)（約850行。AGV の集約）
 - [ ] [Application/TrafficService.cs](../src/FlowHub.Traffic/Application/TrafficService.cs)（約1,160行）
   - ロックの取り方、後始末を1か所にまとめる作り、ロックの外での通信を見ます。
-- [ ] [Infrastructure](../src/FlowHub.Traffic/Infrastructure/)
+- [ ] [Application/TrafficStore.cs](../src/FlowHub.Traffic/Application/TrafficStore.cs)（AGV の種類と AGV の登録の決まりごと）→ [Infrastructure](../src/FlowHub.Traffic/Infrastructure/)
 - [ ] [Application/AgvLink.cs](../src/FlowHub.Traffic/Application/AgvLink.cs)（AGV とやり取りする窓口に見せる入り口）
   - AGV の窓口は、外部との窓口 [FlowHub.Gateway の AgvEndpoints.cs](../src/FlowHub.Gateway/Agv/AgvEndpoints.cs) にあります。[agv-protocol.md](agv-protocol.md) と見比べながら写します。
 
 ## 第4段：配車 Dispatching（約2,200行）
 
+- [ ] Contracts
+  - [TransportId.cs](../src/FlowHub.Dispatching/Contracts/TransportId.cs)、[TransportOrder.cs](../src/FlowHub.Dispatching/Contracts/TransportOrder.cs)、[DispatchingEvents.cs](../src/FlowHub.Dispatching/Contracts/DispatchingEvents.cs)、[IDispatchingService.cs](../src/FlowHub.Dispatching/Contracts/IDispatchingService.cs)
 - [ ] Domain
   - [TransportRequest.cs](../src/FlowHub.Dispatching/Domain/TransportRequest.cs) → [Transport.cs](../src/FlowHub.Dispatching/Domain/Transport.cs)（状態遷移と `TransportAction`）→ [TransportQueue.cs](../src/FlowHub.Dispatching/Domain/TransportQueue.cs) → [AgvAssigner.cs](../src/FlowHub.Dispatching/Domain/AgvAssigner.cs) → [AgvCharging.cs](../src/FlowHub.Dispatching/Domain/AgvCharging.cs)
 - [ ] Application
-  - [DispatchingService.cs](../src/FlowHub.Dispatching/Application/DispatchingService.cs) → [Subscriptions.cs](../src/FlowHub.Dispatching/Application/Subscriptions.cs)
+  - [DispatchingService.cs](../src/FlowHub.Dispatching/Application/DispatchingService.cs) → [Subscriptions.cs](../src/FlowHub.Dispatching/Application/Subscriptions.cs) → [DispatchingRegistry.cs](../src/FlowHub.Dispatching/Application/DispatchingRegistry.cs)（充電の設定値の決まりごと）
   - 「ドメインはやることを返し、Application が実行する」という分け方が、いちばんよく見える部分です。
 - [ ] [Infrastructure](../src/FlowHub.Dispatching/Infrastructure/)
 
 ## 第5段：消耗品の管理と搬送計画（約2,800行）
 
 - [ ] **Consumables**
-  - [ConsumableIds.cs](../src/FlowHub.Consumables/ConsumableIds.cs)、[Locations.cs](../src/FlowHub.Consumables/Locations.cs)、[Gateways.cs](../src/FlowHub.Consumables/Gateways.cs)
+  - Contracts の [ConsumableIds.cs](../src/FlowHub.Consumables/Contracts/ConsumableIds.cs)、[Locations.cs](../src/FlowHub.Consumables/Contracts/Locations.cs)、[Gateways.cs](../src/FlowHub.Consumables/Contracts/Gateways.cs)
   - → [Domain/StockerEvaluator.cs](../src/FlowHub.Consumables/Domain/StockerEvaluator.cs)
   - → [ConsumablesService.cs](../src/FlowHub.Consumables/Application/ConsumablesService.cs) と、partial に分けたファイル（DeviceNotifications、Station、Designation、Status）
-  - [Statuses.cs](../src/FlowHub.Consumables/Statuses.cs) は、画面に出す装置とステーションの様子（気をつけること、スロットごとの中身、ステーションにある消耗品）の型です。
+  - [Contracts/Statuses.cs](../src/FlowHub.Consumables/Contracts/Statuses.cs) は、画面に出す装置とステーションの様子（気をつけること、スロットごとの中身、ステーションにある消耗品）の型です。
   - → [Infrastructure](../src/FlowHub.Consumables/Infrastructure/)
 - [ ] **ToolPlanning**
   - [Domain/TripPlanner.cs](../src/FlowHub.ToolPlanning/Domain/TripPlanner.cs) → [ToolPlanningService.cs](../src/FlowHub.ToolPlanning/Application/ToolPlanningService.cs) → [Subscriptions.cs](../src/FlowHub.ToolPlanning/Application/Subscriptions.cs)
-  - [TransportDescriptions.cs](../src/FlowHub.ToolPlanning/TransportDescriptions.cs) は、配車が知らない「頼んだ搬送の中身」を画面のために出す型です。
+  - [Contracts/TransportDescriptions.cs](../src/FlowHub.ToolPlanning/Contracts/TransportDescriptions.cs) は、配車が知らない「頼んだ搬送の中身」を画面のために出す型です。
 
 ## 第6段：通知・シミュレーター・API の組み立て（約2,300行）
 
 - [ ] **Notifications**
-  - [Notice.cs](../src/FlowHub.Notifications/Notice.cs) → [INoticeBoard.cs](../src/FlowHub.Notifications/INoticeBoard.cs) → [DbNoticeBoard.cs](../src/FlowHub.Notifications/Infrastructure/DbNoticeBoard.cs)
+  - Contracts の [Notice.cs](../src/FlowHub.Notifications/Contracts/Notice.cs) → [INoticeBoard.cs](../src/FlowHub.Notifications/Contracts/INoticeBoard.cs) → [Application/NoticeBoard.cs](../src/FlowHub.Notifications/Application/NoticeBoard.cs) → [Infrastructure/DbNoticeRepository.cs](../src/FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs)
   - [通知のテスト](../tests/FlowHub.Notifications.Tests/) と一緒に、通知への採番、保持件数、DB からの復元を追います。
 - [ ] [Simulator](../src/FlowHub.Simulator/)
 - [ ] [Api/Database](../src/FlowHub.Api/Database/) → [Composition/FlowHubSystem.cs](../src/FlowHub.Api/Composition/FlowHubSystem.cs) → [Subscriptions.cs](../src/FlowHub.Api/Subscriptions.cs) → [InitialData](../src/FlowHub.Api/InitialData/) → [Program.cs](../src/FlowHub.Api/Program.cs)
