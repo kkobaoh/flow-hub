@@ -384,7 +384,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             offline={offline}
             onSaveProcessKind={(original, k) => operateConfiguration({ kind: original === null ? 'addProcessKind' : 'editProcessKind', processKind: k })}
             onDeleteProcessKind={(name) => operateConfiguration({ kind: 'deleteProcessKind', name })}
-            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, processKind: v.processKind })}
+            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, processKind: v.processKind, rank: v.rank })}
             onDeleteVariety={(name) => operateConfiguration({ kind: 'deleteVariety', name })}
             onAddId={(variety, id) => operateConfiguration({ kind: 'addId', variety, id })}
             onRemoveId={(_, id) => operateConfiguration({ kind: 'removeId', id })}

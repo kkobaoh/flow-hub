@@ -436,7 +436,7 @@ describe('App', () => {
       link.emitConfiguration({
         version: 1,
         processKinds: [{ name: 'drill', carrier: 'X', capacity: 2 }, { name: 'mill', carrier: 'Y', capacity: 1 }],
-        varieties: [{ name: 'DR-5', processKind: 'drill', ids: [], stockedIds: [], inUse: false }],
+        varieties: [{ name: 'DR-5', processKind: 'drill', ids: [], stockedIds: [], inUse: false, rank: null }],
         devices: [],
         stations: [],
       }),

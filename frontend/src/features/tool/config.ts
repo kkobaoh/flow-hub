@@ -17,6 +17,8 @@ export interface Variety {
   readonly stockedIds: readonly string[];
   /** 消耗品の記録かストッカーの設定で使っているか。 */
   readonly inUse: boolean;
+  /** 品種の優先度の順位（1 が一番先）。設定していなければ null。 */
+  readonly rank: number | null;
 }
 
 /** 装置の構成。今回はプレート搬送を使わないので、プレートに載せたまま置く装置は扱わない（使うときに足す）。 */
@@ -47,6 +49,8 @@ export interface ProcessKindDraft {
 export interface VarietyDraft {
   readonly name: string;
   readonly processKind: string;
+  /** 優先度の順位（入れた文字のまま）。空なら設定しない。 */
+  readonly rank: string;
 }
 
 export interface DeviceDraft {
@@ -93,7 +97,8 @@ export function varietyProblem(draft: VarietyDraft, existing: readonly string[],
   return (
     nameProblem(draft.name, '品種の名前', existing, original?.name ?? null) ??
     (draft.processKind === '' ? '加工の種類を選んでください。' : null) ??
-    (original !== null && original.inUse && original.processKind !== draft.processKind ? `${original.name} は使われているので、加工の種類を変えられません。` : null)
+    (original !== null && original.inUse && original.processKind !== draft.processKind ? `${original.name} は使われているので、加工の種類を変えられません。` : null) ??
+    (draft.rank.trim() !== '' && !positive(draft.rank) ? '優先度は、1 以上の整数で入れてください（空なら設定しません）。' : null)
   );
 }
 

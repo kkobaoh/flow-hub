@@ -326,11 +326,11 @@ export const demoProcessKinds: readonly ProcessKind[] = [
 
 /** 見本の品種と ID の対応（在庫と記録は demoRecords とそろえている）。 */
 export const demoConfigVarieties: readonly Variety[] = [
-  { name: '[品種A]', processKind: '[加工の種類A]', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true },
-  { name: '[品種B]', processKind: '[加工の種類A]', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true },
-  { name: '[品種C]', processKind: '[加工の種類B]', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true },
-  { name: '[品種D]', processKind: '[加工の種類A]', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true },
-  { name: '[品種E]', processKind: '[加工の種類A]', ids: [], stockedIds: [], inUse: false },
+  { name: '[品種A]', processKind: '[加工の種類A]', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true, rank: 1 },
+  { name: '[品種B]', processKind: '[加工の種類A]', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true, rank: 2 },
+  { name: '[品種C]', processKind: '[加工の種類B]', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true, rank: null },
+  { name: '[品種D]', processKind: '[加工の種類A]', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true, rank: null },
+  { name: '[品種E]', processKind: '[加工の種類A]', ids: [], stockedIds: [], inUse: false, rank: null },
 ];
 
 /** 見本の装置の構成（中身は demoDevices とそろえている）。 */

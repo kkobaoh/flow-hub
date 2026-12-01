@@ -9,7 +9,7 @@ const processKinds: ProcessKind[] = [
   { name: '[加工A]', carrier: '[キャリアA]', capacity: 3 },
   { name: '[加工B]', carrier: '[キャリアB]', capacity: 4 },
 ];
-const varieties: Variety[] = [{ name: '[品種A]', processKind: '[加工A]', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
+const varieties: Variety[] = [{ name: '[品種A]', processKind: '[加工A]', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true, rank: 1 }];
 const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true }];
 const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true }];
 
@@ -127,9 +127,18 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(byText(container, '品種を加える'));
     change(input(dialog(container), '品種の名前'), '[品種B]');
     change(select(dialog(container), '加工の種類'), '[加工B]');
+    change(input(dialog(container), '優先度（1 が一番先。空なら設定しない）'), '3');
     await clickAndWait(byText(dialog(container), '品種を保存する'));
 
-    expect(onSaveVariety).toHaveBeenCalledWith(null, { name: '[品種B]', processKind: '[加工B]' });
+    expect(onSaveVariety).toHaveBeenCalledWith(null, { name: '[品種B]', processKind: '[加工B]', rank: 3 });
+  });
+
+  it('品種の一覧に優先度を出す（設定していなければ －）', () => {
+    const { container } = setup();
+
+    click(tab(container, '品種'));
+
+    expect(container.querySelector('tbody tr')?.textContent).toContain('[加工A]1');
   });
 
   it('品種がある加工の種類は消せず、ないものは確かめてから消す', async () => {
