@@ -234,7 +234,7 @@ internal static partial class InitialDataSeeder
         {
             var processType = new ProcessTypeId(v.ProcessType);
             return processTypes.Any(p => p.Id == processType)
-                ? new VarietyConfiguration(new VarietyId(v.Id), processType)
+                ? new VarietyConfiguration(new VarietyId(v.Id), processType) { Priority = v.Rank is { } rank ? VarietyPriority.Rank(rank) : VarietyPriority.Unranked }
                 : throw new ArgumentException($"品種 {v.Id} の加工の種類 {v.ProcessType} がありません。");
         });
         Unique(varieties.Select(v => v.Variety.Value), errors, "品種");

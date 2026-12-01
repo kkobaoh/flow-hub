@@ -142,6 +142,9 @@ internal sealed class VarietyData
     public string Id { get; set; } = string.Empty;
 
     public string ProcessType { get; set; } = string.Empty;
+
+    /// <summary>品種の優先度の順位（1 が一番先）。書かなければ、設定しない。</summary>
+    public int? Rank { get; set; }
 }
 
 internal sealed class DeviceData

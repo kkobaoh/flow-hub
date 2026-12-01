@@ -244,7 +244,7 @@ public sealed class ScreenFeedTests : IDisposable
     public async Task 消耗品の構成が変わったら番号を進めて画面へ送る形で送る()
     {
         var process = new ProcessTypeSettings(new ProcessTypeId("drill"), new CarrierTypeId("X"), 2);
-        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), process.Id, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true);
+        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), process.Id, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true) { Priority = VarietyPriority.Rank(2) };
         _configuration = () => new([process], [variety], [], []);
         Attach();
 
@@ -256,7 +256,7 @@ public sealed class ScreenFeedTests : IDisposable
         var sent = Assert.Single(_broadcast.Sent);
         Assert.Equal(ScreenFeed.ConfigurationMethod, sent.Method);
         Assert.Equal(
-            new ConfigurationSnapshot(2, [new ProcessTypeConfigurationView("drill", "X", 2)], [new VarietyView("DR-5", "drill", [], ["T-1"], true)], [], []),
+            new ConfigurationSnapshot(2, [new ProcessTypeConfigurationView("drill", "X", 2)], [new VarietyView("DR-5", "drill", [], ["T-1"], true, Rank: 2)], [], []),
             sent.Payload);
     }
 

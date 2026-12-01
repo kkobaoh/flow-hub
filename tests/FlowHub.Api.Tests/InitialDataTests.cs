@@ -159,6 +159,18 @@ public sealed class InitialDataTests : IDisposable
     }
 
     [Fact]
+    public async Task 品種に優先度を書け省略したら設定しない()
+    {
+        var path = WriteModified(json => json["consumables"]!["varieties"]![0]!["rank"] = 1);
+
+        var system = await StartAsync(path);
+
+        var varieties = system.Consumables.ReadConfiguration().Varieties;
+        Assert.Equal(VarietyPriority.Rank(1), varieties[0].Priority);
+        Assert.All(varieties.Skip(1), v => Assert.Equal(VarietyPriority.Unranked, v.Priority));
+    }
+
+    [Fact]
     public async Task 再起動したときはDBが空でないので入れ直さない()
     {
         using (await StartAsync(BundledFile))
@@ -219,6 +231,7 @@ public sealed class InitialDataTests : IDisposable
         { "パネルの一辺の長さがない", "map.panelSizeMm=null" },
         { "受け渡しパネルがマップにない", "consumables.devices.0.transferPanel=NOWHERE" },
         { "品種の加工の種類がない", "consumables.varieties.0.processType=unknown" },
+        { "品種の優先度が 1 より小さい", "consumables.varieties.0.rank=0" },
         { "ストッカーの設定の品種がない", "consumables.stockerSettings.1.counts.DR-9=1" },
         { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=DEV-9" },
         { "入庫の予定の品種がない", "consumables.expectedArrivals+C-1=unknown" },
