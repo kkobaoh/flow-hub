@@ -20,21 +20,7 @@ internal sealed class RolePermissionRow
     public required string Permission { get; init; }
 }
 
-public sealed record RoleDetails(string Id, string Name, bool Fixed, bool IsDefault, TimeSpan IdleTimeout, IReadOnlyList<string> Permissions)
-{
-    public long IdleTimeoutMinutes => IdleTimeout.Ticks / TimeSpan.TicksPerMinute;
-}
-
-public enum DefaultRoleResult { Changed, Administrator, NotFound, Forbidden }
-
-public enum SaveRoleResult { Saved, InvalidName, InvalidTimeout, InvalidPermissions, Duplicate, NotFound, Forbidden }
-
-public sealed record PermissionChange(string RoleId, string Permission, [property: System.Text.Json.Serialization.JsonRequired] bool Enabled);
-public enum SavePermissionsResult { Saved, Invalid, NotFound, Forbidden }
-
-public enum DeleteRoleResult { Deleted, NotFound, Protected, Forbidden }
-
-public sealed class RoleDirectory
+internal sealed class RoleDirectory : IRoleDirectory
 {
     internal static readonly IReadOnlySet<string> EditablePermissions = Enum.GetValues<Permission>()
         .Where(p => p != Permission.UserAdmin).Select(PermissionName).ToHashSet(StringComparer.Ordinal);

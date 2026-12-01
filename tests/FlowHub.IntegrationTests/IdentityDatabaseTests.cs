@@ -1,4 +1,5 @@
 using FlowHub.Api.Database;
+using FlowHub.Identity;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 

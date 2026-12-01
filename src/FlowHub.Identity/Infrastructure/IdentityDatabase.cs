@@ -66,11 +66,11 @@ public static class IdentityDatabase
 {
     public const string Schema = "identity";
 
-    public static UserLoginStore OpenUserLogins(Action<DbContextOptionsBuilder> configure)
-        => new(Options(configure));
+    public static IUserLogins OpenUserLogins(Action<DbContextOptionsBuilder> configure)
+        => new UserLoginStore(Options(configure));
 
-    public static RoleDirectory OpenRoles(Action<DbContextOptionsBuilder> configure)
-        => new(Options(configure));
+    public static IRoleDirectory OpenRoles(Action<DbContextOptionsBuilder> configure)
+        => new RoleDirectory(Options(configure));
 
     private static DbContextOptions<IdentityDbContext> Options(Action<DbContextOptionsBuilder> configure)
     {
@@ -80,11 +80,11 @@ public static class IdentityDatabase
         return builder.Options;
     }
 
-    public static Task<FirstAdministratorStore> OpenAsync(Action<DbContextOptionsBuilder> configure,
+    public static Task<IFirstAdministrator> OpenAsync(Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize, CancellationToken cancellationToken)
         => OpenAsync(configure, initialize, null, cancellationToken);
 
-    public static async Task<FirstAdministratorStore> OpenAsync(Action<DbContextOptionsBuilder> configure,
+    public static async Task<IFirstAdministrator> OpenAsync(Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize, TimeSpan? administratorIdleTimeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);

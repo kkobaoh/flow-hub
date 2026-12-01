@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using FlowHub.Identity;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.AspNetCore.SignalR;
 
@@ -12,7 +13,7 @@ namespace FlowHub.Api.Composition.Screens;
 /// 画面がつないだとき（つなぎ直したときも）に、今の様子を丸ごと送る。
 /// 通常ログイン済みの利用者が接続できる。
 /// </remarks>
-internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, UserLoginStore users) : Hub
+internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, IUserLogins users) : Hub
 {
     public override async Task OnConnectedAsync()
     {
@@ -45,7 +46,7 @@ internal sealed class ScreenConnections
     internal ConcurrentDictionary<string, UserSession> Active { get; } = new();
 }
 
-internal sealed class HubScreenBroadcast(IHubContext<ScreenHub> hub, ScreenConnections connections, UserLoginStore users) : IScreenBroadcast
+internal sealed class HubScreenBroadcast(IHubContext<ScreenHub> hub, ScreenConnections connections, IUserLogins users) : IScreenBroadcast
 {
     public Task SendAsync(string method, object payload, CancellationToken cancellationToken) =>
         Task.WhenAll(connections.Active.GroupBy(c => c.Value).Select(async group =>

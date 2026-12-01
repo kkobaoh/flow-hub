@@ -7,58 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Identity.Infrastructure;
 
-public sealed record UserSession(string UserId, string CredentialStamp, bool MustChangePassword);
-public sealed record CurrentAccount(string UserId, string RoleName, IReadOnlyList<string> Permissions);
-
-public enum RoleChangeResult { Changed, Forbidden, NotFound, LastAdministrator }
-
-public enum UnlockResult { Unlocked, Forbidden, NotFound, LockChanged }
-
-public sealed record UserDetails(string Id, string Role, bool MustChangePassword, DateTimeOffset? LockedUntil, DateTimeOffset? LastLogin, string? LockToken);
-
-public abstract class AddUserResult
-{
-    private AddUserResult() { }
-    public sealed class Created(string temporaryPassword) : AddUserResult
-    {
-        public string TemporaryPassword { get; } = temporaryPassword;
-    }
-    public sealed class Forbidden : AddUserResult;
-    public sealed class Duplicate : AddUserResult;
-    public sealed class InvalidId : AddUserResult;
-}
-
-public abstract class PasswordResetResult
-{
-    private PasswordResetResult() { }
-    public sealed class Issued(string temporaryPassword) : PasswordResetResult
-    {
-        public string TemporaryPassword { get; } = temporaryPassword;
-    }
-    public sealed class Forbidden : PasswordResetResult;
-    public sealed class NotFound : PasswordResetResult;
-}
-
-public abstract record PasswordChangeResult
-{
-    private PasswordChangeResult() { }
-    public sealed record TooShort : PasswordChangeResult;
-    public sealed record Unchanged : PasswordChangeResult;
-    public sealed record Incorrect : PasswordChangeResult;
-    public sealed record Locked : PasswordChangeResult;
-    public sealed record Expired : PasswordChangeResult;
-    public sealed record Changed(UserSession Session) : PasswordChangeResult;
-}
-
-public abstract record UserLoginResult
-{
-    private UserLoginResult() { }
-    public sealed record Denied : UserLoginResult;
-    public sealed record Locked : UserLoginResult;
-    public sealed record Accepted(UserSession Session) : UserLoginResult;
-}
-
-public sealed class UserLoginStore
+internal sealed class UserLoginStore : IUserLogins
 {
     private readonly DbContextOptions<IdentityDbContext> _options;
     private readonly PasswordHasher<UserRow> _hasher = new();

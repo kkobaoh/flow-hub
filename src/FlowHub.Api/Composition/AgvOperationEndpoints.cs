@@ -1,5 +1,5 @@
 using FlowHub.Dispatching.Application;
-using FlowHub.Identity.Infrastructure;
+using FlowHub.Identity;
 using FlowHub.Map;
 using FlowHub.Routing;
 using FlowHub.Traffic;

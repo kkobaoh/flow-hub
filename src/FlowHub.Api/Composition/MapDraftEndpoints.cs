@@ -1,4 +1,4 @@
-using FlowHub.Identity.Infrastructure;
+using FlowHub.Identity;
 using FlowHub.Map;
 using FlowHub.Map.Infrastructure;
 using Microsoft.AspNetCore.Builder;

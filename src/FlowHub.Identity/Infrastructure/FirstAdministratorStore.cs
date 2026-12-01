@@ -33,19 +33,7 @@ internal sealed class UserRow
     }
 }
 
-public abstract class FirstAdministratorResult
-{
-    private FirstAdministratorResult() { }
-
-    public sealed class Created(string temporaryPassword) : FirstAdministratorResult
-    {
-        public string TemporaryPassword { get; } = temporaryPassword;
-    }
-
-    public sealed class AlreadyCompleted : FirstAdministratorResult;
-}
-
-public sealed class FirstAdministratorStore
+internal sealed class FirstAdministratorStore : IFirstAdministrator
 {
     private readonly DbContextOptions<IdentityDbContext> _options;
 

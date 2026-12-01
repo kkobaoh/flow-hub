@@ -8,6 +8,7 @@ using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
+using FlowHub.Identity;
 using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Infrastructure;
@@ -38,7 +39,7 @@ namespace FlowHub.Api.Composition;
 internal sealed partial class FlowHubSystem : IDisposable
 {
     private readonly AgvEndpointOptions _agvEndpoints;
-    private readonly FirstAdministratorStore _firstAdministrator;
+    private readonly IFirstAdministrator _firstAdministrator;
     private readonly TimeProvider _timeProvider;
     private readonly IMapEditor _map;
     private readonly MapValidationOptions _mapValidation;
@@ -56,7 +57,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         MapPublisher mapPublisher,
         FleetCatalog fleet,
         AgvEndpointOptions agvEndpoints,
-        TimeProvider timeProvider, FirstAdministratorStore firstAdministrator)
+        TimeProvider timeProvider, IFirstAdministrator firstAdministrator)
     {
         Fleet = fleet;
         Events = events;

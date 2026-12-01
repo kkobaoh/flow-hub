@@ -10,6 +10,7 @@ using FlowHub.Consumables;
 using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching;
 using FlowHub.Dispatching.Infrastructure;
+using FlowHub.Identity;
 using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Infrastructure;
@@ -344,7 +345,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenStart.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenStop.StatusCode);
         Assert.Equal("stopped", await StatusAsync(client));
-        var logins = _app!.Services.GetRequiredService<UserLoginStore>();
+        var logins = _app!.Services.GetRequiredService<IUserLogins>();
         var adminLogin = Assert.IsType<UserLoginResult.Accepted>(
             await logins.LoginAsync("first", "permanent-test-password", TimeProvider.System.GetUtcNow(), 5, TimeSpan.FromMinutes(15), Token));
         var hideDirectory = new PermissionChange("viewer", "viewUsers", false);
