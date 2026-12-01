@@ -47,7 +47,7 @@ const receiveConfiguration = (view: SnapshotView<ConfigurationSnapshot>, input: 
  * サーバーとつなぎ、つながりの様子と、届いた様子（運転状態、AGV、メッセージ、マップ）を持つ。部品を消したら切る。
  * 切れたら最後の様子を古いものにし、つなぎ直したら届いた様子で差し替える（systemStatus.ts の receiveStatus）。
  */
-export function useServer(link: ServerLink): ServerView {
+export function useServer(link: ServerLink | null): ServerView {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [status, dispatch] = useReducer(receiveStatus, initialStatus);
   const [agvs, dispatchAgvs] = useReducer(receiveAgvs, initialAgvs);
@@ -61,7 +61,7 @@ export function useServer(link: ServerLink): ServerView {
 
   useEffect(
     () =>
-      link.connect({
+      link?.connect({
         onConnection: (state) => {
           setConnection(state);
           if (state !== 'connected') {

@@ -60,7 +60,7 @@ test('初期設定は一度だけ完了でき、もう一つのセッション�
     await page.goto('/#/users');
     await expect(page.getByRole('cell', { name: 'admin01', exact: true })).toHaveCount(0);
     await page.getByRole('tab', { name: 'ロール' }).click();
-    await expect(page.getByRole('checkbox', { name: '管理者：ユーザーとロールの管理' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: '管理者：ユーザーとロールの管理', exact: true })).toBeChecked();
     await page.getByRole('button', { name: 'ロールを加える' }).click();
     const roleDialog = page.getByRole('dialog');
     await roleDialog.getByLabel('ロールの名前').fill(' 夜勤 ');

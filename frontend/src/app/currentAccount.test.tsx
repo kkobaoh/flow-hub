@@ -17,9 +17,14 @@ it('画面切り替え・再接続・操作の403で本人情報を更新し、�
   const fetch = vi.fn(async (path: string) => path === '/system/stop' ? new Response(null, { status: 403 })
     : fail ? new Response(null, { status: 503 }) : Response.json({ userId: 'night', roleName: '夜勤', permissions }));
   vi.stubGlobal('fetch', fetch);
+  const connect = vi.spyOn(link, 'connect');
   const { container } = render(<App link={link} />);
+  expect(connect).not.toHaveBeenCalled();
+  expect(container.querySelector('[aria-controls="main-menu"]')).toBeNull();
   const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="運転状態"] button')].map(b => b.disabled);
   await act(async () => {});
+  expect(connect).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[aria-controls="main-menu"]')).not.toBeNull();
   expect(container.querySelector('header')?.textContent).toContain('night（夜勤）');
   expect(buttons()).toEqual([false, false]);
   permissions = ['viewMap'];

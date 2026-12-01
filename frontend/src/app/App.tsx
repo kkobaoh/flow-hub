@@ -93,6 +93,7 @@ export function App({ link, fixtureAccount }: AppProps) {
   const [route, navigate] = useRoute();
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const access = useCurrentAccount(route.screen, route.target, connection, fixtureAccount);
+  if (!access.lastAccount && !access.failed) return <Loading what="本人情報" />;
   const accessKey = JSON.stringify([access.lastAccount?.userId, ...[...(access.lastAccount?.permissions ?? [])].sort()]);
   return <BusinessScreen key={accessKey} link={link} route={route} navigate={navigate} access={access} onConnection={setConnection} />;
 }
@@ -101,7 +102,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   link: ServerLink; route: Route; navigate: ReturnType<typeof useRoute>[1]; access: ReturnType<typeof useCurrentAccount>;
   onConnection: (state: ConnectionState) => void;
 }) {
-  const server = useServer(link);
+  const server = useServer(access.lastAccount ? link : null);
   useEffect(() => onConnection(server.connection), [server.connection, onConnection]);
   const { account, failed, refresh, lastAccount } = access;
   const visible = lastAccount?.permissions ?? noPermissions;
