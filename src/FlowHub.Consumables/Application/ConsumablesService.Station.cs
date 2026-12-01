@@ -59,6 +59,7 @@ public sealed partial class ConsumablesService
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(station, StationReportKind.Read, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -147,6 +148,7 @@ public sealed partial class ConsumablesService
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(station, StationReportKind.Shipped, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 

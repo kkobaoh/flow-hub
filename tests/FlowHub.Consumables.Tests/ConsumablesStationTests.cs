@@ -142,6 +142,9 @@ public class ConsumablesStationTests
         Assert.Equal(new AtStation(Station), f.Service.GetConsumable(C1).Location);
         Assert.Equal([C1], report.Mismatched);
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 1 }, f.Service.EvaluateDevice(Device).Shortages);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<StationReportMismatched>());
+        Assert.Equal((Station, StationReportKind.Read), (mismatched.Station, mismatched.Report));
+        Assert.Equal([C1], mismatched.Mismatched);
     }
 
     [Fact]
@@ -255,6 +258,9 @@ public class ConsumablesStationTests
         var report = await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 
         Assert.Equal([C1], report.Mismatched);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<StationReportMismatched>());
+        Assert.Equal((Station, StationReportKind.Shipped), (mismatched.Station, mismatched.Report));
+        Assert.Equal([C1], mismatched.Mismatched);
     }
 
     [Fact]

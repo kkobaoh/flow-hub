@@ -74,7 +74,7 @@ public class ConsumablesServiceTests
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, FakeDeviceGateway Devices, FakeStationGateway Stations);
+    private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, FakeDeviceGateway Devices, FakeStationGateway Stations, EventRecorder Events);
 
     /// <summary>
     /// 装置 D1（ストッカー2つ、スロット2つずつ）と、ステーション S1。C-1、C-2 はステーションに、C-9 は装置のストッカー1のスロット1にある。
@@ -84,7 +84,8 @@ public class ConsumablesServiceTests
         var dispatching = new FakeDispatching();
         var devices = new FakeDeviceGateway();
         var stations = new FakeStationGateway();
-        var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
+        var events = new EventRecorder();
+        var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), events, new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
         service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
@@ -92,7 +93,7 @@ public class ConsumablesServiceTests
         service.RegisterConsumable(C2, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
         service.RegisterConsumable(C3, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
         service.RegisterConsumable(C9, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
-        return new Fixture(service, dispatching, devices, stations);
+        return new Fixture(service, dispatching, devices, stations, events);
     }
 
     private static TransferPermissionRequested Permission(
@@ -256,6 +257,22 @@ public class ConsumablesServiceTests
         Assert.Equal(new OnAgv(Transport1), f.Service.GetConsumable(C3).Location);
         Assert.Equal(new AtStation(Station), f.Service.GetConsumable(C2).Location);
         Assert.Equal([Transport1], f.Dispatching.TransferCompleted);
+        var mismatched = Assert.Single(f.Events.Published.OfType<TransferMismatched>());
+        Assert.Equal(Transport1, mismatched.Transport);
+        Assert.Equal([C2], mismatched.Missing);
+        Assert.Equal([C3], mismatched.Unexpected);
+        Assert.Empty(mismatched.UnknownIds);
+    }
+
+    [Fact]
+    public async Task 通知のIDが頼んだものと同じなら食い違いを知らせない()
+    {
+        var f = Setup();
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Station(Station), TransferSide.Load, C1), None);
+
+        await f.Service.ReportTransferCompletedAsync(Transport1, [C1], None);
+
+        Assert.Empty(f.Events.Published.OfType<TransferMismatched>());
     }
 
     [Fact]
@@ -268,6 +285,7 @@ public class ConsumablesServiceTests
 
         Assert.Equal([new ConsumableId("C-X")], report.UnknownIds);
         Assert.True(report.HasMismatch);
+        Assert.Equal([new ConsumableId("C-X")], Assert.Single(f.Events.Published.OfType<TransferMismatched>()).UnknownIds);
     }
 
     [Fact]

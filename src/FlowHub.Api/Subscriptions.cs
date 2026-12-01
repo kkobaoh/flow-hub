@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.Consumables;
 using FlowHub.Dispatching;
 using FlowHub.Notifications;
 using FlowHub.Traffic;
@@ -33,6 +34,11 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
         subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
+
+        // 消耗品の管理から
+        subscriptions.Subscribe(() => new TransferMismatchedNotifier(loggerFactory.CreateLogger<TransferMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new DeviceReportMismatchedNotifier(loggerFactory.CreateLogger<DeviceReportMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
     }
 }
 
@@ -220,4 +226,77 @@ internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> log
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が異常になりました（位置リセットが要ります）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>受け渡しの完了の通知の ID が、頼んだものと食い違った（所在は通知を正として更新した）。</summary>
+internal sealed partial class TransferMismatchedNotifier(ILogger<TransferMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferMismatched>
+{
+    public Task HandleAsync(TransferMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var missing = Join(integrationEvent.Missing);
+        var unexpected = Join(integrationEvent.Unexpected);
+        var unknown = Join(integrationEvent.UnknownIds);
+        Log(logger, integrationEvent.Transport.ToString(), missing, unexpected, unknown, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "受け渡しの ID が食い違いました",
+            $"搬送 #{integrationEvent.Transport} の受け渡しで、頼んだのに入っていなかった消耗品：{missing}、頼んでいないのに入っていた消耗品：{unexpected}、登録されていない ID：{unknown}。所在は通知のとおりに更新しました。現物を確かめてください。",
+            cancellationToken, "viewConsumables");
+    }
+
+    private static string Join(IReadOnlyList<ConsumableId> ids) => ids.Count == 0 ? "なし" : string.Join("、", ids);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport} の受け渡しの ID が食い違いました。入っていなかった：{Missing}、頼んでいない：{Unexpected}、未登録：{Unknown}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string missing, string unexpected, string unknown, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>装置からの通知が、記録と食い違った（所在は通知を正として更新した）。</summary>
+internal sealed partial class DeviceReportMismatchedNotifier(ILogger<DeviceReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<DeviceReportMismatched>
+{
+    public Task HandleAsync(DeviceReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            DeviceReportKind.TakenIntoProcessing => "加工部に取り込んだ",
+            DeviceReportKind.ReturnedToStocker => "ストッカーに戻した",
+            _ => throw new InvalidOperationException($"想定していない装置の通知の種類です：{integrationEvent.Report}"),
+        };
+        var ids = string.Join("、", integrationEvent.Mismatched);
+        Log(logger, integrationEvent.Device.ToString(), report, ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "装置の通知が記録と食い違いました",
+            $"装置 {integrationEvent.Device} の「{report}」の通知が、記録と食い違いました（{ids}）。所在は通知のとおりに更新しました。現物を確かめてください。",
+            cancellationToken, "viewDevices");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} の「{Report}」の通知が記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, string report, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ステーションからの知らせが、記録と食い違った（所在は知らせを正として更新した）。</summary>
+internal sealed partial class StationReportMismatchedNotifier(ILogger<StationReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<StationReportMismatched>
+{
+    public Task HandleAsync(StationReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            StationReportKind.Read => "ID の読み取り",
+            StationReportKind.Shipped => "出庫",
+            _ => throw new InvalidOperationException($"想定していないステーションの知らせの種類です：{integrationEvent.Report}"),
+        };
+        var ids = string.Join("、", integrationEvent.Mismatched);
+        Log(logger, integrationEvent.Station.ToString(), report, ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ステーションの知らせが記録と食い違いました",
+            $"ステーション {integrationEvent.Station} の{report}の知らせが、記録と食い違いました（{ids}）。所在は知らせのとおりに更新しました。現物を確かめてください。",
+            cancellationToken, "viewStation");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} の{Report}の知らせが記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string station, string report, string ids, Guid eventId, string correlationId, Guid? causationId);
 }

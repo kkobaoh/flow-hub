@@ -10,6 +10,19 @@ internal sealed class IgnoringReplenishment : IUpstreamGateway
     public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
+/// <summary>公開したイベントを覚えておく。</summary>
+internal sealed class EventRecorder : IEventPublisher
+{
+    public List<IIntegrationEvent> Published { get; } = [];
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent
+    {
+        Published.Add(integrationEvent);
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>公開したイベントを捨てる。</summary>
 internal sealed class IgnoringPublisher : IEventPublisher
 {

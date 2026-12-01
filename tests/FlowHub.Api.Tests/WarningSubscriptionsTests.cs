@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.Consumables;
 using FlowHub.Dispatching;
 using FlowHub.Map;
 using FlowHub.Notifications;
@@ -120,7 +121,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -177,5 +178,46 @@ public class WarningSubscriptionsTests
         Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
         Assert.Equal("AGV が異常になりました", notice.Title);
         Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 受け渡しのIDの食い違いを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new TransferMismatched(
+            EventMetadata.Start("transport:7", Time), new TransportId(7), [new ConsumableId("C-2")], [new ConsumableId("C-3")], [new ConsumableId("C-X")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("C-2", log.Message, StringComparison.Ordinal);
+        Assert.Equal("受け渡しの ID が食い違いました", notice.Title);
+        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-3", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-X", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 装置の通知と記録の食い違いを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new DeviceReportMismatched(
+            EventMetadata.Start("device:D1", Time), new DeviceId("D1"), DeviceReportKind.ReturnedToStocker, [new ConsumableId("C-2")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("D1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("装置の通知が記録と食い違いました", notice.Title);
+        Assert.Contains("ストッカーに戻した", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ステーションの知らせと記録の食い違いを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new StationReportMismatched(
+            EventMetadata.Start("station:S1", Time), new StationId("S1"), StationReportKind.Shipped, [new ConsumableId("C-1")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("S1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("ステーションの知らせが記録と食い違いました", notice.Title);
+        Assert.Contains("出庫", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
     }
 }

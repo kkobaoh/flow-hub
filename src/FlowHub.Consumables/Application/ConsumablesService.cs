@@ -512,6 +512,13 @@ public sealed partial class ConsumablesService(
 
         await dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
         await PublishStockChangedAsync($"transport:{transport}", cancellationToken).ConfigureAwait(false);
+        if (report.HasMismatch)
+        {
+            await publisher.PublishAsync(
+                new TransferMismatched(EventMetadata.Start($"transport:{transport}", timeProvider), transport, report.Missing, report.Unexpected, report.UnknownIds),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         return report;
     }
 
@@ -551,6 +558,26 @@ public sealed partial class ConsumablesService(
 
     /// <summary>入庫した順の番号（ステーションに入っていなければ 0）。</summary>
     private long ArrivalOrder(ConsumableId id) => _arrivals.TryGetValue(id, out var arrival) ? arrival.Order : 0;
+
+    /// <summary>装置からの通知が記録と食い違っていたら、知らせる。</summary>
+    private async Task PublishMismatchAsync(DeviceId device, DeviceReportKind kind, NotificationReport report, CancellationToken cancellationToken)
+    {
+        if (report.Mismatched.Count > 0)
+        {
+            await publisher.PublishAsync(
+                new DeviceReportMismatched(EventMetadata.Start($"device:{device}", timeProvider), device, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>ステーションからの知らせが記録と食い違っていたら、知らせる。</summary>
+    private async Task PublishMismatchAsync(StationId station, StationReportKind kind, NotificationReport report, CancellationToken cancellationToken)
+    {
+        if (report.Mismatched.Count > 0)
+        {
+            await publisher.PublishAsync(
+                new StationReportMismatched(EventMetadata.Start($"station:{station}", timeProvider), station, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     private Task PublishStockChangedAsync(string correlationId, CancellationToken cancellationToken) =>
         publisher.PublishAsync(new StockChanged(EventMetadata.Start($"stock:{correlationId}", timeProvider)), cancellationToken);

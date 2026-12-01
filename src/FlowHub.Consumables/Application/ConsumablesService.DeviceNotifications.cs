@@ -26,6 +26,7 @@ public sealed partial class ConsumablesService
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(device, DeviceReportKind.TakenIntoProcessing, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -56,6 +57,7 @@ public sealed partial class ConsumablesService
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
