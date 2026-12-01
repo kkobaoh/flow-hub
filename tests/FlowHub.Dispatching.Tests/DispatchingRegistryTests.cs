@@ -8,21 +8,21 @@ namespace FlowHub.Dispatching.Tests;
 /// <summary>
 /// 配車の DB（AGV のキャリアの種類、充電の設定値）のテスト。メモリ上の SQLite を使う。
 /// </summary>
-public sealed class DispatchingStoreTests : IDisposable
+public sealed class DispatchingRegistryTests : IDisposable
 {
     private static readonly AgvId Agv = new("AGV-1");
     private static readonly CarrierTypeId Carrier = new("X");
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
-    public DispatchingStoreTests() => _connection.Open();
+    public DispatchingRegistryTests() => _connection.Open();
 
     public void Dispose() => _connection.Dispose();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<DispatchingStore> OpenAsync() =>
+    private Task<IDispatchingRegistry> OpenAsync() =>
         DispatchingDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),

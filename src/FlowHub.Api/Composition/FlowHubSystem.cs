@@ -5,6 +5,7 @@ using FlowHub.BuildingBlocks;
 using FlowHub.Consumables;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Infrastructure;
+using FlowHub.Dispatching;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Identity.Infrastructure;
@@ -314,7 +315,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         TrafficService traffic,
         TrafficStore trafficStore,
         DispatchingService dispatching,
-        DispatchingStore dispatchingStore,
+        IDispatchingRegistry dispatchingStore,
         INoticeBoard notices,
         ILogger logger,
         CancellationToken cancellationToken)

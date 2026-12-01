@@ -51,7 +51,7 @@ internal static partial class InitialDataSeeder
         string path,
         IMapEditor map,
         TrafficStore traffic,
-        DispatchingStore dispatching,
+        IDispatchingRegistry dispatching,
         ConsumablesStore consumables,
         MapValidationOptions mapValidation,
         ILogger logger,
@@ -199,8 +199,8 @@ internal static partial class InitialDataSeeder
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(t.Id, "id");
             var motion = new MotionProfile(t.ForwardSpeedMmPerSecond, t.BackwardSpeedMmPerSecond, t.RotationSpeedDegreesPerSecond);
-            var goBelow = t.GoChargeBelowPercent ?? DispatchingStore.InitialGoChargeBelowPercent;
-            var resumeAt = t.ResumeAtPercent ?? DispatchingStore.InitialResumeAtPercent;
+            var goBelow = t.GoChargeBelowPercent ?? ChargingDefaults.InitialGoChargeBelowPercent;
+            var resumeAt = t.ResumeAtPercent ?? ChargingDefaults.InitialResumeAtPercent;
             if (goBelow is < 0 or > 100 || resumeAt is < 0 or > 100 || goBelow >= resumeAt)
             {
                 throw new ArgumentException($"充電の設定値（充電に向かう値 {goBelow}%、割り当てに戻す値 {resumeAt}%）が正しくありません。");

@@ -93,7 +93,7 @@ public class TrafficAndDispatchingDatabaseTests
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
             Token);
 
-    private static Task<DispatchingStore> OpenDispatchingAsync(DatabaseOptions options) =>
+    private static Task<IDispatchingRegistry> OpenDispatchingAsync(DatabaseOptions options) =>
         DispatchingDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, DispatchingDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),

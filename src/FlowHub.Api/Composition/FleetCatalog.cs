@@ -72,7 +72,7 @@ internal enum AgvTypeOperationResult
 /// </remarks>
 internal sealed partial class FleetCatalog(
     TrafficStore trafficStore,
-    DispatchingStore dispatchingStore,
+    IDispatchingRegistry dispatchingStore,
     TrafficService traffic,
     DispatchingService dispatching,
     INoticeBoard notices,
