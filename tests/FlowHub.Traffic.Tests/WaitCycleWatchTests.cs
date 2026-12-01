@@ -238,6 +238,24 @@ public class WaitCycleWatchTests
     }
 
     [Fact]
+    public async Task 運転状態が停止のあいだは逃がさずスタートのあとに試し直す()
+    {
+        var (service, clock, events, _) = await CrossingAsync();
+        service.SetEvacuationEnabled(false); // 運転状態を停止にした（システムの判断で動かさない）
+
+        clock.Advance(Delay);
+        clock.Advance(Delay);
+        Assert.Single(events.Published.OfType<WaitCycleDetected>()); // 知らせと立て直しは行う
+        Assert.Empty(events.Published.OfType<AgvEscaped>());
+        Assert.Empty(events.Published.OfType<EscapeImpossible>());
+
+        service.SetEvacuationEnabled(true); // スタート
+        clock.Advance(Delay);
+
+        Assert.Equal(Agv2, Assert.Single(events.Published.OfType<AgvEscaped>()).Agv);
+    }
+
+    [Fact]
     public async Task 輪が解けたら見張りをやめる()
     {
         var (service, clock, events, _) = await CrossingAsync();

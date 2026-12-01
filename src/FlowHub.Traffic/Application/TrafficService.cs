@@ -1504,6 +1504,9 @@ public sealed class TrafficService(
                     _waitCycleStage = WaitCycleStage.Replanned;
                     StartWaitCycleTimer();
                     break;
+                case WaitCycleStage.Replanned or WaitCycleStage.Stuck when cycle.Count > 0 && !_evacuationEnabled:
+                    StartWaitCycleTimer(); // 運転状態が停止のあいだは逃がさない。スタートのあとに試し直す
+                    break;
                 case WaitCycleStage.Replanned or WaitCycleStage.Stuck when cycle.Count > 0:
                     if (_waitCycleStage == WaitCycleStage.Stuck)
                     {
