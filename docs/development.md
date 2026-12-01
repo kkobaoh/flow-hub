@@ -695,6 +695,27 @@ FlowHub.Map/
 | `Infrastructure/` | DB や通信の実装 | internal（DB を開く入り口 `…Database` だけ public） | 自由に直せる |
 | 直下 | 入り口（DB を使わない窓口を作るクラス、DB を使わないときの実装、計算を始めるクラス） | public | 使う側への影響を考える |
 
+配車コンテキストでは、次のように型を参照します。矢印は、参照する側から参照される側へ向かいます。
+
+```mermaid
+flowchart LR
+    Caller["ほかのコンテキスト"]
+    subgraph Dispatching["配車コンテキスト"]
+        I["Infrastructure<br/>DB への読み書き"]
+        A["Application<br/>処理の進行と保存の指示"]
+        D["Domain<br/>業務上の判断と状態遷移"]
+        C["Contracts<br/>公開窓口・ID・データ型・イベント"]
+        I -->|"保存用インターフェースを実装する"| A
+        A -->|"搬送の状態遷移を依頼する"| D
+        A -->|"公開窓口を実装する"| C
+        D -->|"搬送 ID などを使う"| C
+        I -->|"公開する型を使う"| C
+    end
+    Caller -->|"公開窓口を使う"| C
+```
+
+実行時には、Application の `DispatchingRegistry` が `IDispatchingRegistryRepository` を通して保存を依頼し、Infrastructure が DB に書き込みます。保存用インターフェースを Application が定義するため、コードの依存は図のとおり Infrastructure から Application に向かいます。
+
 - 名前空間は、フォルダに合わせます（例：`FlowHub.Map.Contracts`）。
 - Routing と PathPlanning は、状態を持たない計算だけなので、`Application/` と `Infrastructure/` を持ちません。直下の `RoutePlanner`、`PrioritizedPlanner` が計算を始める入り口で、中の部品は `Domain/` に置きます。
 - アーキテクチャテストで、次を守らせます。
