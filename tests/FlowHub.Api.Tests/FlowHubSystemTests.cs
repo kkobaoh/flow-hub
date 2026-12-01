@@ -868,6 +868,28 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
+    [Fact]
+    public async Task HTTPで中断した搬送のやり直しと取りやめを頼める()
+    {
+        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
+
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        using var denied = await anonymous.PostAsync(new Uri($"/transports/{id.Value}/retry", UriKind.Relative), null, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        var csrf = await FormToken("/identity/user/session");
+        using var retry = await Send($"/transports/{id.Value}/retry", "{}", csrf);
+        using var cancel = await Send($"/transports/{id.Value}/cancel-interrupted", "{}", csrf);
+        using var unknown = await Send("/transports/999/retry", "{}", csrf);
+
+        // 中断していない搬送なので、どちらも断る
+        Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await retry.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await cancel.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
     // ---- 画面からの AGV の操作 ----
 
     [Fact]

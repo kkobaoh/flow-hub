@@ -31,8 +31,37 @@ internal static class TransportEndpoints
                 return Results.NotFound(); // 知らない搬送
             }
         });
+
+        // 中断した搬送をやり直す・取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）
+        group.MapPost("/{id:long}/retry", (long id, CancellationToken cancellationToken) =>
+            OnInterruptedAsync(() => dispatching.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
+        group.MapPost("/{id:long}/cancel-interrupted", (long id, CancellationToken cancellationToken) =>
+            OnInterruptedAsync(() => dispatching.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
         return group;
     }
+
+    private static async Task<IResult> OnInterruptedAsync(Func<Task<InterruptedTransportResult>> run)
+    {
+        try
+        {
+            return Results.Json(new { result = ToText(await run().ConfigureAwait(false)) });
+        }
+        catch (InvalidOperationException)
+        {
+            return Results.NotFound(); // 知らない搬送
+        }
+    }
+
+    private static string ToText(InterruptedTransportResult result) => result switch
+    {
+        InterruptedTransportResult.Resumed => "resumed",
+        InterruptedTransportResult.Canceled => "canceled",
+        InterruptedTransportResult.Completed => "completed",
+        InterruptedTransportResult.NotInterrupted => "notInterrupted",
+        InterruptedTransportResult.CannotRetryDuringTransfer => "cannotRetryDuringTransfer",
+        InterruptedTransportResult.AgvNotReady => "agvNotReady",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない結果です。"),
+    };
 
     private static string ToText(TransportCancelResult result) => result switch
     {
