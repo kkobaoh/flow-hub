@@ -38,7 +38,7 @@ public class ConsumablesDatabaseTests
         Assert.Equal([new ExpectedArrival(new ConsumableId("C-1"), VarietyA)], configuration.ExpectedArrivals);
     }
 
-    private static Task<ConsumablesStore> OpenAsync(DatabaseOptions options) =>
+    private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>
         ConsumablesDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),

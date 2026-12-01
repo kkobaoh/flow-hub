@@ -40,6 +40,32 @@ public interface IConsumablesPersistence
 }
 
 /// <summary>
+/// 消耗品の管理が残すものの窓口。実行中に変わる構成のデータの保存先（<see cref="IConsumablesPersistence"/>）に、
+/// 起動したときに読むことと、初期データを入れることを加える。組み立てが使い、消耗品の管理の窓口（ConsumablesService）に保存先として渡す。
+/// </summary>
+public interface IConsumablesStore : IConsumablesPersistence
+{
+    /// <summary>構成のデータが、まだ何もないか。</summary>
+    Task<bool> IsEmptyAsync(CancellationToken cancellationToken);
+
+    /// <summary>加工の種類を登録する。</summary>
+    Task AddProcessTypeAsync(ProcessTypeSettings settings, CancellationToken cancellationToken);
+
+    /// <summary>品種を登録する。加工の種類は、先に登録しておく。</summary>
+    /// <exception cref="InvalidOperationException">加工の種類が登録されていないとき。</exception>
+    Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken);
+
+    /// <summary>装置を登録する。</summary>
+    Task AddDeviceAsync(DeviceLayout layout, CancellationToken cancellationToken);
+
+    /// <summary>ステーションを登録する。</summary>
+    Task AddStationAsync(StationLayout layout, CancellationToken cancellationToken);
+
+    /// <summary>構成のデータを読む（起動したとき）。ID の順に並べる。</summary>
+    Task<ConsumablesConfiguration> LoadAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// 何も保存しない（DB を使わないとき。再起動すると消える）。
 /// </summary>
 public sealed class NoConsumablesPersistence : IConsumablesPersistence

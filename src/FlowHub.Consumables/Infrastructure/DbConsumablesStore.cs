@@ -17,7 +17,7 @@ public static class ConsumablesDatabase
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
-    public static async Task<ConsumablesStore> OpenAsync(
+    public static async Task<IConsumablesStore> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         CancellationToken cancellationToken)
@@ -34,7 +34,7 @@ public static class ConsumablesDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        return new ConsumablesStore(() => new ConsumablesDbContext(options));
+        return new DbConsumablesStore(() => new ConsumablesDbContext(options));
     }
 }
 
@@ -42,11 +42,11 @@ public static class ConsumablesDatabase
 /// 消耗品の管理の保存場所（DB）。装置、ステーション、加工の種類、品種（構成のデータ）と、
 /// 実行中に変わるストッカーの設定と入庫の予定を持つ。
 /// </summary>
-public sealed class ConsumablesStore : IConsumablesPersistence
+internal sealed class DbConsumablesStore : IConsumablesStore
 {
     private readonly Func<ConsumablesDbContext> _createContext;
 
-    internal ConsumablesStore(Func<ConsumablesDbContext> createContext) => _createContext = createContext;
+    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext) => _createContext = createContext;
 
     // ---- 構成のデータ ----
 

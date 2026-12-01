@@ -63,14 +63,14 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<ConsumablesStore> OpenAsync() =>
+    private Task<IConsumablesStore> OpenAsync() =>
         ConsumablesDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
 
     /// <summary>装置 D1（ストッカー2つ、スロット 2 と 3）、ステーション S1、加工の種類 P、品種 A と B を登録する。</summary>
-    private static async Task AddBasicsAsync(ConsumablesStore store)
+    private static async Task AddBasicsAsync(IConsumablesStore store)
     {
         await store.AddProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2), Token);
         await store.AddVarietyAsync(VarietyA, Process, Token);
@@ -80,7 +80,7 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     /// <summary>保存してある構成を読み込んだ、消耗品の管理。</summary>
-    private static ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, ConsumablesStore store)
+    private static ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, IConsumablesStore store)
     {
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), store);
         service.LoadConfiguration(configuration);

@@ -52,7 +52,7 @@ internal static partial class InitialDataSeeder
         IMapEditor map,
         ITrafficStore traffic,
         IDispatchingRegistry dispatching,
-        ConsumablesStore consumables,
+        IConsumablesStore consumables,
         MapValidationOptions mapValidation,
         ILogger logger,
         CancellationToken cancellationToken)
