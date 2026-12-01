@@ -170,9 +170,13 @@ public class ConsumablesServiceTests
         }
 
         // 空いているのは 3 スロット
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, many), None));
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, many), None);
+
         Assert.Empty(f.Devices.Grants);
+        var refused = Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
+        Assert.Equal((Transport1, Device, TransferRefusalReason.NotEnoughFreeSlots), (refused.Transport, refused.Device, refused.Reason));
+        Assert.Equal(many, refused.Consumables);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTransferCompletedAsync(Transport1, many, None)); // 許可は出していない
     }
 
     [Fact]
@@ -180,8 +184,24 @@ public class ConsumablesServiceTests
     {
         var f = Setup();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C1), None));
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C9, C1), None);
+
+        Assert.Empty(f.Devices.Grants);
+        var refused = Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
+        Assert.Equal((Transport1, Device, TransferRefusalReason.NotInStocker), (refused.Transport, refused.Device, refused.Reason));
+        Assert.Equal([C1], refused.Consumables);
+    }
+
+    [Fact]
+    public async Task 登録されていない消耗品は装置から回収できない()
+    {
+        var f = Setup();
+        var unknown = new ConsumableId("C-X");
+
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
+
+        Assert.Empty(f.Devices.Grants);
+        Assert.Equal([unknown], Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>()).Consumables);
     }
 
     [Fact]

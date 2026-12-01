@@ -40,6 +40,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new TransferMismatchedNotifier(loggerFactory.CreateLogger<TransferMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new DeviceReportMismatchedNotifier(loggerFactory.CreateLogger<DeviceReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
     }
 }
 
@@ -326,4 +327,29 @@ internal sealed partial class TransportReportMismatchedNotifier(ILogger<Transpor
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）に、段階と合わない「{Report}」の知らせが届いたので無視しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string transport, string requester, string report, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>装置での受け渡しの許可を、出さずに断った（搬送は受け渡し待ちのまま止まる）。</summary>
+internal sealed partial class TransferPermissionRefusedNotifier(ILogger<TransferPermissionRefusedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferPermissionRefused>
+{
+    public Task HandleAsync(TransferPermissionRefused integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var because = integrationEvent.Reason switch
+        {
+            TransferRefusalReason.NotEnoughFreeSlots => "ストッカーに空いているスロットが足りない",
+            TransferRefusalReason.NotInStocker => "回収する消耗品が記録上ストッカーにない",
+            _ => throw new InvalidOperationException($"想定していない断った理由です：{integrationEvent.Reason}"),
+        };
+        var ids = string.Join("、", integrationEvent.Consumables);
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Device.ToString(), because, ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "受け渡しの許可を出せません",
+            $"搬送 #{integrationEvent.Transport} の装置 {integrationEvent.Device} での受け渡しは、{because}ので許可を出していません（{ids}）。搬送は受け渡し待ちのまま止まっています。装置のストッカーを確かめてください。",
+            cancellationToken, "viewDevices");
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "搬送 {Transport} の装置 {Device} での受け渡しは、{Because}ので許可を出していません：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string device, string because, string ids, Guid eventId, string correlationId, Guid? causationId);
 }

@@ -121,7 +121,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -192,6 +192,22 @@ public class WarningSubscriptionsTests
         Assert.Equal("搬送の段階と合わない知らせを無視しました", notice.Title);
         Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("キャリアが上がった", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TransferRefusalReason.NotEnoughFreeSlots, "空いているスロットが足りない")]
+    [InlineData(TransferRefusalReason.NotInStocker, "ストッカーにない")]
+    public async Task 受け渡しの許可を断ったことをエラーとしてログに残し画面で知らせる(TransferRefusalReason reason, string because)
+    {
+        var (log, notice) = await PublishAsync(new TransferPermissionRefused(
+            EventMetadata.Start("transport:7", Time), new TransportId(7), new DeviceId("D1"), reason, [new ConsumableId("C-1")]));
+
+        Assert.Equal(LogLevel.Error, log.Level);
+        Assert.Contains("D1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("受け渡しの許可を出せません", notice.Title);
+        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains(because, notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

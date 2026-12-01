@@ -52,3 +52,25 @@ public enum StationReportKind
     /// <summary>消耗品が出た。</summary>
     Shipped,
 }
+
+/// <summary>
+/// 装置での受け渡しの許可を、出さずに断った。搬送は受け渡し待ちのまま止まる（ログに残し、画面で知らせる。ユーザーに確かめてもらう）。
+/// </summary>
+/// <param name="Reason">断った理由。</param>
+/// <param name="Consumables">理由にかかわる消耗品（スロットが足りないときは降ろす消耗品、ストッカーにないときはストッカーにない消耗品）。</param>
+public sealed record TransferPermissionRefused(
+    EventMetadata Metadata,
+    TransportId Transport,
+    DeviceId Device,
+    TransferRefusalReason Reason,
+    IReadOnlyList<ConsumableId> Consumables) : IIntegrationEvent;
+
+/// <summary>受け渡しの許可を断った理由。</summary>
+public enum TransferRefusalReason
+{
+    /// <summary>降ろす消耗品の数より、空いているスロットが足りない。</summary>
+    NotEnoughFreeSlots,
+
+    /// <summary>回収する消耗品が、記録上ストッカーにない（登録されていないものを含む）。</summary>
+    NotInStocker,
+}

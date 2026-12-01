@@ -445,6 +445,7 @@ public sealed partial class ConsumablesService(
             return; // ほかのコンテキストが頼んだ搬送
         }
 
+        TransferPermissionRefused? refused = null;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -453,12 +454,20 @@ public sealed partial class ConsumablesService(
 
             if (device is { } deviceId)
             {
-                var slots = requested.Side == TransferSide.Unload
-                    ? AllocateSlots(deviceId, cargo)
-                    : cargo.Select(id => new CargoSlot(id, SlotOf(id))).ToArray();
-
-                _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
-                await devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, cancellationToken).ConfigureAwait(false);
+                switch (DecideSlots(deviceId, requested.Side, cargo))
+                {
+                    case SlotsDecided { Slots: var slots }:
+                        _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
+                        await devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, cancellationToken).ConfigureAwait(false);
+                        break;
+                    case SlotsRefused refusal:
+                        // 許可を出さない（搬送は受け渡し待ちのまま止まる）
+                        refused = new TransferPermissionRefused(
+                            EventMetadata.Start($"transport:{requested.Transport}", timeProvider), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
+                        break;
+                    default:
+                        throw new InvalidOperationException("想定していないスロットの決め方の結果です。");
+                }
             }
             else
             {
@@ -470,6 +479,11 @@ public sealed partial class ConsumablesService(
         finally
         {
             _gate.Release();
+        }
+
+        if (refused is not null)
+        {
+            await publisher.PublishAsync(refused, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -656,7 +670,7 @@ public sealed partial class ConsumablesService(
     /// 入れ先のスロットを、空いているうち番号が一番小さいものから決める。消耗品があるスロットと、入れ先に決めたスロットは使わない。
     /// 空いているスロットが足りなければ、取り込み中の元のスロットも番号の順に使う。
     /// </summary>
-    private CargoSlot[] AllocateSlots(DeviceId device, ConsumableId[] cargo)
+    private SlotDecision AllocateSlots(DeviceId device, ConsumableId[] cargo)
     {
         var layout = Layout(device);
 
@@ -681,26 +695,60 @@ public sealed partial class ConsumablesService(
             .OrderBy(slot => homes.Contains(slot))
             .ThenBy(slot => slot)
             .ToArray();
-        if (available.Length < cargo.Length)
-        {
-            throw new InvalidOperationException($"装置 {device} のストッカーに、空いているスロットが足りません。");
-        }
-
-        return cargo.Select((id, index) => new CargoSlot(id, available[index])).ToArray();
+        return available.Length < cargo.Length
+            ? new SlotsRefused(TransferRefusalReason.NotEnoughFreeSlots, cargo)
+            : new SlotsDecided([.. cargo.Select((id, index) => new CargoSlot(id, available[index]))]);
     }
 
     /// <summary>
-    /// 回収で取り出すスロット。ストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。
+    /// 装置での受け渡しのスロットを決める。降ろすときは入れ先、回収するときは取り出すスロット。決められなければ断る。
     /// </summary>
-    private SlotRef SlotOf(ConsumableId id) =>
-        _consumables.TryGetValue(id, out var consumable)
-            ? consumable.Location switch
-            {
-                InStocker stocker => stocker.Slot,
-                UnknownLocation { Slot: { } slot } => slot,
-                _ => throw new InvalidOperationException($"消耗品 {id} はストッカーにありません。"),
-            }
-            : throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
+    private SlotDecision DecideSlots(DeviceId device, TransferSide side, ConsumableId[] cargo)
+    {
+        switch (side)
+        {
+            case TransferSide.Unload:
+                return AllocateSlots(device, cargo);
+            case TransferSide.Load:
+                var missing = cargo.Where(id => !TryGetStockerSlot(device, id, out _)).ToArray();
+                if (missing.Length > 0)
+                {
+                    return new SlotsRefused(TransferRefusalReason.NotInStocker, missing);
+                }
+
+                return new SlotsDecided([.. cargo.Select(id => TryGetStockerSlot(device, id, out var slot) ? new CargoSlot(id, slot) : throw new InvalidOperationException($"消耗品 {id} はストッカーにありません。"))]);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(side), side, "想定していない受け渡しの向きです。");
+        }
+    }
+
+    /// <summary>
+    /// 回収で取り出すスロット。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。
+    /// </summary>
+    private bool TryGetStockerSlot(DeviceId device, ConsumableId id, out SlotRef slot)
+    {
+        switch (_consumables.TryGetValue(id, out var consumable) ? consumable.Location : null)
+        {
+            case InStocker stocker when stocker.Device == device:
+                slot = stocker.Slot;
+                return true;
+            case UnknownLocation { Slot: { } lostSlot } lost when lost.Device == device:
+                slot = lostSlot;
+                return true;
+            default:
+                slot = default;
+                return false;
+        }
+    }
+
+    /// <summary>装置での受け渡しのスロットを決めた結果。</summary>
+    private abstract record SlotDecision;
+
+    /// <summary>スロットを決めた。</summary>
+    private sealed record SlotsDecided(CargoSlot[] Slots) : SlotDecision;
+
+    /// <summary>決められないので、許可を断る。</summary>
+    private sealed record SlotsRefused(TransferRefusalReason Reason, ConsumableId[] Consumables) : SlotDecision;
 
     private static void Add<TKey, TValue>(Dictionary<TKey, TValue> items, TKey key, TValue value, string kind)
         where TKey : notnull
