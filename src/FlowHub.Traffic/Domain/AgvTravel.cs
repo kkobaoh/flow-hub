@@ -327,13 +327,22 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     public IReadOnlyList<TravelSection> RemainingSections => _remainingSections;
 
     /// <summary>
+    /// 次の区間を渡してもらうのを待っているなら、その区間のパネル（区間を走っておらず、止まっておらず、キャリアが上がっていて、
+    /// まだ渡していない区間があるとき）。待っていなければ空。待ちのグラフで、だれを待っているかを調べるのに使う。
+    /// </summary>
+    public IReadOnlyList<PanelId> WaitingPanels => CanDispatch ? _remainingSections[0].Panels : [];
+
+    private bool CanDispatch =>
+        _active is null && _remainingSections.Count > 0 && !_stopped && !_error && Carrier == CarrierState.Raised && _awaitingPositionReset is null;
+
+    /// <summary>
     /// 次の区間を渡せるなら渡す。区間を走っておらず、止まっておらず、キャリアが上がっていて、
     /// その区間のパネルが自分の番で、予約できたときだけ渡す。
     /// </summary>
     /// <returns>渡したら true。</returns>
     public bool TryDispatchNext()
     {
-        if (_active is not null || _remainingSections.Count == 0 || _stopped || _error || Carrier != CarrierState.Raised || _awaitingPositionReset is not null)
+        if (!CanDispatch)
         {
             return false;
         }

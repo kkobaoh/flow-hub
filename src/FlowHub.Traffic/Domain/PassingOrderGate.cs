@@ -48,13 +48,32 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
             pair => (IReadOnlyList<AgvId>)pair.Value.Select(owner => new AgvId(owner)).ToArray());
     }
 
-    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => panels.Distinct().All(panel => IsNext(agv, panel));
+    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => Ahead(agv, panels).Count == 0;
 
-    private bool IsNext(AgvId agv, PanelId panel)
+    /// <summary>
+    /// そのパネルの並びのうち、自分より先に通る予定で、まだ通り終えていない AGV（待ちのグラフで、待っている相手）。
+    /// </summary>
+    public IReadOnlyList<AgvId> Ahead(AgvId agv, IReadOnlyList<PanelId> panels)
+    {
+        ArgumentNullException.ThrowIfNull(panels);
+        var ahead = new List<AgvId>();
+        foreach (var panel in panels.Distinct())
+        {
+            if (TurnOf(panel) is { } owner && owner != agv && !ahead.Contains(owner))
+            {
+                ahead.Add(owner);
+            }
+        }
+
+        return ahead;
+    }
+
+    /// <summary>そのパネルを、今通ってよい AGV。順番の決まりがないか、みな通り終えていれば null。</summary>
+    private AgvId? TurnOf(PanelId panel)
     {
         if (!_order.TryGetValue(panel, out var queue))
         {
-            return true; // 計画にないパネル（順番の決まりがない）
+            return null; // 計画にないパネル（順番の決まりがない）
         }
 
         // 通り終えた回数だけ、先頭から読み飛ばす
@@ -69,10 +88,10 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
                 continue;
             }
 
-            return owner == agv;
+            return owner;
         }
 
-        return true;
+        return null;
     }
 
     /// <summary>その AGV が、これからそのパネルを使う回数。わからなければ、通り終えることがないものとする。</summary>

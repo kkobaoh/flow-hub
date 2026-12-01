@@ -126,7 +126,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -183,6 +183,39 @@ public class WarningSubscriptionsTests
         Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
         Assert.Equal("AGV が異常になりました", notice.Title);
         Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 待ちの輪を警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new WaitCycleDetected(EventMetadata.Start("wait-cycle", Time), [new AgvId("AGV-1"), new AgvId("AGV-2")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("AGV-1、AGV-2", log.Message, StringComparison.Ordinal);
+        Assert.Equal("AGV が互いを待って動けません", notice.Title);
+        Assert.Contains("AGV-1、AGV-2", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 逃がしたことを理由と一緒にログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new AgvEscaped(EventMetadata.Start("agv:AGV-2", Time), new AgvId("AGV-2"), new PanelId("S1"), "搬送のない AGV を選びました。"));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("搬送のない AGV を選びました。", log.Message, StringComparison.Ordinal);
+        Assert.Equal("AGV を待機パネルへ逃がしました", notice.Title);
+        Assert.Contains("AGV-2", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("S1", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 逃がせないことをエラーとしてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.Start("wait-cycle", Time), [new AgvId("AGV-1"), new AgvId("AGV-2")]));
+
+        Assert.Equal(LogLevel.Error, log.Level);
+        Assert.Equal("待ちの輪を解けません", notice.Title);
+        Assert.Contains("人の操作", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

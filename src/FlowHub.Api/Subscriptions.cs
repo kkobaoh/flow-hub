@@ -39,6 +39,9 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
         subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
+        subscriptions.Subscribe(() => new WaitCycleDetectedNotifier(loggerFactory.CreateLogger<WaitCycleDetectedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvEscapedNotifier(loggerFactory.CreateLogger<AgvEscapedNotifier>(), notices));
+        subscriptions.Subscribe(() => new EscapeImpossibleNotifier(loggerFactory.CreateLogger<EscapeImpossibleNotifier>(), notices));
 
         // 消耗品の管理から
         subscriptions.Subscribe(() => new TransferMismatchedNotifier(loggerFactory.CreateLogger<TransferMismatchedNotifier>(), notices));
@@ -356,4 +359,60 @@ internal sealed partial class TransferPermissionRefusedNotifier(ILogger<Transfer
 
     [LoggerMessage(Level = LogLevel.Error, Message = "搬送 {Transport} の装置 {Device} での受け渡しは、{Because}ので許可を出していません：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string transport, string device, string because, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>待ちの輪（AGV が互いを待って動けない）が続いたので、全台の計画を立て直した。</summary>
+internal sealed partial class WaitCycleDetectedNotifier(ILogger<WaitCycleDetectedNotifier> logger, INoticeBoard notices) : IEventSubscriber<WaitCycleDetected>
+{
+    public Task HandleAsync(WaitCycleDetected integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var agvs = string.Join("、", integrationEvent.Agvs);
+        Log(logger, agvs, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV が互いを待って動けません",
+            $"{agvs} が互いを待って動けなくなっていたので、全台の計画を立て直しました。解けなければ、1台を待機パネルへ逃がします。",
+            cancellationToken, "viewMap");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "待ちの輪が続いたので、全台の計画を立て直しました：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agvs, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>待ちの輪を解くために、AGV を待機パネルへ逃がした（着いたら、もとの行き先へ向かう）。</summary>
+internal sealed partial class AgvEscapedNotifier(ILogger<AgvEscapedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvEscaped>
+{
+    public Task HandleAsync(AgvEscaped integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), integrationEvent.Standby.ToString(), integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV を待機パネルへ逃がしました",
+            $"待ちの輪を解くために、{integrationEvent.Agv} を待機パネル {integrationEvent.Standby} へ逃がしました。着いたら、もとの行き先へ向かいます。{integrationEvent.Reason}",
+            cancellationToken, "viewMap");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "待ちの輪を解くために、{Agv} を待機パネル {Standby} へ逃がしました。理由：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, string standby, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>待ちの輪の中のどの AGV も、待機パネルへ逃がせない。</summary>
+internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleNotifier> logger, INoticeBoard notices) : IEventSubscriber<EscapeImpossible>
+{
+    public Task HandleAsync(EscapeImpossible integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var agvs = string.Join("、", integrationEvent.Agvs);
+        Log(logger, agvs, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "待ちの輪を解けません",
+            $"{agvs} が互いを待って動けませんが、空いた待機パネルまでの予約が取れないので、どの AGV も逃がせません。人の操作が要ります。決まった時間ごとに、立て直しと逃がすことを試し直します。",
+            cancellationToken, "viewMap");
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "待ちの輪の中のどの AGV も、待機パネルへ逃がせません：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agvs, Guid eventId, string correlationId, Guid? causationId);
 }

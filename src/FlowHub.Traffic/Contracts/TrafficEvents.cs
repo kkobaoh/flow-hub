@@ -89,3 +89,22 @@ public enum IgnoredReportReason
     /// <summary>異常のときに届いた、中身の合わない通知。ログに残すだけ。</summary>
     InError,
 }
+
+/// <summary>
+/// 待ちの輪（AGV が互いを待って動けない）が、決まった時間続いた。画面で知らせ、全台の計画を立て直した。
+/// </summary>
+/// <param name="Agvs">輪の AGV（ID の順）。</param>
+public sealed record WaitCycleDetected(EventMetadata Metadata, IReadOnlyList<AgvId> Agvs) : IIntegrationEvent;
+
+/// <summary>
+/// 計画を立て直しても待ちの輪が解けないので、輪の中の1台を待機パネルへ逃がした。待機パネルに着いたら、もとの行き先へ向かう。
+/// </summary>
+/// <param name="Reason">その AGV と待機パネルを選んだ理由。</param>
+public sealed record AgvEscaped(EventMetadata Metadata, AgvId Agv, PanelId Standby, string Reason) : IIntegrationEvent;
+
+/// <summary>
+/// 待ちの輪の中のどの AGV も、待機パネルへ逃がせない（逃がす先までの予約が取れない）。人の操作が要る。
+/// 輪が続くあいだは、決まった時間ごとに試し直す（知らせるのは最初の1回だけ）。
+/// </summary>
+/// <param name="Agvs">輪の AGV（ID の順）。</param>
+public sealed record EscapeImpossible(EventMetadata Metadata, IReadOnlyList<AgvId> Agvs) : IIntegrationEvent;

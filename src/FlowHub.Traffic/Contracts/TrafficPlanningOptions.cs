@@ -13,4 +13,9 @@ public sealed record TrafficPlanningOptions
 
     /// <summary>緊急停止中の AGV を、障害物にして計画を立て直すまでの時間（既定は1分）。異常の AGV は、すぐに障害物にする。</summary>
     public TimeSpan EmergencyStopReplanDelay { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// 待ちの輪が続いたら、知らせて計画を立て直すまでの時間（既定は10秒）。立て直してから、1台を待機パネルへ逃がすまでにも使う。
+    /// </summary>
+    public TimeSpan WaitCycleDelay { get; init; } = TimeSpan.FromSeconds(10);
 }

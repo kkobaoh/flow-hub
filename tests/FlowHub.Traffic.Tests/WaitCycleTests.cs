@@ -57,75 +57,75 @@ public class WaitCycleTests
 
     // ---- 逃がす AGV と待機パネルを選ぶ ----
 
-    private static EvacuationOption Standby(string panel, int seconds) => new(new PanelId(panel), TimeSpan.FromSeconds(seconds));
+    private static EscapeOption Standby(string panel, int seconds) => new(new PanelId(panel), TimeSpan.FromSeconds(seconds));
 
     [Fact]
     public void 搬送のないAGVを先に選ぶ()
     {
-        var decision = Evacuations.Choose(
+        var decision = Escapes.Choose(
         [
-            new EvacuationCandidate(A, T0.AddMinutes(30), [Standby("S1", 5)]),
-            new EvacuationCandidate(B, NeededBy: null, [Standby("S1", 9)]),
+            new EscapeCandidate(A, T0.AddMinutes(30), [Standby("S1", 5)]),
+            new EscapeCandidate(B, NeededBy: null, [Standby("S1", 9)]),
         ]);
 
-        var evacuate = Assert.IsType<Evacuate>(decision);
-        Assert.Equal((B, new PanelId("S1")), (evacuate.Agv, evacuate.Standby));
-        Assert.Contains("搬送のない", evacuate.Reason, StringComparison.Ordinal);
+        var escape = Assert.IsType<Escape>(decision);
+        Assert.Equal((B, new PanelId("S1")), (escape.Agv, escape.Standby));
+        Assert.Contains("搬送のない", escape.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
     public void 搬送中どうしなら必要時刻が一番遅いAGVを選ぶ()
     {
-        var decision = Evacuations.Choose(
+        var decision = Escapes.Choose(
         [
-            new EvacuationCandidate(A, T0.AddMinutes(30), [Standby("S1", 5)]),
-            new EvacuationCandidate(B, T0.AddMinutes(10), [Standby("S1", 5)]),
+            new EscapeCandidate(A, T0.AddMinutes(30), [Standby("S1", 5)]),
+            new EscapeCandidate(B, T0.AddMinutes(10), [Standby("S1", 5)]),
         ]);
 
-        var evacuate = Assert.IsType<Evacuate>(decision);
-        Assert.Equal(A, evacuate.Agv);
-        Assert.Contains("必要時刻", evacuate.Reason, StringComparison.Ordinal);
+        var escape = Assert.IsType<Escape>(decision);
+        Assert.Equal(A, escape.Agv);
+        Assert.Contains("必要時刻", escape.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
     public void 同じならIDの順に選ぶ()
     {
-        var decision = Evacuations.Choose(
+        var decision = Escapes.Choose(
         [
-            new EvacuationCandidate(B, NeededBy: null, [Standby("S1", 5)]),
-            new EvacuationCandidate(A, NeededBy: null, [Standby("S1", 5)]),
+            new EscapeCandidate(B, NeededBy: null, [Standby("S1", 5)]),
+            new EscapeCandidate(A, NeededBy: null, [Standby("S1", 5)]),
         ]);
 
-        Assert.Equal(A, Assert.IsType<Evacuate>(decision).Agv);
+        Assert.Equal(A, Assert.IsType<Escape>(decision).Agv);
     }
 
     [Fact]
     public void 逃がす先までの予約が取れないAGVは飛ばす()
     {
-        var decision = Evacuations.Choose(
+        var decision = Escapes.Choose(
         [
-            new EvacuationCandidate(B, NeededBy: null, []),
-            new EvacuationCandidate(A, T0.AddMinutes(30), [Standby("S1", 5)]),
+            new EscapeCandidate(B, NeededBy: null, []),
+            new EscapeCandidate(A, T0.AddMinutes(30), [Standby("S1", 5)]),
         ]);
 
-        Assert.Equal(A, Assert.IsType<Evacuate>(decision).Agv);
+        Assert.Equal(A, Assert.IsType<Escape>(decision).Agv);
     }
 
     [Fact]
     public void 逃がす先は移動コストが一番小さい待機パネルで同じならパネルのIDの順()
     {
-        var decision = Evacuations.Choose([new EvacuationCandidate(A, NeededBy: null, [Standby("S3", 8), Standby("S2", 4), Standby("S1", 4)])]);
+        var decision = Escapes.Choose([new EscapeCandidate(A, NeededBy: null, [Standby("S3", 8), Standby("S2", 4), Standby("S1", 4)])]);
 
-        var evacuate = Assert.IsType<Evacuate>(decision);
-        Assert.Equal(new PanelId("S1"), evacuate.Standby);
-        Assert.Contains("S1", evacuate.Reason, StringComparison.Ordinal);
+        var escape = Assert.IsType<Escape>(decision);
+        Assert.Equal(new PanelId("S1"), escape.Standby);
+        Assert.Contains("S1", escape.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
     public void どのAGVも逃がせなければ逃がさない()
     {
-        var decision = Evacuations.Choose([new EvacuationCandidate(A, NeededBy: null, []), new EvacuationCandidate(B, T0, [])]);
+        var decision = Escapes.Choose([new EscapeCandidate(A, NeededBy: null, []), new EscapeCandidate(B, T0, [])]);
 
-        Assert.IsType<NoEvacuation>(decision);
+        Assert.IsType<NoEscape>(decision);
     }
 }
