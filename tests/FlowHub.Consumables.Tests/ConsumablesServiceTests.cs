@@ -215,6 +215,35 @@ public class ConsumablesServiceTests
         Assert.Throws<InvalidOperationException>(() => f.Service.GetConsumable(new ConsumableId("C-X")));
     }
 
+    // ---- 受け渡しの途中で中断した搬送の取りやめ ----
+
+    private static TransportCanceled Canceled(TransportId transport, bool cargoLost, string requester = ConsumablesService.Requester) =>
+        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, requester, new Traffic.Contracts.AgvId("AGV-1"), Loaded: false, cargoLost);
+
+    [Fact]
+    public async Task 受け渡しの途中で取りやめた搬送の消耗品は所在不明にして受け渡しの許可を打ち切る()
+    {
+        var f = Setup();
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C9), None);
+
+        await f.Service.OnTransportCanceledAsync(Canceled(Transport1, cargoLost: true), None);
+
+        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(C9).Location);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTransferCompletedAsync(Transport1, [C9], None)); // 許可は打ち切った
+    }
+
+    [Fact]
+    public async Task 所在がわかっている取りやめでは消耗品をそのままにする()
+    {
+        var f = Setup();
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Station(Station), TransferSide.Load, C1), None);
+
+        await f.Service.OnTransportCanceledAsync(Canceled(Transport1, cargoLost: false), None);
+        await f.Service.OnTransportCanceledAsync(Canceled(Transport1, cargoLost: true, requester: "work"), None);
+
+        Assert.Equal(new AtStation(Station), f.Service.GetConsumable(C1).Location);
+    }
+
     // ---- 受け渡しの完了 ----
 
     [Fact]

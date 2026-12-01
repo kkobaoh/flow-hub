@@ -17,6 +17,7 @@ public static class ConsumablesSubscriptions
 
         // 配車から
         subscriptions.Subscribe(() => new TransferPermissionRequestedSubscriber(service));
+        subscriptions.Subscribe(() => new TransportCanceledSubscriber(service));
     }
 }
 
@@ -24,4 +25,10 @@ internal sealed class TransferPermissionRequestedSubscriber(ConsumablesService s
 {
     public Task HandleAsync(TransferPermissionRequested integrationEvent, CancellationToken cancellationToken) =>
         service.OnTransferPermissionRequestedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class TransportCanceledSubscriber(ConsumablesService service) : IEventSubscriber<TransportCanceled>
+{
+    public Task HandleAsync(TransportCanceled integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCanceledAsync(integrationEvent, cancellationToken);
 }

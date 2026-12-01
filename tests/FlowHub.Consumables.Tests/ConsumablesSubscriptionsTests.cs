@@ -66,6 +66,6 @@ public class ConsumablesSubscriptionsTests
         await bus.FlushAsync(CancellationToken.None);
 
         Assert.Equal([new TransportId(1)], stations.Grants);
-        Assert.Equal([typeof(TransferPermissionRequested)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransportCanceled)], subscriptions.SubscribedEventTypes);
     }
 }

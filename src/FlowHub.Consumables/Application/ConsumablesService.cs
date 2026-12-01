@@ -490,6 +490,40 @@ public sealed partial class ConsumablesService(
     }
 
     /// <summary>
+    /// 配車から、割り当てたあとの搬送を取りやめたと知らされた。受け渡しの途中で中断した搬送を取りやめたなら
+    /// （装置やステーションが、どこまで出し入れしたかわからない）、受け渡しの許可を打ち切り、その消耗品を所在不明にする。
+    /// 消耗品の搬送でなければ扱わない。
+    /// </summary>
+    internal async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(canceled);
+        if (canceled.Requester != Requester || !canceled.CargoLost)
+        {
+            return;
+        }
+
+        var abandoned = await LockedAsync(() =>
+        {
+            if (!_pending.Remove(canceled.Transport, out var pending))
+            {
+                return false; // 許可を出していない（断った、など）
+            }
+
+            foreach (var id in pending.Expected.Where(_consumables.ContainsKey))
+            {
+                MarkLost(id);
+            }
+
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (abandoned)
+        {
+            await PublishStockChangedAsync($"transport:{canceled.Transport}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// 装置やステーションから、受け渡しの完了の通知が来た。通知の ID を正として所在を更新し、配車に伝える。
     /// </summary>
     /// <param name="transferred">出し入れした消耗品の ID。</param>
