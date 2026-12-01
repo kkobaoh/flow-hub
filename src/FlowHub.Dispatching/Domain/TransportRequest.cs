@@ -64,4 +64,5 @@ internal sealed record StopAgv(AgvId Agv) : TransportAction;
 
 /// <summary>割り当てたあとの搬送を取りやめたことを知らせる。</summary>
 /// <param name="Loaded">AGV がものを積んだまま止まったか。</param>
-internal sealed record NotifyCanceled(TransportId Transport, AgvId Agv, bool Loaded) : TransportAction;
+/// <param name="CargoLost">受け渡しの途中で中断した搬送を取りやめたので、その受け渡しの消耗品の所在がわからなくなった。</param>
+internal sealed record NotifyCanceled(TransportId Transport, AgvId Agv, bool Loaded, bool CargoLost = false) : TransportAction;

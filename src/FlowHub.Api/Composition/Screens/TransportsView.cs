@@ -106,6 +106,8 @@ internal static class TransportTexts
         AssignedTransportStage.TransferringAtDestination => "transferringAtDestination",
         AssignedTransportStage.RaisingAtDestination => "raisingAtDestination",
         AssignedTransportStage.Interrupted => "interrupted",
+        AssignedTransportStage.InterruptedDuringTransfer => "interruptedDuringTransfer",
+        AssignedTransportStage.RaisingForRetry => "raisingForRetry",
         _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, "知らない搬送の段階です。"),
     };
 }

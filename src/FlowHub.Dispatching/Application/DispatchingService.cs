@@ -208,7 +208,9 @@ public sealed class DispatchingService(
             TransportStage.LoweringAtDestination => AssignedTransportStage.LoweringAtDestination,
             TransportStage.TransferringAtDestination => AssignedTransportStage.TransferringAtDestination,
             TransportStage.RaisingAtDestination => AssignedTransportStage.RaisingAtDestination,
+            TransportStage.Interrupted when transport.InterruptedDuringTransfer => AssignedTransportStage.InterruptedDuringTransfer,
             TransportStage.Interrupted => AssignedTransportStage.Interrupted,
+            TransportStage.RaisingForRetry => AssignedTransportStage.RaisingForRetry,
             _ => throw new InvalidOperationException($"搬送 {transport.Id} は割り当て済みの段階ではありません（{transport.Stage}）。"),
         };
         return new AgvAssignment(agv, transport.Id, source, request.Destination.Panel, request.Destination.Endpoint, stage, transport.IsPaused);
@@ -313,6 +315,43 @@ public sealed class DispatchingService(
             }
 
             var outcome = transport.RequestCancel();
+            await ExecuteAsync(transport, outcome.Actions, cancellationToken).ConfigureAwait(false);
+            return outcome.Result;
+        });
+
+    /// <summary>
+    /// 中断した搬送をやり直す（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスが自動）ときだけ受け付ける。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
+    public Task<InterruptedTransportResult> RetryInterruptedAsync(TransportId id, CancellationToken cancellationToken) =>
+        OnInterruptedAsync(id, (transport, view) => transport.Retry(view.CarrierRaised), cancellationToken);
+
+    /// <summary>
+    /// 中断した搬送を取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスが自動）ときだけ受け付ける。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
+    public Task<InterruptedTransportResult> CancelInterruptedAsync(TransportId id, CancellationToken cancellationToken) =>
+        OnInterruptedAsync(id, (transport, _) => transport.CancelInterrupted(), cancellationToken);
+
+    private Task<InterruptedTransportResult> OnInterruptedAsync(
+        TransportId id, Func<Transport, AgvView, InterruptedTransportOutcome> decide, CancellationToken cancellationToken) =>
+        RunAsync(async () =>
+        {
+            var transport = _transports.TryGetValue(id, out var found)
+                ? found
+                : throw new InvalidOperationException($"搬送 {id} はありません。");
+            if (transport.Stage != TransportStage.Interrupted)
+            {
+                return InterruptedTransportResult.NotInterrupted;
+            }
+
+            var view = traffic.GetAgv(transport.AssignedAgv!.Value);
+            if (view.State != AgvState.Idle || view.Control != ControlStatus.Auto)
+            {
+                return InterruptedTransportResult.AgvNotReady;
+            }
+
+            var outcome = decide(transport, view);
             await ExecuteAsync(transport, outcome.Actions, cancellationToken).ConfigureAwait(false);
             return outcome.Result;
         });
@@ -769,7 +808,7 @@ public sealed class DispatchingService(
                     break;
 
                 case NotifyCanceled canceled:
-                    await PublishAsync(correlationId, m => new TransportCanceled(m, canceled.Transport, request.Requester, canceled.Agv, canceled.Loaded), cancellationToken).ConfigureAwait(false);
+                    await PublishAsync(correlationId, m => new TransportCanceled(m, canceled.Transport, request.Requester, canceled.Agv, canceled.Loaded, canceled.CargoLost), cancellationToken).ConfigureAwait(false);
                     Agv(canceled.Agv).Loaded = canceled.Loaded;
                     if (canceled.Loaded && request.LoadedBy is null)
                     {

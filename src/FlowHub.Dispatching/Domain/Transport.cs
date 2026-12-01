@@ -25,12 +25,18 @@ internal enum TransportStage
     /// <summary>AGV が異常になったため中断した。</summary>
     Interrupted,
 
+    /// <summary>中断した搬送をやり直す前に、下がっていたキャリアを上げる。</summary>
+    RaisingForRetry,
+
     /// <summary>取りやめた（割り当て前、または割り当てたあと）。</summary>
     Canceled,
 }
 
 /// <summary>取りやめを頼んだ結果と、続けて頼むことや知らせること。</summary>
 internal sealed record TransportCancelOutcome(TransportCancelResult Result, IReadOnlyList<TransportAction> Actions);
+
+/// <summary>中断した搬送をやり直した・取りやめた結果と、続けて頼むことや知らせること。</summary>
+internal sealed record InterruptedTransportOutcome(InterruptedTransportResult Result, IReadOnlyList<TransportAction> Actions);
 
 /// <summary>
 /// 知らせを受けた結果。
@@ -72,6 +78,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>搬送先で受け渡しを終えた（降ろした）。</summary>
     private bool _unloaded;
 
+    /// <summary>受け渡しの途中（許可を頼んで、完了の通知がまだ）に中断した。やり直せない。</summary>
+    private bool _interruptedDuringTransfer;
+
     public TransportId Id { get; } = id;
 
     public TransportRequest Request { get; } = request;
@@ -79,6 +88,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     public TransportStage Stage { get; private set; } = TransportStage.Waiting;
 
     public AgvId? AssignedAgv { get; private set; }
+
+    /// <summary>受け渡しの途中で中断していて、やり直せない（取りやめるだけ）。</summary>
+    public bool InterruptedDuringTransfer => Stage == TransportStage.Interrupted && _interruptedDuringTransfer && !_unloaded;
 
     /// <summary>中断したときの段階。中断していなければ null。</summary>
     public TransportStage? InterruptedAt { get; private set; }
@@ -142,6 +154,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         TransportStage.RaisingAtSource => MoveTo(TransportStage.MovingToDestination),
         TransportStage.RaisingAtDestination when _cancelRequested && !_unloaded => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!.Value, Loaded: true)),
         TransportStage.RaisingAtDestination => MoveTo(TransportStage.Completed, new NotifyCompleted(Id)),
+        TransportStage.RaisingForRetry => MoveTo(_loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource),
         _ => Ignored,
     };
 
@@ -240,8 +253,63 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     public IReadOnlyList<TransportAction> Interrupt()
     {
         InterruptedAt = Stage;
+        _interruptedDuringTransfer = Stage is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination && !_commandDeferred;
         Stage = TransportStage.Interrupted;
         return [new NotifyInterrupted(Id)];
+    }
+
+    /// <summary>
+    /// 中断した搬送をやり直す。積んだかどうかで、搬送元か搬送先へ向かうところから進める。キャリアが下がっていれば、先に上げる。
+    /// 搬送先で降ろし終えていたら、完了にする。受け渡しの途中で中断していたら、やり直せない。
+    /// </summary>
+    /// <param name="carrierRaised">AGV のキャリアが上がっているか。</param>
+    public InterruptedTransportOutcome Retry(bool carrierRaised)
+    {
+        if (Stage != TransportStage.Interrupted)
+        {
+            return new(InterruptedTransportResult.NotInterrupted, []);
+        }
+
+        if (!_unloaded && _interruptedDuringTransfer)
+        {
+            return new(InterruptedTransportResult.CannotRetryDuringTransfer, []);
+        }
+
+        InterruptedAt = null;
+        _commandDeferred = false;
+        _cancelRequested = false;
+        if (_unloaded)
+        {
+            return carrierRaised
+                ? new(InterruptedTransportResult.Completed, MoveTo(TransportStage.Completed, new NotifyCompleted(Id)).Actions)
+                : new(InterruptedTransportResult.Resumed, MoveTo(TransportStage.RaisingAtDestination).Actions); // 上がったら完了
+        }
+
+        var next = !carrierRaised ? TransportStage.RaisingForRetry : _loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource;
+        return new(InterruptedTransportResult.Resumed, MoveTo(next).Actions);
+    }
+
+    /// <summary>
+    /// 中断した搬送を取りやめる。割り当てたあとの取りやめと同じく、積んでいれば「積んだまま止まった」と知らせる。
+    /// 受け渡しの途中で中断していたら、その消耗品の所在がわからなくなったと知らせる。搬送先で降ろし終えていたら、完了にする。
+    /// </summary>
+    public InterruptedTransportOutcome CancelInterrupted()
+    {
+        if (Stage != TransportStage.Interrupted)
+        {
+            return new(InterruptedTransportResult.NotInterrupted, []);
+        }
+
+        InterruptedAt = null;
+        if (_unloaded)
+        {
+            Stage = TransportStage.Completed;
+            return new(InterruptedTransportResult.Completed, [new NotifyCompleted(Id)]);
+        }
+
+        Stage = TransportStage.Canceled;
+        var loaded = _loaded && !_interruptedDuringTransfer;
+        return new(InterruptedTransportResult.Canceled, [new NotifyCanceled(Id, AssignedAgv!.Value, loaded, CargoLost: _interruptedDuringTransfer)]);
     }
 
     /// <summary>
@@ -290,7 +358,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination => new LowerCarrier(AssignedAgv!.Value),
         TransportStage.TransferringAtSource => new RequestTransferPermission(Id, Request.Source, TransferSide.Load),
         TransportStage.TransferringAtDestination => new RequestTransferPermission(Id, Request.Destination, TransferSide.Unload),
-        TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination => new RaiseCarrier(AssignedAgv!.Value),
+        TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination or TransportStage.RaisingForRetry => new RaiseCarrier(AssignedAgv!.Value),
         TransportStage.MovingToDestination => new MoveAgv(AssignedAgv!.Value, Request.Destination.Panel),
         _ => null,
     };

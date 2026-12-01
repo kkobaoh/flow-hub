@@ -17,3 +17,27 @@ public enum TransportCancelResult
     /// <summary>中断した、または終えた搬送なので、取りやめられない。</summary>
     NotCancelable,
 }
+
+/// <summary>
+/// 中断した搬送を、やり直した・取りやめた結果。断ったときは、何も変えていない。
+/// </summary>
+public enum InterruptedTransportResult
+{
+    /// <summary>やり直した（搬送元か搬送先へ向かう。キャリアが下がっていれば、先に上げる）。</summary>
+    Resumed,
+
+    /// <summary>取りやめた。</summary>
+    Canceled,
+
+    /// <summary>搬送先で降ろし終えていたので、完了にした。</summary>
+    Completed,
+
+    /// <summary>中断した搬送ではない。</summary>
+    NotInterrupted,
+
+    /// <summary>受け渡しの途中で中断したので、やり直せない（取りやめるだけ）。</summary>
+    CannotRetryDuringTransfer,
+
+    /// <summary>AGV が動かせない（位置リセットの前、コントロールステータスが自動でない）。</summary>
+    AgvNotReady,
+}

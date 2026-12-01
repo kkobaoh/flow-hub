@@ -21,6 +21,12 @@ public enum AssignedTransportStage
 
     /// <summary>AGV が異常になったため中断した（位置リセットのあとに、やり直すか取りやめるかを選ぶ）。</summary>
     Interrupted,
+
+    /// <summary>受け渡しの途中で中断した（やり直せず、取りやめるだけ）。</summary>
+    InterruptedDuringTransfer,
+
+    /// <summary>中断した搬送をやり直す前に、下がっていたキャリアを上げている。</summary>
+    RaisingForRetry,
 }
 
 /// <summary>搬送元。受け渡しをする場所か、ものを積んだまま止まっている AGV 自身。</summary>

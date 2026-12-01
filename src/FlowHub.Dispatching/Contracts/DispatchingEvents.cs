@@ -65,4 +65,5 @@ public sealed record NoParkingSpace(EventMetadata Metadata, AgvId Agv) : IIntegr
 /// </summary>
 /// <param name="Agv">止まった AGV。</param>
 /// <param name="Loaded">AGV がものを積んだまま止まったか（届けるか返すまで、その AGV にほかの搬送は割り当てない）。</param>
-public sealed record TransportCanceled(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, bool Loaded) : IIntegrationEvent;
+/// <param name="CargoLost">受け渡しの途中で中断した搬送を取りやめたので、その受け渡しの消耗品の所在がわからなくなった（要求元が所在不明にする）。</param>
+public sealed record TransportCanceled(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, bool Loaded, bool CargoLost = false) : IIntegrationEvent;
