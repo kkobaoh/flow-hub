@@ -28,6 +28,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new MoveBlockedNotifier(loggerFactory.CreateLogger<MoveBlockedNotifier>(), notices));
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
 
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));
@@ -299,4 +300,30 @@ internal sealed partial class StationReportMismatchedNotifier(ILogger<StationRep
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} の{Report}の知らせが記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string station, string report, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>搬送の段階と合わない知らせが届いた（状態は変えていない）。</summary>
+internal sealed partial class TransportReportMismatchedNotifier(ILogger<TransportReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReportMismatched>
+{
+    public Task HandleAsync(TransportReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            TransportReportKind.Arrived => "AGV が着いた",
+            TransportReportKind.CarrierLowered => "キャリアが下がった",
+            TransportReportKind.CarrierRaised => "キャリアが上がった",
+            TransportReportKind.TransferCompleted => "受け渡しを終えた",
+            _ => throw new InvalidOperationException($"想定していない搬送の知らせの種類です：{integrationEvent.Report}"),
+        };
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Requester, report, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "搬送の段階と合わない知らせを無視しました",
+            $"搬送 #{integrationEvent.Transport} に、今の段階と合わない「{report}」の知らせが届きました。搬送の状態は変えていません。",
+            cancellationToken, "viewTransports");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）に、段階と合わない「{Report}」の知らせが届いたので無視しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string requester, string report, Guid eventId, string correlationId, Guid? causationId);
 }

@@ -322,7 +322,7 @@ public sealed class DispatchingService(
                 ? found
                 : throw new InvalidOperationException($"搬送 {id} はありません。");
 
-            await ExecuteAsync(transport, transport.OnTransferCompleted().Actions, cancellationToken).ConfigureAwait(false);
+            await ApplyAsync(transport, TransportReportKind.TransferCompleted, transport.OnTransferCompleted(), cancellationToken).ConfigureAwait(false);
             return true;
         });
 
@@ -586,7 +586,7 @@ public sealed class DispatchingService(
             var agv = Agv(arrived.Agv);
             if (agv.Active is { } transport)
             {
-                await ExecuteAsync(transport, transport.OnArrived(arrived.Panel).Actions, cancellationToken).ConfigureAwait(false);
+                await ApplyAsync(transport, TransportReportKind.Arrived, transport.OnArrived(arrived.Panel), cancellationToken).ConfigureAwait(false);
             }
             else if (agv.Charging.OnArrived(arrived.Panel) == ChargingDecision.Recovered)
             {
@@ -597,10 +597,10 @@ public sealed class DispatchingService(
         });
 
     internal Task OnCarrierLoweredAsync(CarrierLowered lowered, CancellationToken cancellationToken) =>
-        OnTransportEventAsync(lowered.Agv, transport => transport.OnCarrierLowered(), cancellationToken);
+        OnTransportEventAsync(lowered.Agv, TransportReportKind.CarrierLowered, transport => transport.OnCarrierLowered(), cancellationToken);
 
     internal Task OnCarrierRaisedAsync(CarrierRaised raised, CancellationToken cancellationToken) =>
-        OnTransportEventAsync(raised.Agv, transport => transport.OnCarrierRaised(), cancellationToken);
+        OnTransportEventAsync(raised.Agv, TransportReportKind.CarrierRaised, transport => transport.OnCarrierRaised(), cancellationToken);
 
     internal Task OnAgvStoppedAsync(AgvStopped stopped, CancellationToken cancellationToken) =>
         RunAsync(() =>
@@ -684,16 +684,31 @@ public sealed class DispatchingService(
 
     // ---- 内部 ----
 
-    private Task<bool> OnTransportEventAsync(AgvId id, Func<Transport, TransportEventResult> handle, CancellationToken cancellationToken) =>
+    private Task<bool> OnTransportEventAsync(AgvId id, TransportReportKind report, Func<Transport, TransportEventResult> handle, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
             if (Agv(id).Active is { } transport)
             {
-                await ExecuteAsync(transport, handle(transport).Actions, cancellationToken).ConfigureAwait(false);
+                await ApplyAsync(transport, report, handle(transport), cancellationToken).ConfigureAwait(false);
             }
 
             return true;
         });
+
+    /// <summary>
+    /// 知らせを受けた結果を行う。段階と合わない知らせだったら（状態は変えていない）、そのことを知らせる。
+    /// </summary>
+    private async Task ApplyAsync(Transport transport, TransportReportKind report, TransportEventResult result, CancellationToken cancellationToken)
+    {
+        await ExecuteAsync(transport, result.Actions, cancellationToken).ConfigureAwait(false);
+        if (!result.Accepted)
+        {
+            await PublishAsync(
+                $"transport:{transport.Id}",
+                m => new TransportReportMismatched(m, transport.Id, transport.Request.Requester, report),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// 搬送の状態遷移が返した、頼むことと知らせることを行う。

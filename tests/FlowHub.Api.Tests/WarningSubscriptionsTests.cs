@@ -121,7 +121,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -178,6 +178,20 @@ public class WarningSubscriptionsTests
         Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
         Assert.Equal("AGV が異常になりました", notice.Title);
         Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 搬送の段階と合わない知らせを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new TransportReportMismatched(
+            EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", TransportReportKind.CarrierRaised));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("7", log.Message, StringComparison.Ordinal);
+        Assert.Contains("consumables", log.Message, StringComparison.Ordinal);
+        Assert.Equal("搬送の段階と合わない知らせを無視しました", notice.Title);
+        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("キャリアが上がった", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

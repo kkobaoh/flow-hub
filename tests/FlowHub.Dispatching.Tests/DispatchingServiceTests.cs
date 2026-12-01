@@ -447,6 +447,54 @@ public class DispatchingServiceTests
         Assert.Equal((Agv, S), (blocked.Agv, blocked.Destination));
     }
 
+    [Fact]
+    public async Task 段階と合わない交通整理からの知らせは状態を変えずに知らせる()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None); // 搬送元へ移動している途中
+
+        await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None); // 搬送元でないパネル
+
+        Assert.Equal(
+            [(id, "ToolPlanning", TransportReportKind.CarrierRaised), (id, "ToolPlanning", TransportReportKind.Arrived)],
+            events.Of<TransportReportMismatched>().Select(e => (e.Transport, e.Requester, e.Report)));
+        Assert.Empty(traffic.Lowers);
+    }
+
+    [Fact]
+    public async Task 段階と合わない受け渡しの完了は状態を変えずに知らせる()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+
+        await service.ReportTransferCompletedAsync(id, None);
+
+        Assert.Equal(TransportReportKind.TransferCompleted, Assert.Single(events.Of<TransportReportMismatched>()).Report);
+        Assert.Empty(traffic.Raises);
+    }
+
+    [Fact]
+    public async Task 段階と合う知らせでは段階と合わないと知らせない()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await LoadedTransport(service, traffic);
+        await CompleteTransport(service, traffic, id);
+
+        Assert.Single(events.Of<TransportCompleted>());
+        Assert.Empty(events.Of<TransportReportMismatched>());
+    }
+
+    [Fact]
+    public async Task 搬送をしていないAGVの知らせは段階と合わないと知らせない()
+    {
+        var (service, _, events) = Setup(A); // マニュアルでキャリアを上げ下げしたときなど
+
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        Assert.Empty(events.Of<TransportReportMismatched>());
+    }
+
     // ---- 充電 ----
 
     [Fact]
