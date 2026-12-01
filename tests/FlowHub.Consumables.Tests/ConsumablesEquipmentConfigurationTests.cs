@@ -76,7 +76,7 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
 
-        public void SaveVariety(VarietyId variety, ProcessTypeId processType) => Calls.Add($"variety {variety}");
+        public void SaveVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority) => Calls.Add($"variety {variety}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 

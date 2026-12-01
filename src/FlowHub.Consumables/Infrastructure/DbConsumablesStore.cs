@@ -34,6 +34,15 @@ public static class ConsumablesDatabase
         await using (var context = new ConsumablesDbContext(options))
         {
             await initialize(context, cancellationToken).ConfigureAwait(false);
+            if (context.Database.IsSqlite())
+            {
+                // EnsureCreated は既存の開発用 DB に列を足さない。品種の優先度の列（AddVarietyRank）を足す
+                var columns = await context.Database.SqlQueryRaw<string>("""SELECT name AS Value FROM pragma_table_info('varieties')""").ToListAsync(cancellationToken).ConfigureAwait(false);
+                if (!columns.Contains("Rank"))
+                {
+                    await context.Database.ExecuteSqlRawAsync("ALTER TABLE varieties ADD COLUMN Rank INTEGER NULL", cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
 
         return new DbConsumablesStore(() => new ConsumablesDbContext(options));
@@ -73,7 +82,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     }
 
     /// <summary>品種を登録する。加工の種類は、先に登録しておく。</summary>
-    public async Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken)
+    public async Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, VarietyPriority priority, CancellationToken cancellationToken)
     {
         await using var context = _createContext();
         if (await context.ProcessTypes.FindAsync([processType.Value], cancellationToken).ConfigureAwait(false) is null)
@@ -81,7 +90,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             throw new InvalidOperationException($"加工の種類 {processType} は登録されていません。");
         }
 
-        context.Varieties.Add(new VarietyRow { Id = variety.Value, ProcessTypeId = processType.Value });
+        context.Varieties.Add(new VarietyRow { Id = variety.Value, ProcessTypeId = processType.Value, Rank = RankOf(priority) });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -143,7 +152,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ToArray(),
             Varieties: varieties
                 .OrderBy(v => v.Id, StringComparer.Ordinal)
-                .Select(v => new VarietyConfiguration(new VarietyId(v.Id), new ProcessTypeId(v.ProcessTypeId)))
+                .Select(v => new VarietyConfiguration(new VarietyId(v.Id), new ProcessTypeId(v.ProcessTypeId)) { Priority = v.Rank is { } rank ? VarietyPriority.Rank(rank) : VarietyPriority.Unranked })
                 .ToArray(),
             StockerSettings: devices
                 .Where(d => d.HasStockerSetting)
@@ -216,17 +225,26 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveVariety(VarietyId variety, ProcessTypeId processType)
+    /// <summary>優先度を、DB の列の値にする（設定していなければ null）。</summary>
+    private static int? RankOf(VarietyPriority priority) => priority switch
+    {
+        RankedPriority ranked => ranked.Rank,
+        UnrankedPriority => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
+    };
+
+    public void SaveVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority)
     {
         using var context = _createContext();
         var row = context.Varieties.Find(variety.Value);
         if (row is null)
         {
-            context.Varieties.Add(new VarietyRow { Id = variety.Value, ProcessTypeId = processType.Value });
+            context.Varieties.Add(new VarietyRow { Id = variety.Value, ProcessTypeId = processType.Value, Rank = RankOf(priority) });
         }
         else
         {
             row.ProcessTypeId = processType.Value;
+            row.Rank = RankOf(priority);
         }
 
         context.SaveChanges();

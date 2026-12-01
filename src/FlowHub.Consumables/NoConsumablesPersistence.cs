@@ -33,7 +33,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveVariety(VarietyId variety, ProcessTypeId processType)
+    public void SaveVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority)
     {
     }
 

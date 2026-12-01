@@ -174,6 +174,28 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
+    public async Task 品種の優先度の順に積み設定していない品種はそのあとにする()
+    {
+        // B は T0 に不足していたが、優先度は A（2）と Z（1）だけに設定してある
+        var f = Setup(carrierCapacity: 2);
+        await f.Consumables.UpdateVarietyAsync(VarietyA, Process, VarietyPriority.Rank(2), None);
+        await f.Consumables.UpdateVarietyAsync(VarietyZ, Process, VarietyPriority.Rank(1), None);
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "Z-1", VarietyZ);
+        await SetAsync(f, (VarietyB, 1));
+        await f.Planning.ReplanAsync(None);
+
+        f.Time.Now = T1;
+        f.Consumables.RegisterExpectedArrival(new ConsumableId("B-1"), VarietyB);
+        await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("B-1"), None);
+        await SetAsync(f, (VarietyZ, 1), (VarietyA, 1), (VarietyB, 1));
+        await f.Planning.ReplanAsync(None);
+
+        // キャリアに入るのは2個まで。B は先に不足していたが、優先度を設定した Z と A を先に積む
+        Assert.Equal(["B-1", "Z-1,A-1"], ActiveCargo(f).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task まとめた要求の必要時刻は一番早い時刻にする()
     {
         // A は T0 から不足が続き、B は T1 に不足

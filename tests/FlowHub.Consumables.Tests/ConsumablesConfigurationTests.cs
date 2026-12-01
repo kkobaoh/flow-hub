@@ -89,7 +89,8 @@ public class ConsumablesConfigurationTests
 
         public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
 
-        public void SaveVariety(VarietyId variety, ProcessTypeId processType) => Calls.Add($"variety {variety} {processType}");
+        public void SaveVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority) =>
+            Calls.Add(priority is RankedPriority ranked ? $"variety {variety} {processType} #{ranked.Rank}" : $"variety {variety} {processType}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
@@ -241,6 +242,40 @@ public class ConsumablesConfigurationTests
         Assert.Equal(ConfigurationChangeResult.Saved, result);
         Assert.Equal(OtherProcess, f.Service.ProcessTypeOf(VarietyB).Id);
         Assert.Contains("variety B Q", f.Saved.Calls);
+    }
+
+    [Fact]
+    public async Task 品種の優先度を設定すると保存して構成に出す()
+    {
+        var f = Setup();
+
+        await f.Service.AddVarietyAsync(new VarietyId("C"), OtherProcess, VarietyPriority.Rank(1), None);
+
+        Assert.Contains("variety C Q #1", f.Saved.Calls);
+        Assert.Equal(VarietyPriority.Rank(1), f.Service.PriorityOf(new VarietyId("C")));
+        Assert.Equal(VarietyPriority.Rank(1), f.Service.ReadConfiguration().Varieties.Single(v => v.Variety == new VarietyId("C")).Priority);
+        Assert.Equal(VarietyPriority.Unranked, f.Service.PriorityOf(VarietyA)); // 設定していない
+    }
+
+    [Fact]
+    public async Task 使われている品種でも優先度だけなら変えられる()
+    {
+        var f = Setup();
+        Assert.Equal(ManualEntryResult.Saved, await StockAsync(f, "C1", VarietyA));
+
+        var result = await f.Service.UpdateVarietyAsync(VarietyA, Process, VarietyPriority.Rank(3), None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal(VarietyPriority.Rank(3), f.Service.PriorityOf(VarietyA));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(VarietyA, OtherProcess, VarietyPriority.Rank(3), None));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void 品種の優先度は1以上(int rank)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => VarietyPriority.Rank(rank));
     }
 
     [Fact]

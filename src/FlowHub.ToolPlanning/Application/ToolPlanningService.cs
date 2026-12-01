@@ -432,7 +432,8 @@ public sealed class ToolPlanningService(
             var deliverable = carried.Where(c => c.Deliverable).ToArray();
             var target = shortages
                 .Where(s => freeSlots[s.Device] > 0 && deliverable.Any(c => c.Variety == s.Variety))
-                .OrderBy(s => s.Since)
+                .OrderBy(s => s.PriorityKey)
+                .ThenBy(s => s.Since)
                 .ThenBy(s => s.Variety.Value, StringComparer.Ordinal)
                 .ThenBy(s => s.Device.Value, StringComparer.Ordinal)
                 .FirstOrDefault();
@@ -447,7 +448,7 @@ public sealed class ToolPlanningService(
             // その装置で不足している品種を、空きの数まで選ぶ
             var picks = new List<ConsumableId>();
             var since = target.Since;
-            foreach (var shortage in shortages.Where(s => s.Device == target.Device).OrderBy(s => s.Since).ThenBy(s => s.Variety.Value, StringComparer.Ordinal))
+            foreach (var shortage in shortages.Where(s => s.Device == target.Device).OrderBy(s => s.PriorityKey).ThenBy(s => s.Since).ThenBy(s => s.Variety.Value, StringComparer.Ordinal))
             {
                 var take = deliverable
                     .Where(c => c.Variety == shortage.Variety && !picks.Contains(c.Id))
@@ -495,7 +496,7 @@ public sealed class ToolPlanningService(
                 pair.Key,
                 pair.Value,
                 Since(_shortageSince, (device, pair.Key), now),
-                consumables.ProcessTypeOf(pair.Key)))
+                consumables.ProcessTypeOf(pair.Key)) { Priority = consumables.PriorityOf(pair.Key) })
             .ToArray();
     }
 

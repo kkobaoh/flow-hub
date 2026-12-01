@@ -64,7 +64,7 @@ public sealed partial class ConsumablesService(
     private readonly Dictionary<DeviceId, DeviceLayout> _devices = [];
     private readonly Dictionary<StationId, StationLayout> _stations = [];
     private readonly Dictionary<ProcessTypeId, ProcessTypeSettings> _processTypes = [];
-    private readonly Dictionary<VarietyId, ProcessTypeId> _varieties = [];
+    private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
     private readonly Dictionary<DeviceId, IReadOnlyDictionary<VarietyId, int>> _settings = [];
     private readonly Dictionary<ConsumableId, ConsumableView> _consumables = [];
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
@@ -114,7 +114,7 @@ public sealed partial class ConsumablesService(
             foreach (var variety in configuration.Varieties)
             {
                 ProcessType(variety.ProcessType);
-                Add(_varieties, variety.Variety, variety.ProcessType, "品種");
+                Add(_varieties, variety.Variety, new VarietySetting(variety.ProcessType, variety.Priority), "品種");
             }
 
             foreach (var device in configuration.Devices)
@@ -144,11 +144,15 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 品種と、その品種が属する加工の種類を登録する。
     /// </summary>
-    public void RegisterVariety(VarietyId variety, ProcessTypeId processType) =>
+    public void RegisterVariety(VarietyId variety, ProcessTypeId processType) => RegisterVariety(variety, processType, VarietyPriority.Unranked);
+
+    /// <summary>品種と、その品種が属する加工の種類と、優先度を登録する。</summary>
+    public void RegisterVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority) =>
         Locked(() =>
         {
+            ArgumentNullException.ThrowIfNull(priority);
             ProcessType(processType);
-            Add(_varieties, variety, processType, "品種");
+            Add(_varieties, variety, new VarietySetting(processType, priority), "品種");
         });
 
     /// <summary>登録されている装置（登録した順）。</summary>
@@ -652,9 +656,16 @@ public sealed partial class ConsumablesService(
             : throw new InvalidOperationException($"加工の種類 {id} は登録されていません。");
 
     private ProcessTypeId VarietyProcessType(VarietyId variety) =>
-        _varieties.TryGetValue(variety, out var processType)
-            ? processType
+        _varieties.TryGetValue(variety, out var setting)
+            ? setting.ProcessType
             : throw new InvalidOperationException($"品種 {variety} は登録されていません。");
+
+    /// <summary>品種の優先度（docs/domain.md「搬送の要求のまとめ方」）。設定していなければ <see cref="VarietyPriority.Unranked"/>。</summary>
+    /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>
+    public VarietyPriority PriorityOf(VarietyId variety) => Locked(() =>
+        _varieties.TryGetValue(variety, out var setting)
+            ? setting.Priority
+            : throw new InvalidOperationException($"品種 {variety} は登録されていません。"));
 
     private async Task LockedAsync(Action action, CancellationToken cancellationToken)
     {

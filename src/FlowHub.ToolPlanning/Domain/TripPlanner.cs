@@ -8,7 +8,19 @@ namespace FlowHub.ToolPlanning.Domain;
 /// 装置のある品種の不足。
 /// </summary>
 /// <param name="Since">最初に不足を見つけた時刻。</param>
-internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, DateTimeOffset Since, ProcessTypeSettings ProcessType);
+internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, DateTimeOffset Since, ProcessTypeSettings ProcessType)
+{
+    /// <summary>品種の優先度（docs/domain.md「搬送の要求のまとめ方」）。設定していなければ、設定した品種のあと。</summary>
+    public VarietyPriority Priority { get; init; } = VarietyPriority.Unranked;
+
+    /// <summary>積む順に並べるための、優先度の鍵（順位を設定した品種を先に、順位の小さい順）。</summary>
+    public (int Group, int Rank) PriorityKey => Priority switch
+    {
+        RankedPriority ranked => (0, ranked.Rank),
+        UnrankedPriority => (1, 0),
+        _ => throw new InvalidOperationException($"知らない優先度です：{Priority}"),
+    };
+}
 
 /// <summary>
 /// 装置から回収する消耗品。
@@ -68,7 +80,8 @@ internal static class TripPlanner
         var picks = new List<(Shortage Shortage, ConsumableId Consumable)>();
 
         var ordered = shortages
-            .OrderBy(s => s.Since)
+            .OrderBy(s => s.PriorityKey)
+            .ThenBy(s => s.Since)
             .ThenBy(s => s.Variety.Value, StringComparer.Ordinal)
             .ThenBy(s => s.Device.Value, StringComparer.Ordinal);
         foreach (var shortage in ordered)

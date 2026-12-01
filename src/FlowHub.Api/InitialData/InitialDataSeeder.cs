@@ -102,7 +102,7 @@ internal static partial class InitialDataSeeder
 
         foreach (var variety in configuration.Varieties)
         {
-            await consumables.AddVarietyAsync(variety.Variety, variety.ProcessType, cancellationToken).ConfigureAwait(false);
+            await consumables.AddVarietyAsync(variety.Variety, variety.ProcessType, variety.Priority, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var device in configuration.Devices)
