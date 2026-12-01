@@ -268,6 +268,7 @@ flowchart TD
 - `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
 - `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
   - コンテキストは、外の通信の形（DTO、JSON）を知りません。交通整理は、AGV とやり取りするための公開の形（`AgvOutgoingCommand`、`AgvReport` など）と入り口（`AgvLink`）だけを見せ、内部の型は出しません。
+  - 受け付けなかった通信（読めない通知など）は、Gateway が決めた口（`IGatewayAlerts`）で知らせます。ログに残すことと画面で知らせる文は、組み立て（`FlowHub.Api` の `GatewayAlerts`）が受け持ちます。Gateway は画面のメッセージ（Notifications）を参照しません。
 - **`clients/`** には、AGV と装置に配る DLL（`FlowHub.Client`。1つの DLL で、使うメソッドで AGV 用か装置用かを分ける）を置きます。
   - フレームワークは **netstandard2.0** です。配るのは DLL のファイルです。
   - **DTO はクライアントが持ちます**。サーバーは `FlowHub.Gateway` だけが `FlowHub.Client` を参照し、DTO だけを使います（クライアントの実装は使いません）。

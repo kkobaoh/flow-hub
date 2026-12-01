@@ -35,7 +35,20 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     private readonly RecordingPublisher _events = new();
     private readonly RecordingRegistrations _registrations = new();
     private readonly TrafficService _service;
+    private readonly RecordingAlerts _alerts = new();
     private WebApplication? _app;
+
+    /// <summary>外との窓口が知らせたことを覚えておく。</summary>
+    private sealed class RecordingAlerts : IGatewayAlerts
+    {
+        public List<(AgvId Agv, string Body)> Unreadable { get; } = [];
+
+        public Task UnreadableAgvNotificationAsync(AgvId agv, string body, CancellationToken cancellationToken)
+        {
+            Unreadable.Add((agv, body));
+            return Task.CompletedTask;
+        }
+    }
     private HttpClient? _client;
 
     public AgvEndpointsTests()
@@ -97,7 +110,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         _app = builder.Build();
-        _app.MapAgvEndpoints(new AgvLink(_service), new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System);
+        _app.MapAgvEndpoints(new AgvLink(_service), new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System, _alerts);
         await _app.StartAsync(None);
 
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -438,5 +451,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         using var response = await NotifyAsync(client, json);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var alert = Assert.Single(_alerts.Unreadable); // 受け付けず、ログに残して知らせる
+        Assert.Equal((new AgvId("AGV-1"), json), (alert.Agv, alert.Body));
     }
 }

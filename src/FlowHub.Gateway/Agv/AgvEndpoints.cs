@@ -21,9 +21,10 @@ public static class AgvEndpoints
     /// AGV との通信の窓口を登録する。
     /// </summary>
     public static RouteGroupBuilder MapAgvEndpoints(
-        this IEndpointRouteBuilder endpoints, AgvLink traffic, AgvEndpointOptions options, TimeProvider timeProvider)
+        this IEndpointRouteBuilder endpoints, AgvLink traffic, AgvEndpointOptions options, TimeProvider timeProvider, IGatewayAlerts alerts)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(alerts);
         ArgumentNullException.ThrowIfNull(traffic);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -34,7 +35,7 @@ public static class AgvEndpoints
         group.MapGet("/position", (string agvId, CancellationToken cancellationToken) =>
             GetPositionAsync(traffic, agvId, cancellationToken));
         group.MapPost("/notifications", (string agvId, HttpRequest request, CancellationToken cancellationToken) =>
-            PostNotificationAsync(traffic, agvId, request, cancellationToken));
+            PostNotificationAsync(traffic, alerts, agvId, request, cancellationToken));
         return group;
     }
 
@@ -101,9 +102,9 @@ public static class AgvEndpoints
     }
 
     /// <summary>
-    /// 通知（完了、エラー、充電残量）が届いた。形式が読めなければ 400。受け付けても、無視しても 204 を返す。
+    /// 通知（完了、エラー、充電残量）が届いた。形式が読めなければ、受け付けずに知らせて 400。受け付けても、無視しても 204 を返す。
     /// </summary>
-    private static async Task<IResult> PostNotificationAsync(AgvLink traffic, string agvId, HttpRequest request, CancellationToken cancellationToken)
+    private static async Task<IResult> PostNotificationAsync(AgvLink traffic, IGatewayAlerts alerts, string agvId, HttpRequest request, CancellationToken cancellationToken)
     {
         var id = new AgvId(agvId);
         switch (traffic.Sender(id))
@@ -119,9 +120,11 @@ public static class AgvEndpoints
         }
 
         using var reader = new StreamReader(request.Body);
-        var notification = AgvMessages.ParseNotification(await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false));
+        var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        var notification = AgvMessages.ParseNotification(body);
         if (notification is null)
         {
+            await alerts.UnreadableAgvNotificationAsync(id, body, cancellationToken).ConfigureAwait(false);
             return Results.BadRequest();
         }
 
