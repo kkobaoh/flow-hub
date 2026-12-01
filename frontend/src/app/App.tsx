@@ -11,8 +11,7 @@ import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
 import type { Permissions } from '../features/auth/permissions';
 import { useCurrentAccount, type Account } from '../features/auth/useCurrentAccount';
-import { userLogin } from '../features/auth/userLogin';
-import { endScreenSession } from '../shared/api/screenSession';
+import { useIdentity } from '../features/auth/identity';
 import { MainLayout } from './layouts/MainLayout';
 import { screens, pagePermission, type ScreenKey } from './screens';
 import { StationPage } from '../pages/StationPage';
@@ -245,6 +244,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
       setLocalMessages((ms) => [...ms, { id, at: new Date(), ...notice, unread: true }]);
     }
   };
+  const { identity, session } = useIdentity();
   const loggingOut = useRef(false);
   const [logoutError, setLogoutError] = useState('');
   async function logout() {
@@ -252,9 +252,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     loggingOut.current = true;
     setLogoutError('');
     try {
-      const session = await userLogin.session();
-      if (session) await userLogin.logout(session.requestToken);
-      endScreenSession();
+      await identity.logout();
+      session.end();
     } catch (error) {
       setLogoutError(error instanceof Error ? error.message : 'サーバーに接続できませんでした。');
     } finally {

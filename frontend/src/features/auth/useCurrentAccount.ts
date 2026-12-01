@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { screenFetch, watchDeniedOperation } from '../../shared/api/screenSession';
-import type { Permission, Permissions } from './permissions';
+import { useIdentity } from './identity';
+import type { Permissions } from './permissions';
 
 export interface Account {
   readonly userId: string;
@@ -23,16 +23,15 @@ export function useCurrentAccount(screen: string, target: string | null, connect
       refresh();
     }
   }, [connection, refresh]);
-  useEffect(() => watchDeniedOperation(refresh), [refresh]);
+  const { identity, session } = useIdentity();
+  useEffect(() => session.watchDenied(refresh), [session, refresh]);
   useEffect(() => {
     if (fixture) return;
     const controller = new AbortController();
     async function load() {
       setState({ kind: 'loading' });
       try {
-        const response = await screenFetch('/identity/user/account', { signal: controller.signal, cache: 'no-store' });
-        if (!response.ok) throw new Error('本人情報を取得できませんでした。');
-        const data: { userId: string; roleName: string; permissions: Permission[] } = await response.json();
+        const data = await identity.loadAccount(controller.signal);
         if (!controller.signal.aborted) {
           const account = { ...data, permissions: new Set(data.permissions) };
           setLastAccount(account);
@@ -44,6 +43,6 @@ export function useCurrentAccount(screen: string, target: string | null, connect
     }
     void load();
     return () => controller.abort();
-  }, [screen, target, attempt, fixture]);
+  }, [screen, target, attempt, fixture, identity]);
   return { lastAccount: fixture ?? lastAccount, account: fixture ?? (state.kind === 'ready' ? state.account : null), failed: !fixture && state.kind === 'failed', refresh };
 }

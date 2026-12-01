@@ -11,9 +11,11 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 | 初めに、パッケージを入れる | `npm ci` |
 | E2E テストのブラウザー（Chromium）を入れる（初めてのときだけ） | `npx playwright install chromium` |
 | 開発用のサーバーで画面を開く（先に、サーバーの Api を起こしておく。下の「サーバーとのつながり」） | `npm run dev` |
+| サーバーなしで画面を開く（通信の部品をモックにする。下の「通信の部品とモック」） | `npm run dev:mock` |
 | 型を確かめる | `npm run typecheck` |
 | テストを流す | `npm test`（変更を見張って流し続けるときは `npm run test:watch`） |
 | E2E テストを流す（サーバーの Api と開発用のサーバーは、テストが自分で起こす。.NET が要る） | `npm run e2e` |
+| サーバーなしで E2E テストを流す（通信の部品をモックにする。.NET は要らない） | `npm run e2e:mock` |
 | ビルドする（`dist/` に出る） | `npm run build` |
 | Storybook を開く（http://localhost:6006） | `npm run storybook` |
 | Storybook をビルドする（`storybook-static/` に出る） | `npm run build-storybook` |
@@ -42,6 +44,22 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 - すべての画面が、サーバーとつないだデータで動きます。見本のデータ（`src/app/demo/`）は、Storybook とテストで使います。
 - アプリの接続は `src/app/realtime/` で組み立てます。業務データの変換や操作の送信は各機能に置きます。テストや Storybook では `src/testing/` の `createFakeLink` を渡して動かします。
 - E2E テストは、Api をポート 5199、開発用のサーバーを 5190 で起こします。Api の DB（SQLite）は `frontend/.e2e-data/` に置きます（開発用の DB とは分けている。git には入れない）。
+
+## 通信の部品とモック
+
+- 画面が外とやり取りする部品（ポート）は3つです。
+  - `ServerLink`（`src/app/realtime/link.ts`）：画面の様子と、業務の操作
+  - `IdentityClient`（`src/features/auth/identity.ts`）：本人情報、ログアウト、利用者とロールの管理
+  - `SessionGuard`（同じ）：ログインが切れたときと、権限が足りなかったときの見張り
+- 部品は、起動のときに `src/app/services/loadServices.ts` が **1か所で組み立て**、画面へ渡します（`ServerLink` は `App` の引数、ほかの2つは `IdentityContext`）。画面の部品は、本物かモックかを知りません。
+- どちらを組み立てるかは、Vite の mode で選びます。
+  - `npm run dev`・`npm run e2e`：本物（`createRealServices`。FlowHub.Api とつなぐ）
+  - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
+- モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
+  - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
+  - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
+- モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
+- `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
 
 ## 決まりごと
 

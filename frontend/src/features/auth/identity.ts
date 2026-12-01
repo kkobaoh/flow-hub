@@ -1,0 +1,90 @@
+import { createContext, useContext } from 'react';
+import type { Permission } from './permissions';
+import { userLogin } from './userLogin';
+import type { Duration, PermissionChange } from '../user-management/users';
+import {
+  addUser,
+  changeUserRole,
+  deleteRole,
+  fetchUserDirectory,
+  resetUserPassword,
+  saveRole,
+  savePermissions,
+  setDefaultRole,
+  unlockUser,
+  type UserDirectory,
+} from '../user-management/userDirectory';
+import { endScreenSession, screenFetch, watchDeniedOperation, watchScreenSession } from '../../shared/api/screenSession';
+
+/** ログインしている人の情報（サーバーの /identity/user/account の中身）。 */
+export interface AccountData {
+  readonly userId: string;
+  readonly roleName: string;
+  readonly permissions: readonly Permission[];
+}
+
+/** 利用者とロールの管理のポート。断られたときは、理由の文を持つ例外にする。 */
+export interface UserDirectoryClient {
+  load(signal: AbortSignal): Promise<UserDirectory>;
+  saveRole(id: string | null, role: { name: string; timeout: Duration; permissions?: readonly Permission[] }): Promise<void>;
+  savePermissions(changes: readonly PermissionChange[]): Promise<void>;
+  deleteRole(roleId: string): Promise<void>;
+  setDefaultRole(roleId: string): Promise<void>;
+  changeUserRole(userId: string, roleId: string): Promise<void>;
+  unlockUser(userId: string, lockToken: string): Promise<void>;
+  /** ユーザーを加え、仮のパスワードを返す。 */
+  addUser(userId: string): Promise<string>;
+  /** 仮のパスワードを出し直し、それを返す。 */
+  resetUserPassword(userId: string): Promise<string>;
+}
+
+/** 本人とログインのポート。 */
+export interface IdentityClient {
+  /** ログインしている人の情報を読む（取れなければ例外）。 */
+  loadAccount(signal: AbortSignal): Promise<AccountData>;
+  readonly directory: UserDirectoryClient;
+  /** ログアウトする。 */
+  logout(): Promise<void>;
+}
+
+/** 画面のログインの見張りのポート（ログインが切れたら画面を閉じる、権限が足りなかったら本人情報を読み直す）。 */
+export interface SessionGuard {
+  /** ログインが切れたら stopScreen を呼ぶ。 */
+  watchExpired(stopScreen: () => void): void;
+  /** 権限が足りずに断られたら handler を呼ぶ。止めるための関数を返す。 */
+  watchDenied(handler: () => void): () => void;
+  /** 画面を閉じて、ログインの画面へ移る（ログアウトしたあと）。 */
+  end(): void;
+}
+
+/** 本物の本人とログインのポート（FlowHub.Api の /identity/user/… へ送る）。 */
+export const realIdentity: IdentityClient = {
+  async loadAccount(signal) {
+    const response = await screenFetch('/identity/user/account', { signal, cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error('本人情報を取得できませんでした。');
+    }
+    return (await response.json()) as AccountData;
+  },
+  directory: { load: fetchUserDirectory, saveRole, savePermissions, deleteRole, setDefaultRole, changeUserRole, unlockUser, addUser, resetUserPassword },
+  async logout() {
+    const session = await userLogin.session();
+    if (session) {
+      await userLogin.logout(session.requestToken);
+    }
+  },
+};
+
+/** 本物のログインの見張り。 */
+export const realSession: SessionGuard = { watchExpired: watchScreenSession, watchDenied: watchDeniedOperation, end: endScreenSession };
+
+/** 画面の部品に、本人とログインのポートを渡す。組み立て（app/services）が値を入れる。入れないとき（テストなど）は本物。 */
+export const IdentityContext = createContext<{ readonly identity: IdentityClient; readonly session: SessionGuard }>({
+  identity: realIdentity,
+  session: realSession,
+});
+
+/** 本人とログインのポートを取り出す。 */
+export function useIdentity() {
+  return useContext(IdentityContext);
+}

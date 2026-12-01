@@ -1,0 +1,145 @@
+import { panelId, type MapLayout } from '../../../features/routing/model';
+import type { Rect } from '../../../features/routing/drawing';
+import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
+import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
+import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
+import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
+import type { ServerMessage } from '../../../features/alarm/api/messages';
+import type { MapDraft } from '../../../features/routing/mapEdit';
+import type { CarrierHeight } from '../../../features/routing/api/mapDraft';
+import { sampleEquipment, sampleLayout } from '../../demo/sampleLayout';
+
+/**
+ * サーバーなしで画面を動かすときの、画面の中だけの世界（standalone）。
+ * サーバーの判断（経路、割り当て、不足の判断など）は真似ず、画面の操作で変わるところだけを持つ。
+ */
+export interface MockWorld {
+  running: boolean;
+  /** 公開中のマップ。outlines は受け渡しパネルごとの外形。 */
+  map: { version: number; layout: MapLayout; outlines: Record<string, Rect> };
+  draft: { revision: number; savedAt: Date | null; draft: MapDraft | null };
+  heights: Record<string, CarrierHeight>;
+  agvs: AgvWire[];
+  agvTypes: AgvType[];
+  /** AGV の登録（コントロールステータスは agvs から入れる）。 */
+  agvEntries: Omit<AgvEntry, 'control'>[];
+  chargeDefaults: { chargeAt: number; resumeAt: number };
+  processKinds: { name: string; carrier: string; capacity: number }[];
+  varieties: { name: string; processKind: string; expected: string[] }[];
+  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number> }[];
+  stations: { id: string; panel: string }[];
+  consumables: ConsumableData[];
+  /** ステーションに入った日時（消耗品の ID ごと）。 */
+  arrivedAt: Record<string, Date>;
+  transports: TransportData[];
+  messages: ServerMessage[];
+  nextMessage: number;
+}
+
+const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
+
+/** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
+export function createMockWorld(): MockWorld {
+  const outlines = Object.fromEntries(sampleEquipment.map((e) => [e.panel, e.outlineMm]));
+  const consumables: ConsumableData[] = [
+    station('T-0101', 'DR-5'),
+    station('T-0102', 'DR-5'),
+    station('T-0103', 'DR-8'),
+    { ...station('X-0001', null), condition: null, processType: null, checkReason: 'unregisteredId' },
+    slot('T-0201', 'DR-5', 'DEV-1', 1, 1),
+    slot('T-0202', 'DR-8', 'DEV-1', 1, 2),
+    { ...slot('T-0203', 'DR-5', 'DEV-1', 1, 3), condition: 'used', reservation: { kind: 'recovery', device: 'DEV-1', transport: null, assigned: false } },
+    slot('T-0301', 'DR-5', 'DEV-2', 1, 1),
+    { ...base('T-0401', 'DR-5'), location: { kind: 'processing', device: 'DEV-2' }, condition: 'used' },
+  ];
+  return {
+    running: false,
+    map: { version: 1, layout: sampleLayout, outlines },
+    draft: { revision: 0, savedAt: null, draft: null },
+    heights: { D1: { heightMm: 320, source: 'measured', at: at(60 * 24) } },
+    agvs: [
+      agv('AGV-1', 'P3', 90, 'idle', 'auto', 72),
+      agv('AGV-2', 'SB2', 90, 'idle', 'assignmentPaused', 35),
+      agv('AGV-3', null, null, 'unregistered', 'detached', null),
+    ],
+    agvTypes: [{ id: 'standard', name: '標準の AGV', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
+    agvEntries: [
+      { id: 'AGV-1' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
+      { id: 'AGV-2' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
+      { id: 'AGV-3' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
+    ],
+    chargeDefaults: { chargeAt: 20, resumeAt: 80 },
+    processKinds: [{ name: 'drill', carrier: 'tool-carrier', capacity: 4 }],
+    varieties: [
+      { name: 'DR-5', processKind: 'drill', expected: ['T-0901', 'T-0902'] },
+      { name: 'DR-8', processKind: 'drill', expected: [] },
+    ],
+    devices: [
+      { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 } },
+      { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 } },
+      { id: 'DEV-3', panel: 'SP', slots: [2], setting: {} },
+    ],
+    stations: [{ id: 'ST-1', panel: 'ST' }],
+    consumables,
+    arrivedAt: Object.fromEntries(consumables.filter((c) => c.location.kind === 'station').map((c, i) => [c.id, at(120 - i * 10)])),
+    transports: [
+      {
+        id: 12,
+        source: 'ST-1',
+        destination: 'DEV-1',
+        neededBy: at(-30),
+        purpose: 'delivery',
+        cargo: [{ variety: 'DR-8', count: 1 }],
+        stage: 'waiting',
+        agv: null,
+        paused: false,
+      },
+    ],
+    messages: [
+      { sequence: 1, at: at(5), title: 'サーバーなしで動かしています', detail: '表示と操作は、画面の中だけの見本のデータです。読み込み直すと元に戻ります。' },
+    ],
+    nextMessage: 2,
+  };
+
+  function base(id: string, variety: string | null): ConsumableData {
+    return {
+      id,
+      variety,
+      processType: variety === null ? null : 'drill',
+      condition: 'new',
+      location: { kind: 'unknown' },
+      checkReason: null,
+      reservation: null,
+      designation: null,
+      shipping: false,
+    };
+  }
+
+  function station(id: string, variety: string | null): ConsumableData {
+    return { ...base(id, variety), location: { kind: 'station', station: 'ST-1' } };
+  }
+
+  function slot(id: string, variety: string, device: string, stocker: number, slotNumber: number): ConsumableData {
+    return { ...base(id, variety), location: { kind: 'slot', device, stocker, slot: slotNumber } };
+  }
+
+  function agv(id: string, panel: string | null, heading: number | null, state: AgvWire['state'], control: AgvWire['control'], battery: number | null): AgvWire {
+    return {
+      id,
+      panel,
+      heading,
+      state,
+      control,
+      carrierMoving: false,
+      batteryPercent: battery,
+      reservedPanels: panel === null ? [] : [panel],
+      route: [],
+      transport: null,
+    };
+  }
+}
+
+/** マップのパネル（ID が公開中の版にあるか確かめるため）。 */
+export function hasPanel(world: MockWorld, id: string): boolean {
+  return world.map.layout.panels.some((p) => p.id === panelId(id));
+}

@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
-import { savePermissions, saveRole, addUser, changeUserRole, deleteRole, resetUserPassword, setDefaultRole, unlockUser, fetchUserDirectory, DirectoryAccessError, type UserDirectory } from '../features/user-management/userDirectory';
+import { DirectoryAccessError, type UserDirectory } from '../features/user-management/userDirectory';
+import { useIdentity, type UserDirectoryClient } from '../features/auth/identity';
 import { plainButton } from '../shared/components/forms';
 import { UsersPage } from './UsersPage';
 
 type View = { kind: 'loading' | 'login' | 'failed' } | { kind: 'ready'; data: UserDirectory };
 
-export function UserDirectoryPage({ load = fetchUserDirectory, canManage = true }: { readonly load?: typeof fetchUserDirectory; readonly canManage?: boolean }) {
+/** 利用者とロールの管理。読み書きは、注入した利用者とロールの管理のポートを通す（load を渡せば、読むのだけ差し替える）。 */
+export function UserDirectoryPage({ load: loadOverride, canManage = true }: { readonly load?: UserDirectoryClient['load']; readonly canManage?: boolean }) {
+  const { directory } = useIdentity().identity;
+  const load = loadOverride ?? directory.load;
+  const { savePermissions, saveRole, addUser, changeUserRole, deleteRole, resetUserPassword, setDefaultRole, unlockUser } = directory;
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
