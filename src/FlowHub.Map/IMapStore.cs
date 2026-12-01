@@ -1,7 +1,10 @@
+using FlowHub.Map.Application;
+using FlowHub.Map.Infrastructure;
+
 namespace FlowHub.Map;
 
 /// <summary>
-/// マップの保存場所。今の版のスナップショットと、受け渡しパネルごとのキャリアの高さを持つ。
+/// マップを読む側（交通整理、配車）の窓口。今の版のスナップショットと、受け渡しパネルごとのキャリアの高さを持つ。
 /// </summary>
 /// <remarks>
 /// キャリアの高さは、たびたび変わり、経路探索や予約に関係しないので、スナップショット（版）とは別に持つ。
@@ -14,105 +17,51 @@ public interface IMapStore
     /// <summary>今の版の番号（公開した順に 1 から）。まだ公開していなければ 0。</summary>
     int CurrentVersion { get; }
 
-    /// <summary>マップを公開して、今の版にする。</summary>
-    void Publish(MapSnapshot snapshot);
-
     /// <summary>受け渡しパネルのキャリアを下げる高さ（mm）。設定されていなければ null。</summary>
     int? CarrierHeightOf(PanelId panel);
 
     /// <summary>
-    /// 受け渡しパネルのキャリアを下げる高さを設定する（現場での手入力、または AGV の自動測定）。新しく設定されたほうを使う。
+    /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う。
     /// </summary>
+    /// <exception cref="InvalidOperationException">マップを公開する前のとき。</exception>
+    /// <exception cref="ArgumentException">受け渡しパネルでないとき。</exception>
     void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
+
+    /// <summary>受け渡しパネルのキャリアの高さの設定（高さ、出どころ、日時）。設定されていなければ null。</summary>
+    CarrierHeightSetting? CarrierHeightSettingOf(PanelId panel);
 }
 
 /// <summary>
-/// マップの保存場所（メモリーの中）。テストで使い、DB に保存する置き場（<see cref="Infrastructure.DbMapStore"/>）の手元の写しにも使う。
+/// マップを編集する側（組み立て。画面の窓口と初期データ）の窓口。読む側の窓口に、公開、キャリアの高さの手入力、下書きを加える。
 /// </summary>
-public sealed class InMemoryMapStore : IMapStore
+public interface IMapEditor : IMapStore
 {
-    private readonly Lock _lock = new();
-    private readonly Dictionary<PanelId, (int HeightMm, DateTimeOffset SetAt)> _heights = [];
-    private MapSnapshot? _current;
-    private int _version;
-
-    public MapSnapshot? Current
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _current;
-            }
-        }
-    }
-
-    public int CurrentVersion
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _version;
-            }
-        }
-    }
-
-    public void Publish(MapSnapshot snapshot) => Publish(snapshot, version: null);
-
-    /// <summary>マップを今の版にする。番号を指定しなければ、次の番号にする（DB から読んだときは、DB の番号を使う）。</summary>
-    internal void Publish(MapSnapshot snapshot, int? version)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        lock (_lock)
-        {
-            _current = snapshot;
-            _version = version ?? _version + 1;
-        }
-    }
-
-    public int? CarrierHeightOf(PanelId panel)
-    {
-        lock (_lock)
-        {
-            return _heights.TryGetValue(panel, out var height) ? height.HeightMm : null;
-        }
-    }
-
-    public void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => TrySetCarrierHeight(panel, heightMm, setAt);
+    /// <summary>マップを公開して、次の番号の今の版にする。</summary>
+    void Publish(MapSnapshot snapshot);
 
     /// <summary>
-    /// キャリアの高さを設定する。すでに新しい設定があって、設定しなかったときは false。
+    /// 人が画面から入れたキャリアの高さを設定する。すぐ使う。null なら設定なしにする（AGV が測る）。
     /// </summary>
-    internal bool TrySetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightMm);
-        lock (_lock)
-        {
-            var map = _current ?? throw new InvalidOperationException("マップを公開する前は、キャリアの高さを設定できません。");
-            if (!map.Panels.Any(p => p.Id == panel && p.Type == PanelType.Transfer))
-            {
-                throw new ArgumentException($"{panel} は受け渡しパネルではありません。", nameof(panel));
-            }
+    /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
+    CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int? heightMm, DateTimeOffset setAt);
 
-            if (_heights.TryGetValue(panel, out var existing) && existing.SetAt > setAt)
-            {
-                return false; // すでに新しい設定がある
-            }
-
-            _heights[panel] = (heightMm, setAt);
-            return true;
-        }
-    }
+    /// <summary>今の下書き。</summary>
+    MapDraftState ReadDraft();
 
     /// <summary>
-    /// 保存しておいたキャリアの高さを戻す（起動したとき）。保存したときに確かめているので、もう一度は確かめない。
+    /// 下書きを保存する（検証しない）。読んだときの番号が今の番号と違えば（ほかの人が保存したか消した）、上書きせずに断る。
     /// </summary>
-    internal void RestoreCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
-    {
-        lock (_lock)
-        {
-            _heights[panel] = (heightMm, setAt);
-        }
-    }
+    MapDraftSave SaveDraft(int expectedRevision, MapDraft draft, DateTimeOffset savedAt);
+
+    /// <summary>下書きを消す（公開したとき）。番号は進める（消す前に読んだ人の保存を断るため）。</summary>
+    void DeleteDraft();
+}
+
+/// <summary>
+/// DB に残さないマップの窓口を作る（テストと、DB を使わない組み立てのため）。DB に残すものは <see cref="MapDatabase.OpenAsync"/> で開く。
+/// </summary>
+public static class InMemoryMap
+{
+    /// <summary>まだ何も公開していない、DB に残さないマップの窓口。</summary>
+    public static IMapEditor Create() => new MapService(new InMemoryMapRepository());
 }

@@ -17,6 +17,28 @@ public sealed record TransferPermissionRequested(
     string Endpoint,
     TransferSide Side) : IIntegrationEvent;
 
+/// <summary>
+/// 搬送の段階と合わない知らせ（搬送元へ移動している途中に「キャリアが上がった」が届いた、など）が届いた。状態は変えていない（ログに残し、画面で警告する）。
+/// </summary>
+/// <param name="Report">届いた知らせの種類。</param>
+public sealed record TransportReportMismatched(EventMetadata Metadata, TransportId Transport, string Requester, TransportReportKind Report) : IIntegrationEvent;
+
+/// <summary>搬送を進める知らせの種類。</summary>
+public enum TransportReportKind
+{
+    /// <summary>AGV がパネルに着いた。</summary>
+    Arrived,
+
+    /// <summary>キャリアが下がった。</summary>
+    CarrierLowered,
+
+    /// <summary>キャリアが上がった。</summary>
+    CarrierRaised,
+
+    /// <summary>受け渡しの相手が、受け渡しを終えた。</summary>
+    TransferCompleted,
+}
+
 /// <summary>搬送が完了した。</summary>
 public sealed record TransportCompleted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
 

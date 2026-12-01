@@ -9,14 +9,18 @@ namespace FlowHub.Consumables.Application;
 /// </summary>
 /// <param name="Variety">品種。未登録の ID を仮に登録したもの（照合のエラーなど）は、わからないので null。</param>
 /// <param name="ProcessType">加工の種類。ステーションで読み取った未登録の ID など、わからなければ null。</param>
-/// <param name="NeedsCheck">記録と現物が合わず、人の確認が要る（ステーションで届ける候補にしない）。</param>
+/// <param name="Check">記録と現物が合わず、人の確認が要るか（要確認なら、ステーションで届ける候補にしない）と、そのわけ。</param>
 public sealed record ConsumableView(
     ConsumableId Id,
     VarietyId? Variety,
     ProcessTypeId? ProcessType,
     ConsumableCondition Condition,
     ConsumableLocation Location,
-    bool NeedsCheck = false);
+    NeedsCheckReason Check = NeedsCheckReason.NotNeeded)
+{
+    /// <summary>人の確認が要る。</summary>
+    public bool NeedsCheck => Check != NeedsCheckReason.NotNeeded;
+}
 
 /// <summary>
 /// 受け渡しの完了の通知を受けた結果。通知の ID を正として所在を更新し、食い違いを返す（ログに残し、画面で警告する）。
@@ -63,8 +67,8 @@ public sealed partial class ConsumablesService(
     private readonly Dictionary<ConsumableId, ConsumableView> _consumables = [];
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
 
-    /// <summary>ステーションに入庫した順の番号（先入れ先出しの仮の基準）。</summary>
-    private readonly Dictionary<ConsumableId, long> _arrivalOrder = [];
+    /// <summary>ステーションに入庫した順の番号（先入れ先出しの基準）と日時。DB には残さない（在庫と所在と一緒に、未決事項 #14 で決める）。</summary>
+    private readonly Dictionary<ConsumableId, Arrival> _arrivals = [];
     private long _nextArrival = 1;
 
     /// <summary>届ける予約（消耗品 → 届け先の装置）。装置で降ろしたら外す。</summary>
@@ -159,6 +163,10 @@ public sealed partial class ConsumablesService(
             _stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
             Endpoints.Station(station)));
 
+    /// <summary>加工の種類にあるキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
+    public IReadOnlyList<CarrierTypeId> CarrierTypes =>
+        Locked(() => _processTypes.Values.Select(p => p.Carrier).Distinct().OrderBy(c => c.Value, StringComparer.Ordinal).ToArray());
+
     /// <summary>品種が属する加工の種類の設定。</summary>
     public ProcessTypeSettings ProcessTypeOf(VarietyId variety) => Locked(() => ProcessType(VarietyProcessType(variety)));
 
@@ -196,31 +204,51 @@ public sealed partial class ConsumablesService(
 
     public ConsumableView GetConsumable(ConsumableId id) => Locked(() => Consumable(id));
 
+    /// <summary>消耗品の今の様子。登録されていなければ（出庫して記録から消えたものなど）false。</summary>
+    public bool TryGetConsumable(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ConsumableView? view)
+    {
+        var found = Locked(() => _consumables.GetValueOrDefault(id));
+        view = found;
+        return found is not null;
+    }
+
     // ---- 不足と回収の判断 ----
 
     /// <summary>
     /// 装置のストッカーの設定（品種ごとにストックしておく個数）を変える。
     /// </summary>
-    public async Task SetStockerSettingAsync(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, CancellationToken cancellationToken)
+    /// <returns>保存したか。個数の合計がスロットの数を超えていたら、保存しない。</returns>
+    public async Task<StockerSettingResult> SetStockerSettingAsync(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(counts);
 
-        await LockedAsync(() =>
+        var result = await LockedAsync(() =>
         {
-            Layout(device);
+            var layout = Layout(device);
             foreach (var (variety, count) in counts)
             {
                 VarietyProcessType(variety);
                 ArgumentOutOfRangeException.ThrowIfNegative(count, nameof(counts));
             }
 
+            if (counts.Values.Sum() > layout.SlotsPerStocker.Sum())
+            {
+                return StockerSettingResult.ExceedsSlots;
+            }
+
             var setting = new Dictionary<VarietyId, int>(counts);
             _persistence.SaveStockerSetting(device, setting);
             _settings[device] = setting;
-            return Task.CompletedTask;
+            _setupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
+            return StockerSettingResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        if (result == StockerSettingResult.Saved)
+        {
+            await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -248,7 +276,10 @@ public sealed partial class ConsumablesService(
     /// <remarks>
     /// 取り込み中の元のスロットは、届ける数の上限では空きとして数える（足りなければ入れ先に使うため）。
     /// </remarks>
-    public DeviceNeeds EvaluateDevice(DeviceId device) => Locked(() =>
+    public DeviceNeeds EvaluateDevice(DeviceId device) => Locked(() => Evaluate(device));
+
+    /// <summary>装置の不足と回収を判断する（ロックの中で呼ぶ）。</summary>
+    private DeviceNeeds Evaluate(DeviceId device)
     {
         var layout = Layout(device);
         var capacity = layout.SlotsPerStocker.Sum();
@@ -298,7 +329,7 @@ public sealed partial class ConsumablesService(
             .ToArray();
 
         return new DeviceNeeds(evaluation.Shortages, recoveries, free);
-    });
+    }
 
     // ---- ステーションの在庫と予約 ----
 
@@ -311,7 +342,7 @@ public sealed partial class ConsumablesService(
         ForgetInvalidDesignations();
         return _consumables.Values
             .Where(c => c.Variety == variety && IsDeliverable(c) && !_deliveries.ContainsKey(c.Id) && !_designations.ContainsKey(c.Id))
-            .OrderBy(c => _arrivalOrder.GetValueOrDefault(c.Id))
+            .OrderBy(c => ArrivalOrder(c.Id))
             .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))
             .ToArray();
     });
@@ -414,6 +445,7 @@ public sealed partial class ConsumablesService(
             return; // ほかのコンテキストが頼んだ搬送
         }
 
+        TransferPermissionRefused? refused = null;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -422,12 +454,20 @@ public sealed partial class ConsumablesService(
 
             if (device is { } deviceId)
             {
-                var slots = requested.Side == TransferSide.Unload
-                    ? AllocateSlots(deviceId, cargo)
-                    : cargo.Select(id => new CargoSlot(id, SlotOf(id))).ToArray();
-
-                _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
-                await devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, cancellationToken).ConfigureAwait(false);
+                switch (DecideSlots(deviceId, requested.Side, cargo))
+                {
+                    case SlotsDecided { Slots: var slots }:
+                        _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
+                        await devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, cancellationToken).ConfigureAwait(false);
+                        break;
+                    case SlotsRefused refusal:
+                        // 許可を出さない（搬送は受け渡し待ちのまま止まる）
+                        refused = new TransferPermissionRefused(
+                            EventMetadata.Start($"transport:{requested.Transport}", timeProvider), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
+                        break;
+                    default:
+                        throw new InvalidOperationException("想定していないスロットの決め方の結果です。");
+                }
             }
             else
             {
@@ -439,6 +479,11 @@ public sealed partial class ConsumablesService(
         finally
         {
             _gate.Release();
+        }
+
+        if (refused is not null)
+        {
+            await publisher.PublishAsync(refused, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -481,6 +526,13 @@ public sealed partial class ConsumablesService(
 
         await dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
         await PublishStockChangedAsync($"transport:{transport}", cancellationToken).ConfigureAwait(false);
+        if (report.HasMismatch)
+        {
+            await publisher.PublishAsync(
+                new TransferMismatched(EventMetadata.Start($"transport:{transport}", timeProvider), transport, report.Missing, report.Unexpected, report.UnknownIds),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         return report;
     }
 
@@ -508,13 +560,36 @@ public sealed partial class ConsumablesService(
     }
 
     /// <summary>
-    /// ステーションに入ったら、入庫した順の番号を付ける。
+    /// ステーションに入ったら、入庫した順の番号と日時を付ける。
     /// </summary>
     private void NoteArrival(ConsumableId id, ConsumableLocation location)
     {
         if (location is AtStation)
         {
-            _arrivalOrder[id] = _nextArrival++;
+            _arrivals[id] = new Arrival(_nextArrival++, timeProvider.GetUtcNow());
+        }
+    }
+
+    /// <summary>入庫した順の番号（ステーションに入っていなければ 0）。</summary>
+    private long ArrivalOrder(ConsumableId id) => _arrivals.TryGetValue(id, out var arrival) ? arrival.Order : 0;
+
+    /// <summary>装置からの通知が記録と食い違っていたら、知らせる。</summary>
+    private async Task PublishMismatchAsync(DeviceId device, DeviceReportKind kind, NotificationReport report, CancellationToken cancellationToken)
+    {
+        if (report.Mismatched.Count > 0)
+        {
+            await publisher.PublishAsync(
+                new DeviceReportMismatched(EventMetadata.Start($"device:{device}", timeProvider), device, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>ステーションからの知らせが記録と食い違っていたら、知らせる。</summary>
+    private async Task PublishMismatchAsync(StationId station, StationReportKind kind, NotificationReport report, CancellationToken cancellationToken)
+    {
+        if (report.Mismatched.Count > 0)
+        {
+            await publisher.PublishAsync(
+                new StationReportMismatched(EventMetadata.Start($"station:{station}", timeProvider), station, kind, report.Mismatched), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -595,7 +670,7 @@ public sealed partial class ConsumablesService(
     /// 入れ先のスロットを、空いているうち番号が一番小さいものから決める。消耗品があるスロットと、入れ先に決めたスロットは使わない。
     /// 空いているスロットが足りなければ、取り込み中の元のスロットも番号の順に使う。
     /// </summary>
-    private CargoSlot[] AllocateSlots(DeviceId device, ConsumableId[] cargo)
+    private SlotDecision AllocateSlots(DeviceId device, ConsumableId[] cargo)
     {
         var layout = Layout(device);
 
@@ -620,26 +695,60 @@ public sealed partial class ConsumablesService(
             .OrderBy(slot => homes.Contains(slot))
             .ThenBy(slot => slot)
             .ToArray();
-        if (available.Length < cargo.Length)
-        {
-            throw new InvalidOperationException($"装置 {device} のストッカーに、空いているスロットが足りません。");
-        }
-
-        return cargo.Select((id, index) => new CargoSlot(id, available[index])).ToArray();
+        return available.Length < cargo.Length
+            ? new SlotsRefused(TransferRefusalReason.NotEnoughFreeSlots, cargo)
+            : new SlotsDecided([.. cargo.Select((id, index) => new CargoSlot(id, available[index]))]);
     }
 
     /// <summary>
-    /// 回収で取り出すスロット。ストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。
+    /// 装置での受け渡しのスロットを決める。降ろすときは入れ先、回収するときは取り出すスロット。決められなければ断る。
     /// </summary>
-    private SlotRef SlotOf(ConsumableId id) =>
-        _consumables.TryGetValue(id, out var consumable)
-            ? consumable.Location switch
-            {
-                InStocker stocker => stocker.Slot,
-                UnknownLocation { Slot: { } slot } => slot,
-                _ => throw new InvalidOperationException($"消耗品 {id} はストッカーにありません。"),
-            }
-            : throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
+    private SlotDecision DecideSlots(DeviceId device, TransferSide side, ConsumableId[] cargo)
+    {
+        switch (side)
+        {
+            case TransferSide.Unload:
+                return AllocateSlots(device, cargo);
+            case TransferSide.Load:
+                var missing = cargo.Where(id => !TryGetStockerSlot(device, id, out _)).ToArray();
+                if (missing.Length > 0)
+                {
+                    return new SlotsRefused(TransferRefusalReason.NotInStocker, missing);
+                }
+
+                return new SlotsDecided([.. cargo.Select(id => TryGetStockerSlot(device, id, out var slot) ? new CargoSlot(id, slot) : throw new InvalidOperationException($"消耗品 {id} はストッカーにありません。"))]);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(side), side, "想定していない受け渡しの向きです。");
+        }
+    }
+
+    /// <summary>
+    /// 回収で取り出すスロット。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。
+    /// </summary>
+    private bool TryGetStockerSlot(DeviceId device, ConsumableId id, out SlotRef slot)
+    {
+        switch (_consumables.TryGetValue(id, out var consumable) ? consumable.Location : null)
+        {
+            case InStocker stocker when stocker.Device == device:
+                slot = stocker.Slot;
+                return true;
+            case UnknownLocation { Slot: { } lostSlot } lost when lost.Device == device:
+                slot = lostSlot;
+                return true;
+            default:
+                slot = default;
+                return false;
+        }
+    }
+
+    /// <summary>装置での受け渡しのスロットを決めた結果。</summary>
+    private abstract record SlotDecision;
+
+    /// <summary>スロットを決めた。</summary>
+    private sealed record SlotsDecided(CargoSlot[] Slots) : SlotDecision;
+
+    /// <summary>決められないので、許可を断る。</summary>
+    private sealed record SlotsRefused(TransferRefusalReason Reason, ConsumableId[] Consumables) : SlotDecision;
 
     private static void Add<TKey, TValue>(Dictionary<TKey, TValue> items, TKey key, TValue value, string kind)
         where TKey : notnull
@@ -668,6 +777,9 @@ public sealed partial class ConsumablesService(
             _gate.Release();
         }
     }
+
+    /// <summary>ステーションに入った順の番号と日時。</summary>
+    private sealed record Arrival(long Order, DateTimeOffset At);
 
     /// <summary>
     /// 許可を出して、完了の通知を待っている受け渡し。

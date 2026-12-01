@@ -8,6 +8,7 @@ internal sealed record LogEntry(LogLevel Level, string Category, string Message)
 internal sealed class RecordingLoggerProvider : ILoggerProvider
 {
     private readonly List<LogEntry> _entries = [];
+    public Action<LogEntry>? OnRecorded { get; set; }
 
     public IReadOnlyList<LogEntry> Entries
     {
@@ -32,6 +33,7 @@ internal sealed class RecordingLoggerProvider : ILoggerProvider
         {
             _entries.Add(entry);
         }
+        OnRecorded?.Invoke(entry);
     }
 
     private sealed class RecordingLogger(RecordingLoggerProvider provider, string category) : ILogger

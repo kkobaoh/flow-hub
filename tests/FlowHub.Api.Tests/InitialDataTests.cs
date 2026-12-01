@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using FlowHub.Gateway.Agv;
 using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
 using FlowHub.Api.InitialData;
@@ -76,7 +77,7 @@ public sealed class InitialDataTests : IDisposable
 
     private async Task<FlowHubSystem> StartAsync(string? initialData, TimeProvider? clock = null, bool startOnLaunch = false)
     {
-        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), initialData, startOnLaunch);
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), initialData, startOnLaunch, HasSetupPassword: true);
         var system = await FlowHubSystem.StartAsync(settings, clock ?? TimeProvider.System, _loggerFactory, Token);
         _systems.Add(system);
         return system;
@@ -99,6 +100,7 @@ public sealed class InitialDataTests : IDisposable
         Assert.Equal([new DeviceId("DEV-1"), new DeviceId("DEV-2")], system.Consumables.Devices);
         Assert.Equal([new StationId("ST-1")], system.Consumables.Stations);
         Assert.Equal(13, (await OpenMapAsync())!.Panels.Count);
+        Assert.Equal("標準の AGV", Assert.Single(system.Fleet.Current.Types).Name); // 初期データには、種類の名前も書ける
     }
 
     [Fact]

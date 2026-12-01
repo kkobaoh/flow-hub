@@ -7,6 +7,7 @@ using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
+using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Notifications;
@@ -15,6 +16,7 @@ using FlowHub.Simulator;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Application;
+using FlowHub.Gateway.Agv;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -35,8 +37,10 @@ namespace FlowHub.Api.Composition;
 internal sealed partial class FlowHubSystem : IDisposable
 {
     private readonly AgvEndpointOptions _agvEndpoints;
+    private readonly FirstAdministratorStore _firstAdministrator;
     private readonly TimeProvider _timeProvider;
-    private readonly IMapStore _map;
+    private readonly IMapEditor _map;
+    private readonly MapValidationOptions _mapValidation;
     private volatile ScreenFeed? _screen;
 
     private FlowHubSystem(
@@ -46,10 +50,14 @@ internal sealed partial class FlowHubSystem : IDisposable
         ConsumablesService consumables,
         ToolPlanningService toolPlanning,
         INoticeBoard notices,
-        IMapStore map,
+        IMapEditor map,
+        MapValidationOptions mapValidation,
+        MapPublisher mapPublisher,
+        FleetCatalog fleet,
         AgvEndpointOptions agvEndpoints,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider, FirstAdministratorStore firstAdministrator)
     {
+        Fleet = fleet;
         Events = events;
         Traffic = traffic;
         Dispatching = dispatching;
@@ -57,8 +65,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         ToolPlanning = toolPlanning;
         Notices = notices;
         _map = map;
+        _mapValidation = mapValidation;
+        MapPublisher = mapPublisher;
         _agvEndpoints = agvEndpoints;
         _timeProvider = timeProvider;
+        _firstAdministrator = firstAdministrator;
     }
 
     public InProcessEventBus Events { get; }
@@ -70,6 +81,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     public ConsumablesService Consumables { get; }
 
     public ToolPlanningService ToolPlanning { get; }
+
+    /// <summary>AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。</summary>
+    internal FleetCatalog Fleet { get; }
+
+    /// <summary>マップの下書きの検証と公開。</summary>
+    internal MapPublisher MapPublisher { get; }
 
     /// <summary>画面で知らせるメッセージの置き場。</summary>
     public INoticeBoard Notices { get; }
@@ -88,12 +105,20 @@ internal sealed partial class FlowHubSystem : IDisposable
         void Configure(DbContextOptionsBuilder builder, string schema) => Databases.Configure(builder, database, schema);
         Task Initialize(DbContext context, CancellationToken token) => Databases.InitializeAsync(context, database, token);
 
+        var logger = loggerFactory.CreateLogger<FlowHubSystem>();
+        var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
+        var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
+        if (!setupComplete && !settings.HasSetupPassword)
+        {
+            LogMissingSetupPassword(logger);
+            throw new InvalidOperationException(MissingSetupPassword);
+        }
+
         var map = await MapDatabase.OpenAsync(b => Configure(b, MapDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var trafficStore = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
-        var logger = loggerFactory.CreateLogger<FlowHubSystem>();
         if (settings.InitialDataPath is { } initialData)
         {
             await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, consumablesStore, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
@@ -103,7 +128,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var events = new InProcessEventBus(subscriptions);
         var simulator = new EquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>());
 
-        var traffic = new TrafficService(map, events, timeProvider, trafficStore, settings.Planning, controlStatuses: trafficStore);
+        var traffic = new TrafficService(map, events, timeProvider, trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
@@ -114,9 +139,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
         ToolPlanningSubscriptions.Register(subscriptions, toolPlanning);
-        ApiSubscriptions.Register(subscriptions, loggerFactory, notices);
+        var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => consumables.CarrierTypes, loggerFactory.CreateLogger<FleetCatalog>());
+        await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
+        ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.AgvEndpoints, timeProvider);
+        var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, notices, loggerFactory.CreateLogger<MapPublisher>());
+        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator);
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
         simulator.Attach(new ConsumablesSimulationTarget(consumables), system.AfterWorkAsync);
@@ -138,11 +166,14 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// 画面とつなぐ SignalR のサービスを登録する（<c>app.Build()</c> の前に呼ぶ）。
     /// </summary>
-    public static void AddScreenServices(IServiceCollection services)
+    public static void AddScreenServices(IServiceCollection services, DatabaseOptions database)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSignalR();
+        SetupEndpoints.AddServices(services);
+        UserLoginEndpoints.AddServices(services, database);
+        services.AddSingleton<ScreenConnections>();
         services.AddSingleton<IScreenBroadcast, HubScreenBroadcast>();
         services.AddSingleton(provider => new ScreenFeed(
             provider.GetRequiredService<IScreenBroadcast>(),
@@ -157,6 +188,36 @@ internal sealed partial class FlowHubSystem : IDisposable
     {
         var assignments = Dispatching.ListAssignments().ToDictionary(a => a.Agv);
         return [.. Traffic.ListAgvs().Select(view => AgvSnapshot.From(view, assignments.GetValueOrDefault(view.Id), TransferEndpointNames.DisplayName))];
+    }
+
+    /// <summary>
+    /// 画面へ送る搬送の一覧を読む。配車の搬送に、頼んだ側（搬送計画）から聞いた中身を、搬送の番号で結び付ける（それぞれ別々に読む）。
+    /// 中身を先に読むので、読むあいだに頼まれた搬送は、中身がわからないまま送ることがある（そのあとの後始末で読み直す）。
+    /// </summary>
+    private IReadOnlyList<TransportSnapshot> ReadTransports()
+    {
+        var descriptions = ToolPlanning.DescribeTransports();
+        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName))];
+    }
+
+    /// <summary>
+    /// 画面へ送る、すべての消耗品の記録を読む。予約の付いた消耗品には、入っている搬送の番号と、AGV を割り当て済みかを結び付ける（それぞれ別々に読む）。
+    /// </summary>
+    private IReadOnlyList<ConsumableSnapshot> ReadConsumables()
+    {
+        var transports = new ConsumableTransports(Dispatching.ListTransports(), ToolPlanning.DescribeTransports(), TransferEndpointNames.DisplayName);
+        return [.. Consumables.ReadConsumables().Select(record => ConsumableSnapshot.From(record, transports))];
+    }
+
+    /// <summary>
+    /// 画面へ送る、AGV と AGV の種類の登録を読む。登録（メモリに写したもの）に、動いている AGV のコントロールステータスと、選べるキャリアの種類を合わせる。
+    /// </summary>
+    private FleetScreenState ReadFleet()
+    {
+        var fleet = Fleet.Current;
+        var controls = Traffic.ListAgvs().ToDictionary(a => a.Id.Value, a => AgvSnapshot.ControlText(a.Control));
+        var agvs = fleet.Agvs.Select(a => new FleetAgvView(a.Id, a.Type, a.Carrier, controls.GetValueOrDefault(a.Id), a.Registration)).ToArray();
+        return new FleetScreenState(fleet, agvs, [.. Consumables.CarrierTypes.Select(c => c.Value)]);
     }
 
     /// <summary>
@@ -182,6 +243,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         return new ScreenMapState(_map.CurrentVersion, map, equipment);
     }
 
+    /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
+    private IReadOnlySet<PanelId> TransferPanels() =>
+        _map.Current?.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() ?? [];
+
     /// <summary>
     /// 処理のあとの後始末。たまったイベントを届けてから、画面へ様子を送る（変わっていれば）。
     /// HTTP のリクエスト、シミュレーターの通知、交通整理のタイマーのあとは、すべてここを通す。
@@ -204,7 +269,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(app);
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
-        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap));
+        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, Consumables.ReadConfiguration));
         _screen = screen;
 
         app.Use(async (context, next) =>
@@ -214,15 +279,28 @@ internal sealed partial class FlowHubSystem : IDisposable
             // リクエストが途中で切れても、受け付けた処理のイベントは届け、画面へ様子を送る
             await AfterWorkAsync(CancellationToken.None).ConfigureAwait(false);
         });
-        app.MapHub<ScreenHub>("/hubs/screen");
-        app.MapAgvEndpoints(Traffic, _agvEndpoints, _timeProvider);
+        app.MapHub<ScreenHub>("/hubs/screen", options =>
+        {
+            options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+            options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
+        }).RequireAuthorization(UserLoginEndpoints.Ready);
+        SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
+        UserLoginEndpoints.Map(app, _timeProvider);
+        app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider);
         app.MapSystemEndpoints(Dispatching);
         app.MapTransportEndpoints(Dispatching);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
+        app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
+        app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));
+        app.MapConsumableEndpoints(Consumables, ToolPlanning, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
+        app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
+        app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
     }
 
     public void Dispose()
     {
+        Fleet.Dispose();
+        MapPublisher.Dispose();
         ToolPlanning.Dispose();
         Consumables.Dispose();
         Dispatching.Dispose();
@@ -262,6 +340,12 @@ internal sealed partial class FlowHubSystem : IDisposable
             LogMissingIn(logger, id.ToString(), "交通整理");
             await PostMismatchAsync(notices, id.ToString(), "配車", cancellationToken).ConfigureAwait(false);
         }
+
+        // 自動で登録して、種類が決まっていない AGV は、切り離しの AGV と同じに答える
+        foreach (var unconfigured in (await trafficStore.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.TypeId is null))
+        {
+            traffic.MarkUnconfigured(unconfigured.Id);
+        }
     }
 
     /// <summary>登録の食い違いを画面で知らせる。</summary>
@@ -270,7 +354,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         notices.PostAsync(
             "AGV の登録が食い違っています",
             $"{agv} は{registeredIn}の側にだけ登録されているので、動かしていません。AGV と AGV の種類の登録の画面で、登録をそろえてください。",
-            cancellationToken);
+            cancellationToken, "viewAgvs");
+
+    private const string MissingSetupPassword = "初期設定が完了していません。Identity:SetupPassword を設定してから起動してください。";
+
+    [LoggerMessage(Level = LogLevel.Error, Message = MissingSetupPassword)]
+    private static partial void LogMissingSetupPassword(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} は {Missing} に登録されていないので、登録しませんでした。交通整理と配車の両方に登録してください。")]
     private static partial void LogMissingIn(ILogger logger, string agv, string missing);

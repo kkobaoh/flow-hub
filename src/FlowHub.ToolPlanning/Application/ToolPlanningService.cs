@@ -33,6 +33,39 @@ public sealed class ToolPlanningService(
     public void Dispose() => _gate.Dispose();
 
     /// <summary>
+    /// 出した搬送の要求のうち、まだ完了も取りやめもしていないものの中身（搬送の番号ごと。画面の搬送の一覧に出す）。
+    /// </summary>
+    /// <remarks>要求を写してからロックを外し、そのあとで消耗品の管理に品種を聞く（ロックの中からほかの集約を呼ばないため）。</remarks>
+    public IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports()
+    {
+        _gate.Wait();
+        (TransportId Id, TransportPurpose Purpose, IReadOnlyList<ConsumableId> Cargo)[] trips;
+        try
+        {
+            trips =
+            [
+                .. _requests.Select(pair => (pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Cargo)),
+                .. _carriedTrips.Select(pair => (pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, pair.Value.Cargo)),
+            ];
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        return trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, CountByVariety(t.Cargo), [.. t.Cargo]));
+    }
+
+    /// <summary>品種ごとの数（品種の ID の順。わからないものは最後）。もう記録にない消耗品も、わからないものとして数える。</summary>
+    private CargoCount[] CountByVariety(IReadOnlyList<ConsumableId> cargo) =>
+        [.. cargo
+            .Select(id => consumables.TryGetConsumable(id, out var view) ? view.Variety : null)
+            .GroupBy(variety => variety)
+            .OrderBy(g => g.Key is null)
+            .ThenBy(g => g.Key?.Value, StringComparer.Ordinal)
+            .Select(g => new CargoCount(g.Key, g.Count()))];
+
+    /// <summary>
     /// 不足と回収の判断をやり直し、搬送の要求を出し直す。システムの運転状態が停止の間は、何もしない（スタートしたら判断する）。
     /// </summary>
     public async Task ReplanAsync(CancellationToken cancellationToken)
@@ -58,20 +91,56 @@ public sealed class ToolPlanningService(
     /// 届ける要求に入っていれば、割り当て前ならその要求を取りやめて予約を解き、出庫を頼んでから、残りを出し直す。
     /// 割り当て済みなら受け付けない。
     /// </summary>
-    /// <returns>受け付けたら true。割り当て済みの要求に入っているか、ステーションにない消耗品なら false。</returns>
-    public async Task<bool> RequestShipmentAsync(ConsumableId id, CancellationToken cancellationToken)
+    /// <returns>頼んだか。割り当て済みの要求に入っているか、ステーションにない消耗品なら、頼まずに断る。</returns>
+    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
-                return false;
+                return ShipmentResult.InAssignedTransport;
             }
 
-            var accepted = await consumables.RequestShipmentAsync(id, cancellationToken).ConfigureAwait(false);
+            var result = await consumables.RequestShipmentAsync(id, cancellationToken).ConfigureAwait(false);
             await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
-            return accepted;
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// ユーザーが、消耗品の記録を手入力で直した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから直し、判断をやり直す。
+    /// </summary>
+    /// <returns>直したか。割り当て済みの要求に入っていれば、直さずに断る。</returns>
+    public Task<ManualEntryResult> EditManuallyAsync(
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, CancellationToken cancellationToken) =>
+        ChangeRecordAsync(id, () => consumables.EditManuallyAsync(id, variety, condition, location, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// ユーザーが、消耗品の記録を手入力で消した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから消し、判断をやり直す。
+    /// </summary>
+    /// <returns>消したか。割り当て済みの要求に入っていれば、消さずに断る。</returns>
+    public Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, CancellationToken cancellationToken) =>
+        ChangeRecordAsync(id, () => consumables.DeleteManuallyAsync(id, cancellationToken), cancellationToken);
+
+    private async Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
+            {
+                return ManualEntryResult.InAssignedTransport;
+            }
+
+            // 断られても、取りやめた要求は判断のやり直しで出し直す
+            var result = await change().ConfigureAwait(false);
+            await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+            return result;
         }
         finally
         {
@@ -82,13 +151,19 @@ public sealed class ToolPlanningService(
     /// <summary>
     /// ユーザーが、装置へ届ける消耗品を指名した。指名を記録して、判断をやり直す。
     /// </summary>
-    public async Task DesignateAsync(DeviceId device, ConsumableId id, CancellationToken cancellationToken)
+    /// <returns>指名したか。指名できない消耗品なら、何も変えずに断る。</returns>
+    public async Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            consumables.Designate(device, id);
-            await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+            var result = consumables.Designate(device, id);
+            if (result == DesignationResult.Designated)
+            {
+                await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
         }
         finally
         {
@@ -99,20 +174,20 @@ public sealed class ToolPlanningService(
     /// <summary>
     /// ユーザーが、指名を取り消した。届ける要求に入っていれば、割り当て前ならその要求を取りやめてから取り消し、判断をやり直す。
     /// </summary>
-    /// <returns>取り消したら true。割り当て済みの要求に入っていれば取り消さずに false。</returns>
-    public async Task<bool> CancelDesignationAsync(ConsumableId id, CancellationToken cancellationToken)
+    /// <returns>取り消したか。割り当て済みの要求に入っていれば、取り消さずに断る。</returns>
+    public async Task<DesignationCancelResult> CancelDesignationAsync(ConsumableId id, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
-                return false;
+                return DesignationCancelResult.InAssignedTransport;
             }
 
             consumables.CancelDesignation(id);
             await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            return DesignationCancelResult.Canceled;
         }
         finally
         {

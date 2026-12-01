@@ -20,6 +20,7 @@ public sealed class DispatchingService(
     TimeProvider timeProvider) : IDispatchingService, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _mapPublications;
     private readonly TransportQueue _queue = new();
     private readonly Dictionary<TransportId, Transport> _transports = [];
     private readonly Dictionary<AgvId, AgvDispatch> _agvs = [];
@@ -58,6 +59,85 @@ public sealed class DispatchingService(
     }
 
     /// <summary>
+    /// AGV を、配車が動かす AGV から外す（AGV の登録を消すとき）。搬送を割り当てているか、取りやめでものを積んだまま止まっていれば、外さない。
+    /// </summary>
+    public AgvRemovalResult UnregisterAgv(AgvId id)
+    {
+        _gate.Wait();
+        try
+        {
+            if (!_agvs.TryGetValue(id, out var agv))
+            {
+                return AgvRemovalResult.NotFound;
+            }
+
+            if (agv.Active is not null)
+            {
+                return AgvRemovalResult.HasTransport;
+            }
+
+            if (agv.Loaded)
+            {
+                return AgvRemovalResult.Loaded;
+            }
+
+            _agvs.Remove(id);
+            return AgvRemovalResult.Unregistered;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>取りやめで、ものを積んだまま止まっているか（登録されていなければ false）。</summary>
+    public bool IsLoaded(AgvId id)
+    {
+        _gate.Wait();
+        try
+        {
+            return _agvs.TryGetValue(id, out var agv) && agv.Loaded;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>AGV のキャリアの種類を置き換える（AGV の登録を変えたとき）。次の割り当てから効く。</summary>
+    public void UpdateCarrier(AgvId id, CarrierTypeId carrier)
+    {
+        _gate.Wait();
+        try
+        {
+            (_agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。")).Carrier = carrier;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// AGV の種類の充電の値が変わったので、その AGV の充電の値を置き換える。次の充電残量の知らせから効く。
+    /// </summary>
+    public void UpdateChargingPolicy(AgvId id, int goChargeBelowPercent, int resumeAtPercent)
+    {
+        var policy = new ChargingPolicy(goChargeBelowPercent, resumeAtPercent);
+        _gate.Wait();
+        try
+        {
+            var agv = _agvs.TryGetValue(id, out var found) ? found : throw new InvalidOperationException($"{id} は登録されていません。");
+            agv.Policy = policy;
+            agv.Charging.ChangePolicy(policy);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
     /// AGV に割り当てている搬送（中断したものも含む）を、AGV の ID の順に返す（画面に出すため）。
     /// </summary>
     public IReadOnlyList<AgvAssignment> ListAssignments()
@@ -76,12 +156,43 @@ public sealed class DispatchingService(
         }
     }
 
+    /// <summary>
+    /// 搬送の一覧（待ち行列にあるものと、AGV に割り当てているもの。中断したものも含む）を、搬送の番号の順に返す（画面に出すため）。
+    /// 終わった搬送と、取りやめた搬送は出さない。
+    /// </summary>
+    public IReadOnlyList<TransportListing> ListTransports()
+    {
+        _gate.Wait();
+        try
+        {
+            var assigned = _agvs
+                .Where(pair => pair.Value.Active is not null)
+                .Select(pair => ListingOf(pair.Value.Active!, AssignmentOf(pair.Key, pair.Value.Active!)));
+            var waiting = _queue.Waiting.Select(transport => ListingOf(transport, null));
+            return [.. assigned.Concat(waiting).OrderBy(listing => listing.Transport.Value)];
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static TransportListing ListingOf(Transport transport, AgvAssignment? assignment)
+    {
+        var request = transport.Request;
+        var source = SourceOf(request);
+        TransportProgress progress = assignment is null ? new WaitingForAgv() : new AssignedTo(assignment.Agv, assignment.Stage, assignment.Paused);
+        return new TransportListing(transport.Id, request.Requester, [.. request.CargoRefs], source, request.Destination.Panel, request.Destination.Endpoint, request.NeededBy, progress);
+    }
+
+    /// <summary>搬送元（受け渡しをする場所か、ものを積んだまま止まっている AGV 自身）。</summary>
+    private static AssignmentSource SourceOf(TransportRequest request) =>
+        request.FromAgv is { } holder ? new SourceAgv(holder) : new SourceTransferPoint(request.Source.Panel, request.Source.Endpoint);
+
     private static AgvAssignment AssignmentOf(AgvId agv, Transport transport)
     {
         var request = transport.Request;
-        AssignmentSource source = request.FromAgv is { } holder
-            ? new SourceAgv(holder)
-            : new SourceTransferPoint(request.Source.Panel, request.Source.Endpoint);
+        var source = SourceOf(request);
         var stage = transport.Stage switch
         {
             TransportStage.MovingToSource => AssignedTransportStage.MovingToSource,
@@ -211,7 +322,7 @@ public sealed class DispatchingService(
                 ? found
                 : throw new InvalidOperationException($"搬送 {id} はありません。");
 
-            await ExecuteAsync(transport, transport.OnTransferCompleted().Actions, cancellationToken).ConfigureAwait(false);
+            await ApplyAsync(transport, TransportReportKind.TransferCompleted, transport.OnTransferCompleted(), cancellationToken).ConfigureAwait(false);
             return true;
         });
 
@@ -223,16 +334,17 @@ public sealed class DispatchingService(
     /// <param name="position">切り離しから切り替えるときに必須の位置。</param>
     /// <returns>切り替えを受け付けたか。位置のパネルをほかの AGV が予約していたら false。</returns>
     /// <exception cref="InvalidOperationException">搬送を割り当てている AGV を、マニュアル、ロック、切り離しに切り替えようとしたとき。交通整理が切り替えを受け付けないとき。</exception>
-    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken) =>
+    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null) =>
         RunAsync(async () =>
         {
             var agv = Agv(id);
             if (target is (ControlStatus.Manual or ControlStatus.Locked or ControlStatus.Detached) && agv.Active is not null)
             {
+                checkPermission?.Invoke(traffic.GetAgv(id).Control);
                 throw new InvalidOperationException($"{id} は搬送を割り当てているため、{target} に切り替えられません。");
             }
 
-            if (!await traffic.ChangeControlStatusAsync(id, target, position, cancellationToken).ConfigureAwait(false))
+            if (!await traffic.ChangeControlStatusAsync(id, target, position, cancellationToken, checkPermission).ConfigureAwait(false))
             {
                 return false;
             }
@@ -271,12 +383,24 @@ public sealed class DispatchingService(
     /// 運転状態をスタートにする。一時停止していた搬送を続きから進め、待ち行列の搬送を割り当て、充電を待っていた AGV を充電ポートへ向かわせる。
     /// <see cref="OperationStarted"/> で知らせる（搬送計画が、不足と回収の判断を1回行う）。すでにスタートなら何もしない。
     /// </summary>
-    public Task StartAsync(CancellationToken cancellationToken) =>
-        RunAsync(async () =>
+    public Task<OperationStartResult> StartAsync(CancellationToken cancellationToken)
+    {
+        // 公開中に届いた要求を待ち行列に残さない。入場待ちの間に公開が始まった場合も中で確かめる。
+        if (Volatile.Read(ref _mapPublications) != 0)
         {
+            return Task.FromResult(OperationStartResult.MapPublishing);
+        }
+
+        return RunAsync(async () =>
+        {
+            if (Volatile.Read(ref _mapPublications) != 0)
+            {
+                return OperationStartResult.MapPublishing;
+            }
+
             if (_running)
             {
-                return false;
+                return OperationStartResult.Accepted;
             }
 
             _running = true;
@@ -296,8 +420,34 @@ public sealed class DispatchingService(
             }
 
             await PublishAsync("operation", m => new OperationStarted(m), cancellationToken).ConfigureAwait(false);
-            return true;
+            return OperationStartResult.Accepted;
         });
+    }
+
+    /// <summary>停止中だけ公開処理を実行し、その間のスタートを断る。公開中の交通整理や通知の処理に配車のロックを持ち越さない。</summary>
+    public async Task<T> PublishMapWhileStoppedAsync<T>(Func<Task<T>> publish, T runningResult, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_running) return runningResult;
+            Interlocked.Increment(ref _mapPublications);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        try
+        {
+            return await publish().ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _mapPublications);
+        }
+    }
 
     /// <summary>
     /// 運転状態を停止にする。新しい割り当て、充電に向かわせること、通り道を塞いでいる AGV をどかすことをやめ、
@@ -436,7 +586,7 @@ public sealed class DispatchingService(
             var agv = Agv(arrived.Agv);
             if (agv.Active is { } transport)
             {
-                await ExecuteAsync(transport, transport.OnArrived(arrived.Panel).Actions, cancellationToken).ConfigureAwait(false);
+                await ApplyAsync(transport, TransportReportKind.Arrived, transport.OnArrived(arrived.Panel), cancellationToken).ConfigureAwait(false);
             }
             else if (agv.Charging.OnArrived(arrived.Panel) == ChargingDecision.Recovered)
             {
@@ -447,10 +597,10 @@ public sealed class DispatchingService(
         });
 
     internal Task OnCarrierLoweredAsync(CarrierLowered lowered, CancellationToken cancellationToken) =>
-        OnTransportEventAsync(lowered.Agv, transport => transport.OnCarrierLowered(), cancellationToken);
+        OnTransportEventAsync(lowered.Agv, TransportReportKind.CarrierLowered, transport => transport.OnCarrierLowered(), cancellationToken);
 
     internal Task OnCarrierRaisedAsync(CarrierRaised raised, CancellationToken cancellationToken) =>
-        OnTransportEventAsync(raised.Agv, transport => transport.OnCarrierRaised(), cancellationToken);
+        OnTransportEventAsync(raised.Agv, TransportReportKind.CarrierRaised, transport => transport.OnCarrierRaised(), cancellationToken);
 
     internal Task OnAgvStoppedAsync(AgvStopped stopped, CancellationToken cancellationToken) =>
         RunAsync(() =>
@@ -534,16 +684,31 @@ public sealed class DispatchingService(
 
     // ---- 内部 ----
 
-    private Task<bool> OnTransportEventAsync(AgvId id, Func<Transport, TransportEventResult> handle, CancellationToken cancellationToken) =>
+    private Task<bool> OnTransportEventAsync(AgvId id, TransportReportKind report, Func<Transport, TransportEventResult> handle, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
             if (Agv(id).Active is { } transport)
             {
-                await ExecuteAsync(transport, handle(transport).Actions, cancellationToken).ConfigureAwait(false);
+                await ApplyAsync(transport, report, handle(transport), cancellationToken).ConfigureAwait(false);
             }
 
             return true;
         });
+
+    /// <summary>
+    /// 知らせを受けた結果を行う。段階と合わない知らせだったら（状態は変えていない）、そのことを知らせる。
+    /// </summary>
+    private async Task ApplyAsync(Transport transport, TransportReportKind report, TransportEventResult result, CancellationToken cancellationToken)
+    {
+        await ExecuteAsync(transport, result.Actions, cancellationToken).ConfigureAwait(false);
+        if (!result.Accepted)
+        {
+            await PublishAsync(
+                $"transport:{transport.Id}",
+                m => new TransportReportMismatched(m, transport.Id, transport.Request.Requester, report),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// 搬送の状態遷移が返した、頼むことと知らせることを行う。
@@ -768,9 +933,11 @@ public sealed class DispatchingService(
     /// </summary>
     private sealed class AgvDispatch(CarrierTypeId carrier, ChargingPolicy policy, AgvCharging charging)
     {
-        public CarrierTypeId Carrier { get; } = carrier;
+        /// <summary>キャリアの種類（AGV の登録を変えたら、置き換える）。</summary>
+        public CarrierTypeId Carrier { get; set; } = carrier;
 
-        public ChargingPolicy Policy { get; } = policy;
+        /// <summary>充電の値（AGV の種類の値を変えたら、置き換える）。</summary>
+        public ChargingPolicy Policy { get; set; } = policy;
 
         public AgvCharging Charging { get; } = charging;
 

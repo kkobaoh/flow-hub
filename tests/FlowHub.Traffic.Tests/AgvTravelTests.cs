@@ -597,7 +597,7 @@ public class AgvTravelTests
 
         var outcome = travel.OnMoveCompleted(2, MoveDirection.Backward, P("D"));
 
-        Assert.Equal(NotificationOutcome.IgnoredUnexpected, outcome);
+        Assert.Equal(NotificationOutcome.IgnoredInError, outcome); // ログに残すだけ（画面では警告しない）
         Assert.Empty(travel.OnCommandRequest(3));
     }
 

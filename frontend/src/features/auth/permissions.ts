@@ -1,0 +1,129 @@
+/** パーミッション（docs/screens.md の「パーミッションと最初のロール」の各行）。 */
+export type Permission =
+  | 'viewMap'
+  | 'viewTransports'
+  | 'viewDevices'
+  | 'viewStation'
+  | 'viewConsumables'
+  | 'viewMapEdit'
+  | 'viewAgvs'
+  | 'viewConsumableConfig'
+  | 'viewUsers'
+  | 'systemStart'
+  | 'systemStop'
+  | 'emergencyStop' // 緊急停止
+  | 'transportCancel' // 搬送の取りやめ、中断した搬送のやり直し・取りやめ
+  | 'controlBasic' // コントロールステータス：オート ⇔ 割り当て停止
+  | 'stockerSetting' // ストッカーの設定（段取り替え）
+  | 'consumableShip'
+  | 'consumableCorrect'
+  | 'designate'
+  | 'cancelDesignation'
+  | 'controlAdvanced' // コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）
+  | 'alarmClear'
+  | 'positionReset'
+  | 'manualMove'
+  | 'manualStep'
+  | 'manualCarrier'
+  | 'stockCreate'
+  | 'stockUpdate'
+  | 'stockDelete'
+  | 'agvAdd'
+  | 'agvEdit'
+  | 'agvDelete'
+  | 'agvAlign'
+  | 'agvTypeAdd'
+  | 'agvTypeEdit'
+  | 'agvTypeDelete'
+  | 'mapValidate'
+  | 'carrierHeight'
+  | 'mapEdit'
+  | 'mapPublish'
+  | 'processTypeAdd'
+  | 'processTypeEdit'
+  | 'processTypeDelete'
+  | 'varietyAdd'
+  | 'varietyEdit'
+  | 'varietyDelete'
+  | 'deviceAdd'
+  | 'deviceEdit'
+  | 'deviceDelete'
+  | 'stationAdd'
+  | 'stationEdit'
+  | 'stationDelete'
+  | 'arrivalAdd'
+  | 'arrivalRemove'
+  | 'userAdmin'; // ユーザーとロールの管理
+
+export type Permissions = ReadonlySet<Permission>;
+
+const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
+const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
+const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeEdit', 'processTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
+
+/** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
+export const initialRoles = {
+  閲覧のみ: new Set(viewer) as Permissions,
+  運用: new Set(operator) as Permissions,
+  保守: new Set(maintainer) as Permissions,
+  管理者: new Set(admin) as Permissions,
+} as const;
+
+/** 画面に出すパーミッションの名前（docs/screens.md の表の順）。「すべての画面を見る」は、どのロールも持つので入れない。 */
+export const permissionLabels: readonly (readonly [Permission, string])[] = [
+  ['viewMap', '全体の様子（マップ）の閲覧'],
+  ['viewTransports', '搬送の一覧の閲覧'],
+  ['viewDevices', '装置とストッカーの閲覧'],
+  ['viewStation', 'ステーションの在庫の閲覧'],
+  ['viewConsumables', '消耗品の検索と手入力の閲覧'],
+  ['viewMapEdit', 'マップの編集の閲覧'],
+  ['viewAgvs', 'AGV と AGV の種類の登録の閲覧'],
+  ['viewConsumableConfig', '消耗品の構成の閲覧'],
+  ['viewUsers', 'ユーザーとロールの管理の閲覧'],
+  ['systemStart', '運転状態のスタート'],
+  ['systemStop', '運転状態の停止'],
+  ['emergencyStop', '緊急停止'],
+  ['transportCancel', '搬送の取りやめ、中断した搬送のやり直し・取りやめ'],
+  ['controlBasic', 'コントロールステータス：オート ⇔ 割り当て停止'],
+  ['stockerSetting', 'ストッカーの設定（段取り替え）'],
+  ['consumableShip', '消耗品の出庫'],
+  ['consumableCorrect', '要確認の消耗品の修正'],
+  ['designate', '消耗品の指名（AGV での交換を含む）'],
+  ['cancelDesignation', '消耗品の指名取消'],
+  ['controlAdvanced', 'コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）'],
+  ['alarmClear', 'アラームクリア'],
+  ['positionReset', '位置リセット'],
+  ['manualMove', 'マニュアル操作（移動）'],
+  ['manualStep', 'マニュアル操作（単発動作）'],
+  ['manualCarrier', 'マニュアル操作（キャリア昇降）'],
+  ['stockCreate', '在庫の手入力（登録）'],
+  ['stockUpdate', '在庫の手入力（修正）'],
+  ['stockDelete', '在庫の手入力（削除）'],
+  ['agvAdd', 'AGV の追加'],
+  ['agvEdit', 'AGV の登録内容の変更'],
+  ['agvDelete', 'AGV の削除'],
+  ['agvAlign', 'AGV の登録の食い違いをそろえる'],
+  ['agvTypeAdd', 'AGV の種類の追加'],
+  ['agvTypeEdit', 'AGV の種類の変更'],
+  ['agvTypeDelete', 'AGV の種類の削除'],
+  ['mapValidate', 'マップの下書きの検証'],
+  ['carrierHeight', 'キャリア高さの設定'],
+  ['mapEdit', 'マップの編集・下書きの保存'],
+  ['mapPublish', 'マップの公開'],
+  ['processTypeAdd', '加工の種類の追加'],
+  ['processTypeEdit', '加工の種類の変更'],
+  ['processTypeDelete', '加工の種類の削除'],
+  ['varietyAdd', '品種の追加'],
+  ['varietyEdit', '品種の変更'],
+  ['varietyDelete', '品種の削除'],
+  ['deviceAdd', '装置の追加'],
+  ['deviceEdit', '装置の変更'],
+  ['deviceDelete', '装置の削除'],
+  ['stationAdd', 'ステーションの追加'],
+  ['stationEdit', 'ステーションの変更'],
+  ['stationDelete', 'ステーションの削除'],
+  ['arrivalAdd', '入庫予定の追加'],
+  ['arrivalRemove', '入庫予定の解除'],
+  ['userAdmin', 'ユーザーとロールの管理'],
+];

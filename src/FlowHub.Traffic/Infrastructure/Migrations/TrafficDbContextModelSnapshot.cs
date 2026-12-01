@@ -34,7 +34,6 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.Property<string>("TypeId")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -60,10 +59,18 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                     b.Property<double>("ForwardSpeedMmPerSecond")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<double>("RotationSpeedDegreesPerSecond")
                         .HasColumnType("double precision");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.ToTable("agv_types", "traffic");
                 });
@@ -87,8 +94,7 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                     b.HasOne("FlowHub.Traffic.Infrastructure.AgvTypeRow", null)
                         .WithMany()
                         .HasForeignKey("TypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

@@ -17,6 +17,8 @@
 | [docs/plan.md](docs/plan.md) | 作業計画（実装を進める順番と、それぞれの状態） |
 | [docs/agv-protocol.md](docs/agv-protocol.md) | AGV との通信の仕様（URL、JSON の形式） |
 | [docs/screens.md](docs/screens.md) | 画面仕様（画面の一覧、権限、画面ごとの中身） |
+| [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、新しい機能をどこに置くか、ディレクトリ） |
+| [docs/diagrams/](docs/diagrams/README.md) | 図（ユースケース図、ドメインモデル図、オブジェクト図、システム構成図） |
 
 - 設計の検討や仕様に関わる作業の前に、**docs/domain.md と docs/open-issues.md を読みます**。
 - 仕様が決まったら、docs/domain.md に反映し、docs/open-issues.md から該当する項目を削除します。
@@ -131,64 +133,16 @@ flowchart LR
   - **商用で使える OSS** であること。MIT、Apache-2.0、BSD などの寛容なライセンスを基本とします。
   - GPL や AGPL などの **コピーレフトのライセンスは使いません**。
   - 商用ライセンスが必要なもの、商用利用に条件があるもの（例：MediatR、FluentAssertions の v8 以降）は使いません。
-- 新しく追加するときは、**ライセンスを確認したうえで、ユーザーに確認してから** 追加し、下の表に載せます。バージョンを上げるときも、ライセンスが変わっていないか確認します。
+- 新しく追加するときは、**ライセンスを確認したうえで、ユーザーに確認してから** 追加し、docs/development.md の表に載せます。バージョンを上げるときも、ライセンスが変わっていないか確認します。
 
-| パッケージ | 用途 | ライセンス |
-|---|---|---|
-| xunit.v3 | テスト | Apache-2.0 |
-| Npgsql.EntityFrameworkCore.PostgreSQL | 本番の DB（PostgreSQL）とのやり取り（EF Core） | PostgreSQL |
-| Npgsql | PostgreSQL のドライバー（上の部品が使う） | PostgreSQL |
-| @microsoft/signalr（npm） | 画面のリアルタイム更新（SignalR のブラウザ側のクライアント。Microsoft 公式） | MIT |
-| react、react-dom（npm） | 画面を作る | MIT |
-| typescript（npm） | 画面の型の確かめ | Apache-2.0 |
-| vite、@vitejs/plugin-react（npm） | 画面の開発用のサーバーとビルド | MIT |
-| storybook、@storybook/react-vite（npm） | 画面の部品を1つずつ確かめる | MIT |
-| @types/react、@types/react-dom（npm） | React の型 | MIT |
-| tailwindcss、@tailwindcss/vite（npm） | 画面の見た目（CSS） | MIT |
-| vitest（npm） | 画面のテスト | MIT |
-| jsdom（npm） | 画面のテストで、ブラウザーの代わりをする | MIT |
-| @playwright/test（npm） | 画面を本物のブラウザーで確かめる E2E テスト（Microsoft 製。依存の playwright、playwright-core も Apache-2.0） | Apache-2.0 |
-
-- npm のパッケージは、依存しているものも含めてライセンスを確かめています。vite が CSS の処理に使う **lightningcss は MPL-2.0** です（ファイル単位の弱いコピーレフト）。ビルドの道具の中でだけ動き、配る成果物には入らず、手を加えずに使うので、使ってよいことにしています。
-- @microsoft/signalr の依存先（Node.js で動かすときに使う ws、node-fetch、eventsource、fetch-cookie、tough-cookie など）も、MIT、BSD、Unlicense（パブリックドメイン相当）で、コピーレフトのものはありません。
+- 使っているライブラリと、そのライセンスの表は、[docs/development.md](docs/development.md) の「使っているライブラリ」にあります。
 
 ### 開発の道具（VS Code）
 
-- 開発は **VS Code** で行います。設定は `.vscode/`（`extensions.json`、`settings.json`、`launch.json`、`tasks.json`）と `.editorconfig` にあります。
-  - デバッグは「Api + 画面」で、Api（http://localhost:5020）と画面（Vite の開発用のサーバー、http://localhost:5173 を Edge で）を一緒に起こします。
-  - テスト、統合テスト、マイグレーションを作る、画面の型の確かめ・テスト・E2E・Storybook は、タスク（「タスクの実行」）から流せます。
-  - `.editorconfig` には、書き方（字下げ、文字コード、行末の空白）だけを書きます。コード分析の指摘の重さやスタイルの規則は、ここで変えません（変えると、指摘を抑える特例と同じになるため）。
-- 開発の道具にも、ライブラリと同じ条件（商用で使えること、商用の利用に条件がないこと）を当てはめます。
-  - **C# Dev Kit（`ms-dotnettools.csdevkit`）は使いません**（商用の組織で使うには Visual Studio の契約が要るため）。C# のテストは、テストエクスプローラーではなく、タスクとターミナルから流します。
-  - **Docker は使いません**（商用の利用に条件があるため）。統合テストの PostgreSQL は、ローカルに入れたものを使います。
-  - TypeScript 7 の拡張機能（`typescriptteam.native-preview`）は、まだ試しの段階のため入れません。エディターの補完は VS Code に組み込みの TypeScript で、型の確かめは `npm run typecheck` で行います。
-
-| 拡張機能 | 用途 | ライセンス |
-|---|---|---|
-| ms-dotnettools.csharp | C# の補完、デバッグ | MIT（同梱の言語サーバーとデバッガーは Microsoft のライセンス。VS Code などと一緒に使うこと、ほかへ配らないことが条件で、商用の開発に使えます） |
-| ms-dotnettools.vscode-dotnet-runtime | .NET Install Tool（上の拡張機能と一緒に入る） | MIT |
-| vitest.explorer | 画面のテストを、エディターから流す | MIT |
-| ms-playwright.playwright | E2E テストを流す、デバッグする | Apache-2.0 |
-| bradlc.vscode-tailwindcss | Tailwind のクラスの補完 | MIT |
-| editorconfig.editorconfig | `.editorconfig` に従わせる | MIT |
-
-開発のときのつながり：
-
-```mermaid
-flowchart LR
-    subgraph dev["開発（デバッグの「Api + 画面」）"]
-        Edge["Edge"] -->|"http://localhost:5173"| Vite["Vite の開発用のサーバー<br/>（frontend）"]
-        Vite -->|"/hubs（SignalR）、/system、<br/>/transports、/agvs を渡す"| Api["FlowHub.Api<br/>http://localhost:5020<br/>（装置・ステーション・上位システムは<br/>中のシミュレーターが代わりをする）"]
-        AGV["AGV"] -->|"/agv/{agvId}/…（HTTP）"| Api
-        Api --> Sqlite[("SQLite<br/>src/FlowHub.Api/data/<br/>コンテキストごとに1ファイル")]
-    end
-    subgraph e2e["E2E テスト（npm run e2e）"]
-        Chromium["Playwright<br/>（Chromium）"] --> ViteE2E["Vite<br/>:5190"] --> ApiE2E["FlowHub.Api<br/>:5199"] --> SqliteE2E[("SQLite<br/>frontend/.e2e-data/")]
-    end
-    subgraph it["統合テスト"]
-        IntegrationTests["FlowHub.IntegrationTests"] --> Postgres[("ローカルの PostgreSQL<br/>接続文字列はユーザーシークレット")]
-    end
-```
+- 開発は **VS Code** で行います。設定、デバッグ、タスク、拡張機能の表、開発のときのつながりの図は、[docs/development.md](docs/development.md) にあります。
+- 開発の道具にも、ライブラリと同じ条件（商用で使えること、商用の利用に条件がないこと）を当てはめます。**C# Dev Kit と Docker は使いません。**
+- `.editorconfig` には、書き方（字下げ、文字コード、行末の空白）だけを書きます。コード分析の指摘の重さやスタイルの規則は、ここで変えません。
+- 画面とサーバーをつなぐ HTTP の道を足したら、Vite の設定（`frontend/vite.config.ts`）と docs/development.md の図も直します。
 
 ### プロジェクトの構成（モジュラモノリス）
 
@@ -203,28 +157,24 @@ flowchart LR
 | 全台の経路の計画 | `FlowHub.PathPlanning` | 全台の経路をまとめて計画する（時刻つきで先の AGV を避ける、パネルごとの通る順番）。AGV の位置などは引数で受け取る | 持たない（計算だけ） |
 | 交通整理 | `FlowHub.Traffic` | パネルの予約、デッドロックの防止、走行の指示の分割と送信、位置の追跡、緊急停止 | 持つ |
 | 配車 | `FlowHub.Dispatching` | 搬送の要求の受け付け、要求の間の調停（必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、充電の判断、システムの運転状態（停止とスタート）。**運ぶものを知りません** | 持つ |
-| 消耗品の搬送計画 | `FlowHub.ToolPlanning` | 消耗品の搬送の必要時刻（優先順位）の計算、加工の種類でまとめること、届ける順番 | 持つ |
+| 消耗品の搬送計画 | `FlowHub.ToolPlanning` | 消耗品の搬送の必要時刻（優先順位）の計算、加工の種類でまとめること、届ける順番、頼んだ搬送の中身（画面の搬送の一覧のため） | 持つ |
 | 消耗品の管理 | `FlowHub.Consumables` | 消耗品、在庫、所在、ストッカーの設定、不足と設定外の判断、段取り替え | 持つ |
+| 利用者とロール | `FlowHub.Identity` | ログイン、利用者、ロールとパーミッション、操作がないままログインしておける時間、最初の管理者。画面とサーバーの通信で、ログインとパーミッションを確かめるもとになる | 持つ |
 | 画面のメッセージ | `FlowHub.Notifications` | 画面で知らせるメッセージを残し、新しいほうから決まった件数を出す。何を知らせるか（イベントを文にすること）は組み立て（FlowHub.Api）の購読者が決める | 持つ |
 | （将来）ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の必要時刻の計算、まとめ方。ワーク搬送を扱うときに作ります | － |
 
-依存の向き（矢印は参照の向き）：
+依存の向き：
 
-| コンテキスト | 参照してよい相手 |
-|---|---|
-| ToolPlanning | Consumables、Dispatching、Map |
-| Consumables | Dispatching、Map |
-| Dispatching | Traffic、Routing（割り当てのときに移動コストを聞く）、Map |
-| Traffic | Routing、PathPlanning、Map |
-| Routing | なし |
-| PathPlanning | なし |
-| Notifications | なし |
-| Map | なし |
+- **依存の向きの決まりのもとは、`tests/FlowHub.ArchitectureTests/ContextRules.cs` だけです。** プロジェクトごとに、役割（コンテキスト、BuildingBlocks、つなぎ、組み立て）と、参照してよい相手を書いてあります。アーキテクチャテストは、これをもとに、アセンブリが実際に使っている相手を確かめます。
+- 依存の向きを変えるときは、構成の決めごとなので、ユーザーに確認してから `ContextRules.cs` を直します。文書に同じ表を写しません（ずれるため）。
+- 下の図は、読むための絵です。決まりのもとではないので、`ContextRules.cs` と違っていたら図を直します。
 
 ```mermaid
 flowchart TD
-    Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator と Notifications のほかは線を省略）"]
+    Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator、Gateway、Notifications、Identity のほかは線を省略）"]
     Simulator["FlowHub.Simulator<br/>（装置・ステーション・上位システムの代わり）"]
+    Gateway["FlowHub.Gateway<br/>（外部との窓口：AGV、装置、ステーション）"]
+    Client["clients/FlowHub.Client<br/>（配る DLL。DTO を持つ。netstandard2.0）"]
     ToolPlanning["ToolPlanning<br/>消耗品の搬送計画"]
     Consumables["Consumables<br/>消耗品の管理"]
     Dispatching["Dispatching<br/>配車"]
@@ -233,9 +183,16 @@ flowchart TD
     PathPlanning["PathPlanning<br/>全台の経路の計画"]
     Map["Map<br/>マップ"]
     Notifications["Notifications<br/>画面のメッセージ"]
+    Identity["Identity<br/>利用者とロール"]
 
     Api --> Simulator
+    Api --> Gateway
+    Gateway --> Traffic
+    Gateway --> Consumables
+    Gateway --> Dispatching
+    Gateway -->|"DTO だけを使う"| Client
     Api -->|"購読者がイベントを文にして渡す"| Notifications
+    Api -->|"ログインとパーミッションを確かめる"| Identity
     Simulator --> Consumables
     Simulator --> Dispatching
     ToolPlanning --> Consumables
@@ -252,7 +209,7 @@ flowchart TD
 ```
 
 - 図の矢印は「参照してよい」向きです。イベントは、矢印と逆の向き（参照される側から、参照する側へ）に届きます。
-- BuildingBlocks は、Routing と PathPlanning 以外のすべてが参照してかまいません（図では省略）。Notifications は、どのコンテキストにも BuildingBlocks にも依存せず、組み立て（FlowHub.Api）だけが参照します。
+- BuildingBlocks への線は、図では省いています（参照してよい相手は `ContextRules.cs`）。Notifications と Identity は、組み立て（FlowHub.Api）だけが参照します。
 
 - **配車は、運ぶもの（消耗品やワーク）を知りません。** 搬送の要求は、運ぶものに依存しない汎用の形で受け取ります。
   - 要求には、要求元、運ぶものの参照（配車にとっては中身のわからない ID）、搬送元と搬送先、必要なキャリアの種類、まとめてよい組を表すキー、量、**必要時刻** を持たせます。
@@ -279,34 +236,7 @@ flowchart TD
 
 #### 新しい機能をどこに置くか
 
-新しい機能を、別のプロジェクト（コンテキスト）に分けるか、既存のプロジェクトに足すかは、次の指標で決めます。
-
-**分ける理由**（どれか1つでも当てはまれば、別のプロジェクトにする）
-
-| 問い | 例 |
-|---|---|
-| **取り外したり、差し替えたりする単位か**。将来、別のものに置き換える、なくす、両立させる見込みがあるか | ルーティングと全台の経路の計画（既存システムのルート計算に差し替える）。消耗品の管理（ワーク管理と入れ替える、両立させる） |
-| **入れると、依存の向きが崩れるか**。知るべきでない相手を知る、矢印が逆を向く、輪になる | 画面のメッセージ（どのコンテキストに入れても、ほかのコンテキストのイベントを知ることになる）。配車は運ぶものを知らない |
-| **自分の状態と DB のスキーマを持ち、変わる理由が違うか**。変える人、変える頻度、版の考え方が違う | マップ（版のスナップショット。編集するのは管理者）と交通整理（走っている間に刻々と変わる） |
-| **同じ言葉が、違う意味になるか**。入れると、1つの型に2つの意味が混ざる | 「予約」は、交通整理ではパネル、消耗品の管理では届ける消耗品 |
-
-**足す理由**（こちらが強ければ、既存のプロジェクトに足す）
-
-| 問い | 例 |
-|---|---|
-| **既存の集約の状態を、同じロックや同じトランザクションで読み書きするか**。分けると、結果整合やイベントの往復が要るようになる | 段取り替え（ストッカーの設定と在庫を一緒に見る）は、消耗品の管理に足した |
-| **既存のコンテキストの言葉だけで説明できるか** | 指名（AGV での交換）は、消耗品の管理の言葉で説明できる |
-| **分けても、公開インターフェースが広がるだけか**。差し替える見込みがない | マニュアル操作は、交通整理に足した |
-
-**あいだの選び方**：分ける理由がまだ確かでないとき（仕様が固まっていないときなど）は、**同じプロジェクトの中で、インターフェース（ポート）とフォルダで切り離して** おき、理由が確かになったら外に出します（例：ステーション）。
-
-**組み立てでつなぐだけのもの**：状態を持たず、あるコンテキストのイベントを別の形に変えて渡すだけなら、プロジェクトにせず、組み立て（`FlowHub.Api`）の購読者にします（例：イベントを文にして、画面のメッセージに渡す）。状態を持つようになったら、分ける理由に当てはまるかを考え直します（画面のメッセージは「DB に残す」が加わって、`FlowHub.Notifications` に分けた）。
-
-**判断の順番**
-1. 組み立てでつなぐだけで済むかを見る。
-2. 分ける理由に当てはまるかを見る。当てはまらなければ、既存のプロジェクトに足す。
-3. 迷ったら、まず同じプロジェクトの中で切り離しておく。分けるのはあとからでもできるが、まとめ直すのは高くつくため。
-4. 分けると決めたら、このファイルのコンテキストの表、依存の向きの表、ディレクトリと、アーキテクチャテスト（`tests/FlowHub.ArchitectureTests` の `ContextRules`）を、一緒に直す。
+- 新しい機能を、別のプロジェクト（コンテキスト）に分けるか、既存のプロジェクトに足すかは、[docs/development.md](docs/development.md) の「新しい機能をどこに置くか」の指標で決めます。
 - 分けるか足すかは、構成の決めごとなので、ユーザーに確認してから決めます。
 
 #### ルール
@@ -330,7 +260,14 @@ flowchart TD
     - 接続文字列は **ユーザーシークレット** に置きます（リポジトリに入れないため）。雛型は `tests/FlowHub.IntegrationTests/secrets.template.json`、使い方は同じディレクトリの `README.md` にあります。環境変数があれば、そちらを優先します。
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
 - `FlowHub.Api` は、各コンテキストの組み立てとエントリーポイントだけを担当します。
-- `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照してよいのは消耗品の管理と配車だけで、参照するのは `FlowHub.Api` だけです。
+- `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
+- `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
+  - コンテキストは、外の通信の形（DTO、JSON）を知りません。交通整理は、AGV とやり取りするための公開の形（`AgvOutgoingCommand`、`AgvReport` など）と入り口（`AgvLink`）だけを見せ、内部の型は出しません。
+- **`clients/`** には、AGV と装置に配る DLL（`FlowHub.Client`。1つの DLL で、使うメソッドで AGV 用か装置用かを分ける）を置きます。
+  - フレームワークは **netstandard2.0** です。配るのは DLL のファイルです。
+  - **DTO はクライアントが持ちます**。サーバーは `FlowHub.Gateway` だけが `FlowHub.Client` を参照し、DTO だけを使います（クライアントの実装は使いません）。
+  - 既存のクライアントを取り込むので、**既存の決まりのまま** ビルドします。`clients/Directory.Build.props` と `clients/Directory.Packages.props` で、このリポジトリの共通の設定（警告をエラーにする、コード分析、パッケージのバージョンの一元管理）を受け継がないようにしています。
+  - `clients/` は `src/` を参照しません（アーキテクチャテストで守らせます）。
 
 #### コンテキストの間のやり取り
 
@@ -351,43 +288,14 @@ flowchart TD
   - イベントを公開できるのは `Application` の層だけ
   - 公開されているのに、誰も購読していないイベントがない
 
-#### ディレクトリ
+#### ディレクトリとビルド
 
-```
-src/
-  FlowHub.BuildingBlocks/
-  FlowHub.Map/
-  FlowHub.Routing/
-  FlowHub.PathPlanning/
-  FlowHub.Notifications/
-  FlowHub.Traffic/
-  FlowHub.Dispatching/
-  FlowHub.ToolPlanning/
-  FlowHub.Consumables/
-  FlowHub.Simulator/
-  FlowHub.Api/
-tests/
-  FlowHub.Api.Tests/
-  FlowHub.BuildingBlocks.Tests/
-  FlowHub.Map.Tests/
-  FlowHub.Routing.Tests/
-  FlowHub.PathPlanning.Tests/
-  FlowHub.Notifications.Tests/
-  FlowHub.Traffic.Tests/
-  FlowHub.Dispatching.Tests/
-  FlowHub.ToolPlanning.Tests/
-  FlowHub.Consumables.Tests/
-  FlowHub.Simulator.Tests/
-  FlowHub.IntegrationTests/
-  FlowHub.ArchitectureTests/
-frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）
-```
-
+- ディレクトリの一覧は、[docs/development.md](docs/development.md) の「ディレクトリ」にあります。プロジェクトは `src/FlowHub.<コンテキスト>`、テストは `tests/FlowHub.<コンテキスト>.Tests`、画面は `frontend/` です。
 - テストフレームワークは **xUnit v3** を使います。テストの実行基盤は **Microsoft Testing Platform** です（`global.json` で指定）。`dotnet test` で全テストを実行します。
 - テストがまだないテストプロジェクトには、csproj に `<AllowNoTests>true</AllowNoTests>` を付けます（0件でも失敗扱いにしないため）。**テストを書いたら外します。**
 - 共通のビルド設定は `Directory.Build.props` に置きます（**警告はエラーとして扱います**）。テストプロジェクトの共通設定は `tests/Directory.Build.props` に置きます。
 - NuGet パッケージのバージョンは、`Directory.Packages.props` で **一元管理** します。各プロジェクトには、バージョンを書きません。
-- コンテキストの間の依存の向きは、`tests/FlowHub.ArchitectureTests` で守らせます。コンテキストを追加したり、依存の向きの表を変えたりしたときは、このテストの表も合わせて更新します。
+- プロジェクトの間の依存の向きは、`tests/FlowHub.ArchitectureTests` で守らせます。決まりのもとは `ContextRules.cs` です。プロジェクトを足したり、依存の向きを変えたりしたときは、`ContextRules.cs` を直します（`src/` のプロジェクトがすべて載っていないと、テストが落ちます）。
 - フロントエンドは React + TypeScript で作り、ほかのサードパーティーのライブラリは基本的に使いません（サーバー側と同じ方針）。画面のリアルタイム更新には SignalR を使います。画面の仕様は docs/screens.md にまとめます。
   - フロントエンドは **`frontend/`** に置きます。ビルドは **Vite**、見た目は **Tailwind CSS**、テストは **Vitest**、E2E テストは **Playwright**、部品の確かめは **Storybook** です。使い方は `frontend/README.md` にあります。
   - 画面のデザインの試作は、Artifact の「FlowHub 画面デザイン」にあります（https://claude.ai/artifact/WCtJNB5UUes8dXfkJBKxXf）。実装は、この試作をもとに進めます。

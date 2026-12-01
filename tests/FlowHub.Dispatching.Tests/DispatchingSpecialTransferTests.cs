@@ -34,9 +34,9 @@ public class DispatchingSpecialTransferTests
             where TEvent : IIntegrationEvent => Task.CompletedTask;
     }
 
-    private static InMemoryMapStore Map()
+    private static IMapEditor Map()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(A, PanelType.Normal, false),

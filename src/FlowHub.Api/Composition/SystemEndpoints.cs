@@ -16,13 +16,19 @@ internal static class SystemEndpoints
         ArgumentNullException.ThrowIfNull(dispatching);
 
         var group = endpoints.MapGroup("/system");
-        group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }));
-        group.MapPost("/start", async (CancellationToken cancellationToken) =>
+        group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }))
+            .RequireAuthorization(UserLoginEndpoints.Ready);
+        var commands = group.MapGroup("").RequirePage("viewMap");
+        commands.MapGroup("").RequireScreenCommand("systemStart").MapPost("/start", async (CancellationToken cancellationToken) =>
         {
-            await dispatching.StartAsync(cancellationToken).ConfigureAwait(false);
-            return Results.NoContent();
+            return await dispatching.StartAsync(cancellationToken).ConfigureAwait(false) switch
+            {
+                OperationStartResult.Accepted => Results.NoContent(),
+                OperationStartResult.MapPublishing => Results.Conflict(new { result = "mapPublishing" }),
+                _ => throw new InvalidOperationException("未対応の運転開始結果です。"),
+            };
         });
-        group.MapPost("/stop", async (CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand("systemStop").MapPost("/stop", async (CancellationToken cancellationToken) =>
         {
             await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
             return Results.NoContent();

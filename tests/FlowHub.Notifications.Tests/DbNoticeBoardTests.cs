@@ -32,7 +32,7 @@ public sealed class DbNoticeBoardTests : IDisposable
     public async Task 残した知らせは開き直しても残り番号は続きから付ける()
     {
         var board = await OpenAsync(capacity: 10);
-        await board.PostAsync("搬送を中断しました", "搬送 #11", Token);
+        await board.PostAsync("搬送を中断しました", "搬送 #11", Token, "viewTransports");
         await board.PostAsync("行ける充電ポートがありません", "AGV-2", Token);
 
         var reopened = await OpenAsync(capacity: 10);
@@ -40,6 +40,8 @@ public sealed class DbNoticeBoardTests : IDisposable
 
         Assert.Equal(3, third.Sequence);
         Assert.Equal(["予約が取れずに止まっています", "行ける充電ポートがありません", "搬送を中断しました"], reopened.Recent.Select(n => n.Title));
+        Assert.Equal("viewTransports", reopened.Recent[2].RequiredPermission);
+        Assert.Null(reopened.Recent[1].RequiredPermission);
         Assert.Equal("搬送 #11", reopened.Recent[2].Detail);
         Assert.Equal(T0, reopened.Recent[2].At);
     }

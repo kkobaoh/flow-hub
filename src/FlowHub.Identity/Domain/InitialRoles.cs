@@ -1,0 +1,82 @@
+using System.Collections.Frozen;
+
+namespace FlowHub.Identity.Domain;
+
+internal enum Permission
+{
+    ViewMap,
+    ViewTransports,
+    ViewDevices,
+    ViewStation,
+    ViewConsumables,
+    ViewMapEdit,
+    ViewAgvs,
+    ViewConsumableConfig,
+    ViewUsers,
+    SystemStart,
+    SystemStop,
+    EmergencyStop,
+    TransportCancel,
+    ControlBasic,
+    StockerSetting,
+    ConsumableShip,
+    ConsumableCorrect,
+    Designate,
+    CancelDesignation,
+    ControlAdvanced,
+    AlarmClear,
+    PositionReset,
+    ManualMove,
+    ManualStep,
+    ManualCarrier,
+    StockCreate,
+    StockUpdate,
+    StockDelete,
+    AgvAdd,
+    AgvEdit,
+    AgvDelete,
+    AgvAlign,
+    AgvTypeAdd,
+    AgvTypeEdit,
+    AgvTypeDelete,
+    MapValidate,
+    CarrierHeight,
+    MapEdit,
+    MapPublish,
+    ProcessTypeAdd,
+    ProcessTypeEdit,
+    ProcessTypeDelete,
+    VarietyAdd,
+    VarietyEdit,
+    VarietyDelete,
+    DeviceAdd,
+    DeviceEdit,
+    DeviceDelete,
+    StationAdd,
+    StationEdit,
+    StationDelete,
+    ArrivalAdd,
+    ArrivalRemove,
+    UserAdmin,
+}
+
+internal static class InitialRoles
+{
+    internal sealed record Definition(string Id, string Name, RoleKind Kind, bool IsDefault, TimeSpan IdleTimeout, FrozenSet<Permission> Permissions);
+
+    internal static Definition Viewer { get; } = new("viewer", "閲覧のみ", RoleKind.Editable, true,
+        TimeSpan.FromDays(7), Permissions(Permission.ViewMap, Permission.ViewTransports, Permission.ViewDevices, Permission.ViewStation, Permission.ViewConsumables, Permission.ViewMapEdit, Permission.ViewAgvs, Permission.ViewConsumableConfig, Permission.ViewUsers));
+
+    internal static Definition Operator { get; } = new("operator", "運用", RoleKind.Editable, false, TimeSpan.FromHours(8),
+        Permissions([.. Viewer.Permissions, Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
+            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation]));
+
+    internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),
+        Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.AlarmClear, Permission.PositionReset,
+            Permission.ManualMove, Permission.ManualStep, Permission.ManualCarrier, Permission.StockCreate, Permission.StockUpdate, Permission.StockDelete]));
+
+    internal static Definition Administrator { get; } = new("admin", "管理者", RoleKind.Administrator, false, TimeSpan.FromHours(8),
+        Permissions([.. Maintainer.Permissions, Permission.AgvAdd, Permission.AgvEdit, Permission.AgvDelete, Permission.AgvAlign, Permission.AgvTypeAdd, Permission.AgvTypeEdit, Permission.AgvTypeDelete, Permission.MapValidate, Permission.CarrierHeight, Permission.MapEdit, Permission.MapPublish, Permission.ProcessTypeAdd, Permission.ProcessTypeEdit, Permission.ProcessTypeDelete, Permission.VarietyAdd, Permission.VarietyEdit, Permission.VarietyDelete, Permission.DeviceAdd, Permission.DeviceEdit, Permission.DeviceDelete, Permission.StationAdd, Permission.StationEdit, Permission.StationDelete, Permission.ArrivalAdd, Permission.ArrivalRemove, Permission.UserAdmin]));
+
+    private static FrozenSet<Permission> Permissions(params Permission[] permissions) => permissions.ToFrozenSet();
+}

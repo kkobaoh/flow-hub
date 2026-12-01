@@ -25,18 +25,13 @@ test('入り口はマップの画面で、メニューからどの画面へも�
   expect(errors).toEqual([]);
 });
 
-test('搬送の一覧：中断した搬送を、確かめる画面で取りやめる', async ({ page }) => {
+test('搬送の一覧：サーバーの搬送の一覧を、段階ごとのタブで出す', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/transports');
 
-  await expect(page.getByRole('tab', { name: /中断した/ })).toHaveAttribute('aria-selected', 'true');
-  const row = page.getByRole('row', { name: /#11/ });
-  await row.getByRole('button', { name: '取りやめる' }).click();
-  const dialog = page.getByRole('alertdialog');
-  await expect(dialog.getByRole('button', { name: 'やめる', exact: true })).toBeFocused();
-  await dialog.getByRole('button', { name: '取りやめる' }).click();
-
-  await expect(page.getByText('中断した搬送はありません。')).toBeVisible();
+  // 搬送があるかどうかは、そのときのシミュレーターの動きによるので、タブがそろうことだけを確かめる
+  const tabs = page.getByRole('tablist', { name: '搬送の段階' });
+  await expect(tabs.getByRole('tab')).toHaveText([/^待ち行列\d+$/, /^走っている\d+$/, /^中断した\d+$/]);
   expect(errors).toEqual([]);
 });
 
@@ -50,7 +45,8 @@ test('URL で指定した装置を、読み込み直しても出す', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('マップの編集：パネルを置いて保存しないまま移ろうとすると、確かめる画面を出す', async ({ page }) => {
+// サーバーの下書きは1つなので、下書きを保存するテストは、これ1つにまとめる（並べて流すと、古い番号の保存として断られるため）
+test('マップの編集：パネルを置いて保存しないまま移ろうとすると確かめ、保存した下書きは読み直しても残る', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/mapEdit');
 
@@ -64,7 +60,195 @@ test('マップの編集：パネルを置いて保存しないまま移ろう�
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('マップの編集');
 
   await page.getByRole('button', { name: '下書きを保存する' }).click();
+  await expect(page.getByText('保存していない変更があります')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText(/に保存/)).toBeVisible();
+  // 検証はサーバーが行う（つないでいないパネルを置いたので、問題が見つかる）
+  await page.getByRole('button', { name: '確かめる（検証）' }).click();
+  await expect(page.getByText('検証で見つかった問題')).toBeVisible();
   await openMenu(page, 'transports');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('搬送の一覧');
   expect(errors).toEqual([]);
 });
+
+test('装置とストッカー：サーバーの装置の中を出し、ストッカーの設定をサーバーへ保存する', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/devices/DEV-2');
+
+  const inside = page.locator('[aria-labelledby="inside-title"]');
+  await expect(inside).toContainText('スロット10'); // 初期データの DEV-2 は、スロットが 10
+  const setting = page.locator('[aria-labelledby="setting-title"]');
+  await expect(setting.getByRole('row', { name: /DR-5/ })).toBeVisible();
+
+  // 同じ個数のまま保存する（ほかのテストの搬送の様子を変えないため）
+  await setting.getByRole('button', { name: '設定を変える（段取り替え）' }).click();
+  await setting.getByRole('spinbutton', { name: 'DR-5 の設定の個数' }).fill('2');
+  await setting.getByRole('button', { name: '設定を保存する' }).click();
+
+  await expect(setting.getByRole('spinbutton')).toHaveCount(0);
+  await expect(setting.getByRole('alert')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('ステーションの在庫：サーバーの品種ごとの数を出す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/station');
+
+  const summary = page.locator('[aria-labelledby="summary-title"]');
+  await expect(summary.getByRole('row', { name: /DR-5/ })).toBeVisible();
+  await expect(summary.getByRole('row', { name: /DR-8/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('消耗品の検索：サーバーの消耗品の記録から探す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/consumables');
+
+  // 初期データには消耗品がないので、見つからないことを確かめる
+  await page.getByRole('searchbox').fill('NO-SUCH-ID');
+  await page.getByRole('button', { name: '探す' }).click();
+  await expect(page.getByText('「NO-SUCH-ID」に合う消耗品はありません。ID を確かめてください。')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('消耗品の検索：在庫を手入力で登録して開き、消す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/consumables');
+
+  // 中古品にしておく（届けるものにならないので、ほかのテストの搬送の様子を変えない）
+  await page.getByRole('button', { name: '手入力で登録する' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'ID' }).fill('E2E-1');
+  await dialog.getByRole('combobox', { name: '品種' }).selectOption('DR-5');
+  await dialog.getByRole('radio', { name: '中古品' }).check();
+  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST-1' });
+  await dialog.getByRole('button', { name: '記録を保存する' }).click();
+
+  // 保存の応答のあとに、記録の様子が SignalR で届く。届くまで探し直す
+  await expect(async () => {
+    await page.getByRole('searchbox').fill('E2E-1');
+    await page.getByRole('button', { name: '探す' }).click();
+    await expect(page.locator('[aria-labelledby="item-title"]')).toContainText('DR-5・中古品', { timeout: 1000 });
+  }).toPass();
+
+  await page.getByRole('button', { name: '記録を消す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '記録を消す' }).click();
+  await expect(page).toHaveURL(/#\/consumables$/);
+  await page.getByRole('searchbox').fill('E2E-1');
+  await page.getByRole('button', { name: '探す' }).click();
+  await expect(page.getByText('「E2E-1」に合う消耗品はありません。ID を確かめてください。')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('AGV と AGV の種類の登録：サーバーの種類を出し、種類を加えて消す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/agvs');
+
+  const types = page.locator('[aria-labelledby="type-title"]');
+  await expect(types.getByRole('row', { name: /標準の AGV/ })).toBeVisible(); // 初期データの種類
+
+  await types.getByRole('button', { name: '種類を加える' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: '種類の ID' }).fill('e2e-type');
+  await dialog.getByRole('textbox', { name: '種類の名前' }).fill('E2E の種類');
+  await dialog.getByRole('spinbutton', { name: '前進の速さ' }).fill('600');
+  await dialog.getByRole('spinbutton', { name: '後退の速さ' }).fill('300');
+  await dialog.getByRole('spinbutton', { name: '回転の速さ' }).fill('45');
+  await dialog.getByRole('button', { name: '種類を保存する' }).click();
+
+  const row = types.getByRole('row', { name: /E2E の種類/ });
+  await expect(row).toContainText('e2e-type');
+  await row.getByRole('button', { name: '消す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '種類を消す' }).click();
+  await expect(types.getByRole('row', { name: /E2E の種類/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('AGV と AGV の種類の登録：AGV を加えて切り離しから始め、消す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/agvs');
+
+  const agvs = page.locator('[aria-labelledby="agv-title"]');
+  await agvs.getByRole('button', { name: 'AGV を加える' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'AGV の番号' }).fill('AGV-E2E');
+  await dialog.getByRole('combobox', { name: 'AGV の種類' }).selectOption({ label: '標準の AGV' });
+  await dialog.getByRole('combobox', { name: 'キャリアの種類' }).selectOption({ index: 1 });
+  await dialog.getByRole('button', { name: 'AGV を保存する' }).click();
+
+  const row = agvs.getByRole('row', { name: /AGV-E2E/ });
+  await expect(row).toContainText('切り離し');
+  await expect(row).toContainText('標準の AGV');
+  await row.getByRole('button', { name: '消す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'AGV を消す' }).click();
+  await expect(agvs.getByRole('row', { name: /AGV-E2E/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('消耗品の構成：加工の種類と品種を加え、入庫の予定を加えて外し、消す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/consumableConfig');
+
+  await expect(page.getByRole('row', { name: /drill/ })).toBeVisible(); // 初期データの加工の種類
+  await page.getByRole('button', { name: '加工の種類を加える' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: '加工の種類の名前' }).fill('e2e-kind');
+  await dialog.getByLabel('キャリアの種類').fill('e2e-carrier');
+  await dialog.getByRole('spinbutton', { name: 'キャリアに入る個数' }).fill('3');
+  await dialog.getByRole('button', { name: '加工の種類を保存する' }).click();
+  await expect(page.getByRole('row', { name: /e2e-kind/ })).toContainText('e2e-carrier');
+
+  await page.getByRole('tab', { name: '品種' }).click();
+  await page.getByRole('button', { name: '品種を加える' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: '品種の名前' }).fill('E2E-V1');
+  await dialog.getByRole('combobox', { name: '加工の種類' }).selectOption('e2e-kind');
+  await dialog.getByRole('button', { name: '品種を保存する' }).click();
+  const variety = page.getByRole('row', { name: /E2E-V1/ });
+  await expect(variety).toContainText('e2e-kind');
+
+  await variety.getByRole('button', { name: 'ID の対応' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: '加える ID' }).fill('E2E-ID-1');
+  await dialog.getByRole('button', { name: '加える', exact: true }).click();
+  await expect(dialog.getByRole('listitem')).toContainText('E2E-ID-1');
+  await dialog.getByRole('button', { name: '外す' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+
+  await variety.getByRole('button', { name: '消す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '品種を消す' }).click();
+  await expect(page.getByRole('row', { name: /E2E-V1/ })).toHaveCount(0);
+  await page.getByRole('tab', { name: '加工の種類' }).click();
+  await page.getByRole('row', { name: /e2e-kind/ }).getByRole('button', { name: '消す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '加工の種類を消す' }).click();
+  await expect(page.getByRole('row', { name: /e2e-kind/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('消耗品の構成：装置のストッカーを加えて外し、ステーションは1台だけ', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/consumableConfig');
+
+  await page.getByRole('tab', { name: '装置' }).click();
+  const device = page.getByRole('row', { name: /DEV-2/ });
+  await expect(device).toContainText('ストッカー1：スロット 10'); // 初期データの装置
+  await device.getByRole('button', { name: '変える' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'ストッカーを加える' }).click();
+  await dialog.getByRole('spinbutton', { name: 'ストッカー2 のスロットの数' }).fill('2');
+  await dialog.getByRole('button', { name: '装置を保存する' }).click();
+  await expect(device).toContainText('ストッカー2：スロット 2');
+
+  await device.getByRole('button', { name: '変える' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'ストッカー2 を外す' }).click();
+  await dialog.getByRole('button', { name: '装置を保存する' }).click();
+  await expect(device).not.toContainText('ストッカー2');
+
+  await page.getByRole('tab', { name: 'ステーション' }).click();
+  await expect(page.getByRole('row', { name: /ST-1/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ステーションを加える' })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+

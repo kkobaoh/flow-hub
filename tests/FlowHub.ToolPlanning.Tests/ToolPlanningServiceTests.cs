@@ -54,12 +54,49 @@ public class ToolPlanningServiceTests
     private static void InStocker(Fixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
 
-    private static Task SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
+    private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
 
     /// <summary>取りやめずに残っている要求の荷（頼んだ順）。例："A-1,A-2"。</summary>
     private static string[] ActiveCargo(Fixture f) =>
         f.Dispatching.ActiveOrders.Select(o => string.Join(",", o.CargoRefs)).ToArray();
+
+    // ---- 頼んだ搬送の中身（画面の搬送の一覧に出す） ----
+
+    [Fact]
+    public async Task 頼んだ搬送ごとに届けるか回収するかと品種ごとの数を出す()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+        InStocker(f, "Z-1", VarietyZ, 1); // 設定にない品種
+        await SetAsync(f, (VarietyA, 2));
+        await f.Planning.ReplanAsync(None);
+        var delivery = f.Dispatching.Orders.Single(o => o.Order.CargoRefs.Contains("A-1")).Id;
+        var recovery = f.Dispatching.Orders.Single(o => o.Order.CargoRefs.Contains("Z-1")).Id;
+
+        var descriptions = f.Planning.DescribeTransports();
+
+        Assert.Equal(2, descriptions.Count);
+        Assert.Equal(new TransportDescription(TransportPurpose.Delivery, [new CargoCount(VarietyA, 2)], [new ConsumableId("A-1"), new ConsumableId("A-2")]), descriptions[delivery]);
+        Assert.Equal(new TransportDescription(TransportPurpose.Recovery, [new CargoCount(VarietyZ, 1)], [new ConsumableId("Z-1")]), descriptions[recovery]);
+    }
+
+    [Fact]
+    public async Task 品種のわからない消耗品は品種なしで数え終わった搬送は出さない()
+    {
+        var f = Setup();
+        InStocker(f, "A-1", VarietyA, 1);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Consumables.ReportIdMismatchAsync(Device, new SlotRef(1, 1), new ConsumableId("X-9"), None); // 未登録の ID は品種がわからない
+        await f.Planning.ReplanAsync(None);
+        var recovery = f.Dispatching.Orders.Single(o => o.Order.CargoRefs.Contains("X-9")).Id;
+
+        Assert.Equal(new TransportDescription(TransportPurpose.Recovery, [new CargoCount(null, 1)], [new ConsumableId("X-9")]), f.Planning.DescribeTransports()[recovery]);
+
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester), None);
+        Assert.False(f.Planning.DescribeTransports().ContainsKey(recovery));
+    }
 
     // ---- 運転状態 ----
 
@@ -402,11 +439,11 @@ public class ToolPlanningServiceTests
         AtStation(f, "A-1", VarietyA);
         AtStation(f, "A-2", VarietyA);
         await SetAsync(f, (VarietyA, 1));
-        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), None);
+        Assert.Equal(DesignationResult.Designated, await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), None));
 
         var cancelled = await f.Planning.CancelDesignationAsync(new ConsumableId("A-2"), None);
 
-        Assert.True(cancelled);
+        Assert.Equal(DesignationCancelResult.Canceled, cancelled);
         Assert.Equal(["A-1"], ActiveCargo(f));
     }
 
@@ -422,8 +459,55 @@ public class ToolPlanningServiceTests
 
         var cancelled = await f.Planning.CancelDesignationAsync(new ConsumableId("A-2"), None);
 
-        Assert.False(cancelled);
+        Assert.Equal(DesignationCancelResult.InAssignedTransport, cancelled);
         Assert.Equal(["A-2"], ActiveCargo(f));
+    }
+
+    // ---- 在庫の手入力 ----
+
+    [Fact]
+    public async Task 割り当て前の要求に入っている消耗品を直すと要求を取りやめて直し残りを出し直す()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+        await SetAsync(f, (VarietyA, 2));
+        await f.Planning.ReplanAsync(None);
+
+        var result = await f.Planning.EditManuallyAsync(new ConsumableId("A-1"), VarietyB, ConsumableCondition.New, new AtStation(Station), None);
+
+        Assert.Equal(ManualEntryResult.Saved, result);
+        Assert.Equal(VarietyB, f.Consumables.GetConsumable(new ConsumableId("A-1")).Variety);
+        Assert.Equal(["A-2"], ActiveCargo(f));
+    }
+
+    [Fact]
+    public async Task 割り当て済みの要求に入っている消耗品は直すも消すも断る()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+        f.Dispatching.AssignAll();
+
+        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.EditManuallyAsync(new ConsumableId("A-1"), VarietyB, ConsumableCondition.New, new AtStation(Station), None));
+        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.DeleteManuallyAsync(new ConsumableId("A-1"), None));
+        Assert.Equal(VarietyA, f.Consumables.GetConsumable(new ConsumableId("A-1")).Variety);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
+    [Fact]
+    public async Task 割り当て前の要求に入っている消耗品を消すと要求を取りやめて消す()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(ManualEntryResult.Saved, await f.Planning.DeleteManuallyAsync(new ConsumableId("A-1"), None));
+
+        Assert.False(f.Consumables.TryGetConsumable(new ConsumableId("A-1"), out _));
+        Assert.Empty(ActiveCargo(f));
     }
 
     // ---- 上位システムの出庫の指示 ----
@@ -434,9 +518,9 @@ public class ToolPlanningServiceTests
         var f = Setup();
         AtStation(f, "A-1", VarietyA);
 
-        var accepted = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
+        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
 
-        Assert.True(accepted);
+        Assert.Equal(ShipmentResult.Requested, result);
         Assert.Equal([new ConsumableId("A-1")], f.Stations.Shipments);
     }
 
@@ -449,9 +533,9 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 2));
         await f.Planning.ReplanAsync(None);
 
-        var accepted = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
+        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
 
-        Assert.True(accepted);
+        Assert.Equal(ShipmentResult.Requested, result);
         Assert.Equal([new ConsumableId("A-1")], f.Stations.Shipments);
         Assert.Equal(["A-2"], ActiveCargo(f));
     }
@@ -465,9 +549,9 @@ public class ToolPlanningServiceTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
 
-        var accepted = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
+        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
 
-        Assert.False(accepted);
+        Assert.Equal(ShipmentResult.InAssignedTransport, result);
         Assert.Empty(f.Stations.Shipments);
         Assert.Equal(["A-1"], ActiveCargo(f));
     }

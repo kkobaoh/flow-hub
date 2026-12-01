@@ -42,9 +42,9 @@ public class ManualCommandTests
 
     private static PanelId P(string id) => new(id);
 
-    private static InMemoryMapStore Map()
+    private static IMapEditor Map()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             NormalPanels.Select(id => new Panel(P(id), PanelType.Normal, false)).Append(new Panel(P("T"), PanelType.Transfer, false)),
             [
@@ -409,9 +409,9 @@ public class ManualCommandTests
     /// <summary>
     /// 四角い環：A →(90度) B →(0度) C と、A →(0度) D →(90度) C。B の東（90度）に E。A から北東（45度）へ斜めに H。
     /// </summary>
-    private static InMemoryMapStore Ring()
+    private static IMapEditor Ring()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             RingPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
             [

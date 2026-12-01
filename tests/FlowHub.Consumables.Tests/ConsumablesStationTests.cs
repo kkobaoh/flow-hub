@@ -110,7 +110,7 @@ public class ConsumablesStationTests
 
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
-        Assert.Equal(new ConsumableView(C1, null, null, ConsumableCondition.New, new AtStation(Station), NeedsCheck: true), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, null, null, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.UnregisteredId), f.Service.GetConsumable(C1));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class ConsumablesStationTests
 
         var view = f.Service.GetConsumable(C1);
         Assert.Equal(new AtStation(Station), view.Location);
-        Assert.True(view.NeedsCheck);
+        Assert.Equal(NeedsCheckReason.FoundAfterLost, view.Check);
         Assert.Empty(f.Service.GetStationStock(VarietyA));
         Assert.Empty(report.Mismatched);
     }
@@ -142,6 +142,9 @@ public class ConsumablesStationTests
         Assert.Equal(new AtStation(Station), f.Service.GetConsumable(C1).Location);
         Assert.Equal([C1], report.Mismatched);
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 1 }, f.Service.EvaluateDevice(Device).Shortages);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<StationReportMismatched>());
+        Assert.Equal((Station, StationReportKind.Read), (mismatched.Station, mismatched.Report));
+        Assert.Equal([C1], mismatched.Mismatched);
     }
 
     [Fact]
@@ -196,15 +199,25 @@ public class ConsumablesStationTests
     }
 
     [Fact]
-    public async Task ステーションにない消耗品や要確認でない消耗品は直せない()
+    public async Task ステーションにない消耗品や要確認でない消耗品は直さずに断る()
     {
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
         var lost = new ConsumableId("C-2");
         f.Service.RegisterConsumable(lost, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, None));
+        Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, None));
+        Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, None));
+        Assert.Equal(ConsumableCondition.New, f.Service.GetConsumable(C1).Condition);
+    }
+
+    [Fact]
+    public async Task 直すと直したことを返す()
+    {
+        var f = Setup();
+        await f.Service.ReportReadAtStationAsync(Station, C1, None);
+
+        Assert.Equal(CorrectionResult.Corrected, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, None));
     }
 
     // ---- 出庫 ----
@@ -220,6 +233,7 @@ public class ConsumablesStationTests
         var report = await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 
         Assert.Throws<InvalidOperationException>(() => f.Service.GetConsumable(C1));
+        Assert.False(f.Service.TryGetConsumable(C1, out _));
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 1 }, f.Service.EvaluateDevice(Device).Shortages);
         Assert.Empty(report.Mismatched);
     }
@@ -244,6 +258,9 @@ public class ConsumablesStationTests
         var report = await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 
         Assert.Equal([C1], report.Mismatched);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<StationReportMismatched>());
+        Assert.Equal((Station, StationReportKind.Shipped), (mismatched.Station, mismatched.Report));
+        Assert.Equal([C1], mismatched.Mismatched);
     }
 
     [Fact]
@@ -252,9 +269,9 @@ public class ConsumablesStationTests
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
 
-        var accepted = await f.Service.RequestShipmentAsync(C1, None);
+        var result = await f.Service.RequestShipmentAsync(C1, None);
 
-        Assert.True(accepted);
+        Assert.Equal(ShipmentResult.Requested, result);
         Assert.Equal([(Station, C1)], f.Stations.Shipments);
         Assert.Empty(f.Service.GetStationStock(VarietyA));
     }
@@ -265,9 +282,10 @@ public class ConsumablesStationTests
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
-        var accepted = await f.Service.RequestShipmentAsync(C1, None);
+        var result = await f.Service.RequestShipmentAsync(C1, None);
 
-        Assert.False(accepted);
+        Assert.Equal(ShipmentResult.NotAtStation, result);
+        Assert.Equal(ShipmentResult.NotAtStation, await f.Service.RequestShipmentAsync(new ConsumableId("C-9"), None)); // 登録されていない
         Assert.Empty(f.Stations.Shipments);
     }
 

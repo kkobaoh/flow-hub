@@ -28,3 +28,15 @@ export const screens: readonly ScreenEntry[] = [
   { key: 'consumableConfig', title: '消耗品の構成', setting: true },
   { key: 'users', title: 'ユーザーとロールの管理', setting: true },
 ];
+
+export const pagePermission = {
+  map: 'viewMap',
+  transports: 'viewTransports',
+  devices: 'viewDevices',
+  station: 'viewStation',
+  consumables: 'viewConsumables',
+  mapEdit: 'viewMapEdit',
+  agvs: 'viewAgvs',
+  consumableConfig: 'viewConsumableConfig',
+  users: 'viewUsers',
+} as const satisfies Record<ScreenKey, import('../features/auth/permissions').Permission>;

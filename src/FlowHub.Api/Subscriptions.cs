@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.Consumables;
 using FlowHub.Dispatching;
 using FlowHub.Notifications;
 using FlowHub.Traffic;
@@ -15,8 +16,9 @@ namespace FlowHub.Api;
 /// </remarks>
 internal static class ApiSubscriptions
 {
-    public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices)
+    public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)
     {
+        ArgumentNullException.ThrowIfNull(reloadFleet);
         ArgumentNullException.ThrowIfNull(subscriptions);
         ArgumentNullException.ThrowIfNull(loggerFactory);
         ArgumentNullException.ThrowIfNull(notices);
@@ -26,9 +28,19 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new MoveBlockedNotifier(loggerFactory.CreateLogger<MoveBlockedNotifier>(), notices));
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
 
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
+        subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
+
+        // 消耗品の管理から
+        subscriptions.Subscribe(() => new TransferMismatchedNotifier(loggerFactory.CreateLogger<TransferMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new DeviceReportMismatchedNotifier(loggerFactory.CreateLogger<DeviceReportMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
     }
 }
 
@@ -43,7 +55,7 @@ internal sealed partial class TransportInterruptedNotifier(ILogger<TransportInte
         return notices.PostAsync(
             "搬送を中断しました",
             $"搬送 #{integrationEvent.Transport} を、AGV の異常か、経路が見つからないために中断しました。位置リセットのあと、搬送の一覧でやり直すか取りやめるかを選んでください。",
-            cancellationToken);
+            cancellationToken, "viewTransports");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）を中断しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -61,7 +73,7 @@ internal sealed partial class MoveBlockedNotifier(ILogger<MoveBlockedNotifier> l
         return notices.PostAsync(
             "予約が取れずに止まっています",
             $"{integrationEvent.Agv} が、パネル {integrationEvent.Destination} へ向かう予約を待っています。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はパネル {Destination} へ向かう予約が取れず、止まっています。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -79,11 +91,31 @@ internal sealed partial class NoChargingPortAvailableNotifier(ILogger<NoCharging
         return notices.PostAsync(
             "行ける充電ポートがありません",
             $"{integrationEvent.Agv} は、充電ポートが空いたら向かいます。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が行ける充電ポートがありません。空いたら向かわせます。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>未登録の AGV が初めて GET してきたので、種類を決めないまま登録した。画面で知らせ、AGV の登録の様子を読み直す。</summary>
+internal sealed partial class AgvAutoRegisteredNotifier(ILogger<AgvAutoRegisteredNotifier> logger, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet) : IEventSubscriber<AgvAutoRegistered>
+{
+    public async Task HandleAsync(AgvAutoRegistered integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv, m.EventId, m.CorrelationId, m.CausationId);
+
+        await notices.PostAsync(
+            "AGV を登録しました",
+            $"{integrationEvent.Agv} から初めて通信があったので、登録しました。AGV と AGV の種類の登録の画面で、種類とキャリアの種類を入れてください。入れるまでは動かしません。",
+            cancellationToken, "viewAgvs").ConfigureAwait(false);
+        await reloadFleet(cancellationToken).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} から初めて通信があったので、種類を決めないまま登録しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, AgvId agv, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>マニュアルで並べた1つずつの動作を、予約が取れずに止めて捨てた。</summary>
@@ -97,7 +129,7 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
         return notices.PostAsync(
             "マニュアルの動作を途中で止めました",
             $"{integrationEvent.Agv} は、マニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はマニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -115,9 +147,209 @@ internal sealed partial class NoParkingSpaceNotifier(ILogger<NoParkingSpaceNotif
         return notices.PostAsync(
             "止める場所がなく、その場で止めました",
             $"運転状態を停止にしたとき、{integrationEvent.Agv} を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めました。",
-            cancellationToken);
+            cancellationToken, "viewMap");
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} を止める待機パネルも受け渡しパネルも空いていないので、その場で止めました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>
+/// AGV からの通知を無視した。ログに残し、意味のわからない通知と予期しない通知は、画面でも警告する（重複、古い通知、異常のときの食い違いは、ログだけ）。
+/// </summary>
+internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvReportIgnored>
+{
+    public Task HandleAsync(AgvReportIgnored integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var agv = integrationEvent.Agv.ToString();
+        var report = NameOf(integrationEvent.Report);
+        switch (integrationEvent.Reason)
+        {
+            case IgnoredReportReason.Meaningless:
+                LogWarning(logger, agv, report, integrationEvent.Number, "意味のわからない通知（送っていない番号など）", m.EventId, m.CorrelationId, m.CausationId);
+                return notices.PostAsync(
+                    "意味のわからない通知を受け付けませんでした",
+                    $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、送っていない番号などのため受け付けませんでした。",
+                    cancellationToken, "viewMap");
+            case IgnoredReportReason.Unexpected:
+                LogWarning(logger, agv, report, integrationEvent.Number, "予期しない通知", m.EventId, m.CorrelationId, m.CausationId);
+                return notices.PostAsync(
+                    "予期しない通知を無視しました",
+                    $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、その指示を出していないので無視しました。",
+                    cancellationToken, "viewMap");
+            case IgnoredReportReason.Duplicate:
+                LogInformation(logger, agv, report, integrationEvent.Number, "重複して届いた通知", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            case IgnoredReportReason.Stale:
+                LogInformation(logger, agv, report, integrationEvent.Number, "古い通知（位置リセットで捨てた指示への通知）", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            case IgnoredReportReason.InError:
+                LogInformation(logger, agv, report, integrationEvent.Number, "異常のときに届いた、中身の合わない通知", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            default:
+                throw new InvalidOperationException($"想定していない無視の理由です：{integrationEvent.Reason}");
+        }
+    }
+
+    private static string NameOf(AgvReportKind report) => report switch
+    {
+        AgvReportKind.Moved => "移動の完了",
+        AgvReportKind.Rotated => "回転の完了",
+        AgvReportKind.CarrierLowered => "キャリアが下がった",
+        AgvReportKind.CarrierRaised => "キャリアが上がった",
+        AgvReportKind.CarrierHeightMeasured => "キャリアの高さの測定",
+        AgvReportKind.AlarmCleared => "アラームクリアの完了",
+        AgvReportKind.PositionResetCompleted => "位置リセットの完了",
+        _ => throw new InvalidOperationException($"想定していない通知の種類です：{report}"),
+    };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} からの {Report}（番号 {Number}）の通知を無視しました。理由：{Reason}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void LogWarning(ILogger logger, string agv, string report, long number, string reason, Guid eventId, string correlationId, Guid? causationId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} からの {Report}（番号 {Number}）の通知を無視しました。理由：{Reason}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void LogInformation(ILogger logger, string agv, string report, long number, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>AGV が「異常」になった（位置リセットが要る）。</summary>
+internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvFaulted>
+{
+    public Task HandleAsync(AgvFaulted integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV が異常になりました",
+            $"{integrationEvent.Agv} は、位置がずれたおそれがあるので止めています。予約はそのまま保っています。AGV の位置を確かめて、位置リセットをしてください。",
+            cancellationToken, "viewMap");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が異常になりました（位置リセットが要ります）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>受け渡しの完了の通知の ID が、頼んだものと食い違った（所在は通知を正として更新した）。</summary>
+internal sealed partial class TransferMismatchedNotifier(ILogger<TransferMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferMismatched>
+{
+    public Task HandleAsync(TransferMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var missing = Join(integrationEvent.Missing);
+        var unexpected = Join(integrationEvent.Unexpected);
+        var unknown = Join(integrationEvent.UnknownIds);
+        Log(logger, integrationEvent.Transport.ToString(), missing, unexpected, unknown, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "受け渡しの ID が食い違いました",
+            $"搬送 #{integrationEvent.Transport} の受け渡しで、頼んだのに入っていなかった消耗品：{missing}、頼んでいないのに入っていた消耗品：{unexpected}、登録されていない ID：{unknown}。所在は通知のとおりに更新しました。現物を確かめてください。",
+            cancellationToken, "viewConsumables");
+    }
+
+    private static string Join(IReadOnlyList<ConsumableId> ids) => ids.Count == 0 ? "なし" : string.Join("、", ids);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport} の受け渡しの ID が食い違いました。入っていなかった：{Missing}、頼んでいない：{Unexpected}、未登録：{Unknown}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string missing, string unexpected, string unknown, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>装置からの通知が、記録と食い違った（所在は通知を正として更新した）。</summary>
+internal sealed partial class DeviceReportMismatchedNotifier(ILogger<DeviceReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<DeviceReportMismatched>
+{
+    public Task HandleAsync(DeviceReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            DeviceReportKind.TakenIntoProcessing => "加工部に取り込んだ",
+            DeviceReportKind.ReturnedToStocker => "ストッカーに戻した",
+            _ => throw new InvalidOperationException($"想定していない装置の通知の種類です：{integrationEvent.Report}"),
+        };
+        var ids = string.Join("、", integrationEvent.Mismatched);
+        Log(logger, integrationEvent.Device.ToString(), report, ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "装置の通知が記録と食い違いました",
+            $"装置 {integrationEvent.Device} の「{report}」の通知が、記録と食い違いました（{ids}）。所在は通知のとおりに更新しました。現物を確かめてください。",
+            cancellationToken, "viewDevices");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} の「{Report}」の通知が記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, string report, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ステーションからの知らせが、記録と食い違った（所在は知らせを正として更新した）。</summary>
+internal sealed partial class StationReportMismatchedNotifier(ILogger<StationReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<StationReportMismatched>
+{
+    public Task HandleAsync(StationReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            StationReportKind.Read => "ID の読み取り",
+            StationReportKind.Shipped => "出庫",
+            _ => throw new InvalidOperationException($"想定していないステーションの知らせの種類です：{integrationEvent.Report}"),
+        };
+        var ids = string.Join("、", integrationEvent.Mismatched);
+        Log(logger, integrationEvent.Station.ToString(), report, ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ステーションの知らせが記録と食い違いました",
+            $"ステーション {integrationEvent.Station} の{report}の知らせが、記録と食い違いました（{ids}）。所在は知らせのとおりに更新しました。現物を確かめてください。",
+            cancellationToken, "viewStation");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} の{Report}の知らせが記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string station, string report, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>搬送の段階と合わない知らせが届いた（状態は変えていない）。</summary>
+internal sealed partial class TransportReportMismatchedNotifier(ILogger<TransportReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReportMismatched>
+{
+    public Task HandleAsync(TransportReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            TransportReportKind.Arrived => "AGV が着いた",
+            TransportReportKind.CarrierLowered => "キャリアが下がった",
+            TransportReportKind.CarrierRaised => "キャリアが上がった",
+            TransportReportKind.TransferCompleted => "受け渡しを終えた",
+            _ => throw new InvalidOperationException($"想定していない搬送の知らせの種類です：{integrationEvent.Report}"),
+        };
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Requester, report, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "搬送の段階と合わない知らせを無視しました",
+            $"搬送 #{integrationEvent.Transport} に、今の段階と合わない「{report}」の知らせが届きました。搬送の状態は変えていません。",
+            cancellationToken, "viewTransports");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）に、段階と合わない「{Report}」の知らせが届いたので無視しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string requester, string report, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>装置での受け渡しの許可を、出さずに断った（搬送は受け渡し待ちのまま止まる）。</summary>
+internal sealed partial class TransferPermissionRefusedNotifier(ILogger<TransferPermissionRefusedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferPermissionRefused>
+{
+    public Task HandleAsync(TransferPermissionRefused integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var because = integrationEvent.Reason switch
+        {
+            TransferRefusalReason.NotEnoughFreeSlots => "ストッカーに空いているスロットが足りない",
+            TransferRefusalReason.NotInStocker => "回収する消耗品が記録上ストッカーにない",
+            _ => throw new InvalidOperationException($"想定していない断った理由です：{integrationEvent.Reason}"),
+        };
+        var ids = string.Join("、", integrationEvent.Consumables);
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Device.ToString(), because, ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "受け渡しの許可を出せません",
+            $"搬送 #{integrationEvent.Transport} の装置 {integrationEvent.Device} での受け渡しは、{because}ので許可を出していません（{ids}）。搬送は受け渡し待ちのまま止まっています。装置のストッカーを確かめてください。",
+            cancellationToken, "viewDevices");
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "搬送 {Transport} の装置 {Device} での受け渡しは、{Because}ので許可を出していません：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string device, string because, string ids, Guid eventId, string correlationId, Guid? causationId);
 }

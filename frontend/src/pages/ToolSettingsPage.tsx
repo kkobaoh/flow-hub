@@ -1,0 +1,587 @@
+import { useState, type ReactNode } from 'react';
+import {
+  deviceDeleteBlockedReason,
+  deviceDraftOf,
+  deviceProblem,
+  idProblem,
+  panelChoices,
+  processKindDeleteBlockedReason,
+  processKindProblem,
+  removeIdBlockedReason,
+  stationAddBlockedReason,
+  stationDeleteBlockedReason,
+  stationProblem,
+  varietyDeleteBlockedReason,
+  varietyProblem,
+  type DeviceConfig,
+  type DeviceDraft,
+  type ProcessKind,
+  type ProcessKindDraft,
+  type StationConfig,
+  type Variety,
+} from '../features/tool/config';
+import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
+import { byIdNumber } from '../shared/utils/listing';
+import type { Permissions } from '../features/auth/permissions';
+
+export interface ToolSettingsPageProps {
+  readonly processKinds: readonly ProcessKind[];
+  readonly varieties: readonly Variety[];
+  readonly devices: readonly DeviceConfig[];
+  readonly stations: readonly StationConfig[];
+  /** キャリアの種類の候補（いまある加工の種類のもの）。 */
+  readonly carriers: readonly string[];
+  /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
+  readonly transferPanels: readonly string[];
+  readonly permissions: Permissions;
+  /** サーバーとつながっていない（変えられない）。 */
+  readonly offline: boolean;
+  /**
+   * 加工の種類、品種、ID の対応、装置、ステーションをサーバーへ送る。断られたら、その理由の文を返す（受け付けたら null）。
+   * original は直す前の名前（加えるときは null）。
+   */
+  readonly onSaveProcessKind: (original: string | null, kind: ProcessKind) => Promise<string | null>;
+  readonly onDeleteProcessKind: (name: string) => Promise<string | null>;
+  readonly onSaveVariety: (original: string | null, variety: { readonly name: string; readonly processKind: string }) => Promise<string | null>;
+  readonly onDeleteVariety: (name: string) => Promise<string | null>;
+  readonly onAddId: (variety: string, id: string) => Promise<string | null>;
+  readonly onRemoveId: (variety: string, id: string) => Promise<string | null>;
+  readonly onSaveDevice: (original: string | null, device: { readonly id: string; readonly panel: string; readonly slots: readonly number[] }) => Promise<string | null>;
+  readonly onDeleteDevice: (id: string) => Promise<string | null>;
+  readonly onSaveStation: (original: string | null, station: { readonly id: string; readonly panel: string }) => Promise<string | null>;
+  readonly onDeleteStation: (id: string) => Promise<string | null>;
+}
+
+type Tab = 'process' | 'variety' | 'device' | 'station';
+
+const TABS: readonly (readonly [Tab, string])[] = [
+  ['process', '加工の種類'],
+  ['variety', '品種'],
+  ['device', '装置'],
+  ['station', 'ステーション'],
+];
+
+type Dialog =
+  | { readonly kind: 'process'; readonly target: ProcessKind | null }
+  | { readonly kind: 'variety'; readonly target: Variety | null }
+  | { readonly kind: 'ids'; readonly target: string }
+  | { readonly kind: 'device'; readonly target: DeviceConfig | null }
+  | { readonly kind: 'station'; readonly target: StationConfig | null }
+  | { readonly kind: 'delete'; readonly what: string; readonly name: string; readonly run: () => void };
+
+const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
+const OFFLINE = 'サーバーとつながっていないので、消耗品の構成を加えたり変えたりできません。';
+const num = 'font-number text-[17px] font-semibold';
+
+/** 消耗品の構成（docs/screens.md の「8 消耗品の構成」）。加工の種類、品種、装置、ステーションを登録する。 */
+export function ToolSettingsPage(props: ToolSettingsPageProps) {
+  const [tab, setTab] = useState<Tab>('process');
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const prefix = tab === 'process' ? 'processType' : tab;
+  const canAdd = props.permissions.has(`${prefix}Add`);
+  const canEdit = props.permissions.has(`${prefix}Edit`);
+  const canDelete = props.permissions.has(`${prefix}Delete`);
+  const canAddId = props.permissions.has('arrivalAdd');
+  const canRemoveId = props.permissions.has('arrivalRemove');
+  const allowed = canAdd || canEdit || canDelete || (tab === 'variety' && (canAddId || canRemoveId));
+  const blocked = allowed ? null : NO_PERMISSION;
+  const close = () => setDialog(null);
+  const usedPanels = [...props.devices.map((d) => d.panel), ...props.stations.map((s) => s.panel)];
+  const askDelete = (what: string, name: string, run: () => void) => setDialog({ kind: 'delete', what, name, run });
+  // サーバーへ送る。送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const send = async (operation: () => Promise<string | null>) => {
+    setSending(true);
+    setNotice(null);
+    try {
+      setNotice(await operation());
+    } finally {
+      setSending(false);
+    }
+  };
+  const noticeLine = notice !== null && (
+    <p role="alert" className="m-0 text-sm font-bold text-attention">
+      {notice}
+    </p>
+  );
+
+  const serverEnabled = !props.offline && !sending;
+
+  const rowActions = (reason: string | null, onChange: () => void, onDelete: () => void, extra?: ReactNode) => (
+    <RowActions reason={serverEnabled && canDelete ? reason : null}>
+      {extra}
+      <button type="button" disabled={!serverEnabled || !canEdit} onClick={onChange} className={plainButton}>
+        変える
+      </button>
+      <button type="button" disabled={!serverEnabled || !canDelete || reason !== null} onClick={onDelete} className={plainButton}>
+        消す
+      </button>
+    </RowActions>
+  );
+
+  return (
+    <>
+      {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
+      {blocked === null && props.offline && <p className="m-0 text-sm font-bold">{OFFLINE}</p>}
+      <div role="tablist" aria-label="登録するもの" className="flex flex-wrap gap-1 border-b-2 border-line">
+        {TABS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`-mb-0.5 min-h-12 border-b-3 px-4.5 text-[15px] font-bold focus-visible:outline-3 focus-visible:outline-focus ${tab === key ? 'border-graphite text-graphite' : 'border-transparent text-ink-muted'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'process' && (
+        <Table
+          note="加工の種類ごとに、キャリアの種類と、キャリアに入る個数を決めます。"
+          addLabel="加工の種類を加える"
+          allowed={canAdd && serverEnabled}
+          onAdd={() => setDialog({ kind: 'process', target: null })}
+          columns={['加工の種類', 'キャリアの種類', 'キャリアに入る個数']}
+          notice={noticeLine}
+        >
+          {props.processKinds.map((k) => (
+            <tr key={k.name} className="border-b border-disabled-border">
+              <td className={`${td} font-bold`}>{k.name}</td>
+              <td className={td}>{k.carrier}</td>
+              <td className={`${td} ${num}`}>{k.capacity}</td>
+              <td className="px-3 py-1.5">
+                {rowActions(
+                  processKindDeleteBlockedReason(k.name, props.varieties),
+                  () => setDialog({ kind: 'process', target: k }),
+                  () => askDelete('加工の種類', k.name, () => void send(() => props.onDeleteProcessKind(k.name))),
+                )}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+
+      {tab === 'variety' && (
+        <Table
+          note="品種の間に互換性はありません。ステーションで読んだ ID をどの品種にするか（ID と品種の対応）を、前もって登録しておきます。"
+          addLabel="品種を加える"
+          allowed={canAdd && serverEnabled}
+          onAdd={() => setDialog({ kind: 'variety', target: null })}
+          columns={['品種', '加工の種類', '対応させた ID']}
+          notice={noticeLine}
+        >
+          {[...props.varieties]
+            .sort((a, b) => byIdNumber(a.name, b.name))
+            .map((v) => (
+              <tr key={v.name} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>{v.name}</td>
+                <td className={td}>{v.processKind}</td>
+                <td className={`${td} ${num}`}>{v.ids.length}</td>
+                <td className="px-3 py-1.5">
+                  {rowActions(
+                    varietyDeleteBlockedReason(v),
+                    () => setDialog({ kind: 'variety', target: v }),
+                    () => askDelete('品種', v.name, () => void send(() => props.onDeleteVariety(v.name))),
+                    <button type="button" disabled={!serverEnabled || !(canAddId || canRemoveId)} onClick={() => setDialog({ kind: 'ids', target: v.name })} className={plainButton}>
+                      ID の対応
+                    </button>,
+                  )}
+                </td>
+              </tr>
+            ))}
+        </Table>
+      )}
+
+      {tab === 'device' && (
+        <Table
+          note="装置ごとに、受け渡しパネルと、ストッカーごとのスロットの数を決めます。"
+          addLabel="装置を加える"
+          allowed={canAdd && serverEnabled}
+          onAdd={() => setDialog({ kind: 'device', target: null })}
+          columns={['装置', '受け渡しパネル', 'ストッカー']}
+          notice={noticeLine}
+        >
+          {[...props.devices]
+            .sort((a, b) => byIdNumber(a.id, b.id))
+            .map((d) => (
+              <tr key={d.id} className="border-b border-disabled-border">
+                <td className={`${td} font-number text-[17px] font-bold`}>{d.id}</td>
+                <td className={td}>{d.panel}</td>
+                <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join('、')}</td>
+                <td className="px-3 py-1.5">
+                  {rowActions(
+                    deviceDeleteBlockedReason(d),
+                    () => setDialog({ kind: 'device', target: d }),
+                    () => askDelete('装置', d.id, () => void send(() => props.onDeleteDevice(d.id))),
+                  )}
+                </td>
+              </tr>
+            ))}
+        </Table>
+      )}
+
+      {tab === 'station' && (
+        <Table
+          note="ステーションの仕様が決まるまでは、スペースの数は扱いません。ステーションの選び方のルールが決まるまでは、1台だけ登録できます。"
+          addLabel="ステーションを加える"
+          allowed={canAdd && serverEnabled && stationAddBlockedReason(props.stations) === null}
+          onAdd={() => setDialog({ kind: 'station', target: null })}
+          columns={['ステーション', '受け渡しパネル']}
+          notice={noticeLine}
+        >
+          {[...props.stations]
+            .sort((a, b) => byIdNumber(a.id, b.id))
+            .map((s) => (
+              <tr key={s.id} className="border-b border-disabled-border">
+                <td className={`${td} font-number text-[17px] font-bold`}>{s.id}</td>
+                <td className={td}>{s.panel}</td>
+                <td className="px-3 py-1.5">
+                  {rowActions(
+                    stationDeleteBlockedReason(s),
+                    () => setDialog({ kind: 'station', target: s }),
+                    () => askDelete('ステーション', s.id, () => void send(() => props.onDeleteStation(s.id))),
+                  )}
+                </td>
+              </tr>
+            ))}
+        </Table>
+      )}
+
+      {dialog?.kind === 'delete' && canDelete && serverEnabled && (
+        <ConfirmDialog
+          title={`${dialog.name} を消しますか？`}
+          body={`この${dialog.what}の登録を消します。消した登録は、元に戻せません。`}
+          confirmLabel={`${dialog.what}を消す`}
+          tone="danger"
+          onConfirm={() => {
+            dialog.run();
+            close();
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'process' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <ProcessKindDialog
+          target={dialog.target}
+          existing={props.processKinds.map((k) => k.name)}
+          carriers={props.carriers}
+          onSave={(k) => {
+            const original = dialog.target?.name ?? null;
+            close();
+            void send(() => props.onSaveProcessKind(original, k));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'variety' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <VarietyDialog
+          target={dialog.target}
+          existing={props.varieties.map((v) => v.name)}
+          processKinds={props.processKinds.map((k) => k.name)}
+          onSave={(v) => {
+            const original = dialog.target?.name ?? null;
+            close();
+            void send(() => props.onSaveVariety(original, v));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'ids' && (
+        <IdsDialog
+          variety={dialog.target}
+          varieties={props.varieties}
+          canAdd={serverEnabled && canAddId}
+          canRemove={serverEnabled && canRemoveId}
+          notice={noticeLine}
+          onAdd={(variety, id) => void send(() => props.onAddId(variety, id))}
+          onRemove={(variety, id) => void send(() => props.onRemoveId(variety, id))}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'device' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <DeviceDialog
+          target={dialog.target}
+          existing={props.devices.map((d) => d.id)}
+          panels={panelChoices(props.transferPanels, usedPanels, dialog.target?.panel ?? null)}
+          onSave={(d) => {
+            const original = dialog.target?.id ?? null;
+            close();
+            void send(() => props.onSaveDevice(original, d));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'station' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <StationDialog
+          target={dialog.target}
+          existing={props.stations.map((s) => s.id)}
+          panels={panelChoices(props.transferPanels, usedPanels, dialog.target?.panel ?? null)}
+          onSave={(s) => {
+            const original = dialog.target?.id ?? null;
+            close();
+            void send(() => props.onSaveStation(original, s));
+          }}
+          onCancel={close}
+        />
+      )}
+    </>
+  );
+}
+
+function Table({
+  note: text,
+  addLabel,
+  allowed,
+  onAdd,
+  columns,
+  notice,
+  children,
+}: {
+  readonly note: string;
+  readonly addLabel: string;
+  readonly allowed: boolean;
+  readonly onAdd: () => void;
+  readonly columns: readonly string[];
+  /** 断られた理由など、表の上に出す知らせ。 */
+  readonly notice?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className={section}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="m-0 max-w-[70ch] text-sm text-ink-muted">{text}</p>
+        <button type="button" disabled={!allowed} onClick={onAdd} className={plainButton}>
+          {addLabel}
+        </button>
+      </div>
+      {notice}
+      <div className="relative overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-sm">
+          <thead>
+            <tr>
+              {columns.map((c) => (
+                <th key={c} scope="col" className={th}>
+                  {c}
+                </th>
+              ))}
+              <th scope="col" className={th}>
+                <span className="sr-only">操作</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ProcessKindDialog({
+  target,
+  existing,
+  carriers,
+  onSave,
+  onCancel,
+}: {
+  readonly target: ProcessKind | null;
+  readonly existing: readonly string[];
+  readonly carriers: readonly string[];
+  readonly onSave: (kind: ProcessKind) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<ProcessKindDraft>(
+    target === null ? { name: '', carrier: '', capacity: '' } : { name: target.name, carrier: target.carrier, capacity: String(target.capacity) },
+  );
+  const problem = processKindProblem(draft, existing, target?.name ?? null);
+  return (
+    <FormDialog title={target === null ? '加工の種類を加える' : `${target.name} を変える`} onCancel={onCancel}>
+      {target === null && <TextField label="加工の種類の名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
+      <TextField label="キャリアの種類" value={draft.carrier} suggestions={carriers} onChange={(carrier) => setDraft((d) => ({ ...d, carrier }))} />
+      <TextField label="キャリアに入る個数" numeric value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
+      <FormFooter
+        problem={problem}
+        saveLabel="加工の種類を保存する"
+        onCancel={onCancel}
+        onSave={() => onSave({ name: draft.name.trim(), carrier: draft.carrier.trim(), capacity: Number(draft.capacity) })}
+      />
+    </FormDialog>
+  );
+}
+
+function VarietyDialog({
+  target,
+  existing,
+  processKinds,
+  onSave,
+  onCancel,
+}: {
+  readonly target: Variety | null;
+  readonly existing: readonly string[];
+  readonly processKinds: readonly string[];
+  readonly onSave: (variety: { readonly name: string; readonly processKind: string }) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState({ name: target?.name ?? '', processKind: target?.processKind ?? '' });
+  const problem = varietyProblem(draft, existing, target);
+  return (
+    <FormDialog title={target === null ? '品種を加える' : `${target.name} を変える`} onCancel={onCancel}>
+      {target === null && <TextField label="品種の名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
+      <Choice label="加工の種類" value={draft.processKind} options={processKinds} onChange={(processKind) => setDraft((d) => ({ ...d, processKind }))} />
+      <FormFooter problem={problem} saveLabel="品種を保存する" onCancel={onCancel} onSave={() => onSave({ name: draft.name.trim(), processKind: draft.processKind })} />
+    </FormDialog>
+  );
+}
+
+function IdsDialog({
+  variety: name,
+  varieties,
+  canAdd,
+  canRemove,
+  notice,
+  onAdd,
+  onRemove,
+  onClose,
+}: {
+  readonly variety: string;
+  readonly varieties: readonly Variety[];
+  readonly canAdd: boolean;
+  readonly canRemove: boolean;
+  /** 断られた理由。 */
+  readonly notice: ReactNode;
+  readonly onAdd: (variety: string, id: string) => void;
+  readonly onRemove: (variety: string, id: string) => void;
+  readonly onClose: () => void;
+}) {
+  const [id, setId] = useState('');
+  const variety = varieties.find((v) => v.name === name);
+  if (variety === undefined) {
+    return null;
+  }
+  const problem = id.trim() === '' ? null : idProblem(id, varieties);
+  return (
+    <FormDialog title={`${name} の ID の対応`} onCancel={onClose}>
+      <p className={note}>ステーションで読んだ ID が、ここにあれば、{name} の新品として入庫します。在庫にある ID は外せません。</p>
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <TextField label="加える ID" value={id} onChange={setId} />
+        </div>
+        <button
+          type="button"
+          disabled={!canAdd || id.trim() === '' || problem !== null}
+          onClick={() => {
+            onAdd(name, id.trim());
+            setId('');
+          }}
+          className={darkButton}
+        >
+          加える
+        </button>
+      </div>
+      {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
+      {notice}
+      {variety.ids.length === 0 ? (
+        <p className="m-0 text-[15px] text-ink-muted">まだ ID を対応させていません。</p>
+      ) : (
+        <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-0">
+          {[...variety.ids].sort(byIdNumber).map((i) => {
+            const reason = removeIdBlockedReason(variety, i);
+            return (
+              <li key={i} className="flex flex-wrap items-center justify-between gap-2 border-b border-disabled-border py-1.5">
+                <span className="font-number text-[17px] font-semibold">{i}</span>
+                <span className="flex items-center gap-2">
+                  {reason !== null && <span className={note}>在庫にある</span>}
+                  <button type="button" disabled={!canRemove || reason !== null} title={reason ?? undefined} onClick={() => onRemove(name, i)} className={plainButton}>
+                    外す
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flex justify-end">
+        <button type="button" onClick={onClose} className={plainButton}>
+          閉じる
+        </button>
+      </div>
+    </FormDialog>
+  );
+}
+
+function DeviceDialog({
+  target,
+  existing,
+  panels,
+  onSave,
+  onCancel,
+}: {
+  readonly target: DeviceConfig | null;
+  readonly existing: readonly string[];
+  readonly panels: readonly string[];
+  readonly onSave: (device: { readonly id: string; readonly panel: string; readonly slots: readonly number[] }) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<DeviceDraft>(() => (target === null ? { id: '', panel: '', slots: [''] } : deviceDraftOf(target)));
+  const problem = deviceProblem(draft, existing, target);
+  const setSlot = (i: number, v: string) => setDraft((d) => ({ ...d, slots: d.slots.map((s, j) => (j === i ? v : s)) }));
+
+  return (
+    <FormDialog title={target === null ? '装置を加える' : `${target.id} を変える`} onCancel={onCancel}>
+      {target === null && <TextField label="装置の ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <div className="flex flex-col gap-2">
+        {draft.slots.map((s, i) => (
+          <div key={i} className="flex items-end gap-2">
+            <div className="flex-1">
+              <TextField label={`ストッカー${i + 1} のスロットの数`} numeric value={s} onChange={(v) => setSlot(i, v)} />
+            </div>
+            <button
+              type="button"
+              aria-label={`ストッカー${i + 1} を外す`}
+              disabled={draft.slots.length === 1}
+              onClick={() => setDraft((d) => ({ ...d, slots: d.slots.filter((_, j) => j !== i) }))}
+              className={plainButton}
+            >
+              外す
+            </button>
+          </div>
+        ))}
+        <div>
+          <button type="button" onClick={() => setDraft((d) => ({ ...d, slots: [...d.slots, ''] }))} className={plainButton}>
+            ストッカーを加える
+          </button>
+        </div>
+      </div>
+      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number) })} />
+    </FormDialog>
+  );
+}
+
+function StationDialog({
+  target,
+  existing,
+  panels,
+  onSave,
+  onCancel,
+}: {
+  readonly target: StationConfig | null;
+  readonly existing: readonly string[];
+  readonly panels: readonly string[];
+  readonly onSave: (station: { readonly id: string; readonly panel: string }) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState({ id: target?.id ?? '', panel: target?.panel ?? '' });
+  const problem = stationProblem(draft, existing, target);
+  return (
+    <FormDialog title={target === null ? 'ステーションを加える' : `${target.id} を変える`} onCancel={onCancel}>
+      {target === null && <TextField label="ステーションの ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <FormFooter problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel })} />
+    </FormDialog>
+  );
+}

@@ -82,9 +82,9 @@ public class TrafficStopHandlingTests
     /// <summary>
     /// 十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W が、M で交わる。
     /// </summary>
-    private static InMemoryMapStore Crossroads()
+    private static IMapEditor Crossroads()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             CrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
@@ -263,7 +263,7 @@ public class TrafficStopHandlingTests
     public async Task 通り道を塞いでいる行き先のない動かせるAGVは待機パネルへどかしてから通す()
     {
         // N →(180度) M →(180度) S の通路の M に、行き先のない AGV-2 がいる。M の東（90度）に待機パネル P
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             [
@@ -297,7 +297,7 @@ public class TrafficStopHandlingTests
     public async Task どかす動きを止めている間は塞いでいるAGVを動かさず戻したらどかす()
     {
         // N →(180度) M →(180度) S の通路の M に、行き先のない AGV-2 がいる。M の東（90度）に待機パネル P
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             [

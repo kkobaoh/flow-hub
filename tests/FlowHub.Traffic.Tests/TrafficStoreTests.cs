@@ -43,9 +43,9 @@ public sealed class TrafficStoreTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
 
-    private static InMemoryMapStore Map()
+    private static IMapEditor Map()
     {
-        var map = new InMemoryMapStore();
+        var map = InMemoryMap.Create();
         map.Publish(MapSnapshot.Create([new Panel(new PanelId("A"), PanelType.Normal, false)], []).Snapshot!);
         return map;
     }
@@ -55,6 +55,108 @@ public sealed class TrafficStoreTests : IDisposable
         var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
         service.RegisterAgv(Agv, Motion);
         return service;
+    }
+
+    // ---- AGV の種類 ----
+
+    private static AgvTypeSettings TypeOf(string id, string name, double forward = 500, bool special = false) => new(id, name, new MotionProfile(forward, 250, 90), special);
+
+    [Fact]
+    public async Task 種類をIDと名前で加えて読み同じIDや同じ名前は断る()
+    {
+        var store = await OpenAsync();
+
+        Assert.Equal(AgvTypeSaveResult.Saved, await store.AddAgvTypeAsync(TypeOf("small", "小さい AGV"), Token));
+        Assert.Equal(AgvTypeSaveResult.IdTaken, await store.AddAgvTypeAsync(TypeOf("small", "別の名前"), Token));
+        Assert.Equal(AgvTypeSaveResult.NameTaken, await store.AddAgvTypeAsync(TypeOf("large", "小さい AGV"), Token));
+        await store.AddAgvTypeAsync("old", Motion, Token); // 名前を省いたら、ID を名前にする
+
+        Assert.Equal([TypeOf("old", "old"), TypeOf("small", "小さい AGV")], await (await OpenAsync()).LoadAgvTypesAsync(Token));
+    }
+
+    [Fact]
+    public async Task 種類の名前と値を変えられ同じ名前やない種類は断る()
+    {
+        var store = await OpenAsync();
+        await store.AddAgvTypeAsync(TypeOf("small", "小さい"), Token);
+        await store.AddAgvTypeAsync(TypeOf("large", "大きい"), Token);
+
+        Assert.Equal(AgvTypeSaveResult.Saved, await store.UpdateAgvTypeAsync(TypeOf("small", "小型", forward: 800, special: true), Token));
+        Assert.Equal(AgvTypeSaveResult.NameTaken, await store.UpdateAgvTypeAsync(TypeOf("small", "大きい"), Token));
+        Assert.Equal(AgvTypeSaveResult.NotFound, await store.UpdateAgvTypeAsync(TypeOf("none", "なし"), Token));
+
+        Assert.Equal(TypeOf("small", "小型", forward: 800, special: true), (await store.LoadAgvTypesAsync(Token)).Single(t => t.Id == "small"));
+    }
+
+    [Fact]
+    public async Task 使うAGVがない種類だけを消せる()
+    {
+        var store = await OpenAsync();
+        await store.AddAgvTypeAsync(TypeOf("small", "小さい"), Token);
+        await store.AddAgvTypeAsync(TypeOf("large", "大きい"), Token);
+        await store.AddAgvAsync(Agv, "small", Token);
+
+        Assert.Equal(AgvTypeDeleteResult.InUse, await store.DeleteAgvTypeAsync("small", Token));
+        Assert.Equal(AgvTypeDeleteResult.Deleted, await store.DeleteAgvTypeAsync("large", Token));
+        Assert.Equal(AgvTypeDeleteResult.NotFound, await store.DeleteAgvTypeAsync("large", Token));
+        Assert.Equal([Agv], await store.AgvsOfTypeAsync("small", Token));
+    }
+
+    [Fact]
+    public async Task 種類の値を変えたら動いているAGVの速さと走れるかを変える()
+    {
+        var service = Service(await OpenAsync());
+        var before = service.GetAgv(Agv);
+
+        service.UpdateAgvMotion(Agv, new MotionProfile(1000, 500, 180), canTravelSpecialTransfer: true);
+
+        Assert.Equal(before with { CanTravelSpecialTransfer = true }, service.GetAgv(Agv)); // 位置や状態は変えない
+        Assert.Equal(new MotionProfile(1000, 500, 180), service.MotionOf(Agv));
+    }
+
+    [Fact]
+    public async Task 登録してあるAGVと使う種類をIDの順に読む()
+    {
+        var store = await OpenAsync();
+        await store.AddAgvTypeAsync("small", Motion, Token);
+        await store.AddAgvAsync(new AgvId("AGV-2"), "small", Token);
+        await store.AddAgvAsync(Agv, "small", Token);
+
+        Assert.Equal([new TrafficAgvRegistration(Agv, "small"), new TrafficAgvRegistration(new AgvId("AGV-2"), "small")], await store.LoadAgvRegistrationsAsync(Token));
+    }
+
+    [Fact]
+    public async Task 種類を決めないままAGVを登録しあとから種類を入れられ消せる()
+    {
+        var store = await OpenAsync();
+        await store.AddAgvTypeAsync("small", Motion, Token);
+
+        await store.AddUnconfiguredAgvAsync(Agv, Token);
+        await store.AddUnconfiguredAgvAsync(Agv, Token); // 2回目は何もしない
+        Assert.Equal([new TrafficAgvRegistration(Agv, null)], await store.LoadAgvRegistrationsAsync(Token));
+        Assert.Empty(await store.LoadAgvsAsync(Token)); // 種類が決まるまでは、動かす AGV に入れない
+        Assert.Equal(ControlStatus.Detached, store.StatusOf(Agv));
+
+        await store.SetAgvTypeAsync(Agv, "small", Token);
+        Assert.Equal([new AgvConfiguration(Agv, Motion)], await store.LoadAgvsAsync(Token));
+
+        await store.RemoveAgvAsync(Agv, Token);
+        Assert.Empty(await store.LoadAgvRegistrationsAsync(Token));
+    }
+
+    [Fact]
+    public void 切り離しのAGVだけを動かすAGVから外せる()
+    {
+        var statuses = new InMemoryControlStatusStore();
+        statuses.Save(new AgvId("AGV-2"), ControlStatus.Detached);
+        using var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
+        service.RegisterAgv(Agv, Motion); // 保存していなければオート
+        service.RegisterAgv(new AgvId("AGV-2"), Motion);
+
+        Assert.Equal(AgvUnregisterResult.NotDetached, service.UnregisterAgv(Agv));
+        Assert.Equal(AgvUnregisterResult.Unregistered, service.UnregisterAgv(new AgvId("AGV-2")));
+        Assert.Equal(AgvUnregisterResult.NotFound, service.UnregisterAgv(new AgvId("AGV-2")));
+        Assert.DoesNotContain(service.ListAgvs(), a => a.Id == new AgvId("AGV-2"));
     }
 
     // ---- コマンドの番号 ----

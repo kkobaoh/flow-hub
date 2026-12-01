@@ -1,4 +1,3 @@
-/// <reference types="vitest/config" />
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -11,16 +10,19 @@ export default defineConfig(({ mode }) => {
     server: {
       // 画面とサーバーの通信（SignalR のハブと HTTP の窓口）は、開発用のサーバーを通して Api へ渡す
       proxy: {
-        '/hubs': { target: api, ws: true },
+        '/identity/': { target: api },
+        '/hubs': { target: api, agent: false },
         '/system': { target: api },
         '/transports': { target: api },
-      '/agvs': { target: api },
+        '/agvs': { target: api },
+        '/agv-types': { target: api },
+        '/agv-registrations': { target: api },
+        '/configuration': { target: api },
+        // 画面の道（# より前）は / だけなので、/map/ で始まる道は Api へ渡してよい
+        '/map/': { target: api },
+        '/devices': { target: api },
+        '/consumables': { target: api },
       },
-    },
-    test: {
-      include: ['src/**/*.test.{ts,tsx}'],
-      environment: 'jsdom',
-      setupFiles: ['src/test/setup.ts'],
     },
   };
 });

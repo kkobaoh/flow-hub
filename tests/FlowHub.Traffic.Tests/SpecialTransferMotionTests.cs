@@ -39,7 +39,7 @@ public class SpecialTransferMotionTests
 
     private static async Task<(TrafficService Service, RecordingPublisher Events)> ReadyAsync(Pose start, ControlStatus control = ControlStatus.Auto)
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(P("A"), PanelType.Normal, false),

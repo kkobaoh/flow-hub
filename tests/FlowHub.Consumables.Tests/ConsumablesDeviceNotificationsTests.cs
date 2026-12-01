@@ -139,6 +139,7 @@ public class ConsumablesDeviceNotificationsTests
         Assert.Equal(new InProcessing(Device, Slot(1)), view.Location);
         Assert.Equal(ConsumableCondition.Used, view.Condition);
         Assert.Empty(report.Mismatched);
+        Assert.Empty(f.Publisher.Published.OfType<DeviceReportMismatched>());
     }
 
     [Fact]
@@ -192,6 +193,9 @@ public class ConsumablesDeviceNotificationsTests
 
         Assert.Equal(new InProcessing(Device, null), f.Service.GetConsumable(a).Location);
         Assert.Equal([a], report.Mismatched);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
+        Assert.Equal((Device, DeviceReportKind.TakenIntoProcessing), (mismatched.Device, mismatched.Report));
+        Assert.Equal([a], mismatched.Mismatched);
     }
 
     [Fact]
@@ -231,6 +235,9 @@ public class ConsumablesDeviceNotificationsTests
 
         Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c2).Location);
         Assert.Equal([c2], report.Mismatched);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
+        Assert.Equal((Device, DeviceReportKind.ReturnedToStocker), (mismatched.Device, mismatched.Report));
+        Assert.Equal([c2], mismatched.Mismatched);
     }
 
     [Fact]
@@ -259,7 +266,7 @@ public class ConsumablesDeviceNotificationsTests
         Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c1).Location);
         var read = f.Service.GetConsumable(c5);
         Assert.Equal(new UnknownLocation(Device, Slot(1)), read.Location);
-        Assert.True(read.NeedsCheck);
+        Assert.Equal(NeedsCheckReason.IdMismatch, read.Check);
     }
 
     [Fact]
@@ -398,7 +405,7 @@ public class ConsumablesDeviceNotificationsTests
         Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c5).Location);
         var replaced = f.Service.GetConsumable(c7);
         Assert.Equal(new UnknownLocation(Device, Slot(1)), replaced.Location);
-        Assert.True(replaced.NeedsCheck);
+        Assert.Equal(NeedsCheckReason.IdMismatch, replaced.Check);
         Assert.Equal([new DeviceRecovery(c7, VarietyA, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 

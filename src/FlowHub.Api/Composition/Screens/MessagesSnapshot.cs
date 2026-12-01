@@ -13,9 +13,12 @@ internal sealed record MessagesSnapshot(long Version, IReadOnlyList<MessageSnaps
 /// </summary>
 internal sealed record MessageSnapshot(long Sequence, DateTimeOffset At, string Title, string Detail)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RequiredPermission { get; init; }
+
     public static MessageSnapshot From(Notice notice)
     {
         ArgumentNullException.ThrowIfNull(notice);
-        return new MessageSnapshot(notice.Sequence, notice.At, notice.Title, notice.Detail);
+        return new MessageSnapshot(notice.Sequence, notice.At, notice.Title, notice.Detail) { RequiredPermission = notice.RequiredPermission };
     }
 }

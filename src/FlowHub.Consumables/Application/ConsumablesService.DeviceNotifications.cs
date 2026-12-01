@@ -26,6 +26,7 @@ public sealed partial class ConsumablesService
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(device, DeviceReportKind.TakenIntoProcessing, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -56,6 +57,7 @@ public sealed partial class ConsumablesService
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -92,7 +94,20 @@ public sealed partial class ConsumablesService
         {
             Layout(device);
             var included = _settings.TryGetValue(device, out var counts) && counts.GetValueOrDefault(variety) >= 1;
-            return included ? Task.CompletedTask : upstream.NotifySetupErrorAsync(device, variety, cancellationToken);
+            if (included)
+            {
+                _setupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする
+                return Task.CompletedTask;
+            }
+
+            if (!_setupErrors.TryGetValue(device, out var errors))
+            {
+                errors = [];
+                _setupErrors[device] = errors;
+            }
+
+            errors.Add(variety);
+            return upstream.NotifySetupErrorAsync(device, variety, cancellationToken);
         }, cancellationToken);
 
     /// <summary>
@@ -113,8 +128,8 @@ public sealed partial class ConsumablesService
 
         var location = new UnknownLocation(device, slot);
         _consumables[actual] = known is not null
-            ? known with { Location = location, NeedsCheck = true }
-            : new ConsumableView(actual, null, processType, ConsumableCondition.New, location, NeedsCheck: true);
+            ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
+            : new ConsumableView(actual, null, processType, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch);
         ReleaseReservations(actual);
     }
 

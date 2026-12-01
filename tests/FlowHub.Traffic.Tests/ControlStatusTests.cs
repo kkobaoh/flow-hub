@@ -30,9 +30,9 @@ public class ControlStatusTests
     }
 
     /// <summary>十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W。</summary>
-    private static InMemoryMapStore Crossroads()
+    private static IMapEditor Crossroads()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             CrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),

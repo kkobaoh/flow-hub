@@ -95,8 +95,9 @@ public class DispatchingServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken)
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null)
         {
+            checkPermission?.Invoke(Agvs[id].Control);
             ControlChanges.Add((id, target));
             Agvs[id] = Agvs[id] with { Control = target };
             return Task.FromResult(true);
@@ -109,9 +110,9 @@ public class DispatchingServiceTests
     /// <summary>
     /// A（通常）につながる、S（ステーションの受け渡し）、D（装置の受け渡し）、CP（充電ピンのある待機パネル）。
     /// </summary>
-    private static InMemoryMapStore MapStore()
+    private static IMapEditor MapStore()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(A, PanelType.Normal, false),
@@ -166,6 +167,57 @@ public class DispatchingServiceTests
         await service.ReportTransferCompletedAsync(id, None);
         traffic.SetAgv(D);
         await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
+    }
+
+    // ---- AGV の登録を変える・消す（AGV と AGV の種類の登録の画面） ----
+
+    [Fact]
+    public async Task 積んだまま止まっているAGVと搬送を割り当てたAGVは外さずほかは外せる()
+    {
+        var (service, traffic, _) = Setup(A);
+        var id = await LoadedTransport(service, traffic);
+        Assert.Equal(AgvRemovalResult.HasTransport, service.UnregisterAgv(Agv)); // 搬送を割り当てている
+
+        await service.CancelAsync(id, None); // 積んだまま止まる
+        Assert.Equal(AgvRemovalResult.Loaded, service.UnregisterAgv(Agv));
+        Assert.True(service.IsLoaded(Agv));
+
+        service.RegisterAgv(new AgvId("AGV-2"), CarrierX, 20, 80);
+        Assert.Equal(AgvRemovalResult.Unregistered, service.UnregisterAgv(new AgvId("AGV-2")));
+        Assert.Equal(AgvRemovalResult.NotFound, service.UnregisterAgv(new AgvId("AGV-2")));
+    }
+
+    [Fact]
+    public async Task キャリアの種類を変えたら次の割り当てから新しいキャリアの種類で選ぶ()
+    {
+        var (service, _, _) = Setup(A);
+        service.UpdateCarrier(Agv, new CarrierTypeId("Y"));
+
+        await service.RequestTransportAsync(Order(), None); // キャリアの種類 X の搬送
+
+        Assert.Single(service.ListTransports(), t => t.Progress is WaitingForAgv); // Y の AGV には割り当てない
+    }
+
+    // ---- 搬送の一覧（画面に出す） ----
+
+    [Fact]
+    public async Task 搬送の一覧は待ち行列と割り当て済みの搬送を番号の順に出し終わったものは出さない()
+    {
+        var (service, traffic, _) = Setup(A);
+        var first = await service.RequestTransportAsync(Order(20), None); // AGV を割り当てる
+        var second = await service.RequestTransportAsync(Order(10) with { CargoRefs = ["C-2", "C-3"] }, None); // AGV がいないので待つ
+
+        Assert.Equal(
+            [
+                new TransportListing(first, "ToolPlanning", ["C-1"], new SourceTransferPoint(S, "station-1"), D, "device-1", Now.AddMinutes(20), new AssignedTo(Agv, AssignedTransportStage.MovingToSource, Paused: false)),
+                new TransportListing(second, "ToolPlanning", ["C-2", "C-3"], new SourceTransferPoint(S, "station-1"), D, "device-1", Now.AddMinutes(10), new WaitingForAgv()),
+            ],
+            service.ListTransports());
+
+        await service.CancelAsync(second, None);
+        await AdvanceToLoaded(service, traffic, first);
+        await CompleteTransport(service, traffic, first);
+        Assert.Empty(service.ListTransports());
     }
 
     // ---- 割り当て済みの搬送の様子（画面に出す） ----
@@ -393,6 +445,54 @@ public class DispatchingServiceTests
 
         var blocked = Assert.Single(events.Of<MoveBlocked>());
         Assert.Equal((Agv, S), (blocked.Agv, blocked.Destination));
+    }
+
+    [Fact]
+    public async Task 段階と合わない交通整理からの知らせは状態を変えずに知らせる()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None); // 搬送元へ移動している途中
+
+        await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None); // 搬送元でないパネル
+
+        Assert.Equal(
+            [(id, "ToolPlanning", TransportReportKind.CarrierRaised), (id, "ToolPlanning", TransportReportKind.Arrived)],
+            events.Of<TransportReportMismatched>().Select(e => (e.Transport, e.Requester, e.Report)));
+        Assert.Empty(traffic.Lowers);
+    }
+
+    [Fact]
+    public async Task 段階と合わない受け渡しの完了は状態を変えずに知らせる()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+
+        await service.ReportTransferCompletedAsync(id, None);
+
+        Assert.Equal(TransportReportKind.TransferCompleted, Assert.Single(events.Of<TransportReportMismatched>()).Report);
+        Assert.Empty(traffic.Raises);
+    }
+
+    [Fact]
+    public async Task 段階と合う知らせでは段階と合わないと知らせない()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await LoadedTransport(service, traffic);
+        await CompleteTransport(service, traffic, id);
+
+        Assert.Single(events.Of<TransportCompleted>());
+        Assert.Empty(events.Of<TransportReportMismatched>());
+    }
+
+    [Fact]
+    public async Task 搬送をしていないAGVの知らせは段階と合わないと知らせない()
+    {
+        var (service, _, events) = Setup(A); // マニュアルでキャリアを上げ下げしたときなど
+
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        Assert.Empty(events.Of<TransportReportMismatched>());
     }
 
     // ---- 充電 ----

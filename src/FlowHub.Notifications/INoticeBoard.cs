@@ -12,7 +12,7 @@ public interface INoticeBoard
     IReadOnlyList<Notice> Recent { get; }
 
     /// <summary>知らせを残す。次の番号と今の時刻を付ける。</summary>
-    Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken);
+    Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken, string? requiredPermission = null);
 }
 
 /// <summary>
@@ -50,19 +50,19 @@ public sealed class InMemoryNoticeBoard : INoticeBoard
         }
     }
 
-    public Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken)
+    public Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken, string? requiredPermission = null)
     {
-        var notice = Create(title, detail);
+        var notice = Create(title, detail, requiredPermission);
         Keep(notice);
         return Task.FromResult(notice);
     }
 
     /// <summary>次の番号と今の時刻を付けた知らせを作る（まだ残さない）。</summary>
-    internal Notice Create(string title, string detail)
+    internal Notice Create(string title, string detail, string? requiredPermission = null)
     {
         lock (_lock)
         {
-            var notice = new Notice(_lastSequence + 1, _timeProvider.GetUtcNow(), title, detail);
+            var notice = new Notice(_lastSequence + 1, _timeProvider.GetUtcNow(), title, detail) { RequiredPermission = requiredPermission };
             _lastSequence = notice.Sequence;
             return notice;
         }

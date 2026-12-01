@@ -121,6 +121,9 @@ internal enum NotificationOutcome
     /// <summary>予期しない通知として無視した。ログに残し、画面で警告する。</summary>
     IgnoredUnexpected,
 
+    /// <summary>異常のときに、中身の合わない通知が届いたので無視した。ログに残すだけ。</summary>
+    IgnoredInError,
+
     /// <summary>意味のわからない通知（送っていない番号など）として受け付けなかった。ログに残して知らせる。</summary>
     Rejected,
 

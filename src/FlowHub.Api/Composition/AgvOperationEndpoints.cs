@@ -1,4 +1,5 @@
 using FlowHub.Dispatching.Application;
+using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Routing;
 using FlowHub.Traffic;
@@ -19,7 +20,7 @@ namespace FlowHub.Api.Composition;
 /// - 位置のパネルをほかの AGV が予約していた：200 と <c>reserved</c>。
 /// - 今の状態では受け付けられない（マニュアルでない、走っている途中など）：409 と <c>notAllowed</c>。状態は何も変えていない。
 /// - 頼みの形が正しくない（知らないステータス、マップにないパネルなど）：400。知らない AGV：404。
-/// 今はログインなしで開く（docs/backlog.md #23）。
+/// すべての操作で通常ログイン・各操作の権限・CSRF トークンを確認する。
 /// </remarks>
 internal static partial class AgvOperationEndpoints
 {
@@ -30,39 +31,49 @@ internal static partial class AgvOperationEndpoints
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var group = endpoints.MapGroup("/agvs/{agvId}");
+        var group = endpoints.MapGroup("/agvs/{agvId}").RequirePage("viewMap");
         Task<IResult> Run(string agvId, string operation, Func<AgvId, Task<string>> action) => RunAsync(traffic, logger, agvId, operation, action);
 
-        group.MapPost("/emergency-stop", (string agvId, CancellationToken cancellationToken) =>
+        var emergencyStop = group.MapGroup("/emergency-stop").RequireScreenCommand("emergencyStop");
+        emergencyStop.MapPost("", (string agvId, CancellationToken cancellationToken) =>
             Run(agvId, "緊急停止", async id =>
             {
                 await traffic.EmergencyStopAsync(id, cancellationToken).ConfigureAwait(false);
                 return Accepted;
             }));
 
-        group.MapPost("/alarm-clear", (string agvId, CancellationToken cancellationToken) =>
+        group.MapGroup("").RequireScreenCommand("alarmClear").MapPost("/alarm-clear", (string agvId, CancellationToken cancellationToken) =>
             Run(agvId, "アラームクリア", async id =>
             {
                 await traffic.ClearAlarmAsync(id, cancellationToken).ConfigureAwait(false);
                 return Accepted;
             }));
 
-        group.MapPost("/position-reset", (string agvId, PositionBody body, CancellationToken cancellationToken) =>
+        group.MapGroup("").RequireScreenCommand("positionReset").MapPost("/position-reset", (string agvId, PositionBody body, CancellationToken cancellationToken) =>
             Run(agvId, "位置リセット", async id =>
             {
                 var position = body.ToPose() ?? throw new ArgumentException("位置（パネルと向き）を指定してください。", nameof(body));
                 return await traffic.ResetPositionAsync(id, position, cancellationToken).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
-        group.MapPost("/control", (string agvId, ControlBody body, CancellationToken cancellationToken) =>
+        var control = group.MapGroup("/control").RequireScreenCommand("controlBasic", "controlAdvanced");
+        control.MapPost("", (string agvId, ControlBody body, HttpContext http, CancellationToken cancellationToken) =>
             Run(agvId, "コントロールステータスの切り替え", async id =>
             {
                 var target = ParseControl(body.Status);
                 var position = new PositionBody(body.Panel, body.Heading).ToPose();
-                return await dispatching.ChangeControlStatusAsync(id, target, position, cancellationToken).ConfigureAwait(false) ? Accepted : Reserved;
+                var permissions = http.Features.Get<CurrentAccount>()!.Permissions;
+                void CheckPermission(ControlStatus current)
+                {
+                    var basic = IsBasicControl(current) && IsBasicControl(target);
+                    if (!permissions.Contains(basic ? "controlBasic" : "controlAdvanced"))
+                        throw new ControlChangePermissionException();
+                }
+                return await dispatching.ChangeControlStatusAsync(id, target, position, cancellationToken, CheckPermission).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
-        group.MapPost("/manual/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
+        var manual = group.MapGroup("/manual");
+        manual.MapGroup("").RequireScreenCommand("manualMove").MapPost("/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルの行き先", async id =>
             {
                 var destination = string.IsNullOrWhiteSpace(body.Destination) ? throw new ArgumentException("行き先を指定してください。", nameof(body)) : new PanelId(body.Destination);
@@ -79,7 +90,7 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        group.MapPost("/manual/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
+        manual.MapGroup("").RequireScreenCommand("manualStep").MapPost("/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルの1つずつの動作", async id =>
             {
                 var result = await traffic.ManualStepAsync(id, body.ToStep(), cancellationToken).ConfigureAwait(false);
@@ -92,7 +103,7 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        group.MapPost("/manual/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
+        manual.MapGroup("").RequireScreenCommand("manualCarrier").MapPost("/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
             Run(agvId, "マニュアルのキャリアの上げ下げ", async id =>
             {
                 switch (body.Action)
@@ -135,6 +146,11 @@ internal static partial class AgvOperationEndpoints
             LogRefused(logger, operation, agvId, exception.Message);
             return Results.BadRequest(new OperationResponse("invalid"));
         }
+        catch (ControlChangePermissionException exception)
+        {
+            LogRefused(logger, operation, agvId, exception.Message);
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
         catch (InvalidOperationException exception)
         {
             // 今の状態では受け付けられない。交通整理と配車は、確かめてから状態を変えるので、何も変えていない
@@ -142,6 +158,15 @@ internal static partial class AgvOperationEndpoints
             return Results.Json(new OperationResponse(NotAllowed), statusCode: StatusCodes.Status409Conflict);
         }
     }
+
+    private sealed class ControlChangePermissionException() : Exception("コントロールステータスを切り替える権限がありません。");
+
+    private static bool IsBasicControl(ControlStatus status) => status switch
+    {
+        ControlStatus.Auto or ControlStatus.AssignmentPaused => true,
+        ControlStatus.Manual or ControlStatus.Locked or ControlStatus.Detached => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(status)),
+    };
 
     private static ControlStatus ParseControl(string? status) => status switch
     {

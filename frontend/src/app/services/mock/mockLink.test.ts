@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ServerHandlers } from '../../realtime/link';
+import { agvId } from '../../../features/fleet/agv';
+import { panelId } from '../../../features/routing/model';
+import { createMockLink } from './mockLink';
+
+/** モックのつながりにつなぎ、届いた様子の最後を取り出せるようにする。 */
+function connect() {
+  const link = createMockLink();
+  const handlers = {
+    onConnection: vi.fn(),
+    onSystemStatus: vi.fn(),
+    onAgvs: vi.fn(),
+    onMessages: vi.fn(),
+    onMap: vi.fn(),
+    onEquipment: vi.fn(),
+    onTransports: vi.fn(),
+    onConsumables: vi.fn(),
+    onFleet: vi.fn(),
+    onConfiguration: vi.fn(),
+  } satisfies ServerHandlers;
+  link.connect(handlers);
+  const last = <K extends keyof typeof handlers>(key: K) => handlers[key].mock.calls.at(-1)![0] as Parameters<ServerHandlers[K]>[0];
+  return { link, handlers, last };
+}
+
+describe('createMockLink（サーバーなしの見本のつながり）', () => {
+  it('つなぐと、つながったことと、すべての様子を送る', () => {
+    const { handlers, last } = connect();
+
+    expect(handlers.onConnection).toHaveBeenCalledWith('connected');
+    expect(last('onSystemStatus').state).toBe('stopped');
+    expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
+    expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST-1', 'DEV-1', 'DEV-2', 'DEV-3']);
+    expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AGV-1', 'AGV-2', 'AGV-3']);
+    expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill', carrier: 'tool-carrier', capacity: 4 }]);
+  });
+
+  it('運転のスタートと停止は、番号を進めて様子に出る', async () => {
+    const { link, last } = connect();
+    const before = last('onSystemStatus').version;
+
+    await link.startSystem();
+
+    expect(last('onSystemStatus')).toEqual({ version: before + 1, state: 'started' });
+  });
+
+  it('消耗品を手入力で登録すると、記録とステーションの在庫に出る。同じ ID は断る', async () => {
+    const { link, last } = connect();
+    const record = { id: 'NEW-1', variety: 'DR-5', condition: '新品' as const, location: { kind: 'station' as const, station: 'ST-1' } };
+
+    expect(await link.operateConsumables({ kind: 'register', record })).toBe('saved');
+    expect(await link.operateConsumables({ kind: 'register', record })).toBe('alreadyRegistered');
+
+    expect(last('onConsumables').consumables.some((c) => c.id === 'NEW-1')).toBe(true);
+    expect(last('onEquipment').stations[0]!.items.some((i) => i.id === 'NEW-1')).toBe(true);
+  });
+
+  it('AGV を加えると切り離しから始まり、種類を消すのは使う AGV があれば断る', async () => {
+    const { link, last } = connect();
+
+    expect(await link.operateAgvRegistrations({ kind: 'add', id: 'AGV-9', type: 'standard', carrier: 'tool-carrier' })).toBe('saved');
+    expect(last('onFleet').entries.find((e) => e.id === 'AGV-9')?.control).toBe('detached');
+    expect(await link.operateAgvTypes({ kind: 'delete', id: 'standard' })).toBe('inUse');
+  });
+
+  it('切り離しから位置を指定して戻すと、そのパネルに出る', async () => {
+    const { link, last } = connect();
+
+    expect(await link.operateAgv(agvId('AGV-3'), { kind: 'control', status: 'auto', position: { panel: panelId('P1'), heading: 90 as never } })).toBe('accepted');
+
+    expect(last('onAgvs').agvs.find((a) => a.id === 'AGV-3')).toMatchObject({ panel: 'P1', control: 'auto', state: 'idle' });
+  });
+
+  it('マップの下書きを保存して公開すると、版が進み、下書きは消える。運転中は断る', async () => {
+    const { link, last } = connect();
+    const loaded = await link.loadMapDraft();
+    if (loaded === 'failed' || loaded.draft === null) {
+      throw new Error('下書きを読めない');
+    }
+
+    expect(await link.saveMapDraft(0, loaded.draft)).toEqual({ result: 'saved', revision: 1 });
+    await link.startSystem();
+    expect(await link.publishMapDraft(1, loaded.draft)).toEqual({ result: 'running' });
+    await link.stopSystem();
+    expect(await link.publishMapDraft(1, loaded.draft)).toMatchObject({ result: 'published', version: 2 });
+
+    expect(last('onMap').mapVersion).toBe(2);
+    expect((await link.loadMapDraft()) as { savedAt: Date | null }).toMatchObject({ savedAt: null, publishedVersion: 2 });
+  });
+
+  it('消耗品の構成で、品種を加えて、使われている品種は消せない', async () => {
+    const { link, last } = connect();
+
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', processKind: 'drill' })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' })).toBe('inUse');
+
+    expect(last('onConfiguration').varieties.map((v) => v.name)).toContain('DR-9');
+  });
+
+  it('搬送を取りやめると一覧から消え、メッセージで知らせる', async () => {
+    const { link, last } = connect();
+
+    expect(await link.cancelTransport(12)).toBe('canceled');
+
+    expect(last('onTransports').transports).toEqual([]);
+    expect(last('onMessages').messages[0]!.title).toBe('搬送 12 を取りやめました');
+  });
+});

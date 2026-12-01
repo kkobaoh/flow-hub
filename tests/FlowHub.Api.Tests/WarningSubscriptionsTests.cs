@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.Consumables;
 using FlowHub.Dispatching;
 using FlowHub.Map;
 using FlowHub.Notifications;
@@ -45,7 +46,7 @@ public class WarningSubscriptionsTests
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var board = new InMemoryNoticeBoard(Time);
         var subscriptions = new EventSubscriptions();
-        ApiSubscriptions.Register(subscriptions, factory, board);
+        ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
         var bus = new InProcessEventBus(subscriptions);
 
         await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
@@ -118,8 +119,135 @@ public class WarningSubscriptionsTests
         var subscriptions = new EventSubscriptions();
         using var factory = LoggerFactory.Create(_ => { });
 
-        ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time));
+        ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(ManualStepsDropped)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused)], subscriptions.SubscribedEventTypes);
+    }
+
+    private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
+    {
+        using var provider = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var board = new InMemoryNoticeBoard(Time);
+        var subscriptions = new EventSubscriptions();
+        ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
+        var bus = new InProcessEventBus(subscriptions);
+
+        await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        return ([.. provider.Entries], board.Recent);
+    }
+
+    [Theory]
+    [InlineData(IgnoredReportReason.Meaningless, "意味のわからない通知を受け付けませんでした")]
+    [InlineData(IgnoredReportReason.Unexpected, "予期しない通知を無視しました")]
+    public async Task 意味のわからない通知と予期しない通知は警告としてログに残し画面で知らせる(IgnoredReportReason reason, string title)
+    {
+        var (log, notice) = await PublishAsync(new AgvReportIgnored(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1"), AgvReportKind.AlarmCleared, 12, reason));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("12", log.Message, StringComparison.Ordinal);
+        Assert.Equal(title, notice.Title);
+        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("アラームクリアの完了", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("12", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(IgnoredReportReason.Duplicate)]
+    [InlineData(IgnoredReportReason.Stale)]
+    [InlineData(IgnoredReportReason.InError)]
+    public async Task 重複と古い通知と異常のときの食い違いはログに残すだけ(IgnoredReportReason reason)
+    {
+        var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1"), AgvReportKind.Moved, 12, reason));
+
+        var log = Assert.Single(logs);
+        Assert.Equal(LogLevel.Information, log.Level);
+        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Empty(notices);
+    }
+
+    [Fact]
+    public async Task AGVが異常になったことを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new AgvFaulted(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1")));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("AGV が異常になりました", notice.Title);
+        Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 搬送の段階と合わない知らせを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new TransportReportMismatched(
+            EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", TransportReportKind.CarrierRaised));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("7", log.Message, StringComparison.Ordinal);
+        Assert.Contains("consumables", log.Message, StringComparison.Ordinal);
+        Assert.Equal("搬送の段階と合わない知らせを無視しました", notice.Title);
+        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("キャリアが上がった", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TransferRefusalReason.NotEnoughFreeSlots, "空いているスロットが足りない")]
+    [InlineData(TransferRefusalReason.NotInStocker, "ストッカーにない")]
+    public async Task 受け渡しの許可を断ったことをエラーとしてログに残し画面で知らせる(TransferRefusalReason reason, string because)
+    {
+        var (log, notice) = await PublishAsync(new TransferPermissionRefused(
+            EventMetadata.Start("transport:7", Time), new TransportId(7), new DeviceId("D1"), reason, [new ConsumableId("C-1")]));
+
+        Assert.Equal(LogLevel.Error, log.Level);
+        Assert.Contains("D1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("受け渡しの許可を出せません", notice.Title);
+        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains(because, notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 受け渡しのIDの食い違いを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new TransferMismatched(
+            EventMetadata.Start("transport:7", Time), new TransportId(7), [new ConsumableId("C-2")], [new ConsumableId("C-3")], [new ConsumableId("C-X")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("C-2", log.Message, StringComparison.Ordinal);
+        Assert.Equal("受け渡しの ID が食い違いました", notice.Title);
+        Assert.Contains("#7", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-3", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-X", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 装置の通知と記録の食い違いを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new DeviceReportMismatched(
+            EventMetadata.Start("device:D1", Time), new DeviceId("D1"), DeviceReportKind.ReturnedToStocker, [new ConsumableId("C-2")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("D1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("装置の通知が記録と食い違いました", notice.Title);
+        Assert.Contains("ストッカーに戻した", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-2", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ステーションの知らせと記録の食い違いを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new StationReportMismatched(
+            EventMetadata.Start("station:S1", Time), new StationId("S1"), StationReportKind.Shipped, [new ConsumableId("C-1")]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("S1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("ステーションの知らせが記録と食い違いました", notice.Title);
+        Assert.Contains("出庫", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
     }
 }

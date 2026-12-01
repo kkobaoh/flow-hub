@@ -1,5 +1,10 @@
 using FlowHub.Api.Composition.Screens;
+using FlowHub.Consumables;
+using FlowHub.Dispatching;
+using FlowHub.Map;
 using FlowHub.Notifications;
+using FlowHub.ToolPlanning;
+using FlowHub.Traffic;
 using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Tests;
@@ -20,6 +25,11 @@ public sealed class ScreenFeedTests : IDisposable
     private Func<IReadOnlyList<AgvSnapshot>> _agvs = () => [];
     private Func<IReadOnlyList<Notice>> _notices = () => [];
     private Func<ScreenMapState> _map = () => ScreenMapState.Empty;
+    private Func<ConsumablesStatuses> _equipment = () => new([], [], []);
+    private Func<IReadOnlyList<TransportSnapshot>> _transports = () => [];
+    private Func<IReadOnlyList<ConsumableSnapshot>> _consumables = () => [];
+    private Func<FleetScreenState> _fleet = () => FleetScreenState.Empty;
+    private Func<ConsumablesConfigurationView> _configuration = () => new([], [], [], []);
 
     public ScreenFeedTests()
     {
@@ -35,7 +45,7 @@ public sealed class ScreenFeedTests : IDisposable
         _logs.Dispose();
     }
 
-    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map()));
+    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => _configuration()));
 
     [Fact]
     public void つなぐ前は様子がない()
@@ -56,6 +66,11 @@ public sealed class ScreenFeedTests : IDisposable
                 new ScreenMessage(ScreenFeed.AgvsMethod, new AgvsSnapshot(1, [Agv1AtP1])),
                 new ScreenMessage(ScreenFeed.MessagesMethod, new MessagesSnapshot(1, [])),
                 new ScreenMessage(ScreenFeed.MapMethod, ScreenMapState.Empty.ToSnapshot(1)),
+                new ScreenMessage(ScreenFeed.EquipmentMethod, EquipmentStatusSnapshot.From(1, new([], [], []))),
+                new ScreenMessage(ScreenFeed.TransportsMethod, new TransportsSnapshot(1, [])),
+                new ScreenMessage(ScreenFeed.ConsumablesMethod, new ConsumablesSnapshot(1, [])),
+                new ScreenMessage(ScreenFeed.FleetMethod, FleetSnapshot.From(1, FleetScreenState.Empty)),
+                new ScreenMessage(ScreenFeed.ConfigurationMethod, ConfigurationSnapshot.From(1, new([], [], [], []))),
             ],
             _feed.Current(),
             MessageComparer.Instance);
@@ -138,6 +153,208 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(new PanelView("T", "Transfer", HasChargingPin: false, CarrierLoweringHeading: null, Column: 1, Row: 0, CrossOffsetEastMm: 0, CrossOffsetSouthMm: 0), snapshot.Panels[1]);
         Assert.Equal(new ConnectionView("A", "T", 1000, 90, OneWay: false), Assert.Single(snapshot.Connections));
         Assert.Equal([device], snapshot.Equipment);
+    }
+
+    [Fact]
+    public async Task 装置とステーションの様子が変わったら番号を進めて送る()
+    {
+        static ConsumablesStatuses Statuses(int shortage) => new(
+            [new DeviceStatus(new DeviceId("DEV-1"), shortage, 1, [new SlotRef(1, 2)], [new VarietyId("DR-8")], [new StockerLine(new VarietyId("DR-5"), 2, 1)], new SlotSummary(10, 7, 1), [], [], [], new PanelId("D1"))],
+            [new StationStatus(new StationId("ST-1"), 1, 2, [new StationLine(new VarietyId("DR-5"), 3, 0, 2)], [], new PanelId("S"))],
+            [new VarietyId("DR-5")]);
+        _equipment = () => Statuses(shortage: 1);
+        Attach();
+
+        _equipment = () => Statuses(shortage: 1); // 中身が同じなら送らない
+        await _feed.PublishIfChangedAsync(Token);
+        _equipment = () => Statuses(shortage: 2);
+        await _feed.PublishIfChangedAsync(Token);
+
+        var sent = Assert.Single(_broadcast.Sent);
+        Assert.Equal(ScreenFeed.EquipmentMethod, sent.Method);
+        var snapshot = Assert.IsType<EquipmentStatusSnapshot>(sent.Payload);
+        Assert.Equal(2, snapshot.Version);
+        Assert.Equal(
+            new DeviceStatusView("DEV-1", 2, 1, [new SlotView(1, 2)], ["DR-8"], [new StockerLineView("DR-5", 2, 1)], new SlotSummaryView(10, 7, 1), [], [], [], "D1"),
+            Assert.Single(snapshot.Devices));
+        Assert.Equal(new StationStatusView("ST-1", 1, 2, [new StationLineView("DR-5", 3, 0, 2)], [], "S"), Assert.Single(snapshot.Stations));
+    }
+
+    // ---- 消耗品ごとの記録 ----
+
+    [Fact]
+    public void 消耗品ごとの記録は入っている搬送の番号と割り当てとAGVを結び付けて画面へ送る形にする()
+    {
+        var agv = new AgvId("AGV-1");
+        var waiting = Listing(3, new WaitingForAgv());
+        var running = Listing(4, new AssignedTo(agv, AssignedTransportStage.MovingToDestination, Paused: false));
+        var transports = new ConsumableTransports(
+            [waiting, running],
+            new Dictionary<TransportId, TransportDescription>
+            {
+                [new TransportId(3)] = new(TransportPurpose.Delivery, [], [new ConsumableId("T-1")]),
+                [new TransportId(4)] = new(TransportPurpose.Delivery, [], [new ConsumableId("T-2")]),
+            },
+            n => n.Split(':')[1]);
+        ConsumableRecord Record(string id, ConsumableLocation location, ConsumableReservation reservation, DeviceId? designated = null) =>
+            new(new ConsumableId(id), new VarietyId("DR-5"), new ProcessTypeId("drill"), ConsumableCondition.New, location, NeedsCheckReason.NotNeeded, reservation, designated, ShippingRequested: false);
+        var device = new DeviceId("DEV-1");
+
+        var atStation = ConsumableSnapshot.From(Record("T-1", new AtStation(new StationId("ST-1")), new DeliveryReservation(device), designated: device), transports);
+        var onAgv = ConsumableSnapshot.From(Record("T-2", new OnAgv(new TransportId(4)), new DeliveryReservation(device)), transports);
+        var lost = ConsumableSnapshot.From(
+            new ConsumableRecord(new ConsumableId("X-9"), null, null, ConsumableCondition.New, new UnknownLocation(device, new SlotRef(1, 2)), NeedsCheckReason.IdMismatch, new RecoveryReservation(), null, ShippingRequested: true),
+            transports);
+
+        Assert.Equal(
+            new ConsumableSnapshot("T-1", "DR-5", "drill", "new", new LocationView("station", "ST-1", null, null, null, null), null, new ReservationView("delivery", "DEV-1", 3, false, "ST-1", "DEV-1"), new DesignationView("DEV-1", false), false),
+            atStation);
+        Assert.Equal(new LocationView("agv", null, null, null, null, "AGV-1"), onAgv.Location);
+        Assert.Equal(new ReservationView("delivery", "DEV-1", 4, true, "ST-1", "DEV-1"), onAgv.Reservation);
+        // 入っている搬送が見つからない予約は、番号なしで出す。品種がわからないものは、新品か中古品かも出さない
+        Assert.Equal(
+            new ConsumableSnapshot("X-9", null, null, null, new LocationView("unknown", null, null, null, null, null), "idMismatch", new ReservationView("recovery", null, null, false, null, null), null, true),
+            lost);
+    }
+
+    [Fact]
+    public async Task 消耗品ごとの記録が変わったら番号を進めて送る()
+    {
+        var record = new ConsumableSnapshot("T-1", "DR-5", "drill", "new", new LocationView("station", "ST-1", null, null, null, null), null, null, null, false);
+        _consumables = () => [record];
+        Attach();
+
+        _consumables = () => [record with { }];
+        await _feed.PublishIfChangedAsync(Token);
+        _consumables = () => [record with { Shipping = true }];
+        await _feed.PublishIfChangedAsync(Token);
+
+        var sent = Assert.Single(_broadcast.Sent);
+        Assert.Equal(ScreenFeed.ConsumablesMethod, sent.Method);
+        Assert.Equal(new ConsumablesSnapshot(2, [record with { Shipping = true }]), sent.Payload);
+    }
+
+    // ---- 消耗品の構成 ----
+
+    [Fact]
+    public async Task 消耗品の構成が変わったら番号を進めて画面へ送る形で送る()
+    {
+        var process = new ProcessTypeSettings(new ProcessTypeId("drill"), new CarrierTypeId("X"), 2);
+        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), process.Id, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true);
+        _configuration = () => new([process], [variety], [], []);
+        Attach();
+
+        _configuration = () => new([process], [variety with { }], [], []);
+        await _feed.PublishIfChangedAsync(Token);
+        _configuration = () => new([process], [variety with { ExpectedIds = [] }], [], []);
+        await _feed.PublishIfChangedAsync(Token);
+
+        var sent = Assert.Single(_broadcast.Sent);
+        Assert.Equal(ScreenFeed.ConfigurationMethod, sent.Method);
+        Assert.Equal(
+            new ConfigurationSnapshot(2, [new ProcessTypeConfigurationView("drill", "X", 2)], [new VarietyView("DR-5", "drill", [], ["T-1"], true)], [], []),
+            sent.Payload);
+    }
+
+    [Fact]
+    public void 消耗品の構成の装置とステーションを画面へ送る形にする()
+    {
+        var device = new DeviceConfigurationView(new DeviceId("DEV-1"), new PanelId("D1"), [2, 3], [new SlotRef(2, 1)], InUse: true);
+        var station = new StationConfigurationView(new StationId("ST-1"), new PanelId("ST"), InUse: false);
+
+        var snapshot = ConfigurationSnapshot.From(1, new([], [], [device], [station]));
+
+        Assert.Equal([new DeviceConfigurationWire("DEV-1", "D1", [2, 3], [new SlotView(2, 1)], true)], snapshot.Devices);
+        Assert.Equal([new StationConfigurationWire("ST-1", "ST", false)], snapshot.Stations);
+    }
+
+    // ---- 搬送の一覧 ----
+
+    private static readonly DateTimeOffset NeededBy = new(2026, 11, 25, 10, 0, 0, TimeSpan.Zero);
+
+    private static TransportListing Listing(long id, TransportProgress progress, AssignmentSource? source = null) => new(
+        new TransportId(id), "consumables", ["T-1", "T-2"], source ?? new SourceTransferPoint(new PanelId("ST"), "station:ST-1"), new PanelId("D1"), "device:DEV-1", NeededBy, progress);
+
+    [Fact]
+    public void 搬送の一覧は頼んだ側から聞いた中身と受け渡しの相手の名前で画面へ送る形にする()
+    {
+        var description = new TransportDescription(TransportPurpose.Delivery, [new CargoCount(new VarietyId("DR-5"), 1), new CargoCount(null, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);
+
+        var waiting = TransportSnapshot.From(Listing(3, new WaitingForAgv()), description, n => n.Split(':')[1]);
+        var running = TransportSnapshot.From(Listing(4, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.MovingToDestination, Paused: true), new SourceAgv(new AgvId("AGV-1"))), null, n => n.Split(':')[1]);
+
+        Assert.Equal(new TransportSnapshot(3, "ST-1", "DEV-1", NeededBy, "delivery", [new CargoCountView("DR-5", 1), new CargoCountView(null, 1)], "waiting", null, Paused: false), waiting);
+        // 頼んだ側から中身を聞けなかったものは、目的がわからず、運ぶものは数だけ
+        Assert.Equal(new TransportSnapshot(4, "AGV-1", "DEV-1", NeededBy, null, [new CargoCountView(null, 2)], "movingToDestination", "AGV-1", Paused: true), running);
+    }
+
+    [Fact]
+    public async Task 搬送の一覧が変わったら番号を進めて送る()
+    {
+        var first = TransportSnapshot.From(Listing(3, new WaitingForAgv()), null, n => n);
+        _transports = () => [first];
+        Attach();
+
+        _transports = () => [first with { }]; // 中身が同じなら送らない
+        await _feed.PublishIfChangedAsync(Token);
+        _transports = () => [];
+        await _feed.PublishIfChangedAsync(Token);
+
+        var sent = Assert.Single(_broadcast.Sent);
+        Assert.Equal(ScreenFeed.TransportsMethod, sent.Method);
+        Assert.Equal(new TransportsSnapshot(2, []), sent.Payload);
+    }
+
+    [Fact]
+    public void 装置の中とステーションにある消耗品を画面へ送る形にする()
+    {
+        var at = new DateTimeOffset(2026, 11, 25, 9, 30, 0, TimeSpan.Zero);
+        HeldConsumable Held(string id, RecoveryState recovery, bool mismatched = false) =>
+            new(new ConsumableId(id), mismatched ? null : new VarietyId("DR-5"), ConsumableCondition.New, mismatched, DiscardRequested: false, recovery);
+        var statuses = new ConsumablesStatuses(
+            [
+                new DeviceStatus(
+                    new DeviceId("DEV-1"), 0, 2, [], [], [], new SlotSummary(2, 0, 0),
+                    Processing: [Held("T-1", new NotRecovering()) with { Condition = ConsumableCondition.Used }],
+                    StockerSlots:
+                    [
+                        new StockerSlot(new SlotRef(1, 1), new OccupiedSlot(Held("T-2", new RecoveryNeeded(RecoveryReason.NotInSetting)))),
+                        new StockerSlot(new SlotRef(1, 2), new OccupiedSlot(Held("X-9", new RecoveryRequested(), mismatched: true))),
+                        new StockerSlot(new SlotRef(2, 1), new EmptySlot()),
+                    ],
+                    Handover: [],
+                    TransferPanel: new PanelId("D1")),
+            ],
+            [
+                new StationStatus(new StationId("ST-1"), 1, 0, [], [
+                    new StationItem(new ConsumableId("T-3"), new VarietyId("DR-5"), ConsumableCondition.New, at, new ReservedForDelivery(new DeviceId("DEV-1"))),
+                    new StationItem(new ConsumableId("X-1"), null, ConsumableCondition.New, at, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
+                    new StationItem(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableCondition.Used, at, new NotDeliverable()),
+                ], new PanelId("S")),
+            ],
+            [new VarietyId("DR-5"), new VarietyId("DR-6")]);
+
+        var snapshot = EquipmentStatusSnapshot.From(1, statuses);
+
+        Assert.Equal(["DR-5", "DR-6"], snapshot.Varieties);
+        var device = Assert.Single(snapshot.Devices);
+        Assert.Equal("D1", device.Panel);
+        Assert.Equal("S", Assert.Single(snapshot.Stations).Panel);
+        Assert.Equal([new HeldView("T-1", "DR-5", "used", false, false, new RecoveryView("none", null))], device.Processing);
+        Assert.Equal(
+            [
+                new StockerSlotView(1, 1, new HeldView("T-2", "DR-5", "new", false, false, new RecoveryView("needed", "notInSetting"))),
+                new StockerSlotView(1, 2, new HeldView("X-9", null, null, true, false, new RecoveryView("requested", null))),
+                new StockerSlotView(2, 1, null),
+            ],
+            device.StockerSlots);
+        Assert.Equal(
+            [
+                new StationItemView("T-3", "DR-5", "new", at, new StationItemStateView("reserved", "DEV-1", null)),
+                new StationItemView("X-1", null, null, at, new StationItemStateView("needsCheck", null, "unregisteredId")),
+                new StationItemView("U-1", "DR-5", "used", at, new StationItemStateView("notDeliverable", null, null)),
+            ],
+            Assert.Single(snapshot.Stations).Items);
     }
 
     [Fact]
@@ -246,6 +463,7 @@ public sealed class ScreenFeedTests : IDisposable
         {
             ({ Payload: AgvsSnapshot a }, { Payload: AgvsSnapshot b }) => x.Method == y.Method && a.Version == b.Version && a.Agvs.SequenceEqual(b.Agvs),
             ({ Payload: MessagesSnapshot a }, { Payload: MessagesSnapshot b }) => x.Method == y.Method && a.Version == b.Version && a.Messages.SequenceEqual(b.Messages),
+            ({ Payload: EquipmentStatusSnapshot a }, { Payload: EquipmentStatusSnapshot b }) => x.Method == y.Method && a.Version == b.Version && a.Devices.SequenceEqual(b.Devices) && a.Stations.SequenceEqual(b.Stations),
             ({ Payload: MapViewSnapshot a }, { Payload: MapViewSnapshot b }) => x.Method == y.Method && a.Version == b.Version && a.MapVersion == b.MapVersion && a.Panels.Count == b.Panels.Count && a.Equipment.SequenceEqual(b.Equipment),
             _ => object.Equals(x, y),
         };

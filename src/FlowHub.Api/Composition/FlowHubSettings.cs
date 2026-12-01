@@ -3,7 +3,7 @@ using FlowHub.Map;
 using FlowHub.Notifications;
 using FlowHub.Simulator;
 using FlowHub.Traffic;
-using FlowHub.Traffic.Infrastructure;
+using FlowHub.Gateway.Agv;
 using Microsoft.Extensions.Configuration;
 
 namespace FlowHub.Api.Composition;
@@ -24,7 +24,9 @@ internal sealed record FlowHubSettings(
     string? InitialDataPath = null,
     bool StartOnLaunch = false,
     int NoticeCapacity = InMemoryNoticeBoard.DefaultCapacity,
-    int MinimumCrossDistanceMm = MapValidationOptions.DefaultMinimumCrossDistanceMm)
+    int MinimumCrossDistanceMm = MapValidationOptions.DefaultMinimumCrossDistanceMm,
+    bool HasSetupPassword = false,
+    TimeSpan? AdministratorIdleTimeout = null)
 {
     /// <param name="contentRoot">アプリのフォルダー。初期データのファイルの場所は、ここからの場所として読む。</param>
     public static FlowHubSettings Read(IConfiguration configuration, string contentRoot)
@@ -39,7 +41,9 @@ internal sealed record FlowHubSettings(
             string.IsNullOrWhiteSpace(initialData) ? null : Path.Combine(contentRoot, initialData),
             configuration.GetValue<bool>("System:StartOnLaunch"),
             configuration.GetValue("Notifications:Capacity", InMemoryNoticeBoard.DefaultCapacity),
-            configuration.GetValue("Map:MinimumCrossDistanceMm", MapValidationOptions.DefaultMinimumCrossDistanceMm));
+            configuration.GetValue("Map:MinimumCrossDistanceMm", MapValidationOptions.DefaultMinimumCrossDistanceMm),
+            !string.IsNullOrEmpty(configuration["Identity:SetupPassword"]),
+            configuration.GetValue<TimeSpan?>("Identity:Administrator:IdleTimeout"));
     }
 
     /// <summary>マップを公開するときの検証のオプション。</summary>
