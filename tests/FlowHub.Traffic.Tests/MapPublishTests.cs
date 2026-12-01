@@ -23,9 +23,9 @@ public class MapPublishTests
     }
 
     /// <summary>A ─(90度) B ─(90度) C。</summary>
-    private static InMemoryMapStore Line()
+    private static IMapEditor Line()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             LinePanels.Select(id => new Panel(P(id), PanelType.Normal, false)),

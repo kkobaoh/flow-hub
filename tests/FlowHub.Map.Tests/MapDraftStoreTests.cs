@@ -1,3 +1,4 @@
+using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -20,8 +21,8 @@ public sealed class MapDraftStoreTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<DbMapStore> OpenAsync() =>
-        MapDatabase.OpenAsync(
+    private Task<MapService> OpenAsync() =>
+        MapDatabase.OpenServiceAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);

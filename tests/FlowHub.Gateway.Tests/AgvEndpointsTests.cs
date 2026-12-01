@@ -27,7 +27,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private readonly InMemoryMapStore _map = new();
+    private readonly IMapEditor _map = InMemoryMap.Create();
     private readonly RecordingPublisher _events = new();
     private readonly RecordingRegistrations _registrations = new();
     private readonly TrafficService _service;

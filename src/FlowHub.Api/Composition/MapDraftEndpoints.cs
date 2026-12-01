@@ -25,7 +25,7 @@ namespace FlowHub.Api.Composition;
 /// </remarks>
 internal static partial class MapDraftEndpoints
 {
-    public static void MapMapDraftEndpoints(this IEndpointRouteBuilder endpoints, DbMapStore map, MapPublisher publisher, TimeProvider timeProvider, ILogger logger)
+    public static void MapMapDraftEndpoints(this IEndpointRouteBuilder endpoints, IMapEditor map, MapPublisher publisher, TimeProvider timeProvider, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(map);
@@ -121,7 +121,7 @@ internal static partial class MapDraftEndpoints
     }
 
     /// <summary>公開中の版の受け渡しパネルのうち、キャリアの高さの設定があるもの（並べた順）。</summary>
-    private static HeightView[] Heights(DbMapStore map) =>
+    private static HeightView[] Heights(IMapEditor map) =>
         map.Current is { } current
             ? [.. current.Panels
                 .Where(p => p.Type == PanelType.Transfer)

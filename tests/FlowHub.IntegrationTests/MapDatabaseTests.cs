@@ -1,5 +1,6 @@
 using FlowHub.Api.Database;
 using FlowHub.Map;
+using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 
 namespace FlowHub.IntegrationTests;
@@ -25,8 +26,8 @@ public class MapDatabaseTests
         return MapSnapshot.Create(list, connections, drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>(placements)));
     }
 
-    private static Task<DbMapStore> OpenAsync(DatabaseOptions options) =>
-        MapDatabase.OpenAsync(
+    private static Task<MapService> OpenAsync(DatabaseOptions options) =>
+        MapDatabase.OpenServiceAsync(
             builder => Databases.Configure(builder, options, MapDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
             Token);

@@ -41,7 +41,7 @@ public class AgvStopTests
 
     private static async Task<(TrafficService Service, RecordingPublisher Events)> HeadingToWestAsync()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             Panels.Select(id => new Panel(P(id), PanelType.Normal, false)),
             [

@@ -39,9 +39,9 @@ public class DispatchingChargingPortTests
         }
     }
 
-    private static InMemoryMapStore Map()
+    private static IMapEditor Map()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(A1, PanelType.Normal, false),

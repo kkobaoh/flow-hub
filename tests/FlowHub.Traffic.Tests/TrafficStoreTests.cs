@@ -43,9 +43,9 @@ public sealed class TrafficStoreTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
 
-    private static InMemoryMapStore Map()
+    private static IMapEditor Map()
     {
-        var map = new InMemoryMapStore();
+        var map = InMemoryMap.Create();
         map.Publish(MapSnapshot.Create([new Panel(new PanelId("A"), PanelType.Normal, false)], []).Snapshot!);
         return map;
     }

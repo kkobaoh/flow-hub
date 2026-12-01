@@ -29,7 +29,7 @@ public class AgvViewTests
     /// <param name="startType">N の種類。</param>
     private static async Task<TrafficService> ReadyAsync(PanelType startType = PanelType.Normal)
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             Panels.Select(id => new Panel(new PanelId(id), id == "N" ? startType : PanelType.Normal, false)),
             [

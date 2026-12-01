@@ -110,9 +110,9 @@ public class DispatchingServiceTests
     /// <summary>
     /// A（通常）につながる、S（ステーションの受け渡し）、D（装置の受け渡し）、CP（充電ピンのある待機パネル）。
     /// </summary>
-    private static InMemoryMapStore MapStore()
+    private static IMapEditor MapStore()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(A, PanelType.Normal, false),

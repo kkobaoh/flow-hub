@@ -39,7 +39,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private readonly AgvEndpointOptions _agvEndpoints;
     private readonly FirstAdministratorStore _firstAdministrator;
     private readonly TimeProvider _timeProvider;
-    private readonly DbMapStore _map;
+    private readonly IMapEditor _map;
     private readonly MapValidationOptions _mapValidation;
     private volatile ScreenFeed? _screen;
 
@@ -50,7 +50,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ConsumablesService consumables,
         ToolPlanningService toolPlanning,
         INoticeBoard notices,
-        DbMapStore map,
+        IMapEditor map,
         MapValidationOptions mapValidation,
         MapPublisher mapPublisher,
         FleetCatalog fleet,

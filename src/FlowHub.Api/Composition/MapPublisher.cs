@@ -46,7 +46,7 @@ internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, I
 /// 公開は1つずつ行い、配車は公開が終わるまで運転開始要求を断る。
 /// </remarks>
 internal sealed partial class MapPublisher(
-    DbMapStore map,
+    IMapEditor map,
     MapValidationOptions validation,
     TrafficService traffic,
     DispatchingService dispatching,

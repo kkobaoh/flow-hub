@@ -37,7 +37,7 @@ public class ChargingPortReleaseTests
     private static async Task<(TrafficService Service, RecordingPublisher Events)> AtChargingPortAsync()
     {
         static PanelId P(string id) => new(id);
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [new Panel(P("N"), PanelType.Normal, false), new Panel(P("M"), PanelType.Normal, false), new Panel(P("C"), PanelType.Standby, true)],
             [new Connection(P("N"), P("M"), 800, new Heading(90), OneWay: false), new Connection(P("M"), P("C"), 800, new Heading(90), OneWay: false)]).Snapshot!);

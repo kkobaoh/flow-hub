@@ -40,9 +40,9 @@ public class TrafficPlanningTests
     /// <summary>
     /// 十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W が、M で交わる。
     /// </summary>
-    private static InMemoryMapStore Crossroads()
+    private static IMapEditor Crossroads()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             CrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
@@ -149,7 +149,7 @@ public class TrafficPlanningTests
         // N2 →(180度) N →(180度) M →(180度) S と、E →(270度) M →(270度) W。AGV-1 は N2 から S へ、AGV-2 は E から W へ。
         // AGV-1 が先なら、AGV-1 は 4.8秒で着く。入れ替えると 6.4秒になり、4.8秒の必要時刻に遅れるので、入れ替えない。
         // （残り時間が渡っていなければ、到着時刻の合計が小さい「AGV-2 が先」に入れ替えてしまう）
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
             LongCrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
@@ -180,7 +180,7 @@ public class TrafficPlanningTests
     public async Task マップの上に経路がなければ経路が見つからないとする()
     {
         var events = new RecordingPublisher();
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [new Panel(new PanelId("A"), PanelType.Normal, false), new Panel(new PanelId("X"), PanelType.Normal, false)],
             []).Snapshot!);

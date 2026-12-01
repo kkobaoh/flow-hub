@@ -36,9 +36,9 @@ public class TrafficServiceTests
     /// <summary>
     /// A →(0度) B →(0度) T（受け渡しパネル）。X は離れ島。
     /// </summary>
-    private static InMemoryMapStore MapStore()
+    private static IMapEditor MapStore()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(A, PanelType.Normal, false),
@@ -53,7 +53,7 @@ public class TrafficServiceTests
         return store;
     }
 
-    private static async Task<(TrafficService Service, RecordingPublisher Events, InMemoryMapStore Map)> ReadyAt(Pose pose)
+    private static async Task<(TrafficService Service, RecordingPublisher Events, IMapEditor Map)> ReadyAt(Pose pose)
     {
         var map = MapStore();
         var events = new RecordingPublisher();

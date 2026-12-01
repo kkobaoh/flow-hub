@@ -32,7 +32,7 @@ public class SpecialTransferAccessTests
 
     private static async Task<TrafficService> ReadyAsync(bool canTravelSpecialTransfer, ControlStatus control = ControlStatus.Auto)
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(P("A"), PanelType.Normal, false),

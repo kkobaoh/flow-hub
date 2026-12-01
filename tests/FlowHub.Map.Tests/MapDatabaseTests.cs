@@ -1,3 +1,4 @@
+using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ namespace FlowHub.Map.Tests;
 /// <summary>
 /// マップを DB に保存する置き場のテスト。メモリ上の SQLite を使う（同じ接続を開いている間だけ中身が残る）。
 /// </summary>
-public sealed class DbMapStoreTests : IDisposable
+public sealed class MapDatabaseTests : IDisposable
 {
     private static readonly PanelId A = new("A");
     private static readonly PanelId B = new("B");
@@ -16,7 +17,7 @@ public sealed class DbMapStoreTests : IDisposable
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
-    public DbMapStoreTests() => _connection.Open();
+    public MapDatabaseTests() => _connection.Open();
 
     public void Dispose() => _connection.Dispose();
 
@@ -25,8 +26,8 @@ public sealed class DbMapStoreTests : IDisposable
     /// <summary>
     /// マップ置き場を開く。同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。
     /// </summary>
-    private Task<DbMapStore> OpenAsync() =>
-        MapDatabase.OpenAsync(
+    private Task<MapService> OpenAsync() =>
+        MapDatabase.OpenServiceAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);

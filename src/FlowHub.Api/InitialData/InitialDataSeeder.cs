@@ -49,7 +49,7 @@ internal static partial class InitialDataSeeder
     /// <summary>4つの DB がすべて空なら、初期データを入れる。入れたら true。</summary>
     public static async Task<bool> SeedIfEmptyAsync(
         string path,
-        DbMapStore map,
+        IMapEditor map,
         TrafficStore traffic,
         DispatchingStore dispatching,
         ConsumablesStore consumables,

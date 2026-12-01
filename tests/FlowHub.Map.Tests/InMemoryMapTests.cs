@@ -1,6 +1,6 @@
 namespace FlowHub.Map.Tests;
 
-public class InMemoryMapStoreTests
+public class InMemoryMapTests
 {
     private static readonly PanelId A = new("A");
     private static readonly PanelId T = new("T");
@@ -14,7 +14,7 @@ public class InMemoryMapStoreTests
     [Fact]
     public void 公開したマップが今の版になる()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         var map = Map();
 
         store.Publish(map);
@@ -25,13 +25,13 @@ public class InMemoryMapStoreTests
     [Fact]
     public void マップを公開する前は今の版がない()
     {
-        Assert.Null(new InMemoryMapStore().Current);
+        Assert.Null(InMemoryMap.Create().Current);
     }
 
     [Fact]
     public void 今の版の番号は公開するたびに1つ進む()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         Assert.Equal(0, store.CurrentVersion);
 
         store.Publish(Map());
@@ -43,7 +43,7 @@ public class InMemoryMapStoreTests
     [Fact]
     public void キャリアの高さは設定されるまでない()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(Map());
 
         Assert.Null(store.CarrierHeightOf(T));
@@ -52,7 +52,7 @@ public class InMemoryMapStoreTests
     [Fact]
     public void キャリアの高さを設定できる()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(Map());
 
         store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
@@ -63,7 +63,7 @@ public class InMemoryMapStoreTests
     [Fact]
     public void キャリアの高さは新しく設定されたほうを使う()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(Map());
         store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
 
@@ -77,7 +77,7 @@ public class InMemoryMapStoreTests
     [Fact]
     public void 受け渡しパネルでないパネルにはキャリアの高さを設定できない()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(Map());
 
         Assert.Throws<ArgumentException>(() => store.SetCarrierHeight(A, heightMm: 120, setAt: Now));
@@ -86,7 +86,7 @@ public class InMemoryMapStoreTests
     [Fact]
     public void キャリアの高さは正の値でなければならない()
     {
-        var store = new InMemoryMapStore();
+        var store = InMemoryMap.Create();
         store.Publish(Map());
 
         Assert.Throws<ArgumentOutOfRangeException>(() => store.SetCarrierHeight(T, heightMm: 0, setAt: Now));
@@ -95,6 +95,6 @@ public class InMemoryMapStoreTests
     [Fact]
     public void マップを公開する前はキャリアの高さを設定できない()
     {
-        Assert.Throws<InvalidOperationException>(() => new InMemoryMapStore().SetCarrierHeight(T, 120, Now));
+        Assert.Throws<InvalidOperationException>(() => InMemoryMap.Create().SetCarrierHeight(T, 120, Now));
     }
 }

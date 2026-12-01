@@ -64,7 +64,7 @@ public class DispatchingSubscriptionsTests
     [Fact]
     public async Task 交通整理のイベントを購読して搬送を進める()
     {
-        var map = new InMemoryMapStore();
+        var map = InMemoryMap.Create();
         map.Publish(MapSnapshot.Create(
             [new Panel(A, PanelType.Normal, false), new Panel(S, PanelType.Transfer, false), new Panel(D, PanelType.Transfer, false)],
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)]).Snapshot!);
@@ -88,7 +88,7 @@ public class DispatchingSubscriptionsTests
     public void 交通整理のすべてのイベントを購読する()
     {
         var subscriptions = new EventSubscriptions();
-        using var service = new DispatchingService(new FakeTraffic(), new InMemoryMapStore(), new InProcessEventBus(subscriptions), new FixedTimeProvider());
+        using var service = new DispatchingService(new FakeTraffic(), InMemoryMap.Create(), new InProcessEventBus(subscriptions), new FixedTimeProvider());
 
         DispatchingSubscriptions.Register(subscriptions, service);
 
