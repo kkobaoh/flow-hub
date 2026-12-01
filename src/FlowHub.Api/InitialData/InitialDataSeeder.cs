@@ -50,7 +50,7 @@ internal static partial class InitialDataSeeder
     public static async Task<bool> SeedIfEmptyAsync(
         string path,
         IMapEditor map,
-        TrafficStore traffic,
+        ITrafficStore traffic,
         IDispatchingRegistry dispatching,
         ConsumablesStore consumables,
         MapValidationOptions mapValidation,

@@ -87,7 +87,7 @@ public class TrafficAndDispatchingDatabaseTests
         Assert.Equal([new DispatchingAgvConfiguration(Agv, new CarrierTypeId("X"), 30, 85)], await reopened.LoadAgvsAsync(Token));
     }
 
-    private static Task<TrafficStore> OpenTrafficAsync(DatabaseOptions options) =>
+    private static Task<ITrafficStore> OpenTrafficAsync(DatabaseOptions options) =>
         TrafficDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, TrafficDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),

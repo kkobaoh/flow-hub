@@ -313,7 +313,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// </summary>
     private static async Task RegisterAgvsAsync(
         TrafficService traffic,
-        TrafficStore trafficStore,
+        ITrafficStore trafficStore,
         DispatchingService dispatching,
         IDispatchingRegistry dispatchingStore,
         INoticeBoard notices,

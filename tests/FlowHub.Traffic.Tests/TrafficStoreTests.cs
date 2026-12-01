@@ -37,7 +37,7 @@ public sealed class TrafficStoreTests : IDisposable
     }
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<TrafficStore> OpenAsync() =>
+    private Task<ITrafficStore> OpenAsync() =>
         TrafficDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
@@ -245,7 +245,7 @@ public sealed class TrafficStoreTests : IDisposable
     // ---- コントロールステータス ----
 
     /// <summary>AGV-1 を DB に登録して、保存場所を開く。</summary>
-    private async Task<TrafficStore> OpenWithAgvAsync()
+    private async Task<ITrafficStore> OpenWithAgvAsync()
     {
         var store = await OpenAsync();
         await store.AddAgvTypeAsync("small", Motion, Token);
@@ -254,7 +254,7 @@ public sealed class TrafficStoreTests : IDisposable
     }
 
     /// <summary>コマンドの番号とコントロールステータスを DB に保存する交通整理（起動したときと同じ）。</summary>
-    private static TrafficService ServiceWithStatuses(TrafficStore store)
+    private static TrafficService ServiceWithStatuses(ITrafficStore store)
     {
         var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
         service.RegisterAgv(Agv, Motion);

@@ -71,7 +71,7 @@ internal enum AgvTypeOperationResult
 /// 画面へ送る様子は、メモリに写しておき、変えたときに読み直す（画面へ送るたびに DB を読まないため）。操作は1つずつ行う。
 /// </remarks>
 internal sealed partial class FleetCatalog(
-    TrafficStore trafficStore,
+    ITrafficStore trafficStore,
     IDispatchingRegistry dispatchingStore,
     TrafficService traffic,
     DispatchingService dispatching,
