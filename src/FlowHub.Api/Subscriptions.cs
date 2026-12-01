@@ -31,6 +31,8 @@ internal static class ApiSubscriptions
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
+        subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
     }
 }
 
@@ -141,5 +143,81 @@ internal sealed partial class NoParkingSpaceNotifier(ILogger<NoParkingSpaceNotif
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} を止める待機パネルも受け渡しパネルも空いていないので、その場で止めました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>
+/// AGV からの通知を無視した。ログに残し、意味のわからない通知と予期しない通知は、画面でも警告する（重複、古い通知、異常のときの食い違いは、ログだけ）。
+/// </summary>
+internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvReportIgnored>
+{
+    public Task HandleAsync(AgvReportIgnored integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var agv = integrationEvent.Agv.ToString();
+        var report = NameOf(integrationEvent.Report);
+        switch (integrationEvent.Reason)
+        {
+            case IgnoredReportReason.Meaningless:
+                LogWarning(logger, agv, report, integrationEvent.Number, "意味のわからない通知（送っていない番号など）", m.EventId, m.CorrelationId, m.CausationId);
+                return notices.PostAsync(
+                    "意味のわからない通知を受け付けませんでした",
+                    $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、送っていない番号などのため受け付けませんでした。",
+                    cancellationToken, "viewMap");
+            case IgnoredReportReason.Unexpected:
+                LogWarning(logger, agv, report, integrationEvent.Number, "予期しない通知", m.EventId, m.CorrelationId, m.CausationId);
+                return notices.PostAsync(
+                    "予期しない通知を無視しました",
+                    $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、その指示を出していないので無視しました。",
+                    cancellationToken, "viewMap");
+            case IgnoredReportReason.Duplicate:
+                LogInformation(logger, agv, report, integrationEvent.Number, "重複して届いた通知", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            case IgnoredReportReason.Stale:
+                LogInformation(logger, agv, report, integrationEvent.Number, "古い通知（位置リセットで捨てた指示への通知）", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            case IgnoredReportReason.InError:
+                LogInformation(logger, agv, report, integrationEvent.Number, "異常のときに届いた、中身の合わない通知", m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            default:
+                throw new InvalidOperationException($"想定していない無視の理由です：{integrationEvent.Reason}");
+        }
+    }
+
+    private static string NameOf(AgvReportKind report) => report switch
+    {
+        AgvReportKind.Moved => "移動の完了",
+        AgvReportKind.Rotated => "回転の完了",
+        AgvReportKind.CarrierLowered => "キャリアが下がった",
+        AgvReportKind.CarrierRaised => "キャリアが上がった",
+        AgvReportKind.CarrierHeightMeasured => "キャリアの高さの測定",
+        AgvReportKind.AlarmCleared => "アラームクリアの完了",
+        AgvReportKind.PositionResetCompleted => "位置リセットの完了",
+        _ => throw new InvalidOperationException($"想定していない通知の種類です：{report}"),
+    };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} からの {Report}（番号 {Number}）の通知を無視しました。理由：{Reason}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void LogWarning(ILogger logger, string agv, string report, long number, string reason, Guid eventId, string correlationId, Guid? causationId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} からの {Report}（番号 {Number}）の通知を無視しました。理由：{Reason}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void LogInformation(ILogger logger, string agv, string report, long number, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>AGV が「異常」になった（位置リセットが要る）。</summary>
+internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvFaulted>
+{
+    public Task HandleAsync(AgvFaulted integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV が異常になりました",
+            $"{integrationEvent.Agv} は、位置がずれたおそれがあるので止めています。予約はそのまま保っています。AGV の位置を確かめて、位置リセットをしてください。",
+            cancellationToken, "viewMap");
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が異常になりました（位置リセットが要ります）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
 }

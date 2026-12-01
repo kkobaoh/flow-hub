@@ -828,16 +828,16 @@ public sealed class TrafficService(
 
     internal Task<NotificationOutcome> HandleMoveCompletedAsync(
         AgvId id, long number, MoveDirection direction, PanelId arrived, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived)), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Moved, number, AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived))), cancellationToken);
 
     internal Task<NotificationOutcome> HandleRotationCompletedAsync(AgvId id, long number, int reportedHeading, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading)), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Rotated, number, AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading))), cancellationToken);
 
     internal Task<NotificationOutcome> HandleCarrierLoweredAsync(AgvId id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id)), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken);
 
     internal Task<NotificationOutcome> HandleCarrierRaisedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id)), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id))), cancellationToken);
 
     internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvId id, long number, int heightMm, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
@@ -848,11 +848,11 @@ public sealed class TrafficService(
                 mapStore.SetCarrierHeight(new PanelId(entry.Travel.Position!.NodeId), heightMm, timeProvider.GetUtcNow());
             }
 
-            return outcome;
+            return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
         }, cancellationToken);
 
     internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id))), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id)))), cancellationToken);
 
     internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
@@ -865,7 +865,7 @@ public sealed class TrafficService(
                 entry.PendingControl = null;
             }
 
-            return RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id)));
+            return Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id))));
         }, cancellationToken);
 
     internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvId id, AgvErrorKind kind, CancellationToken cancellationToken) =>
@@ -1311,6 +1311,40 @@ public sealed class TrafficService(
         }
 
         return steps;
+    }
+
+    /// <summary>
+    /// 通知を無視したときは、そのことを知らせる（ログと画面の警告は、購読する側が受け持つ）。受け付けた通知と、ログに残すだけの通知と、
+    /// 異常にした通知（「異常になった」で知らせる）は、ここでは知らせない。
+    /// </summary>
+    private static NotificationOutcome Judge(AgvEntry entry, AgvReportKind report, long number, NotificationOutcome outcome)
+    {
+        switch (outcome)
+        {
+            case NotificationOutcome.Accepted:
+            case NotificationOutcome.Logged:
+            case NotificationOutcome.Fault:
+                return outcome;
+            case NotificationOutcome.Rejected:
+                return Ignore(IgnoredReportReason.Meaningless);
+            case NotificationOutcome.IgnoredUnexpected:
+                return Ignore(IgnoredReportReason.Unexpected);
+            case NotificationOutcome.IgnoredDuplicate:
+                return Ignore(IgnoredReportReason.Duplicate);
+            case NotificationOutcome.IgnoredStale:
+                return Ignore(IgnoredReportReason.Stale);
+            case NotificationOutcome.IgnoredInError:
+                return Ignore(IgnoredReportReason.InError);
+            default:
+                throw new InvalidOperationException($"想定していない通知の結果です：{outcome}");
+        }
+
+        NotificationOutcome Ignore(IgnoredReportReason reason)
+        {
+            var agv = entry.Travel.Id;
+            entry.PendingEvents.Add(metadata => new AgvReportIgnored(metadata, agv, report, number, reason));
+            return outcome;
+        }
     }
 
     private static NotificationOutcome Announce(AgvEntry entry, NotificationOutcome outcome, Func<EventMetadata, IIntegrationEvent> create)

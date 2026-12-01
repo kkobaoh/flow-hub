@@ -173,13 +173,14 @@ public class TrafficServiceTests
     }
 
     [Fact]
-    public async Task 予期しないキャリアの通知では知らせない()
+    public async Task 予期しないキャリアの通知ではキャリアが下がったと知らせず無視したことを知らせる()
     {
         var (service, events, _) = await ReadyAt(new Pose("T", 0));
 
         await service.HandleCarrierLoweredAsync(Agv, 2, CancellationToken.None);
 
-        Assert.Empty(events.Published);
+        var ignored = Assert.IsType<AgvReportIgnored>(Assert.Single(events.Published));
+        Assert.Equal((AgvReportKind.CarrierLowered, IgnoredReportReason.Unexpected), (ignored.Report, ignored.Reason)); // キャリアを下げる指示を送っていない
     }
 
     // ---- 止まった・再開した・異常 ----

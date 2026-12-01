@@ -632,7 +632,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             var index = remaining.FindIndex(completion.Matches);
             if (index < 0)
             {
-                return NotificationOutcome.IgnoredUnexpected;
+                return NotificationOutcome.IgnoredInError;
             }
 
             Accept(completion, skip: index);

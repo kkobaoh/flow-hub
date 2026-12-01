@@ -120,6 +120,62 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, new InMemoryNoticeBoard(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(ManualStepsDropped), typeof(AgvAutoRegistered)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted)], subscriptions.SubscribedEventTypes);
+    }
+
+    private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
+    {
+        using var provider = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var board = new InMemoryNoticeBoard(Time);
+        var subscriptions = new EventSubscriptions();
+        ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
+        var bus = new InProcessEventBus(subscriptions);
+
+        await bus.PublishAsync(integrationEvent, TestContext.Current.CancellationToken);
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        return ([.. provider.Entries], board.Recent);
+    }
+
+    [Theory]
+    [InlineData(IgnoredReportReason.Meaningless, "意味のわからない通知を受け付けませんでした")]
+    [InlineData(IgnoredReportReason.Unexpected, "予期しない通知を無視しました")]
+    public async Task 意味のわからない通知と予期しない通知は警告としてログに残し画面で知らせる(IgnoredReportReason reason, string title)
+    {
+        var (log, notice) = await PublishAsync(new AgvReportIgnored(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1"), AgvReportKind.AlarmCleared, 12, reason));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("12", log.Message, StringComparison.Ordinal);
+        Assert.Equal(title, notice.Title);
+        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("アラームクリアの完了", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("12", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(IgnoredReportReason.Duplicate)]
+    [InlineData(IgnoredReportReason.Stale)]
+    [InlineData(IgnoredReportReason.InError)]
+    public async Task 重複と古い通知と異常のときの食い違いはログに残すだけ(IgnoredReportReason reason)
+    {
+        var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1"), AgvReportKind.Moved, 12, reason));
+
+        var log = Assert.Single(logs);
+        Assert.Equal(LogLevel.Information, log.Level);
+        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Empty(notices);
+    }
+
+    [Fact]
+    public async Task AGVが異常になったことを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new AgvFaulted(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1")));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Equal("AGV が異常になりました", notice.Title);
+        Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
     }
 }
