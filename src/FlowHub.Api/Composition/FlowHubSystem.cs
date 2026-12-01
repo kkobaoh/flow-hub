@@ -204,7 +204,14 @@ internal sealed partial class FlowHubSystem : IDisposable
     private IReadOnlyList<TransportSnapshot> ReadTransports()
     {
         var descriptions = ToolPlanning.DescribeTransports();
-        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName))];
+        var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
+        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf))];
+
+        // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
+        string? NotReadyOf(string agv) =>
+            !agvs.TryGetValue(agv, out var view) || view.State != AgvState.Idle ? "positionReset"
+            : view.Control != ControlStatus.Auto ? "notAuto"
+            : null;
     }
 
     /// <summary>

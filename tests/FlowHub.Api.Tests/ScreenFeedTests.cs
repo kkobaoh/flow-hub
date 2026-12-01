@@ -293,6 +293,20 @@ public sealed class ScreenFeedTests : IDisposable
     }
 
     [Fact]
+    public void 中断した搬送にだけAGVがまだ動かせない理由を付ける()
+    {
+        static string? NotReady(string agv) => "positionReset";
+
+        var interrupted = TransportSnapshot.From(Listing(5, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.Interrupted, Paused: false)), null, n => n, NotReady);
+        var duringTransfer = TransportSnapshot.From(Listing(6, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.InterruptedDuringTransfer, Paused: false)), null, n => n, NotReady);
+        var running = TransportSnapshot.From(Listing(7, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.MovingToSource, Paused: false)), null, n => n, NotReady);
+
+        Assert.Equal(("interrupted", "positionReset"), (interrupted.Stage, interrupted.NotReady));
+        Assert.Equal(("interruptedDuringTransfer", "positionReset"), (duringTransfer.Stage, duringTransfer.NotReady));
+        Assert.Null(running.NotReady);
+    }
+
+    [Fact]
     public async Task 搬送の一覧が変わったら番号を進めて送る()
     {
         var first = TransportSnapshot.From(Listing(3, new WaitingForAgv()), null, n => n);

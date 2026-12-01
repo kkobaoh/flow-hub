@@ -26,12 +26,14 @@ internal sealed record TransportsSnapshot(long Version, IReadOnlyList<TransportS
 /// <param name="Stage">段階。<c>waiting</c>（AGV の割り当て待ち）と、AGV の様子の搬送と同じ段階（<c>movingToSource</c> … <c>interrupted</c>）。</param>
 /// <param name="Agv">割り当てた AGV。割り当て待ちなら null。</param>
 /// <param name="Paused">一時停止しているか。</param>
-internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, IReadOnlyList<CargoCountView> Cargo, string Stage, string? Agv, bool Paused)
+/// <param name="NotReady">中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。<c>positionReset</c>（位置リセットの前）、<c>notAuto</c>（コントロールステータスが自動でない）。選べるか、中断していなければ null。</param>
+internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, IReadOnlyList<CargoCountView> Cargo, string Stage, string? Agv, bool Paused, string? NotReady = null)
 {
     /// <summary>配車の搬送と、頼んだ側から聞いた中身を、画面へ送る形にする。</summary>
     /// <param name="description">頼んだ側から聞いた中身。聞けなければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする。</param>
-    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName)
+    /// <param name="notReadyOf">AGV が、まだ動かせない理由（動かせれば null）。中断した搬送のときだけ聞く。</param>
+    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(endpointName);
@@ -53,7 +55,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             cargo,
             stage,
             agv,
-            paused);
+            paused,
+            agv is not null && stage is "interrupted" or "interruptedDuringTransfer" ? notReadyOf?.Invoke(agv) : null);
     }
 
     public bool Equals(TransportSnapshot? other) =>
@@ -66,7 +69,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Cargo.SequenceEqual(other.Cargo)
         && Stage == other.Stage
         && Agv == other.Agv
-        && Paused == other.Paused;
+        && Paused == other.Paused
+        && NotReady == other.NotReady;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, Agv, Paused);
 
