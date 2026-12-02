@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Application;
@@ -19,9 +20,10 @@ public sealed partial class ConsumablesService
     /// <exception cref="ArgumentException">所在がステーションでもストッカーのスロットでもないとき（頼みの誤り）。</exception>
     /// <exception cref="InvalidOperationException">知らない品種、装置、ステーションのとき（頼みの誤り）。</exception>
     public async Task<ManualEntryResult> RegisterManuallyAsync(
-        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, CancellationToken cancellationToken)
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(location);
+        ArgumentNullException.ThrowIfNull(by);
         var result = await LockedAsync(() =>
         {
             var processType = VarietyProcessType(variety);
@@ -42,6 +44,7 @@ public sealed partial class ConsumablesService
             }
 
             _consumables[id] = new ConsumableView(id, variety, processType, condition, location);
+            Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
             NoteArrival(id, location);
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
@@ -55,9 +58,10 @@ public sealed partial class ConsumablesService
     /// ステーションのまま直したときは入庫した日時を変えず、ほかからステーションへ直したときは直した日時にする。
     /// </summary>
     public async Task<ManualEntryResult> EditManuallyAsync(
-        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, CancellationToken cancellationToken)
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(location);
+        ArgumentNullException.ThrowIfNull(by);
         var result = await LockedAsync(() =>
         {
             var processType = VarietyProcessType(variety);
@@ -74,6 +78,7 @@ public sealed partial class ConsumablesService
 
             var before = _consumables[id];
             _consumables[id] = before with { Variety = variety, ProcessType = processType, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded };
+            Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
             ReleaseReservations(id);
             _designations.Remove(id);
             _arrivedUnregistered.Remove(id);
@@ -93,8 +98,9 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 消耗品の記録を手入力で消す。付いていた予約と指名を解く。
     /// </summary>
-    public async Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, CancellationToken cancellationToken)
+    public async Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(by);
         var result = await LockedAsync(() =>
         {
             if (EditRefusal(id) is { } refusal)
@@ -107,6 +113,7 @@ public sealed partial class ConsumablesService
             _arrivals.Remove(id);
             _arrivedUnregistered.Remove(id);
             _consumables.Remove(id);
+            Record(id, [new ManuallyDeleted(by)]);
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 

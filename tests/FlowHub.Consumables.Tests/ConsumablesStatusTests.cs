@@ -241,9 +241,9 @@ public class ConsumablesStatusTests
         var a2 = AtStation(service, "A2", VarietyA);
         service.ReserveForDelivery(Device, [a2]);
         var a3 = AtStation(service, "A3", VarietyA);
-        service.Designate(Device, a3);
+        service.Designate(Device, a3, new OperatorName("tester"));
         var a4 = AtStation(service, "A4", VarietyA);
-        await service.RequestShipmentAsync(a4, None);
+        await service.RequestShipmentAsync(a4, new OperatorName("tester"), None);
         var u1 = new ConsumableId("U1");
         service.RegisterConsumable(u1, VarietyB, Process, ConsumableCondition.Used, new AtStation(Station));
         var x1 = new ConsumableId("X1");
@@ -304,11 +304,11 @@ public class ConsumablesStatusTests
     {
         var service = Setup();
         var a1 = AtStation(service, "A1", VarietyA);
-        service.Designate(Device, a1);
+        service.Designate(Device, a1, new OperatorName("tester"));
         var a2 = AtStation(service, "A2", VarietyA);
         service.ReserveForDelivery(Device, [a2]);
         var a3 = AtStation(service, "A3", VarietyA);
-        await service.RequestShipmentAsync(a3, None);
+        await service.RequestShipmentAsync(a3, new OperatorName("tester"), None);
         var b1 = InStocker(service, "B1", VarietyB, 1);
         service.ReserveForRecovery([b1]);
         await service.ReportReadAtStationAsync(Station, new ConsumableId("X1"), None);

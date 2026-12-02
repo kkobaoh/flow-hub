@@ -22,7 +22,7 @@ public sealed partial class ConsumablesService
             var consumable = Consumable(id);
             var home = consumable.Location is InStocker stocker && stocker.Device == device ? stocker.Slot : (SlotRef?)null;
 
-            _consumables[id] = consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) };
+            Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) });
             ReleaseReservations(id);
             return new NotificationReport(home is null ? [id] : []);
         }, cancellationToken).ConfigureAwait(false);
@@ -54,7 +54,7 @@ public sealed partial class ConsumablesService
                 mismatched.Add(other.Id);
             }
 
-            _consumables[id] = _consumables[id] with { Location = new InStocker(device, slot) };
+            Put(_consumables[id] with { Location = new InStocker(device, slot) });
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -129,9 +129,9 @@ public sealed partial class ConsumablesService
         }
 
         var location = new UnknownLocation(device, slot);
-        _consumables[actual] = known is not null
+        Put(known is not null
             ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
-            : new ConsumableView(actual, null, processType, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch);
+            : new ConsumableView(actual, null, processType, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
         ReleaseReservations(actual);
     }
 
@@ -161,7 +161,7 @@ public sealed partial class ConsumablesService
     /// <summary>所在不明にし、付いていた予約を解く。</summary>
     private void MarkLost(ConsumableId id)
     {
-        _consumables[id] = _consumables[id] with { Location = new UnknownLocation() };
+        Put(_consumables[id] with { Location = new UnknownLocation() });
         ReleaseReservations(id);
     }
 

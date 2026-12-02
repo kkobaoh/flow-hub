@@ -3,6 +3,7 @@ using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.ToolPlanning.Application;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -56,10 +57,10 @@ internal static partial class ConsumableEndpoints
         });
 
         var operations = endpoints.MapGroup("/consumables/{id}").RequirePage("viewStation");
-        operations.MapGroup("").RequireScreenCommand("consumableShip").MapPost("/ship", (string id, CancellationToken cancellationToken) =>
+        operations.MapGroup("").RequireScreenCommand("consumableShip").MapPost("/ship", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "出庫", id, async () =>
             {
-                var result = await toolPlanning.RequestShipmentAsync(ToConsumable(id), cancellationToken).ConfigureAwait(false);
+                var result = await toolPlanning.RequestShipmentAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     ShipmentResult.Requested => "requested",
@@ -69,12 +70,12 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        operations.MapGroup("").RequireScreenCommand("consumableCorrect").MapPost("/correct", (string id, CorrectionBody body, CancellationToken cancellationToken) =>
+        operations.MapGroup("").RequireScreenCommand("consumableCorrect").MapPost("/correct", (string id, CorrectionBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "要確認の修正", id, async () =>
             {
                 var variety = ToVariety(body.Variety);
                 var condition = ConditionText.Parse(body.Condition);
-                var result = await consumables.CorrectAtStationAsync(ToConsumable(id), variety, condition, cancellationToken).ConfigureAwait(false);
+                var result = await consumables.CorrectAtStationAsync(ToConsumable(id), variety, condition, OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     CorrectionResult.Corrected => "corrected",
@@ -89,22 +90,22 @@ internal static partial class ConsumableEndpoints
 
     private static void MapManualEntryEndpoints(IEndpointRouteBuilder endpoints, ConsumablesService consumables, ToolPlanningService toolPlanning, ILogger logger)
     {
-        endpoints.MapGroup("").RequireScreenCommand("stockCreate").MapPost("", (RecordBody body, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand("stockCreate").MapPost("", (RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "在庫の登録", body.Id ?? "", async () =>
             {
-                var result = await consumables.RegisterManuallyAsync(ToConsumable(body.Id ?? ""), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), cancellationToken).ConfigureAwait(false);
+                var result = await consumables.RegisterManuallyAsync(ToConsumable(body.Id ?? ""), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return ManualText(result);
             }));
 
-        endpoints.MapGroup("").RequireScreenCommand("stockUpdate").MapPost("/{id}/edit", (string id, RecordBody body, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand("stockUpdate").MapPost("/{id}/edit", (string id, RecordBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "在庫の修正", id, async () =>
             {
-                var result = await toolPlanning.EditManuallyAsync(ToConsumable(id), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), cancellationToken).ConfigureAwait(false);
+                var result = await toolPlanning.EditManuallyAsync(ToConsumable(id), ToVariety(body.Variety), ConditionText.Parse(body.Condition), ToLocation(body.Location), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return ManualText(result);
             }));
 
-        endpoints.MapGroup("").RequireScreenCommand("stockDelete").MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
-            RunAsync(logger, "在庫の削除", id, async () => ManualText(await toolPlanning.DeleteManuallyAsync(ToConsumable(id), cancellationToken).ConfigureAwait(false))));
+        endpoints.MapGroup("").RequireScreenCommand("stockDelete").MapPost("/{id}/delete", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
+            RunAsync(logger, "在庫の削除", id, async () => ManualText(await toolPlanning.DeleteManuallyAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false))));
     }
 
     private static string ManualText(ManualEntryResult result) => result switch
@@ -128,11 +129,11 @@ internal static partial class ConsumableEndpoints
 
     private static void MapDesignationEndpoints(IEndpointRouteBuilder endpoints, ToolPlanningService toolPlanning, ILogger logger)
     {
-        endpoints.MapGroup("").RequireScreenCommand("designate").MapPost("/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand("designate").MapPost("/designate", (string id, DesignationBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名", id, async () =>
             {
                 var device = string.IsNullOrWhiteSpace(body.Device) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceId(body.Device);
-                var result = await toolPlanning.DesignateAsync(device, ToConsumable(id), cancellationToken).ConfigureAwait(false);
+                var result = await toolPlanning.DesignateAsync(device, ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     DesignationResult.Designated => "designated",
@@ -141,10 +142,10 @@ internal static partial class ConsumableEndpoints
                 };
             }));
 
-        endpoints.MapGroup("").RequireScreenCommand("cancelDesignation").MapPost("/cancel-designation", (string id, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("").RequireScreenCommand("cancelDesignation").MapPost("/cancel-designation", (string id, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名の取り消し", id, async () =>
             {
-                var result = await toolPlanning.CancelDesignationAsync(ToConsumable(id), cancellationToken).ConfigureAwait(false);
+                var result = await toolPlanning.CancelDesignationAsync(ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     DesignationCancelResult.Canceled => "canceled",
@@ -153,6 +154,10 @@ internal static partial class ConsumableEndpoints
                 };
             }));
     }
+
+    /// <summary>操作した利用者（ログイン名）。ログインを確かめる窓口からだけ呼ぶ。</summary>
+    private static OperatorName OperatorOf(ClaimsPrincipal user) =>
+        new(UserLoginEndpoints.ReadTicket(user)?.UserId ?? throw new InvalidOperationException("ログインしていない頼みです。"));
 
     private static VarietyId ToVariety(string? value) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("品種を指定してください。", nameof(value)) : new VarietyId(value);

@@ -375,7 +375,7 @@ public class ConsumablesPlanningTests
         var f = Setup();
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("X-1"), None);
-        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.New, None);
+        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
@@ -391,7 +391,7 @@ public class ConsumablesPlanningTests
         f.Service.RegisterConsumable(c9, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, c9, None);
-        await f.Service.CorrectAtStationAsync(c9, VarietyA, ConsumableCondition.New, None);
+        await f.Service.CorrectAtStationAsync(c9, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
@@ -404,7 +404,7 @@ public class ConsumablesPlanningTests
         var f = Setup();
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("X-1"), None);
-        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.Used, None);
+        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None);
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 

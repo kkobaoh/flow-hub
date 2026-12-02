@@ -436,7 +436,7 @@ public class ToolPlanningServiceTests
         AtStation(f, "A-2", VarietyA);
         await SetAsync(f, (VarietyA, 1));
 
-        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), None);
+        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), new OperatorName("tester"), None);
 
         Assert.Equal(["A-2"], ActiveCargo(f));
     }
@@ -448,7 +448,7 @@ public class ToolPlanningServiceTests
         AtStation(f, "A-1", VarietyA);
         AtStation(f, "A-2", VarietyA);
         await SetAsync(f, (VarietyA, 0));
-        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), None);
+        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), new OperatorName("tester"), None);
 
         Assert.Empty(ActiveCargo(f));
 
@@ -465,9 +465,9 @@ public class ToolPlanningServiceTests
         AtStation(f, "A-1", VarietyA);
         AtStation(f, "A-2", VarietyA);
         await SetAsync(f, (VarietyA, 1));
-        Assert.Equal(DesignationResult.Designated, await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), None));
+        Assert.Equal(DesignationResult.Designated, await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), new OperatorName("tester"), None));
 
-        var cancelled = await f.Planning.CancelDesignationAsync(new ConsumableId("A-2"), None);
+        var cancelled = await f.Planning.CancelDesignationAsync(new ConsumableId("A-2"), new OperatorName("tester"), None);
 
         Assert.Equal(DesignationCancelResult.Canceled, cancelled);
         Assert.Equal(["A-1"], ActiveCargo(f));
@@ -480,10 +480,10 @@ public class ToolPlanningServiceTests
         AtStation(f, "A-1", VarietyA);
         AtStation(f, "A-2", VarietyA);
         await SetAsync(f, (VarietyA, 1));
-        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), None);
+        await f.Planning.DesignateAsync(Device, new ConsumableId("A-2"), new OperatorName("tester"), None);
         f.Dispatching.AssignAll();
 
-        var cancelled = await f.Planning.CancelDesignationAsync(new ConsumableId("A-2"), None);
+        var cancelled = await f.Planning.CancelDesignationAsync(new ConsumableId("A-2"), new OperatorName("tester"), None);
 
         Assert.Equal(DesignationCancelResult.InAssignedTransport, cancelled);
         Assert.Equal(["A-2"], ActiveCargo(f));
@@ -500,7 +500,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 2));
         await f.Planning.ReplanAsync(None);
 
-        var result = await f.Planning.EditManuallyAsync(new ConsumableId("A-1"), VarietyB, ConsumableCondition.New, new AtStation(Station), None);
+        var result = await f.Planning.EditManuallyAsync(new ConsumableId("A-1"), VarietyB, ConsumableCondition.New, new AtStation(Station), new OperatorName("tester"), None);
 
         Assert.Equal(ManualEntryResult.Saved, result);
         Assert.Equal(VarietyB, f.Consumables.GetConsumable(new ConsumableId("A-1")).Variety);
@@ -516,8 +516,8 @@ public class ToolPlanningServiceTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
 
-        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.EditManuallyAsync(new ConsumableId("A-1"), VarietyB, ConsumableCondition.New, new AtStation(Station), None));
-        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.DeleteManuallyAsync(new ConsumableId("A-1"), None));
+        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.EditManuallyAsync(new ConsumableId("A-1"), VarietyB, ConsumableCondition.New, new AtStation(Station), new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.InAssignedTransport, await f.Planning.DeleteManuallyAsync(new ConsumableId("A-1"), new OperatorName("tester"), None));
         Assert.Equal(VarietyA, f.Consumables.GetConsumable(new ConsumableId("A-1")).Variety);
         Assert.Equal(["A-1"], ActiveCargo(f));
     }
@@ -530,7 +530,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 1));
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal(ManualEntryResult.Saved, await f.Planning.DeleteManuallyAsync(new ConsumableId("A-1"), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Planning.DeleteManuallyAsync(new ConsumableId("A-1"), new OperatorName("tester"), None));
 
         Assert.False(f.Consumables.TryGetConsumable(new ConsumableId("A-1"), out _));
         Assert.Empty(ActiveCargo(f));
@@ -544,7 +544,7 @@ public class ToolPlanningServiceTests
         var f = Setup();
         AtStation(f, "A-1", VarietyA);
 
-        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
+        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), new OperatorName("tester"), None);
 
         Assert.Equal(ShipmentResult.Requested, result);
         Assert.Equal([new ConsumableId("A-1")], f.Stations.Shipments);
@@ -559,7 +559,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 2));
         await f.Planning.ReplanAsync(None);
 
-        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
+        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), new OperatorName("tester"), None);
 
         Assert.Equal(ShipmentResult.Requested, result);
         Assert.Equal([new ConsumableId("A-1")], f.Stations.Shipments);
@@ -575,7 +575,7 @@ public class ToolPlanningServiceTests
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
 
-        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), None);
+        var result = await f.Planning.RequestShipmentAsync(new ConsumableId("A-1"), new OperatorName("tester"), None);
 
         Assert.Equal(ShipmentResult.InAssignedTransport, result);
         Assert.Empty(f.Stations.Shipments);

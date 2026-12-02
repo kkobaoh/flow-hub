@@ -14,9 +14,10 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 届ける消耗品を指名する。ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものに限る（登録されていないものも、指名できないものとして断る）。
     /// </summary>
-    public DesignationResult Designate(DeviceId device, ConsumableId id) =>
+    public DesignationResult Designate(DeviceId device, ConsumableId id, OperatorName by) =>
         Locked(() =>
         {
+            ArgumentNullException.ThrowIfNull(by);
             Layout(device);
             ForgetInvalidDesignations();
             if (!_consumables.TryGetValue(id, out var consumable) || !IsDeliverable(consumable) || _deliveries.ContainsKey(id) || _designations.ContainsKey(id))
@@ -25,11 +26,20 @@ public sealed partial class ConsumablesService
             }
 
             _designations[id] = device;
+            Record(id, [new Designated(by, device)]);
             return DesignationResult.Designated;
         });
 
     /// <summary>指名を取り消す。割り当て前かどうかは、搬送の要求を持つ搬送計画が確かめてから呼ぶ。</summary>
-    public void CancelDesignation(ConsumableId id) => Locked(() => _designations.Remove(id));
+    public void CancelDesignation(ConsumableId id, OperatorName by) =>
+        Locked(() =>
+        {
+            ArgumentNullException.ThrowIfNull(by);
+            if (_designations.Remove(id, out var device))
+            {
+                Record(id, [new DesignationCanceled(by, device)]);
+            }
+        });
 
     /// <summary>指名されているか（条件に合わなくなった指名は外れている）。</summary>
     public bool IsDesignated(ConsumableId id) =>

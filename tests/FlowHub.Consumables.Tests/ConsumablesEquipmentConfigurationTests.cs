@@ -107,7 +107,7 @@ public class ConsumablesEquipmentConfigurationTests
     private static DeviceLayout Layout(string id, string panel, params int[] slots) => new(new DeviceId(id), new PanelId(panel), slots);
 
     private static Task<ManualEntryResult> PutAsync(Fixture f, string id, ConsumableLocation location) =>
-        f.Service.RegisterManuallyAsync(new ConsumableId(id), VarietyA, ConsumableCondition.New, location, None);
+        f.Service.RegisterManuallyAsync(new ConsumableId(id), VarietyA, ConsumableCondition.New, location, new OperatorName("tester"), None);
 
     // ---- 装置 ----
 
@@ -199,9 +199,9 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteDeviceAsync(Device, None));
         f.Service.ReleaseReservations([new ConsumableId("C1")]);
 
-        Assert.Equal(DesignationResult.Designated, f.Service.Designate(Device, new ConsumableId("C2")));
+        Assert.Equal(DesignationResult.Designated, f.Service.Designate(Device, new ConsumableId("C2"), new OperatorName("tester")));
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteDeviceAsync(Device, None));
-        f.Service.CancelDesignation(new ConsumableId("C2"));
+        f.Service.CancelDesignation(new ConsumableId("C2"), new OperatorName("tester"));
 
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteDeviceAsync(Device, None));
     }
@@ -282,7 +282,7 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteStationAsync(Station, None));
 
         // 装置のストッカーへ移し、回収の予約が残っているあいだも、運び先のステーションは使われている
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("C1"), VarietyA, ConsumableCondition.Used, new InStocker(Device, new SlotRef(1, 1)), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("C1"), VarietyA, ConsumableCondition.Used, new InStocker(Device, new SlotRef(1, 1)), new OperatorName("tester"), None));
         f.Service.ReserveForRecovery([new ConsumableId("C1")]);
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteStationAsync(Station, None));
         f.Service.ReleaseReservations([new ConsumableId("C1")]);

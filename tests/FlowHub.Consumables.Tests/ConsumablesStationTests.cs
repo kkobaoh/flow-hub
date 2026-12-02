@@ -183,7 +183,7 @@ public class ConsumablesStationTests
         var f = Setup();
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
-        await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, None);
+        await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
         Assert.Equal(new ConsumableView(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
         Assert.Equal([new StationStock(C1, Station)], f.Service.GetStationStock(VarietyA));
@@ -195,7 +195,7 @@ public class ConsumablesStationTests
         var f = Setup();
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
-        await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, None);
+        await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None);
 
         Assert.False(f.Service.GetConsumable(C1).NeedsCheck);
         Assert.Empty(f.Service.GetStationStock(VarietyA));
@@ -209,8 +209,8 @@ public class ConsumablesStationTests
         var lost = new ConsumableId("C-2");
         f.Service.RegisterConsumable(lost, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
 
-        Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, None));
-        Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, None));
+        Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
+        Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
         Assert.Equal(ConsumableCondition.New, f.Service.GetConsumable(C1).Condition);
     }
 
@@ -220,7 +220,7 @@ public class ConsumablesStationTests
         var f = Setup();
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
-        Assert.Equal(CorrectionResult.Corrected, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, None));
+        Assert.Equal(CorrectionResult.Corrected, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None));
     }
 
     // ---- 出庫 ----
@@ -272,7 +272,7 @@ public class ConsumablesStationTests
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
 
-        var result = await f.Service.RequestShipmentAsync(C1, None);
+        var result = await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
 
         Assert.Equal(ShipmentResult.Requested, result);
         Assert.Equal([(Station, C1)], f.Stations.Shipments);
@@ -285,10 +285,10 @@ public class ConsumablesStationTests
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
-        var result = await f.Service.RequestShipmentAsync(C1, None);
+        var result = await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
 
         Assert.Equal(ShipmentResult.NotAtStation, result);
-        Assert.Equal(ShipmentResult.NotAtStation, await f.Service.RequestShipmentAsync(new ConsumableId("C-9"), None)); // 登録されていない
+        Assert.Equal(ShipmentResult.NotAtStation, await f.Service.RequestShipmentAsync(new ConsumableId("C-9"), new OperatorName("tester"), None)); // 登録されていない
         Assert.Empty(f.Stations.Shipments);
     }
 
@@ -301,8 +301,8 @@ public class ConsumablesStationTests
         f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
 
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
-        await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, None);
-        await f.Service.RequestShipmentAsync(C1, None);
+        await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
+        await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
         await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 
         Assert.Equal(3, f.Publisher.Published.OfType<StockChanged>().Count());

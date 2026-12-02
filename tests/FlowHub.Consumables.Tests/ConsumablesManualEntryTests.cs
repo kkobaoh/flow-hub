@@ -101,7 +101,7 @@ public class ConsumablesManualEntryTests
         await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
         f.Time.Now = T0.AddMinutes(5);
 
-        var result = await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, AtS1, None);
+        var result = await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
 
         Assert.Equal(ManualEntryResult.Saved, result);
         Assert.Equal(new ConsumableRecord(new ConsumableId("T-1"), VarietyA, Process, ConsumableCondition.New, AtS1, NeedsCheckReason.NotNeeded, new NoReservation(), null, false), RecordOf(f, "T-1"));
@@ -116,10 +116,10 @@ public class ConsumablesManualEntryTests
     public async Task 空いているスロットに登録でき登録済みのIDや埋まっているスロットは断る()
     {
         var f = Setup();
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.Used, Slot(1), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.Used, Slot(1), new OperatorName("tester"), None));
 
-        Assert.Equal(ManualEntryResult.AlreadyRegistered, await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, Slot(2), None));
-        Assert.Equal(ManualEntryResult.SlotTaken, await f.Service.RegisterManuallyAsync(new ConsumableId("T-2"), VarietyA, ConsumableCondition.New, Slot(1), None));
+        Assert.Equal(ManualEntryResult.AlreadyRegistered, await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, Slot(2), new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.SlotTaken, await f.Service.RegisterManuallyAsync(new ConsumableId("T-2"), VarietyA, ConsumableCondition.New, Slot(1), new OperatorName("tester"), None));
         Assert.Equal(Slot(1), RecordOf(f, "T-1").Location);
         Assert.Equal(ConsumableCondition.Used, RecordOf(f, "T-1").Condition);
     }
@@ -129,9 +129,9 @@ public class ConsumablesManualEntryTests
     {
         var f = Setup();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, new UnknownLocation(), None));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, Slot(9), None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), new VarietyId("Q"), ConsumableCondition.New, AtS1, None));
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, new UnknownLocation(), new OperatorName("tester"), None));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, Slot(9), new OperatorName("tester"), None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), new VarietyId("Q"), ConsumableCondition.New, AtS1, new OperatorName("tester"), None));
         Assert.Empty(f.Service.ReadConsumables());
     }
 
@@ -144,14 +144,14 @@ public class ConsumablesManualEntryTests
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("X-1"), None); // 要確認
         var t1 = new ConsumableId("T-1");
         f.Service.RegisterConsumable(t1, VarietyA, Process, ConsumableCondition.New, AtS1);
-        f.Service.Designate(Device, t1);
+        f.Service.Designate(Device, t1, new OperatorName("tester"));
         var t2 = new ConsumableId("T-2");
         f.Service.RegisterConsumable(t2, VarietyA, Process, ConsumableCondition.New, AtS1);
         f.Service.ReserveForDelivery(Device, [t2]);
 
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("X-1"), VarietyB, ConsumableCondition.Used, AtS1, None));
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(t1, VarietyB, ConsumableCondition.New, AtS1, None));
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(t2, VarietyA, ConsumableCondition.New, Slot(1), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("X-1"), VarietyB, ConsumableCondition.Used, AtS1, new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(t1, VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(t2, VarietyA, ConsumableCondition.New, Slot(1), new OperatorName("tester"), None));
 
         Assert.Equal(new ConsumableRecord(new ConsumableId("X-1"), VarietyB, Process, ConsumableCondition.Used, AtS1, NeedsCheckReason.NotNeeded, new NoReservation(), null, false), RecordOf(f, "X-1"));
         Assert.Null(RecordOf(f, "T-1").DesignatedFor);
@@ -167,8 +167,8 @@ public class ConsumablesManualEntryTests
         f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, Process, ConsumableCondition.New, Slot(1));
         f.Time.Now = T0.AddMinutes(10);
 
-        await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, AtS1, None);
-        await f.Service.EditManuallyAsync(new ConsumableId("T-2"), VarietyA, ConsumableCondition.New, AtS1, None);
+        await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
+        await f.Service.EditManuallyAsync(new ConsumableId("T-2"), VarietyA, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
 
         Assert.Equal(T0, ItemOf(f, "T-1").ArrivedAt);
         Assert.Equal(T0.AddMinutes(10), ItemOf(f, "T-2").ArrivedAt);
@@ -181,8 +181,8 @@ public class ConsumablesManualEntryTests
         f.Service.RegisterConsumable(new ConsumableId("T-1"), VarietyA, Process, ConsumableCondition.New, Slot(1));
         f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, Process, ConsumableCondition.New, Slot(2));
 
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, Slot(1), None));
-        Assert.Equal(ManualEntryResult.SlotTaken, await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, Slot(2), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, Slot(1), new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.SlotTaken, await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, Slot(2), new OperatorName("tester"), None));
         Assert.Equal(Slot(1), RecordOf(f, "T-1").Location);
     }
 
@@ -194,16 +194,16 @@ public class ConsumablesManualEntryTests
         f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, Process, ConsumableCondition.Used, new InProcessing(Device, null));
         f.Service.RegisterConsumable(new ConsumableId("A-3"), VarietyA, Process, ConsumableCondition.New, new AtTransferUnit(Device, null));
         f.Service.RegisterConsumable(new ConsumableId("A-4"), VarietyA, Process, ConsumableCondition.New, AtS1);
-        await f.Service.RequestShipmentAsync(new ConsumableId("A-4"), None);
+        await f.Service.RequestShipmentAsync(new ConsumableId("A-4"), new OperatorName("tester"), None);
 
         foreach (var id in new[] { "A-1", "A-2", "A-3", "A-4" })
         {
-            Assert.Equal(ManualEntryResult.NotEditable, await f.Service.EditManuallyAsync(new ConsumableId(id), VarietyB, ConsumableCondition.New, AtS1, None));
-            Assert.Equal(ManualEntryResult.NotEditable, await f.Service.DeleteManuallyAsync(new ConsumableId(id), None));
+            Assert.Equal(ManualEntryResult.NotEditable, await f.Service.EditManuallyAsync(new ConsumableId(id), VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None));
+            Assert.Equal(ManualEntryResult.NotEditable, await f.Service.DeleteManuallyAsync(new ConsumableId(id), new OperatorName("tester"), None));
         }
 
-        Assert.Equal(ManualEntryResult.NotFound, await f.Service.EditManuallyAsync(new ConsumableId("Z-9"), VarietyB, ConsumableCondition.New, AtS1, None));
-        Assert.Equal(ManualEntryResult.NotFound, await f.Service.DeleteManuallyAsync(new ConsumableId("Z-9"), None));
+        Assert.Equal(ManualEntryResult.NotFound, await f.Service.EditManuallyAsync(new ConsumableId("Z-9"), VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None));
+        Assert.Equal(ManualEntryResult.NotFound, await f.Service.DeleteManuallyAsync(new ConsumableId("Z-9"), new OperatorName("tester"), None));
         Assert.Equal(4, f.Service.ReadConsumables().Count);
     }
 
@@ -215,10 +215,10 @@ public class ConsumablesManualEntryTests
         var f = Setup();
         var t1 = new ConsumableId("T-1");
         f.Service.RegisterConsumable(t1, VarietyA, Process, ConsumableCondition.New, AtS1);
-        f.Service.Designate(Device, t1);
+        f.Service.Designate(Device, t1, new OperatorName("tester"));
         f.Service.ReserveForDelivery(Device, [t1]);
 
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.DeleteManuallyAsync(t1, None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.DeleteManuallyAsync(t1, new OperatorName("tester"), None));
 
         Assert.Empty(f.Service.ReadConsumables());
         Assert.Empty(f.Service.ReadStatuses().Stations.Single().Items);

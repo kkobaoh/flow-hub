@@ -94,7 +94,7 @@ public sealed class ToolPlanningService(
     /// 割り当て済みなら受け付けない。
     /// </summary>
     /// <returns>頼んだか。割り当て済みの要求に入っているか、ステーションにない消耗品なら、頼まずに断る。</returns>
-    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, CancellationToken cancellationToken)
+    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -104,7 +104,7 @@ public sealed class ToolPlanningService(
                 return ShipmentResult.InAssignedTransport;
             }
 
-            var result = await consumables.RequestShipmentAsync(id, cancellationToken).ConfigureAwait(false);
+            var result = await consumables.RequestShipmentAsync(id, by, cancellationToken).ConfigureAwait(false);
             await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
             return result;
         }
@@ -119,15 +119,15 @@ public sealed class ToolPlanningService(
     /// </summary>
     /// <returns>直したか。割り当て済みの要求に入っていれば、直さずに断る。</returns>
     public Task<ManualEntryResult> EditManuallyAsync(
-        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, CancellationToken cancellationToken) =>
-        ChangeRecordAsync(id, () => consumables.EditManuallyAsync(id, variety, condition, location, cancellationToken), cancellationToken);
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken) =>
+        ChangeRecordAsync(id, () => consumables.EditManuallyAsync(id, variety, condition, location, by, cancellationToken), cancellationToken);
 
     /// <summary>
     /// ユーザーが、消耗品の記録を手入力で消した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから消し、判断をやり直す。
     /// </summary>
     /// <returns>消したか。割り当て済みの要求に入っていれば、消さずに断る。</returns>
-    public Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, CancellationToken cancellationToken) =>
-        ChangeRecordAsync(id, () => consumables.DeleteManuallyAsync(id, cancellationToken), cancellationToken);
+    public Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        ChangeRecordAsync(id, () => consumables.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
 
     private async Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken)
     {
@@ -154,12 +154,12 @@ public sealed class ToolPlanningService(
     /// ユーザーが、装置へ届ける消耗品を指名した。指名を記録して、判断をやり直す。
     /// </summary>
     /// <returns>指名したか。指名できない消耗品なら、何も変えずに断る。</returns>
-    public async Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, CancellationToken cancellationToken)
+    public async Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var result = consumables.Designate(device, id);
+            var result = consumables.Designate(device, id, by);
             if (result == DesignationResult.Designated)
             {
                 await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
@@ -177,7 +177,7 @@ public sealed class ToolPlanningService(
     /// ユーザーが、指名を取り消した。届ける要求に入っていれば、割り当て前ならその要求を取りやめてから取り消し、判断をやり直す。
     /// </summary>
     /// <returns>取り消したか。割り当て済みの要求に入っていれば、取り消さずに断る。</returns>
-    public async Task<DesignationCancelResult> CancelDesignationAsync(ConsumableId id, CancellationToken cancellationToken)
+    public async Task<DesignationCancelResult> CancelDesignationAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -187,7 +187,7 @@ public sealed class ToolPlanningService(
                 return DesignationCancelResult.InAssignedTransport;
             }
 
-            consumables.CancelDesignation(id);
+            consumables.CancelDesignation(id, by);
             await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
             return DesignationCancelResult.Canceled;
         }

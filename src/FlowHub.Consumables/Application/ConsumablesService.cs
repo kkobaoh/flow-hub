@@ -52,8 +52,12 @@ public sealed partial class ConsumablesService(
     IUpstreamGateway upstream,
     IEventPublisher publisher,
     TimeProvider timeProvider,
-    IConsumablesPersistence? persistence = null) : IDisposable
+    IConsumablesPersistence? persistence = null,
+    IConsumableHistoryStore? history = null) : IDisposable
 {
+    /// <summary>消耗品のこれまでの動きの保存先。省略したら、残さない。</summary>
+    private readonly IConsumableHistoryStore _history = history ?? NoConsumableHistory.Instance;
+
     /// <summary>実行中に変わる構成のデータ（ストッカーの設定、入庫の予定）の保存先。省略したら、何も保存しない。</summary>
     private readonly IConsumablesPersistence _persistence = persistence ?? NoConsumablesPersistence.Instance;
 
@@ -203,7 +207,12 @@ public sealed partial class ConsumablesService(
         ArgumentNullException.ThrowIfNull(location);
         Locked(() =>
         {
-            Add(_consumables, id, new ConsumableView(id, variety, processType, condition, location), "消耗品");
+            if (_consumables.ContainsKey(id))
+            {
+                throw new InvalidOperationException($"消耗品 {id} はすでに登録されています。");
+            }
+
+            Put(new ConsumableView(id, variety, processType, condition, location));
             NoteArrival(id, location);
         });
     }
@@ -549,7 +558,7 @@ public sealed partial class ConsumablesService(
             foreach (var id in transferred.Except(unknown))
             {
                 var location = LocationAfter(pending, transport, id);
-                _consumables[id] = _consumables[id] with { Location = location };
+                Put(_consumables[id] with { Location = location });
                 NoteArrival(id, location);
                 ForgetReservations(pending, id);
             }
@@ -806,6 +815,65 @@ public sealed partial class ConsumablesService(
             throw new InvalidOperationException($"{kind} {key} はすでに登録されています。");
         }
     }
+
+    // ---- これまでの動き ----
+
+    /// <summary>
+    /// 消耗品のこれまでの動きを、新しい順に読む（docs/domain.md「消耗品のこれまでの動き」）。削除した消耗品の記録も、同じ ID で読める。
+    /// </summary>
+    /// <param name="skip">新しいほうから読み飛ばす件数（0以上）。</param>
+    /// <param name="take">読む件数（1以上）。</param>
+    public ConsumableHistoryPage ReadHistory(ConsumableId id, int skip, int take)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
+        return _history.Read(id, skip, take);
+    }
+
+    /// <summary>残す期間より古い記録を消す。</summary>
+    /// <param name="retention">残す期間（0より長い）。</param>
+    public void PurgeHistory(TimeSpan retention)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
+        _history.DeleteOlderThan(timeProvider.GetUtcNow() - retention);
+    }
+
+    /// <summary>
+    /// 消耗品の様子を置き換え（なければ加え）、変わり方（所在、新品・中古品、入れ先のスロット、要確認）を、これまでの動きに残す。
+    /// 手入力のように、何をしたかを別に残すときは使わない。
+    /// </summary>
+    private void Put(ConsumableView after)
+    {
+        var before = _consumables.GetValueOrDefault(after.Id);
+        _consumables[after.Id] = after;
+        Record(after.Id, HistoryChanges.Between(before is null ? null : StateOf(before), StateOf(after)));
+    }
+
+    /// <summary>消耗品を記録から消し（システムの外に出た）、これまでの動きに残す。</summary>
+    /// <returns>消した消耗品。記録になければ null。</returns>
+    private ConsumableView? Drop(ConsumableId id)
+    {
+        if (!_consumables.Remove(id, out var removed))
+        {
+            return null;
+        }
+
+        Record(id, HistoryChanges.Between(StateOf(removed), null));
+        return removed;
+    }
+
+    /// <summary>これまでの動きに、今の日時で残す。</summary>
+    private void Record(ConsumableId id, IEnumerable<HistoryChange> changes)
+    {
+        var at = timeProvider.GetUtcNow();
+        var entries = changes.Select(change => new ConsumableHistoryEntry(id, at, change)).ToArray();
+        if (entries.Length > 0)
+        {
+            _history.Append(entries);
+        }
+    }
+
+    private static ConsumableState StateOf(ConsumableView view) => new(view.Location, view.Condition, view.Check);
 
     private void Locked(Action action) => Locked(() =>
     {

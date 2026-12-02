@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Application;
@@ -54,7 +55,7 @@ public sealed partial class ConsumablesService
 
             var lost = consumable.Location is UnknownLocation;
             var check = consumable.NeedsCheck ? consumable.Check : lost ? NeedsCheckReason.FoundAfterLost : NeedsCheckReason.NotNeeded;
-            _consumables[id] = consumable with { Location = location, Check = check };
+            Put(consumable with { Location = location, Check = check });
             NoteArrival(id, location);
             ReleaseReservations(id);
             return new NotificationReport(lost ? [] : [id]);
@@ -70,8 +71,10 @@ public sealed partial class ConsumablesService
     /// 未登録の ID として入庫した消耗品を新品と直したときは、品種の対応なしに届いた補充とみなし、入庫に数える。
     /// </summary>
     /// <returns>直したか。ステーションにある要確認の消耗品でなければ（ほかの人が直した、出庫したなど）、何も変えずに断る。</returns>
-    public async Task<CorrectionResult> CorrectAtStationAsync(ConsumableId id, VarietyId variety, ConsumableCondition condition, CancellationToken cancellationToken)
+    public async Task<CorrectionResult> CorrectAtStationAsync(
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, OperatorName by, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(by);
         var station = await LockedAsync(() =>
         {
             var processType = VarietyProcessType(variety);
@@ -87,6 +90,7 @@ public sealed partial class ConsumablesService
                 Condition = condition,
                 Check = NeedsCheckReason.NotNeeded,
             };
+            Record(id, [new CorrectedAtStation(by, variety, condition), .. HistoryChanges.CheckChanges(consumable.Check, NeedsCheckReason.NotNeeded)]);
             if (_arrivedUnregistered.Remove(id) && condition == ConsumableCondition.New)
             {
                 NoteReplenished(variety);
@@ -109,8 +113,9 @@ public sealed partial class ConsumablesService
     /// 届ける予約が付いているかどうかは、搬送の要求を持つ搬送計画が確かめてから呼ぶ。
     /// </summary>
     /// <returns>頼んだか。ステーションにない消耗品（登録されていないものも）なら、頼まずに断る。</returns>
-    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, CancellationToken cancellationToken)
+    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(by);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -121,6 +126,7 @@ public sealed partial class ConsumablesService
 
             _shipping.Add(id);
             await stations.RequestShipmentAsync(at.Station, id, cancellationToken).ConfigureAwait(false);
+            Record(id, [new ShipmentRequested(by)]);
             return ShipmentResult.Requested;
         }
         finally
@@ -138,7 +144,7 @@ public sealed partial class ConsumablesService
         var report = await LockedAsync(() =>
         {
             Station(station);
-            if (!_consumables.Remove(id, out var consumable))
+            if (Drop(id) is not { } consumable)
             {
                 return new NotificationReport([id]);
             }
@@ -162,11 +168,11 @@ public sealed partial class ConsumablesService
         if (_expected.Remove(id, out var variety))
         {
             _persistence.RemoveExpectedArrival(id);
-            _consumables[id] = new ConsumableView(id, variety, VarietyProcessType(variety), ConsumableCondition.New, location);
+            Put(new ConsumableView(id, variety, VarietyProcessType(variety), ConsumableCondition.New, location));
         }
         else
         {
-            _consumables[id] = new ConsumableView(id, null, null, ConsumableCondition.New, location, NeedsCheckReason.UnregisteredId);
+            Put(new ConsumableView(id, null, null, ConsumableCondition.New, location, NeedsCheckReason.UnregisteredId));
         }
 
         NoteArrival(id, location);

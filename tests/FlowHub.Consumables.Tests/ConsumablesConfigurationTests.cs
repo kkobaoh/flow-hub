@@ -122,7 +122,7 @@ public class ConsumablesConfigurationTests
     }
 
     private static Task<ManualEntryResult> StockAsync(Fixture f, string id, VarietyId variety) =>
-        f.Service.RegisterManuallyAsync(new ConsumableId(id), variety, ConsumableCondition.New, new AtStation(Station), None);
+        f.Service.RegisterManuallyAsync(new ConsumableId(id), variety, ConsumableCondition.New, new AtStation(Station), new OperatorName("tester"), None);
 
     // ---- 加工の種類 ----
 
