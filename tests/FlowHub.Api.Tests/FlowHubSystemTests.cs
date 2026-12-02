@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -1105,6 +1106,16 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         Assert.Empty(system.Consumables.ReadConsumables());
+
+        // 削除したあとも、これまでの動きは同じ ID で読める（新しい順。操作した利用者のログイン名つき）
+        using var history = JsonDocument.Parse(await client.GetStringAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token));
+        var entries = history.RootElement.GetProperty("entries").EnumerateArray().ToArray();
+        Assert.Equal(["deleted", "edited", "registered"], entries.Select(e => e.GetProperty("kind").GetString()));
+        Assert.All(entries, e => Assert.Equal(("manualEntry", "screen"), (e.GetProperty("category").GetString(), e.GetProperty("operator").GetString())));
+        Assert.Equal("slot", entries[1].GetProperty("location").GetProperty("kind").GetString());
+        Assert.False(history.RootElement.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(new Uri("/consumables/T-1/history?skip=-1", UriKind.Relative), Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token)).StatusCode);
     }
 
     // ---- 消耗品の構成（加工の種類、品種、入庫の予定） ----

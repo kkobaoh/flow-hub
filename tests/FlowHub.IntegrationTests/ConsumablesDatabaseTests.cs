@@ -42,6 +42,29 @@ public class ConsumablesDatabaseTests
         Assert.Equal([new ExpectedArrival(new ConsumableId("C-1"), VarietyA)], configuration.ExpectedArrivals);
     }
 
+    [Fact]
+    public async Task これまでの動きを残して新しい順に読み古い記録を消せる()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, ConsumablesDatabase.Schema, Token);
+        var c1 = new ConsumableId("C-1");
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var store = await OpenAsync(options);
+        store.Append(
+        [
+            new ConsumableHistoryEntry(c1, start, new Moved(new OutsideSystem(), new InSystem(new AtStation(new StationId("S1"))))),
+            new ConsumableHistoryEntry(c1, start.AddDays(2), new Designated(new OperatorName("alice"), Device)),
+        ]);
+        var page = (await OpenAsync(options)).Read(c1, skip: 0, take: 1);
+        store.DeleteOlderThan(start.AddDays(1));
+        var remaining = store.Read(c1, skip: 0, take: 10);
+
+        Assert.Equal(new Designated(new OperatorName("alice"), Device), Assert.Single(page.Entries).Change);
+        Assert.True(page.HasMore);
+        Assert.Equal(start.AddDays(2), Assert.Single(remaining.Entries).At);
+    }
+
     private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>
         ConsumablesDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),

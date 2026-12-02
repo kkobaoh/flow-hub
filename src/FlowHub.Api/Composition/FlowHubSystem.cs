@@ -49,6 +49,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private readonly IMapEditor _map;
     private readonly MapValidationOptions _mapValidation;
     private volatile ScreenFeed? _screen;
+    private HistoryPurger? _historyPurger;
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -139,7 +140,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var dispatching = new DispatchingService(traffic, map, events, timeProvider);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
-        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore);
+        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore);
         consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
         var toolPlanning = new ToolPlanningService(consumables, dispatching, timeProvider);
 
@@ -152,6 +153,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, notices, loggerFactory.CreateLogger<MapPublisher>());
         var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator);
+
+        // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
+        system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>());
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
         simulator.Attach(new ConsumablesSimulationTarget(consumables), system.AfterWorkAsync);
@@ -313,6 +317,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     public void Dispose()
     {
+        _historyPurger?.Dispose();
         Fleet.Dispose();
         MapPublisher.Dispose();
         ToolPlanning.Dispose();

@@ -84,6 +84,22 @@ internal sealed class ExpectedArrivalRow
     public string VarietyId { get; set; } = string.Empty;
 }
 
+/// <summary>消耗品のこれまでの動きの1件。番号は足した順（新しい順に読むときに使う）。</summary>
+internal sealed class ConsumableHistoryRow
+{
+    public long Id { get; set; }
+
+    public string ConsumableId { get; set; } = string.Empty;
+
+    /// <summary>起きた日時（UTC の tick。DB の種類によらず、そのまま比べられるように数で持つ）。</summary>
+    public long AtUtcTicks { get; set; }
+
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>中身（JSON。形は HistoryCodec が決める）。</summary>
+    public string Payload { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// 消耗品の管理のコンテキストの DB。スキーマは <see cref="ConsumablesDatabase.Schema"/>。
 /// </summary>
@@ -106,6 +122,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
     public DbSet<StockerSettingRow> StockerSettings => Set<StockerSettingRow>();
 
     public DbSet<ExpectedArrivalRow> ExpectedArrivals => Set<ExpectedArrivalRow>();
+
+    public DbSet<ConsumableHistoryRow> History => Set<ConsumableHistoryRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -177,6 +195,17 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(e => e.ConsumableId).HasMaxLength(IdLength);
             entity.Property(e => e.VarietyId).HasMaxLength(IdLength);
             entity.HasOne<VarietyRow>().WithMany().HasForeignKey(e => e.VarietyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ConsumableHistoryRow>(entity =>
+        {
+            entity.ToTable("consumable_history");
+            entity.HasKey(h => h.Id);
+            entity.Property(h => h.Id).ValueGeneratedOnAdd();
+            entity.Property(h => h.ConsumableId).HasMaxLength(IdLength);
+            entity.Property(h => h.Kind).HasMaxLength(IdLength);
+            entity.HasIndex(h => new { h.ConsumableId, h.Id });
+            entity.HasIndex(h => h.AtUtcTicks);
         });
     }
 }

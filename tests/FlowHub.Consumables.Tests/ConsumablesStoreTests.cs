@@ -81,6 +81,60 @@ public sealed class ConsumablesStoreTests : IDisposable
         await store.AddStationAsync(new StationLayout(Station, new PanelId("S")), Token);
     }
 
+    [Fact]
+    public async Task これまでの動きをどの種類も残して開き直しても新しい順に読める()
+    {
+        var c1 = new ConsumableId("C-1");
+        var by = new OperatorName("alice");
+        var at = new DateTimeOffset(2026, 11, 18, 9, 0, 0, TimeSpan.FromHours(9));
+        HistoryChange[] changes =
+        [
+            new Moved(new OutsideSystem(), new InSystem(new AtStation(Station))),
+            new Moved(new InSystem(new OnAgv(new TransportId(7))), new InSystem(new AtTransferUnit(Device, new SlotRef(1, 2)))),
+            new Moved(new InSystem(new InStocker(Device, new SlotRef(2, 1))), new InSystem(new InProcessing(Device, null))),
+            new Moved(new InSystem(new UnknownLocation(Device, new SlotRef(1, 1))), new InSystem(new UnknownLocation())),
+            new ConditionChanged(ConsumableCondition.New, ConsumableCondition.Used),
+            new SlotPlanned(Device, new SlotRef(1, 2)),
+            new CheckRaised(NeedsCheckReason.IdMismatch),
+            new CheckResolved(),
+            new ManuallyRegistered(by, VarietyA, ConsumableCondition.New, new AtStation(Station)),
+            new ManuallyEdited(by, VarietyB, ConsumableCondition.Used, new InStocker(Device, new SlotRef(1, 1))),
+            new ManuallyDeleted(by),
+            new CorrectedAtStation(by, VarietyA, ConsumableCondition.New),
+            new Designated(by, Device),
+            new DesignationCanceled(by, Device),
+            new ShipmentRequested(by),
+        ];
+        (await OpenAsync()).Append([.. changes.Select(change => new ConsumableHistoryEntry(c1, at, change))]);
+        (await OpenAsync()).Append([new ConsumableHistoryEntry(new ConsumableId("C-2"), at, new CheckResolved())]);
+
+        var page = (await OpenAsync()).Read(c1, skip: 0, take: 100);
+
+        Assert.Equal([.. changes.Reverse()], page.Entries.Select(e => e.Change));
+        Assert.All(page.Entries, e => Assert.Equal((c1, at), (e.Consumable, e.At)));
+        Assert.False(page.HasMore);
+    }
+
+    [Fact]
+    public async Task これまでの動きは読み飛ばしと件数で区切りまだ古いものがあるかを返し古い記録を消せる()
+    {
+        var c1 = new ConsumableId("C-1");
+        var store = await OpenAsync();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        store.Append([.. Enumerable.Range(0, 5).Select(day => new ConsumableHistoryEntry(c1, start.AddDays(day), new SlotPlanned(Device, new SlotRef(1, day + 1))))]);
+
+        var first = store.Read(c1, skip: 0, take: 2);
+        var last = store.Read(c1, skip: 4, take: 2);
+        store.DeleteOlderThan(start.AddDays(3));
+        var remaining = store.Read(c1, skip: 0, take: 10);
+
+        Assert.Equal([5, 4], first.Entries.Select(e => ((SlotPlanned)e.Change).Slot.Slot));
+        Assert.True(first.HasMore);
+        Assert.Equal([1], last.Entries.Select(e => ((SlotPlanned)e.Change).Slot.Slot));
+        Assert.False(last.HasMore);
+        Assert.Equal([5, 4], remaining.Entries.Select(e => ((SlotPlanned)e.Change).Slot.Slot));
+    }
+
     /// <summary>保存してある構成を読み込んだ、消耗品の管理。</summary>
     private static ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, IConsumablesStore store)
     {

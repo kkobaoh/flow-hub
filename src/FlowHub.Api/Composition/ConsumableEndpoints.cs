@@ -22,6 +22,7 @@ namespace FlowHub.Api.Composition;
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
 /// - 指名の取り消し（<c>POST /consumables/{id}/cancel-designation</c>）：<c>canceled</c>、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
 /// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>。所在は <c>{ "kind": "station", "station": "…" }</c> か <c>{ "kind": "slot", "device": "…", "stocker": 1, "slot": 1 }</c>。
+/// - これまでの動き（<c>GET /consumables/{id}/history?skip=0</c>）：新しい順に 50 件と、まだ古い記録があるか（<c>{ "entries": [...], "hasMore": true }</c>）。削除した消耗品の記録も読める。
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：404。
 /// ストッカー設定と消耗品操作では、ログイン・操作権限・CSRF トークンを確認する。
 /// </remarks>
@@ -83,6 +84,12 @@ internal static partial class ConsumableEndpoints
                     _ => throw new InvalidOperationException($"知らない要確認の修正の結果です（{result}）。"),
                 };
             }));
+
+        // これまでの動き（GET /consumables/{id}/history?skip=0）。新しいほうから決まった件数ずつ返す
+        endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables").MapGet("/history", (string id, int? skip) =>
+            skip is < 0
+                ? Results.BadRequest()
+                : Results.Ok(ConsumableHistoryView.From(consumables.ReadHistory(ToConsumable(id), skip ?? 0, ConsumableHistoryView.PageSize))));
 
         MapDesignationEndpoints(endpoints.MapGroup("/consumables/{id}").RequirePage("viewConsumables"), toolPlanning, logger);
         MapManualEntryEndpoints(endpoints.MapGroup("/consumables").RequirePage("viewConsumables"), consumables, toolPlanning, logger);

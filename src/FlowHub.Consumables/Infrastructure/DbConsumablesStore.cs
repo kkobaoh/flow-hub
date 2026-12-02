@@ -52,6 +52,17 @@ public static class ConsumablesDatabase
                         CONSTRAINT FK_device_slot_ranks_devices_DeviceId FOREIGN KEY (DeviceId) REFERENCES devices (Id) ON DELETE CASCADE)
                     """,
                     cancellationToken).ConfigureAwait(false);
+
+                // 消耗品のこれまでの動きの表（AddConsumableHistory）
+                await context.Database.ExecuteSqlRawAsync(
+                    """
+                    CREATE TABLE IF NOT EXISTS consumable_history (
+                        Id INTEGER NOT NULL CONSTRAINT PK_consumable_history PRIMARY KEY AUTOINCREMENT,
+                        ConsumableId TEXT NOT NULL, AtUtcTicks INTEGER NOT NULL, Kind TEXT NOT NULL, Payload TEXT NOT NULL);
+                    CREATE INDEX IF NOT EXISTS IX_consumable_history_ConsumableId_Id ON consumable_history (ConsumableId, Id);
+                    CREATE INDEX IF NOT EXISTS IX_consumable_history_AtUtcTicks ON consumable_history (AtUtcTicks);
+                    """,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -68,6 +79,52 @@ internal sealed class DbConsumablesStore : IConsumablesStore
     private readonly Func<ConsumablesDbContext> _createContext;
 
     internal DbConsumablesStore(Func<ConsumablesDbContext> createContext) => _createContext = createContext;
+
+    // ---- これまでの動き ----
+
+    public void Append(IReadOnlyList<ConsumableHistoryEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        using var context = _createContext();
+        foreach (var entry in entries)
+        {
+            var (kind, payload) = HistoryCodec.Encode(entry.Change);
+            context.History.Add(new ConsumableHistoryRow
+            {
+                ConsumableId = entry.Consumable.Value,
+                AtUtcTicks = entry.At.UtcTicks,
+                Kind = kind,
+                Payload = payload,
+            });
+        }
+
+        context.SaveChanges();
+    }
+
+    public ConsumableHistoryPage Read(ConsumableId consumable, int skip, int take)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
+        using var context = _createContext();
+
+        // 1件多く読んで、まだ古い記録があるかを確かめる
+        var rows = context.History.AsNoTracking()
+            .Where(h => h.ConsumableId == consumable.Value)
+            .OrderByDescending(h => h.Id)
+            .Skip(skip)
+            .Take(take + 1)
+            .ToList();
+        var entries = rows.Take(take)
+            .Select(h => new ConsumableHistoryEntry(consumable, new DateTimeOffset(h.AtUtcTicks, TimeSpan.Zero), HistoryCodec.Decode(h.Kind, h.Payload)))
+            .ToArray();
+        return new ConsumableHistoryPage(entries, rows.Count > take);
+    }
+
+    public void DeleteOlderThan(DateTimeOffset cutoff)
+    {
+        using var context = _createContext();
+        context.History.Where(h => h.AtUtcTicks < cutoff.UtcTicks).ExecuteDelete();
+    }
 
     // ---- 構成のデータ ----
 
