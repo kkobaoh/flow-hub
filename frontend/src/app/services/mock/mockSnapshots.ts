@@ -130,6 +130,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
         world.consumables.flatMap((c) => (c.location.kind === 'slot' && c.location.device === d.id && c.location.stocker === i + 1 ? [c.location.slot] : [])),
       ),
       busy: deviceBusy(world, d.id),
+      ranks: d.ranks.map((r) => ({ ...r })),
     })),
     stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id) })),
   };

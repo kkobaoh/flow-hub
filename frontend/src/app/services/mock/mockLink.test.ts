@@ -108,6 +108,15 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onConfiguration').varieties.find((v) => v.name === 'DR-5')?.rank).toBe(4);
   });
 
+  it('装置の入れるスロットの優先順位を変えられる', async () => {
+    const { link, last } = connect();
+
+    const slotRanks = [{ stocker: 1, slot: 2, rank: 1 }];
+    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'DEV-3', panel: 'SP', slots: [2], slotRanks } })).toBe('saved');
+
+    expect(last('onConfiguration').devices.find((d) => d.id === 'DEV-3')?.ranks).toEqual(slotRanks);
+  });
+
   it('搬送を取りやめると一覧から消え、メッセージで知らせる', async () => {
     const { link, last } = connect();
 

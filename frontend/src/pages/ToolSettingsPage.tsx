@@ -3,6 +3,9 @@ import {
   deviceDeleteBlockedReason,
   deviceDraftOf,
   deviceProblem,
+  draftSlotRanks,
+  slotRankKey,
+  withoutStocker,
   idProblem,
   panelChoices,
   processKindDeleteBlockedReason,
@@ -15,13 +18,14 @@ import {
   varietyProblem,
   type DeviceConfig,
   type DeviceDraft,
+  type SlotRank,
   type ProcessKind,
   type ProcessKindDraft,
   type StationConfig,
   type Variety,
 } from '../features/tool/config';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
+import { Choice, darkButton, field, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { byIdNumber } from '../shared/utils/listing';
 import type { Permissions } from '../features/auth/permissions';
 
@@ -47,7 +51,7 @@ export interface ToolSettingsPageProps {
   readonly onDeleteVariety: (name: string) => Promise<string | null>;
   readonly onAddId: (variety: string, id: string) => Promise<string | null>;
   readonly onRemoveId: (variety: string, id: string) => Promise<string | null>;
-  readonly onSaveDevice: (original: string | null, device: { readonly id: string; readonly panel: string; readonly slots: readonly number[] }) => Promise<string | null>;
+  readonly onSaveDevice: (original: string | null, device: DeviceToSave) => Promise<string | null>;
   readonly onDeleteDevice: (id: string) => Promise<string | null>;
   readonly onSaveStation: (original: string | null, station: { readonly id: string; readonly panel: string }) => Promise<string | null>;
   readonly onDeleteStation: (id: string) => Promise<string | null>;
@@ -204,7 +208,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           addLabel="装置を加える"
           allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'device', target: null })}
-          columns={['装置', '受け渡しパネル', 'ストッカー']}
+          columns={['装置', '受け渡しパネル', 'ストッカー', '入れるスロットの優先順位']}
           notice={noticeLine}
         >
           {[...props.devices]
@@ -214,6 +218,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
                 <td className={`${td} font-number text-[17px] font-bold`}>{d.id}</td>
                 <td className={td}>{d.panel}</td>
                 <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join('、')}</td>
+                <td className={td}>{ranksText(d)}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
                     deviceDeleteBlockedReason(d),
@@ -520,6 +525,20 @@ function IdsDialog({
   );
 }
 
+/** 保存する装置の構成。 */
+type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[] };
+
+/** 入れるスロットの優先順位を、順位の順に文にする。 */
+function ranksText(device: DeviceConfig): string {
+  if (device.ranks.length === 0) {
+    return '－';
+  }
+  return [...device.ranks]
+    .sort((a, b) => a.rank - b.rank || a.stocker - b.stocker || a.slot - b.slot)
+    .map((r) => `${r.rank}：ストッカー${r.stocker} のスロット${r.slot}`)
+    .join('、');
+}
+
 function DeviceDialog({
   target,
   existing,
@@ -530,10 +549,10 @@ function DeviceDialog({
   readonly target: DeviceConfig | null;
   readonly existing: readonly string[];
   readonly panels: readonly string[];
-  readonly onSave: (device: { readonly id: string; readonly panel: string; readonly slots: readonly number[] }) => void;
+  readonly onSave: (device: DeviceToSave) => void;
   readonly onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<DeviceDraft>(() => (target === null ? { id: '', panel: '', slots: [''] } : deviceDraftOf(target)));
+  const [draft, setDraft] = useState<DeviceDraft>(() => (target === null ? { id: '', panel: '', slots: [''], ranks: {} } : deviceDraftOf(target)));
   const problem = deviceProblem(draft, existing, target);
   const setSlot = (i: number, v: string) => setDraft((d) => ({ ...d, slots: d.slots.map((s, j) => (j === i ? v : s)) }));
 
@@ -551,20 +570,23 @@ function DeviceDialog({
               type="button"
               aria-label={`ストッカー${i + 1} を外す`}
               disabled={draft.slots.length === 1}
-              onClick={() => setDraft((d) => ({ ...d, slots: d.slots.filter((_, j) => j !== i) }))}
+              onClick={() => setDraft((d) => withoutStocker(d, i))}
               className={plainButton}
             >
               外す
             </button>
           </div>
         ))}
+      </div>
+      <SlotRankFields draft={draft} onChange={(key, rank) => setDraft((d) => ({ ...d, ranks: { ...d.ranks, [key]: rank } }))} />
+      <div className="flex flex-col gap-2">
         <div>
           <button type="button" onClick={() => setDraft((d) => ({ ...d, slots: [...d.slots, ''] }))} className={plainButton}>
             ストッカーを加える
           </button>
         </div>
       </div>
-      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number) })} />
+      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft) })} />
     </FormDialog>
   );
 }
@@ -590,5 +612,42 @@ function StationDialog({
       <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
       <FormFooter problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel })} />
     </FormDialog>
+  );
+}
+
+/** スロットごとの、入れる優先順位の入力欄（空なら設定しない）。スロットの数が決まったストッカーだけ出す。 */
+function SlotRankFields({ draft, onChange }: { readonly draft: DeviceDraft; readonly onChange: (key: string, rank: string) => void }) {
+  const stockers = draft.slots.map((s, i) => ({ stocker: i + 1, count: /^\d+$/.test(s.trim()) ? Number(s) : 0 })).filter((s) => s.count > 0);
+  if (stockers.length === 0) {
+    return null;
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-bold">入れるスロットの優先順位</legend>
+      <p className={note}>届けた消耗品は、順位の小さいスロットから入れます。空のスロットは、順位を入れたスロットのあとに、番号の順で使います。</p>
+      {stockers.map(({ stocker, count }) => (
+        <div key={stocker} className="flex flex-wrap items-center gap-2">
+          <span className="w-24 text-sm">ストッカー{stocker}</span>
+          {Array.from({ length: count }, (_, j) => {
+            const key = slotRankKey(stocker, j + 1);
+            return (
+              <label key={key} className="flex items-center gap-1 text-sm">
+                {j + 1}
+                <input
+                  aria-label={`ストッカー${stocker} のスロット${j + 1} の順位`}
+                  type="number"
+                  inputMode="numeric"
+                  step={1}
+                  min={1}
+                  value={draft.ranks[key] ?? ''}
+                  onChange={(e) => onChange(key, e.target.value)}
+                  className={`${field} w-16 font-number text-[17px] font-semibold`}
+                />
+              </label>
+            );
+          })}
+        </div>
+      ))}
+    </fieldset>
   );
 }

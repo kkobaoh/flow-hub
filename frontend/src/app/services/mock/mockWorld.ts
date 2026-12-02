@@ -26,7 +26,7 @@ export interface MockWorld {
   chargeDefaults: { chargeAt: number; resumeAt: number };
   processKinds: { name: string; carrier: string; capacity: number }[];
   varieties: { name: string; processKind: string; expected: string[]; rank: number | null }[];
-  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number> }[];
+  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[] }[];
   stations: { id: string; panel: string }[];
   consumables: ConsumableData[];
   /** ステーションに入った日時（消耗品の ID ごと）。 */
@@ -75,9 +75,9 @@ export function createMockWorld(): MockWorld {
       { name: 'DR-8', processKind: 'drill', expected: [], rank: null },
     ],
     devices: [
-      { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 } },
-      { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 } },
-      { id: 'DEV-3', panel: 'SP', slots: [2], setting: {} },
+      { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 }, ranks: [] },
+      { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 }, ranks: [] },
+      { id: 'DEV-3', panel: 'SP', slots: [2], setting: {}, ranks: [] },
     ],
     stations: [{ id: 'ST-1', panel: 'ST' }],
     consumables,

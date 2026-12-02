@@ -31,6 +31,15 @@ export interface DeviceConfig {
   readonly occupied: readonly (readonly number[])[];
   /** 中に消耗品があるか、かかわる搬送（届ける予約、指名、受け渡しの途中）がある。 */
   readonly busy: boolean;
+  /** 入れるスロットの優先順位（1 が一番先）。設定したスロットだけ。 */
+  readonly ranks: readonly SlotRank[];
+}
+
+/** スロットに入れる優先順位。 */
+export interface SlotRank {
+  readonly stocker: number;
+  readonly slot: number;
+  readonly rank: number;
 }
 
 export interface StationConfig {
@@ -58,6 +67,27 @@ export interface DeviceDraft {
   readonly panel: string;
   /** ストッカーごとのスロットの数。 */
   readonly slots: readonly string[];
+  /** スロットに入れる優先順位（入れた文字のまま）。鍵は slotRankKey。空なら設定しない。 */
+  readonly ranks: Readonly<Record<string, string>>;
+}
+
+/** 下書きの ranks の鍵。 */
+export const slotRankKey = (stocker: number, slot: number) => `${stocker}-${slot}`;
+
+/** 下書きのスロット（ストッカーの番号の順、スロットの番号の順）。スロットの数が整数でないストッカーは含めない。 */
+function draftSlots(draft: DeviceDraft): { stocker: number; slot: number; text: string }[] {
+  return draft.slots.flatMap((count, i) =>
+    positive(count)
+      ? Array.from({ length: Number(count) }, (_, j) => ({ stocker: i + 1, slot: j + 1, text: (draft.ranks[slotRankKey(i + 1, j + 1)] ?? '').trim() }))
+      : [],
+  );
+}
+
+/** 送る順位：いまあるスロットのうち、順位を入れたものだけ。 */
+export function draftSlotRanks(draft: DeviceDraft): SlotRank[] {
+  return draftSlots(draft)
+    .filter((s) => s.text !== '')
+    .map((s) => ({ stocker: s.stocker, slot: s.slot, rank: Number(s.text) }));
 }
 
 const POSITIVE = /^\d+$/;
@@ -121,8 +151,26 @@ export function removeIdBlockedReason(variety: Variety, id: string): string | nu
   return variety.stockedIds.includes(id) ? `${id} は在庫にあるので、外せません。` : null;
 }
 
+/** ストッカーを外した下書き（index は 0 から）。外したストッカーの順位は捨て、あとのストッカーの順位は番号を詰める。 */
+export function withoutStocker(draft: DeviceDraft, index: number): DeviceDraft {
+  const removed = index + 1;
+  const ranks: Record<string, string> = {};
+  for (const [key, rank] of Object.entries(draft.ranks)) {
+    const [stocker, slot] = key.split('-').map(Number) as [number, number];
+    if (stocker !== removed) {
+      ranks[slotRankKey(stocker > removed ? stocker - 1 : stocker, slot)] = rank;
+    }
+  }
+  return { ...draft, slots: draft.slots.filter((_, j) => j !== index), ranks };
+}
+
 export function deviceDraftOf(device: DeviceConfig): DeviceDraft {
-  return { id: device.id, panel: device.panel, slots: device.slots.map(String) };
+  return {
+    id: device.id,
+    panel: device.panel,
+    slots: device.slots.map(String),
+    ranks: Object.fromEntries(device.ranks.map((r) => [slotRankKey(r.stocker, r.slot), String(r.rank)])),
+  };
 }
 
 /** 装置を保存できない理由。original は直す前の装置（加えるときは null）。減らすのは、減るぶんが空のときだけ。 */
@@ -137,6 +185,10 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
   const bad = draft.slots.findIndex((s) => !positive(s));
   if (bad >= 0) {
     return `ストッカー${bad + 1} のスロットの数を、1 以上の整数で入れてください。`;
+  }
+  const badRank = draftSlots(draft).find((s) => s.text !== '' && !positive(s.text));
+  if (badRank !== undefined) {
+    return `ストッカー${badRank.stocker} のスロット${badRank.slot} の順位は、1 以上の整数で入れてください（空なら設定しません）。`;
   }
   if (original === null) {
     return null;

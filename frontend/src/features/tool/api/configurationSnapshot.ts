@@ -1,6 +1,6 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { DeviceConfig, ProcessKind, StationConfig, Variety } from '../config';
+import type { DeviceConfig, ProcessKind, SlotRank, StationConfig, Variety } from '../config';
 
 /** サーバーから届く、消耗品の構成（加工の種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -99,7 +99,16 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         }
         occupied[stocker - 1]!.push(number);
       }
-      return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`) };
+      // 入れるスロットの優先順位。古いサーバーで項目がなければ、設定していないとみなす
+      const ranks = (d.ranks === undefined ? [] : records(d.ranks, `装置 ${id} のスロットの順位`)).map((r) => {
+        const stocker = positiveInteger(r.stocker, `装置 ${id} のストッカーの番号`);
+        const slot = positiveInteger(r.slot, `装置 ${id} のスロットの番号`);
+        if (slot > (slots[stocker - 1] ?? 0)) {
+          throw new TypeError(`装置 ${id} に、ストッカー${stocker} のスロット${slot} はありません。`);
+        }
+        return { stocker, slot, rank: positiveInteger(r.rank, `装置 ${id} のスロットの順位`) };
+      });
+      return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`), ranks };
     }),
     stations: records(value.stations, 'ステーション').map((s) => {
       const id = text(s.id, 'ステーションの ID');
@@ -116,7 +125,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
   | { readonly kind: 'removeId'; readonly id: string }
-  | { readonly kind: 'addDevice' | 'editDevice'; readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[] } }
+  | { readonly kind: 'addDevice' | 'editDevice'; readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[] } }
   | { readonly kind: 'deleteDevice'; readonly id: string }
   | { readonly kind: 'addStation' | 'editStation'; readonly station: { readonly id: string; readonly panel: string } }
   | { readonly kind: 'deleteStation'; readonly id: string };
@@ -173,9 +182,9 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'removeId':
       return { path: `/configuration/expected-arrivals/${segment(command.id)}/delete`, body: {} };
     case 'addDevice':
-      return { path: '/configuration/devices', body: { id: command.device.id, panel: command.device.panel, slots: command.device.slots } };
+      return { path: '/configuration/devices', body: { id: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks } };
     case 'editDevice':
-      return { path: `/configuration/devices/${segment(command.device.id)}/edit`, body: { panel: command.device.panel, slots: command.device.slots } };
+      return { path: `/configuration/devices/${segment(command.device.id)}/edit`, body: { panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks } };
     case 'deleteDevice':
       return { path: `/configuration/devices/${segment(command.id)}/delete`, body: {} };
     case 'addStation':

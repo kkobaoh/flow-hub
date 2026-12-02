@@ -3,6 +3,8 @@ import {
   deviceDeleteBlockedReason,
   deviceDraftOf,
   deviceProblem,
+  draftSlotRanks,
+  withoutStocker,
   idProblem,
   panelChoices,
   processKindDeleteBlockedReason,
@@ -20,10 +22,10 @@ import {
 
 const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, processKind: '[加工A]', ids: [], stockedIds: [], inUse: false, rank: null, ...overrides });
 
-const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true };
-const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false };
+const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] };
+const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [] };
 
-const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'DEV-5', panel: 'D5', slots: ['3'], ...overrides });
+const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'DEV-5', panel: 'D5', slots: ['3'], ranks: {}, ...overrides });
 
 describe('processKindProblem（加工の種類を保存できない理由）', () => {
   const ok = { name: '[加工B]', carrier: '[キャリアA]', capacity: '3' } as const;
@@ -112,6 +114,32 @@ describe('deviceProblem（装置を保存できない理由）', () => {
   it('受け渡しパネルは、使われていないときだけ変えられる', () => {
     expect(deviceProblem({ ...deviceDraftOf(dev1), panel: 'D7' }, ['DEV-1'], dev1)).toBe('DEV-1 は使われているので、受け渡しパネルを変えられません。');
     expect(deviceProblem({ ...deviceDraftOf(empty), panel: 'D7' }, ['DEV-9'], empty)).toBeNull();
+  });
+});
+
+describe('入れるスロットの優先順位', () => {
+  it('直すときの下書きは、いまの順位を持つ', () => {
+    expect(deviceDraftOf(dev1).ranks).toEqual({ '2-1': '1' });
+  });
+
+  it('順位は、空か 1 以上の整数', () => {
+    expect(deviceProblem(deviceDraft({ ranks: { '1-2': '0' } }), [], null)).toBe('ストッカー1 のスロット2 の順位は、1 以上の整数で入れてください（空なら設定しません）。');
+    expect(deviceProblem(deviceDraft({ ranks: { '1-2': 'a' } }), [], null)).toBe('ストッカー1 のスロット2 の順位は、1 以上の整数で入れてください（空なら設定しません）。');
+    expect(deviceProblem(deviceDraft({ ranks: { '1-2': ' ', '1-3': '2' } }), [], null)).toBeNull();
+  });
+
+  it('送る順位は、入れたものだけ。スロットを減らして、なくなったスロットの順位は送らない', () => {
+    const draft = deviceDraft({ slots: ['3', '1'], ranks: { '1-3': '2', '1-1': ' ', '2-1': '1', '2-2': '5', '3-1': '4' } });
+    expect(deviceProblem(draft, [], null)).toBeNull();
+    expect(draftSlotRanks(draft)).toEqual([
+      { stocker: 1, slot: 3, rank: 2 },
+      { stocker: 2, slot: 1, rank: 1 },
+    ]);
+  });
+
+  it('ストッカーを外すと、そのストッカーの順位を捨て、あとのストッカーの順位を詰める', () => {
+    const draft = deviceDraft({ slots: ['2', '3', '1'], ranks: { '1-1': '1', '2-2': '2', '3-1': '3' } });
+    expect(withoutStocker(draft, 1)).toEqual({ ...draft, slots: ['2', '1'], ranks: { '1-1': '1', '2-1': '3' } });
   });
 });
 

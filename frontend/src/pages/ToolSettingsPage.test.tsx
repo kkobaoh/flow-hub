@@ -10,7 +10,7 @@ const processKinds: ProcessKind[] = [
   { name: '[加工B]', carrier: '[キャリアB]', capacity: 4 },
 ];
 const varieties: Variety[] = [{ name: '[品種A]', processKind: '[加工A]', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true, rank: 1 }];
-const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true }];
+const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }] }];
 const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true }];
 
 function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
@@ -195,12 +195,13 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     change(input(d, 'ストッカー1 のスロットの数'), '3');
     click(byText(d, 'ストッカーを加える'));
     change(input(d, 'ストッカー2 のスロットの数'), '4');
+    change(input(d, 'ストッカー2 のスロット4 の順位'), '1');
     click(byText(d, 'ストッカーを加える'));
     click(d.querySelector('button[aria-label="ストッカー3 を外す"]')!);
     expect(d.textContent).not.toContain('プレート');
     await clickAndWait(byText(d, '装置を保存する'));
 
-    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-2', panel: 'D2', slots: [3, 4] });
+    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-2', panel: 'D2', slots: [3, 4], slotRanks: [{ stocker: 2, slot: 4, rank: 1 }] });
   });
 
   it('装置を消すのを断られたら、表の上に理由を出す', async () => {
@@ -213,6 +214,31 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     expect(onDeleteDevice).toHaveBeenCalledWith('DEV-1');
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。');
+  });
+
+  it('装置の一覧に、入れるスロットの優先順位を順位の順に出す', () => {
+    const { container } = setup();
+
+    click(tab(container, '装置'));
+
+    expect(row(container, 'DEV-1').textContent).toContain('1：ストッカー2 のスロット1、2：ストッカー1 のスロット3');
+  });
+
+  it('装置を変える：いまの順位が入っていて、順位が正しくなければ保存できない', async () => {
+    const { container, onSaveDevice } = setup();
+
+    click(tab(container, '装置'));
+    click(byText(row(container, 'DEV-1'), '変える'));
+    const d = dialog(container);
+    expect(input(d, 'ストッカー2 のスロット1 の順位').value).toBe('1');
+    change(input(d, 'ストッカー1 のスロット1 の順位'), '0');
+    expect(byText(d, '装置を保存する').disabled).toBe(true);
+    expect(d.textContent).toContain('ストッカー1 のスロット1 の順位は、1 以上の整数で入れてください（空なら設定しません）。');
+    change(input(d, 'ストッカー1 のスロット1 の順位'), '');
+    change(input(d, 'ストッカー1 のスロット3 の順位'), '');
+    await clickAndWait(byText(d, '装置を保存する'));
+
+    expect(onSaveDevice).toHaveBeenCalledWith('DEV-1', { id: 'DEV-1', panel: 'D1', slots: [3, 3], slotRanks: [{ stocker: 2, slot: 1, rank: 1 }] });
   });
 
   it('装置を変える：ID は変えられず、消耗品があるスロットは減らせない', () => {
