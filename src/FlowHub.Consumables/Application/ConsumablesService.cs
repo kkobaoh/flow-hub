@@ -73,7 +73,7 @@ public sealed partial class ConsumablesService(
     private readonly Dictionary<ConsumableId, ConsumableView> _consumables = [];
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
 
-    /// <summary>ステーションに入庫した順の番号（先入れ先出しの基準）と日時。DB には残さない（在庫と所在と一緒に、未決事項 #13 で決める）。</summary>
+    /// <summary>ステーションに入庫した順の番号（先入れ先出しの基準）と日時。DB には残さない（在庫と所在と一緒に、未決事項 #12 で決める）。</summary>
     private readonly Dictionary<ConsumableId, Arrival> _arrivals = [];
     private long _nextArrival = 1;
 
