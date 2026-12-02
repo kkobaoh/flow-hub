@@ -25,6 +25,18 @@ internal sealed class DeviceStockerRow
     public int SlotCount { get; set; }
 }
 
+/// <summary>入れるスロットの優先順位（順位を設定したスロットだけ）。</summary>
+internal sealed class DeviceSlotRankRow
+{
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int StockerNumber { get; set; }
+
+    public int SlotNumber { get; set; }
+
+    public int Rank { get; set; }
+}
+
 /// <summary>ステーション。</summary>
 internal sealed class StationRow
 {
@@ -83,6 +95,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<DeviceStockerRow> DeviceStockers => Set<DeviceStockerRow>();
 
+    public DbSet<DeviceSlotRankRow> DeviceSlotRanks => Set<DeviceSlotRankRow>();
+
     public DbSet<StationRow> Stations => Set<StationRow>();
 
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
@@ -109,6 +123,14 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
         {
             entity.ToTable("device_stockers");
             entity.HasKey(s => new { s.DeviceId, s.StockerNumber });
+            entity.Property(s => s.DeviceId).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(s => s.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DeviceSlotRankRow>(entity =>
+        {
+            entity.ToTable("device_slot_ranks");
+            entity.HasKey(s => new { s.DeviceId, s.StockerNumber, s.SlotNumber });
             entity.Property(s => s.DeviceId).HasMaxLength(IdLength);
             entity.HasOne<DeviceRow>().WithMany().HasForeignKey(s => s.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });

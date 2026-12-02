@@ -77,7 +77,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         await store.AddProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2), Token);
         await store.AddVarietyAsync(VarietyA, Process, VarietyPriority.Unranked, Token);
         await store.AddVarietyAsync(VarietyB, Process, VarietyPriority.Rank(2), Token);
-        await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]), Token);
+        await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 } }, Token);
         await store.AddStationAsync(new StationLayout(Station, new PanelId("S")), Token);
     }
 
@@ -102,6 +102,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         var device = Assert.Single(configuration.Devices);
         Assert.Equal((Device, new PanelId("D")), (device.Id, device.TransferPanel));
         Assert.Equal([2, 3], device.SlotsPerStocker);
+        Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 }, device.SlotRanks);
         Assert.Equal([new StationLayout(Station, new PanelId("S"))], configuration.Stations);
         var processType = Assert.Single(configuration.ProcessTypes);
         Assert.Equal((Process, new CarrierTypeId("X"), 2), (processType.Id, processType.Carrier, processType.CarrierCapacity));

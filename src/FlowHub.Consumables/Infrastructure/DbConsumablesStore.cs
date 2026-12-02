@@ -42,6 +42,16 @@ public static class ConsumablesDatabase
                 {
                     await context.Database.ExecuteSqlRawAsync("ALTER TABLE varieties ADD COLUMN Rank INTEGER NULL", cancellationToken).ConfigureAwait(false);
                 }
+
+                // 入れるスロットの優先順位の表（AddDeviceSlotRanks）
+                await context.Database.ExecuteSqlRawAsync(
+                    """
+                    CREATE TABLE IF NOT EXISTS device_slot_ranks (
+                        DeviceId TEXT NOT NULL, StockerNumber INTEGER NOT NULL, SlotNumber INTEGER NOT NULL, Rank INTEGER NOT NULL,
+                        CONSTRAINT PK_device_slot_ranks PRIMARY KEY (DeviceId, StockerNumber, SlotNumber),
+                        CONSTRAINT FK_device_slot_ranks_devices_DeviceId FOREIGN KEY (DeviceId) REFERENCES devices (Id) ON DELETE CASCADE)
+                    """,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -107,6 +117,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             StockerNumber = index + 1,
             SlotCount = slots,
         }));
+        context.DeviceSlotRanks.AddRange(RankRows(layout));
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -128,6 +139,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         await using var context = _createContext();
         var devices = await context.Devices.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stockers = await context.DeviceStockers.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var slotRanks = await context.DeviceSlotRanks.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stations = await context.Stations.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var varieties = await context.Varieties.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -140,7 +152,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .Select(d => new DeviceLayout(
                     new DeviceId(d.Id),
                     new PanelId(d.TransferPanel),
-                    stockers.Where(s => s.DeviceId == d.Id).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray()))
+                    stockers.Where(s => s.DeviceId == d.Id).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray())
+                {
+                    SlotRanks = slotRanks.Where(r => r.DeviceId == d.Id).ToDictionary(r => new SlotRef(r.StockerNumber, r.SlotNumber), r => r.Rank),
+                })
                 .ToArray(),
             Stations: stations
                 .OrderBy(s => s.Id, StringComparer.Ordinal)
@@ -266,6 +281,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         transaction.Commit();
     }
 
+    /// <summary>入れるスロットの優先順位の行（順位を設定したスロットだけ）。</summary>
+    private static IEnumerable<DeviceSlotRankRow> RankRows(DeviceLayout layout) =>
+        layout.SlotRanks.Select(pair => new DeviceSlotRankRow { DeviceId = layout.Id.Value, StockerNumber = pair.Key.Stocker, SlotNumber = pair.Key.Slot, Rank = pair.Value });
+
     public void SaveDevice(DeviceLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
@@ -286,6 +305,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             StockerNumber = index + 1,
             SlotCount = slots,
         }));
+        context.DeviceSlotRanks.RemoveRange(context.DeviceSlotRanks.Where(s => s.DeviceId == layout.Id.Value));
+        context.DeviceSlotRanks.AddRange(RankRows(layout));
         context.SaveChanges();
     }
 

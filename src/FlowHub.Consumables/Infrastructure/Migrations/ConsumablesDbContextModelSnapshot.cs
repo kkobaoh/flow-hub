@@ -41,6 +41,26 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("devices", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceSlotRankRow", b =>
+                {
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("StockerNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SlotNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DeviceId", "StockerNumber", "SlotNumber");
+
+                    b.ToTable("device_slot_ranks", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceStockerRow", b =>
                 {
                     b.Property<string>("DeviceId")
@@ -150,6 +170,15 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasIndex("ProcessTypeId");
 
                     b.ToTable("varieties", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceSlotRankRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceStockerRow", b =>

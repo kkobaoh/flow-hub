@@ -82,14 +82,14 @@ public class ConsumablesServiceTests
     /// <summary>
     /// 装置 D1（ストッカー2つ、スロット2つずつ）と、ステーション S1。C-1、C-2 はステーションに、C-9 は装置のストッカー1のスロット1にある。
     /// </summary>
-    private static Fixture Setup()
+    private static Fixture Setup(IReadOnlyDictionary<SlotRef, int>? slotRanks = null)
     {
         var dispatching = new FakeDispatching();
         var devices = new FakeDeviceGateway();
         var stations = new FakeStationGateway();
         var events = new EventRecorder();
         var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), events, new FixedTimeProvider());
-        service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]));
+        service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = slotRanks ?? new Dictionary<SlotRef, int>() });
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
         service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
         service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
@@ -128,6 +128,29 @@ public class ConsumablesServiceTests
 
         var grant = Assert.Single(f.Devices.Grants);
         Assert.Equal([new CargoSlot(C1, new SlotRef(1, 2)), new CargoSlot(C2, new SlotRef(2, 1))], grant.Cargo);
+    }
+
+    [Fact]
+    public async Task 入れるスロットは優先順位の順にし設定していないスロットはそのあとにする()
+    {
+        // ストッカー1のスロット1は C-9 がふさいでいる。空きは 1-2、2-1、2-2
+        var f = Setup(new Dictionary<SlotRef, int> { [new SlotRef(2, 2)] = 1, [new SlotRef(1, 2)] = 2 });
+
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, C1, C2, C3), None);
+
+        Assert.Equal(
+            [new CargoSlot(C1, new SlotRef(2, 2)), new CargoSlot(C2, new SlotRef(1, 2)), new CargoSlot(C3, new SlotRef(2, 1))],
+            Assert.Single(f.Devices.Grants).Cargo);
+    }
+
+    [Theory]
+    [InlineData(1, 3, 1)] // ないスロット
+    [InlineData(3, 1, 1)] // ないストッカー
+    [InlineData(1, 1, 0)] // 順位が 1 より小さい
+    public void 入れるスロットの優先順位はあるスロットに1以上で付ける(int stocker, int slot, int rank)
+    {
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(stocker, slot)] = rank } });
     }
 
     [Fact]

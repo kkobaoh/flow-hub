@@ -75,6 +75,35 @@ public sealed record DeviceLayout
 
     public IReadOnlyList<int> SlotsPerStocker { get; }
 
+    /// <summary>
+    /// 入れるスロットの優先順位（docs/domain.md「装置のストッカー」）。順位を設定したスロットだけを持つ。1 が一番先。
+    /// 設定していないスロットは、設定したスロットのあとに使う。
+    /// </summary>
+    /// <exception cref="ArgumentException">装置にないスロットか、1 より小さい順位のとき。</exception>
+    public IReadOnlyDictionary<SlotRef, int> SlotRanks
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var slots = AllSlots.ToHashSet();
+            foreach (var (slot, rank) in value)
+            {
+                if (!slots.Contains(slot))
+                {
+                    throw new ArgumentException($"装置 {Id} に、スロット {slot} はありません。", nameof(SlotRanks));
+                }
+
+                ArgumentOutOfRangeException.ThrowIfLessThan(rank, 1, nameof(SlotRanks));
+            }
+
+            field = new Dictionary<SlotRef, int>(value);
+        }
+    } = new Dictionary<SlotRef, int>();
+
+    /// <summary>入れるスロットを選ぶ順に並べるための鍵（順位を設定したスロットを先に、順位の小さい順）。</summary>
+    public (int Group, int Rank) SlotRankKey(SlotRef slot) => SlotRanks.TryGetValue(slot, out var rank) ? (0, rank) : (1, 0);
+
     /// <summary>すべてのスロット（番号の順）。</summary>
     public IEnumerable<SlotRef> AllSlots =>
         SlotsPerStocker.SelectMany((count, index) => Enumerable.Range(1, count).Select(slot => new SlotRef(index + 1, slot)));

@@ -740,6 +740,7 @@ public sealed partial class ConsumablesService(
         var available = layout.AllSlots
             .Where(slot => !taken.Contains(slot))
             .OrderBy(slot => homes.Contains(slot))
+            .ThenBy(layout.SlotRankKey)
             .ThenBy(slot => slot)
             .ToArray();
         return available.Length < cargo.Length
