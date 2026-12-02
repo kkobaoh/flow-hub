@@ -7,7 +7,63 @@ public enum RoleChangeResult { Changed, Forbidden, NotFound, LastAdministrator }
 
 public enum UnlockResult { Unlocked, Forbidden, NotFound, LockChanged }
 
-public sealed record UserDetails(string Id, string Role, bool MustChangePassword, DateTimeOffset? LockedUntil, DateTimeOffset? LastLogin, string? LockToken);
+/// <param name="Lock">ログインのロック（かかっていれば、期限と、画面で見たロックを見分ける印）。</param>
+/// <param name="LastLogin">最後にログインした日時（まだなら、ログインしていない）。</param>
+public sealed record UserDetails(string Id, string Role, bool MustChangePassword, UserLock Lock, LastLogin LastLogin);
+
+/// <summary>ログインのロック。</summary>
+public abstract record UserLock
+{
+    public static UserLock None { get; } = new NotLocked();
+}
+
+/// <summary>ロックはかかっていない。</summary>
+public sealed record NotLocked : UserLock;
+
+/// <summary>期限までロックがかかっている。</summary>
+/// <param name="Token">画面で見たロックを見分ける印（解くときに渡す）。</param>
+public sealed record LockedUntil(DateTimeOffset Until, string Token) : UserLock;
+
+/// <summary>最後にログインした日時。</summary>
+public abstract record LastLogin
+{
+    public static LastLogin Never { get; } = new NeverLoggedIn();
+}
+
+/// <summary>まだログインしていない。</summary>
+public sealed record NeverLoggedIn : LastLogin;
+
+/// <summary>最後にログインした日時。</summary>
+public sealed record LoggedInAt(DateTimeOffset At) : LastLogin;
+
+/// <summary>ロールを保存する先（新しいロールか、今あるロールか）。</summary>
+public abstract record RoleSaveTarget
+{
+    public static RoleSaveTarget New { get; } = new NewRole();
+
+    public static RoleSaveTarget Existing(string roleId) => new ExistingRole(roleId);
+}
+
+/// <summary>新しいロールを加える。</summary>
+public sealed record NewRole : RoleSaveTarget;
+
+/// <summary>今あるロールを直す。</summary>
+public sealed record ExistingRole(string RoleId) : RoleSaveTarget;
+
+/// <summary>ロールを保存するときのパーミッション（新しいロールにだけ付けられる）。</summary>
+public abstract record PermissionSelection
+{
+    /// <summary>パーミッションを指定しない。</summary>
+    public static PermissionSelection NotGiven { get; } = new PermissionsNotGiven();
+
+    public static PermissionSelection Of(IReadOnlyList<string> permissions) => new PermissionsGiven(permissions);
+}
+
+/// <summary>パーミッションを指定しない。</summary>
+public sealed record PermissionsNotGiven : PermissionSelection;
+
+/// <summary>このパーミッションを付ける。</summary>
+public sealed record PermissionsGiven(IReadOnlyList<string> Permissions) : PermissionSelection;
 
 public abstract class AddUserResult
 {
@@ -86,7 +142,9 @@ public interface IUserLogins
 
     Task<AddUserResult> AddAsync(UserSession actor, string userId, CancellationToken token);
 
-    Task<SaveRoleResult> SaveRoleAsync(UserSession actor, string? roleId, string? name, string? minutes, DateTimeOffset now, CancellationToken token, IReadOnlyList<string>? permissions = null);
+    /// <param name="name">ロールの名前（前後の空白は除く）。</param>
+    /// <param name="minutes">操作がないままログインしておける時間（分。画面で入れた文字のまま）。</param>
+    Task<SaveRoleResult> SaveRoleAsync(UserSession actor, RoleSaveTarget target, string name, string minutes, PermissionSelection permissions, DateTimeOffset now, CancellationToken token);
 
     Task<SavePermissionsResult> SavePermissionsAsync(UserSession actor, IReadOnlyList<PermissionChange> changes, CancellationToken token);
 

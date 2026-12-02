@@ -47,25 +47,39 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         return new AddUserResult.Created(password);
     }
 
-    public async Task<SaveRoleResult> SaveRoleAsync(UserSession actor, string? roleId, string? name, string? minutes, DateTimeOffset now, CancellationToken token, IReadOnlyList<string>? permissions = null)
+    public async Task<SaveRoleResult> SaveRoleAsync(UserSession actor, RoleSaveTarget target, string name, string minutes, PermissionSelection permissions, DateTimeOffset now, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(permissions);
         await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return SaveRoleResult.Forbidden;
-        name = name?.Trim();
-        if (string.IsNullOrEmpty(name)) return SaveRoleResult.InvalidName;
+        name = name.Trim();
+        if (name.Length == 0) return SaveRoleResult.InvalidName;
         if (!RoleRules.TryGetIdleTimeout(minutes, now, out var timeout)) return SaveRoleResult.InvalidTimeout;
 
-        var existing = roleId is null ? null : await work.FindRoleAsync(roleId, token).ConfigureAwait(false);
-        if (roleId is not null && existing is null) return SaveRoleResult.NotFound;
+        StoredRole? existing = null;
+        if (target is ExistingRole { RoleId: var roleId })
+        {
+            existing = await work.FindRoleAsync(roleId, token).ConfigureAwait(false);
+            if (existing is null) return SaveRoleResult.NotFound;
+        }
+
         var id = existing?.Id ?? Guid.NewGuid().ToString("N");
         if (id == InitialRoles.Administrator.Id && existing!.Name != name) return SaveRoleResult.InvalidName;
         if (await work.RoleNameTakenAsync(name, id, token).ConfigureAwait(false)) return SaveRoleResult.Duplicate;
-        if (permissions is not null && (roleId is not null || permissions.Any(p => !PermissionNames.Editable.Contains(p))))
+        var given = permissions switch
+        {
+            PermissionsGiven selection => selection.Permissions,
+            PermissionsNotGiven => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(permissions), permissions, "知らないパーミッションの指定です。"),
+        };
+        if (given is not null && (target is ExistingRole || given.Any(p => !PermissionNames.Editable.Contains(p))))
             return SaveRoleResult.InvalidPermissions;
 
         if (existing is null)
         {
-            var granted = (permissions ?? []).Distinct(StringComparer.Ordinal).ToArray();
+            var granted = (given ?? []).Distinct(StringComparer.Ordinal).ToArray();
             await work.AddRoleAsync(new StoredRole(id, name, IsDefault: false, timeout.Ticks, granted), token).ConfigureAwait(false);
         }
         else
@@ -178,11 +192,11 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         var users = await store.ListUsersAsync(token).ConfigureAwait(false);
         return [.. users.Select(user =>
         {
-            var locked = user.LockedUntilTicks > now.UtcTicks;
-            return new UserDetails(user.Id, user.RoleId, user.MustChangePassword,
-                locked ? new DateTimeOffset(user.LockedUntilTicks, TimeSpan.Zero) : null,
-                user.LastLoginTicks is long ticks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null,
-                locked ? user.LockGeneration.ToString(CultureInfo.InvariantCulture) : null);
+            UserLock userLock = user.LockedUntilTicks > now.UtcTicks
+                ? new LockedUntil(new DateTimeOffset(user.LockedUntilTicks, TimeSpan.Zero), user.LockGeneration.ToString(CultureInfo.InvariantCulture))
+                : UserLock.None;
+            var lastLogin = user.LastLoginTicks is long ticks ? new LoggedInAt(new DateTimeOffset(ticks, TimeSpan.Zero)) : LastLogin.Never;
+            return new UserDetails(user.Id, user.RoleId, user.MustChangePassword, userLock, lastLogin);
         })];
     }
 

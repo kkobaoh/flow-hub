@@ -60,15 +60,15 @@ public class IdentityDatabaseTests
         var now = DateTimeOffset.UnixEpoch;
         var admin = Assert.Single(roles, r => r.Fixed);
         Assert.Equal(TimeSpan.FromHours(3), await logins.GetIdleTimeoutAsync("first", token));
-        Assert.Equal(SaveRoleResult.Saved, await logins.SaveRoleAsync(changed.Session, admin.Id, admin.Name, "17", now, token));
+        Assert.Equal(SaveRoleResult.Saved, await logins.SaveRoleAsync(changed.Session, RoleSaveTarget.Existing(admin.Id), admin.Name, "17", PermissionSelection.NotGiven, now, token));
         await IdentityDatabase.OpenAsync(b => Databases.Configure(b, database, IdentityDatabase.Schema),
             (context, ct) => Databases.InitializeAsync(context, database, ct), TimeSpan.FromHours(4), token);
         Assert.Equal(TimeSpan.FromMinutes(17), await logins.GetIdleTimeoutAsync("first", token));
         Assert.IsType<AddUserResult.Created>(await logins.AddAsync(changed.Session, "new-user", token));
         Assert.IsType<UserLoginResult.Locked>(await logins.LoginAsync("new-user", "wrong", now, 1, TimeSpan.FromMinutes(15), token));
         var locked = Assert.Single(await logins.ListAsync(now, token), user => user.Id == "new-user");
-        Assert.NotNull(locked.LockToken);
-        Assert.Equal(UnlockResult.Unlocked, await logins.UnlockAsync(changed.Session, locked.Id, locked.LockToken, now, token));
-        Assert.Null(Assert.Single(await logins.ListAsync(now, token), user => user.Id == locked.Id).LockedUntil);
+        Assert.IsType<LockedUntil>(locked.Lock);
+        Assert.Equal(UnlockResult.Unlocked, await logins.UnlockAsync(changed.Session, locked.Id, ((LockedUntil)locked.Lock).Token, now, token));
+        Assert.Equal(UserLock.None, Assert.Single(await logins.ListAsync(now, token), user => user.Id == locked.Id).Lock);
     }
 }

@@ -27,6 +27,28 @@ internal static class UserLoginEndpoints
 
     internal sealed record RoleChange(string UserId, string RoleId);
     internal sealed record RoleSave(string? RoleId, string? Name, string? Minutes, string[]? Permissions);
+
+    /// <summary>画面へ送る利用者（ロックとログインがなければ null）。</summary>
+    internal sealed record UserDetailsView(string Id, string Role, bool MustChangePassword, DateTimeOffset? LockedUntil, DateTimeOffset? LastLogin, string? LockToken)
+    {
+        public static UserDetailsView From(UserDetails user)
+        {
+            ArgumentNullException.ThrowIfNull(user);
+            var (until, lockToken) = user.Lock switch
+            {
+                LockedUntil locked => ((DateTimeOffset?)locked.Until, (string?)locked.Token),
+                NotLocked => (null, null),
+                _ => throw new ArgumentOutOfRangeException(nameof(user), user.Lock, "知らないロックです。"),
+            };
+            var lastLogin = user.LastLogin switch
+            {
+                LoggedInAt at => (DateTimeOffset?)at.At,
+                NeverLoggedIn => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(user), user.LastLogin, "知らない最後のログインです。"),
+            };
+            return new UserDetailsView(user.Id, user.Role, user.MustChangePassword, until, lastLogin, lockToken);
+        }
+    }
     internal sealed record RoleRequest(string RoleId);
     internal sealed record OwnPassword(string CurrentPassword, string Password);
     internal sealed record UnlockRequest(string UserId, string LockToken);
@@ -184,7 +206,8 @@ internal static class UserLoginEndpoints
         var directoryPages = group.MapGroup("").RequirePage("viewUsers");
         directoryPages.MapGet("/roles", (IRoleDirectory directory, CancellationToken token) => directory.ListAsync(token))
             .RequireAuthorization(Ready);
-        directoryPages.MapGet("/users", (IUserLogins store, CancellationToken token) => store.ListAsync(clock.GetUtcNow(), token))
+        directoryPages.MapGet("/users", async (IUserLogins store, CancellationToken token) =>
+                (await store.ListAsync(clock.GetUtcNow(), token).ConfigureAwait(false)).Select(UserDetailsView.From).ToArray())
             .RequireAuthorization(Ready);
         group.MapPost("/users", async (SetupEndpoints.CreateRequest request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
         {
@@ -227,7 +250,14 @@ internal static class UserLoginEndpoints
         group.MapPost("/roles/save", async (RoleSave request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
-            var result = await store.SaveRoleAsync(ReadTicket(context.User)!, request.RoleId, request.Name, request.Minutes, clock.GetUtcNow(), token, request.Permissions).ConfigureAwait(false);
+            var result = await store.SaveRoleAsync(
+                ReadTicket(context.User)!,
+                request.RoleId is { } roleId ? RoleSaveTarget.Existing(roleId) : RoleSaveTarget.New,
+                request.Name ?? string.Empty,
+                request.Minutes ?? string.Empty,
+                request.Permissions is { } permissions ? PermissionSelection.Of(permissions) : PermissionSelection.NotGiven,
+                clock.GetUtcNow(),
+                token).ConfigureAwait(false);
             return result switch
             {
                 SaveRoleResult.Saved => Results.NoContent(),

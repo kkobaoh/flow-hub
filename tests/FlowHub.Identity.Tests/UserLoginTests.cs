@@ -76,7 +76,7 @@ public class UserLoginTests
         var locked = Assert.Single(await store.ListAsync(now, token), u => u.Id == "operator");
         var again = Assert.IsType<PasswordResetResult.Issued>(await store.ResetPasswordAsync(admin.Session, "operator", token));
         Assert.IsType<UserLoginResult.Locked>(await Login("operator", again.TemporaryPassword));
-        Assert.Equal(UnlockResult.Unlocked, await store.UnlockAsync(admin.Session, "operator", locked.LockToken!, now, token));
+        Assert.Equal(UnlockResult.Unlocked, await store.UnlockAsync(admin.Session, "operator", ((LockedUntil)locked.Lock).Token, now, token));
         Assert.IsType<UserLoginResult.Denied>(await Login("operator", reset.TemporaryPassword));
         Assert.True(Assert.IsType<UserLoginResult.Accepted>(await Login("operator", again.TemporaryPassword)).Session.MustChangePassword);
     }
@@ -102,7 +102,7 @@ public class UserLoginTests
         async Task<string> Lock()
         {
             Assert.IsType<UserLoginResult.Locked>(await Login("viewer", "wrong"));
-            return (await store.ListAsync(now, token)).Single(user => user.Id == "viewer").LockToken!;
+            return (await store.ListAsync(now, token)).Single(user => user.Id == "viewer").Lock is LockedUntil { Token: var lockToken } ? lockToken : throw new InvalidOperationException("ロックがかかっていない");
         }
         Task<UnlockResult> Unlock(string seen) => store.UnlockAsync(admin.Session, "viewer", seen, now, token);
         var old = await Lock();
@@ -117,7 +117,7 @@ public class UserLoginTests
         var expired = await Lock();
         now = now.AddMinutes(15);
         Assert.Equal(UnlockResult.Unlocked, await Unlock(expired));
-        Assert.Null((await store.ListAsync(now, token)).Single(user => user.Id == "viewer").LockedUntil);
+        Assert.Equal(UserLock.None, (await store.ListAsync(now, token)).Single(user => user.Id == "viewer").Lock);
     }
 
     [Fact]
@@ -142,14 +142,14 @@ public class UserLoginTests
         logins = new UserLoginService(new DbIdentityStore(options));
         Assert.IsType<UserLoginResult.Locked>(await Login("Admin", created.TemporaryPassword));
         var locked = Assert.Single(await logins.ListAsync(time, token));
-        Assert.Null(locked.LastLogin);
-        Assert.Equal(time.AddMinutes(15), locked.LockedUntil);
+        Assert.Equal(LastLogin.Never, locked.LastLogin);
+        Assert.Equal(time.AddMinutes(15), Assert.IsType<LockedUntil>(locked.Lock).Until);
         Assert.True(locked.MustChangePassword);
         time = time.AddMinutes(15);
-        Assert.Null(Assert.Single(await logins.ListAsync(time, token)).LockedUntil);
+        Assert.Equal(UserLock.None, Assert.Single(await logins.ListAsync(time, token)).Lock);
         var login = Assert.IsType<UserLoginResult.Accepted>(await Login(" Admin ", created.TemporaryPassword));
         Assert.True(login.Session.MustChangePassword);
-        Assert.Equal(time, Assert.Single(await logins.ListAsync(time, token)).LastLogin);
+        Assert.Equal(new LoggedInAt(time), Assert.Single(await logins.ListAsync(time, token)).LastLogin);
         Assert.Equal("Admin", login.Session.UserId);
         Assert.IsType<PasswordChangeResult.TooShort>(await logins.ChangeInitialPasswordAsync(login.Session, "123456👩‍💻", 8, token));
         Assert.IsType<PasswordChangeResult.Unchanged>(await logins.ChangeInitialPasswordAsync(login.Session, created.TemporaryPassword, 8, token));
@@ -165,6 +165,6 @@ public class UserLoginTests
         var lastSuccess = time;
         time = time.AddMinutes(1);
         Assert.IsType<UserLoginResult.Denied>(await Login("Admin", chosen.Trim()));
-        Assert.Equal(lastSuccess, Assert.Single(await logins.ListAsync(time, token)).LastLogin);
+        Assert.Equal(new LoggedInAt(lastSuccess), Assert.Single(await logins.ListAsync(time, token)).LastLogin);
     }
 }
