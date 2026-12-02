@@ -722,4 +722,7 @@ flowchart LR
   - 直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は `Contracts/` に置く）
   - `Infrastructure/` が公開するのは、DB を開く入り口だけ
   - 層の間の依存の向き
-- 利用者とロール（Identity）は、決まりごとが DB のトランザクションと一体なので、まだ `Infrastructure/` にあります（backlog #29）。
+- 利用者とロール（Identity）は、管理の操作（管理者か確かめる → 重なりや最後の管理者を確かめる → 書き込む）を1つの DB のトランザクションにするため、**作業の単位のポート**（`Application/IIdentityStore.cs` の `IIdentityWork`）を使います。
+  - Application が `BeginAdministrationAsync` で作業を始め（トランザクションを開き、管理者のロールの行を押さえる）、読んで、決まりごとで判断し、書いて、`CommitAsync` で確定します。確定しないまま閉じたら、書いたものは捨てます。
+  - 利用者の書き換えは、読んだときの版を確かめて書きます。ほかで書き換わっていたら（ログインの失敗の数え直しなど）、操作をはじめからやり直します。
+  - 決まりごとは Application（`UserLoginService`、`FirstAdministratorService`）と Domain に、DB とのやり取りは Infrastructure（`DbIdentityStore`）に置きます。

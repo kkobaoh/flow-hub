@@ -1,3 +1,4 @@
+using FlowHub.Identity.Application;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.Data.Sqlite;
@@ -18,11 +19,11 @@ public class UserLoginTests
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
-        var store = new UserLoginStore(options);
+        var store = new UserLoginService(new DbIdentityStore(options));
         var now = DateTimeOffset.UnixEpoch;
         var duration = TimeSpan.FromMinutes(15);
         Task<UserLoginResult> Login(string password) => store.LoginAsync("Admin", password, now, 5, duration, token);
-        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorStore(options).CreateAsync("Admin", token));
+        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("Admin", token));
         var initial = Assert.IsType<UserLoginResult.Accepted>(await Login(first.TemporaryPassword));
         var admin = Assert.IsType<PasswordChangeResult.Changed>(await store.ChangeInitialPasswordAsync(initial.Session, "password1", 8, token));
         Task<PasswordChangeResult> Change(string current, string next) =>
@@ -54,11 +55,11 @@ public class UserLoginTests
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
-        await RoleDirectory.InitializeAsync(db, token);
-        var store = new UserLoginStore(options);
+        await IdentityDatabase.InitializeRolesAsync(db, token);
+        var store = new UserLoginService(new DbIdentityStore(options));
         var now = DateTimeOffset.UnixEpoch;
         Task<UserLoginResult> Login(string id, string password) => store.LoginAsync(id, password, now, 2, TimeSpan.FromMinutes(15), token);
-        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorStore(options).CreateAsync("Admin", token));
+        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("Admin", token));
         var temporary = Assert.IsType<UserLoginResult.Accepted>(await Login("Admin", first.TemporaryPassword));
         var admin = Assert.IsType<PasswordChangeResult.Changed>(await store.ChangeInitialPasswordAsync(temporary.Session, "permanent", 8, token));
         var added = Assert.IsType<AddUserResult.Created>(await store.AddAsync(admin.Session, "operator", token));
@@ -90,9 +91,9 @@ public class UserLoginTests
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
-        await RoleDirectory.InitializeAsync(db, token);
-        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorStore(options).CreateAsync("Admin", token));
-        var store = new UserLoginStore(options);
+        await IdentityDatabase.InitializeRolesAsync(db, token);
+        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("Admin", token));
+        var store = new UserLoginService(new DbIdentityStore(options));
         var now = DateTimeOffset.UnixEpoch;
         Task<UserLoginResult> Login(string id, string password) => store.LoginAsync(id, password, now, 1, TimeSpan.FromMinutes(15), token);
         var login = Assert.IsType<UserLoginResult.Accepted>(await Login("Admin", first.TemporaryPassword));
@@ -129,8 +130,8 @@ public class UserLoginTests
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
-        var created = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorStore(options).CreateAsync("Admin", token));
-        var logins = new UserLoginStore(options);
+        var created = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("Admin", token));
+        var logins = new UserLoginService(new DbIdentityStore(options));
         var time = DateTimeOffset.UnixEpoch;
         async Task<UserLoginResult> Login(string id, string password) =>
             await logins.LoginAsync(id, password, time, 2, TimeSpan.FromMinutes(15), token);
@@ -138,7 +139,7 @@ public class UserLoginTests
         Assert.IsType<UserLoginResult.Denied>(await Login("admin", created.TemporaryPassword));
         Assert.IsType<UserLoginResult.Denied>(await Login("Admin", "wrong"));
         Assert.IsType<UserLoginResult.Locked>(await Login("Admin", "wrong"));
-        logins = new UserLoginStore(options);
+        logins = new UserLoginService(new DbIdentityStore(options));
         Assert.IsType<UserLoginResult.Locked>(await Login("Admin", created.TemporaryPassword));
         var locked = Assert.Single(await logins.ListAsync(time, token));
         Assert.Null(locked.LastLogin);

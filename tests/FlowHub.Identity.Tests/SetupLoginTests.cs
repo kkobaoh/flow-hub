@@ -1,3 +1,4 @@
+using FlowHub.Identity.Application;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.Data.Sqlite;
@@ -19,14 +20,14 @@ public class SetupLoginTests
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
         var now = DateTimeOffset.UnixEpoch;
-        var store = new FirstAdministratorStore(options);
+        var store = new FirstAdministratorService(new DbIdentityStore(options));
         for (var i = 0; i < 4; i++)
         {
             Assert.Equal(SetupLoginResult.Denied, await Attempt(false, now));
         }
 
         Assert.Equal(SetupLoginResult.Locked, await Attempt(false, now));
-        store = new FirstAdministratorStore(options);
+        store = new FirstAdministratorService(new DbIdentityStore(options));
         Assert.Equal(SetupLoginResult.Locked, await Attempt(true, now.AddMinutes(15).AddTicks(-1)));
         Assert.Equal(SetupLoginResult.Allowed, await Attempt(true, now.AddMinutes(15)));
         await store.CreateAsync("admin", token);

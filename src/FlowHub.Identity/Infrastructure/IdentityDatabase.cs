@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using FlowHub.Identity.Application;
 using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Infrastructure;
@@ -68,10 +69,10 @@ public static class IdentityDatabase
     public const string Schema = "identity";
 
     public static IUserLogins OpenUserLogins(Action<DbContextOptionsBuilder> configure)
-        => new UserLoginStore(Options(configure));
+        => new UserLoginService(new DbIdentityStore(Options(configure)));
 
     public static IRoleDirectory OpenRoles(Action<DbContextOptionsBuilder> configure)
-        => new RoleDirectory(Options(configure));
+        => new RoleDirectoryService(new DbIdentityStore(Options(configure)));
 
     private static DbContextOptions<IdentityDbContext> Options(Action<DbContextOptionsBuilder> configure)
     {
@@ -215,11 +216,37 @@ public static class IdentityDatabase
                     """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-        await RoleDirectory.InitializeAsync(context, cancellationToken).ConfigureAwait(false);
+        await InitializeRolesAsync(context, cancellationToken).ConfigureAwait(false);
         var adminId = Domain.InitialRoles.Administrator.Id;
         var initialTimeout = administratorIdleTimeout ?? Domain.InitialRoles.Administrator.IdleTimeout;
         await context.Roles.Where(r => r.Id == adminId && !r.IdleTimeoutInitialized).ExecuteUpdateAsync(update =>
             update.SetProperty(r => r.IdleTimeoutInitialized, true).SetProperty(r => r.IdleTimeoutTicks, initialTimeout.Ticks), cancellationToken).ConfigureAwait(false);
-        return new FirstAdministratorStore(options);
+        return new FirstAdministratorService(new DbIdentityStore(options));
+    }
+
+    /// <summary>ロールがまだなければ、初期のロールを入れる。</summary>
+    internal static async Task InitializeRolesAsync(IdentityDbContext db, CancellationToken token)
+    {
+        if (await db.Roles.AnyAsync(token).ConfigureAwait(false)) return;
+        foreach (var role in new[] { Domain.InitialRoles.Viewer, Domain.InitialRoles.Operator, Domain.InitialRoles.Maintainer, Domain.InitialRoles.Administrator })
+        {
+            var row = new RoleRow { Id = role.Id, Name = role.Name, IsDefault = role.IsDefault, IdleTimeoutTicks = role.IdleTimeout.Ticks };
+            foreach (var permission in role.Permissions)
+            {
+                row.Permissions.Add(new RolePermissionRow { RoleId = role.Id, Permission = Domain.PermissionNames.Name(permission) });
+            }
+
+            db.Roles.Add(row);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+        }
+        catch (DbUpdateException)
+        {
+            // 別プロセスが先に初期化をコミットした場合だけ、その状態を使う
+            if (!await db.Roles.AnyAsync(r => r.Id == Domain.InitialRoles.Administrator.Id, token).ConfigureAwait(false)) throw;
+        }
     }
 }
