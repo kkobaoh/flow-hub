@@ -21,8 +21,8 @@ internal sealed class FakeFleetTraffic : ITrafficService
 
     public AgvView GetAgv(AgvId id) => Agvs[id];
 
-    public TimeSpan? EstimateMoveCost(AgvId id, PanelId destination) =>
-        Costs.TryGetValue((id, destination), out var cost) ? cost : TimeSpan.FromSeconds(10);
+    public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) =>
+        MoveEstimate.Of(Costs.TryGetValue((id, destination), out var cost) ? cost : TimeSpan.FromSeconds(10));
 
     public bool IsReservedByOther(PanelId panel, AgvId self) => ReservedByOthers.Contains(panel);
 

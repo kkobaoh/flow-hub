@@ -27,8 +27,32 @@ public sealed record AgvAlarmClearCommand(long Number) : AgvOutgoingCommand(Numb
 /// <summary>位置リセット（パネルと絶対角度）。</summary>
 public sealed record AgvPositionResetCommand(long Number, PanelId Panel, Heading Heading) : AgvOutgoingCommand(Number);
 
-/// <summary>キャリアを下げる。高さが null なら、AGV が測る。</summary>
-public sealed record AgvLowerCarrierCommand(long Number, int? HeightMm) : AgvOutgoingCommand(Number);
+/// <summary>キャリアを下げる（決まった高さまでか、AGV が測るか）。</summary>
+public sealed record AgvLowerCarrierCommand(long Number, CarrierLowering Height) : AgvOutgoingCommand(Number);
+
+/// <summary>キャリアを下げる高さ。</summary>
+public abstract record CarrierLowering
+{
+    /// <summary>高さが決まっていないので、AGV が測る。</summary>
+    public static CarrierLowering Measure { get; } = new MeasureCarrierHeight();
+
+    public static CarrierLowering To(int heightMm) => new LowerCarrierTo(heightMm);
+}
+
+/// <summary>高さが決まっていないので、AGV が測る。</summary>
+public sealed record MeasureCarrierHeight : CarrierLowering;
+
+/// <summary>決まった高さ（mm。1 以上）まで下げる。</summary>
+public sealed record LowerCarrierTo : CarrierLowering
+{
+    public LowerCarrierTo(int HeightMm)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(HeightMm);
+        this.HeightMm = HeightMm;
+    }
+
+    public int HeightMm { get; }
+}
 
 /// <summary>キャリアを上げる。</summary>
 public sealed record AgvRaiseCarrierCommand(long Number) : AgvOutgoingCommand(Number);

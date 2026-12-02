@@ -61,7 +61,7 @@ public class SpecialTransferAccessTests
     {
         var service = await ReadyAsync(canTravelSpecialTransfer: false);
 
-        Assert.Null(service.EstimateMoveCost(Agv, P("B")));
+        Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, P("B")));
         Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("B"), null, "move", None));
         Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("X"), null, "move", None));
     }
@@ -71,7 +71,7 @@ public class SpecialTransferAccessTests
     {
         var service = await ReadyAsync(canTravelSpecialTransfer: true);
 
-        Assert.NotNull(service.EstimateMoveCost(Agv, P("B")));
+        Assert.IsType<ReachableEstimate>(service.EstimateMoveCost(Agv, P("B")));
         Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv, P("B"), null, "move", None));
     }
 

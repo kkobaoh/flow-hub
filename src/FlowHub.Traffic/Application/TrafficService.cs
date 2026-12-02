@@ -320,7 +320,7 @@ public sealed class TrafficService(
             StopsAt = travel.Position is null ? null : travel.PlanningStart,
             CanTravelSpecialTransfer = entry.CanTravelSpecialTransfer,
             CarrierMoving = travel.Carrier is CarrierState.Lowering or CarrierState.Raising,
-            BatteryPercent = entry.BatteryPercent,
+            Battery = entry.BatteryPercent is { } percent ? BatteryLevel.Of(percent) : BatteryLevel.NotReported,
             ReservedPanels = _reservations.ReservedBy(id),
             RoutePanels = RoutePanelsOf(travel),
             Manual = ManualActivityOf(entry),
@@ -357,7 +357,7 @@ public sealed class TrafficService(
     /// <summary>
     /// AGV の今の位置から、パネルまでの移動コスト（所要時間）。経路が見つからなければ null。予約は考えない。
     /// </summary>
-    public TimeSpan? EstimateMoveCost(AgvId id, PanelId destination)
+    public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination)
     {
         _gate.Wait();
         try
@@ -365,11 +365,11 @@ public sealed class TrafficService(
             var entry = Entry(id);
             if (entry.Travel.Position is null)
             {
-                return null;
+                return MoveEstimate.Unreachable;
             }
 
             var route = Plan(entry, destination);
-            return route.Found ? route.Cost : null;
+            return route.Found ? MoveEstimate.Of(route.Cost) : MoveEstimate.Unreachable;
         }
         finally
         {

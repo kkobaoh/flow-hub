@@ -18,8 +18,32 @@ public sealed record AgvConfiguration(AgvId Id, MotionProfile Motion, bool CanTr
 public sealed record AgvTypeSettings(string Id, string Name, MotionProfile Motion, bool CanTravelSpecialTransfer);
 
 /// <summary>交通整理に登録してある AGV と、使う AGV の種類。</summary>
-/// <param name="TypeId">使う種類。自動で登録して、まだ決まっていなければ null。</param>
-public sealed record TrafficAgvRegistration(AgvId Id, string? TypeId);
+/// <param name="Type">使う種類（自動で登録して、まだ決まっていないこともある）。</param>
+public sealed record TrafficAgvRegistration(AgvId Id, AgvTypeChoice Type);
+
+/// <summary>AGV が使う種類が決まっているか。</summary>
+public abstract record AgvTypeChoice
+{
+    /// <summary>自動で登録して、まだ決まっていない。</summary>
+    public static AgvTypeChoice Undecided { get; } = new AgvTypeUndecided();
+
+    public static AgvTypeChoice Of(string typeId) => new AgvTypeChosen(typeId);
+}
+
+/// <summary>自動で登録して、まだ決まっていない。</summary>
+public sealed record AgvTypeUndecided : AgvTypeChoice;
+
+/// <summary>使う種類。</summary>
+public sealed record AgvTypeChosen : AgvTypeChoice
+{
+    public AgvTypeChosen(string TypeId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(TypeId);
+        this.TypeId = TypeId;
+    }
+
+    public string TypeId { get; }
+}
 
 /// <summary>AGV の種類を保存した結果。断ったときは、何も変えていない。</summary>
 public enum AgvTypeSaveResult

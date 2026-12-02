@@ -126,13 +126,13 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
         repository.LoadAgvRegistrationsAsync(cancellationToken);
 
     public async Task<IReadOnlyList<AgvId>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken) =>
-        [.. (await repository.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.TypeId == typeId).Select(r => r.Id)];
+        [.. (await repository.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.Type is AgvTypeChosen chosen && chosen.TypeId == typeId).Select(r => r.Id)];
 
     public async Task AddAgvAsync(AgvId id, string typeId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(typeId);
         await EnsureAgvTypeAsync(typeId, cancellationToken).ConfigureAwait(false);
-        await repository.AddAgvAsync(new TrafficAgvRegistration(id, typeId), ControlStatus.Detached, cancellationToken).ConfigureAwait(false);
+        await repository.AddAgvAsync(new TrafficAgvRegistration(id, AgvTypeChoice.Of(typeId)), ControlStatus.Detached, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>種類を決めないまま、切り離しの AGV として登録する（未登録の AGV が初めて GET してきたとき）。もう登録してあれば、何もしない。</summary>
@@ -143,7 +143,7 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
             return;
         }
 
-        await repository.AddAgvAsync(new TrafficAgvRegistration(id, TypeId: null), ControlStatus.Detached, cancellationToken).ConfigureAwait(false);
+        await repository.AddAgvAsync(new TrafficAgvRegistration(id, AgvTypeChoice.Undecided), ControlStatus.Detached, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SetAgvTypeAsync(AgvId id, string typeId, CancellationToken cancellationToken)

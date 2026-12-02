@@ -361,7 +361,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         }
 
         // 自動で登録して、種類が決まっていない AGV は、切り離しの AGV と同じに答える
-        foreach (var unconfigured in (await trafficStore.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.TypeId is null))
+        foreach (var unconfigured in (await trafficStore.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.Type is AgvTypeUndecided))
         {
             traffic.MarkUnconfigured(unconfigured.Id);
         }

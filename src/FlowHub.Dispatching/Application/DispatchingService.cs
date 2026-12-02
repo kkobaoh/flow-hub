@@ -570,8 +570,8 @@ public sealed class DispatchingService(
         (PanelId Panel, TimeSpan Cost)? Nearest(AgvId id, IEnumerable<PanelId> panels) => panels
             .Where(panel => IsFree(id, panel))
             .Select(panel => (Panel: panel, Cost: traffic.EstimateMoveCost(id, panel)))
-            .Where(c => c.Cost is not null)
-            .Select(c => (c.Panel, Cost: c.Cost!.Value))
+            .Where(c => c.Cost is ReachableEstimate)
+            .Select(c => (c.Panel, Cost: ((ReachableEstimate)c.Cost).Duration))
             .OrderBy(c => c.Cost)
             .ThenBy(c => c.Panel.Value, StringComparer.Ordinal)
             .Cast<(PanelId, TimeSpan)?>()
@@ -706,7 +706,7 @@ public sealed class DispatchingService(
                 .Select(pair => pair.Key)
                 .OrderBy(id => _agvs[id].Charging.BatteryPercent is null)
                 .ThenBy(id => _agvs[id].Charging.BatteryPercent)
-                .ThenBy(id => traffic.EstimateMoveCost(id, released.Panel) ?? TimeSpan.MaxValue)
+                .ThenBy(id => traffic.EstimateMoveCost(id, released.Panel).DurationOrMax)
                 .ThenBy(id => id.Value, StringComparer.Ordinal)
                 .ToArray();
             foreach (var id in waiting)
@@ -873,7 +873,7 @@ public sealed class DispatchingService(
             traffic.IsReservedByOther(port, id)
             || _agvs.Any(other => other.Key != id && other.Value.Charging.State == ChargingState.GoingToPort && other.Value.Charging.Port == port);
 
-        if (ChargingPortSelector.Choose(ports, IsTaken, port => traffic.EstimateMoveCost(id, port)) is not { } chosen)
+        if (ChargingPortSelector.Choose(ports, IsTaken, port => CostOf(traffic.EstimateMoveCost(id, port))) is not { } chosen)
         {
             charging.WaitForPort();
             await PublishAsync(correlationId, m => new NoChargingPortAvailable(m, id), cancellationToken).ConfigureAwait(false);
@@ -900,7 +900,7 @@ public sealed class DispatchingService(
 
         var candidates = _agvs.Select(pair => CandidateOf(pair.Key, pair.Value)).OfType<AgvCandidate>().ToArray();
         var specialPanels = CurrentMap().Panels.Where(p => p.Type == PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
-        var assignments = _queue.AssignWaiting(candidates, (candidate, source) => traffic.EstimateMoveCost(candidate.Id, source), specialPanels.Contains);
+        var assignments = _queue.AssignWaiting(candidates, (candidate, source) => CostOf(traffic.EstimateMoveCost(candidate.Id, source)), specialPanels.Contains);
 
         foreach (var assignment in assignments)
         {
@@ -991,4 +991,12 @@ public sealed class DispatchingService(
         /// <summary>搬送を取りやめて、ものを積んだまま止まっている（届けるか返すまで、ほかの搬送は割り当てない）。</summary>
         public bool Loaded { get; set; }
     }
+
+    /// <summary>配車の判断に渡す移動コスト（行けなければ、ない）。</summary>
+    private static TimeSpan? CostOf(MoveEstimate estimate) => estimate switch
+    {
+        ReachableEstimate reachable => reachable.Duration,
+        UnreachableEstimate => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(estimate), estimate, "知らない移動コストの見積もりです。"),
+    };
 }

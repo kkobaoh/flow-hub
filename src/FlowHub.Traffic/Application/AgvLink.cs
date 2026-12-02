@@ -71,7 +71,7 @@ public sealed class AgvLink(TrafficService traffic)
         EmergencyStopCommand c => new AgvEmergencyStopCommand(c.Number),
         AlarmClearCommand c => new AgvAlarmClearCommand(c.Number),
         PositionResetCommand c => new AgvPositionResetCommand(c.Number, new PanelId(c.Position.NodeId), new Heading(c.Position.Heading)),
-        LowerCarrierCommand c => new AgvLowerCarrierCommand(c.Number, c.HeightMm),
+        LowerCarrierCommand c => new AgvLowerCarrierCommand(c.Number, c.HeightMm is { } height ? CarrierLowering.To(height) : CarrierLowering.Measure),
         RaiseCarrierCommand c => new AgvRaiseCarrierCommand(c.Number),
         _ => throw new InvalidOperationException($"知らないコマンドです：{command.GetType().Name}"),
     };

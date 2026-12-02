@@ -129,8 +129,8 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
 
-        Assert.Equal(1600.0 / 500, service.EstimateMoveCost(Agv, T)!.Value.TotalSeconds, precision: 6);
-        Assert.Null(service.EstimateMoveCost(Agv, X));
+        Assert.Equal(1600.0 / 500, Assert.IsType<ReachableEstimate>(service.EstimateMoveCost(Agv, T)).Duration.TotalSeconds, precision: 6);
+        Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, X));
     }
 
     // ---- キャリア ----
@@ -320,7 +320,7 @@ public class TrafficServiceTests
         using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
 
-        Assert.Null(service.EstimateMoveCost(Agv, T));
+        Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, T));
     }
 
     [Fact]

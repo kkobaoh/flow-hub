@@ -54,7 +54,7 @@ internal static class AgvMessages
                 break;
             case AgvLowerCarrierCommand lower:
                 json["type"] = "lowerCarrier";
-                if (lower.HeightMm is { } height)
+                if (lower.Height is LowerCarrierTo { HeightMm: var height })
                 {
                     json["heightMm"] = height;
                 }

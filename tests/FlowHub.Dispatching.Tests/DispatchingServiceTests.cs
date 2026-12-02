@@ -61,7 +61,7 @@ public class DispatchingServiceTests
 
         public AgvView GetAgv(AgvId id) => Agvs[id];
 
-        public TimeSpan? EstimateMoveCost(AgvId id, PanelId destination) => TimeSpan.FromSeconds(10);
+        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(10));
 
         public bool IsReservedByOther(PanelId panel, AgvId self) => ReservedByOthers.Contains(panel);
 

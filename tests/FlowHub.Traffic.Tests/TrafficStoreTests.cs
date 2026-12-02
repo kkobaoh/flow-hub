@@ -126,7 +126,7 @@ public sealed class TrafficStoreTests : IDisposable
         await store.AddAgvAsync(new AgvId("AGV-2"), "small", Token);
         await store.AddAgvAsync(Agv, "small", Token);
 
-        Assert.Equal([new TrafficAgvRegistration(Agv, "small"), new TrafficAgvRegistration(new AgvId("AGV-2"), "small")], await store.LoadAgvRegistrationsAsync(Token));
+        Assert.Equal([new TrafficAgvRegistration(Agv, AgvTypeChoice.Of("small")), new TrafficAgvRegistration(new AgvId("AGV-2"), AgvTypeChoice.Of("small"))], await store.LoadAgvRegistrationsAsync(Token));
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class TrafficStoreTests : IDisposable
 
         await store.AddUnconfiguredAgvAsync(Agv, Token);
         await store.AddUnconfiguredAgvAsync(Agv, Token); // 2回目は何もしない
-        Assert.Equal([new TrafficAgvRegistration(Agv, null)], await store.LoadAgvRegistrationsAsync(Token));
+        Assert.Equal([new TrafficAgvRegistration(Agv, AgvTypeChoice.Undecided)], await store.LoadAgvRegistrationsAsync(Token));
         Assert.Empty(await store.LoadAgvsAsync(Token)); // 種類が決まるまでは、動かす AGV に入れない
         Assert.Equal(ControlStatus.Detached, store.StatusOf(Agv));
 

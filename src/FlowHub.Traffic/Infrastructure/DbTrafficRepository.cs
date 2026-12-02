@@ -98,14 +98,14 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     {
         await using var context = createContext();
         var rows = await context.Agvs.ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => new TrafficAgvRegistration(new AgvId(r.Id), r.TypeId))];
+        return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => new TrafficAgvRegistration(new AgvId(r.Id), r.TypeId is { } typeId ? AgvTypeChoice.Of(typeId) : AgvTypeChoice.Undecided))];
     }
 
     public async Task AddAgvAsync(TrafficAgvRegistration registration, ControlStatus status, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(registration);
         await using var context = createContext();
-        context.Agvs.Add(new AgvRow { Id = registration.Id.Value, TypeId = registration.TypeId, ControlStatus = status });
+        context.Agvs.Add(new AgvRow { Id = registration.Id.Value, TypeId = registration.Type is AgvTypeChosen chosen ? chosen.TypeId : null, ControlStatus = status });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 

@@ -111,9 +111,9 @@ internal sealed partial class FleetCatalog(
             .Select(id => (Traffic: inTraffic.GetValueOrDefault(id), Dispatching: inDispatching.GetValueOrDefault(id), Id: id))
             .Select(a => new AgvRegistrationView(
                 a.Id.Value,
-                a.Traffic?.TypeId ?? a.Dispatching?.TypeId,
+                (a.Traffic?.Type as AgvTypeChosen)?.TypeId ?? a.Dispatching?.TypeId,
                 a.Dispatching?.Carrier.Value,
-                a.Traffic is null ? "dispatchOnly" : a.Dispatching is not null ? "both" : a.Traffic.TypeId is null ? "unconfigured" : "trafficOnly"))
+                a.Traffic is null ? "dispatchOnly" : a.Dispatching is not null ? "both" : a.Traffic.Type is AgvTypeUndecided ? "unconfigured" : "trafficOnly"))
             .ToArray();
 
         var (chargeAt, resumeAt) = await dispatchingStore.ChargingDefaultsAsync(cancellationToken).ConfigureAwait(false);

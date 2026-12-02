@@ -72,12 +72,12 @@ public class AgvViewTests
     public async Task 充電残量はまだ届いていなければわからず届いたら最後の値を持つ()
     {
         var service = await ReadyAsync();
-        Assert.Null(service.GetAgv(Agv).BatteryPercent);
+        Assert.Equal(BatteryLevel.NotReported, service.GetAgv(Agv).Battery);
 
         await service.HandleBatteryChangedAsync(Agv, 57, None);
         await service.HandleBatteryChangedAsync(Agv, 55, None);
 
-        Assert.Equal(55, service.GetAgv(Agv).BatteryPercent);
+        Assert.Equal(BatteryLevel.Of(55), service.GetAgv(Agv).Battery);
     }
 
     [Fact]

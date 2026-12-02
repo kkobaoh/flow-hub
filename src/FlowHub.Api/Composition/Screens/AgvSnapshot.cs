@@ -59,7 +59,7 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
             StateText(view.State),
             ControlText(view.Control),
             view.CarrierMoving,
-            view.BatteryPercent)
+            view.Battery is BatteryReported battery ? battery.Percent : null)
         {
             ReservedPanels = [.. view.ReservedPanels.Select(p => p.Value)],
             Route = [.. view.RoutePanels.Select(p => p.Value)],

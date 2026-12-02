@@ -66,8 +66,8 @@ public sealed record AgvView(AgvId Id, Pose? Position, AgvState State, bool Carr
     /// <summary>キャリアを上げている途中か、下げている途中か。</summary>
     public bool CarrierMoving { get; init; }
 
-    /// <summary>最後に AGV から届いた充電残量（%）。起動してから一度も届いていなければ null。</summary>
-    public int? BatteryPercent { get; init; }
+    /// <summary>最後に AGV から届いた充電残量（起動してから一度も届いていないこともある）。</summary>
+    public BatteryLevel Battery { get; init; } = BatteryLevel.NotReported;
 
     /// <summary>予約しているパネル（いるパネルも含む）。</summary>
     public IReadOnlyList<PanelId> ReservedPanels { get; init; } = [];
@@ -95,4 +95,29 @@ public enum MoveResult
 
     /// <summary>今は、ほかの AGV に塞がれていて行けない（全台の計画が立てられない）。その場で待ち、計画を立て直すたびに、また試す（行けるようになったら出発する）。</summary>
     Waiting,
+}
+
+/// <summary>最後に AGV から届いた充電残量。</summary>
+public abstract record BatteryLevel
+{
+    /// <summary>起動してから一度も届いていない。</summary>
+    public static BatteryLevel NotReported { get; } = new BatteryNotReported();
+
+    public static BatteryLevel Of(int percent) => new BatteryReported(percent);
+}
+
+/// <summary>起動してから一度も届いていない。</summary>
+public sealed record BatteryNotReported : BatteryLevel;
+
+/// <summary>届いた充電残量（%。0〜100）。</summary>
+public sealed record BatteryReported : BatteryLevel
+{
+    public BatteryReported(int Percent)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(Percent);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(Percent, 100);
+        this.Percent = Percent;
+    }
+
+    public int Percent { get; }
 }

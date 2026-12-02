@@ -14,7 +14,7 @@ public interface ITrafficService
     AgvView GetAgv(AgvId id);
 
     /// <summary>AGV の今の位置から、パネルまでの移動コスト（所要時間）。経路が見つからなければ null。予約は考えない。</summary>
-    TimeSpan? EstimateMoveCost(AgvId id, PanelId destination);
+    MoveEstimate EstimateMoveCost(AgvId id, PanelId destination);
 
     /// <summary>ほかの AGV がそのパネルを予約しているか。</summary>
     bool IsReservedByOther(PanelId panel, AgvId self);
@@ -52,4 +52,28 @@ public interface ITrafficService
     /// <exception cref="InvalidOperationException">切り替えの条件を満たさないとき。</exception>
     /// <exception cref="ArgumentException">切り離しから切り替えるのに、位置を指定していないとき。</exception>
     Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null);
+}
+
+/// <summary>パネルまでの移動コスト（所要時間）の見積もり。</summary>
+public abstract record MoveEstimate
+{
+    /// <summary>経路が見つからない（位置がわからないときも）。</summary>
+    public static MoveEstimate Unreachable { get; } = new UnreachableEstimate();
+
+    public static MoveEstimate Of(TimeSpan duration) => new ReachableEstimate(duration);
+
+    /// <summary>所要時間。行けなければ <see cref="TimeSpan.MaxValue"/>（並べるときに、一番うしろにするため）。</summary>
+    public abstract TimeSpan DurationOrMax { get; }
+}
+
+/// <summary>経路が見つからない（位置がわからないときも）。</summary>
+public sealed record UnreachableEstimate : MoveEstimate
+{
+    public override TimeSpan DurationOrMax => TimeSpan.MaxValue;
+}
+
+/// <summary>行ける。所要時間。</summary>
+public sealed record ReachableEstimate(TimeSpan Duration) : MoveEstimate
+{
+    public override TimeSpan DurationOrMax => Duration;
 }

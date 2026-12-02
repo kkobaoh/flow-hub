@@ -29,7 +29,7 @@ public class DispatchingSubscriptionsTests
 
         public AgvView GetAgv(AgvId id) => new(id, new Pose("A", 0), AgvState.Idle, true, 0);
 
-        public TimeSpan? EstimateMoveCost(AgvId id, PanelId destination) => TimeSpan.FromSeconds(1);
+        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(1));
 
         public bool IsReservedByOther(PanelId panel, AgvId self) => false;
 
