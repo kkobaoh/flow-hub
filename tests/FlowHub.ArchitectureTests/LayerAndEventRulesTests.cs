@@ -172,6 +172,135 @@ public class LayerAndEventRulesTests
         Assert.Empty(structs);
     }
 
+    /// <summary>ほかのコンテキストに見せる型の、null になりうる項目（プロパティ、フィールド、メソッドの引数と戻り値）。</summary>
+    private static string[] NullableMembers(string context)
+    {
+        var nullability = new NullabilityInfoContext();
+        bool Nullable(NullabilityInfo info) => info.ReadState == NullabilityState.Nullable || info.WriteState == NullabilityState.Nullable;
+        var found = new List<string>();
+        foreach (var type in TypesOf(context).Where(type => type.IsVisible && LayerOf(type) == Layer.None && type.Namespace?.EndsWith(".Contracts", StringComparison.Ordinal) == true))
+        {
+            const BindingFlags members = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            foreach (var property in type.GetProperties(members).Where(p => p.Name != "EqualityContract"))
+            {
+                if (Nullable(nullability.Create(property))) found.Add($"{type.FullName}.{property.Name}");
+            }
+
+            foreach (var field in type.GetFields(members))
+            {
+                if (Nullable(nullability.Create(field))) found.Add($"{type.FullName}.{field.Name}");
+            }
+
+            foreach (var method in type.GetMethods(members).Where(m => !m.IsSpecialName && m.Name is not ("Equals" or "<Clone>$" or "PrintMembers" or "CompareTo")).Cast<MethodBase>().Concat(type.GetConstructors()))
+            {
+                if (method is MethodInfo info && Nullable(nullability.Create(info.ReturnParameter))) found.Add($"{type.FullName}.{method.Name}() の戻り値");
+                foreach (var parameter in method.GetParameters().Where(p => !p.IsOut && Nullable(nullability.Create(p))))
+                {
+                    found.Add($"{type.FullName}.{method.Name}({parameter.Name})");
+                }
+            }
+        }
+
+        return [.. found.Distinct().Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// まだ null で意味を表している項目（backlog #30 で直している途中）。直したら、ここから消す。新しく足さない。
+    /// </summary>
+    private static readonly HashSet<string> StillNullable =
+    [
+        "FlowHub.Consumables.Contracts.AtTransferUnit..ctor(PlannedSlot)",
+        "FlowHub.Consumables.Contracts.AtTransferUnit.PlannedSlot",
+        "FlowHub.Consumables.Contracts.CarriedConsumable..ctor(ReservedFor)",
+        "FlowHub.Consumables.Contracts.CarriedConsumable..ctor(Variety)",
+        "FlowHub.Consumables.Contracts.CarriedConsumable.ReservedFor",
+        "FlowHub.Consumables.Contracts.CarriedConsumable.Variety",
+        "FlowHub.Consumables.Contracts.ConsumableRecord..ctor(DesignatedFor)",
+        "FlowHub.Consumables.Contracts.ConsumableRecord..ctor(ProcessType)",
+        "FlowHub.Consumables.Contracts.ConsumableRecord..ctor(Variety)",
+        "FlowHub.Consumables.Contracts.ConsumableRecord.DesignatedFor",
+        "FlowHub.Consumables.Contracts.ConsumableRecord.ProcessType",
+        "FlowHub.Consumables.Contracts.ConsumableRecord.Variety",
+        "FlowHub.Consumables.Contracts.DeviceRecovery..ctor(Variety)",
+        "FlowHub.Consumables.Contracts.DeviceRecovery.Variety",
+        "FlowHub.Consumables.Contracts.HeldConsumable..ctor(Variety)",
+        "FlowHub.Consumables.Contracts.HeldConsumable.Variety",
+        "FlowHub.Consumables.Contracts.InProcessing..ctor(HomeSlot)",
+        "FlowHub.Consumables.Contracts.InProcessing.HomeSlot",
+        "FlowHub.Consumables.Contracts.StationItem..ctor(Variety)",
+        "FlowHub.Consumables.Contracts.StationItem.Variety",
+        "FlowHub.Consumables.Contracts.UnknownLocation..ctor(Device)",
+        "FlowHub.Consumables.Contracts.UnknownLocation..ctor(Slot)",
+        "FlowHub.Consumables.Contracts.UnknownLocation.Device",
+        "FlowHub.Consumables.Contracts.UnknownLocation.Slot",
+        "FlowHub.Dispatching.Contracts.IDispatchingRegistry.AddAgvTypeAsync(goChargeBelowPercent)",
+        "FlowHub.Dispatching.Contracts.IDispatchingRegistry.AddAgvTypeAsync(resumeAtPercent)",
+        "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(minutes)",
+        "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(name)",
+        "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(permissions)",
+        "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(roleId)",
+        "FlowHub.Identity.Contracts.UserDetails..ctor(LastLogin)",
+        "FlowHub.Identity.Contracts.UserDetails..ctor(LockedUntil)",
+        "FlowHub.Identity.Contracts.UserDetails..ctor(LockToken)",
+        "FlowHub.Identity.Contracts.UserDetails.LastLogin",
+        "FlowHub.Identity.Contracts.UserDetails.LockedUntil",
+        "FlowHub.Identity.Contracts.UserDetails.LockToken",
+        "FlowHub.Map.Contracts.DraftPanel..ctor(CarrierLoweringHeading)",
+        "FlowHub.Map.Contracts.DraftPanel..ctor(Outline)",
+        "FlowHub.Map.Contracts.DraftPanel.CarrierLoweringHeading",
+        "FlowHub.Map.Contracts.DraftPanel.Outline",
+        "FlowHub.Map.Contracts.IMapEditor.SetManualCarrierHeight(heightMm)",
+        "FlowHub.Map.Contracts.IMapStore.CarrierHeightOf() の戻り値",
+        "FlowHub.Map.Contracts.IMapStore.CarrierHeightSettingOf() の戻り値",
+        "FlowHub.Map.Contracts.IMapStore.Current",
+        "FlowHub.Map.Contracts.MapDraftState..ctor(Saved)",
+        "FlowHub.Map.Contracts.MapDraftState.Saved",
+        "FlowHub.Map.Contracts.MapSnapshot.Create(drawing)",
+        "FlowHub.Map.Contracts.MapSnapshot.Create(options)",
+        "FlowHub.Map.Contracts.MapSnapshot.Drawing",
+        "FlowHub.Map.Contracts.MapSnapshotResult..ctor(Snapshot)",
+        "FlowHub.Map.Contracts.MapSnapshotResult.Snapshot",
+        "FlowHub.Map.Contracts.Panel.CarrierLoweringHeading",
+        "FlowHub.Map.Contracts.PanelPlacement..ctor(Outline)",
+        "FlowHub.Map.Contracts.PanelPlacement.Outline",
+        "FlowHub.Notifications.Contracts.INoticeBoard.PostAsync(requiredPermission)",
+        "FlowHub.Notifications.Contracts.Notice.RequiredPermission",
+        "FlowHub.PathPlanning.Contracts.AgentGoal..ctor(Heading)",
+        "FlowHub.PathPlanning.Contracts.AgentGoal.Heading",
+        "FlowHub.PathPlanning.Contracts.PlanningAgent..ctor(Goal)",
+        "FlowHub.PathPlanning.Contracts.PlanningAgent.Due",
+        "FlowHub.PathPlanning.Contracts.PlanningAgent.Goal",
+        "FlowHub.Routing.Contracts.RouteRequest..ctor(GoalHeading)",
+        "FlowHub.Routing.Contracts.RouteRequest.GoalHeading",
+        "FlowHub.ToolPlanning.Contracts.CargoCount..ctor(Variety)",
+        "FlowHub.ToolPlanning.Contracts.CargoCount.Variety",
+        "FlowHub.Traffic.Contracts.AgvLowerCarrierCommand..ctor(HeightMm)",
+        "FlowHub.Traffic.Contracts.AgvLowerCarrierCommand.HeightMm",
+        "FlowHub.Traffic.Contracts.AgvView..ctor(Position)",
+        "FlowHub.Traffic.Contracts.AgvView.BatteryPercent",
+        "FlowHub.Traffic.Contracts.AgvView.Position",
+        "FlowHub.Traffic.Contracts.AgvView.StopsAt",
+        "FlowHub.Traffic.Contracts.ITrafficService.ChangeControlStatusAsync(checkPermission)",
+        "FlowHub.Traffic.Contracts.ITrafficService.ChangeControlStatusAsync(position)",
+        "FlowHub.Traffic.Contracts.ITrafficService.EstimateMoveCost() の戻り値",
+        "FlowHub.Traffic.Contracts.ITrafficService.MoveAgvAsync(neededBy)",
+        "FlowHub.Traffic.Contracts.TrafficAgvRegistration..ctor(TypeId)",
+        "FlowHub.Traffic.Contracts.TrafficAgvRegistration.TypeId",
+    ];
+
+    /// <summary>業務の意味（「なし」「わからない」など）を null で表さない（ほかのコンテキストに見せる型では、null になりうる項目を置かない）。</summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void ほかのコンテキストに見せる型はnullで意味を表さない(string context)
+    {
+        var nullable = NullableMembers(context);
+        var added = nullable.Where(member => !StillNullable.Contains(member)).ToArray();
+        var fixedButListed = StillNullable.Where(member => member.StartsWith(context + ".", StringComparison.Ordinal) && !nullable.Contains(member)).ToArray();
+
+        Assert.True(added.Length == 0, "新しく null で意味を表している：" + Environment.NewLine + string.Join(Environment.NewLine, added));
+        Assert.True(fixedButListed.Length == 0, "直したので、StillNullable から消す：" + Environment.NewLine + string.Join(Environment.NewLine, fixedButListed));
+    }
+
     // ---- イベント ----
 
     [Fact]
