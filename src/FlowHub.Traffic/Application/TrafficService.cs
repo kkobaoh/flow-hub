@@ -67,6 +67,9 @@ public sealed class TrafficService(
     /// <summary>通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいか。</summary>
     private bool _evacuationEnabled = true;
 
+    /// <summary>全台の計画を、一度でも立てたか（立てるまでは、1台だけ足せない）。</summary>
+    private bool _planned;
+
     /// <summary>タイマーなど、リクエストの外で状態を変えたあとに呼ぶ後始末（組み立てが渡す。なければ呼ばない）。</summary>
     private Func<CancellationToken, Task>? _afterBackgroundWork;
 
@@ -557,7 +560,8 @@ public sealed class TrafficService(
     }
 
     /// <summary>
-    /// AGV をパネルへ動かす。全台の経路を計画し直し、パネルごとの通る順番を守らせて走らせる。着いたら <see cref="AgvArrived"/> で知らせる。
+    /// AGV をパネルへ動かす。その AGV を今の計画の一番あとに1台だけ足し（足せなければ、全台の経路を計画し直し）、
+    /// パネルごとの通る順番を守らせて走らせる。着いたら <see cref="AgvArrived"/> で知らせる。
     /// </summary>
     /// <param name="neededBy">搬送の必要時刻（計画の順番に使う）。搬送のない移動は null。</param>
     /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
@@ -575,7 +579,10 @@ public sealed class TrafficService(
             entry.Destination = destination;
             entry.NeededBy = neededBy;
             entry.RequestOrder = ++_requestOrder;
-            ReplanAll();
+            if (!TryAddToPlan(entry))
+            {
+                ReplanAll();
+            }
 
             switch (entry.PlanStatus)
             {
@@ -1155,6 +1162,7 @@ public sealed class TrafficService(
             .ToArray();
         var request = new PlanningRequest(map, ordered.Select(ToPlanningAgent).ToArray(), obstacles, _planning.ImprovementBudget, _planning.Horizon);
         var result = FleetPlanner.Plan(request);
+        _planned = true;
 
         // 全台の経路を入れ替えてから、まとめて区間を渡す（途中で渡すと、ほかの AGV の古い経路で順番を判断してしまうため）
         _passingGate.Update(result.PassingOrder);
@@ -1172,6 +1180,78 @@ public sealed class TrafficService(
         }
 
         DispatchAll();
+    }
+
+    /// <summary>
+    /// 動かす頼みの AGV を、今の計画（ほかの AGV の残りの経路とパネルを通る順番）を変えずに、一番あとに1台だけ足す。
+    /// </summary>
+    /// <remarks>
+    /// ほかの AGV は、残りの経路を取り消せない動作として固定し、足す AGV だけを、それを避けて計画する。
+    /// 足した AGV は、通るパネルごとに、今の順番の一番あとに通る（ほかの AGV は、足した AGV を待たない）。
+    /// </remarks>
+    /// <returns>足せたら true。足せない（<see cref="PlanAdditionCheck"/>）か、足しても行けなければ false（全台を立て直す）。</returns>
+    private bool TryAddToPlan(AgvEntry entry)
+    {
+        var travel = entry.Travel;
+        if (_passingGate is null || travel.Position is null || IsFixedInPlan(entry))
+        {
+            return false; // 計画で動かす AGV でなければ、全台の計画のほうで扱う
+        }
+
+        var others = _agvs.Values.Where(e => e != entry && e.Travel.Position is not null && !IsDetachedForGood(e)).ToArray();
+        var check = PlanAddition.Check(
+            _planned,
+            moving: travel.CommittedCommands.Count > 0 || travel.RemainingSections.Count > 0,
+            new PanelId(travel.Position.NodeId),
+            others.Select(e => e.Travel.RemainingRoutePanels).OfType<IReadOnlyList<PanelId>>());
+        var agent = ToPlanningAgent(entry);
+        if (check != PlanAdditionCheck.CanAdd || agent.Goal is null)
+        {
+            return false;
+        }
+
+        var obstacles = others.Where(IsFixedInPlan).Select(e => new PlanningObstacle(e.Travel.Id.Value, OccupiedPanels(e))).ToArray();
+        var fixedAgents = others.Where(e => !IsFixedInPlan(e)).OrderBy(e => e.Travel.Id.Value, StringComparer.Ordinal).Select(ToFixedPlanningAgent);
+        var request = new PlanningRequest(PlanningMapFactory.FromMap(CurrentMap()), [.. fixedAgents, agent], obstacles, TimeSpan.Zero, _planning.Horizon);
+        var result = FleetPlanner.Plan(request);
+        var plan = result.Plans.Single(p => p.AgentId == agent.Id);
+        if (plan.Status != PlanStatus.Planned)
+        {
+            return false;
+        }
+
+        _passingGate.Append(travel.Id, result.PassingOrder);
+        entry.PlanStatus = plan.Status;
+        var sections = TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions), SpecialPanelHeadings());
+        if (sections.Count > 0)
+        {
+            travel.SetRoute(sections, dispatchNow: false);
+        }
+
+        DispatchAll();
+        return true;
+    }
+
+    /// <summary>計画で動かせない AGV（障害物）：システムが動かさない、逃がしている、止まっている。全台の計画と同じ分け方。</summary>
+    private static bool IsFixedInPlan(AgvEntry entry) =>
+        (!IsSystemControlled(entry) && !IsManualMoving(entry)) || entry.EscapingTo is not null || IsObstacle(entry);
+
+    /// <summary>1台だけ足すときの、ほかの AGV：渡した指示と残りの経路を、取り消せない動作として固定し、終えたらそこに止まり続ける。</summary>
+    private PlanningAgent ToFixedPlanningAgent(AgvEntry entry)
+    {
+        var travel = entry.Travel;
+        var pose = travel.Position!;
+        var motion = entry.Motion;
+        return new PlanningAgent(
+            travel.Id.Value,
+            new AgentPose(pose.NodeId, pose.Heading),
+            new AgentMotion(motion.ForwardSpeedMmPerSecond, motion.BackwardSpeedMmPerSecond, motion.RotationSpeedDegreesPerSecond),
+            Goal: null,
+            ToActions(pose.NodeId, travel.CommittedCommands.Concat(travel.RemainingSections.SelectMany(section => section.Commands))),
+            Movable: false)
+        {
+            KeepOrder = true,
+        };
     }
 
     /// <summary>行き先と、まだ渡していない残りの経路を捨てる。</summary>
@@ -1246,35 +1326,43 @@ public sealed class TrafficService(
         }
     }
 
-    private PlanningAgent ToPlanningAgent(AgvEntry entry)
+    /// <summary>走行のコマンドを、全台の計画の動作に変える。</summary>
+    private static List<AgentAction> ToActions(string startNode, IEnumerable<TravelCommand> commands)
     {
-        var travel = entry.Travel;
-        var pose = travel.Position!;
-        var committed = new List<AgentAction>();
-        var node = pose.NodeId;
-        foreach (var step in travel.CommittedCommands)
+        var actions = new List<AgentAction>();
+        var node = startNode;
+        foreach (var step in commands)
         {
             switch (step)
             {
                 case ForwardCommand forward:
-                    committed.Add(new MoveAction(AgentDirection.Forward, node, forward.To.Value, forward.DistanceMm));
+                    actions.Add(new MoveAction(AgentDirection.Forward, node, forward.To.Value, forward.DistanceMm));
                     node = forward.To.Value;
                     break;
                 case BackwardCommand backward:
-                    committed.Add(new MoveAction(AgentDirection.Backward, node, backward.To.Value, backward.DistanceMm));
+                    actions.Add(new MoveAction(AgentDirection.Backward, node, backward.To.Value, backward.DistanceMm));
                     node = backward.To.Value;
                     break;
                 case FreeRotateCommand free:
-                    committed.Add(new RotateAction(node, free.Heading));
+                    actions.Add(new RotateAction(node, free.Heading));
                     break;
                 case RotateSpecialCommand special:
-                    committed.Add(new RotateAction(node, special.Heading));
+                    actions.Add(new RotateAction(node, special.Heading));
                     break;
                 case RotateCommand rotate:
-                    committed.Add(new RotateAction(node, rotate.Heading));
+                    actions.Add(new RotateAction(node, rotate.Heading));
                     break;
             }
         }
+
+        return actions;
+    }
+
+    private PlanningAgent ToPlanningAgent(AgvEntry entry)
+    {
+        var travel = entry.Travel;
+        var pose = travel.Position!;
+        var committed = ToActions(pose.NodeId, travel.CommittedCommands);
 
         var goal = entry.Destination is { } destination && travel.Carrier == CarrierState.Raised ? new AgentGoal(destination.Value, GoalHeadingOf(entry, destination)) : null;
         var motion = entry.Motion;

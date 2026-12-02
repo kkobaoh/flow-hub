@@ -48,6 +48,36 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
             pair => (IReadOnlyList<AgvId>)pair.Value.Select(owner => new AgvId(owner)).ToArray());
     }
 
+    /// <summary>
+    /// 1台だけ足したら、その AGV を、通るパネルごとに今の順番の一番あとに足す。今の順番のほかの AGV は入れ替えない。
+    /// その AGV の前の順番の位置は捨てる。
+    /// </summary>
+    /// <param name="planned">足した計画の、ノードごとの通る順番。足した AGV のぶんだけを使う（ほかの AGV の順番は使わない）。</param>
+    public void Append(AgvId agv, IReadOnlyDictionary<string, IReadOnlyList<string>> planned)
+    {
+        ArgumentNullException.ThrowIfNull(planned);
+        var order = _order.ToDictionary(pair => pair.Key, pair => pair.Value.Where(owner => owner != agv).ToList());
+        foreach (var (node, owners) in planned)
+        {
+            var visits = owners.Count(owner => owner == agv.Value);
+            if (visits == 0)
+            {
+                continue;
+            }
+
+            var panel = new PanelId(node);
+            if (!order.TryGetValue(panel, out var queue))
+            {
+                queue = [];
+                order[panel] = queue;
+            }
+
+            queue.AddRange(Enumerable.Repeat(agv, visits));
+        }
+
+        _order = order.Where(pair => pair.Value.Count > 0).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<AgvId>)pair.Value.ToArray());
+    }
+
     public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => Ahead(agv, panels).Count == 0;
 
     /// <summary>

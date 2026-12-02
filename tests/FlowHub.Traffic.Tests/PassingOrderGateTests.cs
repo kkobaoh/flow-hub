@@ -26,6 +26,34 @@ public class PassingOrderGateTests
     }
 
     [Fact]
+    public void 一台だけ足すとそのAGVは今の順番のどのAGVよりもあとに通り前の順番の位置は捨てる()
+    {
+        var agv3 = new AgvId("AGV-3");
+        var (gate, remaining) = Gate(("M", ["AGV-1", "AGV-2"]), ("N", ["AGV-3", "AGV-1"]));
+        remaining[Agv1] = Panels("N", "M", "S");
+        remaining[Agv2] = Panels("E", "M", "W");
+        remaining[agv3] = Panels("X", "M", "S");
+
+        // 足した計画では、時刻の上は AGV-3 が先に M を通るが、今の順番の AGV は入れ替えない
+        gate.Append(agv3, new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["X"] = ["AGV-3"],
+            ["M"] = ["AGV-3", "AGV-2", "AGV-1"],
+            ["S"] = ["AGV-1", "AGV-3"],
+        });
+
+        var first = gate.Ahead(agv3, Panels("M"));
+        remaining[Agv1] = Panels("S"); // AGV-1 が M を通り終えた
+        var second = gate.Ahead(agv3, Panels("M"));
+
+        Assert.Equal([Agv1], first);
+        Assert.Equal([Agv2], second);
+        Assert.Empty(gate.Ahead(agv3, Panels("S"))); // 足した計画のほかの AGV の順番は使わない
+        Assert.True(gate.IsMyTurn(agv3, Panels("X")));
+        Assert.True(gate.IsMyTurn(Agv1, Panels("N"))); // 前の順番の AGV-3 は捨てた
+    }
+
+    [Fact]
     public void 先に通る予定のAGVが通り終えるまで自分の番にならない()
     {
         var (gate, remaining) = Gate(("M", ["AGV-1", "AGV-2"]));
