@@ -538,7 +538,7 @@ public sealed class DispatchingService(
     /// </summary>
     private async Task ParkAsync(CancellationToken cancellationToken)
     {
-        if (mapStore.Current is not { } map)
+        if (mapStore.Current is not PublishedMap { Snapshot: var map })
         {
             return; // マップがなければ、AGV もマップの上にいない
         }
@@ -971,7 +971,7 @@ public sealed class DispatchingService(
     }
 
     private MapSnapshot CurrentMap() =>
-        mapStore.Current ?? throw new InvalidOperationException("マップがまだ公開されていません。");
+        mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
     private AgvDispatch Agv(AgvId id) =>
         _agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。");

@@ -114,8 +114,8 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         using var context = createContext();
         var row = context.Drafts.Find(MapDraftRow.SingleId);
         return row is null
-            ? new MapDraftState(0, null)
-            : new MapDraftState(row.Revision, row.Content is { } content && row.SavedAt is { } savedAt ? new SavedMapDraft(Deserialize(content), savedAt) : null);
+            ? new MapDraftState(0, DraftContent.None)
+            : new MapDraftState(row.Revision, row.Content is { } content && row.SavedAt is { } savedAt ? new SavedMapDraft(Deserialize(content), savedAt) : DraftContent.None);
     }
 
     public void WriteDraft(MapDraftState state)
@@ -130,8 +130,8 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         }
 
         row.Revision = state.Revision;
-        row.SavedAt = state.Saved?.SavedAt.ToUniversalTime();
-        row.Content = state.Saved is { } saved ? JsonSerializer.Serialize(saved.Draft) : null;
+        row.SavedAt = (state.Saved as SavedMapDraft)?.SavedAt.ToUniversalTime();
+        row.Content = state.Saved is SavedMapDraft saved ? JsonSerializer.Serialize(saved.Draft) : null;
         context.SaveChanges();
     }
 

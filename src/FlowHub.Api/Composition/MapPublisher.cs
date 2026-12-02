@@ -95,7 +95,7 @@ internal sealed partial class MapPublisher(
                 return Refused(MapPublishResult.Stale);
             }
 
-            draft ??= shared.Saved?.Draft;
+            draft ??= (shared.Saved as SavedMapDraft)?.Draft;
             if (draft is null) return Refused(MapPublishResult.NoSavedDraft);
 
             return await dispatching.PublishMapWhileStoppedAsync(

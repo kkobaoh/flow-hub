@@ -90,7 +90,7 @@ public sealed class InitialDataTests : IDisposable
     {
         var options = Database;
         var map = await MapDatabase.OpenAsync(b => Databases.Configure(b, options, MapDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        return map.Current;
+        return map.Current is PublishedMap { Snapshot: var snapshot } ? snapshot : null;
     }
 
     [Fact]

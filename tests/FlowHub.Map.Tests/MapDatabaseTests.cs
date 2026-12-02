@@ -72,7 +72,7 @@ public sealed class MapDatabaseTests : IDisposable
     {
         var store = await OpenAsync();
 
-        Assert.Null(store.Current);
+        Assert.IsType<NoPublishedMap>(store.Current);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        var map = reopened.Current!;
+        var map = ((PublishedMap)reopened.Current).Snapshot;
         Assert.Equal(ThreePanels().Panels, map.Panels);
         Assert.Equal(ThreePanels().Connections, map.Connections);
     }
@@ -96,7 +96,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        var drawing = ((Drawn)reopened.Current!.Drawing).Drawing;
+        var drawing = ((Drawn)((PublishedMap)reopened.Current).Snapshot.Drawing).Drawing;
         Assert.Equal(1000, drawing.PanelSizeMm);
         Assert.Equal(new PanelPlacement(new GridPosition(2, 0), CrossOffset.None, UnderT), drawing.Placements[T]);
         Assert.Equal(new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None), drawing.Placements[A]);
@@ -109,7 +109,7 @@ public sealed class MapDatabaseTests : IDisposable
         var undrawn = MapSnapshot.Create([new Panel(A, PanelType.Normal, false)], []).Snapshot!;
 
         Assert.Throws<ArgumentException>(() => store.Publish(undrawn));
-        Assert.Null(store.Current);
+        Assert.IsType<NoPublishedMap>(store.Current);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(special, reopened.Current!.Panels[1]);
+        Assert.Equal(special, ((PublishedMap)reopened.Current).Snapshot.Panels[1]);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class MapDatabaseTests : IDisposable
         var reopened = await OpenAsync();
 
         Assert.Equal([1, 2], await reopened.GetPublishedVersionsAsync(Token));
-        Assert.Equal(TwoPanels().Connections, reopened.Current!.Connections);
+        Assert.Equal(TwoPanels().Connections, ((PublishedMap)reopened.Current).Snapshot.Connections);
     }
 
     // ---- キャリアの高さ ----
@@ -163,7 +163,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(120, reopened.CarrierHeightOf(T));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -172,14 +172,14 @@ public sealed class MapDatabaseTests : IDisposable
         var store = await OpenAsync();
         store.Publish(ThreePanels());
         store.SetCarrierHeight(T, 120, T0);
-        Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), store.CarrierHeightSettingOf(T));
+        Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), store.CarrierHeightOf(T));
 
         var saved = store.SetManualCarrierHeight(T, 150, T0.AddMinutes(1));
 
         Assert.Equal(CarrierHeightSaveResult.Saved, saved);
         var reopened = await OpenAsync();
-        Assert.Equal(new CarrierHeightSetting(150, CarrierHeightSource.Manual, T0.AddMinutes(1)), reopened.CarrierHeightSettingOf(T));
-        Assert.Equal(150, reopened.CarrierHeightOf(T));
+        Assert.Equal(new CarrierHeightSetting(150, CarrierHeightSource.Manual, T0.AddMinutes(1)), reopened.CarrierHeightOf(T));
+        Assert.Equal(150, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -189,12 +189,12 @@ public sealed class MapDatabaseTests : IDisposable
         store.Publish(ThreePanels());
         store.SetManualCarrierHeight(T, 150, T0);
 
-        Assert.Equal(CarrierHeightSaveResult.Saved, store.SetManualCarrierHeight(T, null, T0.AddMinutes(1)));
+        Assert.Equal(CarrierHeightSaveResult.Saved, store.ClearManualCarrierHeight(T, T0.AddMinutes(1)));
 
         var reopened = await OpenAsync();
-        Assert.Null(reopened.CarrierHeightSettingOf(T));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
         reopened.SetCarrierHeight(T, 130, T0.AddMinutes(2));
-        Assert.Equal(130, reopened.CarrierHeightOf(T));
+        Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Equal(CarrierHeightSaveResult.NoMap, store.SetManualCarrierHeight(T, 150, T0));
         store.Publish(ThreePanels());
         Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetManualCarrierHeight(A, 150, T0));
-        Assert.Null(store.CarrierHeightSettingOf(A));
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(A));
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(120, reopened.CarrierHeightOf(T));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(135, reopened.CarrierHeightOf(T));
+        Assert.Equal(135, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.SetCarrierHeight(A, 120, T0));
 
         var reopened = await OpenAsync();
-        Assert.Null(reopened.CarrierHeightOf(A));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
         Assert.Equal(CarrierHeightSaveResult.Saved, manual);
-        Assert.Equal(new CarrierHeightSetting(140, CarrierHeightSource.Measured, T0.AddMinutes(1)), reopened.CarrierHeightSettingOf(x));
+        Assert.Equal(new CarrierHeightSetting(140, CarrierHeightSource.Measured, T0.AddMinutes(1)), reopened.CarrierHeightOf(x));
     }
 
     [Fact]
@@ -275,9 +275,9 @@ public sealed class MapDatabaseTests : IDisposable
         store.Publish(ThreePanels()); // 同じ ID で置き直した
 
         var reopened = await OpenAsync();
-        Assert.Null(afterRemoval);
-        Assert.Null(store.CarrierHeightOf(T));
-        Assert.Null(reopened.CarrierHeightOf(T));
+        Assert.Equal(CarrierHeightState.None, afterRemoval);
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
     }
 
     [Fact]
@@ -296,9 +296,9 @@ public sealed class MapDatabaseTests : IDisposable
         var reopened = await OpenAsync();
         var again = await OpenAsync();
 
-        Assert.Null(reopened.CarrierHeightOf(A));
-        Assert.Equal(120, reopened.CarrierHeightOf(T));
-        Assert.Null(again.CarrierHeightOf(A));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+        Assert.Equal(CarrierHeightState.None, again.CarrierHeightOf(A));
         await using var count = _connection.CreateCommand();
         count.CommandText = "SELECT COUNT(*) FROM carrier_heights WHERE PanelId = 'A'";
         Assert.Equal(0L, await count.ExecuteScalarAsync(Token));

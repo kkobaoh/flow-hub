@@ -244,8 +244,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// </summary>
     private ScreenMapState ReadMap()
     {
-        var map = _map.Current;
-        if (map?.Drawing is not Drawn { Drawing: var drawing })
+        if (_map.Current is not PublishedMap { Snapshot: { Drawing: Drawn { Drawing: var drawing } } map })
         {
             return ScreenMapState.Empty;
         }
@@ -264,7 +263,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
     private IReadOnlySet<PanelId> TransferPanels() =>
-        _map.Current?.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() ?? [];
+        _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() : [];
 
     /// <summary>
     /// 処理のあとの後始末。たまったイベントを届けてから、画面へ様子を送る（変わっていれば）。

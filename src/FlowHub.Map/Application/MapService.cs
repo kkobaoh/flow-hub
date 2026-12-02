@@ -14,13 +14,13 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     private MapSnapshot? _current;
     private int _version;
 
-    public MapSnapshot? Current
+    public CurrentMap Current
     {
         get
         {
             lock (_lock)
             {
-                return _current;
+                return _current is { } map ? new PublishedMap(map) : CurrentMap.NotPublished;
             }
         }
     }
@@ -90,19 +90,11 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         }
     }
 
-    public int? CarrierHeightOf(PanelId panel)
+    public CarrierHeightState CarrierHeightOf(PanelId panel)
     {
         lock (_lock)
         {
-            return _heights.TryGetValue(panel, out var height) ? height.HeightMm : null;
-        }
-    }
-
-    public CarrierHeightSetting? CarrierHeightSettingOf(PanelId panel)
-    {
-        lock (_lock)
-        {
-            return _heights.GetValueOrDefault(panel);
+            return _heights.TryGetValue(panel, out var height) ? height : CarrierHeightState.None;
         }
     }
 
@@ -129,13 +121,18 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         }
     }
 
-    public CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int? heightMm, DateTimeOffset setAt)
+    public CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt)
     {
-        if (heightMm is { } mm)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(mm, nameof(heightMm));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightMm);
+        return ChangeManually(panel, new CarrierHeightSet(new CarrierHeightSetting(heightMm, CarrierHeightSource.Manual, setAt)));
+    }
 
+    public CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt) =>
+        ChangeManually(panel, new CarrierHeightCleared());
+
+    /// <summary>人が画面から入れた高さを、公開中の版の受け渡しパネルなら残して使う。</summary>
+    private CarrierHeightSaveResult ChangeManually(PanelId panel, CarrierHeightChange change)
+    {
         lock (_lock)
         {
             if (_current is not { } map)
@@ -148,9 +145,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                 return CarrierHeightSaveResult.NotTransferPanel;
             }
 
-            Change(panel, heightMm is { } height
-                ? new CarrierHeightSet(new CarrierHeightSetting(height, CarrierHeightSource.Manual, setAt))
-                : new CarrierHeightCleared());
+            Change(panel, change);
             return CarrierHeightSaveResult.Saved;
         }
     }
@@ -196,7 +191,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                 return;
             }
 
-            repository.WriteDraft(new MapDraftState(current + 1, null));
+            repository.WriteDraft(new MapDraftState(current + 1, DraftContent.None));
         }
     }
 

@@ -155,7 +155,7 @@ public class TrafficServiceTests
         Assert.Equal([new LowerCarrierCommand(2, null)], await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None));
 
         await service.HandleCarrierHeightMeasuredAsync(Agv, 2, 118, CancellationToken.None);
-        Assert.Equal(118, map.CarrierHeightOf(T));
+        Assert.Equal(118, Assert.IsType<CarrierHeightSetting>(map.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]

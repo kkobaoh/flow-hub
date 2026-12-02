@@ -364,7 +364,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         using var response = await NotifyAsync(client, """{ "type": "carrierHeightMeasured", "number": 2, "heightMm": 135 }""");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(135, _map.CarrierHeightOf(T));
+        Assert.Equal(135, Assert.IsType<CarrierHeightSetting>(_map.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]

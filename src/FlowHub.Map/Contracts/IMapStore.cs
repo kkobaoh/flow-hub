@@ -8,14 +8,14 @@ namespace FlowHub.Map.Contracts;
 /// </remarks>
 public interface IMapStore
 {
-    /// <summary>今の版のマップ。まだ公開していなければ null。</summary>
-    MapSnapshot? Current { get; }
+    /// <summary>今の版のマップ（まだ公開していないこともある）。</summary>
+    CurrentMap Current { get; }
 
     /// <summary>今の版の番号（公開した順に 1 から）。まだ公開していなければ 0。</summary>
     int CurrentVersion { get; }
 
-    /// <summary>受け渡しパネルのキャリアを下げる高さ（mm）。設定されていなければ null。</summary>
-    int? CarrierHeightOf(PanelId panel);
+    /// <summary>受け渡しパネルのキャリアを下げる高さの設定（高さ、出どころ、日時。設定されていないこともある）。</summary>
+    CarrierHeightState CarrierHeightOf(PanelId panel);
 
     /// <summary>
     /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う。
@@ -24,8 +24,6 @@ public interface IMapStore
     /// <exception cref="ArgumentException">受け渡しパネル（特殊消耗品受け渡しパネルを含む）でないとき。</exception>
     void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 
-    /// <summary>受け渡しパネルのキャリアの高さの設定（高さ、出どころ、日時）。設定されていなければ null。</summary>
-    CarrierHeightSetting? CarrierHeightSettingOf(PanelId panel);
 }
 
 /// <summary>
@@ -37,10 +35,13 @@ public interface IMapEditor : IMapStore
     void Publish(MapSnapshot snapshot);
 
     /// <summary>
-    /// 人が画面から入れたキャリアの高さを設定する。すぐ使う。null なら設定なしにする（AGV が測る）。
+    /// 人が画面から入れたキャリアの高さを設定する。すぐ使う。
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">高さが 1 未満のとき（頼みの誤り）。</exception>
-    CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int? heightMm, DateTimeOffset setAt);
+    CarrierHeightSaveResult SetManualCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
+
+    /// <summary>人が画面からキャリアの高さを空にした。設定なしにする（次に下げるときに AGV が測る）。</summary>
+    CarrierHeightSaveResult ClearManualCarrierHeight(PanelId panel, DateTimeOffset setAt);
 
     /// <summary>今の下書き。</summary>
     MapDraftState ReadDraft();
@@ -53,3 +54,16 @@ public interface IMapEditor : IMapStore
     /// <summary>下書きを消す（公開したとき）。番号は進める（消す前に読んだ人の保存を断るため）。</summary>
     void DeleteDraft();
 }
+
+/// <summary>今の版のマップ。</summary>
+public abstract record CurrentMap
+{
+    /// <summary>まだ公開していない。</summary>
+    public static CurrentMap NotPublished { get; } = new NoPublishedMap();
+}
+
+/// <summary>まだ公開していない。</summary>
+public sealed record NoPublishedMap : CurrentMap;
+
+/// <summary>公開中の版のマップ。</summary>
+public sealed record PublishedMap(MapSnapshot Snapshot) : CurrentMap;

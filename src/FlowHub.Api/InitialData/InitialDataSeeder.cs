@@ -66,7 +66,7 @@ internal static partial class InitialDataSeeder
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(consumables);
 
-        var empty = map.Current is null
+        var empty = map.Current is NoPublishedMap
             && await traffic.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await dispatching.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);

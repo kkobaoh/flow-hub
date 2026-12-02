@@ -33,8 +33,8 @@ public sealed class MapDraftStoreTests : IDisposable
         PanelSizeMm: 1000,
         Panels:
         [
-            new DraftPanel(panelId, "Normal", HasChargingPin: false, CarrierLoweringHeading: null, Column: 0, Row: 0, CrossOffsetEastMm: 0, CrossOffsetSouthMm: 0, Outline: null),
-            new DraftPanel("D1", "Transfer", HasChargingPin: true, CarrierLoweringHeading: 90, Column: 1, Row: 0, CrossOffsetEastMm: 5, CrossOffsetSouthMm: -3, Outline: new DraftOutline(-500, -1200, 2000, 1500)),
+            new DraftPanel(panelId, "Normal", HasChargingPin: false, CarrierLoweringHeading: DraftLoweringHeading.None, Column: 0, Row: 0, CrossOffsetEastMm: 0, CrossOffsetSouthMm: 0, Outline: DraftPanelOutline.None),
+            new DraftPanel("D1", "Transfer", HasChargingPin: true, CarrierLoweringHeading: DraftLoweringHeading.Of(90), Column: 1, Row: 0, CrossOffsetEastMm: 5, CrossOffsetSouthMm: -3, Outline: new DraftOutline(-500, -1200, 2000, 1500)),
         ],
         Connections: [new DraftConnection(panelId, "NOWHERE", DistanceMm: 1000, Heading: 90, OneWay: false)]);
 
@@ -46,7 +46,7 @@ public sealed class MapDraftStoreTests : IDisposable
         var draft = store.ReadDraft();
 
         Assert.Equal(0, draft.Revision);
-        Assert.Null(draft.Saved);
+        Assert.Equal(DraftContent.None, draft.Saved);
     }
 
     [Fact]
@@ -59,9 +59,9 @@ public sealed class MapDraftStoreTests : IDisposable
         Assert.Equal(new MapDraftSave(MapDraftSaveResult.Saved, 1), result);
         var reread = (await OpenAsync()).ReadDraft();
         Assert.Equal(1, reread.Revision);
-        Assert.NotNull(reread.Saved);
-        Assert.Equal(T0, reread.Saved.SavedAt);
-        Assert.True(Draft().SameAs(reread.Saved.Draft));
+        var saved = Assert.IsType<SavedMapDraft>(reread.Saved);
+        Assert.Equal(T0, saved.SavedAt);
+        Assert.True(Draft().SameAs(saved.Draft));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class MapDraftStoreTests : IDisposable
         var stale = store.SaveDraft(1, Draft("P3"), T0.AddMinutes(2));
 
         Assert.Equal(new MapDraftSave(MapDraftSaveResult.Stale, 2), stale);
-        Assert.Equal("P2", store.ReadDraft().Saved!.Draft.Panels[0].Id);
+        Assert.Equal("P2", ((SavedMapDraft)store.ReadDraft().Saved).Draft.Panels[0].Id);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class MapDraftStoreTests : IDisposable
 
         var after = (await OpenAsync()).ReadDraft();
         Assert.Equal(2, after.Revision);
-        Assert.Null(after.Saved);
+        Assert.Equal(DraftContent.None, after.Saved);
         Assert.Equal(MapDraftSaveResult.Stale, store.SaveDraft(1, Draft(), T0).Result);
         Assert.Equal(MapDraftSaveResult.Saved, store.SaveDraft(2, Draft(), T0).Result);
     }
@@ -113,8 +113,8 @@ public sealed class MapDraftStoreTests : IDisposable
         var expected = new MapDraft(
             1000,
             [
-                new DraftPanel("A", "Normal", false, null, 0, 0, 0, 0, null),
-                new DraftPanel("T", "Transfer", true, null, 1, 0, 10, -20, new DraftOutline(-500, -1200, 2000, 1500)),
+                new DraftPanel("A", "Normal", false, DraftLoweringHeading.None, 0, 0, 0, 0, DraftPanelOutline.None),
+                new DraftPanel("T", "Transfer", true, DraftLoweringHeading.None, 1, 0, 10, -20, new DraftOutline(-500, -1200, 2000, 1500)),
             ],
             [new DraftConnection("A", "T", 1000, 90, false)]);
         Assert.True(expected.SameAs(draft));

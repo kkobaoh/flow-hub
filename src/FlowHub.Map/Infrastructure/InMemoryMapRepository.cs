@@ -11,7 +11,7 @@ internal sealed class InMemoryMapRepository : IMapRepository
     private readonly Lock _lock = new();
     private readonly SortedDictionary<int, MapSnapshot> _versions = [];
     private readonly Dictionary<PanelId, CarrierHeightSetting> _heights = [];
-    private MapDraftState _draft = new(0, null);
+    private MapDraftState _draft = new(0, DraftContent.None);
 
     public Task<StoredMap> LoadAsync(CancellationToken cancellationToken)
     {

@@ -645,7 +645,7 @@ public sealed class TrafficService(
     {
         var panelId = new PanelId(entry.Travel.Position?.NodeId ?? throw new InvalidOperationException($"{entry.Travel.Id} は位置がわかりません。"));
         var panel = CurrentMap().Panels.Single(p => p.Id == panelId);
-        entry.Travel.LowerCarrier(panel, mapStore.CarrierHeightOf(panelId));
+        entry.Travel.LowerCarrier(panel, mapStore.CarrierHeightOf(panelId) is CarrierHeightSetting height ? height.HeightMm : null);
     }
 
     /// <summary>
@@ -1304,7 +1304,7 @@ public sealed class TrafficService(
 
     /// <summary>予約されている充電ポート（充電ピンのあるパネル）。</summary>
     private HashSet<PanelId> ReservedChargingPorts() =>
-        (mapStore.Current?.Panels ?? [])
+        (mapStore.Current is PublishedMap { Snapshot: var map } ? map.Panels : [])
             .Where(panel => panel.HasChargingPin && _reservations.OwnerOf(panel.Id) is not null)
             .Select(panel => panel.Id)
             .ToHashSet();
@@ -1737,7 +1737,7 @@ public sealed class TrafficService(
     }
 
     private MapSnapshot CurrentMap() =>
-        mapStore.Current ?? throw new InvalidOperationException("マップがまだ公開されていません。");
+        mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
     private AgvEntry Entry(AgvId id) =>
         _agvs.TryGetValue(id, out var entry) ? entry : throw new InvalidOperationException($"{id} は登録されていません。");
