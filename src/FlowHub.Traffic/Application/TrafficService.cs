@@ -1213,7 +1213,7 @@ public sealed class TrafficService(
             new PanelId(travel.Position.NodeId),
             others.Select(e => e.Travel.RemainingRoutePanels).OfType<IReadOnlyList<PanelId>>());
         var agent = ToPlanningAgent(entry);
-        if (check != PlanAdditionCheck.CanAdd || agent.Goal is null)
+        if (check != PlanAdditionCheck.CanAdd || agent.Goal is NoGoal)
         {
             return false;
         }
@@ -1254,7 +1254,7 @@ public sealed class TrafficService(
             travel.Id.Value,
             new AgentPose(pose.NodeId, pose.Heading),
             new AgentMotion(motion.ForwardSpeedMmPerSecond, motion.BackwardSpeedMmPerSecond, motion.RotationSpeedDegreesPerSecond),
-            Goal: null,
+            PlanningGoal.None,
             ToActions(pose.NodeId, travel.CommittedCommands.Concat(travel.RemainingSections.SelectMany(section => section.Commands))),
             Movable: false)
         {
@@ -1372,7 +1372,9 @@ public sealed class TrafficService(
         var pose = travel.Position!;
         var committed = ToActions(pose.NodeId, travel.CommittedCommands);
 
-        var goal = entry.Destination is { } destination && travel.Carrier == CarrierState.Raised ? new AgentGoal(destination.Value, GoalHeadingOf(entry, destination)) : null;
+        PlanningGoal goal = entry.Destination is { } destination && travel.Carrier == CarrierState.Raised
+            ? new AgentGoal(destination.Value, GoalHeadingOf(entry, destination) is { } heading ? ArrivalHeading.Exactly(heading) : ArrivalHeading.Any)
+            : PlanningGoal.None;
         var motion = entry.Motion;
         return new PlanningAgent(
             travel.Id.Value,
@@ -1382,7 +1384,7 @@ public sealed class TrafficService(
             committed,
             Movable: IsMovable(entry))
         {
-            Due = goal is not null && entry.NeededBy is { } neededBy ? neededBy - timeProvider.GetUtcNow() : null,
+            Due = goal is AgentGoal && entry.NeededBy is { } neededBy ? DueTime.In(neededBy - timeProvider.GetUtcNow()) : DueTime.None,
             KeepOrder = IsManualMoving(entry), // マニュアルの行き先は、改善でも一番先のまま
             ForbiddenNodes = entry.CanTravelSpecialTransfer ? new HashSet<string>() : SpecialTransferPanels(),
         };
@@ -1705,7 +1707,7 @@ public sealed class TrafficService(
     {
         var travel = entry.Travel;
         var graph = RouteGraphFactory.FromMap(CurrentMap(), entry.CanTravelSpecialTransfer);
-        var route = _planner.Plan(new RouteRequest(graph, travel.Position!, standby.Value, GoalHeading: null, entry.Motion));
+        var route = _planner.Plan(new RouteRequest(graph, travel.Position!, standby.Value, GoalHeading.Any, entry.Motion));
         if (!route.Found)
         {
             return null;
@@ -1721,7 +1723,7 @@ public sealed class TrafficService(
     private RouteResult Plan(AgvEntry entry, PanelId destination)
     {
         var graph = RouteGraphFactory.FromMap(CurrentMap(), entry.CanTravelSpecialTransfer);
-        return _planner.Plan(new RouteRequest(graph, entry.Travel.Position!, destination.Value, GoalHeadingOf(entry, destination), entry.Motion));
+        return _planner.Plan(new RouteRequest(graph, entry.Travel.Position!, destination.Value, GoalHeadingOf(entry, destination) is { } heading ? GoalHeading.Exactly(heading) : GoalHeading.Any, entry.Motion));
     }
 
     private MapSnapshot CurrentMap() =>

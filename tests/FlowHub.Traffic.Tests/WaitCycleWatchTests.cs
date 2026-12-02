@@ -116,7 +116,7 @@ public class WaitCycleWatchTests
                 return _real.Plan(request);
             }
 
-            var plans = request.Agents.Select(agent => agent.Goal is null
+            var plans = request.Agents.Select(agent => agent.Goal is NoGoal
                 ? new AgentPlan(agent.Id, PlanStatus.Stays, [])
                 : new AgentPlan(agent.Id, PlanStatus.Planned, agent.Id == Agv1.Value
                     ? [Move("P1", "P2"), Move("P2", "P3")]

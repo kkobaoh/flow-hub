@@ -18,10 +18,10 @@ public class EvacuationTests
     private static PlanningEdge Edge(string from, string to, int heading, int distance = 800) => new(from, to, distance, heading, OneWay: false);
 
     private static PlanningAgent Mover(string id, string node, int heading, string goal) =>
-        new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, Heading: null), Committed: [], Movable: false);
+        new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: false);
 
     private static PlanningAgent Idle(string id, string node, int heading, bool movable = true) =>
-        new(id, new AgentPose(node, heading), Motion, Goal: null, Committed: [], Movable: movable);
+        new(id, new AgentPose(node, heading), Motion, PlanningGoal.None, Committed: [], Movable: movable);
 
     private static PlanningResult Plan(PlanningMap map, params PlanningAgent[] agents) =>
         new PrioritizedPlanner().Plan(new PlanningRequest(map, agents, Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));

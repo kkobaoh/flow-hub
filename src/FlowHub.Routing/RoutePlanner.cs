@@ -60,7 +60,7 @@ public sealed class RoutePlanner : IRoutePlanner
 
     private static bool IsGoal(Pose pose, RouteRequest request) =>
         pose.NodeId == request.GoalNodeId
-        && (request.GoalHeading is null || pose.Heading == request.GoalHeading);
+        && request.GoalHeading.Accepts(pose.Heading);
 
     /// <summary>
     /// 経路のよさ。移動コスト（tick）、回転の回数、後退の回数の順に比べる（小さいほどよい）。
@@ -91,7 +91,7 @@ public sealed class RoutePlanner : IRoutePlanner
         if (node.CanRotate)
         {
             var targets = graph.HeadingsAt(current.NodeId).AsEnumerable();
-            if (current.NodeId == request.GoalNodeId && request.GoalHeading is { } goalHeading)
+            if (current.NodeId == request.GoalNodeId && request.GoalHeading is ExactGoalHeading { Degrees: var goalHeading })
             {
                 targets = targets.Append(goalHeading);
             }

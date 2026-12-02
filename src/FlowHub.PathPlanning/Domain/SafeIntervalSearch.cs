@@ -57,7 +57,7 @@ internal static class SafeIntervalSearch
             }
 
             var interval = FreeAt(state.Node)[state.Interval];
-            if (state.Node == goal.NodeId && (goal.Heading is null || goal.Heading == state.Heading) && interval.End == Occupancy.Forever)
+            if (state.Node == goal.NodeId && goal.Heading.Accepts(state.Heading) && interval.End == Occupancy.Forever)
             {
                 return Reconstruct(state, parent);
             }

@@ -50,7 +50,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             improved = false;
             for (var index = 0; index + 1 < order.Count && !TimeIsUp(); index++)
             {
-                if (order[index].Goal is null && order[index + 1].Goal is null)
+                if (order[index].Goal is NoGoal && order[index + 1].Goal is NoGoal)
                 {
                     continue; // 行き先のない AGV どうしは、入れ替えても変わらない
                 }
@@ -95,7 +95,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             foreach (var plan in result.Plans)
             {
                 var agent = byId[plan.AgentId];
-                if (agent.Goal is not null && plan.Status != PlanStatus.Planned)
+                if (agent.Goal is AgentGoal && plan.Status != PlanStatus.Planned)
                 {
                     notPlanned++;
                     continue;
@@ -108,7 +108,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
 
                 var arrival = plan.Actions[^1].End;
                 arrivals += arrival.Ticks;
-                if (agent.Due is { } due && arrival > due)
+                if (agent.Due is DueIn { Remaining: var due } && arrival > due)
                 {
                     lateness += (arrival - due).Ticks;
                 }
@@ -137,7 +137,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
             _request = request;
             _graph = new MotionGraph(request.Map);
             _horizon = request.Horizon.Ticks;
-            _goals = request.Agents.Select(a => a.Goal?.NodeId).OfType<string>().ToHashSet();
+            _goals = request.Agents.Select(a => a.Goal).OfType<AgentGoal>().Select(goal => goal.NodeId).ToHashSet();
         }
 
         public PlanningResult Execute()
@@ -184,7 +184,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         {
             var agent = state.Agent;
             _occupancy.RemoveProvisional(agent.Id);
-            if (agent.Goal is not { } goal)
+            if (agent.Goal is not AgentGoal goal)
             {
                 if (!(evacuate && agent.Movable && TryEvacuate(state)))
                 {
@@ -257,7 +257,7 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
         {
             var best = _request.Map.Nodes
                 .Where(node => node.IsStandby && node.Id != state.Pose.NodeId && !_goals.Contains(node.Id) && _occupancy.IsUnused(node.Id))
-                .Select(node => (Node: node.Id, Steps: Search(state, new AgentGoal(node.Id, Heading: null), ignoreProvisional: false)))
+                .Select(node => (Node: node.Id, Steps: Search(state, new AgentGoal(node.Id, ArrivalHeading.Any), ignoreProvisional: false)))
                 .Where(candidate => candidate.Steps is not null)
                 .OrderBy(candidate => candidate.Steps!.Count > 0 ? candidate.Steps[^1].End : state.EndTime)
                 .ThenBy(candidate => candidate.Node, StringComparer.Ordinal)

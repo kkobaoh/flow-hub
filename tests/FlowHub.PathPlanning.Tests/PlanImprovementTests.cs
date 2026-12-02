@@ -24,9 +24,9 @@ public class PlanImprovementTests
         [Edge("N2", "N", 180), Edge("N", "M", 180), Edge("M", "S", 180), Edge("E", "M", 270), Edge("M", "W", 270)]);
 
     private static PlanningAgent Agent(string id, string node, int heading, string goal, double? dueSeconds) =>
-        new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, Heading: null), Committed: [], Movable: false)
+        new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: false)
         {
-            Due = dueSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
+            Due = dueSeconds is { } seconds ? DueTime.In(TimeSpan.FromSeconds(seconds)) : DueTime.None,
         };
 
     private static PlanningResult Plan(TimeSpan budget, params PlanningAgent[] agents) =>

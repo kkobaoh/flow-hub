@@ -24,7 +24,7 @@ public class RoutePlannerTests
         string goal,
         int? goalHeading = null,
         MotionProfile? motion = null) =>
-        Planner.Plan(new RouteRequest(new RouteGraph(nodes, edges), start, goal, goalHeading, motion ?? Motion));
+        Planner.Plan(new RouteRequest(new RouteGraph(nodes, edges), start, goal, goalHeading is { } heading ? GoalHeading.Exactly(heading) : GoalHeading.Any, motion ?? Motion));
 
     // ---- 同じコストの経路の選び方 ----
 

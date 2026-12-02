@@ -42,7 +42,7 @@ internal sealed class MotionGraph
     public PlanningNode Node(string id) => _nodes[id];
 
     /// <summary>その場で回転するときに向く候補（ゴールのノードなら、ゴールの向きも入れる）。今の向きは入れない。</summary>
-    public IEnumerable<int> RotationTargets(string nodeId, int current, AgentGoal? goal)
+    public IEnumerable<int> RotationTargets(string nodeId, int current, PlanningGoal goal)
     {
         if (!_nodes[nodeId].CanRotate)
         {
@@ -50,7 +50,7 @@ internal sealed class MotionGraph
         }
 
         var targets = _headings[nodeId].AsEnumerable();
-        if (goal is { Heading: { } goalHeading } && goal.NodeId == nodeId)
+        if (goal is AgentGoal { Heading: ExactArrivalHeading { Degrees: var goalHeading } } agentGoal && agentGoal.NodeId == nodeId)
         {
             targets = targets.Append(goalHeading);
         }
@@ -89,7 +89,7 @@ internal sealed class MotionGraph
         queue.Enqueue((start.NodeId, start.Heading));
         while (queue.TryDequeue(out var current))
         {
-            if (current.Node == goal.NodeId && (goal.Heading is null || goal.Heading == current.Heading))
+            if (current.Node == goal.NodeId && goal.Heading.Accepts(current.Heading))
             {
                 return true;
             }

@@ -131,48 +131,97 @@ public sealed record AgentMotion
 }
 
 /// <summary>
+/// AGV の行き先があるか。
+/// </summary>
+public abstract record PlanningGoal
+{
+    /// <summary>行き先がない（搬送も移動もない）。</summary>
+    public static PlanningGoal None { get; } = new NoGoal();
+}
+
+/// <summary>行き先がない（搬送も移動もない）。今いるノードに止まり続ける。</summary>
+public sealed record NoGoal : PlanningGoal;
+
+/// <summary>
 /// AGV の行き先。
 /// </summary>
-public sealed record AgentGoal
-{
-    /// <param name="Heading">着いたときの向き。指定しない（どの向きでもよい）なら null。</param>
-    public AgentGoal(string NodeId, int? Heading)
-    {
-        if (Heading is { } heading)
-        {
-            Degrees.ThrowIfOutOfRange(heading);
-        }
+/// <param name="Heading">着いたときの向き（どの向きでもよいか、決まった絶対角度か）。</param>
+public sealed record AgentGoal(string NodeId, ArrivalHeading Heading) : PlanningGoal;
 
-        this.NodeId = NodeId;
-        this.Heading = Heading;
+/// <summary>
+/// 行き先に着いたときの向き。
+/// </summary>
+public abstract record ArrivalHeading
+{
+    /// <summary>どの向きでもよい。</summary>
+    public static ArrivalHeading Any { get; } = new AnyArrivalHeading();
+
+    /// <summary>決まった絶対角度（0〜359）。</summary>
+    public static ArrivalHeading Exactly(int degrees) => new ExactArrivalHeading(degrees);
+
+    /// <summary>その向きで着いてよいか。</summary>
+    public abstract bool Accepts(int heading);
+}
+
+/// <summary>どの向きでもよい。</summary>
+public sealed record AnyArrivalHeading : ArrivalHeading
+{
+    public override bool Accepts(int heading) => true;
+}
+
+/// <summary>決まった絶対角度で着く。</summary>
+public sealed record ExactArrivalHeading : ArrivalHeading
+{
+    /// <param name="Degrees">絶対角度（0〜359）。</param>
+    public ExactArrivalHeading(int Degrees)
+    {
+        Domain.Degrees.ThrowIfOutOfRange(Degrees);
+        this.Degrees = Degrees;
     }
 
-    public string NodeId { get; }
+    public int Degrees { get; }
 
-    public int? Heading { get; }
+    public override bool Accepts(int heading) => heading == Degrees;
 }
+
+/// <summary>
+/// 必要時刻までの残り時間があるか。
+/// </summary>
+public abstract record DueTime
+{
+    /// <summary>必要時刻のない移動（充電に向かう、待機パネルへどくなど）。</summary>
+    public static DueTime None { get; } = new NoDueTime();
+
+    /// <summary>必要時刻までの残り時間（計画を立てる時点から。過ぎていれば負）。</summary>
+    public static DueTime In(TimeSpan remaining) => new DueIn(remaining);
+}
+
+/// <summary>必要時刻のない移動。</summary>
+public sealed record NoDueTime : DueTime;
+
+/// <summary>必要時刻までの残り時間（計画を立てる時点から。過ぎていれば負）。</summary>
+public sealed record DueIn(TimeSpan Remaining) : DueTime;
 
 /// <summary>
 /// 計画に入れる AGV。
 /// </summary>
 /// <param name="Id">AGV の ID。</param>
 /// <param name="Pose">今の姿勢（渡した動作をすべて終えたあとではなく、今いるところ）。</param>
-/// <param name="Goal">行き先。搬送も移動もなければ null。</param>
+/// <param name="Goal">行き先。搬送も移動もなければ <see cref="PlanningGoal.None"/>。</param>
 /// <param name="Committed">すでに AGV に渡した動作のうち、まだ終えていないもの（取り消せないので、計画で動かさない）。</param>
 /// <param name="Movable">行き先がないときに、通り道を塞いでいたら待機パネルへ動かしてよいか（動かせる状況か）。</param>
 public sealed record PlanningAgent(
     string Id,
     AgentPose Pose,
     AgentMotion Motion,
-    AgentGoal? Goal,
+    PlanningGoal Goal,
     IReadOnlyList<AgentAction> Committed,
     bool Movable)
 {
     /// <summary>
-    /// 必要時刻までの残り時間（計画を立てる時点から。過ぎていれば負）。必要時刻のない移動なら null。
-    /// 計画の改善で、必要時刻に対する遅れを数えるのに使う。
+    /// 必要時刻までの残り時間。計画の改善で、必要時刻に対する遅れを数えるのに使う。
     /// </summary>
-    public TimeSpan? Due { get; init; }
+    public DueTime Due { get; init; } = DueTime.None;
 
     /// <summary>
     /// 計画の改善で、順番を入れ替えないか（頼みの並び順の位置のまま計画する）。
@@ -236,7 +285,7 @@ public sealed record PlanningRequest
             }
 
             EnsureNode(Map, agent.Pose.NodeId, nameof(Agents));
-            if (agent.Goal is { } goal)
+            if (agent.Goal is AgentGoal goal)
             {
                 EnsureNode(Map, goal.NodeId, nameof(Agents));
             }
