@@ -233,8 +233,6 @@ public class LayerAndEventRulesTests
         "FlowHub.Consumables.Contracts.UnknownLocation..ctor(Slot)",
         "FlowHub.Consumables.Contracts.UnknownLocation.Device",
         "FlowHub.Consumables.Contracts.UnknownLocation.Slot",
-        "FlowHub.Dispatching.Contracts.IDispatchingRegistry.AddAgvTypeAsync(goChargeBelowPercent)",
-        "FlowHub.Dispatching.Contracts.IDispatchingRegistry.AddAgvTypeAsync(resumeAtPercent)",
         "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(minutes)",
         "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(name)",
         "FlowHub.Identity.Contracts.IUserLogins.SaveRoleAsync(permissions)",

@@ -70,22 +70,15 @@ internal sealed class DispatchingRegistry(IDispatchingRegistryRepository reposit
         await repository.FindChargingDefaultsAsync(cancellationToken).ConfigureAwait(false)
             ?? (ChargingDefaults.InitialGoChargeBelowPercent, ChargingDefaults.InitialResumeAtPercent);
 
-    public async Task AddAgvTypeAsync(string id, int? goChargeBelowPercent, int? resumeAtPercent, CancellationToken cancellationToken)
+    public async Task AddAgvTypeAsync(string id, ChargePercent goChargeBelowPercent, ChargePercent resumeAtPercent, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        if (goChargeBelowPercent is { } goBelow)
-        {
-            EnsurePercent(goBelow, nameof(goChargeBelowPercent));
-        }
-
-        if (resumeAtPercent is { } resumeAt)
-        {
-            EnsurePercent(resumeAt, nameof(resumeAtPercent));
-        }
+        ArgumentNullException.ThrowIfNull(goChargeBelowPercent);
+        ArgumentNullException.ThrowIfNull(resumeAtPercent);
 
         var defaults = await ChargingDefaultsAsync(cancellationToken).ConfigureAwait(false);
-        var filledGoBelow = goChargeBelowPercent ?? defaults.GoChargeBelowPercent;
-        var filledResumeAt = resumeAtPercent ?? defaults.ResumeAtPercent;
+        var filledGoBelow = Filled(goChargeBelowPercent, defaults.GoChargeBelowPercent);
+        var filledResumeAt = Filled(resumeAtPercent, defaults.ResumeAtPercent);
         EnsureValid(filledGoBelow, filledResumeAt);
 
         await repository.AddAgvTypeAsync(new DispatchingAgvTypeSettings(id, filledGoBelow, filledResumeAt), cancellationToken).ConfigureAwait(false);
@@ -179,4 +172,12 @@ internal sealed class DispatchingRegistry(IDispatchingRegistryRepository reposit
         ArgumentOutOfRangeException.ThrowIfNegative(percent, name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100, name);
     }
+
+    /// <summary>既定値を使うなら、その既定値で埋める。</summary>
+    private static int Filled(ChargePercent percent, int defaultPercent) => percent switch
+    {
+        FixedChargePercent value => value.Percent,
+        DefaultChargePercent => defaultPercent,
+        _ => throw new ArgumentOutOfRangeException(nameof(percent), percent, "知らない充電の値です。"),
+    };
 }

@@ -57,7 +57,7 @@ public interface IDispatchingRegistry
     /// <summary>
     /// AGV の種類を登録する。充電の設定値は省略でき、省略したら、そのときの既定値（設定していなければ 20% と 80%）で埋めて残す。
     /// </summary>
-    Task AddAgvTypeAsync(string id, int? goChargeBelowPercent, int? resumeAtPercent, CancellationToken cancellationToken);
+    Task AddAgvTypeAsync(string id, ChargePercent goChargeBelowPercent, ChargePercent resumeAtPercent, CancellationToken cancellationToken);
 
     /// <summary>AGV の種類の充電の値を変える。</summary>
     /// <exception cref="ArgumentException">値が 0〜100% でないか、割り当てに戻す値が充電に向かう値より小さいとき（頼みの誤り）。</exception>
@@ -88,4 +88,32 @@ public interface IDispatchingRegistry
 
     /// <summary>登録されている AGV を、種類の充電の設定値と一緒に読む（ID の順）。</summary>
     Task<IReadOnlyList<DispatchingAgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// AGV の種類を加えるときの、充電の値（そのときの既定値を使うか、決めた値か）。
+/// </summary>
+public abstract record ChargePercent
+{
+    /// <summary>そのときの既定値で埋める。</summary>
+    public static ChargePercent Default { get; } = new DefaultChargePercent();
+
+    /// <summary>決めた値（0〜100%）。</summary>
+    public static ChargePercent Of(int percent) => new FixedChargePercent(percent);
+}
+
+/// <summary>そのときの既定値で埋める。</summary>
+public sealed record DefaultChargePercent : ChargePercent;
+
+/// <summary>決めた値（0〜100%）。</summary>
+public sealed record FixedChargePercent : ChargePercent
+{
+    public FixedChargePercent(int Percent)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(Percent);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(Percent, 100);
+        this.Percent = Percent;
+    }
+
+    public int Percent { get; }
 }

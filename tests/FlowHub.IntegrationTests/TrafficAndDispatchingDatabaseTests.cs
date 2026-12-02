@@ -81,7 +81,7 @@ public class TrafficAndDispatchingDatabaseTests
 
         var store = await OpenDispatchingAsync(options);
         await store.SetChargingDefaultsAsync(25, 85, Token);
-        await store.AddAgvTypeAsync("small", goChargeBelowPercent: 30, resumeAtPercent: null, Token);
+        await store.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Of(30), resumeAtPercent: ChargePercent.Default, Token);
         await store.AddAgvAsync(Agv, "small", new CarrierTypeId("X"), Token);
 
         var reopened = await OpenDispatchingAsync(options);

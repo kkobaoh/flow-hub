@@ -85,7 +85,7 @@ internal static partial class InitialDataSeeder
                 throw new InvalidDataException($"初期データの AGV の種類 {type.Id} の ID か名前が、ほかの種類と重なっています。");
             }
 
-            await dispatching.AddAgvTypeAsync(type.Id, type.GoChargeBelowPercent, type.ResumeAtPercent, cancellationToken).ConfigureAwait(false);
+            await dispatching.AddAgvTypeAsync(type.Id, ChargeOf(type.GoChargeBelowPercent), ChargeOf(type.ResumeAtPercent), cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var agv in data.Agvs)
@@ -346,4 +346,7 @@ internal static partial class InitialDataSeeder
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Message}")]
     private static partial void LogInvalid(ILogger logger, string message);
+
+    /// <summary>初期データの充電の値（書いていなければ、既定値）。</summary>
+    private static ChargePercent ChargeOf(int? percent) => percent is { } value ? ChargePercent.Of(value) : ChargePercent.Default;
 }

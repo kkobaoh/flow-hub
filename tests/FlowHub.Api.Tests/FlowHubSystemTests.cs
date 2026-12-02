@@ -106,7 +106,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
 
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: null, resumeAtPercent: null, Token);
+        await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
         foreach (var agv in dispatchingAgvs)
         {
             await dispatching.AddAgvAsync(agv, "small", CarrierX, Token);
@@ -1531,7 +1531,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         var options = Database;
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await dispatching.AddAgvTypeAsync("ghost", null, null, Token); // 配車の側にだけ、同じ ID の種類がある
+        await dispatching.AddAgvTypeAsync("ghost", ChargePercent.Default, ChargePercent.Default, Token); // 配車の側にだけ、同じ ID の種類がある
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));

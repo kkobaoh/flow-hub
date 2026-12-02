@@ -136,7 +136,7 @@ internal sealed partial class FleetCatalog(
 
             try
             {
-                await dispatchingStore.AddAgvTypeAsync(input.Id, input.ChargeAt, input.ResumeAt, cancellationToken).ConfigureAwait(false);
+                await dispatchingStore.AddAgvTypeAsync(input.Id, input.ChargeAt is { } chargeAt ? ChargePercent.Of(chargeAt) : ChargePercent.Default, input.ResumeAt is { } resumeAt ? ChargePercent.Of(resumeAt) : ChargePercent.Default, cancellationToken).ConfigureAwait(false);
                 return AgvTypeOperationResult.Saved;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
