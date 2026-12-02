@@ -38,7 +38,7 @@ internal static partial class MapDraftEndpoints
         mapPage.MapGet("/draft", () =>
         {
             var state = map.ReadDraft();
-            var draft = state.Saved?.Draft ?? (map.Current is { Drawing: not null } current ? MapDraft.FromSnapshot(current) : null);
+            var draft = state.Saved?.Draft ?? (map.Current is { Drawing: Drawn } current ? MapDraft.FromSnapshot(current) : null);
             return Results.Json(new DraftResponse(state.Revision, state.Saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
         }).RequireAuthorization(UserLoginEndpoints.Ready);
 

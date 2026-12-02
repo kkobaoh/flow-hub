@@ -41,7 +41,7 @@ internal static class MapDrawingValidator
                     $"パネル {byCell[placement.Position]} と {panel} が、同じ格子（列 {placement.Position.Column}、行 {placement.Position.Row}）にあります。"));
             }
 
-            if (placement.Outline is not null && panelsById[panel].Type is not (PanelType.Transfer or PanelType.SpecialTransfer))
+            if (placement.Outline is Outline && panelsById[panel].Type is not (PanelType.Transfer or PanelType.SpecialTransfer))
             {
                 errors.Add(new(MapValidationErrorCode.OutlineOnNonTransferPanel, $"パネル {panel} は受け渡しパネルではないので、外形を置けません。"));
             }

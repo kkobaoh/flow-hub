@@ -42,7 +42,7 @@ public sealed class MapDatabaseTests : IDisposable
     private static MapSnapshotResult Drawn(IEnumerable<Panel> panels, IEnumerable<Connection> connections)
     {
         var list = panels.ToList();
-        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), CrossOffset.None, p.Type == PanelType.Transfer ? UnderT : null)));
+        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), CrossOffset.None, p.Type == PanelType.Transfer ? UnderT : PanelOutline.None)));
         return MapSnapshot.Create(list, connections, drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>(placements)));
     }
 
@@ -96,10 +96,10 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        var drawing = reopened.Current!.Drawing!;
+        var drawing = ((Drawn)reopened.Current!.Drawing).Drawing;
         Assert.Equal(1000, drawing.PanelSizeMm);
         Assert.Equal(new PanelPlacement(new GridPosition(2, 0), CrossOffset.None, UnderT), drawing.Placements[T]);
-        Assert.Equal(new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, null), drawing.Placements[A]);
+        Assert.Equal(new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None), drawing.Placements[A]);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class MapDatabaseTests : IDisposable
     public async Task 特殊消耗品受け渡しパネルとキャリアを下ろす角度も次に開いたときに読める()
     {
         var store = await OpenAsync();
-        var special = new Panel(new PanelId("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(215) };
+        var special = new Panel(new PanelId("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(215)) };
         store.Publish(Drawn(
             [new Panel(A, PanelType.Normal, false), special],
             [new Connection(A, special.Id, 800, new Heading(0), OneWay: false)]).Snapshot!);
@@ -252,7 +252,7 @@ public sealed class MapDatabaseTests : IDisposable
         var store = await OpenAsync();
         var x = new PanelId("X");
         store.Publish(Drawn(
-            [new Panel(A, PanelType.Normal, false), new Panel(x, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(215) }],
+            [new Panel(A, PanelType.Normal, false), new Panel(x, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(215)) }],
             [new Connection(A, x, 800, new Heading(0), OneWay: false)]).Snapshot!);
 
         var manual = store.SetManualCarrierHeight(x, 150, T0);

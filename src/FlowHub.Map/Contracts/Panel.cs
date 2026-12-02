@@ -29,11 +29,26 @@ public enum PanelType
 /// <param name="HasChargingPin">充電ピンを設置しているか。受け渡しパネルと待機パネルにだけ設置できる。</param>
 public sealed record Panel(PanelId Id, PanelType Type, bool HasChargingPin)
 {
-    /// <summary>キャリアを下ろす角度（特殊消耗品受け渡しパネルだけ。ほかの種類は null）。</summary>
-    public Heading? CarrierLoweringHeading { get; init; }
+    /// <summary>キャリアを下ろす角度（特殊消耗品受け渡しパネルだけが持つ）。</summary>
+    public LoweringHeading CarrierLoweringHeading { get; init; } = LoweringHeading.None;
 
     /// <summary>
     /// 行き止まりのパネル（前進でのみ入れて、後退でのみ出られる。中では回転できない）か。
     /// </summary>
     public bool IsDeadEnd => Type is PanelType.Transfer or PanelType.Standby;
 }
+
+/// <summary>キャリアを下ろす角度（特殊消耗品受け渡しパネルだけが持つ）。</summary>
+public abstract record LoweringHeading
+{
+    /// <summary>決まっていない（特殊消耗品受け渡しパネルでない）。</summary>
+    public static LoweringHeading None { get; } = new NoLoweringHeading();
+
+    public static LoweringHeading At(Heading heading) => new LoweringHeadingAt(heading);
+}
+
+/// <summary>決まっていない（特殊消耗品受け渡しパネルでない）。</summary>
+public sealed record NoLoweringHeading : LoweringHeading;
+
+/// <summary>キャリアを下ろす角度。</summary>
+public sealed record LoweringHeadingAt(Heading Heading) : LoweringHeading;

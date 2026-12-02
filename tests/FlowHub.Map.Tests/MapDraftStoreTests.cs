@@ -103,7 +103,7 @@ public sealed class MapDraftStoreTests : IDisposable
         var connections = new[] { new Connection(new PanelId("A"), new PanelId("T"), 1000, new Heading(90), OneWay: false) };
         var drawing = new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
         {
-            [new PanelId("A")] = new(new GridPosition(0, 0), new CrossOffset(0, 0), null),
+            [new PanelId("A")] = new(new GridPosition(0, 0), new CrossOffset(0, 0), PanelOutline.None),
             [new PanelId("T")] = new(new GridPosition(1, 0), new CrossOffset(10, -20), new Outline(-500, -1200, 2000, 1500)),
         });
         var snapshot = MapSnapshot.Create(panels, connections, drawing: drawing).Snapshot!;

@@ -25,7 +25,7 @@ internal sealed record ScreenMapState(int MapVersion, MapSnapshot? Map, IReadOnl
     /// <param name="version">様子の番号。</param>
     public MapViewSnapshot ToSnapshot(long version)
     {
-        var drawing = Map?.Drawing;
+        var drawing = Map?.Drawing is Drawn { Drawing: var drawn } ? drawn : null;
         return new MapViewSnapshot(
             version,
             MapVersion,
@@ -68,7 +68,7 @@ internal sealed record PanelView(
             panel.Id.Value,
             panel.Type.ToString(),
             panel.HasChargingPin,
-            panel.CarrierLoweringHeading?.Degrees,
+            panel.CarrierLoweringHeading is LoweringHeadingAt lowering ? lowering.Heading.Degrees : null,
             placement.Position.Column,
             placement.Position.Row,
             placement.CrossOffset.EastMm,

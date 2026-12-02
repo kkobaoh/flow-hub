@@ -1295,8 +1295,8 @@ public sealed class TrafficService(
     /// <summary>特殊消耗品受け渡しパネルと、そのキャリアを下ろす角度。</summary>
     private Dictionary<string, int> SpecialPanelHeadings() =>
         CurrentMap().Panels
-            .Where(panel => panel.Type == PanelType.SpecialTransfer && panel.CarrierLoweringHeading is not null)
-            .ToDictionary(panel => panel.Id.Value, panel => panel.CarrierLoweringHeading!.Degrees);
+            .Where(panel => panel.Type == PanelType.SpecialTransfer && panel.CarrierLoweringHeading is LoweringHeadingAt)
+            .ToDictionary(panel => panel.Id.Value, panel => ((LoweringHeadingAt)panel.CarrierLoweringHeading).Heading.Degrees);
 
     /// <summary>特殊消耗品受け渡しパネル（走れない AGV が入れないノード）。</summary>
     private HashSet<string> SpecialTransferPanels() =>

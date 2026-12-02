@@ -61,7 +61,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
     public void SaveVersion(int version, MapSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var drawing = snapshot.Drawing ?? throw new ArgumentException("描く情報（パネルの位置）のないマップは、DB に残せません。", nameof(snapshot));
+        var drawing = snapshot.Drawing is Drawn { Drawing: var drawn } ? drawn : throw new ArgumentException("描く情報（パネルの位置）のないマップは、DB に残せません。", nameof(snapshot));
         using var context = createContext();
         context.Versions.Add(new MapVersionRow { Version = version, PanelSizeMm = drawing.PanelSizeMm });
         context.Panels.AddRange(snapshot.Panels.Select((panel, order) => ToRow(version, order, panel, drawing.Placements[panel.Id])));
@@ -159,13 +159,14 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var result = MapSnapshot.Create(
             panels.Select(p => new Panel(new PanelId(p.PanelId), Enum.Parse<PanelType>(p.Type), p.HasChargingPin)
             {
-                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? new Heading(heading) : null,
+                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? LoweringHeading.At(new Heading(heading)) : LoweringHeading.None,
             }),
             connections.Select(c => new Connection(new PanelId(c.FromPanelId), new PanelId(c.ToPanelId), c.DistanceMm, new Heading(c.HeadingDegrees), c.OneWay)),
             ReloadOptions,
             new MapDrawing(latest.PanelSizeMm, panels.ToDictionary(p => new PanelId(p.PanelId), ToPlacement)));
-        var snapshot = result.Snapshot
-            ?? throw new InvalidOperationException($"保存してあるマップの版 {version} が、検証を通りません：{string.Join("、", result.Errors.Select(e => e.ToString()))}");
+        var snapshot = result.IsValid
+            ? result.Snapshot
+            : throw new InvalidOperationException($"保存してあるマップの版 {version} が、検証を通りません：{string.Join("、", result.Errors.Select(e => e.ToString()))}");
         return new StoredMap(new PublishedVersion(version, snapshot), heights);
     }
 
@@ -176,21 +177,21 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         PanelId = panel.Id.Value,
         Type = panel.Type.ToString(),
         HasChargingPin = panel.HasChargingPin,
-        CarrierLoweringHeading = panel.CarrierLoweringHeading?.Degrees,
+        CarrierLoweringHeading = panel.CarrierLoweringHeading is LoweringHeadingAt lowering ? lowering.Heading.Degrees : null,
         Column = placement.Position.Column,
         Row = placement.Position.Row,
         CrossOffsetEastMm = placement.CrossOffset.EastMm,
         CrossOffsetSouthMm = placement.CrossOffset.SouthMm,
-        OutlineXMm = placement.Outline?.XMm,
-        OutlineYMm = placement.Outline?.YMm,
-        OutlineWidthMm = placement.Outline?.WidthMm,
-        OutlineHeightMm = placement.Outline?.HeightMm,
+        OutlineXMm = (placement.Outline as Outline)?.XMm,
+        OutlineYMm = (placement.Outline as Outline)?.YMm,
+        OutlineWidthMm = (placement.Outline as Outline)?.WidthMm,
+        OutlineHeightMm = (placement.Outline as Outline)?.HeightMm,
     };
 
     private static PanelPlacement ToPlacement(PanelRow row) => new(
         new GridPosition(row.Column, row.Row),
         new CrossOffset(row.CrossOffsetEastMm, row.CrossOffsetSouthMm),
-        row is { OutlineXMm: { } x, OutlineYMm: { } y, OutlineWidthMm: { } width, OutlineHeightMm: { } height } ? new Outline(x, y, width, height) : null);
+        row is { OutlineXMm: { } x, OutlineYMm: { } y, OutlineWidthMm: { } width, OutlineHeightMm: { } height } ? new Outline(x, y, width, height) : PanelOutline.None);
 
     private static MapDraft Deserialize(string content) =>
         JsonSerializer.Deserialize<MapDraft>(content) ?? throw new InvalidOperationException("保存してある下書きを読めません。");

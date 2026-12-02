@@ -66,7 +66,7 @@ internal sealed partial class MapPublisher(
     {
         ArgumentNullException.ThrowIfNull(draft);
         var result = draft.ToSnapshot(validation);
-        return result.Snapshot is { } snapshot ? EquipmentProblems(snapshot) : [.. result.Errors.Select(e => e.Message)];
+        return result.IsValid ? EquipmentProblems(result.Snapshot) : [.. result.Errors.Select(e => e.Message)];
     }
 
     public async Task<MapDraftSave> SaveDraftAsync(int revision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken)
@@ -116,11 +116,12 @@ internal sealed partial class MapPublisher(
         }
 
         var result = draft.ToSnapshot(validation);
-        if (result.Snapshot is not { } snapshot)
+        if (!result.IsValid)
         {
             return new MapPublishOutcome(MapPublishResult.Invalid, 0, [.. result.Errors.Select(e => e.Message)], []);
         }
 
+        var snapshot = result.Snapshot;
         var problems = EquipmentProblems(snapshot);
         if (problems.Length > 0)
         {

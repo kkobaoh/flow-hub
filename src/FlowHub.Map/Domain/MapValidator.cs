@@ -188,7 +188,7 @@ internal static class MapValidator
 
             if (panel.Type == PanelType.SpecialTransfer)
             {
-                if (panel.CarrierLoweringHeading is null)
+                if (panel.CarrierLoweringHeading is NoLoweringHeading)
                 {
                     errors.Add(new(MapValidationErrorCode.MissingCarrierLoweringHeading, $"特殊消耗品受け渡しパネル {panel.Id} に、キャリアを下ろす角度を設定してください。"));
                 }
@@ -198,7 +198,7 @@ internal static class MapValidator
                     errors.Add(new(MapValidationErrorCode.ChargingPinOnSpecialTransferPanel, $"特殊消耗品受け渡しパネル {panel.Id} には充電ピンを設置できません。"));
                 }
             }
-            else if (panel.CarrierLoweringHeading is not null)
+            else if (panel.CarrierLoweringHeading is LoweringHeadingAt)
             {
                 errors.Add(new(MapValidationErrorCode.CarrierLoweringHeadingOnOtherPanel, $"パネル {panel.Id} は特殊消耗品受け渡しパネルでないので、キャリアを下ろす角度は設定できません。"));
             }

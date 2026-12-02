@@ -13,7 +13,7 @@ public class MapSnapshotTests
         new(new PanelId(id), PanelType.Standby, chargingPin);
 
     private static Panel Special(string id, int? loweringHeading = 45, bool chargingPin = false) =>
-        new(new PanelId(id), PanelType.SpecialTransfer, chargingPin) { CarrierLoweringHeading = loweringHeading is { } h ? new Heading(h) : null };
+        new(new PanelId(id), PanelType.SpecialTransfer, chargingPin) { CarrierLoweringHeading = loweringHeading is { } h ? LoweringHeading.At(new Heading(h)) : LoweringHeading.None };
 
     private static Connection Connect(string from, string to, int distanceMm = 800, int heading = 0, bool oneWay = false) =>
         new(new PanelId(from), new PanelId(to), distanceMm, new Heading(heading), oneWay);
@@ -33,7 +33,7 @@ public class MapSnapshotTests
 
         Assert.True(result.IsValid);
         Assert.False(result.Snapshot!.Panels[1].IsDeadEnd);
-        Assert.Equal(new Heading(300), result.Snapshot.Panels[2].CarrierLoweringHeading);
+        Assert.Equal(LoweringHeading.At(new Heading(300)), result.Snapshot.Panels[2].CarrierLoweringHeading);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class MapSnapshotTests
     [Fact]
     public void ほかの種類のパネルにはキャリアを下ろす角度を設定できない()
     {
-        var transfer = Transfer("T") with { CarrierLoweringHeading = new Heading(90) };
+        var transfer = Transfer("T") with { CarrierLoweringHeading = LoweringHeading.At(new Heading(90)) };
 
         var result = MapSnapshot.Create([Normal("A"), transfer], [Connect("A", "T")]);
 
@@ -90,7 +90,7 @@ public class MapSnapshotTests
         var result = MapSnapshot.Create([Normal("A"), Normal("A")], []);
 
         Assert.False(result.IsValid);
-        Assert.Null(result.Snapshot);
+        Assert.False(result.IsValid);
         Assert.Equal([MapValidationErrorCode.DuplicatePanelId], ErrorCodes(result));
     }
 

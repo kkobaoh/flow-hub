@@ -93,9 +93,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)],
             drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
             {
-                [A] = new(new GridPosition(0, 1), CrossOffset.None, null),
+                [A] = new(new GridPosition(0, 1), CrossOffset.None, PanelOutline.None),
                 [S] = new(new GridPosition(0, 0), CrossOffset.None, new Outline(-500, -1200, 2000, 1500)),
-                [D] = new(new GridPosition(1, 1), CrossOffset.None, null),
+                [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
             })).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);

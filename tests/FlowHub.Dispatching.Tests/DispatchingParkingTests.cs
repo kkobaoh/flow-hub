@@ -63,7 +63,7 @@ public class DispatchingParkingTests
                 new Panel(CP, PanelType.Standby, true),
                 new Panel(SB1, PanelType.Standby, false),
                 new Panel(SB2, PanelType.Standby, false),
-                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
             ],
             [
                 new Connection(A1, A2, 800, new Heading(90), false),

@@ -45,7 +45,7 @@ public class DispatchingSpecialTransferTests
             [
                 new Panel(A, PanelType.Normal, false),
                 new Panel(S, PanelType.Transfer, false),
-                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
             ],
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, X, 800, new Heading(90), false)]).Snapshot!);
         return store;

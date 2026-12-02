@@ -47,7 +47,7 @@ public class SpecialTransferMotionTests
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(P("A"), PanelType.Normal, false),
-                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
                 new Panel(P("B"), PanelType.Normal, false),
             ],
             [

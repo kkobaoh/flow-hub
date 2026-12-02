@@ -23,7 +23,7 @@ public class MapDatabaseTests
     private static MapSnapshotResult Drawn(IEnumerable<Panel> panels, IEnumerable<Connection> connections)
     {
         var list = panels.ToList();
-        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), new CrossOffset(i * 10, -i * 5), p.Type == PanelType.Transfer ? UnderT : null)));
+        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), new CrossOffset(i * 10, -i * 5), p.Type == PanelType.Transfer ? UnderT : PanelOutline.None)));
         return MapSnapshot.Create(list, connections, drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>(placements)));
     }
 
@@ -57,7 +57,7 @@ public class MapDatabaseTests
         Assert.Equal(latest.Panels, reopened.Current!.Panels);
         Assert.Equal(latest.Connections, reopened.Current!.Connections);
         Assert.Equal(120, reopened.CarrierHeightOf(T));
-        Assert.Equal(latest.Drawing!.Placements[T], reopened.Current!.Drawing!.Placements[T]);
+        Assert.Equal(((Drawn)latest.Drawing).Drawing.Placements[T], ((Drawn)reopened.Current!.Drawing).Drawing.Placements[T]);
         Assert.Equal(2, reopened.CurrentVersion);
     }
 }

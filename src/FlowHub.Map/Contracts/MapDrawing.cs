@@ -17,7 +17,7 @@ public sealed record CrossOffset(int EastMm, int SouthMm)
 /// <summary>
 /// 受け渡しパネルの下（床の下）にある装置かステーションの外形（mm。マップの左上を原点にし、東と南を正にする）。
 /// </summary>
-public sealed record Outline
+public sealed record Outline : PanelOutline
 {
     public Outline(int xMm, int yMm, int widthMm, int heightMm)
     {
@@ -41,9 +41,21 @@ public sealed record Outline
 }
 
 /// <summary>
-/// 1枚のパネルの描き方：格子の位置、十字のずれ、受け渡しパネルなら下にあるものの外形（なければ null）。
+/// パネルの下にあるものの外形があるか。
 /// </summary>
-public sealed record PanelPlacement(GridPosition Position, CrossOffset CrossOffset, Outline? Outline);
+public abstract record PanelOutline
+{
+    /// <summary>外形がない（受け渡しパネルでないか、下に何もない）。</summary>
+    public static PanelOutline None { get; } = new NoOutline();
+}
+
+/// <summary>外形がない（受け渡しパネルでないか、下に何もない）。</summary>
+public sealed record NoOutline : PanelOutline;
+
+/// <summary>
+/// 1枚のパネルの描き方：格子の位置、十字のずれ、受け渡しパネルなら下にあるものの外形。
+/// </summary>
+public sealed record PanelPlacement(GridPosition Position, CrossOffset CrossOffset, PanelOutline Outline);
 
 /// <summary>
 /// 画面に描くための情報。走行の判断（経路、予約）には使わない。

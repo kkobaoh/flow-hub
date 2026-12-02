@@ -111,11 +111,11 @@ public sealed class InitialDataTests : IDisposable
     {
         await StartAsync(BundledFile);
 
-        var drawing = (await OpenMapAsync())!.Drawing!;
+        var drawing = ((Drawn)(await OpenMapAsync())!.Drawing).Drawing;
         Assert.Equal(1000, drawing.PanelSizeMm);
         Assert.Equal(new GridPosition(2, 0), drawing.Placements[new PanelId("ST")].Position);
         Assert.Equal(new Outline(3050, 2900, 900, 2100), drawing.Placements[new PanelId("D1")].Outline);
-        Assert.Null(drawing.Placements[new PanelId("P1")].Outline);
+        Assert.Equal(PanelOutline.None, drawing.Placements[new PanelId("P1")].Outline);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class InitialDataTests : IDisposable
         var system = await StartAsync(path);
 
         var panel = (await OpenMapAsync())!.Panels.Single(p => p.Id == new PanelId("X"));
-        Assert.Equal((PanelType.SpecialTransfer, new Heading(45)), (panel.Type, panel.CarrierLoweringHeading));
+        Assert.Equal((PanelType.SpecialTransfer, LoweringHeading.At(new Heading(45))), (panel.Type, panel.CarrierLoweringHeading));
         Assert.Equal(new PanelId("X"), system.Consumables.DeviceEndpoint(new DeviceId("DEV-1")).Panel);
     }
 
@@ -205,7 +205,7 @@ public sealed class InitialDataTests : IDisposable
         map.Publish(MapSnapshot.Create(
             [new Panel(new PanelId("X"), PanelType.Normal, false)],
             [],
-            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement> { [new PanelId("X")] = new(new GridPosition(0, 0), CrossOffset.None, null) })).Snapshot!);
+            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement> { [new PanelId("X")] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None) })).Snapshot!);
 
         var system = await StartAsync(BundledFile);
 

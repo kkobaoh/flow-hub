@@ -381,9 +381,9 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
         }
 
         // 特殊消耗品受け渡しパネルでは、キャリアを下ろす角度を向いているときだけ下げられる
-        if (currentPanel.Type == PanelType.SpecialTransfer && currentPanel.CarrierLoweringHeading?.Degrees != Position.Heading)
+        if (currentPanel.Type == PanelType.SpecialTransfer && (currentPanel.CarrierLoweringHeading as LoweringHeadingAt)?.Heading.Degrees != Position.Heading)
         {
-            throw new InvalidOperationException($"{Id} は特殊消耗品受け渡しパネル {currentPanel.Id} のキャリアを下ろす角度（{currentPanel.CarrierLoweringHeading?.Degrees}度）を向いていないため、キャリアを下げられません（今の向き：{Position.Heading}度）。");
+            throw new InvalidOperationException($"{Id} は特殊消耗品受け渡しパネル {currentPanel.Id} のキャリアを下ろす角度（{(currentPanel.CarrierLoweringHeading as LoweringHeadingAt)?.Heading.Degrees}度）を向いていないため、キャリアを下げられません（今の向き：{Position.Heading}度）。");
         }
 
         IssueCarrierCommand(number => new LowerCarrierCommand(number, heightMm));

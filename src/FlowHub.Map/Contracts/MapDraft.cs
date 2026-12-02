@@ -14,7 +14,7 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
     public static MapDraft FromSnapshot(MapSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        var drawing = snapshot.Drawing ?? throw new ArgumentException("描く情報（パネルの位置）のないマップからは、下書きを作れません。", nameof(snapshot));
+        var drawing = snapshot.Drawing is Drawn { Drawing: var drawn } ? drawn : throw new ArgumentException("描く情報（パネルの位置）のないマップからは、下書きを作れません。", nameof(snapshot));
         return new MapDraft(
             drawing.PanelSizeMm,
             [.. snapshot.Panels.Select(p =>
@@ -24,12 +24,12 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
                     p.Id.Value,
                     p.Type.ToString(),
                     p.HasChargingPin,
-                    p.CarrierLoweringHeading?.Degrees,
+                    p.CarrierLoweringHeading is LoweringHeadingAt lowering ? lowering.Heading.Degrees : null,
                     placement.Position.Column,
                     placement.Position.Row,
                     placement.CrossOffset.EastMm,
                     placement.CrossOffset.SouthMm,
-                    placement.Outline is { } o ? new DraftOutline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : null);
+                    placement.Outline is Outline o ? new DraftOutline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : null);
             })],
             [.. snapshot.Connections.Select(c => new DraftConnection(c.From.Value, c.To.Value, c.DistanceMm, c.Heading.Degrees, c.OneWay))]);
     }
@@ -82,14 +82,14 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
             var id = new PanelId(draft.Id);
             panels.Add(new Panel(id, Enum.Parse<PanelType>(draft.Type), draft.HasChargingPin)
             {
-                CarrierLoweringHeading = draft.CarrierLoweringHeading is { } degrees ? new Heading(degrees) : null,
+                CarrierLoweringHeading = draft.CarrierLoweringHeading is { } degrees ? LoweringHeading.At(new Heading(degrees)) : LoweringHeading.None,
             });
 
             // 同じ ID のパネルは、検証で重複として返す（描く情報は、先のものを使う）
             placements.TryAdd(id, new PanelPlacement(
                 new GridPosition(draft.Column, draft.Row),
                 new CrossOffset(draft.CrossOffsetEastMm, draft.CrossOffsetSouthMm),
-                draft.Outline is { } o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : null));
+                draft.Outline is { } o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : PanelOutline.None));
         }
 
         var connections = new List<Connection>();
@@ -111,7 +111,7 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
         }
 
         return invalid.Count > 0
-            ? new MapSnapshotResult(null, invalid)
+            ? MapSnapshotResult.Invalid(invalid)
             : MapSnapshot.Create(panels, connections, options, new MapDrawing(PanelSizeMm, placements));
     }
 

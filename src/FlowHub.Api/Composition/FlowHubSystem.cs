@@ -245,17 +245,18 @@ internal sealed partial class FlowHubSystem : IDisposable
     private ScreenMapState ReadMap()
     {
         var map = _map.Current;
-        var placements = map?.Drawing?.Placements;
-        if (map is null || placements is null)
+        if (map?.Drawing is not Drawn { Drawing: var drawing })
         {
             return ScreenMapState.Empty;
         }
 
+        var placements = drawing.Placements;
+
         var endpoints = Consumables.Devices.Select(d => (Id: d.Value, Kind: "device", Consumables.DeviceEndpoint(d).Panel))
             .Concat(Consumables.Stations.Select(s => (Id: s.Value, Kind: "station", Consumables.StationEndpoint(s).Panel)));
         var equipment = endpoints
-            .Where(e => placements.TryGetValue(e.Panel, out var placement) && placement.Outline is not null)
-            .Select(e => new EquipmentView(e.Id, e.Kind, e.Panel.Value, OutlineView.From(placements[e.Panel].Outline!)))
+            .Where(e => placements.TryGetValue(e.Panel, out var placement) && placement.Outline is Outline)
+            .Select(e => new EquipmentView(e.Id, e.Kind, e.Panel.Value, OutlineView.From((Outline)placements[e.Panel].Outline)))
             .OrderBy(e => e.Id, StringComparer.Ordinal)
             .ToArray();
         return new ScreenMapState(_map.CurrentVersion, map, equipment);

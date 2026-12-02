@@ -33,7 +33,7 @@ public class MapDraftValidationTests
 
         var result = draft.ToSnapshot(MapValidationOptions.Default);
 
-        Assert.Null(result.Snapshot);
+        Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.Code == MapValidationErrorCode.UnknownPanel);
     }
 
@@ -57,7 +57,7 @@ public class MapDraftValidationTests
 
         var result = draft.ToSnapshot(MapValidationOptions.Default);
 
-        Assert.Null(result.Snapshot);
+        Assert.False(result.IsValid);
         Assert.All(result.Errors, e => Assert.Equal(MapValidationErrorCode.InvalidValue, e.Code));
         Assert.Equal(
             [

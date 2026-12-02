@@ -176,7 +176,7 @@ internal static partial class InitialDataSeeder
         {
             var panels = Each(file.Map.Panels, errors, "パネル", p => new Panel(new PanelId(p.Id), p.Type, p.ChargingPin)
             {
-                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? new Heading(heading) : null,
+                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? LoweringHeading.At(new Heading(heading)) : LoweringHeading.None,
             });
             var connections = Each(file.Map.Connections, errors, "つながり", c => new Connection(new PanelId(c.From), new PanelId(c.To), c.DistanceMm, new Heading(c.Heading), c.OneWay));
             var placements = Each(file.Map.Panels, errors, "パネルの位置", p => KeyValuePair.Create(new PanelId(p.Id), Placement(p)));
@@ -191,7 +191,7 @@ internal static partial class InitialDataSeeder
                 {
                     var result = MapSnapshot.Create(panels, connections, mapValidation, drawing);
                     errors.AddRange(result.Errors.Select(e => $"マップ：{e.Message}"));
-                    map = result.Snapshot;
+                    map = result.IsValid ? result.Snapshot : null;
                 }
             }
         }
@@ -309,7 +309,7 @@ internal static partial class InitialDataSeeder
         return new PanelPlacement(
             new GridPosition(column, row),
             panel.CrossOffset is { } offset ? new CrossOffset(offset.EastMm, offset.SouthMm) : CrossOffset.None,
-            panel.Outline is { } o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : null);
+            panel.Outline is { } o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : PanelOutline.None);
     }
 
     private static List<TResult> Each<TSource, TResult>(IEnumerable<TSource> items, List<string> errors, string what, Func<TSource, TResult> create)
