@@ -103,6 +103,40 @@ public class LayerAndEventRulesTests
         Assert.Empty(exposed);
     }
 
+    /// <summary>コンテキストを使う側（組み立てと、外の相手とのつなぎ）のアセンブリ。</summary>
+    public static TheoryData<string> Users =>
+        new(ContextRules.Projects.Where(p => p.Role is ProjectRole.Host or ProjectRole.Adapter).Select(p => p.Name));
+
+    /// <summary>そのアセンブリが使っている、コンテキストの Infrastructure の層の型。</summary>
+    private static Type[] InfrastructureUsedBy(string user) =>
+        [.. Assembly.Load(user).GetTypes()
+            .SelectMany(TypeReferences.UsedTypes)
+            .Where(used => IsFlowHub(used) && used.Assembly.GetName().Name != user && LayerOf(used) == Layer.Infrastructure)
+            .Distinct()];
+
+    [Fact]
+    public void 組み立てが使っているDBを開く入り口を拾う()
+    {
+        Assert.Contains(InfrastructureUsedBy("FlowHub.Api"), type => type.Name == "MapDatabase");
+    }
+
+    /// <summary>
+    /// 組み立てと外の相手とのつなぎは、コンテキストの Infrastructure の型のうち、DB を開く入り口（静的クラス「…Database」）だけを使う
+    /// （公開されているマイグレーションの型なども使わない）。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Users))]
+    public void 使う側はInfrastructureの層のうちDBを開く入り口だけを使う(string user)
+    {
+        var used = InfrastructureUsedBy(user)
+            .Where(type => !(type.IsAbstract && type.IsSealed && type.Name.EndsWith("Database", StringComparison.Ordinal)))
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(used);
+    }
+
     /// <summary>
     /// ほかのコンテキストに見せる型（インターフェース、record、enum、struct）は Contracts に置き、
     /// 直下（FlowHub.コンテキスト）には、入り口（DB を使わない窓口を作るクラス、計算を始めるクラスなど）だけを置く。
