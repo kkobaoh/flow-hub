@@ -7,18 +7,37 @@ namespace FlowHub.Consumables.Contracts;
 /// <summary>
 /// ストッカーのスロットの場所。番号は、ストッカーの番号の順、同じストッカーの中ではスロットの番号の順に比べる（どちらも 1 から）。
 /// </summary>
-public readonly record struct SlotRef(int Stocker, int Slot) : IComparable<SlotRef>
+public sealed record SlotRef : IComparable<SlotRef>
 {
-    public int CompareTo(SlotRef other) =>
-        Stocker != other.Stocker ? Stocker.CompareTo(other.Stocker) : Slot.CompareTo(other.Slot);
+    /// <param name="Stocker">ストッカーの番号（1 以上）。</param>
+    /// <param name="Slot">スロットの番号（1 以上）。</param>
+    public SlotRef(int Stocker, int Slot)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Stocker);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Slot);
+        this.Stocker = Stocker;
+        this.Slot = Slot;
+    }
 
-    public static bool operator <(SlotRef left, SlotRef right) => left.CompareTo(right) < 0;
+    public int Stocker { get; }
 
-    public static bool operator >(SlotRef left, SlotRef right) => left.CompareTo(right) > 0;
+    public int Slot { get; }
 
-    public static bool operator <=(SlotRef left, SlotRef right) => left.CompareTo(right) <= 0;
+    public void Deconstruct(out int stocker, out int slot) => (stocker, slot) = (Stocker, Slot);
 
-    public static bool operator >=(SlotRef left, SlotRef right) => left.CompareTo(right) >= 0;
+    /// <summary>番号の順に比べる。null は、どのスロットよりも前とする。</summary>
+    public int CompareTo(SlotRef? other) =>
+        other is null ? 1 : Stocker != other.Stocker ? Stocker.CompareTo(other.Stocker) : Slot.CompareTo(other.Slot);
+
+    public static bool operator <(SlotRef? left, SlotRef? right) => Compare(left, right) < 0;
+
+    public static bool operator >(SlotRef? left, SlotRef? right) => Compare(left, right) > 0;
+
+    public static bool operator <=(SlotRef? left, SlotRef? right) => Compare(left, right) <= 0;
+
+    public static bool operator >=(SlotRef? left, SlotRef? right) => Compare(left, right) >= 0;
+
+    private static int Compare(SlotRef? left, SlotRef? right) => left is null ? (right is null ? 0 : -1) : left.CompareTo(right);
 }
 
 /// <summary>

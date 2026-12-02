@@ -3,7 +3,7 @@ namespace FlowHub.Map.Contracts;
 /// <summary>
 /// パネルの ID。
 /// </summary>
-public readonly record struct PanelId
+public sealed record PanelId
 {
     public PanelId(string value)
     {

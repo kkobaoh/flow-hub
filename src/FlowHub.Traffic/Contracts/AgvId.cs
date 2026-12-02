@@ -3,7 +3,7 @@ namespace FlowHub.Traffic.Contracts;
 /// <summary>
 /// AGV の ID。
 /// </summary>
-public readonly record struct AgvId
+public sealed record AgvId
 {
     public AgvId(string value)
     {

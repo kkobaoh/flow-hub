@@ -318,14 +318,14 @@ public sealed partial class ConsumablesService(
         var inbound = reserved
             .Concat(atTransferUnit.Where(c => c.Condition == ConsumableCondition.New))
             .Where(c => c.Variety is not null)
-            .GroupBy(c => c.Variety.GetValueOrDefault())
+            .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
         var evaluation = StockerEvaluator.Evaluate(
             new StockerSetting(counts, capacity),
             new StockerContents(
                 inStocker
                     .Where(c => c.Variety is not null)
-                    .Select(c => new StockedItem(c.Id, c.Variety.GetValueOrDefault(), c.Condition))
+                    .Select(c => new StockedItem(c.Id, c.Variety!, c.Condition))
                     .ToArray(),
                 inbound,
                 _recoveries));
@@ -486,7 +486,7 @@ public sealed partial class ConsumablesService(
             }
             else
             {
-                var stationId = station!.Value;
+                var stationId = station!;
                 _pending[requested.Transport] = new PendingTransfer(null, stationId, requested.Side, cargo, []);
                 await stations.GrantTransferAsync(stationId, requested.Transport, requested.Side, cargo, cancellationToken).ConfigureAwait(false);
             }
@@ -720,7 +720,7 @@ public sealed partial class ConsumablesService(
             ? new OnAgv(transport)
             : pending.Device is { } device
                 ? new AtTransferUnit(device, pending.Slots.TryGetValue(id, out var slot) ? slot : null)
-                : new AtStation(pending.Station!.Value);
+                : new AtStation(pending.Station!);
 
     /// <summary>
     /// 入れ先のスロットを、空いているうち番号が一番小さいものから決める。消耗品があるスロットと、入れ先に決めたスロットは使わない。
@@ -782,7 +782,7 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 回収で取り出すスロット。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。
     /// </summary>
-    private bool TryGetStockerSlot(DeviceId device, ConsumableId id, out SlotRef slot)
+    private bool TryGetStockerSlot(DeviceId device, ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SlotRef? slot)
     {
         switch (_consumables.TryGetValue(id, out var consumable) ? consumable.Location : null)
         {
@@ -793,7 +793,7 @@ public sealed partial class ConsumablesService(
                 slot = lostSlot;
                 return true;
             default:
-                slot = default;
+                slot = null;
                 return false;
         }
     }

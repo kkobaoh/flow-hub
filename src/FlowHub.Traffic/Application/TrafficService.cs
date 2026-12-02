@@ -1286,7 +1286,7 @@ public sealed class TrafficService(
     private Dictionary<string, int> SpecialPanelHeadings() =>
         CurrentMap().Panels
             .Where(panel => panel.Type == PanelType.SpecialTransfer && panel.CarrierLoweringHeading is not null)
-            .ToDictionary(panel => panel.Id.Value, panel => panel.CarrierLoweringHeading!.Value.Degrees);
+            .ToDictionary(panel => panel.Id.Value, panel => panel.CarrierLoweringHeading!.Degrees);
 
     /// <summary>特殊消耗品受け渡しパネル（走れない AGV が入れないノード）。</summary>
     private HashSet<string> SpecialTransferPanels() =>

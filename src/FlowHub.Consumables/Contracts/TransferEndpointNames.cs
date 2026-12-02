@@ -16,7 +16,7 @@ public static class TransferEndpointNames
         try
         {
             var (device, station) = Endpoints.Parse(endpoint);
-            return device?.Value ?? station!.Value.Value;
+            return device?.Value ?? station!.Value;
         }
         catch (ArgumentException)
         {

@@ -3,7 +3,7 @@ namespace FlowHub.Consumables.Contracts;
 /// <summary>
 /// 消耗品の個体の ID。
 /// </summary>
-public readonly record struct ConsumableId
+public sealed record ConsumableId
 {
     public ConsumableId(string value)
     {
@@ -28,7 +28,7 @@ public enum ConsumableCondition
 /// <summary>
 /// 装置の ID。
 /// </summary>
-public readonly record struct DeviceId
+public sealed record DeviceId
 {
     public DeviceId(string value)
     {
@@ -44,7 +44,7 @@ public readonly record struct DeviceId
 /// <summary>
 /// ステーションの ID。
 /// </summary>
-public readonly record struct StationId
+public sealed record StationId
 {
     public StationId(string value)
     {
@@ -60,7 +60,7 @@ public readonly record struct StationId
 /// <summary>
 /// 加工の種類の ID。
 /// </summary>
-public readonly record struct ProcessTypeId
+public sealed record ProcessTypeId
 {
     public ProcessTypeId(string value)
     {
@@ -76,7 +76,7 @@ public readonly record struct ProcessTypeId
 /// <summary>
 /// 品種の ID。互換性は品種の中だけで、品種の間に互換性はない。
 /// </summary>
-public readonly record struct VarietyId
+public sealed record VarietyId
 {
     public VarietyId(string value)
     {

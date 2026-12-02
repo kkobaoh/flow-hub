@@ -155,6 +155,23 @@ public class LayerAndEventRulesTests
         Assert.Empty(misplaced);
     }
 
+    /// <summary>
+    /// ほかのコンテキストに見せる値の型は、struct にしない（struct は default で作ると、検証を通らずにできてしまうため）。
+    /// enum は除く。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void ほかのコンテキストに見せる値の型はstructにしない(string context)
+    {
+        var structs = TypesOf(context)
+            .Where(type => type.IsVisible && type.IsValueType && !type.IsEnum)
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(structs);
+    }
+
     // ---- イベント ----
 
     [Fact]

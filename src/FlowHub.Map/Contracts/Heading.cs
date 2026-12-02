@@ -3,7 +3,7 @@ namespace FlowHub.Map.Contracts;
 /// <summary>
 /// マップ上の絶対角度（1度単位）。0度以上360度未満。
 /// </summary>
-public readonly record struct Heading
+public sealed record Heading
 {
     private const int FullCircle = 360;
 

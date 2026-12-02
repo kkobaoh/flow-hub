@@ -670,7 +670,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             RotateCommand rotate => new Pose(Position.NodeId, rotate.Heading),
             FreeRotateCommand free => new Pose(Position.NodeId, free.Heading),
             RotateSpecialCommand special => new Pose(Position.NodeId, special.Heading),
-            _ => new Pose(completion.Arrived!.Value.Value, Position.Heading),
+            _ => new Pose(completion.Arrived!.Value, Position.Heading),
         };
 
         // 異常のときは予約を保つ

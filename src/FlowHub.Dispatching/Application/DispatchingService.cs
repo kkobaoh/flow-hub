@@ -345,7 +345,7 @@ public sealed class DispatchingService(
                 return InterruptedTransportResult.NotInterrupted;
             }
 
-            var view = traffic.GetAgv(transport.AssignedAgv!.Value);
+            var view = traffic.GetAgv(transport.AssignedAgv!);
             if (view.State != AgvState.Idle || view.Control != ControlStatus.Auto)
             {
                 return InterruptedTransportResult.AgvNotReady;
@@ -793,14 +793,14 @@ public sealed class DispatchingService(
                     break;
 
                 case NotifyCompleted completed:
-                    Agv(transport.AssignedAgv!.Value).Loaded = request.CargoRemains; // 降ろした（一部だけなら、まだ積んだまま）
+                    Agv(transport.AssignedAgv!).Loaded = request.CargoRemains; // 降ろした（一部だけなら、まだ積んだまま）
                     if (request.LoadedBy is { } loadedBy && !request.CargoRemains)
                     {
                         _cargoHolders.Remove(loadedBy);
                     }
 
                     await PublishAsync(correlationId, m => new TransportCompleted(m, completed.Transport, request.Requester), cancellationToken).ConfigureAwait(false);
-                    await OnTransportFinishedAsync(transport.AssignedAgv!.Value, cancellationToken).ConfigureAwait(false);
+                    await OnTransportFinishedAsync(transport.AssignedAgv!, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case StopAgv stop:
@@ -904,7 +904,7 @@ public sealed class DispatchingService(
 
         foreach (var assignment in assignments)
         {
-            Agv(assignment.Transport.AssignedAgv!.Value).Active = assignment.Transport;
+            Agv(assignment.Transport.AssignedAgv!).Active = assignment.Transport;
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
         }
     }

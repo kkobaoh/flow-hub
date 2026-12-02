@@ -60,7 +60,7 @@ public sealed partial class ConsumablesService
         var mismatched = atDevice
             .Select(c => c.Location)
             .OfType<UnknownLocation>()
-            .Select(u => u.Slot.GetValueOrDefault())
+            .Select(u => u.Slot).OfType<SlotRef>()
             .Distinct()
             .Order()
             .ToArray();
@@ -72,7 +72,7 @@ public sealed partial class ConsumablesService
             .Concat(reserved)
             .Concat(_consumables.Values.Where(c => c.Location is AtTransferUnit u && u.Device == device && c.Condition == ConsumableCondition.New))
             .Where(c => c.Variety is not null)
-            .GroupBy(c => c.Variety.GetValueOrDefault())
+            .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
         var setting = _settings.GetValueOrDefault(device) ?? new Dictionary<VarietyId, int>();
         var stocker = setting.Keys.Union(have.Keys)
@@ -125,11 +125,11 @@ public sealed partial class ConsumablesService
         var here = _consumables.Values.Where(c => c.Location is AtStation s && s.Station == station).ToArray();
         var available = here
             .Where(c => IsDeliverable(c) && !_deliveries.ContainsKey(c.Id) && !_designations.ContainsKey(c.Id))
-            .GroupBy(c => c.Variety.GetValueOrDefault())
+            .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
         var reserved = here
             .Where(c => _deliveries.ContainsKey(c.Id) && c.Variety is not null)
-            .GroupBy(c => c.Variety.GetValueOrDefault())
+            .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
         var stock = _varieties.Keys
             .OrderBy(v => v.Value, StringComparer.Ordinal)

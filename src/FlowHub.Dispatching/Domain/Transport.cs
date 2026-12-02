@@ -150,9 +150,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>キャリアが上がった（交通整理から）。取りやめを頼まれていれば、そこで止まって取りやめる（搬送先で降ろしたあとなら完了）。</summary>
     public TransportEventResult OnCarrierRaised() => Stage switch
     {
-        TransportStage.RaisingAtSource when _cancelRequested => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!.Value, _loaded)),
+        TransportStage.RaisingAtSource when _cancelRequested => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!, _loaded)),
         TransportStage.RaisingAtSource => MoveTo(TransportStage.MovingToDestination),
-        TransportStage.RaisingAtDestination when _cancelRequested && !_unloaded => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!.Value, Loaded: true)),
+        TransportStage.RaisingAtDestination when _cancelRequested && !_unloaded => MoveTo(TransportStage.Canceled, new NotifyCanceled(Id, AssignedAgv!, Loaded: true)),
         TransportStage.RaisingAtDestination => MoveTo(TransportStage.Completed, new NotifyCompleted(Id)),
         TransportStage.RaisingForRetry => MoveTo(_loaded ? TransportStage.MovingToDestination : TransportStage.MovingToSource),
         _ => Ignored,
@@ -173,14 +173,14 @@ internal sealed class Transport(TransportId id, TransportRequest request)
                 var loaded = Stage == TransportStage.MovingToDestination;
                 Stage = TransportStage.Canceled;
                 _commandDeferred = false;
-                return new(TransportCancelResult.Canceled, [new StopAgv(agv!.Value), new NotifyCanceled(Id, agv.Value, loaded)]);
+                return new(TransportCancelResult.Canceled, [new StopAgv(agv!), new NotifyCanceled(Id, agv!, loaded)]);
 
             case TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination when _commandDeferred:
                 // キャリアを下げるコマンドをまだ出していない：下げずに、そのまま取りやめる
                 var loadedHere = Stage == TransportStage.LoweringAtDestination;
                 Stage = TransportStage.Canceled;
                 _commandDeferred = false;
-                return new(TransportCancelResult.Canceled, [new NotifyCanceled(Id, agv!.Value, loadedHere)]);
+                return new(TransportCancelResult.Canceled, [new NotifyCanceled(Id, agv!, loadedHere)]);
 
             case TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination:
                 _cancelRequested = true;
@@ -309,7 +309,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
         Stage = TransportStage.Canceled;
         var loaded = _loaded && !_interruptedDuringTransfer;
-        return new(InterruptedTransportResult.Canceled, [new NotifyCanceled(Id, AssignedAgv!.Value, loaded, CargoLost: _interruptedDuringTransfer)]);
+        return new(InterruptedTransportResult.Canceled, [new NotifyCanceled(Id, AssignedAgv!, loaded, CargoLost: _interruptedDuringTransfer)]);
     }
 
     /// <summary>
@@ -354,12 +354,12 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// </summary>
     private TransportAction? CommandFor(TransportStage stage) => stage switch
     {
-        TransportStage.MovingToSource => new MoveAgv(AssignedAgv!.Value, Request.Source.Panel),
-        TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination => new LowerCarrier(AssignedAgv!.Value),
+        TransportStage.MovingToSource => new MoveAgv(AssignedAgv!, Request.Source.Panel),
+        TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination => new LowerCarrier(AssignedAgv!),
         TransportStage.TransferringAtSource => new RequestTransferPermission(Id, Request.Source, TransferSide.Load),
         TransportStage.TransferringAtDestination => new RequestTransferPermission(Id, Request.Destination, TransferSide.Unload),
-        TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination or TransportStage.RaisingForRetry => new RaiseCarrier(AssignedAgv!.Value),
-        TransportStage.MovingToDestination => new MoveAgv(AssignedAgv!.Value, Request.Destination.Panel),
+        TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination or TransportStage.RaisingForRetry => new RaiseCarrier(AssignedAgv!),
+        TransportStage.MovingToDestination => new MoveAgv(AssignedAgv!, Request.Destination.Panel),
         _ => null,
     };
 }
