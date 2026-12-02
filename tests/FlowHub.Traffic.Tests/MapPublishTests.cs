@@ -67,11 +67,11 @@ public class MapPublishTests
         Assert.Equal([Agv2], detached);
         var agv2 = service.GetAgv(Agv2);
         Assert.Equal(ControlStatus.Detached, agv2.Control);
-        Assert.Null(agv2.Position);
+        Assert.Equal(AgvPosition.Unknown, agv2.Position);
         Assert.Equal(AgvState.Unregistered, agv2.State);
         Assert.False(service.IsReservedByOther(new PanelId("C"), Agv1)); // C の予約は外れた
         Assert.Equal(ControlStatus.Auto, service.GetAgv(Agv1).Control);
-        Assert.Equal(new Pose("A", 90), service.GetAgv(Agv1).Position);
+        Assert.Equal(AgvPosition.At(new PanelId("A"), new Heading(90)), service.GetAgv(Agv1).Position);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class MapPublishTests
         var service = await TwoAgvsAsync();
         await service.DetachAgvsOffMapAsync(new HashSet<PanelId> { new("A"), new("B") }, None);
 
-        var accepted = await service.ChangeControlStatusAsync(Agv2, ControlStatus.Auto, new Pose("B", 90), None);
+        var accepted = await service.ChangeControlStatusAsync(Agv2, ControlStatus.Auto, PositionReset.To(new PanelId("B"), new Heading(90)), None);
 
         Assert.True(accepted);
         Assert.Equal(AgvState.ResettingPosition, service.GetAgv(Agv2).State);

@@ -53,19 +53,19 @@ public class AgvViewTests
     {
         var service = await ReadyAsync();
 
-        Assert.Equal(new Pose("N", 180), service.GetAgv(Agv).StopsAt);
+        Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), service.GetAgv(Agv).StopsAt);
     }
 
     [Fact]
     public async Task 走っているAGVの止まれる最初の位置は渡した区間を走り終えたところ()
     {
         var service = await ReadyAsync();
-        await service.MoveAgvAsync(Agv, new PanelId("S"), null, "move", None); // N → M → S を1つの区間で渡す
+        await service.MoveAgvAsync(Agv, new PanelId("S"), MoveDeadline.None, "move", None); // N → M → S を1つの区間で渡す
 
         var view = service.GetAgv(Agv);
 
-        Assert.Equal(new Pose("N", 180), view.Position);
-        Assert.Equal(new Pose("S", 180), view.StopsAt);
+        Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), view.Position);
+        Assert.Equal(AgvPosition.At(new PanelId("S"), new Heading(180)), view.StopsAt);
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public class AgvViewTests
         var all = service.ListAgvs();
 
         Assert.Equal(["AGV-0", "AGV-1"], all.Select(a => a.Id.Value));
-        Assert.Null(all[0].Position); // 位置がわからない
+        Assert.Equal(AgvPosition.Unknown, all[0].Position); // 位置がわからない
         Assert.Equal(AgvState.Unregistered, all[0].State);
-        Assert.Equal(new Pose("N", 180), all[1].Position);
+        Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), all[1].Position);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class AgvViewTests
         Assert.Equal([new PanelId("N")], service.GetAgv(Agv).ReservedPanels); // 止まっていても、いるパネルは予約している
         Assert.Empty(service.GetAgv(Agv).RoutePanels); // 行き先がなければ、経路はない
 
-        await service.MoveAgvAsync(Agv, new PanelId("S"), null, "move", None);
+        await service.MoveAgvAsync(Agv, new PanelId("S"), MoveDeadline.None, "move", None);
         var view = service.GetAgv(Agv);
 
         Assert.Equal([new PanelId("N"), new PanelId("M"), new PanelId("S")], view.RoutePanels);

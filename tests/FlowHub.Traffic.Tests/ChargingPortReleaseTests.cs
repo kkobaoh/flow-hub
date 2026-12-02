@@ -58,7 +58,7 @@ public class ChargingPortReleaseTests
     public async Task 充電ポートを離れて予約を外したら空いたことを知らせる()
     {
         var (service, events) = await AtChargingPortAsync();
-        await service.MoveAgvAsync(Agv, new PanelId("N"), null, "move", None); // C → M → N を後退
+        await service.MoveAgvAsync(Agv, new PanelId("N"), MoveDeadline.None, "move", None); // C → M → N を後退
         var motion = (await service.HandleCommandRequestAsync(Agv, 1, None)).OfType<MotionCommand>().Single();
 
         await service.HandleMoveCompletedAsync(Agv, motion.Number, MoveDirection.Backward, new PanelId("M"), None);
@@ -74,7 +74,7 @@ public class ChargingPortReleaseTests
     {
         var (service, events) = await AtChargingPortAsync();
 
-        await service.MoveAgvAsync(Agv, new PanelId("N"), null, "move", None); // 区間を渡しても、まだ C にいる
+        await service.MoveAgvAsync(Agv, new PanelId("N"), MoveDeadline.None, "move", None); // 区間を渡しても、まだ C にいる
 
         Assert.Empty(events.Published.OfType<ChargingPortReleased>());
     }

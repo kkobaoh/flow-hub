@@ -65,10 +65,10 @@ public class DispatchingServiceTests
 
         public bool IsReservedByOther(PanelId panel, AgvId self) => ReservedByOthers.Contains(panel);
 
-        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, DateTimeOffset? neededBy, string correlationId, CancellationToken cancellationToken)
+        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
         {
             Moves.Add((id, destination, correlationId));
-            NeededBys.Add(neededBy);
+            NeededBys.Add(neededBy is MoveNeededBy deadline ? deadline.Time : null);
             return Task.FromResult(NextMoveResult);
         }
 
@@ -100,16 +100,19 @@ public class DispatchingServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null)
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+            ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
+
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
         {
-            checkPermission?.Invoke(Agvs[id].Control);
+            checkPermission(Agvs[id].Control);
             ControlChanges.Add((id, target));
             Agvs[id] = Agvs[id] with { Control = target };
             return Task.FromResult(true);
         }
 
         public void SetAgv(PanelId at, AgvState state = AgvState.Idle, bool carrierRaised = true) =>
-            Agvs[Agv] = new AgvView(Agv, new Pose(at.Value, 0), state, carrierRaised, CumulativeDistanceMm: 0);
+            Agvs[Agv] = new AgvView(Agv, AgvPosition.At(at, new Heading(0)), state, carrierRaised, CumulativeDistanceMm: 0);
     }
 
     /// <summary>
@@ -666,7 +669,7 @@ public class DispatchingServiceTests
     public async Task オートでないAGVには搬送を割り当てない(ControlStatus status)
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, status, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, status, PositionReset.None, None);
 
         await service.RequestTransportAsync(Order(), None);
 
@@ -677,10 +680,10 @@ public class DispatchingServiceTests
     public async Task オートに戻したら待っている搬送を割り当てる()
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
         await service.RequestTransportAsync(Order(), None);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Equal(S, Assert.Single(traffic.Moves).To);
     }
@@ -694,7 +697,7 @@ public class DispatchingServiceTests
         var (service, traffic, _) = Setup(A);
         await service.RequestTransportAsync(Order(), None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv, status, position: null, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv, status, PositionReset.None, None));
         Assert.Empty(traffic.ControlChanges);
     }
 
@@ -704,7 +707,7 @@ public class DispatchingServiceTests
         var (service, traffic, _) = Setup(A);
         await service.RequestTransportAsync(Order(), None);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
         Assert.Equal([(Agv, ControlStatus.AssignmentPaused)], traffic.ControlChanges);
     }
@@ -713,7 +716,7 @@ public class DispatchingServiceTests
     public async Task 割り当て停止のAGVも充電ポートへ向かわせる()
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None);
 
@@ -726,8 +729,8 @@ public class DispatchingServiceTests
         var (service, traffic, _) = Setup(A);
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, position: null, None); // 交通整理が行き先を捨てる
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None); // 交通整理が行き先を捨てる
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Equal(2, traffic.Moves.Count(m => m.To == CP));
     }
@@ -736,12 +739,12 @@ public class DispatchingServiceTests
     public async Task マニュアルの間は充電ポートへ向かわせずオートに戻したら向かわせる()
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None);
 
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None);
         Assert.Empty(traffic.Moves);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
         Assert.Equal(CP, Assert.Single(traffic.Moves).To);
     }
 
@@ -1169,11 +1172,11 @@ public class DispatchingServiceTests
     {
         var (service, traffic, _) = Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
         var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
         var whilePaused = traffic.Moves.Count(m => m.CorrelationId == $"transport:{id}");
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Equal(0, whilePaused);
         Assert.Equal((Agv, D, $"transport:{id}"), traffic.Moves[^1]);
@@ -1192,7 +1195,7 @@ public class DispatchingServiceTests
     {
         var (service, traffic, _) = Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
         await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));

@@ -27,13 +27,13 @@ public class DispatchingSubscriptionsTests
     {
         public List<string> Calls { get; } = [];
 
-        public AgvView GetAgv(AgvId id) => new(id, new Pose("A", 0), AgvState.Idle, true, 0);
+        public AgvView GetAgv(AgvId id) => new(id, AgvPosition.At(new PanelId("A"), new Heading(0)), AgvState.Idle, true, 0);
 
         public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(1));
 
         public bool IsReservedByOther(PanelId panel, AgvId self) => false;
 
-        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, DateTimeOffset? neededBy, string correlationId, CancellationToken cancellationToken)
+        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
         {
             Calls.Add($"move {destination}");
             return Task.FromResult(MoveResult.Started);
@@ -51,9 +51,12 @@ public class DispatchingSubscriptionsTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null)
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+            ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
+
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
         {
-            checkPermission?.Invoke(GetAgv(id).Control);
+            checkPermission(GetAgv(id).Control);
             return Task.FromResult(true);
         }
 

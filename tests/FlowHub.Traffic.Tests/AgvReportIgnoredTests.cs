@@ -55,7 +55,7 @@ public class AgvReportIgnoredTests
         await service.ResetPositionAsync(Agv, new Pose("A", 0), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.MoveAgvAsync(Agv, P("C"), null, "transport-1", None);
+        await service.MoveAgvAsync(Agv, P("C"), MoveDeadline.None, "transport-1", None);
         var motion = (await service.HandleCommandRequestAsync(Agv, 1, None)).OfType<MotionCommand>().Single();
         events.Published.Clear();
         return (service, events, motion);

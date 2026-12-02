@@ -762,7 +762,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
 
         // 切り離しから、A に置いてオートに戻す（位置リセットの完了の通知は HTTP で届く）
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var notified = await client.PostAsync(
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
@@ -936,7 +936,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, unknownStatus.Status);
         Assert.Equal(HttpStatusCode.NotFound, unknownAgv.Status);
         Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), await OperateAsync(client, stop, "{}"));
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var resetCompleted = await client.PostAsync(new Uri("/agv/AGV-1/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"), Token);
@@ -953,7 +953,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var completed = await client.PostAsync(
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
@@ -1274,7 +1274,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using (await client.PostAsync(
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
@@ -1293,7 +1293,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(2, (int)published["version"]!);
         Assert.Equal(["AGV-1"], published["agvs"]!.AsArray().Select(a => (string)a!));
         var agv = system.Traffic.GetAgv(Agv1);
-        Assert.Equal((ControlStatus.Detached, (Pose?)null), (agv.Control, agv.Position));
+        Assert.Equal((ControlStatus.Detached, AgvPosition.Unknown), (agv.Control, agv.Position));
         var after = await GetJsonAsync(client, "/map/draft");
         Assert.Null(after["savedAt"]); // 下書きは消え、公開中の版の写しから始める
         Assert.Equal(2, (int)after["publishedVersion"]!);

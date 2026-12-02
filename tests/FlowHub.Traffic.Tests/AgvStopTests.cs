@@ -60,7 +60,7 @@ public class AgvStopTests
         await service.ResetPositionAsync(Agv, new Pose("N", 180), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.MoveAgvAsync(Agv, P("W"), null, "transport-1", None);
+        await service.MoveAgvAsync(Agv, P("W"), MoveDeadline.None, "transport-1", None);
         return (service, events);
     }
 
@@ -78,7 +78,7 @@ public class AgvStopTests
         await service.HandleRotationCompletedAsync(Agv, first.Number, 270, None);
 
         Assert.Null(await MotionOf(service, first.Number));
-        Assert.Equal(new Pose("M", 270), service.GetAgv(Agv).Position);
+        Assert.Equal(AgvPosition.At(new PanelId("M"), new Heading(270)), service.GetAgv(Agv).Position);
         Assert.Equal(AgvState.Idle, service.GetAgv(Agv).State);
         Assert.Empty(events.Published.OfType<AgvArrived>());
         Assert.False(service.IsReservedByOther(P("N"), Someone)); // 止まったパネル以外の予約は外す
@@ -117,7 +117,7 @@ public class AgvStopTests
     {
         var (service, _) = await HeadingToWestAsync();
         await service.StopAgvAsync(Agv, "cancel", None);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Locked, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Locked, PositionReset.None, None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.StopAgvAsync(Agv, "cancel", None));
     }

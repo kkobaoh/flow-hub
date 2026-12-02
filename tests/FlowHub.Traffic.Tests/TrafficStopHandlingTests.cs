@@ -119,8 +119,8 @@ public class TrafficStopHandlingTests
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("E", 270));
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
-        await service.MoveAgvAsync(Agv2, new PanelId("W"), Start, "transport-2", None);
-        await service.MoveAgvAsync(Agv1, new PanelId("S"), Start.AddMinutes(10), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Start), "transport-2", None);
+        await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start.AddMinutes(10)), "transport-1", None);
         return (service, clock);
     }
 
@@ -285,7 +285,7 @@ public class TrafficStopHandlingTests
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("M", 90));
 
-        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), Start, "transport-1", None);
+        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var evacuation = await MotionOf(service, Agv2);
         var beforeEvacuated = await MotionOf(service, Agv1);
         await service.HandleMoveCompletedAsync(Agv2, 2, MoveDirection.Forward, new PanelId("P"), None);
@@ -320,7 +320,7 @@ public class TrafficStopHandlingTests
         await ReadyAsync(service, Agv2, new Pose("M", 90));
         service.SetEvacuationEnabled(false);
 
-        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), Start, "transport-1", None);
+        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var whileDisabled = await MotionOf(service, Agv2);
         service.SetEvacuationEnabled(true);
         var afterEnabled = await MotionOf(service, Agv2);

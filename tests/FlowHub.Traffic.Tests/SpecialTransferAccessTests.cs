@@ -52,7 +52,7 @@ public class SpecialTransferAccessTests
         await service.ResetPositionAsync(Agv, new Pose("A", 90), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.ChangeControlStatusAsync(Agv, control, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, control, PositionReset.None, None);
         return service;
     }
 
@@ -62,8 +62,8 @@ public class SpecialTransferAccessTests
         var service = await ReadyAsync(canTravelSpecialTransfer: false);
 
         Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, P("B")));
-        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("B"), null, "move", None));
-        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("X"), null, "move", None));
+        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("B"), MoveDeadline.None, "move", None));
+        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("X"), MoveDeadline.None, "move", None));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class SpecialTransferAccessTests
         var service = await ReadyAsync(canTravelSpecialTransfer: true);
 
         Assert.IsType<ReachableEstimate>(service.EstimateMoveCost(Agv, P("B")));
-        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv, P("B"), null, "move", None));
+        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv, P("B"), MoveDeadline.None, "move", None));
     }
 
     [Fact]

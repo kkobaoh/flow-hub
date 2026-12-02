@@ -179,7 +179,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
         var polling = CommandsAsync(client, 1);
         await Task.Delay(200, None);
-        await _service.MoveAgvAsync(Agv, B, null, "test", None);
+        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
         var commands = await polling;
 
         AssertJson("""[{ "number": 2, "type": "motion", "steps": [{ "action": "forward", "distanceMm": 800, "panel": "B" }] }]""", commands);
@@ -192,7 +192,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         // B（0度）から A へは、向きを変えずに後退するのが一番安い
         var client = await StartAsync();
         await ReadyAtAsync("B", 0);
-        await _service.MoveAgvAsync(Agv, new PanelId("A"), null, "test", None);
+        await _service.MoveAgvAsync(Agv, new PanelId("A"), MoveDeadline.None, "test", None);
 
         var commands = await CommandsAsync(client, 1);
 
@@ -205,7 +205,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         // A（90度）から B へは、まず 0度へ回転する。区間は回転で区切るので、最初の動作コマンドは回転だけ
         var client = await StartAsync();
         await ReadyAtAsync("A", 90);
-        await _service.MoveAgvAsync(Agv, B, null, "test", None);
+        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
 
         var commands = await CommandsAsync(client, 1);
 
@@ -217,7 +217,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     {
         var client = await StartAsync();
         await ReadyAtAsync("A", 90);
-        await _service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, position: null, None);
+        await _service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None);
         await _service.ManualStepAsync(Agv, new ManualFreeRotate(45), None);
 
         var commands = await CommandsAsync(client, 1);
@@ -342,7 +342,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     {
         var client = await StartAsync();
         await ReadyAtAsync("A", 0);
-        await _service.MoveAgvAsync(Agv, B, null, "test", None);
+        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
         await CommandsAsync(client, 1);
 
         using var received = await NotifyAsync(client, """{ "type": "motionReceived", "number": 2 }""");
@@ -350,7 +350,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.NoContent, received.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
-        Assert.Equal(new Pose("B", 0), _service.GetAgv(Agv).Position);
+        Assert.Equal(AgvPosition.At(new PanelId("B"), new Heading(0)), _service.GetAgv(Agv).Position);
     }
 
     [Fact]

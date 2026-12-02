@@ -54,8 +54,8 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         ArgumentNullException.ThrowIfNull(endpointName);
         return new AgvSnapshot(
             view.Id.Value,
-            view.Position?.NodeId,
-            view.Position?.Heading,
+            view.Position is KnownAgvPosition panel ? panel.Panel.Value : null,
+            view.Position is KnownAgvPosition heading ? heading.Heading.Degrees : null,
             StateText(view.State),
             ControlText(view.Control),
             view.CarrierMoving,

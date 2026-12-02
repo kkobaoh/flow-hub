@@ -19,7 +19,7 @@ public class AgvSnapshotTests
     private static readonly AgvId Agv1 = new("AGV-1");
 
     private static AgvView View() =>
-        new(Agv1, new Pose("P3", 90), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 0)
+        new(Agv1, AgvPosition.At(new PanelId("P3"), new Heading(90)), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 0)
         {
             ReservedPanels = [new PanelId("P3"), new PanelId("P4")],
             RoutePanels = [new PanelId("P3"), new PanelId("P4"), new PanelId("D1")],

@@ -77,7 +77,7 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
 
-        var result = await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.Started, result);
         var command = Assert.IsType<MotionCommand>(Assert.Single(await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None)));
@@ -88,7 +88,7 @@ public class TrafficServiceTests
     public async Task 着いたら着いたことを流れのIDを付けて知らせる()
     {
         var (service, events, _) = await ReadyAt(new Pose("A", 0));
-        await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None);
 
         await service.HandleMoveCompletedAsync(Agv, 2, MoveDirection.Forward, B, CancellationToken.None);
@@ -106,7 +106,7 @@ public class TrafficServiceTests
     {
         var (service, events, _) = await ReadyAt(new Pose("T", 0));
 
-        var result = await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.AlreadyThere, result);
         Assert.IsType<AgvArrived>(Assert.Single(events.Published));
@@ -118,7 +118,7 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
 
-        var result = await service.MoveAgvAsync(Agv, X, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, X, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.NoRoute, result);
         Assert.Empty(await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None));
@@ -234,7 +234,7 @@ public class TrafficServiceTests
         var view = service.GetAgv(Agv);
 
         Assert.Equal(Agv, view.Id);
-        Assert.Equal(new Pose("A", 0), view.Position);
+        Assert.Equal(AgvPosition.At(new PanelId("A"), new Heading(0)), view.Position);
         Assert.Equal(AgvState.Idle, view.State);
         Assert.True(view.CarrierRaised);
         Assert.Equal(0, view.CumulativeDistanceMm);
@@ -249,7 +249,7 @@ public class TrafficServiceTests
         service.RegisterAgv(other, Motion);
         await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None); // B を予約している
 
-        var result = await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.Waiting, result);
     }
@@ -272,7 +272,7 @@ public class TrafficServiceTests
         service.RegisterAgv(other, Motion);
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("NOWHERE", 0), CancellationToken.None));
-        Assert.Null(service.GetAgv(other).Position);
+        Assert.Equal(AgvPosition.Unknown, service.GetAgv(other).Position);
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public class TrafficServiceTests
     {
         // A で 90度を向いている。0度の方向の B へは、まず 0度へ回転してから前進する
         var (service, events, _) = await ReadyAt(new Pose("A", 90));
-        await service.MoveAgvAsync(Agv, B, null, "transport-1", CancellationToken.None);
+        await service.MoveAgvAsync(Agv, B, MoveDeadline.None, "transport-1", CancellationToken.None);
         Assert.Equal(
             [new MotionCommand(2, [new RotateCommand(0)])],
             await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None));

@@ -24,7 +24,7 @@ public interface ITrafficService
     /// </summary>
     /// <param name="neededBy">搬送の必要時刻（計画の順番に使う。早いほど先）。搬送のない移動（充電に向かうなど）は null で、搬送のあとにする。</param>
     /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
-    Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, DateTimeOffset? neededBy, string correlationId, CancellationToken cancellationToken);
+    Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>
     /// AGV を止める（搬送の取りやめなど）。行き先とまだ渡していないコマンドを取り下げ、AGV が受け取ったコマンドを終えたところで止まる。
@@ -48,10 +48,14 @@ public interface ITrafficService
     /// マニュアルとロックに切り替えるときは、行き先と残りの経路を捨てる（着いたことは知らせない）。
     /// </summary>
     /// <param name="position">切り離しから切り替えるときに必須の位置。位置リセットを送り、完了の通知を受けたら切り替わる。</param>
+    /// <param name="checkPermission">今のコントロールステータスを見て、切り替えてよいか確かめる（だめなら例外にする）。</param>
     /// <returns>切り替えを受け付けたか。位置のパネルをほかの AGV が予約していたら false。</returns>
     /// <exception cref="InvalidOperationException">切り替えの条件を満たさないとき。</exception>
     /// <exception cref="ArgumentException">切り離しから切り替えるのに、位置を指定していないとき。</exception>
-    Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null);
+    Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken);
+
+    /// <summary>コントロールステータスを切り替える（今のステータスによる確かめはしない）。</summary>
+    Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken);
 }
 
 /// <summary>パネルまでの移動コスト（所要時間）の見積もり。</summary>
@@ -77,3 +81,33 @@ public sealed record ReachableEstimate(TimeSpan Duration) : MoveEstimate
 {
     public override TimeSpan DurationOrMax => Duration;
 }
+
+/// <summary>AGV を動かすときの、搬送の必要時刻（全台の計画の順番に使う）。</summary>
+public abstract record MoveDeadline
+{
+    /// <summary>搬送のない移動（充電に向かう、待機パネルへどくなど）。</summary>
+    public static MoveDeadline None { get; } = new NoMoveDeadline();
+
+    public static MoveDeadline At(DateTimeOffset neededBy) => new MoveNeededBy(neededBy);
+}
+
+/// <summary>搬送のない移動。</summary>
+public sealed record NoMoveDeadline : MoveDeadline;
+
+/// <summary>搬送の必要時刻。</summary>
+public sealed record MoveNeededBy(DateTimeOffset Time) : MoveDeadline;
+
+/// <summary>コントロールステータスを切り替えるときの、位置リセットの位置。</summary>
+public abstract record PositionReset
+{
+    /// <summary>位置を指定しない（切り離しから戻すとき以外）。</summary>
+    public static PositionReset None { get; } = new NoPositionReset();
+
+    public static PositionReset To(PanelId panel, Heading heading) => new PositionResetTo(panel, heading);
+}
+
+/// <summary>位置を指定しない。</summary>
+public sealed record NoPositionReset : PositionReset;
+
+/// <summary>このパネルと向きに、位置リセットする。</summary>
+public sealed record PositionResetTo(PanelId Panel, Heading Heading) : PositionReset;

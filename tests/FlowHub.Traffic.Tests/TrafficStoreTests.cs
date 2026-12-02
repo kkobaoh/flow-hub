@@ -268,7 +268,7 @@ public sealed class TrafficStoreTests : IDisposable
     /// <summary>切り離しから、位置を指定してオートに戻す（位置リセットの完了まで）。</summary>
     private static async Task AttachAsync(TrafficService service)
     {
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, new Pose("A", 0), Token);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = Assert.Single(await service.HandleCommandRequestAsync(Agv, -1, Token));
         await service.HandlePositionResetCompletedAsync(Agv, reset.Number, Token);
     }
@@ -288,7 +288,7 @@ public sealed class TrafficStoreTests : IDisposable
         using (var first = ServiceWithStatuses(store))
         {
             await AttachAsync(first);
-            await first.ChangeControlStatusAsync(Agv, ControlStatus.Locked, position: null, Token);
+            await first.ChangeControlStatusAsync(Agv, ControlStatus.Locked, PositionReset.None, Token);
         }
 
         using var second = ServiceWithStatuses(await OpenAsync());
@@ -316,7 +316,7 @@ public sealed class TrafficStoreTests : IDisposable
         var store = await OpenWithAgvAsync();
         using (var first = ServiceWithStatuses(store))
         {
-            await first.ChangeControlStatusAsync(Agv, ControlStatus.Auto, new Pose("A", 0), Token);
+            await first.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         }
 
         using var second = ServiceWithStatuses(await OpenAsync());

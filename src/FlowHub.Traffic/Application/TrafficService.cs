@@ -312,12 +312,16 @@ public sealed class TrafficService(
         }
     }
 
+    /// <summary>ほかのコンテキストに見せる位置（マップの型で表す）。</summary>
+    private static AgvPosition PositionOf(Pose? pose) =>
+        pose is null ? AgvPosition.Unknown : AgvPosition.At(new PanelId(pose.NodeId), new Heading(pose.Heading));
+
     private AgvView ViewOf(AgvId id, AgvEntry entry)
     {
         var travel = entry.Travel;
-        return new AgvView(id, travel.Position, ToState(travel.Status), travel.Carrier == CarrierState.Raised, travel.CumulativeDistanceMm, entry.Control)
+        return new AgvView(id, PositionOf(travel.Position), ToState(travel.Status), travel.Carrier == CarrierState.Raised, travel.CumulativeDistanceMm, entry.Control)
         {
-            StopsAt = travel.Position is null ? null : travel.PlanningStart,
+            StopsAt = travel.Position is null ? AgvPosition.Unknown : PositionOf(travel.PlanningStart),
             CanTravelSpecialTransfer = entry.CanTravelSpecialTransfer,
             CarrierMoving = travel.Carrier is CarrierState.Lowering or CarrierState.Raising,
             Battery = entry.BatteryPercent is { } percent ? BatteryLevel.Of(percent) : BatteryLevel.NotReported,
@@ -451,13 +455,18 @@ public sealed class TrafficService(
     /// オートと割り当て停止へは、いつでも切り替えられる。マニュアルとロックへは、待機中か緊急停止中のときだけで、行き先と残りの経路を捨てる。
     /// 切り離しへは、ロック中のときだけで、予約を外す。切り離しからは、位置を指定してもらい、位置リセットの完了の通知を受けたら切り替わる。
     /// </remarks>
-    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null) =>
+    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+        ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
+
+    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
-            checkPermission?.Invoke(entry.Control);
+            ArgumentNullException.ThrowIfNull(position);
+            ArgumentNullException.ThrowIfNull(checkPermission);
+            checkPermission(entry.Control);
             if (entry.Control == ControlStatus.Detached)
             {
-                return LeaveDetached(entry, target, position);
+                return LeaveDetached(entry, target, position is PositionResetTo reset ? new Pose(reset.Panel.Value, reset.Heading.Degrees) : null);
             }
 
             switch (target)
@@ -573,9 +582,10 @@ public sealed class TrafficService(
     /// </summary>
     /// <param name="neededBy">搬送の必要時刻（計画の順番に使う）。搬送のない移動は null。</param>
     /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
-    public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, DateTimeOffset? neededBy, string correlationId, CancellationToken cancellationToken) =>
+    public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(id, correlationId, entry =>
         {
+            ArgumentNullException.ThrowIfNull(neededBy);
             RefuseUnlessSystemControlled(entry);
             var travel = entry.Travel;
             if (travel.Position?.NodeId == destination.Value && travel.RemainingSections.Count == 0 && travel.CommittedCommands.Count == 0)
@@ -585,7 +595,7 @@ public sealed class TrafficService(
             }
 
             entry.Destination = destination;
-            entry.NeededBy = neededBy;
+            entry.NeededBy = neededBy is MoveNeededBy deadline ? deadline.Time : null;
             entry.RequestOrder = ++_requestOrder;
             if (!TryAddToPlan(entry))
             {

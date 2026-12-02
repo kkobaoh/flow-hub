@@ -295,7 +295,7 @@ public class DispatchingParkingTests
         traffic.Set(Agv1, A1, control: ControlStatus.Manual);
         await service.StopAsync(None);
 
-        await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Empty(traffic.Moves);
     }

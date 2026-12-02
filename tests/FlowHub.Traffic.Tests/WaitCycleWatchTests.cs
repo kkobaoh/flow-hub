@@ -164,8 +164,8 @@ public class WaitCycleWatchTests
         var service = new TrafficService(Line(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }) { FleetPlanner = planner };
         await ReadyAsync(service, Agv1, new Pose("P1", 0));
         await ReadyAsync(service, Agv2, new Pose("P3", 180));
-        await service.MoveAgvAsync(Agv1, P("P3"), Start.AddMinutes(30), "transport-1", None);
-        await service.MoveAgvAsync(Agv2, P("P1"), null, "charge-2", None);
+        await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, P("P1"), MoveDeadline.None, "charge-2", None);
         events.Published.Clear();
         return (service, clock, events, planner);
     }
@@ -212,7 +212,7 @@ public class WaitCycleWatchTests
 
         // AGV-2 は P3 から P2 へ前進し、南へ回って S へ前進する
         long last = 1;
-        while (service.GetAgv(Agv2).Position != new Pose("S", 90))
+        while (service.GetAgv(Agv2).Position != AgvPosition.At(new PanelId("S"), new Heading(90)))
         {
             var motion = await MotionOf(service, Agv2, last);
             Assert.NotNull(motion);

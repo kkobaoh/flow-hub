@@ -253,12 +253,6 @@ public class LayerAndEventRulesTests
         "FlowHub.Map.Contracts.PanelPlacement.Outline",
         "FlowHub.ToolPlanning.Contracts.CargoCount..ctor(Variety)",
         "FlowHub.ToolPlanning.Contracts.CargoCount.Variety",
-        "FlowHub.Traffic.Contracts.AgvView..ctor(Position)",
-        "FlowHub.Traffic.Contracts.AgvView.Position",
-        "FlowHub.Traffic.Contracts.AgvView.StopsAt",
-        "FlowHub.Traffic.Contracts.ITrafficService.ChangeControlStatusAsync(checkPermission)",
-        "FlowHub.Traffic.Contracts.ITrafficService.ChangeControlStatusAsync(position)",
-        "FlowHub.Traffic.Contracts.ITrafficService.MoveAgvAsync(neededBy)",
     ];
 
     /// <summary>業務の意味（「なし」「わからない」など）を null で表さない（ほかのコンテキストに見せる型では、null になりうる項目を置かない）。</summary>

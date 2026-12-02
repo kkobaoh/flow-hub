@@ -48,17 +48,17 @@ public enum ManualActivity
 /// AGV の今の様子。
 /// </summary>
 /// <param name="Id">AGV の ID。</param>
-/// <param name="Position">今の位置と向き。わからなければ null。</param>
+/// <param name="Position">今の位置と向き（わからないこともある）。</param>
 /// <param name="State">状態。</param>
 /// <param name="CarrierRaised">キャリアが上がっているか（下がっている間は走れない）。</param>
 /// <param name="CumulativeDistanceMm">累計の走行距離。</param>
 /// <param name="Control">コントロールステータス。</param>
-public sealed record AgvView(AgvId Id, Pose? Position, AgvState State, bool CarrierRaised, long CumulativeDistanceMm, ControlStatus Control = ControlStatus.Auto)
+public sealed record AgvView(AgvId Id, AgvPosition Position, AgvState State, bool CarrierRaised, long CumulativeDistanceMm, ControlStatus Control = ControlStatus.Auto)
 {
     /// <summary>
     /// AGV が止まれる最初の位置（渡した区間は取り消せないので、走っていれば、その区間を走り終えたところ）。止まっていれば、今の位置。
     /// </summary>
-    public Pose? StopsAt { get; init; } = Position;
+    public AgvPosition StopsAt { get; init; } = Position;
 
     /// <summary>特殊消耗品受け渡しパネルを走れるか（AGV の種類ごとの設定）。</summary>
     public bool CanTravelSpecialTransfer { get; init; }
@@ -121,3 +121,18 @@ public sealed record BatteryReported : BatteryLevel
 
     public int Percent { get; }
 }
+
+/// <summary>AGV の位置（パネルと向き）。</summary>
+public abstract record AgvPosition
+{
+    /// <summary>位置がわからない。</summary>
+    public static AgvPosition Unknown { get; } = new UnknownAgvPosition();
+
+    public static AgvPosition At(PanelId panel, Heading heading) => new KnownAgvPosition(panel, heading);
+}
+
+/// <summary>位置がわからない。</summary>
+public sealed record UnknownAgvPosition : AgvPosition;
+
+/// <summary>パネルと、向いている絶対角度。</summary>
+public sealed record KnownAgvPosition(PanelId Panel, Heading Heading) : AgvPosition;

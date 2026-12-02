@@ -67,7 +67,7 @@ public class ControlStatusTests
     }
 
     private static Task<bool> ChangeAsync(TrafficService service, AgvId agv, ControlStatus status, Pose? position = null) =>
-        service.ChangeControlStatusAsync(agv, status, position, None);
+        service.ChangeControlStatusAsync(agv, status, position is null ? PositionReset.None : PositionReset.To(new PanelId(position.NodeId), new Heading(position.Heading)), None);
 
     // ---- 切り替えの条件 ----
 
@@ -86,9 +86,9 @@ public class ControlStatusTests
     public async Task 割り当て停止とオートには走っている間でも切り替えられる()
     {
         var service = await TwoAgvsAsync();
-        await service.MoveAgvAsync(Agv1, new PanelId("M"), null, "move", None); // M は AGV-2 がいるが、まずは走らせる
+        await service.MoveAgvAsync(Agv1, new PanelId("M"), MoveDeadline.None, "move", None); // M は AGV-2 がいるが、まずは走らせる
 
-        await service.MoveAgvAsync(Agv2, new PanelId("W"), null, "move", None);
+        await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None);
         await ChangeAsync(service, Agv2, ControlStatus.AssignmentPaused);
         await ChangeAsync(service, Agv2, ControlStatus.Auto);
 
@@ -99,7 +99,7 @@ public class ControlStatusTests
     public async Task マニュアルとロックには走っているときは切り替えられない()
     {
         var service = await TwoAgvsAsync();
-        await service.MoveAgvAsync(Agv2, new PanelId("W"), null, "move", None);
+        await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => ChangeAsync(service, Agv2, ControlStatus.Manual));
         await Assert.ThrowsAsync<InvalidOperationException>(() => ChangeAsync(service, Agv2, ControlStatus.Locked));
@@ -123,7 +123,7 @@ public class ControlStatusTests
     {
         var service = await TwoAgvsAsync();
         await service.EmergencyStopAsync(Agv1, None); // 番号 2
-        await service.MoveAgvAsync(Agv1, new PanelId("W"), null, "move", None);
+        await service.MoveAgvAsync(Agv1, new PanelId("W"), MoveDeadline.None, "move", None);
 
         await ChangeAsync(service, Agv1, ControlStatus.Locked);
         await ChangeAsync(service, Agv1, ControlStatus.Auto);
@@ -173,7 +173,7 @@ public class ControlStatusTests
         Assert.Equal(ControlStatus.Detached, beforeCompleted);
         Assert.IsType<PositionResetCommand>(commands.Single());
         Assert.Equal(ControlStatus.Auto, service.GetAgv(Agv2).Control);
-        Assert.Equal(new Pose("W", 270), service.GetAgv(Agv2).Position);
+        Assert.Equal(AgvPosition.At(new PanelId("W"), new Heading(270)), service.GetAgv(Agv2).Position);
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public class ControlStatusTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.EmergencyStopAsync(Agv2, None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetPositionAsync(Agv2, new Pose("W", 270), None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), null, "move", None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
     }
 
     [Theory]
@@ -238,7 +238,7 @@ public class ControlStatusTests
         var service = await TwoAgvsAsync();
         await ChangeAsync(service, Agv2, status);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), null, "move", None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.LowerCarrierAsync(Agv2, "lower", None));
     }
 
@@ -252,7 +252,7 @@ public class ControlStatusTests
         var service = await TwoAgvsAsync();
         await ChangeAsync(service, Agv2, status);
 
-        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), null, "move", None);
+        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.None, "move", None);
 
         Assert.Equal(MoveResult.Waiting, result);
     }
@@ -262,7 +262,7 @@ public class ControlStatusTests
     {
         var service = await TwoAgvsAsync();
         await ChangeAsync(service, Agv2, ControlStatus.Locked);
-        var whileLocked = await service.MoveAgvAsync(Agv1, new PanelId("S"), null, "move", None);
+        var whileLocked = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.None, "move", None);
 
         await ChangeAsync(service, Agv2, ControlStatus.Detached);
         var motion = (await service.HandleCommandRequestAsync(Agv1, 1, None)).OfType<MotionCommand>().SingleOrDefault();
