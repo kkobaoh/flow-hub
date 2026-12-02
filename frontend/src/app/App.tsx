@@ -27,7 +27,7 @@ import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult 
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
 import { useServer } from './realtime/useServer';
-import type { MapLayout } from '../features/routing/model';
+import { holdsCarrierHeight, type MapLayout } from '../features/routing/model';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import { equipmentDetails } from '../features/tool/equipmentDetails';
 import { deviceInsideOf, stationInventoryOf } from '../features/tool/inside';
@@ -425,7 +425,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             savedAt={draftView.load.savedAt}
             publishedVersion={draftView.load.publishedVersion}
             equipment={editEquipment}
-            heights={Object.fromEntries(layout.panels.filter((p) => p.type === 'Transfer').map((p) => [p.id, draftView.load.heights[p.id] ?? null]))}
+            heights={Object.fromEntries(layout.panels.filter((p) => holdsCarrierHeight(p.type)).map((p) => [p.id, draftView.load.heights[p.id] ?? null]))}
             running={run !== 'stopped'} // わからないときは、運転中として扱う（公開の決まりが厳しい側）
             travelingAgvs={agvs.filter((a) => a.operation === 'traveling').map((a) => a.id)}
             permissions={permissions}

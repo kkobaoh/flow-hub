@@ -14,7 +14,7 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 /// <remarks>
 /// - 読む（<c>GET /map/draft</c>）：<c>{ "revision", "savedAt", "publishedVersion", "draft", "heights" }</c>。下書きがなければ、公開中の版の写しを返す（<c>savedAt</c> は null）。公開中の版もなければ <c>draft</c> は null。
-///   <c>heights</c> は、公開中の版の受け渡しパネルのうち、キャリアの高さの設定があるもの（<c>{ "panel", "heightMm", "source": "measured" | "manual", "setAt" }</c>）。
+///   <c>heights</c> は、公開中の版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）のうち、キャリアの高さの設定があるもの（<c>{ "panel", "heightMm", "source": "measured" | "manual", "setAt" }</c>）。
 /// - キャリアの高さを入れる（<c>POST /map/carrier-heights/{panel}</c>、<c>{ "heightMm": 1 以上 | null }</c>）：<c>{ "result": "saved" | "notTransferPanel" | "noMap", "height" }</c>。
 ///   下書きとは別に、すぐ使う。null なら設定なし（AGV が測る）。高さが 1 未満：400。
 /// - 保存する（<c>POST /map/draft</c>、<c>{ "revision": 読んだときの番号, "draft": … }</c>）：<c>{ "result": "saved" | "stale", "revision" }</c>。
@@ -125,7 +125,7 @@ internal static partial class MapDraftEndpoints
     private static HeightView[] Heights(IMapEditor map) =>
         map.Current is { } current
             ? [.. current.Panels
-                .Where(p => p.Type == PanelType.Transfer)
+                .Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer)
                 .Select(p => (p.Id, Setting: map.CarrierHeightSettingOf(p.Id)))
                 .Where(h => h.Setting is not null)
                 .Select(h => HeightView.From(h.Id, h.Setting!))]

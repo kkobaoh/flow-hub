@@ -56,12 +56,24 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
 
             foreach (var (panel, setting) in stored.CarrierHeights)
             {
-                _heights[panel] = setting; // 残したときに確かめているので、もう一度は確かめない
+                if (_current is { } map && IsTransferPanel(map, panel))
+                {
+                    _heights[panel] = setting; // 残したときに確かめているので、もう一度は確かめない
+                }
+                else
+                {
+                    // 版を残してから高さを消すまでのあいだに落ちたときの残り。今の版の受け渡しパネルでないので消す
+                    repository.SaveCarrierHeight(panel, new CarrierHeightCleared());
+                }
             }
         }
     }
 
-    /// <summary>マップを公開する。次の番号の版として残してから、今の版にする。</summary>
+    /// <summary>
+    /// マップを公開する。次の番号の版として残してから、今の版にする。
+    /// 新しい版で受け渡しパネル（特殊消耗品受け渡しパネルを含む）でなくなったパネルのキャリアの高さは消す
+    /// （同じ ID の受け渡しパネルをあとで置き直したときに、前の高さを使わないため）。
+    /// </summary>
     public void Publish(MapSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -71,6 +83,10 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
             repository.SaveVersion(version, snapshot);
             _current = snapshot;
             _version = version;
+            foreach (var panel in _heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
+            {
+                Change(panel, new CarrierHeightCleared());
+            }
         }
     }
 
@@ -205,6 +221,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         }
     }
 
+    /// <summary>キャリアの高さを持てるパネル（受け渡しパネルと、特殊消耗品受け渡しパネル）か。</summary>
     private static bool IsTransferPanel(MapSnapshot map, PanelId panel) =>
-        map.Panels.Any(p => p.Id == panel && p.Type == PanelType.Transfer);
+        map.Panels.Any(p => p.Id == panel && p.Type is PanelType.Transfer or PanelType.SpecialTransfer);
 }

@@ -245,4 +245,62 @@ public sealed class MapDatabaseTests : IDisposable
         var reopened = await OpenAsync();
         Assert.Null(reopened.CarrierHeightOf(A));
     }
+
+    [Fact]
+    public async Task 特殊消耗品受け渡しパネルにもキャリアの高さを入れられAGVが測った高さも残す()
+    {
+        var store = await OpenAsync();
+        var x = new PanelId("X");
+        store.Publish(Drawn(
+            [new Panel(A, PanelType.Normal, false), new Panel(x, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(215) }],
+            [new Connection(A, x, 800, new Heading(0), OneWay: false)]).Snapshot!);
+
+        var manual = store.SetManualCarrierHeight(x, 150, T0);
+        store.SetCarrierHeight(x, 140, T0.AddMinutes(1));
+
+        var reopened = await OpenAsync();
+        Assert.Equal(CarrierHeightSaveResult.Saved, manual);
+        Assert.Equal(new CarrierHeightSetting(140, CarrierHeightSource.Measured, T0.AddMinutes(1)), reopened.CarrierHeightSettingOf(x));
+    }
+
+    [Fact]
+    public async Task 公開した版で受け渡しパネルでなくなったパネルの高さは消し同じIDで置き直しても前の高さを使わない()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
+
+        store.Publish(TwoPanels()); // T がなくなった
+        var afterRemoval = store.CarrierHeightOf(T);
+        store.Publish(ThreePanels()); // 同じ ID で置き直した
+
+        var reopened = await OpenAsync();
+        Assert.Null(afterRemoval);
+        Assert.Null(store.CarrierHeightOf(T));
+        Assert.Null(reopened.CarrierHeightOf(T));
+    }
+
+    [Fact]
+    public async Task 開いたときに今の版の受け渡しパネルでないパネルの高さが残っていたら消す()
+    {
+        // 版を残してから高さを消すまでのあいだに落ちたときの形
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
+        await using (var command = _connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO carrier_heights (PanelId, HeightMm, Source, SetAt) VALUES ('A', 90, 'Manual', '2026-11-18 09:00:00+00:00')";
+            await command.ExecuteNonQueryAsync(Token);
+        }
+
+        var reopened = await OpenAsync();
+        var again = await OpenAsync();
+
+        Assert.Null(reopened.CarrierHeightOf(A));
+        Assert.Equal(120, reopened.CarrierHeightOf(T));
+        Assert.Null(again.CarrierHeightOf(A));
+        await using var count = _connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM carrier_heights WHERE PanelId = 'A'";
+        Assert.Equal(0L, await count.ExecuteScalarAsync(Token));
+    }
 }

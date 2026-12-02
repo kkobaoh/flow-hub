@@ -116,6 +116,26 @@ public class SpecialTransferMotionTests
         Assert.IsType<LowerCarrierCommand>(Assert.Single(await atLoweringHeading.HandleCommandRequestAsync(Agv, 1, None)));
     }
 
+    [Fact]
+    public async Task 高さがなければAGVが測り測った高さを残して次に下げるときに使う()
+    {
+        var (service, _) = await ReadyAsync(new Pose("X", 45));
+
+        await service.LowerCarrierAsync(Agv, "transport-1", None);
+        var first = await service.HandleCommandRequestAsync(Agv, 1, None);
+        var measured = await service.HandleCarrierHeightMeasuredAsync(Agv, 2, 118, None);
+        await service.HandleCarrierLoweredAsync(Agv, 2, None);
+        await service.RaiseCarrierAsync(Agv, "transport-1", None);
+        await service.HandleCommandRequestAsync(Agv, 2, None);
+        await service.HandleCarrierRaisedAsync(Agv, 3, None);
+        await service.LowerCarrierAsync(Agv, "transport-1", None);
+        var second = await service.HandleCommandRequestAsync(Agv, 3, None);
+
+        Assert.Equal([new LowerCarrierCommand(2, null)], first);
+        Assert.Equal(NotificationOutcome.Accepted, measured);
+        Assert.Equal([new LowerCarrierCommand(4, 118)], second);
+    }
+
     // ---- マニュアル ----
 
     [Fact]

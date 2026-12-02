@@ -1,3 +1,4 @@
+import { holdsCarrierHeight } from '../../../features/routing/model';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
@@ -130,7 +131,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     validateMapDraft: (draft) => Promise.resolve(validate(world, draft)),
     publishMapDraft: (revision, draft) => change(() => publishMap(world, revision, draft), (r) => r.result === 'published'),
     saveCarrierHeight: (panel, heightMm): Promise<CarrierHeightOutcome> => {
-      if (!world.map.layout.panels.some((p) => p.id === panel && p.type === 'Transfer')) {
+      if (!world.map.layout.panels.some((p) => p.id === panel && holdsCarrierHeight(p.type))) {
         return Promise.resolve({ result: 'notTransferPanel' });
       }
       if (heightMm === null) {
@@ -526,6 +527,9 @@ function publishMap(world: MockWorld, revision: number, draft: MapDraft | null):
     detached.includes(a.id) ? { ...a, panel: null, heading: null, state: 'unregistered', control: 'detached', reservedPanels: [], route: [] } : a,
   );
   world.map = { version: world.map.version + 1, layout: published.layout, outlines: { ...published.outlines } };
+  // 受け渡しパネルでなくなったパネルのキャリアの高さは消す（同じ ID で置き直したときに、前の高さを使わないため）
+  const holders = new Set(published.layout.panels.filter((p) => holdsCarrierHeight(p.type)).map((p) => p.id as string));
+  world.heights = Object.fromEntries(Object.entries(world.heights).filter(([panel]) => holders.has(panel)));
   world.draft = { revision: world.draft.revision + 1, savedAt: null, draft: null };
   return { result: 'published', version: world.map.version, agvs: detached };
 }

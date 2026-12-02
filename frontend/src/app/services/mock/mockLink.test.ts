@@ -73,6 +73,13 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onAgvs').agvs.find((a) => a.id === 'AGV-3')).toMatchObject({ panel: 'P1', control: 'auto', state: 'idle' });
   });
 
+  it('キャリアの高さは、受け渡しパネルと特殊消耗品受け渡しパネルに入れられ、ほかのパネルには入れられない', async () => {
+    const { link } = connect();
+
+    expect(await link.saveCarrierHeight('SP', 280)).toMatchObject({ result: 'saved', height: { heightMm: 280 } });
+    expect(await link.saveCarrierHeight('P1', 280)).toEqual({ result: 'notTransferPanel' });
+  });
+
   it('マップの下書きを保存して公開すると、版が進み、下書きは消える。運転中は断る', async () => {
     const { link, last } = connect();
     const loaded = await link.loadMapDraft();

@@ -21,7 +21,7 @@ public interface IMapStore
     /// AGV が測ったキャリアの高さを設定する。新しく設定されたほうを使う。
     /// </summary>
     /// <exception cref="InvalidOperationException">マップを公開する前のとき。</exception>
-    /// <exception cref="ArgumentException">受け渡しパネルでないとき。</exception>
+    /// <exception cref="ArgumentException">受け渡しパネル（特殊消耗品受け渡しパネルを含む）でないとき。</exception>
     void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt);
 
     /// <summary>受け渡しパネルのキャリアの高さの設定（高さ、出どころ、日時）。設定されていなければ null。</summary>
