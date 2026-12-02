@@ -171,6 +171,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   /** AGV の登録の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
   const operateAgvRegistrations = async (command: AgvRegistrationCommand) => agvRegistrationNotice(await link.operateAgvRegistrations(command));
   const operateConsumables = async (command: ConsumableCommand) => consumableNotice(command.kind, await link.operateConsumables(command));
+  // これまでの動きは、開いている消耗品が変わったときに読み直すので、同じ関数を渡し続ける
+  const loadHistory = useCallback((id: string, skip: number) => link.loadConsumableHistory(id, skip), [link]);
   /** 消耗品の構成の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
   const operateConfiguration = async (command: ConfigurationCommand) => configurationNotice(command, await link.operateConfiguration(command));
   // AGV は、サーバーから届いた様子を、描いているマップに合わせて使う（まだ届いていなければ、いない）
@@ -346,6 +348,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
               }
               return notice;
             }}
+            onLoadHistory={loadHistory}
+            historyStorage={browserStorage()}
           />
         );
       case 'agvs':

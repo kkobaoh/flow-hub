@@ -13,6 +13,7 @@ import { loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, validat
 import { parseFleet, sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
 import { sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
 import { sendConsumableCommand } from '../../features/tool/api/consumableCommands';
+import { loadConsumableHistory } from '../../features/tool/api/consumableHistory';
 import { parseMessages } from '../../features/alarm/api/messages';
 import { parseSystemStatus } from '../../features/system/systemStatus';
 
@@ -66,6 +67,7 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     validateMapDraft: (draft) => validateMapDraft(baseUrl, draft, COMMAND_TIMEOUT_MS),
     publishMapDraft: (revision, draft) => publishMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     saveCarrierHeight: (panel, heightMm) => saveCarrierHeight(baseUrl, panel, heightMm, COMMAND_TIMEOUT_MS),
+    loadConsumableHistory: (id, skip) => loadConsumableHistory(baseUrl, id, skip, COMMAND_TIMEOUT_MS),
   };
 }
 

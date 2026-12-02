@@ -1,3 +1,4 @@
+import type { HistoryPage } from '../../features/tool/api/consumableHistory';
 import type { CommandResult } from '../../shared/api/postCommand';
 import type { AgvId } from '../../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../../features/fleet/api/agvCommands';
@@ -75,6 +76,8 @@ export interface ServerLink {
   publishMapDraft(revision: number, draft: MapDraft | null): Promise<MapPublishOutcome>;
   /** 受け渡しパネルのキャリアの高さを入れる（null で設定なし。応答がなければ failed。やり直さない）。 */
   saveCarrierHeight(panel: string, heightMm: number | null): Promise<CarrierHeightOutcome>;
+  /** 消耗品のこれまでの動きを、新しいほうから skip 件読み飛ばして読む（応答がなければ failed。やり直さない）。 */
+  loadConsumableHistory(id: string, skip: number): Promise<HistoryPage | 'failed'>;
 }
 
 /** 操作を送って、応答を待つ長さ。 */

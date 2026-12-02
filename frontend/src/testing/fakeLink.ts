@@ -1,3 +1,4 @@
+import type { HistoryPage } from '../features/tool/api/consumableHistory';
 import type { CommandResult } from '../shared/api/postCommand';
 import type { ConnectionState, ServerHandlers, ServerLink } from '../app/realtime/link';
 import type { AgvId } from '../features/fleet/agv';
@@ -87,6 +88,10 @@ export interface FakeLink extends ServerLink {
   respondToInterrupted(result: InterruptedTransportResult): void;
   /** 取りやめの結果を決める（既定は canceled）。holdResponses で止めておける。 */
   respondToCancel(result: TransportCancelResult): void;
+  /** 読むよう頼まれた、これまでの動き（消耗品の ID と、読み飛ばす件数）。 */
+  readonly historyRequests: readonly { readonly id: string; readonly skip: number }[];
+  /** これまでの動きを読んだときの答えを決める（既定は、記録なし）。 */
+  respondToHistory(result: HistoryPage | 'failed'): void;
 }
 
 /**
@@ -123,6 +128,8 @@ export function createFakeLink(initial?: {
   let agvRegistrationResult: AgvRegistrationResult | null = null;
   let cancelResult: TransportCancelResult = 'canceled';
   let consumableResult: ConsumableCommandResult | null = null;
+  const historyRequests: { id: string; skip: number }[] = [];
+  let historyResult: HistoryPage | 'failed' = { entries: [], hasMore: false };
   const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved' } as const;
 
   const send = (command: Command): Promise<CommandResult> => {
@@ -228,6 +235,14 @@ export function createFakeLink(initial?: {
       mapDraftSave = next;
     },
     loadMapDraft: () => Promise.resolve(mapDraftLoad),
+    historyRequests,
+    respondToHistory(next) {
+      historyResult = next;
+    },
+    loadConsumableHistory(id, skip) {
+      historyRequests.push({ id, skip });
+      return Promise.resolve(historyResult);
+    },
     savedCarrierHeights,
     saveCarrierHeight(panel, heightMm) {
       savedCarrierHeights.push({ panel, heightMm });
