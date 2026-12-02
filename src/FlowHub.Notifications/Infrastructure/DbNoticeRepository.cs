@@ -63,19 +63,27 @@ internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createCont
             .Take(count)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return [.. rows.Select(row => new Notice(row.Sequence, row.At, row.Title, row.Detail) { RequiredPermission = row.RequiredPermission })];
+        return [.. rows.Select(row => new Notice(row.Sequence, row.At, row.Title, row.Detail) { Audience = row.RequiredPermission is { } permission ? NoticeAudience.WithPermission(permission) : NoticeAudience.Administrators })];
     }
 
     public async Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(notice);
         await using var context = createContext();
-        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail, RequiredPermission = notice.RequiredPermission });
+        context.Notices.Add(new NoticeRow { Sequence = notice.Sequence, At = notice.At, Title = notice.Title, Detail = notice.Detail, RequiredPermission = PermissionOf(notice.Audience) });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // 決まった件数より古いものを消す（DB に頼む検索は単純に保つ）
         await context.Notices.Where(n => n.Sequence <= oldestToDrop).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>DB に置く、見せるパーミッション（管理者だけなら、ない）。</summary>
+    private static string? PermissionOf(NoticeAudience audience) => audience switch
+    {
+        PermissionAudience permission => permission.Permission,
+        AdministratorsAudience => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(audience), audience, "知らない見せる相手です。"),
+    };
 }
 
 /// <summary>知らせを残す先（メモリーの中）。DB を使わないときに使う。残す件数は手元で決めるので、ここでは何も持たない。</summary>

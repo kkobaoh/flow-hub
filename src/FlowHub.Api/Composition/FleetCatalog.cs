@@ -297,7 +297,7 @@ internal sealed partial class FleetCatalog(
             await notices.PostAsync(
                 "AGV の登録が食い違っています",
                 $"{typeId} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。",
-                CancellationToken.None, "viewAgvs").ConfigureAwait(false);
+                NoticeAudience.WithPermission("viewAgvs"), CancellationToken.None).ConfigureAwait(false);
         }
     }
 

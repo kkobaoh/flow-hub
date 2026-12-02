@@ -263,8 +263,6 @@ public class LayerAndEventRulesTests
         "FlowHub.Map.Contracts.Panel.CarrierLoweringHeading",
         "FlowHub.Map.Contracts.PanelPlacement..ctor(Outline)",
         "FlowHub.Map.Contracts.PanelPlacement.Outline",
-        "FlowHub.Notifications.Contracts.INoticeBoard.PostAsync(requiredPermission)",
-        "FlowHub.Notifications.Contracts.Notice.RequiredPermission",
         "FlowHub.ToolPlanning.Contracts.CargoCount..ctor(Variety)",
         "FlowHub.ToolPlanning.Contracts.CargoCount.Variety",
         "FlowHub.Traffic.Contracts.AgvLowerCarrierCommand..ctor(HeightMm)",

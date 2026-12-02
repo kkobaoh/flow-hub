@@ -373,7 +373,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         notices.PostAsync(
             "AGV の登録が食い違っています",
             $"{agv} は{registeredIn}の側にだけ登録されているので、動かしていません。AGV と AGV の種類の登録の画面で、登録をそろえてください。",
-            cancellationToken, "viewAgvs");
+            NoticeAudience.WithPermission("viewAgvs"), cancellationToken);
 
     private const string MissingSetupPassword = "初期設定が完了していません。Identity:SetupPassword を設定してから起動してください。";
 

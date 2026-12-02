@@ -33,16 +33,16 @@ public sealed class NotificationsDatabaseTests : IDisposable
     public async Task 残した知らせは開き直しても残り番号は続きから付ける()
     {
         var board = await OpenAsync(capacity: 10);
-        await board.PostAsync("搬送を中断しました", "搬送 #11", Token, "viewTransports");
-        await board.PostAsync("行ける充電ポートがありません", "AGV-2", Token);
+        await board.PostAsync("搬送を中断しました", "搬送 #11", NoticeAudience.WithPermission("viewTransports"), Token);
+        await board.PostAsync("行ける充電ポートがありません", "AGV-2", NoticeAudience.Administrators, Token);
 
         var reopened = await OpenAsync(capacity: 10);
-        var third = await reopened.PostAsync("予約が取れずに止まっています", "AGV-1", Token);
+        var third = await reopened.PostAsync("予約が取れずに止まっています", "AGV-1", NoticeAudience.Administrators, Token);
 
         Assert.Equal(3, third.Sequence);
         Assert.Equal(["予約が取れずに止まっています", "行ける充電ポートがありません", "搬送を中断しました"], reopened.Recent.Select(n => n.Title));
-        Assert.Equal("viewTransports", reopened.Recent[2].RequiredPermission);
-        Assert.Null(reopened.Recent[1].RequiredPermission);
+        Assert.Equal(NoticeAudience.WithPermission("viewTransports"), reopened.Recent[2].Audience);
+        Assert.Equal(NoticeAudience.Administrators, reopened.Recent[1].Audience);
         Assert.Equal("搬送 #11", reopened.Recent[2].Detail);
         Assert.Equal(T0, reopened.Recent[2].At);
     }
@@ -53,7 +53,7 @@ public sealed class NotificationsDatabaseTests : IDisposable
         var board = await OpenAsync(capacity: 2);
         for (var i = 1; i <= 3; i++)
         {
-            await board.PostAsync($"知らせ{i}", string.Empty, Token);
+            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
         }
 
         // 件数を増やして開き直しても、消したものは戻らない

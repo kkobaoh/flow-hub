@@ -57,12 +57,13 @@ internal sealed class NoticeBoard : INoticeBoard
         }
     }
 
-    public async Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken, string? requiredPermission = null)
+    public async Task<Notice> PostAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(audience);
         Notice notice;
         lock (_lock)
         {
-            notice = new Notice(_lastSequence + 1, _timeProvider.GetUtcNow(), title, detail) { RequiredPermission = requiredPermission };
+            notice = new Notice(_lastSequence + 1, _timeProvider.GetUtcNow(), title, detail) { Audience = audience };
             _lastSequence = notice.Sequence;
         }
 

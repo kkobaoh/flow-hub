@@ -12,5 +12,6 @@ public interface INoticeBoard
     IReadOnlyList<Notice> Recent { get; }
 
     /// <summary>知らせを残す。次の番号と今の時刻を付ける。</summary>
-    Task<Notice> PostAsync(string title, string detail, CancellationToken cancellationToken, string? requiredPermission = null);
+    /// <param name="audience">だれに見せるか。</param>
+    Task<Notice> PostAsync(string title, string detail, NoticeAudience audience, CancellationToken cancellationToken);
 }

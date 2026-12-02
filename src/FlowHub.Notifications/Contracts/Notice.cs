@@ -16,7 +16,8 @@ public sealed record Notice
         Detail = detail;
     }
 
-    public string? RequiredPermission { get; init; }
+    /// <summary>だれに見せるか。</summary>
+    public NoticeAudience Audience { get; init; } = NoticeAudience.Administrators;
 
     /// <summary>知らせた順の番号（1 から）。画面は、どこまで見たかをこの番号で覚える。</summary>
     public long Sequence { get; }
@@ -29,4 +30,31 @@ public sealed record Notice
 
     /// <summary>くわしい中身（どの AGV、どの搬送など）。</summary>
     public string Detail { get; }
+}
+
+/// <summary>
+/// メッセージをだれに見せるか。
+/// </summary>
+public abstract record NoticeAudience
+{
+    /// <summary>利用者を管理できる人（管理者）だけ。見せる相手を決めていない知らせ。</summary>
+    public static NoticeAudience Administrators { get; } = new AdministratorsAudience();
+
+    /// <summary>そのパーミッションを持つ人。</summary>
+    public static NoticeAudience WithPermission(string permission) => new PermissionAudience(permission);
+}
+
+/// <summary>利用者を管理できる人（管理者）だけに見せる。</summary>
+public sealed record AdministratorsAudience : NoticeAudience;
+
+/// <summary>そのパーミッションを持つ人に見せる。</summary>
+public sealed record PermissionAudience : NoticeAudience
+{
+    public PermissionAudience(string Permission)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(Permission);
+        this.Permission = Permission;
+    }
+
+    public string Permission { get; }
 }

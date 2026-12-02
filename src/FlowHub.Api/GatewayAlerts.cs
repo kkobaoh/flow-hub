@@ -22,7 +22,7 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
         return notices.PostAsync(
             "AGV から読めない通知が届きました",
             $"{agv} から、知らない種類か、壊れた内容の通知が届いたので、受け付けませんでした。AGV のソフトウェアと通信を確かめてください。",
-            cancellationToken, "viewMap");
+            NoticeAudience.WithPermission("viewMap"), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} から読めない通知が届いたので、受け付けませんでした：{Body}")]

@@ -20,6 +20,14 @@ internal sealed record MessageSnapshot(long Sequence, DateTimeOffset At, string 
     public static MessageSnapshot From(Notice notice)
     {
         ArgumentNullException.ThrowIfNull(notice);
-        return new MessageSnapshot(notice.Sequence, notice.At, notice.Title, notice.Detail) { RequiredPermission = notice.RequiredPermission };
+        return new MessageSnapshot(notice.Sequence, notice.At, notice.Title, notice.Detail) { RequiredPermission = PermissionOf(notice.Audience) };
     }
+
+    /// <summary>見せるのに要るパーミッション（管理者だけなら null。画面では、利用者を管理できる人だけに見せる）。</summary>
+    private static string? PermissionOf(NoticeAudience audience) => audience switch
+    {
+        PermissionAudience permission => permission.Permission,
+        AdministratorsAudience => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(audience), audience, "知らない見せる相手です。"),
+    };
 }

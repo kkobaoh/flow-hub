@@ -35,7 +35,7 @@ public class NotificationsDatabaseTests
         var board = await OpenAsync(options, capacity: 2);
         for (var i = 1; i <= 3; i++)
         {
-            await board.PostAsync($"知らせ{i}", $"中身{i}", Token);
+            await board.PostAsync($"知らせ{i}", $"中身{i}", NoticeAudience.Administrators, Token);
         }
 
         var reopened = await OpenAsync(options, capacity: 10);
