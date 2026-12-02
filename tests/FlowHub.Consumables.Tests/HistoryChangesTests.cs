@@ -32,7 +32,7 @@ public class HistoryChangesTests
     [Fact]
     public void 所在と新品中古品が変わったらその順に残す()
     {
-        var processing = new InProcessing(Dev1, new SlotRef(1, 2));
+        var processing = new InProcessing(Dev1, SlotHint.At(new SlotRef(1, 2)));
 
         var changes = HistoryChanges.Between(State(new InStocker(Dev1, new SlotRef(1, 2))), State(processing, ConsumableCondition.Used));
 
@@ -44,7 +44,7 @@ public class HistoryChangesTests
     [Fact]
     public void 受け渡し部で入れ先のスロットだけ決まったら所在の変化とせず入れ先を決めたとする()
     {
-        var changes = HistoryChanges.Between(State(new AtTransferUnit(Dev1, null)), State(new AtTransferUnit(Dev1, new SlotRef(2, 1))));
+        var changes = HistoryChanges.Between(State(new AtTransferUnit(Dev1, SlotHint.None)), State(new AtTransferUnit(Dev1, SlotHint.At(new SlotRef(2, 1)))));
 
         Assert.Equal<HistoryChange>([new SlotPlanned(Dev1, new SlotRef(2, 1))], changes);
     }
@@ -53,7 +53,7 @@ public class HistoryChangesTests
     public void 入れ先を決めて受け渡し部に降ろしたら所在の変化と入れ先を決めたの両方を残す()
     {
         var onAgv = new OnAgv(new TransportId(7));
-        var unit = new AtTransferUnit(Dev1, new SlotRef(1, 1));
+        var unit = new AtTransferUnit(Dev1, SlotHint.At(new SlotRef(1, 1)));
 
         var changes = HistoryChanges.Between(State(onAgv), State(unit));
 

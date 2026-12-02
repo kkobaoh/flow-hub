@@ -1065,14 +1065,14 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "device": "DEV-1" }""");
         var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "device": "DEV-1" }""");
         var noDevice = await OperateAsync(client, "/consumables/T-1/designate", "{}");
-        Assert.Equal(new DeviceId("DEV-1"), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").DesignatedFor);
+        Assert.Equal(DeviceTarget.To(new DeviceId("DEV-1")), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
         var canceled = await OperateAsync(client, "/consumables/T-1/cancel-designation", "{}");
 
         Assert.Equal((HttpStatusCode.OK, "designated"), designated);
         Assert.Equal((HttpStatusCode.OK, "notDesignatable"), used);
         Assert.Equal(HttpStatusCode.BadRequest, noDevice.Status);
         Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
-        Assert.Null(system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").DesignatedFor);
+        Assert.Equal(DeviceTarget.None, system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
     }
 
     [Fact]
@@ -1095,7 +1095,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(new AtStation(new StationId("ST-1")), Record().Location);
 
         var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "device": "DEV-1", "stocker": 1, "slot": 2 } }""");
-        Assert.Equal((new VarietyId("DR-6"), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
+        Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
         var deleted = await OperateAsync(client, "/consumables/T-1/delete", "{}");
         var gone = await OperateAsync(client, "/consumables/T-1/delete", "{}");
 

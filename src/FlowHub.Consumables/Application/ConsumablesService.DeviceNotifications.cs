@@ -22,7 +22,7 @@ public sealed partial class ConsumablesService
             var consumable = Consumable(id);
             var home = consumable.Location is InStocker stocker && stocker.Device == device ? stocker.Slot : (SlotRef?)null;
 
-            Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) });
+            Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home is { } homeSlot ? SlotHint.At(homeSlot) : SlotHint.None) });
             ReleaseReservations(id);
             return new NotificationReport(home is null ? [id] : []);
         }, cancellationToken).ConfigureAwait(false);
@@ -128,7 +128,7 @@ public sealed partial class ConsumablesService
             MarkLost(lost.Id);
         }
 
-        var location = new UnknownLocation(device, slot);
+        var location = new LostInSlot(device, slot);
         Put(known is not null
             ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
             : new ConsumableView(actual, null, processType, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
@@ -156,12 +156,12 @@ public sealed partial class ConsumablesService
 
     /// <summary>そのスロットにあると記録されている消耗品（ストッカーにあるものと、現物がスロットにある所在不明のもの）。</summary>
     private IEnumerable<ConsumableView> AtSlot(DeviceId device, SlotRef slot) =>
-        _consumables.Values.Where(c => c.Location == new InStocker(device, slot) || c.Location == new UnknownLocation(device, slot));
+        _consumables.Values.Where(c => c.Location == new InStocker(device, slot) || c.Location == new LostInSlot(device, slot));
 
     /// <summary>所在不明にし、付いていた予約を解く。</summary>
     private void MarkLost(ConsumableId id)
     {
-        Put(_consumables[id] with { Location = new UnknownLocation() });
+        Put(_consumables[id] with { Location = new LostLocation() });
         ReleaseReservations(id);
     }
 

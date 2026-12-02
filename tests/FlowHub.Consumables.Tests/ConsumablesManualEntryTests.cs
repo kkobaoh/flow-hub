@@ -104,7 +104,7 @@ public class ConsumablesManualEntryTests
         var result = await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
 
         Assert.Equal(ManualEntryResult.Saved, result);
-        Assert.Equal(new ConsumableRecord(new ConsumableId("T-1"), VarietyA, Process, ConsumableCondition.New, AtS1, NeedsCheckReason.NotNeeded, new NoReservation(), null, false), RecordOf(f, "T-1"));
+        Assert.Equal(new ConsumableRecord(new ConsumableId("T-1"), ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, AtS1, NeedsCheckReason.NotNeeded, new NoReservation(), DeviceTarget.None, false), RecordOf(f, "T-1"));
         Assert.Equal(T0.AddMinutes(5), ItemOf(f, "T-1").ArrivedAt);
         Assert.Equal(1, f.Service.ReadStatuses().Stations.Single().ReplenishWaiting); // 補充待ちは減らさない
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("T-2"), None);
@@ -129,7 +129,7 @@ public class ConsumablesManualEntryTests
     {
         var f = Setup();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, new UnknownLocation(), new OperatorName("tester"), None));
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, new LostLocation(), new OperatorName("tester"), None));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, Slot(9), new OperatorName("tester"), None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), new VarietyId("Q"), ConsumableCondition.New, AtS1, new OperatorName("tester"), None));
         Assert.Empty(f.Service.ReadConsumables());
@@ -153,8 +153,8 @@ public class ConsumablesManualEntryTests
         Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(t1, VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None));
         Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(t2, VarietyA, ConsumableCondition.New, Slot(1), new OperatorName("tester"), None));
 
-        Assert.Equal(new ConsumableRecord(new ConsumableId("X-1"), VarietyB, Process, ConsumableCondition.Used, AtS1, NeedsCheckReason.NotNeeded, new NoReservation(), null, false), RecordOf(f, "X-1"));
-        Assert.Null(RecordOf(f, "T-1").DesignatedFor);
+        Assert.Equal(new ConsumableRecord(new ConsumableId("X-1"), ConsumableVariety.Of(VarietyB), ConsumableProcessType.Of(Process), ConsumableCondition.Used, AtS1, NeedsCheckReason.NotNeeded, new NoReservation(), DeviceTarget.None, false), RecordOf(f, "X-1"));
+        Assert.Equal(DeviceTarget.None, RecordOf(f, "T-1").Designation);
         Assert.Equal(new NoReservation(), RecordOf(f, "T-2").Reservation);
         Assert.Equal(Slot(1), RecordOf(f, "T-2").Location);
     }
@@ -191,8 +191,8 @@ public class ConsumablesManualEntryTests
     {
         var f = Setup();
         f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, Process, ConsumableCondition.New, new OnAgv(new TransportId(1)));
-        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, Process, ConsumableCondition.Used, new InProcessing(Device, null));
-        f.Service.RegisterConsumable(new ConsumableId("A-3"), VarietyA, Process, ConsumableCondition.New, new AtTransferUnit(Device, null));
+        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, Process, ConsumableCondition.Used, new InProcessing(Device, SlotHint.None));
+        f.Service.RegisterConsumable(new ConsumableId("A-3"), VarietyA, Process, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.None));
         f.Service.RegisterConsumable(new ConsumableId("A-4"), VarietyA, Process, ConsumableCondition.New, AtS1);
         await f.Service.RequestShipmentAsync(new ConsumableId("A-4"), new OperatorName("tester"), None);
 

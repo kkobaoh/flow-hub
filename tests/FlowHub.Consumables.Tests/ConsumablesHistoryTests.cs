@@ -117,7 +117,7 @@ public class ConsumablesHistoryTests
 
         Assert.Equal<HistoryChange>(
             [
-                new Moved(new InSystem(new InStocker(Device, new SlotRef(1, 2))), new InSystem(new InProcessing(Device, new SlotRef(1, 2)))),
+                new Moved(new InSystem(new InStocker(Device, new SlotRef(1, 2))), new InSystem(new InProcessing(Device, SlotHint.At(new SlotRef(1, 2))))),
                 new ConditionChanged(ConsumableCondition.New, ConsumableCondition.Used),
             ],
             f.Changes());

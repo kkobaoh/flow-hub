@@ -201,13 +201,13 @@ public sealed class ScreenFeedTests : IDisposable
             },
             n => n.Split(':')[1]);
         ConsumableRecord Record(string id, ConsumableLocation location, ConsumableReservation reservation, DeviceId? designated = null) =>
-            new(new ConsumableId(id), new VarietyId("DR-5"), new ProcessTypeId("drill"), ConsumableCondition.New, location, NeedsCheckReason.NotNeeded, reservation, designated, ShippingRequested: false);
+            new(new ConsumableId(id), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableProcessType.Of(new ProcessTypeId("drill")), ConsumableCondition.New, location, NeedsCheckReason.NotNeeded, reservation, designated is { } device ? DeviceTarget.To(device) : DeviceTarget.None, ShippingRequested: false);
         var device = new DeviceId("DEV-1");
 
         var atStation = ConsumableSnapshot.From(Record("T-1", new AtStation(new StationId("ST-1")), new DeliveryReservation(device), designated: device), transports);
         var onAgv = ConsumableSnapshot.From(Record("T-2", new OnAgv(new TransportId(4)), new DeliveryReservation(device)), transports);
         var lost = ConsumableSnapshot.From(
-            new ConsumableRecord(new ConsumableId("X-9"), null, null, ConsumableCondition.New, new UnknownLocation(device, new SlotRef(1, 2)), NeedsCheckReason.IdMismatch, new RecoveryReservation(), null, ShippingRequested: true),
+            new ConsumableRecord(new ConsumableId("X-9"), ConsumableVariety.Unknown, ConsumableProcessType.Unknown, ConsumableCondition.New, new LostInSlot(device, new SlotRef(1, 2)), NeedsCheckReason.IdMismatch, new RecoveryReservation(), DeviceTarget.None, ShippingRequested: true),
             transports);
 
         Assert.Equal(
@@ -282,7 +282,7 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 搬送の一覧は頼んだ側から聞いた中身と受け渡しの相手の名前で画面へ送る形にする()
     {
-        var description = new TransportDescription(TransportPurpose.Delivery, [new CargoCount(new VarietyId("DR-5"), 1), new CargoCount(null, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);
+        var description = new TransportDescription(TransportPurpose.Delivery, [new CargoCount(ConsumableVariety.Of(new VarietyId("DR-5")), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);
 
         var waiting = TransportSnapshot.From(Listing(3, new WaitingForAgv()), description, n => n.Split(':')[1]);
         var running = TransportSnapshot.From(Listing(4, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.MovingToDestination, Paused: true), new SourceAgv(new AgvId("AGV-1"))), null, n => n.Split(':')[1]);
@@ -328,7 +328,7 @@ public sealed class ScreenFeedTests : IDisposable
     {
         var at = new DateTimeOffset(2026, 11, 25, 9, 30, 0, TimeSpan.Zero);
         HeldConsumable Held(string id, RecoveryState recovery, bool mismatched = false) =>
-            new(new ConsumableId(id), mismatched ? null : new VarietyId("DR-5"), ConsumableCondition.New, mismatched, DiscardRequested: false, recovery);
+            new(new ConsumableId(id), mismatched ? ConsumableVariety.Unknown : ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableCondition.New, mismatched, DiscardRequested: false, recovery);
         var statuses = new ConsumablesStatuses(
             [
                 new DeviceStatus(
@@ -345,9 +345,9 @@ public sealed class ScreenFeedTests : IDisposable
             ],
             [
                 new StationStatus(new StationId("ST-1"), 1, 0, [], [
-                    new StationItem(new ConsumableId("T-3"), new VarietyId("DR-5"), ConsumableCondition.New, at, new ReservedForDelivery(new DeviceId("DEV-1"))),
-                    new StationItem(new ConsumableId("X-1"), null, ConsumableCondition.New, at, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
-                    new StationItem(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableCondition.Used, at, new NotDeliverable()),
+                    new StationItem(new ConsumableId("T-3"), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableCondition.New, at, new ReservedForDelivery(new DeviceId("DEV-1"))),
+                    new StationItem(new ConsumableId("X-1"), ConsumableVariety.Unknown, ConsumableCondition.New, at, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
+                    new StationItem(new ConsumableId("U-1"), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableCondition.Used, at, new NotDeliverable()),
                 ], new PanelId("S")),
             ],
             [new VarietyId("DR-5"), new VarietyId("DR-6")]);

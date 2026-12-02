@@ -90,11 +90,11 @@ public sealed record StationLine(VarietyId Variety, int Available, int Reserved,
 /// <summary>
 /// 装置の中（加工部、ストッカー、受け渡し部）にある消耗品。
 /// </summary>
-/// <param name="Variety">品種。未登録の ID など、わからなければ null。</param>
+/// <param name="Variety">品種（未登録の ID など、わからないこともある）。</param>
 /// <param name="Mismatched">照合のエラーや交換で記録と現物が合わず、現物を確かめるまでスロットをふさいでいる。</param>
 /// <param name="DiscardRequested">装置から廃棄リクエストを受けた。</param>
 /// <param name="Recovery">回収の様子。</param>
-public sealed record HeldConsumable(ConsumableId Id, VarietyId? Variety, ConsumableCondition Condition, bool Mismatched, bool DiscardRequested, RecoveryState Recovery);
+public sealed record HeldConsumable(ConsumableId Id, ConsumableVariety Variety, ConsumableCondition Condition, bool Mismatched, bool DiscardRequested, RecoveryState Recovery);
 
 /// <summary>装置にある消耗品の、回収の様子。</summary>
 public abstract record RecoveryState;
@@ -123,9 +123,9 @@ public sealed record OccupiedSlot(HeldConsumable Consumable) : SlotContent;
 /// <summary>
 /// ステーションにある消耗品。
 /// </summary>
-/// <param name="Variety">品種。未登録の ID など、わからなければ null。</param>
+/// <param name="Variety">品種（未登録の ID など、わからないこともある）。</param>
 /// <param name="ArrivedAt">ステーションに入った日時。</param>
-public sealed record StationItem(ConsumableId Id, VarietyId? Variety, ConsumableCondition Condition, DateTimeOffset ArrivedAt, StationItemState State);
+public sealed record StationItem(ConsumableId Id, ConsumableVariety Variety, ConsumableCondition Condition, DateTimeOffset ArrivedAt, StationItemState State);
 
 /// <summary>ステーションにある消耗品の状態。いくつも当てはまるときは、要確認、出庫を頼んだ、届ける予約、指名、の順に1つを出す。</summary>
 public abstract record StationItemState;
@@ -189,21 +189,21 @@ public enum ShipmentResult
 /// <summary>
 /// 1個の消耗品の記録（消耗品の検索の画面に出す）。
 /// </summary>
-/// <param name="Variety">品種。わからなければ null。</param>
-/// <param name="ProcessType">加工の種類。わからなければ null。</param>
+/// <param name="Variety">品種（わからないこともある）。</param>
+/// <param name="ProcessType">加工の種類（わからないこともある）。</param>
 /// <param name="Check">要確認かどうかと、要確認になったわけ。</param>
 /// <param name="Reservation">届ける・回収するの予約。</param>
-/// <param name="DesignatedFor">指名した届け先の装置。指名していなければ null。</param>
+/// <param name="Designation">指名した届け先の装置（指名していないこともある）。</param>
 /// <param name="ShippingRequested">出庫を頼んで、まだ出ていない。</param>
 public sealed record ConsumableRecord(
     ConsumableId Id,
-    VarietyId? Variety,
-    ProcessTypeId? ProcessType,
+    ConsumableVariety Variety,
+    ConsumableProcessType ProcessType,
     ConsumableCondition Condition,
     ConsumableLocation Location,
     NeedsCheckReason Check,
     ConsumableReservation Reservation,
-    DeviceId? DesignatedFor,
+    DeviceTarget Designation,
     bool ShippingRequested);
 
 /// <summary>消耗品に付いている、搬送の予約。</summary>

@@ -204,50 +204,13 @@ public class LayerAndEventRulesTests
         return [.. found.Distinct().Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>
-    /// まだ null で意味を表している項目（backlog #30 で直している途中）。直したら、ここから消す。新しく足さない。
-    /// </summary>
-    private static readonly HashSet<string> StillNullable =
-    [
-        "FlowHub.Consumables.Contracts.AtTransferUnit..ctor(PlannedSlot)",
-        "FlowHub.Consumables.Contracts.AtTransferUnit.PlannedSlot",
-        "FlowHub.Consumables.Contracts.CarriedConsumable..ctor(ReservedFor)",
-        "FlowHub.Consumables.Contracts.CarriedConsumable..ctor(Variety)",
-        "FlowHub.Consumables.Contracts.CarriedConsumable.ReservedFor",
-        "FlowHub.Consumables.Contracts.CarriedConsumable.Variety",
-        "FlowHub.Consumables.Contracts.ConsumableRecord..ctor(DesignatedFor)",
-        "FlowHub.Consumables.Contracts.ConsumableRecord..ctor(ProcessType)",
-        "FlowHub.Consumables.Contracts.ConsumableRecord..ctor(Variety)",
-        "FlowHub.Consumables.Contracts.ConsumableRecord.DesignatedFor",
-        "FlowHub.Consumables.Contracts.ConsumableRecord.ProcessType",
-        "FlowHub.Consumables.Contracts.ConsumableRecord.Variety",
-        "FlowHub.Consumables.Contracts.DeviceRecovery..ctor(Variety)",
-        "FlowHub.Consumables.Contracts.DeviceRecovery.Variety",
-        "FlowHub.Consumables.Contracts.HeldConsumable..ctor(Variety)",
-        "FlowHub.Consumables.Contracts.HeldConsumable.Variety",
-        "FlowHub.Consumables.Contracts.InProcessing..ctor(HomeSlot)",
-        "FlowHub.Consumables.Contracts.InProcessing.HomeSlot",
-        "FlowHub.Consumables.Contracts.StationItem..ctor(Variety)",
-        "FlowHub.Consumables.Contracts.StationItem.Variety",
-        "FlowHub.Consumables.Contracts.UnknownLocation..ctor(Device)",
-        "FlowHub.Consumables.Contracts.UnknownLocation..ctor(Slot)",
-        "FlowHub.Consumables.Contracts.UnknownLocation.Device",
-        "FlowHub.Consumables.Contracts.UnknownLocation.Slot",
-        "FlowHub.ToolPlanning.Contracts.CargoCount..ctor(Variety)",
-        "FlowHub.ToolPlanning.Contracts.CargoCount.Variety",
-    ];
-
     /// <summary>業務の意味（「なし」「わからない」など）を null で表さない（ほかのコンテキストに見せる型では、null になりうる項目を置かない）。</summary>
     [Theory]
     [MemberData(nameof(Contexts))]
     public void ほかのコンテキストに見せる型はnullで意味を表さない(string context)
     {
         var nullable = NullableMembers(context);
-        var added = nullable.Where(member => !StillNullable.Contains(member)).ToArray();
-        var fixedButListed = StillNullable.Where(member => member.StartsWith(context + ".", StringComparison.Ordinal) && !nullable.Contains(member)).ToArray();
-
-        Assert.True(added.Length == 0, "新しく null で意味を表している：" + Environment.NewLine + string.Join(Environment.NewLine, added));
-        Assert.True(fixedButListed.Length == 0, "直したので、StillNullable から消す：" + Environment.NewLine + string.Join(Environment.NewLine, fixedButListed));
+        Assert.True(nullable.Length == 0, "null で意味を表している：" + Environment.NewLine + string.Join(Environment.NewLine, nullable));
     }
 
     // ---- イベント ----

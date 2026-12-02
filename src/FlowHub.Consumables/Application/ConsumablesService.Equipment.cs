@@ -225,7 +225,7 @@ public sealed partial class ConsumablesService
                 InStocker s => s.Device == device,
                 InProcessing p => p.Device == device,
                 AtTransferUnit u => u.Device == device,
-                UnknownLocation u => u.Device == device,
+                LostInSlot u => u.Device == device,
                 _ => false,
             })
             || _deliveries.ContainsValue(device)
@@ -252,9 +252,9 @@ public sealed partial class ConsumablesService
             .Select(c => c.Location switch
             {
                 InStocker s when s.Device == device => s.Slot,
-                UnknownLocation u when u.Device == device => u.Slot,
-                AtTransferUnit u when u.Device == device => u.PlannedSlot,
-                InProcessing p when p.Device == device => p.HomeSlot,
+                LostInSlot u when u.Device == device => u.Slot,
+                AtTransferUnit u when u.Device == device => SlotOf(u.PlannedSlot),
+                InProcessing p when p.Device == device => SlotOf(p.HomeSlot),
                 _ => null,
             })
             .OfType<SlotRef>()

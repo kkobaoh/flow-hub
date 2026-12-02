@@ -30,8 +30,8 @@ internal static class HistoryChanges
             changes.Add(new ConditionChanged(before.Condition, after.Condition));
         }
 
-        if (after?.Location is AtTransferUnit { PlannedSlot: { } slot } unit
-            && !(before?.Location is AtTransferUnit previous && previous.Device == unit.Device && previous.PlannedSlot == slot))
+        if (after?.Location is AtTransferUnit { PlannedSlot: KnownSlot { Slot: var slot } } unit
+            && !(before?.Location is AtTransferUnit previous && previous.Device == unit.Device && previous.PlannedSlot == SlotHint.At(slot)))
         {
             changes.Add(new SlotPlanned(unit.Device, slot));
         }

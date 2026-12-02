@@ -168,8 +168,8 @@ public sealed partial class ConsumablesService
             .Any(c => c.Location switch
             {
                 InStocker s => s.Device == target.Device && s.Slot == target.Slot,
-                UnknownLocation u => u.Device == target.Device && u.Slot == target.Slot,
-                AtTransferUnit u => u.Device == target.Device && u.PlannedSlot == target.Slot,
+                LostInSlot u => u.Device == target.Device && u.Slot == target.Slot,
+                AtTransferUnit u => u.Device == target.Device && SlotOf(u.PlannedSlot) == target.Slot,
                 _ => false,
             });
         var planned = _pending.Values.Any(p => p.Device == target.Device && p.Side == Dispatching.Contracts.TransferSide.Unload && p.Slots.ContainsValue(target.Slot));

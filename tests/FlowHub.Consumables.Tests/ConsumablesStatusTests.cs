@@ -184,7 +184,7 @@ public class ConsumablesStatusTests
     // ---- 装置の中 ----
 
     private static HeldConsumable Held(ConsumableId id, VarietyId? variety, ConsumableCondition condition = ConsumableCondition.New, RecoveryState? recovery = null, bool mismatched = false, bool discard = false) =>
-        new(id, variety, condition, mismatched, discard, recovery ?? new NotRecovering());
+        new(id, variety is { } known ? ConsumableVariety.Of(known) : ConsumableVariety.Unknown, condition, mismatched, discard, recovery ?? new NotRecovering());
 
     [Fact]
     public async Task 装置の中はスロットごとにある消耗品か空きを出し加工部と受け渡し部にあるものも出す()
@@ -251,12 +251,12 @@ public class ConsumablesStatusTests
 
         Assert.Equal(
             [
-                new StationItem(a1, VarietyA, ConsumableCondition.New, Now, new Deliverable()),
-                new StationItem(a2, VarietyA, ConsumableCondition.New, Now, new ReservedForDelivery(Device)),
-                new StationItem(a3, VarietyA, ConsumableCondition.New, Now, new DesignatedFor(Device)),
-                new StationItem(a4, VarietyA, ConsumableCondition.New, Now, new ShippingRequested()),
-                new StationItem(u1, VarietyB, ConsumableCondition.Used, Now, new NotDeliverable()),
-                new StationItem(x1, null, ConsumableCondition.New, Now, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
+                new StationItem(a1, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new Deliverable()),
+                new StationItem(a2, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new ReservedForDelivery(Device)),
+                new StationItem(a3, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new DesignatedFor(Device)),
+                new StationItem(a4, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new ShippingRequested()),
+                new StationItem(u1, ConsumableVariety.Of(VarietyB), ConsumableCondition.Used, Now, new NotDeliverable()),
+                new StationItem(x1, ConsumableVariety.Unknown, ConsumableCondition.New, Now, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
             ],
             StationOf(service).Items);
     }
@@ -315,11 +315,11 @@ public class ConsumablesStatusTests
 
         Assert.Equal(
             [
-                new ConsumableRecord(a1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), DesignatedFor: Device, ShippingRequested: false),
-                new ConsumableRecord(a2, VarietyA, Process, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new DeliveryReservation(Device), null, false),
-                new ConsumableRecord(a3, VarietyA, Process, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), null, true),
-                new ConsumableRecord(b1, VarietyB, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), NeedsCheckReason.NotNeeded, new RecoveryReservation(), null, false),
-                new ConsumableRecord(new ConsumableId("X1"), null, null, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.UnregisteredId, new NoReservation(), null, false),
+                new ConsumableRecord(a1, ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), Designation: DeviceTarget.To(Device), ShippingRequested: false),
+                new ConsumableRecord(a2, ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new DeliveryReservation(Device), DeviceTarget.None, false),
+                new ConsumableRecord(a3, ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), DeviceTarget.None, true),
+                new ConsumableRecord(b1, ConsumableVariety.Of(VarietyB), ConsumableProcessType.Of(Process), ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), NeedsCheckReason.NotNeeded, new RecoveryReservation(), DeviceTarget.None, false),
+                new ConsumableRecord(new ConsumableId("X1"), ConsumableVariety.Unknown, ConsumableProcessType.Unknown, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.UnregisteredId, new NoReservation(), DeviceTarget.None, false),
             ],
             service.ReadConsumables());
     }

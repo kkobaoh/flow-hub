@@ -134,7 +134,7 @@ internal static class TripPlanner
 
         return recoveries
             .OrderBy(r => r.Item.Reason)
-            .ThenBy(r => r.Item.Variety?.Value ?? string.Empty, StringComparer.Ordinal)
+            .ThenBy(r => (r.Item.Variety as KnownVariety)?.Variety.Value ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(r => r.Item.Consumable.Value, StringComparer.Ordinal)
             .GroupBy(r => (r.Device, r.ProcessType))
             .SelectMany(group => group

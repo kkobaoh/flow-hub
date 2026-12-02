@@ -31,15 +31,15 @@ public sealed partial class ConsumablesService
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new ConsumableRecord(
                 c.Id,
-                c.Variety,
-                c.ProcessType,
+                VarietyOf(c),
+                c.ProcessType is { } processType ? ConsumableProcessType.Of(processType) : ConsumableProcessType.Unknown,
                 c.Condition,
                 c.Location,
                 c.Check,
                 _deliveries.TryGetValue(c.Id, out var device) ? new DeliveryReservation(device)
                     : _recoveries.Contains(c.Id) ? new RecoveryReservation()
                     : new NoReservation(),
-                _designations.TryGetValue(c.Id, out var designated) ? designated : null,
+                _designations.TryGetValue(c.Id, out var designated) ? DeviceTarget.To(designated) : DeviceTarget.None,
                 _shipping.Contains(c.Id)))
             .ToArray();
     });
@@ -50,7 +50,7 @@ public sealed partial class ConsumablesService
         var atDevice = _consumables.Values.Where(c => c.Location switch
         {
             InStocker s => s.Device == device,
-            UnknownLocation { Slot: not null } u => u.Device == device,
+            LostInSlot u => u.Device == device,
             _ => false,
         }).ToArray();
 
@@ -59,8 +59,8 @@ public sealed partial class ConsumablesService
 
         var mismatched = atDevice
             .Select(c => c.Location)
-            .OfType<UnknownLocation>()
-            .Select(u => u.Slot).OfType<SlotRef>()
+            .OfType<LostInSlot>()
+            .Select(u => u.Slot)
             .Distinct()
             .Order()
             .ToArray();
@@ -84,7 +84,7 @@ public sealed partial class ConsumablesService
         var needed = needs.Recoveries.ToDictionary(r => r.Consumable, r => r.Reason);
         HeldConsumable Held(ConsumableView c) => new(
             c.Id,
-            c.Variety,
+            VarietyOf(c),
             c.Condition,
             Mismatched: c.Location is UnknownLocation,
             DiscardRequested: _discards.ContainsKey(c.Id),
@@ -116,7 +116,7 @@ public sealed partial class ConsumablesService
     private static SlotRef? SlotOfLocation(ConsumableLocation location) => location switch
     {
         InStocker s => s.Slot,
-        UnknownLocation u => u.Slot,
+        LostInSlot u => u.Slot,
         _ => null,
     };
 
@@ -137,7 +137,7 @@ public sealed partial class ConsumablesService
             .ToArray();
         var items = here
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new StationItem(c.Id, c.Variety, c.Condition, _arrivals[c.Id].At, StationItemStateOf(c)))
+            .Select(c => new StationItem(c.Id, VarietyOf(c), c.Condition, _arrivals[c.Id].At, StationItemStateOf(c)))
             .ToArray();
         return new StationStatus(station, here.Count(c => c.NeedsCheck), _outstanding.Values.Sum(), stock, items, Station(station).TransferPanel);
     }

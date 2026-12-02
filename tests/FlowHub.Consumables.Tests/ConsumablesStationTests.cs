@@ -120,7 +120,7 @@ public class ConsumablesStationTests
     public async Task 所在不明だった消耗品は所在をステーションに確定させ要確認にする()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
+        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new LostLocation());
 
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
@@ -207,7 +207,7 @@ public class ConsumablesStationTests
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
         var lost = new ConsumableId("C-2");
-        f.Service.RegisterConsumable(lost, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
+        f.Service.RegisterConsumable(lost, VarietyA, Process, ConsumableCondition.New, new LostLocation());
 
         Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
         Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
@@ -245,7 +245,7 @@ public class ConsumablesStationTests
     public async Task 記録上そのステーションにない消耗品の出庫の知らせは通知を正として消し食い違いを返す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
+        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new LostLocation());
 
         var report = await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 

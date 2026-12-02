@@ -24,8 +24,8 @@ public enum RecoveryReason
 /// <summary>
 /// 回収が必要な消耗品。
 /// </summary>
-/// <param name="Variety">品種。未登録の ID を仮に登録したものなど、わからなければ null。</param>
-public sealed record DeviceRecovery(ConsumableId Consumable, VarietyId? Variety, ProcessTypeId ProcessType, RecoveryReason Reason);
+/// <param name="Variety">品種（未登録の ID を仮に登録したものなど、わからないこともある）。</param>
+public sealed record DeviceRecovery(ConsumableId Consumable, ConsumableVariety Variety, ProcessTypeId ProcessType, RecoveryReason Reason);
 
 /// <summary>
 /// 装置やステーションからの通知を受けた結果。通知を正として所在を更新し、記録と食い違っていた消耗品を返す（ログに残し、画面で警告する）。
@@ -53,7 +53,7 @@ public sealed record TransferEndpoint(PanelId Panel, string Endpoint);
 /// <summary>
 /// 搬送を取りやめて、AGV が積んだまま止まっている消耗品。
 /// </summary>
-/// <param name="Variety">品種。わからなければ null。</param>
+/// <param name="Variety">品種（わからないこともある）。</param>
 /// <param name="Deliverable">装置へ届けられるか（新品で、品種がわかり、要確認でない）。届けられなければ、ステーションへ返す。</param>
-/// <param name="ReservedFor">届ける予約をした装置。予約していなければ null。</param>
-public sealed record CarriedConsumable(ConsumableId Id, VarietyId? Variety, bool Deliverable, DeviceId? ReservedFor);
+/// <param name="ReservedFor">届ける予約をした装置（予約していないこともある）。</param>
+public sealed record CarriedConsumable(ConsumableId Id, ConsumableVariety Variety, bool Deliverable, DeviceTarget ReservedFor);

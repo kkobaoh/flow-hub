@@ -101,7 +101,7 @@ internal sealed record HeldView(string Id, string? Variety, string? Condition, b
     public static HeldView From(HeldConsumable held)
     {
         ArgumentNullException.ThrowIfNull(held);
-        return new HeldView(held.Id.Value, held.Variety?.Value, ConditionText.Of(held.Variety, held.Condition), held.Mismatched, held.DiscardRequested, RecoveryView.From(held.Recovery));
+        return new HeldView(held.Id.Value, (held.Variety as KnownVariety)?.Variety.Value, ConditionText.Of((held.Variety as KnownVariety)?.Variety, held.Condition), held.Mismatched, held.DiscardRequested, RecoveryView.From(held.Recovery));
     }
 }
 
@@ -164,7 +164,7 @@ internal sealed record StationItemView(string Id, string? Variety, string? Condi
     public static StationItemView From(StationItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new StationItemView(item.Id.Value, item.Variety?.Value, ConditionText.Of(item.Variety, item.Condition), item.ArrivedAt, StationItemStateView.From(item.State));
+        return new StationItemView(item.Id.Value, (item.Variety as KnownVariety)?.Variety.Value, ConditionText.Of((item.Variety as KnownVariety)?.Variety, item.Condition), item.ArrivedAt, StationItemStateView.From(item.State));
     }
 }
 

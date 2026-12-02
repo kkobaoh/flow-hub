@@ -251,7 +251,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransportCanceledAsync(Canceled(Transport1, cargoLost: true), None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(C9).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(C9).Location);
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTransferCompletedAsync(Transport1, [C9], None)); // 許可は打ち切った
     }
 
@@ -290,7 +290,7 @@ public class ConsumablesServiceTests
 
         await f.Service.ReportTransferCompletedAsync(Transport1, [C1], None);
 
-        Assert.Equal(new AtTransferUnit(Device, new SlotRef(1, 2)), f.Service.GetConsumable(C1).Location);
+        Assert.Equal(new AtTransferUnit(Device, SlotHint.At(new SlotRef(1, 2))), f.Service.GetConsumable(C1).Location);
     }
 
     [Fact]

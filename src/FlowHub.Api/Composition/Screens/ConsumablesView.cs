@@ -84,13 +84,13 @@ internal sealed record ConsumableSnapshot(
         var reservation = ReservationOf(record, transports);
         return new ConsumableSnapshot(
             record.Id.Value,
-            record.Variety?.Value,
-            record.ProcessType?.Value,
-            ConditionText.Of(record.Variety, record.Condition),
+            (record.Variety as KnownVariety)?.Variety.Value,
+            (record.ProcessType as KnownProcessType)?.ProcessType.Value,
+            ConditionText.Of((record.Variety as KnownVariety)?.Variety, record.Condition),
             LocationView.From(record.Location, transports),
             record.Check == NeedsCheckReason.NotNeeded ? null : CheckReasonText.Of(record.Check),
             reservation,
-            record.DesignatedFor is { } device ? new DesignationView(device.Value, reservation?.Assigned ?? false) : null,
+            record.Designation is DeviceTargeted designated ? new DesignationView(designated.Device.Value, reservation?.Assigned ?? false) : null,
             record.ShippingRequested);
     }
 

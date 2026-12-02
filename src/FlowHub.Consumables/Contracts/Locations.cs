@@ -52,20 +52,40 @@ public sealed record AtStation(StationId Station) : ConsumableLocation;
 public sealed record OnAgv(TransportId Transport) : ConsumableLocation;
 
 /// <summary>装置の受け渡し部にある。入れ先のスロットが決まっていれば、それを持つ。</summary>
-public sealed record AtTransferUnit(DeviceId Device, SlotRef? PlannedSlot) : ConsumableLocation;
+public sealed record AtTransferUnit(DeviceId Device, SlotHint PlannedSlot) : ConsumableLocation;
 
 /// <summary>装置のストッカーのスロットにある。</summary>
 public sealed record InStocker(DeviceId Device, SlotRef Slot) : ConsumableLocation;
 
 /// <summary>装置の加工部にある（管理しない。存在を描画するだけ）。</summary>
-/// <param name="HomeSlot">取り込む前にあったスロット（使い終わったら原則ここに戻る）。わからなければ null。</param>
-public sealed record InProcessing(DeviceId Device, SlotRef? HomeSlot) : ConsumableLocation;
+/// <param name="HomeSlot">取り込む前にあったスロット（使い終わったら原則ここに戻る。わからないこともある）。</param>
+public sealed record InProcessing(DeviceId Device, SlotHint HomeSlot) : ConsumableLocation;
 
 /// <summary>
 /// 所在不明（ID の照合エラーなどで、人が確かめるか、ステーションで ID が読み取られるまで）。
-/// 現物が装置のスロットにあるとわかっているときは、その装置とスロットを持つ（そのスロットはふさがっている）。
 /// </summary>
-public sealed record UnknownLocation(DeviceId? Device = null, SlotRef? Slot = null) : ConsumableLocation;
+public abstract record UnknownLocation : ConsumableLocation;
+
+/// <summary>所在不明で、どこにあるかもわからない。</summary>
+public sealed record LostLocation : UnknownLocation;
+
+/// <summary>所在不明だが、現物が装置のスロットにあるとわかっている（そのスロットはふさがっている）。</summary>
+public sealed record LostInSlot(DeviceId Device, SlotRef Slot) : UnknownLocation;
+
+/// <summary>スロットが決まっているか（受け渡し部の入れ先、加工部の元のスロット）。</summary>
+public abstract record SlotHint
+{
+    /// <summary>決まっていない（わからない）。</summary>
+    public static SlotHint None { get; } = new NoSlot();
+
+    public static SlotHint At(SlotRef slot) => new KnownSlot(slot);
+}
+
+/// <summary>決まっていない（わからない）。</summary>
+public sealed record NoSlot : SlotHint;
+
+/// <summary>そのスロット。</summary>
+public sealed record KnownSlot(SlotRef Slot) : SlotHint;
 
 /// <summary>
 /// 装置の構成。

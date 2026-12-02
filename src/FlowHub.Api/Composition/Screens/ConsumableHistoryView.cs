@@ -112,10 +112,11 @@ internal sealed record HistoryPlaceView(string Kind, string? Station = null, str
     {
         AtStation at => new("station", Station: at.Station.Value),
         InStocker stocker => new("slot", Device: stocker.Device.Value, Stocker: stocker.Slot.Stocker, Slot: stocker.Slot.Slot),
-        InProcessing processing => new("processing", Device: processing.Device.Value, Stocker: processing.HomeSlot?.Stocker, Slot: processing.HomeSlot?.Slot),
-        AtTransferUnit unit => new("handover", Device: unit.Device.Value, Stocker: unit.PlannedSlot?.Stocker, Slot: unit.PlannedSlot?.Slot),
+        InProcessing processing => new("processing", Device: processing.Device.Value, Stocker: (processing.HomeSlot as KnownSlot)?.Slot.Stocker, Slot: (processing.HomeSlot as KnownSlot)?.Slot.Slot),
+        AtTransferUnit unit => new("handover", Device: unit.Device.Value, Stocker: (unit.PlannedSlot as KnownSlot)?.Slot.Stocker, Slot: (unit.PlannedSlot as KnownSlot)?.Slot.Slot),
         OnAgv onAgv => new("agv", Transport: onAgv.Transport.Value),
-        UnknownLocation unknown => new("unknown", Device: unknown.Device?.Value, Stocker: unknown.Slot?.Stocker, Slot: unknown.Slot?.Slot),
+        LostInSlot lost => new("unknown", Device: lost.Device.Value, Stocker: lost.Slot.Stocker, Slot: lost.Slot.Slot),
+        LostLocation => new("unknown"),
         _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らない所在です。"),
     };
 }

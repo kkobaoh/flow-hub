@@ -139,7 +139,7 @@ public class ConsumablesDeviceNotificationsTests
         var report = await f.Service.ReportTakenIntoProcessingAsync(Device, c1, None);
 
         var view = f.Service.GetConsumable(c1);
-        Assert.Equal(new InProcessing(Device, Slot(1)), view.Location);
+        Assert.Equal(new InProcessing(Device, SlotHint.At(Slot(1))), view.Location);
         Assert.Equal(ConsumableCondition.Used, view.Condition);
         Assert.Empty(report.Mismatched);
         Assert.Empty(f.Publisher.Published.OfType<DeviceReportMismatched>());
@@ -194,7 +194,7 @@ public class ConsumablesDeviceNotificationsTests
 
         var report = await f.Service.ReportTakenIntoProcessingAsync(Device, a, None);
 
-        Assert.Equal(new InProcessing(Device, null), f.Service.GetConsumable(a).Location);
+        Assert.Equal(new InProcessing(Device, SlotHint.None), f.Service.GetConsumable(a).Location);
         Assert.Equal([a], report.Mismatched);
         var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
         Assert.Equal((Device, DeviceReportKind.TakenIntoProcessing), (mismatched.Device, mismatched.Report));
@@ -236,7 +236,7 @@ public class ConsumablesDeviceNotificationsTests
 
         var report = await f.Service.ReportReturnedToStockerAsync(Device, c1, Slot(2), None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c2).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c2).Location);
         Assert.Equal([c2], report.Mismatched);
         var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
         Assert.Equal((Device, DeviceReportKind.ReturnedToStocker), (mismatched.Device, mismatched.Report));
@@ -266,9 +266,9 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), c5, None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c1).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c1).Location);
         var read = f.Service.GetConsumable(c5);
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), read.Location);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), read.Location);
         Assert.Equal(NeedsCheckReason.IdMismatch, read.Check);
     }
 
@@ -302,7 +302,7 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), c5, None);
 
         Assert.Equal(
-            [new DeviceRecovery(c5, VarietyA, Process, RecoveryReason.Mismatch), new DeviceRecovery(z, VarietyQ, OtherProcess, RecoveryReason.NotInSetting)],
+            [new DeviceRecovery(c5, ConsumableVariety.Of(VarietyA), Process, RecoveryReason.Mismatch), new DeviceRecovery(z, ConsumableVariety.Of(VarietyQ), OtherProcess, RecoveryReason.NotInSetting)],
             f.Service.EvaluateDevice(Device).Recoveries);
     }
 
@@ -330,9 +330,9 @@ public class ConsumablesDeviceNotificationsTests
         var view = f.Service.GetConsumable(x);
         Assert.Null(view.Variety);
         Assert.Equal(Process, view.ProcessType);
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), view.Location);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
         Assert.True(view.NeedsCheck);
-        Assert.Equal([new DeviceRecovery(x, null, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(x, ConsumableVariety.Unknown, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -405,11 +405,11 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportReplacedAsync(Device, Slot(1), c7, None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c5).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c5).Location);
         var replaced = f.Service.GetConsumable(c7);
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), replaced.Location);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), replaced.Location);
         Assert.Equal(NeedsCheckReason.IdMismatch, replaced.Check);
-        Assert.Equal([new DeviceRecovery(c7, VarietyA, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(c7, ConsumableVariety.Of(VarietyA), Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -425,7 +425,7 @@ public class ConsumablesDeviceNotificationsTests
 
         var view = f.Service.GetConsumable(y);
         Assert.Equal((null, Process), (view.Variety, view.ProcessType));
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), view.Location);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
     }
 
     // ---- 段取り替え ----
@@ -481,6 +481,6 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportSetupRequestedAsync(Device, VarietyA, None);
 
         Assert.Equal(4, f.Publisher.Published.OfType<StockChanged>().Count());
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c2).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c2).Location);
     }
 }

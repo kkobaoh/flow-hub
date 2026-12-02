@@ -65,7 +65,7 @@ public sealed class ToolPlanningService(
             .GroupBy(variety => variety)
             .OrderBy(g => g.Key is null)
             .ThenBy(g => g.Key?.Value, StringComparer.Ordinal)
-            .Select(g => new CargoCount(g.Key, g.Count()))];
+            .Select(g => new CargoCount(g.Key is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown, g.Count()))];
 
     /// <summary>
     /// 不足と回収の判断をやり直し、搬送の要求を出し直す。システムの運転状態が停止の間は、何もしない（スタートしたら判断する）。
@@ -413,7 +413,7 @@ public sealed class ToolPlanningService(
                 continue; // 割り当て済みの要求がある
             }
 
-            var carried = consumables.GetCarried(loadedBy).Where(c => c.ReservedFor is null).ToArray();
+            var carried = consumables.GetCarried(loadedBy).Where(c => c.ReservedFor is NoDeviceTarget).ToArray();
             if (carried.Length == 0)
             {
                 _held.Remove(loadedBy);
@@ -431,7 +431,7 @@ public sealed class ToolPlanningService(
 
             var deliverable = carried.Where(c => c.Deliverable).ToArray();
             var target = shortages
-                .Where(s => freeSlots[s.Device] > 0 && deliverable.Any(c => c.Variety == s.Variety))
+                .Where(s => freeSlots[s.Device] > 0 && deliverable.Any(c => c.Variety == ConsumableVariety.Of(s.Variety)))
                 .OrderBy(s => s.PriorityKey)
                 .ThenBy(s => s.Since)
                 .ThenBy(s => s.Variety.Value, StringComparer.Ordinal)
@@ -451,7 +451,7 @@ public sealed class ToolPlanningService(
             foreach (var shortage in shortages.Where(s => s.Device == target.Device).OrderBy(s => s.PriorityKey).ThenBy(s => s.Since).ThenBy(s => s.Variety.Value, StringComparer.Ordinal))
             {
                 var take = deliverable
-                    .Where(c => c.Variety == shortage.Variety && !picks.Contains(c.Id))
+                    .Where(c => c.Variety == ConsumableVariety.Of(shortage.Variety) && !picks.Contains(c.Id))
                     .Take(Math.Min(shortage.Count, freeSlots[target.Device] - picks.Count))
                     .Select(c => c.Id)
                     .ToArray();

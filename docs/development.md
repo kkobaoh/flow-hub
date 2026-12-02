@@ -722,6 +722,8 @@ flowchart LR
   - 直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は `Contracts/` に置く）
   - `Infrastructure/` が公開するのは、DB を開く入り口だけ
   - 使う側（`FlowHub.Api`、Gateway、Simulator）が使う `Infrastructure/` の型も、DB を開く入り口だけ
+  - ほかのコンテキストに見せる値の型は struct にしない（`default` で検証を通らずに作れるため）
+  - `Contracts/` の型は、null で意味（「なし」「わからない」など）を表さない（null になりうる項目を置かず、状態ごとの型で表す）
   - 層の間の依存の向き
 - 利用者とロール（Identity）は、管理の操作（管理者か確かめる → 重なりや最後の管理者を確かめる → 書き込む）を1つの DB のトランザクションにするため、**作業の単位のポート**（`Application/IIdentityStore.cs` の `IIdentityWork`）を使います。
   - Application が `BeginAdministrationAsync` で作業を始め（トランザクションを開き、管理者のロールの行を押さえる）、読んで、決まりごとで判断し、書いて、`CommitAsync` で確定します。確定しないまま閉じたら、書いたものは捨てます。

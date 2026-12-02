@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 
@@ -45,7 +46,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         };
         IReadOnlyList<CargoCountView> cargo = description is null
             ? [new CargoCountView(null, listing.CargoRefs.Count)]
-            : [.. description.Cargo.Select(c => new CargoCountView(c.Variety?.Value, c.Count))];
+            : [.. description.Cargo.Select(c => new CargoCountView((c.Variety as KnownVariety)?.Variety.Value, c.Count))];
         return new TransportSnapshot(
             listing.Transport.Value,
             TransportTexts.SourceName(listing.Source, endpointName),

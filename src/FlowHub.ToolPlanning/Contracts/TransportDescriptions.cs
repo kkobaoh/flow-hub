@@ -20,8 +20,8 @@ public enum TransportPurpose
 }
 
 /// <summary>運ぶものの、品種ごとの数。</summary>
-/// <param name="Variety">品種。わからないもの（未登録の ID など）は null。</param>
-public sealed record CargoCount(VarietyId? Variety, int Count);
+/// <param name="Variety">品種（未登録の ID など、わからないこともある）。</param>
+public sealed record CargoCount(ConsumableVariety Variety, int Count);
 
 /// <summary>
 /// 頼んだ消耗品の搬送の中身（画面の搬送の一覧に出すため。配車は運ぶものを知らないので、頼んだ側が出す）。

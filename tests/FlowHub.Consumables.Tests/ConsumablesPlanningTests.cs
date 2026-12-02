@@ -137,9 +137,9 @@ public class ConsumablesPlanningTests
 
         Assert.Equal(
             [
-                new CarriedConsumable(new ConsumableId("A-1"), VarietyA, Deliverable: true, ReservedFor: null),
-                new CarriedConsumable(new ConsumableId("A-2"), VarietyA, Deliverable: false, ReservedFor: null), // 中古品は届けない
-                new CarriedConsumable(new ConsumableId("B-1"), VarietyB, Deliverable: true, ReservedFor: Device),
+                new CarriedConsumable(new ConsumableId("A-1"), ConsumableVariety.Of(VarietyA), Deliverable: true, ReservedFor: DeviceTarget.None),
+                new CarriedConsumable(new ConsumableId("A-2"), ConsumableVariety.Of(VarietyA), Deliverable: false, ReservedFor: DeviceTarget.None), // 中古品は届けない
+                new CarriedConsumable(new ConsumableId("B-1"), ConsumableVariety.Of(VarietyB), Deliverable: true, ReservedFor: DeviceTarget.To(Device)),
             ],
             carried);
     }
@@ -179,7 +179,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
 
-        Assert.Equal([new DeviceRecovery(z, VarietyZ, Process, RecoveryReason.NotInSetting)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(z, ConsumableVariety.Of(VarietyZ), Process, RecoveryReason.NotInSetting)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestDiscardAsync(Device, used, None);
 
-        Assert.Equal([new DeviceRecovery(used, VarietyA, Process, RecoveryReason.Discard)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(used, ConsumableVariety.Of(VarietyA), Process, RecoveryReason.Discard)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -388,7 +388,7 @@ public class ConsumablesPlanningTests
         // 所在不明だった C-9 がステーションで見つかった。前からあった消耗品なので、補充ではない
         var f = Setup();
         var c9 = new ConsumableId("C-9");
-        f.Service.RegisterConsumable(c9, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
+        f.Service.RegisterConsumable(c9, VarietyA, Process, ConsumableCondition.New, new LostLocation());
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, c9, None);
         await f.Service.CorrectAtStationAsync(c9, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);

@@ -300,14 +300,14 @@ public sealed partial class ConsumablesService(
         var capacity = layout.SlotsPerStocker.Sum();
         var inStocker = _consumables.Values.Where(c => c.Location is InStocker s && s.Device == device).ToArray();
         var atTransferUnit = _consumables.Values.Where(c => c.Location is AtTransferUnit u && u.Device == device).ToArray();
-        var lostAtSlot = _consumables.Values.Where(c => c.Location is UnknownLocation { Slot: not null } u && u.Device == device).ToArray();
+        var lostAtSlot = _consumables.Values.Where(c => c.Location is LostInSlot u && u.Device == device).ToArray();
         var reserved = _deliveries.Where(pair => pair.Value == device).Select(pair => _consumables[pair.Key]).ToArray();
 
         var free = Math.Max(0, capacity - inStocker.Length - atTransferUnit.Length - lostAtSlot.Length - reserved.Length);
         var mismatches = lostAtSlot
             .Where(c => !_recoveries.Contains(c.Id))
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new DeviceRecovery(c.Id, c.Variety, KnownProcessType(c), RecoveryReason.Mismatch))
+            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), RecoveryReason.Mismatch))
             .ToArray();
         if (!_settings.TryGetValue(device, out var counts))
         {
@@ -333,12 +333,12 @@ public sealed partial class ConsumablesService(
         var discards = inStocker
             .Where(c => _discards.ContainsKey(c.Id) && !_recoveries.Contains(c.Id))
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new DeviceRecovery(c.Id, c.Variety, KnownProcessType(c), RecoveryReason.Discard));
+            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), RecoveryReason.Discard));
         var recoveries = mismatches
             .Concat(evaluation.Recoveries.Select(r =>
             {
                 var c = _consumables[r.Id];
-                return new DeviceRecovery(c.Id, c.Variety, KnownProcessType(c), r.Reason);
+                return new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), r.Reason);
             }))
             .Concat(discards)
             .ToArray();
@@ -371,9 +371,9 @@ public sealed partial class ConsumablesService(
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new CarriedConsumable(
                 c.Id,
-                c.Variety,
+                VarietyOf(c),
                 Deliverable: c is { Condition: ConsumableCondition.New, NeedsCheck: false, Variety: not null },
-                ReservedFor: _deliveries.TryGetValue(c.Id, out var device) ? device : null))
+                ReservedFor: _deliveries.TryGetValue(c.Id, out var device) ? DeviceTarget.To(device) : DeviceTarget.None))
             .ToArray());
 
     /// <summary>
@@ -719,7 +719,7 @@ public sealed partial class ConsumablesService(
         pending.Side == TransferSide.Load
             ? new OnAgv(transport)
             : pending.Device is { } device
-                ? new AtTransferUnit(device, pending.Slots.TryGetValue(id, out var slot) ? slot : null)
+                ? new AtTransferUnit(device, pending.Slots.TryGetValue(id, out var slot) ? SlotHint.At(slot) : SlotHint.None)
                 : new AtStation(pending.Station!);
 
     /// <summary>
@@ -734,15 +734,15 @@ public sealed partial class ConsumablesService(
             .Select(c => c.Location switch
             {
                 InStocker stocker when stocker.Device == device => stocker.Slot,
-                AtTransferUnit unit when unit.Device == device => unit.PlannedSlot,
-                UnknownLocation lost when lost.Device == device => lost.Slot,
+                AtTransferUnit unit when unit.Device == device => SlotOf(unit.PlannedSlot),
+                LostInSlot lost when lost.Device == device => lost.Slot,
                 _ => null,
             })
             .OfType<SlotRef>()
             .Concat(_pending.Values.Where(p => p.Device == device && p.Side == TransferSide.Unload).SelectMany(p => p.Slots.Values))
             .ToHashSet();
         var homes = _consumables.Values
-            .Select(c => c.Location is InProcessing processing && processing.Device == device ? processing.HomeSlot : null)
+            .Select(c => c.Location is InProcessing processing && processing.Device == device ? SlotOf(processing.HomeSlot) : null)
             .OfType<SlotRef>()
             .ToHashSet();
 
@@ -789,8 +789,8 @@ public sealed partial class ConsumablesService(
             case InStocker stocker when stocker.Device == device:
                 slot = stocker.Slot;
                 return true;
-            case UnknownLocation { Slot: { } lostSlot } lost when lost.Device == device:
-                slot = lostSlot;
+            case LostInSlot lost when lost.Device == device:
+                slot = lost.Slot;
                 return true;
             default:
                 slot = null;
@@ -906,4 +906,16 @@ public sealed partial class ConsumablesService(
         TransferSide Side,
         IReadOnlyList<ConsumableId> Expected,
         Dictionary<ConsumableId, SlotRef> Slots);
+
+    /// <summary>ほかのコンテキストに見せる品種（わからないこともある）。</summary>
+    private static ConsumableVariety VarietyOf(ConsumableView consumable) =>
+        consumable.Variety is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown;
+
+    /// <summary>決まっていればそのスロット。</summary>
+    private static SlotRef? SlotOf(SlotHint hint) => hint switch
+    {
+        KnownSlot known => known.Slot,
+        NoSlot => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(hint), hint, "知らないスロットの決まり方です。"),
+    };
 }
