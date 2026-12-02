@@ -171,6 +171,19 @@ public sealed class InitialDataTests : IDisposable
     }
 
     [Fact]
+    public async Task 装置のスロットに入れる優先順位を書け省略したら設定しない()
+    {
+        var path = WriteModified(json => json["consumables"]!["devices"]![0]!["slotRanks"] = new JsonArray(
+            new JsonObject { ["stocker"] = 1, ["slot"] = 2, ["rank"] = 1 }));
+
+        var system = await StartAsync(path);
+
+        var devices = system.Consumables.ReadConfiguration().Devices;
+        Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 }, devices[0].SlotRanks);
+        Assert.All(devices.Skip(1), d => Assert.Empty(d.SlotRanks));
+    }
+
+    [Fact]
     public async Task 再起動したときはDBが空でないので入れ直さない()
     {
         using (await StartAsync(BundledFile))

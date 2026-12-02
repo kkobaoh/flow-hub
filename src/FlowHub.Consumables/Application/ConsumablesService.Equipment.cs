@@ -187,7 +187,7 @@ public sealed partial class ConsumablesService
     private DeviceConfigurationView[] DeviceConfigurations() =>
         _devices.Values
             .OrderBy(d => d.Id.Value, StringComparer.Ordinal)
-            .Select(d => new DeviceConfigurationView(d.Id, d.TransferPanel, d.SlotsPerStocker.ToArray(), OccupiedSlots(d.Id).Order().ToArray(), IsDeviceInUse(d.Id)))
+            .Select(d => new DeviceConfigurationView(d.Id, d.TransferPanel, d.SlotsPerStocker.ToArray(), OccupiedSlots(d.Id).Order().ToArray(), IsDeviceInUse(d.Id)) { SlotRanks = d.SlotRanks })
             .ToArray();
 
     /// <summary>画面に出すステーションの構成（ロックの中で呼ぶ）。</summary>

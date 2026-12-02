@@ -97,13 +97,17 @@ public sealed record DeviceConfigurationView(
     IReadOnlyList<SlotRef> OccupiedSlots,
     bool InUse)
 {
+    /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ）。</summary>
+    public IReadOnlyDictionary<SlotRef, int> SlotRanks { get; init; } = new Dictionary<SlotRef, int>();
+
     public bool Equals(DeviceConfigurationView? other) =>
         other is not null
         && Device == other.Device
         && TransferPanel == other.TransferPanel
         && SlotsPerStocker.SequenceEqual(other.SlotsPerStocker)
         && OccupiedSlots.SequenceEqual(other.OccupiedSlots)
-        && InUse == other.InUse;
+        && InUse == other.InUse
+        && SlotRanks.Count == other.SlotRanks.Count && SlotRanks.All(pair => other.SlotRanks.TryGetValue(pair.Key, out var rank) && rank == pair.Value);
 
     public override int GetHashCode() => HashCode.Combine(Device, TransferPanel, InUse);
 }

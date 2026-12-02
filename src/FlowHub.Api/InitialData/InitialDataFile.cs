@@ -154,6 +154,18 @@ internal sealed class DeviceData
     public string TransferPanel { get; set; } = string.Empty;
 
     public List<int> SlotsPerStocker { get; set; } = [];
+
+    /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ）。書かなければ、設定しない。</summary>
+    public List<SlotRankData> SlotRanks { get; set; } = [];
+}
+
+internal sealed class SlotRankData
+{
+    public int Stocker { get; set; }
+
+    public int Slot { get; set; }
+
+    public int Rank { get; set; }
 }
 
 internal sealed class StationData

@@ -1174,7 +1174,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var notTransfer = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "A", "slots": [1] }""");
         var taken = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "D", "slots": [1] }""");
         var noStocker = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "S", "slots": [] }""");
-        var edited = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4] }""");
+        var badRank = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 5, "rank": 1 }] }""");
+        var edited = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 3, "rank": 1 }] }""");
+        var ranks = system.Consumables.ReadConfiguration().Devices.Single().SlotRanks;
         var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S" }""");
         var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S" }""");
         var deleted = await OperateAsync(client, "/configuration/devices/DEV-2/delete", "{}");
@@ -1184,7 +1186,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), notTransfer);
         Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), taken);
         Assert.Equal(HttpStatusCode.BadRequest, noStocker.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, badRank.Status); // ないスロットに順位を付けた
         Assert.Equal((HttpStatusCode.OK, "saved"), edited);
+        Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 3)] = 1 }, ranks);
         Assert.Equal((HttpStatusCode.OK, "saved"), station);
         Assert.Equal((HttpStatusCode.OK, "stationLimit"), secondStation);
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);

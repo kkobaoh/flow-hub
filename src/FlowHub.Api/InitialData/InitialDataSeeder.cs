@@ -244,7 +244,7 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(d.TransferPanel);
             return IsTransferPanel(panel)
-                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker)
+                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
                 : throw new ArgumentException($"装置 {d.Id} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");

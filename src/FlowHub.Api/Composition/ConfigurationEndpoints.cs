@@ -102,7 +102,10 @@ internal static partial class ConfigurationEndpoints
         new(
             new DeviceId(Required(id, "装置")),
             new PanelId(Required(body.Panel, "受け渡しパネル")),
-            body.Slots ?? throw new ArgumentException("ストッカーごとのスロットの数を指定してください。", nameof(body)));
+            body.Slots ?? throw new ArgumentException("ストッカーごとのスロットの数を指定してください。", nameof(body)))
+        {
+            SlotRanks = (body.SlotRanks ?? []).ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank),
+        };
 
     private static StationLayout ToStation(string? id, StationBody body) =>
         new(new StationId(Required(id, "ステーション")), new PanelId(Required(body.Panel, "受け渡しパネル")));
@@ -163,7 +166,10 @@ internal static partial class ConfigurationEndpoints
 
     private sealed record ExpectedArrivalBody(string? Consumable);
 
-    private sealed record DeviceBody(string? Id, string? Panel, IReadOnlyList<int>? Slots);
+    /// <param name="SlotRanks">入れるスロットの優先順位（順位を設定したスロットだけ）。省けば設定しない。</param>
+    private sealed record DeviceBody(string? Id, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks);
+
+    private sealed record SlotRankBody(int Stocker, int Slot, int Rank);
 
     private sealed record StationBody(string? Id, string? Panel);
 }

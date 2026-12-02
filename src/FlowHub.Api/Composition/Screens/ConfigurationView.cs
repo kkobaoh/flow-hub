@@ -43,7 +43,10 @@ internal sealed record ConfigurationSnapshot(
                 d.TransferPanel.Value,
                 [.. d.SlotsPerStocker],
                 [.. d.OccupiedSlots.Select(s => new SlotView(s.Stocker, s.Slot))],
-                d.InUse))],
+                d.InUse)
+            {
+                Ranks = [.. d.SlotRanks.OrderBy(pair => pair.Key).Select(pair => new SlotRankView(pair.Key.Stocker, pair.Key.Slot, pair.Value))],
+            })],
             [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse))]);
     }
 
@@ -89,8 +92,11 @@ internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
 internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnlyList<int> Slots, IReadOnlyList<SlotView> Occupied, bool InUse)
 {
+    /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ。スロットの番号の順）。</summary>
+    public IReadOnlyList<SlotRankView> Ranks { get; init; } = [];
+
     public bool Equals(DeviceConfigurationWire? other) =>
-        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse;
+        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse && Ranks.SequenceEqual(other.Ranks);
 
     public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
 }
@@ -100,3 +106,6 @@ internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnl
 /// <param name="Panel">受け渡しパネル。</param>
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
 internal sealed record StationConfigurationWire(string Id, string Panel, bool InUse);
+
+/// <summary>入れるスロットの優先順位（1 が一番先）。</summary>
+internal sealed record SlotRankView(int Stocker, int Slot, int Rank);
