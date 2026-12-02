@@ -333,7 +333,7 @@ function operateAgvRegistrations(world: MockWorld, command: AgvRegistrationComma
       world.agvEntries = [...world.agvEntries, { id: asAgvId(command.id), type: command.type, carrier: command.carrier, registration: 'both' }];
       world.agvs = [
         ...world.agvs,
-        { id: command.id, panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null },
+        { id: command.id, panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
       ];
       return 'saved';
     case 'change':

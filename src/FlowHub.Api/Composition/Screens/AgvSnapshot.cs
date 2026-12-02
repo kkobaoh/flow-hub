@@ -42,6 +42,9 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
     /// <summary>割り当て済みの搬送。なければ null。</summary>
     public AgvTransportSnapshot? Transport { get; init; }
 
+    /// <summary>マニュアルで、今走らせているもの。<c>none</c>、<c>destination</c>（行き先へ）、<c>steps</c>（1つずつの動作）。</summary>
+    public string Manual { get; init; } = "none";
+
     /// <summary>交通整理の AGV の様子と、配車の割り当て済みの搬送を、画面へ送る形にする。</summary>
     /// <param name="assignment">その AGV に割り当てている搬送。なければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする（消耗品の管理が書き方を知っている）。</param>
@@ -61,6 +64,7 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
             ReservedPanels = [.. view.ReservedPanels.Select(p => p.Value)],
             Route = [.. view.RoutePanels.Select(p => p.Value)],
             Transport = assignment is null ? null : TransportOf(assignment, endpointName),
+            Manual = ManualText(view.Manual),
         };
     }
 
@@ -75,7 +79,8 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         && BatteryPercent == other.BatteryPercent
         && ReservedPanels.SequenceEqual(other.ReservedPanels)
         && Route.SequenceEqual(other.Route)
-        && Equals(Transport, other.Transport);
+        && Equals(Transport, other.Transport)
+        && Manual == other.Manual;
 
     public override int GetHashCode() => HashCode.Combine(Id, Panel, Heading, State, Control, CarrierMoving, BatteryPercent, Transport);
 
@@ -96,6 +101,14 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         AgvState.EmergencyStopped => "emergencyStopped",
         AgvState.Error => "error",
         _ => throw new ArgumentOutOfRangeException(nameof(state), state, "知らない AGV の状態です。"),
+    };
+
+    private static string ManualText(ManualActivity manual) => manual switch
+    {
+        ManualActivity.None => "none",
+        ManualActivity.Destination => "destination",
+        ManualActivity.Steps => "steps",
+        _ => throw new ArgumentOutOfRangeException(nameof(manual), manual, "知らないマニュアルの様子です。"),
     };
 
     internal static string ControlText(ControlStatus control) => control switch

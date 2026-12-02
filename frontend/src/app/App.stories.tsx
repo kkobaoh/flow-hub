@@ -13,9 +13,10 @@ const storyAgvs: AgvsSnapshot = {
       id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
       reservedPanels: ['P3', 'P4'], route: ['P3', 'P4', 'P5', 'P6', 'D1'],
       transport: { id: 12, from: 'ST-1', to: 'DEV-1', stage: 'movingToDestination', paused: false },
+      manual: 'none',
     },
-    { id: 'AGV-2', panel: 'SB2', heading: 90, state: 'idle', control: 'assignmentPaused', carrierMoving: false, batteryPercent: 35, reservedPanels: [], route: [], transport: null },
-    { id: 'AGV-3', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null },
+    { id: 'AGV-2', panel: 'SB2', heading: 90, state: 'idle', control: 'assignmentPaused', carrierMoving: false, batteryPercent: 35, reservedPanels: [], route: [], transport: null, manual: 'none' },
+    { id: 'AGV-3', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
   ],
 };
 

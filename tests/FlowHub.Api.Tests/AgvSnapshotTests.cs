@@ -60,6 +60,19 @@ public class AgvSnapshotTests
         Assert.Null(AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName).Transport);
     }
 
+    [Theory]
+    [InlineData(ManualActivity.None, "none")]
+    [InlineData(ManualActivity.Destination, "destination")]
+    [InlineData(ManualActivity.Steps, "steps")]
+    public void マニュアルで走らせているものを入れ変わったら違う様子とみなす(ManualActivity manual, string expected)
+    {
+        var snapshot = AgvSnapshot.From(View() with { Manual = manual }, assignment: null, TransferEndpointNames.DisplayName);
+        var other = AgvSnapshot.From(View() with { Manual = manual == ManualActivity.None ? ManualActivity.Steps : ManualActivity.None }, assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.Equal(expected, snapshot.Manual);
+        Assert.NotEqual(snapshot, other);
+    }
+
     [Fact]
     public void 並びの中身が同じなら同じ様子とみなす()
     {

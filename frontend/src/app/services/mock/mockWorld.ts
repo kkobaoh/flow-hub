@@ -136,6 +136,7 @@ export function createMockWorld(): MockWorld {
       reservedPanels: panel === null ? [] : [panel],
       route: [],
       transport: null,
+      manual: 'none',
     };
   }
 }

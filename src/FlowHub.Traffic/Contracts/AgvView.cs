@@ -30,6 +30,21 @@ public enum AgvState
 }
 
 /// <summary>
+/// マニュアルで、今走らせているもの（docs/domain.md「コントロールステータス」。走っている途中は、別の指示を受け付けない）。
+/// </summary>
+public enum ManualActivity
+{
+    /// <summary>走らせていない（マニュアルでない AGV も、これ）。</summary>
+    None,
+
+    /// <summary>行き先へ走らせている（着くまで、ほかの指示を受け付けない）。</summary>
+    Destination,
+
+    /// <summary>1つずつの動作を走らせている（並べた動作を走り終えるまで。1つずつの動作は、後ろに並べられる）。</summary>
+    Steps,
+}
+
+/// <summary>
 /// AGV の今の様子。
 /// </summary>
 /// <param name="Id">AGV の ID。</param>
@@ -59,6 +74,9 @@ public sealed record AgvView(AgvId Id, Pose? Position, AgvState State, bool Carr
 
     /// <summary>走る予定の経路（今のパネルから行き先まで、通るパネルの順）。AGV に渡した区間と、まだ渡していない区間をつなぐ。走る予定がなければ空。</summary>
     public IReadOnlyList<PanelId> RoutePanels { get; init; } = [];
+
+    /// <summary>マニュアルで、今走らせているもの。</summary>
+    public ManualActivity Manual { get; init; }
 }
 
 /// <summary>

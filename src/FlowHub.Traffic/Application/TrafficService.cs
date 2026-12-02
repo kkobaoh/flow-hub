@@ -323,8 +323,16 @@ public sealed class TrafficService(
             BatteryPercent = entry.BatteryPercent,
             ReservedPanels = _reservations.ReservedBy(id),
             RoutePanels = RoutePanelsOf(travel),
+            Manual = ManualActivityOf(entry),
         };
     }
+
+    /// <summary>マニュアルで、今走らせているもの。行き先があれば行き先へ、なければ、渡したか並べた動作があれば1つずつの動作。</summary>
+    private static ManualActivity ManualActivityOf(AgvEntry entry) =>
+        entry.Control != ControlStatus.Manual ? ManualActivity.None
+        : entry.Destination is not null ? ManualActivity.Destination
+        : entry.Travel.HasRoute ? ManualActivity.Steps
+        : ManualActivity.None;
 
     /// <summary>走る予定の経路（今のパネルから、渡した区間と、まだ渡していない区間をつないで行き先まで）。走る予定がなければ空。</summary>
     private static PanelId[] RoutePanelsOf(AgvTravel travel)

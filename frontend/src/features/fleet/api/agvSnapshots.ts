@@ -1,5 +1,6 @@
 import type { AgvDetail, AgvTransport } from '../AgvCard';
 import type { AgvOperation, ControlStatus } from '../controlStatus';
+import type { ManualActivity } from '../manual';
 import { agvId, type Activity, type AgvPosition } from '../agv';
 import { heading, panelId, type MapLayout, type PanelId } from '../../routing/model';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -65,6 +66,8 @@ export interface AgvWire {
   readonly route: readonly string[];
   /** 割り当て済みの搬送。なければ null。 */
   readonly transport: TransportWire | null;
+  /** マニュアルで、今走らせているもの（行き先へ、1つずつの動作、走らせていない）。 */
+  readonly manual: ManualActivity;
 }
 
 /** サーバーから届く、すべての AGV の様子。変わるたびに番号が進む。 */
@@ -75,6 +78,7 @@ export interface AgvsSnapshot extends Versioned {
 const STATES: ReadonlySet<string> = new Set<AgvServerState>(['unregistered', 'resettingPosition', 'idle', 'moving', 'emergencyStopped', 'error']);
 const STAGES: ReadonlySet<string> = new Set(Object.keys(STAGE_LABELS));
 const CONTROLS: ReadonlySet<string> = new Set<ControlStatus>(['auto', 'assignmentPaused', 'manual', 'locked', 'detached']);
+const MANUALS: ReadonlySet<string> = new Set<ManualActivity>(['none', 'destination', 'steps']);
 
 /** サーバーから届いた値を検証して、AGV の様子にする。形が正しくなければ例外にする。 */
 export function parseAgvs(value: unknown): AgvsSnapshot {
@@ -103,6 +107,9 @@ function parseAgv(value: unknown): AgvWire {
   if (typeof v.control !== 'string' || !CONTROLS.has(v.control)) {
     throw new TypeError(`${id} のコントロールステータスがわかりません（${String(v.control)}）。`);
   }
+  if (typeof v.manual !== 'string' || !MANUALS.has(v.manual)) {
+    throw new TypeError(`${id} のマニュアルの様子がわかりません（${String(v.manual)}）。`);
+  }
   if (typeof v.carrierMoving !== 'boolean') {
     throw new TypeError(`${id} のキャリアの様子がありません。`);
   }
@@ -128,6 +135,7 @@ function parseAgv(value: unknown): AgvWire {
     control: v.control as ControlStatus,
     carrierMoving: v.carrierMoving,
     batteryPercent: battery,
+    manual: v.manual as ManualActivity,
   };
 }
 
@@ -222,6 +230,7 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       operation,
       transport: transportOf(agv.transport),
       batteryPercent: agv.batteryPercent,
+      manualActivity: agv.manual,
     };
   });
 }

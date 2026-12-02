@@ -368,6 +368,40 @@ public class ManualCommandTests
     }
 
     [Fact]
+    public async Task 画面へ見せる様子に行き先へ走っているか1つずつの動作を走らせているかを入れる()
+    {
+        var (service, _) = await OneManualAsync(new Pose("N", 180));
+        var idle = service.GetAgv(Agv1).Manual;
+
+        await service.ManualMoveAsync(Agv1, P("M"), arrival: null, None);
+        var toDestination = service.GetAgv(Agv1).Manual;
+        var move = await MotionOf(service, Agv1);
+        await service.HandleMoveCompletedAsync(Agv1, move!.Number, MoveDirection.Forward, P("M"), None);
+        var arrived = service.GetAgv(Agv1).Manual;
+
+        await service.ManualStepAsync(Agv1, new ManualForward(), None);
+        await service.ManualStepAsync(Agv1, new ManualForward(), None); // 並べる
+        var stepping = service.GetAgv(Agv1).Manual;
+
+        Assert.Equal(ManualActivity.None, idle);
+        Assert.Equal(ManualActivity.Destination, toDestination);
+        Assert.Equal(ManualActivity.None, arrived);
+        Assert.Equal(ManualActivity.Steps, stepping);
+    }
+
+    [Fact]
+    public async Task マニュアルでないAGVの画面へ見せる様子はマニュアルで走らせていないとする()
+    {
+        var events = new RecordingPublisher();
+        var service = new TrafficService(Map(), events, new FixedTimeProvider());
+        await ReadyAsync(service, Agv1, new Pose("N", 180), ControlStatus.Auto);
+
+        await service.MoveAgvAsync(Agv1, P("S"), neededBy: null, "transport-1", None);
+
+        Assert.Equal(ManualActivity.None, service.GetAgv(Agv1).Manual);
+    }
+
+    [Fact]
     public async Task すぐに渡せる動作の予約が取れなければ受け付けない()
     {
         var (service, _) = await TwoAsync(new Pose("N", 180), new Pose("M", 270), ControlStatus.Locked);
