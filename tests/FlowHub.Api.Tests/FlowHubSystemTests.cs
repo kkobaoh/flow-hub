@@ -72,10 +72,35 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         _system?.Dispose();
         _loggerFactory.Dispose();
         _logs.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        if (Directory.Exists(_directory))
+        await DeleteDirectoryAsync(_directory);
+    }
+
+    /// <summary>
+    /// DB のファイルを置いたディレクトリを消す。
+    /// </summary>
+    /// <remarks>
+    /// 画面がつないだときの送り（ハブの OnConnectedAsync）は、テストが最初の様子を受け取ったあとも、残りの様子を送るために DB を読み続けている。
+    /// アプリを止めても、取り消された読み込みが DB のファイルを手放すまで少しかかるので、消せるまで少し待ってやり直す。
+    /// </remarks>
+    private static async Task DeleteDirectoryAsync(string directory)
+    {
+        for (var attempt = 1; ; attempt++)
         {
-            Directory.Delete(_directory, recursive: true);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (!Directory.Exists(directory))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 50)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+            }
         }
     }
 
