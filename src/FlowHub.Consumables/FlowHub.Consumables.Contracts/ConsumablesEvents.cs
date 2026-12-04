@@ -79,8 +79,12 @@ public enum TransferRefusalReason
 /// <summary>ステーションに頼んだプレートに、決まった時間（既定は5分）たっても、応答もできた知らせもない（画面で知らせ、ユーザーに任せる）。</summary>
 public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationId Station, DeviceId Device, int Place) : IIntegrationEvent;
 
-/// <summary>装置から、プレートのない置き場所へ、プレートごとの回収の指示が来た（記録と食い違っている。何も変えず、画面で知らせる）。</summary>
-public sealed record PlateRecoveryInstructionIgnored(EventMetadata Metadata, DeviceId Device, int Place) : IIntegrationEvent;
+/// <summary>
+/// 装置から、記録ではプレートのない置き場所へ、プレートごとの回収の指示が来た（記録と食い違っている。画面で知らせる）。
+/// 装置の知らせを正とし、置き場所の設定からプレートの種類がわかれば、プレートがあるものとして記録を直して回収する。
+/// </summary>
+/// <param name="Recorded">プレートがあるものとして記録を直したか。置き場所の設定がなく、プレートの種類がわからなければ false（人が確かめる）。</param>
+public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded) : IIntegrationEvent;
 
 /// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回。画面で知らせる）。</summary>
 public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceId Device, int Place, PlateLack Lack) : IIntegrationEvent;

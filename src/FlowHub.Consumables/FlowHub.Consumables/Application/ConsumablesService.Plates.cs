@@ -503,34 +503,52 @@ public sealed partial class ConsumablesService
 
     /// <summary>
     /// 装置から、プレートごとの回収の指示が来た（載っている消耗品を使い切っていなくても回収する）。
-    /// その置き場所にプレートがなければ、何も変えずに画面で知らせる。もう回収を決めていれば、何もしない（同じ知らせが2回届いたときと同じ）。
+    /// 記録ではその置き場所にプレートがなければ、装置の知らせを正とする（基本の原則4）。置き場所の設定からプレートの種類がわかれば、
+    /// プレートがあるものとして記録を直し（載っているものは、わからない）、回収を決める。わからなければ、記録は変えない。どちらも画面で知らせる。
+    /// もう回収を決めていれば、何もしない（同じ知らせが2回届いたときと同じ）。
     /// </summary>
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
     public async Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken)
     {
-        var (ignored, decided) = await LockedAsync(() =>
+        var (unrecorded, decided) = await LockedAsync(() =>
         {
             if (!Layout(device).HasPlace(place))
             {
                 throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
             }
 
-            return _platePlaces.IsPlaced(device, place)
-                ? (false, _platePlaces.DecideRecovery(device, place, timeProvider.GetUtcNow(), PlateRecoveryReason.DeviceInstruction))
-                : (true, false);
+            var unrecorded = !_platePlaces.IsPlaced(device, place);
+            if (unrecorded && PlateTypeOfSetting(device, place) is { } plateType)
+            {
+                // 装置の知らせを正として、プレートがあるものとして記録を直す
+                _persistence.SavePlacedPlate(device, place, plateType);
+                _platePlaces.Place(device, place, plateType);
+            }
+
+            return (unrecorded, _platePlaces.DecideRecovery(device, place, timeProvider.GetUtcNow(), PlateRecoveryReason.DeviceInstruction));
         }, cancellationToken).ConfigureAwait(false);
 
-        if (ignored)
+        if (unrecorded)
         {
             await publisher.PublishAsync(
-                new PlateRecoveryInstructionIgnored(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place), cancellationToken).ConfigureAwait(false);
+                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place, Recorded: decided), cancellationToken).ConfigureAwait(false);
         }
-        else if (decided)
+
+        if (decided)
         {
             await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>置き場所の設定の品種の、消耗品の種類のプレートの種類。設定がないか空なら、わからない（null）。</summary>
+    private PlateTypeId? PlateTypeOfSetting(DeviceId device, int place) =>
+        _catalog.Settings.TryGetValue(device, out var setting)
+        && setting.Places.TryGetValue(place, out var placeSetting)
+        && placeSetting.Counts.Keys.Select(VarietyKind).FirstOrDefault() is { } kind
+        && KindSettings(kind).Carriage is PlateCarriage carriage
+            ? carriage.Plate
+            : null;
 
     /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。</summary>
     public IReadOnlyList<PlateRecovery> PlatesToRecover() => Locked(() =>
@@ -544,12 +562,13 @@ public sealed partial class ConsumablesService
                 ? ConsumableOrigin.From(station)
                 : ConsumableOrigin.Unknown;
 
-            // プレートは消耗品の種類ごとに専用。載っているものの種類か、プレートの種類から、扱うステーションを決める（わからなければ、すべてのステーション）
+            // プレートは消耗品の種類ごとに専用。載っているものの種類か、プレートの種類から、扱うステーションを決める。
+            // 種類がわからなければ、推測で返す先を選ばない（候補なし。返す先が決まらないので、搬送は頼まれない）
             var plateType = _platePlaces.PlacedType(r.Device, r.Place);
             var kind = items.Select(c => c.Kind).OfType<ConsumableKind>().FirstOrDefault()
                 ?? _catalog.Kinds.Values.Where(k => k.Carriage is PlateCarriage carriage && carriage.Plate == plateType).Select(k => k.Kind).FirstOrDefault();
             var handling = _catalog.Stations.Values
-                .Where(s => kind is null || s.Handles(kind))
+                .Where(s => kind is not null && s.Handles(kind))
                 .Select(s => s.Id)
                 .OrderBy(id => id.Value, StringComparer.Ordinal)
                 .ToArray();
@@ -599,29 +618,26 @@ public sealed partial class ConsumablesService
 
     /// <summary>
     /// 回収するプレートの受け渡しが終わった（ロックの中で呼ぶ）。装置で積んだら、置き場所を空ける。
-    /// 装置から積んだプレートをステーションで降ろしたら、そのプレートの種類の空のプレートを1枚増やす（ステーションが消耗品をおろし、空のプレートを持つ）。
+    /// ステーションで降ろしても、空のプレートの枚数は増やさない（枚数は、ステーションの知らせを正とする。基本の原則4）。
     /// </summary>
-    /// <param name="loadedBy">降ろしたものを積んでいた搬送。</param>
-    private void CompletePlateRecoveryTransfer(PendingTransfer pending, TransportId transport, IReadOnlyList<TransportId> loadedBy)
+    private void CompletePlateRecoveryTransfer(PendingTransfer pending)
     {
         if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load } && _platePlaces.IsPlaced(device, place))
         {
             _persistence.DeletePlacedPlate(device, place);
-            _platePlaces.Lift(device, place, transport, timeProvider.GetUtcNow());
-            return;
+            _platePlaces.Lift(device, place, timeProvider.GetUtcNow());
         }
+    }
 
-        if (pending is { Station: { } station, Side: TransferSide.Unload })
+    /// <summary>
+    /// 回収するプレートを、装置で積んでいる途中で中断した（ロックの中で呼ぶ）。プレートがどうなったかわからないので、置き場所はふさがったままにし、
+    /// 回収すると決めたことは取り消す（システムからは回収に行かず、装置の指示か人の確認を待つ。基本の原則2）。
+    /// </summary>
+    private void AbandonPlateRecoveryTransfer(PendingTransfer pending)
+    {
+        if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load })
         {
-            foreach (var loading in loadedBy)
-            {
-                if (_platePlaces.TryTakeLifted(loading, out var plateType))
-                {
-                    var count = _stationPlates.Empty(station, plateType) + 1;
-                    _persistence.SaveEmptyPlates(station, plateType, count);
-                    _stationPlates.ReportEmpty(station, plateType, count);
-                }
-            }
+            _platePlaces.ForgetRecovery(device, place);
         }
     }
 }

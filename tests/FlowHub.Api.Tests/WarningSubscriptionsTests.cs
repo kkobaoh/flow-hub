@@ -119,12 +119,15 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
-    public async Task プレートのない置き場所への回収の指示を警告としてログに残し画面で知らせる()
+    public async Task 記録にないプレートの回収の指示を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new PlateRecoveryInstructionIgnored(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2));
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceId("DEV-4"), 3, Recorded: false));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Equal("プレートのない置き場所に回収の指示がありました", notice.Title);
+        Assert.Equal("記録にないプレートの回収の指示がありました", notice.Title);
+        Assert.Contains("記録を直し、回収します", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("記録は変えていません", unknown.Detail, StringComparison.Ordinal);
         Assert.Contains("DEV-4", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("置き場所2", notice.Detail, StringComparison.Ordinal);
     }
@@ -154,7 +157,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(PlateRecoveryInstructionIgnored), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

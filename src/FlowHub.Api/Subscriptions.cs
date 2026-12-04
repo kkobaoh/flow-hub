@@ -49,7 +49,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateRequestUnansweredNotifier(loggerFactory.CreateLogger<PlateRequestUnansweredNotifier>(), notices));
-        subscriptions.Subscribe(() => new PlateRecoveryInstructionIgnoredNotifier(loggerFactory.CreateLogger<PlateRecoveryInstructionIgnoredNotifier>(), notices));
+        subscriptions.Subscribe(() => new UnrecordedPlateReportedNotifier(loggerFactory.CreateLogger<UnrecordedPlateReportedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
     }
@@ -421,17 +421,20 @@ internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleN
     private static partial void Log(ILogger logger, string agvs, Guid eventId, string correlationId, Guid? causationId);
 }
 
-/// <summary>装置から、プレートのない置き場所へ回収の指示が来た（記録と食い違っている。ユーザーに任せる）。</summary>
-internal sealed partial class PlateRecoveryInstructionIgnoredNotifier(ILogger<PlateRecoveryInstructionIgnoredNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateRecoveryInstructionIgnored>
+/// <summary>装置から、記録ではプレートのない置き場所へ回収の指示が来た（記録と食い違っている）。</summary>
+internal sealed partial class UnrecordedPlateReportedNotifier(ILogger<UnrecordedPlateReportedNotifier> logger, INoticeBoard notices) : IEventSubscriber<UnrecordedPlateReported>
 {
-    public Task HandleAsync(PlateRecoveryInstructionIgnored integrationEvent, CancellationToken cancellationToken)
+    public Task HandleAsync(UnrecordedPlateReported integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
         Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, m.EventId, m.CorrelationId, m.CausationId);
+        var action = integrationEvent.Recorded
+            ? "装置の知らせを正として、プレートがあるものとして記録を直し、回収します（載っているものは、わかりません）。"
+            : "置き場所の設定がなく、プレートの種類がわからないので、記録は変えていません。装置と記録を確かめてください。";
         return notices.PostAsync(
-            "プレートのない置き場所に回収の指示がありました",
-            $"装置 {integrationEvent.Device} から、置き場所{integrationEvent.Place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。装置と記録を確かめてください。",
+            "記録にないプレートの回収の指示がありました",
+            $"装置 {integrationEvent.Device} から、置き場所{integrationEvent.Place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。{action}",
             NoticeAudience.WithPermission("viewDevices"), cancellationToken);
     }
 

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 
@@ -124,9 +123,6 @@ internal sealed class PlatePlaceBook
     /// <summary>回収すると決めたプレート（置き場所ごと）。搬送を頼んだら、その搬送を覚える。</summary>
     private readonly Dictionary<(DeviceId Device, int Place), RecoveryMark> _recoveries = [];
 
-    /// <summary>装置から積んで、ステーションへ運んでいる途中のプレート（積んだ搬送ごとの、プレートの種類）。</summary>
-    private readonly Dictionary<TransportId, PlateTypeId> _lifted = [];
-
     private sealed record RecoveryMark(DateTimeOffset DecidedAt, PlateRecoveryReason Reason, TransportId? Transport);
 
     /// <summary>
@@ -168,22 +164,23 @@ internal sealed class PlatePlaceBook
     /// 置き場所のプレートを、AGV が積んだ。置き場所は空き、プレートが要るようになった時刻は、空いた時刻（今）になる。
     /// </summary>
     /// <returns>プレートがあったか。</returns>
-    public bool Lift(DeviceId device, int place, TransportId transport, DateTimeOffset now)
+    public bool Lift(DeviceId device, int place, DateTimeOffset now)
     {
-        if (!_placed.Remove((device, place), out var plateType))
+        if (!_placed.Remove((device, place)))
         {
             return false;
         }
 
         _recoveries.Remove((device, place));
-        _lifted[transport] = plateType;
         _since[(device, place)] = now;
         return true;
     }
 
-    /// <summary>その搬送で装置から積んだプレートを、降ろした（運んでいる途中のものから外す）。</summary>
-    /// <returns>その搬送でプレートを積んでいたか（積んでいたら、そのプレートの種類）。</returns>
-    public bool TryTakeLifted(TransportId transport, [NotNullWhen(true)] out PlateTypeId? plateType) => _lifted.Remove(transport, out plateType);
+    /// <summary>
+    /// 回収すると決めたことを取り消す（回収の搬送を、装置で積んでいる途中で中断したとき。プレートがどうなったかわからないので、
+    /// 置き場所はふさがったままにし、システムからは回収に行かず、装置の指示か人の確認を待つ）。
+    /// </summary>
+    public void ForgetRecovery(DeviceId device, int place) => _recoveries.Remove((device, place));
 
     /// <summary>置き場所にあるプレートの種類。なければ null。</summary>
     public PlateTypeId? PlacedType(DeviceId device, int place) => _placed.GetValueOrDefault((device, place));

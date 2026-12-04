@@ -586,6 +586,7 @@ public sealed partial class ConsumablesService(
             }
 
             AbandonPlateTransfer(pending);
+            AbandonPlateRecoveryTransfer(pending);
             return true;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -615,8 +616,6 @@ public sealed partial class ConsumablesService(
 
             var unknown = transferred.Where(id => !_ledger.Contains(id)).ToArray();
 
-            // 降ろす前に、どの搬送で積んだものかを覚える（回収したプレートがステーションに戻ったことを知るため）
-            var loadedBy = transferred.Except(unknown).Select(id => _ledger[id].Location).OfType<OnAgv>().Select(onAgv => onAgv.Transport).Distinct().ToArray();
             foreach (var id in transferred.Except(unknown))
             {
                 var location = pending.LocationAfter(transport, id);
@@ -635,7 +634,7 @@ public sealed partial class ConsumablesService(
                 Unexpected: transferred.Except(unknown).Except(expected).ToArray(),
                 UnknownIds: unknown);
             CompletePlateTransfer(pending, transferred);
-            CompletePlateRecoveryTransfer(pending, transport, loadedBy);
+            CompletePlateRecoveryTransfer(pending);
         }
         finally
         {

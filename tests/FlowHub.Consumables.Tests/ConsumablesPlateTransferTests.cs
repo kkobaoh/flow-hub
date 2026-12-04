@@ -276,24 +276,62 @@ public class ConsumablesPlateTransferTests
         await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
 
         Assert.Equal(PlateRecoveryReason.DeviceInstruction, Assert.Single(f.Service.PlatesToRecover()).Reason);
-        Assert.Empty(f.Events.Published.OfType<PlateRecoveryInstructionIgnored>());
+        Assert.Empty(f.Events.Published.OfType<UnrecordedPlateReported>());
     }
 
     [Fact]
-    public async Task プレートのない置き場所への回収の指示は何も変えずに知らせる()
+    public async Task 記録にないプレートへの回収の指示は装置を信じてプレートがあるものとして回収し知らせる()
     {
         var f = await PlacedAsync();
+        await f.Service.SetStockerSettingAsync(
+            Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }) }, None);
+        Assert.Equal([2], f.Service.PlateNeeds().Select(n => n.Place)); // 記録では、置き場所2は空いている
 
         await f.Service.ReportPlateRecoveryRequestedAsync(Device, 2, None);
 
+        var recovery = Assert.Single(f.Service.PlatesToRecover());
+        Assert.Equal((Device, 2, PlateRecoveryReason.DeviceInstruction), (recovery.Device, recovery.Place, recovery.Reason));
+        Assert.Empty(recovery.Cargo); // 載っているものは、わからない
+        Assert.Equal([Station], recovery.Handling); // プレートの種類から、扱うステーションがわかる
+        Assert.Empty(f.Service.PlateNeeds()); // プレートがあるので、届けない
+        var reported = Assert.Single(f.Events.Published.OfType<UnrecordedPlateReported>());
+        Assert.Equal((Device, 2, true), (reported.Device, reported.Place, reported.Recorded));
+    }
+
+    [Fact]
+    public async Task 設定のない置き場所への記録にないプレートの指示は記録を変えずに知らせる()
+    {
+        var f = await PlacedAsync();
+
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 2, None); // 置き場所2は、設定がない
+
         Assert.Empty(f.Service.PlatesToRecover());
-        var ignored = Assert.Single(f.Events.Published.OfType<PlateRecoveryInstructionIgnored>());
-        Assert.Equal((Device, 2), (ignored.Device, ignored.Place));
+        var reported = Assert.Single(f.Events.Published.OfType<UnrecordedPlateReported>());
+        Assert.Equal((Device, 2, false), (reported.Device, reported.Place, reported.Recorded));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.ReportPlateRecoveryRequestedAsync(Device, 3, None)); // 装置にない置き場所
     }
 
     [Fact]
-    public async Task 回収は取り出す置き場所の番号を入れた許可で積みステーションに戻したら空のプレートを1枚増やす()
+    public async Task 回収するプレートを装置で積んでいる途中で中断したら置き場所はふさがったままで回収の決定は消す()
+    {
+        var f = await PlacedAsync();
+        var recovering = new TransportId(20);
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Service.NotePlateRecoveryRequested(Device, 1, recovering);
+        await f.Service.OnTransferPermissionRequestedAsync(RecoveryPermission(recovering, Endpoints.Device(Device), TransferSide.Load), None);
+
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), recovering, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false, CargoLost: true), None);
+        f.Service.NotePlateRecoveryCanceled(Device, 1); // 搬送計画が、取りやめを受けて呼ぶ
+
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);
+        Assert.Empty(f.Service.PlatesToRecover()); // システムからは、もう回収に行かない
+        Assert.Empty(f.Service.PlateNeeds()); // 置き場所は、ふさがったまま
+    }
+
+    [Fact]
+    public async Task 回収は取り出す置き場所の番号を入れた許可で積みステーションに戻しても空のプレートの枚数は知らせを待つ()
     {
         var f = await PlacedAsync();
         var recovering = new TransportId(20);
@@ -316,7 +354,7 @@ public class ConsumablesPlateTransferTests
         await f.Service.ReportTransferCompletedAsync(recovering, [A1, A2], None);
 
         Assert.Equal(new AtStation(Station), f.Service.GetConsumable(A2).Location);
-        Assert.Equal(2, f.Service.EmptyPlates(Station, Plate)); // 1枚から、1枚増えた
+        Assert.Equal(1, f.Service.EmptyPlates(Station, Plate)); // 枚数は、ステーションの知らせを正とする（こちらでは増やさない）
         Assert.Empty(f.Events.Published.OfType<TransferMismatched>());
     }
 

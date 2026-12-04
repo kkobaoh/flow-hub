@@ -320,23 +320,33 @@ public class PlateStockTests
     }
 
     [Fact]
-    public void 積んだら置き場所が空き要るようになった時刻は空いた時刻になり降ろすまで積んだ搬送で覚える()
+    public void 積んだら置き場所が空き要るようになった時刻は空いた時刻になる()
     {
         var places = new PlatePlaceBook();
-        var transport = new FlowHub.Dispatching.Contracts.TransportId(5);
         places.NoteSettingChanged(Device, 1, T0);
         places.Place(Device, 1, Plate);
         places.DecideRecovery(Device, 1, T0, PlateRecoveryReason.DeviceInstruction);
 
-        Assert.True(places.Lift(Device, 1, transport, T0.AddMinutes(20)));
+        Assert.True(places.Lift(Device, 1, T0.AddMinutes(20)));
 
         Assert.False(places.IsPlaced(Device, 1));
         Assert.False(places.IsRecoveryDecided(Device, 1));
         Assert.Equal(T0.AddMinutes(20), places.NeededSince(Device, 1, T0.AddHours(1)));
-        Assert.False(places.Lift(Device, 1, transport, T0)); // もうない
-        Assert.True(places.TryTakeLifted(transport, out var plateType));
-        Assert.Equal(Plate, plateType);
-        Assert.False(places.TryTakeLifted(transport, out _));
+        Assert.False(places.Lift(Device, 1, T0)); // もうない
+    }
+
+    [Fact]
+    public void 回収の決定を取り消してもプレートは置き場所にあるまま()
+    {
+        var places = new PlatePlaceBook();
+        places.Place(Device, 1, Plate);
+        places.DecideRecovery(Device, 1, T0, PlateRecoveryReason.DeviceInstruction);
+
+        places.ForgetRecovery(Device, 1);
+
+        Assert.True(places.IsPlaced(Device, 1));
+        Assert.Empty(places.RecoveriesToRequest());
+        Assert.True(places.DecideRecovery(Device, 1, T0.AddMinutes(5), PlateRecoveryReason.DeviceInstruction)); // 装置の指示が来れば、また決める
     }
 
     [Fact]
