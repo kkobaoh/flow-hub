@@ -121,6 +121,16 @@ internal sealed class PlateRequestRow
     public long? TransportId { get; set; }
 }
 
+/// <summary>装置の置き場所にあるプレート。</summary>
+internal sealed class PlacedPlateRow
+{
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+
+    public string PlateTypeId { get; set; } = string.Empty;
+}
+
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
 internal sealed class EmptyPlateRow
 {
@@ -237,6 +247,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<PlateRequestRow> PlateRequests => Set<PlateRequestRow>();
 
+    public DbSet<PlacedPlateRow> PlacedPlates => Set<PlacedPlateRow>();
+
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
 
     public DbSet<PlateTypeRow> PlateTypes => Set<PlateTypeRow>();
@@ -298,6 +310,15 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.StationSelection).HasMaxLength(IdLength);
             entity.Property(s => s.PlateCarrier).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<PlacedPlateRow>(entity =>
+        {
+            entity.ToTable("placed_plates");
+            entity.HasKey(p => new { p.DeviceId, p.Place });
+            entity.Property(p => p.DeviceId).HasMaxLength(IdLength);
+            entity.Property(p => p.PlateTypeId).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PlateRequestRow>(entity =>

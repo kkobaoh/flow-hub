@@ -14,6 +14,11 @@ public interface IDeviceGateway
 {
     /// <summary>装置に、受け渡し（キャリアへの出し入れ）の許可を出す。終わったら、出し入れした消耗品の ID を付けて完了を通知してくる。</summary>
     Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 装置に、プレートの受け渡しの許可を出す。降ろすときは置き場所の番号とプレートに載っている消耗品の ID、回収するときは取り出す置き場所の番号を入れる。
+    /// </summary>
+    Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -39,6 +44,11 @@ public interface IStationGateway
 {
     /// <summary>ステーションに、受け渡しの許可を出す。終わったら、出し入れした消耗品の ID を付けて完了を通知してくる。</summary>
     Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// ステーションに、頼んだプレートの受け渡しの許可を出す。積むときは、できる前でも出し、ステーションができてから積んで、載せた消耗品の ID を付けて完了を通知してくる。
+    /// </summary>
+    Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken);
 
     /// <summary>ステーションに、消耗品の出庫を頼む。出たら、出た ID を知らせてくる。</summary>
     Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken);

@@ -174,6 +174,11 @@ public sealed partial class ConsumablesService(
             }
 
             LoadPlateRequests(configuration.PlateRequests);
+            foreach (var placed in configuration.PlacedPlates)
+            {
+                Layout(placed.Device);
+                _placedPlates[(placed.Device, placed.Place)] = placed.PlateType;
+            }
             foreach (var empty in configuration.EmptyPlates)
             {
                 Station(empty.Station);
@@ -576,9 +581,14 @@ public sealed partial class ConsumablesService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var cargo = requested.CargoRefs.Select(value => new ConsumableId(value)).ToArray();
             var (device, station) = Endpoints.Parse(requested.Endpoint);
+            if (requested.CargoRefs is [var only] && PlateCargo.TryParse(only, out var plate))
+            {
+                await GrantPlateTransferAsync(requested, plate, cancellationToken).ConfigureAwait(false);
+                return;
+            }
 
+            var cargo = requested.CargoRefs.Select(value => new ConsumableId(value)).ToArray();
             if (device is { } deviceId)
             {
                 switch (DecideSlots(deviceId, requested.Side, cargo))
@@ -639,6 +649,7 @@ public sealed partial class ConsumablesService(
                 MarkLost(id);
             }
 
+            AbandonPlateTransfer(pending);
             return true;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -675,10 +686,13 @@ public sealed partial class ConsumablesService(
                 ForgetReservations(pending, id);
             }
 
+            // できる前に積んだプレートは、積んだものが中身（食い違いにはしない）
+            var expected = pending.Plate is not null && pending.Side == TransferSide.Load && pending.Expected.Count == 0 ? transferred : pending.Expected;
             report = new TransferReport(
-                Missing: pending.Expected.Except(transferred).ToArray(),
-                Unexpected: transferred.Except(unknown).Except(pending.Expected).ToArray(),
+                Missing: expected.Except(transferred).ToArray(),
+                Unexpected: transferred.Except(unknown).Except(expected).ToArray(),
                 UnknownIds: unknown);
+            CompletePlateTransfer(pending, transferred);
         }
         finally
         {
@@ -928,6 +942,8 @@ public sealed partial class ConsumablesService(
     private static ConsumableLocation LocationAfter(PendingTransfer pending, TransportId transport, ConsumableId id) =>
         pending.Side == TransferSide.Load
             ? new OnAgv(transport)
+            : pending is { Device: { } plateDevice, Place: { } place }
+                ? new OnPlate(plateDevice, place)
             : pending.Device is { } device
                 ? new AtTransferUnit(device, pending.Slots.TryGetValue(id, out var slot) ? SlotHint.At(slot) : SlotHint.None)
                 : new AtStation(pending.Station!);
@@ -1127,7 +1143,14 @@ public sealed partial class ConsumablesService(
         StationId? Station,
         TransferSide Side,
         IReadOnlyList<ConsumableId> Expected,
-        Dictionary<ConsumableId, SlotRef> Slots);
+        Dictionary<ConsumableId, SlotRef> Slots)
+    {
+        /// <summary>プレートの搬送なら、頼んだプレート。</summary>
+        public PlateRequestId? Plate { get; init; }
+
+        /// <summary>装置でプレートを降ろすなら、置き場所の番号。</summary>
+        public int? Place { get; init; }
+    }
 
     /// <summary>ほかのコンテキストに見せる品種（わからないこともある）。</summary>
     private static ConsumableVariety VarietyOf(ConsumableView consumable) =>

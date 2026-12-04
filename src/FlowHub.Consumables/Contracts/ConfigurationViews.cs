@@ -26,6 +26,9 @@ public enum ConfigurationChangeResult
     /// <summary>減らすストッカーかスロットが空でない（消耗品がある、届ける入れ先に決めた、加工中の消耗品の元のスロット）。</summary>
     SlotsOccupied,
 
+    /// <summary>減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがある。</summary>
+    PlacesOccupied,
+
     /// <summary>減らしたあとのスロットの数より、ストッカーの設定の個数の合計が多い。</summary>
     ExceedsStockerSetting,
 }

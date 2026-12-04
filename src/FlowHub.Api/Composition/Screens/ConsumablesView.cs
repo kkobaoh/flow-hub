@@ -124,10 +124,13 @@ internal sealed record ConsumableSnapshot(
 /// <summary>
 /// 消耗品の所在。
 /// </summary>
-/// <param name="Kind"><c>station</c>、<c>slot</c>（ストッカーのスロット）、<c>processing</c>（加工部）、<c>handover</c>（受け渡し部）、<c>agv</c>（AGV の中）、<c>unknown</c>（所在不明）。</param>
+/// <param name="Kind"><c>station</c>、<c>slot</c>（ストッカーのスロット）、<c>plate</c>（置き場所のプレートの上）、<c>processing</c>（加工部）、<c>handover</c>（受け渡し部）、<c>agv</c>（AGV の中）、<c>unknown</c>（所在不明）。</param>
 /// <param name="Agv">積んでいる AGV。わからなければ null。</param>
 internal sealed record LocationView(string Kind, string? Station, string? Device, int? Stocker, int? Slot, string? Agv)
 {
+    /// <summary>プレートの置き場所の番号（置き場所のプレートの上にあるときだけ）。</summary>
+    public int? Place { get; init; }
+
     public static LocationView From(ConsumableLocation location, ConsumableTransports transports)
     {
         ArgumentNullException.ThrowIfNull(transports);
@@ -135,6 +138,7 @@ internal sealed record LocationView(string Kind, string? Station, string? Device
         {
             AtStation at => new LocationView("station", at.Station.Value, null, null, null, null),
             InStocker stocker => new LocationView("slot", null, stocker.Device.Value, stocker.Slot.Stocker, stocker.Slot.Slot, null),
+            OnPlate plate => new LocationView("plate", null, plate.Device.Value, null, null, null) { Place = plate.Place },
             InProcessing processing => new LocationView("processing", null, processing.Device.Value, null, null, null),
             AtTransferUnit unit => new LocationView("handover", null, unit.Device.Value, null, null, null),
             OnAgv onAgv => new LocationView("agv", null, null, null, null, transports.AgvOf(onAgv.Transport)?.Value),

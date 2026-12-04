@@ -116,12 +116,16 @@ internal sealed class FakeDispatching : IDispatchingService
 
 internal sealed class NoDevices : IDeviceGateway
 {
+    public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 }
 
 internal sealed class NoStations : IStationGateway
 {
+    public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
     public List<(StationId Station, PlateOrder Order)> PlateOrders { get; } = [];
 

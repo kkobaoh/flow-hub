@@ -1,0 +1,182 @@
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Application;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Consumables.Tests;
+
+/// <summary>
+/// 頼んだプレートを、ステーションで積み、装置の置き場所に降ろすテスト（docs/domain.md「プレート」「装置のストッカー」）。
+/// </summary>
+public class ConsumablesPlateTransferTests
+{
+    private static readonly DeviceId Device = new("D1");
+    private static readonly StationId Station = new("S1");
+    private static readonly PlateTypeId Plate = new("PL");
+    private static readonly VarietyId CutterA = new("CA");
+    private static readonly TransportId Transport = new(10);
+    private static readonly ConsumableId A1 = new("A-1");
+    private static readonly ConsumableId A2 = new("A-2");
+    private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+    private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("D") };
+    private static readonly CancellationToken None = CancellationToken.None;
+
+    private sealed class NoDispatching : IDispatchingService
+    {
+        public bool IsRunning => true;
+
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
+        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class RecordingDevices : IDeviceGateway
+    {
+        public List<(DeviceId Device, TransportId Transport, TransferSide Side, int Place, IReadOnlyList<ConsumableId> Cargo)> PlateGrants { get; } = [];
+
+        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+        {
+            PlateGrants.Add((device, transport, side, place, cargo));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingStations : IStationGateway
+    {
+        public List<(StationId Station, TransportId Transport, TransferSide Side, PlateRequestId Request)> PlateGrants { get; } = [];
+
+        public List<PlateOrder> Orders { get; } = [];
+
+        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
+        {
+            PlateGrants.Add((station, transport, side, request));
+            return Task.CompletedTask;
+        }
+
+        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+        {
+            Orders.AddRange(orders);
+            return Task.CompletedTask;
+        }
+
+        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed record Fixture(ConsumablesService Service, RecordingDevices Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);
+
+    /// <summary>装置 D1（置き場所2枚）の置き場所1に CA を2個。ステーション S1 に A-1 と A-2 と空のプレートがあり、プレートを頼んだところまで進める。</summary>
+    private static async Task<Fixture> RequestedAsync()
+    {
+        var devices = new RecordingDevices();
+        var stations = new RecordingStations();
+        var events = new EventRecorder();
+        var service = new ConsumablesService(new NoDispatching(), devices, stations, new IgnoringReplenishment(), events, new ManualTimeProvider(T0));
+        service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Cutter]));
+        service.RegisterProcessType(new ProcessTypeId("カット"));
+        service.RegisterPlateType(new PlateTypeSettings(Plate, 5));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        service.RegisterVariety(CutterA, ConsumableKind.Cutter);
+        service.RegisterConsumable(A1, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(A2, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
+        await service.ReportEmptyPlatesAsync(Station, Plate, 1, None);
+        await service.SetStockerSettingAsync(
+            Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }) }, None);
+        var request = Assert.Single(await service.RequestPlatesAsync(Station, [service.PlateNeeds().Single()], None));
+        return new Fixture(service, devices, stations, events, request);
+    }
+
+    private static TransferPermissionRequested Permission(string endpoint, TransferSide side, PlateRequestId request) =>
+        new(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, [PlateCargo.Of(request)], endpoint, side);
+
+    private static async Task LoadAndUnloadAsync(Fixture f, IReadOnlyList<ConsumableId> loaded)
+    {
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
+        await f.Service.ReportTransferCompletedAsync(Transport, loaded, None);
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Device(Device), TransferSide.Unload, f.Request), None);
+    }
+
+    [Fact]
+    public async Task できたプレートをステーションで積み置き場所の番号とIDを入れた許可で装置に降ろす()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
+
+        await LoadAndUnloadAsync(f, [A1, A2]);
+        await f.Service.ReportTransferCompletedAsync(Transport, [A1, A2], None);
+
+        Assert.Equal([(Station, Transport, TransferSide.Load, f.Request)], f.Stations.PlateGrants);
+        var grant = Assert.Single(f.Devices.PlateGrants);
+        Assert.Equal((Device, Transport, TransferSide.Unload, 1), (grant.Device, grant.Transport, grant.Side, grant.Place));
+        Assert.Equal([A1, A2], grant.Cargo);
+        Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(A1).Location);
+        Assert.Null(f.Service.PlateRequest(f.Request));
+        Assert.Empty(f.Service.PlateNeeds()); // 置き場所1にはプレートがある
+        Assert.Empty(f.Events.Published.OfType<TransferMismatched>());
+    }
+
+    [Fact]
+    public async Task できる前に着いたら積む許可をすぐ出し積んだ知らせのIDをプレートの中身とする()
+    {
+        var f = await RequestedAsync();
+
+        await LoadAndUnloadAsync(f, [A2, A1]);
+
+        Assert.Equal(PlateRequestStage.Made, f.Service.PlateRequest(f.Request)!.Stage);
+        Assert.Equal([A2, A1], f.Service.PlateRequest(f.Request)!.Made);
+        Assert.Equal(new OnAgv(Transport), f.Service.GetConsumable(A1).Location);
+        Assert.Equal([A2, A1], Assert.Single(f.Devices.PlateGrants).Cargo);
+        Assert.Empty(f.Events.Published.OfType<TransferMismatched>());
+    }
+
+    [Fact]
+    public async Task 降ろす途中で中断したらプレートと載っているものを所在不明にし置き場所は空いたまま()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
+        await LoadAndUnloadAsync(f, [A1, A2]);
+
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: true, CargoLost: true), None);
+
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);
+        Assert.Null(f.Service.PlateRequest(f.Request));
+        Assert.Equal([1], f.Service.PlateNeeds().Select(n => n.Place));
+    }
+
+    [Fact]
+    public async Task プレートがあるか頼んでいる置き場所は減らせない()
+    {
+        var f = await RequestedAsync();
+
+        var requested = await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [1], PlatePlaces: 0), Panels, None);
+        Assert.Equal(ConfigurationChangeResult.PlacesOccupied, requested);
+
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
+        await LoadAndUnloadAsync(f, [A1, A2]);
+        await f.Service.ReportTransferCompletedAsync(Transport, [A1, A2], None);
+
+        Assert.Equal(ConfigurationChangeResult.PlacesOccupied, await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [1], PlatePlaces: 0), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [1], PlatePlaces: 1), Panels, None));
+    }
+}

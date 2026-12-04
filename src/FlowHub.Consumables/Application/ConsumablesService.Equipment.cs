@@ -71,6 +71,11 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.SlotsOccupied;
             }
 
+            if (Enumerable.Range(layout.PlatePlaces + 1, Math.Max(0, before.PlatePlaces - layout.PlatePlaces)).Any(place => IsPlaceOccupied(layout.Id, place)))
+            {
+                return ConfigurationChangeResult.PlacesOccupied;
+            }
+
             if (_settings.TryGetValue(layout.Id, out var setting) && setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
             {
                 return ConfigurationChangeResult.ExceedsStockerSetting;
@@ -244,8 +249,11 @@ public sealed partial class ConsumablesService
                 InProcessing p => p.Device == device,
                 AtTransferUnit u => u.Device == device,
                 LostInSlot u => u.Device == device,
+                OnPlate p => p.Device == device,
                 _ => false,
             })
+            || _placedPlates.Keys.Any(k => k.Device == device)
+            || _plateRequests.Values.Any(r => r.Device == device)
             || _deliveries.ContainsValue(device)
             || _designations.ContainsValue(device)
             || _pending.Values.Any(p => p.Device == device);

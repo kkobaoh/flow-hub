@@ -38,7 +38,7 @@ describe('locationLabel', () => {
   it('所在を文にする', () => {
     expect(locationLabel({ kind: 'station', station: 'ST-1' })).toBe('ST-1');
     expect(locationLabel({ kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 })).toBe('DEV-1 のストッカー1・スロット2');
-    expect(locationLabel({ kind: 'plate', device: 'DEV-3', stocker: 1 })).toBe('DEV-3 のストッカー1');
+    expect(locationLabel({ kind: 'plate', device: 'DEV-3', place: 1 })).toBe('DEV-3 の置き場所1');
     expect(locationLabel({ kind: 'processing', device: 'DEV-1' })).toBe('DEV-1 の加工部');
     expect(locationLabel({ kind: 'handover', device: 'DEV-1' })).toBe('DEV-1 の受け渡し部');
     expect(locationLabel({ kind: 'agv', agv: 'AGV-1' })).toBe('AGV-1 の中');
@@ -134,8 +134,8 @@ const dev1: DeviceInside = {
 const dev3: DeviceInside = { ...dev1, id: equipmentId('DEV-3'), stockers: [{ name: 'ストッカー1', layout: 'plate', items: [] }] };
 
 describe('locationOptions（選べる所在）', () => {
-  it('ステーションと、装置のストッカーの空きスロット（プレートはストッカー）', () => {
-    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'DEV-1 のストッカー1・スロット2', 'DEV-3 のストッカー1']);
+  it('ステーションと、装置のストッカーの空きスロット（プレートは置き場所）', () => {
+    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'DEV-1 のストッカー1・スロット2', 'DEV-3 の置き場所1']);
   });
 
   it('直すときは、いまの所在も選べる', () => {

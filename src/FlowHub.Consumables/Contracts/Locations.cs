@@ -57,6 +57,9 @@ public sealed record AtTransferUnit(DeviceId Device, SlotHint PlannedSlot) : Con
 /// <summary>装置のストッカーのスロットにある。</summary>
 public sealed record InStocker(DeviceId Device, SlotRef Slot) : ConsumableLocation;
 
+/// <summary>プレートに載って、装置のプレートの置き場所にある（置き場所の番号は 1 から）。</summary>
+public sealed record OnPlate(DeviceId Device, int Place) : ConsumableLocation;
+
 /// <summary>装置の加工部にある（管理しない。存在を描画するだけ）。</summary>
 /// <param name="HomeSlot">取り込む前にあったスロット（使い終わったら原則ここに戻る。わからないこともある）。</param>
 public sealed record InProcessing(DeviceId Device, SlotHint HomeSlot) : ConsumableLocation;

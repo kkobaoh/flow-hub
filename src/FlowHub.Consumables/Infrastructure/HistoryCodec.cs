@@ -79,6 +79,7 @@ internal static class HistoryCodec
         OnAgv onAgv => new PlacePayload { Kind = "agv", Transport = onAgv.Transport.Value },
         AtTransferUnit unit => new PlacePayload { Kind = "handover", Device = unit.Device.Value, Stocker = (unit.PlannedSlot as KnownSlot)?.Slot.Stocker, Slot = (unit.PlannedSlot as KnownSlot)?.Slot.Slot },
         InStocker stocker => new PlacePayload { Kind = "slot", Device = stocker.Device.Value, Stocker = stocker.Slot.Stocker, Slot = stocker.Slot.Slot },
+        OnPlate plate => new PlacePayload { Kind = "plate", Device = plate.Device.Value, Place = plate.Place },
         InProcessing processing => new PlacePayload { Kind = "processing", Device = processing.Device.Value, Stocker = (processing.HomeSlot as KnownSlot)?.Slot.Stocker, Slot = (processing.HomeSlot as KnownSlot)?.Slot.Slot },
         LostInSlot lost => new PlacePayload { Kind = "unknown", Device = lost.Device.Value, Stocker = lost.Slot.Stocker, Slot = lost.Slot.Slot },
         LostLocation => new PlacePayload { Kind = "unknown" },
@@ -96,6 +97,7 @@ internal static class HistoryCodec
             "agv" => new OnAgv(new TransportId(Required(p.Transport))),
             "handover" => new AtTransferUnit(Required(device), slot is null ? SlotHint.None : SlotHint.At(slot)),
             "slot" => new InStocker(Required(device), Required(slot)),
+            "plate" => new OnPlate(Required(device), p.Place ?? throw new InvalidOperationException("置き場所の番号がありません。")),
             "processing" => new InProcessing(Required(device), slot is null ? SlotHint.None : SlotHint.At(slot)),
             "unknown" => device is not null && slot is not null ? new LostInSlot(device, slot) : new LostLocation(),
             _ => throw new InvalidOperationException($"知らない所在の種類です（{p.Kind}）。"),
@@ -156,5 +158,8 @@ internal static class HistoryCodec
         public int? Stocker { get; set; }
 
         public int? Slot { get; set; }
+
+        /// <summary>プレートの置き場所の番号。</summary>
+        public int? Place { get; set; }
     }
 }

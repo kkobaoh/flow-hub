@@ -55,12 +55,16 @@ public sealed class ConsumablesStoreTests : IDisposable
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -490,11 +494,15 @@ public sealed class ConsumablesStoreTests : IDisposable
         store.SavePlateRequest(record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")], Priority = DevicePriority.Rank(2), NeededBy = requestedAt.AddMinutes(-3), Delivery = PlateDelivery.By(new TransportId(5)) });
         store.SavePlateRequest(record with { Id = new PlateRequestId(9) });
         store.DeletePlateRequest(new PlateRequestId(9));
+        store.SavePlacedPlate(Device, 1, new PlateTypeId("PL"));
+        store.SavePlacedPlate(Device, 2, new PlateTypeId("PL"));
+        store.DeletePlacedPlate(Device, 2);
 
         var configuration = await (await OpenAsync()).LoadAsync(Token);
         Assert.Equal(
             [record, record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")], Priority = DevicePriority.Rank(2), NeededBy = requestedAt.AddMinutes(-3), Delivery = PlateDelivery.By(new TransportId(5)) }],
             configuration.PlateRequests);
+        Assert.Equal([new PlacedPlateConfiguration(Device, 1, new PlateTypeId("PL"))], configuration.PlacedPlates);
 
         var time = new ManualTimeProvider(requestedAt.AddMinutes(4));
         var events = new EventRecorder();

@@ -42,11 +42,15 @@ public class ConsumablesEquipmentConfigurationTests
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -100,6 +104,10 @@ public class ConsumablesEquipmentConfigurationTests
         public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
 
         public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
+
+        public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
+
+        public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 

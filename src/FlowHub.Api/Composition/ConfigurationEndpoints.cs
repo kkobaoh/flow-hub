@@ -178,6 +178,7 @@ internal static partial class ConfigurationEndpoints
         ConfigurationChangeResult.InUse => "inUse",
         ConfigurationChangeResult.PanelUnavailable => "panelUnavailable",
         ConfigurationChangeResult.SlotsOccupied => "slotsOccupied",
+        ConfigurationChangeResult.PlacesOccupied => "placesOccupied",
         ConfigurationChangeResult.ExceedsStockerSetting => "exceedsStockerSetting",
         _ => throw new InvalidOperationException($"知らない消耗品の構成の変更の結果です（{result}）。"),
     };

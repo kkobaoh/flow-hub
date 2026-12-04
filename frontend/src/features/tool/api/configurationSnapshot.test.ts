@@ -89,6 +89,9 @@ describe('configurationRequest', () => {
       'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。',
     );
     expect(configurationNotice({ kind: 'deletePlateType', id: 'PL' }, 'inUse')).toBe('そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。');
+    expect(configurationNotice({ kind: 'editDevice', device: { id: 'DEV-4', panel: 'D4', slots: [], slotRanks: [], platePlaces: 1 } }, 'placesOccupied')).toBe(
+      '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした。',
+    );
   });
 
   it('品種を加える・変える・消す', () => {

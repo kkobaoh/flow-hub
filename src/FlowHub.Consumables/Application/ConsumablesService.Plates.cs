@@ -15,6 +15,9 @@ public sealed partial class ConsumablesService
     /// <summary>頼んだプレート（番号ごと）。</summary>
     private readonly Dictionary<PlateRequestId, PlateRequestRecord> _plateRequests = [];
 
+    /// <summary>装置の置き場所にあるプレート（プレートの種類）。回収するまで、その置き場所はふさがっている。</summary>
+    private readonly Dictionary<(DeviceId Device, int Place), PlateTypeId> _placedPlates = [];
+
     /// <summary>応答を待っているプレートの、応答待ちのタイマー。</summary>
     private readonly Dictionary<PlateRequestId, ITimer> _plateTimers = [];
 
@@ -46,7 +49,7 @@ public sealed partial class ConsumablesService
         {
             foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
             {
-                if (placeSetting.Total == 0 || _plateRequests.Values.Any(r => r.Device == device && r.Place == place))
+                if (placeSetting.Total == 0 || _placedPlates.ContainsKey((device, place)) || _plateRequests.Values.Any(r => r.Device == device && r.Place == place))
                 {
                     continue;
                 }
@@ -469,6 +472,83 @@ public sealed partial class ConsumablesService
             await stations.CancelPlateAsync(request.Station, request.Id, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// プレートの搬送の受け渡しの許可を出す（ロックの中で呼ぶ）。ステーションで積むときは、できる前でも許可を出す。
+    /// 装置で降ろすときは、置き場所の番号と、その搬送で積んだ消耗品の ID を入れる。
+    /// </summary>
+    private async Task GrantPlateTransferAsync(TransferPermissionRequested requested, PlateRequestId plate, CancellationToken cancellationToken)
+    {
+        if (!_plateRequests.TryGetValue(plate, out var request))
+        {
+            throw new InvalidOperationException($"プレート {plate} は頼んでいません（取りやめたあとか、届けたあと）。");
+        }
+
+        var (device, station) = Endpoints.Parse(requested.Endpoint);
+        switch ((requested.Side, device, station))
+        {
+            case (TransferSide.Load, null, { } from):
+                _pending[requested.Transport] = new PendingTransfer(null, from, TransferSide.Load, request.Made, []) { Plate = plate };
+                await stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, cancellationToken).ConfigureAwait(false);
+                break;
+            case (TransferSide.Unload, { } to, null):
+                var cargo = _consumables.Values
+                    .Where(c => c.Location == new OnAgv(requested.Transport))
+                    .Select(c => c.Id)
+                    .OrderBy(id => request.Made.ToList().IndexOf(id) is var i && i >= 0 ? i : int.MaxValue)
+                    .ThenBy(id => id.Value, StringComparer.Ordinal)
+                    .ToArray();
+                _pending[requested.Transport] = new PendingTransfer(to, null, TransferSide.Unload, cargo, []) { Plate = plate, Place = request.Place };
+                await devices.GrantPlateTransferAsync(to, requested.Transport, TransferSide.Unload, request.Place, cargo, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                throw new InvalidOperationException($"プレートの搬送で、思わない受け渡しです（{requested.Endpoint}、{requested.Side}）。");
+        }
+    }
+
+    /// <summary>
+    /// プレートの受け渡しが終わった（ロックの中で呼ぶ）。積んだなら、できる前に積んだときは積んだ ID をプレートの中身とする。
+    /// 降ろしたなら、置き場所にプレートを置き、頼みを終える。
+    /// </summary>
+    private void CompletePlateTransfer(PendingTransfer pending, IReadOnlyList<ConsumableId> transferred)
+    {
+        if (pending.Plate is not { } plate || !_plateRequests.TryGetValue(plate, out var request))
+        {
+            return;
+        }
+
+        if (pending.Side == TransferSide.Load)
+        {
+            if (request.Stage != PlateRequestStage.Made)
+            {
+                StopAnswerTimer(plate);
+                var made = request with { Stage = PlateRequestStage.Made, Made = [.. transferred] };
+                _persistence.SavePlateRequest(made);
+                _plateRequests[plate] = made;
+            }
+
+            return;
+        }
+
+        _persistence.SavePlacedPlate(request.Device, request.Place, request.PlateType);
+        _placedPlates[(request.Device, request.Place)] = request.PlateType;
+        _persistence.DeletePlateRequest(plate);
+        _plateRequests.Remove(plate);
+    }
+
+    /// <summary>プレートの受け渡しの途中で中断した（ロックの中で呼ぶ）。プレートそのものも所在不明になるので、頼みを終える。</summary>
+    private void AbandonPlateTransfer(PendingTransfer pending)
+    {
+        if (pending.Plate is { } plate && _plateRequests.Remove(plate))
+        {
+            StopAnswerTimer(plate);
+            _persistence.DeletePlateRequest(plate);
+        }
+    }
+
+    /// <summary>その置き場所に、プレートがあるか、頼んでいるプレートがあるか。</summary>
+    private bool IsPlaceOccupied(DeviceId device, int place) =>
+        _placedPlates.ContainsKey((device, place)) || _plateRequests.Values.Any(r => r.Device == device && r.Place == place);
 
     /// <summary>起動したときに、頼んだプレートを戻す（応答待ちのタイマーは、頼んだ時刻から数え続ける）。</summary>
     private void LoadPlateRequests(IReadOnlyList<PlateRequestRecord> requests)

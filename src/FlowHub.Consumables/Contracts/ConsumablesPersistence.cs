@@ -66,6 +66,12 @@ public interface IConsumablesPersistence
     /// <summary>頼んだプレートを消す（取りやめた、作れなかった、届けた）。</summary>
     void DeletePlateRequest(PlateRequestId request);
 
+    /// <summary>装置の置き場所にプレートを置いた。</summary>
+    void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType);
+
+    /// <summary>装置の置き場所からプレートがなくなった（回収した、所在不明になった）。</summary>
+    void DeletePlacedPlate(DeviceId device, int place);
+
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationId station);
 }
@@ -146,7 +152,13 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>頼んだプレート（番号の順）。</summary>
     public IReadOnlyList<PlateRequestRecord> PlateRequests { get; init; } = [];
+
+    /// <summary>装置の置き場所にあるプレート。</summary>
+    public IReadOnlyList<PlacedPlateConfiguration> PlacedPlates { get; init; } = [];
 }
 
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
 public sealed record EmptyPlatesConfiguration(StationId Station, PlateTypeId PlateType, int Count);
+
+/// <summary>装置の置き場所にあるプレート。</summary>
+public sealed record PlacedPlateConfiguration(DeviceId Device, int Place, PlateTypeId PlateType);

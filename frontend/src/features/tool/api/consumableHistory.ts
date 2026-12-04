@@ -22,6 +22,7 @@ export type HistoryPlace =
   | { readonly kind: 'outside' }
   | { readonly kind: 'station'; readonly station: string }
   | { readonly kind: 'slot'; readonly device: string; readonly stocker: number; readonly slot: number }
+  | { readonly kind: 'plate'; readonly device: string; readonly place: number }
   | { readonly kind: 'processing'; readonly device: string }
   | { readonly kind: 'handover'; readonly device: string }
   | { readonly kind: 'agv'; readonly transport: number }
@@ -87,7 +88,7 @@ function parsePlace(value: unknown): HistoryPlace {
   if (!isRecord(value)) {
     throw new TypeError('所在がありません。');
   }
-  const kind = oneOf(value.kind, ['outside', 'station', 'slot', 'processing', 'handover', 'agv', 'unknown'] as const, '所在の種類');
+  const kind = oneOf(value.kind, ['outside', 'station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, '所在の種類');
   switch (kind) {
     case 'outside':
     case 'unknown':
@@ -96,6 +97,8 @@ function parsePlace(value: unknown): HistoryPlace {
       return { kind, station: text(value.station, 'ステーション') };
     case 'slot':
       return { kind, device: text(value.device, '装置'), stocker: positive(value.stocker, 'ストッカーの番号'), slot: positive(value.slot, 'スロットの番号') };
+    case 'plate':
+      return { kind, device: text(value.device, '装置'), place: positive(value.place, '置き場所の番号') };
     case 'processing':
     case 'handover':
       return { kind, device: text(value.device, '装置') };
@@ -194,6 +197,8 @@ export function placeText(place: HistoryPlace): string {
       return place.station;
     case 'slot':
       return `${place.device} のストッカー${place.stocker} のスロット${place.slot}`;
+    case 'plate':
+      return `${place.device} の置き場所${place.place}`;
     case 'processing':
       return `${place.device} の加工部`;
     case 'handover':

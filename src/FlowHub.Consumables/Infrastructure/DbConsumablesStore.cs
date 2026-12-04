@@ -235,6 +235,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var setting = await context.Settings.FindAsync([SettingsId], cancellationToken).ConfigureAwait(false);
         var emptyPlates = await context.EmptyPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var placedPlates = await context.PlacedPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateTypes = await context.PlateTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -312,6 +313,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ThenBy(e => e.PlateTypeId, StringComparer.Ordinal)
                 .Select(e => new EmptyPlatesConfiguration(new StationId(e.StationId), new PlateTypeId(e.PlateTypeId), e.Count))],
             PlateRequests = [.. plateRequests.OrderBy(r => r.Id).Select(ToPlateRequest)],
+            PlacedPlates = [.. placedPlates
+                .OrderBy(p => p.DeviceId, StringComparer.Ordinal)
+                .ThenBy(p => p.Place)
+                .Select(p => new PlacedPlateConfiguration(new DeviceId(p.DeviceId), p.Place, new PlateTypeId(p.PlateTypeId)))],
         };
     }
 
@@ -656,6 +661,31 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         if (context.PlateRequests.Find(request.Value) is { } row)
         {
             context.PlateRequests.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType)
+    {
+        ArgumentNullException.ThrowIfNull(plateType);
+        using var context = _createContext();
+        var row = context.PlacedPlates.Find(device.Value, place);
+        if (row is null)
+        {
+            row = new PlacedPlateRow { DeviceId = device.Value, Place = place };
+            context.PlacedPlates.Add(row);
+        }
+
+        row.PlateTypeId = plateType.Value;
+        context.SaveChanges();
+    }
+
+    public void DeletePlacedPlate(DeviceId device, int place)
+    {
+        using var context = _createContext();
+        if (context.PlacedPlates.Find(device.Value, place) is { } row)
+        {
+            context.PlacedPlates.Remove(row);
             context.SaveChanges();
         }
     }

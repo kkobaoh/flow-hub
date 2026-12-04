@@ -38,6 +38,18 @@ class MemoryStorage implements Storage {
   }
 }
 
+describe('プレートの置き場所', () => {
+  it('置き場所のプレートの上にあったことを読み、文にする', () => {
+    const page = parseHistoryPage({
+      entries: [{ at: '2026-12-04T00:00:00Z', category: 'location', kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DEV-4', place: 2 } }],
+      hasMore: false,
+    });
+
+    expect(page.entries[0]?.change).toEqual({ kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DEV-4', place: 2 } });
+    expect(historyText(page.entries[0]!.change).text).toContain('DEV-4 の置き場所2');
+  });
+});
+
 describe('parseHistoryPage', () => {
   it('サーバーから届いたこれまでの動きを、型にする', () => {
     const page = parseHistoryPage(wire);

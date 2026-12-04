@@ -71,12 +71,14 @@ function location(value: unknown, what: string): ConsumableLocation {
   if (!isRecord(value)) {
     throw new TypeError(`${what}の形が正しくありません。`);
   }
-  const kind = oneOf(value.kind, ['station', 'slot', 'processing', 'handover', 'agv', 'unknown'] as const, what);
+  const kind = oneOf(value.kind, ['station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, what);
   switch (kind) {
     case 'station':
       return { kind, station: text(value.station, `${what}のステーション`) };
     case 'slot':
       return { kind, device: text(value.device, `${what}の装置`), stocker: number(value.stocker, `${what}のストッカー`), slot: number(value.slot, `${what}のスロット`) };
+    case 'plate':
+      return { kind, device: text(value.device, `${what}の装置`), place: number(value.place, `${what}の置き場所`) };
     case 'processing':
     case 'handover':
       return { kind, device: text(value.device, `${what}の装置`) };

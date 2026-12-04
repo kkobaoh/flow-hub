@@ -216,6 +216,7 @@ export type ConfigurationResult =
   | 'inUse'
   | 'panelUnavailable'
   | 'slotsOccupied'
+  | 'placesOccupied'
   | 'exceedsStockerSetting'
   | 'forbidden'
   | 'failed';
@@ -227,6 +228,7 @@ const SERVER_RESULTS = [
   'inUse',
   'panelUnavailable',
   'slotsOccupied',
+  'placesOccupied',
   'exceedsStockerSetting',
 ] as const;
 
@@ -333,6 +335,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return 'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションが使っています。表示を確かめてください。';
     case 'slotsOccupied':
       return '減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした。';
+    case 'placesOccupied':
+      return '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした。';
     case 'exceedsStockerSetting':
       return command.kind === 'editKind' || command.kind === 'editPlateType'
         ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。'

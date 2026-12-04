@@ -108,6 +108,12 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
+    /// <summary>プレートの受け渡しの許可は、受け取るだけ（plan.md PL-5 で動かす）。</summary>
+    Task IDeviceGateway.GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>プレートの受け渡しの許可は、受け取るだけ（plan.md PL-5 で動かす）。</summary>
+    Task IStationGateway.GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>プレートの頼みには、まだ応答しない（ステーションがプレートを作る流れは plan.md PL-5 で動かす）。</summary>
     Task IStationGateway.RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 

@@ -70,6 +70,14 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType)
+    {
+    }
+
+    public void DeletePlacedPlate(DeviceId device, int place)
+    {
+    }
+
     public void DeleteVariety(VarietyId variety)
     {
     }
