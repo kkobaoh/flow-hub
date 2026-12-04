@@ -391,6 +391,44 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       }
       world.processKinds = world.processKinds.filter((k) => k.name !== command.name);
       return 'saved';
+    case 'editKind': {
+      const kind = world.kinds.find((k) => k.id === command.consumableKind);
+      if (kind === undefined || !world.processKinds.some((p) => p.name === command.setup.processKind)) {
+        return 'notFound';
+      }
+      const setup = command.setup;
+      if (setup.carriage === 'plate' && !world.plateTypes.some((p) => p.id === setup.plate)) {
+        return 'notFound';
+      }
+      if (kind.setup !== null && kind.setup.processKind !== command.setup.processKind && world.varieties.some((v) => v.kind === kind.id)) {
+        return 'inUse';
+      }
+      kind.setup = { ...setup };
+      return 'saved';
+    }
+    case 'addPlateType':
+      if (world.plateTypes.some((p) => p.id === command.id)) {
+        return 'alreadyRegistered';
+      }
+      world.plateTypes = [...world.plateTypes, { id: command.id, capacity: command.capacity }];
+      return 'saved';
+    case 'editPlateType': {
+      const plate = world.plateTypes.find((p) => p.id === command.id);
+      if (plate === undefined) {
+        return 'notFound';
+      }
+      plate.capacity = command.capacity;
+      return 'saved';
+    }
+    case 'deletePlateType':
+      if (!world.plateTypes.some((p) => p.id === command.id)) {
+        return 'notFound';
+      }
+      if (world.kinds.some((k) => k.setup?.carriage === 'plate' && k.setup.plate === command.id)) {
+        return 'inUse';
+      }
+      world.plateTypes = world.plateTypes.filter((p) => p.id !== command.id);
+      return 'saved';
     case 'addVariety':
       if (variety(command.name) !== undefined) {
         return 'alreadyRegistered';

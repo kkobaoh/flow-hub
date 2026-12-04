@@ -27,7 +27,7 @@ const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ 
 const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 0 };
 const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [], platePlaces: 0 };
 
-const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'DEV-5', panel: 'D5', slots: ['3'], ranks: {}, ...overrides });
+const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'DEV-5', panel: 'D5', slots: ['3'], places: '0', ranks: {}, ...overrides });
 
 const kinds: ConsumableKindConfig[] = [
   { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
@@ -106,7 +106,9 @@ describe('deviceProblem（装置を保存できない理由）', () => {
   it('ID と受け渡しパネルを入れ、スロットの数は 1 以上の整数', () => {
     expect(deviceProblem(deviceDraft({ id: '' }), [], null)).toBe('装置の ID を入れてください。');
     expect(deviceProblem(deviceDraft({ panel: '' }), [], null)).toBe('受け渡しパネルを選んでください。');
-    expect(deviceProblem(deviceDraft({ slots: [] }), [], null)).toBe('ストッカーを 1 つ以上加えてください。');
+    expect(deviceProblem(deviceDraft({ slots: [] }), [], null)).toBe('ストッカーかプレートの置き場所を、1 つ以上入れてください。');
+    expect(deviceProblem(deviceDraft({ slots: [], places: '2' }), [], null)).toBeNull();
+    expect(deviceProblem(deviceDraft({ places: '-1' }), [], null)).toBe('プレートの置き場所の枚数を、0 以上の整数で入れてください。');
     expect(deviceProblem(deviceDraft({ slots: ['3', '0'] }), [], null)).toBe('ストッカー2 のスロットの数を、1 以上の整数で入れてください。');
     expect(deviceProblem(deviceDraft({ id: 'DEV-1' }), ['DEV-1'], null)).toBe('DEV-1 は、もう登録してあります。');
     expect(deviceProblem(deviceDraft(), ['DEV-1'], null)).toBeNull();

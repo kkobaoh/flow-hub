@@ -169,6 +169,9 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
 /** 画面から送る、消耗品の構成の操作。 */
 export type ConfigurationCommand =
   | { readonly kind: 'addProcessKind' | 'deleteProcessKind'; readonly name: string }
+  | { readonly kind: 'editKind'; readonly consumableKind: string; readonly setup: KindSetup }
+  | { readonly kind: 'addPlateType' | 'editPlateType'; readonly id: string; readonly capacity: number }
+  | { readonly kind: 'deletePlateType'; readonly id: string }
   | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
@@ -216,6 +219,20 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: '/configuration/process-types', body: { id: command.name } };
     case 'deleteProcessKind':
       return { path: `/configuration/process-types/${segment(command.name)}/delete`, body: {} };
+    case 'editKind':
+      return {
+        path: `/configuration/kinds/${segment(command.consumableKind)}/edit`,
+        body:
+          command.setup.carriage === 'plate'
+            ? { processType: command.setup.processKind, plate: command.setup.plate }
+            : { processType: command.setup.processKind, carrier: command.setup.carrier, capacity: command.setup.capacity },
+      };
+    case 'addPlateType':
+      return { path: '/configuration/plate-types', body: { id: command.id, capacity: command.capacity } };
+    case 'editPlateType':
+      return { path: `/configuration/plate-types/${segment(command.id)}/edit`, body: { capacity: command.capacity } };
+    case 'deletePlateType':
+      return { path: `/configuration/plate-types/${segment(command.id)}/delete`, body: {} };
     case 'addVariety':
       return { path: '/configuration/varieties', body: { id: command.name, kind: command.consumableKind } };
     case 'editVariety':
@@ -277,6 +294,10 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       switch (command.kind) {
         case 'deleteProcessKind':
           return 'その加工の種類に入れた消耗品の種類があるので、消せませんでした。';
+        case 'editKind':
+          return 'その消耗品の種類の品種があるので、加工の種類を変えられませんでした。';
+        case 'deletePlateType':
+          return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。';
         case 'editDevice':
         case 'deleteDevice':
         case 'editStation':
@@ -292,7 +313,9 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
     case 'slotsOccupied':
       return '減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした。';
     case 'exceedsStockerSetting':
-      return 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
+      return command.kind === 'editKind' || command.kind === 'editPlateType'
+        ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。'
+        : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
     case 'failed':
       return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:
@@ -305,6 +328,12 @@ function subjectOf(command: ConfigurationCommand): string {
     case 'addProcessKind':
     case 'deleteProcessKind':
       return '加工の種類';
+    case 'editKind':
+      return '消耗品の種類';
+    case 'addPlateType':
+    case 'editPlateType':
+    case 'deletePlateType':
+      return 'プレートの種類';
     case 'addVariety':
     case 'editVariety':
     case 'deleteVariety':

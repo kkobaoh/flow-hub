@@ -14,7 +14,7 @@ import type { Transport } from '../../features/dispatch/transports';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../features/routing/api/mapDraft';
 import type { AgvEntry, AgvType } from '../../features/fleet/agvs';
-import type { ConsumableKindConfig, DeviceConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
+import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
 import type { ConsumableLocation, ConsumableRecord } from '../../features/tool/consumables';
 import type { DeviceInside, HeldConsumable } from '../../features/tool/devices';
 
@@ -324,6 +324,9 @@ export const demoCarriers: readonly string[] = ['[キャリアの種類A]', '[�
 
 /** 見本の加工の種類。 */
 export const demoProcessKinds: readonly ProcessKind[] = [{ name: '[加工の種類A]' }, { name: '[加工の種類B]' }];
+
+/** 見本のプレートの種類。 */
+export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'] }];
 
 /** 見本の消耗品の種類と、その設定。 */
 export const demoKinds: readonly ConsumableKindConfig[] = [

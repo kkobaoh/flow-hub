@@ -69,6 +69,24 @@ describe('configurationRequest', () => {
     expect(configurationRequest({ kind: 'deleteProcessKind', name: 'drill' })).toEqual({ path: '/configuration/process-types/drill/delete', body: {} });
   });
 
+  it('消耗品の種類の設定と、プレートの種類を加える・変える・消す', () => {
+    expect(configurationRequest({ kind: 'editKind', consumableKind: 'cutter', setup: { carriage: 'plate', processKind: 'cut', plate: 'PL' } })).toEqual({
+      path: '/configuration/kinds/cutter/edit',
+      body: { processType: 'cut', plate: 'PL' },
+    });
+    expect(configurationRequest({ kind: 'editKind', consumableKind: 'peeler', setup: { carriage: 'carrier', processKind: 'peel', carrier: 'X', capacity: 2 } })).toEqual({
+      path: '/configuration/kinds/peeler/edit',
+      body: { processType: 'peel', carrier: 'X', capacity: 2 },
+    });
+    expect(configurationRequest({ kind: 'addPlateType', id: 'PL', capacity: 5 })).toEqual({ path: '/configuration/plate-types', body: { id: 'PL', capacity: 5 } });
+    expect(configurationRequest({ kind: 'editPlateType', id: 'PL', capacity: 4 })).toEqual({ path: '/configuration/plate-types/PL/edit', body: { capacity: 4 } });
+    expect(configurationRequest({ kind: 'deletePlateType', id: 'PL' })).toEqual({ path: '/configuration/plate-types/PL/delete', body: {} });
+    expect(configurationNotice({ kind: 'editPlateType', id: 'PL', capacity: 1 }, 'exceedsStockerSetting')).toBe(
+      'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。',
+    );
+    expect(configurationNotice({ kind: 'deletePlateType', id: 'PL' }, 'inUse')).toBe('そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。');
+  });
+
   it('品種を加える・変える・消す', () => {
     expect(configurationRequest({ kind: 'addVariety', name: 'DR-5', consumableKind: 'peeler' })).toEqual({ path: '/configuration/varieties', body: { id: 'DR-5', kind: 'peeler' } });
     expect(configurationRequest({ kind: 'editVariety', name: 'DR-5', consumableKind: 'cutter' })).toEqual({ path: '/configuration/varieties/DR-5/edit', body: { kind: 'cutter' } });

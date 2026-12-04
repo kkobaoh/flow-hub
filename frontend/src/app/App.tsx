@@ -378,6 +378,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           <ToolSettingsPage
             processKinds={server.configuration.snapshot.processKinds}
             kinds={server.configuration.snapshot.kinds}
+            plateTypes={server.configuration.snapshot.plateTypes}
             varieties={server.configuration.snapshot.varieties}
             devices={server.configuration.snapshot.devices}
             stations={server.configuration.snapshot.stations}
@@ -387,6 +388,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             offline={offline}
             onAddProcessKind={(name) => operateConfiguration({ kind: 'addProcessKind', name })}
             onDeleteProcessKind={(name) => operateConfiguration({ kind: 'deleteProcessKind', name })}
+            onSaveKind={(consumableKind, setup) => operateConfiguration({ kind: 'editKind', consumableKind, setup })}
+            onSavePlateType={(original, plate) => operateConfiguration({ kind: original === null ? 'addPlateType' : 'editPlateType', ...plate })}
+            onDeletePlateType={(id) => operateConfiguration({ kind: 'deletePlateType', id })}
             onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind })}
             onDeleteVariety={(name) => operateConfiguration({ kind: 'deleteVariety', name })}
             onAddId={(variety, id) => operateConfiguration({ kind: 'addId', variety, id })}

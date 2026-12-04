@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ToolSettingsPage } from './ToolSettingsPage';
-import { demoConfigVarieties, demoDeviceConfigs, demoKinds, demoProcessKinds, demoStationConfigs } from '../app/demo/demo';
+import { demoConfigVarieties, demoDeviceConfigs, demoKinds, demoPlateTypes, demoProcessKinds, demoStationConfigs } from '../app/demo/demo';
 import { initialRoles } from '../features/auth/permissions';
 
 const meta = {
@@ -17,6 +17,10 @@ const meta = {
     offline: false,
     onAddProcessKind: () => Promise.resolve(null),
     onDeleteProcessKind: () => Promise.resolve(null),
+    onSaveKind: () => Promise.resolve(null),
+    onSavePlateType: () => Promise.resolve(null),
+    onDeletePlateType: () => Promise.resolve(null),
+    plateTypes: demoPlateTypes,
     onSaveVariety: () => Promise.resolve(null),
     onDeleteVariety: () => Promise.resolve(null),
     onAddId: () => Promise.resolve(null),

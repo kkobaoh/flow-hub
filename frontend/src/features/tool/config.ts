@@ -74,6 +74,58 @@ export interface StationConfig {
   readonly kinds: readonly string[];
 }
 
+/** 消耗品の種類の設定の下書き（入れた文字のまま）。 */
+export interface KindDraft {
+  readonly processKind: string;
+  readonly plate: string;
+  readonly carrier: string;
+  readonly capacity: string;
+}
+
+/** 消耗品の種類の設定の下書きを作る（決めていなければ空）。 */
+export function kindDraftOf(kind: ConsumableKindConfig): KindDraft {
+  const setup = kind.setup;
+  return {
+    processKind: setup?.processKind ?? '',
+    plate: setup?.carriage === 'plate' ? setup.plate : '',
+    carrier: setup?.carriage === 'carrier' ? setup.carrier : '',
+    capacity: setup?.carriage === 'carrier' ? String(setup.capacity) : '',
+  };
+}
+
+/** 消耗品の種類の設定を保存できない理由。品種があるあいだは、加工の種類を変えられない。 */
+export function kindProblem(draft: KindDraft, kind: ConsumableKindConfig): string | null {
+  return (
+    (draft.processKind === '' ? '加工の種類を選んでください。' : null) ??
+    (kind.hasVarieties && kind.setup !== null && kind.setup.processKind !== draft.processKind
+      ? `${kind.name} の品種があるので、加工の種類を変えられません。`
+      : null) ??
+    (kind.carriage === 'plate'
+      ? draft.plate === ''
+        ? 'プレートの種類を選んでください。'
+        : null
+      : (draft.carrier.trim() === '' ? 'キャリアの種類を入れてください。' : null) ??
+        (positive(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。'))
+  );
+}
+
+/** 下書きから、保存する消耗品の種類の設定を作る（保存できるときだけ呼ぶ）。 */
+export function kindSetupOf(draft: KindDraft, kind: ConsumableKindConfig): KindSetup {
+  return kind.carriage === 'plate'
+    ? { carriage: 'plate', processKind: draft.processKind, plate: draft.plate }
+    : { carriage: 'carrier', processKind: draft.processKind, carrier: draft.carrier.trim(), capacity: Number(draft.capacity) };
+}
+
+/** プレートの種類を保存できない理由。original は直す前のプレートの種類（加えるときは null）。 */
+export function plateTypeProblem(draft: { readonly id: string; readonly capacity: string }, existing: readonly string[], original: PlateTypeConfig | null): string | null {
+  return nameProblem(draft.id, 'プレートの種類の名前', existing, original?.id ?? null) ?? (positive(draft.capacity) ? null : '1枚に載る個数を、1 以上の整数で入れてください。');
+}
+
+/** プレートの種類を消すのを押せない理由。使っている消耗品の種類がなければ消せる。 */
+export function plateTypeDeleteBlockedReason(plate: PlateTypeConfig, kinds: readonly ConsumableKindConfig[]): string | null {
+  return plate.usedBy.length === 0 ? null : `${plate.usedBy.map((k) => kindName(k, kinds)).join('、')} が使っているので、消せません。`;
+}
+
 /** 届ける元のステーションの選び方（nearest：装置から近い順、oldest：古いものから）。 */
 export type StationSelection = 'nearest' | 'oldest';
 
@@ -102,6 +154,8 @@ export interface DeviceDraft {
   readonly panel: string;
   /** ストッカーごとのスロットの数。 */
   readonly slots: readonly string[];
+  /** プレートの置き場所の枚数（入れた文字のまま）。 */
+  readonly places: string;
   /** スロットに入れる優先順位（入れた文字のまま）。鍵は slotRankKey。空なら設定しない。 */
   readonly ranks: Readonly<Record<string, string>>;
 }
@@ -206,6 +260,7 @@ export function deviceDraftOf(device: DeviceConfig): DeviceDraft {
     id: device.id,
     panel: device.panel,
     slots: device.slots.map(String),
+    places: String(device.platePlaces),
     ranks: Object.fromEntries(device.ranks.map((r) => [slotRankKey(r.stocker, r.slot), String(r.rank)])),
   };
 }
@@ -215,7 +270,8 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
   const basic =
     nameProblem(draft.id, '装置の ID ', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
-    (draft.slots.length === 0 ? 'ストッカーを 1 つ以上加えてください。' : null);
+    (!/^\d+$/.test(draft.places.trim()) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
+    (draft.slots.length === 0 && Number(draft.places) === 0 ? 'ストッカーかプレートの置き場所を、1 つ以上入れてください。' : null);
   if (basic !== null) {
     return basic;
   }
