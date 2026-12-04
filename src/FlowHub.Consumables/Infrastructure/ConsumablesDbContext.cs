@@ -71,6 +71,15 @@ internal sealed class StationRow
     public string TransferPanel { get; set; } = string.Empty;
 }
 
+/// <summary>消耗品の管理の設定（1行だけ。Id は 1）。</summary>
+internal sealed class ConsumablesSettingRow
+{
+    public int Id { get; set; }
+
+    /// <summary>ステーションの選び方（<c>Nearest</c>、<c>Oldest</c>）。</summary>
+    public string StationSelection { get; set; } = string.Empty;
+}
+
 /// <summary>ステーションが扱える消耗品の種類。</summary>
 internal sealed class StationKindRow
 {
@@ -171,6 +180,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<StationKindRow> StationKinds => Set<StationKindRow>();
 
+    public DbSet<ConsumablesSettingRow> Settings => Set<ConsumablesSettingRow>();
+
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
 
     public DbSet<PlateTypeRow> PlateTypes => Set<PlateTypeRow>();
@@ -223,6 +234,14 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).HasMaxLength(IdLength);
             entity.Property(s => s.TransferPanel).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<ConsumablesSettingRow>(entity =>
+        {
+            entity.ToTable("settings");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).ValueGeneratedNever();
+            entity.Property(s => s.StationSelection).HasMaxLength(IdLength);
         });
 
         modelBuilder.Entity<StationKindRow>(entity =>

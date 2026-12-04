@@ -23,6 +23,7 @@ namespace FlowHub.Api.Composition;
 /// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数], "platePlaces" }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots", "platePlaces" }</c>）、<c>/configuration/devices/{id}/delete</c>。
 /// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/delete</c>。
 ///   装置とステーションでは、ほかに <c>panelUnavailable</c>、<c>slotsOccupied</c>、<c>exceedsStockerSetting</c>、<c>stationLimit</c>。
+/// - ステーションの選び方：<c>POST /configuration/station-selection</c>（<c>{ "rule": "nearest" | "oldest" }</c>）。
 /// - 入庫の予定：<c>POST /configuration/varieties/{id}/expected-arrivals</c>（<c>{ "consumable" }</c>）、<c>/configuration/expected-arrivals/{consumableId}/delete</c>。
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（名前が空、個数が1未満など）：400。
 /// 構成の変更権限と CSRF トークンが必要。
@@ -107,6 +108,10 @@ internal static partial class ConfigurationEndpoints
             RunAsync(logger, "ステーションの変更", id, () =>
                 consumables.UpdateStationAsync(ToStation(id, body), transferPanels(), cancellationToken)));
 
+        commands.MapGroup("").RequireScreenCommand("stationSelection").MapPost("/station-selection", (StationSelectionBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "ステーションの選び方の設定", body.Rule ?? "", () =>
+                consumables.SetStationSelectionAsync(ToSelection(body.Rule), cancellationToken)));
+
         commands.MapGroup("").RequireScreenCommand("stationDelete").MapPost("/stations/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ステーションの削除", id, () =>
                 consumables.DeleteStationAsync(new StationId(Required(id, "ステーション")), cancellationToken)));
@@ -148,6 +153,14 @@ internal static partial class ConfigurationEndpoints
             body.Capacity ?? throw new ArgumentException("1枚に載る個数を指定してください。", nameof(body)));
 
     /// <summary>画面から届いた順位を、品種の優先度にする（null なら設定しない）。1 未満は頼みの誤り（400）。</summary>
+
+    /// <summary>画面から届いた選び方にする。知らない選び方は頼みの誤り（400）。</summary>
+    private static StationSelectionRule ToSelection(string? rule) => rule switch
+    {
+        "nearest" => StationSelectionRule.Nearest,
+        "oldest" => StationSelectionRule.Oldest,
+        _ => throw new ArgumentException($"知らないステーションの選び方です（{rule}）。", nameof(rule)),
+    };
 
     private static string Required(string? value, string name) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException($"{name}を指定してください。", nameof(value)) : value;
@@ -206,5 +219,8 @@ internal static partial class ConfigurationEndpoints
     private sealed record SlotRankBody(int Stocker, int Slot, int Rank);
 
     /// <param name="Kinds">扱える消耗品の種類の ID（1つ以上）。</param>
+    /// <param name="Rule">選び方（<c>nearest</c>：装置から近い順、<c>oldest</c>：古いものから）。</param>
+    private sealed record StationSelectionBody(string? Rule);
+
     private sealed record StationBody(string? Id, string? Panel, IReadOnlyList<string>? Kinds);
 }

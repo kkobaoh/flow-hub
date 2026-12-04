@@ -525,6 +525,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("stationAdd", "/stations"),
             ("stationEdit", "/stations/UNKNOWN/edit"),
             ("stationDelete", "/stations/UNKNOWN/delete"),
+            ("stationSelection", "/station-selection"),
             ("arrivalAdd", "/varieties/UNKNOWN/expected-arrivals"),
             ("arrivalRemove", "/expected-arrivals/UNKNOWN/delete"),
         };
@@ -1289,6 +1290,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["cutter", "peeler"] }""");
         var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["peeler"] }""");
         var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S", "kinds": ["peeler"] }""");
+        var oldest = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "oldest" }""");
+        var unknownRule = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "random" }""");
         var deleted = await OperateAsync(client, "/configuration/devices/DEV-2/delete", "{}");
         var gone = await OperateAsync(client, "/configuration/stations/ST-9/delete", "{}");
 
@@ -1303,6 +1306,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, mixedKinds.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), station);
         Assert.Equal((HttpStatusCode.OK, "stationLimit"), secondStation);
+        Assert.Equal((HttpStatusCode.OK, "saved"), oldest);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownRule.Status);
+        Assert.Equal(StationSelectionRule.Oldest, system.Consumables.StationSelection);
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         var configuration = system.Consumables.ReadConfiguration();

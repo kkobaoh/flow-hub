@@ -442,6 +442,7 @@ describe('App', () => {
         varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], inUse: false}],
         devices: [],
         stations: [],
+        stationSelection: 'nearest',
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');

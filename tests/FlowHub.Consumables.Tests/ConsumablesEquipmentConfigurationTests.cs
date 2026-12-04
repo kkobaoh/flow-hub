@@ -87,6 +87,8 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety}");
 
+        public void SaveStationSelection(StationSelectionRule rule) => Calls.Add($"selection {rule}");
+
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
         public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id} {layout.TransferPanel} {string.Join(",", layout.SlotsPerStocker)}");

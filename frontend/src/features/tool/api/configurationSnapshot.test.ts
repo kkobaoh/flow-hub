@@ -13,6 +13,7 @@ const wire = {
   varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
   devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
   stations: [{ id: 'ST-1', panel: 'ST', inUse: false, kinds: ['peeler'] }],
+  stationSelection: 'oldest',
 };
 
 describe('parseConfiguration', () => {
@@ -33,6 +34,7 @@ describe('parseConfiguration', () => {
       varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
       devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
       stations: [{ id: 'ST-1', panel: 'ST', busy: false, kinds: ['peeler'] }],
+      stationSelection: 'oldest',
     });
   });
 
@@ -54,6 +56,7 @@ describe('parseConfiguration', () => {
     ['ないストッカーのスロット', { ...wire, devices: [{ ...wire.devices[0], occupied: [{ stocker: 3, slot: 1 }] }] }],
     ['置き場所の枚数が負', { ...wire, devices: [{ ...wire.devices[0], platePlaces: -1 }] }],
     ['ステーションの使われているかがない', { ...wire, stations: [{ id: 'ST-1', panel: 'ST', kinds: ['peeler'] }] }],
+    ['知らない選び方', { ...wire, stationSelection: 'random' }],
     ['ステーションの扱える種類がない', { ...wire, stations: [{ id: 'ST-1', panel: 'ST', inUse: false }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseConfiguration(value)).toThrow();
@@ -92,6 +95,7 @@ describe('configurationRequest（装置とステーション）', () => {
     expect(configurationRequest({ kind: 'addStation', station })).toEqual({ path: '/configuration/stations', body: { id: 'ST-1', panel: 'ST', kinds: ['cutter', 'grindstone'] } });
     expect(configurationRequest({ kind: 'editStation', station })).toEqual({ path: '/configuration/stations/ST-1/edit', body: { panel: 'ST', kinds: ['cutter', 'grindstone'] } });
     expect(configurationRequest({ kind: 'deleteStation', id: 'ST-1' })).toEqual({ path: '/configuration/stations/ST-1/delete', body: {} });
+    expect(configurationRequest({ kind: 'setStationSelection', rule: 'oldest' })).toEqual({ path: '/configuration/station-selection', body: { rule: 'oldest' } });
   });
 });
 

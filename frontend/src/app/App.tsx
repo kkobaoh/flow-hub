@@ -381,6 +381,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             varieties={server.configuration.snapshot.varieties}
             devices={server.configuration.snapshot.devices}
             stations={server.configuration.snapshot.stations}
+            stationSelection={server.configuration.snapshot.stationSelection}
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
@@ -394,6 +395,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onDeleteDevice={(id) => operateConfiguration({ kind: 'deleteDevice', id })}
             onSaveStation={(original, station) => operateConfiguration({ kind: original === null ? 'addStation' : 'editStation', station })}
             onDeleteStation={(id) => operateConfiguration({ kind: 'deleteStation', id })}
+            onSetStationSelection={(rule) => operateConfiguration({ kind: 'setStationSelection', rule })}
           />
         );
       case 'users':

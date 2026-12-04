@@ -74,6 +74,15 @@ export interface StationConfig {
   readonly kinds: readonly string[];
 }
 
+/** 届ける元のステーションの選び方（nearest：装置から近い順、oldest：古いものから）。 */
+export type StationSelection = 'nearest' | 'oldest';
+
+/** 選び方の名前と説明。 */
+export const STATION_SELECTIONS: readonly (readonly [StationSelection, string])[] = [
+  ['nearest', '装置から近い順（必要なものがそろうステーションのうち、装置までの経路が短いもの）'],
+  ['oldest', '古いものから（品種ごとに、入庫した日時が一番古いものがあるステーション）'],
+];
+
 /** 送るステーションの構成と、その下書き。 */
 export interface StationDraft {
   readonly id: string;

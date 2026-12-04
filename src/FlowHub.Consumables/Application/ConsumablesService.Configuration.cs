@@ -36,8 +36,23 @@ public sealed partial class ConsumablesService
         {
             Kinds = kinds,
             PlateTypes = plateTypes,
+            StationSelection = _stationSelection,
         };
     });
+
+    /// <summary>ステーションの選び方を変える（次の判断から効く）。</summary>
+    public Task<ConfigurationChangeResult> SetStationSelectionAsync(StationSelectionRule rule, CancellationToken cancellationToken) =>
+        ChangeConfigurationAsync("station-selection", () =>
+        {
+            if (!Enum.IsDefined(rule))
+            {
+                throw new ArgumentOutOfRangeException(nameof(rule), rule, "知らない選び方です。");
+            }
+
+            _persistence.SaveStationSelection(rule);
+            _stationSelection = rule;
+            return ConfigurationChangeResult.Saved;
+        }, cancellationToken);
 
     /// <summary>加工の種類を加える。</summary>
     public Task<ConfigurationChangeResult> AddProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken)

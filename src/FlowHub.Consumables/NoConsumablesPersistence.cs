@@ -49,6 +49,10 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SaveStationSelection(StationSelectionRule rule)
+    {
+    }
+
     public void DeleteVariety(VarietyId variety)
     {
     }

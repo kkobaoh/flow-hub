@@ -54,6 +54,7 @@ export type Permission =
   | 'stationAdd'
   | 'stationEdit'
   | 'stationDelete'
+  | 'stationSelection'
   | 'arrivalAdd'
   | 'arrivalRemove'
   | 'userAdmin'; // ユーザーとロールの管理
@@ -63,7 +64,7 @@ export type Permissions = ReadonlySet<Permission>;
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -129,6 +130,7 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['stationAdd', 'ステーションの追加'],
   ['stationEdit', 'ステーションの変更'],
   ['stationDelete', 'ステーションの削除'],
+  ['stationSelection', 'ステーションの選び方の設定'],
   ['arrivalAdd', '入庫予定の追加'],
   ['arrivalRemove', '入庫予定の解除'],
   ['userAdmin', 'ユーザーとロールの管理'],

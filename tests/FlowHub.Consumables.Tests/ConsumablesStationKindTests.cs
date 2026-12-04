@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
@@ -132,5 +133,36 @@ public class ConsumablesStationKindTests
         Assert.Equal((new AtStation(CutterStation), NeedsCheckReason.UnhandledKind), (p1.Location, p1.Check));
         Assert.Equal(NeedsCheckReason.NotNeeded, service.GetConsumable(new ConsumableId("C-1")).Check);
         Assert.Equal(NeedsCheckReason.UnhandledKind, service.GetConsumable(new ConsumableId("P-2")).Check);
+    }
+
+    [Fact]
+    public async Task ステーションの選び方は既定で装置から近い順で変えると構成に出る()
+    {
+        var service = Setup();
+        Assert.Equal(StationSelectionRule.Nearest, service.ReadConfiguration().StationSelection);
+
+        var result = await service.SetStationSelectionAsync(StationSelectionRule.Oldest, None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal(StationSelectionRule.Oldest, service.StationSelection);
+        Assert.Equal(StationSelectionRule.Oldest, service.ReadConfiguration().StationSelection);
+    }
+
+    [Fact]
+    public async Task 消耗品を出したステーションを覚えステーションにあるあいだと記録にないものはわからない()
+    {
+        var service = Setup();
+        service.RegisterConsumable(new ConsumableId("P-1"), PeelerA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(PeelerStation));
+        service.RegisterConsumable(new ConsumableId("P-2"), PeelerA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(PeelerStation));
+        var transport = new TransportId(1);
+        await service.OnTransferPermissionRequestedAsync(
+            new TransferPermissionRequested(EventMetadata.Start("test", TimeProvider.System), transport, ConsumablesService.Requester, ["P-1"], Endpoints.Station(PeelerStation), TransferSide.Load),
+            None);
+
+        await service.ReportTransferCompletedAsync(transport, [new ConsumableId("P-1")], None);
+
+        Assert.Equal(ConsumableOrigin.From(PeelerStation), service.OriginOf(new ConsumableId("P-1")));
+        Assert.Equal(ConsumableOrigin.Unknown, service.OriginOf(new ConsumableId("P-2")));
+        Assert.Equal(ConsumableOrigin.Unknown, service.OriginOf(new ConsumableId("Z-9")));
     }
 }

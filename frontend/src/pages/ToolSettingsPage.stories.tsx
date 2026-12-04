@@ -25,6 +25,8 @@ const meta = {
     onDeleteDevice: () => Promise.resolve(null),
     onSaveStation: () => Promise.resolve(null),
     onDeleteStation: () => Promise.resolve(null),
+    onSetStationSelection: () => Promise.resolve(null),
+    stationSelection: 'nearest',
   },
   decorators: [
     (Story) => (

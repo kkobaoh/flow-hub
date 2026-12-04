@@ -47,6 +47,51 @@ public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, 
 public sealed record StationStock(ConsumableId Consumable, StationId Station);
 
 /// <summary>
+/// 同じ品種が複数のステーションにあるとき、どのステーションから届けるかの選び方（docs/domain.md「ステーション」）。
+/// </summary>
+public enum StationSelectionRule
+{
+    /// <summary>装置から近い順（既定）。必要なものがそろうステーションのうち、装置までの経路の距離が短いもの。</summary>
+    Nearest,
+
+    /// <summary>古いものから。品種ごとに、入庫した日時が一番古いものがあるステーション。</summary>
+    Oldest,
+}
+
+/// <summary>消耗品を出したステーション（回収したものを返す先）。わからないこともある（再起動したときや、システムの外から来たもの）。</summary>
+public abstract record ConsumableOrigin
+{
+    private protected ConsumableOrigin()
+    {
+    }
+
+    /// <summary>わからない。</summary>
+    public static ConsumableOrigin Unknown { get; } = new UnknownOrigin();
+
+    public static ConsumableOrigin From(StationId station) => new KnownOrigin(station);
+}
+
+/// <summary>そのステーションから出した。</summary>
+public sealed record KnownOrigin : ConsumableOrigin
+{
+    internal KnownOrigin(StationId station)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        Station = station;
+    }
+
+    public StationId Station { get; }
+}
+
+/// <summary>わからない。</summary>
+public sealed record UnknownOrigin : ConsumableOrigin
+{
+    internal UnknownOrigin()
+    {
+    }
+}
+
+/// <summary>
 /// 配車に渡す受け渡しの場所（受け渡しパネルと、受け渡しの相手の参照）。
 /// </summary>
 public sealed record TransferEndpoint(PanelId Panel, string Endpoint);

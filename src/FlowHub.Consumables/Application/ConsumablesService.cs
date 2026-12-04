@@ -99,6 +99,12 @@ public sealed partial class ConsumablesService(
     /// <summary>未登録の ID として入庫した（品種の対応がなかった）消耗品。新品と直したら、補充の入庫に数える。</summary>
     private readonly HashSet<ConsumableId> _arrivedUnregistered = [];
 
+    /// <summary>消耗品を出したステーション（回収したものを返す先）。DB には残さず、再起動したら、わからないものとする。</summary>
+    private readonly Dictionary<ConsumableId, StationId> _origins = [];
+
+    /// <summary>ステーションの選び方。</summary>
+    private StationSelectionRule _stationSelection = StationSelectionRule.Nearest;
+
     /// <summary>出庫を頼んで、まだ出ていない消耗品（届ける候補にしない）。</summary>
     private readonly HashSet<ConsumableId> _shipping = [];
 
@@ -150,6 +156,8 @@ public sealed partial class ConsumablesService(
                 _settings[setting.Device] = new DeviceStockerSetting(setting.Counts, setting.Priorities, setting.Places);
             }
 
+            _stationSelection = configuration.StationSelection;
+
             foreach (var arrival in configuration.ExpectedArrivals)
             {
                 VarietyKind(arrival.Variety);
@@ -190,6 +198,15 @@ public sealed partial class ConsumablesService(
     /// <summary>品種が属する消耗品の種類。</summary>
     /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>
     public ConsumableKind KindOf(VarietyId variety) => Locked(() => VarietyKind(variety));
+
+    /// <summary>ステーションの選び方。</summary>
+    public StationSelectionRule StationSelection => Locked(() => _stationSelection);
+
+    /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
+    public ConsumableOrigin OriginOf(ConsumableId id) => Locked(() =>
+        _consumables.TryGetValue(id, out var consumable) && consumable.Location is not AtStation && _origins.TryGetValue(id, out var station)
+            ? ConsumableOrigin.From(station)
+            : ConsumableOrigin.Unknown);
 
     /// <summary>消耗品の種類の設定。</summary>
     /// <exception cref="InvalidOperationException">消耗品の種類を決めていないとき。</exception>
@@ -1005,6 +1022,11 @@ public sealed partial class ConsumablesService(
     private void Put(ConsumableView after)
     {
         var before = _consumables.GetValueOrDefault(after.Id);
+        if (before?.Location is AtStation from && after.Location is not AtStation)
+        {
+            _origins[after.Id] = from.Station; // ステーションを出た
+        }
+
         _consumables[after.Id] = after;
         Record(after.Id, HistoryChanges.Between(before is null ? null : StateOf(before), StateOf(after)));
     }
@@ -1017,6 +1039,8 @@ public sealed partial class ConsumablesService(
         {
             return null;
         }
+
+        _origins.Remove(id);
 
         Record(id, HistoryChanges.Between(StateOf(removed), null));
         return removed;

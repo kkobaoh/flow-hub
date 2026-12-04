@@ -56,6 +56,21 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("consumable_history", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ConsumablesSettingRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StationSelection")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("settings", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceRow", b =>
                 {
                     b.Property<string>("Id")

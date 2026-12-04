@@ -1,6 +1,6 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -16,6 +16,8 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly devices: readonly DeviceConfig[];
   /** ステーション（ID の順）。 */
   readonly stations: readonly StationConfig[];
+  /** 届ける元のステーションの選び方。 */
+  readonly stationSelection: StationSelection;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -69,6 +71,13 @@ function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | '
         carrier: text(k.carrier, `消耗品の種類 ${id} のキャリアの種類`),
         capacity: positiveInteger(k.capacity, `消耗品の種類 ${id} のキャリアに入る個数`),
       };
+}
+
+function selectionOf(value: unknown): StationSelection {
+  if (value !== 'nearest' && value !== 'oldest') {
+    throw new TypeError(`ステーションの選び方が正しくありません（${String(value)}）。`);
+  }
+  return value;
 }
 
 /** サーバーから届いた値を検証して、消耗品の構成にする。形が正しくなければ例外にする。 */
@@ -153,6 +162,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         kinds: texts(s.kinds, `ステーション ${id} の扱える消耗品の種類`),
       };
     }),
+    stationSelection: selectionOf(value.stationSelection),
   };
 }
 
@@ -169,7 +179,8 @@ export type ConfigurationCommand =
     }
   | { readonly kind: 'deleteDevice'; readonly id: string }
   | { readonly kind: 'addStation' | 'editStation'; readonly station: StationDraft }
-  | { readonly kind: 'deleteStation'; readonly id: string };
+  | { readonly kind: 'deleteStation'; readonly id: string }
+  | { readonly kind: 'setStationSelection'; readonly rule: StationSelection };
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
@@ -235,6 +246,8 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: `/configuration/stations/${segment(command.station.id)}/edit`, body: { panel: command.station.panel, kinds: command.station.kinds } };
     case 'deleteStation':
       return { path: `/configuration/stations/${segment(command.id)}/delete`, body: {} };
+    case 'setStationSelection':
+      return { path: '/configuration/station-selection', body: { rule: command.rule } };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -311,6 +324,8 @@ function subjectOf(command: ConfigurationCommand): string {
     case 'editStation':
     case 'deleteStation':
       return 'ステーション';
+    case 'setStationSelection':
+      return 'ステーションの選び方';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

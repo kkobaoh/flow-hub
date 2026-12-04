@@ -232,6 +232,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var slotRanks = await context.DeviceSlotRanks.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stations = await context.Stations.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stationKinds = await context.StationKinds.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var setting = await context.Settings.FindAsync([SettingsId], cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateTypes = await context.PlateTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -302,6 +303,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             PlateTypes = [.. plateTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
                 .Select(p => new PlateTypeSettings(new PlateTypeId(p.Id), p.Capacity))],
+            StationSelection = setting is null ? StationSelectionRule.Nearest : Enum.Parse<StationSelectionRule>(setting.StationSelection),
         };
     }
 
@@ -562,6 +564,23 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.StationKinds.AddRange(KindRows(layout));
         context.SaveChanges();
     }
+
+    public void SaveStationSelection(StationSelectionRule rule)
+    {
+        using var context = _createContext();
+        var row = context.Settings.Find(SettingsId);
+        if (row is null)
+        {
+            row = new ConsumablesSettingRow { Id = SettingsId };
+            context.Settings.Add(row);
+        }
+
+        row.StationSelection = rule.ToString();
+        context.SaveChanges();
+    }
+
+    /// <summary>設定の行の ID（1行だけ）。</summary>
+    private const int SettingsId = 1;
 
     /// <summary>ステーションが扱える消耗品の種類の行。</summary>
     private static IEnumerable<StationKindRow> KindRows(StationLayout layout) =>

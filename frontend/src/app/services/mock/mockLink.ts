@@ -495,6 +495,9 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       }
       world.stations = world.stations.filter((s) => s.id !== command.id);
       return 'saved';
+    case 'setStationSelection':
+      world.stationSelection = command.rule;
+      return 'saved';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

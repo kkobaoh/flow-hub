@@ -27,6 +27,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onDeleteDevice: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveStation: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteStation: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSetStationSelection: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const view = render(
     <ToolSettingsPage
@@ -35,6 +36,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       varieties={varieties}
       devices={devices}
       stations={stations}
+      stationSelection="nearest"
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -262,6 +264,23 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(dialog(container), 'ステーションを保存する'));
 
     expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST-2', panel: 'D2', kinds: ['cutter', 'grindstone'] });
+  });
+
+  it('ステーションの選び方を変えると送り、権限がなければ変えられない', async () => {
+    const { container, onSetStationSelection } = setup();
+    click(tab(container, 'ステーション'));
+    const rule = select(container, '届ける元のステーションの選び方');
+    expect(rule.value).toBe('nearest');
+
+    await act(async () => {
+      change(rule, 'oldest');
+      await Promise.resolve();
+    });
+
+    expect(onSetStationSelection).toHaveBeenCalledWith('oldest');
+    const viewer = setup({ permissions: new Set(['stationEdit']) });
+    click(tab(viewer.container, 'ステーション'));
+    expect(select(viewer.container, '届ける元のステーションの選び方').disabled).toBe(true);
   });
 
   it('ステーションの一覧に、扱える消耗品の種類の名前を出す', () => {

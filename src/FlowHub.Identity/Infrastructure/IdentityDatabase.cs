@@ -222,6 +222,12 @@ public static class IdentityDatabase
                     DELETE FROM role_permissions WHERE Permission = 'processTypeEdit';
                     PRAGMA user_version = 12;
                     """, cancellationToken).ConfigureAwait(false);
+            if (versions.Single() < 13)
+                await context.Database.ExecuteSqlRawAsync("""
+                    INSERT OR IGNORE INTO role_permissions (RoleId, Permission)
+                    SELECT RoleId, 'stationSelection' FROM role_permissions WHERE Permission = 'stationEdit';
+                    PRAGMA user_version = 13;
+                    """, cancellationToken).ConfigureAwait(false);
             await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         await InitializeRolesAsync(context, cancellationToken).ConfigureAwait(false);

@@ -50,6 +50,9 @@ public interface IConsumablesPersistence
     /// <summary>ステーションを保存する（なければ加え、あれば受け渡しパネルを置き換える）。</summary>
     void SaveStation(StationLayout layout);
 
+    /// <summary>ステーションの選び方を保存する。</summary>
+    void SaveStationSelection(StationSelectionRule rule);
+
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationId station);
 }
@@ -118,4 +121,7 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>プレートの種類。</summary>
     public IReadOnlyList<PlateTypeSettings> PlateTypes { get; init; } = [];
+
+    /// <summary>ステーションの選び方（保存していなければ、装置から近い順）。</summary>
+    public StationSelectionRule StationSelection { get; init; } = StationSelectionRule.Nearest;
 }

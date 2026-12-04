@@ -25,6 +25,8 @@ import {
   type ProcessKind,
   type StationConfig,
   type StationDraft,
+  type StationSelection,
+  STATION_SELECTIONS,
   type Variety,
 } from '../features/tool/config';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -39,6 +41,8 @@ export interface ToolSettingsPageProps {
   readonly varieties: readonly Variety[];
   readonly devices: readonly DeviceConfig[];
   readonly stations: readonly StationConfig[];
+  /** 届ける元のステーションの選び方。 */
+  readonly stationSelection: StationSelection;
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -58,6 +62,7 @@ export interface ToolSettingsPageProps {
   readonly onDeleteDevice: (id: string) => Promise<string | null>;
   readonly onSaveStation: (original: string | null, station: StationDraft) => Promise<string | null>;
   readonly onDeleteStation: (id: string) => Promise<string | null>;
+  readonly onSetStationSelection: (rule: StationSelection) => Promise<string | null>;
 }
 
 type Tab = 'process' | 'variety' | 'device' | 'station';
@@ -91,7 +96,8 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
   const canDelete = props.permissions.has(`${prefix}Delete`);
   const canAddId = props.permissions.has('arrivalAdd');
   const canRemoveId = props.permissions.has('arrivalRemove');
-  const allowed = canAdd || canEdit || canDelete || (tab === 'variety' && (canAddId || canRemoveId));
+  const canSetSelection = props.permissions.has('stationSelection');
+  const allowed = canAdd || canEdit || canDelete || (tab === 'variety' && (canAddId || canRemoveId)) || (tab === 'station' && canSetSelection);
   const blocked = allowed ? null : NO_PERMISSION;
   const close = () => setDialog(null);
   const usedPanels = [...props.devices.map((d) => d.panel), ...props.stations.map((s) => s.panel)];
@@ -235,6 +241,19 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         </Table>
       )}
 
+      {tab === 'station' && (
+        <div className="flex flex-col gap-1.5">
+          <Choice
+            label="届ける元のステーションの選び方"
+            value={props.stationSelection}
+            options={STATION_SELECTIONS}
+            unselected={false}
+            disabled={!serverEnabled || !canSetSelection}
+            onChange={(rule) => void send(() => props.onSetStationSelection(rule as StationSelection))}
+          />
+          <p className="m-0 text-[13px] text-ink-muted">同じ品種が複数のステーションにあるとき、どのステーションから届けるかを決めます。そのステーションが扱える消耗品の種類だけを候補にします。</p>
+        </div>
+      )}
       {tab === 'station' && (
         <Table
           note="ステーションの仕様が決まるまでは、スペースの数は扱いません。ステーションの選び方のルールが決まるまでは、1台だけ登録できます。"

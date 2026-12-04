@@ -52,11 +52,15 @@ public sealed record ConsumablesConfigurationView(
     /// <summary>プレートの種類（ID の順）。</summary>
     public IReadOnlyList<PlateTypeView> PlateTypes { get; init; } = [];
 
+    /// <summary>ステーションの選び方。</summary>
+    public StationSelectionRule StationSelection { get; init; } = StationSelectionRule.Nearest;
+
     public bool Equals(ConsumablesConfigurationView? other) =>
         other is not null
         && ProcessTypes.SequenceEqual(other.ProcessTypes)
         && Kinds.SequenceEqual(other.Kinds)
         && PlateTypes.SequenceEqual(other.PlateTypes)
+        && StationSelection == other.StationSelection
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
         && Stations.SequenceEqual(other.Stations);

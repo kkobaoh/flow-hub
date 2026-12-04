@@ -24,6 +24,9 @@ internal sealed record ConfigurationSnapshot(
 {
     public bool LocationsOnly { get; init; }
 
+    /// <summary>ステーションの選び方（<c>nearest</c>：装置から近い順、<c>oldest</c>：古いものから）。</summary>
+    public string StationSelection { get; init; } = "nearest";
+
     public static ConfigurationSnapshot From(long version, ConsumablesConfigurationView configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -48,7 +51,15 @@ internal sealed record ConfigurationSnapshot(
                 Ranks = [.. d.SlotRanks.OrderBy(pair => pair.Key).Select(pair => new SlotRankView(pair.Key.Stocker, pair.Key.Slot, pair.Value))],
                 PlatePlaces = d.PlatePlaces,
             })],
-            [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse) { Kinds = [.. s.Kinds.Select(k => k.Id)] })]);
+            [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse) { Kinds = [.. s.Kinds.Select(k => k.Id)] })])
+        {
+            StationSelection = configuration.StationSelection switch
+            {
+                StationSelectionRule.Nearest => "nearest",
+                StationSelectionRule.Oldest => "oldest",
+                _ => throw new ArgumentOutOfRangeException(nameof(configuration), configuration.StationSelection, "知らないステーションの選び方です。"),
+            },
+        };
     }
 
     public bool Equals(ConfigurationSnapshot? other) =>
@@ -59,7 +70,8 @@ internal sealed record ConfigurationSnapshot(
         && PlateTypes.SequenceEqual(other.PlateTypes)
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
-        && Stations.SequenceEqual(other.Stations);
+        && Stations.SequenceEqual(other.Stations)
+        && StationSelection == other.StationSelection;
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }

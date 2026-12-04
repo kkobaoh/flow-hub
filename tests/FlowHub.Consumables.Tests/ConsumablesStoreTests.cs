@@ -455,6 +455,17 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ステーションの選び方を保存し次に開いたときに戻す()
+    {
+        var store = await OpenAsync();
+        Assert.Equal(StationSelectionRule.Nearest, (await store.LoadAsync(Token)).StationSelection);
+
+        store.SaveStationSelection(StationSelectionRule.Oldest);
+
+        Assert.Equal(StationSelectionRule.Oldest, (await (await OpenAsync()).LoadAsync(Token)).StationSelection);
+    }
+
+    [Fact]
     public async Task 品種を消すと入庫の予定とストッカーの設定の行も一緒に消える()
     {
         var store = await OpenAsync();

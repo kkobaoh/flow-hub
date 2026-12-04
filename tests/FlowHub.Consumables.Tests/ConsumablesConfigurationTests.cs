@@ -105,6 +105,8 @@ public class ConsumablesConfigurationTests
 
         public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety} {kind}");
 
+        public void SaveStationSelection(StationSelectionRule rule) => Calls.Add($"selection {rule}");
+
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
         public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id}");
