@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <InternalsVisibleTo Include="FlowHub.Consumables.Tests" />
+    <InternalsVisibleTo Include="FlowHub.Notifications.Tests" />
+    <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
-    <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
-    <ProjectReference Include="..\FlowHub.Map\FlowHub.Map.csproj" />
+    <ProjectReference Include="..\FlowHub.Notifications.Contracts\FlowHub.Notifications.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

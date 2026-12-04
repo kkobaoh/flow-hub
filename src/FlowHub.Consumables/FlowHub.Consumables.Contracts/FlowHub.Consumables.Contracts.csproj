@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Consumables がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Consumables）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Consumables" />
+    <InternalsVisibleTo Include="FlowHub.Consumables.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Map\FlowHub.Map.Contracts\FlowHub.Map.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Dispatching\FlowHub.Dispatching.Contracts\FlowHub.Dispatching.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

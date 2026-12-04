@@ -4,4 +4,8 @@
     <InternalsVisibleTo Include="FlowHub.Routing.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\FlowHub.Routing.Contracts\FlowHub.Routing.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>

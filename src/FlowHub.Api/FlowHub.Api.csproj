@@ -6,17 +6,20 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
+    <ProjectReference Include="..\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
+    <ProjectReference Include="..\FlowHub.Notifications\FlowHub.Notifications\FlowHub.Notifications.csproj" />
+    <ProjectReference Include="..\FlowHub.Identity\FlowHub.Identity\FlowHub.Identity.csproj" />
+    <ProjectReference Include="..\FlowHub.Traffic\FlowHub.Traffic\FlowHub.Traffic.csproj" />
+    <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
+    <ProjectReference Include="..\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />
+    <ProjectReference Include="..\FlowHub.ToolPlanning\FlowHub.ToolPlanning\FlowHub.ToolPlanning.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
-    <ProjectReference Include="..\FlowHub.Identity\FlowHub.Identity.csproj" />
-    <ProjectReference Include="..\FlowHub.Map\FlowHub.Map.csproj" />
-    <ProjectReference Include="..\FlowHub.Routing\FlowHub.Routing.csproj" />
-    <ProjectReference Include="..\FlowHub.Traffic\FlowHub.Traffic.csproj" />
-    <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
-    <ProjectReference Include="..\FlowHub.ToolPlanning\FlowHub.ToolPlanning.csproj" />
-    <ProjectReference Include="..\FlowHub.Consumables\FlowHub.Consumables.csproj" />
     <ProjectReference Include="..\FlowHub.Simulator\FlowHub.Simulator.csproj" />
     <ProjectReference Include="..\FlowHub.Gateway\FlowHub.Gateway.csproj" />
-    <ProjectReference Include="..\FlowHub.Notifications\FlowHub.Notifications.csproj" />
   </ItemGroup>
 
   <ItemGroup>

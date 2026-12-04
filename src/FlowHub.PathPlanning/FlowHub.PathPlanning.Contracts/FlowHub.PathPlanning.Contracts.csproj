@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PathPlanning がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.PathPlanning）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.PathPlanning" />
+    <InternalsVisibleTo Include="FlowHub.PathPlanning.Tests" />
+  </ItemGroup>
+
+</Project>

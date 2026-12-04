@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Routing がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Routing）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Routing" />
+    <InternalsVisibleTo Include="FlowHub.Routing.Tests" />
+  </ItemGroup>
+
+</Project>

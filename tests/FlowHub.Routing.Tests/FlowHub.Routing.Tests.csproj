@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
   </ItemGroup>
 
 </Project>

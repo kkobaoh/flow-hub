@@ -20,9 +20,10 @@ public class LayerAndEventRulesTests
         Infrastructure,
     }
 
-    public static TheoryData<string> Contexts => new(ContextRules.ContextAssemblies.Select(a => a.GetName().Name!));
+    public static TheoryData<string> Contexts => new(ContextRules.AllowedReferences.Keys);
 
-    private static Type[] TypesOf(string context) => Assembly.Load(context).GetTypes();
+    /// <summary>コンテキストの型（本体と Contracts）。</summary>
+    private static Type[] TypesOf(string context) => [.. ContextRules.AssembliesOf(context).SelectMany(a => a.GetTypes())];
 
     private static IEnumerable<Type> AllContextTypes => ContextRules.ContextAssemblies.SelectMany(a => a.GetTypes());
 
@@ -156,6 +157,24 @@ public class LayerAndEventRulesTests
     }
 
     /// <summary>
+    /// Contracts のプロジェクトには Contracts の名前空間（FlowHub.コンテキスト.Contracts）の型だけを置き、本体には置かない。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void Contractsの名前空間の型はContractsのプロジェクトにだけ置く(string context)
+    {
+        var contracts = context + ContextRules.ContractsSuffix;
+        var misplaced = TypesOf(context)
+            .Where(type => type.Namespace?.StartsWith("FlowHub.", StringComparison.Ordinal) == true)
+            .Where(type => (type.Assembly.GetName().Name == contracts) != (type.Namespace == contracts))
+            .Select(type => $"{type.Assembly.GetName().Name}: {type.FullName}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(misplaced);
+    }
+
+    /// <summary>
     /// ほかのコンテキストに見せる値の型は、struct にしない（struct は default で作ると、検証を通らずにできてしまうため）。
     /// enum は除く。
     /// </summary>
@@ -221,7 +240,7 @@ public class LayerAndEventRulesTests
         var violations = AllContextTypes
             .Where(type => !type.IsAbstract && SubscribedEvent(type) is not null)
             .Select(type => (Subscriber: type, Event: SubscribedEvent(type)!))
-            .Where(pair => !ContextRules.AllowedReferences[pair.Subscriber.Assembly.GetName().Name!].Contains(pair.Event.Assembly.GetName().Name))
+            .Where(pair => !ContextRules.AllowedReferences[ContextRules.ContextOf(pair.Subscriber.Assembly)].Contains(ContextRules.ContextOf(pair.Event.Assembly)))
             .Select(pair => $"{pair.Subscriber.FullName} → {pair.Event.FullName}")
             .ToArray();
 

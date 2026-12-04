@@ -481,7 +481,9 @@ SB ─ P1 ─ P2 ─ P3 ─ P4 ─ SB2         SB, SB2：待機パネル（SB2 �
 ```
 src/
   FlowHub.BuildingBlocks/
-  FlowHub.Map/
+  FlowHub.Map/           （コンテキストは、どれも下に2つのプロジェクトを持つ）
+    FlowHub.Map/           本体（Domain、Application、Infrastructure、直下の入り口）
+    FlowHub.Map.Contracts/ ほかのコンテキストに見せる型
   FlowHub.Routing/
   FlowHub.PathPlanning/
   FlowHub.Notifications/
@@ -516,34 +518,40 @@ frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vite
 
 ### コンテキストの中
 
-どのコンテキストも、同じフォルダ（名前空間）に分けます。マップを例にします。
+どのコンテキストも、ディレクトリの下に、本体と Contracts の2つのプロジェクトを持ち、同じフォルダ（名前空間）に分けます。配車を例にします。
 
 ```
-FlowHub.Map/
-  InMemoryMap.cs        直下：入り口だけ（DB を使わない窓口を作る、など）
-  Contracts/            ほかのコンテキストに見せる型（public）
-    PanelId.cs            ID などの値の型
-    MapSnapshot.cs        外に渡すと決めた形
-    IMapStore.cs          窓口のインターフェース（読む側の IMapStore、編集する側の IMapEditor）
-  Domain/               中の判断と計算（internal）
-    MapValidator.cs
-  Application/          中の窓口とポート（internal）。ロック、手元の写し、決まりごと
-    MapService.cs
-    IMapRepository.cs     残す先のポート
-  Infrastructure/       DB の実装（internal）。外に見せるのは MapDatabase.OpenAsync だけ
-    DbMapRepository.cs
-    InMemoryMapRepository.cs
-    MapDbContext.cs
-    Migrations/
+FlowHub.Dispatching/              コンテキストのディレクトリ
+  FlowHub.Dispatching.Contracts/    Contracts のプロジェクト：ほかのコンテキストに見せる型（public）
+    TransportId.cs                    ID などの値の型
+    TransportOrder.cs                 外に渡すと決めた形
+    IDispatchingService.cs            窓口のインターフェース
+    DispatchingEvents.cs              イベント
+  FlowHub.Dispatching/              本体のプロジェクト
+    Domain/                           中の判断と計算（internal）
+      Transport.cs
+    Application/                      中の窓口とポート。ロック、後始末、決まりごと
+      DispatchingService.cs
+    Infrastructure/                   DB の実装（internal）。外に見せるのは DispatchingDatabase だけ
+      Migrations/
 ```
+
+- 本体は、自分の Contracts と、依存してよい相手の **Contracts だけ** を参照します。相手の本体（Domain、Application、Infrastructure）は、コンパイルの時点で使えません。
+- Contracts は、本体を参照しません（依存してよい相手の Contracts と BuildingBlocks だけ）。値の型を作るときの検証に要る部品は、Contracts に `internal` で置きます（例：マップの `MapValidator`、ルーティングの `Angles`）。
+- Contracts の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で、本体とテストにだけ見せます。
+- 本体まで参照してよい例外は、`ContextRules.cs` の `MayReferenceImplementation` に書きます。今あるのは次の4つです。
+  - 交通整理 → ルーティング、全台の経路の計画（計算を始める入り口 `RoutePlanner`、`PrioritizedPlanner` を、じかに作る）
+  - 消耗品の搬送計画 → 消耗品の管理（窓口のクラス `ConsumablesService` を、じかに使う）
+  - Simulator → 消耗品の管理（同上）
+  - Gateway → 交通整理（AGV とのやり取りの入り口 `AgvLink` を、じかに使う）
 
 | 置き場 | 置くもの | 公開 | 変えるとき |
 |---|---|---|---|
-| `Contracts/` | ほかのコンテキストに見せる型：ID などの値の型、外に渡すと決めた形、窓口のインターフェース、イベント、組み立てが差すポート | public | 使う側への影響を考える（軽々しく変えない） |
+| Contracts のプロジェクト | ほかのコンテキストに見せる型：ID などの値の型、外に渡すと決めた形、窓口のインターフェース、イベント、組み立てが差すポート | public | 使う側への影響を考える（軽々しく変えない） |
 | `Domain/` | 判断と計算（副作用なし） | internal | 自由に直せる |
 | `Application/` | 窓口の実装、ロック、後始末、残す先のポート | internal（組み立てが作る窓口だけ public） | 自由に直せる |
 | `Infrastructure/` | DB や通信の実装 | internal（DB を開く入り口 `…Database` だけ public） | 自由に直せる |
-| 直下 | 入り口（DB を使わない窓口を作るクラス、DB を使わないときの実装、計算を始めるクラス） | public | 使う側への影響を考える |
+| 本体の直下 | 入り口（DB を使わない窓口を作るクラス、DB を使わないときの実装、計算を始めるクラス） | public | 使う側への影響を考える |
 
 配車コンテキストでは、次のように型を参照します。矢印は、参照する側から参照される側へ向かいます。
 
@@ -566,14 +574,17 @@ flowchart LR
 
 実行時には、Application の `DispatchingRegistry` が `IDispatchingRegistryRepository` を通して保存を依頼し、Infrastructure が DB に書き込みます。保存用インターフェースを Application が定義するため、コードの依存は図のとおり Infrastructure から Application に向かいます。
 
-- 名前空間は、フォルダに合わせます（例：`FlowHub.Map.Contracts`）。
-- Routing と PathPlanning は、状態を持たない計算だけなので、`Application/` と `Infrastructure/` を持ちません。直下の `RoutePlanner`、`PrioritizedPlanner` が計算を始める入り口で、中の部品は `Domain/` に置きます。
+- 名前空間は、プロジェクトとフォルダに合わせます（例：`FlowHub.Map.Contracts`、`FlowHub.Map.Application`）。
+- Routing と PathPlanning は、状態を持たない計算だけなので、`Application/` と `Infrastructure/` を持ちません。本体の直下の `RoutePlanner`、`PrioritizedPlanner` が計算を始める入り口で、中の部品は `Domain/` に置きます（Routing とマップは、今は `Domain/` に置く部品がありません）。
 - アーキテクチャテストで、次を守らせます。
-  - 直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は `Contracts/` に置く）
+  - コンテキストのディレクトリには、本体と Contracts の2つのプロジェクトだけを置く
+  - Contracts の名前空間の型は、Contracts のプロジェクトにだけ置く
+  - 参照してよいのは、相手の Contracts だけ（例外は `ContextRules.cs` に書いた相手）
+  - 本体の直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は Contracts に置く）
   - `Infrastructure/` が公開するのは、DB を開く入り口だけ
   - 使う側（`FlowHub.Api`、Gateway、Simulator）が使う `Infrastructure/` の型も、DB を開く入り口だけ
   - ほかのコンテキストに見せる値の型は struct にしない（`default` で検証を通らずに作れるため）
-  - `Contracts/` の型は、null で意味（「なし」「わからない」など）を表さない（null になりうる項目を置かず、状態ごとの型で表す）
+  - Contracts の型は、null で意味（「なし」「わからない」など）を表さない（null になりうる項目を置かず、状態ごとの型で表す）
   - 層の間の依存の向き
 - 利用者とロール（Identity）は、管理の操作（管理者か確かめる → 重なりや最後の管理者を確かめる → 書き込む）を1つの DB のトランザクションにするため、**作業の単位のポート**（`Application/IIdentityStore.cs` の `IIdentityWork`）を使います。
   - Application が `BeginAdministrationAsync` で作業を始め（トランザクションを開き、管理者のロールの行を押さえる）、読んで、決まりごとで判断し、書いて、`CommitAsync` で確定します。確定しないまま閉じたら、書いたものは捨てます。

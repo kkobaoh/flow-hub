@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ToolPlanning がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.ToolPlanning）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.ToolPlanning" />
+    <InternalsVisibleTo Include="FlowHub.ToolPlanning.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.Consumables\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

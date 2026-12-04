@@ -262,13 +262,18 @@ flowchart TD
 
 #### ルール
 
-- **1つのコンテキストを1つのプロジェクト** にします。
+- **1つのコンテキストを、1つのディレクトリ（`src/FlowHub.<コンテキスト>/`）と、その下の2つのプロジェクト** にします。
+  - **本体（`FlowHub.<コンテキスト>`）**：`Domain`、`Application`、`Infrastructure` と、直下の入り口。中の型を置きます。
+  - **Contracts（`FlowHub.<コンテキスト>.Contracts`）**：ほかのコンテキストに見せる型だけを置きます。本体を参照しません。
+  - **ほかのコンテキストは、相手の Contracts だけを参照します。** 本体まで参照してよいのは、`ContextRules.cs` に例外として書いた相手だけです（相手の入り口や窓口のクラスを、じかに使っているもの）。例外を増やすときは、ユーザーに確認します。
+  - Contracts の中の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で本体とテストにだけ見せます。
 - ほかのコンテキストに公開するインターフェースと DTO だけを `public` にし、**それ以外は `internal`** にします。テストからは `InternalsVisibleTo` で参照します。
-- コンテキストの中は、**`Contracts`、`Domain`、`Application`、`Infrastructure` のフォルダ（名前空間）** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
+- コンテキストの中は、**`Contracts`（Contracts のプロジェクト）と、`Domain`、`Application`、`Infrastructure`（本体のプロジェクトのフォルダ）の名前空間** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。
   - **`Contracts`**：ほかのコンテキストに見せる型（ID などの値の型、公開する形、窓口のインターフェース、イベント、ポート）。ドメインの型のうち、外に渡すと決めたものだけを置き、軽々しく変えません。
+    - Contracts の型は、本体の型（`Domain` など）を使えません。値の型を作るときの検証に要る部品は、Contracts に `internal` で置きます（例：`MapValidator`）。
   - **`Domain`、`Application`**：中の型（`internal`）。自由に直せます。
   - **`Infrastructure`**：DB や通信の実装（`internal`）。外に見せるのは、DB を開く入り口（`…Database`）だけです。
-  - **直下（`FlowHub.<コンテキスト>`）**：入り口など、技術的に要るものだけ（DB を使わない窓口を作るクラス、計算を始めるクラスなど）。
+  - **本体の直下（`FlowHub.<コンテキスト>`）**：入り口など、技術的に要るものだけ（DB を使わない窓口を作るクラス、計算を始めるクラスなど）。
   - Contracts と直下、Infrastructure の公開の決まりは、アーキテクチャテストで守らせます。
 - コンテキストの間の依存と、層の間の依存は、**アーキテクチャテストで機械的に守らせます**。
 - DB は、**コンテキストごとに PostgreSQL のスキーマを分けます**。ほかのコンテキストのテーブルは直接読みません。
@@ -276,7 +281,7 @@ flowchart TD
   - SQLite にはスキーマがないので、**コンテキストごとに別の DB ファイル** にします。
   - マイグレーションは **PostgreSQL 用だけ** 作ります。SQLite は、今のモデルからテーブルを作ります（`EnsureCreated`）。
     - マイグレーションを作る道具（`dotnet-ef`）は、リポジトリのローカルツールです（初めて使うときは `dotnet tool restore`）。
-    - 作り方：`dotnet ef migrations add <名前> --project src/FlowHub.<コンテキスト> --startup-project src/FlowHub.Api --context <コンテキスト>DbContext --output-dir Infrastructure/Migrations`
+    - 作り方：`dotnet ef migrations add <名前> --project src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト> --startup-project src/FlowHub.Api --context <コンテキスト>DbContext --output-dir Infrastructure/Migrations`
     - DbContext は、コンテキストの `Infrastructure` に `internal` で置きます。組み立て側には、DB の設定を受け取って開く入り口（例：`MapDatabase.OpenAsync`）だけを公開します。
   - DB に頼む検索は単純に保ちます（DB の種類による違いを避けるため）。
   - DB を使うテストは、基本的に **SQLite** で流します。テストは、できるだけ **軽く、たくさん回せる** ように保ちます。
@@ -316,7 +321,7 @@ flowchart TD
 
 #### ディレクトリとビルド
 
-- ディレクトリの一覧は、[docs/development.md](docs/development.md) の「ディレクトリ」にあります。プロジェクトは `src/FlowHub.<コンテキスト>`、テストは `tests/FlowHub.<コンテキスト>.Tests`、画面は `frontend/` です。
+- ディレクトリの一覧は、[docs/development.md](docs/development.md) の「ディレクトリ」にあります。コンテキストのプロジェクトは `src/FlowHub.<コンテキスト>/` の下の本体と Contracts、テストは `tests/FlowHub.<コンテキスト>.Tests`、画面は `frontend/` です。
 - サーバーサイドは **ASP.NET（.NET 10）** です。
 - テストフレームワークは **xUnit v3** を使います。テストの実行基盤は **Microsoft Testing Platform** です（`global.json` で指定）。`dotnet test` で全テストを実行します。
 - テストがまだないテストプロジェクトには、csproj に `<AllowNoTests>true</AllowNoTests>` を付けます（0件でも失敗扱いにしないため）。**テストを書いたら外します。**

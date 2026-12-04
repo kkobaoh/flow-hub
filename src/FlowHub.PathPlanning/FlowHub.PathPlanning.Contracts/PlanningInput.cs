@@ -1,5 +1,3 @@
-using FlowHub.PathPlanning.Domain;
-
 namespace FlowHub.PathPlanning.Contracts;
 
 /// <summary>

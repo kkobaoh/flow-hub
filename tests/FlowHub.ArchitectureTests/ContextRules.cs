@@ -18,8 +18,22 @@ internal enum ProjectRole
     Host,
 }
 
-/// <summary>プロジェクトの決まり：役割と、参照してよい相手（名前は FlowHub. を付けたもの）。</summary>
-internal sealed record ProjectRule(string Name, ProjectRole Role, IReadOnlyList<string> MayReference);
+/// <summary>
+/// プロジェクトの決まり：役割と、参照してよい相手（名前は FlowHub. を付けたもの）。
+/// コンテキストは、<c>src/FlowHub.X/</c> の下に、本体（<c>FlowHub.X</c>）と Contracts（<c>FlowHub.X.Contracts</c>）の2つのプロジェクトを持つ。
+/// 相手がコンテキストのとき、参照してよいのは、その Contracts だけ。
+/// </summary>
+internal sealed record ProjectRule(string Name, ProjectRole Role, IReadOnlyList<string> MayReference)
+{
+    /// <summary>
+    /// 本体まで参照してよい相手（例外）。相手の入り口のクラスや窓口のクラスを、じかに使っているもの。
+    /// 増やすときは、構成の決めごとなので、ユーザーに確認する。
+    /// </summary>
+    public IReadOnlyList<string> MayReferenceImplementation { get; init; } = [];
+}
+
+/// <summary>アセンブリと、そのアセンブリが参照してよい相手のアセンブリ。</summary>
+internal sealed record AssemblyRule(string Assembly, IReadOnlyList<string> MayReference);
 
 /// <summary>
 /// プロジェクトの間の依存の決まり。**依存の向きの決まりのもとは、ここだけ**（AGENTS.md は、ここを指す）。
@@ -41,17 +55,21 @@ internal static class ContextRules
         Rule("PathPlanning", ProjectRole.Context), // 同上
         Rule("Notifications", ProjectRole.Context), // 組み立てだけが参照する
         Rule("Identity", ProjectRole.Context), // 組み立てだけが参照する
-        Rule("Traffic", ProjectRole.Context, BuildingBlocks, "Routing", "PathPlanning", "Map"),
+        // 計算を始める入り口（RoutePlanner、PrioritizedPlanner）を、じかに作って使う
+        Rule("Traffic", ProjectRole.Context, BuildingBlocks, "Routing", "PathPlanning", "Map") with { MayReferenceImplementation = [Name("Routing"), Name("PathPlanning")] },
         Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Routing", "Map"),
         Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
-        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Dispatching", "Map"),
+        // 消耗品の管理の窓口のクラス（ConsumablesService）を、じかに使う
+        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Dispatching", "Map") with { MayReferenceImplementation = [Name("Consumables")] },
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）
-        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Dispatching"),
+        // 消耗品の管理の窓口のクラス（ConsumablesService）を、じかに使う
+        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Dispatching") with { MayReferenceImplementation = [Name("Consumables")] },
 
         // 外部との窓口：AGV（交通整理）、装置・ステーション（消耗品の管理）、受け渡しの可否（配車）との通信。通信の形は clients/ の FlowHub.Client の DTO
-        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client"),
+        // 交通整理の AGV とのやり取りの入り口（AgvLink）を、じかに使う
+        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client") with { MayReferenceImplementation = [Name("Traffic")] },
 
         // 組み立てとエントリーポイント
         Rule("Api", ProjectRole.Host),
@@ -61,10 +79,44 @@ internal static class ContextRules
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> AllowedReferences { get; } =
         Projects.Where(p => p.Role == ProjectRole.Context).ToDictionary(p => p.Name, p => p.MayReference);
 
-    /// <summary>コンテキストのアセンブリ。</summary>
+    /// <summary>Contracts のプロジェクトの名前の終わり。</summary>
+    public const string ContractsSuffix = ".Contracts";
+
+    /// <summary>コンテキストのアセンブリ（本体と Contracts）。</summary>
+    public static IReadOnlyList<Assembly> AssembliesOf(string context) =>
+        [Assembly.Load(context), Assembly.Load(context + ContractsSuffix)];
+
+    /// <summary>すべてのコンテキストのアセンブリ（本体と Contracts）。</summary>
     public static IReadOnlyList<Assembly> ContextAssemblies { get; } =
-        [.. AllowedReferences.Keys.Select(Assembly.Load)];
+        [.. AllowedReferences.Keys.SelectMany(AssembliesOf)];
+
+    /// <summary>アセンブリが属するコンテキスト（Contracts なら、その本体の名前）。</summary>
+    public static string ContextOf(Assembly assembly)
+    {
+        var name = assembly.GetName().Name!;
+        return name.EndsWith(ContractsSuffix, StringComparison.Ordinal) && AllowedReferences.ContainsKey(name[..^ContractsSuffix.Length])
+            ? name[..^ContractsSuffix.Length]
+            : name;
+    }
+
+    /// <summary>
+    /// 決まりを確かめるアセンブリと、参照してよい相手のアセンブリ（組み立ては、どれを参照してもよいので除く）。
+    /// コンテキストの Contracts は、本体を参照しない。
+    /// </summary>
+    public static IReadOnlyList<AssemblyRule> AssemblyRules { get; } =
+    [
+        .. Projects.Where(p => p.Role != ProjectRole.Host).SelectMany(p =>
+        {
+            string[] contracts = [.. p.MayReference.Select(r => AllowedReferences.ContainsKey(r) ? r + ContractsSuffix : r)];
+            string[] body = [.. contracts, .. p.MayReferenceImplementation];
+            return p.Role == ProjectRole.Context
+                ? new AssemblyRule[] { new(p.Name, [p.Name + ContractsSuffix, .. body]), new(p.Name + ContractsSuffix, contracts) }
+                : [new AssemblyRule(p.Name, body)];
+        }),
+    ];
+
+    private static string Name(string name) => $"FlowHub.{name}";
 
     private static ProjectRule Rule(string name, ProjectRole role, params string[] mayReference) =>
-        new($"FlowHub.{name}", role, [.. mayReference.Select(r => $"FlowHub.{r}")]);
+        new(Name(name), role, [.. mayReference.Select(Name)]);
 }

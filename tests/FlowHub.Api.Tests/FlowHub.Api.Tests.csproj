@@ -1,6 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Notifications\FlowHub.Notifications\FlowHub.Notifications.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Identity\FlowHub.Identity\FlowHub.Identity.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Traffic\FlowHub.Traffic\FlowHub.Traffic.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Dispatching\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.ToolPlanning\FlowHub.ToolPlanning\FlowHub.ToolPlanning.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

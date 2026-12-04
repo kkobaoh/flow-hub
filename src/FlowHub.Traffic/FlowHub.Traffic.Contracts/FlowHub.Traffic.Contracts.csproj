@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Traffic がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Traffic）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Traffic" />
+    <InternalsVisibleTo Include="FlowHub.Traffic.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Map\FlowHub.Map.Contracts\FlowHub.Map.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Routing\FlowHub.Routing.Contracts\FlowHub.Routing.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>
