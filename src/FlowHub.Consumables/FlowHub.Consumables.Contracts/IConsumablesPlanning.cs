@@ -117,8 +117,17 @@ public interface IConsumablesPlanning
 
     void NotePlateDeliveryCanceled(PlateRequestId request);
 
-    /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（頼みがなければ false）。</summary>
+    /// <summary>
+    /// 頼んだプレートを、もとの置き場所へ届けられるか：頼んだ中身が今の置き場所の設定のとおりで、その置き場所にプレートが置かれていない
+    /// （頼みがなければ false）。
+    /// </summary>
     bool PlateMatchesSetting(PlateRequestId request);
+
+    /// <summary>
+    /// 搬送を頼んだプレートのうち、届け先の置き場所に、もうプレートがあるもの（装置から、記録にないプレートの指示が来た。番号の順）。
+    /// 届けるのを止める。AGV を割り当てたあとでも、搬送を取りやめる。
+    /// </summary>
+    IReadOnlyList<PlateRequestRecord> BlockedPlateDeliveries();
 
     /// <summary>
     /// できたプレートを、ステーションに置いたまま頼みを終える（置き場所の設定が変わって、届け先がなくなったとき）。

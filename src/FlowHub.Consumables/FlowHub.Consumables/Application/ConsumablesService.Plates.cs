@@ -284,7 +284,12 @@ public sealed partial class ConsumablesService
     public void NotePlateDeliveryCanceled(PlateRequestId request) => Locked(() => Apply(_plateRequests.SetDelivery(request, PlateDelivery.NotRequested)));
 
     /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（頼みがなければ false）。</summary>
-    public bool PlateMatchesSetting(PlateRequestId request) => Locked(() => _plateRequests.Find(request) is { } record && MatchesSetting(record));
+    public bool PlateMatchesSetting(PlateRequestId request) =>
+        Locked(() => _plateRequests.Find(request) is { } record && MatchesSetting(record) && !_platePlaces.IsPlaced(record.Device, record.Place));
+
+    /// <summary>搬送を頼んだプレートのうち、届け先の置き場所に、もうプレートがあるもの（docs/domain.md「プレート」）。</summary>
+    public IReadOnlyList<PlateRequestRecord> BlockedPlateDeliveries() => Locked(() =>
+        _plateRequests.WithDelivery().Where(r => _platePlaces.IsPlaced(r.Device, r.Place)).ToArray());
 
     /// <summary>
     /// できたプレートを、ステーションに置いたまま頼みを終える（docs/domain.md「ステーション」。設定が変わって、届け先がなくなったとき）。

@@ -362,6 +362,26 @@ public sealed class ToolPlanningService(
                 consumables.NotePlateDeliveryCanceled(stale.Id);
             }
         }
+
+        // 届け先の置き場所に、もうプレートがある（装置から、記録にないプレートの指示が来た）。届けるのを止める。
+        // AGV を割り当てたあとでも取りやめる（積んでいれば、積んだまま止まったプレートとして、ほかの置き場所へ届けるか、ステーションへ返す）
+        foreach (var blocked in consumables.BlockedPlateDeliveries())
+        {
+            if (blocked.Delivery is not PlateDeliveryRequested { Transport: var transport } || !_trips.PlateTrips.Any(t => t.Transport == transport))
+            {
+                continue; // もう取りやめた（積んだまま止まっている、など）
+            }
+
+            if (await dispatching.CancelTransportAsync(transport, cancellationToken).ConfigureAwait(false))
+            {
+                _trips.ForgetPlateTrip(transport);
+                consumables.NotePlateDeliveryCanceled(blocked.Id);
+            }
+            else
+            {
+                await dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false); // 取りやめの知らせを受けて、後始末をする
+            }
+        }
     }
 
     /// <summary>

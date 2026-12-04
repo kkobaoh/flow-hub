@@ -452,4 +452,33 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal(("device:D2", TransportPriority.Rank(2)), (order.DestinationEndpoint, order.Priority));
         Assert.Equal((Other, 1), (f.Consumables.PlateRequest(request)!.Device, f.Consumables.PlateRequest(request)!.Place));
     }
+
+    [Fact]
+    public async Task 届けている途中の置き場所に記録にないプレートの指示が来たら届けるのを止める()
+    {
+        // AGV を割り当てる前：搬送を取りやめ、できたプレートはステーションに置いたまま頼みを終える（ほかに合う置き場所がない）
+        var (f, request) = await RequestedAsync();
+        await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
+        await f.Planning.ReplanAsync(None);
+        var transport = Assert.Single(f.Dispatching.Orders).Id;
+
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None); // 装置は、置き場所1にプレートがあると言っている
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal([transport], f.Dispatching.Cancelled);
+        Assert.Null(f.Consumables.PlateRequest(request));
+        Assert.Contains(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["placed-plate:1:D1"])); // 記録にないプレートは、回収する
+
+        // AGV を割り当てたあと：それでも取りやめる
+        var (g, assigned) = await RequestedAsync();
+        await g.Consumables.ReportPlateMadeAsync(assigned, [new ConsumableId("A-1")], None);
+        await g.Planning.ReplanAsync(None);
+        var moving = Assert.Single(g.Dispatching.Orders).Id;
+        g.Dispatching.AssignAll();
+
+        await g.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        await g.Planning.ReplanAsync(None);
+
+        Assert.Equal([moving], g.Dispatching.CancelRequests);
+    }
 }
