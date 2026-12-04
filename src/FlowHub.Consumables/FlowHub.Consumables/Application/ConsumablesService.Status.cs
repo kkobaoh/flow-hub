@@ -140,13 +140,13 @@ public sealed partial class ConsumablesService
             .ToDictionary(g => g.Key, g => g.Count());
         var stock = _varieties.Keys
             .OrderBy(v => v.Value, StringComparer.Ordinal)
-            .Select(v => new StationLine(v, available.GetValueOrDefault(v), reserved.GetValueOrDefault(v), _outstanding.GetValueOrDefault(v)))
+            .Select(v => new StationLine(v, available.GetValueOrDefault(v), reserved.GetValueOrDefault(v), _replenishment.Outstanding(v)))
             .ToArray();
         var items = here
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new StationItem(c.Id, VarietyOf(c), c.Condition, _ledger.ArrivedAt(c.Id), StationItemStateOf(c)))
             .ToArray();
-        return new StationStatus(station, here.Count(c => c.NeedsCheck), _outstanding.Values.Sum(), stock, items, Station(station).TransferPanel)
+        return new StationStatus(station, here.Count(c => c.NeedsCheck), _replenishment.TotalOutstanding, stock, items, Station(station).TransferPanel)
         {
             EmptyPlates = [.. _emptyPlates
                 .Where(e => e.Key.Station == station)

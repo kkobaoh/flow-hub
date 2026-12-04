@@ -35,7 +35,7 @@ public sealed partial class ConsumablesService
             .Select(pair => new VarietyConfigurationView(
                 pair.Key,
                 pair.Value.Kind,
-                _expected.Where(e => e.Value == pair.Key).Select(e => e.Key).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
+                _replenishment.ExpectedOf(pair.Key),
                 _ledger.Items.Where(c => c.Variety == pair.Key).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
                 IsVarietyInUse(pair.Key)))
             .ToArray();
@@ -305,17 +305,12 @@ public sealed partial class ConsumablesService
 
             _persistence.DeleteVariety(variety);
             _varieties.Remove(variety);
-            foreach (var id in _expected.Where(e => e.Value == variety).Select(e => e.Key).ToArray())
-            {
-                _expected.Remove(id);
-            }
-
             foreach (var (device, setting) in _settings.Where(s => s.Value.Mentions(variety)).ToArray())
             {
                 _settings[device] = setting.Without(variety);
             }
 
-            _outstanding.Remove(variety);
+            _replenishment.ForgetVariety(variety);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -323,7 +318,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> AddExpectedArrivalAsync(ConsumableId id, VarietyId variety, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"arrival:{id}", () =>
         {
-            if (_expected.ContainsKey(id) || _ledger.Contains(id))
+            if (_replenishment.IsExpected(id) || _ledger.Contains(id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
@@ -334,7 +329,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.AddExpectedArrival(id, variety);
-            _expected[id] = variety;
+            _replenishment.Expect(id, variety);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -342,13 +337,13 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> RemoveExpectedArrivalAsync(ConsumableId id, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"arrival:{id}", () =>
         {
-            if (!_expected.ContainsKey(id))
+            if (!_replenishment.IsExpected(id))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
             _persistence.RemoveExpectedArrival(id);
-            _expected.Remove(id);
+            _replenishment.CancelExpectation(id);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 

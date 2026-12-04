@@ -1,0 +1,110 @@
+using System.Diagnostics.CodeAnalysis;
+using FlowHub.Consumables.Contracts;
+
+namespace FlowHub.Consumables.Domain;
+
+/// <summary>
+/// 補充の頼みと、入庫の予定の台帳（docs/domain.md「ステーション」）。品種ごとの「頼んで、まだ入庫されていない数」、
+/// 前もって登録した「入庫する ID と品種の対応」、品種の対応なしに入庫した ID を持つ。
+/// </summary>
+internal sealed class ReplenishmentBook
+{
+    /// <summary>品種ごとの、補充を頼んで、まだ入庫されていない数。</summary>
+    private readonly Dictionary<VarietyId, int> _outstanding = [];
+
+    /// <summary>前もって登録された、入庫する予定の ID と品種の対応。</summary>
+    private readonly Dictionary<ConsumableId, VarietyId> _expected = [];
+
+    /// <summary>未登録の ID として入庫した（品種の対応がなかった）消耗品。新品と直したら、補充の入庫に数える。</summary>
+    private readonly HashSet<ConsumableId> _arrivedUnregistered = [];
+
+    // ---- 補充の頼み ----
+
+    /// <summary>
+    /// 補充を頼む数を決める。今足りない数から、頼んでまだ入庫されていない数を引いたぶんだけ頼む。
+    /// 頼むなら、まだ入庫されていない数を、今足りない数にする。
+    /// </summary>
+    /// <param name="shortage">今足りない数（1以上）。</param>
+    /// <returns>新しく頼む数。頼まなくてよければ 0。</returns>
+    public int Request(VarietyId variety, int shortage)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(shortage);
+        var more = shortage - _outstanding.GetValueOrDefault(variety);
+        if (more <= 0)
+        {
+            return 0;
+        }
+
+        _outstanding[variety] = shortage;
+        return more;
+    }
+
+    /// <summary>補充を頼んだ品種が1個入庫した。まだ入庫されていない数を1つ減らす（頼んでいなければ、何もしない）。</summary>
+    public void NoteReplenished(VarietyId variety)
+    {
+        if (!_outstanding.TryGetValue(variety, out var outstanding))
+        {
+            return;
+        }
+
+        if (outstanding > 1)
+        {
+            _outstanding[variety] = outstanding - 1;
+        }
+        else
+        {
+            _outstanding.Remove(variety);
+        }
+    }
+
+    /// <summary>その品種の、頼んでまだ入庫されていない数。</summary>
+    public int Outstanding(VarietyId variety) => _outstanding.GetValueOrDefault(variety);
+
+    /// <summary>すべての品種の、頼んでまだ入庫されていない数の合計。</summary>
+    public int TotalOutstanding => _outstanding.Values.Sum();
+
+    // ---- 入庫の予定 ----
+
+    public bool IsExpected(ConsumableId id) => _expected.ContainsKey(id);
+
+    /// <summary>入庫の予定を加える。</summary>
+    /// <exception cref="InvalidOperationException">その ID の予定が、もうあるとき。</exception>
+    public void Expect(ConsumableId id, VarietyId variety)
+    {
+        if (!_expected.TryAdd(id, variety))
+        {
+            throw new InvalidOperationException($"入庫の予定 {id} はすでに登録されています。");
+        }
+    }
+
+    /// <summary>入庫の予定を取り消す。</summary>
+    /// <returns>予定があったか。</returns>
+    public bool CancelExpectation(ConsumableId id) => _expected.Remove(id);
+
+    /// <summary>入庫した ID の予定を取り出す（予定からは外す）。</summary>
+    /// <returns>予定があったか（あったら、その品種）。</returns>
+    public bool TakeExpected(ConsumableId id, [NotNullWhen(true)] out VarietyId? variety) => _expected.Remove(id, out variety);
+
+    /// <summary>その品種の、入庫の予定の ID（ID の順）。</summary>
+    public IReadOnlyList<ConsumableId> ExpectedOf(VarietyId variety) =>
+        [.. _expected.Where(e => e.Value == variety).Select(e => e.Key).OrderBy(id => id.Value, StringComparer.Ordinal)];
+
+    /// <summary>品種を消した。その品種の入庫の予定と、補充の頼みの数を消す。</summary>
+    public void ForgetVariety(VarietyId variety)
+    {
+        foreach (var id in ExpectedOf(variety))
+        {
+            _expected.Remove(id);
+        }
+
+        _outstanding.Remove(variety);
+    }
+
+    // ---- 品種の対応なしに入庫したもの ----
+
+    public void NoteArrivedUnregistered(ConsumableId id) => _arrivedUnregistered.Add(id);
+
+    /// <summary>品種の対応なしに入庫したものとして覚えていたら、忘れる。</summary>
+    /// <returns>覚えていたか。</returns>
+    public bool ForgetArrivedUnregistered(ConsumableId id) => _arrivedUnregistered.Remove(id);
+}

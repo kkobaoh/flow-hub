@@ -81,14 +81,8 @@ public sealed partial class ConsumablesService(
     private readonly ConsumableLedger _ledger = new();
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
 
-    /// <summary>品種ごとの、補充を頼んで、まだ入庫されていない数。</summary>
-    private readonly Dictionary<VarietyId, int> _outstanding = [];
-
-    /// <summary>前もって登録された、入庫する予定の ID と品種の対応。</summary>
-    private readonly Dictionary<ConsumableId, VarietyId> _expected = [];
-
-    /// <summary>未登録の ID として入庫した（品種の対応がなかった）消耗品。新品と直したら、補充の入庫に数える。</summary>
-    private readonly HashSet<ConsumableId> _arrivedUnregistered = [];
+    /// <summary>補充の頼みと、入庫の予定の台帳。</summary>
+    private readonly ReplenishmentBook _replenishment = new();
 
     /// <summary>ステーションの選び方。</summary>
     private StationSelectionRule _stationSelection = StationSelectionRule.Nearest;
@@ -173,7 +167,7 @@ public sealed partial class ConsumablesService(
             foreach (var arrival in configuration.ExpectedArrivals)
             {
                 VarietyKind(arrival.Variety);
-                Add(_expected, arrival.Consumable, arrival.Variety, "入庫の予定");
+                _replenishment.Expect(arrival.Consumable, arrival.Variety);
             }
         });
     }
@@ -545,14 +539,8 @@ public sealed partial class ConsumablesService(
         return LockedAsync(
             () =>
             {
-                var more = quantity - _outstanding.GetValueOrDefault(variety);
-                if (more <= 0)
-                {
-                    return Task.CompletedTask;
-                }
-
-                _outstanding[variety] = quantity;
-                return upstream.RequestReplenishmentAsync(variety, more, cancellationToken);
+                var more = _replenishment.Request(variety, quantity);
+                return more > 0 ? upstream.RequestReplenishmentAsync(variety, more, cancellationToken) : Task.CompletedTask;
             },
             cancellationToken);
     }

@@ -38,7 +38,7 @@ public sealed partial class ConsumablesService
                 return ManualEntryResult.SlotTaken;
             }
 
-            if (_expected.Remove(id))
+            if (_replenishment.CancelExpectation(id))
             {
                 _persistence.RemoveExpectedArrival(id);
             }
@@ -81,7 +81,7 @@ public sealed partial class ConsumablesService
             Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
             _ledger.ReleaseAll(id);
             _ledger.ForgetDesignation(id);
-            _arrivedUnregistered.Remove(id);
+            _replenishment.ForgetArrivedUnregistered(id);
             if (before.Location != location)
             {
                 _ledger.ForgetArrival(id);
@@ -111,7 +111,7 @@ public sealed partial class ConsumablesService
             _ledger.ReleaseAll(id);
             _ledger.ForgetDesignation(id);
             _ledger.ForgetArrival(id);
-            _arrivedUnregistered.Remove(id);
+            _replenishment.ForgetArrivedUnregistered(id);
             _ledger.Erase(id);
             Record(id, [new ManuallyDeleted(by)]);
             return ManualEntryResult.Saved;

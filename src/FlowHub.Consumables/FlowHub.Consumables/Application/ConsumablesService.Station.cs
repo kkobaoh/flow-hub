@@ -21,7 +21,7 @@ public sealed partial class ConsumablesService
                 throw new InvalidOperationException($"消耗品 {id} はすでに登録されています。");
             }
 
-            Add(_expected, id, variety, "入庫の予定");
+            _replenishment.Expect(id, variety);
             _persistence.AddExpectedArrival(id, variety);
         });
 
@@ -94,9 +94,9 @@ public sealed partial class ConsumablesService
                 Check = NeedsCheckReason.NotNeeded,
             });
             Record(id, [new CorrectedAtStation(by, variety, condition), .. HistoryChanges.CheckChanges(consumable.Check, NeedsCheckReason.NotNeeded)]);
-            if (_arrivedUnregistered.Remove(id) && condition == ConsumableCondition.New)
+            if (_replenishment.ForgetArrivedUnregistered(id) && condition == ConsumableCondition.New)
             {
-                NoteReplenished(variety);
+                _replenishment.NoteReplenished(variety);
             }
 
             return at.Station;
@@ -154,7 +154,7 @@ public sealed partial class ConsumablesService
 
             _ledger.ReleaseAll(id);
             _ledger.ForgetArrival(id);
-            _arrivedUnregistered.Remove(id);
+            _replenishment.ForgetArrivedUnregistered(id);
             return new NotificationReport(consumable.Location == new AtStation(station) ? [] : [id]);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -169,7 +169,7 @@ public sealed partial class ConsumablesService
     private void RegisterArrival(ConsumableId id, AtStation location)
     {
         _plateRefused.Remove(location.Station); // 在庫が増えたので、また頼める
-        if (_expected.Remove(id, out var variety))
+        if (_replenishment.TakeExpected(id, out var variety))
         {
             _persistence.RemoveExpectedArrival(id);
             var kind = VarietyKind(variety);
@@ -184,31 +184,11 @@ public sealed partial class ConsumablesService
         NoteArrival(id, location);
         if (_ledger[id].Variety is { } arrived)
         {
-            NoteReplenished(arrived);
+            _replenishment.NoteReplenished(arrived);
         }
         else
         {
-            _arrivedUnregistered.Add(id);
-        }
-    }
-
-    /// <summary>
-    /// 補充を頼んだ品種が1個入庫した。まだ入庫されていない数を1つ減らす。
-    /// </summary>
-    private void NoteReplenished(VarietyId variety)
-    {
-        if (!_outstanding.TryGetValue(variety, out var outstanding))
-        {
-            return;
-        }
-
-        if (outstanding > 1)
-        {
-            _outstanding[variety] = outstanding - 1;
-        }
-        else
-        {
-            _outstanding.Remove(variety);
+            _replenishment.NoteArrivedUnregistered(id);
         }
     }
 
