@@ -10,6 +10,7 @@ const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
 
 const base = {
   kind: '届ける',
+  method: 'カンバン',
   from: 'ST-1',
   to: 'DEV-1',
   cargo: '[品種A] 1個',
@@ -49,6 +50,16 @@ async function cancel(c: HTMLElement, number: number) {
 }
 
 describe('DispatchPage（搬送の一覧）', () => {
+  it('種類の横に、搬送の方式の札を出す（わからなければ出さない）', () => {
+    const { container } = setup({ transports: [{ ...list[0]!, method: '1回きり' }, { ...list[1]!, method: null }] });
+
+    click(tab(container, '待ち行列'));
+    expect(rowOf(container, 14).textContent).toContain('届ける1回きり');
+    expect(rowOf(container, 14).querySelector('[data-method]')?.textContent).toBe('1回きり');
+    click(tab(container, '走っている'));
+    expect(rowOf(container, 12).querySelector('[data-method]')).toBeNull();
+  });
+
   it('タブに件数を出し、中断した搬送があれば「中断した」を開く', () => {
     const { container } = setup();
 

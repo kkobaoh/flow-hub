@@ -9,6 +9,7 @@ function transport(number: number, overrides: Partial<Transport> = {}): Transpor
     number,
     status: { stage: 'queued' },
     kind: '届ける',
+    method: 'カンバン',
     from: 'ST-1',
     to: 'DEV-1',
     cargo: '[品種A] 1個',

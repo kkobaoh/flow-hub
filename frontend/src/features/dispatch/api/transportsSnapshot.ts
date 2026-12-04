@@ -6,6 +6,9 @@ import type { SuspensionNotReady, Transport, TransportStatus } from '../transpor
 /** 消耗品の搬送の目的（頼んだ側から聞いたもの）。 */
 export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv';
 
+/** 消耗品の搬送の方式（カンバン、1回きりのカンバン、異常の復旧）。 */
+export type TransportMethodWire = 'kanban' | 'oneTimeKanban' | 'abnormalRecovery';
+
 /** 搬送の段階。waiting は AGV の割り当て待ち、ほかは AGV の様子の搬送と同じ。 */
 export type TransportListStage = 'waiting' | TransportStageWire;
 
@@ -19,6 +22,8 @@ export interface TransportData {
   readonly neededBy: Date;
   /** 目的。頼んだ側から聞けなければ null。 */
   readonly purpose: TransportPurpose | null;
+  /** 方式。頼んだ側から聞けなければ null。 */
+  readonly method: TransportMethodWire | null;
   /** 運ぶものの、品種ごとの数（品種がわからないものは null）。 */
   readonly cargo: readonly { readonly variety: string | null; readonly count: number }[];
   readonly stage: TransportListStage;
@@ -35,6 +40,7 @@ export interface TransportsSnapshot extends Versioned {
 }
 
 const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv'];
+const METHODS: readonly TransportMethodWire[] = ['kanban', 'oneTimeKanban', 'abnormalRecovery'];
 const STAGES: ReadonlySet<string> = new Set(['waiting', ...Object.keys(STAGE_LABELS)]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -66,6 +72,9 @@ function parseTransport(value: unknown): TransportData {
   if (value.purpose !== null && !(PURPOSES as readonly unknown[]).includes(value.purpose)) {
     throw new TypeError(`${what}目的がわかりません（${String(value.purpose)}）。`);
   }
+  if (value.method !== null && !(METHODS as readonly unknown[]).includes(value.method)) {
+    throw new TypeError(`${what}方式がわかりません（${String(value.method)}）。`);
+  }
   if (typeof value.stage !== 'string' || !STAGES.has(value.stage)) {
     throw new TypeError(`${what}段階がわかりません（${String(value.stage)}）。`);
   }
@@ -83,6 +92,7 @@ function parseTransport(value: unknown): TransportData {
     destination: text(value.destination, `${what}搬送先`),
     neededBy,
     purpose: value.purpose as TransportPurpose | null,
+    method: value.method as TransportMethodWire | null,
     cargo: value.cargo.map((c: unknown) => {
       if (!isRecord(c)) {
         throw new TypeError(`${what}運ぶものの形が正しくありません。`);
@@ -109,6 +119,12 @@ const KIND_LABELS: Record<TransportPurpose, string> = {
   recovery: '回収する',
   deliveryFromAgv: '届ける（AGV から）',
   returnFromAgv: '返す（AGV から）',
+};
+
+const METHOD_LABELS: Record<TransportMethodWire, string> = {
+  kanban: 'カンバン',
+  oneTimeKanban: '1回きり',
+  abnormalRecovery: '異常の復旧',
 };
 
 function statusOf(stage: TransportListStage, notReady: SuspensionNotReady): TransportStatus {
@@ -138,6 +154,7 @@ export function toTransports(transports: readonly TransportData[]): Transport[] 
     number: t.id,
     status: statusOf(t.stage, t.notReady),
     kind: t.purpose === null ? '－' : KIND_LABELS[t.purpose],
+    method: t.method === null ? null : METHOD_LABELS[t.method],
     from: t.source,
     to: t.destination,
     cargo: cargoText(t),

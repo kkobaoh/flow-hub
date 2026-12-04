@@ -161,7 +161,14 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                 return (
                   <tr key={t.number} className="border-b border-disabled-border last:border-b-0">
                     <td className="px-4 py-3.5 align-top font-number text-lg font-bold">#{t.number}</td>
-                    <td className={cell}>{t.kind}</td>
+                    <td className={cell}>
+                      {t.kind}
+                      {t.method !== null && (
+                        <span data-method="" className="ml-2 inline-block rounded-full bg-track px-2 py-0.5 text-xs font-bold whitespace-nowrap text-graphite">
+                          {t.method}
+                        </span>
+                      )}
+                    </td>
                     <td className={cell}>
                       <div className="font-bold">
                         {t.from} から {t.to}

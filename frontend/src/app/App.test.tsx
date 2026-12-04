@@ -117,6 +117,7 @@ describe('App', () => {
             destination: 'DEV-1',
             neededBy: new Date('2026-11-25T10:00:00Z'),
             purpose: 'delivery',
+            method: 'kanban',
             cargo: [{ variety: 'DR-5', count: 2 }],
             stage: 'movingToSource',
             agv: 'AGV-1',

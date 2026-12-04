@@ -7,6 +7,7 @@ const wire = {
   destination: 'DEV-1',
   neededBy: '2026-11-25T10:00:00+00:00',
   purpose: 'delivery',
+  method: 'kanban',
   cargo: [
     { variety: 'DR-5', count: 2 },
     { variety: null, count: 1 },
@@ -29,6 +30,7 @@ describe('parseTransports', () => {
     ['並びがない', { version: 1 }],
     ['番号が 0', { version: 1, transports: [{ ...wire, id: 0 }] }],
     ['知らない目的', { version: 1, transports: [{ ...wire, purpose: 'play' }] }],
+    ['知らない方式', { version: 1, transports: [{ ...wire, method: 'push' }] }],
     ['知らない段階', { version: 1, transports: [{ ...wire, stage: 'flying' }] }],
     ['必要時刻が読めない', { version: 1, transports: [{ ...wire, neededBy: 'あした' }] }],
     ['数が 0', { version: 1, transports: [{ ...wire, cargo: [{ variety: 'DR-5', count: 0 }] }] }],
@@ -46,6 +48,7 @@ const data = (more: Partial<TransportData>): TransportData => ({
   destination: 'DEV-1',
   neededBy: new Date('2026-11-25T10:00:00Z'),
   purpose: 'delivery',
+  method: 'kanban',
   cargo: [{ variety: 'DR-5', count: 2 }],
   stage: 'waiting',
   agv: null,
@@ -55,6 +58,15 @@ const data = (more: Partial<TransportData>): TransportData => ({
 });
 
 describe('toTransports（搬送の一覧の画面に出す形にする）', () => {
+  it.each([
+    ['kanban', 'カンバン'],
+    ['oneTimeKanban', '1回きり'],
+    ['abnormalRecovery', '異常の復旧'],
+    [null, null],
+  ] as const)('方式の札（%s）', (method, label) => {
+    expect(toTransports([data({ method })])[0]?.method).toBe(label);
+  });
+
   it('割り当て待ちは待ち行列、割り当てたものは走っている、中断したものは中断したにする', () => {
     const [queued, running, suspended] = toTransports([
       data({ id: 1 }),

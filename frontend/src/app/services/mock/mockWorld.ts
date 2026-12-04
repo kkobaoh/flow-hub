@@ -89,6 +89,7 @@ export function createMockWorld(): MockWorld {
         destination: 'DEV-1',
         neededBy: at(-30),
         purpose: 'delivery',
+        method: 'kanban',
         cargo: [{ variety: 'DR-8', count: 1 }],
         stage: 'waiting',
         agv: null,

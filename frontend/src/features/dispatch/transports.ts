@@ -21,6 +21,8 @@ export interface Transport {
   readonly status: TransportStatus;
   /** 頼んだ側から聞いた搬送の種類（届ける、回収する など）。 */
   readonly kind: string;
+  /** 方式の札（カンバン、1回きり、異常の復旧）。わからなければ null。 */
+  readonly method: string | null;
   readonly from: string;
   readonly to: string;
   /** 運ぶもの（画面に出す文）。 */
