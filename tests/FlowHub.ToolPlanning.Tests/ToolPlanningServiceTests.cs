@@ -44,19 +44,20 @@ public class ToolPlanningServiceTests
         var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, new IgnoringPublisher(), time);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        consumables.RegisterProcessType(new ProcessTypeSettings(Process, Carrier, carrierCapacity));
-        consumables.RegisterVariety(VarietyA, Process);
-        consumables.RegisterVariety(VarietyB, Process);
-        consumables.RegisterVariety(VarietyZ, Process);
+        consumables.RegisterProcessType(Process);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(Carrier, carrierCapacity)));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
         var planning = new ToolPlanningService(consumables, dispatching, time);
         return new Fixture(planning, consumables, dispatching, replenishment, stations, time);
     }
 
     private static void AtStation(Fixture f, string id, VarietyId variety) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
 
     private static void InStocker(Fixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
 
     private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
@@ -92,6 +93,26 @@ public class ToolPlanningServiceTests
         Assert.Equal(2, descriptions.Count);
         Assert.Equal(new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(VarietyA), 2)], [new ConsumableId("A-1"), new ConsumableId("A-2")]), descriptions[delivery]);
         Assert.Equal(new TransportDescription(TransportPurpose.Recovery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(VarietyZ), 1)], [new ConsumableId("Z-1")]), descriptions[recovery]);
+    }
+
+    [Fact]
+    public async Task プレート搬送の消耗品の種類はまだ届けも回収も頼まない()
+    {
+        var f = Setup();
+        var cutter = new VarietyId("C");
+        f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))));
+        f.Consumables.RegisterVariety(cutter, ConsumableKind.Cutter);
+        f.Consumables.RegisterConsumable(new ConsumableId("C-1"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId("C-9"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 3)));
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (cutter, 2), (VarietyA, 1)); // カッターが1個足りない
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+
+        await SetAsync(f, (VarietyA, 1)); // 設定にないカッターがある
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
     }
 
     [Fact]

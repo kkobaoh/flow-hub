@@ -32,8 +32,9 @@ public class ToolPlanningSubscriptionsTests
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S")));
-        consumables.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("P"), new CarrierTypeId("X"), CarrierCapacity: 2));
-        consumables.RegisterVariety(variety, new ProcessTypeId("P"));
+        consumables.RegisterProcessType(new ProcessTypeId("P"));
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterVariety(variety, ConsumableKind.Peeler);
         consumables.RegisterExpectedArrival(new ConsumableId("A-1"), variety);
         await consumables.ReportReadAtStationAsync(new StationId("S1"), new ConsumableId("A-1"), None);
 
@@ -68,8 +69,9 @@ public class ToolPlanningSubscriptionsTests
         var device = new DeviceId("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("P"), new CarrierTypeId("X"), CarrierCapacity: 2));
-        consumables.RegisterVariety(variety, new ProcessTypeId("P"));
+        consumables.RegisterProcessType(new ProcessTypeId("P"));
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterVariety(variety, ConsumableKind.Peeler);
         await consumables.SetStockerSettingAsync(device, new Dictionary<VarietyId, int> { [variety] = 1 }, None);
 
         await bus.PublishAsync(new OperationStarted(EventMetadata.Start("operation", time)), None);

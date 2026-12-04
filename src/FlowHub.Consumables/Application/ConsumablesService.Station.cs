@@ -15,7 +15,7 @@ public sealed partial class ConsumablesService
     public void RegisterExpectedArrival(ConsumableId id, VarietyId variety) =>
         Locked(() =>
         {
-            VarietyProcessType(variety);
+            VarietyKind(variety);
             if (_consumables.ContainsKey(id))
             {
                 throw new InvalidOperationException($"消耗品 {id} はすでに登録されています。");
@@ -77,7 +77,7 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(by);
         var station = await LockedAsync(() =>
         {
-            var processType = VarietyProcessType(variety);
+            var kind = VarietyKind(variety);
             if (!_consumables.TryGetValue(id, out var consumable) || consumable.Location is not AtStation at || !consumable.NeedsCheck)
             {
                 return (StationId?)null;
@@ -86,7 +86,7 @@ public sealed partial class ConsumablesService
             _consumables[id] = consumable with
             {
                 Variety = variety,
-                ProcessType = processType,
+                Kind = kind,
                 Condition = condition,
                 Check = NeedsCheckReason.NotNeeded,
             };
@@ -168,7 +168,7 @@ public sealed partial class ConsumablesService
         if (_expected.Remove(id, out var variety))
         {
             _persistence.RemoveExpectedArrival(id);
-            Put(new ConsumableView(id, variety, VarietyProcessType(variety), ConsumableCondition.New, location));
+            Put(new ConsumableView(id, variety, VarietyKind(variety), ConsumableCondition.New, location));
         }
         else
         {

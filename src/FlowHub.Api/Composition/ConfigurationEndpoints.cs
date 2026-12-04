@@ -12,12 +12,14 @@ using Microsoft.Extensions.Logging;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 画面から消耗品の構成（加工の種類、品種、入庫の予定）を加える・変える・消す HTTP の窓口（消耗品の構成の画面）。
+/// 画面から消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定）を加える・変える・消す HTTP の窓口（消耗品の構成の画面）。
 /// </summary>
 /// <remarks>
 /// 返す形は <c>{ "result": "…" }</c>。<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>inUse</c>。
-/// - 加工の種類：<c>POST /configuration/process-types</c>（<c>{ "id", "carrier", "capacity" }</c>）、<c>/configuration/process-types/{id}/edit</c>（<c>{ "carrier", "capacity" }</c>）、<c>/configuration/process-types/{id}/delete</c>。
-/// - 品種：<c>POST /configuration/varieties</c>（<c>{ "id", "processType" }</c>）、<c>/configuration/varieties/{id}/edit</c>（<c>{ "processType" }</c>）、<c>/configuration/varieties/{id}/delete</c>。
+/// - 加工の種類：<c>POST /configuration/process-types</c>（<c>{ "id" }</c>）、<c>/configuration/process-types/{id}/delete</c>。
+/// - 消耗品の種類の設定：<c>POST /configuration/kinds/{id}/edit</c>（<c>{ "processType", "plate" }</c> か <c>{ "processType", "carrier", "capacity" }</c>。運び方に合うほう）。
+/// - プレートの種類：<c>POST /configuration/plate-types</c>（<c>{ "id", "capacity" }</c>）、<c>/configuration/plate-types/{id}/edit</c>（<c>{ "capacity" }</c>）、<c>/configuration/plate-types/{id}/delete</c>。
+/// - 品種：<c>POST /configuration/varieties</c>（<c>{ "id", "kind" }</c>）、<c>/configuration/varieties/{id}/edit</c>（<c>{ "kind" }</c>）、<c>/configuration/varieties/{id}/delete</c>。
 /// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数] }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots" }</c>）、<c>/configuration/devices/{id}/delete</c>。
 /// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel" }</c>）、<c>/configuration/stations/{id}/delete</c>。
 ///   装置とステーションでは、ほかに <c>panelUnavailable</c>、<c>slotsOccupied</c>、<c>exceedsStockerSetting</c>、<c>stationLimit</c>。
@@ -40,23 +42,35 @@ internal static partial class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand("processTypeAdd").MapPost("/process-types", (ProcessTypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "加工の種類の追加", body.Id ?? "", () =>
-                consumables.AddProcessTypeAsync(ToProcessType(body.Id, body), cancellationToken)));
-
-        commands.MapGroup("").RequireScreenCommand("processTypeEdit").MapPost("/process-types/{id}/edit", (string id, ProcessTypeBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "加工の種類の変更", id, () =>
-                consumables.UpdateProcessTypeAsync(ToProcessType(id, body), cancellationToken)));
+                consumables.AddProcessTypeAsync(new ProcessTypeId(Required(body.Id, "加工の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("processTypeDelete").MapPost("/process-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "加工の種類の削除", id, () =>
                 consumables.DeleteProcessTypeAsync(new ProcessTypeId(Required(id, "加工の種類")), cancellationToken)));
 
+        commands.MapGroup("").RequireScreenCommand("kindEdit").MapPost("/kinds/{id}/edit", (string id, KindBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "消耗品の種類の設定", id, () =>
+                consumables.UpdateKindAsync(ToKind(id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("plateTypeAdd").MapPost("/plate-types", (PlateTypeBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "プレートの種類の追加", body.Id ?? "", () =>
+                consumables.AddPlateTypeAsync(ToPlateType(body.Id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("plateTypeEdit").MapPost("/plate-types/{id}/edit", (string id, PlateTypeBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "プレートの種類の変更", id, () =>
+                consumables.UpdatePlateTypeAsync(ToPlateType(id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("plateTypeDelete").MapPost("/plate-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
+            RunAsync(logger, "プレートの種類の削除", id, () =>
+                consumables.DeletePlateTypeAsync(new PlateTypeId(Required(id, "プレートの種類")), cancellationToken)));
+
         commands.MapGroup("").RequireScreenCommand("varietyAdd").MapPost("/varieties", (VarietyBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "品種の追加", body.Id ?? "", () =>
-                consumables.AddVarietyAsync(new VarietyId(Required(body.Id, "品種")), new ProcessTypeId(Required(body.ProcessType, "加工の種類")), cancellationToken)));
+                consumables.AddVarietyAsync(new VarietyId(Required(body.Id, "品種")), ConsumableKind.FromId(Required(body.Kind, "消耗品の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("varietyEdit").MapPost("/varieties/{id}/edit", (string id, VarietyBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "品種の変更", id, () =>
-                consumables.UpdateVarietyAsync(new VarietyId(Required(id, "品種")), new ProcessTypeId(Required(body.ProcessType, "加工の種類")), cancellationToken)));
+                consumables.UpdateVarietyAsync(new VarietyId(Required(id, "品種")), ConsumableKind.FromId(Required(body.Kind, "消耗品の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("varietyDelete").MapPost("/varieties/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "品種の削除", id, () =>
@@ -110,11 +124,23 @@ internal static partial class ConfigurationEndpoints
     private static StationLayout ToStation(string? id, StationBody body) =>
         new(new StationId(Required(id, "ステーション")), new PanelId(Required(body.Panel, "受け渡しパネル")));
 
-    private static ProcessTypeSettings ToProcessType(string? id, ProcessTypeBody body) =>
+    /// <summary>消耗品の種類の設定を作る。運び方に合わない項目が来たら、頼みの誤り（400）。</summary>
+    private static ConsumableKindSettings ToKind(string? id, KindBody body)
+    {
+        var kind = ConsumableKind.FromId(Required(id, "消耗品の種類"));
+        KindCarriage carriage = (body.Plate, body.Carrier, body.Capacity) switch
+        {
+            ({ } plate, null, null) => new PlateCarriage(new PlateTypeId(plate)),
+            (null, { } carrier, { } capacity) => new CarrierCarriage(new CarrierTypeId(carrier), capacity),
+            _ => throw new ArgumentException("プレートの種類か、キャリアの種類と個数のどちらかを指定してください。", nameof(body)),
+        };
+        return new ConsumableKindSettings(kind, new ProcessTypeId(Required(body.ProcessType, "加工の種類")), carriage);
+    }
+
+    private static PlateTypeSettings ToPlateType(string? id, PlateTypeBody body) =>
         new(
-            new ProcessTypeId(Required(id, "加工の種類")),
-            new CarrierTypeId(Required(body.Carrier, "キャリアの種類")),
-            body.Capacity ?? throw new ArgumentException("キャリアに入る個数を指定してください。", nameof(body)));
+            new PlateTypeId(Required(id, "プレートの種類")),
+            body.Capacity ?? throw new ArgumentException("1枚に載る個数を指定してください。", nameof(body)));
 
     /// <summary>画面から届いた順位を、品種の優先度にする（null なら設定しない）。1 未満は頼みの誤り（400）。</summary>
 
@@ -158,9 +184,13 @@ internal static partial class ConfigurationEndpoints
 
     private sealed record OperationResponse(string Result);
 
-    private sealed record ProcessTypeBody(string? Id, string? Carrier, int? Capacity);
+    private sealed record ProcessTypeBody(string? Id);
 
-    private sealed record VarietyBody(string? Id, string? ProcessType);
+    private sealed record KindBody(string? ProcessType, string? Plate, string? Carrier, int? Capacity);
+
+    private sealed record PlateTypeBody(string? Id, int? Capacity);
+
+    private sealed record VarietyBody(string? Id, string? Kind);
 
     private sealed record ExpectedArrivalBody(string? Consumable);
 

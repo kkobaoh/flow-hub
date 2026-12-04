@@ -16,14 +16,23 @@ public interface IConsumablesPersistence
     /// <summary>入庫の予定を消す（入庫したとき）。</summary>
     void RemoveExpectedArrival(ConsumableId consumable);
 
-    /// <summary>加工の種類を保存する（なければ加え、あれば置き換える）。</summary>
-    void SaveProcessType(ProcessTypeSettings settings);
+    /// <summary>加工の種類を加える。</summary>
+    void SaveProcessType(ProcessTypeId processType);
 
-    /// <summary>加工の種類を消す（品種がないときだけ呼ぶ）。</summary>
+    /// <summary>加工の種類を消す（その加工の種類に入れた消耗品の種類がないときだけ呼ぶ）。</summary>
     void DeleteProcessType(ProcessTypeId processType);
 
-    /// <summary>品種を保存する（なければ加え、あれば加工の種類を置き換える）。</summary>
-    void SaveVariety(VarietyId variety, ProcessTypeId processType);
+    /// <summary>消耗品の種類の設定を保存する（なければ加え、あれば置き換える）。</summary>
+    void SaveKind(ConsumableKindSettings settings);
+
+    /// <summary>プレートの種類を保存する（なければ加え、あれば置き換える）。</summary>
+    void SavePlateType(PlateTypeSettings settings);
+
+    /// <summary>プレートの種類を消す（使っている消耗品の種類がないときだけ呼ぶ）。</summary>
+    void DeletePlateType(PlateTypeId plateType);
+
+    /// <summary>品種を保存する（なければ加え、あれば消耗品の種類を置き換える）。</summary>
+    void SaveVariety(VarietyId variety, ConsumableKind kind);
 
     /// <summary>品種を消す。その品種の入庫の予定と、ストッカーの設定の行も一緒に消す。</summary>
     void DeleteVariety(VarietyId variety);
@@ -51,11 +60,17 @@ public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistory
     Task<bool> IsEmptyAsync(CancellationToken cancellationToken);
 
     /// <summary>加工の種類を登録する。</summary>
-    Task AddProcessTypeAsync(ProcessTypeSettings settings, CancellationToken cancellationToken);
+    Task AddProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken);
 
-    /// <summary>品種を登録する。加工の種類は、先に登録しておく。</summary>
-    /// <exception cref="InvalidOperationException">加工の種類が登録されていないとき。</exception>
-    Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken);
+    /// <summary>プレートの種類を登録する。</summary>
+    Task AddPlateTypeAsync(PlateTypeSettings settings, CancellationToken cancellationToken);
+
+    /// <summary>消耗品の種類の設定を登録する。加工の種類とプレートの種類は、先に登録しておく。</summary>
+    /// <exception cref="InvalidOperationException">加工の種類かプレートの種類が登録されていないとき。</exception>
+    Task AddKindAsync(ConsumableKindSettings settings, CancellationToken cancellationToken);
+
+    /// <summary>品種を登録する。</summary>
+    Task AddVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken);
 
     /// <summary>装置を登録する。</summary>
     Task AddDeviceAsync(DeviceLayout layout, CancellationToken cancellationToken);
@@ -67,8 +82,8 @@ public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistory
     Task<ConsumablesConfiguration> LoadAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>品種と、その品種が属する加工の種類。</summary>
-public sealed record VarietyConfiguration(VarietyId Variety, ProcessTypeId ProcessType);
+/// <summary>品種と、その品種が属する消耗品の種類。</summary>
+public sealed record VarietyConfiguration(VarietyId Variety, ConsumableKind Kind);
 
 /// <summary>装置のストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）。</summary>
 public sealed record StockerSettingConfiguration(DeviceId Device, IReadOnlyDictionary<VarietyId, int> Counts)
@@ -86,7 +101,14 @@ public sealed record ExpectedArrival(ConsumableId Consumable, VarietyId Variety)
 public sealed record ConsumablesConfiguration(
     IReadOnlyList<DeviceLayout> Devices,
     IReadOnlyList<StationLayout> Stations,
-    IReadOnlyList<ProcessTypeSettings> ProcessTypes,
+    IReadOnlyList<ProcessTypeId> ProcessTypes,
     IReadOnlyList<VarietyConfiguration> Varieties,
     IReadOnlyList<StockerSettingConfiguration> StockerSettings,
-    IReadOnlyList<ExpectedArrival> ExpectedArrivals);
+    IReadOnlyList<ExpectedArrival> ExpectedArrivals)
+{
+    /// <summary>消耗品の種類の設定（決めてあるものだけ）。</summary>
+    public IReadOnlyList<ConsumableKindSettings> Kinds { get; init; } = [];
+
+    /// <summary>プレートの種類。</summary>
+    public IReadOnlyList<PlateTypeSettings> PlateTypes { get; init; } = [];
+}

@@ -9,7 +9,7 @@ public class IdentityDatabaseTests
 {
     private static readonly string[] MigratedPlannerPermissions = [
         "viewConsumableConfig", "mapEdit", "mapPublish",
-        "processTypeAdd", "processTypeEdit", "processTypeDelete", "varietyAdd", "varietyEdit", "varietyDelete",
+        "processTypeAdd", "processTypeDelete", "kindEdit", "plateTypeAdd", "plateTypeEdit", "plateTypeDelete", "varietyAdd", "varietyEdit", "varietyDelete",
         "deviceAdd", "deviceEdit", "deviceDelete", "stationAdd", "stationEdit", "stationDelete", "arrivalAdd", "arrivalRemove"
     ];
 

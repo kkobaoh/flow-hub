@@ -49,10 +49,30 @@ internal sealed class StationRow
 internal sealed class ProcessTypeRow
 {
     public string Id { get; set; } = string.Empty;
+}
 
-    public string CarrierType { get; set; } = string.Empty;
+/// <summary>プレートの種類。</summary>
+internal sealed class PlateTypeRow
+{
+    public string Id { get; set; } = string.Empty;
 
-    public int CarrierCapacity { get; set; }
+    public int Capacity { get; set; }
+}
+
+/// <summary>
+/// 消耗品の種類の設定（決めたものだけ）。プレート搬送ならプレートの種類、専用 AGV 搬送ならキャリアの種類と個数を持つ。
+/// </summary>
+internal sealed class KindSettingRow
+{
+    public string KindId { get; set; } = string.Empty;
+
+    public string ProcessTypeId { get; set; } = string.Empty;
+
+    public string? PlateTypeId { get; set; }
+
+    public string? CarrierType { get; set; }
+
+    public int? CarrierCapacity { get; set; }
 }
 
 /// <summary>品種。</summary>
@@ -60,7 +80,7 @@ internal sealed class VarietyRow
 {
     public string Id { get; set; } = string.Empty;
 
-    public string ProcessTypeId { get; set; } = string.Empty;
+    public string KindId { get; set; } = string.Empty;
 }
 
 /// <summary>ストッカーの設定（装置ごと、品種ごとの個数と、装置ごとの優先度）。</summary>
@@ -117,6 +137,10 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
 
+    public DbSet<PlateTypeRow> PlateTypes => Set<PlateTypeRow>();
+
+    public DbSet<KindSettingRow> KindSettings => Set<KindSettingRow>();
+
     public DbSet<VarietyRow> Varieties => Set<VarietyRow>();
 
     public DbSet<StockerSettingRow> StockerSettings => Set<StockerSettingRow>();
@@ -166,7 +190,25 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.ToTable("process_types");
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Id).HasMaxLength(IdLength);
-            entity.Property(p => p.CarrierType).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<PlateTypeRow>(entity =>
+        {
+            entity.ToTable("plate_types");
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<KindSettingRow>(entity =>
+        {
+            entity.ToTable("kind_settings");
+            entity.HasKey(k => k.KindId);
+            entity.Property(k => k.KindId).HasMaxLength(IdLength);
+            entity.Property(k => k.ProcessTypeId).HasMaxLength(IdLength);
+            entity.Property(k => k.PlateTypeId).HasMaxLength(IdLength);
+            entity.Property(k => k.CarrierType).HasMaxLength(IdLength);
+            entity.HasOne<ProcessTypeRow>().WithMany().HasForeignKey(k => k.ProcessTypeId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PlateTypeRow>().WithMany().HasForeignKey(k => k.PlateTypeId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<VarietyRow>(entity =>
@@ -174,8 +216,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.ToTable("varieties");
             entity.HasKey(v => v.Id);
             entity.Property(v => v.Id).HasMaxLength(IdLength);
-            entity.Property(v => v.ProcessTypeId).HasMaxLength(IdLength);
-            entity.HasOne<ProcessTypeRow>().WithMany().HasForeignKey(v => v.ProcessTypeId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(v => v.KindId).HasMaxLength(IdLength);
+            entity.HasOne<KindSettingRow>().WithMany().HasForeignKey(v => v.KindId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<StockerSettingRow>(entity =>

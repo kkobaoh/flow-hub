@@ -102,24 +102,27 @@ public class ConsumablesDeviceNotificationsTests
         var service = new ConsumablesService(new NoDispatching(), devices, new NoStations(), upstream, publisher, new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterProcessType(new ProcessTypeSettings(OtherProcess, new CarrierTypeId("Y"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyQ, OtherProcess);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterProcessType(OtherProcess);
+        service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, OtherProcess, new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyQ, ConsumableKind.Cutter);
         return new Fixture(service, devices, upstream, publisher);
     }
 
     private static ConsumableId InStocker(Fixture f, string id, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, VarietyA, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(Fixture f, string id)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -295,14 +298,14 @@ public class ConsumablesDeviceNotificationsTests
         var f = Setup();
         InStocker(f, "C-1", 1);
         var z = new ConsumableId("A-0");
-        f.Service.RegisterConsumable(z, VarietyQ, OtherProcess, ConsumableCondition.New, new InStocker(Device, Slot(2)));
+        f.Service.RegisterConsumable(z, VarietyQ, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, Slot(2)));
         var c5 = AtStation(f, "C-5");
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), c5, None);
 
         Assert.Equal(
-            [new DeviceRecovery(c5, ConsumableVariety.Of(VarietyA), Process, RecoveryReason.Mismatch), new DeviceRecovery(z, ConsumableVariety.Of(VarietyQ), OtherProcess, RecoveryReason.NotInSetting)],
+            [new DeviceRecovery(c5, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Mismatch), new DeviceRecovery(z, ConsumableVariety.Of(VarietyQ), ConsumableKind.Cutter, RecoveryReason.NotInSetting)],
             f.Service.EvaluateDevice(Device).Recoveries);
     }
 
@@ -329,10 +332,10 @@ public class ConsumablesDeviceNotificationsTests
 
         var view = f.Service.GetConsumable(x);
         Assert.Null(view.Variety);
-        Assert.Equal(Process, view.ProcessType);
+        Assert.Equal(ConsumableKind.Peeler, view.Kind);
         Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
         Assert.True(view.NeedsCheck);
-        Assert.Equal([new DeviceRecovery(x, ConsumableVariety.Unknown, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(x, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -344,7 +347,7 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), x, None);
 
-        Assert.Equal(Process, f.Service.GetConsumable(x).ProcessType);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.GetConsumable(x).Kind);
     }
 
     [Fact]
@@ -409,7 +412,7 @@ public class ConsumablesDeviceNotificationsTests
         var replaced = f.Service.GetConsumable(c7);
         Assert.Equal(new LostInSlot(Device, Slot(1)), replaced.Location);
         Assert.Equal(NeedsCheckReason.IdMismatch, replaced.Check);
-        Assert.Equal([new DeviceRecovery(c7, ConsumableVariety.Of(VarietyA), Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(c7, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -424,7 +427,7 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportReplacedAsync(Device, Slot(1), y, None);
 
         var view = f.Service.GetConsumable(y);
-        Assert.Equal((null, Process), (view.Variety, view.ProcessType));
+        Assert.Equal((null, ConsumableKind.Peeler), (view.Variety, view.Kind));
         Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
     }
 

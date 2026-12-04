@@ -4,7 +4,7 @@ using FlowHub.Consumables.Contracts;
 namespace FlowHub.Consumables.Application;
 
 /// <summary>
-/// 消耗品の構成（加工の種類、品種、入庫の予定）を、動いている間に加える・変える・消す（消耗品の構成の画面から）。
+/// 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定）を、動いている間に加える・変える・消す（消耗品の構成の画面から）。
 /// 変えたら保存し、判断にかかわるので在庫が変わったことを知らせる。名前（ID）は変えられない。
 /// </summary>
 public sealed partial class ConsumablesService
@@ -12,63 +12,60 @@ public sealed partial class ConsumablesService
     /// <summary>画面に出す、消耗品の構成。</summary>
     public ConsumablesConfigurationView ReadConfiguration() => Locked(() =>
     {
-        var processTypes = _processTypes.Values.OrderBy(p => p.Id.Value, StringComparer.Ordinal).ToArray();
+        var processTypes = _processTypes.OrderBy(p => p.Value, StringComparer.Ordinal).ToArray();
+        var kinds = ConsumableKind.All
+            .Select(kind => new ConsumableKindView(
+                kind,
+                _kinds.TryGetValue(kind, out var settings) ? KindSetup.Of(settings) : KindSetup.NotSetUp,
+                HasVarieties(kind)))
+            .ToArray();
+        var plateTypes = _plateTypes.Values
+            .OrderBy(p => p.Id.Value, StringComparer.Ordinal)
+            .Select(p => new PlateTypeView(p, PlateTypeUsers(p.Id)))
+            .ToArray();
         var varieties = _varieties
             .OrderBy(pair => pair.Key.Value, StringComparer.Ordinal)
             .Select(pair => new VarietyConfigurationView(
                 pair.Key,
-                pair.Value.ProcessType,
+                pair.Value.Kind,
                 _expected.Where(e => e.Value == pair.Key).Select(e => e.Key).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
                 _consumables.Values.Where(c => c.Variety == pair.Key).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
                 IsVarietyInUse(pair.Key)))
             .ToArray();
-        return new ConsumablesConfigurationView(processTypes, varieties, DeviceConfigurations(), StationConfigurations());
+        return new ConsumablesConfigurationView(processTypes, varieties, DeviceConfigurations(), StationConfigurations())
+        {
+            Kinds = kinds,
+            PlateTypes = plateTypes,
+        };
     });
 
     /// <summary>加工の種類を加える。</summary>
-    public Task<ConfigurationChangeResult> AddProcessTypeAsync(ProcessTypeSettings settings, CancellationToken cancellationToken)
+    public Task<ConfigurationChangeResult> AddProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-        return ChangeConfigurationAsync($"process:{settings.Id}", () =>
+        ArgumentNullException.ThrowIfNull(processType);
+        return ChangeConfigurationAsync($"process:{processType}", () =>
         {
-            if (_processTypes.ContainsKey(settings.Id))
+            if (_processTypes.Contains(processType))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            _persistence.SaveProcessType(settings);
-            _processTypes[settings.Id] = settings;
+            _persistence.SaveProcessType(processType);
+            _processTypes.Add(processType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
 
-    /// <summary>加工の種類のキャリアの種類と、キャリアに入る個数を変える（品種があっても変えられ、次の判断から効く）。</summary>
-    public Task<ConfigurationChangeResult> UpdateProcessTypeAsync(ProcessTypeSettings settings, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        return ChangeConfigurationAsync($"process:{settings.Id}", () =>
-        {
-            if (!_processTypes.ContainsKey(settings.Id))
-            {
-                return ConfigurationChangeResult.NotFound;
-            }
-
-            _persistence.SaveProcessType(settings);
-            _processTypes[settings.Id] = settings;
-            return ConfigurationChangeResult.Saved;
-        }, cancellationToken);
-    }
-
-    /// <summary>加工の種類を消す（その加工の種類の品種がないときだけ）。</summary>
+    /// <summary>加工の種類を消す（その加工の種類に入れた消耗品の種類がないときだけ）。</summary>
     public Task<ConfigurationChangeResult> DeleteProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"process:{processType}", () =>
         {
-            if (!_processTypes.ContainsKey(processType))
+            if (!_processTypes.Contains(processType))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (_varieties.Values.Any(v => v.ProcessType == processType))
+            if (_kinds.Values.Any(k => k.ProcessType == processType))
             {
                 return ConfigurationChangeResult.InUse;
             }
@@ -78,8 +75,88 @@ public sealed partial class ConsumablesService
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
-    /// <summary>品種を加える。</summary>
-    public Task<ConfigurationChangeResult> AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// 消耗品の種類の設定を決める（まだなら決め、決めてあれば変える）。加工の種類は、その消耗品の種類の品種があるあいだは変えられない。
+    /// 運ぶものの設定（プレートの種類、キャリアの種類と個数）は、品種があっても変えられ、次の判断から効く。
+    /// </summary>
+    public Task<ConfigurationChangeResult> UpdateKindAsync(ConsumableKindSettings settings, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ChangeConfigurationAsync($"kind:{settings.Kind}", () =>
+        {
+            if (CannotUse(settings) is not null)
+            {
+                return ConfigurationChangeResult.NotFound;
+            }
+
+            if (_kinds.TryGetValue(settings.Kind, out var current)
+                && current.ProcessType != settings.ProcessType
+                && HasVarieties(settings.Kind))
+            {
+                return ConfigurationChangeResult.InUse;
+            }
+
+            _persistence.SaveKind(settings);
+            _kinds[settings.Kind] = settings;
+            return ConfigurationChangeResult.Saved;
+        }, cancellationToken);
+    }
+
+    /// <summary>プレートの種類を加える。</summary>
+    public Task<ConfigurationChangeResult> AddPlateTypeAsync(PlateTypeSettings settings, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ChangeConfigurationAsync($"plate:{settings.Id}", () =>
+        {
+            if (_plateTypes.ContainsKey(settings.Id))
+            {
+                return ConfigurationChangeResult.AlreadyRegistered;
+            }
+
+            _persistence.SavePlateType(settings);
+            _plateTypes[settings.Id] = settings;
+            return ConfigurationChangeResult.Saved;
+        }, cancellationToken);
+    }
+
+    /// <summary>プレートの種類の1枚に載る個数を変える（使われていても変えられ、次の判断から効く）。</summary>
+    public Task<ConfigurationChangeResult> UpdatePlateTypeAsync(PlateTypeSettings settings, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ChangeConfigurationAsync($"plate:{settings.Id}", () =>
+        {
+            if (!_plateTypes.ContainsKey(settings.Id))
+            {
+                return ConfigurationChangeResult.NotFound;
+            }
+
+            _persistence.SavePlateType(settings);
+            _plateTypes[settings.Id] = settings;
+            return ConfigurationChangeResult.Saved;
+        }, cancellationToken);
+    }
+
+    /// <summary>プレートの種類を消す（使っている消耗品の種類がないときだけ）。</summary>
+    public Task<ConfigurationChangeResult> DeletePlateTypeAsync(PlateTypeId plateType, CancellationToken cancellationToken) =>
+        ChangeConfigurationAsync($"plate:{plateType}", () =>
+        {
+            if (!_plateTypes.ContainsKey(plateType))
+            {
+                return ConfigurationChangeResult.NotFound;
+            }
+
+            if (PlateTypeUsers(plateType).Length > 0)
+            {
+                return ConfigurationChangeResult.InUse;
+            }
+
+            _persistence.DeletePlateType(plateType);
+            _plateTypes.Remove(plateType);
+            return ConfigurationChangeResult.Saved;
+        }, cancellationToken);
+
+    /// <summary>品種を加える（消耗品の種類を決めてあるときだけ）。</summary>
+    public Task<ConfigurationChangeResult> AddVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"variety:{variety}", () =>
         {
             if (_varieties.ContainsKey(variety))
@@ -87,33 +164,32 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            if (!_processTypes.ContainsKey(processType))
+            if (!_kinds.ContainsKey(kind))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            _persistence.SaveVariety(variety, processType);
-            _varieties[variety] = new VarietySetting(processType);
+            _persistence.SaveVariety(variety, kind);
+            _varieties[variety] = new VarietySetting(kind);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
-    /// <summary>品種の加工の種類を変える（使われていないときだけ）。</summary>
-    public Task<ConfigurationChangeResult> UpdateVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken) =>
+    /// <summary>品種の消耗品の種類を変える（使われていないときだけ）。</summary>
+    public Task<ConfigurationChangeResult> UpdateVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"variety:{variety}", () =>
         {
-            if (!_varieties.TryGetValue(variety, out var current) || !_processTypes.ContainsKey(processType))
+            if (!_varieties.TryGetValue(variety, out var current) || !_kinds.ContainsKey(kind))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (current.ProcessType != processType && IsVarietyInUse(variety))
+            if (current.Kind != kind && IsVarietyInUse(variety))
             {
                 return ConfigurationChangeResult.InUse;
             }
 
-            var next = new VarietySetting(processType);
-            _persistence.SaveVariety(variety, next.ProcessType);
-            _varieties[variety] = next;
+            _persistence.SaveVariety(variety, kind);
+            _varieties[variety] = new VarietySetting(kind);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -181,6 +257,13 @@ public sealed partial class ConsumablesService
             _expected.Remove(id);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
+
+    /// <summary>その消耗品の種類の品種があるか。</summary>
+    private bool HasVarieties(ConsumableKind kind) => _varieties.Values.Any(v => v.Kind == kind);
+
+    /// <summary>そのプレートの種類を使っている消耗品の種類（コードで決めた順）。</summary>
+    private ConsumableKind[] PlateTypeUsers(PlateTypeId plateType) =>
+        [.. ConsumableKind.All.Where(kind => _kinds.TryGetValue(kind, out var settings) && settings.Carriage is PlateCarriage plate && plate.Plate == plateType)];
 
     /// <summary>品種が使われているか（消耗品の記録にあるか、ストッカーの設定で1個以上にしている装置がある）。</summary>
     private bool IsVarietyInUse(VarietyId variety) =>

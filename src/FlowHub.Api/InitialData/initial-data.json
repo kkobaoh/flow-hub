@@ -47,11 +47,15 @@
   ],
   "consumables": {
     "processTypes": [
-      { "id": "drill", "carrier": "tool-carrier", "carrierCapacity": 4 }
+      { "id": "drill" }
+    ],
+    "plateTypes": [],
+    "kinds": [
+      { "kind": "peeler", "processType": "drill", "carrier": "tool-carrier", "capacity": 4 }
     ],
     "varieties": [
-      { "id": "DR-5", "processType": "drill" },
-      { "id": "DR-8", "processType": "drill" }
+      { "id": "DR-5", "kind": "peeler" },
+      { "id": "DR-8", "kind": "peeler" }
     ],
     "devices": [
       { "id": "DEV-1", "transferPanel": "D1", "slotsPerStocker": [10] },

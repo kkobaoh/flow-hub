@@ -153,25 +153,3 @@ public sealed record DeviceLayout
 /// </summary>
 public sealed record StationLayout(StationId Id, PanelId TransferPanel);
 
-/// <summary>
-/// 加工の種類ごとの設定。
-/// </summary>
-public sealed record ProcessTypeSettings
-{
-    /// <param name="Id">加工の種類の ID。</param>
-    /// <param name="Carrier">その加工の種類の消耗品を運ぶキャリアの種類。</param>
-    /// <param name="CarrierCapacity">キャリアに入る消耗品の個数（1以上）。</param>
-    public ProcessTypeSettings(ProcessTypeId Id, CarrierTypeId Carrier, int CarrierCapacity)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(CarrierCapacity);
-        this.Id = Id;
-        this.Carrier = Carrier;
-        this.CarrierCapacity = CarrierCapacity;
-    }
-
-    public ProcessTypeId Id { get; }
-
-    public CarrierTypeId Carrier { get; }
-
-    public int CarrierCapacity { get; }
-}

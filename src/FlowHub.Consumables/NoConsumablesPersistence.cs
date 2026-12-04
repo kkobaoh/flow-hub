@@ -25,7 +25,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveProcessType(ProcessTypeSettings settings)
+    public void SaveProcessType(ProcessTypeId processType)
     {
     }
 
@@ -33,7 +33,19 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveVariety(VarietyId variety, ProcessTypeId processType)
+    public void SaveKind(ConsumableKindSettings settings)
+    {
+    }
+
+    public void SavePlateType(PlateTypeSettings settings)
+    {
+    }
+
+    public void DeletePlateType(PlateTypeId plateType)
+    {
+    }
+
+    public void SaveVariety(VarietyId variety, ConsumableKind kind)
     {
     }
 

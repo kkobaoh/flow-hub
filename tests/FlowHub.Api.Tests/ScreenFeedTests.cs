@@ -243,20 +243,39 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public async Task 消耗品の構成が変わったら番号を進めて画面へ送る形で送る()
     {
-        var process = new ProcessTypeSettings(new ProcessTypeId("drill"), new CarrierTypeId("X"), 2);
-        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), process.Id, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true);
-        _configuration = () => new([process], [variety], [], []);
+        var process = new ProcessTypeId("drill");
+        var plate = new PlateTypeSettings(new PlateTypeId("PL"), 4);
+        var kinds = new[]
+        {
+            new ConsumableKindView(ConsumableKind.Cutter, KindSetup.Of(new ConsumableKindSettings(ConsumableKind.Cutter, process, new PlateCarriage(plate.Id))), HasVarieties: false),
+            new ConsumableKindView(ConsumableKind.Grindstone, KindSetup.NotSetUp, HasVarieties: false),
+            new ConsumableKindView(ConsumableKind.Peeler, KindSetup.Of(new ConsumableKindSettings(ConsumableKind.Peeler, process, new CarrierCarriage(new CarrierTypeId("X"), 2))), HasVarieties: true),
+        };
+        var plates = new[] { new PlateTypeView(plate, [ConsumableKind.Cutter]) };
+        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), ConsumableKind.Peeler, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true);
+        _configuration = () => new([process], [variety], [], []) { Kinds = kinds, PlateTypes = plates };
         Attach();
 
-        _configuration = () => new([process], [variety with { }], [], []);
+        _configuration = () => new([process], [variety with { }], [], []) { Kinds = kinds, PlateTypes = plates };
         await _feed.PublishIfChangedAsync(Token);
-        _configuration = () => new([process], [variety with { ExpectedIds = [] }], [], []);
+        _configuration = () => new([process], [variety with { ExpectedIds = [] }], [], []) { Kinds = kinds, PlateTypes = plates };
         await _feed.PublishIfChangedAsync(Token);
 
         var sent = Assert.Single(_broadcast.Sent);
         Assert.Equal(ScreenFeed.ConfigurationMethod, sent.Method);
         Assert.Equal(
-            new ConfigurationSnapshot(2, [new ProcessTypeConfigurationView("drill", "X", 2)], [new VarietyView("DR-5", "drill", [], ["T-1"], true)], [], []),
+            new ConfigurationSnapshot(
+                2,
+                ["drill"],
+                [
+                    new KindConfigurationView("cutter", "カッター", "plate", "drill", "PL", null, null, false),
+                    new KindConfigurationView("grindstone", "砥石", "plate", null, null, null, null, false),
+                    new KindConfigurationView("peeler", "ピーラー", "carrier", "drill", null, "X", 2, true),
+                ],
+                [new PlateTypeConfigurationView("PL", 4, ["cutter"])],
+                [new VarietyView("DR-5", "peeler", [], ["T-1"], true)],
+                [],
+                []),
             sent.Payload);
     }
 

@@ -72,11 +72,17 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void RemoveExpectedArrival(ConsumableId consumable) => Calls.Add($"arrival- {consumable}");
 
-        public void SaveProcessType(ProcessTypeSettings settings) => Calls.Add($"process {settings.Id}");
+        public void SaveProcessType(ProcessTypeId processType) => Calls.Add($"process {processType}");
 
         public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
 
-        public void SaveVariety(VarietyId variety, ProcessTypeId processType) => Calls.Add($"variety {variety}");
+        public void SaveKind(ConsumableKindSettings settings) => Calls.Add($"kind {settings.Kind}");
+
+        public void SavePlateType(PlateTypeSettings settings) => Calls.Add($"plate {settings.Id}");
+
+        public void DeletePlateType(PlateTypeId plateType) => Calls.Add($"plate- {plateType}");
+
+        public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
@@ -99,8 +105,9 @@ public class ConsumablesEquipmentConfigurationTests
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), SlotsPerStocker: [2, 2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("PS1")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
         return new Fixture(service, saved, events);
     }
 

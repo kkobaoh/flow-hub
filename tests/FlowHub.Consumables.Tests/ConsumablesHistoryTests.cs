@@ -85,9 +85,10 @@ public class ConsumablesHistoryTests
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), clock, history: history);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         return new Fixture(service, history, clock);
     }
 
@@ -110,7 +111,7 @@ public class ConsumablesHistoryTests
     public async Task 加工部に取り込んだら所在と新品中古品の変化を残す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)));
         f.History.Entries.Clear();
 
         await f.Service.ReportTakenIntoProcessingAsync(Device, C1, None);
@@ -164,7 +165,7 @@ public class ConsumablesHistoryTests
     public void 指名と指名の取り消しは装置と操作した利用者を残し取り消す指名がなければ残さない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         f.History.Entries.Clear();
 
         f.Service.Designate(Device, C1, Alice);
@@ -178,7 +179,7 @@ public class ConsumablesHistoryTests
     public void 読むときは新しい順で残す期間より古い記録は消す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         f.Clock.Now = Start.AddDays(10);
         f.Service.Designate(Device, C1, Alice);
         f.Clock.Now = Start.AddDays(400);

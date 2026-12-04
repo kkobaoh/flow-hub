@@ -60,24 +60,25 @@ public class ConsumablesStatusTests
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
-        service.RegisterVariety(VarietyZ, Process);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
         return service;
     }
 
     private static ConsumableId InStocker(ConsumablesService service, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        service.RegisterConsumable(consumable, variety, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(ConsumablesService service, string id, VarietyId variety)
     {
         var consumable = new ConsumableId(id);
-        service.RegisterConsumable(consumable, variety, Process, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -245,7 +246,7 @@ public class ConsumablesStatusTests
         var a4 = AtStation(service, "A4", VarietyA);
         await service.RequestShipmentAsync(a4, new OperatorName("tester"), None);
         var u1 = new ConsumableId("U1");
-        service.RegisterConsumable(u1, VarietyB, Process, ConsumableCondition.Used, new AtStation(Station));
+        service.RegisterConsumable(u1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(Station));
         var x1 = new ConsumableId("X1");
         await service.ReportReadAtStationAsync(Station, x1, None);
 
@@ -280,13 +281,14 @@ public class ConsumablesStatusTests
     }
 
     [Fact]
-    public void 加工の種類にあるキャリアの種類を重ねずにIDの順に出す()
+    public void キャリアの種類は専用AGV搬送の消耗品の種類の設定から出しプレート搬送のものは出さない()
     {
         var service = Setup();
-        service.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("Q"), new CarrierTypeId("A-carrier"), CarrierCapacity: 1));
-        service.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("R"), new CarrierTypeId("X"), CarrierCapacity: 1));
+        service.RegisterProcessType(new ProcessTypeId("Q"));
+        service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("Q"), new PlateCarriage(new PlateTypeId("PL"))));
 
-        Assert.Equal([new CarrierTypeId("A-carrier"), new CarrierTypeId("X")], service.CarrierTypes);
+        Assert.Equal([new CarrierTypeId("X")], service.CarrierTypes);
     }
 
     [Fact]

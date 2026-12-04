@@ -117,6 +117,11 @@ internal sealed class ConsumablesData
 {
     public List<ProcessTypeData> ProcessTypes { get; set; } = [];
 
+    public List<PlateTypeData> PlateTypes { get; set; } = [];
+
+    /// <summary>消耗品の種類の設定（決めるものだけ）。</summary>
+    public List<KindData> Kinds { get; set; } = [];
+
     public List<VarietyData> Varieties { get; set; } = [];
 
     public List<DeviceData> Devices { get; set; } = [];
@@ -131,17 +136,34 @@ internal sealed class ConsumablesData
 internal sealed class ProcessTypeData
 {
     public string Id { get; set; } = string.Empty;
+}
 
-    public string Carrier { get; set; } = string.Empty;
+internal sealed class PlateTypeData
+{
+    public string Id { get; set; } = string.Empty;
 
-    public int CarrierCapacity { get; set; }
+    public int Capacity { get; set; }
+}
+
+/// <summary>消耗品の種類の設定。プレート搬送なら plate、専用 AGV 搬送なら carrier と capacity を書く。</summary>
+internal sealed class KindData
+{
+    public string Kind { get; set; } = string.Empty;
+
+    public string ProcessType { get; set; } = string.Empty;
+
+    public string? Plate { get; set; }
+
+    public string? Carrier { get; set; }
+
+    public int? Capacity { get; set; }
 }
 
 internal sealed class VarietyData
 {
     public string Id { get; set; } = string.Empty;
 
-    public string ProcessType { get; set; } = string.Empty;
+    public string Kind { get; set; } = string.Empty;
 
 }
 

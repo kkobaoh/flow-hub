@@ -77,9 +77,10 @@ public class ConsumablesManualEntryTests
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         return new Fixture(service, time, events);
     }
 
@@ -143,10 +144,10 @@ public class ConsumablesManualEntryTests
         var f = Setup();
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("X-1"), None); // 要確認
         var t1 = new ConsumableId("T-1");
-        f.Service.RegisterConsumable(t1, VarietyA, Process, ConsumableCondition.New, AtS1);
+        f.Service.RegisterConsumable(t1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
         f.Service.Designate(Device, t1, new OperatorName("tester"));
         var t2 = new ConsumableId("T-2");
-        f.Service.RegisterConsumable(t2, VarietyA, Process, ConsumableCondition.New, AtS1);
+        f.Service.RegisterConsumable(t2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
         f.Service.ReserveForDelivery(Device, [t2]);
 
         Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("X-1"), VarietyB, ConsumableCondition.Used, AtS1, new OperatorName("tester"), None));
@@ -163,8 +164,8 @@ public class ConsumablesManualEntryTests
     public async Task ステーションのまま直したら入庫した日時を変えずほかからステーションへ直したら直した日時にする()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("T-1"), VarietyA, Process, ConsumableCondition.New, AtS1);
-        f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, Process, ConsumableCondition.New, Slot(1));
+        f.Service.RegisterConsumable(new ConsumableId("T-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
+        f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, Slot(1));
         f.Time.Now = T0.AddMinutes(10);
 
         await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
@@ -178,8 +179,8 @@ public class ConsumablesManualEntryTests
     public async Task 今のスロットのまま直せてほかのものがあるスロットへは直せない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("T-1"), VarietyA, Process, ConsumableCondition.New, Slot(1));
-        f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, Process, ConsumableCondition.New, Slot(2));
+        f.Service.RegisterConsumable(new ConsumableId("T-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, Slot(1));
+        f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, Slot(2));
 
         Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, Slot(1), new OperatorName("tester"), None));
         Assert.Equal(ManualEntryResult.SlotTaken, await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, Slot(2), new OperatorName("tester"), None));
@@ -190,10 +191,10 @@ public class ConsumablesManualEntryTests
     public async Task AGVの中と加工部と受け渡し部にあるものと出庫を頼んだものは直すも消すも断り記録にないIDも断る()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, Process, ConsumableCondition.New, new OnAgv(new TransportId(1)));
-        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, Process, ConsumableCondition.Used, new InProcessing(Device, SlotHint.None));
-        f.Service.RegisterConsumable(new ConsumableId("A-3"), VarietyA, Process, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.None));
-        f.Service.RegisterConsumable(new ConsumableId("A-4"), VarietyA, Process, ConsumableCondition.New, AtS1);
+        f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(1)));
+        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InProcessing(Device, SlotHint.None));
+        f.Service.RegisterConsumable(new ConsumableId("A-3"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.None));
+        f.Service.RegisterConsumable(new ConsumableId("A-4"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
         await f.Service.RequestShipmentAsync(new ConsumableId("A-4"), new OperatorName("tester"), None);
 
         foreach (var id in new[] { "A-1", "A-2", "A-3", "A-4" })
@@ -214,7 +215,7 @@ public class ConsumablesManualEntryTests
     {
         var f = Setup();
         var t1 = new ConsumableId("T-1");
-        f.Service.RegisterConsumable(t1, VarietyA, Process, ConsumableCondition.New, AtS1);
+        f.Service.RegisterConsumable(t1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
         f.Service.Designate(Device, t1, new OperatorName("tester"));
         f.Service.ReserveForDelivery(Device, [t1]);
 

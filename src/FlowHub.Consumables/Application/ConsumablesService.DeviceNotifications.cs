@@ -8,9 +8,6 @@ namespace FlowHub.Consumables.Application;
 /// </summary>
 public sealed partial class ConsumablesService
 {
-    /// <summary>加工の種類の設定。</summary>
-    public ProcessTypeSettings GetProcessType(ProcessTypeId id) => Locked(() => ProcessType(id));
-
     /// <summary>
     /// 装置が、消耗品を加工部に取り込んだ（照合は装置で済んでいる）。中古品にして、元のスロットを覚える。
     /// </summary>
@@ -119,9 +116,9 @@ public sealed partial class ConsumablesService
     {
         EnsureSlot(device, slot);
         var recorded = AtSlot(device, slot).ToArray();
-        var processType = _consumables.TryGetValue(actual, out var known)
-            ? known.ProcessType
-            : ProcessTypeForUnknown(device, recorded);
+        var kind = _consumables.TryGetValue(actual, out var known)
+            ? known.Kind
+            : KindForUnknown(device, recorded);
 
         foreach (var lost in recorded.Where(c => c.Id != actual))
         {
@@ -131,27 +128,27 @@ public sealed partial class ConsumablesService
         var location = new LostInSlot(device, slot);
         Put(known is not null
             ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
-            : new ConsumableView(actual, null, processType, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
+            : new ConsumableView(actual, null, kind, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
         ReleaseReservations(actual);
     }
 
     /// <summary>
-    /// 未登録の消耗品の加工の種類。記録上そのスロットにあった消耗品の加工の種類を使う。
-    /// 記録上何もなければ、装置の設定にある加工の種類が1つだけならそれを使い、そうでなければエラーにする。
+    /// 未登録の消耗品の消耗品の種類。記録上そのスロットにあった消耗品の消耗品の種類を使う。
+    /// 記録上何もなければ、装置の設定にある消耗品の種類が1つだけならそれを使い、そうでなければエラーにする。
     /// </summary>
-    private ProcessTypeId ProcessTypeForUnknown(DeviceId device, ConsumableView[] recorded)
+    private ConsumableKind KindForUnknown(DeviceId device, ConsumableView[] recorded)
     {
-        if (recorded.Select(c => c.ProcessType).FirstOrDefault(p => p is not null) is { } known)
+        if (recorded.Select(c => c.Kind).FirstOrDefault(k => k is not null) is { } known)
         {
             return known;
         }
 
-        var processTypes = _settings.TryGetValue(device, out var setting)
-            ? setting.Counts.Keys.Select(VarietyProcessType).Distinct().ToArray()
+        var kinds = _settings.TryGetValue(device, out var setting)
+            ? setting.Counts.Keys.Select(VarietyKind).Distinct().ToArray()
             : [];
-        return processTypes.Length == 1
-            ? processTypes[0]
-            : throw new InvalidOperationException($"装置 {device} の加工の種類が1つに決まらないので、未登録の消耗品をどのキャリアで運ぶか決められません。");
+        return kinds.Length == 1
+            ? kinds[0]
+            : throw new InvalidOperationException($"装置 {device} の消耗品の種類が1つに決まらないので、未登録の消耗品をどのキャリアで運ぶか決められません。");
     }
 
     /// <summary>そのスロットにあると記録されている消耗品（ストッカーにあるものと、現物がスロットにある所在不明のもの）。</summary>

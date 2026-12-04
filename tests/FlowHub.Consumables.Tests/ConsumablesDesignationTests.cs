@@ -68,10 +68,11 @@ public class ConsumablesDesignationTests
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterDevice(new DeviceLayout(OtherDevice, new PanelId("D2"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterConsumable(A1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(A2, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterConsumable(A1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(A2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return service;
     }
 
@@ -95,9 +96,9 @@ public class ConsumablesDesignationTests
     {
         using var service = Setup();
         var used = new ConsumableId("U-1");
-        service.RegisterConsumable(used, VarietyA, Process, ConsumableCondition.Used, new AtStation(Station));
+        service.RegisterConsumable(used, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(Station));
         var inStocker = new ConsumableId("S-1");
-        service.RegisterConsumable(inStocker, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        service.RegisterConsumable(inStocker, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
         Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, used, new OperatorName("tester")));
         Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, inStocker, new OperatorName("tester")));

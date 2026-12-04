@@ -511,7 +511,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var configurationActions = new (string Permission, string Route)[]
         {
             ("processTypeAdd", "/process-types"),
-            ("processTypeEdit", "/process-types/UNKNOWN/edit"),
+            ("kindEdit", "/kinds/UNKNOWN/edit"),
+            ("plateTypeAdd", "/plate-types"),
+            ("plateTypeEdit", "/plate-types/UNKNOWN/edit"),
+            ("plateTypeDelete", "/plate-types/UNKNOWN/delete"),
             ("processTypeDelete", "/process-types/UNKNOWN/delete"),
             ("varietyAdd", "/varieties"),
             ("varietyEdit", "/varieties/UNKNOWN/edit"),
@@ -999,9 +1002,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await consumables.AddProcessTypeAsync(new ProcessTypeSettings(new ProcessTypeId("P"), CarrierX, 2), Token);
-        await consumables.AddVarietyAsync(new VarietyId("DR-5"), new ProcessTypeId("P"), Token);
-        await consumables.AddVarietyAsync(new VarietyId("DR-6"), new ProcessTypeId("P"), Token);
+        await consumables.AddProcessTypeAsync(new ProcessTypeId("P"), Token);
+        await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(CarrierX, 2)), Token);
+        await consumables.AddVarietyAsync(new VarietyId("DR-5"), ConsumableKind.Peeler, Token);
+        await consumables.AddVarietyAsync(new VarietyId("DR-6"), ConsumableKind.Peeler, Token);
         await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token);
     }
@@ -1062,8 +1066,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new AtStation(new StationId("ST-1")));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 1)));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 1)));
 
         var requested = await OperateAsync(client, "/consumables/T-1/ship", "{}");
         var notAtStation = await OperateAsync(client, "/consumables/T-2/ship", "{}");
@@ -1104,8 +1108,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new AtStation(new StationId("ST-1")));
-        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
 
         var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "device": "DEV-1" }""");
         var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "device": "DEV-1" }""");
@@ -1163,10 +1167,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token)).StatusCode);
     }
 
-    // ---- 消耗品の構成（加工の種類、品種、入庫の予定） ----
+    // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----
 
     [Fact]
-    public async Task 加工の種類と品種と入庫の予定を加え変え消し使われているものは断る()
+    public async Task 加工の種類と消耗品の種類とプレートの種類と品種と入庫の予定を加え変え消し使われているものは断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
@@ -1175,16 +1179,24 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
 
-        var addedProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q", "carrier": "Y", "capacity": 3 }""");
-        var sameProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q", "carrier": "Y", "capacity": 3 }""");
-        var badCapacity = await OperateAsync(client, "/configuration/process-types", """{ "id": "R", "carrier": "Y", "capacity": 0 }""");
-        var editedProcess = await OperateAsync(client, "/configuration/process-types/P/edit", """{ "carrier": "Z", "capacity": 4 }""");
+        var addedProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q" }""");
+        var sameProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q" }""");
         var processInUse = await OperateAsync(client, "/configuration/process-types/P/delete", "{}");
 
-        var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "processType": "Q" }""");
-        var unknownProcess = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "processType": "R" }""");
-        var varietyInUse = await OperateAsync(client, "/configuration/varieties/DR-5/edit", """{ "processType": "Q" }""");
-        var editedVariety = await OperateAsync(client, "/configuration/varieties/DR-6/edit", """{ "processType": "Q" }""");
+        var addedPlate = await OperateAsync(client, "/configuration/plate-types", """{ "id": "PL", "capacity": 3 }""");
+        var badCapacity = await OperateAsync(client, "/configuration/plate-types", """{ "id": "PL2", "capacity": 0 }""");
+        var editedPlate = await OperateAsync(client, "/configuration/plate-types/PL/edit", """{ "capacity": 5 }""");
+        var editedPeeler = await OperateAsync(client, "/configuration/kinds/peeler/edit", """{ "processType": "P", "carrier": "Z", "capacity": 4 }""");
+        var peelerInUse = await OperateAsync(client, "/configuration/kinds/peeler/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
+        var cutterSetUp = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "plate": "PL" }""");
+        var carriageMismatch = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
+        var unknownKind = await OperateAsync(client, "/configuration/kinds/drill/edit", """{ "processType": "Q", "plate": "PL" }""");
+        var plateInUse = await OperateAsync(client, "/configuration/plate-types/PL/delete", "{}");
+
+        var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "kind": "cutter" }""");
+        var kindNotSetUp = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "kind": "grindstone" }""");
+        var varietyInUse = await OperateAsync(client, "/configuration/varieties/DR-5/edit", """{ "kind": "cutter" }""");
+        var editedVariety = await OperateAsync(client, "/configuration/varieties/DR-6/edit", """{ "kind": "cutter" }""");
 
         var expected = await OperateAsync(client, "/configuration/varieties/DR-7/expected-arrivals", """{ "consumable": "T-5" }""");
         var stocked = await OperateAsync(client, "/configuration/varieties/DR-7/expected-arrivals", """{ "consumable": "T-1" }""");
@@ -1194,11 +1206,18 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         Assert.Equal((HttpStatusCode.OK, "saved"), addedProcess);
         Assert.Equal((HttpStatusCode.OK, "alreadyRegistered"), sameProcess);
-        Assert.Equal(HttpStatusCode.BadRequest, badCapacity.Status);
-        Assert.Equal((HttpStatusCode.OK, "saved"), editedProcess);
         Assert.Equal((HttpStatusCode.OK, "inUse"), processInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), addedPlate);
+        Assert.Equal(HttpStatusCode.BadRequest, badCapacity.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), editedPlate);
+        Assert.Equal((HttpStatusCode.OK, "saved"), editedPeeler);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), peelerInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), cutterSetUp);
+        Assert.Equal(HttpStatusCode.BadRequest, carriageMismatch.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownKind.Status);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), plateInUse);
         Assert.Equal((HttpStatusCode.OK, "saved"), addedVariety);
-        Assert.Equal((HttpStatusCode.OK, "notFound"), unknownProcess);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), kindNotSetUp);
         Assert.Equal((HttpStatusCode.OK, "inUse"), varietyInUse);
         Assert.Equal((HttpStatusCode.OK, "saved"), editedVariety);
         Assert.Equal((HttpStatusCode.OK, "saved"), expected);
@@ -1208,9 +1227,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "saved"), deletedVariety);
 
         var configuration = system.Consumables.ReadConfiguration();
-        Assert.Equal([("P", "Z", 4), ("Q", "Y", 3)], configuration.ProcessTypes.Select(p => (p.Id.Value, p.Carrier.Value, p.CarrierCapacity)));
-        Assert.Equal([("DR-5", "P"), ("DR-6", "Q")], configuration.Varieties.Select(v => (v.Variety.Value, v.ProcessType.Value)));
-        Assert.Equal(["Y", "Z"], system.Consumables.CarrierTypes.Select(c => c.Value));
+        Assert.Equal(["P", "Q"], configuration.ProcessTypes.Select(p => p.Value));
+        Assert.Equal([new PlateTypeSettings(new PlateTypeId("PL"), 5)], configuration.PlateTypes.Select(p => p.Settings));
+        Assert.Equal([("DR-5", "peeler"), ("DR-6", "cutter")], configuration.Varieties.Select(v => (v.Variety.Value, v.Kind.Id)));
+        Assert.Equal(["Z"], system.Consumables.CarrierTypes.Select(c => c.Value));
     }
 
     [Fact]

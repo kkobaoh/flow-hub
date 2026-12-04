@@ -41,14 +41,22 @@ public enum ConfigurationChangeResult
 /// <param name="Devices">装置（ID の順）。</param>
 /// <param name="Stations">ステーション（ID の順）。</param>
 public sealed record ConsumablesConfigurationView(
-    IReadOnlyList<ProcessTypeSettings> ProcessTypes,
+    IReadOnlyList<ProcessTypeId> ProcessTypes,
     IReadOnlyList<VarietyConfigurationView> Varieties,
     IReadOnlyList<DeviceConfigurationView> Devices,
     IReadOnlyList<StationConfigurationView> Stations)
 {
+    /// <summary>消耗品の種類（コードで決めた順）と、その設定。</summary>
+    public IReadOnlyList<ConsumableKindView> Kinds { get; init; } = [];
+
+    /// <summary>プレートの種類（ID の順）。</summary>
+    public IReadOnlyList<PlateTypeView> PlateTypes { get; init; } = [];
+
     public bool Equals(ConsumablesConfigurationView? other) =>
         other is not null
         && ProcessTypes.SequenceEqual(other.ProcessTypes)
+        && Kinds.SequenceEqual(other.Kinds)
+        && PlateTypes.SequenceEqual(other.PlateTypes)
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
         && Stations.SequenceEqual(other.Stations);
@@ -56,15 +64,28 @@ public sealed record ConsumablesConfigurationView(
     public override int GetHashCode() => HashCode.Combine(ProcessTypes.Count, Varieties.Count);
 }
 
+/// <summary>画面に出す、消耗品の種類と、その設定。</summary>
+/// <param name="HasVarieties">その消耗品の種類の品種があるか（あれば、加工の種類を変えられない）。</param>
+public sealed record ConsumableKindView(ConsumableKind Kind, KindSetup Setup, bool HasVarieties);
+
+/// <summary>画面に出す、プレートの種類。</summary>
+/// <param name="UsedBy">使っている消耗品の種類（コードで決めた順。あれば消せない）。</param>
+public sealed record PlateTypeView(PlateTypeSettings Settings, IReadOnlyList<ConsumableKind> UsedBy)
+{
+    public bool Equals(PlateTypeView? other) => other is not null && Settings == other.Settings && UsedBy.SequenceEqual(other.UsedBy);
+
+    public override int GetHashCode() => Settings.GetHashCode();
+}
+
 /// <summary>
 /// 画面に出す、品種の構成。
 /// </summary>
 /// <param name="ExpectedIds">入庫の予定（前もって対応させた ID。ID の順）。外せる。</param>
 /// <param name="StockedIds">消耗品の記録にある、この品種の ID（ID の順）。外せない。</param>
-/// <param name="InUse">使われているか（消耗品の記録か、ストッカーの設定（1個以上）にある）。使われていたら、加工の種類を変えられず、消せない。</param>
+/// <param name="InUse">使われているか（消耗品の記録か、ストッカーの設定（1個以上）にある）。使われていたら、消耗品の種類を変えられず、消せない。</param>
 public sealed record VarietyConfigurationView(
     VarietyId Variety,
-    ProcessTypeId ProcessType,
+    ConsumableKind Kind,
     IReadOnlyList<ConsumableId> ExpectedIds,
     IReadOnlyList<ConsumableId> StockedIds,
     bool InUse)
@@ -72,12 +93,12 @@ public sealed record VarietyConfigurationView(
     public bool Equals(VarietyConfigurationView? other) =>
         other is not null
         && Variety == other.Variety
-        && ProcessType == other.ProcessType
+        && Kind == other.Kind
         && ExpectedIds.SequenceEqual(other.ExpectedIds)
         && StockedIds.SequenceEqual(other.StockedIds)
         && InUse == other.InUse;
 
-    public override int GetHashCode() => HashCode.Combine(Variety, ProcessType, InUse);
+    public override int GetHashCode() => HashCode.Combine(Variety, Kind, InUse);
 }
 
 /// <summary>

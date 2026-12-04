@@ -5,6 +5,7 @@ using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.IntegrationTests;
 
@@ -26,8 +27,11 @@ public class ConsumablesDatabaseTests
         await LocalPostgres.DropSchemaAsync(options, ConsumablesDatabase.Schema, Token);
 
         var store = await OpenAsync(options);
-        await store.AddProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2), Token);
-        await store.AddVarietyAsync(VarietyA, Process, Token);
+        await store.AddProcessTypeAsync(Process, Token);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 4), Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
+        await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
         await store.AddStationAsync(new StationLayout(new StationId("S1"), new PanelId("S")), Token);
         store.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 2 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) });
@@ -35,6 +39,15 @@ public class ConsumablesDatabaseTests
 
         var configuration = await (await OpenAsync(options)).LoadAsync(Token);
 
+        Assert.Equal([Process], configuration.ProcessTypes);
+        Assert.Equal([new PlateTypeSettings(new PlateTypeId("PL"), 4)], configuration.PlateTypes);
+        Assert.Equal(
+            [
+                new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))),
+                new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)),
+            ],
+            configuration.Kinds);
+        Assert.Equal([new VarietyConfiguration(VarietyA, ConsumableKind.Peeler)], configuration.Varieties);
         Assert.Equal([2, 3], Assert.Single(configuration.Devices).SlotsPerStocker);
         Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 }, Assert.Single(configuration.Devices).SlotRanks);
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 2 }, Assert.Single(configuration.StockerSettings).Counts);
@@ -63,6 +76,34 @@ public class ConsumablesDatabaseTests
         Assert.Equal(new Designated(new OperatorName("alice"), Device), Assert.Single(page.Entries).Change);
         Assert.True(page.HasMore);
         Assert.Equal(start.AddDays(2), Assert.Single(remaining.Entries).At);
+    }
+
+    [Fact]
+    public async Task 消耗品の種類を入れる前の品種はピーラーにしキャリアの設定をピーラーに写す()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, ConsumablesDatabase.Schema, Token);
+        await ConsumablesDatabase.OpenAsync(
+            builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),
+            async (context, ct) =>
+            {
+                await context.Database.MigrateAsync("20261204002819_RemoveVarietyRank", ct);
+                await context.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO consumables.process_types ("Id", "CarrierType", "CarrierCapacity")
+                    VALUES ('A-empty', 'Y', 1), ('drill', 'X', 3);
+                    INSERT INTO consumables.varieties ("Id", "ProcessTypeId") VALUES ('DR-5', 'drill');
+                    """, ct);
+                await Databases.InitializeAsync(context, options, ct);
+            },
+            Token);
+
+        var configuration = await (await OpenAsync(options)).LoadAsync(Token);
+
+        Assert.Equal(["A-empty", "drill", "ピール"], configuration.ProcessTypes.Select(p => p.Value));
+        Assert.Equal(
+            [new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("ピール"), new CarrierCarriage(new CarrierTypeId("X"), 3))],
+            configuration.Kinds);
+        Assert.Equal([new VarietyConfiguration(new VarietyId("DR-5"), ConsumableKind.Peeler)], configuration.Varieties);
     }
 
     private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>

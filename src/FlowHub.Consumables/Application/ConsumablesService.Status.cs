@@ -33,7 +33,7 @@ public sealed partial class ConsumablesService
             .Select(c => new ConsumableRecord(
                 c.Id,
                 VarietyOf(c),
-                c.ProcessType is { } processType ? ConsumableProcessType.Of(processType) : ConsumableProcessType.Unknown,
+                c.Kind is { } kind ? ConsumableProcessType.Of(KindSettings(kind).ProcessType) : ConsumableProcessType.Unknown,
                 c.Condition,
                 c.Location,
                 c.Check,

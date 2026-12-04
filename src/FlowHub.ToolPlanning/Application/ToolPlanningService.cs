@@ -236,11 +236,13 @@ public sealed class ToolPlanningService(
             var needs = consumables.EvaluateDevice(device);
             freeSlots[device] = needs.FreeSlots;
             shortages.AddRange(ShortagesOf(device, needs, now));
-            recoveries.AddRange(needs.Recoveries.Select(item => new Recovery(
-                device,
-                item,
-                Since(_recoverySince, item.Consumable, now),
-                consumables.GetProcessType(item.ProcessType)) { Priority = RecoveryPriority(device, item) }));
+            recoveries.AddRange(needs.Recoveries
+                .Where(item => CarriedByAgv(item.Kind))
+                .Select(item => new Recovery(
+                    device,
+                    item,
+                    Since(_recoverySince, item.Consumable, now),
+                    LoadOf(item.Kind)) { Priority = RecoveryPriority(device, item) }));
         }
 
         Forget(_recoverySince, recoveries.Select(r => r.Item.Consumable));
@@ -491,14 +493,32 @@ public sealed class ToolPlanningService(
         Forget(_shortageSince, needs.Shortages.Keys.Select(variety => (Device: device, Variety: variety)), key => key.Device == device);
 
         return needs.Shortages
+            .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)))
             .Select(pair => new Shortage(
                 device,
                 pair.Key,
                 pair.Value,
                 Since(_shortageSince, (device, pair.Key), now),
-                consumables.ProcessTypeOf(pair.Key)) { Priority = ToTransport(consumables.PriorityOf(device, pair.Key)) })
+                LoadOf(consumables.KindOf(pair.Key))) { Priority = ToTransport(consumables.PriorityOf(device, pair.Key)) })
             .ToArray();
     }
+
+    /// <summary>
+    /// 専用 AGV 搬送の消耗品の種類か。プレート搬送（カッター、砥石）の搬送は、まだ組み立てない（docs/plan.md PL-3）。
+    /// </summary>
+    private bool CarriedByAgv(ConsumableKind kind) => consumables.SettingsOf(kind).Carriage switch
+    {
+        CarrierCarriage => true,
+        PlateCarriage => false,
+        var other => throw new InvalidOperationException($"知らない運ぶものの設定です（{other}）。"),
+    };
+
+    /// <summary>専用 AGV 搬送の消耗品の種類の、キャリアの設定。</summary>
+    private CarrierLoad LoadOf(ConsumableKind kind) => consumables.SettingsOf(kind).Carriage switch
+    {
+        CarrierCarriage carriage => new CarrierLoad(kind, carriage),
+        var other => throw new InvalidOperationException($"{kind.Name} は専用 AGV 搬送ではありません（{other}）。"),
+    };
 
     /// <summary>
     /// 回収の搬送の優先度（docs/domain.md「搬送の優先度」）。不整合（異常の復旧）は一番先、
@@ -554,7 +574,7 @@ public sealed class ToolPlanningService(
                     source.Endpoint,
                     destination.Panel,
                     destination.Endpoint,
-                    trip.ProcessType.Carrier,
+                    trip.Load.Carriage.Carrier,
                     trip.Priority,
                     trip.NeededBy),
                 cancellationToken).ConfigureAwait(false);

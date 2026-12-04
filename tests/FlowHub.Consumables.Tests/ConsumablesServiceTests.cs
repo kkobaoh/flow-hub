@@ -91,11 +91,12 @@ public class ConsumablesServiceTests
         var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), events, new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = slotRanks ?? new Dictionary<SlotRef, int>() });
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C2, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C3, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C9, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C3, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C9, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         return new Fixture(service, dispatching, devices, stations, events);
     }
 
@@ -192,7 +193,7 @@ public class ConsumablesServiceTests
         var many = Enumerable.Range(1, 4).Select(i => new ConsumableId($"N-{i}")).ToArray();
         foreach (var id in many)
         {
-            f.Service.RegisterConsumable(id, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+            f.Service.RegisterConsumable(id, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         }
 
         // 空いているのは 3 スロット
@@ -379,13 +380,14 @@ public class ConsumablesServiceTests
         var f = Setup();
 
         Assert.Throws<InvalidOperationException>(() =>
-            f.Service.RegisterConsumable(C1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station)));
+            f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)));
     }
 
     [Fact]
-    public void 加工の種類のキャリアに入る個数は1以上()
+    public void キャリアに入る個数とプレートに載る個数は1以上()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CarrierCarriage(new CarrierTypeId("X"), 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PlateTypeSettings(new PlateTypeId("PL"), 0));
     }
 
     [Fact]

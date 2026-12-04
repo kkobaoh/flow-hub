@@ -130,17 +130,54 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("expected_arrivals", "consumables");
                 });
 
-            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ProcessTypeRow", b =>
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.KindSettingRow", b =>
+                {
+                    b.Property<string>("KindId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("CarrierCapacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CarrierType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PlateTypeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProcessTypeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("KindId");
+
+                    b.HasIndex("PlateTypeId");
+
+                    b.HasIndex("ProcessTypeId");
+
+                    b.ToTable("kind_settings", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateTypeRow", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<int>("CarrierCapacity")
+                    b.Property<int>("Capacity")
                         .HasColumnType("integer");
 
-                    b.Property<string>("CarrierType")
-                        .IsRequired()
+                    b.HasKey("Id");
+
+                    b.ToTable("plate_types", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ProcessTypeRow", b =>
+                {
+                    b.Property<string>("Id")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -194,14 +231,14 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<string>("ProcessTypeId")
+                    b.Property<string>("KindId")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProcessTypeId");
+                    b.HasIndex("KindId");
 
                     b.ToTable("varieties", "consumables");
                 });
@@ -233,6 +270,20 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.KindSettingRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.PlateTypeRow", null)
+                        .WithMany()
+                        .HasForeignKey("PlateTypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FlowHub.Consumables.Infrastructure.ProcessTypeRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProcessTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StockerSettingRow", b =>
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
@@ -250,9 +301,9 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.VarietyRow", b =>
                 {
-                    b.HasOne("FlowHub.Consumables.Infrastructure.ProcessTypeRow", null)
+                    b.HasOne("FlowHub.Consumables.Infrastructure.KindSettingRow", null)
                         .WithMany()
-                        .HasForeignKey("ProcessTypeId")
+                        .HasForeignKey("KindId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

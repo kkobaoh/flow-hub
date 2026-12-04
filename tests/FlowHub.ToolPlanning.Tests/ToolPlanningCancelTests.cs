@@ -48,18 +48,19 @@ public class ToolPlanningCancelTests
         var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), replenishment, publisher ?? new IgnoringPublisher(), time);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        consumables.RegisterProcessType(new ProcessTypeSettings(Process, Carrier, CarrierCapacity: 2));
-        consumables.RegisterVariety(VarietyA, Process);
-        consumables.RegisterVariety(VarietyB, Process);
-        consumables.RegisterVariety(VarietyZ, Process);
+        consumables.RegisterProcessType(Process);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(Carrier, 2)));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
         return new Fixture(new ToolPlanningService(consumables, dispatching, time), consumables, dispatching, replenishment, time);
     }
 
     private static void AtStation(Fixture f, string id, VarietyId variety) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
 
     private static void Carried(Fixture f, string id, VarietyId variety, ConsumableCondition condition = ConsumableCondition.New) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, condition, new OnAgv(Held));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new OnAgv(Held));
 
     private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
@@ -280,7 +281,7 @@ public class ToolPlanningCancelTests
     public async Task 割り当て済みの回収の要求がまるごと要らなくなったら取りやめる()
     {
         var f = Setup();
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await SetAsync(f, (VarietyA, 0)); // Z は設定にないので回収する
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
@@ -300,7 +301,7 @@ public class ToolPlanningCancelTests
         var bus = new InProcessEventBus(subscriptions);
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await SetAsync(f, (VarietyA, 0));
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();

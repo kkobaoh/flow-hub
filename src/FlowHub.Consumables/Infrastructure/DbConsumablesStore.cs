@@ -136,29 +136,60 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         return !await context.Devices.AnyAsync(cancellationToken).ConfigureAwait(false)
             && !await context.Stations.AnyAsync(cancellationToken).ConfigureAwait(false)
             && !await context.ProcessTypes.AnyAsync(cancellationToken).ConfigureAwait(false)
+            && !await context.PlateTypes.AnyAsync(cancellationToken).ConfigureAwait(false)
             && !await context.Varieties.AnyAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>加工の種類を登録する。</summary>
-    public async Task AddProcessTypeAsync(ProcessTypeSettings settings, CancellationToken cancellationToken)
+    public async Task AddProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(processType);
+
+        await using var context = _createContext();
+        context.ProcessTypes.Add(new ProcessTypeRow { Id = processType.Value });
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>プレートの種類を登録する。</summary>
+    public async Task AddPlateTypeAsync(PlateTypeSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         await using var context = _createContext();
-        context.ProcessTypes.Add(new ProcessTypeRow { Id = settings.Id.Value, CarrierType = settings.Carrier.Value, CarrierCapacity = settings.CarrierCapacity });
+        context.PlateTypes.Add(new PlateTypeRow { Id = settings.Id.Value, Capacity = settings.Capacity });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>品種を登録する。加工の種類は、先に登録しておく。</summary>
-    public async Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken)
+    /// <summary>消耗品の種類の設定を登録する。加工の種類とプレートの種類は、先に登録しておく。</summary>
+    public async Task AddKindAsync(ConsumableKindSettings settings, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
         await using var context = _createContext();
-        if (await context.ProcessTypes.FindAsync([processType.Value], cancellationToken).ConfigureAwait(false) is null)
+        if (await context.ProcessTypes.FindAsync([settings.ProcessType.Value], cancellationToken).ConfigureAwait(false) is null)
         {
-            throw new InvalidOperationException($"加工の種類 {processType} は登録されていません。");
+            throw new InvalidOperationException($"加工の種類 {settings.ProcessType} は登録されていません。");
         }
 
-        context.Varieties.Add(new VarietyRow { Id = variety.Value, ProcessTypeId = processType.Value });
+        if (settings.Carriage is PlateCarriage plate
+            && await context.PlateTypes.FindAsync([plate.Plate.Value], cancellationToken).ConfigureAwait(false) is null)
+        {
+            throw new InvalidOperationException($"プレートの種類 {plate.Plate} は登録されていません。");
+        }
+
+        var row = new KindSettingRow { KindId = settings.Kind.Id };
+        Fill(row, settings);
+        context.KindSettings.Add(row);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>品種を登録する。</summary>
+    public async Task AddVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+
+        await using var context = _createContext();
+        context.Varieties.Add(new VarietyRow { Id = variety.Value, KindId = kind.Id });
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -200,6 +231,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var slotRanks = await context.DeviceSlotRanks.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stations = await context.Stations.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var plateTypes = await context.PlateTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
         var varieties = await context.Varieties.ToListAsync(cancellationToken).ConfigureAwait(false);
         var settings = await context.StockerSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
         var arrivals = await context.ExpectedArrivals.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -221,11 +254,11 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ToArray(),
             ProcessTypes: processTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
-                .Select(p => new ProcessTypeSettings(new ProcessTypeId(p.Id), new CarrierTypeId(p.CarrierType), p.CarrierCapacity))
+                .Select(p => new ProcessTypeId(p.Id))
                 .ToArray(),
             Varieties: varieties
                 .OrderBy(v => v.Id, StringComparer.Ordinal)
-                .Select(v => new VarietyConfiguration(new VarietyId(v.Id), new ProcessTypeId(v.ProcessTypeId)))
+                .Select(v => new VarietyConfiguration(new VarietyId(v.Id), ConsumableKind.FromId(v.KindId)))
                 .ToArray(),
             StockerSettings: devices
                 .Where(d => d.HasStockerSetting)
@@ -242,7 +275,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             ExpectedArrivals: arrivals
                 .OrderBy(a => a.ConsumableId, StringComparer.Ordinal)
                 .Select(a => new ExpectedArrival(new ConsumableId(a.ConsumableId), new VarietyId(a.VarietyId)))
-                .ToArray());
+                .ToArray())
+        {
+            Kinds = [.. ConsumableKind.All
+                .Select(kind => kinds.SingleOrDefault(k => k.KindId == kind.Id))
+                .OfType<KindSettingRow>()
+                .Select(ToKindSettings)],
+            PlateTypes = [.. plateTypes
+                .OrderBy(p => p.Id, StringComparer.Ordinal)
+                .Select(p => new PlateTypeSettings(new PlateTypeId(p.Id), p.Capacity))],
+        };
     }
 
     // ---- 実行中に変わる構成のデータ ----
@@ -288,20 +330,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveProcessType(ProcessTypeSettings settings)
+    public void SaveProcessType(ProcessTypeId processType)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-
         using var context = _createContext();
-        var row = context.ProcessTypes.Find(settings.Id.Value);
-        if (row is null)
-        {
-            row = new ProcessTypeRow { Id = settings.Id.Value };
-            context.ProcessTypes.Add(row);
-        }
-
-        row.CarrierType = settings.Carrier.Value;
-        row.CarrierCapacity = settings.CarrierCapacity;
+        context.ProcessTypes.Add(new ProcessTypeRow { Id = processType.Value });
         context.SaveChanges();
     }
 
@@ -315,20 +347,98 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveVariety(VarietyId variety, ProcessTypeId processType)
+    public void SaveKind(ConsumableKindSettings settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        using var context = _createContext();
+        var row = context.KindSettings.Find(settings.Kind.Id);
+        if (row is null)
+        {
+            row = new KindSettingRow { KindId = settings.Kind.Id };
+            context.KindSettings.Add(row);
+        }
+
+        Fill(row, settings);
+        context.SaveChanges();
+    }
+
+    public void SavePlateType(PlateTypeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        using var context = _createContext();
+        var row = context.PlateTypes.Find(settings.Id.Value);
+        if (row is null)
+        {
+            row = new PlateTypeRow { Id = settings.Id.Value };
+            context.PlateTypes.Add(row);
+        }
+
+        row.Capacity = settings.Capacity;
+        context.SaveChanges();
+    }
+
+    public void DeletePlateType(PlateTypeId plateType)
+    {
+        using var context = _createContext();
+        if (context.PlateTypes.Find(plateType.Value) is { } row)
+        {
+            context.PlateTypes.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SaveVariety(VarietyId variety, ConsumableKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+
         using var context = _createContext();
         var row = context.Varieties.Find(variety.Value);
         if (row is null)
         {
-            context.Varieties.Add(new VarietyRow { Id = variety.Value, ProcessTypeId = processType.Value });
+            context.Varieties.Add(new VarietyRow { Id = variety.Value, KindId = kind.Id });
         }
         else
         {
-            row.ProcessTypeId = processType.Value;
+            row.KindId = kind.Id;
         }
 
         context.SaveChanges();
+    }
+
+    /// <summary>消耗品の種類の設定を、行に写す（運び方に合わない列は空にする）。</summary>
+    private static void Fill(KindSettingRow row, ConsumableKindSettings settings)
+    {
+        row.ProcessTypeId = settings.ProcessType.Value;
+        switch (settings.Carriage)
+        {
+            case PlateCarriage plate:
+                row.PlateTypeId = plate.Plate.Value;
+                row.CarrierType = null;
+                row.CarrierCapacity = null;
+                break;
+            case CarrierCarriage carrier:
+                row.PlateTypeId = null;
+                row.CarrierType = carrier.Carrier.Value;
+                row.CarrierCapacity = carrier.Capacity;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(settings), settings.Carriage, "知らない運ぶものの設定です。");
+        }
+    }
+
+    /// <summary>行から、消耗品の種類の設定を作る（運び方に合う列が空なら、壊れた行として例外にする）。</summary>
+    private static ConsumableKindSettings ToKindSettings(KindSettingRow row)
+    {
+        var kind = ConsumableKind.FromId(row.KindId);
+        KindCarriage carriage = (row.PlateTypeId, row.CarrierType, row.CarrierCapacity) switch
+        {
+            ({ } plate, null, null) => new PlateCarriage(new PlateTypeId(plate)),
+            (null, { } carrier, { } capacity) => new CarrierCarriage(new CarrierTypeId(carrier), capacity),
+            _ => throw new InvalidOperationException($"消耗品の種類 {row.KindId} の運ぶものの設定が壊れています。"),
+        };
+        return new ConsumableKindSettings(kind, new ProcessTypeId(row.ProcessTypeId), carriage);
     }
 
     public void DeleteVariety(VarietyId variety)

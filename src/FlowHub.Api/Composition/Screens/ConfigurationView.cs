@@ -4,16 +4,20 @@ using FlowHub.Consumables.Contracts;
 namespace FlowHub.Api.Composition.Screens;
 
 /// <summary>
-/// 画面へ送る、消耗品の構成（消耗品の構成の画面の、加工の種類、品種、装置、ステーション）。変わるたびに番号を進める。
+/// 画面へ送る、消耗品の構成（消耗品の構成の画面の、加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号を進める。
 /// </summary>
 /// <param name="Version">様子の番号。1から始まり、変わるたびに1つ進む。</param>
-/// <param name="ProcessTypes">加工の種類（ID の順）。</param>
+/// <param name="ProcessTypes">加工の種類の ID（ID の順）。</param>
+/// <param name="Kinds">消耗品の種類（コードで決めた順）と、その設定。</param>
+/// <param name="PlateTypes">プレートの種類（ID の順）。</param>
 /// <param name="Varieties">品種（ID の順）。</param>
 /// <param name="Devices">装置（ID の順）。</param>
 /// <param name="Stations">ステーション（ID の順）。</param>
 internal sealed record ConfigurationSnapshot(
     long Version,
-    IReadOnlyList<ProcessTypeConfigurationView> ProcessTypes,
+    IReadOnlyList<string> ProcessTypes,
+    IReadOnlyList<KindConfigurationView> Kinds,
+    IReadOnlyList<PlateTypeConfigurationView> PlateTypes,
     IReadOnlyList<VarietyView> Varieties,
     IReadOnlyList<DeviceConfigurationWire> Devices,
     IReadOnlyList<StationConfigurationWire> Stations)
@@ -25,10 +29,12 @@ internal sealed record ConfigurationSnapshot(
         ArgumentNullException.ThrowIfNull(configuration);
         return new ConfigurationSnapshot(
             version,
-            [.. configuration.ProcessTypes.Select(p => new ProcessTypeConfigurationView(p.Id.Value, p.Carrier.Value, p.CarrierCapacity))],
+            [.. configuration.ProcessTypes.Select(p => p.Value)],
+            [.. configuration.Kinds.Select(KindConfigurationView.From)],
+            [.. configuration.PlateTypes.Select(p => new PlateTypeConfigurationView(p.Settings.Id.Value, p.Settings.Capacity, [.. p.UsedBy.Select(k => k.Id)]))],
             [.. configuration.Varieties.Select(v => new VarietyView(
                 v.Variety.Value,
-                v.ProcessType.Value,
+                v.Kind.Id,
                 [.. v.ExpectedIds.Select(id => id.Value)],
                 [.. v.StockedIds.Select(id => id.Value)],
                 v.InUse))],
@@ -48,6 +54,8 @@ internal sealed record ConfigurationSnapshot(
         other is not null
         && Version == other.Version
         && ProcessTypes.SequenceEqual(other.ProcessTypes)
+        && Kinds.SequenceEqual(other.Kinds)
+        && PlateTypes.SequenceEqual(other.PlateTypes)
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
         && Stations.SequenceEqual(other.Stations);
@@ -55,26 +63,66 @@ internal sealed record ConfigurationSnapshot(
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }
 
-/// <summary>画面へ送る、加工の種類。</summary>
-/// <param name="Carrier">キャリアの種類。</param>
-/// <param name="Capacity">キャリアに入る消耗品の個数。</param>
-internal sealed record ProcessTypeConfigurationView(string Id, string Carrier, int Capacity);
+/// <summary>画面へ送る、消耗品の種類と、その設定。決めていなければ、加工の種類から下は null。</summary>
+/// <param name="Carriage">運び方（<c>plate</c>：プレート搬送、<c>carrier</c>：専用 AGV 搬送）。</param>
+/// <param name="Plate">プレート搬送で使うプレートの種類。</param>
+/// <param name="Carrier">専用 AGV 搬送のキャリアの種類。</param>
+/// <param name="Capacity">専用 AGV 搬送のキャリアに入る個数。</param>
+/// <param name="HasVarieties">品種があるか（あれば、加工の種類を変えられない）。</param>
+internal sealed record KindConfigurationView(
+    string Id, string Name, string Carriage, string? ProcessType, string? Plate, string? Carrier, int? Capacity, bool HasVarieties)
+{
+    public static KindConfigurationView From(ConsumableKindView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var carriage = view.Kind switch
+        {
+            PlateCarriedKind => "plate",
+            AgvCarriedKind => "carrier",
+            _ => throw new InvalidOperationException($"知らない消耗品の種類です（{view.Kind}）。"),
+        };
+        var empty = new KindConfigurationView(view.Kind.Id, view.Kind.Name, carriage, null, null, null, null, view.HasVarieties);
+        return view.Setup switch
+        {
+            KindNotSetUp => empty,
+            KindSetUp { Settings: var settings } => settings.Carriage switch
+            {
+                PlateCarriage plate => empty with { ProcessType = settings.ProcessType.Value, Plate = plate.Plate.Value },
+                CarrierCarriage carrier => empty with { ProcessType = settings.ProcessType.Value, Carrier = carrier.Carrier.Value, Capacity = carrier.Capacity },
+                _ => throw new InvalidOperationException($"知らない運ぶものの設定です（{settings.Carriage}）。"),
+            },
+            _ => throw new InvalidOperationException($"知らない設定の様子です（{view.Setup}）。"),
+        };
+    }
+}
+
+/// <summary>画面へ送る、プレートの種類。</summary>
+/// <param name="Capacity">1枚に載る個数。</param>
+/// <param name="UsedBy">使っている消耗品の種類の ID（あれば消せない）。</param>
+internal sealed record PlateTypeConfigurationView(string Id, int Capacity, IReadOnlyList<string> UsedBy)
+{
+    public bool Equals(PlateTypeConfigurationView? other) =>
+        other is not null && Id == other.Id && Capacity == other.Capacity && UsedBy.SequenceEqual(other.UsedBy);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Capacity);
+}
 
 /// <summary>画面へ送る、品種。</summary>
 /// <param name="Expected">入庫の予定の ID（外せる。ID の順）。</param>
 /// <param name="Stocked">消耗品の記録にある ID（外せない。ID の順）。</param>
-/// <param name="InUse">使われているか（使われていたら、加工の種類を変えられず、消せない）。</param>
-internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse)
+/// <param name="Kind">消耗品の種類の ID。</param>
+/// <param name="InUse">使われているか（使われていたら、消耗品の種類を変えられず、消せない）。</param>
+internal sealed record VarietyView(string Id, string Kind, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse)
 {
     public bool Equals(VarietyView? other) =>
         other is not null
         && Id == other.Id
-        && ProcessType == other.ProcessType
+        && Kind == other.Kind
         && Expected.SequenceEqual(other.Expected)
         && Stocked.SequenceEqual(other.Stocked)
         && InUse == other.InUse;
 
-    public override int GetHashCode() => HashCode.Combine(Id, ProcessType, InUse);
+    public override int GetHashCode() => HashCode.Combine(Id, Kind, InUse);
 }
 
 /// <summary>画面へ送る、装置の構成。</summary>

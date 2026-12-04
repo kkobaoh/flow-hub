@@ -10,12 +10,12 @@ namespace FlowHub.Consumables.Application;
 /// 消耗品の、今の様子。
 /// </summary>
 /// <param name="Variety">品種。未登録の ID を仮に登録したもの（照合のエラーなど）は、わからないので null。</param>
-/// <param name="ProcessType">加工の種類。ステーションで読み取った未登録の ID など、わからなければ null。</param>
+/// <param name="Kind">消耗品の種類。ステーションで読み取った未登録の ID など、わからなければ null。</param>
 /// <param name="Check">記録と現物が合わず、人の確認が要るか（要確認なら、ステーションで届ける候補にしない）と、そのわけ。</param>
 public sealed record ConsumableView(
     ConsumableId Id,
     VarietyId? Variety,
-    ProcessTypeId? ProcessType,
+    ConsumableKind? Kind,
     ConsumableCondition Condition,
     ConsumableLocation Location,
     NeedsCheckReason Check = NeedsCheckReason.NotNeeded)
@@ -67,7 +67,11 @@ public sealed partial class ConsumablesService(
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<DeviceId, DeviceLayout> _devices = [];
     private readonly Dictionary<StationId, StationLayout> _stations = [];
-    private readonly Dictionary<ProcessTypeId, ProcessTypeSettings> _processTypes = [];
+    private readonly HashSet<ProcessTypeId> _processTypes = [];
+    private readonly Dictionary<PlateTypeId, PlateTypeSettings> _plateTypes = [];
+
+    /// <summary>消耗品の種類の設定（決めてあるものだけ。決めていない消耗品の種類は使わない）。</summary>
+    private readonly Dictionary<ConsumableKind, ConsumableKindSettings> _kinds = [];
     private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
     private readonly Dictionary<DeviceId, DeviceStockerSetting> _settings = [];
     private readonly Dictionary<ConsumableId, ConsumableView> _consumables = [];
@@ -112,13 +116,22 @@ public sealed partial class ConsumablesService(
         {
             foreach (var processType in configuration.ProcessTypes)
             {
-                Add(_processTypes, processType.Id, processType, "加工の種類");
+                AddProcessType(processType);
+            }
+
+            foreach (var plateType in configuration.PlateTypes)
+            {
+                Add(_plateTypes, plateType.Id, plateType, "プレートの種類");
+            }
+
+            foreach (var kind in configuration.Kinds)
+            {
+                AddKind(kind);
             }
 
             foreach (var variety in configuration.Varieties)
             {
-                ProcessType(variety.ProcessType);
-                Add(_varieties, variety.Variety, new VarietySetting(variety.ProcessType), "品種");
+                AddVariety(variety.Variety, variety.Kind);
             }
 
             foreach (var device in configuration.Devices)
@@ -139,21 +152,16 @@ public sealed partial class ConsumablesService(
 
             foreach (var arrival in configuration.ExpectedArrivals)
             {
-                VarietyProcessType(arrival.Variety);
+                VarietyKind(arrival.Variety);
                 Add(_expected, arrival.Consumable, arrival.Variety, "入庫の予定");
             }
         });
     }
 
     /// <summary>
-    /// 品種と、その品種が属する加工の種類を登録する。
+    /// 品種と、その品種が属する消耗品の種類を登録する。消耗品の種類は、先に決めておく。
     /// </summary>
-    public void RegisterVariety(VarietyId variety, ProcessTypeId processType) =>
-        Locked(() =>
-        {
-            ProcessType(processType);
-            Add(_varieties, variety, new VarietySetting(processType), "品種");
-        });
+    public void RegisterVariety(VarietyId variety, ConsumableKind kind) => Locked(() => AddVariety(variety, kind));
 
     /// <summary>登録されている装置（登録した順）。</summary>
     public IReadOnlyList<DeviceId> Devices => Locked(() => _devices.Keys.ToArray());
@@ -169,12 +177,23 @@ public sealed partial class ConsumablesService(
             _stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
             Endpoints.Station(station)));
 
-    /// <summary>加工の種類にあるキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
+    /// <summary>専用 AGV 搬送の消耗品の種類にあるキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
     public IReadOnlyList<CarrierTypeId> CarrierTypes =>
-        Locked(() => _processTypes.Values.Select(p => p.Carrier).Distinct().OrderBy(c => c.Value, StringComparer.Ordinal).ToArray());
+        Locked(() => _kinds.Values
+            .Select(k => k.Carriage)
+            .OfType<CarrierCarriage>()
+            .Select(c => c.Carrier)
+            .Distinct()
+            .OrderBy(c => c.Value, StringComparer.Ordinal)
+            .ToArray());
 
-    /// <summary>品種が属する加工の種類の設定。</summary>
-    public ProcessTypeSettings ProcessTypeOf(VarietyId variety) => Locked(() => ProcessType(VarietyProcessType(variety)));
+    /// <summary>品種が属する消耗品の種類。</summary>
+    /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>
+    public ConsumableKind KindOf(VarietyId variety) => Locked(() => VarietyKind(variety));
+
+    /// <summary>消耗品の種類の設定。</summary>
+    /// <exception cref="InvalidOperationException">消耗品の種類を決めていないとき。</exception>
+    public ConsumableKindSettings SettingsOf(ConsumableKind kind) => Locked(() => KindSettings(kind));
 
     public void RegisterDevice(DeviceLayout layout)
     {
@@ -188,17 +207,30 @@ public sealed partial class ConsumablesService(
         Locked(() => Add(_stations, layout.Id, layout, "ステーション"));
     }
 
-    public void RegisterProcessType(ProcessTypeSettings settings)
+    public void RegisterProcessType(ProcessTypeId processType)
+    {
+        ArgumentNullException.ThrowIfNull(processType);
+        Locked(() => AddProcessType(processType));
+    }
+
+    public void RegisterPlateType(PlateTypeSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        Locked(() => Add(_processTypes, settings.Id, settings, "加工の種類"));
+        Locked(() => Add(_plateTypes, settings.Id, settings, "プレートの種類"));
+    }
+
+    /// <summary>消耗品の種類の設定を登録する。加工の種類とプレートの種類は、先に登録しておく。</summary>
+    public void RegisterKind(ConsumableKindSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        Locked(() => AddKind(settings));
     }
 
     /// <summary>
     /// 消耗品を登録する（ステーションへの入庫や、画面からの手入力）。
     /// </summary>
     public void RegisterConsumable(
-        ConsumableId id, VarietyId variety, ProcessTypeId processType, ConsumableCondition condition, ConsumableLocation location)
+        ConsumableId id, VarietyId variety, ConsumableKind kind, ConsumableCondition condition, ConsumableLocation location)
     {
         ArgumentNullException.ThrowIfNull(location);
         Locked(() =>
@@ -208,7 +240,7 @@ public sealed partial class ConsumablesService(
                 throw new InvalidOperationException($"消耗品 {id} はすでに登録されています。");
             }
 
-            Put(new ConsumableView(id, variety, processType, condition, location));
+            Put(new ConsumableView(id, variety, kind, condition, location));
             NoteArrival(id, location);
         });
     }
@@ -252,7 +284,7 @@ public sealed partial class ConsumablesService(
             var layout = Layout(device);
             foreach (var variety in counts.Keys)
             {
-                VarietyProcessType(variety);
+                VarietyKind(variety);
             }
 
             var setting = new DeviceStockerSetting(counts, priorities);
@@ -316,7 +348,7 @@ public sealed partial class ConsumablesService(
         var mismatches = lostAtSlot
             .Where(c => !_recoveries.Contains(c.Id))
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), RecoveryReason.Mismatch))
+            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Mismatch))
             .ToArray();
         if (!_settings.TryGetValue(device, out var deviceSetting))
         {
@@ -342,12 +374,12 @@ public sealed partial class ConsumablesService(
         var discards = inStocker
             .Where(c => _discards.ContainsKey(c.Id) && !_recoveries.Contains(c.Id))
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), RecoveryReason.Discard));
+            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Discard));
         var recoveries = mismatches
             .Concat(evaluation.Recoveries.Select(r =>
             {
                 var c = _consumables[r.Id];
-                return new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), r.Reason);
+                return new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), r.Reason);
             }))
             .Concat(discards)
             .ToArray();
@@ -654,9 +686,9 @@ public sealed partial class ConsumablesService(
     private Task PublishStockChangedAsync(string correlationId, CancellationToken cancellationToken) =>
         publisher.PublishAsync(new StockChanged(EventMetadata.Start($"stock:{correlationId}", timeProvider)), cancellationToken);
 
-    /// <summary>装置にある消耗品の加工の種類（装置にあるものは、必ずわかっている）。</summary>
-    private static ProcessTypeId KnownProcessType(ConsumableView consumable) =>
-        consumable.ProcessType ?? throw new InvalidOperationException($"消耗品 {consumable.Id} の加工の種類がわかりません。");
+    /// <summary>装置にある消耗品の消耗品の種類（装置にあるものは、必ずわかっている）。</summary>
+    private static ConsumableKind KnownKind(ConsumableView consumable) =>
+        consumable.Kind ?? throw new InvalidOperationException($"消耗品 {consumable.Id} の消耗品の種類がわかりません。");
 
     private ConsumableView Consumable(ConsumableId id) =>
         _consumables.TryGetValue(id, out var consumable)
@@ -668,15 +700,56 @@ public sealed partial class ConsumablesService(
             ? layout
             : throw new InvalidOperationException($"装置 {device} は登録されていません。");
 
-    private ProcessTypeSettings ProcessType(ProcessTypeId id) =>
-        _processTypes.TryGetValue(id, out var settings)
+    private ConsumableKindSettings KindSettings(ConsumableKind kind) =>
+        _kinds.TryGetValue(kind, out var settings)
             ? settings
-            : throw new InvalidOperationException($"加工の種類 {id} は登録されていません。");
+            : throw new InvalidOperationException($"消耗品の種類 {kind.Name} は、まだ決めていません。");
 
-    private ProcessTypeId VarietyProcessType(VarietyId variety) =>
+    private ConsumableKind VarietyKind(VarietyId variety) =>
         _varieties.TryGetValue(variety, out var setting)
-            ? setting.ProcessType
+            ? setting.Kind
             : throw new InvalidOperationException($"品種 {variety} は登録されていません。");
+
+    private void AddProcessType(ProcessTypeId processType)
+    {
+        if (!_processTypes.Add(processType))
+        {
+            throw new InvalidOperationException($"加工の種類 {processType} はすでに登録されています。");
+        }
+    }
+
+    /// <summary>消耗品の種類の設定を加える。加工の種類と、プレート搬送ならプレートの種類が、登録されていること。</summary>
+    private void AddKind(ConsumableKindSettings settings)
+    {
+        if (CannotUse(settings) is { } reason)
+        {
+            throw new InvalidOperationException($"消耗品の種類 {settings.Kind.Name} の設定に使えません（{reason}）。");
+        }
+
+        Add(_kinds, settings.Kind, settings, "消耗品の種類");
+    }
+
+    /// <summary>設定に使う加工の種類かプレートの種類が登録されていなければ、そのわけ。使えれば null。</summary>
+    private string? CannotUse(ConsumableKindSettings settings)
+    {
+        if (!_processTypes.Contains(settings.ProcessType))
+        {
+            return $"加工の種類 {settings.ProcessType} は登録されていません";
+        }
+
+        return settings.Carriage switch
+        {
+            PlateCarriage plate when !_plateTypes.ContainsKey(plate.Plate) => $"プレートの種類 {plate.Plate} は登録されていません",
+            PlateCarriage or CarrierCarriage => null,
+            _ => throw new InvalidOperationException($"知らない運ぶものの設定です（{settings.Carriage}）。"),
+        };
+    }
+
+    private void AddVariety(VarietyId variety, ConsumableKind kind)
+    {
+        KindSettings(kind);
+        Add(_varieties, variety, new VarietySetting(kind), "品種");
+    }
 
     /// <summary>
     /// 装置ごとの優先度（docs/domain.md「搬送の優先度」）。ストッカーの設定のその品種の優先度で、設定していないか、設定にない品種なら順位なし。

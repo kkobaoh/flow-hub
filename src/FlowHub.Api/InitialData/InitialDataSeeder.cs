@@ -100,9 +100,19 @@ internal static partial class InitialDataSeeder
             await consumables.AddProcessTypeAsync(processType, cancellationToken).ConfigureAwait(false);
         }
 
+        foreach (var plateType in configuration.PlateTypes)
+        {
+            await consumables.AddPlateTypeAsync(plateType, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var kind in configuration.Kinds)
+        {
+            await consumables.AddKindAsync(kind, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var variety in configuration.Varieties)
         {
-            await consumables.AddVarietyAsync(variety.Variety, variety.ProcessType, cancellationToken).ConfigureAwait(false);
+            await consumables.AddVarietyAsync(variety.Variety, variety.Kind, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var device in configuration.Devices)
@@ -227,15 +237,38 @@ internal static partial class InitialDataSeeder
 
         // ---- 消耗品の管理 ----
         var consumables = file.Consumables ?? new ConsumablesData();
-        var processTypes = Each(consumables.ProcessTypes, errors, "加工の種類", p => new ProcessTypeSettings(new ProcessTypeId(p.Id), new CarrierTypeId(p.Carrier), p.CarrierCapacity));
-        Unique(processTypes.Select(p => p.Id.Value), errors, "加工の種類");
+        var processTypes = Each(consumables.ProcessTypes, errors, "加工の種類", p => new ProcessTypeId(p.Id));
+        Unique(processTypes.Select(p => p.Value), errors, "加工の種類");
+
+        var plateTypes = Each(consumables.PlateTypes, errors, "プレートの種類", p => new PlateTypeSettings(new PlateTypeId(p.Id), p.Capacity));
+        Unique(plateTypes.Select(p => p.Id.Value), errors, "プレートの種類");
+
+        var kinds = Each(consumables.Kinds, errors, "消耗品の種類", k =>
+        {
+            var kind = ConsumableKind.FromId(k.Kind);
+            var processType = new ProcessTypeId(k.ProcessType);
+            if (!processTypes.Contains(processType))
+            {
+                throw new ArgumentException($"消耗品の種類 {k.Kind} の加工の種類 {k.ProcessType} がありません。");
+            }
+
+            KindCarriage carriage = (k.Plate, k.Carrier, k.Capacity) switch
+            {
+                ({ } plate, null, null) when plateTypes.Any(p => p.Id.Value == plate) => new PlateCarriage(new PlateTypeId(plate)),
+                ({ } plate, null, null) => throw new ArgumentException($"消耗品の種類 {k.Kind} のプレートの種類 {plate} がありません。"),
+                (null, { } carrier, { } capacity) => new CarrierCarriage(new CarrierTypeId(carrier), capacity),
+                _ => throw new ArgumentException($"消耗品の種類 {k.Kind} には、plate か、carrier と capacity のどちらかを書いてください。"),
+            };
+            return new ConsumableKindSettings(kind, processType, carriage);
+        });
+        Unique(kinds.Select(k => k.Kind.Id), errors, "消耗品の種類");
 
         var varieties = Each(consumables.Varieties, errors, "品種", v =>
         {
-            var processType = new ProcessTypeId(v.ProcessType);
-            return processTypes.Any(p => p.Id == processType)
-                ? new VarietyConfiguration(new VarietyId(v.Id), processType)
-                : throw new ArgumentException($"品種 {v.Id} の加工の種類 {v.ProcessType} がありません。");
+            var kind = ConsumableKind.FromId(v.Kind);
+            return kinds.Any(k => k.Kind == kind)
+                ? new VarietyConfiguration(new VarietyId(v.Id), kind)
+                : throw new ArgumentException($"品種 {v.Id} の消耗品の種類 {v.Kind} の設定がありません。");
         });
         Unique(varieties.Select(v => v.Variety.Value), errors, "品種");
         bool HasVariety(VarietyId variety) => varieties.Any(v => v.Variety == variety);
@@ -294,7 +327,7 @@ internal static partial class InitialDataSeeder
                 map,
                 agvTypes,
                 agvs,
-                new ConsumablesConfiguration(devices, stations, processTypes, varieties, stockerSettings, arrivals));
+                new ConsumablesConfiguration(devices, stations, processTypes, varieties, stockerSettings, arrivals) { Kinds = kinds, PlateTypes = plateTypes });
     }
 
     /// <summary>要素ごとに作る。作れなかったもの（ID が空、値が範囲外など）は errors に足して飛ばす。</summary>

@@ -25,7 +25,8 @@ public enum RecoveryReason
 /// 回収が必要な消耗品。
 /// </summary>
 /// <param name="Variety">品種（未登録の ID を仮に登録したものなど、わからないこともある）。</param>
-public sealed record DeviceRecovery(ConsumableId Consumable, ConsumableVariety Variety, ProcessTypeId ProcessType, RecoveryReason Reason);
+/// <param name="Kind">消耗品の種類（運ぶキャリアを決める）。</param>
+public sealed record DeviceRecovery(ConsumableId Consumable, ConsumableVariety Variety, ConsumableKind Kind, RecoveryReason Reason);
 
 /// <summary>
 /// 装置やステーションからの通知を受けた結果。通知を正として所在を更新し、記録と食い違っていた消耗品を返す（ログに残し、画面で警告する）。

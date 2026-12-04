@@ -96,24 +96,25 @@ public class ConsumablesPlanningTests
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), replenishment, publisher, new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
-        service.RegisterVariety(VarietyZ, Process);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
         return new Fixture(service, replenishment, publisher);
     }
 
     private static ConsumableId InStocker(Fixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, variety, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(Fixture f, string id, VarietyId variety)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, variety, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -126,10 +127,10 @@ public class ConsumablesPlanningTests
     public void 取りやめた搬送で積んだままのものを届けられるかと予約と一緒に返す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, Process, ConsumableCondition.New, new OnAgv(Transport1));
-        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, Process, ConsumableCondition.Used, new OnAgv(Transport1));
-        f.Service.RegisterConsumable(new ConsumableId("B-1"), VarietyB, Process, ConsumableCondition.New, new OnAgv(Transport1));
-        f.Service.RegisterConsumable(new ConsumableId("B-2"), VarietyB, Process, ConsumableCondition.New, new OnAgv(new TransportId(2)));
+        f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(Transport1));
+        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new OnAgv(Transport1));
+        f.Service.RegisterConsumable(new ConsumableId("B-1"), VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(Transport1));
+        f.Service.RegisterConsumable(new ConsumableId("B-2"), VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(2)));
         AtStation(f, "B-3", VarietyB);
         f.Service.ReserveForDelivery(Device, [new ConsumableId("B-1")]);
 
@@ -213,7 +214,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
 
-        Assert.Equal([new DeviceRecovery(z, ConsumableVariety.Of(VarietyZ), Process, RecoveryReason.NotInSetting)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(z, ConsumableVariety.Of(VarietyZ), ConsumableKind.Peeler, RecoveryReason.NotInSetting)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -262,7 +263,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestDiscardAsync(Device, used, None);
 
-        Assert.Equal([new DeviceRecovery(used, ConsumableVariety.Of(VarietyA), Process, RecoveryReason.Discard)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(used, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Discard)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -360,7 +361,7 @@ public class ConsumablesPlanningTests
         await f.Service.ReportReadAtStationAsync(Station, a, None);
 
         Assert.Equal([new StationStock(a, Station)], f.Service.GetStationStock(VarietyA));
-        Assert.Equal(Process, f.Service.GetConsumable(a).ProcessType);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.GetConsumable(a).Kind);
     }
 
     // ---- 補充 ----
@@ -422,7 +423,7 @@ public class ConsumablesPlanningTests
         // 所在不明だった C-9 がステーションで見つかった。前からあった消耗品なので、補充ではない
         var f = Setup();
         var c9 = new ConsumableId("C-9");
-        f.Service.RegisterConsumable(c9, VarietyA, Process, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(c9, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, c9, None);
         await f.Service.CorrectAtStationAsync(c9, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
@@ -487,7 +488,8 @@ public class ConsumablesPlanningTests
         Assert.Equal([Station], f.Service.Stations);
         Assert.Equal(new TransferEndpoint(new PanelId("D"), Endpoints.Device(Device)), f.Service.DeviceEndpoint(Device));
         Assert.Equal(new TransferEndpoint(new PanelId("S"), Endpoints.Station(Station)), f.Service.StationEndpoint(Station));
-        Assert.Equal(Process, f.Service.ProcessTypeOf(VarietyA).Id);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.KindOf(VarietyA));
+        Assert.Equal(Process, f.Service.SettingsOf(ConsumableKind.Peeler).ProcessType);
     }
 
     [Fact]

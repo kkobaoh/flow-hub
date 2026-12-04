@@ -26,7 +26,7 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(by);
         var result = await LockedAsync(() =>
         {
-            var processType = VarietyProcessType(variety);
+            var kind = VarietyKind(variety);
             EnsureManualLocation(location);
             if (_consumables.ContainsKey(id))
             {
@@ -43,7 +43,7 @@ public sealed partial class ConsumablesService
                 _persistence.RemoveExpectedArrival(id);
             }
 
-            _consumables[id] = new ConsumableView(id, variety, processType, condition, location);
+            _consumables[id] = new ConsumableView(id, variety, kind, condition, location);
             Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
             NoteArrival(id, location);
             return ManualEntryResult.Saved;
@@ -64,7 +64,7 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(by);
         var result = await LockedAsync(() =>
         {
-            var processType = VarietyProcessType(variety);
+            var kind = VarietyKind(variety);
             EnsureManualLocation(location);
             if (EditRefusal(id) is { } refusal)
             {
@@ -77,7 +77,7 @@ public sealed partial class ConsumablesService
             }
 
             var before = _consumables[id];
-            _consumables[id] = before with { Variety = variety, ProcessType = processType, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded };
+            _consumables[id] = before with { Variety = variety, Kind = kind, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded };
             Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
             ReleaseReservations(id);
             _designations.Remove(id);
