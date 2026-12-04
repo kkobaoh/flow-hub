@@ -4,6 +4,9 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
+using FlowHub.ToolPlanning.Contracts;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -148,5 +151,78 @@ public class ToolPlanningPlateRequestTests
         await SetAsync(noCarrier, Device, (1, 1, null));
         await noCarrier.Planning.ReplanAsync(None);
         Assert.Empty(noCarrier.Stations.PlateOrders);
+    }
+
+    /// <summary>D1 の置き場所1（優先度1）に CA を1個。S2 にだけ在庫と空のプレートがあり、S2 に頼んだところまで進める。</summary>
+    private static async Task<(Fixture F, PlateRequestId Request)> RequestedAsync()
+    {
+        var f = await SetupAsync();
+        Stock(f, S2, "A-1", "A-2");
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 2, None);
+        await SetAsync(f, Device, (1, 1, 1));
+        f.Time.Now = T0.AddMinutes(1);
+        await f.Planning.ReplanAsync(None);
+        var request = Assert.Single(f.Stations.PlateOrders).Order.Id;
+        return (f, request);
+    }
+
+    [Fact]
+    public async Task 作れると応答があるまでは搬送を頼まず応答があったらプレートの搬送を頼む()
+    {
+        var (f, request) = await RequestedAsync();
+        Assert.Empty(f.Dispatching.Orders);
+
+        await f.Consumables.ReportPlateAnswerAsync(request, PlateAnswer.CanMake, None);
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        var order = Assert.Single(f.Dispatching.Orders).Order;
+        Assert.Equal(
+            (ConsumablesService.Requester, P2, "station:S2", new PanelId("D"), "device:D1", new CarrierTypeId("plate"), TransportPriority.Rank(1), T0),
+            (order.Requester, order.SourcePanel, order.SourceEndpoint, order.DestinationPanel, order.DestinationEndpoint, order.Carrier, order.Priority, order.NeededBy));
+        Assert.Equal([$"plate:{request}"], order.CargoRefs);
+        var description = f.Planning.DescribeTransports()[Assert.Single(f.Dispatching.Orders).Id];
+        Assert.Equal((TransportPurpose.Delivery, TransportMethod.Kanban), (description.Purpose, description.Method));
+        Assert.Equal([new CargoCount(ConsumableVariety.Of(CutterA), 1)], description.Cargo);
+    }
+
+    [Fact]
+    public async Task できた知らせでも搬送を頼み積む前に取りやめになったらまた頼む()
+    {
+        var (f, request) = await RequestedAsync();
+        await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
+        await f.Planning.ReplanAsync(None);
+        var first = Assert.Single(f.Dispatching.Orders).Id;
+
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false), None);
+
+        Assert.Equal(2, f.Dispatching.Orders.Count);
+        Assert.Equal([new ConsumableId("A-1")], f.Planning.DescribeTransports()[f.Dispatching.Orders[1].Id].CargoIds);
+    }
+
+    [Fact]
+    public async Task 設定が変わったらAGVを割り当てる前なら取りやめて頼み直し割り当てたあとならそのまま届ける()
+    {
+        var (f, request) = await RequestedAsync();
+        await f.Consumables.ReportPlateAnswerAsync(request, PlateAnswer.CanMake, None);
+        await f.Planning.ReplanAsync(None);
+        var transport = Assert.Single(f.Dispatching.Orders).Id;
+
+        await SetAsync(f, Device, (1, 2, 1));
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal([transport], f.Dispatching.Cancelled);
+        Assert.Equal([2], f.Stations.PlateOrders.Select(o => o.Order.Contents.Single().Count).Skip(1));
+
+        var (g, assignedRequest) = await RequestedAsync();
+        await g.Consumables.ReportPlateAnswerAsync(assignedRequest, PlateAnswer.CanMake, None);
+        await g.Planning.ReplanAsync(None);
+        g.Dispatching.Assigned.Add(Assert.Single(g.Dispatching.Orders).Id);
+
+        await SetAsync(g, Device, (1, 2, 1));
+        await g.Planning.ReplanAsync(None);
+
+        Assert.Empty(g.Dispatching.Cancelled);
+        Assert.Single(g.Stations.PlateOrders);
     }
 }

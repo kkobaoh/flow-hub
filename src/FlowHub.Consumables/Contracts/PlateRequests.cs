@@ -1,3 +1,5 @@
+using FlowHub.Dispatching.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>ステーションに頼んだプレートの番号（システムが付ける。1 から）。</summary>
@@ -104,10 +106,79 @@ public sealed record PlateRequestRecord(
     IReadOnlyList<ConsumableId> Made,
     bool UnansweredNoticed)
 {
+    /// <summary>置き場所の装置ごとの優先度（搬送の優先度に使う）。</summary>
+    public DevicePriority Priority { get; init; } = DevicePriority.Unranked;
+
+    /// <summary>必要時刻（頼んだときの置き場所の必要時刻。搬送の必要時刻に使う）。</summary>
+    public DateTimeOffset NeededBy { get; init; } = RequestedAt;
+
+    /// <summary>このプレートを届ける搬送（まだ頼んでいなければ、頼んでいない）。</summary>
+    public PlateDelivery Delivery { get; init; } = PlateDelivery.NotRequested;
+
     public bool Equals(PlateRequestRecord? other) =>
         other is not null && Id == other.Id && Device == other.Device && Place == other.Place && Station == other.Station && PlateType == other.PlateType
         && Contents.SequenceEqual(other.Contents) && Designated.SequenceEqual(other.Designated) && RequestedAt == other.RequestedAt
-        && Stage == other.Stage && Made.SequenceEqual(other.Made) && UnansweredNoticed == other.UnansweredNoticed;
+        && Stage == other.Stage && Made.SequenceEqual(other.Made) && UnansweredNoticed == other.UnansweredNoticed
+        && Priority == other.Priority && NeededBy == other.NeededBy && Delivery == other.Delivery;
 
     public override int GetHashCode() => HashCode.Combine(Id, Device, Place, Stage);
+}
+
+/// <summary>頼んだプレートを届ける搬送。</summary>
+public abstract record PlateDelivery
+{
+    private protected PlateDelivery()
+    {
+    }
+
+    /// <summary>まだ搬送を頼んでいない。</summary>
+    public static PlateDelivery NotRequested { get; } = new PlateDeliveryNotRequested();
+
+    public static PlateDelivery By(TransportId transport) => new PlateDeliveryRequested(transport);
+}
+
+/// <summary>まだ搬送を頼んでいない。</summary>
+public sealed record PlateDeliveryNotRequested : PlateDelivery
+{
+    internal PlateDeliveryNotRequested()
+    {
+    }
+}
+
+/// <summary>その搬送で届ける。</summary>
+public sealed record PlateDeliveryRequested : PlateDelivery
+{
+    internal PlateDeliveryRequested(TransportId transport)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        Transport = transport;
+    }
+
+    public TransportId Transport { get; }
+}
+
+/// <summary>
+/// プレートの搬送の荷の参照（配車にとっては中身のわからない文字。<c>plate:番号</c>）。組み立て方と読み方を、ここに閉じ込める。
+/// </summary>
+public static class PlateCargo
+{
+    private const string Prefix = "plate:";
+
+    /// <summary>頼んだプレートの、荷の参照。</summary>
+    public static string Of(PlateRequestId request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Prefix + request;
+    }
+
+    /// <summary>荷の参照が、頼んだプレートなら、その番号を返す。</summary>
+    public static bool TryParse(string cargoRef, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestId? request)
+    {
+        ArgumentNullException.ThrowIfNull(cargoRef);
+        request = cargoRef.StartsWith(Prefix, StringComparison.Ordinal)
+            && long.TryParse(cargoRef.AsSpan(Prefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 1
+            ? new PlateRequestId(value)
+            : null;
+        return request is not null;
+    }
 }

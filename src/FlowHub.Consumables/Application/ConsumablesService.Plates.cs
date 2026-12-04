@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -156,7 +157,11 @@ public sealed partial class ConsumablesService
                 }
 
                 var record = new PlateRequestRecord(
-                    new PlateRequestId(_nextPlateRequest++), need.Device, need.Place, station, need.PlateType, need.Contents, need.Designated, now, PlateRequestStage.Requested, [], UnansweredNoticed: false);
+                    new PlateRequestId(_nextPlateRequest++), need.Device, need.Place, station, need.PlateType, need.Contents, need.Designated, now, PlateRequestStage.Requested, [], UnansweredNoticed: false)
+                {
+                    Priority = need.Priority,
+                    NeededBy = need.NeededBy,
+                };
                 _persistence.SavePlateRequest(record);
                 _plateRequests[record.Id] = record;
                 _plateShortageNoticed.Remove((need.Device, need.Place));
@@ -269,6 +274,70 @@ public sealed partial class ConsumablesService
         await PublishStockChangedAsync($"plate:{request}", cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>頼んだプレート（取りやめたか届けたあとなら null）。</summary>
+    public PlateRequestRecord? PlateRequest(PlateRequestId request) => Locked(() => _plateRequests.GetValueOrDefault(request));
+
+    /// <summary>作れると応答があったか、できたプレートのうち、まだ搬送を頼んでいないもの（番号の順）。</summary>
+    public IReadOnlyList<PlateRequestRecord> PlatesToDeliver() => Locked(() =>
+        _plateRequests.Values
+            .Where(r => r.Stage != PlateRequestStage.Requested && r.Delivery is PlateDeliveryNotRequested)
+            .OrderBy(r => r.Id.Value)
+            .ToArray());
+
+    /// <summary>搬送を頼んだのに、置き場所の設定が頼んだ中身と変わったもの（番号の順）。AGV を割り当てる前なら、取りやめて頼み直す。</summary>
+    public IReadOnlyList<PlateRequestRecord> StalePlateDeliveries() => Locked(() =>
+        _plateRequests.Values
+            .Where(r => r.Delivery is PlateDeliveryRequested && !MatchesSetting(r))
+            .OrderBy(r => r.Id.Value)
+            .ToArray());
+
+    /// <summary>そのプレートを届ける搬送を頼んだ。</summary>
+    public void NotePlateDeliveryRequested(PlateRequestId request, TransportId transport) => Locked(() => ReplaceDelivery(request, PlateDelivery.By(transport)));
+
+    /// <summary>そのプレートを届ける搬送が、積む前に取りやめになった（また頼む）。</summary>
+    public void NotePlateDeliveryCanceled(PlateRequestId request) => Locked(() => ReplaceDelivery(request, PlateDelivery.NotRequested));
+
+    /// <summary>頼んだプレートを取りやめる（ステーションにも取りやめを頼む）。その置き場所は、また要るところになる。</summary>
+    public async Task CancelPlateRequestAsync(PlateRequestId request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var canceled = await LockedAsync(() =>
+        {
+            if (!_plateRequests.Remove(request, out var record))
+            {
+                return (PlateRequestRecord?)null;
+            }
+
+            StopAnswerTimer(request);
+            _persistence.DeletePlateRequest(request);
+            return record;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (canceled is not null)
+        {
+            await CancelPlatesAsync([canceled], cancellationToken).ConfigureAwait(false);
+            await PublishStockChangedAsync($"plate:{request}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private void ReplaceDelivery(PlateRequestId request, PlateDelivery delivery)
+    {
+        if (!_plateRequests.TryGetValue(request, out var record))
+        {
+            return; // 取りやめたあとなど
+        }
+
+        var next = record with { Delivery = delivery };
+        _persistence.SavePlateRequest(next);
+        _plateRequests[request] = next;
+    }
+
+    /// <summary>頼んだ中身が、今の置き場所の設定のとおりか。</summary>
+    private bool MatchesSetting(PlateRequestRecord request) =>
+        _settings.TryGetValue(request.Device, out var setting)
+        && setting.Places.TryGetValue(request.Place, out var place)
+        && place.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value)).SequenceEqual(request.Contents);
+
     /// <summary>そのステーションで、そのプレートを作れるか（ロックの中で呼ぶ）。</summary>
     private bool CanMake(StationId station, PlateNeed need)
     {
@@ -379,7 +448,8 @@ public sealed partial class ConsumablesService
                 _placeSince[(device, place)] = now;
             }
 
-            foreach (var request in _plateRequests.Values.Where(r => r.Device == device && r.Place == place).ToArray())
+            // 搬送を頼んだものは、搬送計画が、AGV を割り当てる前なら取りやめ、割り当てたあとならそのまま届ける
+            foreach (var request in _plateRequests.Values.Where(r => r.Device == device && r.Place == place && r.Delivery is PlateDeliveryNotRequested).ToArray())
             {
                 StopAnswerTimer(request.Id);
                 _persistence.DeletePlateRequest(request.Id);

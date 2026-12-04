@@ -111,6 +111,14 @@ internal sealed class PlateRequestRow
     public string Made { get; set; } = string.Empty;
 
     public bool UnansweredNoticed { get; set; }
+
+    /// <summary>置き場所の装置ごとの優先度の順位（順位なしは null）。</summary>
+    public int? Priority { get; set; }
+
+    public long NeededByUtcTicks { get; set; }
+
+    /// <summary>届ける搬送の番号（まだ頼んでいなければ null）。</summary>
+    public long? TransportId { get; set; }
 }
 
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>

@@ -265,6 +265,9 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long>("NeededByUtcTicks")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Place")
                         .HasColumnType("integer");
 
@@ -272,6 +275,9 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("Priority")
+                        .HasColumnType("integer");
 
                     b.Property<long>("RequestedAtUtcTicks")
                         .HasColumnType("bigint");
@@ -285,6 +291,9 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("TransportId")
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("UnansweredNoticed")
                         .HasColumnType("boolean");

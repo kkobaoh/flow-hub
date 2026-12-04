@@ -487,13 +487,13 @@ public sealed class ConsumablesStoreTests : IDisposable
             new PlateRequestId(7), Device, 2, Station, new PlateTypeId("PL"), [new PlaceCount(VarietyA, 2), new PlaceCount(VarietyB, 1)], [new ConsumableId("C-1")],
             requestedAt, PlateRequestStage.Requested, [], UnansweredNoticed: false);
         store.SavePlateRequest(record);
-        store.SavePlateRequest(record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")] });
+        store.SavePlateRequest(record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")], Priority = DevicePriority.Rank(2), NeededBy = requestedAt.AddMinutes(-3), Delivery = PlateDelivery.By(new TransportId(5)) });
         store.SavePlateRequest(record with { Id = new PlateRequestId(9) });
         store.DeletePlateRequest(new PlateRequestId(9));
 
         var configuration = await (await OpenAsync()).LoadAsync(Token);
         Assert.Equal(
-            [record, record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")] }],
+            [record, record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")], Priority = DevicePriority.Rank(2), NeededBy = requestedAt.AddMinutes(-3), Delivery = PlateDelivery.By(new TransportId(5)) }],
             configuration.PlateRequests);
 
         var time = new ManualTimeProvider(requestedAt.AddMinutes(4));

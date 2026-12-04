@@ -27,6 +27,9 @@ public sealed class ToolPlanningService(
     /// <summary>出した要求のうち、まだ完了していないもの。</summary>
     private readonly Dictionary<TransportId, Trip> _requests = [];
 
+    /// <summary>頼んだプレートを届ける搬送（搬送ごとの、頼んだプレートの番号）。</summary>
+    private readonly Dictionary<TransportId, PlateRequestId> _plateTrips = [];
+
     /// <summary>積み込んだあとに取りやめて、ものを AGV に積んだまま止まっている搬送（AGV は配車が知っている）。</summary>
     private readonly HashSet<TransportId> _held = [];
 
@@ -43,6 +46,7 @@ public sealed class ToolPlanningService(
     {
         _gate.Wait();
         (TransportId Id, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo)[] trips;
+        (TransportId Id, PlateRequestId Request)[] plates;
         try
         {
             trips =
@@ -50,13 +54,28 @@ public sealed class ToolPlanningService(
                 .. _requests.Select(pair => (pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Method, pair.Value.Cargo)),
                 .. _carriedTrips.Select(pair => (pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
             ];
+            plates = [.. _plateTrips.Select(pair => (pair.Key, pair.Value))];
         }
         finally
         {
             _gate.Release();
         }
 
-        return trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, t.Method, CountByVariety(t.Cargo), [.. t.Cargo]));
+        var descriptions = trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, t.Method, CountByVariety(t.Cargo), [.. t.Cargo]));
+        foreach (var (id, request) in plates)
+        {
+            if (consumables.PlateRequest(request) is { } plate)
+            {
+                // できる前は、頼んだ中身で数える
+                var cargo = plate.Stage == PlateRequestStage.Made
+                    ? CountByVariety(plate.Made)
+                    : [.. plate.Contents.Select(c => new CargoCount(ConsumableVariety.Of(c.Variety), c.Count))];
+                var method = plate.Designated.Count > 0 ? TransportMethod.OneTimeKanban : TransportMethod.Kanban;
+                descriptions[id] = new TransportDescription(TransportPurpose.Delivery, method, cargo, [.. plate.Made]);
+            }
+        }
+
+        return descriptions;
     }
 
     /// <summary>品種ごとの数（品種の ID の順。わからないものは最後）。もう記録にない消耗品も、わからないものとして数える。</summary>
@@ -291,7 +310,54 @@ public sealed class ToolPlanningService(
             await consumables.RequestReplenishmentAsync(variety, quantity, cancellationToken).ConfigureAwait(false);
         }
 
+        await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await RequestPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
+        await RequestPlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 置き場所の設定が変わったプレートの搬送は、AGV を割り当てる前なら取りやめてプレートも取りやめる（このあと頼み直す）。割り当てたあとならそのまま届ける。
+    /// </summary>
+    private async Task CancelStalePlateDeliveriesAsync(CancellationToken cancellationToken)
+    {
+        foreach (var stale in consumables.StalePlateDeliveries())
+        {
+            if (stale.Delivery is PlateDeliveryRequested { Transport: var transport }
+                && await dispatching.CancelTransportAsync(transport, cancellationToken).ConfigureAwait(false))
+            {
+                _plateTrips.Remove(transport);
+                await consumables.CancelPlateRequestAsync(stale.Id, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>作れると応答があったか、できたプレートは、置き場所の優先度と必要時刻で、届ける搬送を頼む。</summary>
+    private async Task RequestPlateDeliveriesAsync(CancellationToken cancellationToken)
+    {
+        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        {
+            return;
+        }
+
+        foreach (var plate in consumables.PlatesToDeliver())
+        {
+            var source = consumables.StationEndpoint(plate.Station);
+            var destination = consumables.DeviceEndpoint(plate.Device);
+            var id = await dispatching.RequestTransportAsync(
+                new TransportOrder(
+                    ConsumablesService.Requester,
+                    [PlateCargo.Of(plate.Id)],
+                    source.Panel,
+                    source.Endpoint,
+                    destination.Panel,
+                    destination.Endpoint,
+                    carrier,
+                    ToTransport(plate.Priority),
+                    plate.NeededBy),
+                cancellationToken).ConfigureAwait(false);
+            _plateTrips[id] = plate.Id;
+            consumables.NotePlateDeliveryRequested(plate.Id, id);
+        }
     }
 
     /// <summary>
@@ -363,6 +429,12 @@ public sealed class ToolPlanningService(
                 consumables.ReleaseReservations(trip.Cargo);
             }
 
+            // プレートを積む前に取りやめたら、また頼む。積んだあとなら、積んだまま待つ（plan.md PL-3d）
+            if (_plateTrips.Remove(canceled.Transport, out var plate) && !canceled.Loaded)
+            {
+                consumables.NotePlateDeliveryCanceled(plate);
+            }
+
             var loadedBy = canceled.Transport;
             if (_carriedTrips.Remove(canceled.Transport, out var carried))
             {
@@ -400,6 +472,7 @@ public sealed class ToolPlanningService(
         try
         {
             _requests.Remove(completed.Transport);
+            _plateTrips.Remove(completed.Transport);
             if (_carriedTrips.Remove(completed.Transport, out var carried) && !carried.CargoRemains)
             {
                 _held.Remove(carried.LoadedBy); // 全部を届けたか、返した

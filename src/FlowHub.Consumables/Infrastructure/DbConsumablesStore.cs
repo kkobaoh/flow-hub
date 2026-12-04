@@ -638,6 +638,14 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         row.Stage = request.Stage.ToString();
         row.Made = string.Join('\n', request.Made.Select(id => id.Value));
         row.UnansweredNoticed = request.UnansweredNoticed;
+        row.Priority = RankOf(request.Priority);
+        row.NeededByUtcTicks = request.NeededBy.UtcTicks;
+        row.TransportId = request.Delivery switch
+        {
+            PlateDeliveryRequested requested => requested.Transport.Value,
+            PlateDeliveryNotRequested => null,
+            var other => throw new ArgumentOutOfRangeException(nameof(request), other, "知らない搬送の頼みの様子です。"),
+        };
         context.SaveChanges();
     }
 
@@ -669,7 +677,12 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             new DateTimeOffset(row.RequestedAtUtcTicks, TimeSpan.Zero),
             Enum.Parse<PlateRequestStage>(row.Stage),
             [.. Lines(row.Made).Select(id => new ConsumableId(id))],
-            row.UnansweredNoticed);
+            row.UnansweredNoticed)
+        {
+            Priority = row.Priority is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked,
+            NeededBy = new DateTimeOffset(row.NeededByUtcTicks, TimeSpan.Zero),
+            Delivery = row.TransportId is { } transport ? PlateDelivery.By(new TransportId(transport)) : PlateDelivery.NotRequested,
+        };
     }
 
     /// <summary>設定の行の ID（1行だけ）。</summary>
