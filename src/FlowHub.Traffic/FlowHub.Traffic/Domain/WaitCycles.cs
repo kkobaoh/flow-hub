@@ -110,3 +110,42 @@ internal static class Escapes
         return new Escape(chosen.Agv, standby.Standby, $"{who}。{where}。");
     }
 }
+
+/// <summary>待ちのグラフの作り方（docs/domain.md「デッドロックの防止」）。</summary>
+internal static class WaitGraphs
+{
+    /// <summary>
+    /// 待ちのグラフを作る。次の区間を渡してもらえずにいる AGV が、その区間のパネルを予約している AGV と、
+    /// そのパネルを先に通る予定の AGV を待っている。マニュアルで1つずつ動かしている AGV と、逃がしている AGV は、通る順番を待たないので入れない。
+    /// </summary>
+    /// <param name="gate">パネルごとの通る順番。計画がまだなければ null。</param>
+    public static Dictionary<AgvId, IReadOnlyCollection<AgvId>> Of(IEnumerable<AgvOperation> agvs, PanelReservations reservations, PassingOrderGate? gate)
+    {
+        ArgumentNullException.ThrowIfNull(agvs);
+        ArgumentNullException.ThrowIfNull(reservations);
+        var graph = new Dictionary<AgvId, IReadOnlyCollection<AgvId>>();
+        foreach (var agv in agvs)
+        {
+            var id = agv.Travel.Id;
+            var panels = agv.Travel.WaitingPanels;
+            if (panels.Count == 0 || agv.IsManualStepping || agv.EscapingTo is not null)
+            {
+                continue; // 待っていないか、通る順番を待たない
+            }
+
+            var blockers = panels
+                .Select(panel => reservations.OwnerOf(panel))
+                .OfType<AgvId>()
+                .Concat(gate?.Ahead(id, panels) ?? [])
+                .Where(other => other != id)
+                .Distinct()
+                .ToArray();
+            if (blockers.Length > 0)
+            {
+                graph[id] = blockers;
+            }
+        }
+
+        return graph;
+    }
+}

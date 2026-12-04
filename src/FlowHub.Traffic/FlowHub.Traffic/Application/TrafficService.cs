@@ -247,7 +247,7 @@ public sealed class TrafficService(
             // マニュアルの1つずつの動作は、全台の計画の通る順番には従わず、予約だけで守る
             // 待ちの輪を解くために逃がしている AGV も、逃がす先までの予約を先に押さえているので、通る順番を待たない
             _turnGate ??= new DelegateTurnGate((agv, panels) =>
-                (_agvs.TryGetValue(agv, out var entry) && (IsManualStepping(entry) || entry.EscapingTo is not null)) || _passingGate.IsMyTurn(agv, panels));
+                (_agvs.TryGetValue(agv, out var entry) && (entry.IsManualStepping || entry.EscapingTo is not null)) || _passingGate.IsMyTurn(agv, panels));
             var entry = new AgvEntry(new AgvTravel(id, _reservations, _commandNumbers.NextNumberOf(id), _turnGate), motion)
             {
                 Control = _controlStatuses.StatusOf(id),
@@ -319,7 +319,7 @@ public sealed class TrafficService(
     private AgvView ViewOf(AgvId id, AgvEntry entry)
     {
         var travel = entry.Travel;
-        return new AgvView(id, PositionOf(travel.Position), ToState(travel.Status), travel.Carrier == CarrierState.Raised, travel.CumulativeDistanceMm, entry.Control)
+        return new AgvView(id, PositionOf(travel.Position), entry.State, travel.Carrier == CarrierState.Raised, travel.CumulativeDistanceMm, entry.Control)
         {
             StopsAt = travel.Position is null ? AgvPosition.Unknown : PositionOf(travel.PlanningStart),
             CanTravelSpecialTransfer = entry.CanTravelSpecialTransfer,
@@ -327,16 +327,9 @@ public sealed class TrafficService(
             Battery = entry.BatteryPercent is { } percent ? BatteryLevel.Of(percent) : BatteryLevel.NotReported,
             ReservedPanels = _reservations.ReservedBy(id),
             RoutePanels = RoutePanelsOf(travel),
-            Manual = ManualActivityOf(entry),
+            Manual = entry.ManualActivity,
         };
     }
-
-    /// <summary>マニュアルで、今走らせているもの。行き先があれば行き先へ、なければ、渡したか並べた動作があれば1つずつの動作。</summary>
-    private static ManualActivity ManualActivityOf(AgvEntry entry) =>
-        entry.Control != ControlStatus.Manual ? ManualActivity.None
-        : entry.Destination is not null ? ManualActivity.Destination
-        : entry.Travel.HasRoute ? ManualActivity.Steps
-        : ManualActivity.None;
 
     /// <summary>走る予定の経路（今のパネルから、渡した区間と、まだ渡していない区間をつないで行き先まで）。走る予定がなければ空。</summary>
     private static PanelId[] RoutePanelsOf(AgvTravel travel)
@@ -478,7 +471,7 @@ public sealed class TrafficService(
                     }
 
                     // 緊急停止中で行き先が残っていたら、行き先と残りの経路を捨てる（システムの判断では、もう動かさないため）
-                    DropDestination(entry);
+                    entry.DropDestination();
                     break;
                 case ControlStatus.Detached:
                     if (entry.Control != ControlStatus.Locked)
@@ -547,7 +540,7 @@ public sealed class TrafficService(
                 }
 
                 entry.Travel.ForgetPosition();
-                DropDestination(entry);
+                entry.DropDestination();
                 SetControl(entry, ControlStatus.Detached);
                 return true;
             }, cancellationToken).ConfigureAwait(false);
@@ -688,7 +681,7 @@ public sealed class TrafficService(
     /// <summary>システムの判断で動かすコマンド（移動、キャリアの上げ下げ）は、オートか割り当て停止のときだけ受け付ける。</summary>
     private static void RefuseUnlessSystemControlled(AgvEntry entry)
     {
-        if (!IsSystemControlled(entry))
+        if (!entry.IsSystemControlled)
         {
             throw new InvalidOperationException($"{entry.Travel.Id} は {entry.Control} のため、システムの判断では動かせません。");
         }
@@ -710,8 +703,6 @@ public sealed class TrafficService(
             throw new ArgumentException($"パネル {position.NodeId} は、今のマップにありません。", nameof(position));
         }
     }
-
-    private static bool IsSystemControlled(AgvEntry entry) => entry.Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
 
     // ---- マニュアルのコマンド（画面から） ----
 
@@ -769,10 +760,10 @@ public sealed class TrafficService(
             switch (entry.PlanStatus)
             {
                 case PlanStatus.NoRoute:
-                    DropDestination(entry);
+                    entry.DropDestination();
                     return ManualMoveResult.NoRoute;
                 case PlanStatus.Blocked:
-                    DropDestination(entry);
+                    entry.DropDestination();
                     ReplanAll(); // 待たないので、行き先のない AGV として計画し直す
                     return ManualMoveResult.Blocked;
                 default:
@@ -841,12 +832,6 @@ public sealed class TrafficService(
         }
     }
 
-    /// <summary>マニュアルで、1つずつの動作で動かしている（行き先がない）。全台の計画では障害物にし、通る順番には従わせない。</summary>
-    private static bool IsManualStepping(AgvEntry entry) => entry.Control == ControlStatus.Manual && entry.Destination is null;
-
-    /// <summary>マニュアルで、行き先を指定して走らせている。全台の計画で一番先に計画する。</summary>
-    private static bool IsManualMoving(AgvEntry entry) => entry.Control == ControlStatus.Manual && entry.Destination is not null;
-
     // ---- AGV からのリクエストと通知（AGV との通信の部分から呼ぶ） ----
 
     /// <summary>登録されている AGV か。</summary>
@@ -882,7 +867,7 @@ public sealed class TrafficService(
 
     // コマンドや位置を取り出すだけの処理では、待っている GET を起こさない（起こすと、取りに来るたびに起き続けるため）
     internal Task<IReadOnlyList<AgvCommand>> HandleCommandRequestAsync(AgvId id, long lastReceived, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => IsDetachedForGood(entry) ? Array.Empty<AgvCommand>() : entry.Travel.OnCommandRequest(lastReceived), cancellationToken, wakesPollers: false);
+        RunAsync(id, null, entry => entry.IsDetachedForGood ? Array.Empty<AgvCommand>() : entry.Travel.OnCommandRequest(lastReceived), cancellationToken, wakesPollers: false);
 
     internal Task<Pose?> HandlePositionRequestAsync(AgvId id, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnPositionRequest(), cancellationToken, wakesPollers: false);
@@ -990,7 +975,7 @@ public sealed class TrafficService(
                 entry.PendingEvents.Add(metadata => new AgvFaulted(metadata, id));
 
                 // 異常になったら、行き先と残りの経路を捨て、障害物にして、すぐに計画を立て直す
-                DropDestination(entry);
+                entry.DropDestination();
                 ReplanAll();
             }
 
@@ -1104,7 +1089,7 @@ public sealed class TrafficService(
             }
         }
 
-        if (outcome == NotificationOutcome.Accepted && IsManualStepping(entry))
+        if (outcome == NotificationOutcome.Accepted && entry.IsManualStepping)
         {
             _manualStepsChanged = true; // 1つずつの動作を終えた（パネルが空いたかもしれない）
         }
@@ -1146,10 +1131,10 @@ public sealed class TrafficService(
         var specialPanels = SpecialPanelHeadings();
         var obstacles = new List<PlanningObstacle>();
         var participants = new List<AgvEntry>();
-        foreach (var entry in _agvs.Values.Where(e => e.Travel.Position is not null && !IsDetachedForGood(e)))
+        foreach (var entry in _agvs.Values.Where(e => e.Travel.Position is not null && !e.IsDetachedForGood))
         {
             entry.WasObstacle = false;
-            if (!IsSystemControlled(entry) && !IsManualMoving(entry))
+            if (!entry.IsSystemControlled && !entry.IsManualMoving)
             {
                 // マニュアル（行き先のないもの）、ロック、切り離しから戻る位置リセット待ちは、システムの判断では動かさない
                 obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
@@ -1159,7 +1144,7 @@ public sealed class TrafficService(
                 // 逃がしている AGV は、逃がす先までの予約を押さえて走っているので、ほかの AGV はそれを避けて計画する
                 obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
             }
-            else if (IsObstacle(entry))
+            else if (entry.IsObstacle)
             {
                 entry.WasObstacle = entry.Travel.Status != AgvTravelStatus.ResettingPosition;
                 obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
@@ -1171,7 +1156,7 @@ public sealed class TrafficService(
         }
 
         var ordered = participants
-            .OrderBy(e => !IsManualMoving(e))
+            .OrderBy(e => !e.IsManualMoving)
             .ThenBy(e => e.Destination is null || e.Travel.Carrier != CarrierState.Raised)
             .ThenBy(e => e.NeededBy is null)
             .ThenBy(e => e.NeededBy)
@@ -1211,12 +1196,12 @@ public sealed class TrafficService(
     private bool TryAddToPlan(AgvEntry entry)
     {
         var travel = entry.Travel;
-        if (_passingGate is null || travel.Position is null || IsFixedInPlan(entry))
+        if (_passingGate is null || travel.Position is null || entry.IsFixedInPlan)
         {
             return false; // 計画で動かす AGV でなければ、全台の計画のほうで扱う
         }
 
-        var others = _agvs.Values.Where(e => e != entry && e.Travel.Position is not null && !IsDetachedForGood(e)).ToArray();
+        var others = _agvs.Values.Where(e => e != entry && e.Travel.Position is not null && !e.IsDetachedForGood).ToArray();
         var check = PlanAddition.Check(
             _planned,
             moving: travel.CommittedCommands.Count > 0 || travel.RemainingSections.Count > 0,
@@ -1228,8 +1213,8 @@ public sealed class TrafficService(
             return false;
         }
 
-        var obstacles = others.Where(IsFixedInPlan).Select(e => new PlanningObstacle(e.Travel.Id.Value, OccupiedPanels(e))).ToArray();
-        var fixedAgents = others.Where(e => !IsFixedInPlan(e)).OrderBy(e => e.Travel.Id.Value, StringComparer.Ordinal).Select(ToFixedPlanningAgent);
+        var obstacles = others.Where(e => e.IsFixedInPlan).Select(e => new PlanningObstacle(e.Travel.Id.Value, OccupiedPanels(e))).ToArray();
+        var fixedAgents = others.Where(e => !e.IsFixedInPlan).OrderBy(e => e.Travel.Id.Value, StringComparer.Ordinal).Select(ToFixedPlanningAgent);
         var request = new PlanningRequest(PlanningMapFactory.FromMap(CurrentMap()), [.. fixedAgents, agent], obstacles, TimeSpan.Zero, _planning.Horizon);
         var result = fleetPlanner.Plan(request);
         var plan = result.Plans.Single(p => p.AgentId == agent.Id);
@@ -1250,10 +1235,6 @@ public sealed class TrafficService(
         return true;
     }
 
-    /// <summary>計画で動かせない AGV（障害物）：システムが動かさない、逃がしている、止まっている。全台の計画と同じ分け方。</summary>
-    private static bool IsFixedInPlan(AgvEntry entry) =>
-        (!IsSystemControlled(entry) && !IsManualMoving(entry)) || entry.EscapingTo is not null || IsObstacle(entry);
-
     /// <summary>1台だけ足すときの、ほかの AGV：渡した指示と残りの経路を、取り消せない動作として固定し、終えたらそこに止まり続ける。</summary>
     private PlanningAgent ToFixedPlanningAgent(AgvEntry entry)
     {
@@ -1270,18 +1251,6 @@ public sealed class TrafficService(
         {
             KeepOrder = true,
         };
-    }
-
-    /// <summary>行き先と、まだ渡していない残りの経路を捨てる。</summary>
-    private static void DropDestination(AgvEntry entry)
-    {
-        entry.Destination = null;
-        entry.EscapingTo = null;
-        entry.PlanStatus = null;
-        if (entry.Travel.RemainingSections.Count > 0)
-        {
-            entry.Travel.SetRoute([], dispatchNow: false);
-        }
     }
 
     /// <summary>
@@ -1313,9 +1282,6 @@ public sealed class TrafficService(
     private string[] OccupiedPanels(AgvEntry entry) =>
         _reservations.ReservedBy(entry.Travel.Id).Select(p => p.Value).DefaultIfEmpty(entry.Travel.Position!.NodeId).ToArray();
 
-    /// <summary>切り離し中で、戻す操作（位置リセット）もまだ受けていない。コマンドを渡さず、全台の計画にも入れない。</summary>
-    private static bool IsDetachedForGood(AgvEntry entry) => entry.Control == ControlStatus.Detached && entry.PendingControl is null;
-
     /// <summary>
     /// マニュアルで並べた1つずつの動作を、渡そうとしたのに予約が取れなかった AGV は、そこで止めて残りを捨て、知らせる。
     /// </summary>
@@ -1324,7 +1290,7 @@ public sealed class TrafficService(
         foreach (var entry in _agvs.Values)
         {
             var travel = entry.Travel;
-            if (!IsManualStepping(entry) || travel.Status != AgvTravelStatus.Moving || travel.HasActiveSection || travel.RemainingSections.Count == 0)
+            if (!entry.IsManualStepping || travel.Status != AgvTravelStatus.Moving || travel.HasActiveSection || travel.RemainingSections.Count == 0)
             {
                 continue;
             }
@@ -1395,21 +1361,10 @@ public sealed class TrafficService(
             Movable: IsMovable(entry))
         {
             Due = goal is AgentGoal && entry.NeededBy is { } neededBy ? DueTime.In(neededBy - timeProvider.GetUtcNow()) : DueTime.None,
-            KeepOrder = IsManualMoving(entry), // マニュアルの行き先は、改善でも一番先のまま
+            KeepOrder = entry.IsManualMoving, // マニュアルの行き先は、改善でも一番先のまま
             ForbiddenNodes = entry.CanTravelSpecialTransfer ? new HashSet<string>() : SpecialTransferPanels(),
         };
     }
-
-    /// <summary>
-    /// 計画で動かせない障害物にする AGV：位置リセット待ち、異常、緊急停止が長引いた（設定の時間を過ぎた）もの。
-    /// 障害物は、予約しているパネル（止まった区間）を塞ぐ。
-    /// </summary>
-    private static bool IsObstacle(AgvEntry entry) => entry.Travel.Status switch
-    {
-        AgvTravelStatus.ResettingPosition or AgvTravelStatus.Error => true,
-        AgvTravelStatus.EmergencyStopped => entry.StoppedLong,
-        _ => false,
-    };
 
     /// <summary>
     /// 行き先がなく、通り道を塞いでいたら待機パネルへ動かしてよいか（動かせる状況か）。どかす動きを止めている間は動かさない。
@@ -1419,10 +1374,7 @@ public sealed class TrafficService(
     {
         var travel = entry.Travel;
         return _evacuationEnabled
-            && entry.Destination is null
-            && travel.Status == AgvTravelStatus.Idle
-            && travel.Carrier == CarrierState.Raised
-            && !CurrentMap().Panels.Any(panel => panel.Id.Value == travel.Position!.NodeId && panel.HasChargingPin);
+            && entry.CanBeMovedAside(onChargingPin: CurrentMap().Panels.Any(panel => panel.Id.Value == travel.Position!.NodeId && panel.HasChargingPin));
     }
 
     /// <summary>
@@ -1493,32 +1445,13 @@ public sealed class TrafficService(
     /// </summary>
     private static NotificationOutcome Judge(AgvEntry entry, AgvReportKind report, long number, NotificationOutcome outcome)
     {
-        switch (outcome)
-        {
-            case NotificationOutcome.Accepted:
-            case NotificationOutcome.Logged:
-            case NotificationOutcome.Fault:
-                return outcome;
-            case NotificationOutcome.Rejected:
-                return Ignore(IgnoredReportReason.Meaningless);
-            case NotificationOutcome.IgnoredUnexpected:
-                return Ignore(IgnoredReportReason.Unexpected);
-            case NotificationOutcome.IgnoredDuplicate:
-                return Ignore(IgnoredReportReason.Duplicate);
-            case NotificationOutcome.IgnoredStale:
-                return Ignore(IgnoredReportReason.Stale);
-            case NotificationOutcome.IgnoredInError:
-                return Ignore(IgnoredReportReason.InError);
-            default:
-                throw new InvalidOperationException($"想定していない通知の結果です：{outcome}");
-        }
-
-        NotificationOutcome Ignore(IgnoredReportReason reason)
+        if (ReportJudgement.IgnoredReasonOf(outcome) is { } reason)
         {
             var agv = entry.Travel.Id;
             entry.PendingEvents.Add(metadata => new AgvReportIgnored(metadata, agv, report, number, reason));
-            return outcome;
         }
+
+        return outcome;
     }
 
     private static NotificationOutcome Announce(AgvEntry entry, NotificationOutcome outcome, Func<EventMetadata, IIntegrationEvent> create)
@@ -1533,36 +1466,8 @@ public sealed class TrafficService(
 
     // ---- デッドロックの保険：待ちの輪 ----
 
-    /// <summary>
-    /// 待ちのグラフを作る。次の区間を渡してもらえずにいる AGV が、その区間のパネルを予約している AGV と、
-    /// そのパネルを先に通る予定の AGV を待っている（ロックの中で呼ぶ）。
-    /// </summary>
-    private Dictionary<AgvId, IReadOnlyCollection<AgvId>> WaitGraph()
-    {
-        var graph = new Dictionary<AgvId, IReadOnlyCollection<AgvId>>();
-        foreach (var (id, entry) in _agvs)
-        {
-            var panels = entry.Travel.WaitingPanels;
-            if (panels.Count == 0 || IsManualStepping(entry) || entry.EscapingTo is not null)
-            {
-                continue; // 待っていないか、通る順番を待たない
-            }
-
-            var blockers = panels
-                .Select(panel => _reservations.OwnerOf(panel))
-                .OfType<AgvId>()
-                .Concat(_passingGate?.Ahead(id, panels) ?? [])
-                .Where(other => other != id)
-                .Distinct()
-                .ToArray();
-            if (blockers.Length > 0)
-            {
-                graph[id] = blockers;
-            }
-        }
-
-        return graph;
-    }
+    /// <summary>待ちのグラフ（ロックの中で呼ぶ）。</summary>
+    private Dictionary<AgvId, IReadOnlyCollection<AgvId>> WaitGraph() => WaitGraphs.Of(_agvs.Values, _reservations, _passingGate);
 
     /// <summary>
     /// 後始末のたびに、待ちの輪を探す。輪を見つけたら見張りを始め、なくなったら見張りをやめる（ロックの中で呼ぶ）。
@@ -1742,80 +1647,12 @@ public sealed class TrafficService(
     private AgvEntry Entry(AgvId id) =>
         _agvs.TryGetValue(id, out var entry) ? entry : throw new InvalidOperationException($"{id} は登録されていません。");
 
-    private static AgvState ToState(AgvTravelStatus status) => status switch
-    {
-        AgvTravelStatus.Unregistered => AgvState.Unregistered,
-        AgvTravelStatus.ResettingPosition => AgvState.ResettingPosition,
-        AgvTravelStatus.Idle => AgvState.Idle,
-        AgvTravelStatus.Moving => AgvState.Moving,
-        AgvTravelStatus.EmergencyStopped => AgvState.EmergencyStopped,
-        _ => AgvState.Error,
-    };
-
     /// <summary>
-    /// 登録した AGV ごとの情報。
+    /// 登録した AGV ごとの情報。交通整理での扱い（<see cref="AgvOperation"/>）に、技術的なもの（タイマー、公開するイベントの覚え、
+    /// コマンドを待っている通信への知らせ）を足す。
     /// </summary>
-    private sealed class AgvEntry(AgvTravel travel, MotionProfile motion)
+    private sealed class AgvEntry(AgvTravel travel, MotionProfile motion) : AgvOperation(travel, motion)
     {
-        public AgvTravel Travel { get; } = travel;
-
-        /// <summary>動きの速さ（AGV の種類の値を変えたら、置き換える）。</summary>
-        public MotionProfile Motion { get; set; } = motion;
-
-        /// <summary>コントロールステータス。</summary>
-        public ControlStatus Control { get; set; }
-
-        /// <summary>特殊消耗品受け渡しパネルを走れるか。</summary>
-        public bool CanTravelSpecialTransfer { get; set; }
-
-        /// <summary>最後に届いた充電残量（%）。起動してから一度も届いていなければ null（メモリにだけ持ち、再起動したら次に届くまでわからない）。</summary>
-        public int? BatteryPercent { get; set; }
-
-        /// <summary>切り離しから切り替える先。位置リセットの完了の通知を受けたら、これに切り替える。</summary>
-        public ControlStatus? PendingControl { get; set; }
-
-        /// <summary>今の一連の流れの ID（配車からの頼みに付いてきたもの）。</summary>
-        public string? CorrelationId { get; set; }
-
-        /// <summary>頼まれた行き先。着いたら null。設定し直すと、着いたときの向きも消す（向きは、行き先と一緒にだけ持つ）。</summary>
-        public PanelId? Destination
-        {
-            get;
-            set
-            {
-                field = value;
-                ArrivalHeading = null;
-            }
-        }
-
-        /// <summary>マニュアルの行き先で指定された、着いたときの向き。指定がなければ null。</summary>
-        public int? ArrivalHeading { get; private set; }
-
-        /// <summary>マニュアルの行き先を、着いたときの向きと一緒に設定する。</summary>
-        public void SetManualDestination(PanelId destination, int? arrivalHeading)
-        {
-            Destination = destination;
-            ArrivalHeading = arrivalHeading;
-        }
-
-        /// <summary>頼まれた搬送の必要時刻（計画の順番に使う）。搬送のない移動なら null。</summary>
-        public DateTimeOffset? NeededBy { get; set; }
-
-        /// <summary>頼まれた順（同じ必要時刻のときの順番に使う）。</summary>
-        public long RequestOrder { get; set; }
-
-        /// <summary>行き先への計画の結果。行き先がなければ null。</summary>
-        public PlanStatus? PlanStatus { get; set; }
-
-        /// <summary>前の計画で、止まっているので障害物にした（再開したら、計画を立て直す）。</summary>
-        public bool WasObstacle { get; set; }
-
-        /// <summary>緊急停止が、設定の時間を過ぎて長引いている（障害物にする）。</summary>
-        public bool StoppedLong { get; set; }
-
-        /// <summary>待ちの輪を解くために逃がしている先の待機パネル。逃がしていなければ null。行き先（<see cref="Destination"/>）は変えない。</summary>
-        public PanelId? EscapingTo { get; set; }
-
         /// <summary>緊急停止が長引いたかを測るタイマー。</summary>
         public ITimer? StopTimer { get; set; }
 
