@@ -290,6 +290,58 @@ public sealed class ToolPlanningService(
         {
             await consumables.RequestReplenishmentAsync(variety, quantity, cancellationToken).ConfigureAwait(false);
         }
+
+        await RequestPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// プレートの要る置き場所のプレートを、優先度の順（同じなら必要時刻の順）に、作れるステーションのうち選び方で選んだところへ頼む（同じ装置のぶんはまとめて）。
+    /// どこでも作れなければ、1回知らせる。プレートを運ぶキャリアの種類を決めていなければ、頼まない。
+    /// </summary>
+    private async Task RequestPlatesAsync(DistanceCache distances, CancellationToken cancellationToken)
+    {
+        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        {
+            return;
+        }
+
+        var rule = consumables.StationSelection;
+        var plan = new List<(StationId Station, PlateNeed Need)>();
+        var needs = consumables.PlateNeeds()
+            .OrderBy(n => ToTransport(n.Priority), TransportPriorityOrder.Comparer)
+            .ThenBy(n => n.NeededBy)
+            .ThenBy(n => n.Device.Value, StringComparer.Ordinal)
+            .ThenBy(n => n.Place);
+        foreach (var need in needs)
+        {
+            var candidates = consumables.PlateStationCandidates(need);
+            if (candidates.Count == 0)
+            {
+                await consumables.NotifyPlateShortageAsync(need, consumables.PlateLackOf(need), cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var reachable = new List<(PlateStationCandidate Candidate, int Distance)>();
+            foreach (var candidate in candidates)
+            {
+                var distance = await distances.GetAsync(
+                    DistanceStart.FromPanel(consumables.StationEndpoint(candidate.Station).Panel), consumables.DeviceEndpoint(need.Device).Panel, carrier, cancellationToken).ConfigureAwait(false);
+                if (distance is { } mm)
+                {
+                    reachable.Add((candidate, mm));
+                }
+            }
+
+            if (StationChooser.PlateStation(rule, [.. reachable.Select(r => (r.Candidate.Station, r.Distance, r.Candidate.OldestArrival))]) is { } chosen)
+            {
+                plan.Add((chosen, need));
+            }
+        }
+
+        foreach (var group in plan.GroupBy(p => (p.Station, p.Need.Device)))
+        {
+            await consumables.RequestPlatesAsync(group.Key.Station, [.. group.Select(p => p.Need)], cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

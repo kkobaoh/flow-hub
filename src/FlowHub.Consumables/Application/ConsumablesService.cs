@@ -225,6 +225,9 @@ public sealed partial class ConsumablesService(
     /// <summary>ステーションの選び方。</summary>
     public StationSelectionRule StationSelection => Locked(() => _stationSelection);
 
+    /// <summary>プレートを運ぶキャリアの種類。</summary>
+    public PlateCarrier PlateCarrier => Locked(() => _plateCarrier);
+
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
     public IReadOnlyList<StationId> StationsHandling(ConsumableKind kind) => Locked(() =>
         _stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());

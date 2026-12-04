@@ -62,4 +62,20 @@ internal static class StationChooser
             .ThenBy(station => station.Value, StringComparer.Ordinal)
             .FirstOrDefault();
     }
+
+    /// <summary>
+    /// プレートを頼むステーション（作れて、行けるステーションの中から）。近い順なら装置に一番近いところ、古いものからなら載せる品種の一番古いものがあるところ。同じなら ID の順。
+    /// </summary>
+    /// <param name="candidates">作れて行けるステーションと、装置までの経路の距離、載せる品種の一番古いものの入庫した順。</param>
+    public static StationId? PlateStation(StationSelectionRule rule, IReadOnlyList<(StationId Station, int Distance, long OldestArrival)> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        var ordered = rule switch
+        {
+            StationSelectionRule.Nearest => candidates.OrderBy(c => c.Distance),
+            StationSelectionRule.Oldest => candidates.OrderBy(c => c.OldestArrival),
+            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, "知らない選び方です。"),
+        };
+        return ordered.ThenBy(c => c.Station.Value, StringComparer.Ordinal).Select(c => c.Station).FirstOrDefault();
+    }
 }

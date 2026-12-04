@@ -122,7 +122,14 @@ internal sealed class NoDevices : IDeviceGateway
 
 internal sealed class NoStations : IStationGateway
 {
-    public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>頼まれたプレート（頼まれた順）。</summary>
+    public List<(StationId Station, PlateOrder Order)> PlateOrders { get; } = [];
+
+    public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+    {
+        PlateOrders.AddRange(orders.Select(o => (station, o)));
+        return Task.CompletedTask;
+    }
 
     public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -140,7 +147,13 @@ internal sealed class NoStations : IStationGateway
 
 internal sealed class RecordingReplenishment : IUpstreamGateway
 {
-    public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+    public List<(StationId Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
+
+    public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken)
+    {
+        EmptyShort.Add((station, plateType));
+        return Task.CompletedTask;
+    }
 
     public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
