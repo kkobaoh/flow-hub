@@ -56,7 +56,7 @@
 - [ ] Contracts
   - [TransportId.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching.Contracts/TransportId.cs)、[TransportOrder.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching.Contracts/TransportOrder.cs)、[DispatchingEvents.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching.Contracts/DispatchingEvents.cs)、[IDispatchingService.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching.Contracts/IDispatchingService.cs)
 - [ ] Domain
-  - [TransportRequest.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/TransportRequest.cs) → [Transport.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/Transport.cs)（状態遷移と `TransportAction`）→ [TransportQueue.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/TransportQueue.cs) → [AgvAssigner.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/AgvAssigner.cs) → [AgvCharging.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/AgvCharging.cs)
+  - [TransportRequest.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/TransportRequest.cs) → [Transport.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/Transport.cs)（状態遷移と `TransportAction`）→ [TransportQueue.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/TransportQueue.cs) → [AgvAssigner.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/AgvAssigner.cs) → [AgvCharging.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/AgvCharging.cs) → [AgvDispatch.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Domain/AgvDispatch.cs)（AGV ごとの配車の情報、割り当ての候補、停止にしたときに止める先の決め方）
 - [ ] Application
   - [DispatchingService.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Application/DispatchingService.cs) → [Subscriptions.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Application/Subscriptions.cs) → [DispatchingRegistry.cs](../src/FlowHub.Dispatching/FlowHub.Dispatching/Application/DispatchingRegistry.cs)（充電の設定値の決まりごと）
   - 「ドメインはやることを返し、Application が実行する」という分け方が、いちばんよく見える部分です。
@@ -77,7 +77,7 @@
   - [Contracts/Statuses.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/Statuses.cs) は、画面に出す装置とステーションの様子（気をつけること、スロットごとの中身、ステーションにある消耗品）の型です。
   - → [Infrastructure](../src/FlowHub.Consumables/FlowHub.Consumables/Infrastructure/)
 - [ ] **ToolPlanning**
-  - [Domain/TripPlanner.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/TripPlanner.cs) → [ToolPlanningService.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Application/ToolPlanningService.cs) → [Subscriptions.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Application/Subscriptions.cs)
+  - [Domain/TripPlanner.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/TripPlanner.cs) → [StationChooser.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/StationChooser.cs) → [PlanningRules.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/PlanningRules.cs)（必要時刻の覚え、優先度、積んだままのものの行き先）→ [TripBook.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/TripBook.cs)（出した要求の台帳）→ [ToolPlanningService.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Application/ToolPlanningService.cs) → [Subscriptions.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Application/Subscriptions.cs)
   - [Contracts/TransportDescriptions.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning.Contracts/TransportDescriptions.cs) は、配車が知らない「頼んだ搬送の中身」を画面のために出す型です。
 
 ## 第6段：通知・シミュレーター・API の組み立て（約2,300行）
