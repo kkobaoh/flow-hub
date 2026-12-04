@@ -94,13 +94,27 @@ internal sealed class PlatePlaceBook
     /// <summary>作れないことを知らせた置き場所（その置き場所のプレートを頼むまで、もう知らせない）。</summary>
     private readonly HashSet<(DeviceId Device, int Place)> _shortageNoticed = [];
 
+    /// <summary>搬送を頼めずに待っていることを知らせた置き場所とわけ（待たなくなるまで、もう知らせない）。</summary>
+    private readonly HashSet<(DeviceId Device, int Place, PlateWaitReason Reason)> _waitNoticed = [];
+
+    /// <summary>その置き場所のプレートの搬送を頼めずに、待っていることを知らせる。</summary>
+    /// <returns>まだ知らせていなかったか（知らせるのは、置き場所とわけごとに、待たなくなるまでに1回）。</returns>
+    public bool NoteWaiting(DeviceId device, int place, PlateWaitReason reason) => _waitNoticed.Add((device, place, reason));
+
+    /// <summary>その置き場所は、もう待っていない（搬送を頼めた、プレートを置いた、頼みを終えた）。また待つことになったら、知らせられるようにする。</summary>
+    public void ClearWaiting(DeviceId device, int place) => _waitNoticed.RemoveWhere(w => w.Device == device && w.Place == place);
+
     public bool IsPlaced(DeviceId device, int place) => _placed.ContainsKey((device, place));
 
     /// <summary>その装置に、置いてあるプレートがあるか。</summary>
     public bool HasPlacedAt(DeviceId device) => _placed.Keys.Any(k => k.Device == device);
 
     /// <summary>置き場所にプレートを置いた（起動したときに戻すのも同じ）。</summary>
-    public void Place(DeviceId device, int place, PlateTypeId plateType) => _placed[(device, place)] = plateType;
+    public void Place(DeviceId device, int place, PlateTypeId plateType)
+    {
+        _placed[(device, place)] = plateType;
+        ClearWaiting(device, place);
+    }
 
     /// <summary>置き場所の設定を決めたか変えた。プレートが要るようになった時刻を、その時刻にする。</summary>
     public void NoteSettingChanged(DeviceId device, int place, DateTimeOffset now) => _since[(device, place)] = now;
@@ -148,6 +162,7 @@ internal sealed class PlatePlaceBook
         if (_recoveries.TryGetValue((device, place), out var mark))
         {
             _recoveries[(device, place)] = mark with { Transport = transport };
+            ClearWaiting(device, place);
         }
     }
 
@@ -173,6 +188,7 @@ internal sealed class PlatePlaceBook
 
         _recoveries.Remove((device, place));
         _since[(device, place)] = now;
+        ClearWaiting(device, place);
         return true;
     }
 

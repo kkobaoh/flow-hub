@@ -33,13 +33,26 @@ public class ToolPlanningPlateRequestTests
 
     private sealed record Fixture(ToolPlanningService Planning, ConsumablesService Consumables, FakeDispatching Dispatching, NoStations Stations, RecordingReplenishment Upstream, ManualTimeProvider Time);
 
-    private static async Task<Fixture> SetupAsync(bool plateCarrier = true)
+    /// <summary>消耗品の管理が公開したイベントを残す（待っていることの知らせを確かめる）。</summary>
+    private sealed class RecordingPublisher : IEventPublisher
+    {
+        public List<IIntegrationEvent> Published { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent
+        {
+            Published.Add(integrationEvent);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static async Task<Fixture> SetupAsync(bool plateCarrier = true, IEventPublisher? publisher = null)
     {
         var time = new ManualTimeProvider(T0);
         var dispatching = new FakeDispatching();
         var stations = new NoStations();
         var upstream = new RecordingReplenishment();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, upstream, new IgnoringPublisher(), time);
+        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, upstream, publisher ?? new IgnoringPublisher(), time);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         consumables.RegisterDevice(new DeviceLayout(Other, new PanelId("E"), [], PlatePlaces: 1));
         consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Cutter]));
@@ -398,5 +411,22 @@ public class ToolPlanningPlateRequestTests
 
         Assert.Equal(3, f.Dispatching.Orders.Count);
         Assert.Equal(["placed-plate:1:D1"], f.Dispatching.Orders[2].Order.CargoRefs);
+    }
+
+    [Fact]
+    public async Task プレートを運ぶキャリアを決めていなければ頼まずに待っていることを1回知らせる()
+    {
+        var publisher = new RecordingPublisher();
+        var f = await SetupAsync(plateCarrier: false, publisher);
+        Stock(f, S2, "A-1");
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, None);
+        await SetAsync(f, Device, (1, 1, 1));
+
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Stations.PlateOrders);
+        var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
+        Assert.Equal((Device, 1, PlateWaitReason.CarrierNotSet), (waiting.Device, waiting.Place, waiting.Reason));
     }
 }

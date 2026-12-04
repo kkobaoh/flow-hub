@@ -139,4 +139,10 @@ public interface IConsumablesPlanning
 
     /// <summary>そのプレートを回収する搬送が、積む前に取りやめになった（また頼む）。</summary>
     void NotePlateRecoveryCanceled(DeviceId device, int place);
+
+    /// <summary>
+    /// その置き場所のプレートの搬送を頼めずに、待っていることを知らせる（置き場所とわけごとに、待ちはじめたときに1回。
+    /// 搬送を頼めたか、プレートを置いたか、頼みを終えたら、また知らせられるようになる）。
+    /// </summary>
+    Task NotifyPlateWaitingAsync(DeviceId device, int place, PlateWaitReason reason, CancellationToken cancellationToken);
 }

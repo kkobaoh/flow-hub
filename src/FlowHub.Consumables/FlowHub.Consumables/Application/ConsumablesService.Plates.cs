@@ -262,7 +262,14 @@ public sealed partial class ConsumablesService
     });
 
     /// <summary>そのプレートを届ける搬送を頼んだ。</summary>
-    public void NotePlateDeliveryRequested(PlateRequestId request, TransportId transport) => Locked(() => Apply(_plateRequests.SetDelivery(request, PlateDelivery.By(transport))));
+    public void NotePlateDeliveryRequested(PlateRequestId request, TransportId transport) => Locked(() =>
+    {
+        Apply(_plateRequests.SetDelivery(request, PlateDelivery.By(transport)));
+        if (_plateRequests.Find(request) is { } record)
+        {
+            _platePlaces.ClearWaiting(record.Device, record.Place); // 搬送を頼めたので、もう待っていない
+        }
+    });
 
     /// <summary>そのプレートを届ける搬送が、積む前に取りやめになった（また頼む）。</summary>
     public void NotePlateDeliveryCanceled(PlateRequestId request) => Locked(() => Apply(_plateRequests.SetDelivery(request, PlateDelivery.NotRequested)));
@@ -461,6 +468,8 @@ public sealed partial class ConsumablesService
 
         if (pending.Station is { } station)
         {
+            _platePlaces.ClearWaiting(request.Device, request.Place);
+
             // ステーションへ返した：頼みを終える。在庫が増えたので、そのステーションにまた頼める（空のプレートの枚数は、ステーションの知らせを待つ）
             _stationPlates.NoteStockArrived(station);
             Apply(_plateRequests.Close(plate));
@@ -549,6 +558,24 @@ public sealed partial class ConsumablesService
         && KindSettings(kind).Carriage is PlateCarriage carriage
             ? carriage.Plate
             : null;
+
+    /// <summary>
+    /// その置き場所のプレートの搬送を頼めずに、待っていることを知らせる（基本の原則5。置き場所とわけごとに、待ちはじめたときに1回）。
+    /// </summary>
+    public async Task NotifyPlateWaitingAsync(DeviceId device, int place, PlateWaitReason reason, CancellationToken cancellationToken)
+    {
+        var first = await LockedAsync(() =>
+        {
+            Layout(device);
+            return _platePlaces.NoteWaiting(device, place, reason);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (first)
+        {
+            await publisher.PublishAsync(
+                new PlateTransportWaiting(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place, reason), cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。</summary>
     public IReadOnlyList<PlateRecovery> PlatesToRecover() => Locked(() =>

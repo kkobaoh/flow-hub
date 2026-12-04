@@ -50,6 +50,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateRequestUnansweredNotifier(loggerFactory.CreateLogger<PlateRequestUnansweredNotifier>(), notices));
         subscriptions.Subscribe(() => new UnrecordedPlateReportedNotifier(loggerFactory.CreateLogger<UnrecordedPlateReportedNotifier>(), notices));
+        subscriptions.Subscribe(() => new PlateTransportWaitingNotifier(loggerFactory.CreateLogger<PlateTransportWaitingNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
     }
@@ -440,6 +441,32 @@ internal sealed partial class UnrecordedPlateReportedNotifier(ILogger<Unrecorded
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} から、プレートのない置き場所{Place} に回収の指示がありました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string device, int place, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>プレートの搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>
+internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTransportWaitingNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateTransportWaiting>
+{
+    public Task HandleAsync(PlateTransportWaiting integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        var reason = integrationEvent.Reason switch
+        {
+            PlateWaitReason.CarrierNotSet => "プレートを運ぶキャリアの種類を、まだ決めていません。消耗品の構成の画面で決めてください。",
+            PlateWaitReason.HeldPlateUnreachable => "プレートを積んだまま止まった AGV から、届け先の装置にも、出したステーションにも行けません。行けるようになるまで、積んだまま待ちます。",
+            PlateWaitReason.ReturnStationUnreachable => "回収するプレートを返すステーションに、どこも行けません。行けるようになるまで、回収を頼まずに待ちます。",
+            PlateWaitReason.ReturnStationUnknown => "回収するプレートの消耗品の種類がわからず、返すステーションを決められません。装置と記録を確かめてください。",
+            _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
+        };
+        return notices.PostAsync(
+            "プレートの搬送を頼めずに待っています",
+            $"装置 {integrationEvent.Device} の置き場所{integrationEvent.Place} のプレートの搬送を、頼めずに待っています。{reason}",
+            NoticeAudience.WithPermission("viewDevices"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} の置き場所{Place} のプレートの搬送を頼めずに待っています（{Reason}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, int place, PlateWaitReason reason, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>ステーションに頼んだプレートに、決まった時間たっても応答もできた知らせもない（ユーザーに任せる）。</summary>

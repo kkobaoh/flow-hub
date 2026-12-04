@@ -86,6 +86,28 @@ public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequest
 /// <param name="Recorded">プレートがあるものとして記録を直したか。置き場所の設定がなく、プレートの種類がわからなければ false（人が確かめる）。</param>
 public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded) : IIntegrationEvent;
 
+/// <summary>プレートの搬送を頼めずに、待っているわけ。</summary>
+public enum PlateWaitReason
+{
+    /// <summary>プレートを運ぶキャリアの種類を、まだ決めていない。</summary>
+    CarrierNotSet,
+
+    /// <summary>積んだまま止まった AGV から、届け先にも、出したステーションにも行けない。</summary>
+    HeldPlateUnreachable,
+
+    /// <summary>回収するプレートを返すステーションに、どこも行けない。</summary>
+    ReturnStationUnreachable,
+
+    /// <summary>回収するプレートの消耗品の種類がわからず、返すステーションを決められない。</summary>
+    ReturnStationUnknown,
+}
+
+/// <summary>
+/// 置き場所のプレートの搬送（届ける、回収する、積んだまま止まったものを届けるか返す）を頼めずに、待っている
+/// （置き場所とわけごとに、待ちはじめたときに1回。画面で知らせる）。
+/// </summary>
+public sealed record PlateTransportWaiting(EventMetadata Metadata, DeviceId Device, int Place, PlateWaitReason Reason) : IIntegrationEvent;
+
 /// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回。画面で知らせる）。</summary>
 public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceId Device, int Place, PlateLack Lack) : IIntegrationEvent;
 

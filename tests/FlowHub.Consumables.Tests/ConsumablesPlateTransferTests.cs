@@ -369,4 +369,24 @@ public class ConsumablesPlateTransferTests
 
         Assert.Single(f.Service.PlatesToRecover());
     }
+
+    [Fact]
+    public async Task プレートの搬送を待っていることは置き場所とわけごとに1回知らせ搬送を頼めたらまた知らせられる()
+    {
+        var f = await PlacedAsync();
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.ReturnStationUnreachable, None);
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.ReturnStationUnreachable, None);
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.CarrierNotSet, None); // わけが違えば、別に知らせる
+
+        var waiting = f.Events.Published.OfType<PlateTransportWaiting>().ToArray();
+        Assert.Equal([PlateWaitReason.ReturnStationUnreachable, PlateWaitReason.CarrierNotSet], waiting.Select(w => w.Reason));
+        Assert.Equal((Device, 1), (waiting[0].Device, waiting[0].Place));
+
+        f.Service.NotePlateRecoveryRequested(Device, 1, new TransportId(20)); // 搬送を頼めた
+        f.Service.NotePlateRecoveryCanceled(Device, 1);
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.ReturnStationUnreachable, None);
+        Assert.Equal(3, f.Events.Published.OfType<PlateTransportWaiting>().Count());
+    }
 }

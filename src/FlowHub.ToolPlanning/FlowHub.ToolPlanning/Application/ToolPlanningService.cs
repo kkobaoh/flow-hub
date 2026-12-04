@@ -303,6 +303,11 @@ public sealed class ToolPlanningService(
     {
         if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
+            foreach (var waiting in consumables.PlatesToRecover())
+            {
+                await consumables.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -317,7 +322,10 @@ public sealed class ToolPlanningService(
 
             if (StationChooser.ReturnTo(recovery.Origin, recovery.Handling, candidate => distance.GetValueOrDefault(candidate)) is not { } station)
             {
-                continue; // 行けるようになったら、次の判断で頼む
+                // 行けるようになったら、次の判断で頼む。待っていることは知らせる
+                var reason = recovery.Handling.Count == 0 ? PlateWaitReason.ReturnStationUnknown : PlateWaitReason.ReturnStationUnreachable;
+                await consumables.NotifyPlateWaitingAsync(recovery.Device, recovery.Place, reason, cancellationToken).ConfigureAwait(false);
+                continue;
             }
 
             var destination = consumables.StationEndpoint(station);
@@ -359,6 +367,11 @@ public sealed class ToolPlanningService(
     {
         if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
+            foreach (var waiting in consumables.PlatesToDeliver())
+            {
+                await consumables.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -391,6 +404,11 @@ public sealed class ToolPlanningService(
     {
         if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
+            foreach (var waiting in consumables.PlateNeeds())
+            {
+                await consumables.NotifyPlateWaitingAsync(waiting.Device, waiting.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -639,6 +657,7 @@ public sealed class ToolPlanningService(
     {
         if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
+            await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.CarrierNotSet, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -661,7 +680,9 @@ public sealed class ToolPlanningService(
         var station = consumables.StationEndpoint(plate.Station);
         if (await distances.GetAsync(from, station.Panel, carrier, cancellationToken).ConfigureAwait(false) is null)
         {
-            return; // 行けるようになるまで、積んだまま待つ
+            // 行けるようになるまで、積んだまま待つ。待っていることは知らせる
+            await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.HeldPlateUnreachable, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, Device: null, CargoRemains: false), station, now, cancellationToken, cargo).ConfigureAwait(false);

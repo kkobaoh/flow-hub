@@ -119,6 +119,22 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task プレートの搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
+    {
+        var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.CarrierNotSet));
+        var (_, held) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.HeldPlateUnreachable));
+        var (_, unreachable) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.ReturnStationUnreachable));
+        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.ReturnStationUnknown));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Equal("プレートの搬送を頼めずに待っています", carrier.Title);
+        Assert.Contains("キャリアの種類", carrier.Detail, StringComparison.Ordinal);
+        Assert.Contains("積んだまま待ちます", held.Detail, StringComparison.Ordinal);
+        Assert.Contains("どこも行けません", unreachable.Detail, StringComparison.Ordinal);
+        Assert.Contains("種類がわからず", unknown.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 記録にないプレートの回収の指示を警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true));
@@ -157,7 +173,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
