@@ -28,7 +28,7 @@ internal sealed record TransportsSnapshot(long Version, IReadOnlyList<TransportS
 /// <param name="Stage">段階。<c>waiting</c>（AGV の割り当て待ち）と、AGV の様子の搬送と同じ段階（<c>movingToSource</c> … <c>interrupted</c>）。</param>
 /// <param name="Agv">割り当てた AGV。割り当て待ちなら null。</param>
 /// <param name="Paused">一時停止しているか。</param>
-/// <param name="NotReady">中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。<c>positionReset</c>（位置リセットの前）、<c>notAuto</c>（コントロールステータスが自動でない）。選べるか、中断していなければ null。</param>
+/// <param name="NotReady">中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。<c>positionReset</c>（位置リセットの前）、<c>notAuto</c>（コントロールステータスがオートでない）。選べるか、中断していなければ null。</param>
 internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, string? Method, IReadOnlyList<CargoCountView> Cargo, string Stage, string? Agv, bool Paused, string? NotReady = null)
 {
     /// <summary>配車の搬送と、頼んだ側から聞いた中身を、画面へ送る形にする。</summary>

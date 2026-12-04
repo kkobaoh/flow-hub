@@ -51,7 +51,7 @@ const NO_PERMISSION = '搬送の取りやめとやり直しは、操作権限が
 const OFFLINE = 'サーバーとつながっていないので、送れません。';
 const NOT_READY: Record<'positionReset' | 'notAuto', string> = {
   positionReset: '位置リセットのあとに選べます。',
-  notAuto: 'コントロールステータスを自動にすると選べます。',
+  notAuto: 'コントロールステータスをオートにすると選べます。',
 };
 const DURING_TRANSFER = '受け渡しの途中で中断したので、やり直せません（取りやめだけ）。';
 

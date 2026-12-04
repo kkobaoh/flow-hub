@@ -37,7 +37,7 @@ export function cancelNotice(result: TransportCancelResult): string | null {
  * 中断した搬送をやり直した・取りやめた結果（サーバーの InterruptedTransportResult と同じ言葉）。
  * - resumed：やり直した。canceled：取りやめた。completed：搬送先で降ろし終えていたので完了にした。
  * - notInterrupted：中断した搬送ではない（ほかの人が先に選んだ、など）。cannotRetryDuringTransfer：受け渡しの途中で中断したので、やり直せない。
- * - agvNotReady：AGV がまだ動かせない（位置リセットの前、コントロールステータスが自動でない）。
+ * - agvNotReady：AGV がまだ動かせない（位置リセットの前、コントロールステータスがオートでない）。
  * - failed：応答がない、知らない搬送、または思わない応答（届いたかわからない。やり直さない）。
  */
 export type InterruptedTransportResult =
@@ -75,7 +75,7 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
     case 'cannotRetryDuringTransfer':
       return '受け渡しの途中で中断したので、やり直せません。取りやめてください。';
     case 'agvNotReady':
-      return 'AGV がまだ動かせません。位置リセットのあと、コントロールステータスを自動にしてから選んでください。';
+      return 'AGV がまだ動かせません。位置リセットのあと、コントロールステータスをオートにしてから選んでください。';
     case 'forbidden':
       return '中断した搬送をやり直す・取りやめる権限がありません。';
     case 'failed':

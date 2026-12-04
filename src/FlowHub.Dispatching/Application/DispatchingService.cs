@@ -322,14 +322,14 @@ public sealed class DispatchingService(
         });
 
     /// <summary>
-    /// 中断した搬送をやり直す（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスが自動）ときだけ受け付ける。
+    /// 中断した搬送をやり直す（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
     /// </summary>
     /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
     public Task<InterruptedTransportResult> RetryInterruptedAsync(TransportId id, CancellationToken cancellationToken) =>
         OnInterruptedAsync(id, (transport, view) => transport.Retry(view.CarrierRaised), cancellationToken);
 
     /// <summary>
-    /// 中断した搬送を取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスが自動）ときだけ受け付ける。
+    /// 中断した搬送を取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）。AGV が動かせる（待機中で、コントロールステータスがオート）ときだけ受け付ける。
     /// </summary>
     /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
     public Task<InterruptedTransportResult> CancelInterruptedAsync(TransportId id, CancellationToken cancellationToken) =>

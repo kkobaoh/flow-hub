@@ -38,6 +38,6 @@ public enum InterruptedTransportResult
     /// <summary>受け渡しの途中で中断したので、やり直せない（取りやめるだけ）。</summary>
     CannotRetryDuringTransfer,
 
-    /// <summary>AGV が動かせない（位置リセットの前、コントロールステータスが自動でない）。</summary>
+    /// <summary>AGV が動かせない（位置リセットの前、コントロールステータスがオートでない）。</summary>
     AgvNotReady,
 }

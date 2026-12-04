@@ -68,7 +68,7 @@ describe('押せない理由', () => {
 
   it.each([
     ['positionReset', '位置リセットのあとに選べます'],
-    ['notAuto', 'コントロールステータスを自動にすると選べます'],
+    ['notAuto', 'コントロールステータスをオートにすると選べます'],
   ] as const)('中断した搬送の AGV がまだ動かせなければ、やり直しも取りやめも押せない（%s）', (notReady, reason) => {
     const t = transport(1, { status: { ...suspended, notReady } });
 
