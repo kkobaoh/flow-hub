@@ -202,4 +202,34 @@ public class PlateRequestBookTests
         Assert.False(PlateRequestBook.ContentsMatch(request, [CutterA, CutterA, other]));
         Assert.False(PlateRequestBook.ContentsMatch(request, [CutterA, CutterA, null])); // 品種のわからないものが載っている
     }
+
+    [Fact]
+    public void 搬送で届けるプレートを引け届け先の置き場所を変えられる()
+    {
+        var book = new PlateRequestBook();
+        var request = Commit(book, book.Made(Open(book, place: 1).Id, [A1]));
+        var transport = new TransportId(7);
+        book.Commit(book.SetDelivery(request.Id, PlateDelivery.By(transport)));
+
+        Assert.Equal(request.Id, book.DeliveredBy(transport)!.Id);
+        Assert.Null(book.DeliveredBy(new TransportId(8)));
+
+        var other = new DeviceId("D2");
+        var redirected = Commit(book, book.Redirect(request.Id, other, 3));
+
+        Assert.Equal((other, 3), (redirected.Device, redirected.Place));
+        Assert.False(book.HasFor(Device, 1)); // もとの置き場所は、頼みのないところに戻る
+        Assert.Equal(PlateRequestChange.None, book.Redirect(request.Id, other, 3)); // もうその置き場所
+        Assert.Equal(PlateRequestChange.None, book.Redirect(new PlateRequestId(99), other, 3));
+    }
+
+    [Fact]
+    public void ほかのプレートを頼んでいる置き場所へは届け先を変えられない()
+    {
+        var book = new PlateRequestBook();
+        var first = Open(book, place: 1);
+        Open(book, place: 2);
+
+        Assert.Throws<InvalidOperationException>(() => book.Redirect(first.Id, Device, 2));
+    }
 }

@@ -146,6 +146,18 @@ internal static class PlateRequestOrder
             .ThenBy(n => n.Place)];
 }
 
+/// <summary>積んだまま止まったプレートの届け先を選ぶ順（docs/domain.md「配車」）。</summary>
+internal static class PlateDestinationOrder
+{
+    /// <summary>届け先にできる置き場所を、プレートを頼む順と同じ順（優先度、要るようになった時刻、装置の ID、置き場所の番号）に並べる。</summary>
+    public static IReadOnlyList<PlateDestination> Sort(IEnumerable<PlateDestination> destinations) =>
+        [.. destinations
+            .OrderBy(d => TransportPriorities.Of(d.Priority), TransportPriorityOrder.Comparer)
+            .ThenBy(d => d.NeededBy)
+            .ThenBy(d => d.Device.Value, StringComparer.Ordinal)
+            .ThenBy(d => d.Place)];
+}
+
 /// <summary>積んだまま止まっている AGV のものの行き先。</summary>
 internal abstract record CarriedDecision
 {

@@ -254,4 +254,38 @@ public class PlateStockTests
         Assert.Equal(world.Ledger.ArrivalOrder(A1), world.Making.OldestArrivalAt(S1, Need()));
         Assert.Equal(long.MaxValue, world.Making.OldestArrivalAt(S2, Need()));
     }
+
+    // ---- 積んだまま止まったプレートの届け先 ----
+
+    [Fact]
+    public void 積んだプレートの届け先は載っている現物と同じ設定で空いている置き場所ともとの届け先()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces(); // 置き場所1は CA を2個、置き場所2は CA を1個
+        var places = new PlatePlaceBook();
+        var change = Assert.IsType<PlateRequestChange.Saved>(world.Requests.Open(Need(place: 1, count: 2), S1, T0));
+        world.Requests.Commit(change);
+
+        // 2個載っていれば、もとの届け先（置き場所1）。1個しか載っていなければ、置き場所2
+        Assert.Equal([1], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA, CutterA], T0).Select(d => d.Place));
+        Assert.Equal([2], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0).Select(d => d.Place));
+
+        places.Place(Device, 2, Plate); // プレートが置いてあるところには届けない
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0));
+    }
+
+    [Fact]
+    public void ほかのプレートを頼んでいる置き場所と品種のわからないものが載ったプレートは届け先がない()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces();
+        var places = new PlatePlaceBook();
+        var first = Assert.IsType<PlateRequestChange.Saved>(world.Requests.Open(Need(place: 1, count: 2), S1, T0));
+        world.Requests.Commit(first);
+        world.Requests.Commit(world.Requests.Open(Need(place: 2, count: 1), S1, T0));
+
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [CutterA], T0)); // 置き場所2は、ほかの頼みがある
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [CutterA, null], T0));
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [], T0));
+    }
 }

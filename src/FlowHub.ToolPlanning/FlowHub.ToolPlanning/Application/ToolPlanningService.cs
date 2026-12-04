@@ -519,6 +519,12 @@ public sealed class ToolPlanningService(
                 continue; // 割り当て済みの要求がある
             }
 
+            if (consumables.TryGetPlateLoadedBy(loadedBy, out var plate))
+            {
+                await PlanHeldPlateAsync(loadedBy, plate, now, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             var carried = consumables.GetCarried(loadedBy).Where(c => c.ReservedFor is NoDeviceTarget).ToArray();
             if (carried.Length == 0)
             {
@@ -573,10 +579,49 @@ public sealed class ToolPlanningService(
         }
     }
 
-    private async Task RequestCarriedAsync(CarriedTrip trip, TransferEndpoint destination, DateTimeOffset neededBy, CancellationToken cancellationToken)
+    /// <summary>
+    /// プレートを積んだまま止まっている AGV の行き先を決める（プレートは丸ごと交換なので、一部だけ届けることはしない）。
+    /// 載っている現物と同じ設定で空いている置き場所のうち、行けるところを、プレートを頼む順で1つ選んで届ける。
+    /// なければ、出したステーションへ返す。ステーションにも行けなければ、積んだまま待つ。プレートを運ぶキャリアの種類を決めていなければ、何もしない。
+    /// </summary>
+    private async Task PlanHeldPlateAsync(TransportId loadedBy, PlateRequestRecord plate, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        {
+            return;
+        }
+
+        var distances = new DistanceCache(dispatching);
+        var from = DistanceStart.FromAgvHolding(loadedBy);
+        string[] cargo = [PlateCargo.Of(plate.Id)];
+        foreach (var destination in PlateDestinationOrder.Sort(consumables.PlateDestinationsFor(plate.Id)))
+        {
+            var device = consumables.DeviceEndpoint(destination.Device);
+            if (await distances.GetAsync(from, device.Panel, carrier, cancellationToken).ConfigureAwait(false) is null)
+            {
+                continue; // 行けない装置は、届け先にしない
+            }
+
+            consumables.RedirectPlate(plate.Id, destination.Device, destination.Place);
+            await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, destination.Device, CargoRemains: false), device, destination.NeededBy, cancellationToken, cargo).ConfigureAwait(false);
+            return;
+        }
+
+        var station = consumables.StationEndpoint(plate.Station);
+        if (await distances.GetAsync(from, station.Panel, carrier, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return; // 行けるようになるまで、積んだまま待つ
+        }
+
+        await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, Device: null, CargoRemains: false), station, now, cancellationToken, cargo).ConfigureAwait(false);
+    }
+
+    /// <param name="cargoRefs">配車に渡す、運ぶものの参照。省略したら、消耗品の ID。プレートなら、プレートの参照。</param>
+    private async Task RequestCarriedAsync(
+        CarriedTrip trip, TransferEndpoint destination, DateTimeOffset neededBy, CancellationToken cancellationToken, IReadOnlyList<string>? cargoRefs = null)
     {
         var id = await dispatching.RequestTransportFromAgvAsync(
-            new AgvTransportOrder(ConsumablesTransports.Requester, trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, TransportPriority.First, neededBy)
+            new AgvTransportOrder(ConsumablesTransports.Requester, cargoRefs ?? trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, TransportPriority.First, neededBy)
             {
                 CargoRemains = trip.CargoRemains,
             },

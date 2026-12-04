@@ -227,7 +227,39 @@ public sealed partial class ConsumablesService
 
     /// <summary>搬送を頼んだのに、置き場所の設定が頼んだ中身と変わったもの（番号の順）。AGV を割り当てる前なら、取りやめて頼み直す。</summary>
     public IReadOnlyList<PlateRequestRecord> StalePlateDeliveries() => Locked(() =>
-        _plateRequests.WithDelivery().Where(r => !MatchesSetting(r)).ToArray());
+        _plateRequests.WithDelivery().Where(r => !MatchesSetting(r) && !IsPlateLoaded(r)).ToArray());
+
+    /// <summary>その頼みのプレートを、AGV が積んでいるか（積んだあとは、搬送を取りやめ直さない。止まったら、届け先を探すか返す）。</summary>
+    private bool IsPlateLoaded(PlateRequestRecord request) =>
+        request.Delivery is PlateDeliveryRequested { Transport: var transport } && _ledger.Carried(transport).Count > 0;
+
+    bool IConsumablesPlanning.TryGetPlateLoadedBy(TransportId loadedBy, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record)
+    {
+        record = Locked(() => _plateRequests.DeliveredBy(loadedBy) is { } found && IsPlateLoaded(found) ? found : null);
+        return record is not null;
+    }
+
+    /// <summary>積んだまま止まっているプレートの、届け先にできる置き場所（docs/domain.md「配車」）。</summary>
+    public IReadOnlyList<PlateDestination> PlateDestinationsFor(PlateRequestId request) => Locked(() =>
+        _plateRequests.Find(request) is { Delivery: PlateDeliveryRequested { Transport: var loadedBy } } record
+            ? PlateNeedFinder.DestinationsFor(_catalog, _plateRequests, _platePlaces, record, _ledger.Carried(loadedBy).Select(c => c.Variety), timeProvider.GetUtcNow())
+            : []);
+
+    /// <summary>積んだまま止まっているプレートの届け先を、その置き場所に変える。</summary>
+    public void RedirectPlate(PlateRequestId request, DeviceId device, int place) => Locked(() =>
+    {
+        if (!Layout(device).HasPlace(place))
+        {
+            throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
+        }
+
+        if (_platePlaces.IsPlaced(device, place))
+        {
+            throw new InvalidOperationException($"装置 {device} の置き場所 {place} には、プレートが置いてあります。");
+        }
+
+        Apply(_plateRequests.Redirect(request, device, place));
+    });
 
     /// <summary>そのプレートを届ける搬送を頼んだ。</summary>
     public void NotePlateDeliveryRequested(PlateRequestId request, TransportId transport) => Locked(() => Apply(_plateRequests.SetDelivery(request, PlateDelivery.By(transport))));
@@ -384,9 +416,14 @@ public sealed partial class ConsumablesService
                 _pending[requested.Transport] = new PendingTransfer(null, from, TransferSide.Load, request.Made, PendingTransfer.NoSlots) { Plate = plate };
                 await stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, cancellationToken).ConfigureAwait(false);
                 break;
+            case (TransferSide.Unload, null, { } back):
+                // 積んだまま止まったプレートを、出したステーションへ返す（載っているものは、ステーションの在庫に戻る）
+                var returned = _ledger.Carried(LoadedBy(request, requested.Transport)).Select(c => c.Id).ToArray();
+                _pending[requested.Transport] = new PendingTransfer(null, back, TransferSide.Unload, returned, PendingTransfer.NoSlots) { Plate = plate };
+                await stations.GrantPlateTransferAsync(back, requested.Transport, TransferSide.Unload, plate, cancellationToken).ConfigureAwait(false);
+                break;
             case (TransferSide.Unload, { } to, null):
-                var cargo = _ledger.Items
-                    .Where(c => c.Location == new OnAgv(requested.Transport))
+                var cargo = _ledger.Carried(LoadedBy(request, requested.Transport))
                     .Select(c => c.Id)
                     .OrderBy(id => request.Made.ToList().IndexOf(id) is var i && i >= 0 ? i : int.MaxValue)
                     .ThenBy(id => id.Value, StringComparer.Ordinal)
@@ -398,6 +435,12 @@ public sealed partial class ConsumablesService
                 throw new InvalidOperationException($"プレートの搬送で、思わない受け渡しです（{requested.Endpoint}、{requested.Side}）。");
         }
     }
+
+    /// <summary>
+    /// プレートを積んだ搬送。積んだまま止まって、AGV 自身を搬送元にした搬送で降ろすときも、ものは最初に積んだ搬送のまま。
+    /// </summary>
+    private static TransportId LoadedBy(PlateRequestRecord request, TransportId unloading) =>
+        request.Delivery is PlateDeliveryRequested { Transport: var loadedBy } ? loadedBy : unloading;
 
     /// <summary>
     /// プレートの受け渡しが終わった（ロックの中で呼ぶ）。積んだなら、できる前に積んだときは積んだ ID をプレートの中身とする。
@@ -413,6 +456,14 @@ public sealed partial class ConsumablesService
         if (pending.Side == TransferSide.Load)
         {
             Apply(_plateRequests.Made(plate, transferred)); // できる前に積んだら、積んだ ID を中身とする（もうできていれば変えない）
+            return;
+        }
+
+        if (pending.Station is { } station)
+        {
+            // ステーションへ返した：頼みを終える。在庫が増えたので、そのステーションにまた頼める（空のプレートの枚数は、ステーションの知らせを待つ）
+            _stationPlates.NoteStockArrived(station);
+            Apply(_plateRequests.Close(plate));
             return;
         }
 

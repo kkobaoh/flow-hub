@@ -215,6 +215,42 @@ internal static class PlateNeedFinder
         return needs;
     }
 
+    /// <summary>
+    /// 積んだまま止まったプレートの、届け先にできる置き場所（装置の ID と置き場所の番号の順）。載っている現物の品種ごとの個数が、
+    /// 置き場所の設定と同じで、置いてあるプレートも、ほかの頼みもないところ。もとの届け先も、設定が同じままなら入る。
+    /// 品種のわからないものが載っていれば、どこにも届けられない。
+    /// </summary>
+    /// <param name="loaded">プレートに載っている消耗品の品種（わからなければ null）。</param>
+    public static IReadOnlyList<PlateDestination> DestinationsFor(
+        ConsumablesCatalog catalog, PlateRequestBook requests, PlatePlaceBook places, PlateRequestRecord request, IEnumerable<VarietyId?> loaded, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(places);
+        ArgumentNullException.ThrowIfNull(request);
+        var varieties = loaded.ToArray();
+        if (varieties.Length == 0 || varieties.Any(v => v is null))
+        {
+            return [];
+        }
+
+        var actual = varieties.GroupBy(v => v!).OrderBy(g => g.Key.Value, StringComparer.Ordinal).Select(g => new PlaceCount(g.Key, g.Count())).ToArray();
+        var destinations = new List<PlateDestination>();
+        foreach (var (device, setting) in catalog.Settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal))
+        {
+            foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
+            {
+                var free = !places.IsPlaced(device, place) && (requests.For(device, place) is not { } other || other.Id == request.Id);
+                if (free && ContentsOf(placeSetting).SequenceEqual(actual))
+                {
+                    destinations.Add(new PlateDestination(device, place, placeSetting.Priority, places.NeededSince(device, place, now)));
+                }
+            }
+        }
+
+        return destinations;
+    }
+
     /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（設定がなくなっていれば、合わない）。</summary>
     public static bool MatchesSetting(ConsumablesCatalog catalog, PlateRequestRecord request)
     {

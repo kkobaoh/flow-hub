@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks;
 using FlowHub.Consumables;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
@@ -224,5 +225,119 @@ public class ToolPlanningPlateRequestTests
 
         Assert.Empty(g.Dispatching.Cancelled);
         Assert.Single(g.Stations.PlateOrders);
+    }
+
+    // ---- プレートを積んだまま止まった（PL-3d） ----
+
+    /// <summary>
+    /// D1 の置き場所1（CA を1個）のプレートを S2 で積んだあと、搬送を取りやめて、AGV が積んだまま止まったところまで進める。
+    /// 取りやめる前に、<paramref name="beforeCancel"/> で設定などを変えられる。
+    /// </summary>
+    private static async Task<(Fixture F, PlateRequestId Request, TransportId LoadedBy)> HeldAsync(Func<Fixture, TransportId, Task>? beforeCancel = null)
+    {
+        var (f, request) = await RequestedAsync();
+        await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
+        await f.Planning.ReplanAsync(None);
+        var loadedBy = Assert.Single(f.Dispatching.Orders).Id;
+        f.Dispatching.AssignAll();
+
+        // ステーションで積む
+        await TransferAsync(f, loadedBy, request, "station:S2", TransferSide.Load);
+        Assert.Equal(new OnAgv(loadedBy), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+
+        if (beforeCancel is not null)
+        {
+            await beforeCancel(f, loadedBy);
+        }
+
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), loadedBy, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: true), None);
+        return (f, request, loadedBy);
+    }
+
+    /// <summary>配車の「搬送の許可を出してほしい」を消耗品の管理に届け、受け渡しの完了を知らせる。</summary>
+    private static async Task TransferAsync(Fixture f, TransportId transport, PlateRequestId request, string endpoint, TransferSide side)
+    {
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), transport, ConsumablesService.Requester, [$"plate:{request}"], endpoint, side), None);
+        await bus.FlushAsync(None);
+        await f.Consumables.ReportTransferCompletedAsync(transport, [new ConsumableId("A-1")], None);
+    }
+
+    [Fact]
+    public async Task プレートを積んだまま止まったらもとの置き場所が同じ設定のままならそこへ届ける()
+    {
+        var (f, request, loadedBy) = await HeldAsync();
+
+        var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
+        Assert.Equal(
+            (ConsumablesService.Requester, loadedBy, new PanelId("D"), "device:D1", TransportPriority.First, false),
+            (order.Requester, order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.Priority, order.CargoRemains));
+        Assert.Equal([$"plate:{request}"], order.CargoRefs);
+        Assert.Single(f.Stations.PlateOrders); // もとの置き場所は頼み中のままなので、新しくは頼まない
+        Assert.Equal(TransportPurpose.DeliveryFromAgv, f.Planning.DescribeTransports()[id].Purpose);
+
+        // 装置で降ろしたら、置き場所にプレートが置かれる
+        await TransferAsync(f, id, request, "device:D1", TransferSide.Unload);
+        Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+        Assert.Null(f.Consumables.PlateRequest(request));
+    }
+
+    [Fact]
+    public async Task もとの置き場所の設定が変わっていたら同じ設定で空いているほかの置き場所へ届けもとの置き場所はまた頼む()
+    {
+        var (f, request, _) = await HeldAsync(async (fixture, _) =>
+        {
+            await SetAsync(fixture, Other, (1, 1, null)); // D2 の置き場所1も CA を1個
+            await SetAsync(fixture, Device, (1, 2, 1)); // D1 の置き場所1は CA を2個に変えた
+        });
+
+        var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
+        Assert.Equal("device:D2", order.DestinationEndpoint);
+        Assert.Equal((Other, 1), (f.Consumables.PlateRequest(request)!.Device, f.Consumables.PlateRequest(request)!.Place));
+        Assert.Contains(f.Consumables.PlateNeeds(), n => n.Device == Device && n.Place == 1); // もとの置き場所は、また要るところ
+
+        await TransferAsync(f, id, request, "device:D2", TransferSide.Unload);
+        Assert.Equal(new OnPlate(Other, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+    }
+
+    [Fact]
+    public async Task 同じ設定で空いている置き場所がなければ出したステーションへ返し載っていたものは在庫に戻る()
+    {
+        var (f, request, loadedBy) = await HeldAsync((fixture, _) => SetAsync(fixture, Device, (1, 2, 1)));
+
+        var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
+        Assert.Equal((loadedBy, P2, "station:S2", TransportPriority.First), (order.LoadedBy, order.DestinationPanel, order.DestinationEndpoint, order.Priority));
+        Assert.Equal([$"plate:{request}"], order.CargoRefs);
+        Assert.Equal(TransportPurpose.ReturnFromAgv, f.Planning.DescribeTransports()[id].Purpose);
+
+        f.Time.Now = T0.AddMinutes(30);
+        await TransferAsync(f, id, request, "station:S2", TransferSide.Unload);
+
+        Assert.Equal(new AtStation(S2), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+        Assert.Null(f.Consumables.PlateRequest(request));
+        Assert.Equal(2, f.Consumables.EmptyPlates(S2, Plate)); // 空のプレートの枚数は、ステーションの知らせを待つ
+        Assert.Contains(f.Consumables.PlateNeeds(), n => n.Device == Device && n.Place == 1);
+    }
+
+    [Fact]
+    public async Task 行けない装置は届け先にせずステーションにも行けなければ積んだまま待つ()
+    {
+        var (f, _, _) = await HeldAsync((fixture, loadedBy) =>
+        {
+            var here = new PanelId("X");
+            fixture.Dispatching.AgvPanels[loadedBy] = here;
+            fixture.Dispatching.Distances[(here, new PanelId("D"))] = null;
+            fixture.Dispatching.Distances[(here, P2)] = null;
+            return Task.CompletedTask;
+        });
+
+        Assert.Empty(f.Dispatching.FromAgvOrders);
+
+        // ステーションへ行けるようになったら、次の判断で返す
+        f.Dispatching.Distances[(new PanelId("X"), P2)] = 300;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal("station:S2", Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
     }
 }

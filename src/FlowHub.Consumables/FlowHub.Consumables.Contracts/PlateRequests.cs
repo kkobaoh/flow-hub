@@ -182,3 +182,10 @@ public static class PlateCargo
         return request is not null;
     }
 }
+
+/// <summary>
+/// 積んだまま止まったプレートの、届け先にできる置き場所（載っている品種と個数が、置き場所の設定と同じで、プレートも、ほかの頼みもないところ）。
+/// </summary>
+/// <param name="Priority">置き場所の装置ごとの優先度。</param>
+/// <param name="NeededBy">その置き場所でプレートが要るようになった時刻。</param>
+public sealed record PlateDestination(DeviceId Device, int Place, DevicePriority Priority, DateTimeOffset NeededBy);
