@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Domain;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
@@ -281,17 +282,5 @@ public sealed partial class ConsumablesService
     /// 装置のふさがっているスロット（減らせない）：消耗品があるスロット（所在不明でスロットがわかっているものを含む）、
     /// 届ける入れ先に決めたスロット、加工中の消耗品の元のスロット。
     /// </summary>
-    private HashSet<SlotRef> OccupiedSlots(DeviceId device) =>
-        _ledger.Items
-            .Select(c => c.Location switch
-            {
-                InStocker s when s.Device == device => s.Slot,
-                LostInSlot u when u.Device == device => u.Slot,
-                AtTransferUnit u when u.Device == device => SlotOf(u.PlannedSlot),
-                InProcessing p when p.Device == device => SlotOf(p.HomeSlot),
-                _ => null,
-            })
-            .OfType<SlotRef>()
-            .Concat(_pending.Values.Where(p => p.Device == device).SelectMany(p => p.Slots.Values))
-            .ToHashSet();
+    private IReadOnlySet<SlotRef> OccupiedSlots(DeviceId device) => SlotPlanner.Occupied(device, _ledger.Items, _pending.Values);
 }

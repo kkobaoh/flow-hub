@@ -584,7 +584,7 @@ public sealed partial class ConsumablesService(
             var cargo = requested.CargoRefs.Select(value => new ConsumableId(value)).ToArray();
             if (device is { } deviceId)
             {
-                switch (DecideSlots(deviceId, requested.Side, cargo))
+                switch (SlotPlanner.Decide(Layout(deviceId), requested.Side, cargo, _ledger.Items, _pending.Values))
                 {
                     case SlotsDecided { Slots: var slots }:
                         _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
@@ -602,7 +602,7 @@ public sealed partial class ConsumablesService(
             else
             {
                 var stationId = station!;
-                _pending[requested.Transport] = new PendingTransfer(null, stationId, requested.Side, cargo, []);
+                _pending[requested.Transport] = new PendingTransfer(null, stationId, requested.Side, cargo, PendingTransfer.NoSlots);
                 await stations.GrantTransferAsync(stationId, requested.Transport, requested.Side, cargo, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -673,7 +673,7 @@ public sealed partial class ConsumablesService(
             var unknown = transferred.Where(id => !_ledger.Contains(id)).ToArray();
             foreach (var id in transferred.Except(unknown))
             {
-                var location = LocationAfter(pending, transport, id);
+                var location = pending.LocationAfter(transport, id);
                 Put(_ledger[id] with { Location = location });
                 NoteArrival(id, location);
                 if (pending.Device is not null)
@@ -903,100 +903,6 @@ public sealed partial class ConsumablesService(
         }
     }
 
-    private static ConsumableLocation LocationAfter(PendingTransfer pending, TransportId transport, ConsumableId id) =>
-        pending.Side == TransferSide.Load
-            ? new OnAgv(transport)
-            : pending is { Device: { } plateDevice, Place: { } place }
-                ? new OnPlate(plateDevice, place)
-            : pending.Device is { } device
-                ? new AtTransferUnit(device, pending.Slots.TryGetValue(id, out var slot) ? SlotHint.At(slot) : SlotHint.None)
-                : new AtStation(pending.Station!);
-
-    /// <summary>
-    /// 入れ先のスロットを、空いているうち番号が一番小さいものから決める。消耗品があるスロットと、入れ先に決めたスロットは使わない。
-    /// 空いているスロットが足りなければ、取り込み中の元のスロットも番号の順に使う。
-    /// </summary>
-    private SlotDecision AllocateSlots(DeviceId device, ConsumableId[] cargo)
-    {
-        var layout = Layout(device);
-
-        var taken = _ledger.Items
-            .Select(c => c.Location switch
-            {
-                InStocker stocker when stocker.Device == device => stocker.Slot,
-                AtTransferUnit unit when unit.Device == device => SlotOf(unit.PlannedSlot),
-                LostInSlot lost when lost.Device == device => lost.Slot,
-                _ => null,
-            })
-            .OfType<SlotRef>()
-            .Concat(_pending.Values.Where(p => p.Device == device && p.Side == TransferSide.Unload).SelectMany(p => p.Slots.Values))
-            .ToHashSet();
-        var homes = _ledger.Items
-            .Select(c => c.Location is InProcessing processing && processing.Device == device ? SlotOf(processing.HomeSlot) : null)
-            .OfType<SlotRef>()
-            .ToHashSet();
-
-        var available = layout.AllSlots
-            .Where(slot => !taken.Contains(slot))
-            .OrderBy(slot => homes.Contains(slot))
-            .ThenBy(layout.SlotRankKey)
-            .ThenBy(slot => slot)
-            .ToArray();
-        return available.Length < cargo.Length
-            ? new SlotsRefused(TransferRefusalReason.NotEnoughFreeSlots, cargo)
-            : new SlotsDecided([.. cargo.Select((id, index) => new CargoSlot(id, available[index]))]);
-    }
-
-    /// <summary>
-    /// 装置での受け渡しのスロットを決める。降ろすときは入れ先、回収するときは取り出すスロット。決められなければ断る。
-    /// </summary>
-    private SlotDecision DecideSlots(DeviceId device, TransferSide side, ConsumableId[] cargo)
-    {
-        switch (side)
-        {
-            case TransferSide.Unload:
-                return AllocateSlots(device, cargo);
-            case TransferSide.Load:
-                var missing = cargo.Where(id => !TryGetStockerSlot(device, id, out _)).ToArray();
-                if (missing.Length > 0)
-                {
-                    return new SlotsRefused(TransferRefusalReason.NotInStocker, missing);
-                }
-
-                return new SlotsDecided([.. cargo.Select(id => TryGetStockerSlot(device, id, out var slot) ? new CargoSlot(id, slot) : throw new InvalidOperationException($"消耗品 {id} はストッカーにありません。"))]);
-            default:
-                throw new ArgumentOutOfRangeException(nameof(side), side, "想定していない受け渡しの向きです。");
-        }
-    }
-
-    /// <summary>
-    /// 回収で取り出すスロット。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。
-    /// </summary>
-    private bool TryGetStockerSlot(DeviceId device, ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SlotRef? slot)
-    {
-        switch (_ledger.TryFind(id, out var consumable) ? consumable.Location : null)
-        {
-            case InStocker stocker when stocker.Device == device:
-                slot = stocker.Slot;
-                return true;
-            case LostInSlot lost when lost.Device == device:
-                slot = lost.Slot;
-                return true;
-            default:
-                slot = null;
-                return false;
-        }
-    }
-
-    /// <summary>装置での受け渡しのスロットを決めた結果。</summary>
-    private abstract record SlotDecision;
-
-    /// <summary>スロットを決めた。</summary>
-    private sealed record SlotsDecided(CargoSlot[] Slots) : SlotDecision;
-
-    /// <summary>決められないので、許可を断る。</summary>
-    private sealed record SlotsRefused(TransferRefusalReason Reason, ConsumableId[] Consumables) : SlotDecision;
-
     private static void Add<TKey, TValue>(Dictionary<TKey, TValue> items, TKey key, TValue value, string kind)
         where TKey : notnull
     {
@@ -1083,32 +989,7 @@ public sealed partial class ConsumablesService(
         }
     }
 
-    /// <summary>
-    /// 許可を出して、完了の通知を待っている受け渡し。
-    /// </summary>
-    private sealed record PendingTransfer(
-        DeviceId? Device,
-        StationId? Station,
-        TransferSide Side,
-        IReadOnlyList<ConsumableId> Expected,
-        Dictionary<ConsumableId, SlotRef> Slots)
-    {
-        /// <summary>プレートの搬送なら、頼んだプレート。</summary>
-        public PlateRequestId? Plate { get; init; }
-
-        /// <summary>装置でプレートを降ろすなら、置き場所の番号。</summary>
-        public int? Place { get; init; }
-    }
-
     /// <summary>ほかのコンテキストに見せる品種（わからないこともある）。</summary>
     private static ConsumableVariety VarietyOf(ConsumableItem consumable) =>
         consumable.Variety is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown;
-
-    /// <summary>決まっていればそのスロット。</summary>
-    private static SlotRef? SlotOf(SlotHint hint) => hint switch
-    {
-        KnownSlot known => known.Slot,
-        NoSlot => null,
-        _ => throw new ArgumentOutOfRangeException(nameof(hint), hint, "知らないスロットの決まり方です。"),
-    };
 }

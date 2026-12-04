@@ -452,7 +452,7 @@ public sealed partial class ConsumablesService
         switch ((requested.Side, device, station))
         {
             case (TransferSide.Load, null, { } from):
-                _pending[requested.Transport] = new PendingTransfer(null, from, TransferSide.Load, request.Made, []) { Plate = plate };
+                _pending[requested.Transport] = new PendingTransfer(null, from, TransferSide.Load, request.Made, PendingTransfer.NoSlots) { Plate = plate };
                 await stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, cancellationToken).ConfigureAwait(false);
                 break;
             case (TransferSide.Unload, { } to, null):
@@ -462,7 +462,7 @@ public sealed partial class ConsumablesService
                     .OrderBy(id => request.Made.ToList().IndexOf(id) is var i && i >= 0 ? i : int.MaxValue)
                     .ThenBy(id => id.Value, StringComparer.Ordinal)
                     .ToArray();
-                _pending[requested.Transport] = new PendingTransfer(to, null, TransferSide.Unload, cargo, []) { Plate = plate, Place = request.Place };
+                _pending[requested.Transport] = new PendingTransfer(to, null, TransferSide.Unload, cargo, PendingTransfer.NoSlots) { Plate = plate, Place = request.Place };
                 await devices.GrantPlateTransferAsync(to, requested.Transport, TransferSide.Unload, request.Place, cargo, cancellationToken).ConfigureAwait(false);
                 break;
             default:

@@ -152,29 +152,9 @@ public sealed partial class ConsumablesService
         }
     }
 
-    /// <summary>
-    /// そのスロットが、ほかの消耗品でふさがっているか（ストッカーにあるもの、現物がスロットにある所在不明のもの、届ける入れ先に決めたもの）。
-    /// 取り込み中の元のスロットは、空きとして扱う。
-    /// </summary>
-    private bool IsSlotTaken(ConsumableLocation location, ConsumableId? except)
-    {
-        if (location is not InStocker target)
-        {
-            return false;
-        }
-
-        var occupied = _ledger.Items
-            .Where(c => c.Id != except)
-            .Any(c => c.Location switch
-            {
-                InStocker s => s.Device == target.Device && s.Slot == target.Slot,
-                LostInSlot u => u.Device == target.Device && u.Slot == target.Slot,
-                AtTransferUnit u => u.Device == target.Device && SlotOf(u.PlannedSlot) == target.Slot,
-                _ => false,
-            });
-        var planned = _pending.Values.Any(p => p.Device == target.Device && p.Side == Dispatching.Contracts.TransferSide.Unload && p.Slots.ContainsValue(target.Slot));
-        return occupied || planned;
-    }
+    /// <summary>手入力で選んだ所在がスロットで、そのスロットがほかの消耗品でふさがっているか。</summary>
+    private bool IsSlotTaken(ConsumableLocation location, ConsumableId? except) =>
+        location is InStocker target && SlotPlanner.IsTaken(target, except, _ledger.Items, _pending.Values);
 
     private Task PublishIfSavedAsync(ManualEntryResult result, ConsumableId id, CancellationToken cancellationToken) =>
         result == ManualEntryResult.Saved ? PublishStockChangedAsync($"manual:{id}", cancellationToken) : Task.CompletedTask;
