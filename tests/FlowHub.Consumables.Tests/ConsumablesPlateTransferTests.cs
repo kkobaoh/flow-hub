@@ -389,4 +389,32 @@ public class ConsumablesPlateTransferTests
         await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.ReturnStationUnreachable, None);
         Assert.Equal(3, f.Events.Published.OfType<PlateTransportWaiting>().Count());
     }
+
+    [Fact]
+    public async Task 同じ受け渡しの完了が2回届いたら2回目は何もせず許可を出していない搬送への完了は断る()
+    {
+        var f = await PlacedAsync(); // 搬送 10 で積んで降ろし、完了を受けている
+        var before = f.Events.Published.Count;
+
+        var report = await f.Service.ReportTransferCompletedAsync(Transport, [A1, A2], None);
+
+        Assert.False(report.HasMismatch);
+        Assert.Equal(before, f.Events.Published.Count); // 何も公開しない
+        Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(A1).Location);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTransferCompletedAsync(new TransportId(99), [A1], None));
+    }
+
+    [Fact]
+    public void 完了を受けた搬送は新しいほうから決まった数だけ覚える()
+    {
+        var completed = new CompletedTransfers(capacity: 2);
+        completed.Add(new TransportId(1));
+        completed.Add(new TransportId(2));
+        completed.Add(new TransportId(2));
+        completed.Add(new TransportId(3));
+
+        Assert.False(completed.Contains(new TransportId(1))); // 古いものから忘れる
+        Assert.True(completed.Contains(new TransportId(2)));
+        Assert.True(completed.Contains(new TransportId(3)));
+    }
 }

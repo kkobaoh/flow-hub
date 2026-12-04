@@ -75,6 +75,11 @@ public sealed partial class ConsumablesService(
     private readonly ConsumableLedger _ledger = new();
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
 
+    /// <summary>
+    /// 受け渡しの完了を受けた搬送（同じ知らせが重なって届いたときに、2回目を見分けるため）。新しいほうから決まった数だけ覚える。
+    /// </summary>
+    private readonly CompletedTransfers _completedTransfers = new(capacity: 1000);
+
     /// <summary>補充の頼みと、入庫の予定の台帳。</summary>
     private readonly ReplenishmentBook _replenishment = new();
 
@@ -611,8 +616,16 @@ public sealed partial class ConsumablesService(
         {
             if (!_pending.Remove(transport, out var pending))
             {
+                if (_completedTransfers.Contains(transport))
+                {
+                    // 同じ知らせが重なって届いた。もう所在を更新して配車にも伝えてあるので、何もしない
+                    return new TransferReport([], [], []);
+                }
+
                 throw new InvalidOperationException($"搬送 {transport} には、受け渡しの許可を出していません。");
             }
+
+            _completedTransfers.Add(transport);
 
             var unknown = transferred.Where(id => !_ledger.Contains(id)).ToArray();
 
