@@ -52,7 +52,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            if (!_agvs.TryAdd(id, new AgvDispatch(carrier, policy, new AgvCharging(id, policy))))
+            if (!_agvs.TryAdd(id, new AgvDispatch(id, carrier, policy, new AgvCharging(id, policy))))
             {
                 throw new InvalidOperationException($"{id} はすでに登録されています。");
             }
@@ -458,7 +458,7 @@ public sealed class DispatchingService(
             traffic.SetEvacuationEnabled(true);
             foreach (var transport in _agvs.Values.Select(agv => agv.Active).OfType<Transport>().ToArray())
             {
-                await ExecuteAsync(transport, ResumeActions(transport, PauseReason.OperationStopped), cancellationToken).ConfigureAwait(false);
+                await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.OperationStopped), cancellationToken).ConfigureAwait(false);
             }
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
@@ -524,16 +524,6 @@ public sealed class DispatchingService(
         });
 
     /// <summary>
-    /// 一時停止の理由を外して、続きのコマンドを返す。理由がすべて外れて移動の段階なら、もう一度行き先へ向かわせる
-    /// （停止中に待機パネルへ動かしたり、その場に止めたりして、行き先を上書きしたかもしれないため）。
-    /// </summary>
-    private static IReadOnlyList<TransportAction> ResumeActions(Transport transport, PauseReason reason)
-    {
-        var actions = transport.Resume(reason);
-        return actions.Count == 0 && !transport.IsPaused && transport.CurrentMove() is { } move ? [move] : actions;
-    }
-
-    /// <summary>
     /// 通路にいる、システムが動かす AGV を、待機パネルへ動かして止める（docs/domain.md「スタートから停止にしたとき」）。
     /// 充電ピンのある待機パネル、一番近い待機パネル、一番近い受け渡しパネルの順に選び、どれも空いていなければその場で止めて知らせる。
     /// 取り合うときは、充電残量が少ない AGV（わからなければ最後）、同じなら空いている候補に近い AGV から決める。
@@ -545,60 +535,31 @@ public sealed class DispatchingService(
             return; // マップがなければ、AGV もマップの上にいない
         }
 
+        // 止める先の決め方は ParkingPlanner（Domain）。ここは、交通整理に聞くことと、動かすことを受け持つ
         var views = _agvs.Keys.ToDictionary(id => id, traffic.GetAgv);
-
-        // 空いていないパネル：ほかの AGV がいる・止まる、充電ポートへ向かっている先
-        var taken = new HashSet<PanelId>(views.Values
-            .SelectMany(view => new[] { view.Position, view.StopsAt })
-            .OfType<KnownAgvPosition>()
-            .Select(position => position.Panel));
-        taken.UnionWith(_agvs.Values.Select(agv => agv.Charging.Port).OfType<PanelId>());
-
-        // 特殊消耗品受け渡しパネルは通過できるので、通路と同じに扱う
-        var corridor = map.Panels.Where(p => p.Type is PanelType.Normal or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
+        var taken = ParkingPlanner.TakenBy(_agvs.Select(pair => (pair.Value, views[pair.Key])));
+        var corridor = ParkingPlanner.CorridorOf(map);
 
         // 通路で緊急停止中の AGV は、待機パネルへ向かわせず、アラームクリアのあとも続きを走らないように、その場を行き先にしておく
-        foreach (var (id, agv) in _agvs.Where(pair => IsStoppedInCorridor(pair.Value, views[pair.Key], corridor)).ToArray())
+        foreach (var (id, _) in _agvs.Where(pair => ParkingPlanner.IsStoppedInCorridor(pair.Value, views[pair.Key], corridor)).ToArray())
         {
             await traffic.MoveAgvAsync(id, ((KnownAgvPosition)views[id].StopsAt).Panel, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
         }
 
-        var parking = _agvs
-            .Where(pair => ShouldPark(pair.Value, views[pair.Key], corridor))
-            .Select(pair => pair.Key)
-            .ToArray();
-
-        var pins = map.Panels.Where(p => p.Type == PanelType.Standby && p.HasChargingPin).Select(p => p.Id).ToArray();
-        var standbys = map.Panels.Where(p => p.Type == PanelType.Standby && !p.HasChargingPin).Select(p => p.Id).ToArray();
-        var transfers = map.Panels.Where(p => p.Type == PanelType.Transfer).Select(p => p.Id).ToArray();
-        var allCandidates = pins.Concat(standbys).Concat(transfers).ToArray();
+        var parking = _agvs.Values.Where(agv => ParkingPlanner.ShouldPark(agv, views[agv.Id], corridor)).ToArray();
+        var spots = ParkingPlanner.SpotsOf(map);
 
         bool IsFree(AgvId id, PanelId panel) => !taken.Contains(panel) && !traffic.IsReservedByOther(panel, id);
-        (PanelId Panel, TimeSpan Cost)? Nearest(AgvId id, IEnumerable<PanelId> panels) => panels
-            .Where(panel => IsFree(id, panel))
-            .Select(panel => (Panel: panel, Cost: traffic.EstimateMoveCost(id, panel)))
-            .Where(c => c.Cost is ReachableEstimate)
-            .Select(c => (c.Panel, Cost: ((ReachableEstimate)c.Cost).Duration))
-            .OrderBy(c => c.Cost)
-            .ThenBy(c => c.Panel.Value, StringComparer.Ordinal)
-            .Cast<(PanelId, TimeSpan)?>()
-            .FirstOrDefault();
+        TimeSpan? Cost(AgvId id, PanelId panel) => CostOf(traffic.EstimateMoveCost(id, panel));
 
-        var ordered = parking
-            .OrderBy(id => _agvs[id].Charging.BatteryPercent is null)
-            .ThenBy(id => _agvs[id].Charging.BatteryPercent)
-            .ThenBy(id => Nearest(id, allCandidates)?.Cost ?? TimeSpan.MaxValue)
-            .ThenBy(id => id.Value, StringComparer.Ordinal)
-            .ToArray();
-
+        var ordered = ParkingPlanner.Order(parking, id => ParkingPlanner.Nearest(spots.All, panel => IsFree(id, panel), panel => Cost(id, panel))?.Cost);
         foreach (var id in ordered)
         {
             var correlationId = $"park:{id}";
-            var chosen = Nearest(id, pins) ?? Nearest(id, standbys) ?? Nearest(id, transfers);
-            if (chosen is { } spot)
+            if (ParkingPlanner.Choose(spots, panel => IsFree(id, panel), panel => Cost(id, panel)) is { } spot)
             {
-                taken.Add(spot.Panel);
-                await traffic.MoveAgvAsync(id, spot.Panel, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false);
+                taken.Add(spot);
+                await traffic.MoveAgvAsync(id, spot, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -608,26 +569,6 @@ public sealed class DispatchingService(
             await PublishAsync(correlationId, m => new NoParkingSpace(m, id), cancellationToken).ConfigureAwait(false);
         }
     }
-
-    /// <summary>
-    /// 停止にしたときに、待機パネルへ動かす AGV か。システムが動かす（オートか割り当て停止）、止まれる最初の位置が通路、
-    /// 走れる状態（待機中か走行中。緊急停止中は含めない）、充電ポートへ向かっていない・充電していない、のすべてを満たすもの。
-    /// </summary>
-    private static bool ShouldPark(AgvDispatch agv, AgvView view, HashSet<PanelId> corridor) =>
-        IsSystemMovedInCorridor(view, corridor)
-        && view.State is AgvState.Idle or AgvState.Moving
-        && agv.Charging.State is not (ChargingState.GoingToPort or ChargingState.Charging);
-
-    /// <summary>停止にしたときに、通路で緊急停止中の、システムが動かす AGV か（充電ポートへ向かっているものは除く）。</summary>
-    private static bool IsStoppedInCorridor(AgvDispatch agv, AgvView view, HashSet<PanelId> corridor) =>
-        IsSystemMovedInCorridor(view, corridor)
-        && view.State == AgvState.EmergencyStopped
-        && agv.Charging.State is not (ChargingState.GoingToPort or ChargingState.Charging);
-
-    private static bool IsSystemMovedInCorridor(AgvView view, HashSet<PanelId> corridor) =>
-        view.Control is ControlStatus.Auto or ControlStatus.AssignmentPaused
-        && view.StopsAt is KnownAgvPosition stopsAt
-        && corridor.Contains(stopsAt.Panel);
 
     // ---- 交通整理からのイベント（購読者から呼ぶ） ----
 
@@ -665,7 +606,7 @@ public sealed class DispatchingService(
         {
             if (Agv(resumed.Agv).Active is { } transport)
             {
-                await ExecuteAsync(transport, ResumeActions(transport, PauseReason.AgvStopped), cancellationToken).ConfigureAwait(false);
+                await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.AgvStopped), cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -905,7 +846,7 @@ public sealed class DispatchingService(
             return; // 停止中は割り当てない（スタートしたら割り当てる）
         }
 
-        var candidates = _agvs.Select(pair => CandidateOf(pair.Key, pair.Value)).OfType<AgvCandidate>().ToArray();
+        var candidates = _agvs.Values.Select(agv => agv.CandidateFrom(traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();
         var specialPanels = CurrentMap().Panels.Where(p => p.Type == PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
         var assignments = _queue.AssignWaiting(candidates, (candidate, source) => CostOf(traffic.EstimateMoveCost(candidate.Id, source)), specialPanels.Contains);
 
@@ -917,44 +858,9 @@ public sealed class DispatchingService(
     }
 
     /// <summary>
-    /// 割り当ての候補。オートで、ものを積んだまま止まっていない AGV だけを、空いているものとする。位置がわからない AGV は候補にしない。充電残量の通知がまだなければ、足りているものとみなす。
-    /// </summary>
-    private AgvCandidate? CandidateOf(AgvId id, AgvDispatch agv)
-    {
-        var view = traffic.GetAgv(id);
-        if (view.Position is not KnownAgvPosition position)
-        {
-            return null;
-        }
-
-        var isIdle = view.State == AgvState.Idle
-            && view.Control == ControlStatus.Auto
-            && view.CarrierRaised
-            && agv.Active is null
-            && agv.Charging.State == ChargingState.Normal;
-
-        return new AgvCandidate(
-            id,
-            new Pose(position.Panel.Value, position.Heading.Degrees),
-            isIdle,
-            agv.Charging.BatteryPercent ?? 100,
-            agv.Charging.RecoveringCharge,
-            agv.Policy,
-            agv.Carrier,
-            view.CumulativeDistanceMm,
-            agv.Loaded,
-            view.CanTravelSpecialTransfer);
-    }
-
-    /// <summary>
     /// 充電の判断に使う AGV の様子（充電ピンのあるパネルにいるか、搬送の途中か）。
     /// </summary>
-    private AgvSituation SituationOf(AgvId id)
-    {
-        var onPin = traffic.GetAgv(id).Position is KnownAgvPosition position
-            && CurrentMap().Panels.Any(p => p.Id == position.Panel && p.HasChargingPin);
-        return new AgvSituation(onPin, Agv(id).Active is not null);
-    }
+    private AgvSituation SituationOf(AgvId id) => Agv(id).SituationOn(traffic.GetAgv(id), CurrentMap());
 
     private Task PublishAsync(string correlationId, Func<EventMetadata, IIntegrationEvent> create, CancellationToken cancellationToken) =>
         publisher.PublishAsync(create(EventMetadata.Start(correlationId, timeProvider)), cancellationToken);
@@ -1003,26 +909,6 @@ public sealed class DispatchingService(
 
     private AgvDispatch Agv(AgvId id) =>
         _agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。");
-
-    /// <summary>
-    /// 登録した AGV ごとの、配車の情報。
-    /// </summary>
-    private sealed class AgvDispatch(CarrierTypeId carrier, ChargingPolicy policy, AgvCharging charging)
-    {
-        /// <summary>キャリアの種類（AGV の登録を変えたら、置き換える）。</summary>
-        public CarrierTypeId Carrier { get; set; } = carrier;
-
-        /// <summary>充電の値（AGV の種類の値を変えたら、置き換える）。</summary>
-        public ChargingPolicy Policy { get; set; } = policy;
-
-        public AgvCharging Charging { get; } = charging;
-
-        /// <summary>割り当てている搬送（中断したものも含む）。なければ null。</summary>
-        public Transport? Active { get; set; }
-
-        /// <summary>搬送を取りやめて、ものを積んだまま止まっている（届けるか返すまで、ほかの搬送は割り当てない）。</summary>
-        public bool Loaded { get; set; }
-    }
 
     /// <summary>配車の判断に渡す移動コスト（行けなければ、ない）。</summary>
     private static TimeSpan? CostOf(MoveEstimate estimate) => estimate switch
