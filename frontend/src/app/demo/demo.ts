@@ -199,9 +199,9 @@ export const demoDevices: readonly DeviceInside[] = [
     ],
     handover: [],
     setting: [
-      { variety: '[品種A]', target: 2, have: 2, status: 'enough' },
-      { variety: '[品種B]', target: 1, have: 1, status: 'enough' },
-      { variety: '[品種D]', target: 0, have: 1, status: 'notInSetting' },
+      { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
+      { variety: '[品種B]', target: 1, have: 1, priority: null, status: 'enough' },
+      { variety: '[品種D]', target: 0, have: 1, priority: null, status: 'notInSetting' },
     ],
   },
   {
@@ -222,8 +222,8 @@ export const demoDevices: readonly DeviceInside[] = [
     ],
     handover: [],
     setting: [
-      { variety: '[品種A]', target: 2, have: 2, status: 'enough' },
-      { variety: '[品種B]', target: 2, have: 2, status: 'enough' },
+      { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
+      { variety: '[品種B]', target: 2, have: 2, priority: null, status: 'enough' },
     ],
   },
   {
@@ -232,7 +232,7 @@ export const demoDevices: readonly DeviceInside[] = [
     processing: [],
     stockers: [{ name: 'ストッカー1', layout: 'plate', items: [held('T-0301', '[品種C]', '新品')] }],
     handover: [held('T-0302', '[品種C]', '新品・受け渡し部にある')],
-    setting: [{ variety: '[品種C]', target: 1, have: 1, status: 'enough' }],
+    setting: [{ variety: '[品種C]', target: 1, have: 1, priority: null, status: 'enough' }],
   },
 ];
 

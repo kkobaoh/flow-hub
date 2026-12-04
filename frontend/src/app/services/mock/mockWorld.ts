@@ -26,7 +26,7 @@ export interface MockWorld {
   chargeDefaults: { chargeAt: number; resumeAt: number };
   processKinds: { name: string; carrier: string; capacity: number }[];
   varieties: { name: string; processKind: string; expected: string[]; rank: number | null }[];
-  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[] }[];
+  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[] }[];
   stations: { id: string; panel: string }[];
   consumables: ConsumableData[];
   /** ステーションに入った日時（消耗品の ID ごと）。 */

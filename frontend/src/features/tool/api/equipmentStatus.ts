@@ -47,7 +47,8 @@ export interface DeviceStatus {
   /** 段取り替えのエラーになった品種。 */
   readonly setupErrors: readonly string[];
   /** 品種ごとの、設定の個数とある新品。 */
-  readonly stocker: readonly { readonly variety: string; readonly target: number; readonly have: number }[];
+  /** ストッカーの設定の行。priority は装置ごとの優先度（1 が一番先。設定していなければ null）。 */
+  readonly stocker: readonly { readonly variety: string; readonly target: number; readonly have: number; readonly priority: number | null }[];
   readonly slots: { readonly total: number; readonly free: number; readonly delivering: number };
   /** 加工部にあるもの。 */
   readonly processing: readonly HeldStatus[];
@@ -213,6 +214,7 @@ function parseDevice(value: Record<string, unknown>): DeviceStatus {
       variety: text(l.variety, `${id} の品種`),
       target: count(l.target, `${id} の設定の個数`),
       have: count(l.have, `${id} のある新品`),
+      priority: l.priority === null ? null : count(l.priority, `${id} の優先度`, 1),
     })),
     slots: {
       total: count(value.slots.total, `${id} のスロットの数`),

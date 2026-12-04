@@ -24,8 +24,8 @@ const dev1: DeviceInside = {
   ],
   handover: [],
   setting: [
-    { variety: '[品種A]', target: 2, have: 1, status: 'short' },
-    { variety: '[品種D]', target: 0, have: 1, status: 'notInSetting' },
+    { variety: '[品種A]', target: 2, have: 1, priority: 1, status: 'short' },
+    { variety: '[品種D]', target: 0, have: 1, priority: null, status: 'notInSetting' },
   ],
 };
 
@@ -95,7 +95,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     const { container } = setup();
     const rows = [...container.querySelectorAll('[aria-labelledby="setting-title"] tbody tr')].map((r) => r.textContent);
 
-    expect(rows).toEqual(['[品種A]21足りない（届ける）', '[品種D]－1設定にない（回収する）']);
+    expect(rows).toEqual(['[品種A]21足りない（届ける）1', '[品種D]－1設定にない（回収する）－']);
   });
 
   it('設定を変えて保存する。0個の品種は外し、外すボタンでも外せる', async () => {
@@ -112,8 +112,31 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '設定を保存する'));
     await flush();
 
-    expect(onSaveSetting).toHaveBeenCalledWith('DEV-1', [{ variety: '[品種B]', target: 2 }]);
+    expect(onSaveSetting).toHaveBeenCalledWith('DEV-1', [{ variety: '[品種B]', target: 2, priority: null }]);
     expect(container.querySelector('input[type="number"]')).toBeNull();
+  });
+
+  it('装置ごとの優先度を入れて保存する。空なら設定しない', async () => {
+    const { container, onSaveSetting } = setup();
+
+    click(byText(container, '設定を変える（段取り替え）'));
+    const priority = container.querySelector<HTMLInputElement>('input[aria-label="[品種A] の優先度"]')!;
+    expect(priority.value).toBe('1');
+    change(priority, '3');
+    click(byText(container, '設定を保存する'));
+    await flush();
+
+    expect(onSaveSetting).toHaveBeenCalledWith('DEV-1', [{ variety: '[品種A]', target: 2, priority: 3 }]);
+  });
+
+  it('優先度が 1 以上の整数でなければ、保存できず理由を出す', () => {
+    const { container } = setup();
+
+    click(byText(container, '設定を変える（段取り替え）'));
+    change(container.querySelector<HTMLInputElement>('input[aria-label="[品種A] の優先度"]')!, '0');
+
+    expect(container.textContent).toContain('[品種A] の優先度は、空か 1 以上の整数で入れてください。');
+    expect(byText(container, '設定を保存する').disabled).toBe(true);
   });
 
   it('サーバーが断ったら、変えた内容のまま理由を出す', async () => {

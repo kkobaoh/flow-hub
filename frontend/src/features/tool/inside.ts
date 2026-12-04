@@ -62,7 +62,7 @@ export function deviceInsideOf(s: DeviceStatus): DeviceInside {
     processing: s.processing.map((h) => heldOf(h, '加工部に取り込み中')),
     stockers: stockersOf(s),
     handover: s.handover.map((h) => heldOf(h, '受け渡し部にある')),
-    setting: s.stocker.map((l) => ({ variety: l.variety, target: l.target, have: l.have, status: settingStatus(l.target, l.have) })),
+    setting: s.stocker.map((l) => ({ variety: l.variety, target: l.target, have: l.have, priority: l.priority, status: settingStatus(l.target, l.have) })),
   };
 }
 

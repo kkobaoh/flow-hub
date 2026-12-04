@@ -84,10 +84,10 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
     const inside = deviceInsideOf(
       device({
         stocker: [
-          { variety: 'A', target: 2, have: 2 },
-          { variety: 'B', target: 2, have: 1 },
-          { variety: 'C', target: 1, have: 2 },
-          { variety: 'D', target: 0, have: 1 },
+          { variety: 'A', target: 2, have: 2, priority: null },
+          { variety: 'B', target: 2, have: 1, priority: null },
+          { variety: 'C', target: 1, have: 2, priority: null },
+          { variety: 'D', target: 0, have: 1, priority: null },
         ],
       }),
     );

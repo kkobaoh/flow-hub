@@ -38,6 +38,7 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
       variety,
       target: d.setting[variety] ?? 0,
       have: inStocker.filter((c) => c.variety === variety && c.condition === 'new').length,
+      priority: d.priorities?.[variety] ?? null,
     }));
     const total = d.slots.reduce((a, b) => a + b, 0);
     return {

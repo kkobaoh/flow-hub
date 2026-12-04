@@ -12,7 +12,12 @@ export interface ManualRecord {
 
 /** 画面から送る消耗品の操作（装置とストッカー、ステーションの在庫の画面）。 */
 export type ConsumableCommand =
-  | { readonly kind: 'stockerSetting'; readonly device: string; readonly counts: readonly { readonly variety: string; readonly count: number }[] }
+  | {
+      readonly kind: 'stockerSetting';
+      readonly device: string;
+      /** 品種ごとの個数と、装置ごとの優先度（設定しなければ null）。 */
+      readonly counts: readonly { readonly variety: string; readonly count: number; readonly priority: number | null }[];
+    }
   | { readonly kind: 'ship'; readonly consumable: string }
   | { readonly kind: 'correct'; readonly consumable: string; readonly variety: string; readonly condition: Condition }
   | { readonly kind: 'designate'; readonly consumable: string; readonly device: string }

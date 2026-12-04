@@ -22,7 +22,7 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
   collectWaiting: 0,
   mismatchedSlots: [],
   setupErrors: [],
-  stocker: [{ variety: 'DR-5', target: 1, have: 1 }],
+  stocker: [{ variety: 'DR-5', target: 1, have: 1, priority: null }],
   slots: { total: 2, free: 1, delivering: 0 },
   processing: [],
   stockerSlots: [
@@ -297,7 +297,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 1 }] }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした。');
     window.location.hash = '';
   });
@@ -472,7 +472,7 @@ describe('App', () => {
             collectWaiting: 0,
             mismatchedSlots: [],
             setupErrors: [],
-            stocker: [{ variety: 'DR-5', target: 3, have: 1 }],
+            stocker: [{ variety: 'DR-5', target: 3, have: 1, priority: null }],
             slots: { total: 10, free: 8, delivering: 0 },
             processing: [],
             stockerSlots: [],

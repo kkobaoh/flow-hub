@@ -207,6 +207,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
         return 'exceedsSlots';
       }
       device.setting = Object.fromEntries(command.counts.map((c) => [c.variety, c.count]));
+      device.priorities = Object.fromEntries(command.counts.flatMap((c) => (c.priority === null ? [] : [[c.variety, c.priority]])));
       return 'saved';
     }
     case 'ship': {

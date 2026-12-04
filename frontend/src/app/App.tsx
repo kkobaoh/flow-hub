@@ -301,7 +301,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             onSelect={(id) => navigate('devices', id)}
-            onSaveSetting={(id, rows) => operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target })) })}
+            onSaveSetting={(id, rows) => operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })) })}
           />
         );
       case 'station':

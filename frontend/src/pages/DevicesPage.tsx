@@ -207,7 +207,8 @@ function SettingSection({
   const addable = draft === null ? [] : varieties.filter((v) => !draft.some((r) => r.variety === v));
   const current = (variety: string) => device.setting.find((r) => r.variety === variety);
 
-  const edit = (variety: string, target: string) => setDraft((d) => d?.map((r) => (r.variety === variety ? { ...r, target } : r)) ?? null);
+  const edit = (variety: string, change: Partial<Pick<DraftRow, 'target' | 'priority'>>) =>
+    setDraft((d) => d?.map((r) => (r.variety === variety ? { ...r, ...change } : r)) ?? null);
 
   return (
     <section aria-labelledby="setting-title" className={section}>
@@ -224,6 +225,7 @@ function SettingSection({
       <p className="m-0 text-sm text-ink-muted">
         どの品種を何個置いておくかを決めます。設定を変えると、足りないものを届け、設定にないものを回収します。
         {capacity === null ? '' : `スロットは ${capacity} 個あります。`}
+        優先度は、生産を止めないための順位です（1 が一番先。空なら設定しない）。搬送は、優先度の順、同じなら必要になった順に動きます。
       </p>
       {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
 
@@ -243,6 +245,9 @@ function SettingSection({
               <th scope="col" className={th}>
                 状態
               </th>
+              <th scope="col" className={th}>
+                優先度
+              </th>
               {draft !== null && (
                 <th scope="col" className={th}>
                   <span className="sr-only">外す</span>
@@ -258,6 +263,7 @@ function SettingSection({
                     <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.status === 'notInSetting' ? '－' : r.target}</td>
                     <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.have}</td>
                     <td className={`px-3 py-2.5 font-bold ${statusTone[r.status]}`}>{statusLabel[r.status]}</td>
+                    <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{r.priority ?? '－'}</td>
                   </tr>
                 ))
               : draft.map((r) => (
@@ -271,12 +277,25 @@ function SettingSection({
                         inputMode="numeric"
                         value={r.target}
                         aria-label={`${r.variety} の設定の個数`}
-                        onChange={(e) => edit(r.variety, e.target.value)}
+                        onChange={(e) => edit(r.variety, { target: e.target.value })}
                         className="min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus"
                       />
                     </td>
                     <td className="px-3 py-2 font-number text-[17px] font-semibold">{current(r.variety)?.have ?? 0}</td>
                     <td className="px-3 py-2 text-ink-muted">{current(r.variety) ? statusLabel[current(r.variety)!.status] : '加える品種'}</td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        inputMode="numeric"
+                        value={r.priority}
+                        placeholder="なし"
+                        aria-label={`${r.variety} の優先度`}
+                        onChange={(e) => edit(r.variety, { priority: e.target.value })}
+                        className="min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus"
+                      />
+                    </td>
                     <td className="px-3 py-2 text-right">
                       <button
                         type="button"
@@ -321,7 +340,7 @@ function SettingSection({
                 type="button"
                 disabled={adding === ''}
                 onClick={() => {
-                  setDraft((d) => (d === null ? d : [...d, { variety: adding, target: '' }]));
+                  setDraft((d) => (d === null ? d : [...d, { variety: adding, target: '', priority: '' }]));
                   setAdding('');
                 }}
                 className={plainButton}

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { consumableCommandRequest, consumableNotice, sendConsumableCommand } from './consumableCommands';
 
 describe('consumableCommandRequest（消耗品の操作を、サーバーの窓口へ送る形にする）', () => {
-  it('ストッカーの設定は、品種ごとの個数を送る', () => {
-    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 2 }] })).toEqual({
+  it('ストッカーの設定は、品種ごとの個数と装置ごとの優先度を送る', () => {
+    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 2, priority: 1 }] })).toEqual({
       path: '/devices/DEV-1/stocker-setting',
-      body: { counts: [{ variety: 'DR-5', count: 2 }] },
+      body: { counts: [{ variety: 'DR-5', count: 2, priority: 1 }] },
     });
   });
 

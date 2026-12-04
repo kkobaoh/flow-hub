@@ -32,6 +32,8 @@ export interface SettingRow {
   readonly target: number;
   /** ある新品（届ける途中を含む）。 */
   readonly have: number;
+  /** 装置ごとの優先度（生産を止めないための順位。1 が一番先。設定していなければ null）。 */
+  readonly priority: number | null;
   readonly status: 'enough' | 'short' | 'excess' | 'notInSetting';
 }
 
@@ -48,15 +50,18 @@ export interface DeviceInside {
   readonly setting: readonly SettingRow[];
 }
 
-/** 編集中の設定の1行（個数は、入力のままの文字）。 */
+/** 編集中の設定の1行（個数と優先度は、入力のままの文字。優先度は空なら設定しない）。 */
 export interface DraftRow {
   readonly variety: string;
   readonly target: string;
+  readonly priority: string;
 }
 
 export interface SavedRow {
   readonly variety: string;
   readonly target: number;
+  /** 装置ごとの優先度（設定しなければ null）。 */
+  readonly priority: number | null;
 }
 
 /** 出す装置：指定した装置があればそれ、なければ番号がいちばん小さい装置（docs/screens.md）。 */
@@ -82,11 +87,18 @@ export function slotCapacity(device: DeviceInside): number | null {
 
 const COUNT = /^\d+$/;
 
-/** 設定を保存できない理由（保存できるなら null）。個数は 0 以上の整数で、合計はスロットの数まで。 */
+/** 優先度の入力が正しいか（空か、1 以上の整数）。 */
+const priorityOk = (text: string) => text.trim() === '' || (COUNT.test(text.trim()) && Number(text) >= 1);
+
+/** 設定を保存できない理由（保存できるなら null）。個数は 0 以上の整数で、合計はスロットの数まで。優先度は空か 1 以上の整数。 */
 export function settingProblem(draft: readonly DraftRow[], capacity: number | null): string | null {
   const bad = draft.find((r) => !COUNT.test(r.target.trim()));
   if (bad) {
     return `${bad.variety} の個数を、0 以上の整数で入れてください。`;
+  }
+  const badPriority = draft.find((r) => !priorityOk(r.priority));
+  if (badPriority) {
+    return `${badPriority.variety} の優先度は、空か 1 以上の整数で入れてください。`;
   }
   const total = draft.reduce((sum, r) => sum + Number(r.target), 0);
   if (capacity !== null && total > capacity) {
@@ -95,12 +107,14 @@ export function settingProblem(draft: readonly DraftRow[], capacity: number | nu
   return null;
 }
 
-/** 保存する設定。0個の品種は、設定から外す。 */
+/** 保存する設定。0個の品種は、設定から外す。優先度は空なら null。 */
 export function toSaved(draft: readonly DraftRow[]): SavedRow[] {
-  return draft.map((r) => ({ variety: r.variety, target: Number(r.target) })).filter((r) => r.target > 0);
+  return draft
+    .map((r) => ({ variety: r.variety, target: Number(r.target), priority: r.priority.trim() === '' ? null : Number(r.priority) }))
+    .filter((r) => r.target > 0);
 }
 
-/** 編集を始めるときの下書き（いま設定にある品種だけ）。 */
+/** 編集を始めるときの下書き（いま設定にある品種だけ。優先度は、なければ空）。 */
 export function draftOf(setting: readonly SettingRow[]): DraftRow[] {
-  return setting.filter((r) => r.target > 0).map((r) => ({ variety: r.variety, target: String(r.target) }));
+  return setting.filter((r) => r.target > 0).map((r) => ({ variety: r.variety, target: String(r.target), priority: r.priority === null ? '' : String(r.priority) }));
 }

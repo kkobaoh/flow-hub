@@ -9,7 +9,10 @@ const device = {
   collectWaiting: 1,
   mismatchedSlots: [{ stocker: 1, slot: 3 }],
   setupErrors: ['DR-8'],
-  stocker: [{ variety: 'DR-5', target: 2, have: 1 }],
+  stocker: [
+    { variety: 'DR-5', target: 2, have: 1, priority: 1 },
+    { variety: 'DR-6', target: 1, have: 1, priority: null },
+  ],
   slots: { total: 10, free: 7, delivering: 1 },
   processing: [{ ...held, id: 'T-0', condition: 'used' }],
   stockerSlots: [
@@ -63,6 +66,8 @@ describe('parseEquipmentStatus', () => {
     ['数が負', { ...snapshot, devices: [{ ...device, shortage: -1 }] }],
     ['スロットの番号が 0', { ...snapshot, devices: [{ ...device, mismatchedSlots: [{ stocker: 1, slot: 0 }] }] }],
     ['品種が空', { ...snapshot, devices: [{ ...device, setupErrors: [''] }] }],
+    ['優先度が 0', { ...snapshot, devices: [{ ...device, stocker: [{ variety: 'DR-5', target: 2, have: 1, priority: 0 }] }] }],
+    ['優先度がない', { ...snapshot, devices: [{ ...device, stocker: [{ variety: 'DR-5', target: 2, have: 1 }] }] }],
     ['ステーションの ID がない', { ...snapshot, stations: [{ ...station, id: '' }] }],
     ['知らない新品・中古品', withHeld({ condition: 'broken' })],
     ['知らない回収の様子', withHeld({ recovery: { state: 'maybe' } })],

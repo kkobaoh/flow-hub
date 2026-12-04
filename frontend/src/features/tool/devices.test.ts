@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { equipmentId } from './equipment';
 import { panelId } from '../routing/model';
-import { chooseDevice, settingProblem, slotCapacity, toSaved, type DeviceInside, type Stocker } from './devices';
+import { chooseDevice, draftOf, settingProblem, slotCapacity, toSaved, type DeviceInside, type Stocker } from './devices';
 
 const slots = (name: string, count: number): Stocker => ({
   name,
@@ -43,8 +43,8 @@ describe('slotCapacity（スロットの数）', () => {
 describe('settingProblem（保存できない理由）', () => {
   it('合計がスロットの数を超えたら保存できない', () => {
     const draft = [
-      { variety: '[品種A]', target: '4' },
-      { variety: '[品種B]', target: '3' },
+      { variety: '[品種A]', target: '4', priority: '' },
+      { variety: '[品種B]', target: '3', priority: '' },
     ];
 
     expect(settingProblem(draft, 6)).toBe('合計 7個が、スロットの数（6）を超えています。');
@@ -52,24 +52,47 @@ describe('settingProblem（保存できない理由）', () => {
   });
 
   it('上限がない（プレート）ときは、合計を確かめない', () => {
-    expect(settingProblem([{ variety: '[品種A]', target: '40' }], null)).toBeNull();
+    expect(settingProblem([{ variety: '[品種A]', target: '40', priority: '' }], null)).toBeNull();
   });
 
   it('個数は 0 以上の整数でなければ保存できない', () => {
-    expect(settingProblem([{ variety: '[品種A]', target: '' }], 6)).toBe('[品種A] の個数を、0 以上の整数で入れてください。');
-    expect(settingProblem([{ variety: '[品種A]', target: '-1' }], 6)).not.toBeNull();
-    expect(settingProblem([{ variety: '[品種A]', target: '1.5' }], 6)).not.toBeNull();
-    expect(settingProblem([{ variety: '[品種A]', target: '0' }], 6)).toBeNull();
+    expect(settingProblem([{ variety: '[品種A]', target: '', priority: '' }], 6)).toBe('[品種A] の個数を、0 以上の整数で入れてください。');
+    expect(settingProblem([{ variety: '[品種A]', target: '-1', priority: '' }], 6)).not.toBeNull();
+    expect(settingProblem([{ variety: '[品種A]', target: '1.5', priority: '' }], 6)).not.toBeNull();
+    expect(settingProblem([{ variety: '[品種A]', target: '0', priority: '' }], 6)).toBeNull();
+  });
+
+  it('優先度は、空か 1 以上の整数', () => {
+    expect(settingProblem([{ variety: '[品種A]', target: '1', priority: '0' }], 6)).toBe('[品種A] の優先度は、空か 1 以上の整数で入れてください。');
+    expect(settingProblem([{ variety: '[品種A]', target: '1', priority: '1.5' }], 6)).not.toBeNull();
+    expect(settingProblem([{ variety: '[品種A]', target: '1', priority: ' 2 ' }], 6)).toBeNull();
+    expect(settingProblem([{ variety: '[品種A]', target: '1', priority: '' }], 6)).toBeNull();
   });
 });
 
 describe('toSaved（保存する設定）', () => {
-  it('0個の品種は、設定から外す', () => {
+  it('0個の品種は、設定から外す。優先度は空なら null', () => {
     expect(
       toSaved([
-        { variety: '[品種A]', target: '2' },
-        { variety: '[品種B]', target: '0' },
+        { variety: '[品種A]', target: '2', priority: '3' },
+        { variety: '[品種B]', target: '0', priority: '1' },
+        { variety: '[品種C]', target: '1', priority: '' },
       ]),
-    ).toEqual([{ variety: '[品種A]', target: 2 }]);
+    ).toEqual([
+      { variety: '[品種A]', target: 2, priority: 3 },
+      { variety: '[品種C]', target: 1, priority: null },
+    ]);
+  });
+
+  it('編集を始めるときは、いまの優先度を入れておく（なければ空）', () => {
+    expect(
+      draftOf([
+        { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
+        { variety: '[品種B]', target: 1, have: 1, priority: null, status: 'enough' },
+      ]),
+    ).toEqual([
+      { variety: '[品種A]', target: '2', priority: '1' },
+      { variety: '[品種B]', target: '1', priority: '' },
+    ]);
   });
 });
