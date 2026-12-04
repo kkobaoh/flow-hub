@@ -253,7 +253,7 @@ public sealed partial class ConsumablesService
                 _ => false,
             })
             || _placedPlates.Keys.Any(k => k.Device == device)
-            || _plateRequests.Values.Any(r => r.Device == device)
+            || _plateRequests.All.Any(r => r.Device == device)
             || _deliveries.ContainsValue(device)
             || _designations.ContainsValue(device)
             || _pending.Values.Any(p => p.Device == device);

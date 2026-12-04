@@ -152,9 +152,7 @@ public sealed partial class ConsumablesService
                 .Where(e => e.Key.Station == station)
                 .OrderBy(e => e.Key.PlateType.Value, StringComparer.Ordinal)
                 .Select(e => new PlateTypeCount(e.Key.PlateType, e.Value))],
-            PlateRequests = [.. _plateRequests.Values
-                .Where(r => r.Station == station)
-                .OrderBy(r => r.Id.Value)
+            PlateRequests = [.. _plateRequests.At(station)
                 .Select(r => new StationPlateRequest(r.Id, r.Device, r.Place, r.Contents, r.Stage, r.RequestedAt, r.UnansweredNoticed))],
         };
     }
@@ -170,7 +168,7 @@ public sealed partial class ConsumablesService
                 .Select(held)]);
         }
 
-        return _plateRequests.Values.FirstOrDefault(r => r.Device == device && r.Place == place) is { } request
+        return _plateRequests.For(device, place) is { } request
             ? new RequestedPlacePlate(request.Id, request.Station, request.Stage)
             : PlacePlate.None;
     }
