@@ -135,8 +135,6 @@ internal sealed class NoStations : IStationGateway
         return Task.CompletedTask;
     }
 
-    public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
     public List<ConsumableId> Shipments { get; } = [];
 
     public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>

@@ -38,8 +38,6 @@ public class HistoryPurgerTests
 
         public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
-
         public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
             Task.FromResult(TravelDistance.Unreachable);
 

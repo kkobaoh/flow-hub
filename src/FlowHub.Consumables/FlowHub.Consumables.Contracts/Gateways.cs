@@ -57,7 +57,4 @@ public interface IStationGateway
     /// ステーションに、プレートを頼む（同じ装置のぶんをまとめて）。ステーションは、作れるかを応答し、できたら載せた消耗品の ID を知らせてくる。
     /// </summary>
     Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken);
-
-    /// <summary>ステーションに、頼んだプレートの取りやめを頼む（作っている途中や、できたあとでも）。</summary>
-    Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken);
 }

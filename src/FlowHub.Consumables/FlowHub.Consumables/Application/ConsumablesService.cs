@@ -342,7 +342,6 @@ public sealed partial class ConsumablesService(
         ArgumentNullException.ThrowIfNull(counts);
         ArgumentNullException.ThrowIfNull(priorities);
 
-        var canceled = new List<PlateRequestRecord>();
         var result = await LockedAsync(() =>
         {
             var layout = Layout(device);
@@ -353,7 +352,7 @@ public sealed partial class ConsumablesService(
                 return refusal;
             }
 
-            canceled.AddRange(ApplyPlaceSettingChanges(device, current, setting));
+            ApplyPlaceSettingChanges(device, current, setting);
             _persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places);
             _catalog.PutSetting(device, setting);
             _setupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
@@ -362,7 +361,6 @@ public sealed partial class ConsumablesService(
 
         if (result == StockerSettingResult.Saved)
         {
-            await CancelPlatesAsync(canceled, cancellationToken).ConfigureAwait(false);
             await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
         }
 

@@ -141,8 +141,7 @@ public class PlateRequestBookTests
         var delivering = Commit(book, book.SetDelivery(accepted.Id, PlateDelivery.By(new TransportId(7))));
         Assert.Equal([made], book.ToDeliver());
         Assert.Equal([delivering], book.WithDelivery());
-        Assert.Equal([waiting], book.UndeliveredFor(Device, 1));
-        Assert.Empty(book.UndeliveredFor(Device, 2));
+        Assert.Equal(PlateRequestStage.Requested, waiting.Stage);
 
         book.Commit(book.SetDelivery(accepted.Id, PlateDelivery.NotRequested)); // 積む前に取りやめたら、また届ける
         Assert.Equal(2, book.ToDeliver().Count);
@@ -215,12 +214,13 @@ public class PlateRequestBookTests
         Assert.Null(book.DeliveredBy(new TransportId(8)));
 
         var other = new DeviceId("D2");
-        var redirected = Commit(book, book.Redirect(request.Id, other, 3));
+        var redirected = Commit(book, book.Redirect(request.Id, other, 3, DevicePriority.Rank(4), T0.AddMinutes(9)));
 
         Assert.Equal((other, 3), (redirected.Device, redirected.Place));
+        Assert.Equal((DevicePriority.Rank(4), T0.AddMinutes(9)), (redirected.Priority, redirected.NeededBy)); // 優先度と必要時刻も、新しい置き場所のもの
         Assert.False(book.HasFor(Device, 1)); // もとの置き場所は、頼みのないところに戻る
-        Assert.Equal(PlateRequestChange.None, book.Redirect(request.Id, other, 3)); // もうその置き場所
-        Assert.Equal(PlateRequestChange.None, book.Redirect(new PlateRequestId(99), other, 3));
+        Assert.Equal(PlateRequestChange.None, book.Redirect(request.Id, other, 3, DevicePriority.Unranked, T0)); // もうその置き場所
+        Assert.Equal(PlateRequestChange.None, book.Redirect(new PlateRequestId(99), other, 3, DevicePriority.Unranked, T0));
     }
 
     [Fact]
@@ -230,6 +230,6 @@ public class PlateRequestBookTests
         var first = Open(book, place: 1);
         Open(book, place: 2);
 
-        Assert.Throws<InvalidOperationException>(() => book.Redirect(first.Id, Device, 2));
+        Assert.Throws<InvalidOperationException>(() => book.Redirect(first.Id, Device, 2, DevicePriority.Unranked, T0));
     }
 }

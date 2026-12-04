@@ -215,7 +215,7 @@ public class ToolPlanningPlateRequestTests
     }
 
     [Fact]
-    public async Task 設定が変わったらAGVを割り当てる前なら取りやめて頼み直し割り当てたあとならそのまま届ける()
+    public async Task 設定が変わったらAGVを割り当てる前の搬送は取りやめるがステーションへの頼みは取り消さず割り当てたあとならそのまま届ける()
     {
         var (f, request) = await RequestedAsync();
         await f.Consumables.ReportPlateAnswerAsync(request, PlateAnswer.CanMake, None);
@@ -226,6 +226,14 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
 
         Assert.Equal([transport], f.Dispatching.Cancelled);
+        Assert.Single(f.Stations.PlateOrders); // 頼んだプレートは、そのまま作ってもらう（新しくは頼まない）
+        Assert.NotNull(f.Consumables.PlateRequest(request));
+        Assert.Single(f.Dispatching.Orders); // できるまで、届け先を決め直さない
+
+        // できたら、合う置き場所がないので、ステーションに置いたまま頼みを終え、新しい設定で頼み直す
+        await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
+        await f.Planning.ReplanAsync(None);
+        Assert.Null(f.Consumables.PlateRequest(request));
         Assert.Equal([2], f.Stations.PlateOrders.Select(o => o.Order.Contents.Single().Count).Skip(1));
 
         var (g, assignedRequest) = await RequestedAsync();
@@ -428,5 +436,20 @@ public class ToolPlanningPlateRequestTests
         Assert.Empty(f.Stations.PlateOrders);
         var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
         Assert.Equal((Device, 1, PlateWaitReason.CarrierNotSet), (waiting.Device, waiting.Place, waiting.Reason));
+    }
+
+    [Fact]
+    public async Task 設定が変わったあとにできたプレートは同じ設定で空いているほかの置き場所へ届ける()
+    {
+        var (f, request) = await RequestedAsync(); // D1 の置き場所1に CA を1個
+        await SetAsync(f, Other, (1, 1, 2)); // D2 の置き場所1も CA を1個（優先度2）
+        await SetAsync(f, Device, (1, 2, 1)); // D1 の置き場所1は、2個に変えた
+        await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
+
+        await f.Planning.ReplanAsync(None);
+
+        var order = Assert.Single(f.Dispatching.Orders, o => o.Order.CargoRefs.SequenceEqual([$"plate:{request}"])).Order;
+        Assert.Equal(("device:D2", TransportPriority.Rank(2)), (order.DestinationEndpoint, order.Priority));
+        Assert.Equal((Other, 1), (f.Consumables.PlateRequest(request)!.Device, f.Consumables.PlateRequest(request)!.Place));
     }
 }

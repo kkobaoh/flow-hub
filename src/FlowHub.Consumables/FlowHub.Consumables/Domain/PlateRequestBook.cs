@@ -54,10 +54,6 @@ internal sealed class PlateRequestBook
     public IReadOnlyList<PlateRequestRecord> WithDelivery() =>
         [.. _requests.Values.Where(r => r.Delivery is PlateDeliveryRequested).OrderBy(r => r.Id.Value)];
 
-    /// <summary>その置き場所に頼んでいて、まだ搬送を頼んでいないもの。</summary>
-    public IReadOnlyList<PlateRequestRecord> UndeliveredFor(DeviceId device, int place) =>
-        [.. _requests.Values.Where(r => r.Device == device && r.Place == place && r.Delivery is PlateDeliveryNotRequested).OrderBy(r => r.Id.Value)];
-
     /// <summary>その搬送で届けるように頼んだプレート。なければ null。</summary>
     public PlateRequestRecord? DeliveredBy(TransportId transport) =>
         _requests.Values.FirstOrDefault(r => r.Delivery is PlateDeliveryRequested delivery && delivery.Transport == transport);
@@ -138,11 +134,11 @@ internal sealed class PlateRequestBook
             : PlateRequestChange.None;
 
     /// <summary>
-    /// 届け先の置き場所を変える（積んだまま止まったプレートを、同じ設定のほかの置き場所へ届けるとき）。
-    /// 頼みがないか、もうその置き場所なら、何も変えない。
+    /// 届け先の置き場所を変える（積んだまま止まったプレートや、設定が変わったあとにできたプレートを、同じ設定のほかの置き場所へ届けるとき）。
+    /// 搬送の優先度と必要時刻も、新しい置き場所のものにする。頼みがないか、もうその置き場所なら、何も変えない。
     /// </summary>
     /// <exception cref="InvalidOperationException">その置き場所に、ほかのプレートを頼んでいるとき。</exception>
-    public PlateRequestChange Redirect(PlateRequestId request, DeviceId device, int place)
+    public PlateRequestChange Redirect(PlateRequestId request, DeviceId device, int place, DevicePriority priority, DateTimeOffset neededBy)
     {
         if (!_requests.TryGetValue(request, out var record) || (record.Device == device && record.Place == place))
         {
@@ -151,7 +147,7 @@ internal sealed class PlateRequestBook
 
         return HasFor(device, place)
             ? throw new InvalidOperationException($"装置 {device} の置き場所 {place} には、ほかのプレートを頼んでいます。")
-            : new PlateRequestChange.Saved(record with { Device = device, Place = place });
+            : new PlateRequestChange.Saved(record with { Device = device, Place = place, Priority = priority, NeededBy = neededBy });
     }
 
     /// <summary>頼みを終える（取りやめた、届け終えた、プレートが所在不明になった、ステーションへ返した）。頼みがなければ、何も変えない。</summary>

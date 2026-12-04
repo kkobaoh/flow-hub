@@ -78,7 +78,6 @@ public class ConsumablesPlateTransferTests
             return Task.CompletedTask;
         }
 
-        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed record Fixture(ConsumablesService Service, RecordingDevices Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);

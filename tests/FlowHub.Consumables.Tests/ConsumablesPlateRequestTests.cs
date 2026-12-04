@@ -53,8 +53,6 @@ public class ConsumablesPlateRequestTests
 
         public List<(StationId Station, IReadOnlyList<PlateOrder> Orders)> Requests { get; } = [];
 
-        public List<(StationId Station, PlateRequestId Request)> Cancels { get; } = [];
-
         public bool Fail { get; set; }
 
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -65,12 +63,6 @@ public class ConsumablesPlateRequestTests
         {
             Requests.Add((station, orders));
             return Fail ? throw new TimeoutException("ステーションにつながらない") : Task.CompletedTask;
-        }
-
-        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken)
-        {
-            Cancels.Add((station, request));
-            return Task.CompletedTask;
         }
     }
 
@@ -246,7 +238,7 @@ public class ConsumablesPlateRequestTests
     }
 
     [Fact]
-    public async Task 設定を変えたらステーションに取りやめを頼みまた要るところになる()
+    public async Task 設定を変えても頼んだプレートは取り消さずできたあと頼みを終えたら新しい設定でまた要るところになる()
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1", "A-2");
@@ -257,7 +249,16 @@ public class ConsumablesPlateRequestTests
 
         await SetAsync(f, (1, CutterA, 2));
 
-        Assert.Equal([(Near, id)], f.Stations.Cancels);
+        Assert.NotNull(f.Service.PlateRequest(id)); // 頼みは、そのまま
+        Assert.False(f.Service.PlateMatchesSetting(id));
+        Assert.Empty(f.Service.PlateNeeds()); // もとの置き場所は、頼んでいるまま
+        Assert.Empty(f.Service.PlateDestinationsFor(id)); // できる前は、頼んだ中身（1個）で比べる。合う置き場所はない
+
+        await f.Service.ReportPlateMadeAsync(id, [new ConsumableId("A-1")], None);
+        f.Service.ReleaseMadePlate(id); // 合う置き場所がないので、ステーションに置いたまま頼みを終える
+
+        Assert.Null(f.Service.PlateRequest(id));
+        Assert.Equal(2, f.Service.GetStationStock(CutterA).Count); // 載せたものは、在庫に戻る
         Assert.Equal(new PlaceCount(CutterA, 2), Assert.Single(Need(f, 1).Contents));
         Assert.Equal(T0.AddMinutes(1), Need(f, 1).NeededBy);
     }

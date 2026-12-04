@@ -289,6 +289,7 @@ public sealed class ToolPlanningService(
         }
 
         await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
+        await SettleChangedPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
         await RequestPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
         await RequestPlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await RequestPlateRecoveriesAsync(distances, cancellationToken).ConfigureAwait(false);
@@ -347,7 +348,8 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
-    /// 置き場所の設定が変わったプレートの搬送は、AGV を割り当てる前なら取りやめてプレートも取りやめる（このあと頼み直す）。割り当てたあとならそのまま届ける。
+    /// 置き場所の設定が変わったプレートの搬送は、AGV を割り当てる前なら取りやめる（このあと、届け先を決め直す）。割り当てたあとならそのまま届ける。
+    /// ステーションへの頼みは、取り消さない。
     /// </summary>
     private async Task CancelStalePlateDeliveriesAsync(CancellationToken cancellationToken)
     {
@@ -357,7 +359,43 @@ public sealed class ToolPlanningService(
                 && await dispatching.CancelTransportAsync(transport, cancellationToken).ConfigureAwait(false))
             {
                 _trips.ForgetPlateTrip(transport);
-                await consumables.CancelPlateRequestAsync(stale.Id, cancellationToken).ConfigureAwait(false);
+                consumables.NotePlateDeliveryCanceled(stale.Id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 頼んだあとで置き場所の設定が変わったプレートのうち、できたものの届け先を決め直す（新しいプレートを頼む前に行う）。
+    /// 載っているものと同じ設定で空いている置き場所のうち、行けるところを、プレートを頼む順で選んで届け先にする。
+    /// なければ、ステーションに置いたまま頼みを終える（もとの置き場所は、新しい設定でまた頼む）。ステーションへの頼みは、取り消さない。
+    /// </summary>
+    private async Task SettleChangedPlatesAsync(DistanceCache distances, CancellationToken cancellationToken)
+    {
+        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        {
+            return;
+        }
+
+        foreach (var plate in consumables.PlatesToDeliver().Where(p => p.Stage == PlateRequestStage.Made && !consumables.PlateMatchesSetting(p.Id)))
+        {
+            var source = consumables.StationEndpoint(plate.Station);
+            PlateDestination? chosen = null;
+            foreach (var candidate in PlateDestinationOrder.Sort(consumables.PlateDestinationsFor(plate.Id)))
+            {
+                if (await distances.GetAsync(DistanceStart.FromPanel(source.Panel), consumables.DeviceEndpoint(candidate.Device).Panel, carrier, cancellationToken).ConfigureAwait(false) is not null)
+                {
+                    chosen = candidate;
+                    break;
+                }
+            }
+
+            if (chosen is null)
+            {
+                consumables.ReleaseMadePlate(plate.Id);
+            }
+            else
+            {
+                consumables.RedirectPlate(plate.Id, chosen.Device, chosen.Place);
             }
         }
     }
@@ -377,6 +415,11 @@ public sealed class ToolPlanningService(
 
         foreach (var plate in consumables.PlatesToDeliver())
         {
+            if (!consumables.PlateMatchesSetting(plate.Id))
+            {
+                continue; // 頼んだあとで、置き場所の設定が変わった。できるまで待つ（できたら、SettleChangedPlatesAsync が届け先を決め直す）
+            }
+
             var source = consumables.StationEndpoint(plate.Station);
             var destination = consumables.DeviceEndpoint(plate.Device);
             var id = await dispatching.RequestTransportAsync(

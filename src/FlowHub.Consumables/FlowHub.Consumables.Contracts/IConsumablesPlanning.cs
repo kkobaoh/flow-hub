@@ -117,14 +117,21 @@ public interface IConsumablesPlanning
 
     void NotePlateDeliveryCanceled(PlateRequestId request);
 
-    Task CancelPlateRequestAsync(PlateRequestId request, CancellationToken cancellationToken);
+    /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（頼みがなければ false）。</summary>
+    bool PlateMatchesSetting(PlateRequestId request);
+
+    /// <summary>
+    /// できたプレートを、ステーションに置いたまま頼みを終える（置き場所の設定が変わって、届け先がなくなったとき）。
+    /// 載せたものは在庫に戻り、もとの置き場所は、プレートの要るところに戻る。
+    /// </summary>
+    void ReleaseMadePlate(PlateRequestId request);
 
     /// <summary>その搬送で積んで、AGV が積んだまま止まっているプレート。なければ（プレートの搬送でない、もう降ろした、など）false。</summary>
     bool TryGetPlateLoadedBy(TransportId loadedBy, [NotNullWhen(true)] out PlateRequestRecord? record);
 
     /// <summary>
-    /// 積んだまま止まっているプレートの、届け先にできる置き場所（装置の ID と置き場所の番号の順）。もとの届け先も、設定が同じままなら入る。
-    /// 載っている現物の品種ごとの個数で比べる。
+    /// 頼んだプレートの、届け先にできる置き場所（装置の ID と置き場所の番号の順）。もとの届け先も、設定が同じなら入る。
+    /// できたあとは、載っている現物の品種ごとの個数で比べる。できる前は、頼んだ中身で比べる。
     /// </summary>
     IReadOnlyList<PlateDestination> PlateDestinationsFor(PlateRequestId request);
 

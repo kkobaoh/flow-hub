@@ -241,9 +241,15 @@ public sealed partial class ConsumablesService
 
     /// <summary>積んだまま止まっているプレートの、届け先にできる置き場所（docs/domain.md「配車」）。</summary>
     public IReadOnlyList<PlateDestination> PlateDestinationsFor(PlateRequestId request) => Locked(() =>
-        _plateRequests.Find(request) is { Delivery: PlateDeliveryRequested { Transport: var loadedBy } } record
-            ? PlateNeedFinder.DestinationsFor(_catalog, _plateRequests, _platePlaces, record, _ledger.Carried(loadedBy).Select(c => c.Variety), timeProvider.GetUtcNow())
+        _plateRequests.Find(request) is { } record
+            ? PlateNeedFinder.DestinationsFor(_catalog, _plateRequests, _platePlaces, record, LoadedVarieties(record), timeProvider.GetUtcNow())
             : []);
+
+    /// <summary>プレートに載っている（載せる）品種。できたあとは現物、できる前は頼んだ中身。品種のわからない現物は null。</summary>
+    private IEnumerable<VarietyId?> LoadedVarieties(PlateRequestRecord record) =>
+        record.Stage == PlateRequestStage.Made
+            ? record.Made.Select(id => _ledger.Find(id)?.Variety)
+            : record.Contents.SelectMany(c => Enumerable.Repeat<VarietyId?>(c.Variety, c.Count));
 
     /// <summary>積んだまま止まっているプレートの届け先を、その置き場所に変える。</summary>
     public void RedirectPlate(PlateRequestId request, DeviceId device, int place) => Locked(() =>
@@ -258,7 +264,10 @@ public sealed partial class ConsumablesService
             throw new InvalidOperationException($"装置 {device} の置き場所 {place} には、プレートが置いてあります。");
         }
 
-        Apply(_plateRequests.Redirect(request, device, place));
+        var priority = _catalog.Settings.TryGetValue(device, out var setting) && setting.Places.TryGetValue(place, out var placeSetting)
+            ? placeSetting.Priority
+            : DevicePriority.Unranked;
+        Apply(_plateRequests.Redirect(request, device, place, priority, _platePlaces.NeededSince(device, place, timeProvider.GetUtcNow())));
     });
 
     /// <summary>そのプレートを届ける搬送を頼んだ。</summary>
@@ -274,23 +283,21 @@ public sealed partial class ConsumablesService
     /// <summary>そのプレートを届ける搬送が、積む前に取りやめになった（また頼む）。</summary>
     public void NotePlateDeliveryCanceled(PlateRequestId request) => Locked(() => Apply(_plateRequests.SetDelivery(request, PlateDelivery.NotRequested)));
 
-    /// <summary>頼んだプレートを取りやめる（ステーションにも取りやめを頼む）。その置き場所は、また要るところになる。</summary>
-    public async Task CancelPlateRequestAsync(PlateRequestId request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var canceled = await LockedAsync(() =>
-        {
-            var change = _plateRequests.Close(request);
-            Apply(change);
-            return change is PlateRequestChange.Removed removed ? removed.Record : null;
-        }, cancellationToken).ConfigureAwait(false);
+    /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（頼みがなければ false）。</summary>
+    public bool PlateMatchesSetting(PlateRequestId request) => Locked(() => _plateRequests.Find(request) is { } record && MatchesSetting(record));
 
-        if (canceled is not null)
+    /// <summary>
+    /// できたプレートを、ステーションに置いたまま頼みを終える（docs/domain.md「ステーション」。設定が変わって、届け先がなくなったとき）。
+    /// ステーションへの頼みは取り消さない（外へ出した依頼は変えない）。まだできていない頼みや、搬送を頼んだ頼みは、終えない。
+    /// </summary>
+    public void ReleaseMadePlate(PlateRequestId request) => Locked(() =>
+    {
+        if (_plateRequests.Find(request) is { Stage: PlateRequestStage.Made, Delivery: PlateDeliveryNotRequested } record)
         {
-            await CancelPlatesAsync([canceled], cancellationToken).ConfigureAwait(false);
-            await PublishStockChangedAsync($"plate:{request}", cancellationToken).ConfigureAwait(false);
+            _platePlaces.ClearWaiting(record.Device, record.Place);
+            Apply(_plateRequests.Close(request));
         }
-    }
+    });
 
     /// <summary>
     /// 台帳が決めた変わり方の後始末（ロックの中で呼ぶ）。保存してから台帳に反映し、応答を待たなくなった頼みのタイマーを止める。
@@ -362,13 +369,12 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>
-    /// 置き場所の設定が変わったところの、まだ届けていない頼みを取りやめ（ロックの中で呼ぶ）、プレートが要るようになった時刻を設定した時刻にする。
+    /// 置き場所の設定が変わったところの、プレートが要るようになった時刻を、設定した時刻にする（ロックの中で呼ぶ）。
+    /// ステーションに頼んだプレートは、取り消さない（外へ出した依頼は変えない。できたあと、搬送計画が届け先を決め直す）。
     /// </summary>
-    /// <returns>ステーションに取りやめを頼む頼み（ロックの外で頼む）。</returns>
-    private List<PlateRequestRecord> ApplyPlaceSettingChanges(DeviceId device, DeviceStockerSetting before, DeviceStockerSetting after)
+    private void ApplyPlaceSettingChanges(DeviceId device, DeviceStockerSetting before, DeviceStockerSetting after)
     {
         var now = timeProvider.GetUtcNow();
-        var canceled = new List<PlateRequestRecord>();
         foreach (var place in before.Places.Keys.Union(after.Places.Keys))
         {
             var old = before.Places.GetValueOrDefault(place);
@@ -386,24 +392,6 @@ public sealed partial class ConsumablesService
             {
                 _platePlaces.NoteSettingChanged(device, place, now);
             }
-
-            // 搬送を頼んだものは、搬送計画が、AGV を割り当てる前なら取りやめ、割り当てたあとならそのまま届ける
-            foreach (var request in _plateRequests.UndeliveredFor(device, place))
-            {
-                Apply(_plateRequests.Close(request.Id));
-                canceled.Add(request);
-            }
-        }
-
-        return canceled;
-    }
-
-    /// <summary>ステーションに取りやめを頼む（ロックの外で呼ぶ）。</summary>
-    private async Task CancelPlatesAsync(IReadOnlyList<PlateRequestRecord> canceled, CancellationToken cancellationToken)
-    {
-        foreach (var request in canceled)
-        {
-            await stations.CancelPlateAsync(request.Station, request.Id, cancellationToken).ConfigureAwait(false);
         }
     }
 
