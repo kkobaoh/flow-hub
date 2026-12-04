@@ -67,6 +67,12 @@
 - [ ] **Consumables**
   - Contracts の [ConsumableIds.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/ConsumableIds.cs)、[Locations.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/Locations.cs)、[Gateways.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/Gateways.cs)
   - → [Domain/StockerEvaluator.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/StockerEvaluator.cs)
+  - → Domain の集約と判断。状態と決まりはここにあり、`ConsumablesService` は、ロック、保存、通信、イベント、これまでの動きを受け持ちます。
+    - [ConsumablesCatalog.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/ConsumablesCatalog.cs)（構成：装置、ステーション、消耗品の種類、品種、ストッカーの設定と、その決まり）
+    - [ConsumableLedger.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/ConsumableLedger.cs)（消耗品の台帳：記録、予約、指名、入庫した順）
+    - [ReplenishmentBook.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/ReplenishmentBook.cs)（補充の頼みと、入庫の予定）
+    - [DeviceEvaluator.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/DeviceEvaluator.cs)（装置の不足と回収）、[SlotPlanner.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/SlotPlanner.cs)（スロットの決め方）
+    - [PlateRequestBook.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/PlateRequestBook.cs)（頼んだプレートの段階）、[PlateStock.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/PlateStock.cs)（ステーションと置き場所のプレートの様子、作れるかの判断、要る置き場所）
   - → [ConsumablesService.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Application/ConsumablesService.cs) と、partial に分けたファイル（DeviceNotifications、Station、Designation、Status）
   - [Contracts/Statuses.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/Statuses.cs) は、画面に出す装置とステーションの様子（気をつけること、スロットごとの中身、ステーションにある消耗品）の型です。
   - → [Infrastructure](../src/FlowHub.Consumables/FlowHub.Consumables/Infrastructure/)
