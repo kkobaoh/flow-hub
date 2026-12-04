@@ -20,6 +20,13 @@ internal sealed record ConsumableItem(
 {
     /// <summary>人の確認が要る。</summary>
     public bool NeedsCheck => Check != NeedsCheckReason.NotNeeded;
+
+    /// <summary>ほかのコンテキストに見せる品種（わからないこともある）。</summary>
+    public ConsumableVariety VarietyOrUnknown => Variety is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown;
+
+    /// <summary>消耗品の種類（装置にあるものは、必ずわかっている）。</summary>
+    /// <exception cref="InvalidOperationException">消耗品の種類がわからないとき。</exception>
+    public ConsumableKind KnownKind => Kind ?? throw new InvalidOperationException($"消耗品 {Id} の消耗品の種類がわかりません。");
 }
 
 /// <summary>

@@ -392,57 +392,8 @@ public sealed partial class ConsumablesService(
     public DeviceNeeds EvaluateDevice(DeviceId device) => Locked(() => Evaluate(device));
 
     /// <summary>装置の不足と回収を判断する（ロックの中で呼ぶ）。</summary>
-    private DeviceNeeds Evaluate(DeviceId device)
-    {
-        var layout = Layout(device);
-        var capacity = layout.SlotsPerStocker.Sum();
-        var inStocker = _ledger.Items.Where(c => c.Location is InStocker s && s.Device == device).ToArray();
-        var atTransferUnit = _ledger.Items.Where(c => c.Location is AtTransferUnit u && u.Device == device).ToArray();
-        var lostAtSlot = _ledger.Items.Where(c => c.Location is LostInSlot u && u.Device == device).ToArray();
-        var reserved = _ledger.ReservedFor(device).ToArray();
-
-        var free = Math.Max(0, capacity - inStocker.Length - atTransferUnit.Length - lostAtSlot.Length - reserved.Length);
-        var mismatches = lostAtSlot
-            .Where(c => !_ledger.IsReservedForRecovery(c.Id))
-            .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Mismatch))
-            .ToArray();
-        if (!_catalog.Settings.TryGetValue(device, out var deviceSetting))
-        {
-            return new DeviceNeeds(new Dictionary<VarietyId, int>(), mismatches, free);
-        }
-
-        // 届ける途中：届ける予約をしたものと、受け渡し部にある新品
-        var inbound = reserved
-            .Concat(atTransferUnit.Where(c => c.Condition == ConsumableCondition.New))
-            .Where(c => c.Variety is not null)
-            .GroupBy(c => c.Variety!)
-            .ToDictionary(g => g.Key, g => g.Count());
-        var evaluation = StockerEvaluator.Evaluate(
-            new StockerSetting(deviceSetting.Counts, capacity),
-            new StockerContents(
-                inStocker
-                    .Where(c => c.Variety is not null)
-                    .Select(c => new StockedItem(c.Id, c.Variety!, c.Condition))
-                    .ToArray(),
-                inbound,
-                _ledger.Recoveries));
-
-        var discards = inStocker
-            .Where(c => _ledger.IsDiscardRequested(c.Id) && !_ledger.IsReservedForRecovery(c.Id))
-            .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-            .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Discard));
-        var recoveries = mismatches
-            .Concat(evaluation.Recoveries.Select(r =>
-            {
-                var c = _ledger[r.Id];
-                return new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), r.Reason);
-            }))
-            .Concat(discards)
-            .ToArray();
-
-        return new DeviceNeeds(evaluation.Shortages, recoveries, free);
-    }
+    private DeviceNeeds Evaluate(DeviceId device) =>
+        DeviceEvaluator.Evaluate(Layout(device), _catalog.Settings.GetValueOrDefault(device), _ledger);
 
     // ---- ステーションの在庫と予約 ----
 
@@ -717,8 +668,7 @@ public sealed partial class ConsumablesService(
         publisher.PublishAsync(new StockChanged(EventMetadata.Start($"stock:{correlationId}", timeProvider)), cancellationToken);
 
     /// <summary>装置にある消耗品の消耗品の種類（装置にあるものは、必ずわかっている）。</summary>
-    private static ConsumableKind KnownKind(ConsumableItem consumable) =>
-        consumable.Kind ?? throw new InvalidOperationException($"消耗品 {consumable.Id} の消耗品の種類がわかりません。");
+    private static ConsumableKind KnownKind(ConsumableItem consumable) => consumable.KnownKind;
 
     private ConsumableItem Consumable(ConsumableId id) =>
         _ledger.Find(id) ?? throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
@@ -856,6 +806,5 @@ public sealed partial class ConsumablesService(
     }
 
     /// <summary>ほかのコンテキストに見せる品種（わからないこともある）。</summary>
-    private static ConsumableVariety VarietyOf(ConsumableItem consumable) =>
-        consumable.Variety is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown;
+    private static ConsumableVariety VarietyOf(ConsumableItem consumable) => consumable.VarietyOrUnknown;
 }
