@@ -260,14 +260,14 @@ public class ConsumablesEquipmentConfigurationTests
     // ---- ステーション ----
 
     [Fact]
-    public async Task ステーションは1台だけで2台目は断る()
+    public async Task ステーションは何台でも加えられる()
     {
         var f = Setup();
 
         var result = await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None);
 
-        Assert.Equal(ConfigurationChangeResult.StationLimit, result);
-        Assert.Empty(f.Saved.Calls);
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal([Station, new StationId("S2")], f.Service.Stations);
     }
 
     [Fact]

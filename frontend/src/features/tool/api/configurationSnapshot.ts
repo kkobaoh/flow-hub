@@ -184,7 +184,7 @@ export type ConfigurationCommand =
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
- * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・stationLimit：断った（何も変えていない）。
+ * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting：断った（何も変えていない）。
  * - failed：応答がない、または思わない応答（やり直さない）。
  */
 export type ConfigurationResult =
@@ -195,7 +195,6 @@ export type ConfigurationResult =
   | 'panelUnavailable'
   | 'slotsOccupied'
   | 'exceedsStockerSetting'
-  | 'stationLimit'
   | 'forbidden'
   | 'failed';
 
@@ -207,7 +206,6 @@ const SERVER_RESULTS = [
   'panelUnavailable',
   'slotsOccupied',
   'exceedsStockerSetting',
-  'stationLimit',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -295,8 +293,6 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return '減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした。';
     case 'exceedsStockerSetting':
       return 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
-    case 'stationLimit':
-      return 'ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。';
     case 'failed':
       return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:

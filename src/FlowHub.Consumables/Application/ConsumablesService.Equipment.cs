@@ -110,7 +110,7 @@ public sealed partial class ConsumablesService
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
-    /// <summary>ステーションを加える（ステーションの選び方のルールが決まるまでは、1台だけ）。</summary>
+    /// <summary>ステーションを加える（何台でも）。</summary>
     public Task<ConfigurationChangeResult> AddStationAsync(StationLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(layout);
@@ -120,11 +120,6 @@ public sealed partial class ConsumablesService
             if (_stations.ContainsKey(layout.Id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
-            }
-
-            if (_stations.Count > 0)
-            {
-                return ConfigurationChangeResult.StationLimit;
             }
 
             if (!IsPanelAvailable(layout.TransferPanel, transferPanels))

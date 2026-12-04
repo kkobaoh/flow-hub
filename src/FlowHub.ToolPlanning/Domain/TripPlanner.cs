@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -24,7 +25,8 @@ internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, D
 /// 装置から回収する消耗品。
 /// </summary>
 /// <param name="Since">回収が必要だと判断した時刻。</param>
-internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, CarrierLoad Load)
+/// <param name="Station">返すステーション。</param>
+internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, CarrierLoad Load, StationId Station)
 {
     /// <summary>搬送の優先度（不整合は一番先、設定にある品種はその装置ごとの優先度、ほかは順位なし）。</summary>
     public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
@@ -47,7 +49,8 @@ internal enum TripKind
 /// </summary>
 /// <param name="Priority">搬送の優先度（まとめたものの中で一番先のもの）。</param>
 /// <param name="NeededBy">必要時刻（まとめたものの中で一番早い時刻）。</param>
-internal sealed record Trip(TripKind Kind, DeviceId Device, CarrierLoad Load, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
+/// <param name="Station">届けるなら届ける元、回収するなら返す先のステーション。</param>
+internal sealed record Trip(TripKind Kind, DeviceId Device, StationId Station, CarrierLoad Load, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
 {
     /// <summary>搬送の方式。指名したものを届けるなら1回きりのカンバン、不整合を回収するなら異常の復旧、ほかはカンバン。</summary>
     public TransportMethod Method { get; init; } = TransportMethod.Kanban;
@@ -65,26 +68,31 @@ internal static class TripPlanner
 {
     /// <summary>
     /// 届ける往復を組み立てる。搬送の優先度の順、同じなら不足を見つけた時刻の順、それも同じなら品種の ID の順（複数の装置なら装置の ID の順）に、
-    /// ステーションにあるぶんを、装置の空きの数まで割り当て、同じ装置・同じ消耗品の種類ごとにキャリアに入る個数で分ける。
+    /// ステーションにあるぶんを、装置の空きの数まで割り当てる。どのステーションから取るかは、ステーションの選び方で決める（<see cref="StationChooser"/>）。
+    /// 同じ装置・同じステーション・同じ消耗品の種類ごとに、キャリアに入る個数で分ける。
     /// </summary>
     /// <param name="freeSlots">装置ごとの、届ける要求を出せる数。</param>
-    /// <param name="stationStock">ステーションにある、届けられる品種の消耗品（選ぶ順。指名されたものは入らない）。</param>
-    /// <param name="designated">その装置へ届けるように指名された、その品種の消耗品（選ぶ順）。先入れ先出しより先に使う。</param>
+    /// <param name="stationStock">ステーションにある、届けられる品種の消耗品（入庫した順。指名されたものは入らない）。</param>
+    /// <param name="designated">その装置へ届けるように指名された、その品種の消耗品（選ぶ順）。ステーションの選び方より先に使う。</param>
+    /// <param name="distance">ステーションから不足している装置までの経路の距離（行けないか、その種類を扱わないステーションなら null。そこからは取らない）。</param>
     public static DeliveryPlan PlanDeliveries(
         IEnumerable<Shortage> shortages,
         IReadOnlyDictionary<DeviceId, int> freeSlots,
-        Func<VarietyId, IReadOnlyList<ConsumableId>> stationStock,
-        Func<DeviceId, VarietyId, IReadOnlyList<ConsumableId>> designated)
+        Func<VarietyId, IReadOnlyList<StationStock>> stationStock,
+        Func<DeviceId, VarietyId, IReadOnlyList<StationStock>> designated,
+        StationSelectionRule rule,
+        Func<StationId, Shortage, int?> distance)
     {
         ArgumentNullException.ThrowIfNull(shortages);
         ArgumentNullException.ThrowIfNull(freeSlots);
         ArgumentNullException.ThrowIfNull(stationStock);
         ArgumentNullException.ThrowIfNull(designated);
+        ArgumentNullException.ThrowIfNull(distance);
 
-        var pools = new Dictionary<VarietyId, Queue<ConsumableId>>();
+        var pools = new Dictionary<VarietyId, StockPool>();
         var free = new Dictionary<DeviceId, int>(freeSlots);
         var lacking = new Dictionary<VarietyId, int>();
-        var picks = new List<(Shortage Shortage, ConsumableId Consumable, bool Designated)>();
+        var picks = new List<(Shortage Shortage, StationStock Stock, bool Designated)>();
 
         var ordered = shortages
             .OrderBy(s => s.Priority, TransportPriorityOrder.Comparer)
@@ -95,36 +103,54 @@ internal static class TripPlanner
         {
             if (!pools.TryGetValue(shortage.Variety, out var pool))
             {
-                pool = new Queue<ConsumableId>(stationStock(shortage.Variety));
+                pool = new StockPool(stationStock(shortage.Variety));
                 pools.Add(shortage.Variety, pool);
             }
 
-            // 指名されたものを先に、そのあと先入れ先出しで選ぶ
-            var candidates = new Queue<ConsumableId>(designated(shortage.Device, shortage.Variety));
+            // 足りないかは、行けないステーションにあるものも数えて決める（補充を頼むのは、システムのどこにもないときだけ）
+            var candidates = new Queue<StationStock>(designated(shortage.Device, shortage.Variety));
             var available = candidates.Count + pool.Count;
             if (available < shortage.Count)
             {
                 lacking[shortage.Variety] = lacking.GetValueOrDefault(shortage.Variety) + shortage.Count - available;
             }
 
-            var count = Math.Min(Math.Min(shortage.Count, available), free.GetValueOrDefault(shortage.Device));
-            for (var i = 0; i < count; i++)
+            var count = Math.Min(shortage.Count, free.GetValueOrDefault(shortage.Device));
+            var taken = 0;
+
+            // 指名されたものを先に（行けるステーションにあるものだけ）
+            while (taken < count && candidates.TryDequeue(out var named))
             {
-                picks.Add(candidates.Count > 0 ? (shortage, candidates.Dequeue(), true) : (shortage, pool.Dequeue(), false));
+                if (distance(named.Station, shortage) is not null)
+                {
+                    picks.Add((shortage, named, true));
+                    taken++;
+                }
             }
 
-            free[shortage.Device] = free.GetValueOrDefault(shortage.Device) - count;
+            // そのあと、ステーションの選び方の順に
+            foreach (var station in StationChooser.SupplyOrder(rule, count - taken, pool.Counts, pool.Oldest, s => distance(s, shortage)))
+            {
+                while (taken < count && pool.TryTake(station, out var stock))
+                {
+                    picks.Add((shortage, stock, false));
+                    taken++;
+                }
+            }
+
+            free[shortage.Device] = free.GetValueOrDefault(shortage.Device) - taken;
         }
 
         var trips = picks
-            .GroupBy(p => (p.Shortage.Device, p.Shortage.Load))
+            .GroupBy(p => (p.Shortage.Device, p.Stock.Station, p.Shortage.Load))
             .SelectMany(group => group
                 .Chunk(group.Key.Load.Carriage.Capacity)
                 .Select(chunk => new Trip(
                     TripKind.Delivery,
                     group.Key.Device,
+                    group.Key.Station,
                     group.Key.Load,
-                    chunk.Select(p => p.Consumable).ToArray(),
+                    chunk.Select(p => p.Stock.Consumable).ToArray(),
                     chunk.Select(p => p.Shortage.Priority).Aggregate(TransportPriorityOrder.Earlier),
                     chunk.Min(p => p.Shortage.Since))
                 {
@@ -137,7 +163,7 @@ internal static class TripPlanner
 
     /// <summary>
     /// 回収の往復を組み立てる。不整合、設定にない品種、設定より多い品種、廃棄の順（同じ理由なら品種の ID、消耗品の ID の順。品種がわからないものは先）に積み、
-    /// 同じ装置・同じ消耗品の種類ごとにキャリアに入る個数で分ける。
+    /// 同じ装置・同じ返す先・同じ消耗品の種類ごとにキャリアに入る個数で分ける。
     /// </summary>
     public static IReadOnlyList<Trip> PlanRecoveries(IEnumerable<Recovery> recoveries)
     {
@@ -147,12 +173,13 @@ internal static class TripPlanner
             .OrderBy(r => r.Item.Reason)
             .ThenBy(r => (r.Item.Variety as KnownVariety)?.Variety.Value ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(r => r.Item.Consumable.Value, StringComparer.Ordinal)
-            .GroupBy(r => (r.Device, r.Load))
+            .GroupBy(r => (r.Device, r.Station, r.Load))
             .SelectMany(group => group
                 .Chunk(group.Key.Load.Carriage.Capacity)
                 .Select(chunk => new Trip(
                     TripKind.Recovery,
                     group.Key.Device,
+                    group.Key.Station,
                     group.Key.Load,
                     chunk.Select(r => r.Item.Consumable).ToArray(),
                     chunk.Select(r => r.Priority).Aggregate(TransportPriorityOrder.Earlier),
@@ -161,5 +188,54 @@ internal static class TripPlanner
                     Method = chunk.Any(r => r.Item.Reason == RecoveryReason.Mismatch) ? TransportMethod.AbnormalRecovery : TransportMethod.Kanban,
                 }))
             .ToArray();
+    }
+}
+
+/// <summary>
+/// ある品種の、ステーションごとの届けられる在庫（入庫した順）。取ったものは減る。
+/// </summary>
+internal sealed class StockPool
+{
+    private readonly Dictionary<StationId, Queue<StationStock>> _byStation = [];
+    private readonly Dictionary<StationId, int> _oldest = [];
+
+    /// <param name="stock">届けられる在庫（入庫した順）。</param>
+    public StockPool(IReadOnlyList<StationStock> stock)
+    {
+        ArgumentNullException.ThrowIfNull(stock);
+        for (var i = 0; i < stock.Count; i++)
+        {
+            var item = stock[i];
+            if (!_byStation.TryGetValue(item.Station, out var queue))
+            {
+                queue = new Queue<StationStock>();
+                _byStation.Add(item.Station, queue);
+                _oldest.Add(item.Station, i);
+            }
+
+            queue.Enqueue(item);
+        }
+    }
+
+    /// <summary>残っている数の合計。</summary>
+    public int Count => _byStation.Values.Sum(q => q.Count);
+
+    /// <summary>ステーションごとの残っている数。</summary>
+    public IReadOnlyDictionary<StationId, int> Counts => _byStation.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
+
+    /// <summary>ステーションごとの、一番古いものの入庫した順（小さいほど古い）。</summary>
+    public IReadOnlyDictionary<StationId, int> Oldest => _oldest;
+
+    /// <summary>そのステーションから、一番古いものを1つ取る。</summary>
+    public bool TryTake(StationId station, [NotNullWhen(true)] out StationStock? stock)
+    {
+        if (_byStation.TryGetValue(station, out var queue) && queue.TryDequeue(out var taken))
+        {
+            stock = taken;
+            return true;
+        }
+
+        stock = null;
+        return false;
     }
 }

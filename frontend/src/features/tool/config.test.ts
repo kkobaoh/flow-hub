@@ -11,7 +11,6 @@ import {
   processKindProblem,
   removeIdBlockedReason,
   stationDeleteBlockedReason,
-  stationAddBlockedReason,
   stationProblem,
   varietyDeleteBlockedReason,
   varietyKindChoices,
@@ -156,13 +155,6 @@ describe('panelChoices（選べる受け渡しパネル）', () => {
   it('まだどこにも使われていないもの。直すときは、いまのパネルも', () => {
     expect(panelChoices(['D1', 'D2', 'ST', 'SP'], ['D1', 'ST'], null)).toEqual(['D2', 'SP']);
     expect(panelChoices(['D1', 'D2', 'ST', 'SP'], ['D1', 'ST'], 'D1')).toEqual(['D1', 'D2', 'SP']);
-  });
-});
-
-describe('stationAddBlockedReason（ステーションを加えるのを押せない理由）', () => {
-  it('ステーションは1台だけ', () => {
-    expect(stationAddBlockedReason([])).toBeNull();
-    expect(stationAddBlockedReason([{ id: 'ST-1', panel: 'ST', busy: false, kinds: ['peeler'] }])).toBe('ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。');
   });
 });
 

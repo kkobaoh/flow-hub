@@ -77,6 +77,7 @@ public sealed partial class ConsumablesService
             }
 
             var before = _consumables[id];
+            NoteDeparture(id, before.Location, location);
             _consumables[id] = before with { Variety = variety, Kind = kind, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded };
             Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
             ReleaseReservations(id);

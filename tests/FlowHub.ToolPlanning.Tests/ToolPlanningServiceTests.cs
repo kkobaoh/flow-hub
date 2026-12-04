@@ -648,16 +648,5 @@ public class ToolPlanningServiceTests
 
     // ---- ステーション ----
 
-    [Fact]
-    public async Task ステーションが2台以上あるときはエラーにする()
-    {
-        var f = Setup();
-        f.Consumables.RegisterStation(new StationLayout(new StationId("S2"), new PanelId("S2"), [ConsumableKind.Peeler]));
-        AtStation(f, "A-1", VarietyA);
-        await SetAsync(f, (VarietyA, 1));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
-    }
-
     private static EventMetadata Meta() => EventMetadata.Start("test", new ManualTimeProvider(T0));
 }

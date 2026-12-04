@@ -12,7 +12,6 @@ import {
   processKindDeleteBlockedReason,
   processKindProblem,
   removeIdBlockedReason,
-  stationAddBlockedReason,
   stationDeleteBlockedReason,
   stationProblem,
   varietyDeleteBlockedReason,
@@ -256,9 +255,9 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
       )}
       {tab === 'station' && (
         <Table
-          note="ステーションの仕様が決まるまでは、スペースの数は扱いません。ステーションの選び方のルールが決まるまでは、1台だけ登録できます。"
+          note="ステーションの仕様が決まるまでは、スペースの数は扱いません。"
           addLabel="ステーションを加える"
-          allowed={canAdd && serverEnabled && stationAddBlockedReason(props.stations) === null}
+          allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'station', target: null })}
           columns={['ステーション', '受け渡しパネル', '扱える消耗品の種類']}
           notice={noticeLine}

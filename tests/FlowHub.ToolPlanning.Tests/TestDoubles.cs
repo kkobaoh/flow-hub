@@ -21,8 +21,23 @@ internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
 /// </summary>
 internal sealed class FakeDispatching : IDispatchingService
 {
-    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
-        Task.FromResult(TravelDistance.Unreachable);
+    /// <summary>パネルからパネルへの経路の距離（載せていない組は 0。null は行けない）。積んだまま止まっている AGV からは、AgvPanels のパネルから測る。</summary>
+    public Dictionary<(PanelId From, PanelId To), int?> Distances { get; } = [];
+
+    /// <summary>積んだまま止まっている AGV がいるパネル（積んだ搬送ごと）。載せていなければ、どこへも 0 で行ける。</summary>
+    public Dictionary<TransportId, PanelId> AgvPanels { get; } = [];
+
+    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken)
+    {
+        PanelId? start = from switch
+        {
+            DistanceFromPanel panel => panel.Panel,
+            DistanceFromAgvHolding holding => AgvPanels.GetValueOrDefault(holding.LoadedBy),
+            _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
+        };
+        var distance = start is not null && Distances.TryGetValue((start, destination), out var known) ? known : 0;
+        return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
+    }
 
     private long _nextId = 1;
 

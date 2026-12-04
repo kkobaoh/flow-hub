@@ -291,14 +291,14 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     expect(row(container, 'ST-1').textContent).toContain('ピーラー');
   });
 
-  it('ステーションは1台だけで、あれば加えるのを押せない', () => {
+  it('ステーションがあっても、まだ加えられる', () => {
     const { container } = setup();
 
     click(tab(container, 'ステーション'));
 
-    expect(byText(container, 'ステーションを加える').disabled).toBe(true);
-    expect(container.textContent).toContain('1台だけ登録できます');
+    expect(byText(container, 'ステーションを加える').disabled).toBe(false);
   });
+
 
   it('管理者でなければ、どの操作も使えず、理由を出す', () => {
     const { container } = setup({ permissions: initialRoles.保守 });

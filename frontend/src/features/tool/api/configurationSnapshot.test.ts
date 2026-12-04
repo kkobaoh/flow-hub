@@ -142,7 +142,6 @@ describe('configurationNotice', () => {
     expect(configurationNotice({ kind: 'editStation', station: { id: 'ST-1', panel: 'D2', kinds: ['peeler'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',
     );
-    expect(configurationNotice({ kind: 'addStation', station: { id: 'ST-2', panel: 'D2', kinds: ['peeler'] } }, 'stationLimit')).toBe('ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。');
     expect(configurationNotice({ kind: 'editDevice', device: { id: 'DEV-1', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0 } }, 'exceedsStockerSetting')).toBe(
       'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。',
     );

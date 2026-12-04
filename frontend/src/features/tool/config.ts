@@ -254,11 +254,6 @@ export function deviceDeleteBlockedReason(device: DeviceConfig): string | null {
   return device.busy ? `${device.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。` : null;
 }
 
-/** ステーションを加えるのを押せない理由。ステーションの選び方のルールが決まるまでは、1台だけ。 */
-export function stationAddBlockedReason(stations: readonly StationConfig[]): string | null {
-  return stations.length === 0 ? null : 'ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。';
-}
-
 export function stationDeleteBlockedReason(station: StationConfig): string | null {
   return station.busy ? `${station.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。` : null;
 }

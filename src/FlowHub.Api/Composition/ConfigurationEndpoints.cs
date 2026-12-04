@@ -22,7 +22,7 @@ namespace FlowHub.Api.Composition;
 /// - 品種：<c>POST /configuration/varieties</c>（<c>{ "id", "kind" }</c>）、<c>/configuration/varieties/{id}/edit</c>（<c>{ "kind" }</c>）、<c>/configuration/varieties/{id}/delete</c>。
 /// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数], "platePlaces" }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots", "platePlaces" }</c>）、<c>/configuration/devices/{id}/delete</c>。
 /// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/delete</c>。
-///   装置とステーションでは、ほかに <c>panelUnavailable</c>、<c>slotsOccupied</c>、<c>exceedsStockerSetting</c>、<c>stationLimit</c>。
+///   装置とステーションでは、ほかに <c>panelUnavailable</c>、<c>slotsOccupied</c>、<c>exceedsStockerSetting</c>。
 /// - ステーションの選び方：<c>POST /configuration/station-selection</c>（<c>{ "rule": "nearest" | "oldest" }</c>）。
 /// - 入庫の予定：<c>POST /configuration/varieties/{id}/expected-arrivals</c>（<c>{ "consumable" }</c>）、<c>/configuration/expected-arrivals/{consumableId}/delete</c>。
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（名前が空、個数が1未満など）：400。
@@ -174,7 +174,6 @@ internal static partial class ConfigurationEndpoints
         ConfigurationChangeResult.PanelUnavailable => "panelUnavailable",
         ConfigurationChangeResult.SlotsOccupied => "slotsOccupied",
         ConfigurationChangeResult.ExceedsStockerSetting => "exceedsStockerSetting",
-        ConfigurationChangeResult.StationLimit => "stationLimit",
         _ => throw new InvalidOperationException($"知らない消耗品の構成の変更の結果です（{result}）。"),
     };
 

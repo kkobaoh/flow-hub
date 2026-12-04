@@ -1,3 +1,4 @@
+using FlowHub.Map.Contracts;
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
@@ -228,30 +229,54 @@ public sealed class ToolPlanningService(
         // AGV が積んだまま止まっているものを、ステーションの在庫より先に使う
         await PlanCarriedAsync(now, cancellationToken).ConfigureAwait(false);
 
+        var distances = new DistanceCache(dispatching);
         var shortages = new List<Shortage>();
         var recoveries = new List<Recovery>();
+        var recovering = new List<ConsumableId>();
         var freeSlots = new Dictionary<DeviceId, int>();
         foreach (var device in consumables.Devices)
         {
             var needs = consumables.EvaluateDevice(device);
             freeSlots[device] = needs.FreeSlots;
             shortages.AddRange(ShortagesOf(device, needs, now));
-            recoveries.AddRange(needs.Recoveries
-                .Where(item => CarriedByAgv(item.Kind))
-                .Select(item => new Recovery(
-                    device,
-                    item,
-                    Since(_recoverySince, item.Consumable, now),
-                    LoadOf(item.Kind)) { Priority = RecoveryPriority(device, item) }));
+            foreach (var item in needs.Recoveries.Where(item => CarriedByAgv(item.Kind)))
+            {
+                recovering.Add(item.Consumable);
+                var load = LoadOf(item.Kind);
+                var station = await ReturnStationAsync(item.Consumable, item.Kind, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel), load.Carriage.Carrier, distances, cancellationToken).ConfigureAwait(false);
+                if (station is not null)
+                {
+                    recoveries.Add(new Recovery(device, item, Since(_recoverySince, item.Consumable, now), load, station) { Priority = RecoveryPriority(device, item) });
+                }
+            }
         }
 
-        Forget(_recoverySince, recoveries.Select(r => r.Item.Consumable));
+        Forget(_recoverySince, recovering);
+
+        // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
+        var supply = new Dictionary<(StationId Station, DeviceId Device, ConsumableKind Kind), int?>();
+        foreach (var shortage in shortages)
+        {
+            foreach (var station in consumables.StationsHandling(shortage.Load.Kind))
+            {
+                supply[(station, shortage.Device, shortage.Load.Kind)] = await distances.GetAsync(
+                    DistanceStart.FromPanel(consumables.StationEndpoint(station).Panel),
+                    consumables.DeviceEndpoint(shortage.Device).Panel,
+                    shortage.Load.Carriage.Carrier,
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
 
         var deliveries = TripPlanner.PlanDeliveries(
             shortages,
             freeSlots,
-            variety => consumables.GetStationStock(variety).Select(s => s.Consumable).ToArray(),
-            consumables.GetDesignated);
+            consumables.GetStationStock,
+            (device, variety) => [.. consumables.GetDesignated(device, variety)
+                .Select(id => (Id: id, consumables.GetConsumable(id).Location))
+                .Where(c => c.Location is AtStation)
+                .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))],
+            consumables.StationSelection,
+            (station, shortage) => supply.GetValueOrDefault((station, shortage.Device, shortage.Load.Kind)));
 
         // 必要時刻の順。同じなら届けるほうを先に頼む
         var trips = deliveries.Trips
@@ -442,8 +467,27 @@ public sealed class ToolPlanningService(
 
             if (target is null)
             {
-                var station = consumables.StationEndpoint(SingleStation());
-                await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), Device: null, CargoRemains: false), station, now, cancellationToken).ConfigureAwait(false);
+                // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ
+                var kind = carried.Select(c => consumables.GetConsumable(c.Id).Kind).OfType<ConsumableKind>().FirstOrDefault();
+                var carrier = kind is not null ? LoadOf(kind).Carriage.Carrier : (consumables.CarrierTypes is [var first, ..] ? first : null);
+                if (carrier is null)
+                {
+                    continue; // 運ぶキャリアがわからないので、返す先を決められない（積んだまま待つ）
+                }
+
+                var station = await ReturnStationAsync(
+                    carried.Select(c => c.Id).FirstOrDefault(id => consumables.OriginOf(id) is KnownOrigin) ?? carried[0].Id,
+                    kind,
+                    DistanceStart.FromAgvHolding(loadedBy),
+                    carrier,
+                    new DistanceCache(dispatching),
+                    cancellationToken).ConfigureAwait(false);
+                if (station is null)
+                {
+                    continue; // 行けるステーションがないので、積んだまま待つ
+                }
+
+                await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), Device: null, CargoRemains: false), consumables.StationEndpoint(station), now, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -550,11 +594,10 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        var station = SingleStation();
         foreach (var trip in tripList)
         {
             var deviceEnd = consumables.DeviceEndpoint(trip.Device);
-            var stationEnd = consumables.StationEndpoint(station);
+            var stationEnd = consumables.StationEndpoint(trip.Station);
             var (source, destination) = trip.Kind == TripKind.Delivery ? (stationEnd, deviceEnd) : (deviceEnd, stationEnd);
 
             if (trip.Kind == TripKind.Delivery)
@@ -583,14 +626,42 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
-    /// 使うステーション。ステーションの選び方のルールが決まるまでは、登録されている唯一のステーションを使う。
+    /// 回収したものを返すステーション（<see cref="StationChooser.ReturnTo"/>）。消耗品の種類がわからなければ、どのステーションも候補にする。
     /// </summary>
-    private StationId SingleStation()
+    private async Task<StationId?> ReturnStationAsync(
+        ConsumableId consumable, ConsumableKind? kind, DistanceStart from, CarrierTypeId carrier, DistanceCache distances, CancellationToken cancellationToken)
     {
-        var stations = consumables.Stations;
-        return stations.Count == 1
-            ? stations[0]
-            : throw new InvalidOperationException($"ステーションが {stations.Count} 台あります。ステーションの選び方のルールが決まるまでは、1台だけにしてください。");
+        var handling = kind is not null ? consumables.StationsHandling(kind) : consumables.Stations;
+        var distance = new Dictionary<StationId, int?>();
+        foreach (var station in handling)
+        {
+            distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, carrier, cancellationToken).ConfigureAwait(false);
+        }
+
+        return StationChooser.ReturnTo(consumables.OriginOf(consumable), handling, station => distance.GetValueOrDefault(station));
+    }
+
+    /// <summary>1回の判断のあいだ、同じ組の経路の距離を何度も配車に聞かない。</summary>
+    private sealed class DistanceCache(IDispatchingService dispatching)
+    {
+        private readonly Dictionary<(DistanceStart From, PanelId To, CarrierTypeId Carrier), int?> _known = [];
+
+        /// <returns>経路の距離（mm）。行けなければ null。</returns>
+        public async Task<int?> GetAsync(DistanceStart from, PanelId to, CarrierTypeId carrier, CancellationToken cancellationToken)
+        {
+            if (!_known.TryGetValue((from, to, carrier), out var distance))
+            {
+                distance = await dispatching.EstimateDistanceAsync(from, to, carrier, cancellationToken).ConfigureAwait(false) switch
+                {
+                    ReachableDistance reachable => reachable.Millimeters,
+                    UnreachableDistance => null,
+                    var other => throw new InvalidOperationException($"知らない距離の見積もりです（{other}）。"),
+                };
+                _known[(from, to, carrier)] = distance;
+            }
+
+            return distance;
+        }
     }
 
     private static DateTimeOffset Since<TKey>(Dictionary<TKey, DateTimeOffset> since, TKey key, DateTimeOffset now)

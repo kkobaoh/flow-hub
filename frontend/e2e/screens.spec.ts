@@ -224,7 +224,7 @@ test('消耗品の構成：加工の種類と品種を加え、入庫の予定�
   expect(errors).toEqual([]);
 });
 
-test('消耗品の構成：装置のストッカーを加えて外し、ステーションは1台だけ', async ({ page }) => {
+test('消耗品の構成：装置のストッカーを加えて外し、ステーションを2台目も加えられる', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/consumableConfig');
 
@@ -246,7 +246,7 @@ test('消耗品の構成：装置のストッカーを加えて外し、ステ�
 
   await page.getByRole('tab', { name: 'ステーション' }).click();
   await expect(page.getByRole('row', { name: /ST-1/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ステーションを加える' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'ステーションを加える' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

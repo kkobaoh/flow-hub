@@ -28,9 +28,6 @@ public enum ConfigurationChangeResult
 
     /// <summary>減らしたあとのスロットの数より、ストッカーの設定の個数の合計が多い。</summary>
     ExceedsStockerSetting,
-
-    /// <summary>ステーションは1台だけ（ステーションの選び方のルールが決まるまで）。</summary>
-    StationLimit,
 }
 
 /// <summary>

@@ -1289,7 +1289,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var noKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": [] }""");
         var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["cutter", "peeler"] }""");
         var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["peeler"] }""");
-        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S", "kinds": ["peeler"] }""");
+        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S", "kinds": ["peeler"] }"""); // 受け渡しパネルが使われている
         var oldest = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "oldest" }""");
         var unknownRule = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "random" }""");
         var deleted = await OperateAsync(client, "/configuration/devices/DEV-2/delete", "{}");
@@ -1305,7 +1305,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, noKinds.Status);
         Assert.Equal(HttpStatusCode.BadRequest, mixedKinds.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), station);
-        Assert.Equal((HttpStatusCode.OK, "stationLimit"), secondStation);
+        Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), secondStation);
         Assert.Equal((HttpStatusCode.OK, "saved"), oldest);
         Assert.Equal(HttpStatusCode.BadRequest, unknownRule.Status);
         Assert.Equal(StationSelectionRule.Oldest, system.Consumables.StationSelection);

@@ -202,6 +202,10 @@ public sealed partial class ConsumablesService(
     /// <summary>ステーションの選び方。</summary>
     public StationSelectionRule StationSelection => Locked(() => _stationSelection);
 
+    /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
+    public IReadOnlyList<StationId> StationsHandling(ConsumableKind kind) => Locked(() =>
+        _stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
+
     /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
     public ConsumableOrigin OriginOf(ConsumableId id) => Locked(() =>
         _consumables.TryGetValue(id, out var consumable) && consumable.Location is not AtStation && _origins.TryGetValue(id, out var station)
@@ -1022,13 +1026,18 @@ public sealed partial class ConsumablesService(
     private void Put(ConsumableView after)
     {
         var before = _consumables.GetValueOrDefault(after.Id);
-        if (before?.Location is AtStation from && after.Location is not AtStation)
-        {
-            _origins[after.Id] = from.Station; // ステーションを出た
-        }
-
+        NoteDeparture(after.Id, before?.Location, after.Location);
         _consumables[after.Id] = after;
         Record(after.Id, HistoryChanges.Between(before is null ? null : StateOf(before), StateOf(after)));
+    }
+
+    /// <summary>ステーションを出たら、出したステーションを覚える（回収したものを返す先）。</summary>
+    private void NoteDeparture(ConsumableId id, ConsumableLocation? before, ConsumableLocation after)
+    {
+        if (before is AtStation from && after is not AtStation)
+        {
+            _origins[id] = from.Station;
+        }
     }
 
     /// <summary>消耗品を記録から消し（システムの外に出た）、これまでの動きに残す。</summary>
