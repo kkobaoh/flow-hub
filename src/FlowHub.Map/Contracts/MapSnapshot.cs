@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using FlowHub.Map.Domain;
 
 namespace FlowHub.Map.Contracts;
 

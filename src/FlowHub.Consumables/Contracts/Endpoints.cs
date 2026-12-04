@@ -1,6 +1,5 @@
-using FlowHub.Consumables.Contracts;
 
-namespace FlowHub.Consumables.Domain;
+namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
 /// 配車に渡す「受け渡しの相手」の参照の書き方。配車にとっては中身のわからない文字列。

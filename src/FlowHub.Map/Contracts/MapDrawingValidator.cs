@@ -1,7 +1,6 @@
 using System.Globalization;
-using FlowHub.Map.Contracts;
 
-namespace FlowHub.Map.Domain;
+namespace FlowHub.Map.Contracts;
 
 /// <summary>
 /// 画面に描くための情報の検証（docs/domain.md「パネルとマップ」）。違反をすべて集める。

@@ -1,6 +1,5 @@
-using FlowHub.Map.Contracts;
 
-namespace FlowHub.Map.Domain;
+namespace FlowHub.Map.Contracts;
 
 /// <summary>
 /// マップの検証。違反をすべて集めて返す。

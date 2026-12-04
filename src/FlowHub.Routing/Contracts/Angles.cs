@@ -1,6 +1,5 @@
-using FlowHub.Routing.Contracts;
 
-namespace FlowHub.Routing.Domain;
+namespace FlowHub.Routing.Contracts;
 
 /// <summary>
 /// 絶対角度（1度単位、0度以上360度未満）の計算。

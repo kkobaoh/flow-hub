@@ -1,6 +1,5 @@
-using FlowHub.PathPlanning.Contracts;
 
-namespace FlowHub.PathPlanning.Domain;
+namespace FlowHub.PathPlanning.Contracts;
 
 /// <summary>
 /// 角度（度）の決まり。

@@ -175,7 +175,7 @@ public sealed record ExactArrivalHeading : ArrivalHeading
     /// <param name="Degrees">絶対角度（0〜359）。</param>
     public ExactArrivalHeading(int Degrees)
     {
-        Domain.Degrees.ThrowIfOutOfRange(Degrees);
+        Contracts.Degrees.ThrowIfOutOfRange(Degrees);
         this.Degrees = Degrees;
     }
 
