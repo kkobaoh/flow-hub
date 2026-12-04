@@ -179,4 +179,36 @@ public class ConsumablesPlateTransferTests
         Assert.Equal(ConfigurationChangeResult.PlacesOccupied, await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [1], PlatePlaces: 0), Panels, None));
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [1], PlatePlaces: 1), Panels, None));
     }
+
+    [Fact]
+    public async Task 様子に頼んでいるプレートと空のプレートを出す()
+    {
+        var f = await RequestedAsync();
+
+        var statuses = f.Service.ReadStatuses();
+
+        var places = Assert.Single(statuses.Devices).PlatePlaces;
+        Assert.Equal(new RequestedPlacePlate(f.Request, Station, PlateRequestStage.Requested), places[0].Plate);
+        Assert.Equal(PlacePlate.None, places[1].Plate);
+        var station = Assert.Single(statuses.Stations);
+        Assert.Equal([new PlateTypeCount(Plate, 1)], station.EmptyPlates);
+        var request = Assert.Single(station.PlateRequests);
+        Assert.Equal((f.Request, Device, 1, PlateRequestStage.Requested, T0, false), (request.Request, request.Device, request.Place, request.Stage, request.RequestedAt, request.Unanswered));
+        Assert.Equal([new PlaceCount(CutterA, 2)], request.Contents);
+    }
+
+    [Fact]
+    public async Task 降ろしたプレートは載っている消耗品とともに置き場所の様子に出しステーションの頼みから消す()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A2, A1], None);
+        await LoadAndUnloadAsync(f, [A2, A1]);
+        await f.Service.ReportTransferCompletedAsync(Transport, [A2, A1], None);
+
+        var statuses = f.Service.ReadStatuses();
+
+        var plate = Assert.IsType<PlacedPlacePlate>(Assert.Single(statuses.Devices).PlatePlaces[0].Plate);
+        Assert.Equal([A1, A2], plate.Consumables.Select(c => c.Id));
+        Assert.Empty(Assert.Single(statuses.Stations).PlateRequests);
+    }
 }

@@ -184,6 +184,42 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(new StationStatusView("ST-1", 1, 2, [new StationLineView("DR-5", 3, 0, 2)], [], "S"), Assert.Single(snapshot.Stations));
     }
 
+    [Fact]
+    public async Task 置き場所のプレートとステーションの空のプレートと頼んでいるプレートを送る()
+    {
+        var requestedAt = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+        var held = new HeldConsumable(new ConsumableId("A-1"), ConsumableVariety.Of(new VarietyId("CA")), ConsumableCondition.New, false, false, new NotRecovering());
+        _equipment = () => new ConsumablesStatuses(
+            [new DeviceStatus(new DeviceId("DEV-1"), 0, 0, [], [], [], new SlotSummary(0, 0, 0), [], [], [], new PanelId("D1"))
+            {
+                PlatePlaces =
+                [
+                    new PlatePlaceLine(1, [new PlaceCount(new VarietyId("CA"), 2)]) { Plate = new RequestedPlacePlate(new PlateRequestId(3), new StationId("ST-1"), PlateRequestStage.Accepted) },
+                    new PlatePlaceLine(2, []) { Plate = new PlacedPlacePlate([held]) },
+                    new PlatePlaceLine(3, []),
+                ],
+            }],
+            [new StationStatus(new StationId("ST-1"), 0, 0, [], [], new PanelId("S"))
+            {
+                EmptyPlates = [new PlateTypeCount(new PlateTypeId("PL"), 4)],
+                PlateRequests = [new StationPlateRequest(new PlateRequestId(3), new DeviceId("DEV-1"), 1, [new PlaceCount(new VarietyId("CA"), 2)], PlateRequestStage.Accepted, requestedAt, Unanswered: false)],
+            }],
+            []);
+        Attach();
+
+        var snapshot = Assert.Single(_feed.Current().Select(m => m.Payload).OfType<EquipmentStatusSnapshot>());
+        Assert.Equal(
+            [
+                new PlacePlateView("requested", 3, "ST-1", "accepted", []),
+                new PlacePlateView("placed", null, null, null, [new HeldView("A-1", "CA", "new", false, false, new RecoveryView("none", null))]),
+                PlacePlateView.None,
+            ],
+            Assert.Single(snapshot.Devices).PlatePlaces.Select(p => p.Plate));
+        var station = Assert.Single(snapshot.Stations);
+        Assert.Equal([new PlateTypeCountView("PL", 4)], station.EmptyPlates);
+        Assert.Equal([new StationPlateRequestView(3, "DEV-1", 1, [new PlaceCountView("CA", 2)], "accepted", requestedAt, false)], station.PlateRequests);
+    }
+
     // ---- 消耗品ごとの記録 ----
 
     [Fact]

@@ -113,9 +113,9 @@ public sealed partial class ConsumablesService
             Handover: HeldWhere(l => l is AtTransferUnit u && u.Device == device),
             TransferPanel: Layout(device).TransferPanel)
         {
-            PlatePlaces = [.. Enumerable.Range(1, Layout(device).PlatePlaces).Select(place => deviceSetting.Places.TryGetValue(place, out var placeSetting)
+            PlatePlaces = [.. Enumerable.Range(1, Layout(device).PlatePlaces).Select(place => (deviceSetting.Places.TryGetValue(place, out var placeSetting)
                 ? new PlatePlaceLine(place, [.. placeSetting.Counts.OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value))]) { Priority = placeSetting.Priority }
-                : new PlatePlaceLine(place, []))],
+                : new PlatePlaceLine(place, [])) with { Plate = PlacePlateOf(device, place, Held) })],
         };
     }
 
@@ -146,7 +146,33 @@ public sealed partial class ConsumablesService
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new StationItem(c.Id, VarietyOf(c), c.Condition, _arrivals[c.Id].At, StationItemStateOf(c)))
             .ToArray();
-        return new StationStatus(station, here.Count(c => c.NeedsCheck), _outstanding.Values.Sum(), stock, items, Station(station).TransferPanel);
+        return new StationStatus(station, here.Count(c => c.NeedsCheck), _outstanding.Values.Sum(), stock, items, Station(station).TransferPanel)
+        {
+            EmptyPlates = [.. _emptyPlates
+                .Where(e => e.Key.Station == station)
+                .OrderBy(e => e.Key.PlateType.Value, StringComparer.Ordinal)
+                .Select(e => new PlateTypeCount(e.Key.PlateType, e.Value))],
+            PlateRequests = [.. _plateRequests.Values
+                .Where(r => r.Station == station)
+                .OrderBy(r => r.Id.Value)
+                .Select(r => new StationPlateRequest(r.Id, r.Device, r.Place, r.Contents, r.Stage, r.RequestedAt, r.UnansweredNoticed))],
+        };
+    }
+
+    /// <summary>置き場所のプレートの様子（置いてあれば載っているもの、頼んでいればその頼み）。</summary>
+    private PlacePlate PlacePlateOf(DeviceId device, int place, Func<ConsumableView, HeldConsumable> held)
+    {
+        if (_placedPlates.ContainsKey((device, place)))
+        {
+            return new PlacedPlacePlate([.. _consumables.Values
+                .Where(c => c.Location == new OnPlate(device, place))
+                .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
+                .Select(held)]);
+        }
+
+        return _plateRequests.Values.FirstOrDefault(r => r.Device == device && r.Place == place) is { } request
+            ? new RequestedPlacePlate(request.Id, request.Station, request.Stage)
+            : PlacePlate.None;
     }
 
     /// <summary>ステーションにある消耗品の状態（要確認、出庫を頼んだ、届ける予約、指名、の順に1つ）。</summary>

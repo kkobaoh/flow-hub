@@ -53,8 +53,11 @@ public sealed record PlatePlaceLine(int Place, IReadOnlyList<PlaceCount> Counts)
     /// <summary>装置ごとの優先度（空なら順位なし）。</summary>
     public DevicePriority Priority { get; init; } = DevicePriority.Unranked;
 
+    /// <summary>置き場所のプレート（ない、頼んでいる、置いてある）。</summary>
+    public PlacePlate Plate { get; init; } = PlacePlate.None;
+
     public bool Equals(PlatePlaceLine? other) =>
-        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts);
+        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate;
 
     public override int GetHashCode() => HashCode.Combine(Place, Priority, Counts.Count);
 }
@@ -94,3 +97,54 @@ public sealed record PlateCarrierSet : PlateCarrier
 
 /// <summary>ステーションにある、あるプレートの種類の空のプレートの枚数。</summary>
 public sealed record EmptyPlateCount(StationId Station, int Count);
+
+/// <summary>置き場所のプレートの様子。</summary>
+public abstract record PlacePlate
+{
+    private protected PlacePlate()
+    {
+    }
+
+    /// <summary>プレートがなく、頼んでもいない。</summary>
+    public static PlacePlate None { get; } = new NoPlacePlate();
+}
+
+/// <summary>プレートがなく、頼んでもいない。</summary>
+public sealed record NoPlacePlate : PlacePlate
+{
+    internal NoPlacePlate()
+    {
+    }
+}
+
+/// <summary>ステーションにプレートを頼んでいる（届けている途中も）。</summary>
+public sealed record RequestedPlacePlate(PlateRequestId Request, StationId Station, PlateRequestStage Stage) : PlacePlate;
+
+/// <summary>プレートが置いてあり、載っている消耗品（ID の順）。</summary>
+public sealed record PlacedPlacePlate(IReadOnlyList<HeldConsumable> Consumables) : PlacePlate
+{
+    public bool Equals(PlacedPlacePlate? other) => other is not null && Consumables.SequenceEqual(other.Consumables);
+
+    public override int GetHashCode() => Consumables.Count;
+}
+
+/// <summary>ステーションにある、あるプレートの種類の空のプレートの枚数。</summary>
+public sealed record PlateTypeCount(PlateTypeId PlateType, int Count);
+
+/// <summary>ステーションに頼んでいるプレート（画面に出す）。</summary>
+/// <param name="Unanswered">応答もできた知らせもないまま、決まった時間がたったか。</param>
+public sealed record StationPlateRequest(
+    PlateRequestId Request,
+    DeviceId Device,
+    int Place,
+    IReadOnlyList<PlaceCount> Contents,
+    PlateRequestStage Stage,
+    DateTimeOffset RequestedAt,
+    bool Unanswered)
+{
+    public bool Equals(StationPlateRequest? other) =>
+        other is not null && Request == other.Request && Device == other.Device && Place == other.Place && Contents.SequenceEqual(other.Contents)
+        && Stage == other.Stage && RequestedAt == other.RequestedAt && Unanswered == other.Unanswered;
+
+    public override int GetHashCode() => HashCode.Combine(Request, Stage, Unanswered);
+}
