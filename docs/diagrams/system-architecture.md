@@ -116,6 +116,6 @@ flowchart TD
     Notifications --- SNotifications
 ```
 
-- 矢印は「参照してよい」向きです（CLAUDE.md の依存の向き）。イベントは逆の向き（参照される側から、参照する側へ）に、コミットのあとプロセスの中で届きます（BuildingBlocks の `InProcessEventBus`）。BuildingBlocks への線は省いています。
+- 矢印は「参照してよい」向きです（AGENTS.md の依存の向き）。イベントは逆の向き（参照される側から、参照する側へ）に、コミットのあとプロセスの中で届きます（BuildingBlocks の `InProcessEventBus`）。BuildingBlocks への線は省いています。
 - ルーティングと全台の経路の計画は状態を持たず、DB もありません。消耗品の搬送計画は、状態をメモリにだけ持ち、DB はありません。
 - `clients/` は `src/` を参照しません。サーバーで `FlowHub.Client` を参照するのは、外部との窓口だけです。

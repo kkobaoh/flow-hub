@@ -8,7 +8,7 @@ using FlowHub.Traffic.Application;
 namespace FlowHub.ArchitectureTests;
 
 /// <summary>
-/// 層の間の依存の向きと、イベントのルール（CLAUDE.md「ルール」「コンテキストの間のやり取り」）を守らせるテスト。
+/// 層の間の依存の向きと、イベントのルール（AGENTS.md「ルール」「コンテキストの間のやり取り」）を守らせるテスト。
 /// </summary>
 public class LayerAndEventRulesTests
 {

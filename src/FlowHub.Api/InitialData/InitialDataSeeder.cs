@@ -38,7 +38,7 @@ public sealed class InitialDataException : Exception
 }
 
 /// <summary>
-/// 開発用の初期データ（JSON ファイル）を DB に入れる（docs/plan.md「初期データ」）。
+/// 開発用の初期データ（JSON ファイル）を DB に入れる（docs/development.md「初期データ」）。
 /// マップ、交通整理、配車、消耗品の管理の4つの DB がすべて空のときだけ、まとめて入れる。
 /// 入れる前に全体を確かめ、ファイルがないか中身が正しくなければ、何も入れずにログに出して <see cref="InitialDataException"/> を投げる。
 /// </summary>

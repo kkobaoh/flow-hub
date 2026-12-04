@@ -12,7 +12,7 @@
 ## 第0段：前提を頭に入れる（写経はしない）
 
 - [ ] [domain.md](domain.md) の用語と [screens.md](screens.md) の画面一覧を読む
-- [ ] [CLAUDE.md](../CLAUDE.md) の「コンテキスト」と「依存の向き」の表を読む
+- [ ] [AGENTS.md](../AGENTS.md) の「コンテキスト」と「依存の向き」の表を読む
 - [ ] [Directory.Build.props](../Directory.Build.props)、[Directory.Packages.props](../Directory.Packages.props)、[global.json](../global.json) に目を通す
 
 ## 第1段：土台（約200行）
@@ -108,4 +108,4 @@
 ## 進め方のヒント
 
 - **短く一周したいとき** は、BuildingBlocks → Map → Routing → Dispatching の Domain だけ（約2,500行）で、設計の考え方の大部分をつかめます。
-- 1つのコンテキストを写し終えるたびに、[CLAUDE.md](../CLAUDE.md) の「設計の観点」を読み直し、「この書き方はどの観点のためか」を確かめます。
+- 1つのコンテキストを写し終えるたびに、[AGENTS.md](../AGENTS.md) の「設計の観点」を読み直し、「この書き方はどの観点のためか」を確かめます。

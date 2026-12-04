@@ -5,7 +5,7 @@ namespace FlowHub.ArchitectureTests;
 /// <summary>プロジェクトの役割。</summary>
 internal enum ProjectRole
 {
-    /// <summary>コンテキスト（CLAUDE.md の「コンテキスト」）。</summary>
+    /// <summary>コンテキスト（AGENTS.md の「コンテキスト」）。</summary>
     Context,
 
     /// <summary>コンテキストの間のやり取りの部品（BuildingBlocks）。</summary>
@@ -22,7 +22,7 @@ internal enum ProjectRole
 internal sealed record ProjectRule(string Name, ProjectRole Role, IReadOnlyList<string> MayReference);
 
 /// <summary>
-/// プロジェクトの間の依存の決まり。**依存の向きの決まりのもとは、ここだけ**（CLAUDE.md は、ここを指す）。
+/// プロジェクトの間の依存の決まり。**依存の向きの決まりのもとは、ここだけ**（AGENTS.md は、ここを指す）。
 /// 決まりを変えるときは、構成の決めごとなので、ユーザーに確認してからここを直す。
 /// </summary>
 internal static class ContextRules
