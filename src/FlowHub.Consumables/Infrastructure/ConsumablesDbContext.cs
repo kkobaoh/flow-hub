@@ -78,6 +78,19 @@ internal sealed class ConsumablesSettingRow
 
     /// <summary>ステーションの選び方（<c>Nearest</c>、<c>Oldest</c>）。</summary>
     public string StationSelection { get; set; } = string.Empty;
+
+    /// <summary>プレートを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
+    public string? PlateCarrier { get; set; }
+}
+
+/// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
+internal sealed class EmptyPlateRow
+{
+    public string StationId { get; set; } = string.Empty;
+
+    public string PlateTypeId { get; set; } = string.Empty;
+
+    public int Count { get; set; }
 }
 
 /// <summary>ステーションが扱える消耗品の種類。</summary>
@@ -182,6 +195,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<ConsumablesSettingRow> Settings => Set<ConsumablesSettingRow>();
 
+    public DbSet<EmptyPlateRow> EmptyPlates => Set<EmptyPlateRow>();
+
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
 
     public DbSet<PlateTypeRow> PlateTypes => Set<PlateTypeRow>();
@@ -242,6 +257,17 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.StationSelection).HasMaxLength(IdLength);
+            entity.Property(s => s.PlateCarrier).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<EmptyPlateRow>(entity =>
+        {
+            entity.ToTable("empty_plates");
+            entity.HasKey(e => new { e.StationId, e.PlateTypeId });
+            entity.Property(e => e.StationId).HasMaxLength(IdLength);
+            entity.Property(e => e.PlateTypeId).HasMaxLength(IdLength);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PlateTypeRow>().WithMany().HasForeignKey(e => e.PlateTypeId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<StationKindRow>(entity =>

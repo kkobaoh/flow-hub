@@ -19,6 +19,7 @@ namespace FlowHub.Api.Composition;
 /// - 加工の種類：<c>POST /configuration/process-types</c>（<c>{ "id" }</c>）、<c>/configuration/process-types/{id}/delete</c>。
 /// - 消耗品の種類の設定：<c>POST /configuration/kinds/{id}/edit</c>（<c>{ "processType", "plate" }</c> か <c>{ "processType", "carrier", "capacity" }</c>。運び方に合うほう）。
 /// - プレートの種類：<c>POST /configuration/plate-types</c>（<c>{ "id", "capacity" }</c>）、<c>/configuration/plate-types/{id}/edit</c>（<c>{ "capacity" }</c>）、<c>/configuration/plate-types/{id}/delete</c>。
+/// - プレートを運ぶキャリアの種類：<c>POST /configuration/plate-carrier</c>（<c>{ "carrier" }</c>）。権限はプレートの種類の変更。
 /// - 品種：<c>POST /configuration/varieties</c>（<c>{ "id", "kind" }</c>）、<c>/configuration/varieties/{id}/edit</c>（<c>{ "kind" }</c>）、<c>/configuration/varieties/{id}/delete</c>。
 /// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数], "platePlaces" }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots", "platePlaces" }</c>）、<c>/configuration/devices/{id}/delete</c>。
 /// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/delete</c>。
@@ -60,6 +61,10 @@ internal static partial class ConfigurationEndpoints
         commands.MapGroup("").RequireScreenCommand("plateTypeEdit").MapPost("/plate-types/{id}/edit", (string id, PlateTypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "プレートの種類の変更", id, () =>
                 consumables.UpdatePlateTypeAsync(ToPlateType(id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("plateTypeEdit").MapPost("/plate-carrier", (PlateCarrierBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "プレートを運ぶキャリアの種類の設定", body.Carrier ?? "", () =>
+                consumables.SetPlateCarrierAsync(new CarrierTypeId(Required(body.Carrier, "キャリアの種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("plateTypeDelete").MapPost("/plate-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "プレートの種類の削除", id, () =>
@@ -204,6 +209,8 @@ internal static partial class ConfigurationEndpoints
     private sealed record ProcessTypeBody(string? Id);
 
     private sealed record KindBody(string? ProcessType, string? Plate, string? Carrier, int? Capacity);
+
+    private sealed record PlateCarrierBody(string? Carrier);
 
     private sealed record PlateTypeBody(string? Id, int? Capacity);
 

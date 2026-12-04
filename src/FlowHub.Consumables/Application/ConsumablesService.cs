@@ -105,6 +105,12 @@ public sealed partial class ConsumablesService(
     /// <summary>ステーションの選び方。</summary>
     private StationSelectionRule _stationSelection = StationSelectionRule.Nearest;
 
+    /// <summary>プレートを運ぶキャリアの種類。</summary>
+    private PlateCarrier _plateCarrier = PlateCarrier.NotSet;
+
+    /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数（ステーションの知らせを正とする）。</summary>
+    private readonly Dictionary<(StationId Station, PlateTypeId PlateType), int> _emptyPlates = [];
+
     /// <summary>出庫を頼んで、まだ出ていない消耗品（届ける候補にしない）。</summary>
     private readonly HashSet<ConsumableId> _shipping = [];
 
@@ -157,6 +163,12 @@ public sealed partial class ConsumablesService(
             }
 
             _stationSelection = configuration.StationSelection;
+            _plateCarrier = configuration.PlateCarrier;
+            foreach (var empty in configuration.EmptyPlates)
+            {
+                Station(empty.Station);
+                _emptyPlates[(empty.Station, empty.PlateType)] = empty.Count;
+            }
 
             foreach (var arrival in configuration.ExpectedArrivals)
             {
@@ -185,12 +197,13 @@ public sealed partial class ConsumablesService(
             _stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
             Endpoints.Station(station)));
 
-    /// <summary>専用 AGV 搬送の消耗品の種類にあるキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
+    /// <summary>専用 AGV 搬送の消耗品の種類にあるキャリアの種類と、プレートを運ぶキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
     public IReadOnlyList<CarrierTypeId> CarrierTypes =>
         Locked(() => _kinds.Values
             .Select(k => k.Carriage)
             .OfType<CarrierCarriage>()
             .Select(c => c.Carrier)
+            .Concat(_plateCarrier is PlateCarrierSet plate ? [plate.Carrier] : [])
             .Distinct()
             .OrderBy(c => c.Value, StringComparer.Ordinal)
             .ToArray());

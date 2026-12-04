@@ -379,6 +379,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             processKinds={server.configuration.snapshot.processKinds}
             kinds={server.configuration.snapshot.kinds}
             plateTypes={server.configuration.snapshot.plateTypes}
+            plateCarrier={server.configuration.snapshot.plateCarrier}
+            onSetPlateCarrier={(carrier) => operateConfiguration({ kind: 'setPlateCarrier', carrier })}
             varieties={server.configuration.snapshot.varieties}
             devices={server.configuration.snapshot.devices}
             stations={server.configuration.snapshot.stations}

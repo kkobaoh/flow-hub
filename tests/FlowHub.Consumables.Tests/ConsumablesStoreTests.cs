@@ -455,6 +455,24 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task プレートを運ぶキャリアの種類と空のプレートの枚数を保存し次に開いたときに戻す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        Assert.Equal(PlateCarrier.NotSet, (await store.LoadAsync(Token)).PlateCarrier);
+
+        store.SavePlateCarrier(new CarrierTypeId("plate-carrier"));
+        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 3);
+        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 2);
+
+        var configuration = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal(PlateCarrier.Of(new CarrierTypeId("plate-carrier")), configuration.PlateCarrier);
+        Assert.Equal(StationSelectionRule.Nearest, configuration.StationSelection);
+        Assert.Equal([new EmptyPlatesConfiguration(Station, new PlateTypeId("PL"), 2)], configuration.EmptyPlates);
+    }
+
+    [Fact]
     public async Task ステーションの選び方を保存し次に開いたときに戻す()
     {
         var store = await OpenAsync();

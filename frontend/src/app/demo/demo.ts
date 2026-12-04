@@ -326,7 +326,7 @@ export const demoCarriers: readonly string[] = ['[キャリアの種類A]', '[�
 export const demoProcessKinds: readonly ProcessKind[] = [{ name: '[加工の種類A]' }, { name: '[加工の種類B]' }];
 
 /** 見本のプレートの種類。 */
-export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'] }];
+export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }];
 
 /** 見本の消耗品の種類と、その設定。 */
 export const demoKinds: readonly ConsumableKindConfig[] = [

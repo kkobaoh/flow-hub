@@ -47,6 +47,8 @@ export interface ToolSettingsPageProps {
   readonly kinds: readonly ConsumableKindConfig[];
   /** プレートの種類。 */
   readonly plateTypes: readonly PlateTypeConfig[];
+  /** プレートを運ぶキャリアの種類（まだ決めていなければ null）。 */
+  readonly plateCarrier: string | null;
   readonly varieties: readonly Variety[];
   readonly devices: readonly DeviceConfig[];
   readonly stations: readonly StationConfig[];
@@ -66,6 +68,7 @@ export interface ToolSettingsPageProps {
   readonly onSaveKind: (kind: string, setup: KindSetup) => Promise<string | null>;
   readonly onSavePlateType: (original: string | null, plate: { readonly id: string; readonly capacity: number }) => Promise<string | null>;
   readonly onDeletePlateType: (id: string) => Promise<string | null>;
+  readonly onSetPlateCarrier: (carrier: string) => Promise<string | null>;
   readonly onSaveVariety: (original: string | null, variety: { readonly name: string; readonly kind: string }) => Promise<string | null>;
   readonly onDeleteVariety: (name: string) => Promise<string | null>;
   readonly onAddId: (variety: string, id: string) => Promise<string | null>;
@@ -235,12 +238,19 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
       )}
 
       {tab === 'plate' && (
+        <PlateCarrierField
+          current={props.plateCarrier}
+          disabled={!serverEnabled || !canEdit}
+          onSave={(carrier) => void send(() => props.onSetPlateCarrier(carrier))}
+        />
+      )}
+      {tab === 'plate' && (
         <Table
           note="1枚のプレートに載る個数は、プレートの種類で決まります（どの品種でも同じ）。兼用 AGV のキャリアには、プレートが1枚入ります。"
           addLabel="プレートの種類を加える"
           allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'plate', target: null })}
-          columns={['プレートの種類', '使う消耗品の種類', '1枚に載る個数']}
+          columns={['プレートの種類', '使う消耗品の種類', '1枚に載る個数', 'ステーションの空のプレート']}
           notice={noticeLine}
         >
           {props.plateTypes.map((p) => (
@@ -248,6 +258,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
               <td className={`${td} font-bold`}>{p.id}</td>
               <td className={td}>{p.usedBy.map((k) => kindName(k, props.kinds)).join('、') || 'なし'}</td>
               <td className={`${td} ${num}`}>{p.capacity}</td>
+              <td className={td}>{p.emptyPlates.map((e) => `${e.station}：${e.count}枚`).join('、') || '－'}</td>
               <td className="px-3 py-1.5">
                 {rowActions(
                   plateTypeDeleteBlockedReason(p, props.kinds),
@@ -514,6 +525,23 @@ function Table({
         </table>
       </div>
     </section>
+  );
+}
+
+/** プレートを運ぶキャリアの種類（1つだけ）。入れて「決める」で保存する。 */
+function PlateCarrierField({ current, disabled, onSave }: { readonly current: string | null; readonly disabled: boolean; readonly onSave: (carrier: string) => void }) {
+  const [draft, setDraft] = useState(current ?? '');
+  const trimmed = draft.trim();
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <TextField label="プレートを運ぶキャリアの種類" value={draft} onChange={setDraft} />
+      </div>
+      <button type="button" disabled={disabled || trimmed === '' || trimmed === current} onClick={() => onSave(trimmed)} className={plainButton}>
+        決める
+      </button>
+      {current === null && <p className="m-0 w-full text-[13px] font-bold text-attention">まだ決めていないので、プレートの搬送を頼めません。</p>}
+    </div>
   );
 }
 

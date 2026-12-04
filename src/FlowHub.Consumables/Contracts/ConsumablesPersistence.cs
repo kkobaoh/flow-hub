@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -52,6 +53,12 @@ public interface IConsumablesPersistence
 
     /// <summary>ステーションの選び方を保存する。</summary>
     void SaveStationSelection(StationSelectionRule rule);
+
+    /// <summary>プレートを運ぶキャリアの種類を保存する。</summary>
+    void SavePlateCarrier(CarrierTypeId carrier);
+
+    /// <summary>ステーションの空のプレートの枚数を保存する（なければ加え、あれば置き換える）。</summary>
+    void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count);
 
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationId station);
@@ -124,4 +131,13 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>ステーションの選び方（保存していなければ、装置から近い順）。</summary>
     public StationSelectionRule StationSelection { get; init; } = StationSelectionRule.Nearest;
+
+    /// <summary>プレートを運ぶキャリアの種類（保存していなければ、まだ決めていない）。</summary>
+    public PlateCarrier PlateCarrier { get; init; } = PlateCarrier.NotSet;
+
+    /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数。</summary>
+    public IReadOnlyList<EmptyPlatesConfiguration> EmptyPlates { get; init; } = [];
 }
+
+/// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
+public sealed record EmptyPlatesConfiguration(StationId Station, PlateTypeId PlateType, int Count);

@@ -165,4 +165,33 @@ public class ConsumablesStationKindTests
         Assert.Equal(ConsumableOrigin.Unknown, service.OriginOf(new ConsumableId("P-2")));
         Assert.Equal(ConsumableOrigin.Unknown, service.OriginOf(new ConsumableId("Z-9")));
     }
+
+    [Fact]
+    public async Task プレートを運ぶキャリアの種類は決めるまでなく決めたらキャリアの種類の候補にも入る()
+    {
+        var service = Setup();
+        Assert.Equal(PlateCarrier.NotSet, service.ReadConfiguration().PlateCarrier);
+
+        var result = await service.SetPlateCarrierAsync(new CarrierTypeId("plate-carrier"), None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal(PlateCarrier.Of(new CarrierTypeId("plate-carrier")), service.ReadConfiguration().PlateCarrier);
+        Assert.Equal([new CarrierTypeId("X"), new CarrierTypeId("plate-carrier")], service.CarrierTypes);
+    }
+
+    [Fact]
+    public async Task 空のプレートの枚数はステーションの知らせを正としプレートの種類ごとに出す()
+    {
+        var service = Setup();
+        var plate = new PlateTypeId("PL");
+
+        await service.ReportEmptyPlatesAsync(CutterStation, plate, 3, None);
+        await service.ReportEmptyPlatesAsync(CutterStation, plate, 2, None);
+
+        Assert.Equal(2, service.EmptyPlates(CutterStation, plate));
+        Assert.Equal(0, service.EmptyPlates(PeelerStation, plate));
+        Assert.Equal([new EmptyPlateCount(CutterStation, 2)], service.ReadConfiguration().PlateTypes.Single().EmptyPlates);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ReportEmptyPlatesAsync(CutterStation, plate, -1, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ReportEmptyPlatesAsync(CutterStation, new PlateTypeId("NONE"), 1, None));
+    }
 }

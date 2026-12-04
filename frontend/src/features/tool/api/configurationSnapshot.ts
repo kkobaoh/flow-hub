@@ -18,6 +18,8 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly stations: readonly StationConfig[];
   /** 届ける元のステーションの選び方。 */
   readonly stationSelection: StationSelection;
+  /** プレートを運ぶキャリアの種類（まだ決めていなければ null）。 */
+  readonly plateCarrier: string | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -38,6 +40,13 @@ function records(value: unknown, what: string): readonly Record<string, unknown>
 
 function positiveInteger(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+function count(value: unknown, what: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
   }
   return value;
@@ -104,7 +113,15 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     }),
     plateTypes: records(value.plateTypes, 'プレートの種類').map((p) => {
       const id = text(p.id, 'プレートの種類の ID');
-      return { id, capacity: positiveInteger(p.capacity, `プレートの種類 ${id} の1枚に載る個数`), usedBy: texts(p.usedBy, `プレートの種類 ${id} を使っている消耗品の種類`) };
+      return {
+        id,
+        capacity: positiveInteger(p.capacity, `プレートの種類 ${id} の1枚に載る個数`),
+        usedBy: texts(p.usedBy, `プレートの種類 ${id} を使っている消耗品の種類`),
+        emptyPlates: records(p.emptyPlates, `プレートの種類 ${id} の空のプレート`).map((e) => ({
+          station: text(e.station, `プレートの種類 ${id} の空のプレートのステーション`),
+          count: count(e.count, `プレートの種類 ${id} の空のプレートの枚数`),
+        })),
+      };
     }),
     varieties: records(value.varieties, '品種').map((v) => {
       const name = text(v.id, '品種の名前');
@@ -163,6 +180,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       };
     }),
     stationSelection: selectionOf(value.stationSelection),
+    plateCarrier: value.plateCarrier === null ? null : text(value.plateCarrier, 'プレートを運ぶキャリアの種類'),
   };
 }
 
@@ -172,6 +190,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'editKind'; readonly consumableKind: string; readonly setup: KindSetup }
   | { readonly kind: 'addPlateType' | 'editPlateType'; readonly id: string; readonly capacity: number }
   | { readonly kind: 'deletePlateType'; readonly id: string }
+  | { readonly kind: 'setPlateCarrier'; readonly carrier: string }
   | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
@@ -233,6 +252,8 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: `/configuration/plate-types/${segment(command.id)}/edit`, body: { capacity: command.capacity } };
     case 'deletePlateType':
       return { path: `/configuration/plate-types/${segment(command.id)}/delete`, body: {} };
+    case 'setPlateCarrier':
+      return { path: '/configuration/plate-carrier', body: { carrier: command.carrier } };
     case 'addVariety':
       return { path: '/configuration/varieties', body: { id: command.name, kind: command.consumableKind } };
     case 'editVariety':
@@ -334,6 +355,8 @@ function subjectOf(command: ConfigurationCommand): string {
     case 'editPlateType':
     case 'deletePlateType':
       return 'プレートの種類';
+    case 'setPlateCarrier':
+      return 'プレートを運ぶキャリアの種類';
     case 'addVariety':
     case 'editVariety':
     case 'deleteVariety':

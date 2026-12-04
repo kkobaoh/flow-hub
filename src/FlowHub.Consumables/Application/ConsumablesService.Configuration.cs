@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
 
@@ -21,7 +22,13 @@ public sealed partial class ConsumablesService
             .ToArray();
         var plateTypes = _plateTypes.Values
             .OrderBy(p => p.Id.Value, StringComparer.Ordinal)
-            .Select(p => new PlateTypeView(p, PlateTypeUsers(p.Id)))
+            .Select(p => new PlateTypeView(p, PlateTypeUsers(p.Id))
+            {
+                EmptyPlates = [.. _emptyPlates
+                    .Where(e => e.Key.PlateType == p.Id)
+                    .OrderBy(e => e.Key.Station.Value, StringComparer.Ordinal)
+                    .Select(e => new EmptyPlateCount(e.Key.Station, e.Value))],
+            })
             .ToArray();
         var varieties = _varieties
             .OrderBy(pair => pair.Key.Value, StringComparer.Ordinal)
@@ -37,8 +44,49 @@ public sealed partial class ConsumablesService
             Kinds = kinds,
             PlateTypes = plateTypes,
             StationSelection = _stationSelection,
+            PlateCarrier = _plateCarrier,
         };
     });
+
+    /// <summary>プレートを運ぶキャリアの種類を決める（次の判断から効く）。</summary>
+    public Task<ConfigurationChangeResult> SetPlateCarrierAsync(CarrierTypeId carrier, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(carrier);
+        return ChangeConfigurationAsync("plate-carrier", () =>
+        {
+            _persistence.SavePlateCarrier(carrier);
+            _plateCarrier = PlateCarrier.Of(carrier);
+            return ConfigurationChangeResult.Saved;
+        }, cancellationToken);
+    }
+
+    /// <summary>ステーションの、そのプレートの種類の空のプレートの枚数（知らせがなければ 0）。</summary>
+    public int EmptyPlates(StationId station, PlateTypeId plateType) => Locked(() => _emptyPlates.GetValueOrDefault((station, plateType)));
+
+    /// <summary>
+    /// ステーションが、空のプレートの枚数を知らせてきた（人が足したり抜いたりしたときも）。知らせを正とする。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">枚数が負のとき。</exception>
+    /// <exception cref="InvalidOperationException">ステーションかプレートの種類が登録されていないとき。</exception>
+    public async Task ReportEmptyPlatesAsync(StationId station, PlateTypeId plateType, int count, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plateType);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        await LockedAsync(() =>
+        {
+            Station(station);
+            if (!_plateTypes.ContainsKey(plateType))
+            {
+                throw new InvalidOperationException($"プレートの種類 {plateType} は登録されていません。");
+            }
+
+            _persistence.SaveEmptyPlates(station, plateType, count);
+            _emptyPlates[(station, plateType)] = count;
+            return Task.CompletedTask;
+        }, cancellationToken).ConfigureAwait(false);
+
+        await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>ステーションの選び方を変える（次の判断から効く）。</summary>
     public Task<ConfigurationChangeResult> SetStationSelectionAsync(StationSelectionRule rule, CancellationToken cancellationToken) =>
@@ -177,6 +225,10 @@ public sealed partial class ConsumablesService
 
             _persistence.DeletePlateType(plateType);
             _plateTypes.Remove(plateType);
+            foreach (var key in _emptyPlates.Keys.Where(k => k.PlateType == plateType).ToArray())
+            {
+                _emptyPlates.Remove(key);
+            }
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 

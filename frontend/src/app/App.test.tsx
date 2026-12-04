@@ -443,6 +443,7 @@ describe('App', () => {
         devices: [],
         stations: [],
         stationSelection: 'nearest',
+        plateCarrier: null,
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');

@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables;
@@ -50,6 +51,14 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     }
 
     public void SaveStationSelection(StationSelectionRule rule)
+    {
+    }
+
+    public void SavePlateCarrier(CarrierTypeId carrier)
+    {
+    }
+
+    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count)
     {
     }
 

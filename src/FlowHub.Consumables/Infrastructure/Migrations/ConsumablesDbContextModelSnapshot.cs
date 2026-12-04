@@ -61,6 +61,10 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PlateCarrier")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("StationSelection")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -128,6 +132,26 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasKey("DeviceId", "StockerNumber");
 
                     b.ToTable("device_stockers", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlateRow", b =>
+                {
+                    b.Property<string>("StationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PlateTypeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("StationId", "PlateTypeId");
+
+                    b.HasIndex("PlateTypeId");
+
+                    b.ToTable("empty_plates", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ExpectedArrivalRow", b =>
@@ -330,6 +354,21 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()
                         .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlateRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.PlateTypeRow", null)
+                        .WithMany()
+                        .HasForeignKey("PlateTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

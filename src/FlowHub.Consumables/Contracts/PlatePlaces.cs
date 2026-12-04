@@ -1,3 +1,5 @@
+using FlowHub.Dispatching.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -56,3 +58,39 @@ public sealed record PlatePlaceLine(int Place, IReadOnlyList<PlaceCount> Counts)
 
     public override int GetHashCode() => HashCode.Combine(Place, Priority, Counts.Count);
 }
+
+/// <summary>プレートを運ぶ兼用 AGV のキャリアの種類（どのプレートの種類でも1つ。画面で決める）。</summary>
+public abstract record PlateCarrier
+{
+    private protected PlateCarrier()
+    {
+    }
+
+    /// <summary>まだ決めていない（プレートの搬送を頼めない）。</summary>
+    public static PlateCarrier NotSet { get; } = new PlateCarrierNotSet();
+
+    public static PlateCarrier Of(CarrierTypeId carrier) => new PlateCarrierSet(carrier);
+}
+
+/// <summary>まだ決めていない。</summary>
+public sealed record PlateCarrierNotSet : PlateCarrier
+{
+    internal PlateCarrierNotSet()
+    {
+    }
+}
+
+/// <summary>決めてある。</summary>
+public sealed record PlateCarrierSet : PlateCarrier
+{
+    internal PlateCarrierSet(CarrierTypeId carrier)
+    {
+        ArgumentNullException.ThrowIfNull(carrier);
+        Carrier = carrier;
+    }
+
+    public CarrierTypeId Carrier { get; }
+}
+
+/// <summary>ステーションにある、あるプレートの種類の空のプレートの枚数。</summary>
+public sealed record EmptyPlateCount(StationId Station, int Count);

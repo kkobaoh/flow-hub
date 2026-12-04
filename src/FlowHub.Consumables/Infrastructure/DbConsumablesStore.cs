@@ -233,6 +233,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var stations = await context.Stations.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stationKinds = await context.StationKinds.ToListAsync(cancellationToken).ConfigureAwait(false);
         var setting = await context.Settings.FindAsync([SettingsId], cancellationToken).ConfigureAwait(false);
+        var emptyPlates = await context.EmptyPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateTypes = await context.PlateTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -304,6 +305,11 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
                 .Select(p => new PlateTypeSettings(new PlateTypeId(p.Id), p.Capacity))],
             StationSelection = setting is null ? StationSelectionRule.Nearest : Enum.Parse<StationSelectionRule>(setting.StationSelection),
+            PlateCarrier = setting?.PlateCarrier is { } plateCarrier ? PlateCarrier.Of(new CarrierTypeId(plateCarrier)) : PlateCarrier.NotSet,
+            EmptyPlates = [.. emptyPlates
+                .OrderBy(e => e.StationId, StringComparer.Ordinal)
+                .ThenBy(e => e.PlateTypeId, StringComparer.Ordinal)
+                .Select(e => new EmptyPlatesConfiguration(new StationId(e.StationId), new PlateTypeId(e.PlateTypeId), e.Count))],
         };
     }
 
@@ -576,6 +582,36 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
 
         row.StationSelection = rule.ToString();
+        context.SaveChanges();
+    }
+
+    public void SavePlateCarrier(CarrierTypeId carrier)
+    {
+        ArgumentNullException.ThrowIfNull(carrier);
+        using var context = _createContext();
+        var row = context.Settings.Find(SettingsId);
+        if (row is null)
+        {
+            row = new ConsumablesSettingRow { Id = SettingsId, StationSelection = nameof(StationSelectionRule.Nearest) };
+            context.Settings.Add(row);
+        }
+
+        row.PlateCarrier = carrier.Value;
+        context.SaveChanges();
+    }
+
+    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count)
+    {
+        ArgumentNullException.ThrowIfNull(plateType);
+        using var context = _createContext();
+        var row = context.EmptyPlates.Find(station.Value, plateType.Value);
+        if (row is null)
+        {
+            row = new EmptyPlateRow { StationId = station.Value, PlateTypeId = plateType.Value };
+            context.EmptyPlates.Add(row);
+        }
+
+        row.Count = count;
         context.SaveChanges();
     }
 

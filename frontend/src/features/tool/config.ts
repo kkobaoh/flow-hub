@@ -28,6 +28,8 @@ export interface PlateTypeConfig {
   readonly capacity: number;
   /** 使っている消耗品の種類の ID（あれば消せない）。 */
   readonly usedBy: readonly string[];
+  /** ステーションごとの空のプレートの枚数（知らせのあったステーションだけ）。 */
+  readonly emptyPlates: readonly { readonly station: string; readonly count: number }[];
 }
 
 export interface Variety {

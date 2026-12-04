@@ -21,6 +21,8 @@ const meta = {
     onSavePlateType: () => Promise.resolve(null),
     onDeletePlateType: () => Promise.resolve(null),
     plateTypes: demoPlateTypes,
+    plateCarrier: '[キャリアの種類P]',
+    onSetPlateCarrier: () => Promise.resolve(null),
     onSaveVariety: () => Promise.resolve(null),
     onDeleteVariety: () => Promise.resolve(null),
     onAddId: () => Promise.resolve(null),

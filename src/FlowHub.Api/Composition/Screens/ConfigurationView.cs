@@ -27,6 +27,9 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>ステーションの選び方（<c>nearest</c>：装置から近い順、<c>oldest</c>：古いものから）。</summary>
     public string StationSelection { get; init; } = "nearest";
 
+    /// <summary>プレートを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
+    public string? PlateCarrier { get; init; }
+
     public static ConfigurationSnapshot From(long version, ConsumablesConfigurationView configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -34,7 +37,10 @@ internal sealed record ConfigurationSnapshot(
             version,
             [.. configuration.ProcessTypes.Select(p => p.Value)],
             [.. configuration.Kinds.Select(KindConfigurationView.From)],
-            [.. configuration.PlateTypes.Select(p => new PlateTypeConfigurationView(p.Settings.Id.Value, p.Settings.Capacity, [.. p.UsedBy.Select(k => k.Id)]))],
+            [.. configuration.PlateTypes.Select(p => new PlateTypeConfigurationView(p.Settings.Id.Value, p.Settings.Capacity, [.. p.UsedBy.Select(k => k.Id)])
+            {
+                EmptyPlates = [.. p.EmptyPlates.Select(e => new EmptyPlatesView(e.Station.Value, e.Count))],
+            })],
             [.. configuration.Varieties.Select(v => new VarietyView(
                 v.Variety.Value,
                 v.Kind.Id,
@@ -59,6 +65,12 @@ internal sealed record ConfigurationSnapshot(
                 StationSelectionRule.Oldest => "oldest",
                 _ => throw new ArgumentOutOfRangeException(nameof(configuration), configuration.StationSelection, "知らないステーションの選び方です。"),
             },
+            PlateCarrier = configuration.PlateCarrier switch
+            {
+                PlateCarrierSet set => set.Carrier.Value,
+                PlateCarrierNotSet => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(configuration), configuration.PlateCarrier, "知らないプレートのキャリアの設定です。"),
+            },
         };
     }
 
@@ -71,7 +83,8 @@ internal sealed record ConfigurationSnapshot(
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
         && Stations.SequenceEqual(other.Stations)
-        && StationSelection == other.StationSelection;
+        && StationSelection == other.StationSelection
+        && PlateCarrier == other.PlateCarrier;
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }
@@ -114,11 +127,17 @@ internal sealed record KindConfigurationView(
 /// <param name="UsedBy">使っている消耗品の種類の ID（あれば消せない）。</param>
 internal sealed record PlateTypeConfigurationView(string Id, int Capacity, IReadOnlyList<string> UsedBy)
 {
+    /// <summary>ステーションごとの空のプレートの枚数（ステーションの ID の順）。</summary>
+    public IReadOnlyList<EmptyPlatesView> EmptyPlates { get; init; } = [];
+
     public bool Equals(PlateTypeConfigurationView? other) =>
-        other is not null && Id == other.Id && Capacity == other.Capacity && UsedBy.SequenceEqual(other.UsedBy);
+        other is not null && Id == other.Id && Capacity == other.Capacity && UsedBy.SequenceEqual(other.UsedBy) && EmptyPlates.SequenceEqual(other.EmptyPlates);
 
     public override int GetHashCode() => HashCode.Combine(Id, Capacity);
 }
+
+/// <summary>ステーションにある空のプレートの枚数。</summary>
+internal sealed record EmptyPlatesView(string Station, int Count);
 
 /// <summary>画面へ送る、品種。</summary>
 /// <param name="Expected">入庫の予定の ID（外せる。ID の順）。</param>

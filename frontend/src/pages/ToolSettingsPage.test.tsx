@@ -11,7 +11,10 @@ const kinds: ConsumableKindConfig[] = [
   { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
   { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 3 }, hasVarieties: true },
 ];
-const plateTypes: PlateTypeConfig[] = [{ id: '[プレートA]', capacity: 5, usedBy: ['cutter'] }, { id: '[プレートB]', capacity: 3, usedBy: [] }];
+const plateTypes: PlateTypeConfig[] = [
+  { id: '[プレートA]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] },
+  { id: '[プレートB]', capacity: 3, usedBy: [], emptyPlates: [] },
+];
 const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
 const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2 }];
 const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] }];
@@ -23,6 +26,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onSaveKind: vi.fn(() => Promise.resolve<string | null>(null)),
     onSavePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeletePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSetPlateCarrier: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onAddId: vi.fn(() => Promise.resolve<string | null>(null)),
@@ -38,6 +42,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       processKinds={processKinds}
       kinds={kinds}
       plateTypes={plateTypes}
+      plateCarrier={null}
       varieties={varieties}
       devices={devices}
       stations={stations}
@@ -271,6 +276,18 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(dialog(container), 'プレートの種類を保存する'));
 
     expect(onSavePlateType).toHaveBeenCalledWith(null, { id: '[プレートC]', capacity: 6 });
+  });
+
+  it('プレートを運ぶキャリアの種類を決め、空のプレートの枚数をステーションごとに出す', async () => {
+    const { container, onSetPlateCarrier } = setup();
+
+    click(tab(container, 'プレートの種類'));
+    expect(container.textContent).toContain('まだ決めていないので、プレートの搬送を頼めません。');
+    expect(row(container, '[プレートA]').textContent).toContain('ST-2：3枚');
+    change(input(container, 'プレートを運ぶキャリアの種類'), 'plate-carrier');
+    await clickAndWait(byText(container, '決める'));
+
+    expect(onSetPlateCarrier).toHaveBeenCalledWith('plate-carrier');
   });
 
   it('装置を消すのを断られたら、表の上に理由を出す', async () => {

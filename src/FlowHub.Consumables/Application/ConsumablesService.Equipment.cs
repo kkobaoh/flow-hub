@@ -189,6 +189,10 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.DeleteStation(station);
+            foreach (var key in _emptyPlates.Keys.Where(k => k.Station == station).ToArray())
+            {
+                _emptyPlates.Remove(key);
+            }
             _stations.Remove(station);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);

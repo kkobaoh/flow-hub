@@ -1225,6 +1225,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var carriageMismatch = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
         var unknownKind = await OperateAsync(client, "/configuration/kinds/drill/edit", """{ "processType": "Q", "plate": "PL" }""");
         var plateInUse = await OperateAsync(client, "/configuration/plate-types/PL/delete", "{}");
+        var plateCarrier = await OperateAsync(client, "/configuration/plate-carrier", """{ "carrier": "plate-carrier" }""");
 
         var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "kind": "cutter" }""");
         var kindNotSetUp = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "kind": "grindstone" }""");
@@ -1249,6 +1250,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, carriageMismatch.Status);
         Assert.Equal(HttpStatusCode.BadRequest, unknownKind.Status);
         Assert.Equal((HttpStatusCode.OK, "inUse"), plateInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), plateCarrier);
+        Assert.Equal(PlateCarrier.Of(new CarrierTypeId("plate-carrier")), system.Consumables.ReadConfiguration().PlateCarrier);
         Assert.Equal((HttpStatusCode.OK, "saved"), addedVariety);
         Assert.Equal((HttpStatusCode.OK, "notFound"), kindNotSetUp);
         Assert.Equal((HttpStatusCode.OK, "inUse"), varietyInUse);
@@ -1263,7 +1266,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(["P", "Q"], configuration.ProcessTypes.Select(p => p.Value));
         Assert.Equal([new PlateTypeSettings(new PlateTypeId("PL"), 5)], configuration.PlateTypes.Select(p => p.Settings));
         Assert.Equal([("DR-5", "peeler"), ("DR-6", "cutter")], configuration.Varieties.Select(v => (v.Variety.Value, v.Kind.Id)));
-        Assert.Equal(["Z"], system.Consumables.CarrierTypes.Select(c => c.Value));
+        Assert.Equal(["Z", "plate-carrier"], system.Consumables.CarrierTypes.Select(c => c.Value));
     }
 
     [Fact]

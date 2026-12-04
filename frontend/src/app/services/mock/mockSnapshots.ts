@@ -123,6 +123,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
     plateTypes: world.plateTypes.map((p) => ({
       ...p,
       usedBy: world.kinds.filter((k) => k.setup?.carriage === 'plate' && k.setup.plate === p.id).map((k) => k.id),
+      emptyPlates: [],
     })),
     varieties: world.varieties.map((v) => {
       const stocked = world.consumables.filter((c) => c.variety === v.name).map((c) => c.id).sort();
@@ -141,6 +142,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
     })),
     stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id), kinds: [...s.kinds] })),
     stationSelection: world.stationSelection,
+    plateCarrier: world.plateCarrier,
   };
 }
 

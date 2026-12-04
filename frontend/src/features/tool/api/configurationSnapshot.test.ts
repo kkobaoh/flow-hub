@@ -9,7 +9,8 @@ const wire = {
     { id: 'grindstone', name: '砥石', carriage: 'plate', processType: null, plate: null, carrier: null, capacity: null, hasVarieties: false },
     { id: 'peeler', name: 'ピーラー', carriage: 'carrier', processType: 'drill', plate: null, carrier: 'X', capacity: 2, hasVarieties: true },
   ],
-  plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'] }],
+  plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }],
+  plateCarrier: 'plate-carrier',
   varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
   devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
   stations: [{ id: 'ST-1', panel: 'ST', inUse: false, kinds: ['peeler'] }],
@@ -30,7 +31,8 @@ describe('parseConfiguration', () => {
         { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
         { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'X', capacity: 2 }, hasVarieties: true },
       ],
-      plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'] }],
+      plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }],
+      plateCarrier: 'plate-carrier',
       varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
       devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
       stations: [{ id: 'ST-1', panel: 'ST', busy: false, kinds: ['peeler'] }],
@@ -45,7 +47,8 @@ describe('parseConfiguration', () => {
     ['キャリアの種類が空', { ...wire, kinds: [{ ...wire.kinds[2], carrier: '' }] }],
     ['プレート搬送なのにプレートの種類がない', { ...wire, kinds: [{ ...wire.kinds[0], plate: null }] }],
     ['知らない運び方', { ...wire, kinds: [{ ...wire.kinds[0], carriage: 'truck' }] }],
-    ['プレートに載る個数が 0', { ...wire, plateTypes: [{ id: 'PL', capacity: 0, usedBy: [] }] }],
+    ['プレートに載る個数が 0', { ...wire, plateTypes: [{ id: 'PL', capacity: 0, usedBy: [], emptyPlates: [] }] }],
+    ['空のプレートの枚数が負', { ...wire, plateTypes: [{ id: 'PL', capacity: 4, usedBy: [], emptyPlates: [{ station: 'ST-2', count: -1 }] }] }],
     ['品種の消耗品の種類がない', { ...wire, varieties: [{ ...wire.varieties[0], kind: undefined }] }],
     ['使われているかがない', { ...wire, varieties: [{ ...wire.varieties[0], inUse: undefined }] }],
     ['入庫の予定が並びでない', { ...wire, varieties: [{ ...wire.varieties[0], expected: 'T-5' }] }],
@@ -81,6 +84,7 @@ describe('configurationRequest', () => {
     expect(configurationRequest({ kind: 'addPlateType', id: 'PL', capacity: 5 })).toEqual({ path: '/configuration/plate-types', body: { id: 'PL', capacity: 5 } });
     expect(configurationRequest({ kind: 'editPlateType', id: 'PL', capacity: 4 })).toEqual({ path: '/configuration/plate-types/PL/edit', body: { capacity: 4 } });
     expect(configurationRequest({ kind: 'deletePlateType', id: 'PL' })).toEqual({ path: '/configuration/plate-types/PL/delete', body: {} });
+    expect(configurationRequest({ kind: 'setPlateCarrier', carrier: 'P' })).toEqual({ path: '/configuration/plate-carrier', body: { carrier: 'P' } });
     expect(configurationNotice({ kind: 'editPlateType', id: 'PL', capacity: 1 }, 'exceedsStockerSetting')).toBe(
       'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。',
     );

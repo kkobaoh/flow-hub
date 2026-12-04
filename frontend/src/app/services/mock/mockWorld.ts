@@ -29,6 +29,7 @@ export interface MockWorld {
   /** 消耗品の種類（サーバーのコードで決まる3つ）と、その設定。 */
   kinds: { id: string; name: string; carriage: 'plate' | 'carrier'; setup: KindSetup | null }[];
   plateTypes: { id: string; capacity: number }[];
+  plateCarrier: string | null;
   varieties: { name: string; kind: string; expected: string[] }[];
   devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number }[];
   stations: { id: string; panel: string; kinds: string[] }[];
@@ -81,6 +82,7 @@ export function createMockWorld(): MockWorld {
       { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 } },
     ],
     plateTypes: [],
+    plateCarrier: null,
     varieties: [
       { name: 'DR-5', kind: 'peeler', expected: ['T-0901', 'T-0902']},
       { name: 'DR-8', kind: 'peeler', expected: []},

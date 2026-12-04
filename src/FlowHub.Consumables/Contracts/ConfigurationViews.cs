@@ -52,12 +52,16 @@ public sealed record ConsumablesConfigurationView(
     /// <summary>ステーションの選び方。</summary>
     public StationSelectionRule StationSelection { get; init; } = StationSelectionRule.Nearest;
 
+    /// <summary>プレートを運ぶキャリアの種類。</summary>
+    public PlateCarrier PlateCarrier { get; init; } = PlateCarrier.NotSet;
+
     public bool Equals(ConsumablesConfigurationView? other) =>
         other is not null
         && ProcessTypes.SequenceEqual(other.ProcessTypes)
         && Kinds.SequenceEqual(other.Kinds)
         && PlateTypes.SequenceEqual(other.PlateTypes)
         && StationSelection == other.StationSelection
+        && PlateCarrier == other.PlateCarrier
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
         && Stations.SequenceEqual(other.Stations);
@@ -73,7 +77,11 @@ public sealed record ConsumableKindView(ConsumableKind Kind, KindSetup Setup, bo
 /// <param name="UsedBy">使っている消耗品の種類（コードで決めた順。あれば消せない）。</param>
 public sealed record PlateTypeView(PlateTypeSettings Settings, IReadOnlyList<ConsumableKind> UsedBy)
 {
-    public bool Equals(PlateTypeView? other) => other is not null && Settings == other.Settings && UsedBy.SequenceEqual(other.UsedBy);
+    /// <summary>ステーションごとの空のプレートの枚数（知らせのあったステーションだけ。ID の順）。</summary>
+    public IReadOnlyList<EmptyPlateCount> EmptyPlates { get; init; } = [];
+
+    public bool Equals(PlateTypeView? other) =>
+        other is not null && Settings == other.Settings && UsedBy.SequenceEqual(other.UsedBy) && EmptyPlates.SequenceEqual(other.EmptyPlates);
 
     public override int GetHashCode() => Settings.GetHashCode();
 }

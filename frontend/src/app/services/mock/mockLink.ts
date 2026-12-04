@@ -429,6 +429,9 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       }
       world.plateTypes = world.plateTypes.filter((p) => p.id !== command.id);
       return 'saved';
+    case 'setPlateCarrier':
+      world.plateCarrier = command.carrier;
+      return 'saved';
     case 'addVariety':
       if (variety(command.name) !== undefined) {
         return 'alreadyRegistered';
