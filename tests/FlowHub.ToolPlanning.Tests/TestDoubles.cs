@@ -1,3 +1,4 @@
+using FlowHub.Map.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
@@ -20,6 +21,9 @@ internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
 /// </summary>
 internal sealed class FakeDispatching : IDispatchingService
 {
+    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+        Task.FromResult(TravelDistance.Unreachable);
+
     private long _nextId = 1;
 
     /// <summary>運転状態がスタートか。</summary>

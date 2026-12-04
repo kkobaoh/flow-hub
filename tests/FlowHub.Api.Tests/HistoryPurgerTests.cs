@@ -1,3 +1,4 @@
+using FlowHub.Map.Contracts;
 using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
@@ -29,6 +30,9 @@ public class HistoryPurgerTests
 
     private sealed class Unused : IDispatchingService, IDeviceGateway, IStationGateway, IUpstreamGateway, IEventPublisher
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -972,6 +972,32 @@ public sealed class DispatchingService(
         }
     }
 
+    /// <inheritdoc />
+    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(carrier);
+        return RunAsync(() =>
+        {
+            if (mapStore.Current is not PublishedMap { Snapshot: var map })
+            {
+                return Task.FromResult(TravelDistance.Unreachable);
+            }
+
+            var (start, canTravelSpecialTransfer) = from switch
+            {
+                DistanceFromPanel panel => (panel.Panel, _agvs.Where(pair => pair.Value.Carrier == carrier).Any(pair => traffic.GetAgv(pair.Key).CanTravelSpecialTransfer)),
+                DistanceFromAgvHolding holding when _cargoHolders.TryGetValue(holding.LoadedBy, out var holder)
+                    && traffic.GetAgv(holder) is { StopsAt: KnownAgvPosition stopsAt } view => (stopsAt.Panel, view.CanTravelSpecialTransfer),
+                DistanceFromAgvHolding => ((PanelId?)null, false),
+                _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
+            };
+            var distance = start is null ? null : PathDistance.Shortest(map, start, destination, canTravelSpecialTransfer);
+            return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
+        });
+    }
+
     private MapSnapshot CurrentMap() =>
         mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 

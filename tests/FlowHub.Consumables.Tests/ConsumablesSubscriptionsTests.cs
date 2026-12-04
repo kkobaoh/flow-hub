@@ -1,3 +1,4 @@
+using FlowHub.Map.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
@@ -10,6 +11,9 @@ public class ConsumablesSubscriptionsTests
 {
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
