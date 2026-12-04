@@ -37,7 +37,7 @@ public sealed partial class ConsumablesService
     {
         ForgetInvalidDesignations();
         var needs = new List<PlateNeed>();
-        foreach (var (device, setting) in _settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal))
+        foreach (var (device, setting) in _catalog.Settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal))
         {
             foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
             {
@@ -72,7 +72,7 @@ public sealed partial class ConsumablesService
         {
             ForgetInvalidDesignations();
             var making = PlateMaking;
-            return _stations.Values
+            return _catalog.Stations.Values
                 .Where(s => s.Handles(need.Kind) && !_stationPlates.IsRefused(s.Id) && making.CanMake(s.Id, need))
                 .OrderBy(s => s.Id.Value, StringComparer.Ordinal)
                 .Select(s => new PlateStationCandidate(s.Id, making.OldestArrivalAt(s.Id, need)))
@@ -86,7 +86,7 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(need);
         return Locked(() =>
         {
-            var handling = _stations.Values.Where(s => s.Handles(need.Kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
+            var handling = _catalog.Stations.Values.Where(s => s.Handles(need.Kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
             return PlateMaking.LackOf(need, handling);
         });
     }
@@ -306,7 +306,7 @@ public sealed partial class ConsumablesService
 
     /// <summary>頼んだ中身が、今の置き場所の設定のとおりか。</summary>
     private bool MatchesSetting(PlateRequestRecord request) =>
-        _settings.TryGetValue(request.Device, out var setting)
+        _catalog.Settings.TryGetValue(request.Device, out var setting)
         && setting.Places.TryGetValue(request.Place, out var place)
         && place.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value)).SequenceEqual(request.Contents);
 

@@ -18,9 +18,9 @@ public sealed partial class ConsumablesService
     public ConsumablesStatuses ReadStatuses() => Locked(() =>
     {
         ForgetInvalidDesignations();
-        var devices = _devices.Keys.OrderBy(d => d.Value, StringComparer.Ordinal).Select(DeviceStatusOf).ToArray();
-        var stations = _stations.Keys.OrderBy(s => s.Value, StringComparer.Ordinal).Select(StationStatusOf).ToArray();
-        var varieties = _varieties.Keys.OrderBy(v => v.Value, StringComparer.Ordinal).ToArray();
+        var devices = _catalog.Devices.Keys.OrderBy(d => d.Value, StringComparer.Ordinal).Select(DeviceStatusOf).ToArray();
+        var stations = _catalog.Stations.Keys.OrderBy(s => s.Value, StringComparer.Ordinal).Select(StationStatusOf).ToArray();
+        var varieties = _catalog.Varieties.Keys.OrderBy(v => v.Value, StringComparer.Ordinal).ToArray();
         return new ConsumablesStatuses(devices, stations, varieties);
     });
 
@@ -75,7 +75,7 @@ public sealed partial class ConsumablesService
             .Where(c => c.Variety is not null)
             .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
-        var deviceSetting = _settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty;
+        var deviceSetting = _catalog.Settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty;
         var setting = deviceSetting.Counts;
         var stocker = setting.Keys.Union(have.Keys)
             .OrderBy(v => v.Value, StringComparer.Ordinal)
@@ -138,7 +138,7 @@ public sealed partial class ConsumablesService
             .Where(c => _ledger.IsReservedForDelivery(c.Id) && c.Variety is not null)
             .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
-        var stock = _varieties.Keys
+        var stock = _catalog.Varieties.Keys
             .OrderBy(v => v.Value, StringComparer.Ordinal)
             .Select(v => new StationLine(v, available.GetValueOrDefault(v), reserved.GetValueOrDefault(v), _replenishment.Outstanding(v)))
             .ToArray();

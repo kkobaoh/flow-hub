@@ -195,8 +195,5 @@ public sealed partial class ConsumablesService
     /// <summary>そのステーションが扱えない種類か（種類がわからなければ、扱えないとはしない）。</summary>
     private bool Unhandled(StationId station, ConsumableKind? kind) => kind is not null && !Station(station).Handles(kind);
 
-    private StationLayout Station(StationId station) =>
-        _stations.TryGetValue(station, out var layout)
-            ? layout
-            : throw new InvalidOperationException($"ステーション {station} は登録されていません。");
+    private StationLayout Station(StationId station) => _catalog.Station(station);
 }

@@ -13,21 +13,21 @@ public sealed partial class ConsumablesService
     /// <summary>画面に出す、消耗品の構成。</summary>
     public ConsumablesConfigurationView ReadConfiguration() => Locked(() =>
     {
-        var processTypes = _processTypes.OrderBy(p => p.Value, StringComparer.Ordinal).ToArray();
+        var processTypes = _catalog.ProcessTypes.OrderBy(p => p.Value, StringComparer.Ordinal).ToArray();
         var kinds = ConsumableKind.All
             .Select(kind => new ConsumableKindView(
                 kind,
-                _kinds.TryGetValue(kind, out var settings) ? KindSetup.Of(settings) : KindSetup.NotSetUp,
+                _catalog.Kinds.TryGetValue(kind, out var settings) ? KindSetup.Of(settings) : KindSetup.NotSetUp,
                 HasVarieties(kind)))
             .ToArray();
-        var plateTypes = _plateTypes.Values
+        var plateTypes = _catalog.PlateTypes.Values
             .OrderBy(p => p.Id.Value, StringComparer.Ordinal)
             .Select(p => new PlateTypeView(p, PlateTypeUsers(p.Id))
             {
                 EmptyPlates = _stationPlates.EmptyOf(p.Id),
             })
             .ToArray();
-        var varieties = _varieties
+        var varieties = _catalog.Varieties
             .OrderBy(pair => pair.Key.Value, StringComparer.Ordinal)
             .Select(pair => new VarietyConfigurationView(
                 pair.Key,
@@ -72,7 +72,7 @@ public sealed partial class ConsumablesService
         await LockedAsync(() =>
         {
             Station(station);
-            if (!_plateTypes.ContainsKey(plateType))
+            if (!_catalog.PlateTypes.ContainsKey(plateType))
             {
                 throw new InvalidOperationException($"プレートの種類 {plateType} は登録されていません。");
             }
@@ -105,13 +105,13 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(processType);
         return ChangeConfigurationAsync($"process:{processType}", () =>
         {
-            if (_processTypes.Contains(processType))
+            if (_catalog.ProcessTypes.Contains(processType))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
             _persistence.SaveProcessType(processType);
-            _processTypes.Add(processType);
+            _catalog.PutProcessType(processType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -120,18 +120,18 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> DeleteProcessTypeAsync(ProcessTypeId processType, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"process:{processType}", () =>
         {
-            if (!_processTypes.Contains(processType))
+            if (!_catalog.ProcessTypes.Contains(processType))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (_kinds.Values.Any(k => k.ProcessType == processType))
+            if (_catalog.Kinds.Values.Any(k => k.ProcessType == processType))
             {
                 return ConfigurationChangeResult.InUse;
             }
 
             _persistence.DeleteProcessType(processType);
-            _processTypes.Remove(processType);
+            _catalog.RemoveProcessType(processType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -144,25 +144,25 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(settings);
         return ChangeConfigurationAsync($"kind:{settings.Kind}", () =>
         {
-            if (CannotUse(settings) is not null)
+            if (_catalog.CannotUse(settings) is not null)
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (_kinds.TryGetValue(settings.Kind, out var current)
+            if (_catalog.Kinds.TryGetValue(settings.Kind, out var current)
                 && current.ProcessType != settings.ProcessType
                 && HasVarieties(settings.Kind))
             {
                 return ConfigurationChangeResult.InUse;
             }
 
-            if (PlacesWouldExceed(kind => kind == settings.Kind ? settings : KindSettings(kind), plate => _plateTypes[plate].Capacity))
+            if (_catalog.PlacesWouldExceed(kind => kind == settings.Kind ? settings : KindSettings(kind), plate => _catalog.PlateTypes[plate].Capacity))
             {
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
             _persistence.SaveKind(settings);
-            _kinds[settings.Kind] = settings;
+            _catalog.PutKind(settings);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -173,13 +173,13 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(settings);
         return ChangeConfigurationAsync($"plate:{settings.Id}", () =>
         {
-            if (_plateTypes.ContainsKey(settings.Id))
+            if (_catalog.PlateTypes.ContainsKey(settings.Id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
             _persistence.SavePlateType(settings);
-            _plateTypes[settings.Id] = settings;
+            _catalog.PutPlateType(settings);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -190,18 +190,18 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(settings);
         return ChangeConfigurationAsync($"plate:{settings.Id}", () =>
         {
-            if (!_plateTypes.ContainsKey(settings.Id))
+            if (!_catalog.PlateTypes.ContainsKey(settings.Id))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (PlacesWouldExceed(KindSettings, plate => plate == settings.Id ? settings.Capacity : _plateTypes[plate].Capacity))
+            if (_catalog.PlacesWouldExceed(KindSettings, plate => plate == settings.Id ? settings.Capacity : _catalog.PlateTypes[plate].Capacity))
             {
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
             _persistence.SavePlateType(settings);
-            _plateTypes[settings.Id] = settings;
+            _catalog.PutPlateType(settings);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -210,7 +210,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> DeletePlateTypeAsync(PlateTypeId plateType, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"plate:{plateType}", () =>
         {
-            if (!_plateTypes.ContainsKey(plateType))
+            if (!_catalog.PlateTypes.ContainsKey(plateType))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -221,7 +221,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.DeletePlateType(plateType);
-            _plateTypes.Remove(plateType);
+            _catalog.RemovePlateType(plateType);
             _stationPlates.ForgetPlateType(plateType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -230,18 +230,18 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> AddVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"variety:{variety}", () =>
         {
-            if (_varieties.ContainsKey(variety))
+            if (_catalog.Varieties.ContainsKey(variety))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            if (!_kinds.ContainsKey(kind))
+            if (!_catalog.Kinds.ContainsKey(kind))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
             _persistence.SaveVariety(variety, kind);
-            _varieties[variety] = new VarietySetting(kind);
+            _catalog.PutVariety(variety, kind);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -249,7 +249,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> UpdateVarietyAsync(VarietyId variety, ConsumableKind kind, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"variety:{variety}", () =>
         {
-            if (!_varieties.TryGetValue(variety, out var current) || !_kinds.ContainsKey(kind))
+            if (!_catalog.Varieties.TryGetValue(variety, out var current) || !_catalog.Kinds.ContainsKey(kind))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -262,16 +262,16 @@ public sealed partial class ConsumablesService
             if (current.Kind != kind)
             {
                 // 0 個の行だけ残っている設定から、その品種を外す（運び方や置き場所の消耗品の種類が合わなくなるため）
-                foreach (var (device, setting) in _settings.Where(s => s.Value.Mentions(variety)).ToArray())
+                foreach (var (device, setting) in _catalog.Settings.Where(s => s.Value.Mentions(variety)).ToArray())
                 {
                     var next = setting.Without(variety);
                     _persistence.SaveStockerSetting(device, next.Counts, next.Priorities, next.Places);
-                    _settings[device] = next;
+                    _catalog.PutSetting(device, next);
                 }
             }
 
             _persistence.SaveVariety(variety, kind);
-            _varieties[variety] = new VarietySetting(kind);
+            _catalog.PutVariety(variety, kind);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -281,7 +281,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> DeleteVarietyAsync(VarietyId variety, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"variety:{variety}", () =>
         {
-            if (!_varieties.ContainsKey(variety))
+            if (!_catalog.Varieties.ContainsKey(variety))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -292,10 +292,10 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.DeleteVariety(variety);
-            _varieties.Remove(variety);
-            foreach (var (device, setting) in _settings.Where(s => s.Value.Mentions(variety)).ToArray())
+            _catalog.RemoveVariety(variety);
+            foreach (var (device, setting) in _catalog.Settings.Where(s => s.Value.Mentions(variety)).ToArray())
             {
-                _settings[device] = setting.Without(variety);
+                _catalog.PutSetting(device, setting.Without(variety));
             }
 
             _replenishment.ForgetVariety(variety);
@@ -311,7 +311,7 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            if (!_varieties.ContainsKey(variety))
+            if (!_catalog.Varieties.ContainsKey(variety))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -336,16 +336,16 @@ public sealed partial class ConsumablesService
         }, cancellationToken);
 
     /// <summary>その消耗品の種類の品種があるか。</summary>
-    private bool HasVarieties(ConsumableKind kind) => _varieties.Values.Any(v => v.Kind == kind);
+    private bool HasVarieties(ConsumableKind kind) => _catalog.Varieties.Values.Any(v => v.Kind == kind);
 
     /// <summary>そのプレートの種類を使っている消耗品の種類（コードで決めた順）。</summary>
     private ConsumableKind[] PlateTypeUsers(PlateTypeId plateType) =>
-        [.. ConsumableKind.All.Where(kind => _kinds.TryGetValue(kind, out var settings) && settings.Carriage is PlateCarriage plate && plate.Plate == plateType)];
+        [.. ConsumableKind.All.Where(kind => _catalog.Kinds.TryGetValue(kind, out var settings) && settings.Carriage is PlateCarriage plate && plate.Plate == plateType)];
 
     /// <summary>品種が使われているか（消耗品の記録にあるか、ストッカーの設定で1個以上にしている装置がある）。</summary>
     private bool IsVarietyInUse(VarietyId variety) =>
         _ledger.Items.Any(c => c.Variety == variety)
-        || _settings.Values.Any(setting => setting.Includes(variety));
+        || _catalog.Settings.Values.Any(setting => setting.Includes(variety));
 
     /// <summary>ロックの中で構成を変え、保存したら在庫が変わったことを知らせる（保存はロックの中で、知らせるのはロックの外で）。</summary>
     private async Task<ConfigurationChangeResult> ChangeConfigurationAsync(

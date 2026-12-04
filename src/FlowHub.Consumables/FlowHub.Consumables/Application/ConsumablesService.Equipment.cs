@@ -22,7 +22,7 @@ public sealed partial class ConsumablesService
         EnsureLayout(layout, transferPanels);
         return ChangeConfigurationAsync($"device:{layout.Id}", () =>
         {
-            if (_devices.ContainsKey(layout.Id))
+            if (_catalog.Devices.ContainsKey(layout.Id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
@@ -33,7 +33,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.SaveDevice(layout);
-            _devices[layout.Id] = layout;
+            _catalog.PutDevice(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -48,7 +48,7 @@ public sealed partial class ConsumablesService
         EnsureLayout(layout, transferPanels);
         return ChangeConfigurationAsync($"device:{layout.Id}", () =>
         {
-            if (!_devices.TryGetValue(layout.Id, out var before))
+            if (!_catalog.Devices.TryGetValue(layout.Id, out var before))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -77,19 +77,19 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.PlacesOccupied;
             }
 
-            if (_settings.TryGetValue(layout.Id, out var setting) && setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
+            if (_catalog.Settings.TryGetValue(layout.Id, out var setting) && setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
             {
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
             _persistence.SaveDevice(layout);
-            _devices[layout.Id] = layout;
+            _catalog.PutDevice(layout);
             if (setting is not null && setting.Places.Keys.Any(place => !layout.HasPlace(place)))
             {
                 // 減った置き場所の設定も消す
                 var trimmed = setting.WithPlacesUpTo(layout.PlatePlaces);
                 _persistence.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places);
-                _settings[layout.Id] = trimmed;
+                _catalog.PutSetting(layout.Id, trimmed);
             }
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -99,7 +99,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> DeleteDeviceAsync(DeviceId device, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"device:{device}", () =>
         {
-            if (!_devices.ContainsKey(device))
+            if (!_catalog.Devices.ContainsKey(device))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -110,8 +110,8 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.DeleteDevice(device);
-            _devices.Remove(device);
-            _settings.Remove(device);
+            _catalog.RemoveDevice(device);
+            _catalog.RemoveSetting(device);
             _setupErrors.Remove(device);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -123,7 +123,7 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(transferPanels);
         return ChangeConfigurationAsync($"station:{layout.Id}", () =>
         {
-            if (_stations.ContainsKey(layout.Id))
+            if (_catalog.Stations.ContainsKey(layout.Id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
@@ -134,7 +134,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.SaveStation(layout);
-            _stations[layout.Id] = layout;
+            _catalog.PutStation(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -146,7 +146,7 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(transferPanels);
         return ChangeConfigurationAsync($"station:{layout.Id}", () =>
         {
-            if (!_stations.TryGetValue(layout.Id, out var before))
+            if (!_catalog.Stations.TryGetValue(layout.Id, out var before))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -175,7 +175,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.SaveStation(layout);
-            _stations[layout.Id] = layout;
+            _catalog.PutStation(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -184,7 +184,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> DeleteStationAsync(StationId station, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"station:{station}", () =>
         {
-            if (!_stations.ContainsKey(station))
+            if (!_catalog.Stations.ContainsKey(station))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -196,13 +196,13 @@ public sealed partial class ConsumablesService
 
             _persistence.DeleteStation(station);
             _stationPlates.ForgetStation(station);
-            _stations.Remove(station);
+            _catalog.RemoveStation(station);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
     /// <summary>画面に出す装置の構成（ロックの中で呼ぶ）。</summary>
     private DeviceConfigurationView[] DeviceConfigurations() =>
-        _devices.Values
+        _catalog.Devices.Values
             .OrderBy(d => d.Id.Value, StringComparer.Ordinal)
             .Select(d => new DeviceConfigurationView(d.Id, d.TransferPanel, d.SlotsPerStocker.ToArray(), OccupiedSlots(d.Id).Order().ToArray(), IsDeviceInUse(d.Id))
             {
@@ -213,7 +213,7 @@ public sealed partial class ConsumablesService
 
     /// <summary>画面に出すステーションの構成（ロックの中で呼ぶ）。</summary>
     private StationConfigurationView[] StationConfigurations() =>
-        _stations.Values
+        _catalog.Stations.Values
             .OrderBy(s => s.Id.Value, StringComparer.Ordinal)
             .Select(s => new StationConfigurationView(s.Id, s.TransferPanel, IsStationInUse(s.Id)) { Kinds = s.Kinds })
             .ToArray();
@@ -231,8 +231,8 @@ public sealed partial class ConsumablesService
     /// <summary>公開中のマップの受け渡しパネルで、ほかの装置もステーションも使っていないか。</summary>
     private bool IsPanelAvailable(PanelId panel, IReadOnlySet<PanelId> transferPanels) =>
         transferPanels.Contains(panel)
-        && _devices.Values.All(d => d.TransferPanel != panel)
-        && _stations.Values.All(s => s.TransferPanel != panel);
+        && _catalog.Devices.Values.All(d => d.TransferPanel != panel)
+        && _catalog.Stations.Values.All(s => s.TransferPanel != panel);
 
     /// <summary>
     /// 装置が使われているか：その装置にある消耗品（ストッカー、加工部、受け渡し部、スロットにある所在不明）、

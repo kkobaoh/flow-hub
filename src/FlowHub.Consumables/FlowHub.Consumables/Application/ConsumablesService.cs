@@ -67,15 +67,9 @@ public sealed partial class ConsumablesService(
     public const string Requester = ConsumablesTransports.Requester;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<DeviceId, DeviceLayout> _devices = [];
-    private readonly Dictionary<StationId, StationLayout> _stations = [];
-    private readonly HashSet<ProcessTypeId> _processTypes = [];
-    private readonly Dictionary<PlateTypeId, PlateTypeSettings> _plateTypes = [];
 
-    /// <summary>消耗品の種類の設定（決めてあるものだけ。決めていない消耗品の種類は使わない）。</summary>
-    private readonly Dictionary<ConsumableKind, ConsumableKindSettings> _kinds = [];
-    private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
-    private readonly Dictionary<DeviceId, DeviceStockerSetting> _settings = [];
+    /// <summary>構成（加工の種類、プレートの種類、消耗品の種類、品種、装置、ステーション、ストッカーの設定）。互いの決まりは構成が確かめる。</summary>
+    private readonly ConsumablesCatalog _catalog = new();
 
     /// <summary>消耗品の台帳（記録、予約、指名、入庫した順）。変わり方の決まりは台帳が持ち、ここは保存、通信、イベント、これまでの動きを受け持つ。</summary>
     private readonly ConsumableLedger _ledger = new();
@@ -104,44 +98,44 @@ public sealed partial class ConsumablesService(
         {
             foreach (var processType in configuration.ProcessTypes)
             {
-                AddProcessType(processType);
+                _catalog.RegisterProcessType(processType);
             }
 
             foreach (var plateType in configuration.PlateTypes)
             {
-                Add(_plateTypes, plateType.Id, plateType, "プレートの種類");
+                _catalog.RegisterPlateType(plateType);
             }
 
             foreach (var kind in configuration.Kinds)
             {
-                AddKind(kind);
+                _catalog.RegisterKind(kind);
             }
 
             foreach (var variety in configuration.Varieties)
             {
-                AddVariety(variety.Variety, variety.Kind);
+                _catalog.RegisterVariety(variety.Variety, variety.Kind);
             }
 
             foreach (var device in configuration.Devices)
             {
-                Add(_devices, device.Id, device, "装置");
+                _catalog.RegisterDevice(device);
             }
 
             foreach (var station in configuration.Stations)
             {
-                Add(_stations, station.Id, station, "ステーション");
+                _catalog.RegisterStation(station);
             }
 
             foreach (var setting in configuration.StockerSettings)
             {
                 Layout(setting.Device);
-                _settings[setting.Device] = new DeviceStockerSetting(setting.Counts, setting.Priorities, setting.Places);
+                _catalog.PutSetting(setting.Device, new DeviceStockerSetting(setting.Counts, setting.Priorities, setting.Places));
             }
 
             _stationSelection = configuration.StationSelection;
             _plateCarrier = configuration.PlateCarrier;
             var started = timeProvider.GetUtcNow();
-            foreach (var (device, setting) in _settings)
+            foreach (var (device, setting) in _catalog.Settings)
             {
                 foreach (var place in setting.Places.Keys)
                 {
@@ -172,25 +166,25 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 品種と、その品種が属する消耗品の種類を登録する。消耗品の種類は、先に決めておく。
     /// </summary>
-    public void RegisterVariety(VarietyId variety, ConsumableKind kind) => Locked(() => AddVariety(variety, kind));
+    public void RegisterVariety(VarietyId variety, ConsumableKind kind) => Locked(() => _catalog.RegisterVariety(variety, kind));
 
     /// <summary>登録されている装置（登録した順）。</summary>
-    public IReadOnlyList<DeviceId> Devices => Locked(() => _devices.Keys.ToArray());
+    public IReadOnlyList<DeviceId> Devices => Locked(() => _catalog.Devices.Keys.ToArray());
 
     /// <summary>登録されているステーション（登録した順）。</summary>
-    public IReadOnlyList<StationId> Stations => Locked(() => _stations.Keys.ToArray());
+    public IReadOnlyList<StationId> Stations => Locked(() => _catalog.Stations.Keys.ToArray());
 
     public TransferEndpoint DeviceEndpoint(DeviceId device) =>
         Locked(() => new TransferEndpoint(Layout(device).TransferPanel, Endpoints.Device(device)));
 
     public TransferEndpoint StationEndpoint(StationId station) =>
         Locked(() => new TransferEndpoint(
-            _stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
+            _catalog.Stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
             Endpoints.Station(station)));
 
     /// <summary>専用 AGV 搬送の消耗品の種類にあるキャリアの種類と、プレートを運ぶキャリアの種類（重ねず、ID の順）。AGV に付けるキャリアの種類は、ここから選ぶ。</summary>
     public IReadOnlyList<CarrierTypeId> CarrierTypes =>
-        Locked(() => _kinds.Values
+        Locked(() => _catalog.Kinds.Values
             .Select(k => k.Carriage)
             .OfType<CarrierCarriage>()
             .Select(c => c.Carrier)
@@ -211,7 +205,7 @@ public sealed partial class ConsumablesService(
 
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
     public IReadOnlyList<StationId> StationsHandling(ConsumableKind kind) => Locked(() =>
-        _stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
+        _catalog.Stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
     public ConsumableOrigin OriginOf(ConsumableId id) => Locked(() =>
@@ -224,32 +218,32 @@ public sealed partial class ConsumablesService(
     public void RegisterDevice(DeviceLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
-        Locked(() => Add(_devices, layout.Id, layout, "装置"));
+        Locked(() => _catalog.RegisterDevice(layout));
     }
 
     public void RegisterStation(StationLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
-        Locked(() => Add(_stations, layout.Id, layout, "ステーション"));
+        Locked(() => _catalog.RegisterStation(layout));
     }
 
     public void RegisterProcessType(ProcessTypeId processType)
     {
         ArgumentNullException.ThrowIfNull(processType);
-        Locked(() => AddProcessType(processType));
+        Locked(() => _catalog.RegisterProcessType(processType));
     }
 
     public void RegisterPlateType(PlateTypeSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        Locked(() => Add(_plateTypes, settings.Id, settings, "プレートの種類"));
+        Locked(() => _catalog.RegisterPlateType(settings));
     }
 
     /// <summary>消耗品の種類の設定を登録する。加工の種類とプレートの種類は、先に登録しておく。</summary>
     public void RegisterKind(ConsumableKindSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        Locked(() => AddKind(settings));
+        Locked(() => _catalog.RegisterKind(settings));
     }
 
     /// <summary>
@@ -347,16 +341,16 @@ public sealed partial class ConsumablesService(
         var result = await LockedAsync(() =>
         {
             var layout = Layout(device);
-            var current = _settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty;
+            var current = _catalog.Settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty;
             var setting = new DeviceStockerSetting(counts, priorities, places ?? current.Places);
-            if (Refusal(layout, setting) is { } refusal)
+            if (_catalog.Refusal(layout, setting) is { } refusal)
             {
                 return refusal;
             }
 
             canceled.AddRange(ApplyPlaceSettingChanges(device, current, setting));
             _persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places);
-            _settings[device] = setting;
+            _catalog.PutSetting(device, setting);
             _setupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
             return StockerSettingResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
@@ -413,7 +407,7 @@ public sealed partial class ConsumablesService(
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Mismatch))
             .ToArray();
-        if (!_settings.TryGetValue(device, out var deviceSetting))
+        if (!_catalog.Settings.TryGetValue(device, out var deviceSetting))
         {
             return new DeviceNeeds(new Dictionary<VarietyId, int>(), mismatches, free);
         }
@@ -729,115 +723,11 @@ public sealed partial class ConsumablesService(
     private ConsumableItem Consumable(ConsumableId id) =>
         _ledger.Find(id) ?? throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
 
-    private DeviceLayout Layout(DeviceId device) =>
-        _devices.TryGetValue(device, out var layout)
-            ? layout
-            : throw new InvalidOperationException($"装置 {device} は登録されていません。");
+    private DeviceLayout Layout(DeviceId device) => _catalog.Layout(device);
 
-    private ConsumableKindSettings KindSettings(ConsumableKind kind) =>
-        _kinds.TryGetValue(kind, out var settings)
-            ? settings
-            : throw new InvalidOperationException($"消耗品の種類 {kind.Name} は、まだ決めていません。");
+    private ConsumableKindSettings KindSettings(ConsumableKind kind) => _catalog.KindSettings(kind);
 
-    private ConsumableKind VarietyKind(VarietyId variety) =>
-        _varieties.TryGetValue(variety, out var setting)
-            ? setting.Kind
-            : throw new InvalidOperationException($"品種 {variety} は登録されていません。");
-
-    private void AddProcessType(ProcessTypeId processType)
-    {
-        if (!_processTypes.Add(processType))
-        {
-            throw new InvalidOperationException($"加工の種類 {processType} はすでに登録されています。");
-        }
-    }
-
-    /// <summary>消耗品の種類の設定を加える。加工の種類と、プレート搬送ならプレートの種類が、登録されていること。</summary>
-    private void AddKind(ConsumableKindSettings settings)
-    {
-        if (CannotUse(settings) is { } reason)
-        {
-            throw new InvalidOperationException($"消耗品の種類 {settings.Kind.Name} の設定に使えません（{reason}）。");
-        }
-
-        Add(_kinds, settings.Kind, settings, "消耗品の種類");
-    }
-
-    /// <summary>設定に使う加工の種類かプレートの種類が登録されていなければ、そのわけ。使えれば null。</summary>
-    private string? CannotUse(ConsumableKindSettings settings)
-    {
-        if (!_processTypes.Contains(settings.ProcessType))
-        {
-            return $"加工の種類 {settings.ProcessType} は登録されていません";
-        }
-
-        return settings.Carriage switch
-        {
-            PlateCarriage plate when !_plateTypes.ContainsKey(plate.Plate) => $"プレートの種類 {plate.Plate} は登録されていません",
-            PlateCarriage or CarrierCarriage => null,
-            _ => throw new InvalidOperationException($"知らない運ぶものの設定です（{settings.Carriage}）。"),
-        };
-    }
-
-    /// <summary>
-    /// ストッカーの設定を保存できないわけ（保存できるなら null）。スロットには専用 AGV 搬送の品種だけで、合計はスロットの数まで。
-    /// 置き場所は装置にある番号だけで、1つの置き場所にはプレート搬送の同じ消耗品の種類の品種だけを、1枚に載る個数まで。
-    /// </summary>
-    /// <exception cref="InvalidOperationException">登録されていない品種があるとき。</exception>
-    private StockerSettingResult? Refusal(DeviceLayout layout, DeviceStockerSetting setting)
-    {
-        if (setting.Counts.Keys.Any(variety => VarietyKind(variety) is not AgvCarriedKind)
-            || setting.Places.Values.SelectMany(place => place.Counts.Keys).Any(variety => VarietyKind(variety) is not PlateCarriedKind))
-        {
-            return StockerSettingResult.WrongCarriage;
-        }
-
-        if (setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
-        {
-            return StockerSettingResult.ExceedsSlots;
-        }
-
-        if (setting.Places.Keys.Any(place => !layout.HasPlace(place)))
-        {
-            return StockerSettingResult.NoSuchPlace;
-        }
-
-        if (setting.Places.Values.Any(place => place.Counts.Keys.Select(VarietyKind).Distinct().Count() > 1))
-        {
-            return StockerSettingResult.MixedKinds;
-        }
-
-        return setting.Places.Values.Any(place => place.Total > PlaceCapacity(place, kind => KindSettings(kind), plate => _plateTypes[plate].Capacity))
-            ? StockerSettingResult.ExceedsPlateCapacity
-            : null;
-    }
-
-    /// <summary>
-    /// 置き場所の設定の品種の消耗品の種類のプレート1枚に載る個数。設定が空なら、上限なし。
-    /// 消耗品の種類とプレートの種類の設定は、引数で受け取る（設定を変える前に、変えたあとで確かめるため）。
-    /// </summary>
-    private int PlaceCapacity(PlatePlaceSetting place, Func<ConsumableKind, ConsumableKindSettings> kindSettings, Func<PlateTypeId, int> plateCapacity) =>
-        place.Counts.Keys.Select(VarietyKind).FirstOrDefault() is { } kind
-            ? kindSettings(kind).Carriage switch
-            {
-                PlateCarriage plate => plateCapacity(plate.Plate),
-                var other => throw new InvalidOperationException($"置き場所に、プレート搬送でない消耗品の種類 {kind.Name} があります（{other}）。"),
-            }
-            : int.MaxValue;
-
-    /// <summary>
-    /// 消耗品の種類かプレートの種類の設定を変えたら、どれかの置き場所の設定の合計が1枚に載る個数を超えるか。
-    /// </summary>
-    private bool PlacesWouldExceed(Func<ConsumableKind, ConsumableKindSettings> kindSettings, Func<PlateTypeId, int> plateCapacity) =>
-        _settings.Values
-            .SelectMany(setting => setting.Places.Values)
-            .Any(place => place.Total > PlaceCapacity(place, kindSettings, plateCapacity));
-
-    private void AddVariety(VarietyId variety, ConsumableKind kind)
-    {
-        KindSettings(kind);
-        Add(_varieties, variety, new VarietySetting(kind), "品種");
-    }
+    private ConsumableKind VarietyKind(VarietyId variety) => _catalog.VarietyKind(variety);
 
     /// <summary>
     /// 装置ごとの優先度（docs/domain.md「搬送の優先度」）。ストッカーの設定のその品種の優先度で、設定していないか、設定にない品種なら順位なし。
@@ -846,7 +736,7 @@ public sealed partial class ConsumablesService(
     public DevicePriority PriorityOf(DeviceId device, VarietyId variety) => Locked(() =>
     {
         Layout(device);
-        return _settings.TryGetValue(device, out var setting) ? setting.PriorityOf(variety) : DevicePriority.Unranked;
+        return _catalog.Settings.TryGetValue(device, out var setting) ? setting.PriorityOf(variety) : DevicePriority.Unranked;
     });
 
     private async Task LockedAsync(Action action, CancellationToken cancellationToken)
@@ -885,15 +775,6 @@ public sealed partial class ConsumablesService(
         finally
         {
             _gate.Release();
-        }
-    }
-
-    private static void Add<TKey, TValue>(Dictionary<TKey, TValue> items, TKey key, TValue value, string kind)
-        where TKey : notnull
-    {
-        if (!items.TryAdd(key, value))
-        {
-            throw new InvalidOperationException($"{kind} {key} はすでに登録されています。");
         }
     }
 
