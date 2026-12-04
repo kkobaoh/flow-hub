@@ -471,7 +471,7 @@ public sealed class ToolPlanningService(
     private async Task RequestCarriedAsync(CarriedTrip trip, TransferEndpoint destination, DateTimeOffset neededBy, CancellationToken cancellationToken)
     {
         var id = await dispatching.RequestTransportFromAgvAsync(
-            new AgvTransportOrder(ConsumablesService.Requester, trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, neededBy)
+            new AgvTransportOrder(ConsumablesService.Requester, trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, TransportPriority.First, neededBy)
             {
                 CargoRemains = trip.CargoRemains,
             },
@@ -536,6 +536,7 @@ public sealed class ToolPlanningService(
                     destination.Panel,
                     destination.Endpoint,
                     trip.ProcessType.Carrier,
+                    TransportPriority.Unranked,
                     trip.NeededBy),
                 cancellationToken).ConfigureAwait(false);
             _requests[id] = trip;

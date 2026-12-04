@@ -71,7 +71,7 @@ public class DispatchingSpecialTransferTests
     }
 
     private static TransportOrder Order(PanelId source, PanelId destination) =>
-        new("test", ["C-1"], source, "source", destination, "destination", CarrierX, Now.AddMinutes(10));
+        new("test", ["C-1"], source, "source", destination, "destination", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10));
 
     [Fact]
     public async Task 搬送先が特殊消耗品受け渡しパネルなら走れるAGVにだけ割り当てる()

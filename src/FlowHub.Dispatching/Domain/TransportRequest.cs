@@ -21,6 +21,7 @@ internal sealed record TransferPoint(PanelId Panel, string Endpoint);
 /// <param name="Source">搬送元（積み込む場所）。</param>
 /// <param name="Destination">搬送先（降ろす場所）。</param>
 /// <param name="Carrier">求めるキャリアの種類。</param>
+/// <param name="Priority">優先度（生産を止めないための順位）。待ち行列は、必要時刻より先に優先度で並べる。</param>
 /// <param name="NeededBy">必要時刻。待ち行列の並べ方に使う。</param>
 /// <param name="FromAgv">AGV 自身が搬送元なら、その AGV（積み込みを飛ばして、搬送先へ向かう。その AGV にだけ割り当てる）。</param>
 /// <param name="CargoRemains">降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。</param>
@@ -31,6 +32,7 @@ internal sealed record TransportRequest(
     TransferPoint Source,
     TransferPoint Destination,
     CarrierTypeId Carrier,
+    TransportPriority Priority,
     DateTimeOffset NeededBy,
     AgvId? FromAgv = null,
     bool CargoRemains = false,

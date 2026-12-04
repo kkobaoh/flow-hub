@@ -27,6 +27,7 @@ public enum TransferSide
 /// <param name="DestinationPanel">搬送先の受け渡しパネル。</param>
 /// <param name="DestinationEndpoint">搬送先の受け渡しの相手の参照。</param>
 /// <param name="Carrier">求めるキャリアの種類。</param>
+/// <param name="Priority">優先度（生産を止めないための順位）。必要時刻より先に比べる。</param>
 /// <param name="NeededBy">必要時刻。</param>
 public sealed record TransportOrder(
     string Requester,
@@ -36,6 +37,7 @@ public sealed record TransportOrder(
     PanelId DestinationPanel,
     string DestinationEndpoint,
     CarrierTypeId Carrier,
+    TransportPriority Priority,
     DateTimeOffset NeededBy);
 
 /// <summary>
@@ -47,6 +49,7 @@ public sealed record TransportOrder(
 /// <param name="LoadedBy">そのものを積んだ、取りやめた搬送（その AGV を指す。頼む側は AGV を知らなくてよい）。</param>
 /// <param name="DestinationPanel">搬送先の受け渡しパネル。</param>
 /// <param name="DestinationEndpoint">搬送先の受け渡しの相手の参照。</param>
+/// <param name="Priority">優先度（生産を止めないための順位）。必要時刻より先に比べる。</param>
 /// <param name="NeededBy">必要時刻。</param>
 public sealed record AgvTransportOrder(
     string Requester,
@@ -54,6 +57,7 @@ public sealed record AgvTransportOrder(
     TransportId LoadedBy,
     PanelId DestinationPanel,
     string DestinationEndpoint,
+    TransportPriority Priority,
     DateTimeOffset NeededBy)
 {
     /// <summary>降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。積んだままなら、続けて AGV 自身を搬送元にした搬送を頼める。</summary>

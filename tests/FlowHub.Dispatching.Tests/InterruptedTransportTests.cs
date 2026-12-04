@@ -20,6 +20,7 @@ public class InterruptedTransportTests
         Source: Station,
         Destination: Device,
         Carrier: new CarrierTypeId("X"),
+        Priority: TransportPriority.Unranked,
         NeededBy: new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
 
     private static Transport Assigned()

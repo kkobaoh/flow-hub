@@ -144,6 +144,7 @@ public class DispatchingServiceTests
         DestinationPanel: D,
         DestinationEndpoint: "device-1",
         Carrier: CarrierX,
+        Priority: TransportPriority.Unranked,
         NeededBy: Now.AddMinutes(neededInMinutes));
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
@@ -1130,7 +1131,7 @@ public class DispatchingServiceTests
 
     private static readonly TransportId LoadedBy = new(1);
 
-    private static AgvTransportOrder FromAgvOrder() => new("ToolPlanning", ["C-1"], LoadedBy, D, "device-1", Now.AddMinutes(10));
+    private static AgvTransportOrder FromAgvOrder() => new("ToolPlanning", ["C-1"], LoadedBy, D, "device-1", TransportPriority.First, Now.AddMinutes(10));
 
     [Fact]
     public async Task AGV自身が搬送元の搬送は積み込みを飛ばして搬送先へ向かい降ろしたら完了する()

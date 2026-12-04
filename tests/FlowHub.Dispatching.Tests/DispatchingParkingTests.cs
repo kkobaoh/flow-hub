@@ -210,7 +210,7 @@ public class DispatchingParkingTests
     {
         var (service, traffic, _) = Setup(Agv1);
         var id = await service.RequestTransportAsync(
-            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, Now.AddMinutes(10)), None);
+            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10)), None);
         await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv1), None);
         traffic.Agvs[Agv1] = traffic.Agvs[Agv1] with { State = AgvState.EmergencyStopped };
         await service.StopAsync(None);
@@ -305,7 +305,7 @@ public class DispatchingParkingTests
     {
         var (service, traffic, _) = Setup(Agv1);
         var id = await service.RequestTransportAsync(
-            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, Now.AddMinutes(10)), None);
+            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10)), None);
         await service.StopAsync(None);
         var parking = ParkingOf(traffic, Agv1);
 

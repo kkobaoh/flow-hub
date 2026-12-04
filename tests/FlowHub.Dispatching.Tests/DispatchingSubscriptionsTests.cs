@@ -83,7 +83,7 @@ public class DispatchingSubscriptionsTests
         DispatchingSubscriptions.Register(subscriptions, service);
         service.RegisterAgv(Agv, new CarrierTypeId("X"), 20, 80);
         await service.RequestTransportAsync(
-            new TransportOrder("ToolPlanning", ["C-1"], S, "station-1", D, "device-1", new CarrierTypeId("X"), DateTimeOffset.MaxValue),
+            new TransportOrder("ToolPlanning", ["C-1"], S, "station-1", D, "device-1", new CarrierTypeId("X"), TransportPriority.Unranked, DateTimeOffset.MaxValue),
             CancellationToken.None);
 
         await bus.PublishAsync(new AgvArrived(Meta(), Agv, S), CancellationToken.None);

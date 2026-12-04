@@ -230,6 +230,7 @@ public sealed class DispatchingService(
                 new TransferPoint(order.SourcePanel, order.SourceEndpoint),
                 new TransferPoint(order.DestinationPanel, order.DestinationEndpoint),
                 order.Carrier,
+                order.Priority,
                 order.NeededBy));
             _transports.Add(transport.Id, transport);
 
@@ -265,6 +266,7 @@ public sealed class DispatchingService(
                 new TransferPoint(here, $"agv:{holder}"),
                 new TransferPoint(order.DestinationPanel, order.DestinationEndpoint),
                 Agv(holder).Carrier,
+                order.Priority,
                 order.NeededBy,
                 FromAgv: holder,
                 CargoRemains: order.CargoRemains,

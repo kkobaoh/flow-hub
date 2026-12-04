@@ -19,6 +19,7 @@ public class TransportTests
         Source: Station,
         Destination: Device,
         Carrier: new CarrierTypeId("X"),
+        Priority: TransportPriority.Unranked,
         NeededBy: new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.Zero));
 
     private static Transport NewTransport() => new(new TransportId(1), Delivery);

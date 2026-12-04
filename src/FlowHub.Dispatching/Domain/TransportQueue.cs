@@ -10,7 +10,7 @@ namespace FlowHub.Dispatching.Domain;
 internal sealed record Assignment(Transport Transport, IReadOnlyList<TransportAction> Actions);
 
 /// <summary>
-/// 割り当て待ちの搬送の待ち行列。必要時刻が早い順、同じなら頼まれた順に並べる。
+/// 割り当て待ちの搬送の待ち行列。優先度の順、同じなら必要時刻が早い順、それも同じなら頼まれた順に並べる。
 /// </summary>
 internal sealed class TransportQueue
 {
@@ -20,7 +20,8 @@ internal sealed class TransportQueue
     /// <summary>割り当て待ちの搬送（並べた順）。</summary>
     public IReadOnlyList<Transport> Waiting =>
         _waiting
-            .OrderBy(t => t.Request.NeededBy)
+            .OrderBy(t => t.Request.Priority, TransportPriorityOrder.Instance)
+            .ThenBy(t => t.Request.NeededBy)
             .ThenBy(t => t.Id.Value)
             .ToArray();
 

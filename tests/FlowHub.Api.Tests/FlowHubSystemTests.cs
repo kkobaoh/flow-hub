@@ -491,7 +491,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, deniedStop.StatusCode);
         using var allowedStart = await Send("/system/start", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.NoContent, allowedStart.StatusCode);
-        var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue);
+        var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue);
         var transportId = await _system!.Dispatching.RequestTransportAsync(order, Token);
         var cancelPath = $"/transports/{transportId.Value}/cancel";
         using var deniedCancel = await Send(cancelPath, "{}", viewerToken);
@@ -784,7 +784,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync(startOnLaunch: true);
         var client = await ServeAsync(system);
-        await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
+        await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
 
         // 切り離しから、A に置いてオートに戻す（位置リセットの完了の通知は HTTP で届く）
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
@@ -877,7 +877,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
+        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
 
         var cancel = $"/transports/{id.Value}/cancel";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
@@ -900,7 +900,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
+        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
 
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
         using var denied = await anonymous.PostAsync(new Uri($"/transports/{id.Value}/retry", UriKind.Relative), null, Token);
