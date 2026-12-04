@@ -52,7 +52,11 @@ public sealed record DeviceStatus(
 /// <summary>ストッカーの設定の1行。</summary>
 /// <param name="Target">設定の個数（設定にない品種は 0）。</param>
 /// <param name="Have">ある新品（ストッカーにあるものと、届ける途中のもの）。</param>
-public sealed record StockerLine(VarietyId Variety, int Target, int Have);
+public sealed record StockerLine(VarietyId Variety, int Target, int Have)
+{
+    /// <summary>装置ごとの優先度（設定していないか、設定にない品種なら順位なし）。</summary>
+    public DevicePriority Priority { get; init; } = DevicePriority.Unranked;
+}
 
 /// <summary>スロットの数。</summary>
 /// <param name="Free">空き（届ける途中のものや、ふさがっているスロットを引いた数）。</param>

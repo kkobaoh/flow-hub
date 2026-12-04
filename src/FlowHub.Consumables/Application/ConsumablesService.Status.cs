@@ -75,10 +75,11 @@ public sealed partial class ConsumablesService
             .Where(c => c.Variety is not null)
             .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
-        var setting = (_settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty).Counts;
+        var deviceSetting = _settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty;
+        var setting = deviceSetting.Counts;
         var stocker = setting.Keys.Union(have.Keys)
             .OrderBy(v => v.Value, StringComparer.Ordinal)
-            .Select(v => new StockerLine(v, setting.GetValueOrDefault(v), have.GetValueOrDefault(v)))
+            .Select(v => new StockerLine(v, setting.GetValueOrDefault(v), have.GetValueOrDefault(v)) { Priority = deviceSetting.PriorityOf(v) })
             .ToArray();
 
         var setupErrors = _setupErrors.TryGetValue(device, out var errors) ? errors.OrderBy(v => v.Value, StringComparer.Ordinal).ToArray() : [];

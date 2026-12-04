@@ -1035,6 +1035,26 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ストッカーの設定で装置ごとの優先度を保存し1未満は断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        const string path = "/devices/DEV-1/stocker-setting";
+
+        var saved = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 1, "priority": 2 }, { "variety": "DR-6", "count": 1 }] }""");
+        var zero = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 1, "priority": 0 }] }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), saved);
+        Assert.Equal(HttpStatusCode.BadRequest, zero.Status);
+        Assert.Equal(
+            [new StockerLine(new VarietyId("DR-5"), 1, 0) { Priority = DevicePriority.Rank(2) }, new StockerLine(new VarietyId("DR-6"), 1, 0)],
+            system.Consumables.ReadStatuses().Devices.Single().Stocker);
+    }
+
+    [Fact]
     public async Task ステーションの消耗品の出庫を頼みステーションにないものは断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

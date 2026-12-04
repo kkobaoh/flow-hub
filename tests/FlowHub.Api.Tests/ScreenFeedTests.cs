@@ -163,7 +163,7 @@ public sealed class ScreenFeedTests : IDisposable
     public async Task 装置とステーションの様子が変わったら番号を進めて送る()
     {
         static ConsumablesStatuses Statuses(int shortage) => new(
-            [new DeviceStatus(new DeviceId("DEV-1"), shortage, 1, [new SlotRef(1, 2)], [new VarietyId("DR-8")], [new StockerLine(new VarietyId("DR-5"), 2, 1)], new SlotSummary(10, 7, 1), [], [], [], new PanelId("D1"))],
+            [new DeviceStatus(new DeviceId("DEV-1"), shortage, 1, [new SlotRef(1, 2)], [new VarietyId("DR-8")], [new StockerLine(new VarietyId("DR-5"), 2, 1) { Priority = DevicePriority.Rank(1) }], new SlotSummary(10, 7, 1), [], [], [], new PanelId("D1"))],
             [new StationStatus(new StationId("ST-1"), 1, 2, [new StationLine(new VarietyId("DR-5"), 3, 0, 2)], [], new PanelId("S"))],
             [new VarietyId("DR-5")]);
         _equipment = () => Statuses(shortage: 1);
@@ -179,7 +179,7 @@ public sealed class ScreenFeedTests : IDisposable
         var snapshot = Assert.IsType<EquipmentStatusSnapshot>(sent.Payload);
         Assert.Equal(2, snapshot.Version);
         Assert.Equal(
-            new DeviceStatusView("DEV-1", 2, 1, [new SlotView(1, 2)], ["DR-8"], [new StockerLineView("DR-5", 2, 1)], new SlotSummaryView(10, 7, 1), [], [], [], "D1"),
+            new DeviceStatusView("DEV-1", 2, 1, [new SlotView(1, 2)], ["DR-8"], [new StockerLineView("DR-5", 2, 1, 1)], new SlotSummaryView(10, 7, 1), [], [], [], "D1"),
             Assert.Single(snapshot.Devices));
         Assert.Equal(new StationStatusView("ST-1", 1, 2, [new StationLineView("DR-5", 3, 0, 2)], [], "S"), Assert.Single(snapshot.Stations));
     }

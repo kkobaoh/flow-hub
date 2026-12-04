@@ -41,7 +41,7 @@ internal sealed record DeviceStatusView(
             status.CollectWaiting,
             [.. status.MismatchedSlots.Select(s => new SlotView(s.Stocker, s.Slot))],
             [.. status.SetupErrors.Select(v => v.Value)],
-            [.. status.Stocker.Select(l => new StockerLineView(l.Variety.Value, l.Target, l.Have))],
+            [.. status.Stocker.Select(StockerLineView.From)],
             new SlotSummaryView(status.Slots.Total, status.Slots.Free, status.Slots.Delivering),
             [.. status.Processing.Select(HeldView.From)],
             [.. status.StockerSlots.Select(StockerSlotView.From)],
@@ -69,7 +69,20 @@ internal sealed record DeviceStatusView(
 /// <summary>ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。</summary>
 internal sealed record SlotView(int Stocker, int Slot);
 
-internal sealed record StockerLineView(string Variety, int Target, int Have);
+/// <summary>ストッカーの設定の1行。優先度は、装置ごとの優先度の順位（設定していなければ null）。</summary>
+internal sealed record StockerLineView(string Variety, int Target, int Have, int? Priority)
+{
+    public static StockerLineView From(StockerLine line) => new(
+        line.Variety.Value,
+        line.Target,
+        line.Have,
+        line.Priority switch
+        {
+            RankedDevicePriority ranked => ranked.Rank,
+            UnrankedDevicePriority => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line.Priority, "知らない優先度です。"),
+        });
+}
 
 internal sealed record SlotSummaryView(int Total, int Free, int Delivering);
 

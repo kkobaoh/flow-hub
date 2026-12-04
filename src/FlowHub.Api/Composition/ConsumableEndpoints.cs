@@ -45,9 +45,12 @@ internal static partial class ConsumableEndpoints
 
             return RunAsync(logger, "ストッカーの設定", deviceId, async () =>
             {
-                var counts = (body.Counts ?? throw new ArgumentException("品種ごとの個数を指定してください。", nameof(body)))
-                    .ToDictionary(c => ToVariety(c.Variety), c => c.Count ?? throw new ArgumentException("個数を指定してください。", nameof(body)));
-                var result = await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, cancellationToken).ConfigureAwait(false);
+                var rows = body.Counts ?? throw new ArgumentException("品種ごとの個数を指定してください。", nameof(body));
+                var counts = rows.ToDictionary(c => ToVariety(c.Variety), c => c.Count ?? throw new ArgumentException("個数を指定してください。", nameof(body)));
+                var priorities = rows
+                    .Where(c => c.Priority is not null)
+                    .ToDictionary(c => ToVariety(c.Variety), c => DevicePriority.Rank(c.Priority!.Value));
+                var result = await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     StockerSettingResult.Saved => "saved",
@@ -198,7 +201,8 @@ internal static partial class ConsumableEndpoints
 
     private sealed record StockerSettingBody(IReadOnlyList<CountBody>? Counts);
 
-    private sealed record CountBody(string? Variety, int? Count);
+    /// <summary>品種ごとの個数と、装置ごとの優先度（1 以上。空なら設定しない）。</summary>
+    private sealed record CountBody(string? Variety, int? Count, int? Priority);
 
     private sealed record CorrectionBody(string? Variety, string? Condition);
 
