@@ -288,4 +288,68 @@ public class PlateStockTests
         Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [CutterA, null], T0));
         Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [], T0));
     }
+
+    // ---- プレートの回収 ----
+
+    [Fact]
+    public void 回収を決められるのはプレートのある置き場所で1回だけで決めた時刻は変えない()
+    {
+        var places = new PlatePlaceBook();
+        Assert.False(places.DecideRecovery(Device, 1, T0, PlateRecoveryReason.DeviceInstruction)); // プレートがない
+
+        places.Place(Device, 1, Plate);
+        Assert.True(places.DecideRecovery(Device, 1, T0, PlateRecoveryReason.AllDiscarded));
+        Assert.False(places.DecideRecovery(Device, 1, T0.AddMinutes(5), PlateRecoveryReason.DeviceInstruction));
+
+        Assert.Equal([(Device, 1, T0, PlateRecoveryReason.AllDiscarded)], places.RecoveriesToRequest());
+        Assert.True(places.IsRecoveryDecided(Device, 1));
+    }
+
+    [Fact]
+    public void 回収の搬送を頼んだら頼むものから外れ積む前に取りやめたらまた頼む()
+    {
+        var places = new PlatePlaceBook();
+        places.Place(Device, 1, Plate);
+        places.DecideRecovery(Device, 1, T0, PlateRecoveryReason.DeviceInstruction);
+
+        places.NoteRecoveryRequested(Device, 1, new FlowHub.Dispatching.Contracts.TransportId(5));
+        Assert.Empty(places.RecoveriesToRequest());
+
+        places.NoteRecoveryCanceled(Device, 1);
+        Assert.Single(places.RecoveriesToRequest());
+    }
+
+    [Fact]
+    public void 積んだら置き場所が空き要るようになった時刻は空いた時刻になり降ろすまで積んだ搬送で覚える()
+    {
+        var places = new PlatePlaceBook();
+        var transport = new FlowHub.Dispatching.Contracts.TransportId(5);
+        places.NoteSettingChanged(Device, 1, T0);
+        places.Place(Device, 1, Plate);
+        places.DecideRecovery(Device, 1, T0, PlateRecoveryReason.DeviceInstruction);
+
+        Assert.True(places.Lift(Device, 1, transport, T0.AddMinutes(20)));
+
+        Assert.False(places.IsPlaced(Device, 1));
+        Assert.False(places.IsRecoveryDecided(Device, 1));
+        Assert.Equal(T0.AddMinutes(20), places.NeededSince(Device, 1, T0.AddHours(1)));
+        Assert.False(places.Lift(Device, 1, transport, T0)); // もうない
+        Assert.True(places.TryTakeLifted(transport, out var plateType));
+        Assert.Equal(Plate, plateType);
+        Assert.False(places.TryTakeLifted(transport, out _));
+    }
+
+    [Fact]
+    public void 置き場所のプレートの荷の参照は装置と置き場所の番号を読み戻せる()
+    {
+        var odd = new DeviceId("LINE:2");
+
+        Assert.True(PlacedPlateCargo.TryParse(PlacedPlateCargo.Of(odd, 12), out var device, out var place));
+        Assert.Equal((odd, 12), (device, place));
+        Assert.False(PlacedPlateCargo.TryParse("plate:3", out _, out _));
+        Assert.False(PlacedPlateCargo.TryParse("placed-plate:0:D1", out _, out _));
+        Assert.False(PlacedPlateCargo.TryParse("placed-plate:x:D1", out _, out _));
+        Assert.False(PlacedPlateCargo.TryParse("placed-plate:1:", out _, out _));
+        Assert.False(PlateCargo.TryParse(PlacedPlateCargo.Of(Device, 1), out _)); // 頼んだプレートの参照とは取り違えない
+    }
 }

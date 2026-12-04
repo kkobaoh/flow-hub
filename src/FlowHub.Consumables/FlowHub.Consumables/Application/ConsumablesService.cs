@@ -371,12 +371,19 @@ public sealed partial class ConsumablesService(
     {
         await LockedAsync(() =>
         {
-            if (Consumable(id).Location is not InStocker stocker || stocker.Device != device)
+            switch (Consumable(id).Location)
             {
-                throw new InvalidOperationException($"消耗品 {id} は装置 {device} のストッカーにありません。");
+                case InStocker stocker when stocker.Device == device:
+                    _ledger.RequestDiscard(id, device);
+                    break;
+                case OnPlate plate when plate.Device == device:
+                    _ledger.RequestDiscard(id, device);
+                    DecidePlateRecoveryIfAllDiscarded(plate);
+                    break;
+                default:
+                    throw new InvalidOperationException($"消耗品 {id} は装置 {device} のストッカーにありません。");
             }
 
-            _ledger.RequestDiscard(id, device);
             return Task.CompletedTask;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -505,6 +512,12 @@ public sealed partial class ConsumablesService(
         try
         {
             var (device, station) = Endpoints.Parse(requested.Endpoint);
+            if (requested.CargoRefs is [var placedRef] && PlacedPlateCargo.TryParse(placedRef, out var plateDevice, out var platePlace))
+            {
+                await GrantPlateRecoveryTransferAsync(requested, plateDevice, platePlace, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             if (requested.CargoRefs is [var only] && PlateCargo.TryParse(only, out var plate))
             {
                 await GrantPlateTransferAsync(requested, plate, cancellationToken).ConfigureAwait(false);
@@ -601,6 +614,9 @@ public sealed partial class ConsumablesService(
             }
 
             var unknown = transferred.Where(id => !_ledger.Contains(id)).ToArray();
+
+            // 降ろす前に、どの搬送で積んだものかを覚える（回収したプレートがステーションに戻ったことを知るため）
+            var loadedBy = transferred.Except(unknown).Select(id => _ledger[id].Location).OfType<OnAgv>().Select(onAgv => onAgv.Transport).Distinct().ToArray();
             foreach (var id in transferred.Except(unknown))
             {
                 var location = pending.LocationAfter(transport, id);
@@ -619,6 +635,7 @@ public sealed partial class ConsumablesService(
                 Unexpected: transferred.Except(unknown).Except(expected).ToArray(),
                 UnknownIds: unknown);
             CompletePlateTransfer(pending, transferred);
+            CompletePlateRecoveryTransfer(pending, transport, loadedBy);
         }
         finally
         {

@@ -130,4 +130,13 @@ public interface IConsumablesPlanning
 
     /// <summary>積んだまま止まっているプレートの届け先を、その置き場所に変える（もとの置き場所は、プレートの要るところに戻る）。</summary>
     void RedirectPlate(PlateRequestId request, DeviceId device, int place);
+
+    /// <summary>回収すると決めて（すべて廃棄になった、装置の指示があった）、まだ搬送を頼んでいないプレート（装置の ID と置き場所の番号の順）。</summary>
+    IReadOnlyList<PlateRecovery> PlatesToRecover();
+
+    /// <summary>そのプレートを回収する搬送を頼んだ。</summary>
+    void NotePlateRecoveryRequested(DeviceId device, int place, TransportId transport);
+
+    /// <summary>そのプレートを回収する搬送が、積む前に取りやめになった（また頼む）。</summary>
+    void NotePlateRecoveryCanceled(DeviceId device, int place);
 }

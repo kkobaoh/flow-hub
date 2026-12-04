@@ -49,6 +49,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateRequestUnansweredNotifier(loggerFactory.CreateLogger<PlateRequestUnansweredNotifier>(), notices));
+        subscriptions.Subscribe(() => new PlateRecoveryInstructionIgnoredNotifier(loggerFactory.CreateLogger<PlateRecoveryInstructionIgnoredNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
     }
@@ -418,6 +419,24 @@ internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleN
 
     [LoggerMessage(Level = LogLevel.Error, Message = "待ちの輪の中のどの AGV も、待機パネルへ逃がせません：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agvs, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>装置から、プレートのない置き場所へ回収の指示が来た（記録と食い違っている。ユーザーに任せる）。</summary>
+internal sealed partial class PlateRecoveryInstructionIgnoredNotifier(ILogger<PlateRecoveryInstructionIgnoredNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateRecoveryInstructionIgnored>
+{
+    public Task HandleAsync(PlateRecoveryInstructionIgnored integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "プレートのない置き場所に回収の指示がありました",
+            $"装置 {integrationEvent.Device} から、置き場所{integrationEvent.Place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。装置と記録を確かめてください。",
+            NoticeAudience.WithPermission("viewDevices"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} から、プレートのない置き場所{Place} に回収の指示がありました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, int place, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>ステーションに頼んだプレートに、決まった時間たっても応答もできた知らせもない（ユーザーに任せる）。</summary>

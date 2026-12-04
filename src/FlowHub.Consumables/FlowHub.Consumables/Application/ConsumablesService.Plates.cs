@@ -498,4 +498,130 @@ public sealed partial class ConsumablesService
             }
         }
     }
+
+    // ---- プレートの回収（docs/domain.md「プレート」「装置のストッカー」） ----
+
+    /// <summary>
+    /// 装置から、プレートごとの回収の指示が来た（載っている消耗品を使い切っていなくても回収する）。
+    /// その置き場所にプレートがなければ、何も変えずに画面で知らせる。もう回収を決めていれば、何もしない（同じ知らせが2回届いたときと同じ）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
+    public async Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken)
+    {
+        var (ignored, decided) = await LockedAsync(() =>
+        {
+            if (!Layout(device).HasPlace(place))
+            {
+                throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
+            }
+
+            return _platePlaces.IsPlaced(device, place)
+                ? (false, _platePlaces.DecideRecovery(device, place, timeProvider.GetUtcNow(), PlateRecoveryReason.DeviceInstruction))
+                : (true, false);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (ignored)
+        {
+            await publisher.PublishAsync(
+                new PlateRecoveryInstructionIgnored(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place), cancellationToken).ConfigureAwait(false);
+        }
+        else if (decided)
+        {
+            await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。</summary>
+    public IReadOnlyList<PlateRecovery> PlatesToRecover() => Locked(() =>
+        _platePlaces.RecoveriesToRequest().Select(r =>
+        {
+            var items = _ledger.Items.Where(c => c.Location == new OnPlate(r.Device, r.Place)).OrderBy(c => c.Id.Value, StringComparer.Ordinal).ToArray();
+            var priority = _catalog.Settings.TryGetValue(r.Device, out var setting) && setting.Places.TryGetValue(r.Place, out var place)
+                ? place.Priority
+                : DevicePriority.Unranked;
+            var origin = items.Select(c => _ledger.OriginOf(c.Id)).OfType<StationId>().FirstOrDefault() is { } station
+                ? ConsumableOrigin.From(station)
+                : ConsumableOrigin.Unknown;
+
+            // プレートは消耗品の種類ごとに専用。載っているものの種類か、プレートの種類から、扱うステーションを決める（わからなければ、すべてのステーション）
+            var plateType = _platePlaces.PlacedType(r.Device, r.Place);
+            var kind = items.Select(c => c.Kind).OfType<ConsumableKind>().FirstOrDefault()
+                ?? _catalog.Kinds.Values.Where(k => k.Carriage is PlateCarriage carriage && carriage.Plate == plateType).Select(k => k.Kind).FirstOrDefault();
+            var handling = _catalog.Stations.Values
+                .Where(s => kind is null || s.Handles(kind))
+                .Select(s => s.Id)
+                .OrderBy(id => id.Value, StringComparer.Ordinal)
+                .ToArray();
+            return new PlateRecovery(r.Device, r.Place, priority, r.DecidedAt, r.Reason, origin, handling, [.. items.Select(c => c.Id)]);
+        }).ToArray());
+
+    /// <summary>そのプレートを回収する搬送を頼んだ。</summary>
+    public void NotePlateRecoveryRequested(DeviceId device, int place, TransportId transport) =>
+        Locked(() => _platePlaces.NoteRecoveryRequested(device, place, transport));
+
+    /// <summary>そのプレートを回収する搬送が、積む前に取りやめになった（また頼む）。</summary>
+    public void NotePlateRecoveryCanceled(DeviceId device, int place) => Locked(() => _platePlaces.NoteRecoveryCanceled(device, place));
+
+    /// <summary>プレートに載っている消耗品が、すべて廃棄になっていたら、回収すると決める（ロックの中で呼ぶ）。</summary>
+    private void DecidePlateRecoveryIfAllDiscarded(OnPlate plate)
+    {
+        var items = _ledger.Items.Where(c => c.Location == plate).ToArray();
+        if (items.Length > 0 && items.All(c => _ledger.IsDiscardRequested(c.Id)))
+        {
+            _platePlaces.DecideRecovery(plate.Device, plate.Place, timeProvider.GetUtcNow(), PlateRecoveryReason.AllDiscarded);
+        }
+    }
+
+    /// <summary>
+    /// 装置の置き場所から回収するプレートの、受け渡しの許可を出す（ロックの中で呼ぶ）。装置で積むときは、取り出す置き場所の番号を入れる。
+    /// ステーションで降ろすときは、載っている消耗品の ID を入れる。
+    /// </summary>
+    private async Task GrantPlateRecoveryTransferAsync(TransferPermissionRequested requested, DeviceId device, int place, CancellationToken cancellationToken)
+    {
+        var (endDevice, endStation) = Endpoints.Parse(requested.Endpoint);
+        switch ((requested.Side, endDevice, endStation))
+        {
+            case (TransferSide.Load, { } from, null) when from == device && _platePlaces.IsPlaced(device, place):
+                var onPlate = _ledger.Items.Where(c => c.Location == new OnPlate(device, place)).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
+                _pending[requested.Transport] = new PendingTransfer(from, null, TransferSide.Load, onPlate, PendingTransfer.NoSlots) { Place = place };
+                await devices.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, place, onPlate, cancellationToken).ConfigureAwait(false);
+                break;
+            case (TransferSide.Unload, null, { } to):
+                var carried = _ledger.Carried(requested.Transport).Select(c => c.Id).ToArray();
+                _pending[requested.Transport] = new PendingTransfer(null, to, TransferSide.Unload, carried, PendingTransfer.NoSlots);
+                await stations.GrantTransferAsync(to, requested.Transport, TransferSide.Unload, carried, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                throw new InvalidOperationException($"プレートの回収で、思わない受け渡しです（{requested.Endpoint}、{requested.Side}、装置 {device} の置き場所 {place}）。");
+        }
+    }
+
+    /// <summary>
+    /// 回収するプレートの受け渡しが終わった（ロックの中で呼ぶ）。装置で積んだら、置き場所を空ける。
+    /// 装置から積んだプレートをステーションで降ろしたら、そのプレートの種類の空のプレートを1枚増やす（ステーションが消耗品をおろし、空のプレートを持つ）。
+    /// </summary>
+    /// <param name="loadedBy">降ろしたものを積んでいた搬送。</param>
+    private void CompletePlateRecoveryTransfer(PendingTransfer pending, TransportId transport, IReadOnlyList<TransportId> loadedBy)
+    {
+        if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load } && _platePlaces.IsPlaced(device, place))
+        {
+            _persistence.DeletePlacedPlate(device, place);
+            _platePlaces.Lift(device, place, transport, timeProvider.GetUtcNow());
+            return;
+        }
+
+        if (pending is { Station: { } station, Side: TransferSide.Unload })
+        {
+            foreach (var loading in loadedBy)
+            {
+                if (_platePlaces.TryTakeLifted(loading, out var plateType))
+                {
+                    var count = _stationPlates.Empty(station, plateType) + 1;
+                    _persistence.SaveEmptyPlates(station, plateType, count);
+                    _stationPlates.ReportEmpty(station, plateType, count);
+                }
+            }
+        }
+    }
 }

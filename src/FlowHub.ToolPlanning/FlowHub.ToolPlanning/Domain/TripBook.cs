@@ -14,10 +14,15 @@ internal sealed record CarriedTrip(TransportId LoadedBy, IReadOnlyList<Consumabl
 /// <summary>出した搬送の要求の中身（プレートを届ける搬送を除く）。</summary>
 internal sealed record TripSummary(TransportId Transport, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo);
 
+/// <summary>装置の置き場所のプレートを回収する搬送。</summary>
+/// <param name="Cargo">頼んだときに載っていた消耗品。</param>
+internal sealed record PlateRecoveryTrip(DeviceId Device, int Place, IReadOnlyList<ConsumableId> Cargo);
+
 /// <summary>搬送を取りやめたときの後始末。</summary>
 /// <param name="Released">予約を解く消耗品。</param>
 /// <param name="PlateToRedeliver">積む前に取りやめた、また届けるプレート。なければ null。</param>
-internal sealed record TripCancellation(IReadOnlyList<ConsumableId> Released, PlateRequestId? PlateToRedeliver);
+/// <param name="PlateRecoveryToRetry">積む前に取りやめた、また回収を頼むプレート。なければ null。</param>
+internal sealed record TripCancellation(IReadOnlyList<ConsumableId> Released, PlateRequestId? PlateToRedeliver, PlateRecoveryTrip? PlateRecoveryToRetry);
 
 /// <summary>
 /// 出した搬送の要求の台帳（docs/domain.md「配車」）。まだ完了していない要求（届ける・回収する、プレートを届ける、AGV 自身を搬送元にしたもの）と、
@@ -30,6 +35,9 @@ internal sealed class TripBook
 
     /// <summary>頼んだプレートを届ける搬送（搬送ごとの、頼んだプレートの番号）。</summary>
     private readonly Dictionary<TransportId, PlateRequestId> _plateTrips = [];
+
+    /// <summary>装置の置き場所のプレートを回収する搬送。</summary>
+    private readonly Dictionary<TransportId, PlateRecoveryTrip> _plateRecoveries = [];
 
     /// <summary>積み込んだあとに取りやめて、ものを AGV に積んだまま止まっている搬送（AGV は配車が知っている）。</summary>
     private readonly HashSet<TransportId> _held = [];
@@ -65,6 +73,7 @@ internal sealed class TripBook
     [
         .. _requests.Select(pair => new TripSummary(pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Method, pair.Value.Cargo)),
         .. _carriedTrips.Select(pair => new TripSummary(pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
+        .. _plateRecoveries.Select(pair => new TripSummary(pair.Key, TransportPurpose.Recovery, TransportMethod.Kanban, pair.Value.Cargo)),
     ];
 
     // ---- 要求を出した・取りやめた（割り当て前） ----
@@ -74,6 +83,8 @@ internal sealed class TripBook
     public void NoteRequested(TransportId transport, CarriedTrip trip) => _carriedTrips[transport] = trip;
 
     public void NotePlateRequested(TransportId transport, PlateRequestId plate) => _plateTrips[transport] = plate;
+
+    public void NoteRequested(TransportId transport, PlateRecoveryTrip trip) => _plateRecoveries[transport] = trip;
 
     /// <summary>割り当て前の、届ける・回収する要求を取りやめた。</summary>
     public void ForgetRequest(TransportId transport) => _requests.Remove(transport);
@@ -103,6 +114,7 @@ internal sealed class TripBook
         }
 
         var plate = _plateTrips.Remove(transport, out var found) && !loaded ? found : null;
+        var recovery = _plateRecoveries.Remove(transport, out var collecting) && !loaded ? collecting : null;
 
         var loadedBy = transport;
         if (_carriedTrips.Remove(transport, out var carried))
@@ -116,7 +128,7 @@ internal sealed class TripBook
             _held.Add(loadedBy);
         }
 
-        return new TripCancellation(released, plate);
+        return new TripCancellation(released, plate, recovery);
     }
 
     /// <summary>
@@ -126,6 +138,7 @@ internal sealed class TripBook
     {
         _requests.Remove(transport);
         _plateTrips.Remove(transport);
+        _plateRecoveries.Remove(transport);
         if (_carriedTrips.Remove(transport, out var carried) && !carried.CargoRemains)
         {
             _held.Remove(carried.LoadedBy);

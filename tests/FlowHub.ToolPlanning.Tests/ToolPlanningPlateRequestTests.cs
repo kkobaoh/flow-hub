@@ -340,4 +340,63 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         Assert.Equal("station:S2", Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
     }
+
+    // ---- プレートを回収する（PL-4a） ----
+
+    /// <summary>D1 の置き場所1（優先度1）に、A-1 を載せたプレートを置いたところまで進める（S2 から出した）。</summary>
+    private static async Task<Fixture> PlacedAsync()
+    {
+        var (f, request) = await RequestedAsync();
+        await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
+        await f.Planning.ReplanAsync(None);
+        var delivery = Assert.Single(f.Dispatching.Orders).Id;
+        f.Dispatching.AssignAll();
+        await TransferAsync(f, delivery, request, "station:S2", TransferSide.Load);
+        await TransferAsync(f, delivery, request, "device:D1", TransferSide.Unload);
+        await f.Planning.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester), None);
+        Assert.Equal(new OnPlate(Device, 1), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+        return f;
+    }
+
+    [Fact]
+    public async Task 回収すると決めたプレートを装置から出したステーションへ運ぶ搬送を頼む()
+    {
+        var f = await PlacedAsync();
+        f.Time.Now = T0.AddMinutes(40);
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None); // 2回判断しても、頼むのは1回
+
+        Assert.Equal(2, f.Dispatching.Orders.Count);
+        var (id, order) = f.Dispatching.Orders[1];
+        Assert.Equal(
+            (new PanelId("D"), "device:D1", P2, "station:S2", new CarrierTypeId("plate"), TransportPriority.Rank(1), T0.AddMinutes(40)),
+            (order.SourcePanel, order.SourceEndpoint, order.DestinationPanel, order.DestinationEndpoint, order.Carrier, order.Priority, order.NeededBy));
+        Assert.Equal(["placed-plate:1:D1"], order.CargoRefs);
+        var description = f.Planning.DescribeTransports()[id];
+        Assert.Equal((TransportPurpose.Recovery, TransportMethod.Kanban), (description.Purpose, description.Method));
+        Assert.Equal([new ConsumableId("A-1")], description.CargoIds);
+    }
+
+    [Fact]
+    public async Task 回収の搬送を積む前に取りやめたらまた頼み返す先に行けなければ頼まずに待つ()
+    {
+        var f = await PlacedAsync();
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Dispatching.Distances[(new PanelId("D"), P1)] = null;
+        f.Dispatching.Distances[(new PanelId("D"), P2)] = null;
+
+        await f.Planning.ReplanAsync(None);
+        Assert.Single(f.Dispatching.Orders); // 届けた搬送だけ。どのステーションにも行けないので、回収は頼まない
+
+        f.Dispatching.Distances[(new PanelId("D"), P2)] = 200;
+        await f.Planning.ReplanAsync(None);
+        var first = f.Dispatching.Orders[1].Id;
+
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false), None);
+
+        Assert.Equal(3, f.Dispatching.Orders.Count);
+        Assert.Equal(["placed-plate:1:D1"], f.Dispatching.Orders[2].Order.CargoRefs);
+    }
 }

@@ -189,3 +189,71 @@ public static class PlateCargo
 /// <param name="Priority">置き場所の装置ごとの優先度。</param>
 /// <param name="NeededBy">その置き場所でプレートが要るようになった時刻。</param>
 public sealed record PlateDestination(DeviceId Device, int Place, DevicePriority Priority, DateTimeOffset NeededBy);
+
+/// <summary>装置のプレートを回収すると決めたわけ。</summary>
+public enum PlateRecoveryReason
+{
+    /// <summary>載っている消耗品が、すべて廃棄になった（廃棄リクエストを受けた）。</summary>
+    AllDiscarded,
+
+    /// <summary>装置から、プレートごとの回収の指示があった（使い切っていなくても回収する）。</summary>
+    DeviceInstruction,
+}
+
+/// <summary>
+/// 回収すると決めて、まだ搬送を頼んでいない、装置の置き場所のプレート。
+/// </summary>
+/// <param name="Priority">置き場所の装置ごとの優先度（設定がなくなっていれば、順位なし）。</param>
+/// <param name="DecidedAt">回収すると決めた時刻（搬送の必要時刻に使う）。</param>
+/// <param name="Origin">載っている消耗品を出したステーション（返す先）。</param>
+/// <param name="Handling">そのプレートの消耗品の種類を扱うステーション（ID の順）。</param>
+/// <param name="Cargo">載っている消耗品（ID の順）。</param>
+public sealed record PlateRecovery(
+    DeviceId Device,
+    int Place,
+    DevicePriority Priority,
+    DateTimeOffset DecidedAt,
+    PlateRecoveryReason Reason,
+    ConsumableOrigin Origin,
+    IReadOnlyList<StationId> Handling,
+    IReadOnlyList<ConsumableId> Cargo);
+
+/// <summary>
+/// 消耗品の管理が配車に渡す「運ぶものの参照」のうち、装置の置き場所から回収するプレートのもの。参照の書き方は、ここに閉じ込める。
+/// </summary>
+public static class PlacedPlateCargo
+{
+    private const string Prefix = "placed-plate:";
+
+    /// <summary>装置の置き場所にあるプレートの、荷の参照。</summary>
+    public static string Of(DeviceId device, int place)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(place);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Prefix}{place}:{device}");
+    }
+
+    /// <summary>荷の参照が、装置の置き場所にあるプレートなら、その装置と置き場所の番号を返す。</summary>
+    public static bool TryParse(string cargoRef, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DeviceId? device, out int place)
+    {
+        ArgumentNullException.ThrowIfNull(cargoRef);
+        device = null;
+        place = 0;
+        if (!cargoRef.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var rest = cargoRef.AsSpan(Prefix.Length);
+        var separator = rest.IndexOf(':');
+        if (separator <= 0 || separator == rest.Length - 1
+            || !int.TryParse(rest[..separator], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out place) || place < 1)
+        {
+            place = 0;
+            return false;
+        }
+
+        device = new DeviceId(rest[(separator + 1)..].ToString());
+        return true;
+    }
+}

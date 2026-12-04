@@ -233,4 +233,102 @@ public class ConsumablesPlateTransferTests
         Assert.Equal([A1, A2], plate.Consumables.Select(c => c.Id));
         Assert.Empty(Assert.Single(statuses.Stations).PlateRequests);
     }
+
+    // ---- プレートの回収（PL-4a） ----
+
+    /// <summary>装置 D1 の置き場所1に、A-1 と A-2 を載せたプレートを置いたところまで進める。</summary>
+    private static async Task<Fixture> PlacedAsync()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
+        await LoadAndUnloadAsync(f, [A1, A2]);
+        await f.Service.ReportTransferCompletedAsync(Transport, [A1, A2], None);
+        return f;
+    }
+
+    private static TransferPermissionRequested RecoveryPermission(TransportId transport, string endpoint, TransferSide side) =>
+        new(EventMetadata.Start("test", TimeProvider.System), transport, ConsumablesService.Requester, [PlacedPlateCargo.Of(Device, 1)], endpoint, side);
+
+    [Fact]
+    public async Task 載っている消耗品がすべて廃棄になったら自動でプレートの回収を決める()
+    {
+        var f = await PlacedAsync();
+
+        await f.Service.RequestDiscardAsync(Device, A1, None);
+        Assert.Empty(f.Service.PlatesToRecover()); // まだ A-2 が残っている
+
+        await f.Service.RequestDiscardAsync(Device, A2, None);
+
+        var recovery = Assert.Single(f.Service.PlatesToRecover());
+        Assert.Equal((Device, 1, PlateRecoveryReason.AllDiscarded, T0), (recovery.Device, recovery.Place, recovery.Reason, recovery.DecidedAt));
+        Assert.Equal([A1, A2], recovery.Cargo);
+        Assert.Equal(ConsumableOrigin.From(Station), recovery.Origin);
+        Assert.Equal([Station], recovery.Handling);
+        Assert.Equal(DevicePriority.Unranked, recovery.Priority);
+    }
+
+    [Fact]
+    public async Task 装置の指示があれば使い切っていなくても回収を決め重なった指示は何もしない()
+    {
+        var f = await PlacedAsync();
+
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+
+        Assert.Equal(PlateRecoveryReason.DeviceInstruction, Assert.Single(f.Service.PlatesToRecover()).Reason);
+        Assert.Empty(f.Events.Published.OfType<PlateRecoveryInstructionIgnored>());
+    }
+
+    [Fact]
+    public async Task プレートのない置き場所への回収の指示は何も変えずに知らせる()
+    {
+        var f = await PlacedAsync();
+
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 2, None);
+
+        Assert.Empty(f.Service.PlatesToRecover());
+        var ignored = Assert.Single(f.Events.Published.OfType<PlateRecoveryInstructionIgnored>());
+        Assert.Equal((Device, 2), (ignored.Device, ignored.Place));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.ReportPlateRecoveryRequestedAsync(Device, 3, None)); // 装置にない置き場所
+    }
+
+    [Fact]
+    public async Task 回収は取り出す置き場所の番号を入れた許可で積みステーションに戻したら空のプレートを1枚増やす()
+    {
+        var f = await PlacedAsync();
+        var recovering = new TransportId(20);
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Service.NotePlateRecoveryRequested(Device, 1, recovering);
+        Assert.Empty(f.Service.PlatesToRecover()); // 搬送を頼んだ
+
+        // 装置で積む
+        await f.Service.OnTransferPermissionRequestedAsync(RecoveryPermission(recovering, Endpoints.Device(Device), TransferSide.Load), None);
+        var grant = f.Devices.PlateGrants[^1];
+        Assert.Equal((Device, recovering, TransferSide.Load, 1), (grant.Device, grant.Transport, grant.Side, grant.Place));
+        Assert.Equal([A1, A2], grant.Cargo);
+        await f.Service.ReportTransferCompletedAsync(recovering, [A1, A2], None);
+
+        Assert.Equal(new OnAgv(recovering), f.Service.GetConsumable(A1).Location);
+        Assert.Equal([1], f.Service.PlateNeeds().Select(n => n.Place)); // 置き場所が空いたので、またプレートが要る
+
+        // ステーションで降ろす
+        await f.Service.OnTransferPermissionRequestedAsync(RecoveryPermission(recovering, Endpoints.Station(Station), TransferSide.Unload), None);
+        await f.Service.ReportTransferCompletedAsync(recovering, [A1, A2], None);
+
+        Assert.Equal(new AtStation(Station), f.Service.GetConsumable(A2).Location);
+        Assert.Equal(2, f.Service.EmptyPlates(Station, Plate)); // 1枚から、1枚増えた
+        Assert.Empty(f.Events.Published.OfType<TransferMismatched>());
+    }
+
+    [Fact]
+    public async Task 回収の搬送を積む前に取りやめたらまた頼めるようになる()
+    {
+        var f = await PlacedAsync();
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Service.NotePlateRecoveryRequested(Device, 1, new TransportId(20));
+
+        f.Service.NotePlateRecoveryCanceled(Device, 1);
+
+        Assert.Single(f.Service.PlatesToRecover());
+    }
 }

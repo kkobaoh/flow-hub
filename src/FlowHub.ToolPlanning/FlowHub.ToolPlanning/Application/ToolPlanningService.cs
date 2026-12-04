@@ -291,6 +291,51 @@ public sealed class ToolPlanningService(
         await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await RequestPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
         await RequestPlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
+        await RequestPlateRecoveriesAsync(distances, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 回収すると決めたプレート（すべて廃棄になった、装置の指示があった）を、装置から、出したステーションへ運ぶ搬送を頼む。
+    /// 出したステーションがわからないか行けなければ、その種類を扱うステーションのうち装置から一番近いところへ。どこにも行けなければ、頼まずに待つ。
+    /// 優先度は置き場所の装置ごとの優先度、必要時刻は回収すると決めた時刻。プレートを運ぶキャリアの種類を決めていなければ、頼まない。
+    /// </summary>
+    private async Task RequestPlateRecoveriesAsync(DistanceCache distances, CancellationToken cancellationToken)
+    {
+        if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
+        {
+            return;
+        }
+
+        foreach (var recovery in consumables.PlatesToRecover())
+        {
+            var source = consumables.DeviceEndpoint(recovery.Device);
+            var distance = new Dictionary<StationId, int?>();
+            foreach (var candidate in recovery.Handling)
+            {
+                distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel), consumables.StationEndpoint(candidate).Panel, carrier, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (StationChooser.ReturnTo(recovery.Origin, recovery.Handling, candidate => distance.GetValueOrDefault(candidate)) is not { } station)
+            {
+                continue; // 行けるようになったら、次の判断で頼む
+            }
+
+            var destination = consumables.StationEndpoint(station);
+            var id = await dispatching.RequestTransportAsync(
+                new TransportOrder(
+                    ConsumablesTransports.Requester,
+                    [PlacedPlateCargo.Of(recovery.Device, recovery.Place)],
+                    source.Panel,
+                    source.Endpoint,
+                    destination.Panel,
+                    destination.Endpoint,
+                    carrier,
+                    TransportPriorities.Of(recovery.Priority),
+                    recovery.DecidedAt),
+                cancellationToken).ConfigureAwait(false);
+            _trips.NoteRequested(id, new PlateRecoveryTrip(recovery.Device, recovery.Place, recovery.Cargo));
+            consumables.NotePlateRecoveryRequested(recovery.Device, recovery.Place, id);
+        }
     }
 
     /// <summary>
@@ -404,6 +449,12 @@ public sealed class ToolPlanningService(
             if (cancellation.PlateToRedeliver is { } plate)
             {
                 consumables.NotePlateDeliveryCanceled(plate);
+            }
+
+            // プレートを回収する搬送を、積む前に取りやめたら、また頼む。積んだあとなら、積んだものをステーションへ返す
+            if (cancellation.PlateRecoveryToRetry is { } recovery)
+            {
+                consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
             }
 
             if (dispatching.IsRunning)
@@ -546,7 +597,7 @@ public sealed class ToolPlanningService(
             {
                 // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ
                 var kind = consumables.KindsOf([.. carried.Select(c => c.Id)]) is [var known, ..] ? known : null;
-                var carrier = kind is not null ? LoadOf(kind).Carriage.Carrier : (consumables.CarrierTypes is [var first, ..] ? first : null);
+                var carrier = kind is not null ? CarrierOf(kind) : (consumables.CarrierTypes is [var first, ..] ? first : null);
                 if (carrier is null)
                 {
                     continue; // 運ぶキャリアがわからないので、返す先を決められない（積んだまま待つ）
@@ -646,6 +697,16 @@ public sealed class ToolPlanningService(
 
     /// <summary>専用 AGV 搬送の消耗品の種類か（プレート搬送は、プレートごと届ける）。</summary>
     private bool CarriedByAgv(ConsumableKind kind) => Carriages.IsCarriedByAgv(consumables.SettingsOf(kind));
+
+    /// <summary>
+    /// その消耗品の種類を運ぶキャリアの種類。プレート搬送なら、プレートを運ぶキャリアの種類（決めていなければ null）。
+    /// </summary>
+    private CarrierTypeId? CarrierOf(ConsumableKind kind) => consumables.SettingsOf(kind).Carriage switch
+    {
+        CarrierCarriage carriage => carriage.Carrier,
+        PlateCarriage => consumables.PlateCarrier is PlateCarrierSet { Carrier: var plateCarrier } ? plateCarrier : null,
+        var other => throw new InvalidOperationException($"知らない運ぶものの設定です（{other}）。"),
+    };
 
     /// <summary>専用 AGV 搬送の消耗品の種類の、キャリアの設定。</summary>
     private CarrierLoad LoadOf(ConsumableKind kind) => Carriages.LoadOf(consumables.SettingsOf(kind));

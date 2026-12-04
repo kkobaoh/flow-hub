@@ -262,4 +262,19 @@ public class PlanningRulesTests
         Assert.Equal([A1], deliver.Picks);
         Assert.False(deliver.CargoRemains);
     }
+
+    [Fact]
+    public void プレートを回収する搬送を積む前に取りやめたらまた頼み積んだあとなら積んだまま止まる()
+    {
+        var book = new TripBook();
+        var recovery = new PlateRecoveryTrip(D1, 1, [A1]);
+        book.NoteRequested(new TransportId(1), recovery);
+        book.NoteRequested(new TransportId(2), recovery with { Place = 2 });
+        Assert.Equal((TransportPurpose.Recovery, TransportMethod.Kanban), (book.Summaries()[0].Purpose, book.Summaries()[0].Method));
+
+        Assert.Equal(recovery, book.Cancel(new TransportId(1), loaded: false).PlateRecoveryToRetry);
+        Assert.Null(book.Cancel(new TransportId(2), loaded: true).PlateRecoveryToRetry);
+        Assert.Equal([new TransportId(2)], book.Held);
+        Assert.Empty(book.Summaries());
+    }
 }
