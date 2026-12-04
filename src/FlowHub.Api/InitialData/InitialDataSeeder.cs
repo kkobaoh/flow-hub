@@ -117,7 +117,7 @@ internal static partial class InitialDataSeeder
 
         foreach (var setting in configuration.StockerSettings)
         {
-            consumables.SaveStockerSetting(setting.Device, setting.Counts);
+            consumables.SaveStockerSetting(setting.Device, setting.Counts, setting.Priorities);
         }
 
         foreach (var arrival in configuration.ExpectedArrivals)

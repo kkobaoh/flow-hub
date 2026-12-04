@@ -203,6 +203,29 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ストッカーの設定の装置ごとの優先度も保存し次に開いたときに戻す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            await service.SetStockerSettingAsync(
+                Device,
+                new Dictionary<VarietyId, int> { [VarietyA] = 2, [VarietyB] = 1 },
+                new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(3) },
+                Token);
+        }
+
+        var reopened = await OpenAsync();
+        var setting = Assert.Single((await reopened.LoadAsync(Token)).StockerSettings);
+        using var restarted = ServiceFrom(await reopened.LoadAsync(Token), reopened);
+
+        Assert.Equal(new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(3) }, setting.Priorities);
+        Assert.Equal(DevicePriority.Rank(3), restarted.PriorityOf(Device, VarietyA));
+        Assert.Equal(DevicePriority.Unranked, restarted.PriorityOf(Device, VarietyB));
+    }
+
+    [Fact]
     public async Task ストッカーの設定を変え直したら置き換わる()
     {
         var store = await OpenAsync();
@@ -287,7 +310,7 @@ public sealed class ConsumablesStoreTests : IDisposable
     {
         var persistence = NoConsumablesPersistence.Instance;
 
-        persistence.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 });
+        persistence.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>());
         persistence.AddExpectedArrival(new ConsumableId("C-1"), VarietyA);
         persistence.RemoveExpectedArrival(new ConsumableId("C-1"));
         persistence.SaveProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), 1));

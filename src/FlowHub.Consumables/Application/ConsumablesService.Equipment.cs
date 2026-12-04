@@ -71,7 +71,7 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.SlotsOccupied;
             }
 
-            if (_settings.TryGetValue(layout.Id, out var counts) && counts.Values.Sum() > layout.SlotsPerStocker.Sum())
+            if (_settings.TryGetValue(layout.Id, out var setting) && setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
             {
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }

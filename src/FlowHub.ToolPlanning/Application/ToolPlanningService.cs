@@ -240,7 +240,7 @@ public sealed class ToolPlanningService(
                 device,
                 item,
                 Since(_recoverySince, item.Consumable, now),
-                consumables.GetProcessType(item.ProcessType))));
+                consumables.GetProcessType(item.ProcessType)) { Priority = RecoveryPriority(device, item) }));
         }
 
         Forget(_recoverySince, recoveries.Select(r => r.Item.Consumable));
@@ -432,7 +432,7 @@ public sealed class ToolPlanningService(
             var deliverable = carried.Where(c => c.Deliverable).ToArray();
             var target = shortages
                 .Where(s => freeSlots[s.Device] > 0 && deliverable.Any(c => c.Variety == ConsumableVariety.Of(s.Variety)))
-                .OrderBy(s => s.PriorityKey)
+                .OrderBy(s => s.Priority, TransportPriorityOrder.Comparer)
                 .ThenBy(s => s.Since)
                 .ThenBy(s => s.Variety.Value, StringComparer.Ordinal)
                 .ThenBy(s => s.Device.Value, StringComparer.Ordinal)
@@ -448,7 +448,7 @@ public sealed class ToolPlanningService(
             // その装置で不足している品種を、空きの数まで選ぶ
             var picks = new List<ConsumableId>();
             var since = target.Since;
-            foreach (var shortage in shortages.Where(s => s.Device == target.Device).OrderBy(s => s.PriorityKey).ThenBy(s => s.Since).ThenBy(s => s.Variety.Value, StringComparer.Ordinal))
+            foreach (var shortage in shortages.Where(s => s.Device == target.Device).OrderBy(s => s.Priority, TransportPriorityOrder.Comparer).ThenBy(s => s.Since).ThenBy(s => s.Variety.Value, StringComparer.Ordinal))
             {
                 var take = deliverable
                     .Where(c => c.Variety == ConsumableVariety.Of(shortage.Variety) && !picks.Contains(c.Id))
@@ -496,9 +496,28 @@ public sealed class ToolPlanningService(
                 pair.Key,
                 pair.Value,
                 Since(_shortageSince, (device, pair.Key), now),
-                consumables.ProcessTypeOf(pair.Key)) { Priority = consumables.PriorityOf(pair.Key) })
+                consumables.ProcessTypeOf(pair.Key)) { Priority = ToTransport(consumables.PriorityOf(device, pair.Key)) })
             .ToArray();
     }
+
+    /// <summary>
+    /// 回収の搬送の優先度（docs/domain.md「搬送の優先度」）。不整合（異常の復旧）は一番先、
+    /// 設定にある品種はその装置ごとの優先度、設定にない品種や品種のわからないものは順位なし。
+    /// </summary>
+    private TransportPriority RecoveryPriority(DeviceId device, DeviceRecovery item) => (item.Reason, item.Variety) switch
+    {
+        (RecoveryReason.Mismatch, _) => TransportPriority.First,
+        (_, KnownVariety known) => ToTransport(consumables.PriorityOf(device, known.Variety)),
+        _ => TransportPriority.Unranked,
+    };
+
+    /// <summary>装置ごとの優先度を、配車に渡す搬送の優先度にする。</summary>
+    private static TransportPriority ToTransport(DevicePriority priority) => priority switch
+    {
+        RankedDevicePriority ranked => TransportPriority.Rank(ranked.Rank),
+        UnrankedDevicePriority => TransportPriority.Unranked,
+        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
+    };
 
     /// <summary>
     /// 要求を出す。消耗品を予約してから、配車に頼む。
@@ -536,7 +555,7 @@ public sealed class ToolPlanningService(
                     destination.Panel,
                     destination.Endpoint,
                     trip.ProcessType.Carrier,
-                    TransportPriority.Unranked,
+                    trip.Priority,
                     trip.NeededBy),
                 cancellationToken).ConfigureAwait(false);
             _requests[id] = trip;

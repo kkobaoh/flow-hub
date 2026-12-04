@@ -66,7 +66,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         public List<string> Calls { get; } = [];
 
-        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts) => Calls.Add($"setting {device}");
+        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities) => Calls.Add($"setting {device}");
 
         public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable}");
 

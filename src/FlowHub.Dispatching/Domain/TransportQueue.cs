@@ -20,7 +20,7 @@ internal sealed class TransportQueue
     /// <summary>割り当て待ちの搬送（並べた順）。</summary>
     public IReadOnlyList<Transport> Waiting =>
         _waiting
-            .OrderBy(t => t.Request.Priority, TransportPriorityOrder.Instance)
+            .OrderBy(t => t.Request.Priority, TransportPriorityOrder.Comparer)
             .ThenBy(t => t.Request.NeededBy)
             .ThenBy(t => t.Id.Value)
             .ToArray();

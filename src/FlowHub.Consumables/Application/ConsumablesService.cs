@@ -69,7 +69,7 @@ public sealed partial class ConsumablesService(
     private readonly Dictionary<StationId, StationLayout> _stations = [];
     private readonly Dictionary<ProcessTypeId, ProcessTypeSettings> _processTypes = [];
     private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
-    private readonly Dictionary<DeviceId, IReadOnlyDictionary<VarietyId, int>> _settings = [];
+    private readonly Dictionary<DeviceId, DeviceStockerSetting> _settings = [];
     private readonly Dictionary<ConsumableId, ConsumableView> _consumables = [];
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
 
@@ -134,7 +134,7 @@ public sealed partial class ConsumablesService(
             foreach (var setting in configuration.StockerSettings)
             {
                 Layout(setting.Device);
-                _settings[setting.Device] = new Dictionary<VarietyId, int>(setting.Counts);
+                _settings[setting.Device] = new DeviceStockerSetting(setting.Counts, setting.Priorities);
             }
 
             foreach (var arrival in configuration.ExpectedArrivals)
@@ -230,29 +230,42 @@ public sealed partial class ConsumablesService(
     // ---- 不足と回収の判断 ----
 
     /// <summary>
-    /// 装置のストッカーの設定（品種ごとにストックしておく個数）を変える。
+    /// 装置のストッカーの設定（品種ごとにストックしておく個数）を変える。装置ごとの優先度は、どの品種にも設定しない。
     /// </summary>
     /// <returns>保存したか。個数の合計がスロットの数を超えていたら、保存しない。</returns>
-    public async Task<StockerSettingResult> SetStockerSettingAsync(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, CancellationToken cancellationToken)
+    public Task<StockerSettingResult> SetStockerSettingAsync(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, CancellationToken cancellationToken) =>
+        SetStockerSettingAsync(device, counts, new Dictionary<VarietyId, DevicePriority>(), cancellationToken);
+
+    /// <summary>
+    /// 装置のストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）を変える。
+    /// </summary>
+    /// <param name="priorities">品種ごとの装置ごとの優先度（設定したものだけ。設定にない品種には付けられない）。</param>
+    /// <returns>保存したか。個数の合計がスロットの数を超えていたら、保存しない。</returns>
+    /// <exception cref="ArgumentException">設定にない品種に優先度を付けたとき。</exception>
+    public async Task<StockerSettingResult> SetStockerSettingAsync(
+        DeviceId device,
+        IReadOnlyDictionary<VarietyId, int> counts,
+        IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(counts);
+        ArgumentNullException.ThrowIfNull(priorities);
 
         var result = await LockedAsync(() =>
         {
             var layout = Layout(device);
-            foreach (var (variety, count) in counts)
+            foreach (var variety in counts.Keys)
             {
                 VarietyProcessType(variety);
-                ArgumentOutOfRangeException.ThrowIfNegative(count, nameof(counts));
             }
 
-            if (counts.Values.Sum() > layout.SlotsPerStocker.Sum())
+            var setting = new DeviceStockerSetting(counts, priorities);
+            if (setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
             {
                 return StockerSettingResult.ExceedsSlots;
             }
 
-            var setting = new Dictionary<VarietyId, int>(counts);
-            _persistence.SaveStockerSetting(device, setting);
+            _persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities);
             _settings[device] = setting;
             _setupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
             return StockerSettingResult.Saved;
@@ -309,7 +322,7 @@ public sealed partial class ConsumablesService(
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownProcessType(c), RecoveryReason.Mismatch))
             .ToArray();
-        if (!_settings.TryGetValue(device, out var counts))
+        if (!_settings.TryGetValue(device, out var deviceSetting))
         {
             return new DeviceNeeds(new Dictionary<VarietyId, int>(), mismatches, free);
         }
@@ -321,7 +334,7 @@ public sealed partial class ConsumablesService(
             .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
         var evaluation = StockerEvaluator.Evaluate(
-            new StockerSetting(counts, capacity),
+            new StockerSetting(deviceSetting.Counts, capacity),
             new StockerContents(
                 inStocker
                     .Where(c => c.Variety is not null)
@@ -668,6 +681,16 @@ public sealed partial class ConsumablesService(
         _varieties.TryGetValue(variety, out var setting)
             ? setting.ProcessType
             : throw new InvalidOperationException($"品種 {variety} は登録されていません。");
+
+    /// <summary>
+    /// 装置ごとの優先度（docs/domain.md「搬送の優先度」）。ストッカーの設定のその品種の優先度で、設定していないか、設定にない品種なら順位なし。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
+    public DevicePriority PriorityOf(DeviceId device, VarietyId variety) => Locked(() =>
+    {
+        Layout(device);
+        return _settings.TryGetValue(device, out var setting) ? setting.PriorityOf(variety) : DevicePriority.Unranked;
+    });
 
     /// <summary>品種の優先度（docs/domain.md「搬送の要求のまとめ方」）。設定していなければ <see cref="VarietyPriority.Unranked"/>。</summary>
     /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>

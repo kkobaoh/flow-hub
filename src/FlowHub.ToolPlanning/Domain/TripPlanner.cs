@@ -1,5 +1,6 @@
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
@@ -10,23 +11,19 @@ namespace FlowHub.ToolPlanning.Domain;
 /// <param name="Since">最初に不足を見つけた時刻。</param>
 internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, DateTimeOffset Since, ProcessTypeSettings ProcessType)
 {
-    /// <summary>品種の優先度（docs/domain.md「搬送の要求のまとめ方」）。設定していなければ、設定した品種のあと。</summary>
-    public VarietyPriority Priority { get; init; } = VarietyPriority.Unranked;
-
-    /// <summary>積む順に並べるための、優先度の鍵（順位を設定した品種を先に、順位の小さい順）。</summary>
-    public (int Group, int Rank) PriorityKey => Priority switch
-    {
-        RankedPriority ranked => (0, ranked.Rank),
-        UnrankedPriority => (1, 0),
-        _ => throw new InvalidOperationException($"知らない優先度です：{Priority}"),
-    };
+    /// <summary>搬送の優先度（docs/domain.md「搬送の優先度」。その装置のストッカーの設定の、装置ごとの優先度）。</summary>
+    public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
 }
 
 /// <summary>
 /// 装置から回収する消耗品。
 /// </summary>
 /// <param name="Since">回収が必要だと判断した時刻。</param>
-internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, ProcessTypeSettings ProcessType);
+internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, ProcessTypeSettings ProcessType)
+{
+    /// <summary>搬送の優先度（不整合は一番先、設定にある品種はその装置ごとの優先度、ほかは順位なし）。</summary>
+    public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
+}
 
 /// <summary>
 /// 往復の向き。
@@ -43,8 +40,9 @@ internal enum TripKind
 /// <summary>
 /// 1往復ぶんの搬送の要求。
 /// </summary>
+/// <param name="Priority">搬送の優先度（まとめたものの中で一番先のもの）。</param>
 /// <param name="NeededBy">必要時刻（まとめたものの中で一番早い時刻）。</param>
-internal sealed record Trip(TripKind Kind, DeviceId Device, ProcessTypeSettings ProcessType, IReadOnlyList<ConsumableId> Cargo, DateTimeOffset NeededBy);
+internal sealed record Trip(TripKind Kind, DeviceId Device, ProcessTypeSettings ProcessType, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy);
 
 /// <summary>
 /// 届ける往復と、ステーションに足りないぶん（補充を頼む数）。
@@ -57,7 +55,7 @@ internal sealed record DeliveryPlan(IReadOnlyList<Trip> Trips, IReadOnlyDictiona
 internal static class TripPlanner
 {
     /// <summary>
-    /// 届ける往復を組み立てる。不足を見つけた時刻の順、同じなら品種の ID の順（複数の装置なら装置の ID の順）に、
+    /// 届ける往復を組み立てる。搬送の優先度の順、同じなら不足を見つけた時刻の順、それも同じなら品種の ID の順（複数の装置なら装置の ID の順）に、
     /// ステーションにあるぶんを、装置の空きの数まで割り当て、同じ装置・同じ加工の種類ごとにキャリアに入る個数で分ける。
     /// </summary>
     /// <param name="freeSlots">装置ごとの、届ける要求を出せる数。</param>
@@ -80,7 +78,7 @@ internal static class TripPlanner
         var picks = new List<(Shortage Shortage, ConsumableId Consumable)>();
 
         var ordered = shortages
-            .OrderBy(s => s.PriorityKey)
+            .OrderBy(s => s.Priority, TransportPriorityOrder.Comparer)
             .ThenBy(s => s.Since)
             .ThenBy(s => s.Variety.Value, StringComparer.Ordinal)
             .ThenBy(s => s.Device.Value, StringComparer.Ordinal);
@@ -118,6 +116,7 @@ internal static class TripPlanner
                     group.Key.Device,
                     group.Key.ProcessType,
                     chunk.Select(p => p.Consumable).ToArray(),
+                    chunk.Select(p => p.Shortage.Priority).Aggregate(TransportPriorityOrder.Earlier),
                     chunk.Min(p => p.Shortage.Since))))
             .ToArray();
 
@@ -144,6 +143,7 @@ internal static class TripPlanner
                     group.Key.Device,
                     group.Key.ProcessType,
                     chunk.Select(r => r.Item.Consumable).ToArray(),
+                    chunk.Select(r => r.Priority).Aggregate(TransportPriorityOrder.Earlier),
                     chunk.Min(r => r.Since))))
             .ToArray();
     }

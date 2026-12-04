@@ -43,6 +43,13 @@ public static class ConsumablesDatabase
                     await context.Database.ExecuteSqlRawAsync("ALTER TABLE varieties ADD COLUMN Rank INTEGER NULL", cancellationToken).ConfigureAwait(false);
                 }
 
+                // ストッカーの設定の、装置ごとの優先度の列（AddStockerSettingPriority）
+                var settingColumns = await context.Database.SqlQueryRaw<string>("""SELECT name AS Value FROM pragma_table_info('stocker_settings')""").ToListAsync(cancellationToken).ConfigureAwait(false);
+                if (!settingColumns.Contains("Priority"))
+                {
+                    await context.Database.ExecuteSqlRawAsync("ALTER TABLE stocker_settings ADD COLUMN Priority INTEGER NULL", cancellationToken).ConfigureAwait(false);
+                }
+
                 // 入れるスロットの優先順位の表（AddDeviceSlotRanks）
                 await context.Database.ExecuteSqlRawAsync(
                     """
@@ -231,7 +238,12 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
                 .Select(d => new StockerSettingConfiguration(
                     new DeviceId(d.Id),
-                    settings.Where(s => s.DeviceId == d.Id).ToDictionary(s => new VarietyId(s.VarietyId), s => s.Count)))
+                    settings.Where(s => s.DeviceId == d.Id).ToDictionary(s => new VarietyId(s.VarietyId), s => s.Count))
+                {
+                    Priorities = settings
+                        .Where(s => s.DeviceId == d.Id && s.Priority is not null)
+                        .ToDictionary(s => new VarietyId(s.VarietyId), s => DevicePriority.Rank(s.Priority!.Value)),
+                })
                 .ToArray(),
             ExpectedArrivals: arrivals
                 .OrderBy(a => a.ConsumableId, StringComparer.Ordinal)
@@ -241,15 +253,27 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     // ---- 実行中に変わる構成のデータ ----
 
-    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts)
+    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities)
     {
         ArgumentNullException.ThrowIfNull(counts);
+        ArgumentNullException.ThrowIfNull(priorities);
 
         using var context = _createContext();
         var row = context.Devices.Find(device.Value) ?? throw new InvalidOperationException($"装置 {device} は登録されていません。");
         row.HasStockerSetting = true;
         context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.DeviceId == device.Value));
-        context.StockerSettings.AddRange(counts.Select(pair => new StockerSettingRow { DeviceId = device.Value, VarietyId = pair.Key.Value, Count = pair.Value }));
+        context.StockerSettings.AddRange(counts.Select(pair => new StockerSettingRow
+        {
+            DeviceId = device.Value,
+            VarietyId = pair.Key.Value,
+            Count = pair.Value,
+            Priority = priorities.GetValueOrDefault(pair.Key) switch
+            {
+                RankedDevicePriority ranked => ranked.Rank,
+                UnrankedDevicePriority or null => null,
+                var other => throw new ArgumentOutOfRangeException(nameof(priorities), other, "知らない優先度です。"),
+            },
+        }));
         context.SaveChanges();
     }
 

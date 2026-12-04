@@ -13,7 +13,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts)
+    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities)
     {
     }
 

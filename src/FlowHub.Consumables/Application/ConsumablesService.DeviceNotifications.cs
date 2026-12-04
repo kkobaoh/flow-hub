@@ -95,7 +95,7 @@ public sealed partial class ConsumablesService
         LockedAsync(() =>
         {
             Layout(device);
-            var included = _settings.TryGetValue(device, out var counts) && counts.GetValueOrDefault(variety) >= 1;
+            var included = _settings.TryGetValue(device, out var setting) && setting.Counts.GetValueOrDefault(variety) >= 1;
             if (included)
             {
                 _setupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする
@@ -146,8 +146,8 @@ public sealed partial class ConsumablesService
             return known;
         }
 
-        var processTypes = _settings.TryGetValue(device, out var counts)
-            ? counts.Keys.Select(VarietyProcessType).Distinct().ToArray()
+        var processTypes = _settings.TryGetValue(device, out var setting)
+            ? setting.Counts.Keys.Select(VarietyProcessType).Distinct().ToArray()
             : [];
         return processTypes.Length == 1
             ? processTypes[0]

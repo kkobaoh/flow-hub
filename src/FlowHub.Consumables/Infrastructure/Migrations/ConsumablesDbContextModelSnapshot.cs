@@ -178,6 +178,9 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int>("Count")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("Priority")
+                        .HasColumnType("integer");
+
                     b.HasKey("DeviceId", "VarietyId");
 
                     b.HasIndex("VarietyId");

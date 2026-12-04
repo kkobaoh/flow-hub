@@ -160,9 +160,9 @@ public sealed partial class ConsumablesService
                 _expected.Remove(id);
             }
 
-            foreach (var (device, counts) in _settings.Where(s => s.Value.ContainsKey(variety)).ToArray())
+            foreach (var (device, setting) in _settings.Where(s => s.Value.Counts.ContainsKey(variety)).ToArray())
             {
-                _settings[device] = counts.Where(c => c.Key != variety).ToDictionary(c => c.Key, c => c.Value);
+                _settings[device] = setting.Without(variety);
             }
 
             _outstanding.Remove(variety);
@@ -205,7 +205,7 @@ public sealed partial class ConsumablesService
     /// <summary>品種が使われているか（消耗品の記録にあるか、ストッカーの設定で1個以上にしている装置がある）。</summary>
     private bool IsVarietyInUse(VarietyId variety) =>
         _consumables.Values.Any(c => c.Variety == variety)
-        || _settings.Values.Any(counts => counts.GetValueOrDefault(variety) > 0);
+        || _settings.Values.Any(setting => setting.Counts.GetValueOrDefault(variety) > 0);
 
     /// <summary>ロックの中で構成を変え、保存したら在庫が変わったことを知らせる（保存はロックの中で、知らせるのはロックの外で）。</summary>
     private async Task<ConfigurationChangeResult> ChangeConfigurationAsync(

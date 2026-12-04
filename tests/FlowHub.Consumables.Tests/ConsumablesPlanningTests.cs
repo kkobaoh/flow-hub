@@ -147,6 +147,40 @@ public class ConsumablesPlanningTests
     // ---- 判断 ----
 
     [Fact]
+    public async Task 装置ごとの優先度は設定の品種ごとに持ち設定していないか設定にない品種は順位なし()
+    {
+        var f = Setup();
+
+        await f.Service.SetStockerSettingAsync(
+            Device,
+            new Dictionary<VarietyId, int> { [VarietyA] = 1, [VarietyB] = 1 },
+            new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) },
+            None);
+
+        Assert.Equal(DevicePriority.Rank(1), f.Service.PriorityOf(Device, VarietyA));
+        Assert.Equal(DevicePriority.Unranked, f.Service.PriorityOf(Device, VarietyB));
+        Assert.Equal(DevicePriority.Unranked, f.Service.PriorityOf(Device, new VarietyId("Q")));
+    }
+
+    [Fact]
+    public async Task 設定にない品種に優先度を付けるのは呼ぶ側の誤り()
+    {
+        var f = Setup();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.SetStockerSettingAsync(
+            Device,
+            new Dictionary<VarietyId, int> { [VarietyA] = 1 },
+            new Dictionary<VarietyId, DevicePriority> { [VarietyB] = DevicePriority.Rank(1) },
+            None));
+    }
+
+    [Fact]
+    public void 装置ごとの優先度の順位は1以上()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DevicePriority.Rank(0));
+    }
+
+    [Fact]
     public async Task 設定と在庫を比べて不足を返す()
     {
         var f = Setup();

@@ -61,6 +61,14 @@ public class ToolPlanningServiceTests
     private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
 
+    /// <summary>品種ごとの個数と、装置ごとの優先度（null なら設定しない）でストッカーの設定をする。</summary>
+    private static Task<StockerSettingResult> SetWithPrioritiesAsync(Fixture f, (VarietyId Variety, int Count, int? Rank)[] rows) =>
+        f.Consumables.SetStockerSettingAsync(
+            Device,
+            rows.ToDictionary(r => r.Variety, r => r.Count),
+            rows.Where(r => r.Rank is not null).ToDictionary(r => r.Variety, r => DevicePriority.Rank(r.Rank!.Value)),
+            None);
+
     /// <summary>取りやめずに残っている要求の荷（頼んだ順）。例："A-1,A-2"。</summary>
     private static string[] ActiveCargo(Fixture f) =>
         f.Dispatching.ActiveOrders.Select(o => string.Join(",", o.CargoRefs)).ToArray();
@@ -174,12 +182,10 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
-    public async Task 品種の優先度の順に積み設定していない品種はそのあとにする()
+    public async Task 装置ごとの優先度の順に積み設定していない品種はそのあとにする()
     {
-        // B は T0 に不足していたが、優先度は A（2）と Z（1）だけに設定してある
+        // B は T0 に不足していたが、装置ごとの優先度は A（2）と Z（1）だけに設定してある
         var f = Setup(carrierCapacity: 2);
-        await f.Consumables.UpdateVarietyAsync(VarietyA, Process, VarietyPriority.Rank(2), None);
-        await f.Consumables.UpdateVarietyAsync(VarietyZ, Process, VarietyPriority.Rank(1), None);
         AtStation(f, "A-1", VarietyA);
         AtStation(f, "Z-1", VarietyZ);
         await SetAsync(f, (VarietyB, 1));
@@ -188,11 +194,47 @@ public class ToolPlanningServiceTests
         f.Time.Now = T1;
         f.Consumables.RegisterExpectedArrival(new ConsumableId("B-1"), VarietyB);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("B-1"), None);
-        await SetAsync(f, (VarietyZ, 1), (VarietyA, 1), (VarietyB, 1));
+        await SetWithPrioritiesAsync(f, [(VarietyZ, 1, 1), (VarietyA, 1, 2), (VarietyB, 1, null)]);
         await f.Planning.ReplanAsync(None);
 
         // キャリアに入るのは2個まで。B は先に不足していたが、優先度を設定した Z と A を先に積む
         Assert.Equal(["B-1", "Z-1,A-1"], ActiveCargo(f).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task 届ける要求の優先度は装置ごとの優先度でまとめたときは一番先のもの()
+    {
+        var f = Setup(carrierCapacity: 2);
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "Z-1", VarietyZ);
+        AtStation(f, "B-1", VarietyB);
+        await SetWithPrioritiesAsync(f, [(VarietyZ, 1, 3), (VarietyA, 1, 2), (VarietyB, 1, null)]);
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(
+            [("A-1,Z-1", TransportPriority.Rank(2)), ("B-1", TransportPriority.Unranked)],
+            f.Dispatching.ActiveOrders.Select(o => (string.Join(",", o.CargoRefs), o.Priority)).OrderBy(o => o.Item1, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task 回収の優先度は設定にある品種ならその優先度で設定にない品種は順位なしで不整合は一番先()
+    {
+        var f = Setup(carrierCapacity: 1);
+        InStocker(f, "A-1", VarietyA, 1, ConsumableCondition.Used);
+        InStocker(f, "Z-1", VarietyZ, 2);
+        InStocker(f, "B-1", VarietyB, 3);
+        AtStation(f, "B-9", VarietyB);
+        await f.Consumables.RequestDiscardAsync(Device, new ConsumableId("A-1"), None);
+        await SetWithPrioritiesAsync(f, [(VarietyA, 1, 2), (VarietyB, 1, 1)]);
+        await f.Consumables.ReportIdMismatchAsync(Device, new SlotRef(1, 3), new ConsumableId("B-9"), None);
+
+        await f.Planning.ReplanAsync(None);
+
+        var priorities = f.Dispatching.ActiveOrders.ToDictionary(o => string.Join(",", o.CargoRefs), o => o.Priority);
+        Assert.Equal(TransportPriority.Rank(2), priorities["A-1"]); // 廃棄。設定にある A の優先度
+        Assert.Equal(TransportPriority.Unranked, priorities["Z-1"]); // 設定にない品種
+        Assert.Equal(TransportPriority.First, priorities["B-9"]); // 不整合
     }
 
     [Fact]

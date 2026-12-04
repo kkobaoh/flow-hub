@@ -66,7 +66,7 @@ internal sealed class VarietyRow
     public int? Rank { get; set; }
 }
 
-/// <summary>ストッカーの設定（装置ごと、品種ごとの個数）。</summary>
+/// <summary>ストッカーの設定（装置ごと、品種ごとの個数と、装置ごとの優先度）。</summary>
 internal sealed class StockerSettingRow
 {
     public string DeviceId { get; set; } = string.Empty;
@@ -74,6 +74,9 @@ internal sealed class StockerSettingRow
     public string VarietyId { get; set; } = string.Empty;
 
     public int Count { get; set; }
+
+    /// <summary>装置ごとの優先度の順位（1 が一番先）。設定していなければ null。</summary>
+    public int? Priority { get; set; }
 }
 
 /// <summary>入庫の予定（ID と品種の対応）。</summary>

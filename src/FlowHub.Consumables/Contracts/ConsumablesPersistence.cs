@@ -6,7 +6,9 @@ namespace FlowHub.Consumables.Contracts;
 public interface IConsumablesPersistence
 {
     /// <summary>装置のストッカーの設定を保存する（前の設定と置き換える。空の設定も「設定あり」として残す）。</summary>
-    void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts);
+    /// <param name="counts">品種ごとにストックしておく個数。</param>
+    /// <param name="priorities">品種ごとの装置ごとの優先度（設定したものだけ）。</param>
+    void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities);
 
     /// <summary>入庫の予定（ID と品種の対応）を保存する。</summary>
     void AddExpectedArrival(ConsumableId consumable, VarietyId variety);
@@ -72,8 +74,12 @@ public sealed record VarietyConfiguration(VarietyId Variety, ProcessTypeId Proce
     public VarietyPriority Priority { get; init; } = VarietyPriority.Unranked;
 }
 
-/// <summary>装置のストッカーの設定（品種ごとにストックしておく個数）。</summary>
-public sealed record StockerSettingConfiguration(DeviceId Device, IReadOnlyDictionary<VarietyId, int> Counts);
+/// <summary>装置のストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）。</summary>
+public sealed record StockerSettingConfiguration(DeviceId Device, IReadOnlyDictionary<VarietyId, int> Counts)
+{
+    /// <summary>品種ごとの装置ごとの優先度（設定したものだけ。ない品種は順位なし）。</summary>
+    public IReadOnlyDictionary<VarietyId, DevicePriority> Priorities { get; init; } = new Dictionary<VarietyId, DevicePriority>();
+}
 
 /// <summary>入庫の予定（前もって登録された ID と品種の対応）。</summary>
 public sealed record ExpectedArrival(ConsumableId Consumable, VarietyId Variety);

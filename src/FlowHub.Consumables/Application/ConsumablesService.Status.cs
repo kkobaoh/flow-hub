@@ -1,4 +1,5 @@
 using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
 
 namespace FlowHub.Consumables.Application;
 
@@ -74,7 +75,7 @@ public sealed partial class ConsumablesService
             .Where(c => c.Variety is not null)
             .GroupBy(c => c.Variety!)
             .ToDictionary(g => g.Key, g => g.Count());
-        var setting = _settings.GetValueOrDefault(device) ?? new Dictionary<VarietyId, int>();
+        var setting = (_settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty).Counts;
         var stocker = setting.Keys.Union(have.Keys)
             .OrderBy(v => v.Value, StringComparer.Ordinal)
             .Select(v => new StockerLine(v, setting.GetValueOrDefault(v), have.GetValueOrDefault(v)))
