@@ -106,13 +106,13 @@ public class ToolPlanningServiceTests
         f.Consumables.RegisterConsumable(new ConsumableId("C-1"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
         f.Consumables.RegisterConsumable(new ConsumableId("C-9"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 3)));
         AtStation(f, "A-1", VarietyA);
-        await SetAsync(f, (cutter, 2), (VarietyA, 1)); // カッターが1個足りない
-        await f.Planning.ReplanAsync(None);
-        Assert.Equal(["A-1"], ActiveCargo(f));
+        await f.Consumables.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [3], PlatePlaces: 1), new HashSet<PanelId> { new("D") }, None);
+        var places = new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [cutter] = 2 }) }; // 置き場所が空いている
+        await f.Consumables.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>(), places, None);
 
-        await SetAsync(f, (VarietyA, 1)); // 設定にないカッターがある
         await f.Planning.ReplanAsync(None);
-        Assert.Equal(["A-1"], ActiveCargo(f));
+
+        Assert.Equal(["A-1"], ActiveCargo(f)); // スロットにある設定にないカッターも、回収しない
     }
 
     [Fact]

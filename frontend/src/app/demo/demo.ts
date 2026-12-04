@@ -343,9 +343,9 @@ export const demoConfigVarieties: readonly Variety[] = [
 
 /** 見本の装置の構成（中身は demoDevices とそろえている）。 */
 export const demoDeviceConfigs: readonly DeviceConfig[] = [
-  { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1, 2, 3], [1, 2, 3]], busy: true, ranks: [] },
-  { id: 'DEV-2', panel: 'D2', slots: [4], occupied: [[1, 2, 3, 4]], busy: true, ranks: [] },
-  { id: 'DEV-3', panel: 'SP', slots: [2], occupied: [[1]], busy: true, ranks: [] },
+  { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1, 2, 3], [1, 2, 3]], busy: true, ranks: [], platePlaces: 0 },
+  { id: 'DEV-2', panel: 'D2', slots: [4], occupied: [[1, 2, 3, 4]], busy: true, ranks: [], platePlaces: 0 },
+  { id: 'DEV-3', panel: 'SP', slots: [2], occupied: [[1]], busy: true, ranks: [], platePlaces: 0 },
 ];
 
 /** 見本のステーションの構成。 */

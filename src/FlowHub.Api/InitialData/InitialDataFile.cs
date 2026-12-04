@@ -177,6 +177,9 @@ internal sealed class DeviceData
 
     /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ）。書かなければ、設定しない。</summary>
     public List<SlotRankData> SlotRanks { get; set; } = [];
+
+    /// <summary>プレートの置き場所の枚数。書かなければ 0。</summary>
+    public int PlatePlaces { get; set; }
 }
 
 internal sealed class SlotRankData
@@ -198,6 +201,16 @@ internal sealed class StationData
 internal sealed class StockerSettingData
 {
     public string Device { get; set; } = string.Empty;
+
+    public Dictionary<string, int> Counts { get; set; } = [];
+
+    /// <summary>プレートの置き場所ごとの設定（設定する置き場所だけ）。</summary>
+    public List<PlatePlaceData> Places { get; set; } = [];
+}
+
+internal sealed class PlatePlaceData
+{
+    public int Place { get; set; }
 
     public Dictionary<string, int> Counts { get; set; } = [];
 }

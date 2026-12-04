@@ -12,7 +12,7 @@ const kinds: ConsumableKindConfig[] = [
   { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 3 }, hasVarieties: true },
 ];
 const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
-const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }] }];
+const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2 }];
 const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true }];
 
 function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
@@ -191,7 +191,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     expect(d.textContent).not.toContain('プレート');
     await clickAndWait(byText(d, '装置を保存する'));
 
-    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-2', panel: 'D2', slots: [3, 4], slotRanks: [{ stocker: 2, slot: 4, rank: 1 }] });
+    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-2', panel: 'D2', slots: [3, 4], slotRanks: [{ stocker: 2, slot: 4, rank: 1 }], platePlaces: 0 });
   });
 
   it('装置を消すのを断られたら、表の上に理由を出す', async () => {
@@ -228,7 +228,8 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     change(input(d, 'ストッカー1 のスロット3 の順位'), '');
     await clickAndWait(byText(d, '装置を保存する'));
 
-    expect(onSaveDevice).toHaveBeenCalledWith('DEV-1', { id: 'DEV-1', panel: 'D1', slots: [3, 3], slotRanks: [{ stocker: 2, slot: 1, rank: 1 }] });
+    // プレートの置き場所の枚数は、まだ画面で変えられないので、今の枚数のまま送る
+    expect(onSaveDevice).toHaveBeenCalledWith('DEV-1', { id: 'DEV-1', panel: 'D1', slots: [3, 3], slotRanks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 });
   });
 
   it('装置を変える：ID は変えられず、消耗品があるスロットは減らせない', () => {

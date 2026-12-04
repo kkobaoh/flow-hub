@@ -25,8 +25,8 @@ import {
 
 const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, kind: 'peeler', ids: [], stockedIds: [], inUse: false, ...overrides });
 
-const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] };
-const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [] };
+const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 0 };
+const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [], platePlaces: 0 };
 
 const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'DEV-5', panel: 'D5', slots: ['3'], ranks: {}, ...overrides });
 

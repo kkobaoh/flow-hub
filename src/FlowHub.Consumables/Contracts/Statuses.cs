@@ -32,6 +32,9 @@ public sealed record DeviceStatus(
     IReadOnlyList<HeldConsumable> Handover,
     PanelId TransferPanel)
 {
+    /// <summary>プレートの置き場所ごとの設定（置き場所の番号の順。設定していない置き場所も出す）。</summary>
+    public IReadOnlyList<PlatePlaceLine> PlatePlaces { get; init; } = [];
+
     public bool Equals(DeviceStatus? other) =>
         other is not null
         && Device == other.Device
@@ -44,7 +47,8 @@ public sealed record DeviceStatus(
         && Processing.SequenceEqual(other.Processing)
         && StockerSlots.SequenceEqual(other.StockerSlots)
         && Handover.SequenceEqual(other.Handover)
-        && TransferPanel == other.TransferPanel;
+        && TransferPanel == other.TransferPanel
+        && PlatePlaces.SequenceEqual(other.PlatePlaces);
 
     public override int GetHashCode() => HashCode.Combine(Device, Shortage, CollectWaiting, Slots);
 }
@@ -175,6 +179,18 @@ public enum StockerSettingResult
 
     /// <summary>個数の合計が、装置のスロットの数を超えている（保存していない）。</summary>
     ExceedsSlots,
+
+    /// <summary>装置にない置き場所の番号がある（保存していない）。</summary>
+    NoSuchPlace,
+
+    /// <summary>運び方の合わない品種がある（スロットにプレート搬送の品種、置き場所に専用 AGV 搬送の品種。保存していない）。</summary>
+    WrongCarriage,
+
+    /// <summary>1つの置き場所に、違う消耗品の種類の品種がある（保存していない）。</summary>
+    MixedKinds,
+
+    /// <summary>置き場所の個数の合計が、プレート1枚に載る個数を超えている（保存していない）。</summary>
+    ExceedsPlateCapacity,
 }
 
 /// <summary>出庫を頼んだ結果。</summary>

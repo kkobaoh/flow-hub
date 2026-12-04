@@ -127,7 +127,7 @@ internal static partial class InitialDataSeeder
 
         foreach (var setting in configuration.StockerSettings)
         {
-            consumables.SaveStockerSetting(setting.Device, setting.Counts, setting.Priorities);
+            consumables.SaveStockerSetting(setting.Device, setting.Counts, setting.Priorities, setting.Places);
         }
 
         foreach (var arrival in configuration.ExpectedArrivals)
@@ -277,7 +277,7 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(d.TransferPanel);
             return IsTransferPanel(panel)
-                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
+                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
                 : throw new ArgumentException($"装置 {d.Id} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");
@@ -308,7 +308,13 @@ internal static partial class InitialDataSeeder
                 }
             }
 
-            return new StockerSettingConfiguration(device, counts);
+            var platePlaces = devices.Single(d => d.Id == device).PlatePlaces;
+            var places = s.Places.ToDictionary(
+                p => p.Place >= 1 && p.Place <= platePlaces ? p.Place : throw new ArgumentException($"装置 {s.Device} に、置き場所 {p.Place} はありません。"),
+                p => new PlatePlaceSetting(p.Counts.ToDictionary(
+                    pair => HasVariety(new VarietyId(pair.Key)) ? new VarietyId(pair.Key) : throw new ArgumentException($"装置 {s.Device} の置き場所 {p.Place} の品種 {pair.Key} がありません。"),
+                    pair => pair.Value)));
+            return new StockerSettingConfiguration(device, counts) { Places = places };
         });
         Unique(stockerSettings.Select(s => s.Device.Value), errors, "ストッカーの設定の装置");
 

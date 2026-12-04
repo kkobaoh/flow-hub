@@ -50,11 +50,18 @@ internal static partial class ConsumableEndpoints
                 var priorities = rows
                     .Where(c => c.Priority is not null)
                     .ToDictionary(c => ToVariety(c.Variety), c => DevicePriority.Rank(c.Priority!.Value));
-                var result = await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
+                // 置き場所を送ってこなければ（スロットだけの画面）、置き場所の設定はそのままにする
+                var result = body.Places is { } places
+                    ? await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, ToPlaces(places), cancellationToken).ConfigureAwait(false)
+                    : await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     StockerSettingResult.Saved => "saved",
                     StockerSettingResult.ExceedsSlots => "exceedsSlots",
+                    StockerSettingResult.NoSuchPlace => "noSuchPlace",
+                    StockerSettingResult.WrongCarriage => "wrongCarriage",
+                    StockerSettingResult.MixedKinds => "mixedKinds",
+                    StockerSettingResult.ExceedsPlateCapacity => "exceedsPlateCapacity",
                     _ => throw new InvalidOperationException($"知らないストッカーの設定の結果です（{result}）。"),
                 };
             });
@@ -199,7 +206,20 @@ internal static partial class ConsumableEndpoints
 
     private sealed record OperationResponse(string Result);
 
-    private sealed record StockerSettingBody(IReadOnlyList<CountBody>? Counts);
+    /// <summary>画面から届いた置き場所ごとの設定にする。同じ置き場所が2回あるか、1 未満の優先度は頼みの誤り（400）。</summary>
+    private static Dictionary<int, PlatePlaceSetting> ToPlaces(IReadOnlyList<PlaceBody> places) =>
+        places.ToDictionary(
+            p => p.Place ?? throw new ArgumentException("置き場所の番号を指定してください。", nameof(places)),
+            p => new PlatePlaceSetting((p.Counts ?? []).ToDictionary(c => ToVariety(c.Variety), c => c.Count ?? throw new ArgumentException("個数を指定してください。", nameof(places))))
+            {
+                Priority = p.Priority is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked,
+            });
+
+    /// <param name="Places">プレートの置き場所ごとの設定。省いたら、置き場所の設定はそのまま。</param>
+    private sealed record StockerSettingBody(IReadOnlyList<CountBody>? Counts, IReadOnlyList<PlaceBody>? Places = null);
+
+    /// <summary>置き場所1つの設定（品種と個数と、装置ごとの優先度。優先度は 1 以上で、空なら設定しない）。</summary>
+    private sealed record PlaceBody(int? Place, int? Priority, IReadOnlyList<CountBody>? Counts);
 
     /// <summary>品種ごとの個数と、装置ごとの優先度（1 以上。空なら設定しない）。</summary>
     private sealed record CountBody(string? Variety, int? Count, int? Priority);

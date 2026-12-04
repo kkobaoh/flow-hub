@@ -96,6 +96,11 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.InUse;
             }
 
+            if (PlacesWouldExceed(kind => kind == settings.Kind ? settings : KindSettings(kind), plate => _plateTypes[plate].Capacity))
+            {
+                return ConfigurationChangeResult.ExceedsStockerSetting;
+            }
+
             _persistence.SaveKind(settings);
             _kinds[settings.Kind] = settings;
             return ConfigurationChangeResult.Saved;
@@ -128,6 +133,11 @@ public sealed partial class ConsumablesService
             if (!_plateTypes.ContainsKey(settings.Id))
             {
                 return ConfigurationChangeResult.NotFound;
+            }
+
+            if (PlacesWouldExceed(KindSettings, plate => plate == settings.Id ? settings.Capacity : _plateTypes[plate].Capacity))
+            {
+                return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
             _persistence.SavePlateType(settings);
@@ -188,6 +198,17 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.InUse;
             }
 
+            if (current.Kind != kind)
+            {
+                // 0 個の行だけ残っている設定から、その品種を外す（運び方や置き場所の消耗品の種類が合わなくなるため）
+                foreach (var (device, setting) in _settings.Where(s => s.Value.Mentions(variety)).ToArray())
+                {
+                    var next = setting.Without(variety);
+                    _persistence.SaveStockerSetting(device, next.Counts, next.Priorities, next.Places);
+                    _settings[device] = next;
+                }
+            }
+
             _persistence.SaveVariety(variety, kind);
             _varieties[variety] = new VarietySetting(kind);
             return ConfigurationChangeResult.Saved;
@@ -216,7 +237,7 @@ public sealed partial class ConsumablesService
                 _expected.Remove(id);
             }
 
-            foreach (var (device, setting) in _settings.Where(s => s.Value.Counts.ContainsKey(variety)).ToArray())
+            foreach (var (device, setting) in _settings.Where(s => s.Value.Mentions(variety)).ToArray())
             {
                 _settings[device] = setting.Without(variety);
             }
@@ -268,7 +289,7 @@ public sealed partial class ConsumablesService
     /// <summary>品種が使われているか（消耗品の記録にあるか、ストッカーの設定で1個以上にしている装置がある）。</summary>
     private bool IsVarietyInUse(VarietyId variety) =>
         _consumables.Values.Any(c => c.Variety == variety)
-        || _settings.Values.Any(setting => setting.Counts.GetValueOrDefault(variety) > 0);
+        || _settings.Values.Any(setting => setting.Includes(variety));
 
     /// <summary>ロックの中で構成を変え、保存したら在庫が変わったことを知らせる（保存はロックの中で、知らせるのはロックの外で）。</summary>
     private async Task<ConfigurationChangeResult> ChangeConfigurationAsync(

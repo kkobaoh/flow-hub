@@ -54,6 +54,8 @@ export interface DeviceConfig {
   readonly busy: boolean;
   /** 入れるスロットの優先順位（1 が一番先）。設定したスロットだけ。 */
   readonly ranks: readonly SlotRank[];
+  /** プレートの置き場所の枚数。 */
+  readonly platePlaces: number;
 }
 
 /** スロットに入れる優先順位。 */

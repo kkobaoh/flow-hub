@@ -112,7 +112,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     const { link, last } = connect();
 
     const slotRanks = [{ stocker: 1, slot: 2, rank: 1 }];
-    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'DEV-3', panel: 'SP', slots: [2], slotRanks } })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'DEV-3', panel: 'SP', slots: [2], slotRanks, platePlaces: 0 } })).toBe('saved');
 
     expect(last('onConfiguration').devices.find((d) => d.id === 'DEV-3')?.ranks).toEqual(slotRanks);
   });

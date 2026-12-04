@@ -92,7 +92,7 @@ public sealed partial class ConsumablesService
         LockedAsync(() =>
         {
             Layout(device);
-            var included = _settings.TryGetValue(device, out var setting) && setting.Counts.GetValueOrDefault(variety) >= 1;
+            var included = _settings.TryGetValue(device, out var setting) && setting.Includes(variety);
             if (included)
             {
                 _setupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする

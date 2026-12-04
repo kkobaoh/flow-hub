@@ -46,6 +46,7 @@ internal sealed record ConfigurationSnapshot(
                 d.InUse)
             {
                 Ranks = [.. d.SlotRanks.OrderBy(pair => pair.Key).Select(pair => new SlotRankView(pair.Key.Stocker, pair.Key.Slot, pair.Value))],
+                PlatePlaces = d.PlatePlaces,
             })],
             [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse))]);
     }
@@ -135,8 +136,12 @@ internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnl
     /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ。スロットの番号の順）。</summary>
     public IReadOnlyList<SlotRankView> Ranks { get; init; } = [];
 
+    /// <summary>プレートの置き場所の枚数。</summary>
+    public int PlatePlaces { get; init; }
+
     public bool Equals(DeviceConfigurationWire? other) =>
-        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse && Ranks.SequenceEqual(other.Ranks);
+        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse
+        && Ranks.SequenceEqual(other.Ranks) && PlatePlaces == other.PlatePlaces;
 
     public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
 }

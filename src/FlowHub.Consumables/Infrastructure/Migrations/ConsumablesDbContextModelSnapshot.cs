@@ -65,6 +65,9 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<bool>("HasStockerSetting")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("PlatePlaces")
+                        .HasColumnType("integer");
+
                     b.Property<string>("TransferPanel")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -159,6 +162,46 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasIndex("ProcessTypeId");
 
                     b.ToTable("kind_settings", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceCountRow", b =>
+                {
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DeviceId", "Place", "VarietyId");
+
+                    b.HasIndex("VarietyId");
+
+                    b.ToTable("plate_place_counts", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceSettingRow", b =>
+                {
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Priority")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DeviceId", "Place");
+
+                    b.ToTable("plate_place_settings", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateTypeRow", b =>
@@ -281,6 +324,30 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("ProcessTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceCountRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.VarietyRow", null)
+                        .WithMany()
+                        .HasForeignKey("VarietyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FlowHub.Consumables.Infrastructure.PlatePlaceSettingRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId", "Place")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceSettingRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

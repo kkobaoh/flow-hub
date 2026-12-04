@@ -78,6 +78,13 @@ public sealed partial class ConsumablesService
 
             _persistence.SaveDevice(layout);
             _devices[layout.Id] = layout;
+            if (setting is not null && setting.Places.Keys.Any(place => !layout.HasPlace(place)))
+            {
+                // 減った置き場所の設定も消す
+                var trimmed = setting.WithPlacesUpTo(layout.PlatePlaces);
+                _persistence.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places);
+                _settings[layout.Id] = trimmed;
+            }
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -187,7 +194,11 @@ public sealed partial class ConsumablesService
     private DeviceConfigurationView[] DeviceConfigurations() =>
         _devices.Values
             .OrderBy(d => d.Id.Value, StringComparer.Ordinal)
-            .Select(d => new DeviceConfigurationView(d.Id, d.TransferPanel, d.SlotsPerStocker.ToArray(), OccupiedSlots(d.Id).Order().ToArray(), IsDeviceInUse(d.Id)) { SlotRanks = d.SlotRanks })
+            .Select(d => new DeviceConfigurationView(d.Id, d.TransferPanel, d.SlotsPerStocker.ToArray(), OccupiedSlots(d.Id).Order().ToArray(), IsDeviceInUse(d.Id))
+            {
+                SlotRanks = d.SlotRanks,
+                PlatePlaces = d.PlatePlaces,
+            })
             .ToArray();
 
     /// <summary>画面に出すステーションの構成（ロックの中で呼ぶ）。</summary>
@@ -201,9 +212,9 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        if (layout.SlotsPerStocker.Count == 0)
+        if (layout.SlotsPerStocker.Count == 0 && layout.PlatePlaces == 0)
         {
-            throw new ArgumentException($"装置 {layout.Id} のストッカーを、1つ以上入れてください。", nameof(layout));
+            throw new ArgumentException($"装置 {layout.Id} のストッカーかプレートの置き場所を、1つ以上入れてください。", nameof(layout));
         }
     }
 

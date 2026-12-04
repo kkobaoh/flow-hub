@@ -117,9 +117,13 @@ public sealed record DeviceConfigurationView(
     /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ）。</summary>
     public IReadOnlyDictionary<SlotRef, int> SlotRanks { get; init; } = new Dictionary<SlotRef, int>();
 
+    /// <summary>プレートの置き場所の枚数。</summary>
+    public int PlatePlaces { get; init; }
+
     public bool Equals(DeviceConfigurationView? other) =>
         other is not null
         && Device == other.Device
+        && PlatePlaces == other.PlatePlaces
         && TransferPanel == other.TransferPanel
         && SlotsPerStocker.SequenceEqual(other.SlotsPerStocker)
         && OccupiedSlots.SequenceEqual(other.OccupiedSlots)

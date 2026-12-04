@@ -30,7 +30,7 @@ export interface MockWorld {
   kinds: { id: string; name: string; carriage: 'plate' | 'carrier'; setup: KindSetup | null }[];
   plateTypes: { id: string; capacity: number }[];
   varieties: { name: string; kind: string; expected: string[] }[];
-  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[] }[];
+  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number }[];
   stations: { id: string; panel: string }[];
   consumables: ConsumableData[];
   /** ステーションに入った日時（消耗品の ID ごと）。 */

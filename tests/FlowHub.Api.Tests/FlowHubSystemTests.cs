@@ -1059,6 +1059,38 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task 装置にプレートの置き場所を足し置き場所ごとの設定を保存し合わない設定は断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await system.Consumables.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 3), Token);
+        await system.Consumables.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("P"), new PlateCarriage(new PlateTypeId("PL"))), Token);
+        await system.Consumables.AddVarietyAsync(new VarietyId("CU-1"), ConsumableKind.Cutter, Token);
+        const string path = "/devices/DEV-1/stocker-setting";
+
+        var device = await OperateAsync(client, "/configuration/devices/DEV-1/edit", """{ "panel": "D", "slots": [2], "platePlaces": 2 }""");
+        var saved = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 1 }], "places": [{ "place": 2, "priority": 1, "counts": [{ "variety": "CU-1", "count": 3 }] }] }""");
+        var slotsOnly = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 2 }] }""");
+        var exceeds = await OperateAsync(client, path, """{ "counts": [], "places": [{ "place": 1, "counts": [{ "variety": "CU-1", "count": 4 }] }] }""");
+        var wrong = await OperateAsync(client, path, """{ "counts": [], "places": [{ "place": 1, "counts": [{ "variety": "DR-5", "count": 1 }] }] }""");
+        var noPlace = await OperateAsync(client, path, """{ "counts": [], "places": [{ "place": 3, "counts": [] }] }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), device);
+        Assert.Equal((HttpStatusCode.OK, "saved"), saved);
+        Assert.Equal((HttpStatusCode.OK, "saved"), slotsOnly);
+        Assert.Equal((HttpStatusCode.OK, "exceedsPlateCapacity"), exceeds);
+        Assert.Equal((HttpStatusCode.OK, "wrongCarriage"), wrong);
+        Assert.Equal((HttpStatusCode.OK, "noSuchPlace"), noPlace);
+        Assert.Equal(2, system.Consumables.ReadConfiguration().Devices.Single().PlatePlaces);
+        Assert.Equal(
+            [new PlatePlaceLine(1, []), new PlatePlaceLine(2, [new PlaceCount(new VarietyId("CU-1"), 3)]) { Priority = DevicePriority.Rank(1) }],
+            system.Consumables.ReadStatuses().Devices.Single().PlatePlaces);
+    }
+
+    [Fact]
     public async Task ステーションの消耗品の出庫を頼みステーションにないものは断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

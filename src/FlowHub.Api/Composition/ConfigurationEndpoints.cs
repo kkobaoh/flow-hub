@@ -20,7 +20,7 @@ namespace FlowHub.Api.Composition;
 /// - 消耗品の種類の設定：<c>POST /configuration/kinds/{id}/edit</c>（<c>{ "processType", "plate" }</c> か <c>{ "processType", "carrier", "capacity" }</c>。運び方に合うほう）。
 /// - プレートの種類：<c>POST /configuration/plate-types</c>（<c>{ "id", "capacity" }</c>）、<c>/configuration/plate-types/{id}/edit</c>（<c>{ "capacity" }</c>）、<c>/configuration/plate-types/{id}/delete</c>。
 /// - 品種：<c>POST /configuration/varieties</c>（<c>{ "id", "kind" }</c>）、<c>/configuration/varieties/{id}/edit</c>（<c>{ "kind" }</c>）、<c>/configuration/varieties/{id}/delete</c>。
-/// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数] }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots" }</c>）、<c>/configuration/devices/{id}/delete</c>。
+/// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数], "platePlaces" }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots", "platePlaces" }</c>）、<c>/configuration/devices/{id}/delete</c>。
 /// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel" }</c>）、<c>/configuration/stations/{id}/delete</c>。
 ///   装置とステーションでは、ほかに <c>panelUnavailable</c>、<c>slotsOccupied</c>、<c>exceedsStockerSetting</c>、<c>stationLimit</c>。
 /// - 入庫の予定：<c>POST /configuration/varieties/{id}/expected-arrivals</c>（<c>{ "consumable" }</c>）、<c>/configuration/expected-arrivals/{consumableId}/delete</c>。
@@ -116,7 +116,8 @@ internal static partial class ConfigurationEndpoints
         new(
             new DeviceId(Required(id, "装置")),
             new PanelId(Required(body.Panel, "受け渡しパネル")),
-            body.Slots ?? throw new ArgumentException("ストッカーごとのスロットの数を指定してください。", nameof(body)))
+            body.Slots ?? throw new ArgumentException("ストッカーごとのスロットの数を指定してください。", nameof(body)),
+            body.PlatePlaces ?? 0)
         {
             SlotRanks = (body.SlotRanks ?? []).ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank),
         };
@@ -195,7 +196,8 @@ internal static partial class ConfigurationEndpoints
     private sealed record ExpectedArrivalBody(string? Consumable);
 
     /// <param name="SlotRanks">入れるスロットの優先順位（順位を設定したスロットだけ）。省けば設定しない。</param>
-    private sealed record DeviceBody(string? Id, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks);
+    /// <param name="PlatePlaces">プレートの置き場所の枚数。省けば 0。</param>
+    private sealed record DeviceBody(string? Id, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks, int? PlatePlaces = null);
 
     private sealed record SlotRankBody(int Stocker, int Slot, int Rank);
 

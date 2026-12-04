@@ -138,7 +138,11 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         }
         return { stocker, slot, rank: positiveInteger(r.rank, `装置 ${id} のスロットの順位`) };
       });
-      return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`), ranks };
+      const platePlaces = d.platePlaces;
+      if (typeof platePlaces !== 'number' || !Number.isInteger(platePlaces) || platePlaces < 0) {
+        throw new TypeError(`装置 ${id} のプレートの置き場所の枚数が正しくありません（${String(platePlaces)}）。`);
+      }
+      return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`), ranks, platePlaces };
     }),
     stations: records(value.stations, 'ステーション').map((s) => {
       const id = text(s.id, 'ステーションの ID');
@@ -154,7 +158,10 @@ export type ConfigurationCommand =
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
   | { readonly kind: 'removeId'; readonly id: string }
-  | { readonly kind: 'addDevice' | 'editDevice'; readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[] } }
+  | {
+      readonly kind: 'addDevice' | 'editDevice';
+      readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number };
+    }
   | { readonly kind: 'deleteDevice'; readonly id: string }
   | { readonly kind: 'addStation' | 'editStation'; readonly station: { readonly id: string; readonly panel: string } }
   | { readonly kind: 'deleteStation'; readonly id: string };
@@ -206,9 +213,15 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'removeId':
       return { path: `/configuration/expected-arrivals/${segment(command.id)}/delete`, body: {} };
     case 'addDevice':
-      return { path: '/configuration/devices', body: { id: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks } };
+      return {
+        path: '/configuration/devices',
+        body: { id: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces },
+      };
     case 'editDevice':
-      return { path: `/configuration/devices/${segment(command.device.id)}/edit`, body: { panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks } };
+      return {
+        path: `/configuration/devices/${segment(command.device.id)}/edit`,
+        body: { panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces },
+      };
     case 'deleteDevice':
       return { path: `/configuration/devices/${segment(command.id)}/delete`, body: {} };
     case 'addStation':

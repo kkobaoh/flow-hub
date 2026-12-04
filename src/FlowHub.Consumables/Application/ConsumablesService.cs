@@ -147,7 +147,7 @@ public sealed partial class ConsumablesService(
             foreach (var setting in configuration.StockerSettings)
             {
                 Layout(setting.Device);
-                _settings[setting.Device] = new DeviceStockerSetting(setting.Counts, setting.Priorities);
+                _settings[setting.Device] = new DeviceStockerSetting(setting.Counts, setting.Priorities, setting.Places);
             }
 
             foreach (var arrival in configuration.ExpectedArrivals)
@@ -265,15 +265,40 @@ public sealed partial class ConsumablesService(
         SetStockerSettingAsync(device, counts, new Dictionary<VarietyId, DevicePriority>(), cancellationToken);
 
     /// <summary>
-    /// 装置のストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）を変える。
+    /// 装置のスロットのストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）を変える。プレートの置き場所の設定は、そのままにする。
     /// </summary>
     /// <param name="priorities">品種ごとの装置ごとの優先度（設定したものだけ。設定にない品種には付けられない）。</param>
-    /// <returns>保存したか。個数の合計がスロットの数を超えていたら、保存しない。</returns>
+    /// <returns>保存したか。個数の合計がスロットの数を超えているなどで、保存しないこともある。</returns>
     /// <exception cref="ArgumentException">設定にない品種に優先度を付けたとき。</exception>
-    public async Task<StockerSettingResult> SetStockerSettingAsync(
+    public Task<StockerSettingResult> SetStockerSettingAsync(
         DeviceId device,
         IReadOnlyDictionary<VarietyId, int> counts,
         IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
+        CancellationToken cancellationToken) =>
+        SetStockerSettingCoreAsync(device, counts, priorities, places: null, cancellationToken);
+
+    /// <summary>
+    /// 装置のストッカーの設定を、スロットの設定とプレートの置き場所ごとの設定のまとめて変える（docs/domain.md「装置のストッカー」）。
+    /// </summary>
+    /// <param name="places">プレートの置き場所ごとの設定（設定する置き場所だけ。ない置き場所は設定なしになる）。</param>
+    /// <exception cref="ArgumentException">設定にない品種に優先度を付けたとき。</exception>
+    public Task<StockerSettingResult> SetStockerSettingAsync(
+        DeviceId device,
+        IReadOnlyDictionary<VarietyId, int> counts,
+        IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
+        IReadOnlyDictionary<int, PlatePlaceSetting> places,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(places);
+        return SetStockerSettingCoreAsync(device, counts, priorities, places, cancellationToken);
+    }
+
+    /// <param name="places">置き場所ごとの設定。null なら、今の置き場所の設定のまま。</param>
+    private async Task<StockerSettingResult> SetStockerSettingCoreAsync(
+        DeviceId device,
+        IReadOnlyDictionary<VarietyId, int> counts,
+        IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
+        IReadOnlyDictionary<int, PlatePlaceSetting>? places,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(counts);
@@ -282,18 +307,14 @@ public sealed partial class ConsumablesService(
         var result = await LockedAsync(() =>
         {
             var layout = Layout(device);
-            foreach (var variety in counts.Keys)
+            var current = _settings.GetValueOrDefault(device) ?? DeviceStockerSetting.Empty;
+            var setting = new DeviceStockerSetting(counts, priorities, places ?? current.Places);
+            if (Refusal(layout, setting) is { } refusal)
             {
-                VarietyKind(variety);
+                return refusal;
             }
 
-            var setting = new DeviceStockerSetting(counts, priorities);
-            if (setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
-            {
-                return StockerSettingResult.ExceedsSlots;
-            }
-
-            _persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities);
+            _persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places);
             _settings[device] = setting;
             _setupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
             return StockerSettingResult.Saved;
@@ -744,6 +765,60 @@ public sealed partial class ConsumablesService(
             _ => throw new InvalidOperationException($"知らない運ぶものの設定です（{settings.Carriage}）。"),
         };
     }
+
+    /// <summary>
+    /// ストッカーの設定を保存できないわけ（保存できるなら null）。スロットには専用 AGV 搬送の品種だけで、合計はスロットの数まで。
+    /// 置き場所は装置にある番号だけで、1つの置き場所にはプレート搬送の同じ消耗品の種類の品種だけを、1枚に載る個数まで。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">登録されていない品種があるとき。</exception>
+    private StockerSettingResult? Refusal(DeviceLayout layout, DeviceStockerSetting setting)
+    {
+        if (setting.Counts.Keys.Any(variety => VarietyKind(variety) is not AgvCarriedKind)
+            || setting.Places.Values.SelectMany(place => place.Counts.Keys).Any(variety => VarietyKind(variety) is not PlateCarriedKind))
+        {
+            return StockerSettingResult.WrongCarriage;
+        }
+
+        if (setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
+        {
+            return StockerSettingResult.ExceedsSlots;
+        }
+
+        if (setting.Places.Keys.Any(place => !layout.HasPlace(place)))
+        {
+            return StockerSettingResult.NoSuchPlace;
+        }
+
+        if (setting.Places.Values.Any(place => place.Counts.Keys.Select(VarietyKind).Distinct().Count() > 1))
+        {
+            return StockerSettingResult.MixedKinds;
+        }
+
+        return setting.Places.Values.Any(place => place.Total > PlaceCapacity(place, kind => KindSettings(kind), plate => _plateTypes[plate].Capacity))
+            ? StockerSettingResult.ExceedsPlateCapacity
+            : null;
+    }
+
+    /// <summary>
+    /// 置き場所の設定の品種の消耗品の種類のプレート1枚に載る個数。設定が空なら、上限なし。
+    /// 消耗品の種類とプレートの種類の設定は、引数で受け取る（設定を変える前に、変えたあとで確かめるため）。
+    /// </summary>
+    private int PlaceCapacity(PlatePlaceSetting place, Func<ConsumableKind, ConsumableKindSettings> kindSettings, Func<PlateTypeId, int> plateCapacity) =>
+        place.Counts.Keys.Select(VarietyKind).FirstOrDefault() is { } kind
+            ? kindSettings(kind).Carriage switch
+            {
+                PlateCarriage plate => plateCapacity(plate.Plate),
+                var other => throw new InvalidOperationException($"置き場所に、プレート搬送でない消耗品の種類 {kind.Name} があります（{other}）。"),
+            }
+            : int.MaxValue;
+
+    /// <summary>
+    /// 消耗品の種類かプレートの種類の設定を変えたら、どれかの置き場所の設定の合計が1枚に載る個数を超えるか。
+    /// </summary>
+    private bool PlacesWouldExceed(Func<ConsumableKind, ConsumableKindSettings> kindSettings, Func<PlateTypeId, int> plateCapacity) =>
+        _settings.Values
+            .SelectMany(setting => setting.Places.Values)
+            .Any(place => place.Total > PlaceCapacity(place, kindSettings, plateCapacity));
 
     private void AddVariety(VarietyId variety, ConsumableKind kind)
     {

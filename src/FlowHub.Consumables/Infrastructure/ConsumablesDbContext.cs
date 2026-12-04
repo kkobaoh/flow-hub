@@ -13,6 +13,32 @@ internal sealed class DeviceRow
 
     /// <summary>ストッカーの設定をしたか（空の設定も「設定あり」）。</summary>
     public bool HasStockerSetting { get; set; }
+
+    /// <summary>プレートの置き場所の枚数。</summary>
+    public int PlatePlaces { get; set; }
+}
+
+/// <summary>プレートの置き場所の設定（設定した置き場所だけ。番号は 1 から）。</summary>
+internal sealed class PlatePlaceSettingRow
+{
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+
+    /// <summary>装置ごとの優先度の順位（1 が一番先）。設定していなければ null。</summary>
+    public int? Priority { get; set; }
+}
+
+/// <summary>プレートの置き場所の設定の、品種ごとの個数。</summary>
+internal sealed class PlatePlaceCountRow
+{
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+
+    public string VarietyId { get; set; } = string.Empty;
+
+    public int Count { get; set; }
 }
 
 /// <summary>装置のストッカー（番号は 1 から）。</summary>
@@ -145,6 +171,10 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<StockerSettingRow> StockerSettings => Set<StockerSettingRow>();
 
+    public DbSet<PlatePlaceSettingRow> PlatePlaceSettings => Set<PlatePlaceSettingRow>();
+
+    public DbSet<PlatePlaceCountRow> PlatePlaceCounts => Set<PlatePlaceCountRow>();
+
     public DbSet<ExpectedArrivalRow> ExpectedArrivals => Set<ExpectedArrivalRow>();
 
     public DbSet<ConsumableHistoryRow> History => Set<ConsumableHistoryRow>();
@@ -228,6 +258,24 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(s => s.VarietyId).HasMaxLength(IdLength);
             entity.HasOne<DeviceRow>().WithMany().HasForeignKey(s => s.DeviceId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<VarietyRow>().WithMany().HasForeignKey(s => s.VarietyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PlatePlaceSettingRow>(entity =>
+        {
+            entity.ToTable("plate_place_settings");
+            entity.HasKey(p => new { p.DeviceId, p.Place });
+            entity.Property(p => p.DeviceId).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(p => p.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlatePlaceCountRow>(entity =>
+        {
+            entity.ToTable("plate_place_counts");
+            entity.HasKey(c => new { c.DeviceId, c.Place, c.VarietyId });
+            entity.Property(c => c.DeviceId).HasMaxLength(IdLength);
+            entity.Property(c => c.VarietyId).HasMaxLength(IdLength);
+            entity.HasOne<PlatePlaceSettingRow>().WithMany().HasForeignKey(c => new { c.DeviceId, c.Place }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<VarietyRow>().WithMany().HasForeignKey(c => c.VarietyId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ExpectedArrivalRow>(entity =>

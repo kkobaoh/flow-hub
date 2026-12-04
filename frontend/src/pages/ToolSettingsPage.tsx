@@ -513,7 +513,8 @@ function IdsDialog({
 }
 
 /** 保存する装置の構成。 */
-type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[] };
+/** 送る装置の構成。プレートの置き場所の枚数は、まだ画面で変えられないので、今の枚数のまま送る（加えるときは 0。PL-2d で画面に出す）。 */
+type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number };
 
 /** 入れるスロットの優先順位を、順位の順に文にする。 */
 function ranksText(device: DeviceConfig): string {
@@ -573,7 +574,7 @@ function DeviceDialog({
           </button>
         </div>
       </div>
-      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft) })} />
+      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: target?.platePlaces ?? 0 })} />
     </FormDialog>
   );
 }

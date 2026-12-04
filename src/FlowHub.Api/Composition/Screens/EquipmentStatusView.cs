@@ -32,6 +32,9 @@ internal sealed record DeviceStatusView(
     IReadOnlyList<HeldView> Handover,
     string Panel)
 {
+    /// <summary>プレートの置き場所ごとの設定（置き場所の番号の順）。</summary>
+    public IReadOnlyList<PlatePlaceView> PlatePlaces { get; init; } = [];
+
     public static DeviceStatusView From(DeviceStatus status)
     {
         ArgumentNullException.ThrowIfNull(status);
@@ -46,7 +49,10 @@ internal sealed record DeviceStatusView(
             [.. status.Processing.Select(HeldView.From)],
             [.. status.StockerSlots.Select(StockerSlotView.From)],
             [.. status.Handover.Select(HeldView.From)],
-            status.TransferPanel.Value);
+            status.TransferPanel.Value)
+        {
+            PlatePlaces = [.. status.PlatePlaces.Select(PlatePlaceView.From)],
+        };
     }
 
     public bool Equals(DeviceStatusView? other) =>
@@ -61,7 +67,8 @@ internal sealed record DeviceStatusView(
         && Processing.SequenceEqual(other.Processing)
         && StockerSlots.SequenceEqual(other.StockerSlots)
         && Handover.SequenceEqual(other.Handover)
-        && Panel == other.Panel;
+        && Panel == other.Panel
+        && PlatePlaces.SequenceEqual(other.PlatePlaces);
 
     public override int GetHashCode() => HashCode.Combine(Id, Shortage, CollectWaiting, Slots);
 }
@@ -85,6 +92,31 @@ internal sealed record StockerLineView(string Variety, int Target, int Have, int
 }
 
 internal sealed record SlotSummaryView(int Total, int Free, int Delivering);
+
+/// <summary>プレートの置き場所1つの設定。優先度は、装置ごとの優先度の順位（設定していなければ null）。</summary>
+internal sealed record PlatePlaceView(int Place, IReadOnlyList<PlaceCountView> Counts, int? Priority)
+{
+    public static PlatePlaceView From(PlatePlaceLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return new PlatePlaceView(
+            line.Place,
+            [.. line.Counts.Select(c => new PlaceCountView(c.Variety.Value, c.Count))],
+            line.Priority switch
+            {
+                RankedDevicePriority ranked => ranked.Rank,
+                UnrankedDevicePriority => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(line), line.Priority, "知らない優先度です。"),
+            });
+    }
+
+    public bool Equals(PlatePlaceView? other) => other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts);
+
+    public override int GetHashCode() => HashCode.Combine(Place, Priority);
+}
+
+/// <summary>置き場所の設定の1行。</summary>
+internal sealed record PlaceCountView(string Variety, int Count);
 
 /// <summary>スロットと、その中身（空いていれば null）。</summary>
 internal sealed record StockerSlotView(int Stocker, int Slot, HeldView? Consumable)

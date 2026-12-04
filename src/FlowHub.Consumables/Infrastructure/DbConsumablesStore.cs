@@ -199,7 +199,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(layout);
 
         await using var context = _createContext();
-        context.Devices.Add(new DeviceRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value });
+        context.Devices.Add(new DeviceRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value, PlatePlaces = layout.PlatePlaces });
         context.DeviceStockers.AddRange(layout.SlotsPerStocker.Select((slots, index) => new DeviceStockerRow
         {
             DeviceId = layout.Id.Value,
@@ -235,6 +235,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
         var varieties = await context.Varieties.ToListAsync(cancellationToken).ConfigureAwait(false);
         var settings = await context.StockerSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var placeSettings = await context.PlatePlaceSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var placeCounts = await context.PlatePlaceCounts.ToListAsync(cancellationToken).ConfigureAwait(false);
         var arrivals = await context.ExpectedArrivals.ToListAsync(cancellationToken).ConfigureAwait(false);
 
         return new ConsumablesConfiguration(
@@ -243,7 +245,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .Select(d => new DeviceLayout(
                     new DeviceId(d.Id),
                     new PanelId(d.TransferPanel),
-                    stockers.Where(s => s.DeviceId == d.Id).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray())
+                    stockers.Where(s => s.DeviceId == d.Id).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray(),
+                    d.PlatePlaces)
                 {
                     SlotRanks = slotRanks.Where(r => r.DeviceId == d.Id).ToDictionary(r => new SlotRef(r.StockerNumber, r.SlotNumber), r => r.Rank),
                 })
@@ -270,6 +273,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                     Priorities = settings
                         .Where(s => s.DeviceId == d.Id && s.Priority is not null)
                         .ToDictionary(s => new VarietyId(s.VarietyId), s => DevicePriority.Rank(s.Priority!.Value)),
+                    Places = placeSettings
+                        .Where(p => p.DeviceId == d.Id)
+                        .ToDictionary(
+                            p => p.Place,
+                            p => new PlatePlaceSetting(placeCounts
+                                .Where(c => c.DeviceId == d.Id && c.Place == p.Place)
+                                .ToDictionary(c => new VarietyId(c.VarietyId), c => c.Count))
+                            {
+                                Priority = p.Priority is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked,
+                            }),
                 })
                 .ToArray(),
             ExpectedArrivals: arrivals
@@ -289,12 +302,18 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     // ---- 実行中に変わる構成のデータ ----
 
-    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities)
+    public void SaveStockerSetting(
+        DeviceId device,
+        IReadOnlyDictionary<VarietyId, int> counts,
+        IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
+        IReadOnlyDictionary<int, PlatePlaceSetting> places)
     {
         ArgumentNullException.ThrowIfNull(counts);
         ArgumentNullException.ThrowIfNull(priorities);
+        ArgumentNullException.ThrowIfNull(places);
 
         using var context = _createContext();
+        using var transaction = context.Database.BeginTransaction();
         var row = context.Devices.Find(device.Value) ?? throw new InvalidOperationException($"装置 {device} は登録されていません。");
         row.HasStockerSetting = true;
         context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.DeviceId == device.Value));
@@ -303,15 +322,35 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             DeviceId = device.Value,
             VarietyId = pair.Key.Value,
             Count = pair.Value,
-            Priority = priorities.GetValueOrDefault(pair.Key) switch
-            {
-                RankedDevicePriority ranked => ranked.Rank,
-                UnrankedDevicePriority or null => null,
-                var other => throw new ArgumentOutOfRangeException(nameof(priorities), other, "知らない優先度です。"),
-            },
+            Priority = RankOf(priorities.GetValueOrDefault(pair.Key)),
         }));
+        context.PlatePlaceCounts.RemoveRange(context.PlatePlaceCounts.Where(c => c.DeviceId == device.Value));
+        context.PlatePlaceSettings.RemoveRange(context.PlatePlaceSettings.Where(p => p.DeviceId == device.Value));
         context.SaveChanges();
+        context.PlatePlaceSettings.AddRange(places.Select(pair => new PlatePlaceSettingRow
+        {
+            DeviceId = device.Value,
+            Place = pair.Key,
+            Priority = RankOf(pair.Value.Priority),
+        }));
+        context.PlatePlaceCounts.AddRange(places.SelectMany(pair => pair.Value.Counts.Select(count => new PlatePlaceCountRow
+        {
+            DeviceId = device.Value,
+            Place = pair.Key,
+            VarietyId = count.Key.Value,
+            Count = count.Value,
+        })));
+        context.SaveChanges();
+        transaction.Commit();
     }
+
+    /// <summary>装置ごとの優先度を、DB に入れる順位にする（順位なしは null）。</summary>
+    private static int? RankOf(DevicePriority? priority) => priority switch
+    {
+        RankedDevicePriority ranked => ranked.Rank,
+        UnrankedDevicePriority or null => null,
+        var other => throw new ArgumentOutOfRangeException(nameof(priority), other, "知らない優先度です。"),
+    };
 
     public void AddExpectedArrival(ConsumableId consumable, VarietyId variety)
     {
@@ -447,6 +486,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         using var transaction = context.Database.BeginTransaction();
         context.ExpectedArrivals.RemoveRange(context.ExpectedArrivals.Where(a => a.VarietyId == variety.Value));
         context.StockerSettings.RemoveRange(context.StockerSettings.Where(s => s.VarietyId == variety.Value));
+        context.PlatePlaceCounts.RemoveRange(context.PlatePlaceCounts.Where(c => c.VarietyId == variety.Value));
         context.SaveChanges();
         if (context.Varieties.Find(variety.Value) is { } row)
         {
@@ -474,6 +514,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
 
         row.TransferPanel = layout.TransferPanel.Value;
+        row.PlatePlaces = layout.PlatePlaces;
         context.DeviceStockers.RemoveRange(context.DeviceStockers.Where(s => s.DeviceId == layout.Id.Value));
         context.DeviceStockers.AddRange(layout.SlotsPerStocker.Select((slots, index) => new DeviceStockerRow
         {

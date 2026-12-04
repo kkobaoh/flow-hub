@@ -8,7 +8,11 @@ public interface IConsumablesPersistence
     /// <summary>装置のストッカーの設定を保存する（前の設定と置き換える。空の設定も「設定あり」として残す）。</summary>
     /// <param name="counts">品種ごとにストックしておく個数。</param>
     /// <param name="priorities">品種ごとの装置ごとの優先度（設定したものだけ）。</param>
-    void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities);
+    void SaveStockerSetting(
+        DeviceId device,
+        IReadOnlyDictionary<VarietyId, int> counts,
+        IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
+        IReadOnlyDictionary<int, PlatePlaceSetting> places);
 
     /// <summary>入庫の予定（ID と品種の対応）を保存する。</summary>
     void AddExpectedArrival(ConsumableId consumable, VarietyId variety);
@@ -90,6 +94,9 @@ public sealed record StockerSettingConfiguration(DeviceId Device, IReadOnlyDicti
 {
     /// <summary>品種ごとの装置ごとの優先度（設定したものだけ。ない品種は順位なし）。</summary>
     public IReadOnlyDictionary<VarietyId, DevicePriority> Priorities { get; init; } = new Dictionary<VarietyId, DevicePriority>();
+
+    /// <summary>プレートの置き場所ごとの設定（設定した置き場所だけ。番号は 1 から）。</summary>
+    public IReadOnlyDictionary<int, PlatePlaceSetting> Places { get; init; } = new Dictionary<int, PlatePlaceSetting>();
 }
 
 /// <summary>入庫の予定（前もって登録された ID と品種の対応）。</summary>

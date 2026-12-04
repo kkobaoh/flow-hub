@@ -111,7 +111,12 @@ public sealed partial class ConsumablesService
             Processing: HeldWhere(l => l is InProcessing p && p.Device == device),
             StockerSlots: slots,
             Handover: HeldWhere(l => l is AtTransferUnit u && u.Device == device),
-            TransferPanel: Layout(device).TransferPanel);
+            TransferPanel: Layout(device).TransferPanel)
+        {
+            PlatePlaces = [.. Enumerable.Range(1, Layout(device).PlatePlaces).Select(place => deviceSetting.Places.TryGetValue(place, out var placeSetting)
+                ? new PlatePlaceLine(place, [.. placeSetting.Counts.OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value))]) { Priority = placeSetting.Priority }
+                : new PlatePlaceLine(place, []))],
+        };
     }
 
     /// <summary>ストッカーにあるもの、現物がスロットにある所在不明のもののスロット。</summary>

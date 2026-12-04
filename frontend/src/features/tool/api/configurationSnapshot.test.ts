@@ -11,13 +11,13 @@ const wire = {
   ],
   plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'] }],
   varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
-  devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] }],
+  devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
   stations: [{ id: 'ST-1', panel: 'ST', inUse: false }],
 };
 
 describe('parseConfiguration', () => {
   it('編集マップ用の設備一覧は、スロットの中身を受け取らずに表示できる', () => {
-    const devices = [{ id: 'DEV-1', panel: 'D1', slots: [], occupied: [], inUse: false }];
+    const devices = [{ id: 'DEV-1', panel: 'D1', slots: [], occupied: [], inUse: false, platePlaces: 0 }];
     expect(parseConfiguration({ ...wire, locationsOnly: true, devices }).devices[0]?.panel).toBe('D1');
   });
   it('サーバーから届いた消耗品の構成を、型にする（入庫の予定と在庫にある ID を、対応させた ID にまとめる）', () => {
@@ -31,7 +31,7 @@ describe('parseConfiguration', () => {
       ],
       plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'] }],
       varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
-      devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] }],
+      devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
       stations: [{ id: 'ST-1', panel: 'ST', busy: false }],
     });
   });
@@ -52,6 +52,7 @@ describe('parseConfiguration', () => {
     ['スロットの順位が 0', { ...wire, devices: [{ ...wire.devices[0], ranks: [{ stocker: 1, slot: 1, rank: 0 }] }] }],
     ['ないスロットの順位', { ...wire, devices: [{ ...wire.devices[0], ranks: [{ stocker: 1, slot: 3, rank: 1 }] }] }],
     ['ないストッカーのスロット', { ...wire, devices: [{ ...wire.devices[0], occupied: [{ stocker: 3, slot: 1 }] }] }],
+    ['置き場所の枚数が負', { ...wire, devices: [{ ...wire.devices[0], platePlaces: -1 }] }],
     ['ステーションの使われているかがない', { ...wire, stations: [{ id: 'ST-1', panel: 'ST' }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseConfiguration(value)).toThrow();
@@ -79,9 +80,9 @@ describe('configurationRequest', () => {
 describe('configurationRequest（装置とステーション）', () => {
   it('装置を加える・変える・消す', () => {
     const slotRanks = [{ stocker: 2, slot: 3, rank: 1 }];
-    const device = { id: 'DEV-2', panel: 'D2', slots: [2, 3], slotRanks };
-    expect(configurationRequest({ kind: 'addDevice', device })).toEqual({ path: '/configuration/devices', body: { id: 'DEV-2', panel: 'D2', slots: [2, 3], slotRanks } });
-    expect(configurationRequest({ kind: 'editDevice', device })).toEqual({ path: '/configuration/devices/DEV-2/edit', body: { panel: 'D2', slots: [2, 3], slotRanks } });
+    const device = { id: 'DEV-2', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 };
+    expect(configurationRequest({ kind: 'addDevice', device })).toEqual({ path: '/configuration/devices', body: { id: 'DEV-2', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
+    expect(configurationRequest({ kind: 'editDevice', device })).toEqual({ path: '/configuration/devices/DEV-2/edit', body: { panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
     expect(configurationRequest({ kind: 'deleteDevice', id: 'DEV-2' })).toEqual({ path: '/configuration/devices/DEV-2/delete', body: {} });
   });
 
@@ -137,7 +138,7 @@ describe('configurationNotice', () => {
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルを変えられませんでした。',
     );
     expect(configurationNotice({ kind: 'addStation', station: { id: 'ST-2', panel: 'D2' } }, 'stationLimit')).toBe('ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。');
-    expect(configurationNotice({ kind: 'editDevice', device: { id: 'DEV-1', panel: 'D1', slots: [1], slotRanks: [] } }, 'exceedsStockerSetting')).toBe(
+    expect(configurationNotice({ kind: 'editDevice', device: { id: 'DEV-1', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0 } }, 'exceedsStockerSetting')).toBe(
       'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。',
     );
   });

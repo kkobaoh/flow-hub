@@ -217,6 +217,50 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task プレートの置き場所の枚数と置き場所ごとの設定を保存し次に開いたときに戻し品種を消すとその行も消える()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        var plate = new PlateTypeId("PL");
+        var cutter = new VarietyId("C");
+        var cutter2 = new VarietyId("C2");
+        var places = new Dictionary<int, PlatePlaceSetting>
+        {
+            [1] = new(new Dictionary<VarietyId, int> { [cutter] = 2, [cutter2] = 1 }) { Priority = DevicePriority.Rank(2) },
+            [3] = new(new Dictionary<VarietyId, int> { [cutter] = 4 }),
+        };
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddPlateTypeAsync(new PlateTypeSettings(plate, 5), Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)), Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddVarietyAsync(cutter, ConsumableKind.Cutter, Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddVarietyAsync(cutter2, ConsumableKind.Cutter, Token));
+            Assert.Equal(
+                ConfigurationChangeResult.Saved,
+                await service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [2, 3], PlatePlaces: 3), new HashSet<PanelId> { new("D") }, Token));
+            Assert.Equal(
+                StockerSettingResult.Saved,
+                await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>(), places, Token));
+        }
+
+        var configuration = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal(3, Assert.Single(configuration.Devices).PlatePlaces);
+        var setting = Assert.Single(configuration.StockerSettings);
+        Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 1 }, setting.Counts);
+        Assert.Equal(places, setting.Places);
+
+        using (var service = ServiceFrom(configuration, store))
+        {
+            await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
+                new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [cutter] = 2, [cutter2] = 0 }) }, Token);
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteVarietyAsync(cutter2, Token));
+        }
+
+        var after = Assert.Single((await (await OpenAsync()).LoadAsync(Token)).StockerSettings).Places;
+        Assert.Equal(new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [cutter] = 2 }) }, after);
+    }
+
+    [Fact]
     public async Task ストッカーの設定の装置ごとの優先度も保存し次に開いたときに戻す()
     {
         var store = await OpenAsync();
@@ -324,7 +368,7 @@ public sealed class ConsumablesStoreTests : IDisposable
     {
         var persistence = NoConsumablesPersistence.Instance;
 
-        persistence.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>());
+        persistence.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>(), new Dictionary<int, PlatePlaceSetting>());
         persistence.AddExpectedArrival(new ConsumableId("C-1"), VarietyA);
         persistence.RemoveExpectedArrival(new ConsumableId("C-1"));
         persistence.SaveProcessType(Process);

@@ -95,9 +95,11 @@ public sealed record DeviceLayout
     /// <param name="Id">装置の ID。</param>
     /// <param name="TransferPanel">装置の受け渡し部の、受け渡しパネル。</param>
     /// <param name="SlotsPerStocker">ストッカーごとのスロットの数（ストッカーの番号の順。1以上）。</param>
-    public DeviceLayout(DeviceId Id, PanelId TransferPanel, IReadOnlyList<int> SlotsPerStocker)
+    /// <param name="PlatePlaces">プレートの置き場所の枚数（0 以上。カッター・砥石をプレートに載せたまま置く）。</param>
+    public DeviceLayout(DeviceId Id, PanelId TransferPanel, IReadOnlyList<int> SlotsPerStocker, int PlatePlaces = 0)
     {
         ArgumentNullException.ThrowIfNull(SlotsPerStocker);
+        ArgumentOutOfRangeException.ThrowIfNegative(PlatePlaces);
         foreach (var slots in SlotsPerStocker)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots, nameof(SlotsPerStocker));
@@ -106,6 +108,7 @@ public sealed record DeviceLayout
         this.Id = Id;
         this.TransferPanel = TransferPanel;
         this.SlotsPerStocker = SlotsPerStocker;
+        this.PlatePlaces = PlatePlaces;
     }
 
     public DeviceId Id { get; }
@@ -113,6 +116,12 @@ public sealed record DeviceLayout
     public PanelId TransferPanel { get; }
 
     public IReadOnlyList<int> SlotsPerStocker { get; }
+
+    /// <summary>プレートの置き場所の枚数。置き場所の番号は 1 から。</summary>
+    public int PlatePlaces { get; }
+
+    /// <summary>その番号の置き場所があるか。</summary>
+    public bool HasPlace(int place) => place >= 1 && place <= PlatePlaces;
 
     /// <summary>
     /// 入れるスロットの優先順位（docs/domain.md「装置のストッカー」）。順位を設定したスロットだけを持つ。1 が一番先。

@@ -32,9 +32,14 @@ public class ConsumablesDatabaseTests
         await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
         await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
         await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
-        await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
+        await store.AddVarietyAsync(new VarietyId("C"), ConsumableKind.Cutter, Token);
+        await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3], PlatePlaces: 2) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
         await store.AddStationAsync(new StationLayout(new StationId("S1"), new PanelId("S")), Token);
-        store.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 2 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) });
+        var places = new Dictionary<int, PlatePlaceSetting>
+        {
+            [2] = new(new Dictionary<VarietyId, int> { [new VarietyId("C")] = 3 }) { Priority = DevicePriority.Rank(2) },
+        };
+        store.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 2 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) }, places);
         store.AddExpectedArrival(new ConsumableId("C-1"), VarietyA);
 
         var configuration = await (await OpenAsync(options)).LoadAsync(Token);
@@ -47,8 +52,10 @@ public class ConsumablesDatabaseTests
                 new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)),
             ],
             configuration.Kinds);
-        Assert.Equal([new VarietyConfiguration(VarietyA, ConsumableKind.Peeler)], configuration.Varieties);
+        Assert.Equal([new VarietyConfiguration(VarietyA, ConsumableKind.Peeler), new VarietyConfiguration(new VarietyId("C"), ConsumableKind.Cutter)], configuration.Varieties);
         Assert.Equal([2, 3], Assert.Single(configuration.Devices).SlotsPerStocker);
+        Assert.Equal(2, Assert.Single(configuration.Devices).PlatePlaces);
+        Assert.Equal(places, Assert.Single(configuration.StockerSettings).Places);
         Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 }, Assert.Single(configuration.Devices).SlotRanks);
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 2 }, Assert.Single(configuration.StockerSettings).Counts);
         Assert.Equal(new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) }, Assert.Single(configuration.StockerSettings).Priorities);
