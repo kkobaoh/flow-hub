@@ -31,13 +31,7 @@ internal sealed record ConfigurationSnapshot(
                 v.ProcessType.Value,
                 [.. v.ExpectedIds.Select(id => id.Value)],
                 [.. v.StockedIds.Select(id => id.Value)],
-                v.InUse,
-                v.Priority switch
-                {
-                    RankedPriority ranked => ranked.Rank,
-                    UnrankedPriority => null,
-                    _ => throw new ArgumentOutOfRangeException(nameof(configuration), v.Priority, "知らない優先度です。"),
-                }))],
+                v.InUse))],
             [.. configuration.Devices.Select(d => new DeviceConfigurationWire(
                 d.Device.Value,
                 d.TransferPanel.Value,
@@ -70,8 +64,7 @@ internal sealed record ProcessTypeConfigurationView(string Id, string Carrier, i
 /// <param name="Expected">入庫の予定の ID（外せる。ID の順）。</param>
 /// <param name="Stocked">消耗品の記録にある ID（外せない。ID の順）。</param>
 /// <param name="InUse">使われているか（使われていたら、加工の種類を変えられず、消せない）。</param>
-/// <param name="Rank">品種の優先度の順位（1 が一番先）。設定していなければ null。</param>
-internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse, int? Rank = null)
+internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse)
 {
     public bool Equals(VarietyView? other) =>
         other is not null
@@ -79,8 +72,7 @@ internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<
         && ProcessType == other.ProcessType
         && Expected.SequenceEqual(other.Expected)
         && Stocked.SequenceEqual(other.Stocked)
-        && InUse == other.InUse
-        && Rank == other.Rank;
+        && InUse == other.InUse;
 
     public override int GetHashCode() => HashCode.Combine(Id, ProcessType, InUse);
 }

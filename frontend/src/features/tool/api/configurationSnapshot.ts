@@ -80,7 +80,6 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         ids: [...expected, ...stocked],
         stockedIds: stocked,
         inUse: v.inUse,
-        rank: rankOf(v.rank, `品種 ${name} の優先度`),
       };
     }),
     devices: records(value.devices, '装置').map((d) => {
@@ -121,7 +120,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
 export type ConfigurationCommand =
   | { readonly kind: 'addProcessKind' | 'editProcessKind'; readonly processKind: ProcessKind }
   | { readonly kind: 'deleteProcessKind'; readonly name: string }
-  | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly processKind: string; readonly rank: number | null }
+  | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly processKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
   | { readonly kind: 'removeId'; readonly id: string }
@@ -172,9 +171,9 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'deleteProcessKind':
       return { path: `/configuration/process-types/${segment(command.name)}/delete`, body: {} };
     case 'addVariety':
-      return { path: '/configuration/varieties', body: { id: command.name, processType: command.processKind, rank: command.rank } };
+      return { path: '/configuration/varieties', body: { id: command.name, processType: command.processKind } };
     case 'editVariety':
-      return { path: `/configuration/varieties/${segment(command.name)}/edit`, body: { processType: command.processKind, rank: command.rank } };
+      return { path: `/configuration/varieties/${segment(command.name)}/edit`, body: { processType: command.processKind } };
     case 'deleteVariety':
       return { path: `/configuration/varieties/${segment(command.name)}/delete`, body: {} };
     case 'addId':
@@ -271,13 +270,3 @@ function subjectOf(command: ConfigurationCommand): string {
   }
 }
 
-/** 品種の優先度の順位（1 以上の整数）。設定していなければ null。古いサーバーで項目がなければ null とみなす。 */
-function rankOf(value: unknown, what: string): number | null {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
-  }
-  return value;
-}

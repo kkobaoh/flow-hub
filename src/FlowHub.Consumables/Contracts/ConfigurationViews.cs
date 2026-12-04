@@ -69,17 +69,13 @@ public sealed record VarietyConfigurationView(
     IReadOnlyList<ConsumableId> StockedIds,
     bool InUse)
 {
-    /// <summary>品種の優先度（設定していなければ <see cref="VarietyPriority.Unranked"/>）。</summary>
-    public VarietyPriority Priority { get; init; } = VarietyPriority.Unranked;
-
     public bool Equals(VarietyConfigurationView? other) =>
         other is not null
         && Variety == other.Variety
         && ProcessType == other.ProcessType
         && ExpectedIds.SequenceEqual(other.ExpectedIds)
         && StockedIds.SequenceEqual(other.StockedIds)
-        && InUse == other.InUse
-        && Priority == other.Priority;
+        && InUse == other.InUse;
 
     public override int GetHashCode() => HashCode.Combine(Variety, ProcessType, InUse);
 }

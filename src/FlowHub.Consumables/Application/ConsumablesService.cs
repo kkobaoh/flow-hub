@@ -118,7 +118,7 @@ public sealed partial class ConsumablesService(
             foreach (var variety in configuration.Varieties)
             {
                 ProcessType(variety.ProcessType);
-                Add(_varieties, variety.Variety, new VarietySetting(variety.ProcessType, variety.Priority), "品種");
+                Add(_varieties, variety.Variety, new VarietySetting(variety.ProcessType), "品種");
             }
 
             foreach (var device in configuration.Devices)
@@ -148,15 +148,11 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 品種と、その品種が属する加工の種類を登録する。
     /// </summary>
-    public void RegisterVariety(VarietyId variety, ProcessTypeId processType) => RegisterVariety(variety, processType, VarietyPriority.Unranked);
-
-    /// <summary>品種と、その品種が属する加工の種類と、優先度を登録する。</summary>
-    public void RegisterVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority) =>
+    public void RegisterVariety(VarietyId variety, ProcessTypeId processType) =>
         Locked(() =>
         {
-            ArgumentNullException.ThrowIfNull(priority);
             ProcessType(processType);
-            Add(_varieties, variety, new VarietySetting(processType, priority), "品種");
+            Add(_varieties, variety, new VarietySetting(processType), "品種");
         });
 
     /// <summary>登録されている装置（登録した順）。</summary>
@@ -691,13 +687,6 @@ public sealed partial class ConsumablesService(
         Layout(device);
         return _settings.TryGetValue(device, out var setting) ? setting.PriorityOf(variety) : DevicePriority.Unranked;
     });
-
-    /// <summary>品種の優先度（docs/domain.md「搬送の要求のまとめ方」）。設定していなければ <see cref="VarietyPriority.Unranked"/>。</summary>
-    /// <exception cref="InvalidOperationException">品種が登録されていないとき。</exception>
-    public VarietyPriority PriorityOf(VarietyId variety) => Locked(() =>
-        _varieties.TryGetValue(variety, out var setting)
-            ? setting.Priority
-            : throw new InvalidOperationException($"品種 {variety} は登録されていません。"));
 
     private async Task LockedAsync(Action action, CancellationToken cancellationToken)
     {

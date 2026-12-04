@@ -25,7 +25,7 @@ export interface MockWorld {
   agvEntries: Omit<AgvEntry, 'control'>[];
   chargeDefaults: { chargeAt: number; resumeAt: number };
   processKinds: { name: string; carrier: string; capacity: number }[];
-  varieties: { name: string; processKind: string; expected: string[]; rank: number | null }[];
+  varieties: { name: string; processKind: string; expected: string[] }[];
   devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[] }[];
   stations: { id: string; panel: string }[];
   consumables: ConsumableData[];
@@ -71,8 +71,8 @@ export function createMockWorld(): MockWorld {
     chargeDefaults: { chargeAt: 20, resumeAt: 80 },
     processKinds: [{ name: 'drill', carrier: 'tool-carrier', capacity: 4 }],
     varieties: [
-      { name: 'DR-5', processKind: 'drill', expected: ['T-0901', 'T-0902'], rank: 1 },
-      { name: 'DR-8', processKind: 'drill', expected: [], rank: null },
+      { name: 'DR-5', processKind: 'drill', expected: ['T-0901', 'T-0902']},
+      { name: 'DR-8', processKind: 'drill', expected: []},
     ],
     devices: [
       { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 }, ranks: [] },

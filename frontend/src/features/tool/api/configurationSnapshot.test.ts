@@ -4,7 +4,7 @@ import { configurationNotice, configurationRequest, parseConfiguration, sendConf
 const wire = {
   version: 3,
   processTypes: [{ id: 'drill', carrier: 'X', capacity: 2 }],
-  varieties: [{ id: 'DR-5', processType: 'drill', expected: ['T-5'], stocked: ['T-1'], inUse: true, rank: 2 }],
+  varieties: [{ id: 'DR-5', processType: 'drill', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
   devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] }],
   stations: [{ id: 'ST-1', panel: 'ST', inUse: false }],
 };
@@ -18,7 +18,7 @@ describe('parseConfiguration', () => {
     expect(parseConfiguration(wire)).toEqual({
       version: 3,
       processKinds: [{ name: 'drill', carrier: 'X', capacity: 2 }],
-      varieties: [{ name: 'DR-5', processKind: 'drill', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true, rank: 2 }],
+      varieties: [{ name: 'DR-5', processKind: 'drill', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
       devices: [{ id: 'DEV-1', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] }],
       stations: [{ id: 'ST-1', panel: 'ST', busy: false }],
     });
@@ -30,7 +30,6 @@ describe('parseConfiguration', () => {
     ['キャリアの種類が空', { ...wire, processTypes: [{ id: 'drill', carrier: '', capacity: 2 }] }],
     ['使われているかがない', { ...wire, varieties: [{ ...wire.varieties[0], inUse: undefined }] }],
     ['入庫の予定が並びでない', { ...wire, varieties: [{ ...wire.varieties[0], expected: 'T-5' }] }],
-    ['優先度が 0', { ...wire, varieties: [{ ...wire.varieties[0], rank: 0 }] }],
     ['番号がない', { ...wire, version: undefined }],
     ['ストッカーがない', { ...wire, devices: [{ ...wire.devices[0], slots: [] }] }],
     ['スロットの順位が 0', { ...wire, devices: [{ ...wire.devices[0], ranks: [{ stocker: 1, slot: 1, rank: 0 }] }] }],
@@ -52,8 +51,8 @@ describe('configurationRequest', () => {
   });
 
   it('品種を加える・変える・消す', () => {
-    expect(configurationRequest({ kind: 'addVariety', name: 'DR-5', processKind: 'drill', rank: 1 })).toEqual({ path: '/configuration/varieties', body: { id: 'DR-5', processType: 'drill', rank: 1 } });
-    expect(configurationRequest({ kind: 'editVariety', name: 'DR-5', processKind: 'drill', rank: null })).toEqual({ path: '/configuration/varieties/DR-5/edit', body: { processType: 'drill', rank: null } });
+    expect(configurationRequest({ kind: 'addVariety', name: 'DR-5', processKind: 'drill'})).toEqual({ path: '/configuration/varieties', body: { id: 'DR-5', processType: 'drill'} });
+    expect(configurationRequest({ kind: 'editVariety', name: 'DR-5', processKind: 'drill'})).toEqual({ path: '/configuration/varieties/DR-5/edit', body: { processType: 'drill'} });
     expect(configurationRequest({ kind: 'deleteVariety', name: 'DR 5' })).toEqual({ path: '/configuration/varieties/DR%205/delete', body: {} });
   });
 
@@ -108,10 +107,10 @@ describe('sendConfigurationCommand', () => {
 describe('configurationNotice', () => {
   it('受け付けたら知らせない。断られたら、何を断られたかを出す', () => {
     expect(configurationNotice({ kind: 'deleteVariety', name: 'DR-5' }, 'saved')).toBeNull();
-    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', processKind: 'drill', rank: null }, 'alreadyRegistered')).toBe('その名前の品種は、もう登録してあります。');
+    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', processKind: 'drill'}, 'alreadyRegistered')).toBe('その名前の品種は、もう登録してあります。');
     expect(configurationNotice({ kind: 'addId', variety: 'DR-5', id: 'T-1' }, 'alreadyRegistered')).toBe('T-1 は、もうほかの品種に対応させてあるか、消耗品の記録にあります。');
     expect(configurationNotice({ kind: 'deleteProcessKind', name: 'drill' }, 'inUse')).toBe('その加工の種類の品種があるので、消せませんでした。');
-    expect(configurationNotice({ kind: 'editVariety', name: 'DR-5', processKind: 'mill', rank: null }, 'inUse')).toBe('その品種は、消耗品の記録かストッカーの設定で使っているので、変えられませんでした。');
+    expect(configurationNotice({ kind: 'editVariety', name: 'DR-5', processKind: 'mill'}, 'inUse')).toBe('その品種は、消耗品の記録かストッカーの設定で使っているので、変えられませんでした。');
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'deleteDevice', id: 'DEV-1' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。');

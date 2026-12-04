@@ -61,9 +61,6 @@ internal sealed class VarietyRow
     public string Id { get; set; } = string.Empty;
 
     public string ProcessTypeId { get; set; } = string.Empty;
-
-    /// <summary>品種の優先度の順位（1 が一番先）。設定していなければ null。</summary>
-    public int? Rank { get; set; }
 }
 
 /// <summary>ストッカーの設定（装置ごと、品種ごとの個数と、装置ごとの優先度）。</summary>

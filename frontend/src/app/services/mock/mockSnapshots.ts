@@ -121,7 +121,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
     processKinds: world.processKinds.map((k) => ({ ...k })),
     varieties: world.varieties.map((v) => {
       const stocked = world.consumables.filter((c) => c.variety === v.name).map((c) => c.id).sort();
-      return { name: v.name, processKind: v.processKind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name), rank: v.rank };
+      return { name: v.name, processKind: v.processKind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name) };
     }),
     devices: world.devices.map((d) => ({
       id: d.id,

@@ -102,7 +102,7 @@ internal static partial class InitialDataSeeder
 
         foreach (var variety in configuration.Varieties)
         {
-            await consumables.AddVarietyAsync(variety.Variety, variety.ProcessType, variety.Priority, cancellationToken).ConfigureAwait(false);
+            await consumables.AddVarietyAsync(variety.Variety, variety.ProcessType, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var device in configuration.Devices)
@@ -234,7 +234,7 @@ internal static partial class InitialDataSeeder
         {
             var processType = new ProcessTypeId(v.ProcessType);
             return processTypes.Any(p => p.Id == processType)
-                ? new VarietyConfiguration(new VarietyId(v.Id), processType) { Priority = v.Rank is { } rank ? VarietyPriority.Rank(rank) : VarietyPriority.Unranked }
+                ? new VarietyConfiguration(new VarietyId(v.Id), processType)
                 : throw new ArgumentException($"品種 {v.Id} の加工の種類 {v.ProcessType} がありません。");
         });
         Unique(varieties.Select(v => v.Variety.Value), errors, "品種");

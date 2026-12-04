@@ -27,7 +27,7 @@ public class ConsumablesDatabaseTests
 
         var store = await OpenAsync(options);
         await store.AddProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2), Token);
-        await store.AddVarietyAsync(VarietyA, Process, VarietyPriority.Rank(3), Token);
+        await store.AddVarietyAsync(VarietyA, Process, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
         await store.AddStationAsync(new StationLayout(new StationId("S1"), new PanelId("S")), Token);
         store.SaveStockerSetting(Device, new Dictionary<VarietyId, int> { [VarietyA] = 2 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) });
@@ -37,7 +37,6 @@ public class ConsumablesDatabaseTests
 
         Assert.Equal([2, 3], Assert.Single(configuration.Devices).SlotsPerStocker);
         Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 }, Assert.Single(configuration.Devices).SlotRanks);
-        Assert.Equal(VarietyPriority.Rank(3), Assert.Single(configuration.Varieties).Priority);
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyA] = 2 }, Assert.Single(configuration.StockerSettings).Counts);
         Assert.Equal(new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) }, Assert.Single(configuration.StockerSettings).Priorities);
         Assert.Equal([new ExpectedArrival(new ConsumableId("C-1"), VarietyA)], configuration.ExpectedArrivals);

@@ -75,8 +75,8 @@ public sealed class ConsumablesStoreTests : IDisposable
     private static async Task AddBasicsAsync(IConsumablesStore store)
     {
         await store.AddProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2), Token);
-        await store.AddVarietyAsync(VarietyA, Process, VarietyPriority.Unranked, Token);
-        await store.AddVarietyAsync(VarietyB, Process, VarietyPriority.Rank(2), Token);
+        await store.AddVarietyAsync(VarietyA, Process, Token);
+        await store.AddVarietyAsync(VarietyB, Process, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 } }, Token);
         await store.AddStationAsync(new StationLayout(Station, new PanelId("S")), Token);
     }
@@ -160,7 +160,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal([new StationLayout(Station, new PanelId("S"))], configuration.Stations);
         var processType = Assert.Single(configuration.ProcessTypes);
         Assert.Equal((Process, new CarrierTypeId("X"), 2), (processType.Id, processType.Carrier, processType.CarrierCapacity));
-        Assert.Equal([(VarietyA, Process, VarietyPriority.Unranked), (VarietyB, Process, VarietyPriority.Rank(2))], configuration.Varieties.Select(v => (v.Variety, v.ProcessType, v.Priority)));
+        Assert.Equal([(VarietyA, Process), (VarietyB, Process)], configuration.Varieties.Select(v => (v.Variety, v.ProcessType)));
         Assert.Empty(configuration.StockerSettings);
         Assert.Empty(configuration.ExpectedArrivals);
     }
@@ -178,7 +178,7 @@ public sealed class ConsumablesStoreTests : IDisposable
     {
         var store = await OpenAsync();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.AddVarietyAsync(VarietyA, new ProcessTypeId("Q"), VarietyPriority.Unranked, Token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.AddVarietyAsync(VarietyA, new ProcessTypeId("Q"), Token));
     }
 
     // ---- ストッカーの設定 ----
@@ -314,7 +314,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         persistence.AddExpectedArrival(new ConsumableId("C-1"), VarietyA);
         persistence.RemoveExpectedArrival(new ConsumableId("C-1"));
         persistence.SaveProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), 1));
-        persistence.SaveVariety(VarietyA, Process, VarietyPriority.Unranked);
+        persistence.SaveVariety(VarietyA, Process);
         persistence.DeleteVariety(VarietyA);
         persistence.DeleteProcessType(Process);
         persistence.SaveDevice(new DeviceLayout(Device, new PanelId("D"), [1]));

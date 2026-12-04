@@ -22,8 +22,8 @@ public interface IConsumablesPersistence
     /// <summary>加工の種類を消す（品種がないときだけ呼ぶ）。</summary>
     void DeleteProcessType(ProcessTypeId processType);
 
-    /// <summary>品種を保存する（なければ加え、あれば加工の種類と優先度を置き換える）。</summary>
-    void SaveVariety(VarietyId variety, ProcessTypeId processType, VarietyPriority priority);
+    /// <summary>品種を保存する（なければ加え、あれば加工の種類を置き換える）。</summary>
+    void SaveVariety(VarietyId variety, ProcessTypeId processType);
 
     /// <summary>品種を消す。その品種の入庫の予定と、ストッカーの設定の行も一緒に消す。</summary>
     void DeleteVariety(VarietyId variety);
@@ -55,7 +55,7 @@ public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistory
 
     /// <summary>品種を登録する。加工の種類は、先に登録しておく。</summary>
     /// <exception cref="InvalidOperationException">加工の種類が登録されていないとき。</exception>
-    Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, VarietyPriority priority, CancellationToken cancellationToken);
+    Task AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken);
 
     /// <summary>装置を登録する。</summary>
     Task AddDeviceAsync(DeviceLayout layout, CancellationToken cancellationToken);
@@ -67,12 +67,8 @@ public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistory
     Task<ConsumablesConfiguration> LoadAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>品種と、その品種が属する加工の種類と、優先度。</summary>
-public sealed record VarietyConfiguration(VarietyId Variety, ProcessTypeId ProcessType)
-{
-    /// <summary>品種の優先度（設定していなければ <see cref="VarietyPriority.Unranked"/>）。</summary>
-    public VarietyPriority Priority { get; init; } = VarietyPriority.Unranked;
-}
+/// <summary>品種と、その品種が属する加工の種類。</summary>
+public sealed record VarietyConfiguration(VarietyId Variety, ProcessTypeId ProcessType);
 
 /// <summary>装置のストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）。</summary>
 public sealed record StockerSettingConfiguration(DeviceId Device, IReadOnlyDictionary<VarietyId, int> Counts)

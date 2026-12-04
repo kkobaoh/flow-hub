@@ -20,7 +20,7 @@ public sealed partial class ConsumablesService
                 pair.Value.ProcessType,
                 _expected.Where(e => e.Value == pair.Key).Select(e => e.Key).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
                 _consumables.Values.Where(c => c.Variety == pair.Key).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
-                IsVarietyInUse(pair.Key)) { Priority = pair.Value.Priority })
+                IsVarietyInUse(pair.Key)))
             .ToArray();
         return new ConsumablesConfigurationView(processTypes, varieties, DeviceConfigurations(), StationConfigurations());
     });
@@ -78,15 +78,9 @@ public sealed partial class ConsumablesService
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
-    /// <summary>品種を加える（優先度は設定しない）。</summary>
+    /// <summary>品種を加える。</summary>
     public Task<ConfigurationChangeResult> AddVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken) =>
-        AddVarietyAsync(variety, processType, VarietyPriority.Unranked, cancellationToken);
-
-    /// <summary>品種を、優先度と一緒に加える。</summary>
-    public Task<ConfigurationChangeResult> AddVarietyAsync(VarietyId variety, ProcessTypeId processType, VarietyPriority priority, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(priority);
-        return ChangeConfigurationAsync($"variety:{variety}", () =>
+        ChangeConfigurationAsync($"variety:{variety}", () =>
         {
             if (_varieties.ContainsKey(variety))
             {
@@ -98,27 +92,13 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.NotFound;
             }
 
-            _persistence.SaveVariety(variety, processType, priority);
-            _varieties[variety] = new VarietySetting(processType, priority);
+            _persistence.SaveVariety(variety, processType);
+            _varieties[variety] = new VarietySetting(processType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
-    }
 
-    /// <summary>品種の加工の種類を変える（使われていないときだけ）。優先度は変えない。</summary>
+    /// <summary>品種の加工の種類を変える（使われていないときだけ）。</summary>
     public Task<ConfigurationChangeResult> UpdateVarietyAsync(VarietyId variety, ProcessTypeId processType, CancellationToken cancellationToken) =>
-        UpdateVarietyCoreAsync(variety, processType, priority: null, cancellationToken);
-
-    /// <summary>
-    /// 品種の加工の種類と優先度を変える。加工の種類は、使われていないときだけ変えられる。優先度は、使われていても変えられる（次の判断から使う）。
-    /// </summary>
-    public Task<ConfigurationChangeResult> UpdateVarietyAsync(VarietyId variety, ProcessTypeId processType, VarietyPriority priority, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(priority);
-        return UpdateVarietyCoreAsync(variety, processType, priority, cancellationToken);
-    }
-
-    /// <param name="priority">新しい優先度。null なら今のまま。</param>
-    private Task<ConfigurationChangeResult> UpdateVarietyCoreAsync(VarietyId variety, ProcessTypeId processType, VarietyPriority? priority, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"variety:{variety}", () =>
         {
             if (!_varieties.TryGetValue(variety, out var current) || !_processTypes.ContainsKey(processType))
@@ -131,8 +111,8 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.InUse;
             }
 
-            var next = new VarietySetting(processType, priority ?? current.Priority);
-            _persistence.SaveVariety(variety, next.ProcessType, next.Priority);
+            var next = new VarietySetting(processType);
+            _persistence.SaveVariety(variety, next.ProcessType);
             _varieties[variety] = next;
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);

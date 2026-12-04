@@ -1000,8 +1000,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await consumables.AddProcessTypeAsync(new ProcessTypeSettings(new ProcessTypeId("P"), CarrierX, 2), Token);
-        await consumables.AddVarietyAsync(new VarietyId("DR-5"), new ProcessTypeId("P"), VarietyPriority.Unranked, Token);
-        await consumables.AddVarietyAsync(new VarietyId("DR-6"), new ProcessTypeId("P"), VarietyPriority.Unranked, Token);
+        await consumables.AddVarietyAsync(new VarietyId("DR-5"), new ProcessTypeId("P"), Token);
+        await consumables.AddVarietyAsync(new VarietyId("DR-6"), new ProcessTypeId("P"), Token);
         await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token);
     }

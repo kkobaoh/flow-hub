@@ -395,17 +395,16 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (variety(command.name) !== undefined) {
         return 'alreadyRegistered';
       }
-      world.varieties = [...world.varieties, { name: command.name, processKind: command.processKind, expected: [], rank: command.rank }];
+      world.varieties = [...world.varieties, { name: command.name, processKind: command.processKind, expected: [] }];
       return 'saved';
     case 'editVariety':
       if (variety(command.name) === undefined) {
         return 'notFound';
       }
-      // 使われている品種でも、優先度だけなら変えられる
       if (variety(command.name)!.processKind !== command.processKind && varietyInUse(command.name)) {
         return 'inUse';
       }
-      world.varieties = world.varieties.map((v) => (v.name === command.name ? { ...v, processKind: command.processKind, rank: command.rank } : v));
+      world.varieties = world.varieties.map((v) => (v.name === command.name ? { ...v, processKind: command.processKind } : v));
       return 'saved';
     case 'deleteVariety':
       if (variety(command.name) === undefined) {

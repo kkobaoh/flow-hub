@@ -100,19 +100,10 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('消耗品の構成で、品種を加えて、使われている品種は消せない', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', processKind: 'drill', rank: null })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', processKind: 'drill'})).toBe('saved');
     expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' })).toBe('inUse');
 
     expect(last('onConfiguration').varieties.map((v) => v.name)).toContain('DR-9');
-  });
-
-  it('使われている品種でも、優先度だけなら変えられる', async () => {
-    const { link, last } = connect();
-
-    expect(await link.operateConfiguration({ kind: 'editVariety', name: 'DR-5', processKind: 'drill', rank: 4 })).toBe('saved');
-    expect(await link.operateConfiguration({ kind: 'editVariety', name: 'DR-5', processKind: 'mill', rank: 4 })).toBe('inUse');
-
-    expect(last('onConfiguration').varieties.find((v) => v.name === 'DR-5')?.rank).toBe(4);
   });
 
   it('装置の入れるスロットの優先順位を変えられる', async () => {

@@ -20,7 +20,7 @@ import {
   type Variety,
 } from './config';
 
-const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, processKind: '[加工A]', ids: [], stockedIds: [], inUse: false, rank: null, ...overrides });
+const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, processKind: '[加工A]', ids: [], stockedIds: [], inUse: false, ...overrides });
 
 const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] };
 const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [] };
@@ -60,25 +60,16 @@ describe('消すのを押せない理由', () => {
 
 describe('varietyProblem と ID の対応', () => {
   it('品種は、名前と加工の種類を入れ、同じ名前は使えない', () => {
-    expect(varietyProblem({ name: '', processKind: '[加工A]', rank: '' }, [], null)).toBe('品種の名前を入れてください。');
-    expect(varietyProblem({ name: '[品種C]', processKind: '', rank: '' }, [], null)).toBe('加工の種類を選んでください。');
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]', rank: '' }, ['[品種A]'], null)).toBe('[品種A] は、もう登録してあります。');
+    expect(varietyProblem({ name: '', processKind: '[加工A]' }, [], null)).toBe('品種の名前を入れてください。');
+    expect(varietyProblem({ name: '[品種C]', processKind: '' }, [], null)).toBe('加工の種類を選んでください。');
+    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]' }, ['[品種A]'], null)).toBe('[品種A] は、もう登録してあります。');
   });
 
   it('品種の加工の種類は、使われていないときだけ変えられる', () => {
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工B]', rank: '' }, ['[品種A]'], variety('[品種A]', { inUse: true }))).toBe(
+    expect(varietyProblem({ name: '[品種A]', processKind: '[加工B]' }, ['[品種A]'], variety('[品種A]', { inUse: true }))).toBe(
       '[品種A] は使われているので、加工の種類を変えられません。',
     );
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工B]', rank: '' }, ['[品種A]'], variety('[品種A]'))).toBeNull();
-  });
-
-  it('品種の優先度は、空か 1 以上の整数。使われている品種でも変えられる', () => {
-    const used = variety('[品種A]', { inUse: true });
-
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]', rank: '2' }, ['[品種A]'], used)).toBeNull();
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]', rank: ' ' }, ['[品種A]'], used)).toBeNull();
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]', rank: '0' }, ['[品種A]'], used)).toContain('1 以上の整数');
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]', rank: '1.5' }, ['[品種A]'], used)).toContain('1 以上の整数');
+    expect(varietyProblem({ name: '[品種A]', processKind: '[加工B]' }, ['[品種A]'], variety('[品種A]'))).toBeNull();
   });
 
   it('ID は、どの品種にもまだ対応させていないものだけ加えられる', () => {

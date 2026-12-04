@@ -52,11 +52,11 @@ internal static partial class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand("varietyAdd").MapPost("/varieties", (VarietyBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "品種の追加", body.Id ?? "", () =>
-                consumables.AddVarietyAsync(new VarietyId(Required(body.Id, "品種")), new ProcessTypeId(Required(body.ProcessType, "加工の種類")), PriorityOf(body.Rank), cancellationToken)));
+                consumables.AddVarietyAsync(new VarietyId(Required(body.Id, "品種")), new ProcessTypeId(Required(body.ProcessType, "加工の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("varietyEdit").MapPost("/varieties/{id}/edit", (string id, VarietyBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "品種の変更", id, () =>
-                consumables.UpdateVarietyAsync(new VarietyId(Required(id, "品種")), new ProcessTypeId(Required(body.ProcessType, "加工の種類")), PriorityOf(body.Rank), cancellationToken)));
+                consumables.UpdateVarietyAsync(new VarietyId(Required(id, "品種")), new ProcessTypeId(Required(body.ProcessType, "加工の種類")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("varietyDelete").MapPost("/varieties/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "品種の削除", id, () =>
@@ -117,7 +117,6 @@ internal static partial class ConfigurationEndpoints
             body.Capacity ?? throw new ArgumentException("キャリアに入る個数を指定してください。", nameof(body)));
 
     /// <summary>画面から届いた順位を、品種の優先度にする（null なら設定しない）。1 未満は頼みの誤り（400）。</summary>
-    private static VarietyPriority PriorityOf(int? rank) => rank is { } value ? VarietyPriority.Rank(value) : VarietyPriority.Unranked;
 
     private static string Required(string? value, string name) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException($"{name}を指定してください。", nameof(value)) : value;
@@ -161,8 +160,7 @@ internal static partial class ConfigurationEndpoints
 
     private sealed record ProcessTypeBody(string? Id, string? Carrier, int? Capacity);
 
-    /// <param name="Rank">品種の優先度の順位（1 が一番先）。設定しないなら null。</param>
-    private sealed record VarietyBody(string? Id, string? ProcessType, int? Rank);
+    private sealed record VarietyBody(string? Id, string? ProcessType);
 
     private sealed record ExpectedArrivalBody(string? Consumable);
 

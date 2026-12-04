@@ -159,18 +159,6 @@ public sealed class InitialDataTests : IDisposable
     }
 
     [Fact]
-    public async Task 品種に優先度を書け省略したら設定しない()
-    {
-        var path = WriteModified(json => json["consumables"]!["varieties"]![0]!["rank"] = 1);
-
-        var system = await StartAsync(path);
-
-        var varieties = system.Consumables.ReadConfiguration().Varieties;
-        Assert.Equal(VarietyPriority.Rank(1), varieties[0].Priority);
-        Assert.All(varieties.Skip(1), v => Assert.Equal(VarietyPriority.Unranked, v.Priority));
-    }
-
-    [Fact]
     public async Task 装置のスロットに入れる優先順位を書け省略したら設定しない()
     {
         var path = WriteModified(json => json["consumables"]!["devices"]![0]!["slotRanks"] = new JsonArray(
