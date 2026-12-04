@@ -14,7 +14,7 @@ import type { Transport } from '../../features/dispatch/transports';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../features/routing/api/mapDraft';
 import type { AgvEntry, AgvType } from '../../features/fleet/agvs';
-import type { DeviceConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
+import type { ConsumableKindConfig, DeviceConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
 import type { ConsumableLocation, ConsumableRecord } from '../../features/tool/consumables';
 import type { DeviceInside, HeldConsumable } from '../../features/tool/devices';
 
@@ -323,18 +323,22 @@ export const demoAgvTypes: readonly AgvType[] = [
 export const demoCarriers: readonly string[] = ['[キャリアの種類A]', '[キャリアの種類B]'];
 
 /** 見本の加工の種類。 */
-export const demoProcessKinds: readonly ProcessKind[] = [
-  { name: '[加工の種類A]', carrier: '[キャリアの種類A]', capacity: 3 },
-  { name: '[加工の種類B]', carrier: '[キャリアの種類B]', capacity: 4 },
+export const demoProcessKinds: readonly ProcessKind[] = [{ name: '[加工の種類A]' }, { name: '[加工の種類B]' }];
+
+/** 見本の消耗品の種類と、その設定。 */
+export const demoKinds: readonly ConsumableKindConfig[] = [
+  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工の種類B]', plate: '[プレートの種類A]' }, hasVarieties: true },
+  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
+  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工の種類A]', carrier: '[キャリアの種類A]', capacity: 3 }, hasVarieties: true },
 ];
 
 /** 見本の品種と ID の対応（在庫と記録は demoRecords とそろえている）。 */
 export const demoConfigVarieties: readonly Variety[] = [
-  { name: '[品種A]', processKind: '[加工の種類A]', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true},
-  { name: '[品種B]', processKind: '[加工の種類A]', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true},
-  { name: '[品種C]', processKind: '[加工の種類B]', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true},
-  { name: '[品種D]', processKind: '[加工の種類A]', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true},
-  { name: '[品種E]', processKind: '[加工の種類A]', ids: [], stockedIds: [], inUse: false},
+  { name: '[品種A]', kind: 'peeler', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true},
+  { name: '[品種B]', kind: 'peeler', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true},
+  { name: '[品種C]', kind: 'cutter', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true},
+  { name: '[品種D]', kind: 'peeler', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true},
+  { name: '[品種E]', kind: 'peeler', ids: [], stockedIds: [], inUse: false},
 ];
 
 /** 見本の装置の構成（中身は demoDevices とそろえている）。 */

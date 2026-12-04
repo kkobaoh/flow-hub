@@ -193,19 +193,17 @@ test('消耗品の構成：加工の種類と品種を加え、入庫の予定�
   await page.getByRole('button', { name: '加工の種類を加える' }).click();
   let dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: '加工の種類の名前' }).fill('e2e-kind');
-  await dialog.getByLabel('キャリアの種類').fill('e2e-carrier');
-  await dialog.getByRole('spinbutton', { name: 'キャリアに入る個数' }).fill('3');
   await dialog.getByRole('button', { name: '加工の種類を保存する' }).click();
-  await expect(page.getByRole('row', { name: /e2e-kind/ })).toContainText('e2e-carrier');
+  await expect(page.getByRole('row', { name: /e2e-kind/ })).toContainText('なし'); // 入れている消耗品の種類はまだない
 
   await page.getByRole('tab', { name: '品種' }).click();
   await page.getByRole('button', { name: '品種を加える' }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: '品種の名前' }).fill('E2E-V1');
-  await dialog.getByRole('combobox', { name: '加工の種類' }).selectOption('e2e-kind');
+  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: 'ピーラー' });
   await dialog.getByRole('button', { name: '品種を保存する' }).click();
   const variety = page.getByRole('row', { name: /E2E-V1/ });
-  await expect(variety).toContainText('e2e-kind');
+  await expect(variety).toContainText('ピーラー');
 
   await variety.getByRole('button', { name: 'ID の対応' }).click();
   dialog = page.getByRole('dialog');

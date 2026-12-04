@@ -1,16 +1,39 @@
-import { byIdNumber } from '../../shared/utils/listing';
 
-/** 加工の種類。今回はプレート搬送を使わないので、運び方は持たない（使うときに足す）。 */
+/** 加工の種類（名前だけ。消耗品の種類をどの加工の種類に入れるかは、消耗品の種類の設定で決める）。 */
 export interface ProcessKind {
   readonly name: string;
-  readonly carrier: string;
-  /** キャリアに入る個数。 */
+}
+
+/** 消耗品の種類（カッター、砥石、ピーラー）。サーバーのコードで決まっていて、画面からは加えたり消したりしない。 */
+export interface ConsumableKindConfig {
+  readonly id: string;
+  readonly name: string;
+  /** 運び方（plate：プレート搬送、carrier：専用 AGV 搬送）。 */
+  readonly carriage: 'plate' | 'carrier';
+  /** 決めた設定。まだ決めていなければ null（その消耗品の種類の品種は加えられない）。 */
+  readonly setup: KindSetup | null;
+  /** 品種があるか（あれば、加工の種類を変えられない）。 */
+  readonly hasVarieties: boolean;
+}
+
+/** 消耗品の種類の設定。プレート搬送ならプレートの種類、専用 AGV 搬送ならキャリアの種類と個数。 */
+export type KindSetup =
+  | { readonly carriage: 'plate'; readonly processKind: string; readonly plate: string }
+  | { readonly carriage: 'carrier'; readonly processKind: string; readonly carrier: string; readonly capacity: number };
+
+/** プレートの種類。 */
+export interface PlateTypeConfig {
+  readonly id: string;
+  /** 1枚に載る個数。 */
   readonly capacity: number;
+  /** 使っている消耗品の種類の ID（あれば消せない）。 */
+  readonly usedBy: readonly string[];
 }
 
 export interface Variety {
   readonly name: string;
-  readonly processKind: string;
+  /** 消耗品の種類の ID。 */
+  readonly kind: string;
   /** この品種に対応させた ID。 */
   readonly ids: readonly string[];
   /** そのうち、在庫にある ID（外せない）。 */
@@ -47,15 +70,10 @@ export interface StationConfig {
   readonly busy: boolean;
 }
 
-export interface ProcessKindDraft {
-  readonly name: string;
-  readonly carrier: string;
-  readonly capacity: string;
-}
-
 export interface VarietyDraft {
   readonly name: string;
-  readonly processKind: string;
+  /** 消耗品の種類の ID（選んでいなければ空）。 */
+  readonly kind: string;
 }
 
 export interface DeviceDraft {
@@ -100,30 +118,33 @@ function nameProblem(name: string, label: string, existing: readonly string[], o
   return null;
 }
 
-/** 加工の種類を保存できない理由。original は直す前の名前（加えるときは null）。 */
-export function processKindProblem(draft: ProcessKindDraft, existing: readonly string[], original: string | null): string | null {
-  return (
-    nameProblem(draft.name, '加工の種類の名前', existing, original) ??
-    (draft.carrier.trim() === '' ? 'キャリアの種類を入れてください。' : null) ??
-    (positive(draft.capacity) ? null : 'キャリアに入る個数を、1 以上の整数で入れてください。')
-  );
+/** 加工の種類を加えられない理由。 */
+export function processKindProblem(name: string, existing: readonly string[]): string | null {
+  return nameProblem(name, '加工の種類の名前', existing, null);
 }
 
-/** 加工の種類を消すのを押せない理由。その加工の種類の品種がなければ消せる。 */
-export function processKindDeleteBlockedReason(name: string, varieties: readonly Variety[]): string | null {
-  const users = varieties
-    .filter((v) => v.processKind === name)
-    .map((v) => v.name)
-    .sort(byIdNumber);
-  return users.length === 0 ? null : `${users.join('、')} の加工の種類なので、消せません。`;
+/** 加工の種類を消すのを押せない理由。その加工の種類に入れた消耗品の種類がなければ消せる（品種がなくても、入れていれば消せない）。 */
+export function processKindDeleteBlockedReason(name: string, kinds: readonly ConsumableKindConfig[]): string | null {
+  const users = kinds.filter((k) => k.setup?.processKind === name).map((k) => k.name);
+  return users.length === 0 ? null : `${users.join('、')} を入れているので、消せません。`;
 }
 
-/** 品種を保存できない理由。original は直す前の品種（加えるときは null）。加工の種類は、使われていないときだけ変えられる。 */
+/** 品種を加えられる消耗品の種類（設定を決めたもの）。 */
+export function varietyKindChoices(kinds: readonly ConsumableKindConfig[]): readonly (readonly [string, string])[] {
+  return kinds.filter((k) => k.setup !== null).map((k) => [k.id, k.name] as const);
+}
+
+/** 消耗品の種類の ID を、画面に出す名前にする（知らない ID はそのまま）。 */
+export function kindName(id: string, kinds: readonly ConsumableKindConfig[]): string {
+  return kinds.find((k) => k.id === id)?.name ?? id;
+}
+
+/** 品種を保存できない理由。original は直す前の品種（加えるときは null）。消耗品の種類は、使われていないときだけ変えられる。 */
 export function varietyProblem(draft: VarietyDraft, existing: readonly string[], original: Variety | null): string | null {
   return (
     nameProblem(draft.name, '品種の名前', existing, original?.name ?? null) ??
-    (draft.processKind === '' ? '加工の種類を選んでください。' : null) ??
-    (original !== null && original.inUse && original.processKind !== draft.processKind ? `${original.name} は使われているので、加工の種類を変えられません。` : null)
+    (draft.kind === '' ? '消耗品の種類を選んでください。' : null) ??
+    (original !== null && original.inUse && original.kind !== draft.kind ? `${original.name} は使われているので、消耗品の種類を変えられません。` : null)
   );
 }
 

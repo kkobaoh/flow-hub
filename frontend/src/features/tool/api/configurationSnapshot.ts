@@ -1,11 +1,15 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { DeviceConfig, ProcessKind, SlotRank, StationConfig, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, Variety } from '../config';
 
-/** サーバーから届く、消耗品の構成（加工の種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
+/** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
   /** 加工の種類（ID の順）。 */
   readonly processKinds: readonly ProcessKind[];
+  /** 消耗品の種類（サーバーのコードで決めた順）。 */
+  readonly kinds: readonly ConsumableKindConfig[];
+  /** プレートの種類（ID の順）。 */
+  readonly plateTypes: readonly PlateTypeConfig[];
   /** 品種（ID の順）。 */
   readonly varieties: readonly Variety[];
   /** 装置（ID の順）。 */
@@ -51,6 +55,22 @@ function texts(value: unknown, what: string): readonly string[] {
   return value.map((v: unknown) => text(v, what));
 }
 
+/** 消耗品の種類の設定を読む。決めていなければ（加工の種類が null）、null。 */
+function kindSetup(k: Record<string, unknown>, id: string, carriage: 'plate' | 'carrier'): KindSetup | null {
+  if (k.processType === null) {
+    return null;
+  }
+  const processKind = text(k.processType, `消耗品の種類 ${id} の加工の種類`);
+  return carriage === 'plate'
+    ? { carriage, processKind, plate: text(k.plate, `消耗品の種類 ${id} のプレートの種類`) }
+    : {
+        carriage,
+        processKind,
+        carrier: text(k.carrier, `消耗品の種類 ${id} のキャリアの種類`),
+        capacity: positiveInteger(k.capacity, `消耗品の種類 ${id} のキャリアに入る個数`),
+      };
+}
+
 /** サーバーから届いた値を検証して、消耗品の構成にする。形が正しくなければ例外にする。 */
 export function parseConfiguration(value: unknown): ConfigurationSnapshot {
   if (!isRecord(value)) {
@@ -58,13 +78,24 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
   }
   return {
     version: parseVersion(value.version, '消耗品の構成'),
-    processKinds: records(value.processTypes, '加工の種類').map((p) => {
-      const name = text(p.id, '加工の種類の名前');
-      const capacity = p.capacity;
-      if (typeof capacity !== 'number' || !Number.isInteger(capacity) || capacity < 1) {
-        throw new TypeError(`加工の種類 ${name} のキャリアに入る個数が正しくありません（${String(capacity)}）。`);
+    processKinds: texts(value.processTypes, '加工の種類').map((name) => ({ name })),
+    kinds: records(value.kinds, '消耗品の種類').map((k) => {
+      const id = text(k.id, '消耗品の種類の ID');
+      const carriage = k.carriage;
+      if (carriage !== 'plate' && carriage !== 'carrier') {
+        throw new TypeError(`消耗品の種類 ${id} の運び方が正しくありません（${String(carriage)}）。`);
       }
-      return { name, carrier: text(p.carrier, `加工の種類 ${name} のキャリアの種類`), capacity };
+      return {
+        id,
+        name: text(k.name, `消耗品の種類 ${id} の名前`),
+        carriage,
+        setup: kindSetup(k, id, carriage),
+        hasVarieties: flag(k.hasVarieties, `消耗品の種類 ${id} の、品種があるか`),
+      };
+    }),
+    plateTypes: records(value.plateTypes, 'プレートの種類').map((p) => {
+      const id = text(p.id, 'プレートの種類の ID');
+      return { id, capacity: positiveInteger(p.capacity, `プレートの種類 ${id} の1枚に載る個数`), usedBy: texts(p.usedBy, `プレートの種類 ${id} を使っている消耗品の種類`) };
     }),
     varieties: records(value.varieties, '品種').map((v) => {
       const name = text(v.id, '品種の名前');
@@ -76,7 +107,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       // 画面では、入庫の予定と在庫にある ID をまとめて「対応させた ID」として出す（在庫にある ID は外せない）
       return {
         name,
-        processKind: text(v.processType, `品種 ${name} の加工の種類`),
+        kind: text(v.kind, `品種 ${name} の消耗品の種類`),
         ids: [...expected, ...stocked],
         stockedIds: stocked,
         inUse: v.inUse,
@@ -118,9 +149,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
 
 /** 画面から送る、消耗品の構成の操作。 */
 export type ConfigurationCommand =
-  | { readonly kind: 'addProcessKind' | 'editProcessKind'; readonly processKind: ProcessKind }
-  | { readonly kind: 'deleteProcessKind'; readonly name: string }
-  | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly processKind: string }
+  | { readonly kind: 'addProcessKind' | 'deleteProcessKind'; readonly name: string }
+  | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
   | { readonly kind: 'removeId'; readonly id: string }
@@ -162,18 +192,13 @@ const segment = encodeURIComponent;
 export function configurationRequest(command: ConfigurationCommand): { readonly path: string; readonly body: Record<string, unknown> } {
   switch (command.kind) {
     case 'addProcessKind':
-      return { path: '/configuration/process-types', body: { id: command.processKind.name, carrier: command.processKind.carrier, capacity: command.processKind.capacity } };
-    case 'editProcessKind':
-      return {
-        path: `/configuration/process-types/${segment(command.processKind.name)}/edit`,
-        body: { carrier: command.processKind.carrier, capacity: command.processKind.capacity },
-      };
+      return { path: '/configuration/process-types', body: { id: command.name } };
     case 'deleteProcessKind':
       return { path: `/configuration/process-types/${segment(command.name)}/delete`, body: {} };
     case 'addVariety':
-      return { path: '/configuration/varieties', body: { id: command.name, processType: command.processKind } };
+      return { path: '/configuration/varieties', body: { id: command.name, kind: command.consumableKind } };
     case 'editVariety':
-      return { path: `/configuration/varieties/${segment(command.name)}/edit`, body: { processType: command.processKind } };
+      return { path: `/configuration/varieties/${segment(command.name)}/edit`, body: { kind: command.consumableKind } };
     case 'deleteVariety':
       return { path: `/configuration/varieties/${segment(command.name)}/delete`, body: {} };
     case 'addId':
@@ -216,18 +241,20 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
         ? `${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります。`
         : `その名前の${what}は、もう登録してあります。`;
     case 'notFound':
-      return `${what}が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。`;
+      return command.kind === 'addVariety' || command.kind === 'editVariety'
+        ? 'その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです。表示を確かめてください。'
+        : `${what}が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。`;
     case 'inUse':
       switch (command.kind) {
         case 'deleteProcessKind':
-          return 'その加工の種類の品種があるので、消せませんでした。';
+          return 'その加工の種類に入れた消耗品の種類があるので、消せませんでした。';
         case 'editDevice':
         case 'deleteDevice':
         case 'editStation':
         case 'deleteStation':
           return `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind.startsWith('delete') ? '消せません' : '受け渡しパネルを変えられません'}でした。`;
         default:
-          return 'その品種は、消耗品の記録かストッカーの設定で使っているので、変えられませんでした。';
+          return 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。';
       }
     case 'panelUnavailable':
       return 'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションが使っています。表示を確かめてください。';
@@ -247,7 +274,6 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
 function subjectOf(command: ConfigurationCommand): string {
   switch (command.kind) {
     case 'addProcessKind':
-    case 'editProcessKind':
     case 'deleteProcessKind':
       return '加工の種類';
     case 'addVariety':

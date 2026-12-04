@@ -436,22 +436,24 @@ describe('App', () => {
     act(() =>
       link.emitConfiguration({
         version: 1,
-        processKinds: [{ name: 'drill', carrier: 'X', capacity: 2 }, { name: 'mill', carrier: 'Y', capacity: 1 }],
-        varieties: [{ name: 'DR-5', processKind: 'drill', ids: [], stockedIds: [], inUse: false}],
+        processKinds: [{ name: 'drill' }, { name: 'mill' }],
+        kinds: [],
+        plateTypes: [],
+        varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], inUse: false}],
         devices: [],
         stations: [],
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');
     link.respondToConfiguration('inUse');
-    click([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('mill'))!.querySelectorAll('button')[1]!);
+    click([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('mill'))!.querySelectorAll('button')[0]!);
     await act(async () => {
       click(buttonByText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
       await Promise.resolve();
     });
 
     expect(link.configurationCommands).toEqual([{ kind: 'deleteProcessKind', name: 'mill' }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類の品種があるので、消せませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
     window.location.hash = '';
   });
 

@@ -14,36 +14,54 @@ import {
   stationAddBlockedReason,
   stationProblem,
   varietyDeleteBlockedReason,
+  varietyKindChoices,
   varietyProblem,
+  kindName,
+  type ConsumableKindConfig,
   type DeviceConfig,
   type DeviceDraft,
   type Variety,
 } from './config';
 
-const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, processKind: '[加工A]', ids: [], stockedIds: [], inUse: false, ...overrides });
+const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, kind: 'peeler', ids: [], stockedIds: [], inUse: false, ...overrides });
 
 const dev1: DeviceConfig = { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }] };
 const empty: DeviceConfig = { id: 'DEV-9', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [] };
 
 const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'DEV-5', panel: 'D5', slots: ['3'], ranks: {}, ...overrides });
 
-describe('processKindProblem（加工の種類を保存できない理由）', () => {
-  const ok = { name: '[加工B]', carrier: '[キャリアA]', capacity: '3' } as const;
+const kinds: ConsumableKindConfig[] = [
+  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
+  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
+  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: null, hasVarieties: false },
+];
 
-  it('名前・キャリアの種類・個数をすべて入れ、個数は 1 以上の整数', () => {
-    expect(processKindProblem({ ...ok, name: '' }, [], null)).toBe('加工の種類の名前を入れてください。');
-    expect(processKindProblem({ ...ok, carrier: ' ' }, [], null)).toBe('キャリアの種類を入れてください。');
-    expect(processKindProblem({ ...ok, capacity: '0' }, [], null)).toBe('キャリアに入る個数を、1 以上の整数で入れてください。');
-    expect(processKindProblem({ ...ok, name: '[加工A]' }, ['[加工A]'], null)).toBe('[加工A] は、もう登録してあります。');
-    expect(processKindProblem(ok, ['[加工A]'], null)).toBeNull();
-    expect(processKindProblem({ ...ok, name: '[加工A]' }, ['[加工A]'], '[加工A]')).toBeNull();
+describe('processKindProblem（加工の種類を加えられない理由）', () => {
+  it('名前を入れ、同じ名前は使えない', () => {
+    expect(processKindProblem(' ', [])).toBe('加工の種類の名前を入れてください。');
+    expect(processKindProblem('[加工A]', ['[加工A]'])).toBe('[加工A] は、もう登録してあります。');
+    expect(processKindProblem('[加工B]', ['[加工A]'])).toBeNull();
+  });
+});
+
+describe('消耗品の種類の選び方と名前', () => {
+  it('品種に選べるのは、設定を決めた消耗品の種類だけ', () => {
+    expect(varietyKindChoices(kinds)).toEqual([
+      ['cutter', 'カッター'],
+      ['grindstone', '砥石'],
+    ]);
+  });
+
+  it('ID を名前にし、知らない ID はそのまま出す', () => {
+    expect(kindName('cutter', kinds)).toBe('カッター');
+    expect(kindName('drill', kinds)).toBe('drill');
   });
 });
 
 describe('消すのを押せない理由', () => {
-  it('加工の種類は、品種がなければ消せる', () => {
-    expect(processKindDeleteBlockedReason('[加工A]', [variety('[品種B]'), variety('[品種A]')])).toBe('[品種A]、[品種B] の加工の種類なので、消せません。');
-    expect(processKindDeleteBlockedReason('[加工Z]', [variety('[品種A]')])).toBeNull();
+  it('加工の種類は、入れた消耗品の種類がなければ消せる', () => {
+    expect(processKindDeleteBlockedReason('[加工A]', kinds)).toBe('カッター、砥石 を入れているので、消せません。');
+    expect(processKindDeleteBlockedReason('[加工Z]', kinds)).toBeNull();
   });
 
   it('品種は、消耗品の記録やストッカーの設定に使われていなければ消せる', () => {
@@ -59,17 +77,17 @@ describe('消すのを押せない理由', () => {
 });
 
 describe('varietyProblem と ID の対応', () => {
-  it('品種は、名前と加工の種類を入れ、同じ名前は使えない', () => {
-    expect(varietyProblem({ name: '', processKind: '[加工A]' }, [], null)).toBe('品種の名前を入れてください。');
-    expect(varietyProblem({ name: '[品種C]', processKind: '' }, [], null)).toBe('加工の種類を選んでください。');
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工A]' }, ['[品種A]'], null)).toBe('[品種A] は、もう登録してあります。');
+  it('品種は、名前と消耗品の種類を入れ、同じ名前は使えない', () => {
+    expect(varietyProblem({ name: '', kind: 'peeler' }, [], null)).toBe('品種の名前を入れてください。');
+    expect(varietyProblem({ name: '[品種C]', kind: '' }, [], null)).toBe('消耗品の種類を選んでください。');
+    expect(varietyProblem({ name: '[品種A]', kind: 'peeler' }, ['[品種A]'], null)).toBe('[品種A] は、もう登録してあります。');
   });
 
-  it('品種の加工の種類は、使われていないときだけ変えられる', () => {
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工B]' }, ['[品種A]'], variety('[品種A]', { inUse: true }))).toBe(
-      '[品種A] は使われているので、加工の種類を変えられません。',
+  it('品種の消耗品の種類は、使われていないときだけ変えられる', () => {
+    expect(varietyProblem({ name: '[品種A]', kind: 'cutter' }, ['[品種A]'], variety('[品種A]', { inUse: true }))).toBe(
+      '[品種A] は使われているので、消耗品の種類を変えられません。',
     );
-    expect(varietyProblem({ name: '[品種A]', processKind: '[加工B]' }, ['[品種A]'], variety('[品種A]'))).toBeNull();
+    expect(varietyProblem({ name: '[品種A]', kind: 'cutter' }, ['[品種A]'], variety('[品種A]'))).toBeNull();
   });
 
   it('ID は、どの品種にもまだ対応させていないものだけ加えられる', () => {

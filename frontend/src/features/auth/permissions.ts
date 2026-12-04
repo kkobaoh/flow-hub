@@ -40,8 +40,11 @@ export type Permission =
   | 'mapEdit'
   | 'mapPublish'
   | 'processTypeAdd'
-  | 'processTypeEdit'
   | 'processTypeDelete'
+  | 'kindEdit'
+  | 'plateTypeAdd'
+  | 'plateTypeEdit'
+  | 'plateTypeDelete'
   | 'varietyAdd'
   | 'varietyEdit'
   | 'varietyDelete'
@@ -60,7 +63,7 @@ export type Permissions = ReadonlySet<Permission>;
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeEdit', 'processTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'deviceAdd', 'deviceEdit', 'deviceDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'arrivalAdd', 'arrivalRemove', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -112,8 +115,11 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['mapEdit', 'マップの編集・下書きの保存'],
   ['mapPublish', 'マップの公開'],
   ['processTypeAdd', '加工の種類の追加'],
-  ['processTypeEdit', '加工の種類の変更'],
   ['processTypeDelete', '加工の種類の削除'],
+  ['kindEdit', '消耗品の種類の設定'],
+  ['plateTypeAdd', 'プレートの種類の追加'],
+  ['plateTypeEdit', 'プレートの種類の変更'],
+  ['plateTypeDelete', 'プレートの種類の削除'],
   ['varietyAdd', '品種の追加'],
   ['varietyEdit', '品種の変更'],
   ['varietyDelete', '品種の削除'],

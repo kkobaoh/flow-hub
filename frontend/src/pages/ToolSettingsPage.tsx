@@ -7,6 +7,7 @@ import {
   slotRankKey,
   withoutStocker,
   idProblem,
+  kindName,
   panelChoices,
   processKindDeleteBlockedReason,
   processKindProblem,
@@ -15,12 +16,13 @@ import {
   stationDeleteBlockedReason,
   stationProblem,
   varietyDeleteBlockedReason,
+  varietyKindChoices,
   varietyProblem,
+  type ConsumableKindConfig,
   type DeviceConfig,
   type DeviceDraft,
   type SlotRank,
   type ProcessKind,
-  type ProcessKindDraft,
   type StationConfig,
   type Variety,
 } from '../features/tool/config';
@@ -31,11 +33,11 @@ import type { Permissions } from '../features/auth/permissions';
 
 export interface ToolSettingsPageProps {
   readonly processKinds: readonly ProcessKind[];
+  /** 消耗品の種類（品種を加えるときに選ぶ。設定を決めたものだけ選べる）。 */
+  readonly kinds: readonly ConsumableKindConfig[];
   readonly varieties: readonly Variety[];
   readonly devices: readonly DeviceConfig[];
   readonly stations: readonly StationConfig[];
-  /** キャリアの種類の候補（いまある加工の種類のもの）。 */
-  readonly carriers: readonly string[];
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -45,9 +47,9 @@ export interface ToolSettingsPageProps {
    * 加工の種類、品種、ID の対応、装置、ステーションをサーバーへ送る。断られたら、その理由の文を返す（受け付けたら null）。
    * original は直す前の名前（加えるときは null）。
    */
-  readonly onSaveProcessKind: (original: string | null, kind: ProcessKind) => Promise<string | null>;
+  readonly onAddProcessKind: (name: string) => Promise<string | null>;
   readonly onDeleteProcessKind: (name: string) => Promise<string | null>;
-  readonly onSaveVariety: (original: string | null, variety: { readonly name: string; readonly processKind: string }) => Promise<string | null>;
+  readonly onSaveVariety: (original: string | null, variety: { readonly name: string; readonly kind: string }) => Promise<string | null>;
   readonly onDeleteVariety: (name: string) => Promise<string | null>;
   readonly onAddId: (variety: string, id: string) => Promise<string | null>;
   readonly onRemoveId: (variety: string, id: string) => Promise<string | null>;
@@ -67,7 +69,7 @@ const TABS: readonly (readonly [Tab, string])[] = [
 ];
 
 type Dialog =
-  | { readonly kind: 'process'; readonly target: ProcessKind | null }
+  | { readonly kind: 'process' }
   | { readonly kind: 'variety'; readonly target: Variety | null }
   | { readonly kind: 'ids'; readonly target: string }
   | { readonly kind: 'device'; readonly target: DeviceConfig | null }
@@ -84,7 +86,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const prefix = tab === 'process' ? 'processType' : tab;
   const canAdd = props.permissions.has(`${prefix}Add`);
-  const canEdit = props.permissions.has(`${prefix}Edit`);
+  const canEdit = prefix !== 'processType' && props.permissions.has(`${prefix}Edit`);
   const canDelete = props.permissions.has(`${prefix}Delete`);
   const canAddId = props.permissions.has('arrivalAdd');
   const canRemoveId = props.permissions.has('arrivalRemove');
@@ -113,12 +115,15 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
 
   const serverEnabled = !props.offline && !sending;
 
-  const rowActions = (reason: string | null, onChange: () => void, onDelete: () => void, extra?: ReactNode) => (
+  // 変えられないもの（加工の種類）は、onChange を null にして「変える」を出さない
+  const rowActions = (reason: string | null, onChange: (() => void) | null, onDelete: () => void, extra?: ReactNode) => (
     <RowActions reason={serverEnabled && canDelete ? reason : null}>
       {extra}
-      <button type="button" disabled={!serverEnabled || !canEdit} onClick={onChange} className={plainButton}>
-        変える
-      </button>
+      {onChange !== null && (
+        <button type="button" disabled={!serverEnabled || !canEdit} onClick={onChange} className={plainButton}>
+          変える
+        </button>
+      )}
       <button type="button" disabled={!serverEnabled || !canDelete || reason !== null} onClick={onDelete} className={plainButton}>
         消す
       </button>
@@ -146,22 +151,21 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
 
       {tab === 'process' && (
         <Table
-          note="加工の種類ごとに、キャリアの種類と、キャリアに入る個数を決めます。"
+          note="加工の種類は、名前だけを登録します。どの消耗品の種類（カッター、砥石、ピーラー）をどの加工の種類に入れるかは、消耗品の種類の設定で決めます。"
           addLabel="加工の種類を加える"
           allowed={canAdd && serverEnabled}
-          onAdd={() => setDialog({ kind: 'process', target: null })}
-          columns={['加工の種類', 'キャリアの種類', 'キャリアに入る個数']}
+          onAdd={() => setDialog({ kind: 'process' })}
+          columns={['加工の種類', '入れている消耗品の種類']}
           notice={noticeLine}
         >
           {props.processKinds.map((k) => (
             <tr key={k.name} className="border-b border-disabled-border">
               <td className={`${td} font-bold`}>{k.name}</td>
-              <td className={td}>{k.carrier}</td>
-              <td className={`${td} ${num}`}>{k.capacity}</td>
+              <td className={td}>{props.kinds.filter((c) => c.setup?.processKind === k.name).map((c) => c.name).join('、') || 'なし'}</td>
               <td className="px-3 py-1.5">
                 {rowActions(
-                  processKindDeleteBlockedReason(k.name, props.varieties),
-                  () => setDialog({ kind: 'process', target: k }),
+                  processKindDeleteBlockedReason(k.name, props.kinds),
+                  null,
                   () => askDelete('加工の種類', k.name, () => void send(() => props.onDeleteProcessKind(k.name))),
                 )}
               </td>
@@ -176,7 +180,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           addLabel="品種を加える"
           allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'variety', target: null })}
-          columns={['品種', '加工の種類', '対応させた ID']}
+          columns={['品種', '消耗品の種類', '対応させた ID']}
           notice={noticeLine}
         >
           {[...props.varieties]
@@ -184,7 +188,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
             .map((v) => (
               <tr key={v.name} className="border-b border-disabled-border">
                 <td className={`${td} font-bold`}>{v.name}</td>
-                <td className={td}>{v.processKind}</td>
+                <td className={td}>{kindName(v.kind, props.kinds)}</td>
                 <td className={`${td} ${num}`}>{v.ids.length}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
@@ -270,15 +274,12 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'process' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+      {dialog?.kind === 'process' && serverEnabled && canAdd && (
         <ProcessKindDialog
-          target={dialog.target}
           existing={props.processKinds.map((k) => k.name)}
-          carriers={props.carriers}
-          onSave={(k) => {
-            const original = dialog.target?.name ?? null;
+          onSave={(name) => {
             close();
-            void send(() => props.onSaveProcessKind(original, k));
+            void send(() => props.onAddProcessKind(name));
           }}
           onCancel={close}
         />
@@ -287,7 +288,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         <VarietyDialog
           target={dialog.target}
           existing={props.varieties.map((v) => v.name)}
-          processKinds={props.processKinds.map((k) => k.name)}
+          kinds={varietyKindChoices(props.kinds)}
           onSave={(v) => {
             const original = dialog.target?.name ?? null;
             close();
@@ -387,33 +388,20 @@ function Table({
 }
 
 function ProcessKindDialog({
-  target,
   existing,
-  carriers,
   onSave,
   onCancel,
 }: {
-  readonly target: ProcessKind | null;
   readonly existing: readonly string[];
-  readonly carriers: readonly string[];
-  readonly onSave: (kind: ProcessKind) => void;
+  readonly onSave: (name: string) => void;
   readonly onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<ProcessKindDraft>(
-    target === null ? { name: '', carrier: '', capacity: '' } : { name: target.name, carrier: target.carrier, capacity: String(target.capacity) },
-  );
-  const problem = processKindProblem(draft, existing, target?.name ?? null);
+  const [name, setName] = useState('');
+  const problem = processKindProblem(name, existing);
   return (
-    <FormDialog title={target === null ? '加工の種類を加える' : `${target.name} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="加工の種類の名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
-      <TextField label="キャリアの種類" value={draft.carrier} suggestions={carriers} onChange={(carrier) => setDraft((d) => ({ ...d, carrier }))} />
-      <TextField label="キャリアに入る個数" numeric value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
-      <FormFooter
-        problem={problem}
-        saveLabel="加工の種類を保存する"
-        onCancel={onCancel}
-        onSave={() => onSave({ name: draft.name.trim(), carrier: draft.carrier.trim(), capacity: Number(draft.capacity) })}
-      />
+    <FormDialog title="加工の種類を加える" onCancel={onCancel}>
+      <TextField label="加工の種類の名前" value={name} onChange={setName} />
+      <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
     </FormDialog>
   );
 }
@@ -421,27 +409,28 @@ function ProcessKindDialog({
 function VarietyDialog({
   target,
   existing,
-  processKinds,
+  kinds,
   onSave,
   onCancel,
 }: {
   readonly target: Variety | null;
   readonly existing: readonly string[];
-  readonly processKinds: readonly string[];
-  readonly onSave: (variety: { readonly name: string; readonly processKind: string }) => void;
+  /** 選べる消耗品の種類（ID と名前）。 */
+  readonly kinds: readonly (readonly [string, string])[];
+  readonly onSave: (variety: { readonly name: string; readonly kind: string }) => void;
   readonly onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState({ name: target?.name ?? '', processKind: target?.processKind ?? '' });
+  const [draft, setDraft] = useState({ name: target?.name ?? '', kind: target?.kind ?? '' });
   const problem = varietyProblem(draft, existing, target);
   return (
     <FormDialog title={target === null ? '品種を加える' : `${target.name} を変える`} onCancel={onCancel}>
       {target === null && <TextField label="品種の名前" value={draft.name} onChange={(name) => setDraft((d) => ({ ...d, name }))} />}
-      <Choice label="加工の種類" value={draft.processKind} options={processKinds} onChange={(processKind) => setDraft((d) => ({ ...d, processKind }))} />
+      <Choice label="消耗品の種類" value={draft.kind} options={kinds} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
       <FormFooter
         problem={problem}
         saveLabel="品種を保存する"
         onCancel={onCancel}
-        onSave={() => onSave({ name: draft.name.trim(), processKind: draft.processKind })}
+        onSave={() => onSave({ name: draft.name.trim(), kind: draft.kind })}
       />
     </FormDialog>
   );

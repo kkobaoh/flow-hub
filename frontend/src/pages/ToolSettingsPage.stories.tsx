@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ToolSettingsPage } from './ToolSettingsPage';
-import { demoCarriers, demoConfigVarieties, demoDeviceConfigs, demoProcessKinds, demoStationConfigs } from '../app/demo/demo';
+import { demoConfigVarieties, demoDeviceConfigs, demoKinds, demoProcessKinds, demoStationConfigs } from '../app/demo/demo';
 import { initialRoles } from '../features/auth/permissions';
 
 const meta = {
@@ -8,14 +8,14 @@ const meta = {
   component: ToolSettingsPage,
   args: {
     processKinds: demoProcessKinds,
+    kinds: demoKinds,
     varieties: demoConfigVarieties,
     devices: demoDeviceConfigs,
     stations: demoStationConfigs,
-    carriers: demoCarriers,
     transferPanels: ['D1', 'D2', 'SP', 'ST'],
     permissions: initialRoles.管理者,
     offline: false,
-    onSaveProcessKind: () => Promise.resolve(null),
+    onAddProcessKind: () => Promise.resolve(null),
     onDeleteProcessKind: () => Promise.resolve(null),
     onSaveVariety: () => Promise.resolve(null),
     onDeleteVariety: () => Promise.resolve(null),

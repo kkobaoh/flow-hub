@@ -109,7 +109,7 @@ export function fleetOf(world: MockWorld, version: number): FleetSnapshot {
     types: world.agvTypes,
     entries: world.agvEntries.map((e) => ({ ...e, control: world.agvs.find((a) => a.id === e.id)?.control ?? null })),
     defaults: world.chargeDefaults,
-    carriers: [...new Set(world.processKinds.map((k) => k.carrier))].sort(),
+    carriers: [...new Set(world.kinds.flatMap((k) => (k.setup?.carriage === 'carrier' ? [k.setup.carrier] : [])))].sort(),
   };
 }
 
@@ -119,9 +119,14 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
   return {
     version,
     processKinds: world.processKinds.map((k) => ({ ...k })),
+    kinds: world.kinds.map((k) => ({ ...k, hasVarieties: world.varieties.some((v) => v.kind === k.id) })),
+    plateTypes: world.plateTypes.map((p) => ({
+      ...p,
+      usedBy: world.kinds.filter((k) => k.setup?.carriage === 'plate' && k.setup.plate === p.id).map((k) => k.id),
+    })),
     varieties: world.varieties.map((v) => {
       const stocked = world.consumables.filter((c) => c.variety === v.name).map((c) => c.id).sort();
-      return { name: v.name, processKind: v.processKind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name) };
+      return { name: v.name, kind: v.kind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name) };
     }),
     devices: world.devices.map((d) => ({
       id: d.id,

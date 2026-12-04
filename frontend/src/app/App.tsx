@@ -35,7 +35,6 @@ import { toTransports } from '../features/dispatch/api/transportsSnapshot';
 import { toHit, toRecord } from '../features/tool/api/consumablesSnapshot';
 import { agvRegistrationNotice, agvTypeNotice, type AgvRegistrationCommand } from '../features/fleet/api/fleetSnapshot';
 import { configurationNotice, type ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
-import type { ProcessKind } from '../features/tool/config';
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
 import { cancelNotice, interruptedNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
@@ -71,7 +70,6 @@ const commandFailed = {
 
 
 /** キャリアの種類の候補（いまある加工の種類のもの。重ねず、名前の順）。 */
-const carrierSuggestions = (kinds: readonly ProcessKind[]) => [...new Set(kinds.map((k) => k.carrier))].sort();
 
 /** サーバーから様子が届くまで出す。 */
 function Loading({ what }: { readonly what: string }) {
@@ -379,16 +377,16 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         ) : (
           <ToolSettingsPage
             processKinds={server.configuration.snapshot.processKinds}
+            kinds={server.configuration.snapshot.kinds}
             varieties={server.configuration.snapshot.varieties}
             devices={server.configuration.snapshot.devices}
             stations={server.configuration.snapshot.stations}
-            carriers={carrierSuggestions(server.configuration.snapshot.processKinds)}
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
-            onSaveProcessKind={(original, k) => operateConfiguration({ kind: original === null ? 'addProcessKind' : 'editProcessKind', processKind: k })}
+            onAddProcessKind={(name) => operateConfiguration({ kind: 'addProcessKind', name })}
             onDeleteProcessKind={(name) => operateConfiguration({ kind: 'deleteProcessKind', name })}
-            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, processKind: v.processKind })}
+            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind })}
             onDeleteVariety={(name) => operateConfiguration({ kind: 'deleteVariety', name })}
             onAddId={(variety, id) => operateConfiguration({ kind: 'addId', variety, id })}
             onRemoveId={(_, id) => operateConfiguration({ kind: 'removeId', id })}

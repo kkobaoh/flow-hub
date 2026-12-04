@@ -193,7 +193,10 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
   const replace = (id: string, patch: Partial<ConsumableData>) => {
     world.consumables = world.consumables.map((c) => (c.id === id ? { ...c, ...patch } : c));
   };
-  const processTypeOf = (variety: string) => world.varieties.find((v) => v.name === variety)?.processKind ?? null;
+  const processTypeOf = (variety: string) => {
+    const kind = world.varieties.find((v) => v.name === variety)?.kind;
+    return world.kinds.find((k) => k.id === kind)?.setup?.processKind ?? null;
+  };
   const slotTaken = (location: ConsumableLocation, except: string | null) =>
     location.kind === 'slot' &&
     world.consumables.some((c) => c.id !== except && c.location.kind === 'slot' && c.location.device === location.device && c.location.stocker === location.stocker && c.location.slot === location.slot);
@@ -374,19 +377,16 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
     hasPanel(world, panel) && ![...world.devices, ...world.stations].some((e) => e.id !== self && e.panel === panel);
   switch (command.kind) {
     case 'addProcessKind':
-      if (world.processKinds.some((k) => k.name === command.processKind.name)) {
+      if (world.processKinds.some((k) => k.name === command.name)) {
         return 'alreadyRegistered';
       }
-      world.processKinds = [...world.processKinds, { ...command.processKind }];
-      return 'saved';
-    case 'editProcessKind':
-      if (!world.processKinds.some((k) => k.name === command.processKind.name)) {
-        return 'notFound';
-      }
-      world.processKinds = world.processKinds.map((k) => (k.name === command.processKind.name ? { ...command.processKind } : k));
+      world.processKinds = [...world.processKinds, { name: command.name }];
       return 'saved';
     case 'deleteProcessKind':
-      if (world.varieties.some((v) => v.processKind === command.name)) {
+      if (!world.processKinds.some((k) => k.name === command.name)) {
+        return 'notFound';
+      }
+      if (world.kinds.some((k) => k.setup?.processKind === command.name)) {
         return 'inUse';
       }
       world.processKinds = world.processKinds.filter((k) => k.name !== command.name);
@@ -395,16 +395,22 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (variety(command.name) !== undefined) {
         return 'alreadyRegistered';
       }
-      world.varieties = [...world.varieties, { name: command.name, processKind: command.processKind, expected: [] }];
+      if ((world.kinds.find((k) => k.id === command.consumableKind)?.setup ?? null) === null) {
+        return 'notFound';
+      }
+      world.varieties = [...world.varieties, { name: command.name, kind: command.consumableKind, expected: [] }];
       return 'saved';
     case 'editVariety':
       if (variety(command.name) === undefined) {
         return 'notFound';
       }
-      if (variety(command.name)!.processKind !== command.processKind && varietyInUse(command.name)) {
+      if ((world.kinds.find((k) => k.id === command.consumableKind)?.setup ?? null) === null) {
+        return 'notFound';
+      }
+      if (variety(command.name)!.kind !== command.consumableKind && varietyInUse(command.name)) {
         return 'inUse';
       }
-      world.varieties = world.varieties.map((v) => (v.name === command.name ? { ...v, processKind: command.processKind } : v));
+      world.varieties = world.varieties.map((v) => (v.name === command.name ? { ...v, kind: command.consumableKind } : v));
       return 'saved';
     case 'deleteVariety':
       if (variety(command.name) === undefined) {
