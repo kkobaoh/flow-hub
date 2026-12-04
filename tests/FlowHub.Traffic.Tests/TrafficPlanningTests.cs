@@ -85,8 +85,8 @@ public class TrafficPlanningTests
     {
         var events = new RecordingPublisher();
         var service = planner is null
-            ? new TrafficService(Crossroads(), events, new FixedTimeProvider())
-            : new TrafficService(Crossroads(), events, new FixedTimeProvider()) { FleetPlanner = planner };
+            ? TrafficFactory.Create(Crossroads(), events, new FixedTimeProvider())
+            : TrafficFactory.Create(Crossroads(), events, new FixedTimeProvider(), fleetPlanner: planner);
         foreach (var (agv, pose) in new[] { (Agv1, new Pose("N", 180)), (Agv2, new Pose("E", 270)) })
         {
             service.RegisterAgv(agv, Motion);
@@ -238,7 +238,7 @@ public class TrafficPlanningTests
                 new Connection(P("E"), P("M"), 800, new Heading(270), OneWay: false),
                 new Connection(P("M"), P("W"), 800, new Heading(270), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, new RecordingPublisher(), new FixedTimeProvider());
         foreach (var (agv, pose) in new[] { (Agv1, new Pose("N2", 180)), (Agv2, new Pose("E", 270)) })
         {
             service.RegisterAgv(agv, Motion);
@@ -263,7 +263,7 @@ public class TrafficPlanningTests
         store.Publish(MapSnapshot.Create(
             [new Panel(new PanelId("A"), PanelType.Normal, false), new Panel(new PanelId("X"), PanelType.Normal, false)],
             []).Snapshot!);
-        var service = new TrafficService(store, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
         service.RegisterAgv(Agv1, Motion);
         await service.ResetPositionAsync(Agv1, new Pose("A", 0), None);
         await service.HandleCommandRequestAsync(Agv1, -1, None);

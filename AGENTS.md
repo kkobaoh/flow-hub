@@ -265,7 +265,7 @@ flowchart TD
 - **1つのコンテキストを、1つのディレクトリ（`src/FlowHub.<コンテキスト>/`）と、その下の2つのプロジェクト** にします。
   - **本体（`FlowHub.<コンテキスト>`）**：`Domain`、`Application`、`Infrastructure` と、直下の入り口。中の型を置きます。
   - **Contracts（`FlowHub.<コンテキスト>.Contracts`）**：ほかのコンテキストに見せる型だけを置きます。本体を参照しません。
-  - **ほかのコンテキストは、相手の Contracts だけを参照します。** 本体まで参照してよいのは、`ContextRules.cs` に例外として書いた相手だけです（相手の入り口や窓口のクラスを、じかに使っているもの）。例外を増やすときは、ユーザーに確認します。
+  - **ほかのコンテキストと、つなぎ（Gateway、Simulator）は、相手の Contracts だけを参照します。** 相手の入り口や窓口は、Contracts のインターフェース（`IRoutePlanner`、`IConsumablesPlanning`、`IAgvLink` など）で受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外は、今はありません。例外を作るときは、ユーザーに確認してから `ContextRules.cs` に書きます。
   - Contracts の中の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で本体とテストにだけ見せます。
 - ほかのコンテキストに公開するインターフェースと DTO だけを `public` にし、**それ以外は `internal`** にします。テストからは `InternalsVisibleTo` で参照します。
 - コンテキストの中は、**`Contracts`（Contracts のプロジェクト）と、`Domain`、`Application`、`Infrastructure`（本体のプロジェクトのフォルダ）の名前空間** に分けます。層の間の依存の向きは「クリーンアーキテクチャ」の節に従います。

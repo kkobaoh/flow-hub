@@ -2,9 +2,7 @@ using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.PathPlanning;
 using FlowHub.PathPlanning.Contracts;
-using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
@@ -19,6 +17,8 @@ namespace FlowHub.Traffic.Application;
 /// AGV からのリクエストと通知を受ける窓口は、同じプロジェクトの AGV との通信の部分から呼ぶので internal にする。
 /// 処理は1つずつ順に行う（同時に呼ばれても状態が崩れないようにする）。
 /// </remarks>
+/// <param name="routePlanner">1台の経路探索（ルーティング）。</param>
+/// <param name="fleetPlanner">全台の経路の計画。</param>
 /// <param name="commandNumbers">次に付けるコマンドの番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
 /// <param name="planning">全台の経路の計画の設定。省略したら既定値。</param>
 /// <param name="controlStatuses">コントロールステータスの保存場所。省略したら、メモリーの中にだけ持つ（オートから始める）。</param>
@@ -26,6 +26,8 @@ public sealed class TrafficService(
     IMapStore mapStore,
     IEventPublisher publisher,
     TimeProvider timeProvider,
+    IRoutePlanner routePlanner,
+    IPathPlanner fleetPlanner,
     ICommandNumberStore? commandNumbers = null,
     TrafficPlanningOptions? planning = null,
     IControlStatusStore? controlStatuses = null,
@@ -39,8 +41,6 @@ public sealed class TrafficService(
     private readonly ICommandNumberStore _commandNumbers = commandNumbers ?? new InMemoryCommandNumberStore();
     private readonly IControlStatusStore _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
     private readonly TrafficPlanningOptions _planning = planning ?? new TrafficPlanningOptions();
-    /// <summary>全台の経路の計画。テストで、輪になる計画を返す代わりに差し替える。</summary>
-    internal IPathPlanner FleetPlanner { get; init; } = new PrioritizedPlanner(timeProvider);
 
     private PassingOrderGate? _passingGate;
 
@@ -82,7 +82,7 @@ public sealed class TrafficService(
     }
     private readonly PanelReservations _reservations = new();
     private readonly Dictionary<AgvId, AgvEntry> _agvs = [];
-    private readonly RoutePlanner _planner = new();
+    private readonly IRoutePlanner _planner = routePlanner;
 
     // ---- AGV の登録と参照 ----
 
@@ -1179,7 +1179,7 @@ public sealed class TrafficService(
             .ThenBy(e => e.Travel.Id.Value, StringComparer.Ordinal)
             .ToArray();
         var request = new PlanningRequest(map, ordered.Select(ToPlanningAgent).ToArray(), obstacles, _planning.ImprovementBudget, _planning.Horizon);
-        var result = FleetPlanner.Plan(request);
+        var result = fleetPlanner.Plan(request);
         _planned = true;
 
         // 全台の経路を入れ替えてから、まとめて区間を渡す（途中で渡すと、ほかの AGV の古い経路で順番を判断してしまうため）
@@ -1231,7 +1231,7 @@ public sealed class TrafficService(
         var obstacles = others.Where(IsFixedInPlan).Select(e => new PlanningObstacle(e.Travel.Id.Value, OccupiedPanels(e))).ToArray();
         var fixedAgents = others.Where(e => !IsFixedInPlan(e)).OrderBy(e => e.Travel.Id.Value, StringComparer.Ordinal).Select(ToFixedPlanningAgent);
         var request = new PlanningRequest(PlanningMapFactory.FromMap(CurrentMap()), [.. fixedAgents, agent], obstacles, TimeSpan.Zero, _planning.Horizon);
-        var result = FleetPlanner.Plan(request);
+        var result = fleetPlanner.Plan(request);
         var plan = result.Plans.Single(p => p.AgentId == agent.Id);
         if (plan.Status != PlanStatus.Planned)
         {

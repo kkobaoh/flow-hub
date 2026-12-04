@@ -10,8 +10,6 @@
     <ProjectReference Include="..\..\FlowHub.Map\FlowHub.Map.Contracts\FlowHub.Map.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Routing\FlowHub.Routing.Contracts\FlowHub.Routing.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.PathPlanning\FlowHub.PathPlanning.Contracts\FlowHub.PathPlanning.Contracts.csproj" />
-    <ProjectReference Include="..\..\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
-    <ProjectReference Include="..\..\FlowHub.PathPlanning\FlowHub.PathPlanning\FlowHub.PathPlanning.csproj" />
   </ItemGroup>
 
   <ItemGroup>

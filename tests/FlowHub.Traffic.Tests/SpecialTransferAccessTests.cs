@@ -47,7 +47,7 @@ public class SpecialTransferAccessTests
                 new Connection(P("A"), P("X"), 800, new Heading(90), OneWay: false),
                 new Connection(P("X"), P("B"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion, canTravelSpecialTransfer);
         await service.ResetPositionAsync(Agv, new Pose("A", 90), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);

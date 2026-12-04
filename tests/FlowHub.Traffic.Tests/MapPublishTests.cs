@@ -51,7 +51,7 @@ public class MapPublishTests
     /// <summary>AGV-1 は A、AGV-2 は C で待機中。</summary>
     private static async Task<TrafficService> TwoAgvsAsync()
     {
-        var service = new TrafficService(Line(), new IgnoringPublisher(), TimeProvider.System);
+        var service = TrafficFactory.Create(Line(), new IgnoringPublisher(), TimeProvider.System);
         await ReadyAsync(service, Agv1, new Pose("A", 90));
         await ReadyAsync(service, Agv2, new Pose("C", 90));
         return service;

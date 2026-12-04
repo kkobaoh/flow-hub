@@ -53,7 +53,7 @@ public sealed partial class ConsumablesService(
     IEventPublisher publisher,
     TimeProvider timeProvider,
     IConsumablesPersistence? persistence = null,
-    IConsumableHistoryStore? history = null) : IDisposable
+    IConsumableHistoryStore? history = null) : IConsumablesPlanning, IDisposable
 {
     /// <summary>消耗品のこれまでの動きの保存先。省略したら、残さない。</summary>
     private readonly IConsumableHistoryStore _history = history ?? NoConsumableHistory.Instance;
@@ -62,7 +62,7 @@ public sealed partial class ConsumablesService(
     private readonly IConsumablesPersistence _persistence = persistence ?? NoConsumablesPersistence.Instance;
 
     /// <summary>消耗品の搬送を頼むときの要求元。この要求元の搬送のイベントだけを扱う。</summary>
-    public const string Requester = "consumables";
+    public const string Requester = ConsumablesTransports.Requester;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<DeviceId, DeviceLayout> _devices = [];
@@ -305,6 +305,19 @@ public sealed partial class ConsumablesService(
         var found = Locked(() => _consumables.GetValueOrDefault(id));
         view = found;
         return found is not null;
+    }
+
+    ConsumableLocation IConsumablesPlanning.LocationOf(ConsumableId id) => Locked(() => Consumable(id).Location);
+
+    ConsumableVariety IConsumablesPlanning.VarietyOf(ConsumableId id) => Locked(() => VarietyOf(Consumable(id)));
+
+    ConsumableVariety IConsumablesPlanning.VarietyOrUnknown(ConsumableId id) =>
+        Locked(() => _consumables.TryGetValue(id, out var consumable) ? VarietyOf(consumable) : ConsumableVariety.Unknown);
+
+    IReadOnlyList<ConsumableKind> IConsumablesPlanning.KindsOf(IReadOnlyList<ConsumableId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        return Locked(() => ids.Select(id => Consumable(id).Kind).OfType<ConsumableKind>().ToArray());
     }
 
     // ---- 不足と回収の判断 ----

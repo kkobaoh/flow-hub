@@ -1,7 +1,5 @@
 using FlowHub.Map.Contracts;
-using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
-using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Domain;
 using FlowHub.ToolPlanning.Contracts;
@@ -16,7 +14,7 @@ namespace FlowHub.ToolPlanning.Application;
 /// 不足を見つけた時刻と回収が必要だと判断した時刻は、続いているあいだ保つので、出し直しても必要時刻は変わらない。
 /// </remarks>
 public sealed class ToolPlanningService(
-    ConsumablesService consumables,
+    IConsumablesPlanning consumables,
     IDispatchingService dispatching,
     TimeProvider timeProvider) : IDisposable
 {
@@ -64,7 +62,7 @@ public sealed class ToolPlanningService(
         var descriptions = trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, t.Method, CountByVariety(t.Cargo), [.. t.Cargo]));
         foreach (var (id, request) in plates)
         {
-            if (consumables.PlateRequest(request) is { } plate)
+            if (consumables.TryGetPlateRequest(request, out var plate))
             {
                 // できる前は、頼んだ中身で数える
                 var cargo = plate.Stage == PlateRequestStage.Made
@@ -81,7 +79,7 @@ public sealed class ToolPlanningService(
     /// <summary>品種ごとの数（品種の ID の順。わからないものは最後）。もう記録にない消耗品も、わからないものとして数える。</summary>
     private CargoCount[] CountByVariety(IReadOnlyList<ConsumableId> cargo) =>
         [.. cargo
-            .Select(id => consumables.TryGetConsumable(id, out var view) ? view.Variety : null)
+            .Select(id => (consumables.VarietyOrUnknown(id) as KnownVariety)?.Variety)
             .GroupBy(variety => variety)
             .OrderBy(g => g.Key is null)
             .ThenBy(g => g.Key?.Value, StringComparer.Ordinal)
@@ -291,7 +289,7 @@ public sealed class ToolPlanningService(
             freeSlots,
             consumables.GetStationStock,
             (device, variety) => [.. consumables.GetDesignated(device, variety)
-                .Select(id => (Id: id, consumables.GetConsumable(id).Location))
+                .Select(id => (Id: id, Location: consumables.LocationOf(id)))
                 .Where(c => c.Location is AtStation)
                 .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))],
             consumables.StationSelection,
@@ -345,7 +343,7 @@ public sealed class ToolPlanningService(
             var destination = consumables.DeviceEndpoint(plate.Device);
             var id = await dispatching.RequestTransportAsync(
                 new TransportOrder(
-                    ConsumablesService.Requester,
+                    ConsumablesTransports.Requester,
                     [PlateCargo.Of(plate.Id)],
                     source.Panel,
                     source.Endpoint,
@@ -416,7 +414,7 @@ public sealed class ToolPlanningService(
     /// </summary>
     internal async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
     {
-        if (canceled.Requester != ConsumablesService.Requester)
+        if (canceled.Requester != ConsumablesTransports.Requester)
         {
             return;
         }
@@ -463,7 +461,7 @@ public sealed class ToolPlanningService(
     /// </summary>
     internal async Task OnTransportCompletedAsync(TransportCompleted completed, CancellationToken cancellationToken)
     {
-        if (completed.Requester != ConsumablesService.Requester)
+        if (completed.Requester != ConsumablesTransports.Requester)
         {
             return;
         }
@@ -517,7 +515,7 @@ public sealed class ToolPlanningService(
     {
         foreach (var (id, trip) in _requests.OrderBy(pair => pair.Key.Value).ToArray())
         {
-            if (trip.Kind == TripKind.Recovery && trip.Cargo.Any(c => consumables.GetConsumable(c).Location is OnAgv))
+            if (trip.Kind == TripKind.Recovery && trip.Cargo.Any(c => consumables.LocationOf(c) is OnAgv))
             {
                 continue;
             }
@@ -545,7 +543,7 @@ public sealed class ToolPlanningService(
         if (kind == TripKind.Delivery)
         {
             consumables.ReserveForDelivery(device, cargo);
-            return cargo.Any(c => consumables.GetConsumable(c).Variety is { } variety && needs.Shortages.ContainsKey(variety));
+            return cargo.Any(c => consumables.VarietyOf(c) is KnownVariety { Variety: var variety } && needs.Shortages.ContainsKey(variety));
         }
 
         consumables.ReserveForRecovery(cargo);
@@ -593,7 +591,7 @@ public sealed class ToolPlanningService(
             if (target is null)
             {
                 // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ
-                var kind = carried.Select(c => consumables.GetConsumable(c.Id).Kind).OfType<ConsumableKind>().FirstOrDefault();
+                var kind = consumables.KindsOf([.. carried.Select(c => c.Id)]) is [var known, ..] ? known : null;
                 var carrier = kind is not null ? LoadOf(kind).Carriage.Carrier : (consumables.CarrierTypes is [var first, ..] ? first : null);
                 if (carrier is null)
                 {
@@ -642,7 +640,7 @@ public sealed class ToolPlanningService(
     private async Task RequestCarriedAsync(CarriedTrip trip, TransferEndpoint destination, DateTimeOffset neededBy, CancellationToken cancellationToken)
     {
         var id = await dispatching.RequestTransportFromAgvAsync(
-            new AgvTransportOrder(ConsumablesService.Requester, trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, TransportPriority.First, neededBy)
+            new AgvTransportOrder(ConsumablesTransports.Requester, trip.Cargo.Select(c => c.Value).ToArray(), trip.LoadedBy, destination.Panel, destination.Endpoint, TransportPriority.First, neededBy)
             {
                 CargoRemains = trip.CargoRemains,
             },
@@ -736,7 +734,7 @@ public sealed class ToolPlanningService(
 
             var id = await dispatching.RequestTransportAsync(
                 new TransportOrder(
-                    ConsumablesService.Requester,
+                    ConsumablesTransports.Requester,
                     trip.Cargo.Select(c => c.Value).ToArray(),
                     source.Panel,
                     source.Endpoint,

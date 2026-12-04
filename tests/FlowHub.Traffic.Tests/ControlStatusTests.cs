@@ -60,7 +60,7 @@ public class ControlStatusTests
     /// <summary>AGV-1 は N（180度）、AGV-2 は十字路の真ん中 M（270度）で待機中。</summary>
     private static async Task<TrafficService> TwoAgvsAsync()
     {
-        var service = new TrafficService(Crossroads(), new IgnoringPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("M", 270));
         return service;

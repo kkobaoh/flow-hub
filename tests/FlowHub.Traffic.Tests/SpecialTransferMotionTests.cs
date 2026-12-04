@@ -55,7 +55,7 @@ public class SpecialTransferMotionTests
                 new Connection(P("X"), P("B"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
         var events = new RecordingPublisher();
-        var service = new TrafficService(store, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion, canTravelSpecialTransfer: true);
         await service.ResetPositionAsync(Agv, start, None);
         await service.HandleCommandRequestAsync(Agv, -1, None);

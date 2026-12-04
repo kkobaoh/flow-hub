@@ -38,7 +38,8 @@ public class ContextDependencyTests
     [Fact]
     public void 相手がコンテキストなら参照してよいのはContractsだけ()
     {
-        // 本体まで参照してよいのは、決まりに例外として書いた相手だけ
+        // 本体まで参照してよい例外は、今はない
+        Assert.All(ContextRules.Projects, p => Assert.Empty(p.MayReferenceImplementation));
         var dispatching = ContextRules.AssemblyRules.Single(r => r.Assembly == "FlowHub.Dispatching").MayReference;
         Assert.Contains("FlowHub.Dispatching.Contracts", dispatching);
         Assert.Contains("FlowHub.Traffic.Contracts", dispatching);

@@ -78,7 +78,7 @@ public class ManualCommandTests
     private static async Task<(TrafficService Service, RecordingPublisher Events)> OneManualAsync(Pose pose)
     {
         var events = new RecordingPublisher();
-        var service = new TrafficService(Map(), events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
         await ReadyAsync(service, Agv1, pose, ControlStatus.Manual);
         return (service, events);
     }
@@ -87,7 +87,7 @@ public class ManualCommandTests
     private static async Task<(TrafficService Service, RecordingPublisher Events)> TwoAsync(Pose agv1, Pose agv2, ControlStatus agv2Status)
     {
         var events = new RecordingPublisher();
-        var service = new TrafficService(Map(), events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
         await ReadyAsync(service, Agv1, agv1, ControlStatus.Manual);
         await ReadyAsync(service, Agv2, agv2, agv2Status);
         return (service, events);
@@ -102,7 +102,7 @@ public class ManualCommandTests
     public async Task マニュアルでないAGVには行き先も1つずつの動作も指定できない()
     {
         var events = new RecordingPublisher();
-        var service = new TrafficService(Map(), events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180), ControlStatus.Auto);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ManualMoveAsync(Agv1, P("S"), arrival: null, None));
@@ -393,7 +393,7 @@ public class ManualCommandTests
     public async Task マニュアルでないAGVの画面へ見せる様子はマニュアルで走らせていないとする()
     {
         var events = new RecordingPublisher();
-        var service = new TrafficService(Map(), events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180), ControlStatus.Auto);
 
         await service.MoveAgvAsync(Agv1, P("S"), MoveDeadline.None, "transport-1", None);
@@ -466,7 +466,7 @@ public class ManualCommandTests
     [Fact]
     public async Task 斜めの接続があってもラインの向きでなければ前進も後退もできない()
     {
-        var service = new TrafficService(Ring(), new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("A", 45), ControlStatus.Manual);
 
         Assert.Equal(ManualStepResult.NotAllowed, await service.ManualStepAsync(Agv1, new ManualForward(), None));
@@ -476,7 +476,7 @@ public class ManualCommandTests
     public async Task マニュアルの1つずつの動作は全台の計画の通る順番には従わず予約だけで守る()
     {
         // AGV-2（オート）は緊急停止中で、B を通って C へ行く計画（B の通る順番は AGV-2 が先）。B は予約していない
-        var service = new TrafficService(Ring(), new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("E", 270), ControlStatus.Manual);
         await ReadyAsync(service, Agv2, new Pose("A", 90), ControlStatus.Auto);
         await service.EmergencyStopAsync(Agv2, None);
@@ -491,7 +491,7 @@ public class ManualCommandTests
     [Fact]
     public async Task マニュアルの1つずつの動作でパネルを予約したらほかのAGVはそれを避けて計画し直す()
     {
-        var service = new TrafficService(Ring(), new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("E", 270), ControlStatus.Manual);
         await ReadyAsync(service, Agv2, new Pose("A", 90), ControlStatus.Auto);
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
@@ -537,7 +537,7 @@ public class ManualCommandTests
     public async Task マニュアルでないAGVはマニュアルでキャリアを上げ下げできない()
     {
         var events = new RecordingPublisher();
-        var service = new TrafficService(Map(), events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("T", 90), ControlStatus.Auto);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ManualLowerCarrierAsync(Agv1, None));

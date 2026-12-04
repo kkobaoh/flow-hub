@@ -55,7 +55,7 @@ public class AgvStopTests
                 new Connection(P("M"), P("W"), 800, new Heading(270), OneWay: false),
             ]).Snapshot!);
         var events = new RecordingPublisher();
-        var service = new TrafficService(store, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
         await service.ResetPositionAsync(Agv, new Pose("N", 180), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);

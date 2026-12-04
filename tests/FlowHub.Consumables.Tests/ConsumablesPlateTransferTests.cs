@@ -181,6 +181,28 @@ public class ConsumablesPlateTransferTests
     }
 
     [Fact]
+    public async Task 搬送計画に見せる窓口で消耗品の所在と品種と種類と頼んだプレートを読む()
+    {
+        var f = await RequestedAsync();
+        IConsumablesPlanning planning = f.Service;
+        var unknown = new ConsumableId("X-9");
+
+        Assert.Equal(new AtStation(Station), planning.LocationOf(A1));
+        Assert.Equal(ConsumableVariety.Of(CutterA), planning.VarietyOf(A1));
+        Assert.Equal(ConsumableVariety.Of(CutterA), planning.VarietyOrUnknown(A1));
+        Assert.Equal(ConsumableVariety.Unknown, planning.VarietyOrUnknown(unknown)); // 登録されていなければ、わからないとする
+        Assert.Equal([ConsumableKind.Cutter, ConsumableKind.Cutter], planning.KindsOf([A1, A2]));
+        Assert.ThrowsAny<Exception>(() => planning.LocationOf(unknown));
+        Assert.ThrowsAny<Exception>(() => planning.VarietyOf(unknown));
+        Assert.ThrowsAny<Exception>(() => planning.KindsOf([unknown]));
+
+        Assert.True(planning.TryGetPlateRequest(f.Request, out var record));
+        Assert.Equal(f.Request, record.Id);
+        Assert.False(planning.TryGetPlateRequest(new PlateRequestId(999), out _));
+        Assert.Equal(ConsumablesService.Requester, ConsumablesTransports.Requester);
+    }
+
+    [Fact]
     public async Task 様子に頼んでいるプレートと空のプレートを出す()
     {
         var f = await RequestedAsync();

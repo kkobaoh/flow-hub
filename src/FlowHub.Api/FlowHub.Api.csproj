@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
     <ProjectReference Include="..\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
+    <ProjectReference Include="..\FlowHub.PathPlanning\FlowHub.PathPlanning\FlowHub.PathPlanning.csproj" />
     <ProjectReference Include="..\FlowHub.Notifications\FlowHub.Notifications\FlowHub.Notifications.csproj" />
     <ProjectReference Include="..\FlowHub.Identity\FlowHub.Identity\FlowHub.Identity.csproj" />
     <ProjectReference Include="..\FlowHub.Traffic\FlowHub.Traffic\FlowHub.Traffic.csproj" />

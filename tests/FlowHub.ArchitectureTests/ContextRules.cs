@@ -26,7 +26,7 @@ internal enum ProjectRole
 internal sealed record ProjectRule(string Name, ProjectRole Role, IReadOnlyList<string> MayReference)
 {
     /// <summary>
-    /// 本体まで参照してよい相手（例外）。相手の入り口のクラスや窓口のクラスを、じかに使っているもの。
+    /// 本体まで参照してよい相手（例外）。今はない。相手の入り口や窓口は、Contracts のインターフェースで受け取り、組み立てが本物を渡す。
     /// 増やすときは、構成の決めごとなので、ユーザーに確認する。
     /// </summary>
     public IReadOnlyList<string> MayReferenceImplementation { get; init; } = [];
@@ -55,21 +55,17 @@ internal static class ContextRules
         Rule("PathPlanning", ProjectRole.Context), // 同上
         Rule("Notifications", ProjectRole.Context), // 組み立てだけが参照する
         Rule("Identity", ProjectRole.Context), // 組み立てだけが参照する
-        // 計算を始める入り口（RoutePlanner、PrioritizedPlanner）を、じかに作って使う
-        Rule("Traffic", ProjectRole.Context, BuildingBlocks, "Routing", "PathPlanning", "Map") with { MayReferenceImplementation = [Name("Routing"), Name("PathPlanning")] },
+        Rule("Traffic", ProjectRole.Context, BuildingBlocks, "Routing", "PathPlanning", "Map"),
         Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Routing", "Map"),
         Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
-        // 消耗品の管理の窓口のクラス（ConsumablesService）を、じかに使う
-        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Dispatching", "Map") with { MayReferenceImplementation = [Name("Consumables")] },
+        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Dispatching", "Map"),
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）
-        // 消耗品の管理の窓口のクラス（ConsumablesService）を、じかに使う
-        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Dispatching") with { MayReferenceImplementation = [Name("Consumables")] },
+        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Dispatching"),
 
         // 外部との窓口：AGV（交通整理）、装置・ステーション（消耗品の管理）、受け渡しの可否（配車）との通信。通信の形は clients/ の FlowHub.Client の DTO
-        // 交通整理の AGV とのやり取りの入り口（AgvLink）を、じかに使う
-        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client") with { MayReferenceImplementation = [Name("Traffic")] },
+        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client"),
 
         // 組み立てとエントリーポイント
         Rule("Api", ProjectRole.Host),

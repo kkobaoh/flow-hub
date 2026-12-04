@@ -539,11 +539,11 @@ FlowHub.Dispatching/              コンテキストのディレクトリ
 - 本体は、自分の Contracts と、依存してよい相手の **Contracts だけ** を参照します。相手の本体（Domain、Application、Infrastructure）は、コンパイルの時点で使えません。
 - Contracts は、本体を参照しません（依存してよい相手の Contracts と BuildingBlocks だけ）。値の型を作るときの検証に要る部品は、Contracts に `internal` で置きます（例：マップの `MapValidator`、ルーティングの `Angles`）。
 - Contracts の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で、本体とテストにだけ見せます。
-- 本体まで参照してよい例外は、`ContextRules.cs` の `MayReferenceImplementation` に書きます。今あるのは次の4つです。
-  - 交通整理 → ルーティング、全台の経路の計画（計算を始める入り口 `RoutePlanner`、`PrioritizedPlanner` を、じかに作る）
-  - 消耗品の搬送計画 → 消耗品の管理（窓口のクラス `ConsumablesService` を、じかに使う）
-  - Simulator → 消耗品の管理（同上）
-  - Gateway → 交通整理（AGV とのやり取りの入り口 `AgvLink` を、じかに使う）
+- 相手の入り口や窓口は、Contracts のインターフェースで受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外（`ContextRules.cs` の `MayReferenceImplementation`）は、今はありません。
+  - 交通整理は、経路の計算を `IRoutePlanner`、`IPathPlanner` で受け取る（本物は `RoutePlanner`、`PrioritizedPlanner`）。
+  - 消耗品の搬送計画は、消耗品の管理を `IConsumablesPlanning` で受け取る（本物は `ConsumablesService`）。
+  - Gateway は、交通整理の AGV とのやり取りの入り口を `IAgvLink` で受け取る（本物は `AgvLink`）。
+  - Simulator は、通知を送る先を自分のポート（`ISimulationTarget`）で受け取る（消耗品の管理に渡す部品は、組み立ての `ConsumablesSimulationTarget`）。
 
 | 置き場 | 置くもの | 公開 | 変えるとき |
 |---|---|---|---|

@@ -280,6 +280,12 @@ public sealed partial class ConsumablesService
     /// <summary>頼んだプレート（取りやめたか届けたあとなら null）。</summary>
     public PlateRequestRecord? PlateRequest(PlateRequestId request) => Locked(() => _plateRequests.GetValueOrDefault(request));
 
+    bool IConsumablesPlanning.TryGetPlateRequest(PlateRequestId request, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record)
+    {
+        record = PlateRequest(request);
+        return record is not null;
+    }
+
     /// <summary>作れると応答があったか、できたプレートのうち、まだ搬送を頼んでいないもの（番号の順）。</summary>
     public IReadOnlyList<PlateRequestRecord> PlatesToDeliver() => Locked(() =>
         _plateRequests.Values

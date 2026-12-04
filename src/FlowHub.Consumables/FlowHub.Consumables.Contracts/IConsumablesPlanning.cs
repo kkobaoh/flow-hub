@@ -1,0 +1,121 @@
+using System.Diagnostics.CodeAnalysis;
+using FlowHub.Dispatching.Contracts;
+
+namespace FlowHub.Consumables.Contracts;
+
+/// <summary>消耗品の管理が頼む搬送の決まりごと。</summary>
+public static class ConsumablesTransports
+{
+    /// <summary>消耗品の搬送を頼むときの要求元。この要求元の搬送のイベントだけを扱う。</summary>
+    public const string Requester = "consumables";
+}
+
+/// <summary>
+/// 消耗品の管理が、搬送計画に見せる窓口。不足と回収の判断、ステーションの在庫、届ける・回収する予約、補充とプレートの頼みを受け持つ。
+/// 中身の決まりは、実装（消耗品の管理の窓口）の側に書く。
+/// </summary>
+public interface IConsumablesPlanning
+{
+    // ---- 構成 ----
+
+    IReadOnlyList<DeviceId> Devices { get; }
+
+    IReadOnlyList<StationId> Stations { get; }
+
+    /// <summary>搬送に使うキャリアの種類。</summary>
+    IReadOnlyList<CarrierTypeId> CarrierTypes { get; }
+
+    /// <summary>ステーションの選び方。</summary>
+    StationSelectionRule StationSelection { get; }
+
+    /// <summary>プレートを運ぶキャリア。</summary>
+    PlateCarrier PlateCarrier { get; }
+
+    TransferEndpoint DeviceEndpoint(DeviceId device);
+
+    TransferEndpoint StationEndpoint(StationId station);
+
+    /// <summary>品種の消耗品の種類。</summary>
+    ConsumableKind KindOf(VarietyId variety);
+
+    ConsumableKindSettings SettingsOf(ConsumableKind kind);
+
+    /// <summary>その消耗品の種類を扱うステーション。</summary>
+    IReadOnlyList<StationId> StationsHandling(ConsumableKind kind);
+
+    DevicePriority PriorityOf(DeviceId device, VarietyId variety);
+
+    // ---- 消耗品 ----
+
+    /// <summary>消耗品の所在。登録されていなければ例外。</summary>
+    ConsumableLocation LocationOf(ConsumableId id);
+
+    /// <summary>消耗品の品種（わからないこともある）。登録されていなければ例外。</summary>
+    ConsumableVariety VarietyOf(ConsumableId id);
+
+    /// <summary>消耗品の品種。登録されていなければ（出庫して記録から消えたものなど）、わからないとする。</summary>
+    ConsumableVariety VarietyOrUnknown(ConsumableId id);
+
+    /// <summary>消耗品の種類（渡した順。種類のわからないものは飛ばす）。登録されていないものがあれば例外。</summary>
+    IReadOnlyList<ConsumableKind> KindsOf(IReadOnlyList<ConsumableId> ids);
+
+    /// <summary>消耗品が出たステーション。</summary>
+    ConsumableOrigin OriginOf(ConsumableId id);
+
+    // ---- 不足と回収の判断、在庫、予約 ----
+
+    DeviceNeeds EvaluateDevice(DeviceId device);
+
+    IReadOnlyList<StationStock> GetStationStock(VarietyId variety);
+
+    /// <summary>その搬送で AGV に積んでいる消耗品。</summary>
+    IReadOnlyList<CarriedConsumable> GetCarried(TransportId transport);
+
+    void ReserveForDelivery(DeviceId device, IReadOnlyList<ConsumableId> ids);
+
+    void ReserveForRecovery(IReadOnlyList<ConsumableId> ids);
+
+    void ReleaseReservations(IReadOnlyList<ConsumableId> ids);
+
+    Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken);
+
+    // ---- 指名、手入力、出庫 ----
+
+    DesignationResult Designate(DeviceId device, ConsumableId id, OperatorName by);
+
+    void CancelDesignation(ConsumableId id, OperatorName by);
+
+    IReadOnlyList<ConsumableId> GetDesignated(DeviceId device, VarietyId variety);
+
+    Task<ManualEntryResult> EditManuallyAsync(
+        ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken);
+
+    Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken);
+
+    Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken);
+
+    // ---- プレート ----
+
+    IReadOnlyList<PlateNeed> PlateNeeds();
+
+    IReadOnlyList<PlateStationCandidate> PlateStationCandidates(PlateNeed need);
+
+    PlateLack PlateLackOf(PlateNeed need);
+
+    Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, CancellationToken cancellationToken);
+
+    /// <summary>頼んだプレート。なければ（届け終えた、取りやめたなど）false。</summary>
+    bool TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record);
+
+    IReadOnlyList<PlateRequestRecord> PlatesToDeliver();
+
+    IReadOnlyList<PlateRequestRecord> StalePlateDeliveries();
+
+    void NotePlateDeliveryRequested(PlateRequestId request, TransportId transport);
+
+    void NotePlateDeliveryCanceled(PlateRequestId request);
+
+    Task CancelPlateRequestAsync(PlateRequestId request, CancellationToken cancellationToken);
+}

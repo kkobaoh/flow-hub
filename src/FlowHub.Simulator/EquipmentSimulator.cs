@@ -1,7 +1,5 @@
 using System.Globalization;
-using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
-using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -21,23 +19,6 @@ public interface ISimulationTarget
     void RegisterExpectedArrival(ConsumableId id, VarietyId variety);
 
     Task ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
-}
-
-/// <summary>シミュレーターの通知を、消耗品の管理に渡す。</summary>
-public sealed class ConsumablesSimulationTarget(ConsumablesService consumables) : ISimulationTarget
-{
-    public IReadOnlyList<StationId> Stations => consumables.Stations;
-
-    public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
-        consumables.ReportTransferCompletedAsync(transport, transferred, cancellationToken);
-
-    public Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
-        consumables.ReportShippedFromStationAsync(station, id, cancellationToken);
-
-    public void RegisterExpectedArrival(ConsumableId id, VarietyId variety) => consumables.RegisterExpectedArrival(id, variety);
-
-    public Task ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
-        consumables.ReportReadAtStationAsync(station, id, cancellationToken);
 }
 
 /// <summary>

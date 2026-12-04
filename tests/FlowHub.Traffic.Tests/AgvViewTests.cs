@@ -40,7 +40,7 @@ public class AgvViewTests
                 new Connection(new PanelId("N"), new PanelId("M"), 800, new Heading(180), OneWay: false),
                 new Connection(new PanelId("M"), new PanelId("S"), 800, new Heading(180), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
         await service.ResetPositionAsync(Agv, new Pose("N", 180), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);

@@ -1,3 +1,5 @@
+using FlowHub.PathPlanning;
+using FlowHub.Routing;
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
 using FlowHub.Api.InitialData;
@@ -136,7 +138,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var events = new InProcessEventBus(subscriptions);
         var simulator = new EquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>());
 
-        var traffic = new TrafficService(map, events, timeProvider, trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore);
+        var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 

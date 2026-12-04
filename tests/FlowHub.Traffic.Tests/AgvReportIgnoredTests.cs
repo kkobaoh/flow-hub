@@ -50,7 +50,7 @@ public class AgvReportIgnoredTests
                 new Connection(P("B"), P("C"), 800, new Heading(0), OneWay: false),
             ]).Snapshot!);
         var events = new RecordingPublisher();
-        var service = new TrafficService(store, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
         await service.ResetPositionAsync(Agv, new Pose("A", 0), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);

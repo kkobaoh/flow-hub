@@ -56,7 +56,7 @@ public sealed class TrafficStoreTests : IDisposable
 
     private static TrafficService Service(ICommandNumberStore numbers)
     {
-        var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
         service.RegisterAgv(Agv, Motion);
         return service;
     }
@@ -153,7 +153,7 @@ public sealed class TrafficStoreTests : IDisposable
     {
         var statuses = new InMemoryControlStatusStore();
         statuses.Save(new AgvId("AGV-2"), ControlStatus.Detached);
-        using var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
+        using var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
         service.RegisterAgv(Agv, Motion); // 保存していなければオート
         service.RegisterAgv(new AgvId("AGV-2"), Motion);
 
@@ -260,7 +260,7 @@ public sealed class TrafficStoreTests : IDisposable
     /// <summary>コマンドの番号とコントロールステータスを DB に保存する交通整理（起動したときと同じ）。</summary>
     private static TrafficService ServiceWithStatuses(ITrafficStore store)
     {
-        var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
         service.RegisterAgv(Agv, Motion);
         return service;
     }

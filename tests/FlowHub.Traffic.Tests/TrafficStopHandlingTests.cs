@@ -115,7 +115,7 @@ public class TrafficStopHandlingTests
     private static async Task<(TrafficService Service, ManualTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async()
     {
         var clock = new ManualTimeProvider();
-        var service = new TrafficService(Crossroads(), new IgnoringPublisher(), clock);
+        var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), clock);
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("E", 270));
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
@@ -281,7 +281,7 @@ public class TrafficStopHandlingTests
                 new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
                 new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new ManualTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("M", 90));
 
@@ -315,7 +315,7 @@ public class TrafficStopHandlingTests
                 new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
                 new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new ManualTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("M", 90));
         service.SetEvacuationEnabled(false);

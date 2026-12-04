@@ -61,7 +61,7 @@ public class TrafficServiceTests
     {
         var map = MapStore();
         var events = new RecordingPublisher();
-        var service = new TrafficService(map, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(map, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
         await service.ResetPositionAsync(Agv, pose, CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
@@ -317,7 +317,7 @@ public class TrafficServiceTests
     [Fact]
     public void 位置がわからないAGVの移動コストは求められない()
     {
-        using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
 
         Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, T));
@@ -341,7 +341,7 @@ public class TrafficServiceTests
     {
         var map = MapStore();
         var events = new RecordingPublisher();
-        using var service = new TrafficService(map, events, new FixedTimeProvider());
+        using var service = TrafficFactory.Create(map, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
         await service.ResetPositionAsync(Agv, new Pose("A", 0), CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
@@ -354,7 +354,7 @@ public class TrafficServiceTests
     [Fact]
     public void 配車からはインターフェースを通して使える()
     {
-        using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
 
         Assert.IsAssignableFrom<ITrafficService>(service);
     }
@@ -362,7 +362,7 @@ public class TrafficServiceTests
     [Fact]
     public void 同じAGVは二重に登録できない()
     {
-        using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
 
         Assert.Throws<InvalidOperationException>(() => service.RegisterAgv(Agv, Motion));
@@ -371,7 +371,7 @@ public class TrafficServiceTests
     [Fact]
     public void 登録していないAGVは扱えない()
     {
-        var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
 
         Assert.Throws<InvalidOperationException>(() => service.GetAgv(Agv));
     }

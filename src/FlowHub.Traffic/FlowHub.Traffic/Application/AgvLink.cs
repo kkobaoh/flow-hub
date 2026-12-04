@@ -1,6 +1,5 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
@@ -12,7 +11,7 @@ namespace FlowHub.Traffic.Application;
 /// コマンドの取り出し、位置の問い合わせ、通知の受け付けを、交通整理の公開の形（<see cref="AgvOutgoingCommand"/>、<see cref="AgvReport"/>）で行う。
 /// </summary>
 /// <remarks>交通整理の内部の型は外に出さない。この入り口で、公開の形との間を写す。</remarks>
-public sealed class AgvLink(TrafficService traffic)
+public sealed class AgvLink(TrafficService traffic) : IAgvLink
 {
     /// <summary>
     /// AGV が GET してきた。未登録の AGV なら、種類を決めないまま登録する（画面で知らせる）。

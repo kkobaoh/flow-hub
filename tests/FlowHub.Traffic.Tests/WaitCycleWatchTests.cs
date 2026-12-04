@@ -161,7 +161,7 @@ public class WaitCycleWatchTests
         var clock = new ManualTimeProvider();
         var events = new RecordingPublisher();
         var planner = new CrossingPlanner();
-        var service = new TrafficService(Line(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }) { FleetPlanner = planner };
+        var service = TrafficFactory.Create(Line(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: planner);
         await ReadyAsync(service, Agv1, new Pose("P1", 0));
         await ReadyAsync(service, Agv2, new Pose("P3", 180));
         await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
