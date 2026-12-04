@@ -55,6 +55,9 @@ public class ConsumablesPlateRequestTests
 
         public bool Fail { get; set; }
 
+        /// <summary>応答を返さない（時間切れになるまで待たせる）。</summary>
+        public bool Hang { get; set; }
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -62,7 +65,9 @@ public class ConsumablesPlateRequestTests
         public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
         {
             Requests.Add((station, orders));
-            return Fail ? throw new TimeoutException("ステーションにつながらない") : Task.CompletedTask;
+            return Fail ? throw new TimeoutException("ステーションにつながらない")
+                : Hang ? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)
+                : Task.CompletedTask;
         }
     }
 
@@ -279,5 +284,39 @@ public class ConsumablesPlateRequestTests
         Assert.Single(f.Events.Published.OfType<PlateShortageNoticed>());
         Assert.Equal([(CutterA, 2)], f.Upstream.Replenishments);
         Assert.Equal([(Near, Plate), (Far, Plate)], f.Upstream.EmptyShort);
+    }
+
+    [Fact]
+    public async Task 頼む通信が失敗したら頼んだものとして扱い失敗したことを知らせる()
+    {
+        var f = Setup();
+        Stock(f, Near, CutterA, "A-1");
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await SetAsync(f, (1, CutterA, 1));
+        f.Stations.Fail = true;
+
+        var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
+
+        Assert.NotNull(f.Service.PlateRequest(id)); // 状態は戻さない
+        var failed = Assert.Single(f.Events.Published.OfType<ExternalCallFailed>());
+        Assert.Equal((new StationPartner(Near), ExternalCall.PlateRequest), (failed.Partner, failed.Call));
+    }
+
+    [Fact]
+    public async Task 通信は決まった時間で切り失敗として扱ってやり直さない()
+    {
+        var f = Setup();
+        Stock(f, Near, CutterA, "A-1");
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await SetAsync(f, (1, CutterA, 1));
+        f.Stations.Hang = true;
+
+        var requesting = f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None);
+        Assert.False(requesting.IsCompleted); // 応答を待っている
+        f.Time.Advance(TimeSpan.FromSeconds(10));
+        await requesting;
+
+        Assert.Single(f.Stations.Requests); // 出し直さない
+        Assert.Single(f.Events.Published.OfType<ExternalCallFailed>());
     }
 }

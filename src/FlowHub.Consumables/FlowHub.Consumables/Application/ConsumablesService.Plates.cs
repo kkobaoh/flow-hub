@@ -96,7 +96,10 @@ public sealed partial class ConsumablesService
 
         foreach (var station in emptyShort)
         {
-            await upstream.NotifyEmptyPlatesShortAsync(station, need.PlateType, cancellationToken).ConfigureAwait(false);
+            await SendAsync(
+                [new OutboundCall(ExternalPartner.Upstream, ExternalCall.EmptyPlateShortage, ct => upstream.NotifyEmptyPlatesShortAsync(station, need.PlateType, ct))],
+                $"plate:{need.Device}:{need.Place}",
+                cancellationToken).ConfigureAwait(false);
         }
 
         await publisher.PublishAsync(
@@ -141,14 +144,12 @@ public sealed partial class ConsumablesService
 
         foreach (var group in orders.GroupBy(o => o.Device))
         {
-            try
-            {
-                await stations.RequestPlatesAsync(station, [.. group], cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                // 頼んだものとして扱う（記録は残したまま。応答がなければ、決まった時間で画面に知らせる）
-            }
+            // 失敗しても、頼んだものとして扱う（記録は残したまま。応答がなければ、決まった時間でも画面に知らせる）
+            PlateOrder[] batch = [.. group];
+            await SendAsync(
+                [new OutboundCall(new StationPartner(station), ExternalCall.PlateRequest, ct => stations.RequestPlatesAsync(station, batch, ct))],
+                $"station:{station}",
+                cancellationToken).ConfigureAwait(false);
         }
 
         await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
@@ -401,10 +402,10 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>
-    /// プレートの搬送の受け渡しの許可を出す（ロックの中で呼ぶ）。ステーションで積むときは、できる前でも許可を出す。
+    /// プレートの搬送の受け渡しの許可を出す（ロックの中で呼ぶ。通信は、ロックを外してから送る）。ステーションで積むときは、できる前でも許可を出す。
     /// 装置で降ろすときは、置き場所の番号と、その搬送で積んだ消耗品の ID を入れる。
     /// </summary>
-    private async Task GrantPlateTransferAsync(TransferPermissionRequested requested, PlateRequestId plate, CancellationToken cancellationToken)
+    private void GrantPlateTransfer(TransferPermissionRequested requested, PlateRequestId plate, List<OutboundCall> outbox)
     {
         var request = _plateRequests.Find(plate)
             ?? throw new InvalidOperationException($"プレート {plate} は頼んでいません（取りやめたあとか、届けたあと）。");
@@ -414,13 +415,13 @@ public sealed partial class ConsumablesService
         {
             case (TransferSide.Load, null, { } from):
                 _pending[requested.Transport] = new PendingTransfer(null, from, TransferSide.Load, request.Made, PendingTransfer.NoSlots) { Plate = plate };
-                await stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, cancellationToken).ConfigureAwait(false);
+                outbox.Add(new OutboundCall(new StationPartner(from), ExternalCall.TransferPermission, ct => stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, ct)));
                 break;
             case (TransferSide.Unload, null, { } back):
                 // 積んだまま止まったプレートを、出したステーションへ返す（載っているものは、ステーションの在庫に戻る）
                 var returned = _ledger.Carried(LoadedBy(request, requested.Transport)).Select(c => c.Id).ToArray();
                 _pending[requested.Transport] = new PendingTransfer(null, back, TransferSide.Unload, returned, PendingTransfer.NoSlots) { Plate = plate };
-                await stations.GrantPlateTransferAsync(back, requested.Transport, TransferSide.Unload, plate, cancellationToken).ConfigureAwait(false);
+                outbox.Add(new OutboundCall(new StationPartner(back), ExternalCall.TransferPermission, ct => stations.GrantPlateTransferAsync(back, requested.Transport, TransferSide.Unload, plate, ct)));
                 break;
             case (TransferSide.Unload, { } to, null):
                 var cargo = _ledger.Carried(LoadedBy(request, requested.Transport))
@@ -429,7 +430,7 @@ public sealed partial class ConsumablesService
                     .ThenBy(id => id.Value, StringComparer.Ordinal)
                     .ToArray();
                 _pending[requested.Transport] = new PendingTransfer(to, null, TransferSide.Unload, cargo, PendingTransfer.NoSlots) { Plate = plate, Place = request.Place };
-                await devices.GrantPlateTransferAsync(to, requested.Transport, TransferSide.Unload, request.Place, cargo, cancellationToken).ConfigureAwait(false);
+                outbox.Add(new OutboundCall(new DevicePartner(to), ExternalCall.TransferPermission, ct => devices.GrantPlateTransferAsync(to, requested.Transport, TransferSide.Unload, request.Place, cargo, ct)));
                 break;
             default:
                 throw new InvalidOperationException($"プレートの搬送で、思わない受け渡しです（{requested.Endpoint}、{requested.Side}）。");
@@ -630,7 +631,7 @@ public sealed partial class ConsumablesService
     /// 装置の置き場所から回収するプレートの、受け渡しの許可を出す（ロックの中で呼ぶ）。装置で積むときは、取り出す置き場所の番号を入れる。
     /// ステーションで降ろすときは、載っている消耗品の ID を入れる。
     /// </summary>
-    private async Task GrantPlateRecoveryTransferAsync(TransferPermissionRequested requested, DeviceId device, int place, CancellationToken cancellationToken)
+    private void GrantPlateRecoveryTransfer(TransferPermissionRequested requested, DeviceId device, int place, List<OutboundCall> outbox)
     {
         var (endDevice, endStation) = Endpoints.Parse(requested.Endpoint);
         switch ((requested.Side, endDevice, endStation))
@@ -638,12 +639,12 @@ public sealed partial class ConsumablesService
             case (TransferSide.Load, { } from, null) when from == device && _platePlaces.IsPlaced(device, place):
                 var onPlate = _ledger.Items.Where(c => c.Location == new OnPlate(device, place)).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
                 _pending[requested.Transport] = new PendingTransfer(from, null, TransferSide.Load, onPlate, PendingTransfer.NoSlots) { Place = place };
-                await devices.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, place, onPlate, cancellationToken).ConfigureAwait(false);
+                outbox.Add(new OutboundCall(new DevicePartner(from), ExternalCall.TransferPermission, ct => devices.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, place, onPlate, ct)));
                 break;
             case (TransferSide.Unload, null, { } to):
                 var carried = _ledger.Carried(requested.Transport).Select(c => c.Id).ToArray();
                 _pending[requested.Transport] = new PendingTransfer(null, to, TransferSide.Unload, carried, PendingTransfer.NoSlots);
-                await stations.GrantTransferAsync(to, requested.Transport, TransferSide.Unload, carried, cancellationToken).ConfigureAwait(false);
+                outbox.Add(new OutboundCall(new StationPartner(to), ExternalCall.TransferPermission, ct => stations.GrantTransferAsync(to, requested.Transport, TransferSide.Unload, carried, ct)));
                 break;
             default:
                 throw new InvalidOperationException($"プレートの回収で、思わない受け渡しです（{requested.Endpoint}、{requested.Side}、装置 {device} の置き場所 {place}）。");

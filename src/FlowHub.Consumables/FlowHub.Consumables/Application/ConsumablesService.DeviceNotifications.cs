@@ -89,15 +89,17 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 装置から、段取り替えのリクエストが来た。品種がストッカーの設定に含まれて（1個以上）いなければ、上位システムにエラーを知らせる。
     /// </summary>
-    public Task ReportSetupRequestedAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken) =>
-        LockedAsync(() =>
+    public async Task ReportSetupRequestedAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
+    {
+        // エラーを記録してから、ロックを外して上位システムに知らせる（通信に失敗しても、知らせたものとして扱う）
+        var isError = await LockedAsync(() =>
         {
             Layout(device);
             var included = _catalog.Settings.TryGetValue(device, out var setting) && setting.Includes(variety);
             if (included)
             {
                 _setupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする
-                return Task.CompletedTask;
+                return false;
             }
 
             if (!_setupErrors.TryGetValue(device, out var errors))
@@ -107,8 +109,17 @@ public sealed partial class ConsumablesService
             }
 
             errors.Add(variety);
-            return upstream.NotifySetupErrorAsync(device, variety, cancellationToken);
-        }, cancellationToken);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (isError)
+        {
+            await SendAsync(
+                [new OutboundCall(ExternalPartner.Upstream, ExternalCall.SetupError, ct => upstream.NotifySetupErrorAsync(device, variety, ct))],
+                $"device:{device}",
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// スロットにあると記録されていたものを所在不明にし、現物（<paramref name="actual"/>）を、人の確認が要るものとしてそのスロットに置く。

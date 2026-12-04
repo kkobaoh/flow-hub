@@ -485,16 +485,19 @@ public sealed partial class ConsumablesService(
     /// 上位システムに補充を頼む。頼んでまだ入庫されていない数を引いたぶんだけ頼む（1以上のときだけ）。
     /// </summary>
     /// <param name="quantity">今足りない数。</param>
-    public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
+    public async Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        return LockedAsync(
-            () =>
-            {
-                var more = _replenishment.Request(variety, quantity);
-                return more > 0 ? upstream.RequestReplenishmentAsync(variety, more, cancellationToken) : Task.CompletedTask;
-            },
-            cancellationToken);
+
+        // 頼む数を決めて「頼んだ」と記録してから、ロックを外して頼む（通信に失敗しても、頼んだものとして扱う）
+        var more = await LockedAsync(() => _replenishment.Request(variety, quantity), cancellationToken).ConfigureAwait(false);
+        if (more > 0)
+        {
+            await SendAsync(
+                [new OutboundCall(ExternalPartner.Upstream, ExternalCall.Replenishment, ct => upstream.RequestReplenishmentAsync(variety, more, ct))],
+                $"replenishment:{variety}",
+                cancellationToken).ConfigureAwait(false);
+        }
     }
 
     // ---- 受け渡し ----
@@ -510,46 +513,47 @@ public sealed partial class ConsumablesService(
             return; // ほかのコンテキストが頼んだ搬送
         }
 
+        // ロックの中では、状態を進めて出す許可を決めるだけにし、通信はロックを外してから行う
         TransferPermissionRefused? refused = null;
+        var outbox = new List<OutboundCall>();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var (device, station) = Endpoints.Parse(requested.Endpoint);
             if (requested.CargoRefs is [var placedRef] && PlacedPlateCargo.TryParse(placedRef, out var plateDevice, out var platePlace))
             {
-                await GrantPlateRecoveryTransferAsync(requested, plateDevice, platePlace, cancellationToken).ConfigureAwait(false);
-                return;
+                GrantPlateRecoveryTransfer(requested, plateDevice, platePlace, outbox);
             }
-
-            if (requested.CargoRefs is [var only] && PlateCargo.TryParse(only, out var plate))
+            else if (requested.CargoRefs is [var only] && PlateCargo.TryParse(only, out var plate))
             {
-                await GrantPlateTransferAsync(requested, plate, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-
-            var cargo = requested.CargoRefs.Select(value => new ConsumableId(value)).ToArray();
-            if (device is { } deviceId)
-            {
-                switch (SlotPlanner.Decide(Layout(deviceId), requested.Side, cargo, _ledger.Items, _pending.Values))
-                {
-                    case SlotsDecided { Slots: var slots }:
-                        _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
-                        await devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, cancellationToken).ConfigureAwait(false);
-                        break;
-                    case SlotsRefused refusal:
-                        // 許可を出さない（搬送は受け渡し待ちのまま止まる）
-                        refused = new TransferPermissionRefused(
-                            EventMetadata.Start($"transport:{requested.Transport}", timeProvider), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
-                        break;
-                    default:
-                        throw new InvalidOperationException("想定していないスロットの決め方の結果です。");
-                }
+                GrantPlateTransfer(requested, plate, outbox);
             }
             else
             {
-                var stationId = station!;
-                _pending[requested.Transport] = new PendingTransfer(null, stationId, requested.Side, cargo, PendingTransfer.NoSlots);
-                await stations.GrantTransferAsync(stationId, requested.Transport, requested.Side, cargo, cancellationToken).ConfigureAwait(false);
+                var cargo = requested.CargoRefs.Select(value => new ConsumableId(value)).ToArray();
+                if (device is { } deviceId)
+                {
+                    switch (SlotPlanner.Decide(Layout(deviceId), requested.Side, cargo, _ledger.Items, _pending.Values))
+                    {
+                        case SlotsDecided { Slots: var slots }:
+                            _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
+                            outbox.Add(new OutboundCall(new DevicePartner(deviceId), ExternalCall.TransferPermission, ct => devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, ct)));
+                            break;
+                        case SlotsRefused refusal:
+                            // 許可を出さない（搬送は受け渡し待ちのまま止まる）
+                            refused = new TransferPermissionRefused(
+                                EventMetadata.Start($"transport:{requested.Transport}", timeProvider), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
+                            break;
+                        default:
+                            throw new InvalidOperationException("想定していないスロットの決め方の結果です。");
+                    }
+                }
+                else
+                {
+                    var stationId = station!;
+                    _pending[requested.Transport] = new PendingTransfer(null, stationId, requested.Side, cargo, PendingTransfer.NoSlots);
+                    outbox.Add(new OutboundCall(new StationPartner(stationId), ExternalCall.TransferPermission, ct => stations.GrantTransferAsync(stationId, requested.Transport, requested.Side, cargo, ct)));
+                }
             }
         }
         finally
@@ -557,6 +561,7 @@ public sealed partial class ConsumablesService(
             _gate.Release();
         }
 
+        await SendAsync(outbox, $"transport:{requested.Transport}", cancellationToken).ConfigureAwait(false);
         if (refused is not null)
         {
             await publisher.PublishAsync(refused, cancellationToken).ConfigureAwait(false);
@@ -665,6 +670,41 @@ public sealed partial class ConsumablesService(
     }
 
     // ---- 内部 ----
+
+    /// <summary>外部（装置、ステーション、上位システム）との通信を待つ時間。過ぎたら失敗として扱い、自動ではやり直さない。</summary>
+    public TimeSpan ExternalCallTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>ロックの中で決めた、外部へ出す通信（ロックを外してから送る）。</summary>
+    private sealed record OutboundCall(ExternalPartner Partner, ExternalCall Call, Func<CancellationToken, Task> Send);
+
+    /// <summary>
+    /// 外部へ通信する（ロックを外してから呼ぶ）。決まった時間で切る。失敗（つながらない、時間切れ）しても、届いたかわからないので、
+    /// 状態は戻さず、頼んだものとして扱う（同じ依頼は出し直さない。基本の原則3）。失敗したことは、画面で知らせる（基本の原則5）。
+    /// </summary>
+    private async Task SendAsync(IReadOnlyList<OutboundCall> calls, string correlationId, CancellationToken cancellationToken)
+    {
+        foreach (var call in calls)
+        {
+            var failed = false;
+            using var timeout = new CancellationTokenSource(ExternalCallTimeout, timeProvider);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            try
+            {
+                await call.Send(linked.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // 状態は進めたままにする（頼んだものとして扱う）。失敗したことは、下で知らせる
+                failed = true;
+            }
+
+            if (failed)
+            {
+                await publisher.PublishAsync(
+                    new ExternalCallFailed(EventMetadata.Start(correlationId, timeProvider), call.Partner, call.Call), CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <summary>
     /// ステーションに入ったら、入庫した順の番号と日時を付ける。

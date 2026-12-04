@@ -86,6 +86,59 @@ public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequest
 /// <param name="Recorded">プレートがあるものとして記録を直したか。置き場所の設定がなく、プレートの種類がわからなければ false（人が確かめる）。</param>
 public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded) : IIntegrationEvent;
 
+/// <summary>外部へ出した通信の中身。</summary>
+public enum ExternalCall
+{
+    /// <summary>受け渡しの許可（装置、ステーション）。</summary>
+    TransferPermission,
+
+    /// <summary>出庫の頼み（ステーション）。</summary>
+    Shipment,
+
+    /// <summary>補充の頼み（上位システム）。</summary>
+    Replenishment,
+
+    /// <summary>段取り替えのエラーの知らせ（上位システム）。</summary>
+    SetupError,
+
+    /// <summary>プレートの頼み（ステーション）。</summary>
+    PlateRequest,
+
+    /// <summary>空のプレートが足りない知らせ（上位システム）。</summary>
+    EmptyPlateShortage,
+}
+
+/// <summary>通信の相手。</summary>
+public abstract record ExternalPartner
+{
+    private protected ExternalPartner()
+    {
+    }
+
+    /// <summary>上位システム。</summary>
+    public static ExternalPartner Upstream { get; } = new UpstreamPartner();
+}
+
+/// <summary>装置。</summary>
+public sealed record DevicePartner(DeviceId Device) : ExternalPartner;
+
+/// <summary>ステーション。</summary>
+public sealed record StationPartner(StationId Station) : ExternalPartner;
+
+/// <summary>上位システム。</summary>
+public sealed record UpstreamPartner : ExternalPartner
+{
+    internal UpstreamPartner()
+    {
+    }
+}
+
+/// <summary>
+/// 外部（装置、ステーション、上位システム）との通信に失敗した（つながらない、時間切れ）。届いたかわからないので、頼んだものとして扱い、
+/// 同じ依頼は出し直さない（画面で知らせる。ユーザーが相手を確かめる）。
+/// </summary>
+public sealed record ExternalCallFailed(EventMetadata Metadata, ExternalPartner Partner, ExternalCall Call) : IIntegrationEvent;
+
 /// <summary>消耗品の搬送を頼めずに、待っているわけ。</summary>
 public enum TransportWaitReason
 {

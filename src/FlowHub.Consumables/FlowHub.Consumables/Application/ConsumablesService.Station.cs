@@ -119,23 +119,28 @@ public sealed partial class ConsumablesService
     public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(by);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        // 「出庫を頼んだ」と記録してから、ロックを外して頼む（通信に失敗しても、頼んだものとして扱う）
+        var station = await LockedAsync(() =>
         {
             if (!_ledger.TryFind(id, out var consumable) || consumable.Location is not AtStation at)
             {
-                return ShipmentResult.NotAtStation;
+                return null;
             }
 
             _ledger.RequestShipping(id);
-            await stations.RequestShipmentAsync(at.Station, id, cancellationToken).ConfigureAwait(false);
             Record(id, [new ShipmentRequested(by)]);
-            return ShipmentResult.Requested;
-        }
-        finally
+            return at.Station;
+        }, cancellationToken).ConfigureAwait(false);
+        if (station is null)
         {
-            _gate.Release();
+            return ShipmentResult.NotAtStation;
         }
+
+        await SendAsync(
+            [new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct))],
+            $"station:{station}",
+            cancellationToken).ConfigureAwait(false);
+        return ShipmentResult.Requested;
     }
 
     /// <summary>
