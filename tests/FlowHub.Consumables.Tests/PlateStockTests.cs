@@ -121,6 +121,73 @@ public class PlateStockTests
         Assert.True(places.NoteShortage(Device, 1));
     }
 
+    // ---- プレートの要る置き場所 ----
+
+    /// <summary>装置 D1（置き場所3枚）。置き場所1に CA を2個（優先度1）、置き場所2に CA を1個、置き場所3は0個の設定。</summary>
+    private static ConsumablesCatalog CatalogWithPlaces()
+    {
+        var catalog = new ConsumablesCatalog();
+        catalog.RegisterProcessType(new ProcessTypeId("カット"));
+        catalog.RegisterPlateType(new PlateTypeSettings(Plate, 5));
+        catalog.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        catalog.RegisterVariety(CutterA, ConsumableKind.Cutter);
+        catalog.RegisterDevice(new DeviceLayout(Device, new FlowHub.Map.Contracts.PanelId("D"), [], PlatePlaces: 3));
+        catalog.PutSetting(Device, new DeviceStockerSetting(
+            new Dictionary<VarietyId, int>(),
+            new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting>
+            {
+                [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }) { Priority = DevicePriority.Rank(1) },
+                [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }),
+                [3] = new(new Dictionary<VarietyId, int> { [CutterA] = 0 }),
+            }));
+        return catalog;
+    }
+
+    [Fact]
+    public void プレートが要るのは設定が1個以上で置いてあるプレートも頼んだプレートもない置き場所()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces();
+        var places = new PlatePlaceBook();
+        places.NoteSettingChanged(Device, 1, T0.AddMinutes(-10));
+
+        var needs = PlateNeedFinder.Find(catalog, world.Ledger, world.Requests, places, T0);
+
+        Assert.Equal([1, 2], needs.Select(n => n.Place)); // 置き場所3は0個
+        Assert.Equal(new PlateNeed(Device, 1, ConsumableKind.Cutter, Plate, [new PlaceCount(CutterA, 2)], [], DevicePriority.Rank(1), T0.AddMinutes(-10)), needs[0]);
+        Assert.Equal(T0, needs[1].NeededBy); // 覚えていなければ、今の時刻
+
+        world.Requests.Commit(world.Requests.Open(needs[0], S1, T0));
+        places.Place(Device, 2, Plate);
+        Assert.Empty(PlateNeedFinder.Find(catalog, world.Ledger, world.Requests, places, T0));
+    }
+
+    [Fact]
+    public void 要る置き場所にはその装置へ指名した載せる品種の消耗品を付ける()
+    {
+        var world = NewWorld();
+        world.Stock(S1, A2, A1);
+        world.Ledger.Designate(A2, Device);
+        world.Ledger.Designate(A1, Device);
+
+        var needs = PlateNeedFinder.Find(CatalogWithPlaces(), world.Ledger, world.Requests, new PlatePlaceBook(), T0);
+
+        Assert.Equal([A1, A2], needs[0].Designated);
+    }
+
+    [Fact]
+    public void 頼んだ中身が今の置き場所の設定と同じかを確かめる()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces();
+        var change = Assert.IsType<PlateRequestChange.Saved>(world.Requests.Open(Need(place: 1, count: 2), S1, T0));
+
+        Assert.True(PlateNeedFinder.MatchesSetting(catalog, change.Record));
+        Assert.False(PlateNeedFinder.MatchesSetting(catalog, change.Record with { Place = 2 })); // 個数が違う
+        Assert.False(PlateNeedFinder.MatchesSetting(catalog, change.Record with { Place = 9 })); // 設定がない
+    }
+
     // ---- プレートを作れるか ----
 
     [Fact]

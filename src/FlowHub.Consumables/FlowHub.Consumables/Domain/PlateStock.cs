@@ -175,3 +175,57 @@ internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requ
     /// <summary>そのステーションの空のプレートのうち、頼んでいてまだできていないプレートに使うぶんを除いた枚数。</summary>
     private int FreeEmptyPlates(StationId station, PlateTypeId plateType) => plates.Empty(station, plateType) - requests.PlatesInMaking(station, plateType);
 }
+
+/// <summary>
+/// プレートの要る置き場所の判断（docs/domain.md「装置のストッカー」）。構成と台帳を読むだけの、副作用のない計算。
+/// </summary>
+internal static class PlateNeedFinder
+{
+    /// <summary>
+    /// プレートの要る置き場所（設定の個数の合計が1個以上で、置いてあるプレートも、頼んでいる途中のプレートもない）。装置の ID と置き場所の番号の順。
+    /// </summary>
+    /// <param name="now">プレートが要るようになった時刻を覚えていない置き場所に使う、今の時刻。</param>
+    public static IReadOnlyList<PlateNeed> Find(ConsumablesCatalog catalog, ConsumableLedger ledger, PlateRequestBook requests, PlatePlaceBook places, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(places);
+        var needs = new List<PlateNeed>();
+        foreach (var (device, setting) in catalog.Settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal))
+        {
+            foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
+            {
+                if (placeSetting.Total == 0 || places.IsPlaced(device, place) || requests.HasFor(device, place))
+                {
+                    continue;
+                }
+
+                var kind = catalog.VarietyKind(placeSetting.Counts.First(c => c.Value > 0).Key);
+                var plate = catalog.KindSettings(kind).Carriage is PlateCarriage carriage ? carriage.Plate : throw new InvalidOperationException($"{kind.Name} はプレート搬送ではありません。");
+                var designated = ledger.DesignatedTo(device)
+                    .Where(c => c.Variety is { } variety && placeSetting.Counts.GetValueOrDefault(variety) > 0)
+                    .Select(c => c.Id)
+                    .OrderBy(id => id.Value, StringComparer.Ordinal)
+                    .ToArray();
+                needs.Add(new PlateNeed(device, place, kind, plate, ContentsOf(placeSetting), designated, placeSetting.Priority, places.NeededSince(device, place, now)));
+            }
+        }
+
+        return needs;
+    }
+
+    /// <summary>頼んだ中身が、今の置き場所の設定のとおりか（設定がなくなっていれば、合わない）。</summary>
+    public static bool MatchesSetting(ConsumablesCatalog catalog, PlateRequestRecord request)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(request);
+        return catalog.Settings.TryGetValue(request.Device, out var setting)
+            && setting.Places.TryGetValue(request.Place, out var place)
+            && ContentsOf(place).SequenceEqual(request.Contents);
+    }
+
+    /// <summary>置き場所の設定の、載せる品種と個数（1個以上のものを、品種の ID の順）。</summary>
+    private static PlaceCount[] ContentsOf(PlatePlaceSetting place) =>
+        [.. place.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value))];
+}

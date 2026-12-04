@@ -36,29 +36,7 @@ public sealed partial class ConsumablesService
     public IReadOnlyList<PlateNeed> PlateNeeds() => Locked(() =>
     {
         ForgetInvalidDesignations();
-        var needs = new List<PlateNeed>();
-        foreach (var (device, setting) in _catalog.Settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal))
-        {
-            foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
-            {
-                if (placeSetting.Total == 0 || IsPlaceOccupied(device, place))
-                {
-                    continue;
-                }
-
-                var kind = VarietyKind(placeSetting.Counts.First(c => c.Value > 0).Key);
-                var plate = KindSettings(kind).Carriage is PlateCarriage carriage ? carriage.Plate : throw new InvalidOperationException($"{kind.Name} はプレート搬送ではありません。");
-                var contents = placeSetting.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value)).ToArray();
-                var designated = _ledger.DesignatedTo(device)
-                    .Where(c => c.Variety is { } variety && placeSetting.Counts.GetValueOrDefault(variety) > 0)
-                    .Select(c => c.Id)
-                    .OrderBy(id => id.Value, StringComparer.Ordinal)
-                    .ToArray();
-                needs.Add(new PlateNeed(device, place, kind, plate, contents, designated, placeSetting.Priority, _platePlaces.NeededSince(device, place, timeProvider.GetUtcNow())));
-            }
-        }
-
-        return needs;
+        return PlateNeedFinder.Find(_catalog, _ledger, _plateRequests, _platePlaces, timeProvider.GetUtcNow());
     });
 
     /// <summary>
@@ -305,10 +283,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>頼んだ中身が、今の置き場所の設定のとおりか。</summary>
-    private bool MatchesSetting(PlateRequestRecord request) =>
-        _catalog.Settings.TryGetValue(request.Device, out var setting)
-        && setting.Places.TryGetValue(request.Place, out var place)
-        && place.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value)).SequenceEqual(request.Contents);
+    private bool MatchesSetting(PlateRequestRecord request) => PlateNeedFinder.MatchesSetting(_catalog, request);
 
     /// <summary>できたプレートに載っている消耗品か。</summary>
     private bool IsOnMadePlate(ConsumableId id) => _plateRequests.IsOnMadePlate(id);
