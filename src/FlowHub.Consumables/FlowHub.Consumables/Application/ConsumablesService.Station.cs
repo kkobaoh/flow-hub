@@ -16,7 +16,7 @@ public sealed partial class ConsumablesService
         Locked(() =>
         {
             VarietyKind(variety);
-            if (_consumables.ContainsKey(id))
+            if (_ledger.Contains(id))
             {
                 throw new InvalidOperationException($"消耗品 {id} はすでに登録されています。");
             }
@@ -42,7 +42,7 @@ public sealed partial class ConsumablesService
         {
             Station(station);
             var location = new AtStation(station);
-            if (!_consumables.TryGetValue(id, out var consumable))
+            if (!_ledger.TryFind(id, out var consumable))
             {
                 RegisterArrival(id, location);
                 return new NotificationReport([]);
@@ -60,7 +60,7 @@ public sealed partial class ConsumablesService
                 : NeedsCheckReason.NotNeeded;
             Put(consumable with { Location = location, Check = check });
             NoteArrival(id, location);
-            ReleaseReservations(id);
+            _ledger.ReleaseAll(id);
             return new NotificationReport(lost ? [] : [id]);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -81,18 +81,18 @@ public sealed partial class ConsumablesService
         var station = await LockedAsync(() =>
         {
             var kind = VarietyKind(variety);
-            if (!_consumables.TryGetValue(id, out var consumable) || consumable.Location is not AtStation at || !consumable.NeedsCheck)
+            if (!_ledger.TryFind(id, out var consumable) || consumable.Location is not AtStation at || !consumable.NeedsCheck)
             {
                 return (StationId?)null;
             }
 
-            _consumables[id] = consumable with
+            _ledger.Put(consumable with
             {
                 Variety = variety,
                 Kind = kind,
                 Condition = condition,
                 Check = NeedsCheckReason.NotNeeded,
-            };
+            });
             Record(id, [new CorrectedAtStation(by, variety, condition), .. HistoryChanges.CheckChanges(consumable.Check, NeedsCheckReason.NotNeeded)]);
             if (_arrivedUnregistered.Remove(id) && condition == ConsumableCondition.New)
             {
@@ -122,12 +122,12 @@ public sealed partial class ConsumablesService
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_consumables.TryGetValue(id, out var consumable) || consumable.Location is not AtStation at)
+            if (!_ledger.TryFind(id, out var consumable) || consumable.Location is not AtStation at)
             {
                 return ShipmentResult.NotAtStation;
             }
 
-            _shipping.Add(id);
+            _ledger.RequestShipping(id);
             await stations.RequestShipmentAsync(at.Station, id, cancellationToken).ConfigureAwait(false);
             Record(id, [new ShipmentRequested(by)]);
             return ShipmentResult.Requested;
@@ -152,8 +152,8 @@ public sealed partial class ConsumablesService
                 return new NotificationReport([id]);
             }
 
-            ReleaseReservations(id);
-            _arrivals.Remove(id);
+            _ledger.ReleaseAll(id);
+            _ledger.ForgetArrival(id);
             _arrivedUnregistered.Remove(id);
             return new NotificationReport(consumable.Location == new AtStation(station) ? [] : [id]);
         }, cancellationToken).ConfigureAwait(false);
@@ -174,15 +174,15 @@ public sealed partial class ConsumablesService
             _persistence.RemoveExpectedArrival(id);
             var kind = VarietyKind(variety);
             var check = Unhandled(location.Station, kind) ? NeedsCheckReason.UnhandledKind : NeedsCheckReason.NotNeeded;
-            Put(new ConsumableView(id, variety, kind, ConsumableCondition.New, location, check));
+            Put(new ConsumableItem(id, variety, kind, ConsumableCondition.New, location, check));
         }
         else
         {
-            Put(new ConsumableView(id, null, null, ConsumableCondition.New, location, NeedsCheckReason.UnregisteredId));
+            Put(new ConsumableItem(id, null, null, ConsumableCondition.New, location, NeedsCheckReason.UnregisteredId));
         }
 
         NoteArrival(id, location);
-        if (_consumables[id].Variety is { } arrived)
+        if (_ledger[id].Variety is { } arrived)
         {
             NoteReplenished(arrived);
         }

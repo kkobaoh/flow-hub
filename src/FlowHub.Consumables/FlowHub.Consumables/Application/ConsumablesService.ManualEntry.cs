@@ -28,7 +28,7 @@ public sealed partial class ConsumablesService
         {
             var kind = VarietyKind(variety);
             EnsureManualLocation(location);
-            if (_consumables.ContainsKey(id))
+            if (_ledger.Contains(id))
             {
                 return ManualEntryResult.AlreadyRegistered;
             }
@@ -43,7 +43,7 @@ public sealed partial class ConsumablesService
                 _persistence.RemoveExpectedArrival(id);
             }
 
-            _consumables[id] = new ConsumableView(id, variety, kind, condition, location);
+            _ledger.Put(new ConsumableItem(id, variety, kind, condition, location));
             Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
             NoteArrival(id, location);
             return ManualEntryResult.Saved;
@@ -76,16 +76,15 @@ public sealed partial class ConsumablesService
                 return ManualEntryResult.SlotTaken;
             }
 
-            var before = _consumables[id];
-            NoteDeparture(id, before.Location, location);
-            _consumables[id] = before with { Variety = variety, Kind = kind, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded };
+            var before = _ledger[id];
+            _ledger.Put(before with { Variety = variety, Kind = kind, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded });
             Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
-            ReleaseReservations(id);
-            _designations.Remove(id);
+            _ledger.ReleaseAll(id);
+            _ledger.ForgetDesignation(id);
             _arrivedUnregistered.Remove(id);
             if (before.Location != location)
             {
-                _arrivals.Remove(id);
+                _ledger.ForgetArrival(id);
                 NoteArrival(id, location);
             }
 
@@ -109,11 +108,11 @@ public sealed partial class ConsumablesService
                 return refusal;
             }
 
-            ReleaseReservations(id);
-            _designations.Remove(id);
-            _arrivals.Remove(id);
+            _ledger.ReleaseAll(id);
+            _ledger.ForgetDesignation(id);
+            _ledger.ForgetArrival(id);
             _arrivedUnregistered.Remove(id);
-            _consumables.Remove(id);
+            _ledger.Erase(id);
             Record(id, [new ManuallyDeleted(by)]);
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
@@ -127,12 +126,12 @@ public sealed partial class ConsumablesService
     /// </summary>
     private ManualEntryResult? EditRefusal(ConsumableId id)
     {
-        if (!_consumables.TryGetValue(id, out var consumable))
+        if (!_ledger.TryFind(id, out var consumable))
         {
             return ManualEntryResult.NotFound;
         }
 
-        return consumable.Location is OnAgv or InProcessing or AtTransferUnit || _shipping.Contains(id)
+        return consumable.Location is OnAgv or InProcessing or AtTransferUnit || _ledger.IsShipping(id)
             ? ManualEntryResult.NotEditable
             : null;
     }
@@ -164,7 +163,7 @@ public sealed partial class ConsumablesService
             return false;
         }
 
-        var occupied = _consumables.Values
+        var occupied = _ledger.Items
             .Where(c => c.Id != except)
             .Any(c => c.Location switch
             {

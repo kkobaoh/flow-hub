@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Application;
@@ -8,9 +9,6 @@ namespace FlowHub.Consumables.Application;
 /// </summary>
 public sealed partial class ConsumablesService
 {
-    /// <summary>指名（消耗品 → 届け先の装置）。条件に合わなくなったものは、参照するときに外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _designations = [];
-
     /// <summary>
     /// 届ける消耗品を指名する。ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものに限る（登録されていないものも、指名できないものとして断る）。
     /// </summary>
@@ -19,13 +17,11 @@ public sealed partial class ConsumablesService
         {
             ArgumentNullException.ThrowIfNull(by);
             Layout(device);
-            ForgetInvalidDesignations();
-            if (!_consumables.TryGetValue(id, out var consumable) || !IsDeliverable(consumable) || _deliveries.ContainsKey(id) || _designations.ContainsKey(id))
+            if (!_ledger.Designate(id, device))
             {
                 return DesignationResult.NotDesignatable;
             }
 
-            _designations[id] = device;
             Record(id, [new Designated(by, device)]);
             return DesignationResult.Designated;
         });
@@ -35,7 +31,7 @@ public sealed partial class ConsumablesService
         Locked(() =>
         {
             ArgumentNullException.ThrowIfNull(by);
-            if (_designations.Remove(id, out var device))
+            if (_ledger.CancelDesignation(id, out var device))
             {
                 Record(id, [new DesignationCanceled(by, device)]);
             }
@@ -46,7 +42,7 @@ public sealed partial class ConsumablesService
         Locked(() =>
         {
             ForgetInvalidDesignations();
-            return _designations.ContainsKey(id);
+            return _ledger.IsDesignated(id);
         });
 
     /// <summary>
@@ -56,28 +52,16 @@ public sealed partial class ConsumablesService
         Locked(() =>
         {
             ForgetInvalidDesignations();
-            return _designations
-                .Where(pair => pair.Value == device && _consumables[pair.Key].Variety == variety && !_deliveries.ContainsKey(pair.Key))
-                .Select(pair => pair.Key)
-                .OrderBy(ArrivalOrder)
-                .ToArray();
+            return _ledger.DesignatedFor(device, variety);
         });
 
     /// <summary>
     /// ステーションにある、要確認でない新品で、出庫を頼んでいないもの（届けられるもの）か。
     /// </summary>
-    private bool IsDeliverable(ConsumableView consumable) =>
-        consumable is { Location: AtStation, Condition: ConsumableCondition.New, NeedsCheck: false, Variety: not null }
-        && !_shipping.Contains(consumable.Id);
+    private bool IsDeliverable(ConsumableItem consumable) => _ledger.IsDeliverable(consumable);
 
     /// <summary>
     /// 条件に合わなくなった（積み込んだ、出庫した、要確認になったなど）指名を外す。
     /// </summary>
-    private void ForgetInvalidDesignations()
-    {
-        foreach (var id in _designations.Keys.Where(id => !_consumables.TryGetValue(id, out var c) || !IsDeliverable(c)).ToArray())
-        {
-            _designations.Remove(id);
-        }
-    }
+    private void ForgetInvalidDesignations() => _ledger.ForgetInvalidDesignations();
 }

@@ -243,7 +243,7 @@ public sealed partial class ConsumablesService
     private bool IsDeviceInUse(DeviceId device)
     {
         ForgetInvalidDesignations();
-        return _consumables.Values.Any(c => c.Location switch
+        return _ledger.Items.Any(c => c.Location switch
             {
                 InStocker s => s.Device == device,
                 InProcessing p => p.Device == device,
@@ -254,8 +254,8 @@ public sealed partial class ConsumablesService
             })
             || _placedPlates.Keys.Any(k => k.Device == device)
             || _plateRequests.All.Any(r => r.Device == device)
-            || _deliveries.ContainsValue(device)
-            || _designations.ContainsValue(device)
+            || _ledger.HasDeliveryTo(device)
+            || _ledger.HasDesignationTo(device)
             || _pending.Values.Any(p => p.Device == device);
     }
 
@@ -268,21 +268,21 @@ public sealed partial class ConsumablesService
     /// 返す先のステーションは、まだ記録していないので、その種類の回収の予約と、AGV に積んだものがあれば予定があるとみなす。
     /// </summary>
     private bool IsKindInUseAt(StationId station, ConsumableKind kind) =>
-        _consumables.Values.Any(c => c.Kind == kind && (c.Location is AtStation at && at.Station == station || c.Location is OnAgv || _recoveries.Contains(c.Id)))
+        _ledger.Items.Any(c => c.Kind == kind && (c.Location is AtStation at && at.Station == station || c.Location is OnAgv || _ledger.IsReservedForRecovery(c.Id)))
         || _pending.Values.Any(p => p.Station == station);
 
     private bool IsStationInUse(StationId station) =>
-        _consumables.Values.Any(c => c.Location is AtStation at && at.Station == station || c.Location is OnAgv)
+        _ledger.Items.Any(c => c.Location is AtStation at && at.Station == station || c.Location is OnAgv)
         || _pending.Values.Any(p => p.Station == station)
-        || _deliveries.Count > 0
-        || _recoveries.Count > 0;
+        || _ledger.HasDeliveries
+        || _ledger.HasRecoveries;
 
     /// <summary>
     /// 装置のふさがっているスロット（減らせない）：消耗品があるスロット（所在不明でスロットがわかっているものを含む）、
     /// 届ける入れ先に決めたスロット、加工中の消耗品の元のスロット。
     /// </summary>
     private HashSet<SlotRef> OccupiedSlots(DeviceId device) =>
-        _consumables.Values
+        _ledger.Items
             .Select(c => c.Location switch
             {
                 InStocker s when s.Device == device => s.Slot,

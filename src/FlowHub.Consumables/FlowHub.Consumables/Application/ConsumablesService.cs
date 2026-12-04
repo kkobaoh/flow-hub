@@ -22,6 +22,8 @@ public sealed record ConsumableView(
 {
     /// <summary>人の確認が要る。</summary>
     public bool NeedsCheck => Check != NeedsCheckReason.NotNeeded;
+
+    internal static ConsumableView From(ConsumableItem item) => new(item.Id, item.Variety, item.Kind, item.Condition, item.Location, item.Check);
 }
 
 /// <summary>
@@ -74,21 +76,10 @@ public sealed partial class ConsumablesService(
     private readonly Dictionary<ConsumableKind, ConsumableKindSettings> _kinds = [];
     private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
     private readonly Dictionary<DeviceId, DeviceStockerSetting> _settings = [];
-    private readonly Dictionary<ConsumableId, ConsumableView> _consumables = [];
+
+    /// <summary>消耗品の台帳（記録、予約、指名、入庫した順）。変わり方の決まりは台帳が持ち、ここは保存、通信、イベント、これまでの動きを受け持つ。</summary>
+    private readonly ConsumableLedger _ledger = new();
     private readonly Dictionary<TransportId, PendingTransfer> _pending = [];
-
-    /// <summary>ステーションに入庫した順の番号（先入れ先出しの基準）と日時。DB には残さない（在庫と所在と一緒に、未決事項 #9 で決める）。</summary>
-    private readonly Dictionary<ConsumableId, Arrival> _arrivals = [];
-    private long _nextArrival = 1;
-
-    /// <summary>届ける予約（消耗品 → 届け先の装置）。装置で降ろしたら外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _deliveries = [];
-
-    /// <summary>回収の予約。装置から積み込んだら外す。</summary>
-    private readonly HashSet<ConsumableId> _recoveries = [];
-
-    /// <summary>廃棄リクエストを受けた消耗品と装置。装置から積み込んだら外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _discards = [];
 
     /// <summary>品種ごとの、補充を頼んで、まだ入庫されていない数。</summary>
     private readonly Dictionary<VarietyId, int> _outstanding = [];
@@ -99,9 +90,6 @@ public sealed partial class ConsumablesService(
     /// <summary>未登録の ID として入庫した（品種の対応がなかった）消耗品。新品と直したら、補充の入庫に数える。</summary>
     private readonly HashSet<ConsumableId> _arrivedUnregistered = [];
 
-    /// <summary>消耗品を出したステーション（回収したものを返す先）。DB には残さず、再起動したら、わからないものとする。</summary>
-    private readonly Dictionary<ConsumableId, StationId> _origins = [];
-
     /// <summary>ステーションの選び方。</summary>
     private StationSelectionRule _stationSelection = StationSelectionRule.Nearest;
 
@@ -110,9 +98,6 @@ public sealed partial class ConsumablesService(
 
     /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数（ステーションの知らせを正とする）。</summary>
     private readonly Dictionary<(StationId Station, PlateTypeId PlateType), int> _emptyPlates = [];
-
-    /// <summary>出庫を頼んで、まだ出ていない消耗品（届ける候補にしない）。</summary>
-    private readonly HashSet<ConsumableId> _shipping = [];
 
     public void Dispose() => _gate.Dispose();
 
@@ -239,9 +224,7 @@ public sealed partial class ConsumablesService(
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
     public ConsumableOrigin OriginOf(ConsumableId id) => Locked(() =>
-        _consumables.TryGetValue(id, out var consumable) && consumable.Location is not AtStation && _origins.TryGetValue(id, out var station)
-            ? ConsumableOrigin.From(station)
-            : ConsumableOrigin.Unknown);
+        _ledger.OriginOf(id) is { } station ? ConsumableOrigin.From(station) : ConsumableOrigin.Unknown);
 
     /// <summary>消耗品の種類の設定。</summary>
     /// <exception cref="InvalidOperationException">消耗品の種類を決めていないとき。</exception>
@@ -287,23 +270,23 @@ public sealed partial class ConsumablesService(
         ArgumentNullException.ThrowIfNull(location);
         Locked(() =>
         {
-            if (_consumables.ContainsKey(id))
+            if (_ledger.Contains(id))
             {
                 throw new InvalidOperationException($"消耗品 {id} はすでに登録されています。");
             }
 
-            Put(new ConsumableView(id, variety, kind, condition, location));
+            Put(new ConsumableItem(id, variety, kind, condition, location));
             NoteArrival(id, location);
         });
     }
 
-    public ConsumableView GetConsumable(ConsumableId id) => Locked(() => Consumable(id));
+    public ConsumableView GetConsumable(ConsumableId id) => Locked(() => ConsumableView.From(Consumable(id)));
 
     /// <summary>消耗品の今の様子。登録されていなければ（出庫して記録から消えたものなど）false。</summary>
     public bool TryGetConsumable(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ConsumableView? view)
     {
-        var found = Locked(() => _consumables.GetValueOrDefault(id));
-        view = found;
+        var found = Locked(() => _ledger.Find(id));
+        view = found is null ? null : ConsumableView.From(found);
         return found is not null;
     }
 
@@ -312,7 +295,7 @@ public sealed partial class ConsumablesService(
     ConsumableVariety IConsumablesPlanning.VarietyOf(ConsumableId id) => Locked(() => VarietyOf(Consumable(id)));
 
     ConsumableVariety IConsumablesPlanning.VarietyOrUnknown(ConsumableId id) =>
-        Locked(() => _consumables.TryGetValue(id, out var consumable) ? VarietyOf(consumable) : ConsumableVariety.Unknown);
+        Locked(() => _ledger.TryFind(id, out var consumable) ? VarietyOf(consumable) : ConsumableVariety.Unknown);
 
     IReadOnlyList<ConsumableKind> IConsumablesPlanning.KindsOf(IReadOnlyList<ConsumableId> ids)
     {
@@ -408,7 +391,7 @@ public sealed partial class ConsumablesService(
                 throw new InvalidOperationException($"消耗品 {id} は装置 {device} のストッカーにありません。");
             }
 
-            _discards[id] = device;
+            _ledger.RequestDiscard(id, device);
             return Task.CompletedTask;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -428,14 +411,14 @@ public sealed partial class ConsumablesService(
     {
         var layout = Layout(device);
         var capacity = layout.SlotsPerStocker.Sum();
-        var inStocker = _consumables.Values.Where(c => c.Location is InStocker s && s.Device == device).ToArray();
-        var atTransferUnit = _consumables.Values.Where(c => c.Location is AtTransferUnit u && u.Device == device).ToArray();
-        var lostAtSlot = _consumables.Values.Where(c => c.Location is LostInSlot u && u.Device == device).ToArray();
-        var reserved = _deliveries.Where(pair => pair.Value == device).Select(pair => _consumables[pair.Key]).ToArray();
+        var inStocker = _ledger.Items.Where(c => c.Location is InStocker s && s.Device == device).ToArray();
+        var atTransferUnit = _ledger.Items.Where(c => c.Location is AtTransferUnit u && u.Device == device).ToArray();
+        var lostAtSlot = _ledger.Items.Where(c => c.Location is LostInSlot u && u.Device == device).ToArray();
+        var reserved = _ledger.ReservedFor(device).ToArray();
 
         var free = Math.Max(0, capacity - inStocker.Length - atTransferUnit.Length - lostAtSlot.Length - reserved.Length);
         var mismatches = lostAtSlot
-            .Where(c => !_recoveries.Contains(c.Id))
+            .Where(c => !_ledger.IsReservedForRecovery(c.Id))
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Mismatch))
             .ToArray();
@@ -458,16 +441,16 @@ public sealed partial class ConsumablesService(
                     .Select(c => new StockedItem(c.Id, c.Variety!, c.Condition))
                     .ToArray(),
                 inbound,
-                _recoveries));
+                _ledger.Recoveries));
 
         var discards = inStocker
-            .Where(c => _discards.ContainsKey(c.Id) && !_recoveries.Contains(c.Id))
+            .Where(c => _ledger.IsDiscardRequested(c.Id) && !_ledger.IsReservedForRecovery(c.Id))
             .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
             .Select(c => new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), RecoveryReason.Discard));
         var recoveries = mismatches
             .Concat(evaluation.Recoveries.Select(r =>
             {
-                var c = _consumables[r.Id];
+                var c = _ledger[r.Id];
                 return new DeviceRecovery(c.Id, VarietyOf(c), KnownKind(c), r.Reason);
             }))
             .Concat(discards)
@@ -485,9 +468,9 @@ public sealed partial class ConsumablesService(
     public IReadOnlyList<StationStock> GetStationStock(VarietyId variety) => Locked(() =>
     {
         ForgetInvalidDesignations();
-        return _consumables.Values
-            .Where(c => c.Variety == variety && IsDeliverable(c) && !_deliveries.ContainsKey(c.Id) && !_designations.ContainsKey(c.Id) && !IsOnMadePlate(c.Id))
-            .OrderBy(c => ArrivalOrder(c.Id))
+        return _ledger.Items
+            .Where(c => c.Variety == variety && _ledger.IsFreeStock(c) && !IsOnMadePlate(c.Id))
+            .OrderBy(c => _ledger.ArrivalOrder(c.Id))
             .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))
             .ToArray();
     });
@@ -496,14 +479,12 @@ public sealed partial class ConsumablesService(
     /// 搬送を取りやめて、AGV が積んだまま止まっている消耗品（その搬送で積み込んだもの。ID の順）。
     /// </summary>
     public IReadOnlyList<CarriedConsumable> GetCarried(TransportId transport) => Locked(() =>
-        _consumables.Values
-            .Where(c => c.Location is OnAgv onAgv && onAgv.Transport == transport)
-            .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
+        _ledger.Carried(transport)
             .Select(c => new CarriedConsumable(
                 c.Id,
                 VarietyOf(c),
                 Deliverable: c is { Condition: ConsumableCondition.New, NeedsCheck: false, Variety: not null },
-                ReservedFor: _deliveries.TryGetValue(c.Id, out var device) ? DeviceTarget.To(device) : DeviceTarget.None))
+                ReservedFor: _ledger.TryGetDeliveryTarget(c.Id, out var device) ? DeviceTarget.To(device) : DeviceTarget.None))
             .ToArray());
 
     /// <summary>
@@ -518,7 +499,7 @@ public sealed partial class ConsumablesService(
             foreach (var id in ids)
             {
                 Consumable(id);
-                _deliveries[id] = device;
+                _ledger.ReserveForDelivery(id, device);
             }
         });
     }
@@ -534,7 +515,7 @@ public sealed partial class ConsumablesService(
             foreach (var id in ids)
             {
                 Consumable(id);
-                _recoveries.Add(id);
+                _ledger.ReserveForRecovery(id);
             }
         });
     }
@@ -549,8 +530,7 @@ public sealed partial class ConsumablesService(
         {
             foreach (var id in ids)
             {
-                _deliveries.Remove(id);
-                _recoveries.Remove(id);
+                _ledger.ReleasePlanned(id);
             }
         });
     }
@@ -657,7 +637,7 @@ public sealed partial class ConsumablesService(
                 return false; // 許可を出していない（断った、など）
             }
 
-            foreach (var id in pending.Expected.Where(_consumables.ContainsKey))
+            foreach (var id in pending.Expected.Where(_ledger.Contains))
             {
                 MarkLost(id);
             }
@@ -690,13 +670,16 @@ public sealed partial class ConsumablesService(
                 throw new InvalidOperationException($"搬送 {transport} には、受け渡しの許可を出していません。");
             }
 
-            var unknown = transferred.Where(id => !_consumables.ContainsKey(id)).ToArray();
+            var unknown = transferred.Where(id => !_ledger.Contains(id)).ToArray();
             foreach (var id in transferred.Except(unknown))
             {
                 var location = LocationAfter(pending, transport, id);
-                Put(_consumables[id] with { Location = location });
+                Put(_ledger[id] with { Location = location });
                 NoteArrival(id, location);
-                ForgetReservations(pending, id);
+                if (pending.Device is not null)
+                {
+                    _ledger.ForgetAfterDeviceTransfer(pending.Side, id);
+                }
             }
 
             // できる前に積んだプレートは、積んだものが中身（食い違いにはしない）
@@ -727,39 +710,9 @@ public sealed partial class ConsumablesService(
     // ---- 内部 ----
 
     /// <summary>
-    /// 装置で降ろしたら届ける予約を、装置から積み込んだら回収の予約と廃棄リクエストを外す（もう所在で数えられるため）。
-    /// </summary>
-    private void ForgetReservations(PendingTransfer pending, ConsumableId id)
-    {
-        if (pending.Device is null)
-        {
-            return;
-        }
-
-        if (pending.Side == TransferSide.Unload)
-        {
-            _deliveries.Remove(id);
-        }
-        else
-        {
-            _recoveries.Remove(id);
-            _discards.Remove(id);
-        }
-    }
-
-    /// <summary>
     /// ステーションに入ったら、入庫した順の番号と日時を付ける。
     /// </summary>
-    private void NoteArrival(ConsumableId id, ConsumableLocation location)
-    {
-        if (location is AtStation)
-        {
-            _arrivals[id] = new Arrival(_nextArrival++, timeProvider.GetUtcNow());
-        }
-    }
-
-    /// <summary>入庫した順の番号（ステーションに入っていなければ 0）。</summary>
-    private long ArrivalOrder(ConsumableId id) => _arrivals.TryGetValue(id, out var arrival) ? arrival.Order : 0;
+    private void NoteArrival(ConsumableId id, ConsumableLocation location) => _ledger.NoteArrival(id, location, timeProvider.GetUtcNow());
 
     /// <summary>装置からの通知が記録と食い違っていたら、知らせる。</summary>
     private async Task PublishMismatchAsync(DeviceId device, DeviceReportKind kind, NotificationReport report, CancellationToken cancellationToken)
@@ -785,13 +738,11 @@ public sealed partial class ConsumablesService(
         publisher.PublishAsync(new StockChanged(EventMetadata.Start($"stock:{correlationId}", timeProvider)), cancellationToken);
 
     /// <summary>装置にある消耗品の消耗品の種類（装置にあるものは、必ずわかっている）。</summary>
-    private static ConsumableKind KnownKind(ConsumableView consumable) =>
+    private static ConsumableKind KnownKind(ConsumableItem consumable) =>
         consumable.Kind ?? throw new InvalidOperationException($"消耗品 {consumable.Id} の消耗品の種類がわかりません。");
 
-    private ConsumableView Consumable(ConsumableId id) =>
-        _consumables.TryGetValue(id, out var consumable)
-            ? consumable
-            : throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
+    private ConsumableItem Consumable(ConsumableId id) =>
+        _ledger.Find(id) ?? throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
 
     private DeviceLayout Layout(DeviceId device) =>
         _devices.TryGetValue(device, out var layout)
@@ -969,7 +920,7 @@ public sealed partial class ConsumablesService(
     {
         var layout = Layout(device);
 
-        var taken = _consumables.Values
+        var taken = _ledger.Items
             .Select(c => c.Location switch
             {
                 InStocker stocker when stocker.Device == device => stocker.Slot,
@@ -980,7 +931,7 @@ public sealed partial class ConsumablesService(
             .OfType<SlotRef>()
             .Concat(_pending.Values.Where(p => p.Device == device && p.Side == TransferSide.Unload).SelectMany(p => p.Slots.Values))
             .ToHashSet();
-        var homes = _consumables.Values
+        var homes = _ledger.Items
             .Select(c => c.Location is InProcessing processing && processing.Device == device ? SlotOf(processing.HomeSlot) : null)
             .OfType<SlotRef>()
             .ToHashSet();
@@ -1023,7 +974,7 @@ public sealed partial class ConsumablesService(
     /// </summary>
     private bool TryGetStockerSlot(DeviceId device, ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SlotRef? slot)
     {
-        switch (_consumables.TryGetValue(id, out var consumable) ? consumable.Location : null)
+        switch (_ledger.TryFind(id, out var consumable) ? consumable.Location : null)
         {
             case InStocker stocker when stocker.Device == device:
                 slot = stocker.Slot;
@@ -1081,33 +1032,20 @@ public sealed partial class ConsumablesService(
     /// 消耗品の様子を置き換え（なければ加え）、変わり方（所在、新品・中古品、入れ先のスロット、要確認）を、これまでの動きに残す。
     /// 手入力のように、何をしたかを別に残すときは使わない。
     /// </summary>
-    private void Put(ConsumableView after)
+    private void Put(ConsumableItem after)
     {
-        var before = _consumables.GetValueOrDefault(after.Id);
-        NoteDeparture(after.Id, before?.Location, after.Location);
-        _consumables[after.Id] = after;
+        var before = _ledger.Put(after);
         Record(after.Id, HistoryChanges.Between(before is null ? null : StateOf(before), StateOf(after)));
-    }
-
-    /// <summary>ステーションを出たら、出したステーションを覚える（回収したものを返す先）。</summary>
-    private void NoteDeparture(ConsumableId id, ConsumableLocation? before, ConsumableLocation after)
-    {
-        if (before is AtStation from && after is not AtStation)
-        {
-            _origins[id] = from.Station;
-        }
     }
 
     /// <summary>消耗品を記録から消し（システムの外に出た）、これまでの動きに残す。</summary>
     /// <returns>消した消耗品。記録になければ null。</returns>
-    private ConsumableView? Drop(ConsumableId id)
+    private ConsumableItem? Drop(ConsumableId id)
     {
-        if (!_consumables.Remove(id, out var removed))
+        if (_ledger.Drop(id) is not { } removed)
         {
             return null;
         }
-
-        _origins.Remove(id);
 
         Record(id, HistoryChanges.Between(StateOf(removed), null));
         return removed;
@@ -1124,7 +1062,7 @@ public sealed partial class ConsumablesService(
         }
     }
 
-    private static ConsumableState StateOf(ConsumableView view) => new(view.Location, view.Condition, view.Check);
+    private static ConsumableState StateOf(ConsumableItem view) => new(view.Location, view.Condition, view.Check);
 
     private void Locked(Action action) => Locked(() =>
     {
@@ -1145,9 +1083,6 @@ public sealed partial class ConsumablesService(
         }
     }
 
-    /// <summary>ステーションに入った順の番号と日時。</summary>
-    private sealed record Arrival(long Order, DateTimeOffset At);
-
     /// <summary>
     /// 許可を出して、完了の通知を待っている受け渡し。
     /// </summary>
@@ -1166,7 +1101,7 @@ public sealed partial class ConsumablesService(
     }
 
     /// <summary>ほかのコンテキストに見せる品種（わからないこともある）。</summary>
-    private static ConsumableVariety VarietyOf(ConsumableView consumable) =>
+    private static ConsumableVariety VarietyOf(ConsumableItem consumable) =>
         consumable.Variety is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown;
 
     /// <summary>決まっていればそのスロット。</summary>

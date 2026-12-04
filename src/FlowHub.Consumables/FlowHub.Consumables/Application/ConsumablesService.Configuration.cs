@@ -36,7 +36,7 @@ public sealed partial class ConsumablesService
                 pair.Key,
                 pair.Value.Kind,
                 _expected.Where(e => e.Value == pair.Key).Select(e => e.Key).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
-                _consumables.Values.Where(c => c.Variety == pair.Key).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
+                _ledger.Items.Where(c => c.Variety == pair.Key).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray(),
                 IsVarietyInUse(pair.Key)))
             .ToArray();
         return new ConsumablesConfigurationView(processTypes, varieties, DeviceConfigurations(), StationConfigurations())
@@ -323,7 +323,7 @@ public sealed partial class ConsumablesService
     public Task<ConfigurationChangeResult> AddExpectedArrivalAsync(ConsumableId id, VarietyId variety, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"arrival:{id}", () =>
         {
-            if (_expected.ContainsKey(id) || _consumables.ContainsKey(id))
+            if (_expected.ContainsKey(id) || _ledger.Contains(id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
@@ -361,7 +361,7 @@ public sealed partial class ConsumablesService
 
     /// <summary>品種が使われているか（消耗品の記録にあるか、ストッカーの設定で1個以上にしている装置がある）。</summary>
     private bool IsVarietyInUse(VarietyId variety) =>
-        _consumables.Values.Any(c => c.Variety == variety)
+        _ledger.Items.Any(c => c.Variety == variety)
         || _settings.Values.Any(setting => setting.Includes(variety));
 
     /// <summary>ロックの中で構成を変え、保存したら在庫が変わったことを知らせる（保存はロックの中で、知らせるのはロックの外で）。</summary>

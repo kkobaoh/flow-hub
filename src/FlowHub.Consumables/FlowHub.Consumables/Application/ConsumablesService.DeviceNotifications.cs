@@ -1,3 +1,4 @@
+using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Application;
@@ -20,7 +21,7 @@ public sealed partial class ConsumablesService
             var home = consumable.Location is InStocker stocker && stocker.Device == device ? stocker.Slot : (SlotRef?)null;
 
             Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home is { } homeSlot ? SlotHint.At(homeSlot) : SlotHint.None) });
-            ReleaseReservations(id);
+            _ledger.ReleaseAll(id);
             return new NotificationReport(home is null ? [id] : []);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -51,7 +52,7 @@ public sealed partial class ConsumablesService
                 mismatched.Add(other.Id);
             }
 
-            Put(_consumables[id] with { Location = new InStocker(device, slot) });
+            Put(_ledger[id] with { Location = new InStocker(device, slot) });
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -116,7 +117,7 @@ public sealed partial class ConsumablesService
     {
         EnsureSlot(device, slot);
         var recorded = AtSlot(device, slot).ToArray();
-        var kind = _consumables.TryGetValue(actual, out var known)
+        var kind = _ledger.TryFind(actual, out var known)
             ? known.Kind
             : KindForUnknown(device, recorded);
 
@@ -128,15 +129,15 @@ public sealed partial class ConsumablesService
         var location = new LostInSlot(device, slot);
         Put(known is not null
             ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
-            : new ConsumableView(actual, null, kind, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
-        ReleaseReservations(actual);
+            : new ConsumableItem(actual, null, kind, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
+        _ledger.ReleaseAll(actual);
     }
 
     /// <summary>
     /// 未登録の消耗品の消耗品の種類。記録上そのスロットにあった消耗品の消耗品の種類を使う。
     /// 記録上何もなければ、装置の設定にある消耗品の種類が1つだけならそれを使い、そうでなければエラーにする。
     /// </summary>
-    private ConsumableKind KindForUnknown(DeviceId device, ConsumableView[] recorded)
+    private ConsumableKind KindForUnknown(DeviceId device, ConsumableItem[] recorded)
     {
         if (recorded.Select(c => c.Kind).FirstOrDefault(k => k is not null) is { } known)
         {
@@ -152,23 +153,14 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>そのスロットにあると記録されている消耗品（ストッカーにあるものと、現物がスロットにある所在不明のもの）。</summary>
-    private IEnumerable<ConsumableView> AtSlot(DeviceId device, SlotRef slot) =>
-        _consumables.Values.Where(c => c.Location == new InStocker(device, slot) || c.Location == new LostInSlot(device, slot));
+    private IEnumerable<ConsumableItem> AtSlot(DeviceId device, SlotRef slot) =>
+        _ledger.Items.Where(c => c.Location == new InStocker(device, slot) || c.Location == new LostInSlot(device, slot));
 
     /// <summary>所在不明にし、付いていた予約を解く。</summary>
     private void MarkLost(ConsumableId id)
     {
-        Put(_consumables[id] with { Location = new LostLocation() });
-        ReleaseReservations(id);
-    }
-
-    /// <summary>届ける・回収する予約と、廃棄リクエストを外す。</summary>
-    private void ReleaseReservations(ConsumableId id)
-    {
-        _deliveries.Remove(id);
-        _recoveries.Remove(id);
-        _discards.Remove(id);
-        _shipping.Remove(id);
+        Put(_ledger[id] with { Location = new LostLocation() });
+        _ledger.ReleaseAll(id);
     }
 
     private void EnsureSlot(DeviceId device, SlotRef slot)

@@ -55,9 +55,9 @@ public sealed partial class ConsumablesService
                 var kind = VarietyKind(placeSetting.Counts.First(c => c.Value > 0).Key);
                 var plate = KindSettings(kind).Carriage is PlateCarriage carriage ? carriage.Plate : throw new InvalidOperationException($"{kind.Name} はプレート搬送ではありません。");
                 var contents = placeSetting.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value)).ToArray();
-                var designated = _designations
-                    .Where(d => d.Value == device && _consumables[d.Key].Variety is { } variety && placeSetting.Counts.GetValueOrDefault(variety) > 0)
-                    .Select(d => d.Key)
+                var designated = _ledger.DesignatedTo(device)
+                    .Where(c => c.Variety is { } variety && placeSetting.Counts.GetValueOrDefault(variety) > 0)
+                    .Select(c => c.Id)
                     .OrderBy(id => id.Value, StringComparer.Ordinal)
                     .ToArray();
                 needs.Add(new PlateNeed(device, place, kind, plate, contents, designated, placeSetting.Priority, _placeSince.GetValueOrDefault((device, place), timeProvider.GetUtcNow())));
@@ -228,7 +228,7 @@ public sealed partial class ConsumablesService
             }
 
             Apply(change);
-            var matches = PlateRequestBook.ContentsMatch(done, made.Select(id => _consumables.TryGetValue(id, out var c) ? c.Variety : null));
+            var matches = PlateRequestBook.ContentsMatch(done, made.Select(id => _ledger.TryFind(id, out var c) ? c.Variety : null));
             return (true, !matches, (StationId?)done.Station);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -328,26 +328,25 @@ public sealed partial class ConsumablesService
             return false;
         }
 
-        if (need.Designated.Any(id => _consumables[id].Location != new AtStation(station)))
+        if (need.Designated.Any(id => _ledger[id].Location != new AtStation(station)))
         {
             return false;
         }
 
         return need.Contents.All(c =>
         {
-            var designated = need.Designated.Count(id => _consumables[id].Variety == c.Variety);
+            var designated = need.Designated.Count(id => _ledger[id].Variety == c.Variety);
             return FreeStock(station, c.Variety).Length - Pending(station, c.Variety) >= c.Count - designated;
         });
     }
 
     /// <summary>そのステーションの、届けられる（予約も指名もしていない、プレートに載せていない）その品種の新品。</summary>
-    private ConsumableView[] FreeStock(StationId station, VarietyId variety) =>
-        [.. _consumables.Values.Where(c => c.Variety == variety && c.Location == new AtStation(station) && IsDeliverable(c)
-            && !_deliveries.ContainsKey(c.Id) && !_designations.ContainsKey(c.Id) && !IsOnMadePlate(c.Id))];
+    private ConsumableItem[] FreeStock(StationId station, VarietyId variety) =>
+        [.. _ledger.Items.Where(c => c.Variety == variety && c.Location == new AtStation(station) && _ledger.IsFreeStock(c) && !IsOnMadePlate(c.Id))];
 
     /// <summary>そのステーションに頼んでいて、まだできていないプレートに載せるその品種の数（指名したものを除く）。</summary>
     private int Pending(StationId station, VarietyId variety) =>
-        _plateRequests.PendingCount(station, variety, id => _consumables.TryGetValue(id, out var c) ? c.Variety : null);
+        _plateRequests.PendingCount(station, variety, id => _ledger.TryFind(id, out var c) ? c.Variety : null);
 
     /// <summary>そのステーションの空のプレートのうち、頼んでいてまだできていないプレートに使うぶんを除いた枚数。</summary>
     private int FreeEmptyPlates(StationId station, PlateTypeId plateType) =>
@@ -358,7 +357,7 @@ public sealed partial class ConsumablesService
 
     /// <summary>そのステーションにある、載せる品種のうち一番古いものの入庫した順。</summary>
     private long OldestArrivalAt(StationId station, PlateNeed need) =>
-        need.Contents.SelectMany(c => FreeStock(station, c.Variety)).Select(c => ArrivalOrder(c.Id)).DefaultIfEmpty(long.MaxValue).Min();
+        need.Contents.SelectMany(c => FreeStock(station, c.Variety)).Select(c => _ledger.ArrivalOrder(c.Id)).DefaultIfEmpty(long.MaxValue).Min();
 
     /// <summary>応答待ちのタイマーを始める。頼んだ時刻から数え、もう過ぎていればすぐ知らせる。</summary>
     private void StartAnswerTimer(PlateRequestRecord record)
@@ -457,7 +456,7 @@ public sealed partial class ConsumablesService
                 await stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, cancellationToken).ConfigureAwait(false);
                 break;
             case (TransferSide.Unload, { } to, null):
-                var cargo = _consumables.Values
+                var cargo = _ledger.Items
                     .Where(c => c.Location == new OnAgv(requested.Transport))
                     .Select(c => c.Id)
                     .OrderBy(id => request.Made.ToList().IndexOf(id) is var i && i >= 0 ? i : int.MaxValue)
