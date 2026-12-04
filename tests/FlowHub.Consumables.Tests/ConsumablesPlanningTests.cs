@@ -56,6 +56,10 @@ public class ConsumablesPlanningTests
 
     private sealed class NoStations : IStationGateway
     {
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
 
@@ -64,6 +68,8 @@ public class ConsumablesPlanningTests
 
     private sealed class RecordingReplenishment : IUpstreamGateway
     {
+        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)

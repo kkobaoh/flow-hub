@@ -81,6 +81,12 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.SaveEmptyPlates(station, plateType, count);
+            if (count > _emptyPlates.GetValueOrDefault((station, plateType)))
+            {
+                _plateRefused.Remove(station); // 空のプレートが増えたので、また頼める
+                _emptyShortNoticed.Remove((station, plateType));
+            }
+
             _emptyPlates[(station, plateType)] = count;
             return Task.CompletedTask;
         }, cancellationToken).ConfigureAwait(false);

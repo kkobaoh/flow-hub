@@ -108,6 +108,15 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
+    /// <summary>プレートの頼みには、まだ応答しない（ステーションがプレートを作る流れは plan.md PL-5 で動かす）。</summary>
+    Task IStationGateway.RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>プレートの取りやめは、受け取るだけ（plan.md PL-5 で動かす）。</summary>
+    Task IStationGateway.CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>空のプレートが足りない知らせは、受け取るだけ（plan.md PL-5 で動かす）。</summary>
+    Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
     Task IUpstreamGateway.NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
     {
         LogSetupError(logger, device.ToString(), variety.ToString());

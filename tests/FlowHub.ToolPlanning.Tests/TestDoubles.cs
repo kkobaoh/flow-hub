@@ -122,6 +122,10 @@ internal sealed class NoDevices : IDeviceGateway
 
 internal sealed class NoStations : IStationGateway
 {
+    public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public List<ConsumableId> Shipments { get; } = [];
 
     public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
@@ -136,6 +140,8 @@ internal sealed class NoStations : IStationGateway
 
 internal sealed class RecordingReplenishment : IUpstreamGateway
 {
+    public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
     public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)

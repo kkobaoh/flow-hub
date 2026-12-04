@@ -164,6 +164,16 @@ public sealed partial class ConsumablesService(
 
             _stationSelection = configuration.StationSelection;
             _plateCarrier = configuration.PlateCarrier;
+            var started = timeProvider.GetUtcNow();
+            foreach (var (device, setting) in _settings)
+            {
+                foreach (var place in setting.Places.Keys)
+                {
+                    _placeSince[(device, place)] = started; // 空いた時刻はわからないので、起動した時刻から
+                }
+            }
+
+            LoadPlateRequests(configuration.PlateRequests);
             foreach (var empty in configuration.EmptyPlates)
             {
                 Station(empty.Station);
@@ -338,6 +348,7 @@ public sealed partial class ConsumablesService(
         ArgumentNullException.ThrowIfNull(counts);
         ArgumentNullException.ThrowIfNull(priorities);
 
+        var canceled = new List<PlateRequestRecord>();
         var result = await LockedAsync(() =>
         {
             var layout = Layout(device);
@@ -348,6 +359,7 @@ public sealed partial class ConsumablesService(
                 return refusal;
             }
 
+            canceled.AddRange(ApplyPlaceSettingChanges(device, current, setting));
             _persistence.SaveStockerSetting(device, setting.Counts, setting.Priorities, setting.Places);
             _settings[device] = setting;
             _setupErrors.Remove(device); // 設定を変えたら、段取り替えのエラーは片付いたものとする
@@ -356,6 +368,7 @@ public sealed partial class ConsumablesService(
 
         if (result == StockerSettingResult.Saved)
         {
+            await CancelPlatesAsync(canceled, cancellationToken).ConfigureAwait(false);
             await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
         }
 
@@ -452,7 +465,7 @@ public sealed partial class ConsumablesService(
     {
         ForgetInvalidDesignations();
         return _consumables.Values
-            .Where(c => c.Variety == variety && IsDeliverable(c) && !_deliveries.ContainsKey(c.Id) && !_designations.ContainsKey(c.Id))
+            .Where(c => c.Variety == variety && IsDeliverable(c) && !_deliveries.ContainsKey(c.Id) && !_designations.ContainsKey(c.Id) && !IsOnMadePlate(c.Id))
             .OrderBy(c => ArrivalOrder(c.Id))
             .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))
             .ToArray();

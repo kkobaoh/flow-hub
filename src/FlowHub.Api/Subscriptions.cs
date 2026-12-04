@@ -48,6 +48,9 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new DeviceReportMismatchedNotifier(loggerFactory.CreateLogger<DeviceReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
+        subscriptions.Subscribe(() => new PlateRequestUnansweredNotifier(loggerFactory.CreateLogger<PlateRequestUnansweredNotifier>(), notices));
+        subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
+        subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
     }
 }
 
@@ -415,4 +418,72 @@ internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleN
 
     [LoggerMessage(Level = LogLevel.Error, Message = "待ちの輪の中のどの AGV も、待機パネルへ逃がせません：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agvs, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ステーションに頼んだプレートに、決まった時間たっても応答もできた知らせもない（ユーザーに任せる）。</summary>
+internal sealed partial class PlateRequestUnansweredNotifier(ILogger<PlateRequestUnansweredNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateRequestUnanswered>
+{
+    public Task HandleAsync(PlateRequestUnanswered integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Request.ToString(), integrationEvent.Station.ToString(), integrationEvent.Device.ToString(), integrationEvent.Place, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ステーションからプレートの応答がありません",
+            $"ステーション {integrationEvent.Station} に頼んだ、{integrationEvent.Device} の置き場所{integrationEvent.Place} のプレート（#{integrationEvent.Request}）に、応答もできた知らせもありません。ステーションを確かめてください。",
+            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} に頼んだプレート {Request}（{Device} の置き場所{Place}）に、応答がありません。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string request, string station, string device, int place, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回）。</summary>
+internal sealed partial class PlateShortageNoticedNotifier(ILogger<PlateShortageNoticedNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateShortageNoticed>
+{
+    public Task HandleAsync(PlateShortageNoticed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var lack = integrationEvent.Lack;
+        var parts = new List<string>();
+        if (lack.Varieties.Count > 0)
+        {
+            parts.Add(string.Join("、", lack.Varieties.Select(v => $"{v.Variety} が{v.Count}個")));
+        }
+
+        if (lack.StationsWithoutEmptyPlate.Count > 0)
+        {
+            parts.Add($"空のプレート（{string.Join("、", lack.StationsWithoutEmptyPlate)}）");
+        }
+
+        var what = parts.Count == 0 ? "載せるもの" : string.Join("と、", parts);
+        Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, what, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "プレートを作れません",
+            $"{integrationEvent.Device} の置き場所{integrationEvent.Place} に届けるプレートを、どのステーションでも作れません。{what}が足りません。足りるようになったら、頼みます。",
+            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Device} の置き場所{Place} のプレートを作れません（{What}が足りない）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, int place, string what, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ステーションがプレートに載せたと知らせてきたものが、頼んだ中身と合わない（知らせのとおりに届ける）。</summary>
+internal sealed partial class PlateContentsMismatchedNotifier(ILogger<PlateContentsMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateContentsMismatched>
+{
+    public Task HandleAsync(PlateContentsMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var ids = string.Join("、", integrationEvent.Made);
+        Log(logger, integrationEvent.Request.ToString(), integrationEvent.Station.ToString(), ids, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "プレートの中身が頼んだものと違います",
+            $"ステーション {integrationEvent.Station} が作ったプレート（#{integrationEvent.Request}）に載せた消耗品（{ids}）が、頼んだ品種や個数と合いません。知らせのとおりに届けます。",
+            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} のプレート {Request} の中身が頼んだものと違います：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string request, string station, string ids, Guid eventId, string correlationId, Guid? causationId);
 }

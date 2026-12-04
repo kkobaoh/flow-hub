@@ -62,6 +62,14 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SavePlateRequest(PlateRequestRecord request)
+    {
+    }
+
+    public void DeletePlateRequest(PlateRequestId request)
+    {
+    }
+
     public void DeleteVariety(VarietyId variety)
     {
     }

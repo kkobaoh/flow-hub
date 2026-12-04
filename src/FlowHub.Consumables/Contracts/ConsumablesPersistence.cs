@@ -60,6 +60,12 @@ public interface IConsumablesPersistence
     /// <summary>ステーションの空のプレートの枚数を保存する（なければ加え、あれば置き換える）。</summary>
     void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count);
 
+    /// <summary>頼んだプレートを保存する（なければ加え、あれば置き換える）。</summary>
+    void SavePlateRequest(PlateRequestRecord request);
+
+    /// <summary>頼んだプレートを消す（取りやめた、作れなかった、届けた）。</summary>
+    void DeletePlateRequest(PlateRequestId request);
+
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationId station);
 }
@@ -137,6 +143,9 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数。</summary>
     public IReadOnlyList<EmptyPlatesConfiguration> EmptyPlates { get; init; } = [];
+
+    /// <summary>頼んだプレート（番号の順）。</summary>
+    public IReadOnlyList<PlateRequestRecord> PlateRequests { get; init; } = [];
 }
 
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>

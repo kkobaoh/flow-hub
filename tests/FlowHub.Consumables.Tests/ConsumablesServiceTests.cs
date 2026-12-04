@@ -69,6 +69,10 @@ public class ConsumablesServiceTests
 
     private sealed class FakeStationGateway : IStationGateway
     {
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<(StationId Station, TransportId Transport, TransferSide Side, IReadOnlyList<ConsumableId> Cargo)> Grants { get; } = [];
 
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)

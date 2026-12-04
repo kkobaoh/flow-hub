@@ -119,6 +119,23 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task プレートの応答がないことと作れないことと中身の違いを警告としてログに残し画面で知らせる()
+    {
+        var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationId("ST-2"), new DeviceId("DEV-4"), 2));
+        var (_, shortage) = await PublishAsync(new PlateShortageNoticed(
+            EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, new PlateLack([new PlaceCount(new VarietyId("CA"), 2)], [new StationId("ST-2")])));
+        var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationId("ST-2"), [new ConsumableId("C-1")]));
+
+        Assert.Equal(LogLevel.Warning, log1.Level);
+        Assert.Equal("ステーションからプレートの応答がありません", unanswered.Title);
+        Assert.Contains("DEV-4 の置き場所2", unanswered.Detail, StringComparison.Ordinal);
+        Assert.Equal("プレートを作れません", shortage.Title);
+        Assert.Contains("CA が2個と、空のプレート（ST-2）", shortage.Detail, StringComparison.Ordinal);
+        Assert.Equal("プレートの中身が頼んだものと違います", mismatch.Title);
+        Assert.Contains("C-1", mismatch.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 警告のイベントを購読する()
     {
         var subscriptions = new EventSubscriptions();
@@ -126,7 +143,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

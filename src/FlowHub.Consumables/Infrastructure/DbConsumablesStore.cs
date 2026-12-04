@@ -234,6 +234,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var stationKinds = await context.StationKinds.ToListAsync(cancellationToken).ConfigureAwait(false);
         var setting = await context.Settings.FindAsync([SettingsId], cancellationToken).ConfigureAwait(false);
         var emptyPlates = await context.EmptyPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateTypes = await context.PlateTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -310,6 +311,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(e => e.StationId, StringComparer.Ordinal)
                 .ThenBy(e => e.PlateTypeId, StringComparer.Ordinal)
                 .Select(e => new EmptyPlatesConfiguration(new StationId(e.StationId), new PlateTypeId(e.PlateTypeId), e.Count))],
+            PlateRequests = [.. plateRequests.OrderBy(r => r.Id).Select(ToPlateRequest)],
         };
     }
 
@@ -613,6 +615,61 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
         row.Count = count;
         context.SaveChanges();
+    }
+
+    public void SavePlateRequest(PlateRequestRecord request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var context = _createContext();
+        var row = context.PlateRequests.Find(request.Id.Value);
+        if (row is null)
+        {
+            row = new PlateRequestRow { Id = request.Id.Value };
+            context.PlateRequests.Add(row);
+        }
+
+        row.DeviceId = request.Device.Value;
+        row.Place = request.Place;
+        row.StationId = request.Station.Value;
+        row.PlateTypeId = request.PlateType.Value;
+        row.Contents = string.Join('\n', request.Contents.Select(c => $"{c.Variety.Value}={c.Count}"));
+        row.Designated = string.Join('\n', request.Designated.Select(id => id.Value));
+        row.RequestedAtUtcTicks = request.RequestedAt.UtcTicks;
+        row.Stage = request.Stage.ToString();
+        row.Made = string.Join('\n', request.Made.Select(id => id.Value));
+        row.UnansweredNoticed = request.UnansweredNoticed;
+        context.SaveChanges();
+    }
+
+    public void DeletePlateRequest(PlateRequestId request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var context = _createContext();
+        if (context.PlateRequests.Find(request.Value) is { } row)
+        {
+            context.PlateRequests.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    /// <summary>行から、頼んだプレートを作る。</summary>
+    private static PlateRequestRecord ToPlateRequest(PlateRequestRow row)
+    {
+        static string[] Lines(string text) => text.Length == 0 ? [] : text.Split('\n');
+        return new PlateRequestRecord(
+            new PlateRequestId(row.Id),
+            new DeviceId(row.DeviceId),
+            row.Place,
+            new StationId(row.StationId),
+            new PlateTypeId(row.PlateTypeId),
+            [.. Lines(row.Contents).Select(line => line.Split('=') is [var variety, var count]
+                ? new PlaceCount(new VarietyId(variety), int.Parse(count, System.Globalization.CultureInfo.InvariantCulture))
+                : throw new InvalidOperationException($"頼んだプレート {row.Id} の中身が壊れています（{line}）。"))],
+            [.. Lines(row.Designated).Select(id => new ConsumableId(id))],
+            new DateTimeOffset(row.RequestedAtUtcTicks, TimeSpan.Zero),
+            Enum.Parse<PlateRequestStage>(row.Stage),
+            [.. Lines(row.Made).Select(id => new ConsumableId(id))],
+            row.UnansweredNoticed);
     }
 
     /// <summary>設定の行の ID（1行だけ）。</summary>

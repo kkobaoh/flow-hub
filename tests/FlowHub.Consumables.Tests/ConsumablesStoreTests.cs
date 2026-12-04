@@ -61,6 +61,10 @@ public sealed class ConsumablesStoreTests : IDisposable
 
     private sealed class NoStations : IStationGateway
     {
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
 
@@ -470,6 +474,34 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal(PlateCarrier.Of(new CarrierTypeId("plate-carrier")), configuration.PlateCarrier);
         Assert.Equal(StationSelectionRule.Nearest, configuration.StationSelection);
         Assert.Equal([new EmptyPlatesConfiguration(Station, new PlateTypeId("PL"), 2)], configuration.EmptyPlates);
+    }
+
+    [Fact]
+    public async Task 頼んだプレートを保存し次に開いたら戻して応答待ちを頼んだ時刻から数え続ける()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        var requestedAt = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+        var record = new PlateRequestRecord(
+            new PlateRequestId(7), Device, 2, Station, new PlateTypeId("PL"), [new PlaceCount(VarietyA, 2), new PlaceCount(VarietyB, 1)], [new ConsumableId("C-1")],
+            requestedAt, PlateRequestStage.Requested, [], UnansweredNoticed: false);
+        store.SavePlateRequest(record);
+        store.SavePlateRequest(record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")] });
+        store.SavePlateRequest(record with { Id = new PlateRequestId(9) });
+        store.DeletePlateRequest(new PlateRequestId(9));
+
+        var configuration = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal(
+            [record, record with { Id = new PlateRequestId(8), Place = 3, Stage = PlateRequestStage.Made, Made = [new ConsumableId("C-1"), new ConsumableId("C-2")] }],
+            configuration.PlateRequests);
+
+        var time = new ManualTimeProvider(requestedAt.AddMinutes(4));
+        var events = new EventRecorder();
+        using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, time, store);
+        service.LoadConfiguration(configuration);
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(new PlateRequestId(7), Assert.Single(events.Published.OfType<PlateRequestUnanswered>()).Request);
     }
 
     [Fact]

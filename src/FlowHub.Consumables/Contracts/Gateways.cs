@@ -27,6 +27,9 @@ public interface IUpstreamGateway
 
     /// <summary>段取り替えのエラー（リクエストされた品種が、ストッカーの設定に含まれていない）を知らせる。</summary>
     Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken);
+
+    /// <summary>ステーションの、そのプレートの種類の空のプレートが足りないことを知らせる。</summary>
+    Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -39,4 +42,12 @@ public interface IStationGateway
 
     /// <summary>ステーションに、消耗品の出庫を頼む。出たら、出た ID を知らせてくる。</summary>
     Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// ステーションに、プレートを頼む（同じ装置のぶんをまとめて）。ステーションは、作れるかを応答し、できたら載せた消耗品の ID を知らせてくる。
+    /// </summary>
+    Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken);
+
+    /// <summary>ステーションに、頼んだプレートの取りやめを頼む（作っている途中や、できたあとでも）。</summary>
+    Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken);
 }

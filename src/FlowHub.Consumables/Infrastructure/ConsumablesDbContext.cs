@@ -83,6 +83,36 @@ internal sealed class ConsumablesSettingRow
     public string? PlateCarrier { get; set; }
 }
 
+/// <summary>ステーションに頼んだプレート。中身と指名と載せたものは、文字（品種=個数、ID を , でつなぐ）で持つ。</summary>
+internal sealed class PlateRequestRow
+{
+    public long Id { get; set; }
+
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+
+    public string StationId { get; set; } = string.Empty;
+
+    public string PlateTypeId { get; set; } = string.Empty;
+
+    /// <summary>載せる品種と個数（<c>品種=個数</c> を改行でつなぐ）。</summary>
+    public string Contents { get; set; } = string.Empty;
+
+    /// <summary>指名した消耗品の ID（改行でつなぐ）。</summary>
+    public string Designated { get; set; } = string.Empty;
+
+    public long RequestedAtUtcTicks { get; set; }
+
+    /// <summary>段階（<c>Requested</c>、<c>Accepted</c>、<c>Made</c>）。</summary>
+    public string Stage { get; set; } = string.Empty;
+
+    /// <summary>載せた消耗品の ID（改行でつなぐ）。</summary>
+    public string Made { get; set; } = string.Empty;
+
+    public bool UnansweredNoticed { get; set; }
+}
+
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
 internal sealed class EmptyPlateRow
 {
@@ -197,6 +227,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<EmptyPlateRow> EmptyPlates => Set<EmptyPlateRow>();
 
+    public DbSet<PlateRequestRow> PlateRequests => Set<PlateRequestRow>();
+
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
 
     public DbSet<PlateTypeRow> PlateTypes => Set<PlateTypeRow>();
@@ -258,6 +290,19 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.StationSelection).HasMaxLength(IdLength);
             entity.Property(s => s.PlateCarrier).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<PlateRequestRow>(entity =>
+        {
+            entity.ToTable("plate_requests");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).ValueGeneratedNever();
+            entity.Property(r => r.DeviceId).HasMaxLength(IdLength);
+            entity.Property(r => r.StationId).HasMaxLength(IdLength);
+            entity.Property(r => r.PlateTypeId).HasMaxLength(IdLength);
+            entity.Property(r => r.Stage).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(r => r.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EmptyPlateRow>(entity =>

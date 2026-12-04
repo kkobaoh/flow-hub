@@ -46,6 +46,10 @@ public class ConsumablesConfigurationTests
 
     private sealed class NoStations : IStationGateway
     {
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task CancelPlateAsync(StationId station, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -53,6 +57,8 @@ public class ConsumablesConfigurationTests
 
     private sealed class RecordingUpstream : IUpstreamGateway
     {
+        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
@@ -110,6 +116,10 @@ public class ConsumablesConfigurationTests
         public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
 
         public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count) => Calls.Add($"empty {station} {plateType} {count}");
+
+        public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
+
+        public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
