@@ -669,8 +669,15 @@ public sealed class DispatchingService(
         RunAsync(async () =>
         {
             var agv = Agv(changed.Agv);
+            var wasUnknown = agv.Charging.BatteryPercent is null;
             var decision = agv.Charging.OnBatteryChanged(changed.Percent, SituationOf(changed.Agv));
             await OnChargingDecisionAsync(changed.Agv, decision, cancellationToken).ConfigureAwait(false);
+            if (wasUnknown && decision != ChargingDecision.Recovered)
+            {
+                // 充電残量がわかったので、割り当ての候補になる（わかるまでは、割り当てていない）
+                await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             return true;
         });
 

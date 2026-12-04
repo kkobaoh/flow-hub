@@ -132,14 +132,14 @@ public class ParkingPlannerTests
     [Fact]
     public void 割り当ての候補は待機中でオートでキャリアを上げていて搬送も充電もないAGVだけを空いているとする()
     {
-        var agv = Agv("AGV-1");
+        var agv = Agv("AGV-1", battery: 90);
 
         Assert.True(agv.CandidateFrom(View(agv, "A"))!.IsIdle);
         Assert.False(agv.CandidateFrom(View(agv, "A", AgvState.Moving))!.IsIdle);
         Assert.False(agv.CandidateFrom(View(agv, "A", control: ControlStatus.AssignmentPaused))!.IsIdle);
         Assert.False(agv.CandidateFrom(View(agv, "A", carrierRaised: false))!.IsIdle);
         Assert.False(GoingToPort("AGV-2", "P").CandidateFrom(View(agv, "A"))!.IsIdle);
-        Assert.Equal(100, agv.CandidateFrom(View(agv, "A"))!.BatteryPercent); // 通知がまだなければ、足りているものとみなす
+        Assert.False(Agv("AGV-3").CandidateFrom(View(agv, "A"))!.IsIdle); // 充電残量の通知がまだなければ、割り当てない
     }
 
     [Fact]

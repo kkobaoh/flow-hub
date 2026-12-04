@@ -28,7 +28,7 @@ internal sealed class AgvDispatch(AgvId id, CarrierTypeId carrier, ChargingPolic
 
     /// <summary>
     /// 割り当ての候補。待機中で、オートで、キャリアを上げていて、搬送を割り当てておらず、充電にかかわっていない AGV だけを、空いているものとする。
-    /// 位置がわからない AGV は候補にしない（null）。充電残量の通知がまだなければ、足りているものとみなす。
+    /// 位置がわからない AGV は候補にしない（null）。充電残量の通知がまだ届いていない AGV は、空いているものにしない（わからないものは使わない）。
     /// </summary>
     /// <param name="view">交通整理が持つ、その AGV の今の様子。</param>
     public AgvCandidate? CandidateFrom(AgvView view)
@@ -43,7 +43,8 @@ internal sealed class AgvDispatch(AgvId id, CarrierTypeId carrier, ChargingPolic
             && view.Control == ControlStatus.Auto
             && view.CarrierRaised
             && Active is null
-            && Charging.State == ChargingState.Normal;
+            && Charging.State == ChargingState.Normal
+            && Charging.BatteryPercent is not null; // 充電残量がわからない AGV には、割り当てない（基本の原則2）
 
         return new AgvCandidate(
             Id,

@@ -156,6 +156,7 @@ public class DispatchingServiceTests
         var events = new RecordingPublisher();
         var service = new DispatchingService(traffic, MapStore(), events, new FixedTimeProvider());
         service.RegisterAgv(Agv, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+        service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         return (service, traffic, events);
     }
 

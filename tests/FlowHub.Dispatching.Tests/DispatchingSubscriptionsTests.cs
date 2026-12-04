@@ -82,6 +82,7 @@ public class DispatchingSubscriptionsTests
         using var service = new DispatchingService(traffic, map, bus, new FixedTimeProvider());
         DispatchingSubscriptions.Register(subscriptions, service);
         service.RegisterAgv(Agv, new CarrierTypeId("X"), 20, 80);
+        await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv, 100), CancellationToken.None); // 充電残量がわかっている AGV にする
         await service.RequestTransportAsync(
             new TransportOrder("ToolPlanning", ["C-1"], S, "station-1", D, "device-1", new CarrierTypeId("X"), TransportPriority.Unranked, DateTimeOffset.MaxValue),
             CancellationToken.None);

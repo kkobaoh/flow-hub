@@ -797,10 +797,17 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
             Token);
+
+        // 充電残量の通知が届くまでは、搬送を割り当てない
+        Assert.Empty(await CommandsAsync(client, (long)reset["number"]!));
+        using var battery = await client.PostAsync(
+            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent("""{ "type": "battery", "percent": 90 }""", Encoding.UTF8, "application/json"),
+            Token);
         var commands = await CommandsAsync(client, (long)reset["number"]!);
 
         Assert.Equal(HttpStatusCode.NoContent, notified.StatusCode);
-        Assert.Equal("motion", (string?)commands.Single()!["type"]); // 位置リセットの完了を配車が受けて、S へ向かわせた
+        Assert.Equal("motion", (string?)commands.Single()!["type"]); // 充電残量の通知を配車が受けて、S へ向かわせた
     }
 
     [Fact]

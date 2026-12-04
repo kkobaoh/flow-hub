@@ -59,12 +59,14 @@ public class DispatchingSpecialTransferTests
         traffic.Costs[(Agv1, S)] = TimeSpan.FromSeconds(1);
         traffic.Costs[(Agv1, X)] = TimeSpan.FromSeconds(1);
         service.RegisterAgv(Agv1, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+        service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv1, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         if (includeCapable)
         {
             traffic.Set(Agv2, A, canTravelSpecialTransfer: true);
             traffic.Costs[(Agv2, S)] = TimeSpan.FromSeconds(9);
             traffic.Costs[(Agv2, X)] = TimeSpan.FromSeconds(9);
             service.RegisterAgv(Agv2, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+            service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv2, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         }
 
         return (service, traffic);
