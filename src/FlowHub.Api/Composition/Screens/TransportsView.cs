@@ -23,12 +23,13 @@ internal sealed record TransportsSnapshot(long Version, IReadOnlyList<TransportS
 /// <param name="Source">搬送元の名前（受け渡しの相手。ものを積んだまま止まっていた AGV 自身なら、その AGV）。</param>
 /// <param name="Destination">搬送先の名前（受け渡しの相手）。</param>
 /// <param name="Purpose">目的（頼んだ側から聞いたもの）。<c>delivery</c>、<c>recovery</c>、<c>deliveryFromAgv</c>、<c>returnFromAgv</c>。聞けなければ null。</param>
+/// <param name="Method">搬送の方式（頼んだ側から聞いたもの）。<c>kanban</c>、<c>oneTimeKanban</c>、<c>abnormalRecovery</c>。聞けなければ null。</param>
 /// <param name="Cargo">運ぶものの、品種ごとの数（品種がわからないものは null）。頼んだ側から聞けなければ、品種なしの数だけ。</param>
 /// <param name="Stage">段階。<c>waiting</c>（AGV の割り当て待ち）と、AGV の様子の搬送と同じ段階（<c>movingToSource</c> … <c>interrupted</c>）。</param>
 /// <param name="Agv">割り当てた AGV。割り当て待ちなら null。</param>
 /// <param name="Paused">一時停止しているか。</param>
 /// <param name="NotReady">中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。<c>positionReset</c>（位置リセットの前）、<c>notAuto</c>（コントロールステータスが自動でない）。選べるか、中断していなければ null。</param>
-internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, IReadOnlyList<CargoCountView> Cargo, string Stage, string? Agv, bool Paused, string? NotReady = null)
+internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, string? Method, IReadOnlyList<CargoCountView> Cargo, string Stage, string? Agv, bool Paused, string? NotReady = null)
 {
     /// <summary>配車の搬送と、頼んだ側から聞いた中身を、画面へ送る形にする。</summary>
     /// <param name="description">頼んだ側から聞いた中身。聞けなければ null。</param>
@@ -53,6 +54,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             endpointName(listing.DestinationEndpoint),
             listing.NeededBy,
             description is null ? null : PurposeText(description.Purpose),
+            description is null ? null : MethodText(description.Method),
             cargo,
             stage,
             agv,
@@ -67,6 +69,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Destination == other.Destination
         && NeededBy == other.NeededBy
         && Purpose == other.Purpose
+        && Method == other.Method
         && Cargo.SequenceEqual(other.Cargo)
         && Stage == other.Stage
         && Agv == other.Agv
@@ -74,6 +77,14 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && NotReady == other.NotReady;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, Agv, Paused);
+
+    private static string MethodText(TransportMethod method) => method switch
+    {
+        TransportMethod.Kanban => "kanban",
+        TransportMethod.OneTimeKanban => "oneTimeKanban",
+        TransportMethod.AbnormalRecovery => "abnormalRecovery",
+        _ => throw new ArgumentOutOfRangeException(nameof(method), method, "知らない搬送の方式です。"),
+    };
 
     private static string PurposeText(TransportPurpose purpose) => purpose switch
     {

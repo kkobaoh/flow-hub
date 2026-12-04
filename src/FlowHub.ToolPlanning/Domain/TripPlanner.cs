@@ -42,7 +42,11 @@ internal enum TripKind
 /// </summary>
 /// <param name="Priority">搬送の優先度（まとめたものの中で一番先のもの）。</param>
 /// <param name="NeededBy">必要時刻（まとめたものの中で一番早い時刻）。</param>
-internal sealed record Trip(TripKind Kind, DeviceId Device, ProcessTypeSettings ProcessType, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy);
+internal sealed record Trip(TripKind Kind, DeviceId Device, ProcessTypeSettings ProcessType, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
+{
+    /// <summary>搬送の方式。指名したものを届けるなら1回きりのカンバン、不整合を回収するなら異常の復旧、ほかはカンバン。</summary>
+    public TransportMethod Method { get; init; } = TransportMethod.Kanban;
+}
 
 /// <summary>
 /// 届ける往復と、ステーションに足りないぶん（補充を頼む数）。
@@ -75,7 +79,7 @@ internal static class TripPlanner
         var pools = new Dictionary<VarietyId, Queue<ConsumableId>>();
         var free = new Dictionary<DeviceId, int>(freeSlots);
         var lacking = new Dictionary<VarietyId, int>();
-        var picks = new List<(Shortage Shortage, ConsumableId Consumable)>();
+        var picks = new List<(Shortage Shortage, ConsumableId Consumable, bool Designated)>();
 
         var ordered = shortages
             .OrderBy(s => s.Priority, TransportPriorityOrder.Comparer)
@@ -101,7 +105,7 @@ internal static class TripPlanner
             var count = Math.Min(Math.Min(shortage.Count, available), free.GetValueOrDefault(shortage.Device));
             for (var i = 0; i < count; i++)
             {
-                picks.Add((shortage, candidates.Count > 0 ? candidates.Dequeue() : pool.Dequeue()));
+                picks.Add(candidates.Count > 0 ? (shortage, candidates.Dequeue(), true) : (shortage, pool.Dequeue(), false));
             }
 
             free[shortage.Device] = free.GetValueOrDefault(shortage.Device) - count;
@@ -117,7 +121,10 @@ internal static class TripPlanner
                     group.Key.ProcessType,
                     chunk.Select(p => p.Consumable).ToArray(),
                     chunk.Select(p => p.Shortage.Priority).Aggregate(TransportPriorityOrder.Earlier),
-                    chunk.Min(p => p.Shortage.Since))))
+                    chunk.Min(p => p.Shortage.Since))
+                {
+                    Method = chunk.Any(p => p.Designated) ? TransportMethod.OneTimeKanban : TransportMethod.Kanban,
+                }))
             .ToArray();
 
         return new DeliveryPlan(trips, lacking);
@@ -144,7 +151,10 @@ internal static class TripPlanner
                     group.Key.ProcessType,
                     chunk.Select(r => r.Item.Consumable).ToArray(),
                     chunk.Select(r => r.Priority).Aggregate(TransportPriorityOrder.Earlier),
-                    chunk.Min(r => r.Since))))
+                    chunk.Min(r => r.Since))
+                {
+                    Method = chunk.Any(r => r.Item.Reason == RecoveryReason.Mismatch) ? TransportMethod.AbnormalRecovery : TransportMethod.Kanban,
+                }))
             .ToArray();
     }
 }

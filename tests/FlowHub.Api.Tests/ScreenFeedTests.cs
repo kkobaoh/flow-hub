@@ -196,8 +196,8 @@ public sealed class ScreenFeedTests : IDisposable
             [waiting, running],
             new Dictionary<TransportId, TransportDescription>
             {
-                [new TransportId(3)] = new(TransportPurpose.Delivery, [], [new ConsumableId("T-1")]),
-                [new TransportId(4)] = new(TransportPurpose.Delivery, [], [new ConsumableId("T-2")]),
+                [new TransportId(3)] = new(TransportPurpose.Delivery, TransportMethod.Kanban, [], [new ConsumableId("T-1")]),
+                [new TransportId(4)] = new(TransportPurpose.Delivery, TransportMethod.Kanban, [], [new ConsumableId("T-2")]),
             },
             n => n.Split(':')[1]);
         ConsumableRecord Record(string id, ConsumableLocation location, ConsumableReservation reservation, DeviceId? designated = null) =>
@@ -282,14 +282,14 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 搬送の一覧は頼んだ側から聞いた中身と受け渡しの相手の名前で画面へ送る形にする()
     {
-        var description = new TransportDescription(TransportPurpose.Delivery, [new CargoCount(ConsumableVariety.Of(new VarietyId("DR-5")), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);
+        var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("DR-5")), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);
 
         var waiting = TransportSnapshot.From(Listing(3, new WaitingForAgv()), description, n => n.Split(':')[1]);
         var running = TransportSnapshot.From(Listing(4, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.MovingToDestination, Paused: true), new SourceAgv(new AgvId("AGV-1"))), null, n => n.Split(':')[1]);
 
-        Assert.Equal(new TransportSnapshot(3, "ST-1", "DEV-1", NeededBy, "delivery", [new CargoCountView("DR-5", 1), new CargoCountView(null, 1)], "waiting", null, Paused: false), waiting);
+        Assert.Equal(new TransportSnapshot(3, "ST-1", "DEV-1", NeededBy, "delivery", "kanban", [new CargoCountView("DR-5", 1), new CargoCountView(null, 1)], "waiting", null, Paused: false), waiting);
         // 頼んだ側から中身を聞けなかったものは、目的がわからず、運ぶものは数だけ
-        Assert.Equal(new TransportSnapshot(4, "AGV-1", "DEV-1", NeededBy, null, [new CargoCountView(null, 2)], "movingToDestination", "AGV-1", Paused: true), running);
+        Assert.Equal(new TransportSnapshot(4, "AGV-1", "DEV-1", NeededBy, null, null, [new CargoCountView(null, 2)], "movingToDestination", "AGV-1", Paused: true), running);
     }
 
     [Fact]

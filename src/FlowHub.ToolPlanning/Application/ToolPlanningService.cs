@@ -41,13 +41,13 @@ public sealed class ToolPlanningService(
     public IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports()
     {
         _gate.Wait();
-        (TransportId Id, TransportPurpose Purpose, IReadOnlyList<ConsumableId> Cargo)[] trips;
+        (TransportId Id, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo)[] trips;
         try
         {
             trips =
             [
-                .. _requests.Select(pair => (pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Cargo)),
-                .. _carriedTrips.Select(pair => (pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, pair.Value.Cargo)),
+                .. _requests.Select(pair => (pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Method, pair.Value.Cargo)),
+                .. _carriedTrips.Select(pair => (pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
             ];
         }
         finally
@@ -55,7 +55,7 @@ public sealed class ToolPlanningService(
             _gate.Release();
         }
 
-        return trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, CountByVariety(t.Cargo), [.. t.Cargo]));
+        return trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, t.Method, CountByVariety(t.Cargo), [.. t.Cargo]));
     }
 
     /// <summary>品種ごとの数（品種の ID の順。わからないものは最後）。もう記録にない消耗品も、わからないものとして数える。</summary>
