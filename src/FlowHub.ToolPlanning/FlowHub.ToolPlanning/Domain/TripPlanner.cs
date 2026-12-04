@@ -59,7 +59,11 @@ internal sealed record Trip(TripKind Kind, DeviceId Device, StationId Station, C
 /// <summary>
 /// 届ける往復と、ステーションに足りないぶん（補充を頼む数）。
 /// </summary>
-internal sealed record DeliveryPlan(IReadOnlyList<Trip> Trips, IReadOnlyDictionary<VarietyId, int> Lacking);
+internal sealed record DeliveryPlan(IReadOnlyList<Trip> Trips, IReadOnlyDictionary<VarietyId, int> Lacking)
+{
+    /// <summary>指名されたのに、装置へ行けないステーションにあるので、届けなかった消耗品（待っていることを知らせる）。</summary>
+    public IReadOnlyList<ConsumableId> UnreachableDesignated { get; init; } = [];
+}
 
 /// <summary>
 /// 不足と回収から、1往復ぶんずつの搬送の要求を組み立てる。
@@ -93,6 +97,7 @@ internal static class TripPlanner
         var free = new Dictionary<DeviceId, int>(freeSlots);
         var lacking = new Dictionary<VarietyId, int>();
         var picks = new List<(Shortage Shortage, StationStock Stock, bool Designated)>();
+        var unreachable = new List<ConsumableId>();
 
         var ordered = shortages
             .OrderBy(s => s.Priority, TransportPriorityOrder.Comparer)
@@ -126,6 +131,10 @@ internal static class TripPlanner
                     picks.Add((shortage, named, true));
                     taken++;
                 }
+                else
+                {
+                    unreachable.Add(named.Consumable);
+                }
             }
 
             // そのあと、ステーションの選び方の順に
@@ -158,7 +167,7 @@ internal static class TripPlanner
                 }))
             .ToArray();
 
-        return new DeliveryPlan(trips, lacking);
+        return new DeliveryPlan(trips, lacking) { UnreachableDesignated = unreachable };
     }
 
     /// <summary>

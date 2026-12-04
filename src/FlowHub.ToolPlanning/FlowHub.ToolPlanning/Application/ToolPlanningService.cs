@@ -227,6 +227,7 @@ public sealed class ToolPlanningService(
         var shortages = new List<Shortage>();
         var recoveries = new List<Recovery>();
         var recovering = new List<ConsumableId>();
+        var unreturnable = new List<ConsumableId>();
         var freeSlots = new Dictionary<DeviceId, int>();
         foreach (var device in consumables.Devices)
         {
@@ -238,7 +239,11 @@ public sealed class ToolPlanningService(
                 recovering.Add(item.Consumable);
                 var load = LoadOf(item.Kind);
                 var station = await ReturnStationAsync(item.Consumable, item.Kind, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel), load.Carriage.Carrier, distances, cancellationToken).ConfigureAwait(false);
-                if (station is not null)
+                if (station is null)
+                {
+                    unreturnable.Add(item.Consumable); // 返す先に行けないので、回収を頼まずに待つ
+                }
+                else
                 {
                     recoveries.Add(new Recovery(device, item, _clock.RecoverySince(item.Consumable, now), load, station)
                     {
@@ -249,6 +254,10 @@ public sealed class ToolPlanningService(
         }
 
         _clock.KeepRecoveries(recovering);
+        if (unreturnable.Count > 0)
+        {
+            await consumables.NotifyTransportWaitingAsync(unreturnable, TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
+        }
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
         var supply = new Dictionary<(StationId Station, DeviceId Device, ConsumableKind Kind), int?>();
@@ -282,6 +291,11 @@ public sealed class ToolPlanningService(
             .ThenBy(t => t.Kind)
             .ToArray();
         await RequestAsync(trips, cancellationToken).ConfigureAwait(false);
+
+        if (deliveries.UnreachableDesignated.Count > 0)
+        {
+            await consumables.NotifyTransportWaitingAsync(deliveries.UnreachableDesignated, TransportWaitReason.DesignatedStationUnreachable, cancellationToken).ConfigureAwait(false);
+        }
 
         foreach (var (variety, quantity) in deliveries.Lacking)
         {
@@ -681,7 +695,9 @@ public sealed class ToolPlanningService(
                 var carrier = kind is not null ? CarrierOf(kind) : (consumables.CarrierTypes is [var first, ..] ? first : null);
                 if (carrier is null)
                 {
-                    continue; // 運ぶキャリアがわからないので、返す先を決められない（積んだまま待つ）
+                    // 運ぶキャリアがわからないので、返す先を決められない（積んだまま待つ）
+                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.CarrierUnknown, cancellationToken).ConfigureAwait(false);
+                    continue;
                 }
 
                 var station = await ReturnStationAsync(
@@ -693,7 +709,9 @@ public sealed class ToolPlanningService(
                     cancellationToken).ConfigureAwait(false);
                 if (station is null)
                 {
-                    continue; // 行けるステーションがないので、積んだまま待つ
+                    // 行けるステーションがないので、積んだまま待つ
+                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
+                    continue;
                 }
 
                 await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), Device: null, CargoRemains: false), consumables.StationEndpoint(station), now, cancellationToken).ConfigureAwait(false);

@@ -277,4 +277,19 @@ public class PlanningRulesTests
         Assert.Equal([new TransportId(2)], book.Held);
         Assert.Empty(book.Summaries());
     }
+
+    [Fact]
+    public void 指名したものが行けないステーションにあれば届けずに待っているものとして返す()
+    {
+        var plan = TripPlanner.PlanDeliveries(
+            [Lacking(D1, DrillA, 1)],
+            new Dictionary<DeviceId, int> { [D1] = 1 },
+            _ => [],
+            (_, _) => [new StationStock(A1, Station)],
+            StationSelectionRule.Nearest,
+            (_, _) => null); // どのステーションからも行けない
+
+        Assert.Empty(plan.Trips);
+        Assert.Equal([A1], plan.UnreachableDesignated);
+    }
 }

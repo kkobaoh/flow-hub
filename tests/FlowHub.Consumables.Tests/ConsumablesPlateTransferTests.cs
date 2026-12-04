@@ -416,4 +416,19 @@ public class ConsumablesPlateTransferTests
         Assert.True(completed.Contains(new TransportId(2)));
         Assert.True(completed.Contains(new TransportId(3)));
     }
+
+    [Fact]
+    public async Task 消耗品の搬送を待っていることはまだ知らせていない消耗品だけを知らせる()
+    {
+        var f = await PlacedAsync();
+
+        await f.Service.NotifyTransportWaitingAsync([A1], TransportWaitReason.ReturnStationUnreachable, None);
+        await f.Service.NotifyTransportWaitingAsync([A1, A2], TransportWaitReason.ReturnStationUnreachable, None);
+        await f.Service.NotifyTransportWaitingAsync([A1, A2], TransportWaitReason.ReturnStationUnreachable, None);
+
+        var waiting = f.Events.Published.OfType<ConsumableTransportWaiting>().ToArray();
+        Assert.Equal(2, waiting.Length);
+        Assert.Equal([A1], waiting[0].Consumables);
+        Assert.Equal([A2], waiting[1].Consumables);
+    }
 }

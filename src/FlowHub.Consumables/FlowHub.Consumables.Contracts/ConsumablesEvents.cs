@@ -86,6 +86,25 @@ public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequest
 /// <param name="Recorded">プレートがあるものとして記録を直したか。置き場所の設定がなく、プレートの種類がわからなければ false（人が確かめる）。</param>
 public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded) : IIntegrationEvent;
 
+/// <summary>消耗品の搬送を頼めずに、待っているわけ。</summary>
+public enum TransportWaitReason
+{
+    /// <summary>回収するもの、または積んだまま止まった AGV のものを返すステーションに、どこも行けない。</summary>
+    ReturnStationUnreachable,
+
+    /// <summary>積んだまま止まった AGV のものを運ぶキャリアの種類が、わからない。</summary>
+    CarrierUnknown,
+
+    /// <summary>指名した消耗品が、装置へ行けないステーションにある。</summary>
+    DesignatedStationUnreachable,
+}
+
+/// <summary>
+/// 消耗品の搬送（回収する、積んだまま止まったものを返す、指名したものを届ける）を頼めずに、待っている
+/// （消耗品とわけごとに、待ちはじめたときに1回。画面で知らせる）。
+/// </summary>
+public sealed record ConsumableTransportWaiting(EventMetadata Metadata, IReadOnlyList<ConsumableId> Consumables, TransportWaitReason Reason) : IIntegrationEvent;
+
 /// <summary>プレートの搬送を頼めずに、待っているわけ。</summary>
 public enum PlateWaitReason
 {

@@ -51,6 +51,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new PlateRequestUnansweredNotifier(loggerFactory.CreateLogger<PlateRequestUnansweredNotifier>(), notices));
         subscriptions.Subscribe(() => new UnrecordedPlateReportedNotifier(loggerFactory.CreateLogger<UnrecordedPlateReportedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateTransportWaitingNotifier(loggerFactory.CreateLogger<PlateTransportWaitingNotifier>(), notices));
+        subscriptions.Subscribe(() => new ConsumableTransportWaitingNotifier(loggerFactory.CreateLogger<ConsumableTransportWaitingNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
     }
@@ -441,6 +442,32 @@ internal sealed partial class UnrecordedPlateReportedNotifier(ILogger<Unrecorded
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} から、プレートのない置き場所{Place} に回収の指示がありました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string device, int place, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>消耗品の搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>
+internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<ConsumableTransportWaitingNotifier> logger, INoticeBoard notices) : IEventSubscriber<ConsumableTransportWaiting>
+{
+    public Task HandleAsync(ConsumableTransportWaiting integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var ids = string.Join("、", integrationEvent.Consumables.Select(c => c.Value));
+        Log(logger, ids, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        var reason = integrationEvent.Reason switch
+        {
+            TransportWaitReason.ReturnStationUnreachable => "返すステーションに、どこも行けません。行けるようになるまで、搬送を頼まずに待ちます。",
+            TransportWaitReason.CarrierUnknown => "運ぶキャリアの種類がわからないので、返す先を決められません。積んだまま待ちます。消耗品の記録と構成を確かめてください。",
+            TransportWaitReason.DesignatedStationUnreachable => "指名した消耗品が、装置へ行けないステーションにあります。行けるようになるまで、届けずに待ちます。",
+            _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
+        };
+        return notices.PostAsync(
+            "消耗品の搬送を頼めずに待っています",
+            $"消耗品 {ids} の搬送を、頼めずに待っています。{reason}",
+            NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "消耗品 {Consumables} の搬送を頼めずに待っています（{Reason}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string consumables, TransportWaitReason reason, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>プレートの搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>

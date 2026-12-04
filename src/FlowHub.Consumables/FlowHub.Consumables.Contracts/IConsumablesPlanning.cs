@@ -161,4 +161,10 @@ public interface IConsumablesPlanning
     /// 搬送を頼めたか、プレートを置いたか、頼みを終えたら、また知らせられるようになる）。
     /// </summary>
     Task NotifyPlateWaitingAsync(DeviceId device, int place, PlateWaitReason reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// その消耗品の搬送を頼めずに、待っていることを知らせる（消耗品とわけごとに、待ちはじめたときに1回。
+    /// 予約したか、所在が変わったら、また知らせられるようになる）。
+    /// </summary>
+    Task NotifyTransportWaitingAsync(IReadOnlyList<ConsumableId> consumables, TransportWaitReason reason, CancellationToken cancellationToken);
 }

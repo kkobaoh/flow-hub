@@ -227,4 +227,23 @@ public class ConsumableLedgerTests
         Assert.Equal([A1, A2], ledger.Carried(transport).Select(c => c.Id));
         Assert.Empty(ledger.Carried(new TransportId(4)));
     }
+
+    [Fact]
+    public void 待っていることは消耗品とわけごとに1回で予約したか所在が変わったらまた知らせられる()
+    {
+        var ledger = Stocked();
+
+        Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
+        Assert.False(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
+        Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.ReturnStationUnreachable)); // わけが違えば、別に知らせる
+        Assert.False(ledger.NoteWaiting(new ConsumableId("X-9"), TransportWaitReason.CarrierUnknown)); // 記録にない
+
+        ledger.ReserveForDelivery(A1, Device);
+        Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
+
+        ledger.Put(ledger[A1] with { Condition = ConsumableCondition.Used }); // 所在が変わらなければ、そのまま
+        Assert.False(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
+        ledger.Put(ledger[A1] with { Location = new OnAgv(new TransportId(1)) });
+        Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
+    }
 }

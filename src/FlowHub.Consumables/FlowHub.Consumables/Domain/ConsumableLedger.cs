@@ -62,6 +62,16 @@ internal sealed class ConsumableLedger
     /// <summary>指名（消耗品 → 届け先の装置）。条件に合わなくなったものは、参照する前に外す（<see cref="ForgetInvalidDesignations"/>）。</summary>
     private readonly Dictionary<ConsumableId, DeviceId> _designations = [];
 
+    /// <summary>搬送を頼めずに待っていることを知らせた消耗品とわけ（待たなくなるまで、もう知らせない）。</summary>
+    private readonly HashSet<(ConsumableId Id, TransportWaitReason Reason)> _waitNoticed = [];
+
+    /// <summary>その消耗品の搬送を頼めずに、待っていることを知らせる。</summary>
+    /// <returns>まだ知らせていなかったか（知らせるのは、消耗品とわけごとに、待たなくなるまでに1回）。記録にない消耗品は false。</returns>
+    public bool NoteWaiting(ConsumableId id, TransportWaitReason reason) => _items.ContainsKey(id) && _waitNoticed.Add((id, reason));
+
+    /// <summary>もう待っていない（予約した、所在が変わった、記録から消えた）。また待つことになったら、知らせられるようにする。</summary>
+    private void ClearWaiting(ConsumableId id) => _waitNoticed.RemoveWhere(w => w.Id == id);
+
     // ---- 記録 ----
 
     /// <summary>すべての消耗品の記録（読むだけ）。</summary>
@@ -90,6 +100,11 @@ internal sealed class ConsumableLedger
             _origins[after.Id] = from.Station;
         }
 
+        if (before?.Location != after.Location)
+        {
+            ClearWaiting(after.Id);
+        }
+
         _items[after.Id] = after;
         return before;
     }
@@ -104,11 +119,16 @@ internal sealed class ConsumableLedger
         }
 
         _origins.Remove(id);
+        ClearWaiting(id);
         return removed;
     }
 
     /// <summary>手入力で、記録を消す。出したステーションの覚えは残る（同じ ID をまた登録したときに使われる）。</summary>
-    public void Erase(ConsumableId id) => _items.Remove(id);
+    public void Erase(ConsumableId id)
+    {
+        _items.Remove(id);
+        ClearWaiting(id);
+    }
 
     /// <summary>その搬送で AGV に積んでいる消耗品（ID の順）。</summary>
     public IReadOnlyList<ConsumableItem> Carried(TransportId transport) =>
@@ -141,10 +161,18 @@ internal sealed class ConsumableLedger
     // ---- 予約、廃棄リクエスト、出庫の頼み ----
 
     /// <summary>装置へ届けるものとして予約する。</summary>
-    public void ReserveForDelivery(ConsumableId id, DeviceId device) => _deliveries[id] = device;
+    public void ReserveForDelivery(ConsumableId id, DeviceId device)
+    {
+        _deliveries[id] = device;
+        ClearWaiting(id);
+    }
 
     /// <summary>回収するものとして予約する。</summary>
-    public void ReserveForRecovery(ConsumableId id) => _recoveries.Add(id);
+    public void ReserveForRecovery(ConsumableId id)
+    {
+        _recoveries.Add(id);
+        ClearWaiting(id);
+    }
 
     public void RequestDiscard(ConsumableId id, DeviceId device) => _discards[id] = device;
 

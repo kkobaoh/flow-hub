@@ -570,6 +570,20 @@ public sealed partial class ConsumablesService
         }
     }
 
+    /// <summary>
+    /// その消耗品の搬送を頼めずに、待っていることを知らせる（基本の原則5。消耗品とわけごとに、待ちはじめたときに1回）。
+    /// </summary>
+    public async Task NotifyTransportWaitingAsync(IReadOnlyList<ConsumableId> consumables, TransportWaitReason reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(consumables);
+        var fresh = await LockedAsync(() => consumables.Where(id => _ledger.NoteWaiting(id, reason)).ToArray(), cancellationToken).ConfigureAwait(false);
+        if (fresh.Length > 0)
+        {
+            await publisher.PublishAsync(
+                new ConsumableTransportWaiting(EventMetadata.Start($"waiting:{fresh[0]}", timeProvider), fresh, reason), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。</summary>
     public IReadOnlyList<PlateRecovery> PlatesToRecover() => Locked(() =>
         _platePlaces.RecoveriesToRequest().Select(r =>
