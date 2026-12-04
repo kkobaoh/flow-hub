@@ -70,6 +70,7 @@ const checkReasonText: Record<CheckReason, string> = {
   unregisteredId: '登録されていない ID として入ってきました。',
   foundAfterLost: '所在不明だったものが、ステーションで見つかりました。',
   idMismatch: '装置で ID が食い違ったので、回収しました。',
+  unhandledKind: 'このステーションが扱えない種類の消耗品が入りました。',
 };
 
 function itemStateOf(state: StationItemStatus): StationItemState {

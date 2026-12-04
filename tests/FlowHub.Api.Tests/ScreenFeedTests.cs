@@ -283,12 +283,12 @@ public sealed class ScreenFeedTests : IDisposable
     public void 消耗品の構成の装置とステーションを画面へ送る形にする()
     {
         var device = new DeviceConfigurationView(new DeviceId("DEV-1"), new PanelId("D1"), [2, 3], [new SlotRef(2, 1)], InUse: true) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } };
-        var station = new StationConfigurationView(new StationId("ST-1"), new PanelId("ST"), InUse: false);
+        var station = new StationConfigurationView(new StationId("ST-1"), new PanelId("ST"), InUse: false) { Kinds = [ConsumableKind.Cutter, ConsumableKind.Grindstone] };
 
         var snapshot = ConfigurationSnapshot.From(1, new([], [], [device], [station]));
 
         Assert.Equal([new DeviceConfigurationWire("DEV-1", "D1", [2, 3], [new SlotView(2, 1)], true) { Ranks = [new SlotRankView(1, 2, 1)] }], snapshot.Devices);
-        Assert.Equal([new StationConfigurationWire("ST-1", "ST", false)], snapshot.Stations);
+        Assert.Equal([new StationConfigurationWire("ST-1", "ST", false) { Kinds = ["cutter", "grindstone"] }], snapshot.Stations);
     }
 
     // ---- 搬送の一覧 ----

@@ -229,6 +229,21 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("process_types", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StationKindRow", b =>
+                {
+                    b.Property<string>("StationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("KindId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("StationId", "KindId");
+
+                    b.ToTable("station_kinds", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StationRow", b =>
                 {
                     b.Property<string>("Id")
@@ -347,6 +362,15 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()
                         .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StationKindRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

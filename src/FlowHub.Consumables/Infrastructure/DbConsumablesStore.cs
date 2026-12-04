@@ -217,6 +217,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
         await using var context = _createContext();
         context.Stations.Add(new StationRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value });
+        context.StationKinds.AddRange(KindRows(layout));
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -230,6 +231,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var stockers = await context.DeviceStockers.ToListAsync(cancellationToken).ConfigureAwait(false);
         var slotRanks = await context.DeviceSlotRanks.ToListAsync(cancellationToken).ConfigureAwait(false);
         var stations = await context.Stations.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var stationKinds = await context.StationKinds.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateTypes = await context.PlateTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
         var kinds = await context.KindSettings.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -253,7 +255,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ToArray(),
             Stations: stations
                 .OrderBy(s => s.Id, StringComparer.Ordinal)
-                .Select(s => new StationLayout(new StationId(s.Id), new PanelId(s.TransferPanel)))
+                .Select(s => new StationLayout(
+                    new StationId(s.Id),
+                    new PanelId(s.TransferPanel),
+                    [.. stationKinds.Where(k => k.StationId == s.Id).Select(k => ConsumableKind.FromId(k.KindId))]))
                 .ToArray(),
             ProcessTypes: processTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
@@ -553,8 +558,14 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             row.TransferPanel = layout.TransferPanel.Value;
         }
 
+        context.StationKinds.RemoveRange(context.StationKinds.Where(k => k.StationId == layout.Id.Value));
+        context.StationKinds.AddRange(KindRows(layout));
         context.SaveChanges();
     }
+
+    /// <summary>ステーションが扱える消耗品の種類の行。</summary>
+    private static IEnumerable<StationKindRow> KindRows(StationLayout layout) =>
+        layout.Kinds.Select(kind => new StationKindRow { StationId = layout.Id.Value, KindId = kind.Id });
 
     public void DeleteStation(StationId station)
     {

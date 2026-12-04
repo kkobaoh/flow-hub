@@ -24,6 +24,7 @@ import {
   type SlotRank,
   type ProcessKind,
   type StationConfig,
+  type StationDraft,
   type Variety,
 } from '../features/tool/config';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -55,7 +56,7 @@ export interface ToolSettingsPageProps {
   readonly onRemoveId: (variety: string, id: string) => Promise<string | null>;
   readonly onSaveDevice: (original: string | null, device: DeviceToSave) => Promise<string | null>;
   readonly onDeleteDevice: (id: string) => Promise<string | null>;
-  readonly onSaveStation: (original: string | null, station: { readonly id: string; readonly panel: string }) => Promise<string | null>;
+  readonly onSaveStation: (original: string | null, station: StationDraft) => Promise<string | null>;
   readonly onDeleteStation: (id: string) => Promise<string | null>;
 }
 
@@ -240,7 +241,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           addLabel="ステーションを加える"
           allowed={canAdd && serverEnabled && stationAddBlockedReason(props.stations) === null}
           onAdd={() => setDialog({ kind: 'station', target: null })}
-          columns={['ステーション', '受け渡しパネル']}
+          columns={['ステーション', '受け渡しパネル', '扱える消耗品の種類']}
           notice={noticeLine}
         >
           {[...props.stations]
@@ -249,6 +250,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
               <tr key={s.id} className="border-b border-disabled-border">
                 <td className={`${td} font-number text-[17px] font-bold`}>{s.id}</td>
                 <td className={td}>{s.panel}</td>
+                <td className={td}>{s.kinds.map((k) => kindName(k, props.kinds)).join('、')}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
                     stationDeleteBlockedReason(s),
@@ -327,6 +329,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           target={dialog.target}
           existing={props.stations.map((s) => s.id)}
           panels={panelChoices(props.transferPanels, usedPanels, dialog.target?.panel ?? null)}
+          kinds={props.kinds}
           onSave={(s) => {
             const original = dialog.target?.id ?? null;
             close();
@@ -583,22 +586,36 @@ function StationDialog({
   target,
   existing,
   panels,
+  kinds,
   onSave,
   onCancel,
 }: {
   readonly target: StationConfig | null;
   readonly existing: readonly string[];
   readonly panels: readonly string[];
-  readonly onSave: (station: { readonly id: string; readonly panel: string }) => void;
+  /** 消耗品の種類（扱える種類の選択肢）。 */
+  readonly kinds: readonly ConsumableKindConfig[];
+  readonly onSave: (station: StationDraft) => void;
   readonly onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState({ id: target?.id ?? '', panel: target?.panel ?? '' });
-  const problem = stationProblem(draft, existing, target);
+  const [draft, setDraft] = useState<StationDraft>({ id: target?.id ?? '', panel: target?.panel ?? '', kinds: target?.kinds ?? [] });
+  const problem = stationProblem(draft, existing, target, kinds);
+  const toggle = (id: string, on: boolean) =>
+    setDraft((d) => ({ ...d, kinds: kinds.map((k) => k.id).filter((k) => (k === id ? on : d.kinds.includes(k))) }));
   return (
     <FormDialog title={target === null ? 'ステーションを加える' : `${target.id} を変える`} onCancel={onCancel}>
       {target === null && <TextField label="ステーションの ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
       <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
-      <FormFooter problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel })} />
+      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+        <legend className="mb-1.5 text-sm font-bold">扱える消耗品の種類</legend>
+        {kinds.map((k) => (
+          <label key={k.id} className="flex min-h-11 items-center gap-2 text-[15px]">
+            <input type="checkbox" className="size-5" checked={draft.kinds.includes(k.id)} onChange={(e) => toggle(k.id, e.target.checked)} />
+            {k.name}
+          </label>
+        ))}
+      </fieldset>
+      <FormFooter problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, kinds: draft.kinds })} />
     </FormDialog>
   );
 }

@@ -21,7 +21,7 @@ namespace FlowHub.Api.Composition;
 /// - プレートの種類：<c>POST /configuration/plate-types</c>（<c>{ "id", "capacity" }</c>）、<c>/configuration/plate-types/{id}/edit</c>（<c>{ "capacity" }</c>）、<c>/configuration/plate-types/{id}/delete</c>。
 /// - 品種：<c>POST /configuration/varieties</c>（<c>{ "id", "kind" }</c>）、<c>/configuration/varieties/{id}/edit</c>（<c>{ "kind" }</c>）、<c>/configuration/varieties/{id}/delete</c>。
 /// - 装置：<c>POST /configuration/devices</c>（<c>{ "id", "panel", "slots": [ストッカーごとのスロットの数], "platePlaces" }</c>）、<c>/configuration/devices/{id}/edit</c>（<c>{ "panel", "slots", "platePlaces" }</c>）、<c>/configuration/devices/{id}/delete</c>。
-/// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel" }</c>）、<c>/configuration/stations/{id}/delete</c>。
+/// - ステーション：<c>POST /configuration/stations</c>（<c>{ "id", "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/edit</c>（<c>{ "panel", "kinds" }</c>）、<c>/configuration/stations/{id}/delete</c>。
 ///   装置とステーションでは、ほかに <c>panelUnavailable</c>、<c>slotsOccupied</c>、<c>exceedsStockerSetting</c>、<c>stationLimit</c>。
 /// - 入庫の予定：<c>POST /configuration/varieties/{id}/expected-arrivals</c>（<c>{ "consumable" }</c>）、<c>/configuration/expected-arrivals/{consumableId}/delete</c>。
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（名前が空、個数が1未満など）：400。
@@ -122,8 +122,12 @@ internal static partial class ConfigurationEndpoints
             SlotRanks = (body.SlotRanks ?? []).ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank),
         };
 
+    /// <summary>画面から届いたステーションの構成にする。扱える消耗品の種類がないか、知らない ID なら頼みの誤り（400）。</summary>
     private static StationLayout ToStation(string? id, StationBody body) =>
-        new(new StationId(Required(id, "ステーション")), new PanelId(Required(body.Panel, "受け渡しパネル")));
+        new(
+            new StationId(Required(id, "ステーション")),
+            new PanelId(Required(body.Panel, "受け渡しパネル")),
+            [.. (body.Kinds ?? throw new ArgumentException("扱える消耗品の種類を指定してください。", nameof(body))).Select(kind => ConsumableKind.FromId(Required(kind, "消耗品の種類")))]);
 
     /// <summary>消耗品の種類の設定を作る。運び方に合わない項目が来たら、頼みの誤り（400）。</summary>
     private static ConsumableKindSettings ToKind(string? id, KindBody body)
@@ -201,5 +205,6 @@ internal static partial class ConfigurationEndpoints
 
     private sealed record SlotRankBody(int Stocker, int Slot, int Rank);
 
-    private sealed record StationBody(string? Id, string? Panel);
+    /// <param name="Kinds">扱える消耗品の種類の ID（1つ以上）。</param>
+    private sealed record StationBody(string? Id, string? Panel, IReadOnlyList<string>? Kinds);
 }

@@ -71,6 +71,14 @@ internal sealed class StationRow
     public string TransferPanel { get; set; } = string.Empty;
 }
 
+/// <summary>ステーションが扱える消耗品の種類。</summary>
+internal sealed class StationKindRow
+{
+    public string StationId { get; set; } = string.Empty;
+
+    public string KindId { get; set; } = string.Empty;
+}
+
 /// <summary>加工の種類。</summary>
 internal sealed class ProcessTypeRow
 {
@@ -161,6 +169,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<StationRow> Stations => Set<StationRow>();
 
+    public DbSet<StationKindRow> StationKinds => Set<StationKindRow>();
+
     public DbSet<ProcessTypeRow> ProcessTypes => Set<ProcessTypeRow>();
 
     public DbSet<PlateTypeRow> PlateTypes => Set<PlateTypeRow>();
@@ -213,6 +223,15 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).HasMaxLength(IdLength);
             entity.Property(s => s.TransferPanel).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<StationKindRow>(entity =>
+        {
+            entity.ToTable("station_kinds");
+            entity.HasKey(k => new { k.StationId, k.KindId });
+            entity.Property(k => k.StationId).HasMaxLength(IdLength);
+            entity.Property(k => k.KindId).HasMaxLength(IdLength);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(k => k.StationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProcessTypeRow>(entity =>

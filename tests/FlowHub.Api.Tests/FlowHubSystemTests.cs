@@ -1006,7 +1006,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(CarrierX, 2)), Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-5"), ConsumableKind.Peeler, Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-6"), ConsumableKind.Peeler, Token);
-        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
+        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token);
     }
 
@@ -1285,8 +1285,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var badRank = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 5, "rank": 1 }] }""");
         var edited = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 3, "rank": 1 }] }""");
         var ranks = system.Consumables.ReadConfiguration().Devices.Single().SlotRanks;
-        var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S" }""");
-        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S" }""");
+        var noKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": [] }""");
+        var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["cutter", "peeler"] }""");
+        var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["peeler"] }""");
+        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S", "kinds": ["peeler"] }""");
         var deleted = await OperateAsync(client, "/configuration/devices/DEV-2/delete", "{}");
         var gone = await OperateAsync(client, "/configuration/stations/ST-9/delete", "{}");
 
@@ -1297,13 +1299,15 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, badRank.Status); // ないスロットに順位を付けた
         Assert.Equal((HttpStatusCode.OK, "saved"), edited);
         Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 3)] = 1 }, ranks);
+        Assert.Equal(HttpStatusCode.BadRequest, noKinds.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, mixedKinds.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), station);
         Assert.Equal((HttpStatusCode.OK, "stationLimit"), secondStation);
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         var configuration = system.Consumables.ReadConfiguration();
         Assert.Empty(configuration.Devices);
-        Assert.Equal([new StationConfigurationView(new StationId("ST-1"), S, InUse: false)], configuration.Stations);
+        Assert.Equal([new StationConfigurationView(new StationId("ST-1"), S, InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
     }
 
     // ---- マップの下書き（マップの編集の画面から） ----
@@ -1669,7 +1673,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
+        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token); // D には外形がない
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);

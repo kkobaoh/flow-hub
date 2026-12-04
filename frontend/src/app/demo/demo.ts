@@ -349,7 +349,7 @@ export const demoDeviceConfigs: readonly DeviceConfig[] = [
 ];
 
 /** 見本のステーションの構成。 */
-export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true }];
+export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
 /** 見本のロール（最初の4つと、加えたロール）。 */
 export const demoRoles: readonly Role[] = [

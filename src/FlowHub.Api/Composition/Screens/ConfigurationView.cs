@@ -48,7 +48,7 @@ internal sealed record ConfigurationSnapshot(
                 Ranks = [.. d.SlotRanks.OrderBy(pair => pair.Key).Select(pair => new SlotRankView(pair.Key.Stocker, pair.Key.Slot, pair.Value))],
                 PlatePlaces = d.PlatePlaces,
             })],
-            [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse))]);
+            [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse) { Kinds = [.. s.Kinds.Select(k => k.Id)] })]);
     }
 
     public bool Equals(ConfigurationSnapshot? other) =>
@@ -150,7 +150,16 @@ internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnl
 /// <summary>画面へ送る、ステーションの構成。</summary>
 /// <param name="Panel">受け渡しパネル。</param>
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
-internal sealed record StationConfigurationWire(string Id, string Panel, bool InUse);
+internal sealed record StationConfigurationWire(string Id, string Panel, bool InUse)
+{
+    /// <summary>扱える消耗品の種類の ID（コードで決めた順）。</summary>
+    public IReadOnlyList<string> Kinds { get; init; } = [];
+
+    public bool Equals(StationConfigurationWire? other) =>
+        other is not null && Id == other.Id && Panel == other.Panel && InUse == other.InUse && Kinds.SequenceEqual(other.Kinds);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
+}
 
 /// <summary>入れるスロットの優先順位（1 が一番先）。</summary>
 internal sealed record SlotRankView(int Stocker, int Slot, int Rank);

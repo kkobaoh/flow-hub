@@ -79,7 +79,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
         await store.AddVarietyAsync(VarietyB, ConsumableKind.Peeler, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 } }, Token);
-        await store.AddStationAsync(new StationLayout(Station, new PanelId("S")), Token);
+        await store.AddStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]), Token);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal((Device, new PanelId("D")), (device.Id, device.TransferPanel));
         Assert.Equal([2, 3], device.SlotsPerStocker);
         Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 }, device.SlotRanks);
-        Assert.Equal([new StationLayout(Station, new PanelId("S"))], configuration.Stations);
+        Assert.Equal([new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler])], configuration.Stations);
         Assert.Equal([Process], configuration.ProcessTypes);
         Assert.Equal([new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2))], configuration.Kinds);
         Assert.Empty(configuration.PlateTypes);
@@ -380,7 +380,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         persistence.DeleteProcessType(Process);
         persistence.SaveDevice(new DeviceLayout(Device, new PanelId("D"), [1]));
         persistence.DeleteDevice(Device);
-        persistence.SaveStation(new StationLayout(Station, new PanelId("S")));
+        persistence.SaveStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         persistence.DeleteStation(Station);
     }
 
@@ -396,7 +396,7 @@ public sealed class ConsumablesStoreTests : IDisposable
             Assert.Equal(ConfigurationChangeResult.Saved, await service.AddDeviceAsync(new DeviceLayout(new DeviceId("D2"), new PanelId("D2"), [4]), panels, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateDeviceAsync(new DeviceLayout(new DeviceId("D2"), new PanelId("D2"), [1, 2]), panels, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteDeviceAsync(Device, Token));
-            Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateStationAsync(new StationLayout(Station, new PanelId("S2")), panels, Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateStationAsync(new StationLayout(Station, new PanelId("S2"), [ConsumableKind.Peeler]), panels, Token));
         }
 
         var configuration = await (await OpenAsync()).LoadAsync(Token);
@@ -405,7 +405,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal((new DeviceId("D2"), new PanelId("D2")), (device.Id, device.TransferPanel));
         Assert.Equal([1, 2], device.SlotsPerStocker);
         Assert.Empty(configuration.StockerSettings); // 消した装置のストッカーの設定も消える
-        Assert.Equal([new StationLayout(Station, new PanelId("S2"))], configuration.Stations);
+        Assert.Equal([new StationLayout(Station, new PanelId("S2"), [ConsumableKind.Peeler])], configuration.Stations);
 
         using (var service = ServiceFrom(configuration, await OpenAsync()))
         {

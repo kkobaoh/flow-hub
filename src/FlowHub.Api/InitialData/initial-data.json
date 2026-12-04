@@ -62,7 +62,7 @@
       { "id": "DEV-2", "transferPanel": "D2", "slotsPerStocker": [10] }
     ],
     "stations": [
-      { "id": "ST-1", "transferPanel": "ST" }
+      { "id": "ST-1", "transferPanel": "ST", "kinds": ["peeler"] }
     ],
     "stockerSettings": [
       { "device": "DEV-1", "counts": { "DR-5": 3, "DR-8": 2 } },

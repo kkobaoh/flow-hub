@@ -28,7 +28,7 @@ export type HistoryPlace =
   | { readonly kind: 'unknown' };
 
 type Condition = 'new' | 'used';
-type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch';
+type CheckReason = 'unregisteredId' | 'foundAfterLost' | 'idMismatch' | 'unhandledKind';
 
 /** これまでの動きの中身。 */
 export type HistoryChange =
@@ -81,7 +81,7 @@ function oneOf<T extends string>(value: unknown, options: readonly T[], what: st
 
 const CATEGORIES = HISTORY_CATEGORIES.map((c) => c.category);
 const CONDITIONS = ['new', 'used'] as const;
-const REASONS = ['unregisteredId', 'foundAfterLost', 'idMismatch'] as const;
+const REASONS = ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const;
 
 function parsePlace(value: unknown): HistoryPlace {
   if (!isRecord(value)) {
@@ -182,6 +182,7 @@ const reasonText: Record<CheckReason, string> = {
   unregisteredId: '登録されていない ID として入ってきた',
   foundAfterLost: '所在不明だったものが、ステーションで見つかった',
   idMismatch: '装置で ID が食い違った',
+  unhandledKind: 'ステーションが扱えない種類が入った',
 };
 
 /** 所在を、画面に出す言葉にする。 */

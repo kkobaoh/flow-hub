@@ -1,6 +1,6 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, Variety } from '../config';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -146,7 +146,12 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     }),
     stations: records(value.stations, 'ステーション').map((s) => {
       const id = text(s.id, 'ステーションの ID');
-      return { id, panel: text(s.panel, `ステーション ${id} の受け渡しパネル`), busy: flag(s.inUse, `ステーション ${id} の、使われているか`) };
+      return {
+        id,
+        panel: text(s.panel, `ステーション ${id} の受け渡しパネル`),
+        busy: flag(s.inUse, `ステーション ${id} の、使われているか`),
+        kinds: texts(s.kinds, `ステーション ${id} の扱える消耗品の種類`),
+      };
     }),
   };
 }
@@ -163,7 +168,7 @@ export type ConfigurationCommand =
       readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number };
     }
   | { readonly kind: 'deleteDevice'; readonly id: string }
-  | { readonly kind: 'addStation' | 'editStation'; readonly station: { readonly id: string; readonly panel: string } }
+  | { readonly kind: 'addStation' | 'editStation'; readonly station: StationDraft }
   | { readonly kind: 'deleteStation'; readonly id: string };
 
 /**
@@ -225,9 +230,9 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'deleteDevice':
       return { path: `/configuration/devices/${segment(command.id)}/delete`, body: {} };
     case 'addStation':
-      return { path: '/configuration/stations', body: { id: command.station.id, panel: command.station.panel } };
+      return { path: '/configuration/stations', body: { id: command.station.id, panel: command.station.panel, kinds: command.station.kinds } };
     case 'editStation':
-      return { path: `/configuration/stations/${segment(command.station.id)}/edit`, body: { panel: command.station.panel } };
+      return { path: `/configuration/stations/${segment(command.station.id)}/edit`, body: { panel: command.station.panel, kinds: command.station.kinds } };
     case 'deleteStation':
       return { path: `/configuration/stations/${segment(command.id)}/delete`, body: {} };
     default:
@@ -265,7 +270,9 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
         case 'deleteDevice':
         case 'editStation':
         case 'deleteStation':
-          return `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind.startsWith('delete') ? '消せません' : '受け渡しパネルを変えられません'}でした。`;
+          return command.kind === 'editStation'
+            ? 'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。'
+            : `その${what}は、中に消耗品があるか、かかわる搬送があるので、${command.kind.startsWith('delete') ? '消せません' : '受け渡しパネルを変えられません'}でした。`;
         default:
           return 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。';
       }

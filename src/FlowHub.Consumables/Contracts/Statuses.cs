@@ -170,6 +170,9 @@ public enum NeedsCheckReason
 
     /// <summary>装置で ID が食い違った（照合のエラーや交換）ので、回収した。</summary>
     IdMismatch,
+
+    /// <summary>ステーションが扱えない種類の消耗品が、ステーションに入った。</summary>
+    UnhandledKind,
 }
 
 /// <summary>ストッカーの設定を保存した結果。</summary>

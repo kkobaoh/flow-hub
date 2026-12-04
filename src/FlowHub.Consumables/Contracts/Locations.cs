@@ -160,5 +160,43 @@ public sealed record DeviceLayout
 /// <summary>
 /// ステーションの構成。
 /// </summary>
-public sealed record StationLayout(StationId Id, PanelId TransferPanel);
+public sealed record StationLayout
+{
+    /// <param name="Id">ステーションの ID。</param>
+    /// <param name="TransferPanel">ステーションの受け渡しパネル。</param>
+    /// <param name="Kinds">扱える消耗品の種類（1つ以上。運び方が同じものだけ。重なりは1つにし、コードで決めた順に並べる）。</param>
+    /// <exception cref="ArgumentException">扱える消耗品の種類がないか、運び方の違うものが混ざっているとき。</exception>
+    public StationLayout(StationId Id, PanelId TransferPanel, IReadOnlyList<ConsumableKind> Kinds)
+    {
+        ArgumentNullException.ThrowIfNull(Kinds);
+        if (Kinds.Count == 0)
+        {
+            throw new ArgumentException($"ステーション {Id} の扱える消耗品の種類を、1つ以上選んでください。", nameof(Kinds));
+        }
+
+        if (Kinds.Any(kind => !kind.CarriedLike(Kinds[0])))
+        {
+            throw new ArgumentException($"ステーション {Id} では、運び方の違う消耗品の種類を一緒に扱えません。", nameof(Kinds));
+        }
+
+        this.Id = Id;
+        this.TransferPanel = TransferPanel;
+        this.Kinds = [.. ConsumableKind.All.Where(Kinds.Contains)];
+    }
+
+    public StationId Id { get; }
+
+    public PanelId TransferPanel { get; }
+
+    /// <summary>扱える消耗品の種類（コードで決めた順）。</summary>
+    public IReadOnlyList<ConsumableKind> Kinds { get; }
+
+    /// <summary>その消耗品の種類を扱えるか。</summary>
+    public bool Handles(ConsumableKind kind) => Kinds.Contains(kind);
+
+    public bool Equals(StationLayout? other) =>
+        other is not null && Id == other.Id && TransferPanel == other.TransferPanel && Kinds.SequenceEqual(other.Kinds);
+
+    public override int GetHashCode() => HashCode.Combine(Id, TransferPanel, Kinds.Count);
+}
 

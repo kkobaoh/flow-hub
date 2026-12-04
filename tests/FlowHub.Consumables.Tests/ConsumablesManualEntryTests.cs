@@ -76,7 +76,7 @@ public class ConsumablesManualEntryTests
         var events = new RecordingPublisher();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
         service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
         service.RegisterVariety(VarietyA, ConsumableKind.Peeler);

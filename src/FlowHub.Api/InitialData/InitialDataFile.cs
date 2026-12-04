@@ -196,6 +196,9 @@ internal sealed class StationData
     public string Id { get; set; } = string.Empty;
 
     public string TransferPanel { get; set; } = string.Empty;
+
+    /// <summary>扱える消耗品の種類の ID（cutter、grindstone、peeler。1つ以上）。</summary>
+    public List<string> Kinds { get; set; } = [];
 }
 
 internal sealed class StockerSettingData

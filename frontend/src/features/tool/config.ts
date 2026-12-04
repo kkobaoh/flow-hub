@@ -70,6 +70,16 @@ export interface StationConfig {
   readonly panel: string;
   /** 中に消耗品があるか、かかわる搬送がある。 */
   readonly busy: boolean;
+  /** 扱える消耗品の種類の ID（サーバーのコードで決めた順）。 */
+  readonly kinds: readonly string[];
+}
+
+/** 送るステーションの構成と、その下書き。 */
+export interface StationDraft {
+  readonly id: string;
+  readonly panel: string;
+  /** 扱える消耗品の種類の ID。 */
+  readonly kinds: readonly string[];
 }
 
 export interface VarietyDraft {
@@ -250,10 +260,17 @@ export function panelChoices(transferPanels: readonly string[], used: readonly s
 }
 
 /** ステーションを保存できない理由。受け渡しパネルは、使われていないときだけ変えられる。 */
-export function stationProblem(draft: { readonly id: string; readonly panel: string }, existing: readonly string[], original: StationConfig | null): string | null {
+/**
+ * ステーションを保存できない理由。扱える消耗品の種類は1つ以上で、運び方が同じものだけ（カッター・砥石とピーラーは一緒に選べない）。
+ * kinds は、消耗品の種類（運び方を知るため）。
+ */
+export function stationProblem(draft: StationDraft, existing: readonly string[], original: StationConfig | null, kinds: readonly ConsumableKindConfig[]): string | null {
+  const carriages = new Set(draft.kinds.map((id) => kinds.find((k) => k.id === id)?.carriage));
   return (
     nameProblem(draft.id, 'ステーションの ID ', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
+    (draft.kinds.length === 0 ? '扱える消耗品の種類を、1つ以上選んでください。' : null) ??
+    (carriages.size > 1 ? '運び方の違う消耗品の種類（プレートで運ぶカッター・砥石と、ピーラー）は、一緒に選べません。' : null) ??
     (original !== null && original.busy && draft.panel !== original.panel ? `${original.id} は使われているので、受け渡しパネルを変えられません。` : null)
   );
 }

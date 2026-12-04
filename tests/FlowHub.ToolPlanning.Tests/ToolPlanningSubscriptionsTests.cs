@@ -31,7 +31,7 @@ public class ToolPlanningSubscriptionsTests
         var device = new DeviceId("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S")));
+        consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S"), [ConsumableKind.Peeler]));
         consumables.RegisterProcessType(new ProcessTypeId("P"));
         consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
         consumables.RegisterVariety(variety, ConsumableKind.Peeler);

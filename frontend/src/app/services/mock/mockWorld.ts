@@ -31,7 +31,7 @@ export interface MockWorld {
   plateTypes: { id: string; capacity: number }[];
   varieties: { name: string; kind: string; expected: string[] }[];
   devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number }[];
-  stations: { id: string; panel: string }[];
+  stations: { id: string; panel: string; kinds: string[] }[];
   consumables: ConsumableData[];
   /** ステーションに入った日時（消耗品の ID ごと）。 */
   arrivedAt: Record<string, Date>;
@@ -89,7 +89,7 @@ export function createMockWorld(): MockWorld {
       { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 }, ranks: [] },
       { id: 'DEV-3', panel: 'SP', slots: [2], setting: {}, ranks: [] },
     ],
-    stations: [{ id: 'ST-1', panel: 'ST' }],
+    stations: [{ id: 'ST-1', panel: 'ST', kinds: ['peeler'] }],
     consumables,
     arrivedAt: Object.fromEntries(consumables.filter((c) => c.location.kind === 'station').map((c, i) => [c.id, at(120 - i * 10)])),
     transports: [

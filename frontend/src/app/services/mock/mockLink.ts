@@ -475,7 +475,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (!panelFree(command.station.panel, command.station.id)) {
         return 'panelUnavailable';
       }
-      world.stations = [{ ...command.station }];
+      world.stations = [{ ...command.station, kinds: [...command.station.kinds] }];
       return 'saved';
     case 'editStation': {
       const station = world.stations.find((s) => s.id === command.station.id);
@@ -486,6 +486,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
         return stationBusy(world, station.id) ? 'inUse' : 'panelUnavailable';
       }
       station.panel = command.station.panel;
+      station.kinds = [...command.station.kinds];
       return 'saved';
     }
     case 'deleteStation':

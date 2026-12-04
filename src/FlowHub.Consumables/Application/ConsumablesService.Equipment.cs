@@ -150,19 +150,27 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (before.TransferPanel == layout.TransferPanel)
+            if (before == layout)
             {
                 return ConfigurationChangeResult.Saved;
             }
 
-            if (IsStationInUse(layout.Id))
+            if (before.Kinds.Except(layout.Kinds).Any(kind => IsKindInUseAt(layout.Id, kind)))
             {
                 return ConfigurationChangeResult.InUse;
             }
 
-            if (!IsPanelAvailable(layout.TransferPanel, transferPanels))
+            if (before.TransferPanel != layout.TransferPanel)
             {
-                return ConfigurationChangeResult.PanelUnavailable;
+                if (IsStationInUse(layout.Id))
+                {
+                    return ConfigurationChangeResult.InUse;
+                }
+
+                if (!IsPanelAvailable(layout.TransferPanel, transferPanels))
+                {
+                    return ConfigurationChangeResult.PanelUnavailable;
+                }
             }
 
             _persistence.SaveStation(layout);
@@ -205,7 +213,7 @@ public sealed partial class ConsumablesService
     private StationConfigurationView[] StationConfigurations() =>
         _stations.Values
             .OrderBy(s => s.Id.Value, StringComparer.Ordinal)
-            .Select(s => new StationConfigurationView(s.Id, s.TransferPanel, IsStationInUse(s.Id)))
+            .Select(s => new StationConfigurationView(s.Id, s.TransferPanel, IsStationInUse(s.Id)) { Kinds = s.Kinds })
             .ToArray();
 
     private static void EnsureLayout(DeviceLayout layout, IReadOnlySet<PanelId> transferPanels)
@@ -248,6 +256,14 @@ public sealed partial class ConsumablesService
     /// ステーションが使われているか：そのステーションにある消耗品、許可を出して完了を待っている受け渡し、
     /// AGV が積んでいる消耗品、届ける予約と回収の予約のどれかがある（ステーションは1台だけなので、届ける・回収する搬送はどれもこのステーションにかかわる）。
     /// </summary>
+    /// <summary>
+    /// その種類の消耗品が、そのステーションにあるか、届ける・返す予定があるか（扱える種類から外せるか）。
+    /// 返す先のステーションは、まだ記録していないので、その種類の回収の予約と、AGV に積んだものがあれば予定があるとみなす。
+    /// </summary>
+    private bool IsKindInUseAt(StationId station, ConsumableKind kind) =>
+        _consumables.Values.Any(c => c.Kind == kind && (c.Location is AtStation at && at.Station == station || c.Location is OnAgv || _recoveries.Contains(c.Id)))
+        || _pending.Values.Any(p => p.Station == station);
+
     private bool IsStationInUse(StationId station) =>
         _consumables.Values.Any(c => c.Location is AtStation at && at.Station == station || c.Location is OnAgv)
         || _pending.Values.Any(p => p.Station == station)

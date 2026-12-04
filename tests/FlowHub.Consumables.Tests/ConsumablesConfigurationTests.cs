@@ -126,7 +126,7 @@ public class ConsumablesConfigurationTests
         var upstream = new RecordingUpstream();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), upstream, events, TimeProvider.System, saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [4]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
         service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
         service.RegisterProcessType(OtherProcess);

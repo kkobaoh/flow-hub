@@ -72,7 +72,7 @@ describe('消すのを押せない理由', () => {
   it('装置とステーションは、中に消耗品がなく、かかわる搬送もなければ消せる', () => {
     expect(deviceDeleteBlockedReason(dev1)).toBe('DEV-1 は、中に消耗品があるか、かかわる搬送があるので、消せません。');
     expect(deviceDeleteBlockedReason(empty)).toBeNull();
-    expect(stationDeleteBlockedReason({ id: 'ST-1', panel: 'ST', busy: true })).not.toBeNull();
+    expect(stationDeleteBlockedReason({ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] })).not.toBeNull();
   });
 });
 
@@ -162,16 +162,25 @@ describe('panelChoices（選べる受け渡しパネル）', () => {
 describe('stationAddBlockedReason（ステーションを加えるのを押せない理由）', () => {
   it('ステーションは1台だけ', () => {
     expect(stationAddBlockedReason([])).toBeNull();
-    expect(stationAddBlockedReason([{ id: 'ST-1', panel: 'ST', busy: false }])).toBe('ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。');
+    expect(stationAddBlockedReason([{ id: 'ST-1', panel: 'ST', busy: false, kinds: ['peeler'] }])).toBe('ステーションは、1台だけ登録できます（ステーションの選び方のルールが決まるまで）。');
   });
 });
 
 describe('stationProblem（ステーションを保存できない理由）', () => {
   it('ID と受け渡しパネルを入れ、使われているときはパネルを変えられない', () => {
-    const st1 = { id: 'ST-1', panel: 'ST', busy: true };
-    expect(stationProblem({ id: '', panel: 'ST' }, [], null)).toBe('ステーションの ID を入れてください。');
-    expect(stationProblem({ id: 'ST-2', panel: '' }, [], null)).toBe('受け渡しパネルを選んでください。');
-    expect(stationProblem({ id: 'ST-1', panel: 'D2' }, ['ST-1'], st1)).toBe('ST-1 は使われているので、受け渡しパネルを変えられません。');
-    expect(stationProblem({ id: 'ST-1', panel: 'D2' }, ['ST-1'], { ...st1, busy: false })).toBeNull();
+    const st1 = { id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] };
+    const peeler = ['peeler'];
+    expect(stationProblem({ id: '', panel: 'ST', kinds: peeler }, [], null, kinds)).toBe('ステーションの ID を入れてください。');
+    expect(stationProblem({ id: 'ST-2', panel: '', kinds: peeler }, [], null, kinds)).toBe('受け渡しパネルを選んでください。');
+    expect(stationProblem({ id: 'ST-1', panel: 'D2', kinds: peeler }, ['ST-1'], st1, kinds)).toBe('ST-1 は使われているので、受け渡しパネルを変えられません。');
+    expect(stationProblem({ id: 'ST-1', panel: 'D2', kinds: peeler }, ['ST-1'], { ...st1, busy: false }, kinds)).toBeNull();
+  });
+
+  it('扱える消耗品の種類は1つ以上で、運び方の違うものは一緒に選べない', () => {
+    expect(stationProblem({ id: 'ST-2', panel: 'ST', kinds: [] }, [], null, kinds)).toBe('扱える消耗品の種類を、1つ以上選んでください。');
+    expect(stationProblem({ id: 'ST-2', panel: 'ST', kinds: ['cutter', 'peeler'] }, [], null, kinds)).toBe(
+      '運び方の違う消耗品の種類（プレートで運ぶカッター・砥石と、ピーラー）は、一緒に選べません。',
+    );
+    expect(stationProblem({ id: 'ST-2', panel: 'ST', kinds: ['cutter', 'grindstone'] }, [], null, kinds)).toBeNull();
   });
 });

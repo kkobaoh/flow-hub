@@ -1,0 +1,133 @@
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Application;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Map;
+using FlowHub.Map.Contracts;
+
+namespace FlowHub.Consumables.Tests;
+
+/// <summary>
+/// ステーションの扱える消耗品の種類のテスト（docs/domain.md「ステーション」）。
+/// </summary>
+public class ConsumablesStationKindTests
+{
+    private static readonly StationId CutterStation = new("SC");
+    private static readonly StationId PeelerStation = new("SP");
+    private static readonly ProcessTypeId Cut = new("カット");
+    private static readonly ProcessTypeId Peel = new("ピール");
+    private static readonly VarietyId CutterA = new("CA");
+    private static readonly VarietyId StoneA = new("GA");
+    private static readonly VarietyId PeelerA = new("PA");
+    private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("PSC"), new("PSP") };
+    private static readonly CancellationToken None = CancellationToken.None;
+
+    private sealed class NoDispatching : IDispatchingService
+    {
+        public bool IsRunning => true;
+
+        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class NoDevices : IDeviceGateway
+    {
+        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class NoStations : IStationGateway
+    {
+        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class IgnoringPublisher : IEventPublisher
+    {
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent => Task.CompletedTask;
+    }
+
+    /// <summary>カッターと砥石を扱うステーション SC と、ピーラーを扱うステーション SP。品種 CA はカッター、GA は砥石、PA はピーラー。</summary>
+    private static ConsumablesService Setup()
+    {
+        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), TimeProvider.System);
+        service.RegisterStation(new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Grindstone, ConsumableKind.Cutter]));
+        service.RegisterStation(new StationLayout(PeelerStation, new PanelId("PSP"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Cut);
+        service.RegisterProcessType(Peel);
+        service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 5));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Cut, new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, Cut, new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Peel, new CarrierCarriage(new CarrierTypeId("X"), 1)));
+        service.RegisterVariety(CutterA, ConsumableKind.Cutter);
+        service.RegisterVariety(StoneA, ConsumableKind.Grindstone);
+        service.RegisterVariety(PeelerA, ConsumableKind.Peeler);
+        return service;
+    }
+
+    [Fact]
+    public void 扱える消耗品の種類は1つ以上で運び方が同じものだけをコードで決めた順に持つ()
+    {
+        Assert.Throws<ArgumentException>(() => new StationLayout(CutterStation, new PanelId("PSC"), []));
+        Assert.Throws<ArgumentException>(() => new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Cutter, ConsumableKind.Peeler]));
+
+        var layout = new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Grindstone, ConsumableKind.Cutter, ConsumableKind.Grindstone]);
+
+        Assert.Equal([ConsumableKind.Cutter, ConsumableKind.Grindstone], layout.Kinds);
+        Assert.True(layout.Handles(ConsumableKind.Grindstone));
+        Assert.False(layout.Handles(ConsumableKind.Peeler));
+        Assert.Equal(new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Cutter, ConsumableKind.Grindstone]), layout);
+    }
+
+    [Fact]
+    public void 構成に扱える消耗品の種類を出す()
+    {
+        var service = Setup();
+
+        var stations = service.ReadConfiguration().Stations;
+
+        Assert.Equal([ConsumableKind.Cutter, ConsumableKind.Grindstone], stations.Single(s => s.Station == CutterStation).Kinds);
+        Assert.Equal([ConsumableKind.Peeler], stations.Single(s => s.Station == PeelerStation).Kinds);
+    }
+
+    [Fact]
+    public async Task 外す種類のものがステーションにあれば変更を断りなければ変えられる()
+    {
+        var service = Setup();
+        service.RegisterConsumable(new ConsumableId("C-1"), CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(CutterStation));
+
+        var withoutCutter = await service.UpdateStationAsync(new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Grindstone]), Panels, None);
+        var withoutStone = await service.UpdateStationAsync(new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Cutter]), Panels, None);
+
+        Assert.Equal(ConfigurationChangeResult.InUse, withoutCutter);
+        Assert.Equal(ConfigurationChangeResult.Saved, withoutStone);
+        Assert.Equal([ConsumableKind.Cutter], service.ReadConfiguration().Stations.Single(s => s.Station == CutterStation).Kinds);
+    }
+
+    [Fact]
+    public async Task 扱えない種類の消耗品を読み取ったら受け付けて要確認にする()
+    {
+        var service = Setup();
+        service.RegisterExpectedArrival(new ConsumableId("P-1"), PeelerA);
+        service.RegisterExpectedArrival(new ConsumableId("C-1"), CutterA);
+        service.RegisterConsumable(new ConsumableId("P-2"), PeelerA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(PeelerStation));
+
+        await service.ReportReadAtStationAsync(CutterStation, new ConsumableId("P-1"), None);
+        await service.ReportReadAtStationAsync(CutterStation, new ConsumableId("C-1"), None);
+        await service.ReportReadAtStationAsync(CutterStation, new ConsumableId("P-2"), None);
+
+        var p1 = service.GetConsumable(new ConsumableId("P-1"));
+        Assert.Equal((new AtStation(CutterStation), NeedsCheckReason.UnhandledKind), (p1.Location, p1.Check));
+        Assert.Equal(NeedsCheckReason.NotNeeded, service.GetConsumable(new ConsumableId("C-1")).Check);
+        Assert.Equal(NeedsCheckReason.UnhandledKind, service.GetConsumable(new ConsumableId("P-2")).Check);
+    }
+}

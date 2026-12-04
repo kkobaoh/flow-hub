@@ -105,7 +105,7 @@ function parseConsumable(value: unknown): ConsumableData {
     processType: optionalText(value.processType, `${id} の加工の種類`),
     condition: value.condition === null ? null : oneOf(value.condition, ['new', 'used'] as const, `${id} の新品・中古品`),
     location: location(value.location, `${id} の所在`),
-    checkReason: value.checkReason === null ? null : oneOf(value.checkReason, ['unregisteredId', 'foundAfterLost', 'idMismatch'] as const, `${id} の要確認のわけ`),
+    checkReason: value.checkReason === null ? null : oneOf(value.checkReason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const, `${id} の要確認のわけ`),
     reservation:
       r === null
         ? null

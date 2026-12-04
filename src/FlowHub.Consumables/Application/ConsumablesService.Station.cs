@@ -54,7 +54,10 @@ public sealed partial class ConsumablesService
             }
 
             var lost = consumable.Location is UnknownLocation;
-            var check = consumable.NeedsCheck ? consumable.Check : lost ? NeedsCheckReason.FoundAfterLost : NeedsCheckReason.NotNeeded;
+            var check = consumable.NeedsCheck ? consumable.Check
+                : lost ? NeedsCheckReason.FoundAfterLost
+                : Unhandled(station, consumable.Kind) ? NeedsCheckReason.UnhandledKind
+                : NeedsCheckReason.NotNeeded;
             Put(consumable with { Location = location, Check = check });
             NoteArrival(id, location);
             ReleaseReservations(id);
@@ -168,7 +171,9 @@ public sealed partial class ConsumablesService
         if (_expected.Remove(id, out var variety))
         {
             _persistence.RemoveExpectedArrival(id);
-            Put(new ConsumableView(id, variety, VarietyKind(variety), ConsumableCondition.New, location));
+            var kind = VarietyKind(variety);
+            var check = Unhandled(location.Station, kind) ? NeedsCheckReason.UnhandledKind : NeedsCheckReason.NotNeeded;
+            Put(new ConsumableView(id, variety, kind, ConsumableCondition.New, location, check));
         }
         else
         {
@@ -205,6 +210,9 @@ public sealed partial class ConsumablesService
             _outstanding.Remove(variety);
         }
     }
+
+    /// <summary>そのステーションが扱えない種類か（種類がわからなければ、扱えないとはしない）。</summary>
+    private bool Unhandled(StationId station, ConsumableKind? kind) => kind is not null && !Station(station).Handles(kind);
 
     private StationLayout Station(StationId station) =>
         _stations.TryGetValue(station, out var layout)

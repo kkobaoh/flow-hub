@@ -139,7 +139,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
       ranks: d.ranks.map((r) => ({ ...r })),
       platePlaces: d.platePlaces ?? 0,
     })),
-    stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id) })),
+    stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id), kinds: [...s.kinds] })),
   };
 }
 

@@ -54,7 +54,7 @@ public class ConsumablesSubscriptionsTests
     {
         var stations = new RecordingStations();
         using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
-        service.RegisterStation(new StationLayout(new StationId("S1"), new Map.Contracts.PanelId("S")));
+        service.RegisterStation(new StationLayout(new StationId("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
         var subscriptions = new EventSubscriptions();
         ConsumablesSubscriptions.Register(subscriptions, service);
         var bus = new InProcessEventBus(subscriptions);
