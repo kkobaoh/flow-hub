@@ -19,20 +19,12 @@ public sealed class ToolPlanningService(
     TimeProvider timeProvider) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<(DeviceId Device, VarietyId Variety), DateTimeOffset> _shortageSince = [];
-    private readonly Dictionary<ConsumableId, DateTimeOffset> _recoverySince = [];
 
-    /// <summary>出した要求のうち、まだ完了していないもの。</summary>
-    private readonly Dictionary<TransportId, Trip> _requests = [];
+    /// <summary>不足と回収が始まった時刻の覚え（必要時刻のもと）。</summary>
+    private readonly NeedClock _clock = new();
 
-    /// <summary>頼んだプレートを届ける搬送（搬送ごとの、頼んだプレートの番号）。</summary>
-    private readonly Dictionary<TransportId, PlateRequestId> _plateTrips = [];
-
-    /// <summary>積み込んだあとに取りやめて、ものを AGV に積んだまま止まっている搬送（AGV は配車が知っている）。</summary>
-    private readonly HashSet<TransportId> _held = [];
-
-    /// <summary>出した、AGV 自身を搬送元にした要求（届けるか返すか）のうち、まだ完了していないもの。</summary>
-    private readonly Dictionary<TransportId, CarriedTrip> _carriedTrips = [];
+    /// <summary>出した搬送の要求の台帳（まだ完了していない要求と、ものを積んだまま止まっている搬送）。</summary>
+    private readonly TripBook _trips = new();
 
     public void Dispose() => _gate.Dispose();
 
@@ -43,47 +35,32 @@ public sealed class ToolPlanningService(
     public IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports()
     {
         _gate.Wait();
-        (TransportId Id, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo)[] trips;
-        (TransportId Id, PlateRequestId Request)[] plates;
+        IReadOnlyList<TripSummary> trips;
+        IReadOnlyList<(TransportId Transport, PlateRequestId Plate)> plates;
         try
         {
-            trips =
-            [
-                .. _requests.Select(pair => (pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Method, pair.Value.Cargo)),
-                .. _carriedTrips.Select(pair => (pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
-            ];
-            plates = [.. _plateTrips.Select(pair => (pair.Key, pair.Value))];
+            trips = _trips.Summaries();
+            plates = _trips.PlateTrips;
         }
         finally
         {
             _gate.Release();
         }
 
-        var descriptions = trips.ToDictionary(t => t.Id, t => new TransportDescription(t.Purpose, t.Method, CountByVariety(t.Cargo), [.. t.Cargo]));
+        // もう記録にない消耗品も、品種のわからないものとして数える
+        var descriptions = trips.ToDictionary(
+            t => t.Transport,
+            t => new TransportDescription(t.Purpose, t.Method, CargoCounts.ByVariety(t.Cargo.Select(consumables.VarietyOrUnknown)), [.. t.Cargo]));
         foreach (var (id, request) in plates)
         {
             if (consumables.TryGetPlateRequest(request, out var plate))
             {
-                // できる前は、頼んだ中身で数える
-                var cargo = plate.Stage == PlateRequestStage.Made
-                    ? CountByVariety(plate.Made)
-                    : [.. plate.Contents.Select(c => new CargoCount(ConsumableVariety.Of(c.Variety), c.Count))];
-                var method = plate.Designated.Count > 0 ? TransportMethod.OneTimeKanban : TransportMethod.Kanban;
-                descriptions[id] = new TransportDescription(TransportPurpose.Delivery, method, cargo, [.. plate.Made]);
+                descriptions[id] = CargoCounts.OfPlate(plate, consumables.VarietyOrUnknown);
             }
         }
 
         return descriptions;
     }
-
-    /// <summary>品種ごとの数（品種の ID の順。わからないものは最後）。もう記録にない消耗品も、わからないものとして数える。</summary>
-    private CargoCount[] CountByVariety(IReadOnlyList<ConsumableId> cargo) =>
-        [.. cargo
-            .Select(id => (consumables.VarietyOrUnknown(id) as KnownVariety)?.Variety)
-            .GroupBy(variety => variety)
-            .OrderBy(g => g.Key is null)
-            .ThenBy(g => g.Key?.Value, StringComparer.Ordinal)
-            .Select(g => new CargoCount(g.Key is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown, g.Count()))];
 
     /// <summary>
     /// 不足と回収の判断をやり直し、搬送の要求を出し直す。システムの運転状態が停止の間は、何もしない（スタートしたら判断する）。
@@ -221,18 +198,18 @@ public sealed class ToolPlanningService(
     /// <returns>入っている要求がないか、取りやめたら true。割り当て済みなら false。</returns>
     private async Task<bool> CancelRequestContainingAsync(ConsumableId id, CancellationToken cancellationToken)
     {
-        if (_requests.FirstOrDefault(pair => pair.Value.Cargo.Contains(id)) is not { Value: not null } request)
+        if (_trips.RequestContaining(id) is not { } request)
         {
             return true;
         }
 
-        if (!await dispatching.CancelTransportAsync(request.Key, cancellationToken).ConfigureAwait(false))
+        if (!await dispatching.CancelTransportAsync(request.Transport, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
 
-        consumables.ReleaseReservations(request.Value.Cargo);
-        _requests.Remove(request.Key);
+        consumables.ReleaseReservations(request.Trip.Cargo);
+        _trips.ForgetRequest(request.Transport);
         return true;
     }
 
@@ -263,12 +240,15 @@ public sealed class ToolPlanningService(
                 var station = await ReturnStationAsync(item.Consumable, item.Kind, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel), load.Carriage.Carrier, distances, cancellationToken).ConfigureAwait(false);
                 if (station is not null)
                 {
-                    recoveries.Add(new Recovery(device, item, Since(_recoverySince, item.Consumable, now), load, station) { Priority = RecoveryPriority(device, item) });
+                    recoveries.Add(new Recovery(device, item, _clock.RecoverySince(item.Consumable, now), load, station)
+                    {
+                        Priority = TransportPriorities.OfRecovery(item, variety => consumables.PriorityOf(device, variety)),
+                    });
                 }
             }
         }
 
-        Forget(_recoverySince, recovering);
+        _clock.KeepRecoveries(recovering);
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
         var supply = new Dictionary<(StationId Station, DeviceId Device, ConsumableKind Kind), int?>();
@@ -323,7 +303,7 @@ public sealed class ToolPlanningService(
             if (stale.Delivery is PlateDeliveryRequested { Transport: var transport }
                 && await dispatching.CancelTransportAsync(transport, cancellationToken).ConfigureAwait(false))
             {
-                _plateTrips.Remove(transport);
+                _trips.ForgetPlateTrip(transport);
                 await consumables.CancelPlateRequestAsync(stale.Id, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -350,10 +330,10 @@ public sealed class ToolPlanningService(
                     destination.Panel,
                     destination.Endpoint,
                     carrier,
-                    ToTransport(plate.Priority),
+                    TransportPriorities.Of(plate.Priority),
                     plate.NeededBy),
                 cancellationToken).ConfigureAwait(false);
-            _plateTrips[id] = plate.Id;
+            _trips.NotePlateRequested(id, plate.Id);
             consumables.NotePlateDeliveryRequested(plate.Id, id);
         }
     }
@@ -371,12 +351,7 @@ public sealed class ToolPlanningService(
 
         var rule = consumables.StationSelection;
         var plan = new List<(StationId Station, PlateNeed Need)>();
-        var needs = consumables.PlateNeeds()
-            .OrderBy(n => ToTransport(n.Priority), TransportPriorityOrder.Comparer)
-            .ThenBy(n => n.NeededBy)
-            .ThenBy(n => n.Device.Value, StringComparer.Ordinal)
-            .ThenBy(n => n.Place);
-        foreach (var need in needs)
+        foreach (var need in PlateRequestOrder.Sort(consumables.PlateNeeds()))
         {
             var candidates = consumables.PlateStationCandidates(need);
             if (candidates.Count == 0)
@@ -422,27 +397,13 @@ public sealed class ToolPlanningService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_requests.Remove(canceled.Transport, out var trip))
-            {
-                consumables.ReleaseReservations(trip.Cargo);
-            }
+            var cancellation = _trips.Cancel(canceled.Transport, canceled.Loaded);
+            consumables.ReleaseReservations(cancellation.Released);
 
             // プレートを積む前に取りやめたら、また頼む。積んだあとなら、積んだまま待つ（plan.md PL-3d）
-            if (_plateTrips.Remove(canceled.Transport, out var plate) && !canceled.Loaded)
+            if (cancellation.PlateToRedeliver is { } plate)
             {
                 consumables.NotePlateDeliveryCanceled(plate);
-            }
-
-            var loadedBy = canceled.Transport;
-            if (_carriedTrips.Remove(canceled.Transport, out var carried))
-            {
-                consumables.ReleaseReservations(carried.Cargo);
-                loadedBy = carried.LoadedBy; // AGV 自身を搬送元にした要求なら、ものは最初に積んだ搬送のまま
-            }
-
-            if (canceled.Loaded)
-            {
-                _held.Add(loadedBy);
             }
 
             if (dispatching.IsRunning)
@@ -469,12 +430,7 @@ public sealed class ToolPlanningService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _requests.Remove(completed.Transport);
-            _plateTrips.Remove(completed.Transport);
-            if (_carriedTrips.Remove(completed.Transport, out var carried) && !carried.CargoRemains)
-            {
-                _held.Remove(carried.LoadedBy); // 全部を届けたか、返した
-            }
+            _trips.Complete(completed.Transport);
         }
         finally
         {
@@ -487,21 +443,21 @@ public sealed class ToolPlanningService(
     /// </summary>
     private async Task CancelWaitingAsync(CancellationToken cancellationToken)
     {
-        foreach (var (id, trip) in _requests.OrderBy(pair => pair.Key.Value).ToArray())
+        foreach (var (id, trip) in _trips.Requests)
         {
             if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 consumables.ReleaseReservations(trip.Cargo);
-                _requests.Remove(id);
+                _trips.ForgetRequest(id);
             }
         }
 
-        foreach (var (id, carried) in _carriedTrips.OrderBy(pair => pair.Key.Value).ToArray())
+        foreach (var (id, carried) in _trips.CarriedTrips)
         {
             if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 consumables.ReleaseReservations(carried.Cargo);
-                _carriedTrips.Remove(id);
+                _trips.ForgetCarriedTrip(id);
             }
         }
     }
@@ -513,7 +469,7 @@ public sealed class ToolPlanningService(
     /// </summary>
     private async Task CancelUnneededAsync(CancellationToken cancellationToken)
     {
-        foreach (var (id, trip) in _requests.OrderBy(pair => pair.Key.Value).ToArray())
+        foreach (var (id, trip) in _trips.Requests)
         {
             if (trip.Kind == TripKind.Recovery && trip.Cargo.Any(c => consumables.LocationOf(c) is OnAgv))
             {
@@ -526,7 +482,7 @@ public sealed class ToolPlanningService(
             }
         }
 
-        foreach (var (id, carried) in _carriedTrips.OrderBy(pair => pair.Key.Value).ToArray())
+        foreach (var (id, carried) in _trips.CarriedTrips)
         {
             if (carried.Device is { } device && !IsStillNeeded(TripKind.Delivery, device, carried.Cargo))
             {
@@ -556,9 +512,9 @@ public sealed class ToolPlanningService(
     /// </summary>
     private async Task PlanCarriedAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        foreach (var loadedBy in _held.OrderBy(id => id.Value).ToArray())
+        foreach (var loadedBy in _trips.Held)
         {
-            if (_carriedTrips.Values.Any(trip => trip.LoadedBy == loadedBy))
+            if (_trips.HasCarriedTripFor(loadedBy))
             {
                 continue; // 割り当て済みの要求がある
             }
@@ -566,7 +522,7 @@ public sealed class ToolPlanningService(
             var carried = consumables.GetCarried(loadedBy).Where(c => c.ReservedFor is NoDeviceTarget).ToArray();
             if (carried.Length == 0)
             {
-                _held.Remove(loadedBy);
+                _trips.ReleaseHeld(loadedBy);
                 continue;
             }
 
@@ -579,16 +535,8 @@ public sealed class ToolPlanningService(
                 shortages.AddRange(ShortagesOf(device, needs, now));
             }
 
-            var deliverable = carried.Where(c => c.Deliverable).ToArray();
-            var target = shortages
-                .Where(s => freeSlots[s.Device] > 0 && deliverable.Any(c => c.Variety == ConsumableVariety.Of(s.Variety)))
-                .OrderBy(s => s.Priority, TransportPriorityOrder.Comparer)
-                .ThenBy(s => s.Since)
-                .ThenBy(s => s.Variety.Value, StringComparer.Ordinal)
-                .ThenBy(s => s.Device.Value, StringComparer.Ordinal)
-                .FirstOrDefault();
-
-            if (target is null)
+            var decision = CarriedPlanner.Decide(carried, shortages, freeSlots);
+            if (decision is CarriedDecision.ReturnAll)
             {
                 // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ
                 var kind = consumables.KindsOf([.. carried.Select(c => c.Id)]) is [var known, ..] ? known : null;
@@ -614,26 +562,14 @@ public sealed class ToolPlanningService(
                 continue;
             }
 
-            // その装置で不足している品種を、空きの数まで選ぶ
-            var picks = new List<ConsumableId>();
-            var since = target.Since;
-            foreach (var shortage in shortages.Where(s => s.Device == target.Device).OrderBy(s => s.Priority, TransportPriorityOrder.Comparer).ThenBy(s => s.Since).ThenBy(s => s.Variety.Value, StringComparer.Ordinal))
+            if (decision is not CarriedDecision.DeliverTo deliver)
             {
-                var take = deliverable
-                    .Where(c => c.Variety == ConsumableVariety.Of(shortage.Variety) && !picks.Contains(c.Id))
-                    .Take(Math.Min(shortage.Count, freeSlots[target.Device] - picks.Count))
-                    .Select(c => c.Id)
-                    .ToArray();
-                if (take.Length > 0)
-                {
-                    picks.AddRange(take);
-                    since = since < shortage.Since ? since : shortage.Since;
-                }
+                throw new InvalidOperationException($"知らない行き先の決め方です（{decision}）。");
             }
 
-            consumables.ReserveForDelivery(target.Device, picks);
-            var trip = new CarriedTrip(loadedBy, picks, target.Device, CargoRemains: picks.Count < carried.Length);
-            await RequestCarriedAsync(trip, consumables.DeviceEndpoint(target.Device), since, cancellationToken).ConfigureAwait(false);
+            consumables.ReserveForDelivery(deliver.Device, deliver.Picks);
+            var trip = new CarriedTrip(loadedBy, deliver.Picks, deliver.Device, deliver.CargoRemains);
+            await RequestCarriedAsync(trip, consumables.DeviceEndpoint(deliver.Device), deliver.NeededBy, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -645,19 +581,12 @@ public sealed class ToolPlanningService(
                 CargoRemains = trip.CargoRemains,
             },
             cancellationToken).ConfigureAwait(false);
-        _carriedTrips[id] = trip;
+        _trips.NoteRequested(id, trip);
     }
-
-    /// <summary>
-    /// AGV 自身を搬送元にした要求。届けるなら届け先の装置、返すなら null。
-    /// </summary>
-    /// <param name="LoadedBy">そのものを積んだ、取りやめた搬送（AGV を指す）。</param>
-    /// <param name="CargoRemains">降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。</param>
-    private sealed record CarriedTrip(TransportId LoadedBy, IReadOnlyList<ConsumableId> Cargo, DeviceId? Device, bool CargoRemains);
 
     private Shortage[] ShortagesOf(DeviceId device, DeviceNeeds needs, DateTimeOffset now)
     {
-        Forget(_shortageSince, needs.Shortages.Keys.Select(variety => (Device: device, Variety: variety)), key => key.Device == device);
+        _clock.KeepShortages(device, needs.Shortages.Keys);
 
         return needs.Shortages
             .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)))
@@ -665,46 +594,16 @@ public sealed class ToolPlanningService(
                 device,
                 pair.Key,
                 pair.Value,
-                Since(_shortageSince, (device, pair.Key), now),
-                LoadOf(consumables.KindOf(pair.Key))) { Priority = ToTransport(consumables.PriorityOf(device, pair.Key)) })
+                _clock.ShortageSince(device, pair.Key, now),
+                LoadOf(consumables.KindOf(pair.Key))) { Priority = TransportPriorities.Of(consumables.PriorityOf(device, pair.Key)) })
             .ToArray();
     }
 
-    /// <summary>
-    /// 専用 AGV 搬送の消耗品の種類か。プレート搬送（カッター、砥石）の搬送は、まだ組み立てない（docs/plan.md PL-3）。
-    /// </summary>
-    private bool CarriedByAgv(ConsumableKind kind) => consumables.SettingsOf(kind).Carriage switch
-    {
-        CarrierCarriage => true,
-        PlateCarriage => false,
-        var other => throw new InvalidOperationException($"知らない運ぶものの設定です（{other}）。"),
-    };
+    /// <summary>専用 AGV 搬送の消耗品の種類か（プレート搬送は、プレートごと届ける）。</summary>
+    private bool CarriedByAgv(ConsumableKind kind) => Carriages.IsCarriedByAgv(consumables.SettingsOf(kind));
 
     /// <summary>専用 AGV 搬送の消耗品の種類の、キャリアの設定。</summary>
-    private CarrierLoad LoadOf(ConsumableKind kind) => consumables.SettingsOf(kind).Carriage switch
-    {
-        CarrierCarriage carriage => new CarrierLoad(kind, carriage),
-        var other => throw new InvalidOperationException($"{kind.Name} は専用 AGV 搬送ではありません（{other}）。"),
-    };
-
-    /// <summary>
-    /// 回収の搬送の優先度（docs/domain.md「搬送の優先度」）。不整合（異常の復旧）は一番先、
-    /// 設定にある品種はその装置ごとの優先度、設定にない品種や品種のわからないものは順位なし。
-    /// </summary>
-    private TransportPriority RecoveryPriority(DeviceId device, DeviceRecovery item) => (item.Reason, item.Variety) switch
-    {
-        (RecoveryReason.Mismatch, _) => TransportPriority.First,
-        (_, KnownVariety known) => ToTransport(consumables.PriorityOf(device, known.Variety)),
-        _ => TransportPriority.Unranked,
-    };
-
-    /// <summary>装置ごとの優先度を、配車に渡す搬送の優先度にする。</summary>
-    private static TransportPriority ToTransport(DevicePriority priority) => priority switch
-    {
-        RankedDevicePriority ranked => TransportPriority.Rank(ranked.Rank),
-        UnrankedDevicePriority => TransportPriority.Unranked,
-        _ => throw new ArgumentOutOfRangeException(nameof(priority), priority, "知らない優先度です。"),
-    };
+    private CarrierLoad LoadOf(ConsumableKind kind) => Carriages.LoadOf(consumables.SettingsOf(kind));
 
     /// <summary>
     /// 要求を出す。消耗品を予約してから、配車に頼む。
@@ -744,7 +643,7 @@ public sealed class ToolPlanningService(
                     trip.Priority,
                     trip.NeededBy),
                 cancellationToken).ConfigureAwait(false);
-            _requests[id] = trip;
+            _trips.NoteRequested(id, trip);
         }
     }
 
@@ -784,26 +683,6 @@ public sealed class ToolPlanningService(
             }
 
             return distance;
-        }
-    }
-
-    private static DateTimeOffset Since<TKey>(Dictionary<TKey, DateTimeOffset> since, TKey key, DateTimeOffset now)
-        where TKey : notnull
-    {
-        since.TryAdd(key, now);
-        return since[key];
-    }
-
-    /// <summary>
-    /// 続いていないもの（今回の判断に出てこなかったもの）の時刻を忘れる。
-    /// </summary>
-    private static void Forget<TKey>(Dictionary<TKey, DateTimeOffset> since, IEnumerable<TKey> current, Func<TKey, bool>? scope = null)
-        where TKey : notnull
-    {
-        var keep = current.ToHashSet();
-        foreach (var key in since.Keys.Where(key => (scope?.Invoke(key) ?? true) && !keep.Contains(key)).ToArray())
-        {
-            since.Remove(key);
         }
     }
 }
