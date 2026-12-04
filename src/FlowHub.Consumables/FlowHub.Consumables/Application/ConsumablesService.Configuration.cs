@@ -24,10 +24,7 @@ public sealed partial class ConsumablesService
             .OrderBy(p => p.Id.Value, StringComparer.Ordinal)
             .Select(p => new PlateTypeView(p, PlateTypeUsers(p.Id))
             {
-                EmptyPlates = [.. _emptyPlates
-                    .Where(e => e.Key.PlateType == p.Id)
-                    .OrderBy(e => e.Key.Station.Value, StringComparer.Ordinal)
-                    .Select(e => new EmptyPlateCount(e.Key.Station, e.Value))],
+                EmptyPlates = _stationPlates.EmptyOf(p.Id),
             })
             .ToArray();
         var varieties = _varieties
@@ -61,7 +58,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>ステーションの、そのプレートの種類の空のプレートの枚数（知らせがなければ 0）。</summary>
-    public int EmptyPlates(StationId station, PlateTypeId plateType) => Locked(() => _emptyPlates.GetValueOrDefault((station, plateType)));
+    public int EmptyPlates(StationId station, PlateTypeId plateType) => Locked(() => _stationPlates.Empty(station, plateType));
 
     /// <summary>
     /// ステーションが、空のプレートの枚数を知らせてきた（人が足したり抜いたりしたときも）。知らせを正とする。
@@ -81,13 +78,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.SaveEmptyPlates(station, plateType, count);
-            if (count > _emptyPlates.GetValueOrDefault((station, plateType)))
-            {
-                _plateRefused.Remove(station); // 空のプレートが増えたので、また頼める
-                _emptyShortNoticed.Remove((station, plateType));
-            }
-
-            _emptyPlates[(station, plateType)] = count;
+            _stationPlates.ReportEmpty(station, plateType, count); // 増えたら、また頼める
             return Task.CompletedTask;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -231,10 +222,7 @@ public sealed partial class ConsumablesService
 
             _persistence.DeletePlateType(plateType);
             _plateTypes.Remove(plateType);
-            foreach (var key in _emptyPlates.Keys.Where(k => k.PlateType == plateType).ToArray())
-            {
-                _emptyPlates.Remove(key);
-            }
+            _stationPlates.ForgetPlateType(plateType);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 

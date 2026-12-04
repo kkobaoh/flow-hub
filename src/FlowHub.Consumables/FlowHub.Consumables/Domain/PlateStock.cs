@@ -1,0 +1,177 @@
+using FlowHub.Consumables.Contracts;
+
+namespace FlowHub.Consumables.Domain;
+
+/// <summary>
+/// ステーションの、プレートを作るための様子（docs/domain.md「ステーション」「プレート」）。空のプレートの枚数（ステーションの知らせを正とする）、
+/// 作れないと応答したステーション、空のプレートが足りないと上位システムに知らせたところを持つ。
+/// </summary>
+internal sealed class StationPlateStock
+{
+    /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数。</summary>
+    private readonly Dictionary<(StationId Station, PlateTypeId PlateType), int> _empty = [];
+
+    /// <summary>作れないと応答したステーション（その在庫か空のプレートが増えるまで、頼まない）。</summary>
+    private readonly HashSet<StationId> _refused = [];
+
+    /// <summary>空のプレートが足りないことを、上位システムに知らせたステーションとプレートの種類（空のプレートが増えるまで、もう知らせない）。</summary>
+    private readonly HashSet<(StationId Station, PlateTypeId PlateType)> _shortNoticed = [];
+
+    /// <summary>そのステーションの、そのプレートの種類の空のプレートの枚数（知らせがなければ 0）。</summary>
+    public int Empty(StationId station, PlateTypeId plateType) => _empty.GetValueOrDefault((station, plateType));
+
+    /// <summary>そのステーションの空のプレート（プレートの種類の ID の順）。</summary>
+    public IReadOnlyList<PlateTypeCount> EmptyAt(StationId station) =>
+        [.. _empty.Where(e => e.Key.Station == station).OrderBy(e => e.Key.PlateType.Value, StringComparer.Ordinal).Select(e => new PlateTypeCount(e.Key.PlateType, e.Value))];
+
+    /// <summary>そのプレートの種類の空のプレート（ステーションの ID の順）。</summary>
+    public IReadOnlyList<EmptyPlateCount> EmptyOf(PlateTypeId plateType) =>
+        [.. _empty.Where(e => e.Key.PlateType == plateType).OrderBy(e => e.Key.Station.Value, StringComparer.Ordinal).Select(e => new EmptyPlateCount(e.Key.Station, e.Value))];
+
+    /// <summary>
+    /// ステーションが、空のプレートの枚数を知らせてきた。知らせを正とする。増えたら、そのステーションにまた頼めるようにし、
+    /// 足りないことも、また知らせられるようにする。
+    /// </summary>
+    public void ReportEmpty(StationId station, PlateTypeId plateType, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (count > Empty(station, plateType))
+        {
+            _refused.Remove(station);
+            _shortNoticed.Remove((station, plateType));
+        }
+
+        _empty[(station, plateType)] = count;
+    }
+
+    /// <summary>起動したときに、残してあった枚数を戻す。</summary>
+    public void Restore(StationId station, PlateTypeId plateType, int count) => _empty[(station, plateType)] = count;
+
+    /// <summary>プレートの種類を消した。その空のプレートの枚数を消す。</summary>
+    public void ForgetPlateType(PlateTypeId plateType)
+    {
+        foreach (var key in _empty.Keys.Where(k => k.PlateType == plateType).ToArray())
+        {
+            _empty.Remove(key);
+        }
+    }
+
+    /// <summary>ステーションを消した。その空のプレートの枚数を消す。</summary>
+    public void ForgetStation(StationId station)
+    {
+        foreach (var key in _empty.Keys.Where(k => k.Station == station).ToArray())
+        {
+            _empty.Remove(key);
+        }
+    }
+
+    /// <summary>ステーションが、作れないと応答した。在庫か空のプレートが増えるまで、頼まない。</summary>
+    public void NoteRefused(StationId station) => _refused.Add(station);
+
+    /// <summary>ステーションに消耗品が入庫した。在庫が増えたので、また頼める。</summary>
+    public void NoteStockArrived(StationId station) => _refused.Remove(station);
+
+    public bool IsRefused(StationId station) => _refused.Contains(station);
+
+    /// <summary>空のプレートが足りないことを知らせる。</summary>
+    /// <returns>まだ知らせていなかったか（知らせるのは、空のプレートが増えるまでに1回）。</returns>
+    public bool NoteShort(StationId station, PlateTypeId plateType) => _shortNoticed.Add((station, plateType));
+}
+
+/// <summary>
+/// 装置のプレートの置き場所の様子（docs/domain.md「装置のストッカー」）。置いてあるプレート、プレートが要るようになった時刻、
+/// 作れないことを知らせた置き場所を持つ。
+/// </summary>
+internal sealed class PlatePlaceBook
+{
+    /// <summary>置き場所にあるプレート（プレートの種類）。回収するまで、その置き場所はふさがっている。</summary>
+    private readonly Dictionary<(DeviceId Device, int Place), PlateTypeId> _placed = [];
+
+    /// <summary>置き場所ごとの、プレートが要るようになった時刻（空いた時刻と、設定した時刻の遅いほう）。</summary>
+    private readonly Dictionary<(DeviceId Device, int Place), DateTimeOffset> _since = [];
+
+    /// <summary>作れないことを知らせた置き場所（その置き場所のプレートを頼むまで、もう知らせない）。</summary>
+    private readonly HashSet<(DeviceId Device, int Place)> _shortageNoticed = [];
+
+    public bool IsPlaced(DeviceId device, int place) => _placed.ContainsKey((device, place));
+
+    /// <summary>その装置に、置いてあるプレートがあるか。</summary>
+    public bool HasPlacedAt(DeviceId device) => _placed.Keys.Any(k => k.Device == device);
+
+    /// <summary>置き場所にプレートを置いた（起動したときに戻すのも同じ）。</summary>
+    public void Place(DeviceId device, int place, PlateTypeId plateType) => _placed[(device, place)] = plateType;
+
+    /// <summary>置き場所の設定を決めたか変えた。プレートが要るようになった時刻を、その時刻にする。</summary>
+    public void NoteSettingChanged(DeviceId device, int place, DateTimeOffset now) => _since[(device, place)] = now;
+
+    /// <summary>置き場所の設定がなくなった。</summary>
+    public void NoteSettingRemoved(DeviceId device, int place) => _since.Remove((device, place));
+
+    /// <summary>プレートが要るようになった時刻。覚えていなければ、今の時刻。</summary>
+    public DateTimeOffset NeededSince(DeviceId device, int place, DateTimeOffset now) => _since.GetValueOrDefault((device, place), now);
+
+    /// <summary>その置き場所のプレートを、どのステーションでも作れないことを知らせる。</summary>
+    /// <returns>まだ知らせていなかったか（知らせるのは、その置き場所のプレートを頼むまでに1回）。</returns>
+    public bool NoteShortage(DeviceId device, int place) => _shortageNoticed.Add((device, place));
+
+    /// <summary>その置き場所のプレートを頼んだ。また足りなくなったら、知らせられるようにする。</summary>
+    public void NoteRequested(DeviceId device, int place) => _shortageNoticed.Remove((device, place));
+}
+
+/// <summary>
+/// ステーションでプレートを作れるかの判断（docs/domain.md「ステーション」「プレート」）。台帳を読むだけで、書き換えない。
+/// 頼んでいる途中のプレートのぶんの在庫と空のプレートは、取ってあるものとして数えない。
+/// </summary>
+internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requests, StationPlateStock plates)
+{
+    /// <summary>そのステーションで、そのプレートを作れるか。指名したものがあれば、それがそのステーションにあるときだけ。</summary>
+    public bool CanMake(StationId station, PlateNeed need)
+    {
+        ArgumentNullException.ThrowIfNull(need);
+        if (FreeEmptyPlates(station, need.PlateType) < 1)
+        {
+            return false;
+        }
+
+        if (need.Designated.Any(id => ledger[id].Location != new AtStation(station)))
+        {
+            return false;
+        }
+
+        return need.Contents.All(c =>
+        {
+            var designated = need.Designated.Count(id => ledger[id].Variety == c.Variety);
+            return AvailableCount(station, c.Variety) >= c.Count - designated;
+        });
+    }
+
+    /// <summary>そのプレートが、その種類を扱うステーションのどこでも作れないわけ（足りない品種と個数、空のプレートがないステーション）。</summary>
+    /// <param name="handling">その種類を扱うステーション（ID の順）。</param>
+    public PlateLack LackOf(PlateNeed need, IReadOnlyList<StationId> handling)
+    {
+        ArgumentNullException.ThrowIfNull(need);
+        var varieties = need.Contents
+            .Select(c => new PlaceCount(c.Variety, c.Count - handling.Sum(station => AvailableCount(station, c.Variety))))
+            .Where(c => c.Count > 0)
+            .ToArray();
+        return new PlateLack(varieties, [.. handling.Where(station => FreeEmptyPlates(station, need.PlateType) < 1)]);
+    }
+
+    /// <summary>そのステーションにある、載せる品種のうち一番古いものの入庫した順（なければ、一番あと）。</summary>
+    public long OldestArrivalAt(StationId station, PlateNeed need)
+    {
+        ArgumentNullException.ThrowIfNull(need);
+        return need.Contents.SelectMany(c => FreeStock(station, c.Variety)).Select(c => ledger.ArrivalOrder(c.Id)).DefaultIfEmpty(long.MaxValue).Min();
+    }
+
+    /// <summary>そのステーションの、届けられる（予約も指名もしていない、できたプレートに載せていない）その品種の新品。</summary>
+    private ConsumableItem[] FreeStock(StationId station, VarietyId variety) =>
+        [.. ledger.Items.Where(c => c.Variety == variety && c.Location == new AtStation(station) && ledger.IsFreeStock(c) && !requests.IsOnMadePlate(c.Id))];
+
+    /// <summary>その品種の届けられる新品から、頼んでいてまだできていないプレートに載せるぶんを除いた数。</summary>
+    private int AvailableCount(StationId station, VarietyId variety) =>
+        FreeStock(station, variety).Length - requests.PendingCount(station, variety, id => ledger.Find(id)?.Variety);
+
+    /// <summary>そのステーションの空のプレートのうち、頼んでいてまだできていないプレートに使うぶんを除いた枚数。</summary>
+    private int FreeEmptyPlates(StationId station, PlateTypeId plateType) => plates.Empty(station, plateType) - requests.PlatesInMaking(station, plateType);
+}

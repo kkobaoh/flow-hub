@@ -195,10 +195,7 @@ public sealed partial class ConsumablesService
             }
 
             _persistence.DeleteStation(station);
-            foreach (var key in _emptyPlates.Keys.Where(k => k.Station == station).ToArray())
-            {
-                _emptyPlates.Remove(key);
-            }
+            _stationPlates.ForgetStation(station);
             _stations.Remove(station);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -253,7 +250,7 @@ public sealed partial class ConsumablesService
                 OnPlate p => p.Device == device,
                 _ => false,
             })
-            || _placedPlates.Keys.Any(k => k.Device == device)
+            || _platePlaces.HasPlacedAt(device)
             || _plateRequests.All.Any(r => r.Device == device)
             || _ledger.HasDeliveryTo(device)
             || _ledger.HasDesignationTo(device)

@@ -15,23 +15,17 @@ public sealed partial class ConsumablesService
     /// <summary>頼んだプレートの台帳。段階の進み方は台帳が決め、ここは保存、タイマー、通信、イベントを受け持つ。</summary>
     private readonly PlateRequestBook _plateRequests = new();
 
-    /// <summary>装置の置き場所にあるプレート（プレートの種類）。回収するまで、その置き場所はふさがっている。</summary>
-    private readonly Dictionary<(DeviceId Device, int Place), PlateTypeId> _placedPlates = [];
+    /// <summary>装置のプレートの置き場所の様子（置いてあるプレート、要るようになった時刻、作れないと知らせた置き場所）。</summary>
+    private readonly PlatePlaceBook _platePlaces = new();
+
+    /// <summary>ステーションの、プレートを作るための様子（空のプレートの枚数、作れないと応答したステーション）。</summary>
+    private readonly StationPlateStock _stationPlates = new();
+
+    /// <summary>ステーションでプレートを作れるかの判断（台帳を読むだけ）。</summary>
+    private PlateMaking PlateMaking => new(_ledger, _plateRequests, _stationPlates);
 
     /// <summary>応答を待っているプレートの、応答待ちのタイマー。</summary>
     private readonly Dictionary<PlateRequestId, ITimer> _plateTimers = [];
-
-    /// <summary>置き場所ごとの、プレートが要るようになった時刻（空いた時刻と、設定した時刻の遅いほう）。</summary>
-    private readonly Dictionary<(DeviceId Device, int Place), DateTimeOffset> _placeSince = [];
-
-    /// <summary>作れないと応答したステーション（その在庫か空のプレートが増えるまで、頼まない）。</summary>
-    private readonly HashSet<StationId> _plateRefused = [];
-
-    /// <summary>作れないことを知らせた置き場所（その置き場所のプレートを頼むまで、もう知らせない）。</summary>
-    private readonly HashSet<(DeviceId Device, int Place)> _plateShortageNoticed = [];
-
-    /// <summary>空のプレートが足りないことを、上位システムに知らせたステーションとプレートの種類（空のプレートが増えるまで、もう知らせない）。</summary>
-    private readonly HashSet<(StationId Station, PlateTypeId PlateType)> _emptyShortNoticed = [];
 
     /// <summary>頼んでから、応答もできた知らせもないときに画面で知らせるまでの時間。</summary>
     public TimeSpan PlateAnswerTimeout { get; init; } = TimeSpan.FromMinutes(5);
@@ -47,7 +41,7 @@ public sealed partial class ConsumablesService
         {
             foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
             {
-                if (placeSetting.Total == 0 || _placedPlates.ContainsKey((device, place)) || _plateRequests.HasFor(device, place))
+                if (placeSetting.Total == 0 || IsPlaceOccupied(device, place))
                 {
                     continue;
                 }
@@ -60,7 +54,7 @@ public sealed partial class ConsumablesService
                     .Select(c => c.Id)
                     .OrderBy(id => id.Value, StringComparer.Ordinal)
                     .ToArray();
-                needs.Add(new PlateNeed(device, place, kind, plate, contents, designated, placeSetting.Priority, _placeSince.GetValueOrDefault((device, place), timeProvider.GetUtcNow())));
+                needs.Add(new PlateNeed(device, place, kind, plate, contents, designated, placeSetting.Priority, _platePlaces.NeededSince(device, place, timeProvider.GetUtcNow())));
             }
         }
 
@@ -77,10 +71,11 @@ public sealed partial class ConsumablesService
         return Locked(() =>
         {
             ForgetInvalidDesignations();
+            var making = PlateMaking;
             return _stations.Values
-                .Where(s => s.Handles(need.Kind) && !_plateRefused.Contains(s.Id) && CanMake(s.Id, need))
+                .Where(s => s.Handles(need.Kind) && !_stationPlates.IsRefused(s.Id) && making.CanMake(s.Id, need))
                 .OrderBy(s => s.Id.Value, StringComparer.Ordinal)
-                .Select(s => new PlateStationCandidate(s.Id, OldestArrivalAt(s.Id, need)))
+                .Select(s => new PlateStationCandidate(s.Id, making.OldestArrivalAt(s.Id, need)))
                 .ToArray();
         });
     }
@@ -92,12 +87,7 @@ public sealed partial class ConsumablesService
         return Locked(() =>
         {
             var handling = _stations.Values.Where(s => s.Handles(need.Kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
-            var varieties = need.Contents
-                .Select(c => new PlaceCount(c.Variety, c.Count - handling.Sum(station => FreeStock(station, c.Variety).Length - Pending(station, c.Variety))))
-                .Where(c => c.Count > 0)
-                .ToArray();
-            var withoutEmpty = handling.Where(station => FreeEmptyPlates(station, need.PlateType) < 1).ToArray();
-            return new PlateLack(varieties, withoutEmpty);
+            return PlateMaking.LackOf(need, handling);
         });
     }
 
@@ -111,8 +101,8 @@ public sealed partial class ConsumablesService
         ArgumentNullException.ThrowIfNull(lack);
         var (first, emptyShort) = await LockedAsync(() =>
         {
-            var first = _plateShortageNoticed.Add((need.Device, need.Place));
-            var emptyShort = lack.StationsWithoutEmptyPlate.Where(station => _emptyShortNoticed.Add((station, need.PlateType))).ToArray();
+            var first = _platePlaces.NoteShortage(need.Device, need.Place);
+            var emptyShort = lack.StationsWithoutEmptyPlate.Where(station => _stationPlates.NoteShort(station, need.PlateType)).ToArray();
             return (first, emptyShort);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -151,14 +141,14 @@ public sealed partial class ConsumablesService
             var made = new List<PlateOrder>();
             foreach (var need in needs)
             {
-                if (!Station(station).Handles(need.Kind) || _plateRefused.Contains(station) || !CanMake(station, need)
+                if (!Station(station).Handles(need.Kind) || _stationPlates.IsRefused(station) || !PlateMaking.CanMake(station, need)
                     || _plateRequests.Open(need, station, now) is not PlateRequestChange.Saved { Record: var record } opened)
                 {
                     continue;
                 }
 
                 Apply(opened);
-                _plateShortageNoticed.Remove((need.Device, need.Place));
+                _platePlaces.NoteRequested(need.Device, need.Place);
                 StartAnswerTimer(record);
                 made.Add(new PlateOrder(record.Id, record.Device, record.Place, record.PlateType, record.Contents, record.Designated));
             }
@@ -200,7 +190,7 @@ public sealed partial class ConsumablesService
             Apply(change);
             if (change is PlateRequestChange.Removed { Record: var refused })
             {
-                _plateRefused.Add(refused.Station); // 作れないと応答したステーションには、在庫か空のプレートが増えるまで頼まない
+                _stationPlates.NoteRefused(refused.Station); // 作れないと応答したステーションには、在庫か空のプレートが増えるまで頼まない
             }
 
             return change is not PlateRequestChange.Unchanged;
@@ -320,44 +310,8 @@ public sealed partial class ConsumablesService
         && setting.Places.TryGetValue(request.Place, out var place)
         && place.Counts.Where(c => c.Value > 0).OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value)).SequenceEqual(request.Contents);
 
-    /// <summary>そのステーションで、そのプレートを作れるか（ロックの中で呼ぶ）。</summary>
-    private bool CanMake(StationId station, PlateNeed need)
-    {
-        if (FreeEmptyPlates(station, need.PlateType) < 1)
-        {
-            return false;
-        }
-
-        if (need.Designated.Any(id => _ledger[id].Location != new AtStation(station)))
-        {
-            return false;
-        }
-
-        return need.Contents.All(c =>
-        {
-            var designated = need.Designated.Count(id => _ledger[id].Variety == c.Variety);
-            return FreeStock(station, c.Variety).Length - Pending(station, c.Variety) >= c.Count - designated;
-        });
-    }
-
-    /// <summary>そのステーションの、届けられる（予約も指名もしていない、プレートに載せていない）その品種の新品。</summary>
-    private ConsumableItem[] FreeStock(StationId station, VarietyId variety) =>
-        [.. _ledger.Items.Where(c => c.Variety == variety && c.Location == new AtStation(station) && _ledger.IsFreeStock(c) && !IsOnMadePlate(c.Id))];
-
-    /// <summary>そのステーションに頼んでいて、まだできていないプレートに載せるその品種の数（指名したものを除く）。</summary>
-    private int Pending(StationId station, VarietyId variety) =>
-        _plateRequests.PendingCount(station, variety, id => _ledger.TryFind(id, out var c) ? c.Variety : null);
-
-    /// <summary>そのステーションの空のプレートのうち、頼んでいてまだできていないプレートに使うぶんを除いた枚数。</summary>
-    private int FreeEmptyPlates(StationId station, PlateTypeId plateType) =>
-        _emptyPlates.GetValueOrDefault((station, plateType)) - _plateRequests.PlatesInMaking(station, plateType);
-
     /// <summary>できたプレートに載っている消耗品か。</summary>
     private bool IsOnMadePlate(ConsumableId id) => _plateRequests.IsOnMadePlate(id);
-
-    /// <summary>そのステーションにある、載せる品種のうち一番古いものの入庫した順。</summary>
-    private long OldestArrivalAt(StationId station, PlateNeed need) =>
-        need.Contents.SelectMany(c => FreeStock(station, c.Variety)).Select(c => _ledger.ArrivalOrder(c.Id)).DefaultIfEmpty(long.MaxValue).Min();
 
     /// <summary>応答待ちのタイマーを始める。頼んだ時刻から数え、もう過ぎていればすぐ知らせる。</summary>
     private void StartAnswerTimer(PlateRequestRecord record)
@@ -412,11 +366,11 @@ public sealed partial class ConsumablesService
 
             if (current is null)
             {
-                _placeSince.Remove((device, place));
+                _platePlaces.NoteSettingRemoved(device, place);
             }
             else
             {
-                _placeSince[(device, place)] = now;
+                _platePlaces.NoteSettingChanged(device, place, now);
             }
 
             // 搬送を頼んだものは、搬送計画が、AGV を割り当てる前なら取りやめ、割り当てたあとならそのまま届ける
@@ -488,7 +442,7 @@ public sealed partial class ConsumablesService
         }
 
         _persistence.SavePlacedPlate(request.Device, request.Place, request.PlateType);
-        _placedPlates[(request.Device, request.Place)] = request.PlateType;
+        _platePlaces.Place(request.Device, request.Place, request.PlateType);
         Apply(_plateRequests.Close(plate));
     }
 
@@ -503,7 +457,7 @@ public sealed partial class ConsumablesService
 
     /// <summary>その置き場所に、プレートがあるか、頼んでいるプレートがあるか。</summary>
     private bool IsPlaceOccupied(DeviceId device, int place) =>
-        _placedPlates.ContainsKey((device, place)) || _plateRequests.HasFor(device, place);
+        _platePlaces.IsPlaced(device, place) || _plateRequests.HasFor(device, place);
 
     /// <summary>起動したときに、頼んだプレートを戻す（応答待ちのタイマーは、頼んだ時刻から数え続ける）。</summary>
     private void LoadPlateRequests(IReadOnlyList<PlateRequestRecord> requests)

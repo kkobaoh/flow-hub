@@ -90,9 +90,6 @@ public sealed partial class ConsumablesService(
     /// <summary>プレートを運ぶキャリアの種類。</summary>
     private PlateCarrier _plateCarrier = PlateCarrier.NotSet;
 
-    /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数（ステーションの知らせを正とする）。</summary>
-    private readonly Dictionary<(StationId Station, PlateTypeId PlateType), int> _emptyPlates = [];
-
     public void Dispose() => _gate.Dispose();
 
     // ---- 登録と参照 ----
@@ -148,7 +145,7 @@ public sealed partial class ConsumablesService(
             {
                 foreach (var place in setting.Places.Keys)
                 {
-                    _placeSince[(device, place)] = started; // 空いた時刻はわからないので、起動した時刻から
+                    _platePlaces.NoteSettingChanged(device, place, started); // 空いた時刻はわからないので、起動した時刻から
                 }
             }
 
@@ -156,12 +153,12 @@ public sealed partial class ConsumablesService(
             foreach (var placed in configuration.PlacedPlates)
             {
                 Layout(placed.Device);
-                _placedPlates[(placed.Device, placed.Place)] = placed.PlateType;
+                _platePlaces.Place(placed.Device, placed.Place, placed.PlateType);
             }
             foreach (var empty in configuration.EmptyPlates)
             {
                 Station(empty.Station);
-                _emptyPlates[(empty.Station, empty.PlateType)] = empty.Count;
+                _stationPlates.Restore(empty.Station, empty.PlateType, empty.Count);
             }
 
             foreach (var arrival in configuration.ExpectedArrivals)

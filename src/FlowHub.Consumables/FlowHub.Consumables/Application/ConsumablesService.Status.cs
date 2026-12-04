@@ -148,10 +148,7 @@ public sealed partial class ConsumablesService
             .ToArray();
         return new StationStatus(station, here.Count(c => c.NeedsCheck), _replenishment.TotalOutstanding, stock, items, Station(station).TransferPanel)
         {
-            EmptyPlates = [.. _emptyPlates
-                .Where(e => e.Key.Station == station)
-                .OrderBy(e => e.Key.PlateType.Value, StringComparer.Ordinal)
-                .Select(e => new PlateTypeCount(e.Key.PlateType, e.Value))],
+            EmptyPlates = _stationPlates.EmptyAt(station),
             PlateRequests = [.. _plateRequests.At(station)
                 .Select(r => new StationPlateRequest(r.Id, r.Device, r.Place, r.Contents, r.Stage, r.RequestedAt, r.UnansweredNoticed))],
         };
@@ -160,7 +157,7 @@ public sealed partial class ConsumablesService
     /// <summary>置き場所のプレートの様子（置いてあれば載っているもの、頼んでいればその頼み）。</summary>
     private PlacePlate PlacePlateOf(DeviceId device, int place, Func<ConsumableItem, HeldConsumable> held)
     {
-        if (_placedPlates.ContainsKey((device, place)))
+        if (_platePlaces.IsPlaced(device, place))
         {
             return new PlacedPlacePlate([.. _ledger.Items
                 .Where(c => c.Location == new OnPlate(device, place))

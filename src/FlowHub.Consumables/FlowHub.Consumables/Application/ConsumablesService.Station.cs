@@ -168,7 +168,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     private void RegisterArrival(ConsumableId id, AtStation location)
     {
-        _plateRefused.Remove(location.Station); // 在庫が増えたので、また頼める
+        _stationPlates.NoteStockArrived(location.Station); // 在庫が増えたので、また頼める
         if (_replenishment.TakeExpected(id, out var variety))
         {
             _persistence.RemoveExpectedArrival(id);
