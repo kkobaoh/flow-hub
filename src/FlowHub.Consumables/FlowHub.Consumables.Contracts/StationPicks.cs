@@ -27,7 +27,7 @@ public sealed record StationPickOrder(IReadOnlyList<PickCount> Counts, IReadOnly
 {
     /// <summary>
     /// 除いてほしい消耗品（そのステーションにある、もうほかの往復に予約した、まだ積んでいないもの）。ステーションは、これを除いて選ぶ
-    /// （未決事項 #23。2026-12-05 に決定。予約はシステムが知っている事実なので渡し、どれを出すかは引き続きステーションが決める）。
+    /// （2026-12-05 に決定。予約はシステムが知っている事実なので渡し、どれを出すかは引き続きステーションが決める）。
     /// </summary>
     public IReadOnlyList<ConsumableId> Excluded { get; init; } = [];
 
