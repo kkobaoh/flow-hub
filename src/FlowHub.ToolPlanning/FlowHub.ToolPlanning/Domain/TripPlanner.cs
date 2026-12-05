@@ -26,7 +26,8 @@ internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, D
 /// </summary>
 /// <param name="Since">回収が必要だと判断した時刻。</param>
 /// <param name="Station">返すステーション。</param>
-internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, CarrierLoad Load, StationId Station)
+/// <param name="Station">返すステーションと、選んだわけ。</param>
+internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, CarrierLoad Load, StationChoice Station)
 {
     /// <summary>搬送の優先度（不整合は一番先、設定にある品種はその装置ごとの優先度、ほかは順位なし）。</summary>
     public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
@@ -54,6 +55,9 @@ internal sealed record Trip(TripKind Kind, DeviceId Device, StationId Station, C
 {
     /// <summary>搬送の方式。指名したものを届けるなら1回きりのカンバン、不整合を回収するなら異常の復旧、ほかはカンバン。</summary>
     public TransportMethod Method { get; init; } = TransportMethod.Kanban;
+
+    /// <summary>ステーションを選んだわけと、往復のまとめ方（ログに出す文）。</summary>
+    public string Reason { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -96,7 +100,7 @@ internal static class TripPlanner
         var pools = new Dictionary<VarietyId, StockPool>();
         var free = new Dictionary<DeviceId, int>(freeSlots);
         var lacking = new Dictionary<VarietyId, int>();
-        var picks = new List<(Shortage Shortage, StationStock Stock, bool Designated)>();
+        var picks = new List<(Shortage Shortage, StationStock Stock, bool Designated, string Why)>();
         var unreachable = new List<ConsumableId>();
 
         var ordered = shortages
@@ -128,7 +132,7 @@ internal static class TripPlanner
             {
                 if (distance(named.Station, shortage) is not null)
                 {
-                    picks.Add((shortage, named, true));
+                    picks.Add((shortage, named, true, Why(shortage, StationChooser.DesignatedReason(named.Station))));
                     taken++;
                 }
                 else
@@ -140,9 +144,12 @@ internal static class TripPlanner
             // そのあと、ステーションの選び方の順に
             foreach (var station in StationChooser.SupplyOrder(rule, count - taken, pool.Counts, pool.Oldest, s => distance(s, shortage)))
             {
+                var why = taken < count
+                    ? Why(shortage, StationChooser.SupplyReason(rule, station, distance(station, shortage) ?? 0, count - taken, pool.Counts.GetValueOrDefault(station)))
+                    : string.Empty;
                 while (taken < count && pool.TryTake(station, out var stock))
                 {
-                    picks.Add((shortage, stock, false));
+                    picks.Add((shortage, stock, false, why));
                     taken++;
                 }
             }
@@ -154,7 +161,7 @@ internal static class TripPlanner
             .GroupBy(p => (p.Shortage.Device, p.Stock.Station, p.Shortage.Load))
             .SelectMany(group => group
                 .Chunk(group.Key.Load.Carriage.Capacity)
-                .Select(chunk => new Trip(
+                .Select((chunk, index) => new Trip(
                     TripKind.Delivery,
                     group.Key.Device,
                     group.Key.Station,
@@ -164,6 +171,7 @@ internal static class TripPlanner
                     chunk.Min(p => p.Shortage.Since))
                 {
                     Method = chunk.Any(p => p.Designated) ? TransportMethod.OneTimeKanban : TransportMethod.Kanban,
+                    Reason = TripReason(chunk.Select(p => p.Why), group.Key.Load, index, group.Count(), chunk.Length),
                 }))
             .ToArray();
 
@@ -182,10 +190,10 @@ internal static class TripPlanner
             .OrderBy(r => r.Item.Reason)
             .ThenBy(r => (r.Item.Variety as KnownVariety)?.Variety.Value ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(r => r.Item.Consumable.Value, StringComparer.Ordinal)
-            .GroupBy(r => (r.Device, r.Station, r.Load))
+            .GroupBy(r => (r.Device, r.Station.Station, r.Load))
             .SelectMany(group => group
                 .Chunk(group.Key.Load.Carriage.Capacity)
-                .Select(chunk => new Trip(
+                .Select((chunk, index) => new Trip(
                     TripKind.Recovery,
                     group.Key.Device,
                     group.Key.Station,
@@ -195,8 +203,33 @@ internal static class TripPlanner
                     chunk.Min(r => r.Since))
                 {
                     Method = chunk.Any(r => r.Item.Reason == RecoveryReason.Mismatch) ? TransportMethod.AbnormalRecovery : TransportMethod.Kanban,
+                    Reason = TripReason(chunk.Select(r => r.Station.Reason), group.Key.Load, index, group.Count(), chunk.Length),
                 }))
             .ToArray();
+    }
+
+    /// <summary>品種ごとの、ステーションを選んだわけ。</summary>
+    private static string Why(Shortage shortage, string reason) => $"{shortage.Variety}：{reason}";
+
+    /// <summary>
+    /// 往復の理由の文：ステーションを選んだわけ（重なりは1つに）と、往復のまとめ方（同じ装置・ステーション・消耗品の種類のものを、キャリアに入る数まで）。
+    /// </summary>
+    /// <param name="index">まとめた組の中で、何往復目か（0 から）。</param>
+    /// <param name="total">まとめた組の、全部の数。</param>
+    /// <param name="count">この往復で運ぶ数。</param>
+    public static string TripReason(IEnumerable<string> whys, CarrierLoad load, int index, int total, int count)
+    {
+        ArgumentNullException.ThrowIfNull(whys);
+        ArgumentNullException.ThrowIfNull(load);
+        var capacity = load.Carriage.Capacity;
+        var trips = (total + capacity - 1) / capacity;
+        var part = trips == 1
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"1往復で {count}個")
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{total}個を {trips}往復に分けたうちの {index + 1}往復目で {count}個");
+        var chosen = string.Join("；", whys.Where(w => w.Length > 0).Distinct());
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{chosen}。まとめ方：同じ装置・ステーション・消耗品の種類のものを、キャリアに {capacity}個までまとめた（{part}）");
     }
 }
 

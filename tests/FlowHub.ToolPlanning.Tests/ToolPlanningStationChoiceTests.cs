@@ -51,7 +51,7 @@ public class ToolPlanningStationChoiceTests
         dispatching.Distances[(DevicePanel, P1)] = 500;
         dispatching.Distances[(DevicePanel, P2)] = 200;
         dispatching.Distances[(DevicePanel, P3)] = 50;
-        return new Fixture(new ToolPlanningService(consumables, dispatching, time), consumables, dispatching);
+        return new Fixture(new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time), consumables, dispatching);
     }
 
     private static void At(Fixture f, string id, StationId station) =>

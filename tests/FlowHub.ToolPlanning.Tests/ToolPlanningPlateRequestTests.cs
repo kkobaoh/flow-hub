@@ -68,7 +68,7 @@ public class ToolPlanningPlateRequestTests
 
         dispatching.Distances[(P1, new PanelId("D"))] = 500;
         dispatching.Distances[(P2, new PanelId("D"))] = 200;
-        return new Fixture(new ToolPlanningService(consumables, dispatching, time), consumables, dispatching, stations, upstream, time);
+        return new Fixture(new ToolPlanningService(consumables, dispatching, publisher ?? new IgnoringPublisher(), time), consumables, dispatching, stations, upstream, time);
     }
 
     private static void Stock(Fixture f, StationId station, params string[] ids)
@@ -503,5 +503,22 @@ public class ToolPlanningPlateRequestTests
         await g.Planning.ReplanAsync(None);
 
         Assert.Equal([moving], g.Dispatching.CancelRequests);
+    }
+
+    [Fact]
+    public async Task プレートを頼んだときと回収を頼んだときに選んだわけを公開する()
+    {
+        var publisher = new RecordingPublisher();
+        var f = await PlacedAsync(publisher);
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Dispatching.Distances[(new PanelId("D"), P2)] = 700;
+
+        await f.Planning.ReplanAsync(None);
+
+        var decided = publisher.Published.OfType<PlanningDecided>().ToArray();
+        Assert.Contains(decided, d => d.Decision.StartsWith("プレート ", StringComparison.Ordinal) && d.Reason.StartsWith("S2 に頼む（選び方は近い順。装置まで 200mm", StringComparison.Ordinal));
+        var recovery = Assert.Single(decided, d => d.Decision.Contains("を S2 へ回収する", StringComparison.Ordinal));
+        Assert.Equal("S2 へ（出したステーション。700mm）", recovery.Reason);
+        Assert.StartsWith("transport:", recovery.Metadata.CorrelationId, StringComparison.Ordinal);
     }
 }

@@ -25,7 +25,7 @@ public class ToolPlanningSubscriptionsTests
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
         using var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), new RecordingReplenishment(), bus, time);
-        using var planning = new ToolPlanningService(consumables, dispatching, time);
+        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
         ToolPlanningSubscriptions.Register(subscriptions, planning);
 
         var device = new DeviceId("D1");
@@ -64,7 +64,7 @@ public class ToolPlanningSubscriptionsTests
         var bus = new InProcessEventBus(subscriptions);
         var replenishment = new RecordingReplenishment();
         using var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), replenishment, new IgnoringPublisher(), time);
-        using var planning = new ToolPlanningService(consumables, dispatching, time);
+        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
         ToolPlanningSubscriptions.Register(subscriptions, planning);
         var device = new DeviceId("D1");
         var variety = new VarietyId("A");

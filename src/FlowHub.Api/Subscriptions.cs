@@ -6,6 +6,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic;
+using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -55,6 +56,9 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
+
+        // 消耗品の搬送計画から（ログだけ）
+        subscriptions.Subscribe(() => new PlanningDecidedLogger(loggerFactory.CreateLogger<PlanningDecidedLogger>()));
     }
 }
 
@@ -621,4 +625,19 @@ internal sealed partial class PlateContentsMismatchedNotifier(ILogger<PlateConte
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} のプレート {Request} の中身が頼んだものと違います：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string request, string station, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>搬送計画が、搬送かプレートを頼んだ。そう選んだわけをログに残す（画面では知らせない。2026-12-05 に決定）。</summary>
+internal sealed partial class PlanningDecidedLogger(ILogger<PlanningDecidedLogger> logger) : IEventSubscriber<PlanningDecided>
+{
+    public Task HandleAsync(PlanningDecided integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Decision, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Decision}。選んだわけ：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string decision, string reason, Guid eventId, string correlationId, Guid? causationId);
 }

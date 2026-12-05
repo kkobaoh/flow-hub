@@ -188,3 +188,16 @@ internal static class ReportNumbers
 
     public static EmptyPlatesReportNumber Next() => EmptyPlatesReportNumber.From(Interlocked.Increment(ref _last));
 }
+
+/// <summary>公開したイベントを覚える。</summary>
+internal sealed class RecordingEvents : IEventPublisher
+{
+    public List<IIntegrationEvent> Published { get; } = [];
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent
+    {
+        Published.Add(integrationEvent);
+        return Task.CompletedTask;
+    }
+}

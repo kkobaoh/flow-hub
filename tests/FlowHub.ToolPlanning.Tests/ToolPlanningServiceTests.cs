@@ -35,7 +35,7 @@ public class ToolPlanningServiceTests
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A、B、Z は加工の種類 P（キャリアの種類 X）。
     /// </summary>
-    private static Fixture Setup(int carrierCapacity = 2)
+    private static Fixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null)
     {
         var time = new ManualTimeProvider(T0);
         var dispatching = new FakeDispatching();
@@ -49,7 +49,7 @@ public class ToolPlanningServiceTests
         consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
-        var planning = new ToolPlanningService(consumables, dispatching, time);
+        var planning = new ToolPlanningService(consumables, dispatching, publisher ?? new IgnoringPublisher(), time);
         return new Fixture(planning, consumables, dispatching, replenishment, stations, time);
     }
 
@@ -305,6 +305,23 @@ public class ToolPlanningServiceTests
 
         Assert.Equal(["A-1"], ActiveCargo(f));
         Assert.Equal([(VarietyA, 2)], f.Replenishment.Requests);
+    }
+
+    [Fact]
+    public async Task 届ける搬送を頼んだら届ける元を選んだわけと往復のまとめ方を公開する()
+    {
+        var publisher = new RecordingEvents();
+        var f = Setup(publisher: publisher);
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+
+        await f.Planning.ReplanAsync(None);
+
+        var decided = Assert.Single(publisher.Published.OfType<PlanningDecided>());
+        Assert.Equal($"transport:{Assert.Single(f.Dispatching.Orders).Id}", decided.Metadata.CorrelationId);
+        Assert.EndsWith("から device:D1 へ 1個を届ける", decided.Decision, StringComparison.Ordinal);
+        Assert.StartsWith("A：S1 から（選び方は近い順。", decided.Reason, StringComparison.Ordinal);
+        Assert.Contains("キャリアに 2個までまとめた（1往復で 1個）", decided.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

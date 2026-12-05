@@ -148,7 +148,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         };
         await WarnRejectedSettingAsync(settings.ExternalCallTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
         consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
-        var toolPlanning = new ToolPlanningService(consumables, dispatching, timeProvider);
+        var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);

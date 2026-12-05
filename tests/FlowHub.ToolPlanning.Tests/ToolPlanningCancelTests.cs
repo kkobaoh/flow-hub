@@ -53,7 +53,7 @@ public class ToolPlanningCancelTests
         consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
-        return new Fixture(new ToolPlanningService(consumables, dispatching, time), consumables, dispatching, replenishment, time);
+        return new Fixture(new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time), consumables, dispatching, replenishment, time);
     }
 
     private static void AtStation(Fixture f, string id, VarietyId variety) =>

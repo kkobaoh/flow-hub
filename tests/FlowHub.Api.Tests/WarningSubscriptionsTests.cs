@@ -8,6 +8,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic;
+using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -217,7 +218,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -378,5 +379,25 @@ public class WarningSubscriptionsTests
         Assert.Equal("ステーションの知らせが記録と食い違いました", notice.Title);
         Assert.Contains("出庫", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("C-1", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 搬送計画が選んだわけはログにだけ残し画面では知らせない()
+    {
+        using var provider = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var board = InMemoryNotices.Create(Time);
+        var subscriptions = new EventSubscriptions();
+        ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
+        var bus = new InProcessEventBus(subscriptions);
+
+        await bus.PublishAsync(new PlanningDecided(EventMetadata.Start("transport:12", Time), "搬送 #12：station:ST-1 から device:DEV-1 へ 2個を届ける", "DR-5：ST-1 から（選び方は近い順）"), TestContext.Current.CancellationToken);
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        var log = Assert.Single(provider.Entries);
+        Assert.Equal(LogLevel.Information, log.Level);
+        Assert.Contains("搬送 #12", log.Message, StringComparison.Ordinal);
+        Assert.Contains("選んだわけ：DR-5：ST-1 から（選び方は近い順）", log.Message, StringComparison.Ordinal);
+        Assert.Empty(board.Recent);
     }
 }
