@@ -64,7 +64,8 @@ export function createMockWorld(): MockWorld {
     draft: { revision: 0, savedAt: null, draft: null },
     heights: { D1: { heightMm: 320, source: 'measured', at: at(60 * 24) } },
     agvs: [
-      agv('AGV-1', 'P3', 90, 'idle', 'auto', 72),
+      // 順番待ちの見本（AGV-2 が P4 を通るのを待っている）
+      { ...agv('AGV-1', 'P3', 90, 'idle', 'auto', 72), waiting: { kind: 'turn', agv: 'AGV-2', panel: 'P4' } },
       agv('AGV-2', 'SB2', 90, 'idle', 'assignmentPaused', 35),
       agv('AGV-3', null, null, 'unregistered', 'detached', null),
     ],
@@ -111,6 +112,22 @@ export function createMockWorld(): MockWorld {
         notReady: null,
         plate: null,
       },
+      {
+        // 受け渡しの許可を断った見本（ストッカーに空きが足りない。「許可を頼み直す」で許可する）
+        id: 13,
+        source: 'ST-1',
+        destination: 'DEV-2',
+        neededBy: at(-10),
+        purpose: 'delivery',
+        method: 'kanban',
+        cargo: [{ variety: 'DR-5', count: 1 }],
+        stage: 'transferringAtDestination',
+        agv: 'AGV-2',
+        paused: false,
+        notReady: null,
+        plate: null,
+        refusal: { reason: 'notEnoughFreeSlots', consumables: ['T-0903'], retry: 'ready' },
+      },
     ],
     messages: [
       { sequence: 1, at: at(5), title: 'サーバーなしで動かしています', detail: '表示と操作は、画面の中だけの見本のデータです。読み込み直すと元に戻ります。' },
@@ -153,6 +170,7 @@ export function createMockWorld(): MockWorld {
       route: [],
       transport: null,
       manual: 'none',
+      waiting: { kind: 'none', agv: null, panel: null },
     };
   }
 }

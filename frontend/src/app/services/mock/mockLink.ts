@@ -30,7 +30,13 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       h.onMessages({ version, messages: [...world.messages].sort((a, b) => b.sequence - a.sequence) });
       h.onMap(mapOf(world, version));
       h.onEquipment(equipmentOf(world, version));
-      h.onTransports({ version, transports: [...world.transports] });
+      // 許可を頼み直せるかは、サーバーと同じく、運転状態と搬送の一時停止から決める
+      h.onTransports({
+        version,
+        transports: world.transports.map((t) =>
+          t.refusal == null ? t : { ...t, refusal: { ...t.refusal, retry: !world.running ? 'systemStopped' : t.paused ? 'paused' : 'ready' } },
+        ),
+      });
       h.onConsumables({ version, consumables: world.consumables.map((c) => ({ ...c })) });
       h.onFleet(fleetOf(world, version));
       h.onConfiguration(configurationOf(world, version));
@@ -99,7 +105,11 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           if (transport?.refusal == null) {
             return { kind: 'notRefused' };
           }
+          if (!world.running) {
+            return { kind: 'notNow', reason: 'systemStopped' };
+          }
           world.transports = world.transports.map((t) => (t === transport ? { ...t, refusal: null } : t));
+          notice(`搬送 ${number} の受け渡しの許可を出しました`, '画面の中だけの見本のデータです。');
           return { kind: 'granted' };
         },
         (r) => r.kind === 'granted',

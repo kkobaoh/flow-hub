@@ -122,7 +122,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(await link.cancelTransport(12)).toBe('canceled');
 
-    expect(last('onTransports').transports).toEqual([]);
+    expect(last('onTransports').transports.map((t) => t.id)).not.toContain(12);
     expect(last('onMessages').messages[0]!.title).toBe('搬送 12 を取りやめました');
   });
 
@@ -146,5 +146,18 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
       [20, 'movingToSource'],
       [22, 'interrupted'],
     ]);
+  });
+
+  it('許可を断った搬送は、許可を頼み直すと断ったわけが消える。断っていなければ頼み直せない', async () => {
+    const { link, last } = connect();
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal?.retry).toBe('systemStopped');
+    expect(await link.retryTransferPermission(13)).toEqual({ kind: 'notNow', reason: 'systemStopped' }); // 停止中は頼み直さない
+
+    await link.startSystem();
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal?.retry).toBe('ready');
+    expect(await link.retryTransferPermission(13)).toEqual({ kind: 'granted' });
+    expect(await link.retryTransferPermission(13)).toEqual({ kind: 'notRefused' });
+
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal).toBeNull();
   });
 });

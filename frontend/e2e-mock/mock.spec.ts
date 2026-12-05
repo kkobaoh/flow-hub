@@ -70,3 +70,43 @@ test('ユーザーとロールの管理の画面が、モックの一覧で開�
   await expect(page.getByRole('row', { name: /admin01/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('AGV のカードに、順番待ちの相手を出す', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/');
+
+  await page.getByRole('button', { name: /AGV-1/ }).first().click();
+
+  await expect(page.getByText('順番待ち（AGV-2 が P4 を通るのを待っています）')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('許可を断った搬送は、わけを出し、許可を頼み直せる', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/transports');
+
+  await page.getByRole('tab', { name: /走っている/ }).click();
+  const row = page.getByRole('row', { name: /#13/ });
+  await expect(row).toContainText('受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-0903）');
+  // 停止中は押せず、理由を出す
+  await expect(row.getByRole('button', { name: '許可を頼み直す' })).toBeDisabled();
+  await expect(row).toContainText('停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。');
+
+  // マップの画面でスタートしてから、搬送の一覧に戻る（ハッシュだけ変えるので、見本の世界はそのまま）
+  await page.goto('/#/');
+  const runSwitch = page.getByRole('group', { name: '運転状態' });
+  await runSwitch.getByRole('button', { name: /スタート/ }).click();
+  const start = page.getByRole('alertdialog');
+  if (await start.isVisible()) {
+    await start.getByRole('button', { name: /スタート/ }).click();
+  }
+  await expect(page.locator('header [role="status"]')).toContainText('運転中');
+  await page.goto('/#/transports');
+  await page.getByRole('tab', { name: /走っている/ }).click();
+  await row.getByRole('button', { name: '許可を頼み直す' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '許可を頼み直す' }).click();
+
+  await expect(page.getByRole('status').filter({ hasText: '許可を出しました。受け渡しを進めます。' })).toBeVisible();
+  await expect(row.getByRole('button', { name: '許可を頼み直す' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
