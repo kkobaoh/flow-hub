@@ -321,6 +321,9 @@ public class ConsumablesPlateTransferTests
         var taken = await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
 
         Assert.Empty(taken.Mismatched);
+        Assert.True(f.Service.TryGetPlacedPlate(Device, 1, out var plateType)); // 取り込んでも、プレートは置き場所にある
+        Assert.Equal(Plate, plateType);
+        Assert.False(f.Service.TryGetPlacedPlate(Device, 2, out _));
         Assert.Equal(new InProcessing(Device, ProcessingHome.AtPlace(1)), f.Service.GetConsumable(A1).Location);
         Assert.Equal(ConsumableCondition.Used, f.Service.GetConsumable(A1).Condition);
 

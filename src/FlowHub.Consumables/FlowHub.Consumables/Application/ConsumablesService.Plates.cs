@@ -227,6 +227,13 @@ public sealed partial class ConsumablesService
         await PublishStockChangedAsync($"plate:{request}", cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>装置の置き場所にあるプレートの種類。プレートがなければ false。</summary>
+    public bool TryGetPlacedPlate(DeviceId device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType)
+    {
+        plateType = Locked(() => _platePlaces.PlacedType(device, place));
+        return plateType is not null;
+    }
+
     /// <summary>頼んだプレート（取りやめたか届けたあとなら null）。</summary>
     public PlateRequestRecord? PlateRequest(PlateRequestId request) => Locked(() => _plateRequests.Find(request));
 

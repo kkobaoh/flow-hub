@@ -11,6 +11,7 @@
       { "id": "P7", "type": "Normal", "column": 2, "row": 2 },
       { "id": "P8", "type": "Normal", "column": 1, "row": 2 },
       { "id": "ST", "type": "Transfer", "column": 2, "row": 0, "outline": { "xMm": 1500, "yMm": -750, "widthMm": 2000, "heightMm": 1650 } },
+      { "id": "ST2", "type": "Transfer", "column": 4, "row": 0, "outline": { "xMm": 3700, "yMm": -750, "widthMm": 1600, "heightMm": 1650 } },
       { "id": "D1", "type": "Transfer", "column": 3, "row": 3, "outline": { "xMm": 3050, "yMm": 2900, "widthMm": 900, "heightMm": 2100 } },
       { "id": "D2", "type": "Transfer", "column": 2, "row": 3, "outline": { "xMm": 1100, "yMm": 2900, "widthMm": 1850, "heightMm": 1750 } },
       { "id": "SB", "type": "Standby", "column": 0, "row": 1 },
@@ -26,6 +27,7 @@
       { "from": "P7", "to": "P6", "distanceMm": 1000, "heading": 90 },
       { "from": "P6", "to": "P5", "distanceMm": 1000, "heading": 90 },
       { "from": "P2", "to": "ST", "distanceMm": 1000, "heading": 0 },
+      { "from": "P4", "to": "ST2", "distanceMm": 1000, "heading": 0 },
       { "from": "P6", "to": "D1", "distanceMm": 1000, "heading": 180 },
       { "from": "P7", "to": "D2", "distanceMm": 1000, "heading": 180 },
       { "from": "P1", "to": "SB", "distanceMm": 1000, "heading": 270 },
@@ -47,27 +49,34 @@
   ],
   "consumables": {
     "processTypes": [
-      { "id": "drill" }
+      { "id": "drill" },
+      { "id": "cut" }
     ],
-    "plateTypes": [],
+    "plateTypes": [
+      { "id": "cutter-plate", "capacity": 4 }
+    ],
     "kinds": [
-      { "kind": "peeler", "processType": "drill", "carrier": "tool-carrier", "capacity": 4 }
+      { "kind": "peeler", "processType": "drill", "carrier": "tool-carrier", "capacity": 4 },
+      { "kind": "cutter", "processType": "cut", "plate": "cutter-plate" }
     ],
     "varieties": [
       { "id": "DR-5", "kind": "peeler" },
-      { "id": "DR-8", "kind": "peeler" }
+      { "id": "DR-8", "kind": "peeler" },
+      { "id": "CT-1", "kind": "cutter" }
     ],
     "devices": [
       { "id": "DEV-1", "transferPanel": "D1", "slotsPerStocker": [10] },
-      { "id": "DEV-2", "transferPanel": "D2", "slotsPerStocker": [10] }
+      { "id": "DEV-2", "transferPanel": "D2", "slotsPerStocker": [10], "platePlaces": 2 }
     ],
     "stations": [
-      { "id": "ST-1", "transferPanel": "ST", "kinds": ["peeler"] }
+      { "id": "ST-1", "transferPanel": "ST", "kinds": ["peeler"] },
+      { "id": "ST-2", "transferPanel": "ST2", "kinds": ["cutter"] }
     ],
     "stockerSettings": [
       { "device": "DEV-1", "counts": { "DR-5": 3, "DR-8": 2 } },
-      { "device": "DEV-2", "counts": { "DR-5": 2 } }
+      { "device": "DEV-2", "counts": { "DR-5": 2 }, "places": [{ "place": 1, "counts": { "CT-1": 2 } }] }
     ],
-    "expectedArrivals": []
+    "expectedArrivals": [],
+    "plateCarrier": "tool-carrier"
   }
 }

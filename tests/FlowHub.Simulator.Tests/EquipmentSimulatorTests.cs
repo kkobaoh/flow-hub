@@ -18,6 +18,8 @@ public class EquipmentSimulatorTests
     private static readonly ConsumableId C1 = new("C-1");
     private static readonly ConsumableId C2 = new("C-2");
     private static readonly TransportId Transport = new(7);
+    private static readonly PlateTypeId Plate = new("PL");
+    private static readonly PlateRequestId Request = new(3);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -30,6 +32,11 @@ public class EquipmentSimulatorTests
 
         public IReadOnlyList<StationId> Stations { get; set; } = [Station2, Station1];
 
+        /// <summary>品種ごとの、その品種の種類を扱うステーション（書いていなければ、すべてのステーション）。</summary>
+        public Dictionary<VarietyId, IReadOnlyList<StationId>> Handling { get; } = [];
+
+        public IReadOnlyList<StationId> StationsHandling(VarietyId variety) => Handling.GetValueOrDefault(variety, Stations);
+
         public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
             Record($"完了 {transport.Value} {string.Join(",", transferred)}");
 
@@ -41,6 +48,76 @@ public class EquipmentSimulatorTests
 
         public Task ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"読み取り {station} {id}");
+
+        /// <summary>ステーションの、届けられる新品（品種ごと。入庫した順）。</summary>
+        public Dictionary<VarietyId, List<StationStock>> Stock { get; } = [];
+
+        /// <summary>ステーションの空のプレートの枚数。</summary>
+        public Dictionary<(StationId, PlateTypeId), int> Empty { get; } = [];
+
+        public Dictionary<PlateRequestId, PlateRequestRecord> Requests { get; } = [];
+
+        public Dictionary<(DeviceId, int), PlateTypeId> Placed { get; } = [];
+
+        public IReadOnlyList<StationStock> GetStationStock(VarietyId variety)
+        {
+            lock (Calls)
+            {
+                return [.. Stock.GetValueOrDefault(variety, [])];
+            }
+        }
+
+        public int EmptyPlates(StationId station, PlateTypeId plateType)
+        {
+            lock (Calls)
+            {
+                return Empty.GetValueOrDefault((station, plateType));
+            }
+        }
+
+        public async Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken)
+        {
+            var label = number is EmptyPlatesReportNumber.Sequence { Value: var value } ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "振り直し";
+            await Record($"空のプレート {station} {plateType} {count} #{label}");
+            lock (Calls)
+            {
+                Empty[(station, plateType)] = count;
+            }
+
+            return EmptyPlatesReportResult.Accepted;
+        }
+
+        public Task ReportPlateAnswerAsync(PlateRequestId request, PlateAnswer answer, CancellationToken cancellationToken) =>
+            Record($"応答 {request} {answer}");
+
+        public Task ReportPlateMadeAsync(PlateRequestId request, IReadOnlyList<ConsumableId> made, CancellationToken cancellationToken)
+        {
+            lock (Calls)
+            {
+                // 載せたものは、在庫から外れる
+                foreach (var list in Stock.Values)
+                {
+                    list.RemoveAll(s => made.Contains(s.Consumable));
+                }
+            }
+
+            return Record($"作った {request} {string.Join(",", made)}");
+        }
+
+        public bool TryGetPlateRequest(PlateRequestId request, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
+            Requests.TryGetValue(request, out record);
+
+        public bool TryGetPlacedPlate(DeviceId device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType) =>
+            Placed.TryGetValue((device, place), out plateType);
+
+        public Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken) =>
+            Record($"回収の指示 {device} {place}");
+
+        public bool TryGetVariety(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VarietyId? variety)
+        {
+            variety = Variety; // テストの消耗品は、どれも品種 V
+            return true;
+        }
 
         private Task Record(string call)
         {
@@ -65,6 +142,9 @@ public class EquipmentSimulatorTests
         StationTransferDelay = TimeSpan.FromSeconds(20),
         ShipmentDelay = TimeSpan.FromSeconds(30),
         ReplenishmentDelay = TimeSpan.FromSeconds(60),
+        PlateAnswerDelay = TimeSpan.FromSeconds(5),
+        PlateMakeDelay = TimeSpan.FromSeconds(40),
+        PlateUseDuration = TimeSpan.FromSeconds(300),
     };
 
     private static (EquipmentSimulator Simulator, RecordingTarget Target, ManualTimeProvider Clock, List<string> AfterNotified) Setup(SimulatorOptions? options = null)
@@ -95,6 +175,9 @@ public class EquipmentSimulatorTests
         Assert.Equal(TimeSpan.FromSeconds(10), options.ShipmentDelay);
         Assert.Equal(TimeSpan.FromSeconds(60), options.ReplenishmentDelay);
         Assert.Null(options.ReplenishmentStation);
+        Assert.Equal(TimeSpan.FromSeconds(5), options.PlateAnswerDelay);
+        Assert.Equal(TimeSpan.FromSeconds(30), options.PlateMakeDelay);
+        Assert.Equal(TimeSpan.FromMinutes(5), options.PlateUseDuration);
     }
 
     [Fact]
@@ -159,6 +242,20 @@ public class EquipmentSimulatorTests
 
         Assert.Equal(0, before);
         Assert.Equal(["予定 SIM-V-1 V", "読み取り ST-1 SIM-V-1", "予定 SIM-V-2 V", "読み取り ST-1 SIM-V-2"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 補充はその品種の種類を扱うステーションのうちIDの順で一番目に入れる()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Handling[Variety] = [Station2];
+        IUpstreamGateway upstream = simulator;
+        await upstream.RequestReplenishmentAsync(Variety, 1, Token);
+
+        clock.Advance(TimeSpan.FromSeconds(60));
+        await simulator.WhenIdleAsync();
+
+        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST-2 SIM-V-1"], target.Calls);
     }
 
     [Fact]
@@ -231,5 +328,148 @@ public class EquipmentSimulatorTests
         await simulator.WhenIdleAsync();
 
         Assert.Single(target.Calls);
+    }
+
+    // ---- プレート ----
+
+    private static PlateOrder Order(int count, params ConsumableId[] designated) =>
+        new(Request, Device, 1, Plate, [new PlaceCount(Variety, count)], designated);
+
+    private static PlateRequestRecord Record(params ConsumableId[] made) =>
+        new(Request, Device, 1, Station1, Plate, [new PlaceCount(Variety, made.Length)], [], Start, PlateRequestStage.Made, made, UnansweredNoticed: false);
+
+    private static async Task AdvanceAsync(EquipmentSimulator simulator, ManualTimeProvider clock, TimeSpan by)
+    {
+        clock.Advance(by);
+        await simulator.WhenIdleAsync();
+    }
+
+    /// <summary>応答の待ち時間と、作る待ち時間を順に進める。</summary>
+    private static async Task MakePlateAsync(EquipmentSimulator simulator, ManualTimeProvider clock)
+    {
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(5));
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(40));
+    }
+
+    [Fact]
+    public async Task プレートの頼みには作れると応えてから在庫の古い順に載せて作ったと知らせ空のプレートを1枚減らす()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Stock[Variety] = [new StationStock(C2, Station2), new StationStock(C1, Station1), new StationStock(new ConsumableId("C-3"), Station1)];
+        target.Empty[(Station1, Plate)] = 2;
+        IStationGateway stations = simulator;
+
+        await stations.RequestPlatesAsync(Station1, [Order(2)], Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(5));
+        Assert.Equal(["応答 3 CanMake"], target.Calls);
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(40));
+
+        Assert.Equal(["応答 3 CanMake", "作った 3 C-1,C-3", "空のプレート ST-1 PL 1 #振り直し"], target.Calls); // ほかのステーションの在庫は使わない
+    }
+
+    [Fact]
+    public async Task 指名したものを先に載せ在庫か空のプレートが足りなければ作れないと応える()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Stock[Variety] = [new StationStock(C1, Station1)];
+        target.Empty[(Station1, Plate)] = 1;
+        IStationGateway stations = simulator;
+
+        await stations.RequestPlatesAsync(Station1, [Order(2, C2)], Token);
+        await MakePlateAsync(simulator, clock);
+        Assert.Equal(["応答 3 CanMake", "作った 3 C-2,C-1", "空のプレート ST-1 PL 0 #振り直し"], target.Calls);
+
+        target.Calls.Clear();
+        await stations.RequestPlatesAsync(Station1, [Order(1)], Token); // もう在庫も空のプレートもない
+        await MakePlateAsync(simulator, clock);
+        Assert.Equal(["応答 3 CannotMake"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 空のプレートの知らせの番号は最初が振り直しの印でそのあと1から続ける()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Stock[Variety] = [new StationStock(C1, Station1), new StationStock(C2, Station1)];
+        target.Empty[(Station1, Plate)] = 2;
+        IStationGateway stations = simulator;
+
+        await stations.RequestPlatesAsync(Station1, [Order(1)], Token);
+        await MakePlateAsync(simulator, clock);
+        await stations.RequestPlatesAsync(Station1, [Order(1)], Token);
+        await MakePlateAsync(simulator, clock);
+
+        Assert.Equal(["空のプレート ST-1 PL 1 #振り直し", "空のプレート ST-1 PL 0 #1"], target.Calls.Where(c => c.StartsWith("空のプレート", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ステーションで積む許可は作ったプレートの中身で完了を知らせる()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Requests[Request] = Record(C1, C2);
+        IStationGateway stations = simulator;
+
+        await stations.GrantPlateTransferAsync(Station1, Transport, TransferSide.Load, Request, Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
+
+        Assert.Equal(["完了 7 C-1,C-2"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 装置に降ろす許可は中身で完了を知らせ使い終わる時間のあとに回収の指示を出す()
+    {
+        var (simulator, target, clock, _) = Setup();
+        IDeviceGateway devices = simulator;
+
+        await devices.GrantPlateTransferAsync(Device, Transport, TransferSide.Unload, 1, [C1], Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
+        Assert.Equal(["完了 7 C-1"], target.Calls);
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(299));
+        Assert.Single(target.Calls);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
+        Assert.Equal(["完了 7 C-1", "回収の指示 DEV-1 1"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 回収したプレートをステーションで降ろしたら空のプレートを1枚増やす()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Placed[(Device, 1)] = Plate;
+        target.Empty[(Station1, Plate)] = 3;
+        IDeviceGateway devices = simulator;
+        IStationGateway stations = simulator;
+
+        await devices.GrantPlateTransferAsync(Device, Transport, TransferSide.Load, 1, [C1], Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
+        await stations.GrantTransferAsync(Station1, Transport, TransferSide.Unload, [C1], Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
+
+        Assert.Equal(["完了 7 C-1", "完了 7 C-1", "空のプレート ST-1 PL 4 #振り直し"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 届ける途中で返したプレートをステーションで降ろしたら空のプレートを1枚増やす()
+    {
+        var (simulator, target, clock, _) = Setup();
+        target.Requests[Request] = Record(C1);
+        IStationGateway stations = simulator;
+
+        await stations.GrantPlateTransferAsync(Station1, Transport, TransferSide.Unload, Request, Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
+
+        Assert.Equal(["完了 7 C-1", "空のプレート ST-1 PL 1 #振り直し"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 空のプレートが足りない知らせには補充の待ち時間のあとに空のプレートを1枚足す()
+    {
+        var (simulator, target, clock, _) = Setup();
+        IUpstreamGateway upstream = simulator;
+
+        await upstream.NotifyEmptyPlatesShortAsync(Station1, Plate, Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(60));
+
+        Assert.Equal(["空のプレート ST-1 PL 1 #振り直し"], target.Calls);
     }
 }

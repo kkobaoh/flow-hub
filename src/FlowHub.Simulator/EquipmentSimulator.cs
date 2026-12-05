@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -12,6 +13,9 @@ public interface ISimulationTarget
 {
     IReadOnlyList<StationId> Stations { get; }
 
+    /// <summary>その品種の消耗品の種類を扱うステーション。</summary>
+    IReadOnlyList<StationId> StationsHandling(VarietyId variety);
+
     Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
 
     Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
@@ -19,6 +23,29 @@ public interface ISimulationTarget
     void RegisterExpectedArrival(ConsumableId id, VarietyId variety);
 
     Task ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
+
+    /// <summary>ステーションにある、届けられるその品種の新品（入庫した順）。</summary>
+    IReadOnlyList<StationStock> GetStationStock(VarietyId variety);
+
+    /// <summary>ステーションの、そのプレートの種類の空のプレートの枚数。</summary>
+    int EmptyPlates(StationId station, PlateTypeId plateType);
+
+    Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken);
+
+    Task ReportPlateAnswerAsync(PlateRequestId request, PlateAnswer answer, CancellationToken cancellationToken);
+
+    Task ReportPlateMadeAsync(PlateRequestId request, IReadOnlyList<ConsumableId> made, CancellationToken cancellationToken);
+
+    /// <summary>頼まれたプレート（届け終えた、取りやめたなどで、なければ false）。</summary>
+    bool TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record);
+
+    /// <summary>装置の置き場所にあるプレートの種類（プレートがなければ false）。</summary>
+    bool TryGetPlacedPlate(DeviceId device, int place, [NotNullWhen(true)] out PlateTypeId? plateType);
+
+    Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken);
+
+    /// <summary>消耗品の品種（記録にないか、品種がわからなければ false）。</summary>
+    bool TryGetVariety(ConsumableId id, [NotNullWhen(true)] out VarietyId? variety);
 }
 
 /// <summary>
@@ -32,8 +59,18 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     : IDeviceGateway, IStationGateway, IUpstreamGateway
 {
     private readonly Lock _lock = new();
-    private readonly HashSet<Task> _running = [];
+    /// <summary>動いている頼みと、通知する時刻。</summary>
+    private readonly Dictionary<Task, DateTimeOffset> _running = [];
     private readonly Dictionary<VarietyId, int> _serials = [];
+
+    /// <summary>ステーションの在庫と空のプレートを読んで変える処理を、1つずつにする（同じ消耗品を2枚のプレートに載せないため）。</summary>
+    private Task _stationWork = Task.CompletedTask;
+
+    /// <summary>ステーションごとの、次に空のプレートの知らせに付ける番号（まだ知らせていなければ、振り直しの印から始める）。</summary>
+    private readonly Dictionary<StationId, long> _emptyPlateNumbers = [];
+
+    /// <summary>装置から回収したプレートを運んでいる搬送と、そのプレートの種類（ステーションで降ろしたら、空のプレートが1枚増える）。</summary>
+    private readonly Dictionary<TransportId, PlateTypeId> _recoveredPlates = [];
     private ISimulationTarget? _target;
     private Func<CancellationToken, Task> _afterNotified = _ => Task.CompletedTask;
 
@@ -49,11 +86,24 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     }
 
     /// <summary>今動いている頼みが、すべて終わるまで待つ（テスト用）。</summary>
-    internal Task WhenIdleAsync()
+    internal async Task WhenIdleAsync()
     {
-        lock (_lock)
+        // 通知の中で次の頼みを足すことがあるので、通知する時刻が来た頼みがなくなるまで繰り返す。まだ時刻が来ていない頼みは待たない
+        while (true)
         {
-            return Task.WhenAll(_running);
+            Task[] due;
+            lock (_lock)
+            {
+                var now = timeProvider.GetUtcNow();
+                due = [.. _running.Where(r => r.Value <= now && !r.Key.IsCompleted).Select(r => r.Key)];
+            }
+
+            if (due.Length == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(due).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -68,7 +118,21 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.ToArray();
-        return Later(options.StationTransferDelay, (target, token) => target.ReportTransferCompletedAsync(transport, ids, token));
+        PlateTypeId? recovered;
+        lock (_lock)
+        {
+            recovered = side == TransferSide.Unload && _recoveredPlates.Remove(transport, out var plateType) ? plateType : null;
+        }
+
+        return Later(options.StationTransferDelay, async (target, token) =>
+        {
+            await target.ReportTransferCompletedAsync(transport, ids, token).ConfigureAwait(false);
+            if (recovered is { } plateType)
+            {
+                // 回収したプレートから消耗品をおろした。空のプレートは、ステーションが持つ
+                await ChangeEmptyPlatesAsync(target, station, plateType, +1, token).ConfigureAwait(false);
+            }
+        });
     }
 
     Task IStationGateway.RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) =>
@@ -80,7 +144,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         var ids = Enumerable.Range(0, quantity).Select(_ => NextId(variety)).ToArray();
         return Later(options.ReplenishmentDelay, async (target, token) =>
         {
-            var station = ReplenishmentStation(target);
+            var station = ReplenishmentStation(target, variety);
             foreach (var id in ids)
             {
                 target.RegisterExpectedArrival(id, variety);
@@ -89,18 +153,165 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
-    /// <summary>プレートの受け渡しの許可は、受け取るだけ（plan.md PL-5 で動かす）。</summary>
-    Task IDeviceGateway.GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>
+    /// 装置でのプレートの受け渡し。頼まれたとおりの完了を通知する。降ろしたら、使い終わる時間のあとにプレートごとの回収を指示する。
+    /// 積んだら（回収）、そのプレートの種類を覚えておく（ステーションで降ろしたら、空のプレートが1枚増える）。
+    /// </summary>
+    Task IDeviceGateway.GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cargo);
+        var ids = cargo.ToArray();
+        var target = Target;
+        if (side == TransferSide.Load && target.TryGetPlacedPlate(device, place, out var plateType))
+        {
+            lock (_lock)
+            {
+                _recoveredPlates[transport] = plateType;
+            }
+        }
 
-    /// <summary>プレートの受け渡しの許可は、受け取るだけ（plan.md PL-5 で動かす）。</summary>
-    Task IStationGateway.GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        return Later(options.DeviceTransferDelay, async (target, token) =>
+        {
+            await target.ReportTransferCompletedAsync(transport, ids, token).ConfigureAwait(false);
+            if (side == TransferSide.Unload)
+            {
+                await Later(options.PlateUseDuration, (target, token) => target.ReportPlateRecoveryRequestedAsync(device, place, token)).ConfigureAwait(false);
+            }
+        });
+    }
 
-    /// <summary>プレートの頼みには、まだ応答しない（ステーションがプレートを作る流れは plan.md PL-5 で動かす）。</summary>
-    Task IStationGateway.RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>
+    /// ステーションでのプレートの受け渡し。積むなら、作ったプレートの中身で完了を通知する。降ろすなら（届けずに返したプレート）、
+    /// 中身で完了を通知して、空のプレートを1枚増やす。
+    /// </summary>
+    Task IStationGateway.GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
+    {
+        if (!Target.TryGetPlateRequest(request, out var record))
+        {
+            LogUnknownPlate(logger, request.ToString());
+            return Task.CompletedTask;
+        }
 
-    /// <summary>プレートの取りやめは、受け取るだけ（plan.md PL-5 で動かす）。</summary>
-    /// <summary>空のプレートが足りない知らせは、受け取るだけ（plan.md PL-5 で動かす）。</summary>
-    Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+        var made = record.Made.ToArray();
+        var plateType = record.PlateType;
+        return Later(options.StationTransferDelay, async (target, token) =>
+        {
+            await target.ReportTransferCompletedAsync(transport, made, token).ConfigureAwait(false);
+            if (side == TransferSide.Unload)
+            {
+                await ChangeEmptyPlatesAsync(target, station, plateType, +1, token).ConfigureAwait(false);
+            }
+        });
+    }
+
+    /// <summary>
+    /// プレートの頼み。応答の待ち時間のあとに、作れるか（在庫と空のプレートがあるか）を応える。作れるなら、作る待ち時間のあとに、
+    /// 指名したものと、そのステーションの在庫の入庫した順に載せて「できた」と知らせ、空のプレートを1枚減らす。
+    /// </summary>
+    Task IStationGateway.RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        PlateOrder[] batch = [.. orders];
+        return Later(options.PlateAnswerDelay, async (target, token) =>
+        {
+            foreach (var order in batch)
+            {
+                var canMake = false;
+                await OnStationAsync(() =>
+                {
+                    canMake = Pick(target, station, order) is not null;
+                    return Task.CompletedTask;
+                }).ConfigureAwait(false);
+                await target.ReportPlateAnswerAsync(order.Id, canMake ? PlateAnswer.CanMake : PlateAnswer.CannotMake, token).ConfigureAwait(false);
+                if (canMake)
+                {
+                    await Later(options.PlateMakeDelay, (target, token) => MakeAsync(target, station, order, token)).ConfigureAwait(false);
+                }
+            }
+        });
+    }
+
+    /// <summary>空のプレートが足りない知らせ。補充の待ち時間のあとに、人が空のプレートを1枚足したことにする。</summary>
+    Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) =>
+        Later(options.ReplenishmentDelay, (target, token) => ChangeEmptyPlatesAsync(target, station, plateType, +1, token));
+
+    private ISimulationTarget Target => _target ?? throw new InvalidOperationException("シミュレーターの通知先がつながっていません。");
+
+    /// <summary>プレートを作る（載せるものを選び、できたと知らせ、空のプレートを1枚減らす）。もう作れなければ、作れないと知らせ直さず、ログに残す。</summary>
+    private Task MakeAsync(ISimulationTarget target, StationId station, PlateOrder order, CancellationToken cancellationToken) =>
+        OnStationAsync(async () =>
+        {
+            if (Pick(target, station, order) is not { } made)
+            {
+                LogCannotMake(logger, order.Id.ToString(), station.ToString());
+                return;
+            }
+
+            await target.ReportPlateMadeAsync(order.Id, made, cancellationToken).ConfigureAwait(false);
+            await ChangeEmptyPlatesCoreAsync(target, station, order.PlateType, -1, cancellationToken).ConfigureAwait(false);
+        });
+
+    /// <summary>
+    /// プレートに載せる消耗品を選ぶ。指名したものを先に、残りはそのステーションの在庫の入庫した順。在庫か空のプレートが足りなければ null。
+    /// </summary>
+    private static List<ConsumableId>? Pick(ISimulationTarget target, StationId station, PlateOrder order)
+    {
+        if (target.EmptyPlates(station, order.PlateType) < 1)
+        {
+            return null;
+        }
+
+        var picked = new List<ConsumableId>(order.Designated);
+        foreach (var content in order.Contents)
+        {
+            // 指名したものは、その品種の個数に入っている
+            var designated = order.Designated.Count(id => target.TryGetVariety(id, out var variety) && variety == content.Variety);
+            var wanted = Math.Max(0, content.Count - designated);
+            var more = target.GetStationStock(content.Variety)
+                .Where(s => s.Station == station && !picked.Contains(s.Consumable))
+                .Select(s => s.Consumable)
+                .Take(wanted)
+                .ToArray();
+            if (more.Length < wanted)
+            {
+                return null;
+            }
+
+            picked.AddRange(more);
+        }
+
+        return picked;
+    }
+
+    /// <summary>ステーションの空のプレートの枚数を増やすか減らして知らせる。</summary>
+    private Task ChangeEmptyPlatesAsync(ISimulationTarget target, StationId station, PlateTypeId plateType, int delta, CancellationToken cancellationToken) =>
+        OnStationAsync(() => ChangeEmptyPlatesCoreAsync(target, station, plateType, delta, cancellationToken));
+
+    /// <summary>ステーションの空のプレートの枚数を増やすか減らして知らせる（ステーションの処理の中で呼ぶ）。番号は、最初は振り直しの印、そのあと 1 から。</summary>
+    private async Task ChangeEmptyPlatesCoreAsync(ISimulationTarget target, StationId station, PlateTypeId plateType, int delta, CancellationToken cancellationToken)
+    {
+        var count = Math.Max(0, target.EmptyPlates(station, plateType) + delta);
+        EmptyPlatesReportNumber number;
+        lock (_lock)
+        {
+            var next = _emptyPlateNumbers.GetValueOrDefault(station);
+            number = next == 0 ? EmptyPlatesReportNumber.Restart : EmptyPlatesReportNumber.From(next);
+            _emptyPlateNumbers[station] = next + 1;
+        }
+
+        await target.ReportEmptyPlatesAsync(station, plateType, count, number, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>ステーションの在庫と空のプレートを読んで変える処理を、頼まれた順に1つずつ行う（前の処理が失敗しても、次は行う）。</summary>
+    private Task OnStationAsync(Func<Task> work)
+    {
+        lock (_lock)
+        {
+            var run = _stationWork.ContinueWith(_ => work(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+            _stationWork = run;
+            return run;
+        }
+    }
 
     Task IUpstreamGateway.NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
     {
@@ -118,10 +329,11 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         }
     }
 
-    private StationId ReplenishmentStation(ISimulationTarget target) =>
+    /// <summary>補充を入れるステーション。設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目（なければ、すべてのうち一番目）。</summary>
+    private StationId ReplenishmentStation(ISimulationTarget target, VarietyId variety) =>
         options.ReplenishmentStation is { } configured
             ? new StationId(configured)
-            : target.Stations.OrderBy(s => s.Value, StringComparer.Ordinal).First();
+            : target.StationsHandling(variety).Concat(target.Stations).OrderBy(s => target.StationsHandling(variety).Contains(s) ? 0 : 1).ThenBy(s => s.Value, StringComparer.Ordinal).First();
 
     /// <summary>待ち時間のあとに通知する。頼んだ側は待たせない。</summary>
     private Task Later(TimeSpan delay, Func<ISimulationTarget, CancellationToken, Task> notify)
@@ -132,7 +344,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         {
             if (!running.IsCompleted)
             {
-                _running.Add(running);
+                _running[running] = timeProvider.GetUtcNow() + delay;
             }
         }
 
@@ -170,6 +382,12 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "シミュレーター：上位システムへの段取り替えのエラー（装置 {Device}、品種 {Variety}）を受けました。")]
     private static partial void LogSetupError(ILogger logger, string device, string variety);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "シミュレーター：頼まれたプレート {Request} は、もうありません。受け渡しの完了は知らせません。")]
+    private static partial void LogUnknownPlate(ILogger logger, string request);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "シミュレーター：ステーション {Station} で、プレート {Request} を作れなくなりました（在庫か空のプレートが足りない）。")]
+    private static partial void LogCannotMake(ILogger logger, string request, string station);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "シミュレーター：通知に失敗しました。")]
     private static partial void LogNotifyFailed(ILogger logger, Exception exception);

@@ -131,6 +131,9 @@ internal sealed class ConsumablesData
     public List<StockerSettingData> StockerSettings { get; set; } = [];
 
     public List<ExpectedArrivalData> ExpectedArrivals { get; set; } = [];
+
+    /// <summary>プレートを運ぶキャリアの種類。書かなければ、決めていない。</summary>
+    public string? PlateCarrier { get; set; }
 }
 
 internal sealed class ProcessTypeData

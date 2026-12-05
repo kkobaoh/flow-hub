@@ -130,6 +130,11 @@ internal static partial class InitialDataSeeder
             consumables.SaveStockerSetting(setting.Device, setting.Counts, setting.Priorities, setting.Places);
         }
 
+        if (configuration.PlateCarrier is PlateCarrierSet { Carrier: var plateCarrier })
+        {
+            consumables.SavePlateCarrier(plateCarrier);
+        }
+
         foreach (var arrival in configuration.ExpectedArrivals)
         {
             consumables.AddExpectedArrival(arrival.Consumable, arrival.Variety);
@@ -333,7 +338,12 @@ internal static partial class InitialDataSeeder
                 map,
                 agvTypes,
                 agvs,
-                new ConsumablesConfiguration(devices, stations, processTypes, varieties, stockerSettings, arrivals) { Kinds = kinds, PlateTypes = plateTypes });
+                new ConsumablesConfiguration(devices, stations, processTypes, varieties, stockerSettings, arrivals)
+                {
+                    Kinds = kinds,
+                    PlateTypes = plateTypes,
+                    PlateCarrier = string.IsNullOrWhiteSpace(consumables.PlateCarrier) ? PlateCarrier.NotSet : PlateCarrier.Of(new CarrierTypeId(consumables.PlateCarrier)),
+                });
     }
 
     /// <summary>要素ごとに作る。作れなかったもの（ID が空、値が範囲外など）は errors に足して飛ばす。</summary>
