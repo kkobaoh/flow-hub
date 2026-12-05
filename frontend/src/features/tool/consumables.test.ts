@@ -129,6 +129,7 @@ const dev1: DeviceInside = {
     },
   ],
   handover: [],
+  places: [],
   setting: [],
 };
 const dev3: DeviceInside = { ...dev1, id: equipmentId('DEV-3'), stockers: [{ name: 'ストッカー（プレートの置き場所 1枚）', layout: 'plate', places: [{ number: 1, plateType: 'PL', items: [], state: 'プレートがある（まだ使う）', tone: 'ok' }] }] };

@@ -23,6 +23,7 @@ const dev1: DeviceInside = {
     },
   ],
   handover: [],
+  places: [],
   setting: [
     { variety: '[品種A]', target: 2, have: 1, priority: 1, status: 'short' },
     { variety: '[品種D]', target: 0, have: 1, priority: null, status: 'notInSetting' },
@@ -44,12 +45,14 @@ const dev2: DeviceInside = {
     },
   ],
   handover: [],
+  places: [{ number: 1, counts: [{ variety: '[品種C]', count: 2 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [], priority: null, state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' }],
   setting: [],
 };
 
 function setup(overrides: Partial<DevicesPageProps> = {}) {
   const onSelect = vi.fn();
   const onSaveSetting = vi.fn<DevicesPageProps['onSaveSetting']>().mockResolvedValue(null);
+  const onSavePlaces = vi.fn<DevicesPageProps['onSavePlaces']>().mockResolvedValue(null);
   const view = render(
     <DevicesPage
       devices={[dev2, dev1]}
@@ -59,10 +62,11 @@ function setup(overrides: Partial<DevicesPageProps> = {}) {
       offline={false}
       onSelect={onSelect}
       onSaveSetting={onSaveSetting}
+      onSavePlaces={onSavePlaces}
       {...overrides}
     />,
   );
-  return { ...view, onSelect, onSaveSetting };
+  return { ...view, onSelect, onSaveSetting, onSavePlaces };
 }
 
 const byText = (c: HTMLElement, text: string) => [...c.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
@@ -216,5 +220,48 @@ describe('DevicesPage（装置とストッカー）', () => {
 
     expect(byText(container, '設定を変える（段取り替え）').disabled).toBe(true);
     expect(container.textContent).toContain('操作権限が必要です');
+  });
+
+  it('置き場所ごとの設定と様子を出す。スロットのない装置には、品種ごとの設定を出さない', () => {
+    const { container } = setup({ selected: 'DEV-2' });
+    const rows = [...container.querySelectorAll('[aria-labelledby="place-setting-title"] tbody tr')].map((r) => r.textContent);
+
+    expect(rows).toEqual(['置き場所1[品種C] 2個1プレートがある（まだ使う）', '置き場所2－－ステーション ST-2 に頼んでいる（作れると応答）']);
+    expect(container.querySelector('[aria-labelledby="setting-title"]')).toBeNull();
+  });
+
+  it('置き場所ごとに品種と個数と優先度を変えて保存する。品種のない置き場所は送らない', async () => {
+    const { container, onSavePlaces } = setup({ selected: 'DEV-2' });
+
+    click(byText(container, '置き場所の設定を変える（段取り替え）'));
+    change(container.querySelector<HTMLInputElement>('input[aria-label="置き場所1 の [品種C] の個数"]')!, '3');
+    change(container.querySelector<HTMLSelectElement>('select[aria-label="置き場所2 に加える品種"]')!, '[品種C]');
+    click(container.querySelector('button[aria-label="置き場所2 に品種を加える"]')!);
+    change(container.querySelector<HTMLInputElement>('input[aria-label="置き場所2 の [品種C] の個数"]')!, '1');
+    change(container.querySelector<HTMLInputElement>('input[aria-label="置き場所2 の優先度"]')!, '2');
+    click(byText(container, '置き場所の設定を保存する'));
+    await flush();
+
+    expect(onSavePlaces).toHaveBeenCalledWith('DEV-2', [], [
+      { place: 1, priority: 1, counts: [{ variety: '[品種C]', count: 3 }] },
+      { place: 2, priority: 2, counts: [{ variety: '[品種C]', count: 1 }] },
+    ]);
+  });
+
+  it('置き場所から品種を外し、個数が 1 以上でなければ保存できず理由を出す', async () => {
+    const onSavePlaces = vi.fn<DevicesPageProps['onSavePlaces']>().mockResolvedValue('1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。');
+    const { container } = setup({ selected: 'DEV-2', onSavePlaces });
+
+    click(byText(container, '置き場所の設定を変える（段取り替え）'));
+    change(container.querySelector<HTMLInputElement>('input[aria-label="置き場所1 の [品種C] の個数"]')!, '0');
+    expect(container.textContent).toContain('置き場所1 の [品種C] の個数を、1 以上の整数で入れてください。');
+    expect(byText(container, '置き場所の設定を保存する').disabled).toBe(true);
+
+    click(container.querySelector('button[aria-label="置き場所1 から [品種C] を外す"]')!);
+    click(byText(container, '置き場所の設定を保存する'));
+    await flush();
+
+    expect(onSavePlaces).toHaveBeenCalledWith('DEV-2', [], []);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。');
   });
 });

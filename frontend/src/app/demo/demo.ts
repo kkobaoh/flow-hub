@@ -202,6 +202,7 @@ export const demoDevices: readonly DeviceInside[] = [
       },
     ],
     handover: [],
+    places: [],
     setting: [
       { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
       { variety: '[品種B]', target: 1, have: 1, priority: null, status: 'enough' },
@@ -225,6 +226,7 @@ export const demoDevices: readonly DeviceInside[] = [
       },
     ],
     handover: [],
+    places: [],
     setting: [
       { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
       { variety: '[品種B]', target: 2, have: 2, priority: null, status: 'enough' },
@@ -245,6 +247,7 @@ export const demoDevices: readonly DeviceInside[] = [
       },
     ],
     handover: [held('T-0302', '[品種C]', '新品・受け渡し部にある')],
+    places: [{ number: 1, counts: [{ variety: '[品種C]', count: 1 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [{ variety: '[品種C]', count: 1 }], priority: null, state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' }],
     setting: [{ variety: '[品種C]', target: 1, have: 1, priority: null, status: 'enough' }],
   },
 ];

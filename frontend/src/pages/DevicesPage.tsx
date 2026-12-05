@@ -1,9 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import type { EquipmentId } from '../features/tool/equipment';
 import { byIdNumber } from '../shared/utils/listing';
+import type { SavedPlace } from '../features/tool/api/consumableCommands';
 import {
   chooseDevice,
   draftOf,
+  placeDraftOf,
+  placeProblem,
+  toSavedPlaces,
+  type PlaceDraft,
   settingProblem,
   slotCapacity,
   toSaved,
@@ -29,6 +34,8 @@ export interface DevicesPageProps {
   readonly onSelect: (id: EquipmentId) => void;
   /** 設定を保存する。受け付けたら null、断られたら理由の文を返す。 */
   readonly onSaveSetting: (id: EquipmentId, setting: readonly SavedRow[]) => Promise<string | null>;
+  /** 置き場所ごとの設定を保存する（品種ごとの設定は、いまのまま送る）。受け付けたら null、断られたら理由の文を返す。 */
+  readonly onSavePlaces: (id: EquipmentId, setting: readonly SavedRow[], places: readonly SavedPlace[]) => Promise<string | null>;
 }
 
 const section = 'flex flex-col gap-4 rounded-[10px] border border-line bg-paper p-5';
@@ -39,7 +46,7 @@ const darkButton = `${button} bg-graphite text-white disabled:bg-disabled-border
 const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
 /** 装置とストッカー（docs/screens.md の「3 装置とストッカー」）。装置の中の様子と、ストッカーの設定（段取り替え）。 */
-export function DevicesPage({ devices, selected, varieties, permissions, offline, onSelect, onSaveSetting }: DevicesPageProps) {
+export function DevicesPage({ devices, selected, varieties, permissions, offline, onSelect, onSaveSetting, onSavePlaces }: DevicesPageProps) {
   const device = chooseDevice(devices, selected);
   if (device === null) {
     return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
@@ -64,7 +71,19 @@ export function DevicesPage({ devices, selected, varieties, permissions, offline
         </select>
       </label>
       <Inside device={device} />
-      <SettingSection key={device.id} device={device} varieties={varieties} permissions={permissions} offline={offline} onSave={(rows) => onSaveSetting(device.id, rows)} />
+      {(slotCapacity(device) > 0 || device.setting.length > 0) && (
+        <SettingSection key={device.id} device={device} varieties={varieties} permissions={permissions} offline={offline} onSave={(rows) => onSaveSetting(device.id, rows)} />
+      )}
+      {device.places.length > 0 && (
+        <PlaceSettingSection
+          key={`${device.id}-places`}
+          device={device}
+          varieties={varieties}
+          permissions={permissions}
+          offline={offline}
+          onSave={(places) => onSavePlaces(device.id, toSaved(draftOf(device.setting)), places)}
+        />
+      )}
     </>
   );
 }
@@ -396,5 +415,233 @@ function SettingSection({
         </div>
       )}
     </section>
+  );
+}
+
+const numberInput =
+  'min-h-10 w-22 rounded-md border border-control-border bg-white px-2 font-number text-[17px] font-semibold focus-visible:outline-3 focus-visible:outline-focus';
+
+/** 置き場所ごとの設定（docs/screens.md の「3 装置とストッカー」）。置き場所ごとに、プレートに載せる品種と個数と、装置ごとの優先度を決める。 */
+function PlaceSettingSection({
+  device,
+  varieties,
+  permissions,
+  offline,
+  onSave,
+}: {
+  readonly device: DeviceInside;
+  readonly varieties: readonly string[];
+  readonly permissions: Permissions;
+  readonly offline: boolean;
+  readonly onSave: (places: readonly SavedPlace[]) => Promise<string | null>;
+}) {
+  const [draft, setDraft] = useState<PlaceDraft[] | null>(null);
+  const [adding, setAdding] = useState<Readonly<Record<number, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const blocked = !permissions.has('stockerSetting')
+    ? 'ストッカーの設定は、操作権限が必要です。'
+    : offline
+      ? 'サーバーとつながっていないので、設定を変えられません。'
+      : null;
+  const problem = draft === null ? null : placeProblem(draft);
+
+  const editPlace = (number: number, change: (p: PlaceDraft) => PlaceDraft) => setDraft((d) => d?.map((p) => (p.number === number ? change(p) : p)) ?? null);
+  const save = async (places: readonly SavedPlace[]) => {
+    setSaving(true);
+    setNotice(null);
+    try {
+      const refused = await onSave(places);
+      if (refused === null) {
+        setDraft(null);
+      } else {
+        setNotice(refused);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="place-setting-title" className={section}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="place-setting-title" className="m-0 text-lg font-bold">
+          ストッカーの設定（置き場所ごと）
+        </h2>
+        {draft === null && (
+          <button type="button" disabled={blocked !== null} onClick={() => setDraft(placeDraftOf(device.places))} className={plainButton}>
+            置き場所の設定を変える（段取り替え）
+          </button>
+        )}
+      </div>
+      <p className="m-0 text-sm text-ink-muted">
+        置き場所ごとに、そのプレートに載せる品種と個数を決めます。置き場所が空いたら、設定どおりのプレートをステーションに頼んで届けます。プレートは、載っているものがすべて廃棄になったときか、装置から回収の指示があったときに回収します。設定を変えても、置いてあるプレートは回収するまでそのままです。優先度は、生産を止めないための順位です（1 が一番先。空なら設定しない）。
+      </p>
+      {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <thead>
+            <tr>
+              <th scope="col" className={th}>
+                置き場所
+              </th>
+              <th scope="col" className={th}>
+                載せる品種と個数
+              </th>
+              <th scope="col" className={th}>
+                優先度
+              </th>
+              <th scope="col" className={th}>
+                いまの様子
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {device.places.map((place) => {
+              const editing = draft?.find((p) => p.number === place.number) ?? null;
+              return (
+                <tr key={place.number} className="border-b border-disabled-border align-top">
+                  <td className="px-3 py-2.5 font-bold">置き場所{place.number}</td>
+                  <td className="px-3 py-2.5">
+                    {editing === null ? (
+                      place.counts.length === 0 ? (
+                        '－'
+                      ) : (
+                        place.counts.map((c) => `${c.variety} ${c.count}個`).join('、')
+                      )
+                    ) : (
+                      <PlaceLinesEditor
+                        draft={editing}
+                        varieties={varieties}
+                        adding={adding[place.number] ?? ''}
+                        onAdding={(variety) => setAdding((a) => ({ ...a, [place.number]: variety }))}
+                        onChange={(change) => editPlace(place.number, change)}
+                      />
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {editing === null ? (
+                      <span className="font-number text-[17px] font-semibold">{place.priority ?? '－'}</span>
+                    ) : (
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        inputMode="numeric"
+                        value={editing.priority}
+                        placeholder="なし"
+                        aria-label={`置き場所${place.number} の優先度`}
+                        onChange={(e) => editPlace(place.number, (p) => ({ ...p, priority: e.target.value }))}
+                        className={numberInput}
+                      />
+                    )}
+                  </td>
+                  <td className={`px-3 py-2.5 font-bold ${placeTone[place.tone]}`}>{place.state}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {draft !== null && (
+        <div className="flex flex-col gap-3">
+          {(problem ?? notice) !== null && (
+            <p role="alert" className="m-0 text-sm font-bold text-attention">
+              {problem ?? notice}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(null);
+                setNotice(null);
+              }}
+              className={plainButton}
+            >
+              やめる
+            </button>
+            <button type="button" disabled={problem !== null || saving || offline} onClick={() => void save(toSavedPlaces(draft))} className={darkButton}>
+              {saving ? '保存しています' : '置き場所の設定を保存する'}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** 編集中の置き場所1つの品種と個数（個数を変える、外す、品種を加える）。 */
+function PlaceLinesEditor({
+  draft,
+  varieties,
+  adding,
+  onAdding,
+  onChange,
+}: {
+  readonly draft: PlaceDraft;
+  readonly varieties: readonly string[];
+  readonly adding: string;
+  readonly onAdding: (variety: string) => void;
+  readonly onChange: (change: (p: PlaceDraft) => PlaceDraft) => void;
+}) {
+  const choices = varieties.filter((v) => !draft.lines.some((l) => l.variety === v));
+  const where = `置き場所${draft.number}`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {draft.lines.map((line) => (
+        <div key={line.variety} className="flex items-center gap-2">
+          <span className="min-w-[110px] font-bold">{line.variety}</span>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            value={line.count}
+            aria-label={`${where} の ${line.variety} の個数`}
+            onChange={(e) => onChange((p) => ({ ...p, lines: p.lines.map((l) => (l.variety === line.variety ? { ...l, count: e.target.value } : l)) }))}
+            className={numberInput}
+          />
+          <button
+            type="button"
+            aria-label={`${where} から ${line.variety} を外す`}
+            onClick={() => onChange((p) => ({ ...p, lines: p.lines.filter((l) => l.variety !== line.variety) }))}
+            className={plainButton}
+          >
+            外す
+          </button>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label={`${where} に加える品種`}
+          value={adding}
+          onChange={(e) => onAdding(e.target.value)}
+          disabled={choices.length === 0}
+          className="min-h-10 rounded-lg border border-control-border bg-white px-2 text-sm text-graphite focus-visible:outline-3 focus-visible:outline-focus disabled:bg-ground"
+        >
+          <option value="">品種を選ぶ</option>
+          {choices.map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-label={`${where} に品種を加える`}
+          disabled={adding === ''}
+          onClick={() => {
+            onChange((p) => ({ ...p, lines: [...p.lines, { variety: adding, count: '' }] }));
+            onAdding('');
+          }}
+          className={plainButton}
+        >
+          加える
+        </button>
+      </div>
+    </div>
   );
 }

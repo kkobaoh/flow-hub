@@ -1,6 +1,7 @@
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
+import type { SavedPlace } from './api/consumableCommands';
 
 /** 装置の中にある1個の消耗品。tone は、回収を頼んだもの（collect）や、食い違いでふさいでいるもの（blocked）を目立たせるため。 */
 export interface HeldConsumable {
@@ -60,6 +61,24 @@ export interface DeviceInside {
   /** 受け渡し部にあるもの。 */
   readonly handover: readonly HeldConsumable[];
   readonly setting: readonly SettingRow[];
+  /** プレートの置き場所ごとの設定と様子（番号の順。置き場所のない装置は空）。 */
+  readonly places: readonly PlaceSettingRow[];
+}
+
+/** 置き場所1つの設定（載せる品種と個数、装置ごとの優先度）と、いまの様子。 */
+export interface PlaceSettingRow {
+  readonly number: number;
+  readonly counts: readonly { readonly variety: string; readonly count: number }[];
+  readonly priority: number | null;
+  readonly state: string;
+  readonly tone: PlatePlaceBox['tone'];
+}
+
+/** 編集中の置き場所1つの設定（個数と優先度は、入力のままの文字。優先度は空なら設定しない）。 */
+export interface PlaceDraft {
+  readonly number: number;
+  readonly lines: readonly { readonly variety: string; readonly count: string }[];
+  readonly priority: string;
 }
 
 /** 編集中の設定の1行（個数と優先度は、入力のままの文字。優先度は空なら設定しない）。 */
@@ -122,4 +141,30 @@ export function toSaved(draft: readonly DraftRow[]): SavedRow[] {
 /** 編集を始めるときの下書き（いま設定にある品種だけ。優先度は、なければ空）。 */
 export function draftOf(setting: readonly SettingRow[]): DraftRow[] {
   return setting.filter((r) => r.target > 0).map((r) => ({ variety: r.variety, target: String(r.target), priority: r.priority === null ? '' : String(r.priority) }));
+}
+
+/** 置き場所ごとの設定の編集を始めるときの下書き。 */
+export function placeDraftOf(places: readonly PlaceSettingRow[]): PlaceDraft[] {
+  return places.map((p) => ({ number: p.number, lines: p.counts.map((c) => ({ variety: c.variety, count: String(c.count) })), priority: p.priority === null ? '' : String(p.priority) }));
+}
+
+/** 置き場所ごとの設定を保存できない理由（保存できるなら null）。個数は 1 以上の整数、優先度は空か 1 以上の整数。1枚に載る個数などは、サーバーが確かめる。 */
+export function placeProblem(drafts: readonly PlaceDraft[]): string | null {
+  for (const p of drafts) {
+    const bad = p.lines.find((l) => !COUNT.test(l.count.trim()) || Number(l.count) < 1);
+    if (bad) {
+      return `置き場所${p.number} の ${bad.variety} の個数を、1 以上の整数で入れてください。`;
+    }
+    if (!priorityOk(p.priority)) {
+      return `置き場所${p.number} の優先度は、空か 1 以上の整数で入れてください。`;
+    }
+  }
+  return null;
+}
+
+/** 保存する置き場所ごとの設定。品種のない置き場所は、設定を外すので送らない。 */
+export function toSavedPlaces(drafts: readonly PlaceDraft[]): SavedPlace[] {
+  return drafts
+    .filter((p) => p.lines.length > 0)
+    .map((p) => ({ place: p.number, priority: p.priority.trim() === '' ? null : Number(p.priority), counts: p.lines.map((l) => ({ variety: l.variety, count: Number(l.count) })) }));
 }

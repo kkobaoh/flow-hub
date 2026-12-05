@@ -127,6 +127,10 @@ export function deviceInsideOf(s: DeviceStatus): DeviceInside {
     stockers: stockersOf(s),
     handover: s.handover.map((h) => heldOf(h, '受け渡し部にある')),
     setting: s.stocker.map((l) => ({ variety: l.variety, target: l.target, have: l.have, priority: l.priority, status: settingStatus(l.target, l.have) })),
+    places: s.platePlaces.map((p) => {
+      const { state, tone } = placeBoxOf(p);
+      return { number: p.place, counts: p.counts, priority: p.priority, state, tone };
+    }),
   };
 }
 

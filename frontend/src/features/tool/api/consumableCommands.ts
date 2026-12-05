@@ -10,6 +10,13 @@ export interface ManualRecord {
   readonly location: ConsumableLocation;
 }
 
+/** 置き場所1つの設定（載せる品種と個数と、装置ごとの優先度。設定しなければ null）。 */
+export interface SavedPlace {
+  readonly place: number;
+  readonly priority: number | null;
+  readonly counts: readonly { readonly variety: string; readonly count: number }[];
+}
+
 /** 画面から送る消耗品の操作（装置とストッカー、ステーションの在庫の画面）。 */
 export type ConsumableCommand =
   | {
@@ -17,6 +24,8 @@ export type ConsumableCommand =
       readonly device: string;
       /** 品種ごとの個数と、装置ごとの優先度（設定しなければ null）。 */
       readonly counts: readonly { readonly variety: string; readonly count: number; readonly priority: number | null }[];
+      /** プレートの置き場所ごとの設定。省いたら、置き場所の設定はそのまま。 */
+      readonly places?: readonly SavedPlace[];
     }
   | { readonly kind: 'ship'; readonly consumable: string }
   | { readonly kind: 'correct'; readonly consumable: string; readonly variety: string; readonly condition: Condition }
@@ -29,7 +38,8 @@ export type ConsumableCommand =
 /**
  * 操作の結果。
  * - saved・requested・corrected・designated・canceled：受け付けた。
- * - exceedsSlots：個数の合計がスロットの数を超えている。notAtStation：ステーションにない。
+ * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
+ *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
  *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。notNeedingCheck：もう要確認ではない。
  *   notDesignatable：指名できるものではない。alreadyRegistered・notFound・notEditable・slotTaken：在庫の手入力を断った。どれも、何も変えていない。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
@@ -38,6 +48,10 @@ export type ConsumableCommandResult =
   | 'forbidden'
   | 'saved'
   | 'exceedsSlots'
+  | 'noSuchPlace'
+  | 'wrongCarriage'
+  | 'mixedKinds'
+  | 'exceedsPlateCapacity'
   | 'requested'
   | 'notAtStation'
   | 'inAssignedTransport'
@@ -70,7 +84,10 @@ function locationBody(location: ConsumableLocation): Record<string, unknown> {
 export function consumableCommandRequest(command: ConsumableCommand): { readonly path: string; readonly body: Record<string, unknown> } {
   switch (command.kind) {
     case 'stockerSetting':
-      return { path: `/devices/${encodeURIComponent(command.device)}/stocker-setting`, body: { counts: command.counts } };
+      return {
+        path: `/devices/${encodeURIComponent(command.device)}/stocker-setting`,
+        body: command.places === undefined ? { counts: command.counts } : { counts: command.counts, places: command.places },
+      };
     case 'ship':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/ship`, body: {} };
     case 'correct':
@@ -104,7 +121,7 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
   const { path, body } = consumableCommandRequest(command);
   switch (command.kind) {
     case 'stockerSetting':
-      return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'exceedsSlots']);
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'exceedsSlots', 'noSuchPlace', 'wrongCarriage', 'mixedKinds', 'exceedsPlateCapacity']);
     case 'ship':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['requested', 'notAtStation', 'inAssignedTransport']);
     case 'correct':
@@ -142,6 +159,14 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
       return '選んだスロットには、ほかの消耗品があります。別の所在を選んでください。';
     case 'exceedsSlots':
       return '個数の合計がスロットの数を超えているので、保存できませんでした。';
+    case 'noSuchPlace':
+      return 'この装置にない置き場所があるので、保存できませんでした。表示を確かめてください。';
+    case 'wrongCarriage':
+      return '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できます。保存できませんでした。';
+    case 'mixedKinds':
+      return '1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。';
+    case 'exceedsPlateCapacity':
+      return '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした。';
     case 'notAtStation':
       return 'ステーションにないので、出庫できませんでした。表示を確かめてください。';
     case 'inAssignedTransport':
