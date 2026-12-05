@@ -224,7 +224,7 @@ test('消耗品の構成：加工の種類と品種を加え、入庫の予定�
   expect(errors).toEqual([]);
 });
 
-test('消耗品の構成：プレートの種類を加え、カッターを決めてから、カッターの品種を加えて消す', async ({ page }) => {
+test('消耗品の構成：プレートの種類を加え、砥石を決めてから、砥石の品種を加えて消す', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/consumableConfig');
 
@@ -237,29 +237,30 @@ test('消耗品の構成：プレートの種類を加え、カッターを決�
   await expect(page.getByRole('row', { name: /e2e-plate/ })).toContainText('なし');
 
   await page.getByRole('tab', { name: '消耗品の種類' }).click();
-  const cutter = page.getByRole('row', { name: /カッター/ });
-  await expect(cutter).toContainText('まだ決めていない');
-  await cutter.getByRole('button', { name: '決める' }).click();
+  // カッターは初期データで決めてあるので、まだ決めていない砥石を使う
+  const grindstone = page.getByRole('row', { name: /砥石/ });
+  await expect(grindstone).toContainText('まだ決めていない');
+  await grindstone.getByRole('button', { name: '決める' }).click();
   dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '加工の種類' }).selectOption('drill');
   await dialog.getByRole('combobox', { name: 'プレートの種類' }).selectOption('e2e-plate');
   await dialog.getByRole('button', { name: '消耗品の種類の設定を保存する' }).click();
-  await expect(cutter).toContainText('e2e-plate');
+  await expect(grindstone).toContainText('e2e-plate');
 
   await page.getByRole('tab', { name: '品種' }).click();
   await page.getByRole('button', { name: '品種を加える' }).click();
   dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: '品種の名前' }).fill('E2E-CUT');
-  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: 'カッター' });
+  await dialog.getByRole('textbox', { name: '品種の名前' }).fill('E2E-GRIND');
+  await dialog.getByRole('combobox', { name: '消耗品の種類' }).selectOption({ label: '砥石' });
   await dialog.getByRole('button', { name: '品種を保存する' }).click();
-  const variety = page.getByRole('row', { name: /E2E-CUT/ });
-  await expect(variety).toContainText('カッター');
+  const variety = page.getByRole('row', { name: /E2E-GRIND/ });
+  await expect(variety).toContainText('砥石');
   await variety.getByRole('button', { name: '消す' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '品種を消す' }).click();
-  await expect(page.getByRole('row', { name: /E2E-CUT/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /E2E-GRIND/ })).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'プレートの種類' }).click();
-  await expect(page.getByRole('row', { name: /e2e-plate/ })).toContainText('カッター');
+  await expect(page.getByRole('row', { name: /e2e-plate/ })).toContainText('砥石');
   await expect(page.getByRole('row', { name: /e2e-plate/ }).getByRole('button', { name: '消す' })).toBeDisabled();
   expect(errors).toEqual([]);
 });
