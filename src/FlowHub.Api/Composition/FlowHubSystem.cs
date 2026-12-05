@@ -159,7 +159,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
-        var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, notices, loggerFactory.CreateLogger<MapPublisher>());
+        var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, loggerFactory.CreateLogger<MapPublisher>());
         var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator);
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す

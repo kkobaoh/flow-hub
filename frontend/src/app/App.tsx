@@ -453,7 +453,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onPublish={async (d) => {
               const outcome = await link.publishMapDraft(draftView.load.revision, d);
               if (outcome.result === 'published') {
-                // 下書きは消えたので、公開した版の写しから始め直す（切り離しにした AGV は、画面のメッセージで知らせる）
+                // 下書きは消えたので、公開した版の写しから始め直す
                 await reloadDraft();
               }
               return mapPublishNotice(outcome);

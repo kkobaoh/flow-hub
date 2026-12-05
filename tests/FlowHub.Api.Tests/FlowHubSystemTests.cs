@@ -1467,7 +1467,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task 停止中で走っているAGVがなければ下書きを公開してすぐ切り替えいるパネルがなくなったAGVは切り離しにし下書きを消す()
+    public async Task AGVがいるパネルをなくす版は公開を断りどのAGVかを出しほかは停止中で走っているAGVがなければ公開してすぐ切り替え下書きを消す()
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
@@ -1483,20 +1483,26 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
 
         // A を P1 に置き換えた版（A にいる AGV-1 は、いるパネルがなくなる）
-        var draft = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString().Replace("\"A\"", "\"P1\"", StringComparison.Ordinal);
+        var original = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
+        var draft = original.Replace("\"A\"", "\"P1\"", StringComparison.Ordinal);
         var stale = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 5, "draft": {{draft}} }""");
-        var published = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{draft}} }""");
+        var refused = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{draft}} }""");
 
         Assert.Equal("stale", (string)stale["result"]!);
+        Assert.Equal("problems", (string)refused["result"]!);
+        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("AGV AGV-1 がいるパネル A", StringComparison.Ordinal));
+        var agv = system.Traffic.GetAgv(Agv1);
+        Assert.Equal((ControlStatus.AssignmentPaused, AgvPosition.At(new PanelId("A"), new Heading(0))), (agv.Control, agv.Position)); // 何も変えていない
+
+        // AGV がいるパネルを残した版は、公開する
+        var published = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{original}} }""");
         Assert.Equal("published", (string)published["result"]!);
         Assert.Equal(2, (int)published["version"]!);
-        Assert.Equal(["AGV-1"], published["agvs"]!.AsArray().Select(a => (string)a!));
-        var agv = system.Traffic.GetAgv(Agv1);
-        Assert.Equal((ControlStatus.Detached, AgvPosition.Unknown), (agv.Control, agv.Position));
+        Assert.Empty(published["agvs"]!.AsArray());
         var after = await GetJsonAsync(client, "/map/draft");
         Assert.Null(after["savedAt"]); // 下書きは消え、公開中の版の写しから始める
         Assert.Equal(2, (int)after["publishedVersion"]!);
-        Assert.Contains(after["draft"]!["panels"]!.AsArray(), p => (string)p!["id"]! == "P1");
+        Assert.Contains(after["draft"]!["panels"]!.AsArray(), p => (string)p!["id"]! == "A");
     }
 
     [Fact]
