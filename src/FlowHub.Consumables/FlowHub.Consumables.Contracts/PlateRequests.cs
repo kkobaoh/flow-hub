@@ -208,9 +208,11 @@ public enum PlateRecoveryReason
 /// <param name="Origin">載っている消耗品を出したステーション（返す先）。</param>
 /// <param name="Handling">そのプレートの消耗品の種類を扱うステーション（ID の順）。</param>
 /// <param name="Cargo">載っている消耗品（ID の順）。</param>
+/// <param name="PlateType">置いてあるプレートの種類。</param>
 public sealed record PlateRecovery(
     DeviceId Device,
     int Place,
+    PlateTypeId PlateType,
     DevicePriority Priority,
     DateTimeOffset DecidedAt,
     PlateRecoveryReason Reason,

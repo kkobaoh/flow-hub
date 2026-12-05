@@ -621,7 +621,8 @@ public sealed partial class ConsumablesService
 
             // プレートは消耗品の種類ごとに専用。載っているものの種類か、プレートの種類から、扱うステーションを決める。
             // 種類がわからなければ、推測で返す先を選ばない（候補なし。返す先が決まらないので、搬送は頼まれない）
-            var plateType = _platePlaces.PlacedType(r.Device, r.Place);
+            // 回収すると決めたプレートは、置いてあるあいだだけ決めておく（積んだら決めたことも消える）
+            var plateType = _platePlaces.PlacedType(r.Device, r.Place) ?? throw new InvalidOperationException($"装置 {r.Device} の置き場所 {r.Place} に、回収するプレートがありません。");
             var kind = items.Select(c => c.Kind).OfType<ConsumableKind>().FirstOrDefault()
                 ?? _catalog.Kinds.Values.Where(k => k.Carriage is PlateCarriage carriage && carriage.Plate == plateType).Select(k => k.Kind).FirstOrDefault();
             var handling = _catalog.Stations.Values
@@ -629,7 +630,7 @@ public sealed partial class ConsumablesService
                 .Select(s => s.Id)
                 .OrderBy(id => id.Value, StringComparer.Ordinal)
                 .ToArray();
-            return new PlateRecovery(r.Device, r.Place, priority, r.DecidedAt, r.Reason, origin, handling, [.. items.Select(c => c.Id)]);
+            return new PlateRecovery(r.Device, r.Place, plateType, priority, r.DecidedAt, r.Reason, origin, handling, [.. items.Select(c => c.Id)]);
         }).ToArray());
 
     /// <summary>そのプレートを回収する搬送を頼んだ。</summary>

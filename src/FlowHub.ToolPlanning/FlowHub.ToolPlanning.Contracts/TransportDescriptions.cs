@@ -44,8 +44,34 @@ public sealed record CargoCount(ConsumableVariety Variety, int Count);
 /// <param name="CargoIds">運ぶ消耗品の ID（頼んだ順）。消耗品から、それが入っている搬送を引くために使う。</param>
 public sealed record TransportDescription(TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<CargoCount> Cargo, IReadOnlyList<ConsumableId> CargoIds)
 {
+    /// <summary>プレートごと運ぶなら、そのプレート（種類と、届ける先か回収する元の置き場所）。</summary>
+    public TransportPlate Plate { get; init; } = TransportPlate.None;
+
     public bool Equals(TransportDescription? other) =>
-        other is not null && Purpose == other.Purpose && Method == other.Method && Cargo.SequenceEqual(other.Cargo) && CargoIds.SequenceEqual(other.CargoIds);
+        other is not null && Purpose == other.Purpose && Method == other.Method && Cargo.SequenceEqual(other.Cargo) && CargoIds.SequenceEqual(other.CargoIds) && Plate == other.Plate;
 
     public override int GetHashCode() => HashCode.Combine(Purpose, Cargo.Count);
 }
+
+/// <summary>搬送でプレートごと運ぶか。</summary>
+public abstract record TransportPlate
+{
+    private protected TransportPlate()
+    {
+    }
+
+    /// <summary>プレートでは運ばない。</summary>
+    public static TransportPlate None { get; } = new NoTransportPlate();
+}
+
+/// <summary>プレートでは運ばない。</summary>
+public sealed record NoTransportPlate : TransportPlate
+{
+    internal NoTransportPlate()
+    {
+    }
+}
+
+/// <summary>プレートごと運ぶ（届けるなら届ける先、回収するなら回収する元の置き場所）。</summary>
+public sealed record PlateAtPlace(PlateTypeId PlateType, DeviceId Device, int Place) : TransportPlate;
+

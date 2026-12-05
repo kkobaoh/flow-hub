@@ -198,6 +198,7 @@ public class ToolPlanningPlateRequestTests
         var description = f.Planning.DescribeTransports()[Assert.Single(f.Dispatching.Orders).Id];
         Assert.Equal((TransportPurpose.Delivery, TransportMethod.Kanban), (description.Purpose, description.Method));
         Assert.Equal([new CargoCount(ConsumableVariety.Of(CutterA), 1)], description.Cargo);
+        Assert.Equal(new PlateAtPlace(Plate, Device, 1), description.Plate);
     }
 
     [Fact]
@@ -398,6 +399,7 @@ public class ToolPlanningPlateRequestTests
         var description = f.Planning.DescribeTransports()[id];
         Assert.Equal((TransportPurpose.Recovery, TransportMethod.Kanban), (description.Purpose, description.Method));
         Assert.Equal([new ConsumableId("A-1")], description.CargoIds);
+        Assert.Equal(new PlateAtPlace(Plate, Device, 1), description.Plate);
     }
 
     [Fact]

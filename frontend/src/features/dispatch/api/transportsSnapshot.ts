@@ -32,6 +32,15 @@ export interface TransportData {
   readonly paused: boolean;
   /** 中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。選べるか、中断していなければ null。 */
   readonly notReady: SuspensionNotReady;
+  /** プレートごと運ぶなら、プレートの種類と置き場所（届けるなら届ける先、回収するなら回収する元）。プレートで運ばなければ null。 */
+  readonly plate: TransportPlate | null;
+}
+
+/** プレートごと運ぶ搬送のプレート。 */
+export interface TransportPlate {
+  readonly plateType: string;
+  readonly device: string;
+  readonly place: number;
 }
 
 /** サーバーから届く搬送の一覧。変わるたびに番号が進む。 */
@@ -103,7 +112,19 @@ function parseTransport(value: unknown): TransportData {
     agv,
     paused: value.paused,
     notReady: parseNotReady(value.notReady, what),
+    plate: parsePlate(value.plate, what),
   };
+}
+
+/** プレートの項目がなければ（プレートを扱う前のサーバー）、プレートで運ばないものとみなす。 */
+function parsePlate(value: unknown, what: string): TransportPlate | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    throw new TypeError(`${what}プレートの形が正しくありません。`);
+  }
+  return { plateType: text(value.plateType, `${what}プレートの種類`), device: text(value.device, `${what}プレートの装置`), place: positive(value.place, `${what}プレートの置き場所`) };
 }
 
 /** サーバーから届いた値を検証して、搬送の一覧にする。形が正しくなければ例外にする。 */
@@ -145,7 +166,13 @@ function cargoText(t: TransportData): string {
   if (t.purpose === null) {
     return `${t.cargo.reduce((sum, c) => sum + c.count, 0)}個`;
   }
-  return t.cargo.map((c) => `${c.variety ?? '不明な消耗品'} ${c.count}個`).join('、');
+  const items = t.cargo.map((c) => `${c.variety ?? '不明な消耗品'} ${c.count}個`).join('、');
+  if (t.plate === null) {
+    return items;
+  }
+  // 届けるなら届ける先、回収するなら回収する元の置き場所
+  const where = `置き場所${t.plate.place} ${t.purpose === 'recovery' ? 'から' : 'へ'}`;
+  return `${t.plate.plateType} 1枚（${items === '' ? where : `${items}。${where}`}）`;
 }
 
 /** サーバーから届いた搬送を、搬送の一覧の画面に出す形にする。 */

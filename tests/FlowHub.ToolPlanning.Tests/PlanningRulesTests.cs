@@ -196,9 +196,10 @@ public class PlanningRulesTests
         var made = requested with { Stage = PlateRequestStage.Made, Made = [A1, B1], Designated = [A1] };
         ConsumableVariety VarietyOf(ConsumableId id) => id == A1 ? ConsumableVariety.Of(DrillA) : ConsumableVariety.Unknown;
 
-        Assert.Equal(new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(DrillA), 2)], []), CargoCounts.OfPlate(requested, VarietyOf));
+        var plate = new PlateAtPlace(new PlateTypeId("PL"), D1, 1);
+        Assert.Equal(new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(DrillA), 2)], []) { Plate = plate }, CargoCounts.OfPlate(requested, VarietyOf));
         Assert.Equal(
-            new TransportDescription(TransportPurpose.Delivery, TransportMethod.OneTimeKanban, [new CargoCount(ConsumableVariety.Of(DrillA), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [A1, B1]),
+            new TransportDescription(TransportPurpose.Delivery, TransportMethod.OneTimeKanban, [new CargoCount(ConsumableVariety.Of(DrillA), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [A1, B1]) { Plate = plate },
             CargoCounts.OfPlate(made, VarietyOf));
     }
 
@@ -267,7 +268,7 @@ public class PlanningRulesTests
     public void プレートを回収する搬送を積む前に取りやめたらまた頼み積んだあとなら積んだまま止まる()
     {
         var book = new TripBook();
-        var recovery = new PlateRecoveryTrip(D1, 1, [A1]);
+        var recovery = new PlateRecoveryTrip(D1, 1, new PlateTypeId("PL"), [A1]);
         book.NoteRequested(new TransportId(1), recovery);
         book.NoteRequested(new TransportId(2), recovery with { Place = 2 });
         Assert.Equal((TransportPurpose.Recovery, TransportMethod.Kanban), (book.Summaries()[0].Purpose, book.Summaries()[0].Method));

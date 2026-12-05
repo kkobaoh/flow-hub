@@ -50,7 +50,7 @@ public sealed class ToolPlanningService(
         // もう記録にない消耗品も、品種のわからないものとして数える
         var descriptions = trips.ToDictionary(
             t => t.Transport,
-            t => new TransportDescription(t.Purpose, t.Method, CargoCounts.ByVariety(t.Cargo.Select(consumables.VarietyOrUnknown)), [.. t.Cargo]));
+            t => new TransportDescription(t.Purpose, t.Method, CargoCounts.ByVariety(t.Cargo.Select(consumables.VarietyOrUnknown)), [.. t.Cargo]) { Plate = t.Plate });
         foreach (var (id, request) in plates)
         {
             if (consumables.TryGetPlateRequest(request, out var plate))
@@ -327,7 +327,7 @@ public sealed class ToolPlanningService(
                     TransportPriorities.Of(recovery.Priority),
                     recovery.DecidedAt),
                 cancellationToken).ConfigureAwait(false);
-            _trips.NoteRequested(id, new PlateRecoveryTrip(recovery.Device, recovery.Place, recovery.Cargo));
+            _trips.NoteRequested(id, new PlateRecoveryTrip(recovery.Device, recovery.Place, recovery.PlateType, recovery.Cargo));
             consumables.NotePlateRecoveryRequested(recovery.Device, recovery.Place, id);
         }
     }

@@ -109,6 +109,7 @@ export function createMockWorld(): MockWorld {
         agv: null,
         paused: false,
         notReady: null,
+        plate: null,
       },
     ],
     messages: [

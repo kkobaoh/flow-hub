@@ -351,6 +351,20 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(new TransportSnapshot(3, "ST-1", "DEV-1", NeededBy, "delivery", "kanban", [new CargoCountView("DR-5", 1), new CargoCountView(null, 1)], "waiting", null, Paused: false), waiting);
         // 頼んだ側から中身を聞けなかったものは、目的がわからず、運ぶものは数だけ
         Assert.Equal(new TransportSnapshot(4, "AGV-1", "DEV-1", NeededBy, null, null, [new CargoCountView(null, 2)], "movingToDestination", "AGV-1", Paused: true), running);
+        Assert.Null(waiting.Plate);
+    }
+
+    [Fact]
+    public void プレートの搬送はプレートの種類と置き場所も送る()
+    {
+        var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("CT-1")), 2)], [])
+        {
+            Plate = new PlateAtPlace(new PlateTypeId("PL"), new DeviceId("DEV-2"), 1),
+        };
+
+        var snapshot = TransportSnapshot.From(Listing(3, new WaitingForAgv()), description, n => n.Split(':')[1]);
+
+        Assert.Equal(new TransportPlateView("PL", "DEV-2", 1), snapshot.Plate);
     }
 
     [Fact]

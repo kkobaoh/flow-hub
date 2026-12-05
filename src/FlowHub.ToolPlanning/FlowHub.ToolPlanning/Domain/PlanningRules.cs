@@ -130,7 +130,7 @@ internal static class CargoCounts
             ? ByVariety(plate.Made.Select(varietyOf))
             : [.. plate.Contents.Select(c => new CargoCount(ConsumableVariety.Of(c.Variety), c.Count))];
         var method = plate.Designated.Count > 0 ? TransportMethod.OneTimeKanban : TransportMethod.Kanban;
-        return new TransportDescription(TransportPurpose.Delivery, method, cargo, [.. plate.Made]);
+        return new TransportDescription(TransportPurpose.Delivery, method, cargo, [.. plate.Made]) { Plate = new PlateAtPlace(plate.PlateType, plate.Device, plate.Place) };
     }
 }
 

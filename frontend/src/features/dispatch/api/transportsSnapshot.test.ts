@@ -16,6 +16,7 @@ const wire = {
   agv: 'AGV-1',
   paused: false,
   notReady: null,
+  plate: null,
 };
 
 describe('parseTransports', () => {
@@ -37,6 +38,7 @@ describe('parseTransports', () => {
     ['割り当て待ちなのに AGV がある', { version: 1, transports: [{ ...wire, stage: 'waiting' }] }],
     ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agv: null }] }],
     ['知らない、まだ動かせない理由', { version: 1, transports: [{ ...wire, notReady: 'sleeping' }] }],
+    ['プレートの置き場所が 0', { version: 1, transports: [{ ...wire, plate: { plateType: 'PL', device: 'DEV-1', place: 0 } }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseTransports(value)).toThrow();
   });
@@ -54,6 +56,7 @@ const data = (more: Partial<TransportData>): TransportData => ({
   agv: null,
   paused: false,
   notReady: null,
+  plate: null,
   ...more,
 });
 
@@ -104,6 +107,25 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     [null, '－'],
   ] as const)('目的の言葉（%s）', (purpose, kind) => {
     expect(toTransports([data({ purpose })])[0]?.kind).toBe(kind);
+  });
+
+  it('プレートの項目がない古いサーバーでも読み、プレートで運ばないものとみなす', () => {
+    const { plate: _, ...old } = wire;
+
+    expect(parseTransports({ version: 1, transports: [old] }).transports[0]?.plate).toBeNull();
+  });
+
+  it('プレートごと運ぶものは、プレートの種類と1枚と、載っているものと置き場所を出す', () => {
+    const plate = { plateType: 'PL', device: 'DEV-2', place: 1 };
+    const [delivery, recovery, empty] = toTransports([
+      data({ plate, cargo: [{ variety: 'CT-1', count: 2 }] }),
+      data({ plate, purpose: 'recovery', cargo: [{ variety: 'CT-1', count: 1 }] }),
+      data({ plate, purpose: 'recovery', cargo: [] }),
+    ]);
+
+    expect(delivery?.cargo).toBe('PL 1枚（CT-1 2個。置き場所1 へ）');
+    expect(recovery?.cargo).toBe('PL 1枚（CT-1 1個。置き場所1 から）');
+    expect(empty?.cargo).toBe('PL 1枚（置き場所1 から）');
   });
 
   it('目的がわからないものは、運ぶものの数だけ出す', () => {

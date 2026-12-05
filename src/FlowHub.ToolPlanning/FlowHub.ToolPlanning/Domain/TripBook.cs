@@ -46,11 +46,15 @@ internal sealed record CarriedTrip(TransportId LoadedBy, IReadOnlyList<Consumabl
 }
 
 /// <summary>出した搬送の要求の中身（プレートを届ける搬送を除く）。</summary>
-internal sealed record TripSummary(TransportId Transport, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo);
+internal sealed record TripSummary(TransportId Transport, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo)
+{
+    /// <summary>プレートごと運ぶなら、そのプレート。</summary>
+    public TransportPlate Plate { get; init; } = TransportPlate.None;
+}
 
 /// <summary>装置の置き場所のプレートを回収する搬送。</summary>
 /// <param name="Cargo">頼んだときに載っていた消耗品。</param>
-internal sealed record PlateRecoveryTrip(DeviceId Device, int Place, IReadOnlyList<ConsumableId> Cargo);
+internal sealed record PlateRecoveryTrip(DeviceId Device, int Place, PlateTypeId PlateType, IReadOnlyList<ConsumableId> Cargo);
 
 /// <summary>搬送を取りやめたときの後始末。</summary>
 /// <param name="Released">予約を解く消耗品。</param>
@@ -107,7 +111,10 @@ internal sealed class TripBook
     [
         .. _requests.Select(pair => new TripSummary(pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Method, pair.Value.Cargo)),
         .. _carriedTrips.Select(pair => new TripSummary(pair.Key, pair.Value.Purpose, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
-        .. _plateRecoveries.Select(pair => new TripSummary(pair.Key, TransportPurpose.Recovery, TransportMethod.Kanban, pair.Value.Cargo)),
+        .. _plateRecoveries.Select(pair => new TripSummary(pair.Key, TransportPurpose.Recovery, TransportMethod.Kanban, pair.Value.Cargo)
+        {
+            Plate = new PlateAtPlace(pair.Value.PlateType, pair.Value.Device, pair.Value.Place),
+        }),
     ];
 
     // ---- 要求を出した・取りやめた（割り当て前） ----

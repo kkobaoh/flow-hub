@@ -59,8 +59,14 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             stage,
             agv,
             paused,
-            agv is not null && stage is "interrupted" or "interruptedDuringTransfer" ? notReadyOf?.Invoke(agv) : null);
+            agv is not null && stage is "interrupted" or "interruptedDuringTransfer" ? notReadyOf?.Invoke(agv) : null)
+        {
+            Plate = description is null ? null : TransportPlateView.From(description.Plate),
+        };
     }
+
+    /// <summary>プレートごと運ぶなら、プレートの種類と置き場所。プレートで運ばないか、頼んだ側から聞けなければ null。</summary>
+    public TransportPlateView? Plate { get; init; }
 
     public bool Equals(TransportSnapshot? other) =>
         other is not null
@@ -74,7 +80,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Stage == other.Stage
         && Agv == other.Agv
         && Paused == other.Paused
-        && NotReady == other.NotReady;
+        && NotReady == other.NotReady
+        && Plate == other.Plate;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, Agv, Paused);
 
@@ -99,6 +106,17 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
 /// <summary>運ぶものの、品種ごとの数。</summary>
 /// <param name="Variety">品種。わからなければ null。</param>
 internal sealed record CargoCountView(string? Variety, int Count);
+
+/// <summary>プレートごと運ぶ搬送の、プレートの種類と置き場所（届けるなら届ける先、回収するなら回収する元）。</summary>
+internal sealed record TransportPlateView(string PlateType, string Device, int Place)
+{
+    public static TransportPlateView? From(TransportPlate plate) => plate switch
+    {
+        NoTransportPlate => null,
+        PlateAtPlace at => new TransportPlateView(at.PlateType.Value, at.Device.Value, at.Place),
+        _ => throw new ArgumentOutOfRangeException(nameof(plate), plate, "知らないプレートの運び方です。"),
+    };
+}
 
 /// <summary>搬送を画面へ送るときの言葉（AGV の様子の搬送と、搬送の一覧で同じにする）。</summary>
 internal static class TransportTexts
