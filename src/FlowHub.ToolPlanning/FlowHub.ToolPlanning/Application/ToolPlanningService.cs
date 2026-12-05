@@ -30,6 +30,22 @@ public sealed class ToolPlanningService(
     /// <summary>出した搬送の要求の台帳（まだ完了していない要求と、ものを積んだまま止まっている搬送）。</summary>
     private readonly TripBook _trips = new();
 
+    /// <summary>ステーションに出す消耗品を頼んでいる途中の、届ける往復（返るまで、同じ不足に二重に頼まない）。</summary>
+    private readonly List<PendingPick> _pendingPicks = [];
+
+    /// <summary>ステーションに出す消耗品を頼む、届ける往復。</summary>
+    private sealed record PendingPick(Trip Trip);
+
+    /// <summary>ロックの中でためた、ロックを外してからすること。</summary>
+    private sealed class PlanningWork
+    {
+        /// <summary>外部への通信。</summary>
+        public OutboundCalls Outbox { get; } = new();
+
+        /// <summary>ステーションに出す消耗品を頼む、届ける往復。</summary>
+        public List<PendingPick> Picks { get; } = [];
+    }
+
     public void Dispose() => _gate.Dispose();
 
     /// <summary>
@@ -76,7 +92,7 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        await LockedAsync(outbox => ReplanCoreAsync(outbox, cancellationToken), cancellationToken).ConfigureAwait(false);
+        await LockedAsync(work => ReplanCoreAsync(work, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -86,15 +102,15 @@ public sealed class ToolPlanningService(
     /// </summary>
     /// <returns>頼んだか。割り当て済みの要求に入っているか、ステーションにない消耗品なら、頼まずに断る。</returns>
     public Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
-        LockedAsync(async outbox =>
+        LockedAsync(async work =>
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 return ShipmentResult.InAssignedTransport;
             }
 
-            var result = await consumables.RequestShipmentAsync(id, by, outbox, cancellationToken).ConfigureAwait(false);
-            await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
+            var result = await consumables.RequestShipmentAsync(id, by, work.Outbox, cancellationToken).ConfigureAwait(false);
+            await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             return result;
         }, cancellationToken);
 
@@ -114,7 +130,7 @@ public sealed class ToolPlanningService(
         ChangeRecordAsync(id, () => consumables.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
 
     private Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken) =>
-        LockedAsync(async outbox =>
+        LockedAsync(async work =>
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
@@ -123,7 +139,7 @@ public sealed class ToolPlanningService(
 
             // 断られても、取りやめた要求は判断のやり直しで出し直す
             var result = await change().ConfigureAwait(false);
-            await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
+            await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             return result;
         }, cancellationToken);
 
@@ -132,12 +148,12 @@ public sealed class ToolPlanningService(
     /// </summary>
     /// <returns>指名したか。指名できない消耗品なら、何も変えずに断る。</returns>
     public Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
-        LockedAsync(async outbox =>
+        LockedAsync(async work =>
         {
             var result = consumables.Designate(device, id, by);
             if (result == DesignationResult.Designated)
             {
-                await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
+                await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             }
 
             return result;
@@ -148,7 +164,7 @@ public sealed class ToolPlanningService(
     /// </summary>
     /// <returns>取り消したか。割り当て済みの要求に入っていれば、取り消さずに断る。</returns>
     public Task<DesignationCancelResult> CancelDesignationAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
-        LockedAsync(async outbox =>
+        LockedAsync(async work =>
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
@@ -156,7 +172,7 @@ public sealed class ToolPlanningService(
             }
 
             consumables.CancelDesignation(id, by);
-            await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
+            await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             return DesignationCancelResult.Canceled;
         }, cancellationToken);
 
@@ -181,8 +197,8 @@ public sealed class ToolPlanningService(
         return true;
     }
 
-    /// <param name="outbox">外部への通信をためる先（ロックを外してから送る）。</param>
-    private async Task ReplanCoreAsync(OutboundCalls outbox, CancellationToken cancellationToken)
+    /// <param name="work">ロックを外してからすること（外部への通信と、ステーションに出す消耗品を頼む往復）をためる先。</param>
+    private async Task ReplanCoreAsync(PlanningWork work, CancellationToken cancellationToken)
     {
         await CancelWaitingAsync(cancellationToken).ConfigureAwait(false);
         await CancelUnneededAsync(cancellationToken).ConfigureAwait(false);
@@ -201,7 +217,7 @@ public sealed class ToolPlanningService(
         foreach (var device in consumables.Devices)
         {
             var needs = consumables.EvaluateDevice(device);
-            freeSlots[device] = needs.FreeSlots;
+            freeSlots[device] = needs.FreeSlots - _pendingPicks.Where(p => p.Trip.Device == device).Sum(p => p.Trip.Cargo.Count);
             shortages.AddRange(ShortagesOf(device, needs, now));
             foreach (var item in needs.Recoveries.Where(item => CarriedByAgv(item.Kind)))
             {
@@ -242,24 +258,28 @@ public sealed class ToolPlanningService(
             }
         }
 
+        // ステーションに出す消耗品を頼んでいる途中の往復のぶんは、ステーションの在庫からも、装置の空きからも引いて数える（同じ不足に二重に頼まないため）
+        var picking = _pendingPicks.SelectMany(p => p.Trip.Cargo).ToHashSet();
         var deliveries = TripPlanner.PlanDeliveries(
             shortages,
             freeSlots,
-            consumables.GetStationStock,
+            variety => [.. consumables.GetStationStock(variety).Where(s => !picking.Contains(s.Consumable))],
             (device, variety) => [.. consumables.GetDesignated(device, variety)
+                .Where(id => !picking.Contains(id))
                 .Select(id => (Id: id, Location: consumables.LocationOf(id)))
                 .Where(c => c.Location is AtStation)
                 .Select(c => new StationStock(c.Id, ((AtStation)c.Location).Station))],
             consumables.StationSelection,
             (station, shortage) => supply.GetValueOrDefault((station, shortage.Device, shortage.Load.Kind)));
 
-        // 必要時刻の順。同じなら届けるほうを先に頼む
-        var trips = deliveries.Trips
-            .Concat(TripPlanner.PlanRecoveries(recoveries))
-            .OrderBy(t => t.NeededBy)
-            .ThenBy(t => t.Kind)
-            .ToArray();
-        await RequestAsync(trips, cancellationToken).ConfigureAwait(false);
+        // 回収は、すぐ頼む（必要時刻の順）。届けるものは、ロックを外してからステーションに出す消耗品を頼み、返った ID で頼む（docs/domain.md「搬送の優先度」）
+        await RequestAsync(TripPlanner.PlanRecoveries(recoveries).OrderBy(t => t.NeededBy), cancellationToken).ConfigureAwait(false);
+        foreach (var trip in deliveries.Trips.OrderBy(t => t.NeededBy))
+        {
+            var pick = new PendingPick(trip);
+            _pendingPicks.Add(pick);
+            work.Picks.Add(pick);
+        }
 
         if (deliveries.UnreachableDesignated.Count > 0)
         {
@@ -268,12 +288,12 @@ public sealed class ToolPlanningService(
 
         foreach (var (variety, quantity) in deliveries.Lacking)
         {
-            await consumables.RequestReplenishmentAsync(variety, quantity, outbox, cancellationToken).ConfigureAwait(false);
+            await consumables.RequestReplenishmentAsync(variety, quantity, work.Outbox, cancellationToken).ConfigureAwait(false);
         }
 
         await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await SettleChangedPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
-        await RequestPlatesAsync(distances, outbox, cancellationToken).ConfigureAwait(false);
+        await RequestPlatesAsync(distances, work.Outbox, cancellationToken).ConfigureAwait(false);
         await RequestPlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await RequestPlateRecoveriesAsync(distances, cancellationToken).ConfigureAwait(false);
     }
@@ -527,7 +547,7 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        await LockedAsync(async outbox =>
+        await LockedAsync(async work =>
         {
             var cancellation = _trips.Cancel(canceled.Transport, canceled.Loaded);
             consumables.ReleaseReservations(cancellation.Released);
@@ -546,7 +566,7 @@ public sealed class ToolPlanningService(
 
             if (dispatching.IsRunning)
             {
-                await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
+                await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
             }
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -554,35 +574,127 @@ public sealed class ToolPlanningService(
     /// <summary>
     /// ロックを取って処理し、ロックを外してから、処理の中でためた外部への通信を送る（ロックを持ったまま通信を待たないため）。
     /// 処理が途中で失敗しても、ためた通信は送る（消耗品の管理は、もう頼んだものとして状態を進めているため）。
+    /// 届ける往復は、そのあとでステーションに出す消耗品を頼み、返るのを待って（決まった時間まで）、もう一度ロックを取ってから、
+    /// 返った ID に予約を付けて搬送を頼む（docs/domain.md「搬送の優先度」）。
     /// </summary>
-    private async Task<T> LockedAsync<T>(Func<OutboundCalls, Task<T>> work, CancellationToken cancellationToken)
+    private async Task<T> LockedAsync<T>(Func<PlanningWork, Task<T>> work, CancellationToken cancellationToken)
     {
-        var outbox = new OutboundCalls();
+        var planning = new PlanningWork();
+        T result;
         try
         {
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                return await work(outbox).ConfigureAwait(false);
+                result = await work(planning).ConfigureAwait(false);
             }
             finally
             {
                 _gate.Release();
             }
         }
+        catch
+        {
+            // 処理が途中で失敗しても、ためた通信は送り、頼んでいる途中の往復は忘れる（次の判断で、また頼む）
+            await planning.Outbox.SendAsync(cancellationToken).ConfigureAwait(false);
+            await ForgetPicksAsync(planning.Picks).ConfigureAwait(false);
+            throw;
+        }
+
+        // 外部への通信と、ステーションに出す消耗品を頼むのは、どちらも待つことがあるので、並べて行う
+        await Task.WhenAll(planning.Outbox.SendAsync(cancellationToken), CompletePicksAsync(planning.Picks, cancellationToken)).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <inheritdoc cref="LockedAsync{T}(Func{PlanningWork, Task{T}}, CancellationToken)"/>
+    private async Task LockedAsync(Func<PlanningWork, Task> work, CancellationToken cancellationToken) =>
+        await LockedAsync(async planning =>
+        {
+            await work(planning).ConfigureAwait(false);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// 届ける往復ごとに、順に、ステーションに出す消耗品を頼み（ロックの外で）、返ったらロックを取って、返った届けられる ID で搬送を頼む
+    /// （先の往復に予約を付けてから、次の往復を頼む。同じものを2つの往復に入れないため）。届けられるものがなかった往復は、この回は頼まない（次の判断で、また頼む）。
+    /// </summary>
+    private async Task CompletePicksAsync(IReadOnlyList<PendingPick> picks, CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var pick in picks)
+            {
+                var result = await consumables.PickAtStationAsync(pick.Trip.Station, pick.Trip.Device, pick.Trip.PickOrder, cancellationToken).ConfigureAwait(false);
+                await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    _pendingPicks.Remove(pick);
+                    await RequestPickedAsync(pick.Trip, result, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _gate.Release();
+                }
+            }
+        }
         finally
         {
-            await outbox.SendAsync(cancellationToken).ConfigureAwait(false);
+            // 途中で失敗しても、頼んでいる途中の往復は残さない（次の判断で、また頼む）
+            await ForgetPicksAsync(picks).ConfigureAwait(false);
         }
     }
 
-    /// <inheritdoc cref="LockedAsync{T}(Func{OutboundCalls, Task{T}}, CancellationToken)"/>
-    private async Task LockedAsync(Func<OutboundCalls, Task> work, CancellationToken cancellationToken) =>
-        await LockedAsync(async outbox =>
+    /// <summary>そのステーションから、その往復の装置へ、まだ届けられるか（予約も、ほかの装置への指名もない）。</summary>
+    private bool StillDeliverable(ConsumableId id, Trip trip) =>
+        consumables.VarietyOrUnknown(id) is KnownVariety known
+        && (consumables.GetStationStock(known.Variety).Any(s => s.Consumable == id && s.Station == trip.Station)
+            || consumables.GetDesignated(trip.Device, known.Variety).Contains(id));
+
+    /// <summary>頼んでいる途中の往復を忘れる。</summary>
+    private async Task ForgetPicksAsync(IReadOnlyList<PendingPick> picks)
+    {
+        if (picks.Count == 0)
         {
-            await work(outbox).ConfigureAwait(false);
-            return true;
-        }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        _pendingPicks.RemoveAll(picks.Contains);
+        _gate.Release();
+    }
+
+    /// <summary>
+    /// ステーションが返した、届けられる消耗品で搬送を頼む（ロックの中で呼ぶ）。確かめたあとに、ほかの往復が予約を付けたものがあれば、その品種はこの回は届けない。
+    /// </summary>
+    private async Task RequestPickedAsync(Trip planned, StationPickResult picked, CancellationToken cancellationToken)
+    {
+        var taken = picked.Picked
+            .Where(id => !StillDeliverable(id, planned))
+            .Select(consumables.VarietyOrUnknown)
+            .ToHashSet();
+        var result = taken.Count == 0
+            ? picked
+            : new StationPickResult(
+                [.. picked.Picked.Where(id => !taken.Contains(consumables.VarietyOrUnknown(id)))],
+                [.. picked.Refused, .. taken.OfType<KnownVariety>().Select(v => v.Variety)]);
+        if (result.Picked.Count == 0)
+        {
+            return;
+        }
+
+        var designated = planned.Designated.Where(result.Picked.Contains).ToArray();
+        var refused = result.Refused.Count == 0
+            ? string.Empty
+            : Text($"。{string.Join("、", result.Refused.Select(v => v.Value))} は、ステーションが届けられるものを返さなかったので、この回は届けない");
+        var trip = planned with
+        {
+            Cargo = result.Picked,
+            Designated = designated,
+            Method = designated.Length > 0 ? TransportMethod.OneTimeKanban : TransportMethod.Kanban,
+            Reason = Text($"{planned.Reason}。出す消耗品はステーションが選んだ{refused}"),
+        };
+        await RequestAsync([trip], cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// 配車から、搬送が完了したと知らされた。消耗品の搬送でなければ扱わない。
@@ -814,12 +926,17 @@ public sealed class ToolPlanningService(
     {
         _clock.KeepShortages(device, needs.Shortages.Keys);
 
+        // ステーションに出す消耗品を頼んでいる途中の往復のぶんは、もう手当てしたものとして引く
+        int Picking(VarietyId variety) => _pendingPicks
+            .Where(p => p.Trip.Device == device)
+            .Sum(p => p.Trip.PickCounts.Where(c => c.Variety == variety).Sum(c => c.Count));
+
         return needs.Shortages
-            .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)))
+            .Where(pair => CarriedByAgv(consumables.KindOf(pair.Key)) && pair.Value - Picking(pair.Key) > 0)
             .Select(pair => new Shortage(
                 device,
                 pair.Key,
-                pair.Value,
+                pair.Value - Picking(pair.Key),
                 _clock.ShortageSince(device, pair.Key, now),
                 LoadOf(consumables.KindOf(pair.Key))) { Priority = TransportPriorities.Of(consumables.PriorityOf(device, pair.Key)) })
             .ToArray();

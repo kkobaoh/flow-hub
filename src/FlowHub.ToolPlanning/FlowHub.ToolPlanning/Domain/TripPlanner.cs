@@ -58,6 +58,15 @@ internal sealed record Trip(TripKind Kind, DeviceId Device, StationId Station, C
 
     /// <summary>ステーションを選んだわけと、往復のまとめ方（ログに出す文）。</summary>
     public string Reason { get; init; } = string.Empty;
+
+    /// <summary>届けるなら、品種ごとの個数（ステーションに出してもらう数。指名したものも数に入る）。</summary>
+    public IReadOnlyList<PickCount> PickCounts { get; init; } = [];
+
+    /// <summary>届けるなら、そのうち指名したもの。</summary>
+    public IReadOnlyList<ConsumableId> Designated { get; init; } = [];
+
+    /// <summary>ステーションに出してもらう頼み（届ける往復の、品種ごとの個数と指名したもの）。</summary>
+    public StationPickOrder PickOrder => new(PickCounts, Designated);
 }
 
 /// <summary>
@@ -172,6 +181,8 @@ internal static class TripPlanner
                 {
                     Method = chunk.Any(p => p.Designated) ? TransportMethod.OneTimeKanban : TransportMethod.Kanban,
                     Reason = TripReason(chunk.Select(p => p.Why), group.Key.Load, index, group.Count(), chunk.Length),
+                    PickCounts = [.. chunk.GroupBy(p => p.Shortage.Variety).Select(g => new PickCount(g.Key, g.Count()))],
+                    Designated = [.. chunk.Where(p => p.Designated).Select(p => p.Stock.Consumable)],
                 }))
             .ToArray();
 

@@ -35,7 +35,9 @@ public class ToolPlanningStationChoiceTests
     {
         var time = new ManualTimeProvider(T0);
         var dispatching = new FakeDispatching();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), new RecordingReplenishment(), new IgnoringPublisher(), time);
+        var stations = new NoStations();
+        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, new RecordingReplenishment(), new IgnoringPublisher(), time);
+        stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, DevicePanel, SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Peeler]));
         consumables.RegisterStation(new StationLayout(S2, P2, [ConsumableKind.Peeler]));

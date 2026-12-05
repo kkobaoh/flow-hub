@@ -53,6 +53,7 @@ public class ToolPlanningPlateRequestTests
         var stations = new NoStations();
         var upstream = new RecordingReplenishment();
         var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, upstream, publisher ?? new IgnoringPublisher(), time);
+        stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         consumables.RegisterDevice(new DeviceLayout(Other, new PanelId("E"), [], PlatePlaces: 1));
         consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Cutter]));

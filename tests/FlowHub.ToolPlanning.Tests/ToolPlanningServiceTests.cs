@@ -42,6 +42,7 @@ public class ToolPlanningServiceTests
         var replenishment = new RecordingReplenishment();
         var stations = new NoStations();
         var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, new IgnoringPublisher(), time);
+        stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         consumables.RegisterProcessType(Process);
@@ -324,6 +325,62 @@ public class ToolPlanningServiceTests
         Assert.Contains("キャリアに 2個までまとめた（1往復で 1個）", decided.Reason, StringComparison.Ordinal);
     }
 
+    // ---- ステーションが出す消耗品を選ぶ（plan.md SP-2） ----
+
+    [Fact]
+    public async Task 届けるときはステーションに品種ごとの個数と指名を頼み返ったIDで搬送を頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+        AtStation(f, "A-3", VarietyA);
+        f.Consumables.Designate(Device, new ConsumableId("A-3"), new OperatorName("tester"));
+        f.Stations.Answer = [new ConsumableId("A-3"), new ConsumableId("A-2")]; // ステーションは A-2 を選んだ
+        await SetAsync(f, (VarietyA, 2));
+
+        await f.Planning.ReplanAsync(None);
+
+        var (station, order) = Assert.Single(f.Stations.Picks);
+        Assert.Equal(Station, station);
+        Assert.Equal(new StationPickOrder([new PickCount(VarietyA, 2)], [new ConsumableId("A-3")]), order);
+        Assert.Equal(["A-3,A-2"], ActiveCargo(f));
+        Assert.Equal(TransportMethod.OneTimeKanban, f.Planning.DescribeTransports().Values.Single().Method);
+    }
+
+    [Fact]
+    public async Task 届けられるものが返らなければその往復は頼まず次の判断でまた頼む()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        f.Stations.Answer = [];
+        await SetAsync(f, (VarietyA, 1));
+
+        await f.Planning.ReplanAsync(None);
+        Assert.Empty(f.Dispatching.Orders);
+
+        f.Stations.Answer = null; // 在庫から先入れ先出しで答える
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
+    [Fact]
+    public async Task ステーションの返事を待つあいだはロックを外し同じ不足に二重に頼まない()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); // ロックは空いている
+
+        Assert.Single(f.Stations.Picks); // 2回目の判断は、頼んでいる途中のぶんを引いて数える
+        f.Stations.Hold.SetResult();
+        await first;
+        Assert.Equal(["A-1"], ActiveCargo(f));
+    }
+
     [Fact]
     public async Task 補充を頼む通信はロックを外してから行う()
     {
@@ -336,10 +393,10 @@ public class ToolPlanningServiceTests
         await f.Replenishment.Received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // 補充の応答を待っているあいだも、搬送計画のロックは空いている
-        var described = await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.Single(described);
+        await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         f.Replenishment.Hold.SetResult();
         await replanning;
+        Assert.Single(f.Planning.DescribeTransports());
     }
 
     [Fact]
@@ -507,7 +564,7 @@ public class ToolPlanningServiceTests
 
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal(["A-1", "Z-1"], ActiveCargo(f));
+        Assert.Equal(["Z-1", "A-1"], ActiveCargo(f)); // 回収はすぐ頼み、届けるものはステーションが出す ID を返してから頼む
     }
 
     [Fact]

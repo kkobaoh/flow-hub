@@ -129,8 +129,50 @@ internal sealed class NoStations : IStationGateway
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
     public List<(StationId Station, PlateOrder Order)> PlateOrders { get; } = [];
 
-    public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+    private IConsumablesPlanning? _records;
+
+    /// <summary>出す消耗品を頼まれたもの（頼まれた順）。</summary>
+    public List<(StationId Station, StationPickOrder Order)> Picks { get; } = [];
+
+    /// <summary>出す消耗品の頼みに、記録の在庫から先入れ先出しで答えるようにする（つながなければ、何も返さない）。</summary>
+    public void PickFrom(IConsumablesPlanning records) => _records = records;
+
+    /// <summary>設定すると、出す消耗品の頼みに、これを返す。</summary>
+    public IReadOnlyList<ConsumableId>? Answer { get; set; }
+
+    /// <summary>設定すると、出す消耗品の頼みに、これが終わるまで答えない。</summary>
+    public TaskCompletionSource? Hold { get; set; }
+
+    public async Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
+    {
+        Picks.Add((station, order));
+        if (Hold is { } hold)
+        {
+            await hold.Task.ConfigureAwait(false);
+        }
+
+        return Pick(station, order);
+    }
+
+    private IReadOnlyList<ConsumableId> Pick(StationId station, StationPickOrder order)
+    {
+        if (Answer is not null || _records is null)
+        {
+            return Answer ?? [];
+        }
+
+        var picked = new List<ConsumableId>(order.Designated);
+        foreach (var count in order.Counts)
+        {
+            var designated = order.Designated.Count(id => _records.VarietyOrUnknown(id) == ConsumableVariety.Of(count.Variety));
+            picked.AddRange(_records.GetStationStock(count.Variety)
+                .Where(s => s.Station == station && !picked.Contains(s.Consumable))
+                .Select(s => s.Consumable)
+                .Take(count.Count - designated));
+        }
+
+        return picked;
+    }
 
     public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
     {

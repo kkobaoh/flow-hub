@@ -45,7 +45,9 @@ public class ToolPlanningCancelTests
         var time = new ManualTimeProvider(T0);
         var dispatching = new FakeDispatching();
         var replenishment = new RecordingReplenishment();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), replenishment, publisher ?? new IgnoringPublisher(), time);
+        var stations = new NoStations();
+        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, publisher ?? new IgnoringPublisher(), time);
+        stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         consumables.RegisterProcessType(Process);
