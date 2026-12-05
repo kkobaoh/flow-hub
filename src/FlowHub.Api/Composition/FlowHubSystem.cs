@@ -300,6 +300,13 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// HTTP の窓口と、画面とつなぐハブ（<c>/hubs/screen</c>）を開く。リクエストを処理し終えたら、後始末をする。
     /// </summary>
     /// <remarks>先に <see cref="AddScreenServices"/> でサービスを登録しておく。</remarks>
+    /// <summary>画面からの操作（状態を変える頼み）か。ログインと、画面とのつながり（ハブ）は除く。</summary>
+    internal static bool IsScreenOperation(HttpRequest request) =>
+        !HttpMethods.IsGet(request.Method)
+        && !HttpMethods.IsHead(request.Method)
+        && !request.Path.StartsWithSegments("/identity", StringComparison.Ordinal)
+        && !request.Path.StartsWithSegments("/hubs", StringComparison.Ordinal);
+
     public void MapEndpoints(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -312,9 +319,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             await next(context).ConfigureAwait(false);
 
-            // 操作の結果は、続きの処理（イベントを届けた先の判断、画面へ送る様子）を待たずに返す（docs/domain.md「応答時間」）。
-            // 続きの処理の結果は、画面の更新で届く
-            await context.Response.CompleteAsync().ConfigureAwait(false);
+            // 画面の操作の結果は、続きの処理（イベントを届けた先の判断、画面へ送る様子）を待たずに返す（docs/domain.md「応答時間」）。
+            // 続きの処理の結果は、画面の更新で届く。ログインと画面とのつながり（ハブ）は、これまでどおり後始末のあとに返す
+            if (IsScreenOperation(context.Request))
+            {
+                await context.Response.CompleteAsync().ConfigureAwait(false);
+            }
 
             // リクエストが途中で切れても、受け付けた処理のイベントは届け、画面へ様子を送る
             await AfterWorkAsync(CancellationToken.None).ConfigureAwait(false);
