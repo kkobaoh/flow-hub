@@ -56,6 +56,63 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("consumable_history", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ConsumableRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("ArrivalOrder")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ArrivedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ArrivedUnregistered")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Check")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DesignatedTo")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DiscardRequestedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OriginStationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("ShippingRequested")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("consumables", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ConsumablesSettingRow", b =>
                 {
                     b.Property<int>("Id")
@@ -215,6 +272,20 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.HasIndex("ProcessTypeId");
 
                     b.ToTable("kind_settings", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.OutstandingReplenishmentRow", b =>
+                {
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("VarietyId");
+
+                    b.ToTable("outstanding_replenishments", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlacedPlateRow", b =>

@@ -619,6 +619,66 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal((plated, 2, PlateRecoveryReason.DeviceInstruction), (recovery.Device, recovery.Place, recovery.Reason));
     }
 
+    // ---- 消耗品（PR-16。未決事項 #9） ----
+
+    [Fact]
+    public async Task 消耗品と補充待ちと指名と廃棄リクエストと出庫の頼みを保存し再起動したら戻すが予約は残さない()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        ConsumableId A1 = new("A-1"), A2 = new("A-2"), A3 = new("A-3"), B1 = new("B-1"), D1 = new("D-1");
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            service.RegisterConsumable(A1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            service.RegisterConsumable(A2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            service.RegisterConsumable(A3, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            service.RegisterConsumable(B1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(1, 1)));
+            service.RegisterConsumable(D1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.None));
+            service.Designate(Device, A3, new OperatorName("tester"));
+            await service.RequestShipmentAsync(A2, new OperatorName("tester"), Token);
+            service.ReserveForDelivery(Device, [A1]); // 予約は残さない
+            await service.RequestReplenishmentAsync(VarietyA, 2, Token);
+            await service.RequestDiscardAsync(Device, B1, Token);
+            await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyB] = 1 }, Token); // 設定のある装置だけ、回収を判断する
+        }
+
+        var reopened = await OpenAsync();
+        using var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened);
+        var lost = restarted.LoadConfiguration(await reopened.LoadAsync(Token));
+
+        Assert.Empty(lost);
+        Assert.Equal([A1], restarted.GetStationStock(VarietyA).Select(s => s.Consumable)); // A-1 の予約は解けた。A-2 は出庫を頼んだ。A-3 は指名した
+        Assert.Equal([A3], restarted.GetDesignated(Device, VarietyA));
+        Assert.Equal(new AtTransferUnit(Device, SlotHint.None), restarted.GetConsumable(D1).Location); // 受け渡し部のものは、そのまま
+        Assert.Equal(ConsumableCondition.Used, restarted.GetConsumable(B1).Condition);
+        Assert.Contains(restarted.EvaluateDevice(Device).Recoveries, r => r.Consumable == B1 && r.Reason == RecoveryReason.Discard);
+        Assert.Equal(2, Assert.Single(restarted.ReadStatuses().Stations).ReplenishWaiting);
+    }
+
+    [Fact]
+    public async Task 再起動したときAGVの中にあった消耗品は所在不明にして返し所在不明として残す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        var c1 = new ConsumableId("C-1");
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(5)));
+        }
+
+        var reopened = await OpenAsync();
+        using (var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened))
+        {
+            Assert.Equal([c1], restarted.LoadConfiguration(await reopened.LoadAsync(Token)));
+            Assert.Equal(new LostLocation(), restarted.GetConsumable(c1).Location);
+        }
+
+        var again = await OpenAsync();
+        using var third = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), again);
+        Assert.Empty(third.LoadConfiguration(await again.LoadAsync(Token))); // 所在不明として残っている
+        Assert.Equal(new LostLocation(), third.GetConsumable(c1).Location);
+    }
+
     [Fact]
     public async Task ステーションの選び方を保存し次に開いたときに戻す()
     {

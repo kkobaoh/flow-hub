@@ -96,10 +96,13 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 保存しておいた構成のデータを読み込む（起動したとき）。もう一度は保存しない。
     /// </summary>
-    public void LoadConfiguration(ConsumablesConfiguration configuration)
+    /// <returns>
+    /// 再起動したときに、記録で AGV の中にあったので所在不明にした消耗品（積んだ搬送が残らないので、どこにあるか決まらない。基本の原則2）。
+    /// </returns>
+    public IReadOnlyList<ConsumableId> LoadConfiguration(ConsumablesConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        Locked(() =>
+        return Locked(() =>
         {
             foreach (var processType in configuration.ProcessTypes)
             {
@@ -190,7 +193,62 @@ public sealed partial class ConsumablesService(
                 VarietyKind(arrival.Variety);
                 _replenishment.Expect(arrival.Consumable, arrival.Variety);
             }
+
+            // 消耗品と補充待ち。届ける・回収する予約は残していない（搬送が残らないので、スタートしたら判断し直す）
+            foreach (var record in configuration.Consumables)
+            {
+                _ledger.Restore(record);
+                if (record.ArrivedUnregistered)
+                {
+                    _replenishment.RestoreArrivedUnregistered(record.Id);
+                }
+            }
+
+            foreach (var outstanding in configuration.OutstandingReplenishments)
+            {
+                _replenishment.RestoreOutstanding(outstanding.Variety, outstanding.Count);
+            }
+
+            // AGV の中にあったものは、積んだ搬送が残らないので、どこにあるか決まらない。所在不明にして、人の確認を待つ（DB にも残す）
+            ConsumableId[] lost = [.. configuration.Consumables.Where(r => r.Location is OnAgv).Select(r => r.Id)];
+            foreach (var id in lost)
+            {
+                MarkLost(id);
+            }
+
+            return (IReadOnlyList<ConsumableId>)lost;
         });
+    }
+
+    /// <summary>
+    /// ロックを外す（ロックを取る入り口は、すべてここを通る）。外す前に、ロックの中で変わった消耗品と補充待ちを DB に残す
+    /// （後始末を1か所にまとめる。AGENTS.md「副作用の分離」）。
+    /// </summary>
+    private void ReleaseGate()
+    {
+        try
+        {
+            foreach (var id in _ledger.TakeChanged().Concat(_replenishment.TakeChangedConsumables()).Distinct())
+            {
+                if (_ledger.RecordOf(id, _replenishment.IsArrivedUnregistered(id)) is { } record)
+                {
+                    _persistence.SaveConsumable(record);
+                }
+                else
+                {
+                    _persistence.DeleteConsumable(id);
+                }
+            }
+
+            foreach (var outstanding in _replenishment.TakeChangedOutstanding())
+            {
+                _persistence.SaveOutstandingReplenishment(outstanding.Variety, outstanding.Count);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <summary>
@@ -586,7 +644,7 @@ public sealed partial class ConsumablesService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
 
         await SendAsync(outbox, $"transport:{requested.Transport}", cancellationToken).ConfigureAwait(false);
@@ -682,7 +740,7 @@ public sealed partial class ConsumablesService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
 
         await dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
@@ -814,7 +872,7 @@ public sealed partial class ConsumablesService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 
@@ -827,7 +885,7 @@ public sealed partial class ConsumablesService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 
@@ -840,7 +898,7 @@ public sealed partial class ConsumablesService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 
@@ -917,7 +975,7 @@ public sealed partial class ConsumablesService(
         }
         finally
         {
-            _gate.Release();
+            ReleaseGate();
         }
     }
 

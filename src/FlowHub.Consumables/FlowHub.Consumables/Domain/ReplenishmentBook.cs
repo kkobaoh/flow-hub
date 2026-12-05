@@ -18,6 +18,35 @@ internal sealed class ReplenishmentBook
     /// <summary>未登録の ID として入庫した（品種の対応がなかった）消耗品。新品と直したら、補充の入庫に数える。</summary>
     private readonly HashSet<ConsumableId> _arrivedUnregistered = [];
 
+    /// <summary>まだ入庫されていない数が変わった品種と、品種の対応なしに入庫したかが変わった消耗品（保存するまで覚える）。</summary>
+    private readonly HashSet<VarietyId> _changedVarieties = [];
+    private readonly HashSet<ConsumableId> _changedConsumables = [];
+
+    /// <summary>まだ入庫されていない数が変わった品種と、その数を取り出す（取り出したら忘れる）。</summary>
+    public IReadOnlyList<OutstandingReplenishment> TakeChangedOutstanding()
+    {
+        OutstandingReplenishment[] changed = [.. _changedVarieties.Select(v => new OutstandingReplenishment(v, Outstanding(v)))];
+        _changedVarieties.Clear();
+        return changed;
+    }
+
+    /// <summary>品種の対応なしに入庫したかが変わった消耗品を取り出す（取り出したら忘れる）。</summary>
+    public IReadOnlyList<ConsumableId> TakeChangedConsumables()
+    {
+        ConsumableId[] changed = [.. _changedConsumables];
+        _changedConsumables.Clear();
+        return changed;
+    }
+
+    /// <summary>品種の対応なしに入庫したものとして覚えているか。</summary>
+    public bool IsArrivedUnregistered(ConsumableId id) => _arrivedUnregistered.Contains(id);
+
+    /// <summary>起動したときに、残してあった数を戻す（変わったものとしては覚えない）。</summary>
+    public void RestoreOutstanding(VarietyId variety, int count) => _outstanding[variety] = count;
+
+    /// <summary>起動したときに、品種の対応なしに入庫したことを戻す。</summary>
+    public void RestoreArrivedUnregistered(ConsumableId id) => _arrivedUnregistered.Add(id);
+
     // ---- 補充の頼み ----
 
     /// <summary>
@@ -36,6 +65,7 @@ internal sealed class ReplenishmentBook
         }
 
         _outstanding[variety] = shortage;
+        _changedVarieties.Add(variety);
         return more;
     }
 
@@ -55,6 +85,8 @@ internal sealed class ReplenishmentBook
         {
             _outstanding.Remove(variety);
         }
+
+        _changedVarieties.Add(variety);
     }
 
     /// <summary>その品種の、頼んでまだ入庫されていない数。</summary>
@@ -98,13 +130,27 @@ internal sealed class ReplenishmentBook
         }
 
         _outstanding.Remove(variety);
+        _changedVarieties.Add(variety);
     }
 
     // ---- 品種の対応なしに入庫したもの ----
 
-    public void NoteArrivedUnregistered(ConsumableId id) => _arrivedUnregistered.Add(id);
+    public void NoteArrivedUnregistered(ConsumableId id)
+    {
+        _arrivedUnregistered.Add(id);
+        _changedConsumables.Add(id);
+    }
 
     /// <summary>品種の対応なしに入庫したものとして覚えていたら、忘れる。</summary>
     /// <returns>覚えていたか。</returns>
-    public bool ForgetArrivedUnregistered(ConsumableId id) => _arrivedUnregistered.Remove(id);
+    public bool ForgetArrivedUnregistered(ConsumableId id)
+    {
+        var forgot = _arrivedUnregistered.Remove(id);
+        if (forgot)
+        {
+            _changedConsumables.Add(id);
+        }
+
+        return forgot;
+    }
 }

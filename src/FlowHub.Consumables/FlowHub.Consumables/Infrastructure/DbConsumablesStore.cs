@@ -238,6 +238,8 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var plateRecoveries = await context.PlateRecoveries.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateNeededSince = await context.PlateNeededSince.ToListAsync(cancellationToken).ConfigureAwait(false);
         var refusedStations = await context.RefusedStations.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var consumableRows = await context.Consumables.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var outstandingRows = await context.OutstandingReplenishments.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
         var placedPlates = await context.PlacedPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -334,6 +336,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ThenBy(n => n.Place)
                 .Select(n => new PlateNeededSinceConfiguration(new DeviceId(n.DeviceId), n.Place, new DateTimeOffset(n.SinceUtcTicks, TimeSpan.Zero)))],
             RefusedStations = [.. refusedStations.Select(r => r.StationId).Order(StringComparer.Ordinal).Select(id => new StationId(id))],
+            Consumables = [.. consumableRows.OrderBy(c => c.Id, StringComparer.Ordinal).Select(ToStoredConsumable)],
+            OutstandingReplenishments = [.. outstandingRows
+                .OrderBy(o => o.VarietyId, StringComparer.Ordinal)
+                .Select(o => new OutstandingReplenishment(new VarietyId(o.VarietyId), o.Count))],
         };
     }
 
@@ -733,6 +739,88 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.SaveChanges();
         }
     }
+
+    public void SaveConsumable(StoredConsumable record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        using var context = _createContext();
+        var row = context.Consumables.Find(record.Id.Value);
+        if (row is null)
+        {
+            row = new ConsumableRow { Id = record.Id.Value };
+            context.Consumables.Add(row);
+        }
+
+        row.VarietyId = record.Variety is KnownVariety variety ? variety.Variety.Value : null;
+        row.Kind = record.Kind is KnownStoredKind kind ? kind.Kind.Id : null;
+        row.Condition = record.Condition.ToString();
+        row.Location = HistoryCodec.EncodeLocation(record.Location);
+        row.Check = record.Check.ToString();
+        row.ArrivalOrder = record.Arrival is ArrivedAt arrival ? arrival.Order : null;
+        row.ArrivedAtUtcTicks = record.Arrival is ArrivedAt arrivedAt ? arrivedAt.At.UtcTicks : null;
+        row.OriginStationId = record.Origin is KnownOrigin origin ? origin.Station.Value : null;
+        row.DiscardRequestedBy = record.Discard is DiscardRequested discard ? discard.Device.Value : null;
+        row.ShippingRequested = record.ShippingRequested;
+        row.DesignatedTo = record.Designation is DeviceTargeted designated ? designated.Device.Value : null;
+        row.ArrivedUnregistered = record.ArrivedUnregistered;
+        context.SaveChanges();
+    }
+
+    public void DeleteConsumable(ConsumableId id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        using var context = _createContext();
+        if (context.Consumables.Find(id.Value) is { } row)
+        {
+            context.Consumables.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    {
+        ArgumentNullException.ThrowIfNull(variety);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        using var context = _createContext();
+        var row = context.OutstandingReplenishments.Find(variety.Value);
+        if (count == 0)
+        {
+            if (row is not null)
+            {
+                context.OutstandingReplenishments.Remove(row);
+                context.SaveChanges();
+            }
+
+            return;
+        }
+
+        if (row is null)
+        {
+            row = new OutstandingReplenishmentRow { VarietyId = variety.Value };
+            context.OutstandingReplenishments.Add(row);
+        }
+
+        row.Count = count;
+        context.SaveChanges();
+    }
+
+    /// <summary>行から、消耗品の記録を作る。</summary>
+    private static StoredConsumable ToStoredConsumable(ConsumableRow row) =>
+        new(
+            new ConsumableId(row.Id),
+            row.VarietyId is { } variety ? ConsumableVariety.Of(new VarietyId(variety)) : ConsumableVariety.Unknown,
+            row.Kind is { } kind ? StoredKind.Of(ConsumableKind.All.Single(k => k.Id == kind)) : StoredKind.Unknown,
+            Enum.Parse<ConsumableCondition>(row.Condition),
+            HistoryCodec.DecodeLocation(row.Location),
+            Enum.Parse<NeedsCheckReason>(row.Check))
+        {
+            Arrival = row.ArrivalOrder is { } order && row.ArrivedAtUtcTicks is { } at ? StoredArrival.Of(order, new DateTimeOffset(at, TimeSpan.Zero)) : StoredArrival.None,
+            Origin = row.OriginStationId is { } origin ? ConsumableOrigin.From(new StationId(origin)) : ConsumableOrigin.Unknown,
+            Discard = row.DiscardRequestedBy is { } discard ? StoredDiscard.By(new DeviceId(discard)) : StoredDiscard.None,
+            ShippingRequested = row.ShippingRequested,
+            Designation = row.DesignatedTo is { } designated ? DeviceTarget.To(new DeviceId(designated)) : DeviceTarget.None,
+            ArrivedUnregistered = row.ArrivedUnregistered,
+        };
 
     public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
     {

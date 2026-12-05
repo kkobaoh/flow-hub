@@ -65,6 +65,71 @@ internal sealed class ConsumableLedger
     /// <summary>搬送を頼めずに待っていることを知らせた消耗品とわけ（待たなくなるまで、もう知らせない）。</summary>
     private readonly HashSet<(ConsumableId Id, TransportWaitReason Reason)> _waitNoticed = [];
 
+    /// <summary>DB に残す中身（予約のほか）が変わった消耗品（保存するまで覚える）。</summary>
+    private readonly HashSet<ConsumableId> _changed = [];
+
+    /// <summary>DB に残す中身が変わった消耗品を取り出す（取り出したら忘れる）。</summary>
+    public IReadOnlyList<ConsumableId> TakeChanged()
+    {
+        ConsumableId[] changed = [.. _changed];
+        _changed.Clear();
+        return changed;
+    }
+
+    /// <summary>DB に残す記録（記録になければ null）。届ける・回収する予約は入れない。</summary>
+    public StoredConsumable? RecordOf(ConsumableId id, bool arrivedUnregistered) =>
+        _items.TryGetValue(id, out var item)
+            ? new StoredConsumable(
+                item.Id,
+                item.Variety is { } variety ? ConsumableVariety.Of(variety) : ConsumableVariety.Unknown,
+                item.Kind is { } kind ? StoredKind.Of(kind) : StoredKind.Unknown,
+                item.Condition,
+                item.Location,
+                item.Check)
+            {
+                Arrival = _arrivals.TryGetValue(id, out var arrival) ? StoredArrival.Of(arrival.Order, arrival.At) : StoredArrival.None,
+                Origin = _origins.TryGetValue(id, out var origin) ? ConsumableOrigin.From(origin) : ConsumableOrigin.Unknown,
+                Discard = _discards.TryGetValue(id, out var discard) ? StoredDiscard.By(discard) : StoredDiscard.None,
+                ShippingRequested = _shipping.Contains(id),
+                Designation = _designations.TryGetValue(id, out var designated) ? DeviceTarget.To(designated) : DeviceTarget.None,
+                ArrivedUnregistered = arrivedUnregistered,
+            }
+            : null;
+
+    /// <summary>起動したときに、残してあった記録を戻す（変わったものとしては覚えない）。</summary>
+    public void Restore(StoredConsumable record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var variety = record.Variety is KnownVariety known ? known.Variety : null;
+        var kind = record.Kind is KnownStoredKind knownKind ? knownKind.Kind : null;
+        _items[record.Id] = new ConsumableItem(record.Id, variety, kind, record.Condition, record.Location, record.Check);
+        if (record.Arrival is ArrivedAt arrival)
+        {
+            _arrivals[record.Id] = (arrival.Order, arrival.At);
+            _nextArrival = Math.Max(_nextArrival, arrival.Order + 1);
+        }
+
+        if (record.Origin is KnownOrigin origin)
+        {
+            _origins[record.Id] = origin.Station;
+        }
+
+        if (record.Discard is DiscardRequested discard)
+        {
+            _discards[record.Id] = discard.Device;
+        }
+
+        if (record.ShippingRequested)
+        {
+            _shipping.Add(record.Id);
+        }
+
+        if (record.Designation is DeviceTargeted designated)
+        {
+            _designations[record.Id] = designated.Device;
+        }
+    }
+
     /// <summary>その消耗品の搬送を頼めずに、待っていることを知らせる。</summary>
     /// <returns>まだ知らせていなかったか（知らせるのは、消耗品とわけごとに、待たなくなるまでに1回）。記録にない消耗品は false。</returns>
     public bool NoteWaiting(ConsumableId id, TransportWaitReason reason) => _items.ContainsKey(id) && _waitNoticed.Add((id, reason));
@@ -106,6 +171,7 @@ internal sealed class ConsumableLedger
         }
 
         _items[after.Id] = after;
+        _changed.Add(after.Id);
         return before;
     }
 
@@ -120,6 +186,7 @@ internal sealed class ConsumableLedger
 
         _origins.Remove(id);
         ClearWaiting(id);
+        _changed.Add(id);
         return removed;
     }
 
@@ -128,6 +195,7 @@ internal sealed class ConsumableLedger
     {
         _items.Remove(id);
         ClearWaiting(id);
+        _changed.Add(id);
     }
 
     /// <summary>その搬送で AGV に積んでいる消耗品（ID の順）。</summary>
@@ -142,10 +210,15 @@ internal sealed class ConsumableLedger
         if (location is AtStation)
         {
             _arrivals[id] = (_nextArrival++, now);
+            _changed.Add(id);
         }
     }
 
-    public void ForgetArrival(ConsumableId id) => _arrivals.Remove(id);
+    public void ForgetArrival(ConsumableId id)
+    {
+        _arrivals.Remove(id);
+        _changed.Add(id);
+    }
 
     /// <summary>入庫した順の番号（ステーションに入っていなければ 0）。</summary>
     public long ArrivalOrder(ConsumableId id) => _arrivals.TryGetValue(id, out var arrival) ? arrival.Order : 0;
@@ -174,9 +247,17 @@ internal sealed class ConsumableLedger
         ClearWaiting(id);
     }
 
-    public void RequestDiscard(ConsumableId id, DeviceId device) => _discards[id] = device;
+    public void RequestDiscard(ConsumableId id, DeviceId device)
+    {
+        _discards[id] = device;
+        _changed.Add(id);
+    }
 
-    public void RequestShipping(ConsumableId id) => _shipping.Add(id);
+    public void RequestShipping(ConsumableId id)
+    {
+        _shipping.Add(id);
+        _changed.Add(id);
+    }
 
     /// <summary>届ける・回収する予約を解く（搬送の要求を取りやめたとき）。廃棄リクエストと出庫の頼みは残す。</summary>
     public void ReleasePlanned(ConsumableId id)
@@ -190,8 +271,10 @@ internal sealed class ConsumableLedger
     {
         _deliveries.Remove(id);
         _recoveries.Remove(id);
-        _discards.Remove(id);
-        _shipping.Remove(id);
+        if (_discards.Remove(id) | _shipping.Remove(id))
+        {
+            _changed.Add(id);
+        }
     }
 
     /// <summary>
@@ -206,7 +289,11 @@ internal sealed class ConsumableLedger
                 break;
             case TransferSide.Load:
                 _recoveries.Remove(id);
-                _discards.Remove(id);
+                if (_discards.Remove(id))
+                {
+                    _changed.Add(id);
+                }
+
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(side), side, "想定していない受け渡しの向きです。");
@@ -257,14 +344,30 @@ internal sealed class ConsumableLedger
         }
 
         _designations[id] = device;
+        _changed.Add(id);
         return true;
     }
 
     /// <summary>指名を取り消す。</summary>
     /// <returns>指名していたか（していたら、その装置）。</returns>
-    public bool CancelDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceId? device) => _designations.Remove(id, out device);
+    public bool CancelDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceId? device)
+    {
+        var canceled = _designations.Remove(id, out device);
+        if (canceled)
+        {
+            _changed.Add(id);
+        }
 
-    public void ForgetDesignation(ConsumableId id) => _designations.Remove(id);
+        return canceled;
+    }
+
+    public void ForgetDesignation(ConsumableId id)
+    {
+        if (_designations.Remove(id))
+        {
+            _changed.Add(id);
+        }
+    }
 
     public bool IsDesignated(ConsumableId id) => _designations.ContainsKey(id);
 
@@ -288,6 +391,7 @@ internal sealed class ConsumableLedger
         foreach (var id in _designations.Keys.Where(id => !_items.TryGetValue(id, out var item) || !IsDeliverable(item)).ToArray())
         {
             _designations.Remove(id);
+            _changed.Add(id);
         }
     }
 }

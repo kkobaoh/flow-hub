@@ -110,6 +110,18 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
 
+        public void SaveConsumable(StoredConsumable record)
+        {
+        }
+
+        public void DeleteConsumable(ConsumableId id)
+        {
+        }
+
+        public void SaveOutstandingReplenishment(VarietyId variety, int count)
+        {
+        }
+
         public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
 
         public void DeletePlateRecovery(DeviceId device, int place) => Calls.Add($"recovery- {device} {place}");

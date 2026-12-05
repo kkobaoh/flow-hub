@@ -78,6 +78,18 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SaveConsumable(StoredConsumable record)
+    {
+    }
+
+    public void DeleteConsumable(ConsumableId id)
+    {
+    }
+
+    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    {
+    }
+
     public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
     {
     }

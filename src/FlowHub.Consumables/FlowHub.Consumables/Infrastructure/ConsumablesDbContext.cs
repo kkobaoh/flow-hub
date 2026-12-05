@@ -141,6 +141,45 @@ internal sealed class EmptyPlateRow
     public int Count { get; set; }
 }
 
+/// <summary>消耗品1個の記録（届ける・回収する予約は残さない）。</summary>
+internal sealed class ConsumableRow
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? VarietyId { get; set; }
+
+    public string? Kind { get; set; }
+
+    public string Condition { get; set; } = string.Empty;
+
+    /// <summary>所在（これまでの動きと同じ JSON の形）。</summary>
+    public string Location { get; set; } = string.Empty;
+
+    public string Check { get; set; } = string.Empty;
+
+    public long? ArrivalOrder { get; set; }
+
+    public long? ArrivedAtUtcTicks { get; set; }
+
+    public string? OriginStationId { get; set; }
+
+    public string? DiscardRequestedBy { get; set; }
+
+    public bool ShippingRequested { get; set; }
+
+    public string? DesignatedTo { get; set; }
+
+    public bool ArrivedUnregistered { get; set; }
+}
+
+/// <summary>品種の、補充を頼んでまだ入庫されていない数。</summary>
+internal sealed class OutstandingReplenishmentRow
+{
+    public string VarietyId { get; set; } = string.Empty;
+
+    public int Count { get; set; }
+}
+
 /// <summary>回収すると決めた、装置の置き場所のプレート。</summary>
 internal sealed class PlateRecoveryRow
 {
@@ -285,6 +324,10 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<PlateRecoveryRow> PlateRecoveries => Set<PlateRecoveryRow>();
 
+    public DbSet<ConsumableRow> Consumables => Set<ConsumableRow>();
+
+    public DbSet<OutstandingReplenishmentRow> OutstandingReplenishments => Set<OutstandingReplenishmentRow>();
+
     public DbSet<PlateNeededSinceRow> PlateNeededSince => Set<PlateNeededSinceRow>();
 
     public DbSet<RefusedStationRow> RefusedStations => Set<RefusedStationRow>();
@@ -386,6 +429,28 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(e => e.PlateTypeId).HasMaxLength(IdLength);
             entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<PlateTypeRow>().WithMany().HasForeignKey(e => e.PlateTypeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 消耗品は、未登録の ID や品種のわからないもの、消した装置やステーションを指すものもあるので、ほかの表とはつながない
+        modelBuilder.Entity<ConsumableRow>(entity =>
+        {
+            entity.ToTable("consumables");
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).HasMaxLength(IdLength);
+            entity.Property(c => c.VarietyId).HasMaxLength(IdLength);
+            entity.Property(c => c.Kind).HasMaxLength(IdLength);
+            entity.Property(c => c.Condition).HasMaxLength(IdLength);
+            entity.Property(c => c.Check).HasMaxLength(IdLength);
+            entity.Property(c => c.OriginStationId).HasMaxLength(IdLength);
+            entity.Property(c => c.DiscardRequestedBy).HasMaxLength(IdLength);
+            entity.Property(c => c.DesignatedTo).HasMaxLength(IdLength);
+        });
+
+        modelBuilder.Entity<OutstandingReplenishmentRow>(entity =>
+        {
+            entity.ToTable("outstanding_replenishments");
+            entity.HasKey(o => o.VarietyId);
+            entity.Property(o => o.VarietyId).HasMaxLength(IdLength);
         });
 
         modelBuilder.Entity<PlateRecoveryRow>(entity =>

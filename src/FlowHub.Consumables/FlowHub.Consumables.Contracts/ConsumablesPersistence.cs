@@ -95,6 +95,15 @@ public interface IConsumablesPersistence
 
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationId station);
+
+    /// <summary>消耗品1個の記録を保存する（なければ加え、あれば置き換える）。届ける・回収する予約は残さない。</summary>
+    void SaveConsumable(StoredConsumable record);
+
+    /// <summary>消耗品1個の記録を消す（システムの外に出た、手入力で消した）。</summary>
+    void DeleteConsumable(ConsumableId id);
+
+    /// <summary>品種の、補充を頼んでまだ入庫されていない数を保存する（0 なら消す）。</summary>
+    void SaveOutstandingReplenishment(VarietyId variety, int count);
 }
 
 /// <summary>
@@ -188,6 +197,12 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>プレートを作れないと応答したステーション（ID の順）。</summary>
     public IReadOnlyList<StationId> RefusedStations { get; init; } = [];
+
+    /// <summary>消耗品の記録（ID の順）。</summary>
+    public IReadOnlyList<StoredConsumable> Consumables { get; init; } = [];
+
+    /// <summary>品種ごとの、補充を頼んでまだ入庫されていない数（品種の ID の順）。</summary>
+    public IReadOnlyList<OutstandingReplenishment> OutstandingReplenishments { get; init; } = [];
 }
 
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
@@ -201,3 +216,76 @@ public sealed record PlateRecoveryConfiguration(DeviceId Device, int Place, Date
 
 /// <summary>置き場所の、プレートが要るようになった時刻。</summary>
 public sealed record PlateNeededSinceConfiguration(DeviceId Device, int Place, DateTimeOffset Since);
+
+/// <summary>
+/// 再起動しても残す、消耗品1個の記録（docs/domain.md「外部とのやり取りと、再起動の決まり」。未決事項 #9 を 2026-12-05 に決定）。
+/// 届ける・回収する予約は残さない（搬送が残らないため。再起動したら判断し直す）。
+/// </summary>
+public sealed record StoredConsumable(ConsumableId Id, ConsumableVariety Variety, StoredKind Kind, ConsumableCondition Condition, ConsumableLocation Location, NeedsCheckReason Check)
+{
+    /// <summary>ステーションに入庫した順の番号と日時。</summary>
+    public StoredArrival Arrival { get; init; } = StoredArrival.None;
+
+    /// <summary>出したステーション。</summary>
+    public ConsumableOrigin Origin { get; init; } = ConsumableOrigin.Unknown;
+
+    /// <summary>廃棄リクエスト。</summary>
+    public StoredDiscard Discard { get; init; } = StoredDiscard.None;
+
+    /// <summary>出庫を頼んで、まだ出ていないか。</summary>
+    public bool ShippingRequested { get; init; }
+
+    /// <summary>指名した届け先の装置。</summary>
+    public DeviceTarget Designation { get; init; } = DeviceTarget.None;
+
+    /// <summary>品種の対応なしに入庫したか（新品と直したら、補充の入庫に数える）。</summary>
+    public bool ArrivedUnregistered { get; init; }
+}
+
+/// <summary>残した消耗品の種類（わからないこともある）。</summary>
+public abstract record StoredKind
+{
+    /// <summary>わからない。</summary>
+    public static StoredKind Unknown { get; } = new UnknownStoredKind();
+
+    public static StoredKind Of(ConsumableKind kind) => new KnownStoredKind(kind);
+}
+
+/// <summary>種類がわからない。</summary>
+public sealed record UnknownStoredKind : StoredKind;
+
+/// <summary>種類。</summary>
+public sealed record KnownStoredKind(ConsumableKind Kind) : StoredKind;
+
+/// <summary>残した、ステーションに入庫した順の番号と日時。</summary>
+public abstract record StoredArrival
+{
+    /// <summary>入庫していない。</summary>
+    public static StoredArrival None { get; } = new NotArrived();
+
+    public static StoredArrival Of(long order, DateTimeOffset at) => new ArrivedAt(order, at);
+}
+
+/// <summary>入庫していない。</summary>
+public sealed record NotArrived : StoredArrival;
+
+/// <summary>入庫した順の番号と日時。</summary>
+public sealed record ArrivedAt(long Order, DateTimeOffset At) : StoredArrival;
+
+/// <summary>残した廃棄リクエスト。</summary>
+public abstract record StoredDiscard
+{
+    /// <summary>廃棄リクエストはない。</summary>
+    public static StoredDiscard None { get; } = new NoDiscard();
+
+    public static StoredDiscard By(DeviceId device) => new DiscardRequested(device);
+}
+
+/// <summary>廃棄リクエストはない。</summary>
+public sealed record NoDiscard : StoredDiscard;
+
+/// <summary>その装置が廃棄リクエストを出した。</summary>
+public sealed record DiscardRequested(DeviceId Device) : StoredDiscard;
+
+/// <summary>品種の、補充を頼んでまだ入庫されていない数。</summary>
+public sealed record OutstandingReplenishment(VarietyId Variety, int Count);

@@ -39,6 +39,17 @@ internal static class HistoryCodec
         return (kind, JsonSerializer.Serialize(payload, Options));
     }
 
+    /// <summary>所在を、DB に置く形（JSON）にする（消耗品の記録に使う。これまでの動きと同じ形）。</summary>
+    public static string EncodeLocation(ConsumableLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        return JsonSerializer.Serialize(LocationOf(location), Options);
+    }
+
+    /// <summary>DB に置いた形（JSON）から、所在を読む。</summary>
+    public static ConsumableLocation DecodeLocation(string json) =>
+        LocationFrom(JsonSerializer.Deserialize<PlacePayload>(json, Options) ?? throw new InvalidOperationException("所在が空です。"));
+
     public static HistoryChange Decode(string kind, string payload)
     {
         var p = JsonSerializer.Deserialize<Payload>(payload, Options) ?? throw new InvalidOperationException("これまでの動きの中身が空です。");

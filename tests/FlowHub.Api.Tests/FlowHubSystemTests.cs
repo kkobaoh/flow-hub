@@ -893,6 +893,29 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task 再起動したらAGVの中にあった消耗品を所在不明にしてログと画面で知らせほかの消耗品は戻す()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
+        using (var first = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token))
+        {
+            first.Consumables.RegisterStation(new StationLayout(new StationId("ST-9"), new PanelId("S"), [ConsumableKind.Peeler]));
+            first.Consumables.RegisterProcessType(new ProcessTypeId("drill-9"));
+            first.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+            first.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.Peeler);
+            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(3)));
+            first.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        }
+
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(new LostLocation(), _system.Consumables.GetConsumable(new ConsumableId("T-1")).Location);
+        Assert.True(_system.Consumables.TryGetConsumable(new ConsumableId("T-2"), out _));
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "再起動したので、AGV の中にあった消耗品を所在不明にしました");
+        Assert.Contains("T-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("T-1", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task 外部との通信のタイムアウトを消耗品の管理に渡す()
     {
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
