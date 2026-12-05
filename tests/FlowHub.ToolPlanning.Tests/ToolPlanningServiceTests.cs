@@ -456,7 +456,7 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
-    public async Task 割り当て前の要求はやり直しのときに取りやめて作り直す()
+    public async Task ステーションがIDを返した届ける要求は割り当て前でもやり直しのときに出し直さずステーションへ頼み直さない()
     {
         var f = Setup();
         AtStation(f, "A-1", VarietyA);
@@ -465,9 +465,24 @@ public class ToolPlanningServiceTests
 
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal([new TransportId(1)], f.Dispatching.Cancelled);
+        Assert.Empty(f.Dispatching.Cancelled);
+        Assert.Single(f.Stations.Picks); // 同じ不足で、ステーションへ2回は頼まない（原則3。plan.md PR-17）
         Assert.Equal(["A-1"], ActiveCargo(f));
         Assert.Equal(T0, f.Dispatching.ActiveOrders.Single().NeededBy);
+    }
+
+    [Fact]
+    public async Task 割り当て前の回収の要求はやり直しのときに取りやめて作り直す()
+    {
+        var f = Setup();
+        InStocker(f, "Z-1", VarietyZ, 1);
+        await SetAsync(f, (VarietyA, 0));
+        await f.Planning.ReplanAsync(None);
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal([new TransportId(1)], f.Dispatching.Cancelled);
+        Assert.Equal(["Z-1"], ActiveCargo(f));
     }
 
     [Fact]
@@ -512,7 +527,8 @@ public class ToolPlanningServiceTests
         await f.Planning.OnTransportCompletedAsync(new TransportCompleted(Meta(), new TransportId(1), "work"), None);
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal([new TransportId(1)], f.Dispatching.Cancelled);
+        Assert.True(f.Planning.DescribeTransports().ContainsKey(new TransportId(1))); // まだ自分の要求として持っている
+        Assert.Equal(["A-1"], ActiveCargo(f));
     }
 
     // ---- 回収する ----

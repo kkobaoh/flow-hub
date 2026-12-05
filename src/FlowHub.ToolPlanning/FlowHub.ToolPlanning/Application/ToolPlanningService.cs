@@ -719,11 +719,13 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
-    /// 割り当て前の要求を取りやめ、予約を解く。割り当てたあとのものは、そのまま運ぶ（まるごと要らなくなったものは、別に取りやめる）。
+    /// 割り当て前の要求を取りやめ、予約を解く（ステーションが ID を返した届ける要求は除く）。割り当てたあとのものは、そのまま運ぶ（まるごと要らなくなったものは、別に取りやめる）。
     /// </summary>
     private async Task CancelWaitingAsync(CancellationToken cancellationToken)
     {
-        foreach (var (id, trip) in _trips.Requests)
+        // ステーションが ID を返した届ける要求は、出し直さない（同じ不足で、ステーションへ何度も頼まないため。基本の原則3）。
+        // 要らなくなったときだけ、CancelUnneededAsync で取りやめる
+        foreach (var (id, trip) in _trips.Requests.Where(r => r.Trip.Kind != TripKind.Delivery))
         {
             if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
             {
@@ -756,7 +758,18 @@ public sealed class ToolPlanningService(
                 continue;
             }
 
-            if (!IsStillNeeded(trip.Kind, trip.Device, trip.Cargo))
+            if (IsStillNeeded(trip.Kind, trip.Device, trip.Cargo))
+            {
+                continue;
+            }
+
+            // 割り当て前（出し直さずに残した届ける要求）なら、取りやめの知らせは来ないので、ここで予約を解いて忘れる
+            if (await dispatching.CancelTransportAsync(id, cancellationToken).ConfigureAwait(false))
+            {
+                consumables.ReleaseReservations(trip.Cargo);
+                _trips.ForgetRequest(id);
+            }
+            else
             {
                 await dispatching.CancelAsync(id, cancellationToken).ConfigureAwait(false);
             }
