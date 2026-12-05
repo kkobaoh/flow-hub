@@ -141,6 +141,34 @@ internal sealed class EmptyPlateRow
     public int Count { get; set; }
 }
 
+/// <summary>回収すると決めた、装置の置き場所のプレート。</summary>
+internal sealed class PlateRecoveryRow
+{
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+
+    public long DecidedAtUtcTicks { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>置き場所の、プレートが要るようになった時刻。</summary>
+internal sealed class PlateNeededSinceRow
+{
+    public string DeviceId { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+
+    public long SinceUtcTicks { get; set; }
+}
+
+/// <summary>プレートを作れないと応答したステーション。</summary>
+internal sealed class RefusedStationRow
+{
+    public string StationId { get; set; } = string.Empty;
+}
+
 /// <summary>ステーションから最後に受け入れた、空のプレートの知らせの番号。</summary>
 internal sealed class EmptyPlatesReportNumberRow
 {
@@ -255,6 +283,12 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<EmptyPlatesReportNumberRow> EmptyPlatesReportNumbers => Set<EmptyPlatesReportNumberRow>();
 
+    public DbSet<PlateRecoveryRow> PlateRecoveries => Set<PlateRecoveryRow>();
+
+    public DbSet<PlateNeededSinceRow> PlateNeededSince => Set<PlateNeededSinceRow>();
+
+    public DbSet<RefusedStationRow> RefusedStations => Set<RefusedStationRow>();
+
     public DbSet<PlateRequestRow> PlateRequests => Set<PlateRequestRow>();
 
     public DbSet<PlacedPlateRow> PlacedPlates => Set<PlacedPlateRow>();
@@ -352,6 +386,33 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(e => e.PlateTypeId).HasMaxLength(IdLength);
             entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<PlateTypeRow>().WithMany().HasForeignKey(e => e.PlateTypeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlateRecoveryRow>(entity =>
+        {
+            entity.ToTable("plate_recoveries");
+            entity.HasKey(r => new { r.DeviceId, r.Place });
+            entity.Property(r => r.DeviceId).HasMaxLength(IdLength);
+            entity.Property(r => r.Reason).HasMaxLength(IdLength);
+
+            // 置き場所のプレートがなくなったら、回収の決定も消える
+            entity.HasOne<PlacedPlateRow>().WithMany().HasForeignKey(r => new { r.DeviceId, r.Place }).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlateNeededSinceRow>(entity =>
+        {
+            entity.ToTable("plate_needed_since");
+            entity.HasKey(n => new { n.DeviceId, n.Place });
+            entity.Property(n => n.DeviceId).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(n => n.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RefusedStationRow>(entity =>
+        {
+            entity.ToTable("refused_stations");
+            entity.HasKey(r => r.StationId);
+            entity.Property(r => r.StationId).HasMaxLength(IdLength);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EmptyPlatesReportNumberRow>(entity =>

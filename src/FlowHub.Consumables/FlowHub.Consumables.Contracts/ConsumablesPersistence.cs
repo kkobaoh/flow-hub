@@ -75,6 +75,24 @@ public interface IConsumablesPersistence
     /// <summary>装置の置き場所からプレートがなくなった（回収した、所在不明になった）。</summary>
     void DeletePlacedPlate(DeviceId device, int place);
 
+    /// <summary>置き場所のプレートを回収すると決めた（なければ加え、あれば置き換える）。</summary>
+    void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason);
+
+    /// <summary>置き場所のプレートを回収すると決めたことが、なくなった（積んだ、取り消した）。</summary>
+    void DeletePlateRecovery(DeviceId device, int place);
+
+    /// <summary>置き場所の、プレートが要るようになった時刻を保存する（なければ加え、あれば置き換える）。</summary>
+    void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since);
+
+    /// <summary>置き場所の、プレートが要るようになった時刻を消す（置き場所の設定がなくなった）。</summary>
+    void DeletePlateNeededSince(DeviceId device, int place);
+
+    /// <summary>ステーションが、プレートを作れないと応答した（もう残っていれば、何もしない）。</summary>
+    void SaveRefusedStation(StationId station);
+
+    /// <summary>作れないと応答したステーションに、また頼めるようになった（在庫か空のプレートが増えた）。</summary>
+    void DeleteRefusedStation(StationId station);
+
     /// <summary>ステーションを消す。</summary>
     void DeleteStation(StationId station);
 }
@@ -161,6 +179,15 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>装置の置き場所にあるプレート。</summary>
     public IReadOnlyList<PlacedPlateConfiguration> PlacedPlates { get; init; } = [];
+
+    /// <summary>回収すると決めたプレート（装置の ID と置き場所の番号の順）。</summary>
+    public IReadOnlyList<PlateRecoveryConfiguration> PlateRecoveries { get; init; } = [];
+
+    /// <summary>置き場所の、プレートが要るようになった時刻（装置の ID と置き場所の番号の順）。</summary>
+    public IReadOnlyList<PlateNeededSinceConfiguration> PlateNeededSince { get; init; } = [];
+
+    /// <summary>プレートを作れないと応答したステーション（ID の順）。</summary>
+    public IReadOnlyList<StationId> RefusedStations { get; init; } = [];
 }
 
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
@@ -168,3 +195,9 @@ public sealed record EmptyPlatesConfiguration(StationId Station, PlateTypeId Pla
 
 /// <summary>装置の置き場所にあるプレート。</summary>
 public sealed record PlacedPlateConfiguration(DeviceId Device, int Place, PlateTypeId PlateType);
+
+/// <summary>回収すると決めたプレート（決めた時刻とわけ）。搬送は残さないので、再起動したら、まだ頼んでいないものとして戻す。</summary>
+public sealed record PlateRecoveryConfiguration(DeviceId Device, int Place, DateTimeOffset DecidedAt, PlateRecoveryReason Reason);
+
+/// <summary>置き場所の、プレートが要るようになった時刻。</summary>
+public sealed record PlateNeededSinceConfiguration(DeviceId Device, int Place, DateTimeOffset Since);

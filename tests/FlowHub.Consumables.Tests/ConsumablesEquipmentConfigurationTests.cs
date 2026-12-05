@@ -107,6 +107,18 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
 
+        public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
+
+        public void DeletePlateRecovery(DeviceId device, int place) => Calls.Add($"recovery- {device} {place}");
+
+        public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
+
+        public void DeletePlateNeededSince(DeviceId device, int place) => Calls.Add($"since- {device} {place}");
+
+        public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
+
+        public void DeleteRefusedStation(StationId station) => Calls.Add($"refused- {station}");
+
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
         public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id} {layout.TransferPanel} {string.Join(",", layout.SlotsPerStocker)}");

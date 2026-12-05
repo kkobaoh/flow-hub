@@ -65,8 +65,9 @@ internal sealed class StationPlateStock
     /// ステーションが、空のプレートの枚数を知らせてきた。知らせを正とする。増えたら、そのステーションにまた頼めるようにし、
     /// 足りないことも、また知らせられるようにする。
     /// </summary>
+    /// <returns>作れないと応答したステーションに、また頼めるようになったか。</returns>
     /// <exception cref="InvalidOperationException">古い知らせのとき（先に <see cref="IsStale"/> で確かめる）。</exception>
-    public void ReportEmpty(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
+    public bool ReportEmpty(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (IsStale(station, number))
@@ -75,13 +76,15 @@ internal sealed class StationPlateStock
         }
 
         NoteReport(station, number);
+        var cleared = false;
         if (count > Empty(station, plateType))
         {
-            _refused.Remove(station);
+            cleared = _refused.Remove(station);
             _shortNoticed.Remove((station, plateType));
         }
 
         _empty[(station, plateType)] = count;
+        return cleared;
     }
 
     /// <summary>起動したときに、残してあった枚数を戻す。</summary>
@@ -106,11 +109,13 @@ internal sealed class StationPlateStock
         }
     }
 
-    /// <summary>ステーションが、作れないと応答した。在庫か空のプレートが増えるまで、頼まない。</summary>
-    public void NoteRefused(StationId station) => _refused.Add(station);
+    /// <summary>ステーションが、作れないと応答した（起動したときに戻すのも同じ）。在庫か空のプレートが増えるまで、頼まない。</summary>
+    /// <returns>新しく覚えたか。</returns>
+    public bool NoteRefused(StationId station) => _refused.Add(station);
 
     /// <summary>ステーションに消耗品が入庫した。在庫が増えたので、また頼める。</summary>
-    public void NoteStockArrived(StationId station) => _refused.Remove(station);
+    /// <returns>作れないと応答したステーションに、また頼めるようになったか。</returns>
+    public bool NoteStockArrived(StationId station) => _refused.Remove(station);
 
     public bool IsRefused(StationId station) => _refused.Contains(station);
 
@@ -185,6 +190,16 @@ internal sealed class PlatePlaceBook
     /// <returns>決めたか。</returns>
     public bool DecideRecovery(DeviceId device, int place, DateTimeOffset now, PlateRecoveryReason reason) =>
         IsPlaced(device, place) && _recoveries.TryAdd((device, place), new RecoveryMark(now, reason, Transport: null));
+
+    /// <summary>起動したときに、回収すると決めたことを戻す（搬送は残していないので、まだ頼んでいないものとして）。</summary>
+    /// <exception cref="InvalidOperationException">その置き場所にプレートがないとき。</exception>
+    public void RestoreRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    {
+        if (!DecideRecovery(device, place, decidedAt, reason))
+        {
+            throw new InvalidOperationException($"装置 {device} の置き場所 {place} には、回収するプレートがありません。");
+        }
+    }
 
     public bool IsRecoveryDecided(DeviceId device, int place) => _recoveries.ContainsKey((device, place));
 

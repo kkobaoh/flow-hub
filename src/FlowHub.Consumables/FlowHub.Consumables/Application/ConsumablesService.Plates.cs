@@ -178,7 +178,11 @@ public sealed partial class ConsumablesService
             Apply(change);
             if (change is PlateRequestChange.Removed { Record: var refused })
             {
-                _stationPlates.NoteRefused(refused.Station); // 作れないと応答したステーションには、在庫か空のプレートが増えるまで頼まない
+                // 作れないと応答したステーションには、在庫か空のプレートが増えるまで頼まない
+                if (_stationPlates.NoteRefused(refused.Station))
+                {
+                    _persistence.SaveRefusedStation(refused.Station);
+                }
             }
 
             return change is not PlateRequestChange.Unchanged;
@@ -401,10 +405,12 @@ public sealed partial class ConsumablesService
 
             if (current is null)
             {
+                _persistence.DeletePlateNeededSince(device, place);
                 _platePlaces.NoteSettingRemoved(device, place);
             }
             else
             {
+                _persistence.SavePlateNeededSince(device, place, now);
                 _platePlaces.NoteSettingChanged(device, place, now);
             }
         }
@@ -474,7 +480,7 @@ public sealed partial class ConsumablesService
             _platePlaces.ClearWaiting(request.Device, request.Place);
 
             // ステーションへ返した：頼みを終える。在庫が増えたので、そのステーションにまた頼める（空のプレートの枚数は、ステーションの知らせを待つ）
-            _stationPlates.NoteStockArrived(station);
+            NoteStockArrived(station);
             Apply(_plateRequests.Close(plate));
             return;
         }
@@ -538,7 +544,7 @@ public sealed partial class ConsumablesService
                 _platePlaces.Place(device, place, plateType);
             }
 
-            return (unrecorded, _platePlaces.DecideRecovery(device, place, timeProvider.GetUtcNow(), PlateRecoveryReason.DeviceInstruction));
+            return (unrecorded, DecidePlateRecovery(device, place, PlateRecoveryReason.DeviceInstruction));
         }, cancellationToken).ConfigureAwait(false);
 
         if (unrecorded)
@@ -632,7 +638,30 @@ public sealed partial class ConsumablesService
         var items = _ledger.Items.Where(c => c.Location == plate).ToArray();
         if (items.Length > 0 && items.All(c => _ledger.IsDiscardRequested(c.Id)))
         {
-            _platePlaces.DecideRecovery(plate.Device, plate.Place, timeProvider.GetUtcNow(), PlateRecoveryReason.AllDiscarded);
+            DecidePlateRecovery(plate.Device, plate.Place, PlateRecoveryReason.AllDiscarded);
+        }
+    }
+
+    /// <summary>置き場所のプレートを回収すると決め、決めたら残す（ロックの中で呼ぶ）。</summary>
+    /// <returns>決めたか（プレートがないか、もう決めていれば false）。</returns>
+    private bool DecidePlateRecovery(DeviceId device, int place, PlateRecoveryReason reason)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (!_platePlaces.DecideRecovery(device, place, now, reason))
+        {
+            return false;
+        }
+
+        _persistence.SavePlateRecovery(device, place, now, reason);
+        return true;
+    }
+
+    /// <summary>ステーションに在庫が増えた。作れないと応答していたら、また頼めるようにして残す（ロックの中で呼ぶ）。</summary>
+    private void NoteStockArrived(StationId station)
+    {
+        if (_stationPlates.NoteStockArrived(station))
+        {
+            _persistence.DeleteRefusedStation(station);
         }
     }
 
@@ -668,8 +697,11 @@ public sealed partial class ConsumablesService
     {
         if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load } && _platePlaces.IsPlaced(device, place))
         {
+            // 置き場所が空き、回収の決定も消える（DB では、プレートの行と一緒に消える）。プレートが要るようになった時刻は、空いた今
+            var now = timeProvider.GetUtcNow();
             _persistence.DeletePlacedPlate(device, place);
-            _platePlaces.Lift(device, place, timeProvider.GetUtcNow());
+            _persistence.SavePlateNeededSince(device, place, now);
+            _platePlaces.Lift(device, place, now);
         }
     }
 
@@ -681,6 +713,7 @@ public sealed partial class ConsumablesService
     {
         if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load })
         {
+            _persistence.DeletePlateRecovery(device, place);
             _platePlaces.ForgetRecovery(device, place);
         }
     }

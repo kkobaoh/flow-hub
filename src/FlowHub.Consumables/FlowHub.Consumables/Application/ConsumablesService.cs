@@ -140,11 +140,19 @@ public sealed partial class ConsumablesService(
             _stationSelection = configuration.StationSelection;
             _plateCarrier = configuration.PlateCarrier;
             var started = timeProvider.GetUtcNow();
+            foreach (var since in configuration.PlateNeededSince)
+            {
+                Layout(since.Device);
+                _platePlaces.NoteSettingChanged(since.Device, since.Place, since.Since);
+            }
+
             foreach (var (device, setting) in _catalog.Settings)
             {
-                foreach (var place in setting.Places.Keys)
+                foreach (var place in setting.Places.Keys.Where(p => !configuration.PlateNeededSince.Any(n => n.Device == device && n.Place == p)))
                 {
-                    _platePlaces.NoteSettingChanged(device, place, started); // 空いた時刻はわからないので、起動した時刻から
+                    // 残していなければ（この仕組みより前の DB）、空いた時刻はわからないので、起動した時刻から数えて残す
+                    _persistence.SavePlateNeededSince(device, place, started);
+                    _platePlaces.NoteSettingChanged(device, place, started);
                 }
             }
 
@@ -153,6 +161,17 @@ public sealed partial class ConsumablesService(
             {
                 Layout(placed.Device);
                 _platePlaces.Place(placed.Device, placed.Place, placed.PlateType);
+            }
+
+            foreach (var recovery in configuration.PlateRecoveries)
+            {
+                _platePlaces.RestoreRecovery(recovery.Device, recovery.Place, recovery.DecidedAt, recovery.Reason);
+            }
+
+            foreach (var refused in configuration.RefusedStations)
+            {
+                Station(refused);
+                _stationPlates.NoteRefused(refused);
             }
             foreach (var empty in configuration.EmptyPlates)
             {

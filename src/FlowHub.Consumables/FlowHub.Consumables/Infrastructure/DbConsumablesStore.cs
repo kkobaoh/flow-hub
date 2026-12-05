@@ -235,6 +235,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var setting = await context.Settings.FindAsync([SettingsId], cancellationToken).ConfigureAwait(false);
         var emptyPlates = await context.EmptyPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var reportNumbers = await context.EmptyPlatesReportNumbers.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var plateRecoveries = await context.PlateRecoveries.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var plateNeededSince = await context.PlateNeededSince.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var refusedStations = await context.RefusedStations.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
         var placedPlates = await context.PlacedPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -321,6 +324,16 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(p => p.DeviceId, StringComparer.Ordinal)
                 .ThenBy(p => p.Place)
                 .Select(p => new PlacedPlateConfiguration(new DeviceId(p.DeviceId), p.Place, new PlateTypeId(p.PlateTypeId)))],
+            PlateRecoveries = [.. plateRecoveries
+                .OrderBy(r => r.DeviceId, StringComparer.Ordinal)
+                .ThenBy(r => r.Place)
+                .Select(r => new PlateRecoveryConfiguration(
+                    new DeviceId(r.DeviceId), r.Place, new DateTimeOffset(r.DecidedAtUtcTicks, TimeSpan.Zero), Enum.Parse<PlateRecoveryReason>(r.Reason)))],
+            PlateNeededSince = [.. plateNeededSince
+                .OrderBy(n => n.DeviceId, StringComparer.Ordinal)
+                .ThenBy(n => n.Place)
+                .Select(n => new PlateNeededSinceConfiguration(new DeviceId(n.DeviceId), n.Place, new DateTimeOffset(n.SinceUtcTicks, TimeSpan.Zero)))],
+            RefusedStations = [.. refusedStations.Select(r => r.StationId).Order(StringComparer.Ordinal).Select(id => new StationId(id))],
         };
     }
 
@@ -717,6 +730,81 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         if (context.PlacedPlates.Find(device.Value, place) is { } row)
         {
             context.PlacedPlates.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        var row = context.PlateRecoveries.Find(device.Value, place);
+        if (row is null)
+        {
+            row = new PlateRecoveryRow { DeviceId = device.Value, Place = place };
+            context.PlateRecoveries.Add(row);
+        }
+
+        row.DecidedAtUtcTicks = decidedAt.UtcTicks;
+        row.Reason = reason.ToString();
+        context.SaveChanges();
+    }
+
+    public void DeletePlateRecovery(DeviceId device, int place)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        if (context.PlateRecoveries.Find(device.Value, place) is { } row)
+        {
+            context.PlateRecoveries.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        var row = context.PlateNeededSince.Find(device.Value, place);
+        if (row is null)
+        {
+            row = new PlateNeededSinceRow { DeviceId = device.Value, Place = place };
+            context.PlateNeededSince.Add(row);
+        }
+
+        row.SinceUtcTicks = since.UtcTicks;
+        context.SaveChanges();
+    }
+
+    public void DeletePlateNeededSince(DeviceId device, int place)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        if (context.PlateNeededSince.Find(device.Value, place) is { } row)
+        {
+            context.PlateNeededSince.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SaveRefusedStation(StationId station)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        using var context = _createContext();
+        if (context.RefusedStations.Find(station.Value) is null)
+        {
+            context.RefusedStations.Add(new RefusedStationRow { StationId = station.Value });
+            context.SaveChanges();
+        }
+    }
+
+    public void DeleteRefusedStation(StationId station)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        using var context = _createContext();
+        if (context.RefusedStations.Find(station.Value) is { } row)
+        {
+            context.RefusedStations.Remove(row);
             context.SaveChanges();
         }
     }

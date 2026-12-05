@@ -532,6 +532,67 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 回収の決定と作れないと応答したステーションと置き場所の必要時刻を保存し次に開いたときに戻す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        var decidedAt = new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.FromHours(9));
+        store.SavePlacedPlate(Device, 1, new PlateTypeId("PL"));
+        store.SavePlacedPlate(Device, 2, new PlateTypeId("PL"));
+        store.SavePlateRecovery(Device, 1, decidedAt, PlateRecoveryReason.DeviceInstruction);
+        store.SavePlateRecovery(Device, 2, decidedAt, PlateRecoveryReason.AllDiscarded);
+        store.SavePlateRecovery(Device, 2, decidedAt.AddMinutes(1), PlateRecoveryReason.AllDiscarded); // 置き換える
+        store.SavePlateNeededSince(Device, 3, decidedAt.AddMinutes(-5));
+        store.SavePlateNeededSince(Device, 4, decidedAt);
+        store.DeletePlateNeededSince(Device, 4);
+        store.SaveRefusedStation(Station);
+        store.SaveRefusedStation(Station); // 2回でもよい
+
+        var configuration = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal(
+            [
+                new PlateRecoveryConfiguration(Device, 1, decidedAt, PlateRecoveryReason.DeviceInstruction),
+                new PlateRecoveryConfiguration(Device, 2, decidedAt.AddMinutes(1), PlateRecoveryReason.AllDiscarded),
+            ],
+            configuration.PlateRecoveries);
+        Assert.Equal([new PlateNeededSinceConfiguration(Device, 3, decidedAt.AddMinutes(-5))], configuration.PlateNeededSince);
+        Assert.Equal([Station], configuration.RefusedStations);
+
+        // 再起動したら、回収の搬送をまた頼む（搬送は残していないので、まだ頼んでいないものとして戻す）
+        using var service = ServiceFrom(configuration, store);
+        Assert.Equal(
+            [(Device, 1, decidedAt, PlateRecoveryReason.DeviceInstruction), (Device, 2, decidedAt.AddMinutes(1), PlateRecoveryReason.AllDiscarded)],
+            service.PlatesToRecover().Select(r => (r.Device, r.Place, r.DecidedAt, r.Reason)));
+
+        store.DeletePlateRecovery(Device, 1);
+        store.DeleteRefusedStation(Station);
+        var after = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal([2], after.PlateRecoveries.Select(r => r.Place));
+        Assert.Empty(after.RefusedStations);
+    }
+
+    [Fact]
+    public async Task 装置の指示で回収すると決めたら保存し再起動しても回収を頼む()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        var plated = new DeviceId("DP");
+        await store.AddDeviceAsync(new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 2), Token);
+        store.SavePlacedPlate(plated, 2, new PlateTypeId("PL"));
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            await service.ReportPlateRecoveryRequestedAsync(plated, 2, Token);
+        }
+
+        var reopened = await OpenAsync();
+        using var restarted = ServiceFrom(await reopened.LoadAsync(Token), reopened);
+        var recovery = Assert.Single(restarted.PlatesToRecover());
+        Assert.Equal((plated, 2, PlateRecoveryReason.DeviceInstruction), (recovery.Device, recovery.Place, recovery.Reason));
+    }
+
+    [Fact]
     public async Task ステーションの選び方を保存し次に開いたときに戻す()
     {
         var store = await OpenAsync();

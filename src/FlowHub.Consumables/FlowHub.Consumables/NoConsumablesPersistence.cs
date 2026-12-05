@@ -78,6 +78,30 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    {
+    }
+
+    public void DeletePlateRecovery(DeviceId device, int place)
+    {
+    }
+
+    public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since)
+    {
+    }
+
+    public void DeletePlateNeededSince(DeviceId device, int place)
+    {
+    }
+
+    public void SaveRefusedStation(StationId station)
+    {
+    }
+
+    public void DeleteRefusedStation(StationId station)
+    {
+    }
+
     public void DeleteVariety(VarietyId variety)
     {
     }
