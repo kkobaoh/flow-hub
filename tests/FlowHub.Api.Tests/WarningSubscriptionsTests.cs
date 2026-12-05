@@ -218,7 +218,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -422,5 +422,15 @@ public class WarningSubscriptionsTests
         await bus.FlushAsync(TestContext.Current.CancellationToken);
         Assert.Single(provider.Entries); // 2回目からはログだけ
         Assert.Empty(board.Recent);
+    }
+
+    [Fact]
+    public async Task 運べるAGVがいない搬送を警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new TransportUnassignable(EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", UnassignableReason.NoRoute, new CarrierTypeId("X"), new PanelId("ST")));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Equal("搬送 #7 を運べる AGV がいません", notice.Title);
+        Assert.Contains("搬送元 ST へ行けません", notice.Detail, StringComparison.Ordinal);
     }
 }

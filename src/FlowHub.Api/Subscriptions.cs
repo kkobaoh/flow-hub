@@ -31,6 +31,7 @@ internal static class ApiSubscriptions
         // 配車から
         subscriptions.Subscribe(() => new TransportInterruptedNotifier(loggerFactory.CreateLogger<TransportInterruptedNotifier>(), notices));
         subscriptions.Subscribe(() => new MoveBlockedNotifier(loggerFactory.CreateLogger<MoveBlockedNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransportUnassignableNotifier(loggerFactory.CreateLogger<TransportUnassignableNotifier>(), notices));
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
@@ -670,4 +671,29 @@ internal sealed partial class StationPickFailedNotifier(ILogger<StationPickFaile
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} に出す消耗品を頼みましたが、{Varieties} はこの回は届けません（{Problem}。返った ID：{Returned}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string station, string varieties, string problem, string returned, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>割り当て待ちの搬送に、運べる AGV がいない（待ちはじめに1回）。</summary>
+internal sealed partial class TransportUnassignableNotifier(ILogger<TransportUnassignableNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportUnassignable>
+{
+    public Task HandleAsync(TransportUnassignable integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var why = integrationEvent.Reason switch
+        {
+            UnassignableReason.NoAgvForCarrier => $"キャリアの種類 {integrationEvent.Carrier} の AGV で、システムが動かせるもの（オートか割り当て停止）がいません。",
+            UnassignableReason.NoAgvForSpecialTransfer => $"キャリアの種類 {integrationEvent.Carrier} の AGV で、特殊消耗品受け渡しパネルを走れるものがいません。",
+            UnassignableReason.NoRoute => $"キャリアの種類 {integrationEvent.Carrier} の AGV はいますが、どの AGV からも搬送元 {integrationEvent.Source} へ行けません。",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Reason, "知らないわけです。"),
+        };
+        Log(logger, integrationEvent.Transport.Value, why, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            $"搬送 #{integrationEvent.Transport.Value} を運べる AGV がいません",
+            $"{why}運べる AGV がそろうまで、割り当てを待ちます。AGV と AGV の種類の登録、コントロールステータス、マップを確かめてください。",
+            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 #{Transport} を運べる AGV がいないので、割り当てを待ちます。{Why} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, long transport, string why, Guid eventId, string correlationId, Guid? causationId);
 }

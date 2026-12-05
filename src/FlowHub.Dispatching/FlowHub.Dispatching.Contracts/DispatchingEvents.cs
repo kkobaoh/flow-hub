@@ -48,6 +48,26 @@ public sealed record TransportCompleted(EventMetadata Metadata, TransportId Tran
 /// <summary>搬送を中断した（AGV の異常、または経路が見つからない）。画面で知らせる。</summary>
 public sealed record TransportInterrupted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
 
+/// <summary>
+/// 割り当て待ちの搬送に、運べる AGV がいない（待ちはじめに1回、画面で知らせる。わけが変わったら、また知らせる。基本の原則5。2026-12-05 に決定）。
+/// AGV が空くのを待っているだけのときは、知らせない。
+/// </summary>
+/// <param name="Source">搬送元の受け渡しパネル。</param>
+public sealed record TransportUnassignable(EventMetadata Metadata, TransportId Transport, string Requester, UnassignableReason Reason, CarrierTypeId Carrier, PanelId Source) : IIntegrationEvent;
+
+/// <summary>運べる AGV がいないわけ。</summary>
+public enum UnassignableReason
+{
+    /// <summary>そのキャリアの種類で、システムが動かせる AGV（オートか割り当て停止）が1台もいない。</summary>
+    NoAgvForCarrier,
+
+    /// <summary>そのキャリアの種類の AGV はいるが、特殊消耗品受け渡しパネルを走れるものがいない。</summary>
+    NoAgvForSpecialTransfer,
+
+    /// <summary>運べる AGV はいるが、位置のわかるどの AGV からも、搬送元へ行けない。</summary>
+    NoRoute,
+}
+
 /// <summary>行ける充電ポートがない。空いたら向かわせる。画面で知らせる。</summary>
 public sealed record NoChargingPortAvailable(EventMetadata Metadata, AgvId Agv) : IIntegrationEvent;
 

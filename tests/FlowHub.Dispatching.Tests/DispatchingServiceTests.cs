@@ -1249,4 +1249,31 @@ public class DispatchingServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
         Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
     }
+
+    // ---- 運べる AGV がいない搬送（原則5。plan.md PR-15） ----
+
+    [Fact]
+    public async Task キャリアの合うAGVがいない搬送は待ちはじめに1回だけ知らせる()
+    {
+        var (service, _, events) = Setup(A);
+
+        var id = await service.RequestTransportAsync(Order() with { Carrier = new CarrierTypeId("Y") }, None);
+        await service.RequestTransportAsync(Order() with { Carrier = new CarrierTypeId("Y") }, None); // 割り当てをやり直しても、同じ搬送はもう知らせない
+
+        var noticed = events.Of<TransportUnassignable>().ToArray();
+        Assert.Equal(2, noticed.Length);
+        Assert.Equal((id, UnassignableReason.NoAgvForCarrier, new CarrierTypeId("Y"), S), (noticed[0].Transport, noticed[0].Reason, noticed[0].Carrier, noticed[0].Source));
+        Assert.NotEqual(noticed[0].Transport, noticed[1].Transport);
+    }
+
+    [Fact]
+    public async Task AGVが空くのを待っているだけのときは知らせない()
+    {
+        var (service, _, events) = Setup(A);
+
+        await service.RequestTransportAsync(Order(), None); // AGV-1 に割り当てる
+        await service.RequestTransportAsync(Order(), None); // AGV-1 が空くのを待つ
+
+        Assert.Empty(events.Of<TransportUnassignable>());
+    }
 }

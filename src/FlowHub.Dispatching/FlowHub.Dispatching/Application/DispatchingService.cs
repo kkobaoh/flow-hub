@@ -30,6 +30,9 @@ public sealed class DispatchingService(
     private readonly Dictionary<TransportId, Transport> _transports = [];
     private readonly Dictionary<AgvId, AgvDispatch> _agvs = [];
 
+    /// <summary>運べる AGV がいないと知らせた、割り当て待ちの搬送と、そのわけ（わけが変わるか、割り当てるまで、もう知らせない）。</summary>
+    private readonly Dictionary<TransportId, UnassignableReason> _unassignableNoticed = [];
+
     /// <summary>積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV。</summary>
     private readonly Dictionary<TransportId, AgvId> _cargoHolders = [];
 
@@ -861,6 +864,56 @@ public sealed class DispatchingService(
         {
             Agv(assignment.Transport.AssignedAgv!).Active = assignment.Transport;
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
+        }
+
+        await NoticeUnassignableAsync(specialPanels, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// まだ割り当て待ちの搬送のうち、運べる AGV がいないものを、待ちはじめに1回知らせる（わけが変わったら、また知らせる）。
+    /// AGV 自身が搬送元の搬送（積んだまま止まった AGV）は、その AGV を待つだけなので、ここでは扱わない。
+    /// </summary>
+    private async Task NoticeUnassignableAsync(HashSet<PanelId> specialPanels, CancellationToken cancellationToken)
+    {
+        var map = CurrentMap();
+        var waiting = _queue.Waiting.Where(t => t.Request.FromAgv is null).ToArray();
+        foreach (var id in _unassignableNoticed.Keys.Where(id => waiting.All(t => t.Id != id)).ToArray())
+        {
+            _unassignableNoticed.Remove(id); // 割り当てたか、取りやめた
+        }
+
+        foreach (var transport in waiting)
+        {
+            var source = transport.Request.Source.Panel;
+            var request = new AssignmentRequest(source, transport.Request.Carrier, specialPanels.Contains(source) || specialPanels.Contains(transport.Request.Destination.Panel));
+            var agvs = _agvs.Keys.Select(id =>
+            {
+                var view = traffic.GetAgv(id);
+                var reach = view.StopsAt is KnownAgvPosition at
+                    ? PathDistance.Shortest(map, at.Panel, source, view.CanTravelSpecialTransfer) is null ? ReachToSource.NoRoute : ReachToSource.Reachable
+                    : ReachToSource.PositionUnknown;
+                return new AgvReach(id, Agv(id).Carrier, IsSystemControlled(id), view.CanTravelSpecialTransfer, reach);
+            });
+            switch (Unassignable.Of(request, agvs))
+            {
+                case WaitingFor.NoCapableAgv { Reason: var reason }:
+                    if (_unassignableNoticed.TryGetValue(transport.Id, out var noticed) && noticed == reason)
+                    {
+                        break;
+                    }
+
+                    _unassignableNoticed[transport.Id] = reason;
+                    await PublishAsync(
+                        $"transport:{transport.Id}",
+                        m => new TransportUnassignable(m, transport.Id, transport.Request.Requester, reason, transport.Request.Carrier, source),
+                        cancellationToken).ConfigureAwait(false);
+                    break;
+                case WaitingFor.FreeAgv:
+                    _unassignableNoticed.Remove(transport.Id); // 運べる AGV が戻ったので、また知らせられる
+                    break;
+                default:
+                    throw new InvalidOperationException("知らない待ち方です。");
+            }
         }
     }
 
