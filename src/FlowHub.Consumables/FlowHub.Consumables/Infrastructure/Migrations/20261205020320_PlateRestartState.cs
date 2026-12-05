@@ -7,6 +7,8 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class PlateRestartState : Migration
     {
+        private static readonly string[] PlaceKey = ["DeviceId", "Place"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -49,7 +51,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         columns: x => new { x.DeviceId, x.Place },
                         principalSchema: "consumables",
                         principalTable: "placed_plates",
-                        principalColumns: new[] { "DeviceId", "Place" },
+                        principalColumns: PlaceKey,
                         onDelete: ReferentialAction.Cascade);
                 });
 
