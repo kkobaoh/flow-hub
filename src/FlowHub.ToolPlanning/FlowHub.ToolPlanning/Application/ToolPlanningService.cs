@@ -623,7 +623,7 @@ public sealed class ToolPlanningService(
 
         foreach (var (id, carried) in _trips.CarriedTrips)
         {
-            if (carried.Device is { } device && !IsStillNeeded(TripKind.Delivery, device, carried.Cargo))
+            if (carried.Destination is CarriedDestination.Deliver { Device: var device } && !IsStillNeeded(TripKind.Delivery, device, carried.Cargo))
             {
                 await dispatching.CancelAsync(id, cancellationToken).ConfigureAwait(false);
             }
@@ -707,7 +707,7 @@ public sealed class ToolPlanningService(
                     continue;
                 }
 
-                await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), Device: null, CargoRemains: false), consumables.StationEndpoint(station), now, cancellationToken).ConfigureAwait(false);
+                await RequestCarriedAsync(new CarriedTrip(loadedBy, carried.Select(c => c.Id).ToArray(), CarriedDestination.Return), consumables.StationEndpoint(station), now, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -717,7 +717,7 @@ public sealed class ToolPlanningService(
             }
 
             consumables.ReserveForDelivery(deliver.Device, deliver.Picks);
-            var trip = new CarriedTrip(loadedBy, deliver.Picks, deliver.Device, deliver.CargoRemains);
+            var trip = new CarriedTrip(loadedBy, deliver.Picks, new CarriedDestination.Deliver(deliver.Device, deliver.CargoRemains));
             await RequestCarriedAsync(trip, consumables.DeviceEndpoint(deliver.Device), deliver.NeededBy, cancellationToken).ConfigureAwait(false);
         }
     }
@@ -747,7 +747,7 @@ public sealed class ToolPlanningService(
             }
 
             consumables.RedirectPlate(plate.Id, destination.Device, destination.Place);
-            await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, destination.Device, CargoRemains: false), device, destination.NeededBy, cancellationToken, cargo).ConfigureAwait(false);
+            await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, new CarriedDestination.Deliver(destination.Device, CargoRemains: false)), device, destination.NeededBy, cancellationToken, cargo).ConfigureAwait(false);
             return;
         }
 
@@ -759,7 +759,7 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, Device: null, CargoRemains: false), station, now, cancellationToken, cargo).ConfigureAwait(false);
+        await RequestCarriedAsync(new CarriedTrip(loadedBy, plate.Made, CarriedDestination.Return), station, now, cancellationToken, cargo).ConfigureAwait(false);
     }
 
     /// <param name="cargoRefs">配車に渡す、運ぶものの参照。省略したら、消耗品の ID。プレートなら、プレートの参照。</param>

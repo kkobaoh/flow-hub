@@ -168,3 +168,25 @@ public enum AgvLinkSender
 
 /// <summary>AGV の今の位置（パネルと絶対角度）。</summary>
 public sealed record AgvLinkPosition(PanelId Panel, Heading Heading);
+
+/// <summary>AGV に教える位置の答え（わかっている位置か、わからないか）。</summary>
+public abstract record AgvLinkPositionAnswer
+{
+    private AgvLinkPositionAnswer()
+    {
+    }
+
+    /// <summary>位置がわからない（まだ位置リセットをしていない、所在がわからない）。</summary>
+    public static AgvLinkPositionAnswer Unknown { get; } = new UnknownPosition();
+
+    /// <summary>最後に把握していた位置。</summary>
+    public sealed record Known(AgvLinkPosition Position) : AgvLinkPositionAnswer;
+
+    /// <summary>位置がわからない。</summary>
+    public sealed record UnknownPosition : AgvLinkPositionAnswer
+    {
+        internal UnknownPosition()
+        {
+        }
+    }
+}

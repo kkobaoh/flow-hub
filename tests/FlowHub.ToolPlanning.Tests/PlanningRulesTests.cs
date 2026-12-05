@@ -54,13 +54,13 @@ public class PlanningRulesTests
 
         // AGV 自身を搬送元にして、一部だけ届ける
         var partial = new TransportId(2);
-        book.NoteRequested(partial, new CarriedTrip(first, [A1], D1, CargoRemains: true));
+        book.NoteRequested(partial, new CarriedTrip(first, [A1], new CarriedDestination.Deliver(D1, CargoRemains: true)));
         Assert.True(book.HasCarriedTripFor(first));
         book.Complete(partial);
         Assert.Equal([first], book.Held); // まだ積んだまま
 
         var rest = new TransportId(3);
-        book.NoteRequested(rest, new CarriedTrip(first, [A2], Device: null, CargoRemains: false));
+        book.NoteRequested(rest, new CarriedTrip(first, [A2], CarriedDestination.Return));
         book.Complete(rest);
         Assert.Empty(book.Held);
         Assert.False(book.HasCarriedTripFor(first));
@@ -73,7 +73,7 @@ public class PlanningRulesTests
         var first = new TransportId(1);
         book.NoteRequested(first, Delivery(A1));
         book.Cancel(first, loaded: true);
-        book.NoteRequested(new TransportId(2), new CarriedTrip(first, [A1], D1, CargoRemains: false));
+        book.NoteRequested(new TransportId(2), new CarriedTrip(first, [A1], new CarriedDestination.Deliver(D1, CargoRemains: false)));
 
         var cancellation = book.Cancel(new TransportId(2), loaded: true);
 
@@ -101,8 +101,8 @@ public class PlanningRulesTests
         var book = new TripBook();
         book.NoteRequested(new TransportId(1), Delivery(A1) with { Method = TransportMethod.OneTimeKanban });
         book.NoteRequested(new TransportId(2), Delivery(A2) with { Kind = TripKind.Recovery });
-        book.NoteRequested(new TransportId(3), new CarriedTrip(new TransportId(9), [B1], D1, CargoRemains: false));
-        book.NoteRequested(new TransportId(4), new CarriedTrip(new TransportId(9), [B1], Device: null, CargoRemains: false));
+        book.NoteRequested(new TransportId(3), new CarriedTrip(new TransportId(9), [B1], new CarriedDestination.Deliver(D1, CargoRemains: false)));
+        book.NoteRequested(new TransportId(4), new CarriedTrip(new TransportId(9), [B1], CarriedDestination.Return));
 
         Assert.Equal(
             [

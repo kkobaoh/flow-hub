@@ -96,8 +96,12 @@ public static class AgvEndpoints
             return Results.NoContent(); // 種類が決まっていない AGV の位置は、わからない
         }
 
-        var position = await traffic.PositionAsync(id, cancellationToken).ConfigureAwait(false);
-        return position is null ? Results.NoContent() : Json(AgvMessages.Position(position));
+        return await traffic.PositionAsync(id, cancellationToken).ConfigureAwait(false) switch
+        {
+            AgvLinkPositionAnswer.Known known => Json(AgvMessages.Position(known.Position)),
+            AgvLinkPositionAnswer.UnknownPosition => Results.NoContent(),
+            var answer => throw new InvalidOperationException($"知らない位置の答えです（{answer}）。"),
+        };
     }
 
     /// <summary>

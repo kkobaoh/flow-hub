@@ -4,12 +4,46 @@ using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
+/// <summary>AGV に積んだままのものの行き先（装置へ届けるか、ステーションへ返すか）。</summary>
+internal abstract record CarriedDestination
+{
+    private CarriedDestination()
+    {
+    }
+
+    /// <summary>返すとき（いつも、すべて降ろす）。</summary>
+    public static CarriedDestination Return { get; } = new ReturnToStation();
+
+    /// <summary>装置へ届ける。</summary>
+    /// <param name="CargoRemains">降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。</param>
+    public sealed record Deliver(DeviceId Device, bool CargoRemains) : CarriedDestination;
+
+    /// <summary>ステーションへ返す。</summary>
+    public sealed record ReturnToStation : CarriedDestination
+    {
+        internal ReturnToStation()
+        {
+        }
+    }
+}
+
 /// <summary>
-/// AGV 自身を搬送元にした要求。届けるなら届け先の装置、返すなら null。
+/// AGV 自身を搬送元にした要求。
 /// </summary>
 /// <param name="LoadedBy">そのものを積んだ、取りやめた搬送（AGV を指す）。</param>
-/// <param name="CargoRemains">降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。</param>
-internal sealed record CarriedTrip(TransportId LoadedBy, IReadOnlyList<ConsumableId> Cargo, DeviceId? Device, bool CargoRemains);
+internal sealed record CarriedTrip(TransportId LoadedBy, IReadOnlyList<ConsumableId> Cargo, CarriedDestination Destination)
+{
+    /// <summary>降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。返すときは、いつもすべて降ろす。</summary>
+    public bool CargoRemains => Destination is CarriedDestination.Deliver { CargoRemains: true };
+
+    /// <summary>搬送の目的。</summary>
+    public TransportPurpose Purpose => Destination switch
+    {
+        CarriedDestination.Deliver => TransportPurpose.DeliveryFromAgv,
+        CarriedDestination.ReturnToStation => TransportPurpose.ReturnFromAgv,
+        _ => throw new InvalidOperationException($"知らない行き先です（{Destination}）。"),
+    };
+}
 
 /// <summary>出した搬送の要求の中身（プレートを届ける搬送を除く）。</summary>
 internal sealed record TripSummary(TransportId Transport, TransportPurpose Purpose, TransportMethod Method, IReadOnlyList<ConsumableId> Cargo);
@@ -72,7 +106,7 @@ internal sealed class TripBook
     public IReadOnlyList<TripSummary> Summaries() =>
     [
         .. _requests.Select(pair => new TripSummary(pair.Key, pair.Value.Kind == TripKind.Delivery ? TransportPurpose.Delivery : TransportPurpose.Recovery, pair.Value.Method, pair.Value.Cargo)),
-        .. _carriedTrips.Select(pair => new TripSummary(pair.Key, pair.Value.Device is null ? TransportPurpose.ReturnFromAgv : TransportPurpose.DeliveryFromAgv, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
+        .. _carriedTrips.Select(pair => new TripSummary(pair.Key, pair.Value.Purpose, TransportMethod.OneTimeKanban, pair.Value.Cargo)),
         .. _plateRecoveries.Select(pair => new TripSummary(pair.Key, TransportPurpose.Recovery, TransportMethod.Kanban, pair.Value.Cargo)),
     ];
 

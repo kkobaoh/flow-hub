@@ -429,13 +429,13 @@ public sealed partial class ConsumablesService
         switch ((requested.Side, device, station))
         {
             case (TransferSide.Load, null, { } from):
-                _pending[requested.Transport] = new PendingTransfer(null, from, TransferSide.Load, request.Made, PendingTransfer.NoSlots) { Plate = plate };
+                _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Station(from), TransferSide.Load, request.Made) { Plate = plate };
                 outbox.Add(new OutboundCall(new StationPartner(from), ExternalCall.TransferPermission, ct => stations.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, plate, ct)));
                 break;
             case (TransferSide.Unload, null, { } back):
                 // 積んだまま止まったプレートを、出したステーションへ返す（載っているものは、ステーションの在庫に戻る）
                 var returned = _ledger.Carried(LoadedBy(request, requested.Transport)).Select(c => c.Id).ToArray();
-                _pending[requested.Transport] = new PendingTransfer(null, back, TransferSide.Unload, returned, PendingTransfer.NoSlots) { Plate = plate };
+                _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Station(back), TransferSide.Unload, returned) { Plate = plate };
                 outbox.Add(new OutboundCall(new StationPartner(back), ExternalCall.TransferPermission, ct => stations.GrantPlateTransferAsync(back, requested.Transport, TransferSide.Unload, plate, ct)));
                 break;
             case (TransferSide.Unload, { } to, null):
@@ -444,7 +444,7 @@ public sealed partial class ConsumablesService
                     .OrderBy(id => request.Made.ToList().IndexOf(id) is var i && i >= 0 ? i : int.MaxValue)
                     .ThenBy(id => id.Value, StringComparer.Ordinal)
                     .ToArray();
-                _pending[requested.Transport] = new PendingTransfer(to, null, TransferSide.Unload, cargo, PendingTransfer.NoSlots) { Plate = plate, Place = request.Place };
+                _pending[requested.Transport] = new PendingTransfer(new TransferEnd.PlatePlace(to, request.Place), TransferSide.Unload, cargo) { Plate = plate };
                 outbox.Add(new OutboundCall(new DevicePartner(to), ExternalCall.TransferPermission, ct => devices.GrantPlateTransferAsync(to, requested.Transport, TransferSide.Unload, request.Place, cargo, ct)));
                 break;
             default:
@@ -475,7 +475,7 @@ public sealed partial class ConsumablesService
             return;
         }
 
-        if (pending.Station is { } station)
+        if (pending.End is TransferEnd.Station { Id: var station })
         {
             _platePlaces.ClearWaiting(request.Device, request.Place);
 
@@ -676,12 +676,12 @@ public sealed partial class ConsumablesService
         {
             case (TransferSide.Load, { } from, null) when from == device && _platePlaces.IsPlaced(device, place):
                 var onPlate = _ledger.Items.Where(c => c.Location == new OnPlate(device, place)).Select(c => c.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
-                _pending[requested.Transport] = new PendingTransfer(from, null, TransferSide.Load, onPlate, PendingTransfer.NoSlots) { Place = place };
+                _pending[requested.Transport] = new PendingTransfer(new TransferEnd.PlatePlace(from, place), TransferSide.Load, onPlate);
                 outbox.Add(new OutboundCall(new DevicePartner(from), ExternalCall.TransferPermission, ct => devices.GrantPlateTransferAsync(from, requested.Transport, TransferSide.Load, place, onPlate, ct)));
                 break;
             case (TransferSide.Unload, null, { } to):
                 var carried = _ledger.Carried(requested.Transport).Select(c => c.Id).ToArray();
-                _pending[requested.Transport] = new PendingTransfer(null, to, TransferSide.Unload, carried, PendingTransfer.NoSlots);
+                _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Station(to), TransferSide.Unload, carried);
                 outbox.Add(new OutboundCall(new StationPartner(to), ExternalCall.TransferPermission, ct => stations.GrantTransferAsync(to, requested.Transport, TransferSide.Unload, carried, ct)));
                 break;
             default:
@@ -695,7 +695,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     private void CompletePlateRecoveryTransfer(PendingTransfer pending)
     {
-        if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load } && _platePlaces.IsPlaced(device, place))
+        if (pending is { End: TransferEnd.PlatePlace { Device: var device, Place: var place }, Plate: null, Side: TransferSide.Load } && _platePlaces.IsPlaced(device, place))
         {
             // 置き場所が空き、回収の決定も消える（DB では、プレートの行と一緒に消える）。プレートが要るようになった時刻は、空いた今
             var now = timeProvider.GetUtcNow();
@@ -711,7 +711,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     private void AbandonPlateRecoveryTransfer(PendingTransfer pending)
     {
-        if (pending is { Device: { } device, Place: { } place, Plate: null, Side: TransferSide.Load })
+        if (pending is { End: TransferEnd.PlatePlace { Device: var device, Place: var place }, Plate: null, Side: TransferSide.Load })
         {
             _persistence.DeletePlateRecovery(device, place);
             _platePlaces.ForgetRecovery(device, place);

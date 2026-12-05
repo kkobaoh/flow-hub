@@ -21,8 +21,8 @@ public interface IAgvLink
     /// <param name="lastReceived">AGV が最後に受け取ったコマンドの番号（まだなければ -1）。</param>
     Task<IReadOnlyList<AgvOutgoingCommand>> TakeCommandsAsync(AgvId id, long lastReceived, CancellationToken cancellationToken);
 
-    /// <summary>AGV に教える今の位置。わからなければ null。</summary>
-    Task<AgvLinkPosition?> PositionAsync(AgvId id, CancellationToken cancellationToken);
+    /// <summary>AGV に教える今の位置（わかっている位置か、わからないか）。</summary>
+    Task<AgvLinkPositionAnswer> PositionAsync(AgvId id, CancellationToken cancellationToken);
 
     /// <summary>AGV からの通知を受け付ける。</summary>
     Task ReportAsync(AgvId id, AgvReport report, CancellationToken cancellationToken);

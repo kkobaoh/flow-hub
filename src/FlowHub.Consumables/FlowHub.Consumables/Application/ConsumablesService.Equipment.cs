@@ -254,7 +254,7 @@ public sealed partial class ConsumablesService
             || _plateRequests.All.Any(r => r.Device == device)
             || _ledger.HasDeliveryTo(device)
             || _ledger.HasDesignationTo(device)
-            || _pending.Values.Any(p => p.Device == device);
+            || _pending.Values.Any(p => p.IsAt(device));
     }
 
     /// <summary>
@@ -267,11 +267,11 @@ public sealed partial class ConsumablesService
     /// </summary>
     private bool IsKindInUseAt(StationId station, ConsumableKind kind) =>
         _ledger.Items.Any(c => c.Kind == kind && (c.Location is AtStation at && at.Station == station || c.Location is OnAgv || _ledger.IsReservedForRecovery(c.Id)))
-        || _pending.Values.Any(p => p.Station == station);
+        || _pending.Values.Any(p => p.IsAt(station));
 
     private bool IsStationInUse(StationId station) =>
         _ledger.Items.Any(c => c.Location is AtStation at && at.Station == station || c.Location is OnAgv)
-        || _pending.Values.Any(p => p.Station == station)
+        || _pending.Values.Any(p => p.IsAt(station))
         || _ledger.HasDeliveries
         || _ledger.HasRecoveries;
 

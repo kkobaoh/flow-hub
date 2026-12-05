@@ -38,11 +38,11 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
     public async Task<IReadOnlyList<AgvOutgoingCommand>> TakeCommandsAsync(AgvId id, long lastReceived, CancellationToken cancellationToken) =>
         [.. (await traffic.HandleCommandRequestAsync(id, lastReceived, cancellationToken).ConfigureAwait(false)).Select(ToPublic)];
 
-    /// <summary>AGV に教える今の位置。わからなければ null。</summary>
-    public async Task<AgvLinkPosition?> PositionAsync(AgvId id, CancellationToken cancellationToken) =>
+    /// <summary>AGV に教える今の位置（わかっている位置か、わからないか）。</summary>
+    public async Task<AgvLinkPositionAnswer> PositionAsync(AgvId id, CancellationToken cancellationToken) =>
         await traffic.HandlePositionRequestAsync(id, cancellationToken).ConfigureAwait(false) is { } pose
-            ? new AgvLinkPosition(new PanelId(pose.NodeId), new Heading(pose.Heading))
-            : null;
+            ? new AgvLinkPositionAnswer.Known(new AgvLinkPosition(new PanelId(pose.NodeId), new Heading(pose.Heading)))
+            : AgvLinkPositionAnswer.Unknown;
 
     /// <summary>AGV からの通知を受け付ける。</summary>
     public Task ReportAsync(AgvId id, AgvReport report, CancellationToken cancellationToken)

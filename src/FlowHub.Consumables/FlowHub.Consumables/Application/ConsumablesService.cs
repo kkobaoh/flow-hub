@@ -564,7 +564,7 @@ public sealed partial class ConsumablesService(
                     switch (SlotPlanner.Decide(Layout(deviceId), requested.Side, cargo, _ledger.Items, _pending.Values))
                     {
                         case SlotsDecided { Slots: var slots }:
-                            _pending[requested.Transport] = new PendingTransfer(deviceId, null, requested.Side, cargo, slots.ToDictionary(s => s.Consumable, s => s.Slot));
+                            _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Stocker(deviceId, slots.ToDictionary(s => s.Consumable, s => s.Slot)), requested.Side, cargo);
                             outbox.Add(new OutboundCall(new DevicePartner(deviceId), ExternalCall.TransferPermission, ct => devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, ct)));
                             break;
                         case SlotsRefused refusal:
@@ -579,7 +579,7 @@ public sealed partial class ConsumablesService(
                 else
                 {
                     var stationId = station!;
-                    _pending[requested.Transport] = new PendingTransfer(null, stationId, requested.Side, cargo, PendingTransfer.NoSlots);
+                    _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Station(stationId), requested.Side, cargo);
                     outbox.Add(new OutboundCall(new StationPartner(stationId), ExternalCall.TransferPermission, ct => stations.GrantTransferAsync(stationId, requested.Transport, requested.Side, cargo, ct)));
                 }
             }
@@ -665,7 +665,7 @@ public sealed partial class ConsumablesService(
                 var location = pending.LocationAfter(transport, id);
                 Put(_ledger[id] with { Location = location });
                 NoteArrival(id, location);
-                if (pending.Device is not null)
+                if (pending.IsAtDevice)
                 {
                     _ledger.ForgetAfterDeviceTransfer(pending.Side, id);
                 }

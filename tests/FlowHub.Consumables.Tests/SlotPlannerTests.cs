@@ -23,7 +23,7 @@ public class SlotPlannerTests
         new(id, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, location);
 
     private static PendingTransfer Unloading(DeviceId device, ConsumableId id, SlotRef slot) =>
-        new(device, null, TransferSide.Unload, [id], new Dictionary<ConsumableId, SlotRef> { [id] = slot });
+        new(new TransferEnd.Stocker(device, new Dictionary<ConsumableId, SlotRef> { [id] = slot }), TransferSide.Unload, [id]);
 
     [Fact]
     public void 降ろすときは空いているうち番号が一番小さいスロットから入れ先に決める()
@@ -109,8 +109,8 @@ public class SlotPlannerTests
     public void 受け渡しのあとの所在は積んだらAGVの中で降ろしたら相手で決まる()
     {
         var atDevice = Unloading(Device, A1, Slot(2));
-        var atStation = new PendingTransfer(null, new StationId("S1"), TransferSide.Unload, [A1], PendingTransfer.NoSlots);
-        var plate = new PendingTransfer(Device, null, TransferSide.Unload, [A1], PendingTransfer.NoSlots) { Plate = new PlateRequestId(1), Place = 2 };
+        var atStation = new PendingTransfer(new TransferEnd.Station(new StationId("S1")), TransferSide.Unload, [A1]);
+        var plate = new PendingTransfer(new TransferEnd.PlatePlace(Device, 2), TransferSide.Unload, [A1]) { Plate = new PlateRequestId(1) };
 
         Assert.Equal(new OnAgv(Transport), (atDevice with { Side = TransferSide.Load }).LocationAfter(Transport, A1));
         Assert.Equal(new AtTransferUnit(Device, SlotHint.At(Slot(2))), atDevice.LocationAfter(Transport, A1));

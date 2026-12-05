@@ -4,40 +4,67 @@ using FlowHub.Dispatching.Contracts;
 namespace FlowHub.Consumables.Domain;
 
 /// <summary>
+/// 受け渡しの相手（装置のストッカー、装置のプレートの置き場所、ステーションのどれか1つ）。
+/// </summary>
+internal abstract record TransferEnd
+{
+    private TransferEnd()
+    {
+    }
+
+    /// <summary>装置のストッカーとの受け渡し。</summary>
+    /// <param name="Slots">降ろすときの入れ先、積むときの取り出すスロット（決めていない消耗品は入れない）。</param>
+    public sealed record Stocker(DeviceId Device, IReadOnlyDictionary<ConsumableId, SlotRef> Slots) : TransferEnd;
+
+    /// <summary>装置のプレートの置き場所との受け渡し（プレートごと置く、取り出す）。</summary>
+    public sealed record PlatePlace(DeviceId Device, int Place) : TransferEnd;
+
+    /// <summary>ステーションとの受け渡し。</summary>
+    public sealed record Station(StationId Id) : TransferEnd;
+}
+
+/// <summary>
 /// 許可を出して、完了の通知を待っている受け渡し。
 /// </summary>
-/// <param name="Device">装置での受け渡しなら、その装置。</param>
-/// <param name="Station">ステーションでの受け渡しなら、そのステーション。</param>
+/// <param name="End">受け渡しの相手。</param>
 /// <param name="Expected">出し入れを頼んだ消耗品。</param>
-/// <param name="Slots">装置で降ろすときの入れ先、積むときの取り出すスロット。</param>
-internal sealed record PendingTransfer(
-    DeviceId? Device,
-    StationId? Station,
-    TransferSide Side,
-    IReadOnlyList<ConsumableId> Expected,
-    IReadOnlyDictionary<ConsumableId, SlotRef> Slots)
+internal sealed record PendingTransfer(TransferEnd End, TransferSide Side, IReadOnlyList<ConsumableId> Expected)
 {
-    /// <summary>スロットを決めない受け渡し（ステーションでの受け渡し、プレートの受け渡し）。</summary>
-    public static IReadOnlyDictionary<ConsumableId, SlotRef> NoSlots { get; } = new Dictionary<ConsumableId, SlotRef>();
-
-    /// <summary>プレートの搬送なら、頼んだプレート。</summary>
+    /// <summary>プレートを届ける搬送なら、頼んだプレート。</summary>
     public PlateRequestId? Plate { get; init; }
 
-    /// <summary>装置でプレートを降ろすなら、置き場所の番号。</summary>
-    public int? Place { get; init; }
+    /// <summary>その装置との受け渡しか（ストッカーでも、プレートの置き場所でも）。</summary>
+    public bool IsAt(DeviceId device) => End switch
+    {
+        TransferEnd.Stocker s => s.Device == device,
+        TransferEnd.PlatePlace p => p.Device == device,
+        TransferEnd.Station => false,
+        _ => throw new InvalidOperationException($"知らない受け渡しの相手です（{End}）。"),
+    };
+
+    /// <summary>そのステーションとの受け渡しか。</summary>
+    public bool IsAt(StationId station) => End is TransferEnd.Station s && s.Id == station;
+
+    /// <summary>装置との受け渡しか（ストッカーでも、プレートの置き場所でも）。</summary>
+    public bool IsAtDevice => End is TransferEnd.Stocker or TransferEnd.PlatePlace;
+
+    /// <summary>装置のストッカーで決めたスロット（ストッカーとの受け渡しでなければ、なし）。</summary>
+    public IEnumerable<SlotRef> Slots => End is TransferEnd.Stocker s ? s.Slots.Values : [];
 
     /// <summary>
-    /// 受け渡しが終わったあとの、消耗品の所在。積んだら AGV の中。降ろしたら、プレートなら置き場所、装置なら受け渡し部（入れ先のスロットつき）、
-    /// ステーションならステーション。
+    /// 受け渡しが終わったあとの、消耗品の所在。積んだら AGV の中。降ろしたら、プレートの置き場所ならプレートの上、
+    /// ストッカーなら受け渡し部（入れ先のスロットつき）、ステーションならステーション。
     /// </summary>
     public ConsumableLocation LocationAfter(TransportId transport, ConsumableId id) =>
         Side == TransferSide.Load
             ? new OnAgv(transport)
-            : this is { Device: { } plateDevice, Place: { } place }
-                ? new OnPlate(plateDevice, place)
-            : Device is { } device
-                ? new AtTransferUnit(device, Slots.TryGetValue(id, out var slot) ? SlotHint.At(slot) : SlotHint.None)
-                : new AtStation(Station!);
+            : End switch
+            {
+                TransferEnd.PlatePlace p => new OnPlate(p.Device, p.Place),
+                TransferEnd.Stocker s => new AtTransferUnit(s.Device, s.Slots.TryGetValue(id, out var slot) ? SlotHint.At(slot) : SlotHint.None),
+                TransferEnd.Station s => new AtStation(s.Id),
+                _ => throw new InvalidOperationException($"知らない受け渡しの相手です（{End}）。"),
+            };
 }
 
 /// <summary>装置での受け渡しのスロットを決めた結果。</summary>
@@ -94,7 +121,7 @@ internal static class SlotPlanner
                 AtTransferUnit u => u.Device == target.Device && SlotOf(u.PlannedSlot) == target.Slot,
                 _ => false,
             });
-        return occupied || pending.Any(p => p.Device == target.Device && p.Side == TransferSide.Unload && p.Slots.Values.Contains(target.Slot));
+        return occupied || pending.Any(p => p.IsAt(target.Device) && p.Side == TransferSide.Unload && p.Slots.Contains(target.Slot));
     }
 
     /// <summary>
@@ -112,7 +139,7 @@ internal static class SlotPlanner
                 _ => null,
             })
             .OfType<SlotRef>()
-            .Concat(pending.Where(p => p.Device == device).SelectMany(p => p.Slots.Values))
+            .Concat(pending.Where(p => p.IsAt(device)).SelectMany(p => p.Slots))
             .ToHashSet();
 
     /// <summary>決まっていればそのスロット。</summary>
@@ -139,7 +166,7 @@ internal static class SlotPlanner
                 _ => null,
             })
             .OfType<SlotRef>()
-            .Concat(pending.Where(p => p.Device == device && p.Side == TransferSide.Unload).SelectMany(p => p.Slots.Values))
+            .Concat(pending.Where(p => p.IsAt(device) && p.Side == TransferSide.Unload).SelectMany(p => p.Slots))
             .ToHashSet();
         var homes = items
             .Select(c => c.Location is InProcessing processing && processing.Device == device ? SlotOf(processing.HomeSlot) : null)
