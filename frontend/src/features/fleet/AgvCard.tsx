@@ -222,7 +222,10 @@ export function AgvCard({
           <dt className="text-ink-muted">充電残量</dt>
           <dd className="m-0 flex items-center gap-2">
             {agv.batteryPercent === null ? (
-              '不明'
+              // 充電残量が届くまで、配車は搬送を割り当てない（基本の原則2）。そのわけも出す
+              <span>
+                不明<span className="text-xs text-ink-muted">（届くまで搬送を割り当てません）</span>
+              </span>
             ) : (
               <>
                 <span className="h-2 flex-1 overflow-hidden rounded bg-track">

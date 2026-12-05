@@ -81,7 +81,7 @@ describe('AgvCard', () => {
   it('充電残量がまだ届いていなければ「不明」、搬送がなければ「なし」と出す', () => {
     const { container } = render(<AgvCard {...props({ agv: { ...agv, batteryPercent: null } })} />);
 
-    expect(container.textContent).toContain('不明');
+    expect(container.textContent).toContain('不明（届くまで搬送を割り当てません）');
     expect(container.textContent).toContain('なし');
   });
 
