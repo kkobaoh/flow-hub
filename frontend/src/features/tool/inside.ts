@@ -1,6 +1,17 @@
 import { panelId } from '../routing/model';
-import type { CheckReason, DeviceStatus, HeldStatus, RecoveryReason, ServerCondition, StationItemStatus, StationStatus } from './api/equipmentStatus';
-import type { DeviceInside, HeldConsumable, SettingRow, Slot, Stocker } from './devices';
+import type {
+  CheckReason,
+  DeviceStatus,
+  HeldStatus,
+  PlatePlaceStatus,
+  PlateRecovery,
+  PlateStage,
+  RecoveryReason,
+  ServerCondition,
+  StationItemStatus,
+  StationStatus,
+} from './api/equipmentStatus';
+import type { DeviceInside, HeldConsumable, PlatePlaceBox, SettingRow, Slot, Stocker } from './devices';
 import { equipmentId } from './equipment';
 import type { Condition, StationInventory, StationItemState } from './station';
 
@@ -33,8 +44,61 @@ function heldOf(h: HeldStatus, where: string | null = null): HeldConsumable {
   }
 }
 
-/** スロットを、ストッカーの番号ごとにまとめる。 */
+/** プレートに載っている消耗品。廃棄リクエストを受けたものは、目立たせる。 */
+function plateItemOf(h: HeldStatus): HeldConsumable {
+  const item = heldOf(h);
+  return h.discardRequested && h.recovery.state === 'none' && !h.mismatched ? { ...item, note: `${item.note}・廃棄`, tone: 'collect' } : item;
+}
+
+export const plateStageLabel: Record<PlateStage, string> = {
+  requested: '応答を待っている',
+  accepted: '作れると応答',
+  made: 'できた。届ける途中',
+};
+
+/** 置いてあるプレートの様子の文。 */
+function placedState(recovery: PlateRecovery): Pick<PlatePlaceBox, 'state' | 'tone'> {
+  switch (recovery.state) {
+    case 'none':
+      return { state: 'プレートがある（まだ使う）', tone: 'ok' };
+    case 'decided': {
+      const why = recovery.reason === 'allDiscarded' ? 'すべて廃棄。' : '装置の指示で回収する。';
+      return { state: `${why}${recovery.waitingForProcessing ? '加工部のものが戻るのを待っている' : '回収を頼むのを待っている'}`, tone: 'attention' };
+    }
+    case 'requested': {
+      const doing = recovery.reason === 'allDiscarded' ? 'すべて廃棄。回収する途中' : '装置の指示で回収する途中';
+      return { state: `${doing}（搬送 #${recovery.transport}）`, tone: 'attention' };
+    }
+    default:
+      throw new Error(`知らない回収の様子です: ${JSON.stringify(recovery satisfies never)}`);
+  }
+}
+
+/** プレートの置き場所1つを、画面に出す形にする。 */
+function placeBoxOf(p: PlatePlaceStatus): PlatePlaceBox {
+  switch (p.plate.kind) {
+    case 'none':
+      return { number: p.place, plateType: null, items: [], state: '空き', tone: 'quiet' };
+    case 'requested':
+      return { number: p.place, plateType: null, items: [], state: `ステーション ${p.plate.station} に頼んでいる（${plateStageLabel[p.plate.stage]}）`, tone: 'quiet' };
+    case 'placed':
+      return { number: p.place, plateType: p.plate.plateType, items: p.plate.consumables.map(plateItemOf), ...placedState(p.plate.recovery) };
+    default:
+      throw new Error(`知らない置き場所のプレートです: ${JSON.stringify(p.plate satisfies never)}`);
+  }
+}
+
+/** スロットをストッカーの番号ごとにまとめ、プレートの置き場所があれば、そのあとに置き場所のストッカーを足す。 */
 function stockersOf(s: DeviceStatus): Stocker[] {
+  return [...slotStockersOf(s), ...(s.platePlaces.length === 0 ? [] : [plateStockerOf(s.platePlaces)])];
+}
+
+function plateStockerOf(places: readonly PlatePlaceStatus[]): Stocker {
+  return { name: `ストッカー（プレートの置き場所 ${places.length}枚）`, layout: 'plate', places: places.map(placeBoxOf) };
+}
+
+/** スロットを、ストッカーの番号ごとにまとめる。 */
+function slotStockersOf(s: DeviceStatus): Stocker[] {
   const byStocker = new Map<number, Slot[]>();
   for (const slot of s.stockerSlots) {
     const slots = byStocker.get(slot.stocker) ?? [];

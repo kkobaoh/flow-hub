@@ -10,6 +10,7 @@ import {
   type DeviceInside,
   type DraftRow,
   type HeldConsumable,
+  type PlatePlaceBox,
   type SavedRow,
   type SettingRow,
   type SlotContent,
@@ -87,9 +88,10 @@ function Inside({ device }: { readonly device: DeviceInside }) {
                 ))}
               </div>
             ) : (
-              <div className="flex flex-col gap-2">
-                <p className="m-0 text-[13px] text-ink-muted">プレートに載せたまま置くストッカー（スロットはありません）</p>
-                {s.items.length === 0 ? <Box item={null} /> : s.items.map((item, i) => <Box key={item.id ?? i} item={item} />)}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
+                {s.places.map((place) => (
+                  <PlaceBox key={place.number} place={place} />
+                ))}
               </div>
             )}
           </Part>
@@ -99,6 +101,33 @@ function Inside({ device }: { readonly device: DeviceInside }) {
         </Part>
       </div>
     </section>
+  );
+}
+
+const placeTone: Record<PlatePlaceBox['tone'], string> = {
+  ok: 'text-running',
+  quiet: 'text-ink-muted',
+  attention: 'text-attention',
+};
+
+/** プレートの置き場所1つ：プレートの種類、載っているもの、様子。プレートがなければ点線の枠。 */
+function PlaceBox({ place }: { readonly place: PlatePlaceBox }) {
+  const frame = place.plateType === null ? 'border border-dashed border-control-border bg-ground' : 'border border-control-border bg-white';
+  return (
+    <div role="group" aria-label={`置き場所${place.number}`} className={`flex min-h-40 flex-col gap-1.5 rounded-lg p-2.5 ${frame}`}>
+      <div className="flex items-baseline justify-between gap-1.5">
+        <span className="text-[13px] font-bold">置き場所{place.number}</span>
+        {place.plateType !== null && <span className="text-xs text-ink-muted">{place.plateType}</span>}
+      </div>
+      {place.items.map((item, i) => (
+        <div key={item.id ?? i} className="flex items-baseline justify-between gap-1.5 rounded-md border border-line bg-white px-1.5 py-1">
+          <span className="text-[13px] font-bold">{item.variety}</span>
+          {item.id !== null && <span className="font-number text-[15px] font-semibold">{item.id}</span>}
+          <span className={`text-xs ${noteTone[item.tone]}`}>{item.note}</span>
+        </div>
+      ))}
+      <div className={`mt-auto text-xs font-bold ${placeTone[place.tone]}`}>{place.state}</div>
+    </div>
   );
 }
 

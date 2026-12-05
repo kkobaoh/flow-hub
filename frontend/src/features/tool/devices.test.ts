@@ -35,8 +35,8 @@ describe('slotCapacity（スロットの数）', () => {
     expect(slotCapacity(device('DEV-1', [slots('ストッカー1', 3), slots('ストッカー2', 3)]))).toBe(6);
   });
 
-  it('プレートに載せたまま置くストッカーがあれば、上限なし（null）', () => {
-    expect(slotCapacity(device('DEV-1', [{ name: 'ストッカー1', layout: 'plate', items: [] }]))).toBeNull();
+  it('プレートの置き場所は数えない', () => {
+    expect(slotCapacity(device('DEV-1', [slots('ストッカー1', 3), { name: 'ストッカー（プレートの置き場所 2枚）', layout: 'plate', places: [] }]))).toBe(3);
   });
 });
 

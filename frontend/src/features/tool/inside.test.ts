@@ -24,6 +24,7 @@ const device = (more: Partial<DeviceStatus> = {}): DeviceStatus => ({
   processing: [],
   stockerSlots: [],
   handover: [],
+  platePlaces: [],
   ...more,
 });
 
@@ -80,6 +81,48 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
     expect(inside.handover).toEqual([{ id: 'T-3', variety: 'DR-5', note: '新品・受け渡し部にある', tone: 'normal' }]);
   });
 
+  it('プレートの置き場所は、置き場所ごとにプレートの種類と載っているものと様子を出す', () => {
+    const inside = deviceInsideOf(
+      device({
+        platePlaces: [
+          { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', plateType: 'PL', consumables: [held({ id: 'C-1' }), held({ id: 'C-2', condition: 'used', discardRequested: true })], recovery: { state: 'none' } } },
+          { place: 2, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted' } },
+          { place: 3, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'requested', reason: 'allDiscarded', transport: 22 } } },
+          { place: 4, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'decided', reason: 'deviceInstruction', waitingForProcessing: true } } },
+          { place: 5, counts: [], priority: null, plate: { kind: 'none' } },
+        ],
+      }),
+    );
+
+    const [plates] = inside.stockers;
+    expect(plates).toEqual({
+      name: 'ストッカー（プレートの置き場所 5枚）',
+      layout: 'plate',
+      places: [
+        {
+          number: 1,
+          plateType: 'PL',
+          items: [
+            { id: 'C-1', variety: 'DR-5', note: '新品', tone: 'normal' },
+            { id: 'C-2', variety: 'DR-5', note: '中古品・廃棄', tone: 'collect' },
+          ],
+          state: 'プレートがある（まだ使う）',
+          tone: 'ok',
+        },
+        { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+        { number: 3, plateType: 'PL', items: [], state: 'すべて廃棄。回収する途中（搬送 #22）', tone: 'attention' },
+        { number: 4, plateType: 'PL', items: [], state: '装置の指示で回収する。加工部のものが戻るのを待っている', tone: 'attention' },
+        { number: 5, plateType: null, items: [], state: '空き', tone: 'quiet' },
+      ],
+    });
+  });
+
+  it('スロットとプレートの置き場所の両方がある装置は、スロットのストッカーのあとに置き場所を出す', () => {
+    const inside = deviceInsideOf(device({ stockerSlots: [{ stocker: 1, slot: 1, consumable: null }], platePlaces: [{ place: 1, counts: [], priority: null, plate: { kind: 'none' } }] }));
+
+    expect(inside.stockers.map((s) => s.name)).toEqual(['ストッカー1', 'ストッカー（プレートの置き場所 1枚）']);
+  });
+
   it('品種ごとの状態は、設定の個数とある新品から決める', () => {
     const inside = deviceInsideOf(
       device({
@@ -103,6 +146,8 @@ const station = (more: Partial<StationStatus> = {}): StationStatus => ({
   replenishWaiting: 0,
   stock: [],
   items: [],
+  emptyPlates: [],
+  plateRequests: [],
   ...more,
 });
 

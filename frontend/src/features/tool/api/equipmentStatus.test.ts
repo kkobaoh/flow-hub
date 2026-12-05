@@ -57,6 +57,54 @@ describe('parseEquipmentStatus', () => {
     ]);
   });
 
+  it('プレートの置き場所と、ステーションの空のプレートと頼んでいるプレートを型にする', () => {
+    const plated = {
+      ...device,
+      platePlaces: [
+        { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', request: null, station: null, stage: null, consumables: [held], plateType: 'PL', recovery: { state: 'requested', reason: 'allDiscarded', transport: 22, waitingForProcessing: false } } },
+        { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted', consumables: [], plateType: null, recovery: null } },
+        { place: 3, counts: [], priority: null, plate: { kind: 'placed', request: null, station: null, stage: null, consumables: [], plateType: 'PL', recovery: { state: 'decided', reason: 'deviceInstruction', transport: null, waitingForProcessing: true } } },
+        { place: 4, counts: [], priority: null, plate: { kind: 'none', request: null, station: null, stage: null, consumables: [], plateType: null, recovery: null } },
+      ],
+    };
+    const plateStation = {
+      ...station,
+      emptyPlates: [{ plateType: 'PL', count: 3 }],
+      plateRequests: [{ request: 3, device: 'DEV-1', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
+    };
+
+    const parsed = parseEquipmentStatus({ ...snapshot, devices: [plated], stations: [plateStation] });
+
+    expect(parsed.devices[0]?.platePlaces).toEqual([
+      {
+        place: 1,
+        counts: [{ variety: 'CT-1', count: 2 }],
+        priority: 1,
+        plate: {
+          kind: 'placed',
+          plateType: 'PL',
+          consumables: [{ id: 'T-1', variety: 'DR-5', condition: 'new', mismatched: false, discardRequested: false, recovery: { state: 'none' } }],
+          recovery: { state: 'requested', reason: 'allDiscarded', transport: 22 },
+        },
+      },
+      { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted' } },
+      { place: 3, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'decided', reason: 'deviceInstruction', waitingForProcessing: true } } },
+      { place: 4, counts: [], priority: null, plate: { kind: 'none' } },
+    ]);
+    expect(parsed.stations[0]?.emptyPlates).toEqual([{ plateType: 'PL', count: 3 }]);
+    expect(parsed.stations[0]?.plateRequests).toEqual([
+      { request: 3, device: 'DEV-1', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: new Date('2026-12-05T09:00:00Z'), unanswered: true },
+    ]);
+  });
+
+  it('プレートの項目がない古い形でも読み、なしとして扱う', () => {
+    const parsed = parseEquipmentStatus(snapshot);
+
+    expect(parsed.devices[0]?.platePlaces).toEqual([]);
+    expect(parsed.stations[0]?.emptyPlates).toEqual([]);
+    expect(parsed.stations[0]?.plateRequests).toEqual([]);
+  });
+
   const withItem = (item: Record<string, unknown>) => ({ ...snapshot, stations: [{ ...station, items: [{ ...station.items[0], ...item }] }] });
   const withHeld = (consumable: Record<string, unknown>) => ({ ...snapshot, devices: [{ ...device, stockerSlots: [{ stocker: 1, slot: 1, consumable: { ...held, ...consumable } }] }] });
 

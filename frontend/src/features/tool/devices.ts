@@ -20,10 +20,22 @@ export interface Slot {
   readonly content: SlotContent;
 }
 
-/** ストッカー。スロットがあるものと、プレートに載せたまま置くもの。 */
+/** プレートの置き場所1つ。tone は様子の文の色（ok：使っている、quiet：待っている・空き、attention：回収する）。 */
+export interface PlatePlaceBox {
+  readonly number: number;
+  /** 置いてあるプレートの種類（置いていなければ null）。 */
+  readonly plateType: string | null;
+  /** 載っている消耗品。 */
+  readonly items: readonly HeldConsumable[];
+  /** 様子の文（プレートがある、ステーションに頼んでいる、回収する途中 など）。 */
+  readonly state: string;
+  readonly tone: 'ok' | 'quiet' | 'attention';
+}
+
+/** ストッカー。スロットがあるものと、プレートに載せたまま置くもの（置き場所ごと）。 */
 export type Stocker =
   | { readonly name: string; readonly layout: 'slots'; readonly slots: readonly Slot[] }
-  | { readonly name: string; readonly layout: 'plate'; readonly items: readonly HeldConsumable[] };
+  | { readonly name: string; readonly layout: 'plate'; readonly places: readonly PlatePlaceBox[] };
 
 /** 品種ごとの設定と様子。status はサーバーの判断（足りている、足りない、設定より多い、設定にない）。 */
 export interface SettingRow {
@@ -73,16 +85,9 @@ export function chooseDevice(devices: readonly DeviceInside[], wanted: string | 
   return [...devices].sort((a, b) => byIdNumber(a.id, b.id))[0] ?? null;
 }
 
-/** 置ける個数の上限（すべてのスロットの数）。プレートに載せたまま置くストッカーがあれば、上限なし（null）。 */
-export function slotCapacity(device: DeviceInside): number | null {
-  let total = 0;
-  for (const s of device.stockers) {
-    if (s.layout === 'plate') {
-      return null;
-    }
-    total += s.slots.length;
-  }
-  return total;
+/** 品種ごとの設定で置ける個数の上限（すべてのスロットの数）。プレートの置き場所は、置き場所ごとの設定で決めるので数えない。 */
+export function slotCapacity(device: DeviceInside): number {
+  return device.stockers.reduce((total, s) => total + (s.layout === 'slots' ? s.slots.length : 0), 0);
 }
 
 const COUNT = /^\d+$/;

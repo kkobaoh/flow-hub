@@ -30,6 +30,7 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
     { stocker: 1, slot: 2, consumable: null },
   ],
   handover: [],
+  platePlaces: [],
   ...more,
 });
 
@@ -48,6 +49,8 @@ const equipmentStatus: EquipmentStatusSnapshot = {
         { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'DEV-1' } },
         { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch' } },
       ],
+      emptyPlates: [],
+      plateRequests: [],
     },
   ],
   varieties: ['DR-5', 'DR-6'],
@@ -482,6 +485,7 @@ describe('App', () => {
             processing: [],
             stockerSlots: [],
             handover: [],
+            platePlaces: [],
           },
         ],
         stations: [],

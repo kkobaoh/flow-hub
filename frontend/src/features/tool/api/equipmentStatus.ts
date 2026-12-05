@@ -33,6 +33,49 @@ export interface StockerSlotStatus extends SlotPosition {
   readonly consumable: HeldStatus | null;
 }
 
+/** 置き場所の設定の1行、プレートの中身の1行（品種と個数）。 */
+export interface PlaceCount {
+  readonly variety: string;
+  readonly count: number;
+}
+
+/** 頼んだプレートの段階。requested：応答を待っている、accepted：作れると応答があった、made：できた。 */
+export type PlateStage = 'requested' | 'accepted' | 'made';
+
+/** プレートを回収すると決めたわけ。allDiscarded：すべて廃棄になった、deviceInstruction：装置の指示。 */
+export type PlateRecoveryReason = 'allDiscarded' | 'deviceInstruction';
+
+/** 置いてあるプレートの回収の様子。 */
+export type PlateRecovery =
+  | { readonly state: 'none' }
+  | { readonly state: 'decided'; readonly reason: PlateRecoveryReason; readonly waitingForProcessing: boolean }
+  | { readonly state: 'requested'; readonly reason: PlateRecoveryReason; readonly transport: number };
+
+/** 置き場所のプレート（ない、ステーションに頼んでいる、置いてある）。 */
+export type PlacePlate =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'requested'; readonly request: number; readonly station: string; readonly stage: PlateStage }
+  | { readonly kind: 'placed'; readonly plateType: string; readonly consumables: readonly HeldStatus[]; readonly recovery: PlateRecovery };
+
+/** プレートの置き場所1つ（設定と、プレート）。priority は装置ごとの優先度（設定していなければ null）。 */
+export interface PlatePlaceStatus {
+  readonly place: number;
+  readonly counts: readonly PlaceCount[];
+  readonly priority: number | null;
+  readonly plate: PlacePlate;
+}
+
+/** ステーションに頼んでいるプレート。unanswered は、決まった時間たっても応答がない。 */
+export interface StationPlateRequest {
+  readonly request: number;
+  readonly device: string;
+  readonly place: number;
+  readonly contents: readonly PlaceCount[];
+  readonly stage: PlateStage;
+  readonly requestedAt: Date;
+  readonly unanswered: boolean;
+}
+
 /** サーバーから届く装置の様子（意味は docs/screens.md「装置とステーションの気をつけること」）。 */
 export interface DeviceStatus {
   readonly id: string;
@@ -56,6 +99,8 @@ export interface DeviceStatus {
   readonly stockerSlots: readonly StockerSlotStatus[];
   /** 受け渡し部にあるもの。 */
   readonly handover: readonly HeldStatus[];
+  /** プレートの置き場所（番号の順。置き場所のない装置は空）。 */
+  readonly platePlaces: readonly PlatePlaceStatus[];
 }
 
 /** 要確認になったわけ。 */
@@ -93,6 +138,10 @@ export interface StationStatus {
   readonly stock: readonly { readonly variety: string; readonly available: number; readonly reserved: number; readonly replenishWaiting: number }[];
   /** ステーションにある消耗品（ID の順）。 */
   readonly items: readonly StationItemData[];
+  /** プレートの種類ごとの空のプレートの枚数。 */
+  readonly emptyPlates: readonly { readonly plateType: string; readonly count: number }[];
+  /** このステーションに頼んでいるプレート（頼んだ順）。 */
+  readonly plateRequests: readonly StationPlateRequest[];
 }
 
 /** サーバーから届く装置とステーションの様子。変わるたびに番号が進む。 */
@@ -195,6 +244,68 @@ function slotConsumable(value: unknown, owner: string): HeldStatus | null {
   return parseHeld(value, owner);
 }
 
+/** 項目がなければ（プレートを扱う前の形）、空の並びとして読む。 */
+function optionalRecords(value: unknown, what: string): readonly Record<string, unknown>[] {
+  return value === undefined ? [] : records(value, what);
+}
+
+function placeCounts(value: unknown, what: string): PlaceCount[] {
+  return records(value, what).map((c) => ({ variety: text(c.variety, `${what}の品種`), count: count(c.count, `${what}の個数`, 1) }));
+}
+
+const plateStages = ['requested', 'accepted', 'made'] as const;
+const plateRecoveryReasons = ['allDiscarded', 'deviceInstruction'] as const;
+
+function plateRecovery(value: unknown, what: string): PlateRecovery {
+  if (!isRecord(value)) {
+    throw new TypeError(`${what}の形が正しくありません。`);
+  }
+  const state = oneOf(value.state, ['none', 'decided', 'requested'] as const, what);
+  switch (state) {
+    case 'none':
+      return { state };
+    case 'decided':
+      return { state, reason: oneOf(value.reason, plateRecoveryReasons, `${what}のわけ`), waitingForProcessing: flag(value.waitingForProcessing, `${what}の待ち`) };
+    case 'requested':
+      return { state, reason: oneOf(value.reason, plateRecoveryReasons, `${what}のわけ`), transport: count(value.transport, `${what}の搬送`, 1) };
+    default:
+      throw new Error(`知らない回収の様子です: ${JSON.stringify(state satisfies never)}`);
+  }
+}
+
+function placePlate(value: unknown, what: string): PlacePlate {
+  if (!isRecord(value)) {
+    throw new TypeError(`${what}の形が正しくありません。`);
+  }
+  const kind = oneOf(value.kind, ['none', 'requested', 'placed'] as const, what);
+  switch (kind) {
+    case 'none':
+      return { kind };
+    case 'requested':
+      return { kind, request: count(value.request, `${what}の頼みの番号`, 1), station: text(value.station, `${what}のステーション`), stage: oneOf(value.stage, plateStages, `${what}の段階`) };
+    case 'placed':
+      return {
+        kind,
+        plateType: text(value.plateType, `${what}のプレートの種類`),
+        consumables: records(value.consumables, `${what}に載っているもの`).map((h) => parseHeld(h, what)),
+        recovery: plateRecovery(value.recovery, `${what}の回収の様子`),
+      };
+    default:
+      throw new Error(`知らない置き場所のプレートです: ${JSON.stringify(kind satisfies never)}`);
+  }
+}
+
+function parsePlatePlace(value: Record<string, unknown>, device: string): PlatePlaceStatus {
+  const place = count(value.place, `${device} の置き場所の番号`, 1);
+  const what = `${device} の置き場所${place} `;
+  return {
+    place,
+    counts: placeCounts(value.counts, `${what}の設定`),
+    priority: value.priority === null ? null : count(value.priority, `${what}の優先度`, 1),
+    plate: placePlate(value.plate, `${what}のプレート`),
+  };
+}
+
 function parseDevice(value: Record<string, unknown>): DeviceStatus {
   const id = text(value.id, '装置の ID');
   if (!isRecord(value.slots)) {
@@ -228,6 +339,7 @@ function parseDevice(value: Record<string, unknown>): DeviceStatus {
       consumable: slotConsumable(s.consumable, id),
     })),
     handover: records(value.handover, `${id} の受け渡し部`).map((h) => parseHeld(h, id)),
+    platePlaces: optionalRecords(value.platePlaces, `${id} のプレートの置き場所`).map((p) => parsePlatePlace(p, id)),
   };
 }
 
@@ -280,6 +392,23 @@ function parseStation(value: Record<string, unknown>): StationStatus {
         condition: condition(i.condition, `${item} の新品・中古品`),
         arrivedAt: dateOf(i.arrivedAt, `${item} の入庫した日時`),
         state: itemState(i.state, `${item} の状態`),
+      };
+    }),
+    emptyPlates: optionalRecords(value.emptyPlates, `${id} の空のプレート`).map((e) => ({
+      plateType: text(e.plateType, `${id} の空のプレートの種類`),
+      count: count(e.count, `${id} の空のプレートの枚数`),
+    })),
+    plateRequests: optionalRecords(value.plateRequests, `${id} に頼んでいるプレート`).map((r) => {
+      const request = count(r.request, `${id} に頼んでいるプレートの番号`, 1);
+      const what = `${id} に頼んだプレート ${request} `;
+      return {
+        request,
+        device: text(r.device, `${what}の装置`),
+        place: count(r.place, `${what}の置き場所`, 1),
+        contents: placeCounts(r.contents, `${what}の中身`),
+        stage: oneOf(r.stage, plateStages, `${what}の段階`),
+        requestedAt: dateOf(r.requestedAt, `${what}の頼んだ日時`),
+        unanswered: flag(r.unanswered, `${what}の応答がないか`),
       };
     }),
   };

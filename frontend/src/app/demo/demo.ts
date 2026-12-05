@@ -234,7 +234,16 @@ export const demoDevices: readonly DeviceInside[] = [
     id: equipmentId('DEV-3'),
     panel: panelId('SP'),
     processing: [],
-    stockers: [{ name: 'ストッカー1', layout: 'plate', items: [held('T-0301', '[品種C]', '新品')] }],
+    stockers: [
+      {
+        name: 'ストッカー（プレートの置き場所 2枚）',
+        layout: 'plate',
+        places: [
+          { number: 1, plateType: '[カッター用プレート]', items: [held('T-0301', '[品種C]', '新品')], state: 'プレートがある（まだ使う）', tone: 'ok' },
+          { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+        ],
+      },
+    ],
     handover: [held('T-0302', '[品種C]', '新品・受け渡し部にある')],
     setting: [{ variety: '[品種C]', target: 1, have: 1, priority: null, status: 'enough' }],
   },

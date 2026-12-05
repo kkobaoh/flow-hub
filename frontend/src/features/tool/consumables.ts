@@ -110,13 +110,12 @@ export function cancelNominationBlockedReason(record: ConsumableRecord, permissi
   return record.nomination?.assigned ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。' : null;
 }
 
-/** 登録・直すときに選べる所在：ステーションと、装置のストッカーの空きスロット（プレートはストッカー）。直すときは、いまの所在も。 */
+/** 登録・直すときに選べる所在：ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない。docs/domain.md）。直すときは、いまの所在も。 */
 export function locationOptions(stations: readonly string[], devices: readonly DeviceInside[], current: ConsumableLocation | null): ConsumableLocation[] {
   const options: ConsumableLocation[] = [...stations].sort(byIdNumber).map((station) => ({ kind: 'station', station }));
   for (const d of [...devices].sort((a, b) => byIdNumber(a.id, b.id))) {
     d.stockers.forEach((s, i) => {
       if (s.layout === 'plate') {
-        options.push({ kind: 'plate', device: d.id, place: i + 1 });
         return;
       }
       for (const slot of s.slots) {

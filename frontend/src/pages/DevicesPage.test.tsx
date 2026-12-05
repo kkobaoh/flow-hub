@@ -33,7 +33,16 @@ const dev2: DeviceInside = {
   id: equipmentId('DEV-2'),
   panel: panelId('D2'),
   processing: [],
-  stockers: [{ name: 'ストッカー1', layout: 'plate', items: [{ id: 'T-0300', variety: '[品種C]', note: '新品', tone: 'normal' }] }],
+  stockers: [
+    {
+      name: 'ストッカー（プレートの置き場所 2枚）',
+      layout: 'plate',
+      places: [
+        { number: 1, plateType: 'PL', items: [{ id: 'T-0300', variety: '[品種C]', note: '新品', tone: 'normal' }], state: 'プレートがある（まだ使う）', tone: 'ok' },
+        { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+      ],
+    },
+  ],
   handover: [],
   setting: [],
 };
@@ -84,10 +93,12 @@ describe('DevicesPage（装置とストッカー）', () => {
     expect(inside.textContent).toContain('受け渡し部空き');
   });
 
-  it('プレートに載せたまま置くストッカーは、置いてある消耗品を並べる', () => {
+  it('プレートの置き場所は、置き場所ごとにプレートの種類と載っているものと様子を並べる', () => {
     const { container } = setup({ selected: 'DEV-2' });
+    const places = [...container.querySelectorAll('[aria-label^="置き場所"]')].map((p) => p.textContent);
 
-    expect(container.textContent).toContain('T-0300');
+    expect(container.textContent).toContain('ストッカー（プレートの置き場所 2枚）');
+    expect(places).toEqual(['置き場所1PL[品種C]T-0300新品プレートがある（まだ使う）', '置き場所2ステーション ST-2 に頼んでいる（作れると応答）']);
     expect(container.textContent).not.toContain('スロット1');
   });
 

@@ -131,11 +131,11 @@ const dev1: DeviceInside = {
   handover: [],
   setting: [],
 };
-const dev3: DeviceInside = { ...dev1, id: equipmentId('DEV-3'), stockers: [{ name: 'ストッカー1', layout: 'plate', items: [] }] };
+const dev3: DeviceInside = { ...dev1, id: equipmentId('DEV-3'), stockers: [{ name: 'ストッカー（プレートの置き場所 1枚）', layout: 'plate', places: [{ number: 1, plateType: 'PL', items: [], state: 'プレートがある（まだ使う）', tone: 'ok' }] }] };
 
 describe('locationOptions（選べる所在）', () => {
-  it('ステーションと、装置のストッカーの空きスロット（プレートは置き場所）', () => {
-    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'DEV-1 のストッカー1・スロット2', 'DEV-3 の置き場所1']);
+  it('ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない）', () => {
+    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'DEV-1 のストッカー1・スロット2']);
   });
 
   it('直すときは、いまの所在も選べる', () => {

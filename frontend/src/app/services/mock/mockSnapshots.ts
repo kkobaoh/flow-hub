@@ -58,6 +58,7 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
         }),
       ),
       handover: world.consumables.filter((c) => c.location.kind === 'handover' && c.location.device === d.id).map(held),
+      platePlaces: [],
     };
   });
   const stations = world.stations.map((s) => {
@@ -82,6 +83,8 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
         replenishWaiting: 0,
       })),
       items,
+      emptyPlates: [],
+      plateRequests: [],
     };
   });
   return { version, devices, stations, varieties: world.varieties.map((v) => v.name).sort() };

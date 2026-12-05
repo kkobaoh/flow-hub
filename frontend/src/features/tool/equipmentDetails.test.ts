@@ -24,8 +24,9 @@ const device: DeviceStatus = {
   processing: [],
   stockerSlots: [],
   handover: [],
+  platePlaces: [],
 };
-const station: StationStatus = { id: 'ST-1', panel: 'ST', needsCheck: 1, replenishWaiting: 2, stock: [{ variety: 'DR-5', available: 3, reserved: 0, replenishWaiting: 2 }], items: [] };
+const station: StationStatus = { id: 'ST-1', panel: 'ST', needsCheck: 1, replenishWaiting: 2, stock: [{ variety: 'DR-5', available: 3, reserved: 0, replenishWaiting: 2 }], items: [], emptyPlates: [], plateRequests: [] };
 const statuses = (devices: DeviceStatus[], stations: StationStatus[]): EquipmentStatusSnapshot => ({ version: 1, devices, stations, varieties: [] });
 
 describe('equipmentDetails（マップに描き、カードに出す装置とステーション）', () => {
