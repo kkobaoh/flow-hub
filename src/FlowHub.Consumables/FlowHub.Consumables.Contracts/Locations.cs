@@ -61,8 +61,39 @@ public sealed record InStocker(DeviceId Device, SlotRef Slot) : ConsumableLocati
 public sealed record OnPlate(DeviceId Device, int Place) : ConsumableLocation;
 
 /// <summary>装置の加工部にある（管理しない。存在を描画するだけ）。</summary>
-/// <param name="HomeSlot">取り込む前にあったスロット（使い終わったら原則ここに戻る。わからないこともある）。</param>
-public sealed record InProcessing(DeviceId Device, SlotHint HomeSlot) : ConsumableLocation;
+/// <param name="Home">取り込む前にあった場所（使い終わったら原則ここに戻る。わからないこともある）。</param>
+public sealed record InProcessing(DeviceId Device, ProcessingHome Home) : ConsumableLocation;
+
+/// <summary>加工部に取り込む前にあった場所（ストッカーのスロットか、プレートの置き場所。わからないこともある）。</summary>
+public abstract record ProcessingHome
+{
+    private ProcessingHome()
+    {
+    }
+
+    /// <summary>わからない（記録ではその装置のストッカーにもプレートにもなかった）。</summary>
+    public static ProcessingHome Unknown { get; } = new UnknownHome();
+
+    /// <summary>ストッカーのスロット。</summary>
+    public static ProcessingHome AtSlot(SlotRef slot) => new HomeSlot(slot);
+
+    /// <summary>プレートの置き場所。</summary>
+    public static ProcessingHome AtPlace(int place) => new HomePlace(place);
+
+    /// <summary>わからない。</summary>
+    public sealed record UnknownHome : ProcessingHome
+    {
+        internal UnknownHome()
+        {
+        }
+    }
+
+    /// <summary>ストッカーのスロット。</summary>
+    public sealed record HomeSlot(SlotRef Slot) : ProcessingHome;
+
+    /// <summary>プレートの置き場所。</summary>
+    public sealed record HomePlace(int Place) : ProcessingHome;
+}
 
 /// <summary>
 /// 所在不明（ID の照合エラーなどで、人が確かめるか、ステーションで ID が読み取られるまで）。

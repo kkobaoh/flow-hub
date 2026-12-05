@@ -278,6 +278,7 @@ internal sealed partial class DeviceReportMismatchedNotifier(ILogger<DeviceRepor
         {
             DeviceReportKind.TakenIntoProcessing => "加工部に取り込んだ",
             DeviceReportKind.ReturnedToStocker => "ストッカーに戻した",
+            DeviceReportKind.ReturnedToPlate => "プレートの置き場所に戻した",
             _ => throw new InvalidOperationException($"想定していない装置の通知の種類です：{integrationEvent.Report}"),
         };
         var ids = string.Join("、", integrationEvent.Mismatched);
@@ -431,18 +432,39 @@ internal sealed partial class UnrecordedPlateReportedNotifier(ILogger<Unrecorded
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        Log(logger, integrationEvent.Device.ToString(), integrationEvent.Place, m.EventId, m.CorrelationId, m.CausationId);
-        var action = integrationEvent.Recorded
-            ? "装置の知らせを正として、プレートがあるものとして記録を直し、回収します（載っているものは、わかりません）。"
-            : "置き場所の設定がなく、プレートの種類がわからないので、記録は変えていません。装置と記録を確かめてください。";
-        return notices.PostAsync(
-            "記録にないプレートの回収の指示がありました",
-            $"装置 {integrationEvent.Device} から、置き場所{integrationEvent.Place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。{action}",
-            NoticeAudience.WithPermission("viewDevices"), cancellationToken);
+        var device = integrationEvent.Device;
+        var place = integrationEvent.Place;
+        var audience = NoticeAudience.WithPermission("viewDevices");
+        switch (integrationEvent.Report)
+        {
+            case UnrecordedPlateReport.RecoveryInstruction:
+                Log(logger, device.ToString(), place, m.EventId, m.CorrelationId, m.CausationId);
+                var recoveryAction = integrationEvent.Recorded
+                    ? "装置の知らせを正として、プレートがあるものとして記録を直し、回収します（載っているものは、わかりません）。"
+                    : "置き場所の設定がなく、プレートの種類がわからないので、記録は変えていません。装置と記録を確かめてください。";
+                return notices.PostAsync(
+                    "記録にないプレートの回収の指示がありました",
+                    $"装置 {device} から、置き場所{place} のプレートの回収の指示がありましたが、記録ではその置き場所にプレートがありません。{recoveryAction}",
+                    audience, cancellationToken);
+            case UnrecordedPlateReport.ReturnedToPlate:
+                LogReturned(logger, device.ToString(), place, m.EventId, m.CorrelationId, m.CausationId);
+                var returnAction = integrationEvent.Recorded
+                    ? "装置の知らせを正として、プレートがあるものとして記録を直し、戻した消耗品をそのプレートに載せました。"
+                    : "置き場所の設定がなく、プレートの種類がわからないので、記録は変えず、戻した消耗品を所在不明にしました。装置と記録を確かめてください。";
+                return notices.PostAsync(
+                    "記録にないプレートの置き場所に戻しました",
+                    $"装置 {device} が、加工部の消耗品を置き場所{place} に戻しましたが、記録ではその置き場所にプレートがありません。{returnAction}",
+                    audience, cancellationToken);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Report, "知らない知らせの種類です。");
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} から、プレートのない置き場所{Place} に回収の指示がありました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string device, int place, Guid eventId, string correlationId, Guid? causationId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} が、プレートのない置き場所{Place} に加工部の消耗品を戻しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void LogReturned(ILogger logger, string device, int place, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>外部（装置、ステーション、上位システム）との通信に失敗した（頼んだものとして扱う。ユーザーが相手を確かめる）。</summary>
@@ -520,6 +542,7 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
             PlateWaitReason.HeldPlateUnreachable => "プレートを積んだまま止まった AGV から、届け先の装置にも、出したステーションにも行けません。行けるようになるまで、積んだまま待ちます。",
             PlateWaitReason.ReturnStationUnreachable => "回収するプレートを返すステーションに、どこも行けません。行けるようになるまで、回収を頼まずに待ちます。",
             PlateWaitReason.ReturnStationUnknown => "回収するプレートの消耗品の種類がわからず、返すステーションを決められません。装置と記録を確かめてください。",
+            PlateWaitReason.ItemsInProcessing => "回収するプレートから、加工部に取り込んでいる消耗品があります。すべてプレートに戻るまで、回収を頼まずに待ちます。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostAsync(

@@ -135,7 +135,7 @@ internal static class SlotPlanner
                 InStocker s when s.Device == device => s.Slot,
                 LostInSlot u when u.Device == device => u.Slot,
                 AtTransferUnit u when u.Device == device => SlotOf(u.PlannedSlot),
-                InProcessing p when p.Device == device => SlotOf(p.HomeSlot),
+                InProcessing { Home: ProcessingHome.HomeSlot home } p when p.Device == device => home.Slot,
                 _ => null,
             })
             .OfType<SlotRef>()
@@ -169,7 +169,7 @@ internal static class SlotPlanner
             .Concat(pending.Where(p => p.IsAt(device) && p.Side == TransferSide.Unload).SelectMany(p => p.Slots))
             .ToHashSet();
         var homes = items
-            .Select(c => c.Location is InProcessing processing && processing.Device == device ? SlotOf(processing.HomeSlot) : null)
+            .Select(c => c.Location is InProcessing { Home: ProcessingHome.HomeSlot home } processing && processing.Device == device ? home.Slot : null)
             .OfType<SlotRef>()
             .ToHashSet();
 

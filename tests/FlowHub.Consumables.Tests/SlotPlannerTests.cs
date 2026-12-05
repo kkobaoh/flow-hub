@@ -49,7 +49,7 @@ public class SlotPlannerTests
     [Fact]
     public void 取り込み中の元のスロットは空いているスロットが足りないときだけ使う()
     {
-        ConsumableItem[] items = [Item(A1, new InProcessing(Device, SlotHint.At(Slot(1))))];
+        ConsumableItem[] items = [Item(A1, new InProcessing(Device, ProcessingHome.AtSlot(Slot(1))))];
 
         var one = Assert.IsType<SlotsDecided>(SlotPlanner.Decide(Layout, TransferSide.Unload, [A2], items, []));
         var three = Assert.IsType<SlotsDecided>(SlotPlanner.Decide(Layout, TransferSide.Unload, [A2, A3, new ConsumableId("A-4")], items, []));
@@ -85,7 +85,7 @@ public class SlotPlannerTests
     [Fact]
     public void スロットがふさがっているかは自分を除き取り込み中の元のスロットは空きとする()
     {
-        ConsumableItem[] items = [Item(A1, new InStocker(Device, Slot(1))), Item(A2, new InProcessing(Device, SlotHint.At(Slot(2))))];
+        ConsumableItem[] items = [Item(A1, new InStocker(Device, Slot(1))), Item(A2, new InProcessing(Device, ProcessingHome.AtSlot(Slot(2))))];
         PendingTransfer[] pending = [Unloading(Device, A3, Slot(3))];
 
         Assert.True(SlotPlanner.IsTaken(new InStocker(Device, Slot(1)), except: null, items, pending));
@@ -98,7 +98,7 @@ public class SlotPlannerTests
     [Fact]
     public void ふさがっているスロットには加工中の元のスロットと受け渡しで決めたスロットも入る()
     {
-        ConsumableItem[] items = [Item(A1, new InStocker(Device, Slot(1))), Item(A2, new InProcessing(Device, SlotHint.At(Slot(2)))), Item(A3, new InStocker(Other, Slot(3)))];
+        ConsumableItem[] items = [Item(A1, new InStocker(Device, Slot(1))), Item(A2, new InProcessing(Device, ProcessingHome.AtSlot(Slot(2)))), Item(A3, new InStocker(Other, Slot(3)))];
         PendingTransfer[] pending = [Unloading(Device, A3, Slot(3))];
 
         Assert.Equal([Slot(1), Slot(2), Slot(3)], SlotPlanner.Occupied(Device, items, pending).Order());

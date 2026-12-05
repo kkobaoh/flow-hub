@@ -311,6 +311,113 @@ public class ConsumablesPlateTransferTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.ReportPlateRecoveryRequestedAsync(Device, 3, None)); // 装置にない置き場所
     }
 
+    // ---- 加工部への取り込みと、置き場所に戻した知らせ ----
+
+    [Fact]
+    public async Task 置き場所のプレートから加工部に取り込んだら中古品にし元の置き場所を覚えて戻したらプレートの上に戻す()
+    {
+        var f = await PlacedAsync();
+
+        var taken = await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        Assert.Empty(taken.Mismatched);
+        Assert.Equal(new InProcessing(Device, ProcessingHome.AtPlace(1)), f.Service.GetConsumable(A1).Location);
+        Assert.Equal(ConsumableCondition.Used, f.Service.GetConsumable(A1).Condition);
+
+        var returned = await f.Service.ReportReturnedToPlateAsync(Device, A1, 1, None);
+
+        Assert.Empty(returned.Mismatched);
+        Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(A1).Location);
+        Assert.Empty(f.Events.Published.OfType<UnrecordedPlateReported>());
+    }
+
+    [Fact]
+    public async Task 記録ではプレートの上にない消耗品の取り込みは元の置き場所がわからないものとして知らせる()
+    {
+        var f = await RequestedAsync(); // A-1 はステーションにある
+
+        var report = await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        Assert.Equal([A1], report.Mismatched);
+        Assert.Equal(new InProcessing(Device, ProcessingHome.Unknown), f.Service.GetConsumable(A1).Location);
+    }
+
+    [Fact]
+    public async Task ほかの置き場所に戻したら知らせを正としプレートの記録がなければ回収の指示と同じに直す()
+    {
+        var f = await PlacedAsync();
+        await f.Service.SetStockerSettingAsync(
+            Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }) }, None);
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        var report = await f.Service.ReportReturnedToPlateAsync(Device, A1, 2, None);
+
+        Assert.Empty(report.Mismatched); // ほかの置き場所に戻すのは、装置が決めてよい
+        Assert.Equal(new OnPlate(Device, 2), f.Service.GetConsumable(A1).Location);
+        Assert.Empty(f.Service.PlateNeeds()); // 置き場所2にはプレートがあるものとした
+        var reported = Assert.Single(f.Events.Published.OfType<UnrecordedPlateReported>());
+        Assert.Equal((Device, 2, true, UnrecordedPlateReport.ReturnedToPlate), (reported.Device, reported.Place, reported.Recorded, reported.Report));
+    }
+
+    [Fact]
+    public async Task 設定もプレートの記録もない置き場所に戻したら消耗品を所在不明にして知らせる()
+    {
+        var f = await PlacedAsync();
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        var report = await f.Service.ReportReturnedToPlateAsync(Device, A1, 2, None);
+
+        Assert.Equal([A1], report.Mismatched);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);
+        var reported = Assert.Single(f.Events.Published.OfType<UnrecordedPlateReported>());
+        Assert.Equal((Device, 2, false, UnrecordedPlateReport.ReturnedToPlate), (reported.Device, reported.Place, reported.Recorded, reported.Report));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.ReportReturnedToPlateAsync(Device, A2, 3, None)); // 装置にない置き場所
+    }
+
+    [Fact]
+    public async Task 加工部にないはずの消耗品を戻したと知らせてきたら知らせを正として食い違いを知らせる()
+    {
+        var f = await PlacedAsync();
+
+        var report = await f.Service.ReportReturnedToPlateAsync(Device, A1, 1, None); // 取り込んでいない
+
+        Assert.Equal([A1], report.Mismatched);
+        Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(A1).Location);
+        Assert.Equal(DeviceReportKind.ReturnedToPlate, Assert.Single(f.Events.Published.OfType<DeviceReportMismatched>()).Report);
+    }
+
+    [Fact]
+    public async Task 取り込み中のものはプレートのものとして数え廃棄していなければすべて廃棄にしない()
+    {
+        var f = await PlacedAsync();
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        await f.Service.ReportReturnedToPlateAsync(Device, A1, 1, None);
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+        await f.Service.RequestDiscardAsync(Device, A2, None);
+
+        Assert.Empty(f.Service.PlatesToRecover()); // A-1 は取り込み中で、廃棄になっていない
+        Assert.Empty(f.Service.PlateRecoveriesWaitingForProcessing());
+    }
+
+    [Fact]
+    public async Task 取り込み中のものがあるプレートの回収は戻るまで頼まず待っていることを返す()
+    {
+        var f = await PlacedAsync();
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+
+        Assert.Empty(f.Service.PlatesToRecover());
+        Assert.Equal([(Device, 1)], f.Service.PlateRecoveriesWaitingForProcessing());
+
+        await f.Service.ReportReturnedToPlateAsync(Device, A1, 1, None);
+
+        Assert.Equal([A1, A2], Assert.Single(f.Service.PlatesToRecover()).Cargo);
+        Assert.Empty(f.Service.PlateRecoveriesWaitingForProcessing());
+    }
+
     [Fact]
     public async Task 回収するプレートを装置で積んでいる途中で中断したら置き場所はふさがったままで回収の決定は消す()
     {

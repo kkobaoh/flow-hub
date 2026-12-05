@@ -36,6 +36,9 @@ public enum DeviceReportKind
 
     /// <summary>ストッカーに戻した。</summary>
     ReturnedToStocker,
+
+    /// <summary>プレートの置き場所に戻した。</summary>
+    ReturnedToPlate,
 }
 
 /// <summary>
@@ -80,11 +83,22 @@ public enum TransferRefusalReason
 public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationId Station, DeviceId Device, int Place) : IIntegrationEvent;
 
 /// <summary>
-/// 装置から、記録ではプレートのない置き場所へ、プレートごとの回収の指示が来た（記録と食い違っている。画面で知らせる）。
-/// 装置の知らせを正とし、置き場所の設定からプレートの種類がわかれば、プレートがあるものとして記録を直して回収する。
+/// 装置から、記録ではプレートのない置き場所についての知らせが来た（記録と食い違っている。画面で知らせる）。
+/// 装置の知らせを正とし、置き場所の設定からプレートの種類がわかれば、プレートがあるものとして記録を直す。
 /// </summary>
 /// <param name="Recorded">プレートがあるものとして記録を直したか。置き場所の設定がなく、プレートの種類がわからなければ false（人が確かめる）。</param>
-public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded) : IIntegrationEvent;
+/// <param name="Report">どの知らせか。</param>
+public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded, UnrecordedPlateReport Report) : IIntegrationEvent;
+
+/// <summary>記録ではプレートのない置き場所についての、装置からの知らせの種類。</summary>
+public enum UnrecordedPlateReport
+{
+    /// <summary>プレートごとの回収の指示（直したら、回収する）。</summary>
+    RecoveryInstruction,
+
+    /// <summary>加工部から、その置き場所に戻した（直したら、戻した消耗品をそのプレートに載せる。直せなければ、消耗品を所在不明にする）。</summary>
+    ReturnedToPlate,
+}
 
 /// <summary>外部へ出した通信の中身。</summary>
 public enum ExternalCall
@@ -172,6 +186,9 @@ public enum PlateWaitReason
 
     /// <summary>回収するプレートの消耗品の種類がわからず、返すステーションを決められない。</summary>
     ReturnStationUnknown,
+
+    /// <summary>回収するプレートから、加工部に取り込んでいる消耗品がある（すべてプレートに戻るまで、回収を頼まない）。</summary>
+    ItemsInProcessing,
 }
 
 /// <summary>

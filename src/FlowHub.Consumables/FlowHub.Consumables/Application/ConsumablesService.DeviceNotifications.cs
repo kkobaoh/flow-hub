@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
 
@@ -18,11 +19,16 @@ public sealed partial class ConsumablesService
         {
             Layout(device);
             var consumable = Consumable(id);
-            var home = consumable.Location is InStocker stocker && stocker.Device == device ? stocker.Slot : (SlotRef?)null;
+            var home = consumable.Location switch
+            {
+                InStocker stocker when stocker.Device == device => ProcessingHome.AtSlot(stocker.Slot),
+                OnPlate plate when plate.Device == device => ProcessingHome.AtPlace(plate.Place),
+                _ => ProcessingHome.Unknown,
+            };
 
-            Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home is { } homeSlot ? SlotHint.At(homeSlot) : SlotHint.None) });
+            Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) });
             _ledger.ReleaseAll(id);
-            return new NotificationReport(home is null ? [id] : []);
+            return new NotificationReport(home == ProcessingHome.Unknown ? [id] : []);
         }, cancellationToken).ConfigureAwait(false);
 
         await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
@@ -58,6 +64,61 @@ public sealed partial class ConsumablesService
 
         await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
         await PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
+        return report;
+    }
+
+    /// <summary>
+    /// プレートに載ったまま置く装置が、使い終わった消耗品を、加工部からプレートの置き場所に戻した（戻す置き場所は装置が決める。
+    /// 元の置き場所でなくても、知らせを正とする）。記録ではその置き場所にプレートがなければ、回収の指示と同じく、
+    /// 置き場所の設定からプレートの種類がわかれば、プレートがあるものとして記録を直して載せる。わからなければ、消耗品を所在不明にする。どちらも画面で知らせる。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
+    public async Task<NotificationReport> ReportReturnedToPlateAsync(DeviceId device, ConsumableId id, int place, CancellationToken cancellationToken)
+    {
+        var (report, unrecorded, recorded) = await LockedAsync(() =>
+        {
+            if (!Layout(device).HasPlace(place))
+            {
+                throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
+            }
+
+            var consumable = Consumable(id);
+            var mismatched = new List<ConsumableId>();
+            if (consumable.Location is not InProcessing processing || processing.Device != device)
+            {
+                mismatched.Add(id);
+            }
+
+            var unrecorded = !_platePlaces.IsPlaced(device, place);
+            if (unrecorded)
+            {
+                if (PlateTypeOfSetting(device, place) is not { } plateType)
+                {
+                    // プレートの種類がわからないので、記録は直さない。戻した消耗品は、どこにあるかわからない（人が確かめる）
+                    MarkLost(id);
+                    mismatched.Add(id);
+                    return (new NotificationReport([.. mismatched.Distinct()]), true, false);
+                }
+
+                // 装置の知らせを正として、プレートがあるものとして記録を直す
+                _persistence.SavePlacedPlate(device, place, plateType);
+                _platePlaces.Place(device, place, plateType);
+            }
+
+            Put(_ledger[id] with { Location = new OnPlate(device, place) });
+            return (new NotificationReport(mismatched), unrecorded, unrecorded);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (unrecorded)
+        {
+            await publisher.PublishAsync(
+                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(device, DeviceReportKind.ReturnedToPlate, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 

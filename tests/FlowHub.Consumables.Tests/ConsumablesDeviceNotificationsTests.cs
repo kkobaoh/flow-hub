@@ -153,7 +153,7 @@ public class ConsumablesDeviceNotificationsTests
         var report = await f.Service.ReportTakenIntoProcessingAsync(Device, c1, None);
 
         var view = f.Service.GetConsumable(c1);
-        Assert.Equal(new InProcessing(Device, SlotHint.At(Slot(1))), view.Location);
+        Assert.Equal(new InProcessing(Device, ProcessingHome.AtSlot(Slot(1))), view.Location);
         Assert.Equal(ConsumableCondition.Used, view.Condition);
         Assert.Empty(report.Mismatched);
         Assert.Empty(f.Publisher.Published.OfType<DeviceReportMismatched>());
@@ -208,7 +208,7 @@ public class ConsumablesDeviceNotificationsTests
 
         var report = await f.Service.ReportTakenIntoProcessingAsync(Device, a, None);
 
-        Assert.Equal(new InProcessing(Device, SlotHint.None), f.Service.GetConsumable(a).Location);
+        Assert.Equal(new InProcessing(Device, ProcessingHome.Unknown), f.Service.GetConsumable(a).Location);
         Assert.Equal([a], report.Mismatched);
         var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
         Assert.Equal((Device, DeviceReportKind.TakenIntoProcessing), (mismatched.Device, mismatched.Report));

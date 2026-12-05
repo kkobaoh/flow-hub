@@ -167,14 +167,28 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 記録にないプレートの回収の指示を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true));
-        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceId("DEV-4"), 3, Recorded: false));
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true, UnrecordedPlateReport.RecoveryInstruction));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceId("DEV-4"), 3, Recorded: false, UnrecordedPlateReport.RecoveryInstruction));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("記録にないプレートの回収の指示がありました", notice.Title);
         Assert.Contains("記録を直し、回収します", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("記録は変えていません", unknown.Detail, StringComparison.Ordinal);
         Assert.Contains("DEV-4", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("置き場所2", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 記録にないプレートの置き場所に戻したことを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true, UnrecordedPlateReport.ReturnedToPlate));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceId("DEV-4"), 3, Recorded: false, UnrecordedPlateReport.ReturnedToPlate));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("戻しました", log.Message, StringComparison.Ordinal);
+        Assert.Equal("記録にないプレートの置き場所に戻しました", notice.Title);
+        Assert.Contains("記録を直し、戻した消耗品をそのプレートに載せました", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("所在不明にしました", unknown.Detail, StringComparison.Ordinal);
         Assert.Contains("置き場所2", notice.Detail, StringComparison.Ordinal);
     }
 

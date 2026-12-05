@@ -201,7 +201,7 @@ public class ConsumablesManualEntryTests
     {
         var f = Setup();
         f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(1)));
-        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InProcessing(Device, SlotHint.None));
+        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InProcessing(Device, ProcessingHome.Unknown));
         f.Service.RegisterConsumable(new ConsumableId("A-3"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.None));
         f.Service.RegisterConsumable(new ConsumableId("A-4"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
         await f.Service.RequestShipmentAsync(new ConsumableId("A-4"), new OperatorName("tester"), None);

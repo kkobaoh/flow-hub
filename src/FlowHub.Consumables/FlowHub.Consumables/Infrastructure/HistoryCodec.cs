@@ -80,7 +80,14 @@ internal static class HistoryCodec
         AtTransferUnit unit => new PlacePayload { Kind = "handover", Device = unit.Device.Value, Stocker = (unit.PlannedSlot as KnownSlot)?.Slot.Stocker, Slot = (unit.PlannedSlot as KnownSlot)?.Slot.Slot },
         InStocker stocker => new PlacePayload { Kind = "slot", Device = stocker.Device.Value, Stocker = stocker.Slot.Stocker, Slot = stocker.Slot.Slot },
         OnPlate plate => new PlacePayload { Kind = "plate", Device = plate.Device.Value, Place = plate.Place },
-        InProcessing processing => new PlacePayload { Kind = "processing", Device = processing.Device.Value, Stocker = (processing.HomeSlot as KnownSlot)?.Slot.Stocker, Slot = (processing.HomeSlot as KnownSlot)?.Slot.Slot },
+        InProcessing processing => new PlacePayload
+        {
+            Kind = "processing",
+            Device = processing.Device.Value,
+            Stocker = (processing.Home as ProcessingHome.HomeSlot)?.Slot.Stocker,
+            Slot = (processing.Home as ProcessingHome.HomeSlot)?.Slot.Slot,
+            Place = (processing.Home as ProcessingHome.HomePlace)?.Place,
+        },
         LostInSlot lost => new PlacePayload { Kind = "unknown", Device = lost.Device.Value, Stocker = lost.Slot.Stocker, Slot = lost.Slot.Slot },
         LostLocation => new PlacePayload { Kind = "unknown" },
         _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らない所在です。"),
@@ -98,7 +105,9 @@ internal static class HistoryCodec
             "handover" => new AtTransferUnit(Required(device), slot is null ? SlotHint.None : SlotHint.At(slot)),
             "slot" => new InStocker(Required(device), Required(slot)),
             "plate" => new OnPlate(Required(device), p.Place ?? throw new InvalidOperationException("置き場所の番号がありません。")),
-            "processing" => new InProcessing(Required(device), slot is null ? SlotHint.None : SlotHint.At(slot)),
+            "processing" => new InProcessing(
+                Required(device),
+                slot is not null ? ProcessingHome.AtSlot(slot) : p.Place is { } homePlace ? ProcessingHome.AtPlace(homePlace) : ProcessingHome.Unknown),
             "unknown" => device is not null && slot is not null ? new LostInSlot(device, slot) : new LostLocation(),
             _ => throw new InvalidOperationException($"知らない所在の種類です（{p.Kind}）。"),
         };

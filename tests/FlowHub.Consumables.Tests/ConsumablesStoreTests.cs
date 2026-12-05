@@ -101,7 +101,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         [
             new Moved(new OutsideSystem(), new InSystem(new AtStation(Station))),
             new Moved(new InSystem(new OnAgv(new TransportId(7))), new InSystem(new AtTransferUnit(Device, SlotHint.At(new SlotRef(1, 2))))),
-            new Moved(new InSystem(new InStocker(Device, new SlotRef(2, 1))), new InSystem(new InProcessing(Device, SlotHint.None))),
+            new Moved(new InSystem(new InStocker(Device, new SlotRef(2, 1))), new InSystem(new InProcessing(Device, ProcessingHome.Unknown))),
             new Moved(new InSystem(new LostInSlot(Device, new SlotRef(1, 1))), new InSystem(new LostLocation())),
             new ConditionChanged(ConsumableCondition.New, ConsumableCondition.Used),
             new SlotPlanned(Device, new SlotRef(1, 2)),

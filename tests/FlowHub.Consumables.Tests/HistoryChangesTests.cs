@@ -32,7 +32,7 @@ public class HistoryChangesTests
     [Fact]
     public void 所在と新品中古品が変わったらその順に残す()
     {
-        var processing = new InProcessing(Dev1, SlotHint.At(new SlotRef(1, 2)));
+        var processing = new InProcessing(Dev1, ProcessingHome.AtSlot(new SlotRef(1, 2)));
 
         var changes = HistoryChanges.Between(State(new InStocker(Dev1, new SlotRef(1, 2))), State(processing, ConsumableCondition.Used));
 

@@ -116,7 +116,11 @@ internal sealed record HistoryPlaceView(string Kind, string? Station = null, str
         AtStation at => new("station", Station: at.Station.Value),
         InStocker stocker => new("slot", Device: stocker.Device.Value, Stocker: stocker.Slot.Stocker, Slot: stocker.Slot.Slot),
         OnPlate plate => new("plate", Device: plate.Device.Value) { Place = plate.Place },
-        InProcessing processing => new("processing", Device: processing.Device.Value, Stocker: (processing.HomeSlot as KnownSlot)?.Slot.Stocker, Slot: (processing.HomeSlot as KnownSlot)?.Slot.Slot),
+        InProcessing processing => new(
+            "processing", Device: processing.Device.Value, Stocker: (processing.Home as ProcessingHome.HomeSlot)?.Slot.Stocker, Slot: (processing.Home as ProcessingHome.HomeSlot)?.Slot.Slot)
+        {
+            Place = (processing.Home as ProcessingHome.HomePlace)?.Place,
+        },
         AtTransferUnit unit => new("handover", Device: unit.Device.Value, Stocker: (unit.PlannedSlot as KnownSlot)?.Slot.Stocker, Slot: (unit.PlannedSlot as KnownSlot)?.Slot.Slot),
         OnAgv onAgv => new("agv", Transport: onAgv.Transport.Value),
         LostInSlot lost => new("unknown", Device: lost.Device.Value, Stocker: lost.Slot.Stocker, Slot: lost.Slot.Slot),

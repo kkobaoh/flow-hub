@@ -164,6 +164,9 @@ public interface IConsumablesPlanning
     /// その置き場所のプレートの搬送を頼めずに、待っていることを知らせる（置き場所とわけごとに、待ちはじめたときに1回。
     /// 搬送を頼めたか、プレートを置いたか、頼みを終えたら、また知らせられるようになる）。
     /// </summary>
+    /// <summary>回収すると決めたが、加工部に取り込んでいる消耗品があるので、まだ回収を頼めないプレート。</summary>
+    IReadOnlyList<(DeviceId Device, int Place)> PlateRecoveriesWaitingForProcessing();
+
     Task NotifyPlateWaitingAsync(DeviceId device, int place, PlateWaitReason reason, CancellationToken cancellationToken);
 
     /// <summary>

@@ -550,7 +550,7 @@ public sealed partial class ConsumablesService
         if (unrecorded)
         {
             await publisher.PublishAsync(
-                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place, Recorded: decided), cancellationToken).ConfigureAwait(false);
+                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place, Recorded: decided, UnrecordedPlateReport.RecoveryInstruction), cancellationToken).ConfigureAwait(false);
         }
 
         if (decided)
@@ -600,9 +600,9 @@ public sealed partial class ConsumablesService
         }
     }
 
-    /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。</summary>
+    /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。加工部に取り込んでいるものがあるプレートは、戻るまで入れない。</summary>
     public IReadOnlyList<PlateRecovery> PlatesToRecover() => Locked(() =>
-        _platePlaces.RecoveriesToRequest().Select(r =>
+        _platePlaces.RecoveriesToRequest().Where(r => !HasTakenFrom(r.Device, r.Place)).Select(r =>
         {
             var items = _ledger.Items.Where(c => c.Location == new OnPlate(r.Device, r.Place)).OrderBy(c => c.Id.Value, StringComparer.Ordinal).ToArray();
             var priority = _catalog.Settings.TryGetValue(r.Device, out var setting) && setting.Places.TryGetValue(r.Place, out var place)
@@ -632,15 +632,32 @@ public sealed partial class ConsumablesService
     /// <summary>そのプレートを回収する搬送が、積む前に取りやめになった（また頼む）。</summary>
     public void NotePlateRecoveryCanceled(DeviceId device, int place) => Locked(() => _platePlaces.NoteRecoveryCanceled(device, place));
 
-    /// <summary>プレートに載っている消耗品が、すべて廃棄になっていたら、回収すると決める（ロックの中で呼ぶ）。</summary>
+    /// <summary>
+    /// プレートの消耗品が、すべて廃棄になっていたら、回収すると決める（ロックの中で呼ぶ）。そのプレートから加工部に取り込んでいるものも、
+    /// プレートの消耗品として数える。
+    /// </summary>
     private void DecidePlateRecoveryIfAllDiscarded(OnPlate plate)
     {
-        var items = _ledger.Items.Where(c => c.Location == plate).ToArray();
+        var items = _ledger.Items.Where(c => c.Location == plate || IsTakenFrom(c, plate)).ToArray();
         if (items.Length > 0 && items.All(c => _ledger.IsDiscardRequested(c.Id)))
         {
             DecidePlateRecovery(plate.Device, plate.Place, PlateRecoveryReason.AllDiscarded);
         }
     }
+
+    /// <summary>そのプレートから、加工部に取り込んでいる消耗品か。</summary>
+    private static bool IsTakenFrom(ConsumableItem item, OnPlate plate) =>
+        item.Location is InProcessing { Home: ProcessingHome.HomePlace home } processing && processing.Device == plate.Device && home.Place == plate.Place;
+
+    /// <summary>そのプレートから、加工部に取り込んでいる消耗品があるか（ロックの中で呼ぶ）。</summary>
+    private bool HasTakenFrom(DeviceId device, int place) =>
+        _ledger.Items.Any(c => IsTakenFrom(c, new OnPlate(device, place)));
+
+    /// <summary>
+    /// 回収すると決めたが、加工部に取り込んでいる消耗品があるので、まだ回収を頼めないプレート（すべてプレートに戻るまで待つ）。
+    /// </summary>
+    public IReadOnlyList<(DeviceId Device, int Place)> PlateRecoveriesWaitingForProcessing() => Locked(() =>
+        (IReadOnlyList<(DeviceId, int)>)[.. _platePlaces.RecoveriesToRequest().Where(r => HasTakenFrom(r.Device, r.Place)).Select(r => (r.Device, r.Place))]);
 
     /// <summary>置き場所のプレートを回収すると決め、決めたら残す（ロックの中で呼ぶ）。</summary>
     /// <returns>決めたか（プレートがないか、もう決めていれば false）。</returns>

@@ -291,6 +291,12 @@ public sealed class ToolPlanningService(
             return;
         }
 
+        // 加工部に取り込んでいるものが戻るまで、回収は頼まない。待っていることは知らせる
+        foreach (var (device, place) in consumables.PlateRecoveriesWaitingForProcessing())
+        {
+            await consumables.NotifyPlateWaitingAsync(device, place, PlateWaitReason.ItemsInProcessing, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var recovery in consumables.PlatesToRecover())
         {
             var source = consumables.DeviceEndpoint(recovery.Device);

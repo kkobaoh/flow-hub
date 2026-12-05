@@ -168,9 +168,9 @@ public class ToolPlanningPlateRequestTests
     }
 
     /// <summary>D1 の置き場所1（優先度1）に CA を1個。S2 にだけ在庫と空のプレートがあり、S2 に頼んだところまで進める。</summary>
-    private static async Task<(Fixture F, PlateRequestId Request)> RequestedAsync()
+    private static async Task<(Fixture F, PlateRequestId Request)> RequestedAsync(IEventPublisher? publisher = null)
     {
-        var f = await SetupAsync();
+        var f = await SetupAsync(publisher: publisher);
         Stock(f, S2, "A-1", "A-2");
         await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 2, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, 1));
@@ -365,9 +365,9 @@ public class ToolPlanningPlateRequestTests
     // ---- プレートを回収する（PL-4a） ----
 
     /// <summary>D1 の置き場所1（優先度1）に、A-1 を載せたプレートを置いたところまで進める（S2 から出した）。</summary>
-    private static async Task<Fixture> PlacedAsync()
+    private static async Task<Fixture> PlacedAsync(IEventPublisher? publisher = null)
     {
-        var (f, request) = await RequestedAsync();
+        var (f, request) = await RequestedAsync(publisher);
         await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
         await f.Planning.ReplanAsync(None);
         var delivery = Assert.Single(f.Dispatching.Orders).Id;
@@ -398,6 +398,27 @@ public class ToolPlanningPlateRequestTests
         var description = f.Planning.DescribeTransports()[id];
         Assert.Equal((TransportPurpose.Recovery, TransportMethod.Kanban), (description.Purpose, description.Method));
         Assert.Equal([new ConsumableId("A-1")], description.CargoIds);
+    }
+
+    [Fact]
+    public async Task 加工部に取り込んでいるものがあるプレートの回収は戻るまで頼まず待っていることを1回知らせる()
+    {
+        var publisher = new RecordingPublisher();
+        var f = await PlacedAsync(publisher);
+        await f.Consumables.ReportTakenIntoProcessingAsync(Device, new ConsumableId("A-1"), None);
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Single(f.Dispatching.Orders); // 届けた搬送だけ
+        var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
+        Assert.Equal((Device, 1, PlateWaitReason.ItemsInProcessing), (waiting.Device, waiting.Place, waiting.Reason));
+
+        await f.Consumables.ReportReturnedToPlateAsync(Device, new ConsumableId("A-1"), 1, None);
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(["placed-plate:1:D1"], f.Dispatching.Orders[1].Order.CargoRefs);
     }
 
     [Fact]
