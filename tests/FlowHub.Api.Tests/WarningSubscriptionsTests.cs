@@ -218,7 +218,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -432,5 +432,15 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("搬送 #7 を運べる AGV がいません", notice.Title);
         Assert.Contains("搬送元 ST へ行けません", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ストッカーの詰まりを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.Start("stocker:DEV-1", Time), new DeviceId("DEV-1"), [new LackingVariety(new VarietyId("CA"), 2)]));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Equal("DEV-1 のストッカーに空きがなく、届けられません", notice.Title);
+        Assert.Contains("CA が2個足りません", notice.Detail, StringComparison.Ordinal);
     }
 }

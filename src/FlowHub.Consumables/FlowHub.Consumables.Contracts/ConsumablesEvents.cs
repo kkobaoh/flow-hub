@@ -172,6 +172,12 @@ public enum TransportWaitReason
 /// </summary>
 public sealed record ConsumableTransportWaiting(EventMetadata Metadata, IReadOnlyList<ConsumableId> Consumables, TransportWaitReason Reason) : IIntegrationEvent;
 
+/// <summary>
+/// ストッカーに空きがなく、空きを作る回収もないので、不足している消耗品を届けられない（装置ごとに、詰まりはじめたときに1回。画面で知らせる。
+/// 詰まりを解くのは装置や運用の責務。2026-12-05 に決定）。
+/// </summary>
+public sealed record StockerJammed(EventMetadata Metadata, DeviceId Device, IReadOnlyList<LackingVariety> Lacking) : IIntegrationEvent;
+
 /// <summary>プレートの搬送を頼めずに、待っているわけ。</summary>
 public enum PlateWaitReason
 {

@@ -562,4 +562,20 @@ public class ConsumablesPlateTransferTests
         Assert.Equal([A1], waiting[0].Consumables);
         Assert.Equal([A2], waiting[1].Consumables);
     }
+
+    [Fact]
+    public async Task ストッカーの詰まりは詰まりはじめに1回知らせ解けたらまた知らせられる()
+    {
+        var f = await PlacedAsync();
+        var jam = new StockerJam(Device, [new LackingVariety(new VarietyId("V-1"), 2)]);
+
+        await f.Service.NotifyStockerJamsAsync([jam], None);
+        await f.Service.NotifyStockerJamsAsync([jam], None);
+        await f.Service.NotifyStockerJamsAsync([], None);
+        await f.Service.NotifyStockerJamsAsync([jam], None);
+
+        var jammed = f.Events.Published.OfType<StockerJammed>().ToArray();
+        Assert.Equal(2, jammed.Length);
+        Assert.Equal((Device, 2), (jammed[0].Device, jammed[0].Lacking.Single().Count));
+    }
 }

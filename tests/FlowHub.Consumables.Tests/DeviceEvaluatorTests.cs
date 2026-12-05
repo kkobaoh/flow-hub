@@ -92,4 +92,44 @@ public class DeviceEvaluatorTests
         Assert.Empty(needs.Recoveries);
         Assert.Equal(4, needs.FreeSlots);
     }
+
+    // ---- ストッカーの詰まり（plan.md ST-2） ----
+
+    private static ConsumableLedger FullOfUsed() => Ledger(
+        (A1, new InStocker(Device, Slot(1)), ConsumableCondition.Used),
+        (A2, new InStocker(Device, Slot(2)), ConsumableCondition.Used),
+        (A3, new InStocker(Device, Slot(3)), ConsumableCondition.Used),
+        (new ConsumableId("A-4"), new InStocker(Device, Slot(4)), ConsumableCondition.Used));
+
+    [Fact]
+    public void 不足があるのに空きがなく空きを作る回収もなければ詰まっている()
+    {
+        var needs = DeviceEvaluator.Evaluate(Layout, Setting(1), FullOfUsed());
+
+        Assert.Equal(1, needs.Shortages[DrillA]);
+        Assert.Equal(0, needs.FreeSlots);
+        Assert.True(needs.StockerJammed);
+    }
+
+    [Fact]
+    public void 空きを作る回収を頼む予定か頼んだものがあれば詰まっていない()
+    {
+        var toRequest = FullOfUsed();
+        toRequest.RequestDiscard(A1, Device);
+        var requested = FullOfUsed();
+        requested.RequestDiscard(A1, Device);
+        requested.ReserveForRecovery(A1);
+
+        Assert.False(DeviceEvaluator.Evaluate(Layout, Setting(1), toRequest).StockerJammed);
+        Assert.False(DeviceEvaluator.Evaluate(Layout, Setting(1), requested).StockerJammed);
+    }
+
+    [Fact]
+    public void 空きがあるか不足がなければ詰まっていない()
+    {
+        var withSpace = Ledger((A1, new InStocker(Device, Slot(1)), ConsumableCondition.Used));
+
+        Assert.False(DeviceEvaluator.Evaluate(Layout, Setting(1), withSpace).StockerJammed);
+        Assert.False(DeviceEvaluator.Evaluate(Layout, Setting(0), FullOfUsed()).StockerJammed);
+    }
 }

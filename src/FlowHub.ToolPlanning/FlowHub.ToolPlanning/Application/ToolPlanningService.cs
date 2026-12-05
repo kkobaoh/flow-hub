@@ -214,9 +214,15 @@ public sealed class ToolPlanningService(
         var recovering = new List<ConsumableId>();
         var unreturnable = new List<ConsumableId>();
         var freeSlots = new Dictionary<DeviceId, int>();
+        var jams = new List<StockerJam>();
         foreach (var device in consumables.Devices)
         {
             var needs = consumables.EvaluateDevice(device);
+            if (needs.StockerJammed)
+            {
+                jams.Add(new StockerJam(device, [.. needs.Shortages.Where(s => s.Value > 0).OrderBy(s => s.Key.Value, StringComparer.Ordinal).Select(s => new LackingVariety(s.Key, s.Value))]));
+            }
+
             freeSlots[device] = needs.FreeSlots - _pendingPicks.Where(p => p.Trip.Device == device).Sum(p => p.Trip.Cargo.Count);
             shortages.AddRange(ShortagesOf(device, needs, now));
             foreach (var item in needs.Recoveries.Where(item => CarriedByAgv(item.Kind)))
@@ -239,6 +245,7 @@ public sealed class ToolPlanningService(
         }
 
         _clock.KeepRecoveries(recovering);
+        await consumables.NotifyStockerJamsAsync(jams, cancellationToken).ConfigureAwait(false);
         if (unreturnable.Count > 0)
         {
             await consumables.NotifyTransportWaitingAsync(unreturnable, TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);

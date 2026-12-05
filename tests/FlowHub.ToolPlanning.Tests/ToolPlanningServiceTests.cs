@@ -35,13 +35,13 @@ public class ToolPlanningServiceTests
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A、B、Z は加工の種類 P（キャリアの種類 X）。
     /// </summary>
-    private static Fixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null)
+    private static Fixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null, IEventPublisher? consumablesPublisher = null)
     {
         var time = new ManualTimeProvider(T0);
         var dispatching = new FakeDispatching();
         var replenishment = new RecordingReplenishment();
         var stations = new NoStations();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, new IgnoringPublisher(), time);
+        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, consumablesPublisher ?? new IgnoringPublisher(), time);
         stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
@@ -781,4 +781,41 @@ public class ToolPlanningServiceTests
     // ---- ステーション ----
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new ManualTimeProvider(T0));
+
+    // ---- ストッカーの詰まり（plan.md ST-2） ----
+
+    [Fact]
+    public async Task 不足があるのに空きがなく空きを作る回収もなければ届けられない品種を添えて1回知らせる()
+    {
+        var events = new RecordingEvents();
+        var f = Setup(consumablesPublisher: events);
+        AtStation(f, "A-9", VarietyA);
+        InStocker(f, "U-1", VarietyA, 1, ConsumableCondition.Used);
+        InStocker(f, "U-2", VarietyA, 2, ConsumableCondition.Used);
+        InStocker(f, "U-3", VarietyA, 3, ConsumableCondition.Used);
+        await SetAsync(f, (VarietyA, 2));
+
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        var jammed = Assert.Single(events.Published.OfType<StockerJammed>());
+        Assert.Equal([new LackingVariety(VarietyA, 2)], jammed.Lacking);
+        Assert.Empty(f.Dispatching.Orders);
+    }
+
+    [Fact]
+    public async Task 廃棄リクエストで空きを作る回収があれば知らせない()
+    {
+        var events = new RecordingEvents();
+        var f = Setup(consumablesPublisher: events);
+        InStocker(f, "U-1", VarietyA, 1, ConsumableCondition.Used);
+        InStocker(f, "U-2", VarietyA, 2, ConsumableCondition.Used);
+        InStocker(f, "U-3", VarietyA, 3, ConsumableCondition.Used);
+        await SetAsync(f, (VarietyA, 2));
+        await f.Consumables.RequestDiscardAsync(Device, new ConsumableId("U-1"), None);
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(events.Published.OfType<StockerJammed>());
+    }
 }

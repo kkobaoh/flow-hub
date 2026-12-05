@@ -66,6 +66,11 @@ internal static class DeviceEvaluator
             .Concat(discards)
             .ToArray();
 
-        return new DeviceNeeds(evaluation.Shortages, recoveries, free);
+        // 空きを作る回収：頼む予定のもの（recoveries）か、もう頼んだもの（回収の予約）
+        var recovering = inStocker.Concat(atTransferUnit).Concat(lostAtSlot).Any(c => ledger.IsReservedForRecovery(c.Id));
+        return new DeviceNeeds(evaluation.Shortages, recoveries, free)
+        {
+            StockerJammed = free == 0 && evaluation.Shortages.Values.Sum() > 0 && recoveries.Length == 0 && !recovering,
+        };
     }
 }

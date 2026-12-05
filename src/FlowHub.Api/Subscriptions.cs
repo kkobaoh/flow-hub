@@ -54,6 +54,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new UnrecordedPlateReportedNotifier(loggerFactory.CreateLogger<UnrecordedPlateReportedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateTransportWaitingNotifier(loggerFactory.CreateLogger<PlateTransportWaitingNotifier>(), notices));
         subscriptions.Subscribe(() => new ConsumableTransportWaitingNotifier(loggerFactory.CreateLogger<ConsumableTransportWaitingNotifier>(), notices));
+        subscriptions.Subscribe(() => new StockerJammedNotifier(loggerFactory.CreateLogger<StockerJammedNotifier>(), notices));
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
@@ -532,6 +533,25 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "消耗品 {Consumables} の搬送を頼めずに待っています（{Reason}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string consumables, TransportWaitReason reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ストッカーに空きがなく、空きを作る回収もないので、届けられない（装置ごとに、詰まりはじめに1回。基本の原則5）。</summary>
+internal sealed partial class StockerJammedNotifier(ILogger<StockerJammedNotifier> logger, INoticeBoard notices) : IEventSubscriber<StockerJammed>
+{
+    public Task HandleAsync(StockerJammed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var lacking = string.Join("、", integrationEvent.Lacking.Select(l => $"{l.Variety} が{l.Count}個"));
+        Log(logger, integrationEvent.Device.Value, lacking, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            $"{integrationEvent.Device} のストッカーに空きがなく、届けられません",
+            $"{integrationEvent.Device} は {lacking}足りませんが、ストッカーに空きがなく、空きを作る回収もありません（廃棄リクエストを待っています）。装置から廃棄リクエストを出すか、運用で空きを作ってください。",
+            NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} のストッカーに空きがなく、空きを作る回収もないので、{Lacking}届けられません。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, string lacking, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>プレートの搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>

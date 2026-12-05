@@ -180,4 +180,10 @@ public interface IConsumablesPlanning
     /// 予約したか、所在が変わったら、また知らせられるようになる）。
     /// </summary>
     Task NotifyTransportWaitingAsync(IReadOnlyList<ConsumableId> consumables, TransportWaitReason reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 今ストッカーが詰まっている装置（すべての装置を判断した結果）を知らせる。詰まりはじめた装置だけ、1回画面で知らせる。
+    /// 入っていない装置は、詰まりが解けたものとして、また知らせられるようにする（基本の原則5）。
+    /// </summary>
+    Task NotifyStockerJamsAsync(IReadOnlyList<StockerJam> jams, CancellationToken cancellationToken);
 }

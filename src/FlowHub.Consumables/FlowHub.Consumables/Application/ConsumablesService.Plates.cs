@@ -607,6 +607,23 @@ public sealed partial class ConsumablesService
         }
     }
 
+    public async Task NotifyStockerJamsAsync(IReadOnlyList<StockerJam> jams, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(jams);
+        var fresh = await LockedAsync(
+            () =>
+            {
+                _jamNoticed.IntersectWith(jams.Select(j => j.Device)); // 詰まりが解けた装置は、また知らせられる
+                return jams.Where(j => _jamNoticed.Add(j.Device)).ToArray();
+            },
+            cancellationToken).ConfigureAwait(false);
+        foreach (var jam in fresh)
+        {
+            await publisher.PublishAsync(
+                new StockerJammed(EventMetadata.Start($"stocker:{jam.Device}", timeProvider), jam.Device, jam.Lacking), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート。加工部に取り込んでいるものがあるプレートは、戻るまで入れない。</summary>
     public IReadOnlyList<PlateRecovery> PlatesToRecover() => Locked(() =>
         _platePlaces.RecoveriesToRequest().Where(r => !HasTakenFrom(r.Device, r.Place)).Select(r =>

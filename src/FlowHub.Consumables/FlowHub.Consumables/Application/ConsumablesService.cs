@@ -58,6 +58,9 @@ public sealed partial class ConsumablesService(
     IConsumableHistoryStore? history = null) : IConsumablesPlanning, IDisposable
 {
     /// <summary>消耗品のこれまでの動きの保存先。省略したら、残さない。</summary>
+    /// <summary>ストッカーが詰まっていると知らせた装置（詰まりが解けるまで、もう知らせない。メモリーにだけ持つ）。</summary>
+    private readonly HashSet<DeviceId> _jamNoticed = [];
+
     private readonly IConsumableHistoryStore _history = history ?? NoConsumableHistory.Instance;
 
     /// <summary>実行中に変わる構成のデータ（ストッカーの設定、入庫の予定）の保存先。省略したら、何も保存しない。</summary>

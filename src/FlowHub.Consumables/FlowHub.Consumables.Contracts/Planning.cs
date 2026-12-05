@@ -39,7 +39,20 @@ public sealed record NotificationReport(IReadOnlyList<ConsumableId> Mismatched);
 /// <param name="Shortages">不足している品種と個数（届ける途中のものを数えたうえで）。</param>
 /// <param name="Recoveries">新たに回収が必要な消耗品（回収を頼んだものは入らない）。</param>
 /// <param name="FreeSlots">届ける要求を出せる数。今空いているスロットの数から、届ける途中の数を引いた数（0未満にはしない）。</param>
-public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, IReadOnlyList<DeviceRecovery> Recoveries, int FreeSlots);
+public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, IReadOnlyList<DeviceRecovery> Recoveries, int FreeSlots)
+{
+    /// <summary>
+    /// ストッカーが詰まっているか：不足があるのに空きがなく、空きを作る回収（頼んだもの、頼む予定のもの）もない
+    /// （廃棄リクエストを待っている。docs/domain.md「装置のストッカー」の責務の範囲外。知らせるだけ）。
+    /// </summary>
+    public bool StockerJammed { get; init; }
+}
+
+/// <summary>ストッカーが詰まって、届けられない装置と、届けられない品種と個数（品種の ID の順）。</summary>
+public sealed record StockerJam(DeviceId Device, IReadOnlyList<LackingVariety> Lacking);
+
+/// <summary>届けられない品種と個数。</summary>
+public sealed record LackingVariety(VarietyId Variety, int Count);
 
 /// <summary>
 /// ステーションにある、届けられる消耗品。
