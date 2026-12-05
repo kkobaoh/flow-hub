@@ -79,6 +79,61 @@ public enum TransferRefusalReason
     NotInStocker,
 }
 
+/// <summary>
+/// 受け渡しの許可を断ったまま、受け渡し待ちで止まっている搬送（画面の搬送の一覧に、断ったわけと「許可を頼み直す」を出す）。
+/// </summary>
+/// <param name="Reason">最後に断ったわけ。</param>
+/// <param name="Consumables">わけにかかわる消耗品。</param>
+public sealed record RefusedTransfer(TransportId Transport, DeviceId Device, TransferRefusalReason Reason, IReadOnlyList<ConsumableId> Consumables);
+
+/// <summary>許可を頼み直した結果（docs/domain.md「許可を断ったあとの頼み直し」）。</summary>
+public abstract record PermissionRetryResult
+{
+    private protected PermissionRetryResult()
+    {
+    }
+
+    /// <summary>許可した（装置へ許可を出した。届かなかったときは、ほかの通信と同じく画面で知らせる）。</summary>
+    public static PermissionRetryResult Granted { get; } = new PermissionGranted();
+
+    /// <summary>許可を断っていない搬送（断っていない、取りやめた、終わった）なので、頼み直せない。</summary>
+    public static PermissionRetryResult NotRefused { get; } = new PermissionNotRefused();
+
+    /// <summary>また断った（画面の通知は重ねて出さない）。</summary>
+    public static PermissionRetryResult RefusedAgain(TransferRefusalReason reason, IReadOnlyList<ConsumableId> consumables) => new PermissionRefusedAgain(reason, consumables);
+}
+
+/// <summary>許可した。</summary>
+public sealed record PermissionGranted : PermissionRetryResult
+{
+    internal PermissionGranted()
+    {
+    }
+}
+
+/// <summary>頼み直せない。</summary>
+public sealed record PermissionNotRefused : PermissionRetryResult
+{
+    internal PermissionNotRefused()
+    {
+    }
+}
+
+/// <summary>また断った。</summary>
+public sealed record PermissionRefusedAgain : PermissionRetryResult
+{
+    internal PermissionRefusedAgain(TransferRefusalReason reason, IReadOnlyList<ConsumableId> consumables)
+    {
+        ArgumentNullException.ThrowIfNull(consumables);
+        Reason = reason;
+        Consumables = consumables;
+    }
+
+    public TransferRefusalReason Reason { get; }
+
+    public IReadOnlyList<ConsumableId> Consumables { get; }
+}
+
 /// <summary>ステーションに頼んだプレートに、決まった時間（既定は5分）たっても、応答もできた知らせもない（画面で知らせ、ユーザーに任せる）。</summary>
 public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationId Station, DeviceId Device, int Place) : IIntegrationEvent;
 

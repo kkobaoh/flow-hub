@@ -5,6 +5,7 @@ using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
@@ -241,6 +242,58 @@ public class ConsumablesServiceTests
 
         Assert.Empty(f.Devices.Grants);
         Assert.Equal([unknown], Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>()).Consumables);
+    }
+
+    // ---- 許可を断ったあとの頼み直し（plan.md RP-1） ----
+
+    [Fact]
+    public async Task 断った許可は頼み直すと判断し直し許可できれば装置へ出して断った一覧から外す()
+    {
+        var f = Setup();
+        var unknown = new ConsumableId("C-X");
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
+        var refused = Assert.Single(f.Service.RefusedTransfers());
+        Assert.Equal((Transport1, Device, TransferRefusalReason.NotInStocker), (refused.Transport, refused.Device, refused.Reason));
+        Assert.Equal([unknown], refused.Consumables);
+
+        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1))); // ユーザーが直した
+        var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
+
+        Assert.Equal(PermissionRetryResult.Granted, result);
+        Assert.Single(f.Devices.Grants);
+        Assert.Empty(f.Service.RefusedTransfers());
+        Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None)); // もう許可した
+    }
+
+    [Fact]
+    public async Task 頼み直してまた断ったらわけを返し画面の通知は重ねない()
+    {
+        var f = Setup();
+        var unknown = new ConsumableId("C-X");
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
+
+        var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
+
+        var again = Assert.IsType<PermissionRefusedAgain>(result);
+        Assert.Equal(TransferRefusalReason.NotInStocker, again.Reason);
+        Assert.Equal([unknown], again.Consumables);
+        Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
+        Assert.Empty(f.Devices.Grants);
+        Assert.Single(f.Service.RefusedTransfers());
+    }
+
+    [Fact]
+    public async Task 断っていない搬送と取りやめた搬送は頼み直せない()
+    {
+        var f = Setup();
+        var unknown = new ConsumableId("C-X");
+        Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
+
+        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", new FixedTimeProvider()), Transport1, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false, CargoLost: false), None);
+
+        Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
+        Assert.Empty(f.Service.RefusedTransfers());
     }
 
     [Fact]

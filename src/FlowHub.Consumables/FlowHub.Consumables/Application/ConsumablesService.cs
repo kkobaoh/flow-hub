@@ -58,6 +58,9 @@ public sealed partial class ConsumablesService(
     IConsumableHistoryStore? history = null) : IConsumablesPlanning, IDisposable
 {
     /// <summary>消耗品のこれまでの動きの保存先。省略したら、残さない。</summary>
+    /// <summary>受け渡しの許可を断った搬送と、そのときの頼み（頼み直しに使う）と、最後に断ったわけ。許可するか取りやめたら忘れる。メモリーにだけ持つ。</summary>
+    private readonly Dictionary<TransportId, (TransferPermissionRequested Requested, RefusedTransfer Refusal)> _refused = [];
+
     /// <summary>ストッカーが詰まっていると知らせた装置（詰まりが解けるまで、もう知らせない。メモリーにだけ持つ）。</summary>
     private readonly HashSet<DeviceId> _jamNoticed = [];
 
@@ -603,10 +606,67 @@ public sealed partial class ConsumablesService(
         }
 
         // ロックの中では、状態を進めて出す許可を決めるだけにし、通信はロックを外してから行う
-        TransferPermissionRefused? refused = null;
+        TransferPermissionRefused? refused;
         var outbox = new List<OutboundCall>();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
+        {
+            refused = DecidePermission(requested, outbox);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+
+        await SendAsync(outbox, $"transport:{requested.Transport}", cancellationToken).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            await publisher.PublishAsync(refused, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 許可を断った搬送の、許可を判断し直す（画面から。ユーザーがストッカーを直したあと）。許可できれば装置へ出す。
+    /// また断っても、画面の通知は重ねて出さず、結果で返す（docs/domain.md「許可を断ったあとの頼み直し」）。
+    /// </summary>
+    public async Task<PermissionRetryResult> RetryTransferPermissionAsync(TransportId transport, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        PermissionRetryResult result;
+        var outbox = new List<OutboundCall>();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_refused.TryGetValue(transport, out var refusal))
+            {
+                result = PermissionRetryResult.NotRefused;
+            }
+            else
+            {
+                var again = DecidePermission(refusal.Requested, outbox);
+                result = again is null ? PermissionRetryResult.Granted : PermissionRetryResult.RefusedAgain(again.Reason, again.Consumables);
+            }
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+
+        await SendAsync(outbox, $"transport:{transport}", cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>受け渡しの許可を断ったまま、受け渡し待ちの搬送（搬送の番号の順）。</summary>
+    public IReadOnlyList<RefusedTransfer> RefusedTransfers() => Locked(() =>
+        _refused.Values.Select(r => r.Refusal).OrderBy(r => r.Transport.Value).ToArray());
+
+    /// <summary>
+    /// 受け渡しの許可を決める（ロックの中で呼ぶ）。許可するなら、出す許可を <paramref name="outbox"/> にためる。
+    /// 断ったら、断ったことを覚え（頼み直せるように）、断った知らせを返す。許可したら、断ったことを忘れる。
+    /// </summary>
+    private TransferPermissionRefused? DecidePermission(TransferPermissionRequested requested, List<OutboundCall> outbox)
+    {
+        TransferPermissionRefused? refused = null;
         {
             var (device, station) = Endpoints.Parse(requested.Endpoint);
             if (requested.CargoRefs is [var placedRef] && PlacedPlateCargo.TryParse(placedRef, out var plateDevice, out var platePlace))
@@ -645,16 +705,17 @@ public sealed partial class ConsumablesService(
                 }
             }
         }
-        finally
+
+        if (refused is null)
         {
-            ReleaseGate();
+            _refused.Remove(requested.Transport);
+        }
+        else
+        {
+            _refused[requested.Transport] = (requested, new RefusedTransfer(refused.Transport, refused.Device, refused.Reason, refused.Consumables));
         }
 
-        await SendAsync(outbox, $"transport:{requested.Transport}", cancellationToken).ConfigureAwait(false);
-        if (refused is not null)
-        {
-            await publisher.PublishAsync(refused, cancellationToken).ConfigureAwait(false);
-        }
+        return refused;
     }
 
     /// <summary>
@@ -665,14 +726,15 @@ public sealed partial class ConsumablesService(
     internal async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(canceled);
-        if (canceled.Requester != Requester || !canceled.CargoLost)
+        if (canceled.Requester != Requester)
         {
             return;
         }
 
         var abandoned = await LockedAsync(() =>
         {
-            if (!_pending.Remove(canceled.Transport, out var pending))
+            _refused.Remove(canceled.Transport); // 取りやめたので、もう頼み直せない
+            if (!canceled.CargoLost || !_pending.Remove(canceled.Transport, out var pending))
             {
                 return false; // 許可を出していない（断った、など）
             }
