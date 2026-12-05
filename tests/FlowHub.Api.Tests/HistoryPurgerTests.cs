@@ -4,6 +4,8 @@ using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -25,7 +27,18 @@ public class HistoryPurgerTests
 
         public ConsumableHistoryPage Read(ConsumableId consumable, int skip, int take) => throw new NotSupportedException();
 
-        public void DeleteOlderThan(DateTimeOffset cutoff) => Entries.RemoveAll(e => e.At < cutoff);
+        public void DeleteOlderThan(DateTimeOffset cutoff)
+        {
+            if (Broken)
+            {
+                throw new InvalidOperationException("DB が使えない");
+            }
+
+            Entries.RemoveAll(e => e.At < cutoff);
+        }
+
+        /// <summary>消すのに失敗するようにする。</summary>
+        public bool Broken { get; set; }
     }
 
     private sealed class Unused : IDispatchingService, IDeviceGateway, IStationGateway, IUpstreamGateway, IEventPublisher
@@ -85,7 +98,7 @@ public class HistoryPurgerTests
         var unused = new Unused();
         using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);
 
-        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), clock, NullLogger.Instance);
+        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), clock, NullLogger.Instance, InMemoryNotices.Create(clock), _ => Task.CompletedTask);
         var afterStart = history.Entries.Select(e => e.At).ToArray();
         clock.Advance(TimeSpan.FromHours(23));
         var beforeADay = history.Entries.Select(e => e.At).ToArray();
@@ -95,5 +108,25 @@ public class HistoryPurgerTests
         Assert.Equal([Start.AddHours(-36), Start], afterStart); // 5日前は消える
         Assert.Equal(afterStart, beforeADay); // 1日たつまでは消さない
         Assert.Equal([Start], afterADay); // 1日たったら、そのときから2日より古いもの（36時間前のもの）を消す
+    }
+
+    [Fact]
+    public async Task 古い記録を消せなかったら管理者に画面で知らせて次の回にまた試す()
+    {
+        var clock = new ManualTimeProvider(Start);
+        var history = new MemoryHistory();
+        var unused = new Unused();
+        using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);
+        var notices = InMemoryNotices.Create(clock);
+        var afterWork = 0;
+        using var purger = new HistoryPurger(consumables, TimeSpan.FromDays(2), clock, NullLogger.Instance, notices, _ => { afterWork++; return Task.CompletedTask; });
+
+        history.Broken = true;
+        await purger.PurgeOnTimerAsync();
+
+        var notice = Assert.Single(notices.Recent);
+        Assert.Equal("古い記録を消せませんでした", notice.Title);
+        Assert.Equal(NoticeAudience.Administrators, notice.Audience);
+        Assert.Equal(1, afterWork); // 画面へ送る
     }
 }
