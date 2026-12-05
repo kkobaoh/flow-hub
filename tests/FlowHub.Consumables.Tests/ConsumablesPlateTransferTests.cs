@@ -97,7 +97,7 @@ public class ConsumablesPlateTransferTests
         service.RegisterVariety(CutterA, ConsumableKind.Cutter);
         service.RegisterConsumable(A1, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
         service.RegisterConsumable(A2, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
-        await service.ReportEmptyPlatesAsync(Station, Plate, 1, None);
+        await service.ReportEmptyPlatesAsync(Station, Plate, 1, ReportNumbers.Next(), None);
         await service.SetStockerSettingAsync(
             Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
             new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }) }, None);

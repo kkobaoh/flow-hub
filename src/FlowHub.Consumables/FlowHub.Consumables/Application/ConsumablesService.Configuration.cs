@@ -62,14 +62,19 @@ public sealed partial class ConsumablesService
 
     /// <summary>
     /// ステーションが、空のプレートの枚数を知らせてきた（人が足したり抜いたりしたときも）。知らせを正とする。
+    /// 知らせには、ステーションが番号を付ける。ステーションごとに最後に受け入れた番号以下の知らせは、古い（または重なった）ものとして捨てる。
+    /// 振り直しの印は、いつでも受け入れる。
     /// </summary>
+    /// <returns>受け入れたか。古い知らせなら、何も変えずに捨てたことを返す（ログに残すのは呼び出す側）。</returns>
     /// <exception cref="ArgumentOutOfRangeException">枚数が負のとき。</exception>
     /// <exception cref="InvalidOperationException">ステーションかプレートの種類が登録されていないとき。</exception>
-    public async Task ReportEmptyPlatesAsync(StationId station, PlateTypeId plateType, int count, CancellationToken cancellationToken)
+    public async Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(
+        StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plateType);
+        ArgumentNullException.ThrowIfNull(number);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        await LockedAsync(() =>
+        var result = await LockedAsync(() =>
         {
             Station(station);
             if (!_catalog.PlateTypes.ContainsKey(plateType))
@@ -77,12 +82,22 @@ public sealed partial class ConsumablesService
                 throw new InvalidOperationException($"プレートの種類 {plateType} は登録されていません。");
             }
 
-            _persistence.SaveEmptyPlates(station, plateType, count);
-            _stationPlates.ReportEmpty(station, plateType, count); // 増えたら、また頼める
-            return Task.CompletedTask;
+            if (_stationPlates.IsStale(station, number))
+            {
+                return EmptyPlatesReportResult.Stale;
+            }
+
+            _persistence.SaveEmptyPlates(station, plateType, count, number);
+            _stationPlates.ReportEmpty(station, plateType, count, number); // 増えたら、また頼める
+            return EmptyPlatesReportResult.Accepted;
         }, cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        if (result == EmptyPlatesReportResult.Accepted)
+        {
+            await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     /// <summary>ステーションの選び方を変える（次の判断から効く）。</summary>

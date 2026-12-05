@@ -154,6 +154,20 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("empty_plates", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlatesReportNumberRow", b =>
+                {
+                    b.Property<string>("StationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("Last")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("StationId");
+
+                    b.ToTable("empty_plates_report_numbers", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ExpectedArrivalRow", b =>
                 {
                     b.Property<string>("ConsumableId")
@@ -449,6 +463,15 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlatesReportNumberRow", b =>
+                {
                     b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
                         .WithMany()
                         .HasForeignKey("StationId")

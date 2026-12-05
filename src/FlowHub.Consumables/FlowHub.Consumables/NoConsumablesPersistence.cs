@@ -58,7 +58,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count)
+    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
     }
 

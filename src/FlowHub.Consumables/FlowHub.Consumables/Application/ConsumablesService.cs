@@ -160,6 +160,12 @@ public sealed partial class ConsumablesService(
                 _stationPlates.Restore(empty.Station, empty.PlateType, empty.Count);
             }
 
+            foreach (var number in configuration.EmptyPlatesReportNumbers)
+            {
+                Station(number.Station);
+                _stationPlates.RestoreReportNumber(number.Station, number.Last);
+            }
+
             foreach (var arrival in configuration.ExpectedArrivals)
             {
                 VarietyKind(arrival.Variety);

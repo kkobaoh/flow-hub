@@ -57,8 +57,11 @@ public interface IConsumablesPersistence
     /// <summary>プレートを運ぶキャリアの種類を保存する。</summary>
     void SavePlateCarrier(CarrierTypeId carrier);
 
-    /// <summary>ステーションの空のプレートの枚数を保存する（なければ加え、あれば置き換える）。</summary>
-    void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count);
+    /// <summary>
+    /// ステーションの空のプレートの枚数を保存する（なければ加え、あれば置き換える）。一緒に、受け入れた知らせの番号を残す
+    /// （振り直しの印なら、残していた番号を消す）。
+    /// </summary>
+    void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number);
 
     /// <summary>頼んだプレートを保存する（なければ加え、あれば置き換える）。</summary>
     void SavePlateRequest(PlateRequestRecord request);
@@ -149,6 +152,9 @@ public sealed record ConsumablesConfiguration(
 
     /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数。</summary>
     public IReadOnlyList<EmptyPlatesConfiguration> EmptyPlates { get; init; } = [];
+
+    /// <summary>ステーションごとの、最後に受け入れた空のプレートの知らせの番号。</summary>
+    public IReadOnlyList<EmptyPlatesReportNumberConfiguration> EmptyPlatesReportNumbers { get; init; } = [];
 
     /// <summary>頼んだプレート（番号の順）。</summary>
     public IReadOnlyList<PlateRequestRecord> PlateRequests { get; init; } = [];

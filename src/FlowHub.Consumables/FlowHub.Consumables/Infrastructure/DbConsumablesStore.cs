@@ -234,6 +234,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var stationKinds = await context.StationKinds.ToListAsync(cancellationToken).ConfigureAwait(false);
         var setting = await context.Settings.FindAsync([SettingsId], cancellationToken).ConfigureAwait(false);
         var emptyPlates = await context.EmptyPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var reportNumbers = await context.EmptyPlatesReportNumbers.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRequests = await context.PlateRequests.ToListAsync(cancellationToken).ConfigureAwait(false);
         var placedPlates = await context.PlacedPlates.ToListAsync(cancellationToken).ConfigureAwait(false);
         var processTypes = await context.ProcessTypes.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -312,6 +313,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(e => e.StationId, StringComparer.Ordinal)
                 .ThenBy(e => e.PlateTypeId, StringComparer.Ordinal)
                 .Select(e => new EmptyPlatesConfiguration(new StationId(e.StationId), new PlateTypeId(e.PlateTypeId), e.Count))],
+            EmptyPlatesReportNumbers = [.. reportNumbers
+                .OrderBy(n => n.StationId, StringComparer.Ordinal)
+                .Select(n => new EmptyPlatesReportNumberConfiguration(new StationId(n.StationId), n.Last))],
             PlateRequests = [.. plateRequests.OrderBy(r => r.Id).Select(ToPlateRequest)],
             PlacedPlates = [.. placedPlates
                 .OrderBy(p => p.DeviceId, StringComparer.Ordinal)
@@ -607,9 +611,11 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.SaveChanges();
     }
 
-    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count)
+    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
+        ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(plateType);
+        ArgumentNullException.ThrowIfNull(number);
         using var context = _createContext();
         var row = context.EmptyPlates.Find(station.Value, plateType.Value);
         if (row is null)
@@ -619,6 +625,31 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
 
         row.Count = count;
+
+        // 枚数と番号は、一緒に保存する（片方だけ残らないように）
+        var last = context.EmptyPlatesReportNumbers.Find(station.Value);
+        switch (number)
+        {
+            case EmptyPlatesReportNumber.Sequence { Value: var value }:
+                if (last is null)
+                {
+                    last = new EmptyPlatesReportNumberRow { StationId = station.Value };
+                    context.EmptyPlatesReportNumbers.Add(last);
+                }
+
+                last.Last = value;
+                break;
+            case EmptyPlatesReportNumber.RestartMark:
+                if (last is not null)
+                {
+                    context.EmptyPlatesReportNumbers.Remove(last);
+                }
+
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(number), number, "知らない番号の種類です。");
+        }
+
         context.SaveChanges();
     }
 

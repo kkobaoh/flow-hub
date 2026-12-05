@@ -151,8 +151,8 @@ public class ConsumablesPlateRequestTests
         var f = Setup();
         Stock(f, Near, CutterA, "A-1");
         Stock(f, Far, CutterA, "A-2", "A-3");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
-        await f.Service.ReportEmptyPlatesAsync(Far, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
+        await f.Service.ReportEmptyPlatesAsync(Far, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 2));
 
         var candidates = f.Service.PlateStationCandidates(Need(f, 1));
@@ -165,7 +165,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1", "A-2");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 2), (2, CutterA, 2));
 
         var requested = await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None);
@@ -181,7 +181,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
         f.Stations.Fail = true;
 
@@ -195,14 +195,14 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
         var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
 
         await f.Service.ReportPlateAnswerAsync(id, PlateAnswer.CannotMake, None);
 
         Assert.Empty(f.Service.PlateStationCandidates(Need(f, 1)));
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 2, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 2, ReportNumbers.Next(), None);
         Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
     }
 
@@ -211,7 +211,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1", "A-2");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 2, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 2, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1), (2, CutterA, 1));
         var first = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
         var second = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 2)], None));
@@ -230,7 +230,7 @@ public class ConsumablesPlateRequestTests
         var f = Setup();
         Stock(f, Near, CutterA, "A-1", "A-2");
         Stock(f, Near, CutterB, "B-1");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 2));
         var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
 
@@ -247,7 +247,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1", "A-2");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
         var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
         f.Time.Advance(TimeSpan.FromMinutes(1));
@@ -291,7 +291,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
         f.Stations.Fail = true;
 
@@ -307,7 +307,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
         var outbox = new OutboundCalls();
 
@@ -325,7 +325,7 @@ public class ConsumablesPlateRequestTests
     {
         var f = Setup();
         Stock(f, Near, CutterA, "A-1");
-        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
         f.Stations.Hang = true;
 

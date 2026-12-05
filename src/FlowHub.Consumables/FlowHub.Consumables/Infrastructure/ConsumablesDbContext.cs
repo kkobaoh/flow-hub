@@ -141,6 +141,14 @@ internal sealed class EmptyPlateRow
     public int Count { get; set; }
 }
 
+/// <summary>ステーションから最後に受け入れた、空のプレートの知らせの番号。</summary>
+internal sealed class EmptyPlatesReportNumberRow
+{
+    public string StationId { get; set; } = string.Empty;
+
+    public long Last { get; set; }
+}
+
 /// <summary>ステーションが扱える消耗品の種類。</summary>
 internal sealed class StationKindRow
 {
@@ -245,6 +253,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
 
     public DbSet<EmptyPlateRow> EmptyPlates => Set<EmptyPlateRow>();
 
+    public DbSet<EmptyPlatesReportNumberRow> EmptyPlatesReportNumbers => Set<EmptyPlatesReportNumberRow>();
+
     public DbSet<PlateRequestRow> PlateRequests => Set<PlateRequestRow>();
 
     public DbSet<PlacedPlateRow> PlacedPlates => Set<PlacedPlateRow>();
@@ -342,6 +352,14 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(e => e.PlateTypeId).HasMaxLength(IdLength);
             entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<PlateTypeRow>().WithMany().HasForeignKey(e => e.PlateTypeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EmptyPlatesReportNumberRow>(entity =>
+        {
+            entity.ToTable("empty_plates_report_numbers");
+            entity.HasKey(e => e.StationId);
+            entity.Property(e => e.StationId).HasMaxLength(IdLength);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<StationKindRow>(entity =>

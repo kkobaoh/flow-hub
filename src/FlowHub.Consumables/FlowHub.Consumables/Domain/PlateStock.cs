@@ -18,6 +18,38 @@ internal sealed class StationPlateStock
     /// <summary>空のプレートが足りないことを、上位システムに知らせたステーションとプレートの種類（空のプレートが増えるまで、もう知らせない）。</summary>
     private readonly HashSet<(StationId Station, PlateTypeId PlateType)> _shortNoticed = [];
 
+    /// <summary>ステーションごとの、最後に受け入れた空のプレートの知らせの番号（ないステーションは、何番でも受け入れる）。</summary>
+    private readonly Dictionary<StationId, long> _lastReport = [];
+
+    /// <summary>
+    /// その知らせが、古い（または重なった）ものか。最後に受け入れた番号以下なら古い。振り直しの印は、いつでも受け入れる。
+    /// </summary>
+    public bool IsStale(StationId station, EmptyPlatesReportNumber number) => number switch
+    {
+        EmptyPlatesReportNumber.Sequence { Value: var value } => _lastReport.TryGetValue(station, out var last) && value <= last,
+        EmptyPlatesReportNumber.RestartMark => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(number), number, "知らない番号の種類です。"),
+    };
+
+    /// <summary>受け入れた知らせの番号を覚える。振り直しの印なら、覚えていた番号を忘れる（次は何番でも受け入れる）。</summary>
+    private void NoteReport(StationId station, EmptyPlatesReportNumber number)
+    {
+        switch (number)
+        {
+            case EmptyPlatesReportNumber.Sequence { Value: var value }:
+                _lastReport[station] = value;
+                break;
+            case EmptyPlatesReportNumber.RestartMark:
+                _lastReport.Remove(station);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(number), number, "知らない番号の種類です。");
+        }
+    }
+
+    /// <summary>起動したときに、残してあった番号を戻す。</summary>
+    public void RestoreReportNumber(StationId station, long last) => _lastReport[station] = last;
+
     /// <summary>そのステーションの、そのプレートの種類の空のプレートの枚数（知らせがなければ 0）。</summary>
     public int Empty(StationId station, PlateTypeId plateType) => _empty.GetValueOrDefault((station, plateType));
 
@@ -33,9 +65,16 @@ internal sealed class StationPlateStock
     /// ステーションが、空のプレートの枚数を知らせてきた。知らせを正とする。増えたら、そのステーションにまた頼めるようにし、
     /// 足りないことも、また知らせられるようにする。
     /// </summary>
-    public void ReportEmpty(StationId station, PlateTypeId plateType, int count)
+    /// <exception cref="InvalidOperationException">古い知らせのとき（先に <see cref="IsStale"/> で確かめる）。</exception>
+    public void ReportEmpty(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (IsStale(station, number))
+        {
+            throw new InvalidOperationException($"{station} の空のプレートの知らせ {number} は、古い知らせです。");
+        }
+
+        NoteReport(station, number);
         if (count > Empty(station, plateType))
         {
             _refused.Remove(station);
@@ -60,6 +99,7 @@ internal sealed class StationPlateStock
     /// <summary>ステーションを消した。その空のプレートの枚数を消す。</summary>
     public void ForgetStation(StationId station)
     {
+        _lastReport.Remove(station);
         foreach (var key in _empty.Keys.Where(k => k.Station == station).ToArray())
         {
             _empty.Remove(key);

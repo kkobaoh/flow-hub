@@ -469,13 +469,34 @@ public sealed class ConsumablesStoreTests : IDisposable
         Assert.Equal(PlateCarrier.NotSet, (await store.LoadAsync(Token)).PlateCarrier);
 
         store.SavePlateCarrier(new CarrierTypeId("plate-carrier"));
-        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 3);
-        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 2);
+        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 3, EmptyPlatesReportNumber.From(4));
+        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 2, EmptyPlatesReportNumber.From(5));
 
         var configuration = await (await OpenAsync()).LoadAsync(Token);
         Assert.Equal(PlateCarrier.Of(new CarrierTypeId("plate-carrier")), configuration.PlateCarrier);
         Assert.Equal(StationSelectionRule.Nearest, configuration.StationSelection);
         Assert.Equal([new EmptyPlatesConfiguration(Station, new PlateTypeId("PL"), 2)], configuration.EmptyPlates);
+        Assert.Equal([new EmptyPlatesReportNumberConfiguration(Station, 5)], configuration.EmptyPlatesReportNumbers);
+
+        // 再起動しても、受け入れた番号以下の知らせは捨てる
+        using var service = ServiceFrom(configuration, store);
+        Assert.Equal(EmptyPlatesReportResult.Stale, await service.ReportEmptyPlatesAsync(Station, new PlateTypeId("PL"), 9, EmptyPlatesReportNumber.From(5), Token));
+        Assert.Equal(2, service.EmptyPlates(Station, new PlateTypeId("PL")));
+    }
+
+    [Fact]
+    public async Task 振り直しの印を受け入れたら覚えていた番号を消す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 3, EmptyPlatesReportNumber.From(4));
+
+        store.SaveEmptyPlates(Station, new PlateTypeId("PL"), 1, EmptyPlatesReportNumber.Restart);
+
+        var configuration = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal([new EmptyPlatesConfiguration(Station, new PlateTypeId("PL"), 1)], configuration.EmptyPlates);
+        Assert.Empty(configuration.EmptyPlatesReportNumbers);
     }
 
     [Fact]

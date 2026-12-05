@@ -117,7 +117,7 @@ public class ConsumablesConfigurationTests
 
         public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
 
-        public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count) => Calls.Add($"empty {station} {plateType} {count}");
+        public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
 
         public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
 

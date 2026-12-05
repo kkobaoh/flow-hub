@@ -191,13 +191,67 @@ public class ConsumablesStationKindTests
         var service = Setup();
         var plate = new PlateTypeId("PL");
 
-        await service.ReportEmptyPlatesAsync(CutterStation, plate, 3, None);
-        await service.ReportEmptyPlatesAsync(CutterStation, plate, 2, None);
+        await service.ReportEmptyPlatesAsync(CutterStation, plate, 3, ReportNumbers.Next(), None);
+        await service.ReportEmptyPlatesAsync(CutterStation, plate, 2, ReportNumbers.Next(), None);
 
         Assert.Equal(2, service.EmptyPlates(CutterStation, plate));
         Assert.Equal(0, service.EmptyPlates(PeelerStation, plate));
         Assert.Equal([new EmptyPlateCount(CutterStation, 2)], service.ReadConfiguration().PlateTypes.Single().EmptyPlates);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ReportEmptyPlatesAsync(CutterStation, plate, -1, None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ReportEmptyPlatesAsync(CutterStation, new PlateTypeId("NONE"), 1, None));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.ReportEmptyPlatesAsync(CutterStation, plate, -1, ReportNumbers.Next(), None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ReportEmptyPlatesAsync(CutterStation, new PlateTypeId("NONE"), 1, ReportNumbers.Next(), None));
     }
+
+    // ---- 空のプレートの知らせの番号 ----
+
+    [Fact]
+    public async Task 最後に受け入れた番号以下の空のプレートの知らせは捨てて何も変えない()
+    {
+        var service = Setup();
+        var plate = new PlateTypeId("PL");
+
+        Assert.Equal(EmptyPlatesReportResult.Accepted, await service.ReportEmptyPlatesAsync(CutterStation, plate, 3, EmptyPlatesReportNumber.From(5), None));
+        Assert.Equal(EmptyPlatesReportResult.Stale, await service.ReportEmptyPlatesAsync(CutterStation, plate, 1, EmptyPlatesReportNumber.From(5), None)); // 重なった
+        Assert.Equal(EmptyPlatesReportResult.Stale, await service.ReportEmptyPlatesAsync(CutterStation, plate, 1, EmptyPlatesReportNumber.From(4), None)); // 古い
+        Assert.Equal(3, service.EmptyPlates(CutterStation, plate));
+
+        Assert.Equal(EmptyPlatesReportResult.Accepted, await service.ReportEmptyPlatesAsync(CutterStation, plate, 2, EmptyPlatesReportNumber.From(7), None)); // 飛んでもよい
+        Assert.Equal(2, service.EmptyPlates(CutterStation, plate));
+    }
+
+    [Fact]
+    public async Task 空のプレートの知らせの番号はステーションごとに数えプレートの種類はまたぐ()
+    {
+        var service = Setup();
+        var plate = new PlateTypeId("PL");
+        var other = new PlateTypeId("PL2");
+        service.RegisterPlateType(new PlateTypeSettings(other, 5));
+        await service.ReportEmptyPlatesAsync(CutterStation, plate, 3, EmptyPlatesReportNumber.From(5), None);
+
+        Assert.Equal(EmptyPlatesReportResult.Accepted, await service.ReportEmptyPlatesAsync(PeelerStation, plate, 1, EmptyPlatesReportNumber.From(1), None)); // 記録がなければ何番でも
+        Assert.Equal(EmptyPlatesReportResult.Stale, await service.ReportEmptyPlatesAsync(CutterStation, other, 1, EmptyPlatesReportNumber.From(3), None));
+        Assert.Equal(0, service.EmptyPlates(CutterStation, other));
+    }
+
+    [Fact]
+    public async Task 振り直しの印の知らせはいつでも受け入れて次は何番でも受け入れる()
+    {
+        var service = Setup();
+        var plate = new PlateTypeId("PL");
+        await service.ReportEmptyPlatesAsync(CutterStation, plate, 3, EmptyPlatesReportNumber.From(5), None);
+
+        Assert.Equal(EmptyPlatesReportResult.Accepted, await service.ReportEmptyPlatesAsync(CutterStation, plate, 1, EmptyPlatesReportNumber.Restart, None));
+        Assert.Equal(EmptyPlatesReportResult.Accepted, await service.ReportEmptyPlatesAsync(CutterStation, plate, 2, EmptyPlatesReportNumber.From(1), None));
+        Assert.Equal(EmptyPlatesReportResult.Accepted, await service.ReportEmptyPlatesAsync(CutterStation, plate, 4, EmptyPlatesReportNumber.Restart, None)); // 続いても受け入れる
+        Assert.Equal(4, service.EmptyPlates(CutterStation, plate));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void 空のプレートの知らせの番号は1以上か振り直しの印にする(long value) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => EmptyPlatesReportNumber.From(value));
+
+    [Fact]
+    public void 通信の負の1は振り直しの印にする() =>
+        Assert.Same(EmptyPlatesReportNumber.Restart, EmptyPlatesReportNumber.From(-1));
 }

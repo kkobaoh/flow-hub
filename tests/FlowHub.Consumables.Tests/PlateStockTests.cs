@@ -43,10 +43,10 @@ public class PlateStockTests
         var plates = new StationPlateStock();
         var other = new PlateTypeId("PM");
 
-        plates.ReportEmpty(S1, Plate, 3);
-        plates.ReportEmpty(S1, other, 1);
-        plates.ReportEmpty(S2, Plate, 2);
-        plates.ReportEmpty(S1, Plate, 1);
+        plates.ReportEmpty(S1, Plate, 3, ReportNumbers.Next());
+        plates.ReportEmpty(S1, other, 1, ReportNumbers.Next());
+        plates.ReportEmpty(S2, Plate, 2, ReportNumbers.Next());
+        plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
 
         Assert.Equal(1, plates.Empty(S1, Plate));
         Assert.Equal(0, plates.Empty(S2, other));
@@ -63,14 +63,14 @@ public class PlateStockTests
     public void 作れないと応答したステーションには空のプレートか在庫が増えるまで頼まない()
     {
         var plates = new StationPlateStock();
-        plates.ReportEmpty(S1, Plate, 1);
+        plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
         plates.NoteRefused(S1);
         plates.NoteRefused(S2);
 
-        plates.ReportEmpty(S1, Plate, 1); // 増えていない
+        plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next()); // 増えていない
         Assert.True(plates.IsRefused(S1));
 
-        plates.ReportEmpty(S1, Plate, 2);
+        plates.ReportEmpty(S1, Plate, 2, ReportNumbers.Next());
         plates.NoteStockArrived(S2);
         Assert.False(plates.IsRefused(S1));
         Assert.False(plates.IsRefused(S2));
@@ -84,7 +84,7 @@ public class PlateStockTests
         Assert.True(plates.NoteShort(S1, Plate));
         Assert.False(plates.NoteShort(S1, Plate));
 
-        plates.ReportEmpty(S1, Plate, 1);
+        plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
         Assert.True(plates.NoteShort(S1, Plate));
     }
 
@@ -196,8 +196,8 @@ public class PlateStockTests
         var world = NewWorld();
         world.Stock(S1, A1, A2);
         world.Stock(S2, A3);
-        world.Plates.ReportEmpty(S1, Plate, 1);
-        world.Plates.ReportEmpty(S2, Plate, 1);
+        world.Plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
+        world.Plates.ReportEmpty(S2, Plate, 1, ReportNumbers.Next());
 
         Assert.True(world.Making.CanMake(S1, Need()));
         Assert.False(world.Making.CanMake(S2, Need())); // 1個しかない
@@ -219,14 +219,14 @@ public class PlateStockTests
     {
         var world = NewWorld();
         world.Stock(S1, A1, A2, A3);
-        world.Plates.ReportEmpty(S1, Plate, 2);
+        world.Plates.ReportEmpty(S1, Plate, 2, ReportNumbers.Next());
         world.Requests.Commit(world.Requests.Open(Need(place: 1), S1, T0)); // 2個と1枚を取る
 
         Assert.False(world.Making.CanMake(S1, Need(place: 2))); // 残りは1個
         Assert.True(world.Making.CanMake(S1, Need(place: 2, count: 1)));
         Assert.Equal(new PlateLack([new PlaceCount(CutterA, 1)], []), world.Making.LackOf(Need(place: 2), [S1]));
 
-        world.Plates.ReportEmpty(S1, Plate, 1);
+        world.Plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
         Assert.False(world.Making.CanMake(S1, Need(place: 2, count: 1))); // 空のプレートも取ってある
     }
 
@@ -236,8 +236,8 @@ public class PlateStockTests
         var world = NewWorld();
         world.Stock(S1, A1, A2);
         world.Stock(S2, A3);
-        world.Plates.ReportEmpty(S1, Plate, 1);
-        world.Plates.ReportEmpty(S2, Plate, 1);
+        world.Plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
+        world.Plates.ReportEmpty(S2, Plate, 1, ReportNumbers.Next());
         Assert.True(world.Ledger.Designate(A1, Device)); // 指名すると、だれでも使える在庫から外れる
 
         Assert.True(world.Making.CanMake(S1, Need(count: 2, designated: A1))); // 指名した1個と、在庫の1個

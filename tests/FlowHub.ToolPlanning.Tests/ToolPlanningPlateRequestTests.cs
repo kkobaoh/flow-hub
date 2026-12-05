@@ -98,8 +98,8 @@ public class ToolPlanningPlateRequestTests
         var f = await SetupAsync();
         Stock(f, S1, "A-1");
         Stock(f, S2, "A-2");
-        await f.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, None);
-        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, None);
+        await f.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, ReportNumbers.Next(), None);
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, null));
 
         await f.Planning.ReplanAsync(None);
@@ -113,8 +113,8 @@ public class ToolPlanningPlateRequestTests
         var f = await SetupAsync();
         Stock(f, S1, "A-1");
         Stock(f, S2, "A-2");
-        await f.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, None);
-        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, None);
+        await f.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, ReportNumbers.Next(), None);
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, ReportNumbers.Next(), None);
         await f.Consumables.SetStationSelectionAsync(StationSelectionRule.Oldest, None);
         await SetAsync(f, Device, (1, 1, null));
 
@@ -128,7 +128,7 @@ public class ToolPlanningPlateRequestTests
     {
         var f = await SetupAsync();
         Stock(f, S2, "A-1", "A-2", "A-3");
-        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 3, None);
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 3, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, 2), (2, 1, 1));
         await SetAsync(f, Other, (1, 1, null));
 
@@ -154,14 +154,14 @@ public class ToolPlanningPlateRequestTests
         var stopped = await SetupAsync();
         stopped.Dispatching.IsRunning = false;
         Stock(stopped, S1, "A-1");
-        await stopped.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, None);
+        await stopped.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(stopped, Device, (1, 1, null));
         await stopped.Planning.ReplanAsync(None);
         Assert.Empty(stopped.Stations.PlateOrders);
 
         var noCarrier = await SetupAsync(plateCarrier: false);
         Stock(noCarrier, S1, "A-1");
-        await noCarrier.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, None);
+        await noCarrier.Consumables.ReportEmptyPlatesAsync(S1, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(noCarrier, Device, (1, 1, null));
         await noCarrier.Planning.ReplanAsync(None);
         Assert.Empty(noCarrier.Stations.PlateOrders);
@@ -172,7 +172,7 @@ public class ToolPlanningPlateRequestTests
     {
         var f = await SetupAsync();
         Stock(f, S2, "A-1", "A-2");
-        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 2, None);
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 2, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, 1));
         f.Time.Now = T0.AddMinutes(1);
         await f.Planning.ReplanAsync(None);
@@ -427,7 +427,7 @@ public class ToolPlanningPlateRequestTests
         var publisher = new RecordingPublisher();
         var f = await SetupAsync(plateCarrier: false, publisher);
         Stock(f, S2, "A-1");
-        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, None);
+        await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, 1));
 
         await f.Planning.ReplanAsync(None);

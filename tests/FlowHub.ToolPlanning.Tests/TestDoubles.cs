@@ -180,3 +180,11 @@ internal sealed class IgnoringPublisher : IEventPublisher
     public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
         where TEvent : IIntegrationEvent => Task.CompletedTask;
 }
+
+/// <summary>空のプレートの知らせに付ける番号を、1ずつ増やして出す（テストのあいだで重ならない）。</summary>
+internal static class ReportNumbers
+{
+    private static long _last;
+
+    public static EmptyPlatesReportNumber Next() => EmptyPlatesReportNumber.From(Interlocked.Increment(ref _last));
+}
