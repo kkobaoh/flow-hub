@@ -838,6 +838,62 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.False(FlowHubSettings.Read(new ConfigurationBuilder().Build(), _directory).StartOnLaunch); // 書かなければ停止から
     }
 
+    [Theory]
+    [InlineData(null, 10)]
+    [InlineData("00:00:30", 30)]
+    public void 外部との通信のタイムアウトを設定から読み書いていなければ10秒にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["External:CallTimeout"] = written }).Build();
+
+        var setting = FlowHubSettings.Read(configuration, _directory).ExternalCallTimeout;
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), setting.Timeout);
+        Assert.IsType<ExternalCallTimeoutSetting.Accepted>(setting);
+    }
+
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("-00:00:05")]
+    [InlineData("十秒")]
+    [InlineData("100.00:00:00")] // 待てる時間（約49日）を超える
+    public void 外部との通信のタイムアウトが0以下か読めなければ10秒にして書いた値を覚える(string written)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["External:CallTimeout"] = written }).Build();
+
+        var setting = FlowHubSettings.Read(configuration, _directory).ExternalCallTimeout;
+
+        Assert.Equal(TimeSpan.FromSeconds(10), setting.Timeout);
+        Assert.Equal(written, Assert.IsType<ExternalCallTimeoutSetting.Rejected>(setting).Written);
+    }
+
+    [Fact]
+    public async Task 外部との通信のタイムアウトを消耗品の管理に渡す()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            ExternalCallTimeout = ExternalCallTimeoutSetting.Parse("00:00:30"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), _system.Consumables.ExternalCallTimeout);
+        Assert.DoesNotContain(_system.Notices.Recent, n => n.Title == "設定の誤り");
+    }
+
+    [Fact]
+    public async Task 外部との通信のタイムアウトの設定が誤っていたら10秒で動きログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            ExternalCallTimeout = ExternalCallTimeoutSetting.Parse("00:00:00"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), _system.Consumables.ExternalCallTimeout);
+        Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("External:CallTimeout", StringComparison.Ordinal));
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("External:CallTimeout", notice.Detail, StringComparison.Ordinal);
+    }
+
     // ---- 運転状態 ----
 
     [Fact]

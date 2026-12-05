@@ -142,7 +142,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         var dispatching = new DispatchingService(traffic, map, events, timeProvider);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
-        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore);
+        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore)
+        {
+            ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
+        };
+        await WarnRejectedSettingAsync(settings.ExternalCallTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
         consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
         var toolPlanning = new ToolPlanningService(consumables, dispatching, timeProvider);
 
@@ -376,6 +380,25 @@ internal sealed partial class FlowHubSystem : IDisposable
             "AGV の登録が食い違っています",
             $"{agv} は{registeredIn}の側にだけ登録されているので、動かしていません。AGV と AGV の種類の登録の画面で、登録をそろえてください。",
             NoticeAudience.WithPermission("viewAgvs"), cancellationToken);
+
+    /// <summary>外部との通信を待つ時間の設定が誤っていたら、既定の時間で動くことを、ログと画面で知らせる。</summary>
+    private static async Task WarnRejectedSettingAsync(ExternalCallTimeoutSetting setting, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+    {
+        if (setting is not ExternalCallTimeoutSetting.Rejected { Written: var written })
+        {
+            return;
+        }
+
+        var seconds = setting.Timeout.TotalSeconds;
+        LogRejectedCallTimeout(logger, ExternalCallTimeoutSetting.Key, written, seconds);
+        await notices.PostAsync(
+            "設定の誤り",
+            $"{ExternalCallTimeoutSetting.Key} の「{written}」は使えないので、外部との通信は {seconds} 秒で切ります。0 より長い時間を \"00:00:10\" の形で書いてください。",
+            NoticeAudience.Administrators, cancellationToken).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} の「{Written}」は使えないので、外部との通信は既定の {Seconds} 秒で切ります。0 より長い時間を \"00:00:10\" の形で書いてください。")]
+    private static partial void LogRejectedCallTimeout(ILogger logger, string key, string written, double seconds);
 
     private const string MissingSetupPassword = "初期設定が完了していません。Identity:SetupPassword を設定してから起動してください。";
 
