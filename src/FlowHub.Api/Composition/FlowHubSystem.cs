@@ -51,6 +51,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private readonly IMapEditor _map;
     private readonly MapValidationOptions _mapValidation;
     private volatile ScreenFeed? _screen;
+    private readonly ILogger _logger;
     private HistoryPurger? _historyPurger;
 
     private FlowHubSystem(
@@ -65,8 +66,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         MapPublisher mapPublisher,
         FleetCatalog fleet,
         AgvEndpointOptions agvEndpoints,
-        TimeProvider timeProvider, IFirstAdministrator firstAdministrator)
+        TimeProvider timeProvider, IFirstAdministrator firstAdministrator, ILogger logger)
     {
+        _logger = logger;
         Fleet = fleet;
         Events = events;
         Traffic = traffic;
@@ -162,7 +164,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, loggerFactory.CreateLogger<MapPublisher>());
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator);
+        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>());
@@ -279,8 +281,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// 処理のあとの後始末。たまったイベントを届けてから、画面へ様子を送る（変わっていれば）。
     /// HTTP のリクエスト、シミュレーターの通知、交通整理のタイマーのあとは、すべてここを通す。
+    /// 失敗したら、ログに残して画面で知らせ、例外は外へ出さない（画面の操作は結果を先に返しているため。基本の原則5）。
     /// </summary>
-    public async Task AfterWorkAsync(CancellationToken cancellationToken)
+    public Task AfterWorkAsync(CancellationToken cancellationToken) =>
+        AfterWorkFailures.RunAsync(DeliverAndPublishAsync, Notices, _logger, cancellationToken);
+
+    private async Task DeliverAndPublishAsync(CancellationToken cancellationToken)
     {
         await Events.FlushAsync(cancellationToken).ConfigureAwait(false);
         if (_screen is { } screen)
