@@ -116,6 +116,7 @@ public class TrafficPlanningTests
 
         Assert.Equal(MoveResult.Started, result); // 計画どおりの順番待ちは、待っているとはしない
         Assert.Null(beforePassing);
+        Assert.Equal(AgvWaiting.None, service.GetAgv(Agv2).Waiting); // 通り過ぎて区間を渡したので、もう待っていない
         Assert.Equal<TravelCommand>(
             [new ForwardCommand(800, new PanelId("M")), new ForwardCommand(800, new PanelId("W"))],
             afterPassing!.Steps);
@@ -198,6 +199,37 @@ public class TrafficPlanningTests
         await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Early), "transport-2", None);
 
         Assert.Null(await MotionOf(service, Agv2)); // AGV-1 が先なので、AGV-2 は待つ
+    }
+
+    [Fact]
+    public async Task 順番待ちのあいだはどのAGVがどのパネルを通るのを待っているかをAGVの様子に載せる()
+    {
+        var (service, _) = await TwoAgvsAsync();
+        await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Early), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Late), "transport-2", None);
+        await MotionOf(service, Agv2);
+
+        Assert.Equal(AgvWaiting.For(Agv1, new PanelId("M")), service.GetAgv(Agv2).Waiting);
+        Assert.Equal(AgvWaiting.None, service.GetAgv(Agv1).Waiting);
+    }
+
+    [Fact]
+    public async Task 塞がれて行けないあいだはAGVの様子に載せ空いて出発したら消す()
+    {
+        var (service, _) = await TwoAgvsAsync();
+        await service.ResetPositionAsync(Agv2, new Pose("M", 270), None);
+        await service.HandleCommandRequestAsync(Agv2, 1, None);
+        await service.HandlePositionResetCompletedAsync(Agv2, 2, None);
+
+        await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Early), "transport-1", None);
+        var whileBlocked = service.GetAgv(Agv1).Waiting;
+        await service.ResetPositionAsync(Agv2, new Pose("W", 270), None);
+        await service.HandleCommandRequestAsync(Agv2, 2, None);
+        await service.HandlePositionResetCompletedAsync(Agv2, 3, None);
+        await MotionOf(service, Agv1);
+
+        Assert.Equal(AgvWaiting.Blocked, whileBlocked);
+        Assert.Equal(AgvWaiting.None, service.GetAgv(Agv1).Waiting);
     }
 
     [Fact]

@@ -48,6 +48,14 @@ export interface TransportWire {
   readonly paused: boolean;
 }
 
+/** サーバーから届く、走る途中で待っているわけ（サーバーの AgvWaitingSnapshot と同じ形）。 */
+export type AgvWaitingWire =
+  | { readonly kind: 'none'; readonly agv: null; readonly panel: null }
+  | { readonly kind: 'blocked'; readonly agv: null; readonly panel: null }
+  | { readonly kind: 'turn'; readonly agv: string; readonly panel: string };
+
+const NOT_WAITING: AgvWaitingWire = { kind: 'none', agv: null, panel: null };
+
 /** サーバーから届く、1台の AGV の様子（届いた形のまま）。 */
 export interface AgvWire {
   readonly id: string;
@@ -68,6 +76,8 @@ export interface AgvWire {
   readonly transport: TransportWire | null;
   /** マニュアルで、今走らせているもの（行き先へ、1つずつの動作、走らせていない）。 */
   readonly manual: ManualActivity;
+  /** 走る途中で待っているわけ（届いていなければ、待っていない）。 */
+  readonly waiting?: AgvWaitingWire;
 }
 
 /** サーバーから届く、すべての AGV の様子。変わるたびに番号が進む。 */
@@ -136,7 +146,41 @@ function parseAgv(value: unknown): AgvWire {
     carrierMoving: v.carrierMoving,
     batteryPercent: battery,
     manual: v.manual as ManualActivity,
+    waiting: parseWaiting(v.waiting ?? NOT_WAITING, id),
   };
+}
+
+function parseWaiting(value: unknown, id: string): AgvWaitingWire {
+  if (typeof value !== 'object' || value === null) {
+    throw new TypeError(`${id} の待っているわけの形が正しくありません。`);
+  }
+  const w = value as Record<string, unknown>;
+  switch (w.kind) {
+    case 'none':
+    case 'blocked':
+      return { kind: w.kind, agv: null, panel: null };
+    case 'turn':
+      if (typeof w.agv !== 'string' || w.agv === '' || typeof w.panel !== 'string') {
+        throw new TypeError(`${id} の順番待ちに、待っている相手かパネルがありません。`);
+      }
+      return { kind: 'turn', agv: agvId(w.agv), panel: panelId(w.panel) };
+    default:
+      throw new TypeError(`${id} の待っているわけがわかりません（${String(w.kind)}）。`);
+  }
+}
+
+/** 待っているわけを、カードに出す言葉にする（docs/screens.md「AGV の様子」）。待っていなければ null。 */
+function waitingText(w: AgvWaitingWire): string | null {
+  switch (w.kind) {
+    case 'none':
+      return null;
+    case 'blocked':
+      return '塞がれて行けません';
+    case 'turn':
+      return `順番待ち（${w.agv} が ${w.panel} を通るのを待っています）`;
+    default:
+      throw new Error(`知らない待ち方です: ${JSON.stringify(w satisfies never)}`);
+  }
 }
 
 function parsePanels(value: unknown, what: string): string[] {
@@ -231,6 +275,7 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       transport: transportOf(agv.transport),
       batteryPercent: agv.batteryPercent,
       manualActivity: agv.manual,
+      waiting: waitingText(agv.waiting ?? NOT_WAITING),
     };
   });
 }

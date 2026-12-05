@@ -328,6 +328,7 @@ public sealed class TrafficService(
             ReservedPanels = _reservations.ReservedBy(id),
             RoutePanels = RoutePanelsOf(travel),
             Manual = entry.ManualActivity,
+            Waiting = WaitGraphs.WaitOf(entry, _reservations, _passingGate),
         };
     }
 

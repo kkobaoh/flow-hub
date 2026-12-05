@@ -85,6 +85,14 @@ describe('AgvCard', () => {
     expect(container.textContent).toContain('なし');
   });
 
+  it('走る途中で待っていれば、待っているわけを出す。待っていなければ欄を出さない', () => {
+    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AGV-2 が P5 を通るのを待っています）' } })} />);
+    expect(container.textContent).toContain('順番待ち（AGV-2 が P5 を通るのを待っています）');
+
+    rerender(<AgvCard {...props({ agv: { ...agv, waiting: null } })} />);
+    expect(container.textContent).not.toContain('待ち');
+  });
+
   it('充電パネルで充電しているときは、状態を「充電中」と出す', () => {
     const { container } = render(
       <AgvCard {...props({ onChargingPin: true, agv: { ...agv, status: { ...agv.status, charging: 'charging' } } })} />,

@@ -77,6 +77,60 @@ public sealed record AgvView(AgvId Id, AgvPosition Position, AgvState State, boo
 
     /// <summary>マニュアルで、今走らせているもの。</summary>
     public ManualActivity Manual { get; init; }
+
+    /// <summary>走る途中で待っているわけ（画面の AGV のカードに出す。基本の原則5）。</summary>
+    public AgvWaiting Waiting { get; init; } = AgvWaiting.None;
+}
+
+/// <summary>走る途中で待っているわけ（docs/domain.md「AGV の走行」。2026-12-05 に決定）。</summary>
+public abstract record AgvWaiting
+{
+    private protected AgvWaiting()
+    {
+    }
+
+    /// <summary>待っていない。</summary>
+    public static AgvWaiting None { get; } = new NotWaiting();
+
+    /// <summary>ほかの AGV に塞がれていて行けない（全台の計画が立てられない）。</summary>
+    public static AgvWaiting Blocked { get; } = new BlockedByOthers();
+
+    /// <summary>その AGV が、そのパネルを通る（またはパネルを空ける）のを待っている（全台の計画どおりの順番待ち）。</summary>
+    public static AgvWaiting For(AgvId agv, PanelId panel) => new WaitingForTurn(agv, panel);
+}
+
+/// <summary>待っていない。</summary>
+public sealed record NotWaiting : AgvWaiting
+{
+    internal NotWaiting()
+    {
+    }
+}
+
+/// <summary>ほかの AGV に塞がれていて行けない。</summary>
+public sealed record BlockedByOthers : AgvWaiting
+{
+    internal BlockedByOthers()
+    {
+    }
+}
+
+/// <summary>その AGV が、そのパネルを通るのを待っている。</summary>
+public sealed record WaitingForTurn : AgvWaiting
+{
+    internal WaitingForTurn(AgvId agv, PanelId panel)
+    {
+        ArgumentNullException.ThrowIfNull(agv);
+        ArgumentNullException.ThrowIfNull(panel);
+        Agv = agv;
+        Panel = panel;
+    }
+
+    /// <summary>待っている相手。</summary>
+    public AgvId Agv { get; }
+
+    /// <summary>相手が通るパネル。</summary>
+    public PanelId Panel { get; }
 }
 
 /// <summary>

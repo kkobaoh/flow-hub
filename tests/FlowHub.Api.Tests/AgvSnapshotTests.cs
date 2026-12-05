@@ -74,6 +74,20 @@ public class AgvSnapshotTests
     }
 
     [Fact]
+    public void 走る途中で待っているわけを入れ変わったら違う様子とみなす()
+    {
+        var none = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);
+        var blocked = AgvSnapshot.From(View() with { Waiting = AgvWaiting.Blocked }, assignment: null, TransferEndpointNames.DisplayName);
+        var turn = AgvSnapshot.From(View() with { Waiting = AgvWaiting.For(new AgvId("AGV-2"), new PanelId("P5")) }, assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.Equal(new AgvWaitingSnapshot("none", null, null), none.Waiting);
+        Assert.Equal(new AgvWaitingSnapshot("blocked", null, null), blocked.Waiting);
+        Assert.Equal(new AgvWaitingSnapshot("turn", "AGV-2", "P5"), turn.Waiting);
+        Assert.NotEqual(none, blocked);
+        Assert.NotEqual(blocked, turn);
+    }
+
+    [Fact]
     public void 並びの中身が同じなら同じ様子とみなす()
     {
         var a = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);

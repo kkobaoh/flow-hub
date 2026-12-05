@@ -33,6 +33,8 @@ export interface AgvDetail {
   readonly batteryPercent: number | null;
   /** マニュアルで、今走らせているもの（なければ 'none'）。 */
   readonly manualActivity?: ManualActivity;
+  /** 走る途中で待っているわけ（待っていなければ null。画面の通知は出さず、カードにだけ出す）。 */
+  readonly waiting?: string | null;
 }
 
 export interface AgvCardProps {
@@ -219,6 +221,12 @@ export function AgvCard({
               </>
             )}
           </dd>
+          {agv.waiting ? (
+            <>
+              <dt className="text-ink-muted">待ち</dt>
+              <dd className="m-0">{agv.waiting}</dd>
+            </>
+          ) : null}
           <dt className="text-ink-muted">充電残量</dt>
           <dd className="m-0 flex items-center gap-2">
             {agv.batteryPercent === null ? (
