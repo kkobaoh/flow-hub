@@ -231,6 +231,26 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
+    /// <summary>
+    /// 出す消耗品の頼み。すぐに、指名したものと、そのステーションの在庫の入庫した順（先入れ先出し）で選んだ ID を返す。足りなければ、あるぶんだけ返す。
+    /// </summary>
+    Task<IReadOnlyList<ConsumableId>> IStationGateway.PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        var target = Target;
+        var picked = new List<ConsumableId>(order.Designated);
+        foreach (var count in order.Counts)
+        {
+            var designated = order.Designated.Count(id => target.TryGetVariety(id, out var variety) && variety == count.Variety);
+            picked.AddRange(target.GetStationStock(count.Variety)
+                .Where(s => s.Station == station && !picked.Contains(s.Consumable))
+                .Select(s => s.Consumable)
+                .Take(Math.Max(0, count.Count - designated)));
+        }
+
+        return Task.FromResult<IReadOnlyList<ConsumableId>>(picked);
+    }
+
     /// <summary>空のプレートが足りない知らせ。補充の待ち時間のあとに、人が空のプレートを1枚足したことにする。</summary>
     Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) =>
         Later(options.ReplenishmentDelay, (target, token) => ChangeEmptyPlatesAsync(target, station, plateType, +1, token));

@@ -848,7 +848,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var setting = FlowHubSettings.Read(configuration, _directory).ExternalCallTimeout;
 
         Assert.Equal(TimeSpan.FromSeconds(seconds), setting.Timeout);
-        Assert.IsType<ExternalCallTimeoutSetting.Accepted>(setting);
+        Assert.IsType<TimeoutSetting.Accepted>(setting);
     }
 
     [Theory]
@@ -863,7 +863,33 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var setting = FlowHubSettings.Read(configuration, _directory).ExternalCallTimeout;
 
         Assert.Equal(TimeSpan.FromSeconds(10), setting.Timeout);
-        Assert.Equal(written, Assert.IsType<ExternalCallTimeoutSetting.Rejected>(setting).Written);
+        Assert.Equal(written, Assert.IsType<TimeoutSetting.Rejected>(setting).Written);
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("00:01:00", 60)]
+    [InlineData("0", 30)]
+    public void ステーションが出すIDを待つ時間を設定から読み書いていないか誤りなら30秒にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Station:PickTimeout"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).StationPickTimeout.Timeout);
+    }
+
+    [Fact]
+    public async Task ステーションが出すIDを待つ時間を消耗品の管理に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            StationPickTimeout = TimeoutSetting.StationPick("-00:00:01"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), _system.Consumables.PickTimeout);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Station:PickTimeout", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("30 秒待ちます", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -871,7 +897,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
         {
-            ExternalCallTimeout = ExternalCallTimeoutSetting.Parse("00:00:30"),
+            ExternalCallTimeout = TimeoutSetting.ExternalCall("00:00:30"),
         };
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 
@@ -884,7 +910,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
         {
-            ExternalCallTimeout = ExternalCallTimeoutSetting.Parse("00:00:00"),
+            ExternalCallTimeout = TimeoutSetting.ExternalCall("00:00:00"),
         };
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
 

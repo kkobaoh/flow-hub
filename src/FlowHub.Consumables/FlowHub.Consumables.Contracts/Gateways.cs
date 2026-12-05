@@ -57,4 +57,10 @@ public interface IStationGateway
     /// ステーションに、プレートを頼む（同じ装置のぶんをまとめて）。ステーションは、作れるかを応答し、できたら載せた消耗品の ID を知らせてくる。
     /// </summary>
     Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// ステーションに、1往復ぶんの出す消耗品を頼む（品種ごとの個数と、指名したもの）。ステーションは、どの消耗品を出すかを決め（先入れ先出し）、
+    /// すぐに出す消耗品の ID を返す。返したものを、ステーションが取っておく必要はない（実際に出すのは、ID を付けた受け渡しの許可を受けたとき）。
+    /// </summary>
+    Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken);
 }

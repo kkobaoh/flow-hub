@@ -218,7 +218,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -398,6 +398,29 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Information, log.Level);
         Assert.Contains("搬送 #12", log.Message, StringComparison.Ordinal);
         Assert.Contains("選んだわけ：DR-5：ST-1 から（選び方は近い順）", log.Message, StringComparison.Ordinal);
+        Assert.Empty(board.Recent);
+    }
+
+    [Fact]
+    public async Task ステーションが出す消耗品の返事がないか届けられないときはログに残し初めてのときだけ画面で知らせる()
+    {
+        var (log, noAnswer) = await PublishAsync(new StationPickFailed(EventMetadata.Start("station:ST-1", Time), new StationId("ST-1"), [new VarietyId("DR-5")], StationPickProblem.NoAnswer, [], FirstTime: true));
+        var (_, undeliverable) = await PublishAsync(new StationPickFailed(EventMetadata.Start("station:ST-1", Time), new StationId("ST-1"), [new VarietyId("DR-5")], StationPickProblem.Undeliverable, [new ConsumableId("T-9")], FirstTime: true));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Equal("ステーションから、出す消耗品の返事がありません", noAnswer.Title);
+        Assert.Contains("ST-1 に DR-5 を出すよう頼みましたが", noAnswer.Detail, StringComparison.Ordinal);
+        Assert.Contains("T-9", undeliverable.Detail, StringComparison.Ordinal);
+
+        using var provider = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var board = InMemoryNotices.Create(Time);
+        var subscriptions = new EventSubscriptions();
+        ApiSubscriptions.Register(subscriptions, factory, board, _ => Task.CompletedTask);
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new StationPickFailed(EventMetadata.Start("station:ST-1", Time), new StationId("ST-1"), [new VarietyId("DR-5")], StationPickProblem.NoAnswer, [], FirstTime: false), TestContext.Current.CancellationToken);
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+        Assert.Single(provider.Entries); // 2回目からはログだけ
         Assert.Empty(board.Recent);
     }
 }

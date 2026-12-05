@@ -56,6 +56,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new StationPickFailedNotifier(loggerFactory.CreateLogger<StationPickFailedNotifier>(), notices));
 
         // 消耗品の搬送計画から（ログだけ）
         subscriptions.Subscribe(() => new PlanningDecidedLogger(loggerFactory.CreateLogger<PlanningDecidedLogger>()));
@@ -640,4 +641,33 @@ internal sealed partial class PlanningDecidedLogger(ILogger<PlanningDecidedLogge
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Decision}。選んだわけ：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string decision, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>
+/// ステーションに出す消耗品を頼んだが、その品種はこの回は届けない。ログには毎回残し、画面ではステーションと品種ごとに、うまくいくまで1回だけ知らせる。
+/// </summary>
+internal sealed partial class StationPickFailedNotifier(ILogger<StationPickFailedNotifier> logger, INoticeBoard notices) : IEventSubscriber<StationPickFailed>
+{
+    public Task HandleAsync(StationPickFailed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var varieties = string.Join("、", integrationEvent.Varieties.Select(v => v.ToString()));
+        var returned = integrationEvent.Returned.Count == 0 ? "なし" : string.Join("、", integrationEvent.Returned.Select(id => id.ToString()));
+        var (title, detail) = integrationEvent.Problem switch
+        {
+            StationPickProblem.NoAnswer => (
+                "ステーションから、出す消耗品の返事がありません",
+                $"{integrationEvent.Station} に {varieties} を出すよう頼みましたが、決まった時間のうちに返事がありませんでした。この回は届けません（次の判断で、また頼みます）。ステーションを確かめてください。"),
+            StationPickProblem.Undeliverable => (
+                "ステーションが、届けられない消耗品を返しました",
+                $"{integrationEvent.Station} が出すと返した消耗品（{returned}）は、記録上届けられないもの（そのステーションにない、要確認、予約済み、品種が違う、数が合わない など）なので、{varieties} はこの回は届けません。ステーションと記録を確かめてください。"),
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Problem, "知らないわけです。"),
+        };
+        Log(logger, integrationEvent.Station.ToString(), varieties, integrationEvent.Problem.ToString(), returned, m.EventId, m.CorrelationId, m.CausationId);
+        return integrationEvent.FirstTime ? notices.PostAsync(title, detail, NoticeAudience.WithPermission("viewStation"), cancellationToken) : Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} に出す消耗品を頼みましたが、{Varieties} はこの回は届けません（{Problem}。返った ID：{Returned}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string station, string varieties, string problem, string returned, Guid eventId, string correlationId, Guid? causationId);
 }

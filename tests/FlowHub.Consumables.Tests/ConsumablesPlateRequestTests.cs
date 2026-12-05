@@ -62,6 +62,9 @@ public class ConsumablesPlateRequestTests
 
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
 
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
         public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
         {
             Requests.Add((station, orders));

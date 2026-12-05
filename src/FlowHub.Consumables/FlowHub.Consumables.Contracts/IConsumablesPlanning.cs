@@ -96,6 +96,9 @@ public interface IConsumablesPlanning
     /// <summary>出庫を頼む。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
     Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken);
 
+    /// <summary>ステーションに出す消耗品を頼み、返った ID を確かめる（ロックを持ったまま呼ばない。返るまで、決まった時間待つ）。</summary>
+    Task<StationPickResult> PickAtStationAsync(StationId station, DeviceId device, StationPickOrder order, CancellationToken cancellationToken);
+
     // ---- プレート ----
 
     IReadOnlyList<PlateNeed> PlateNeeds();

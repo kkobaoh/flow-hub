@@ -129,6 +129,9 @@ internal sealed class NoStations : IStationGateway
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
     public List<(StationId Station, PlateOrder Order)> PlateOrders { get; } = [];
 
+    public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
     public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
     {
         PlateOrders.AddRange(orders.Select(o => (station, o)));

@@ -472,4 +472,17 @@ public class EquipmentSimulatorTests
 
         Assert.Equal(["空のプレート ST-1 PL 1 #振り直し"], target.Calls);
     }
+
+    [Fact]
+    public async Task 出す消耗品の頼みにはすぐに指名したものとそのステーションの古い順の在庫を返す()
+    {
+        var (simulator, target, _, _) = Setup();
+        target.Stock[Variety] = [new StationStock(C2, Station2), new StationStock(C1, Station1), new StationStock(new ConsumableId("C-3"), Station1)];
+        IStationGateway stations = simulator;
+
+        var picked = await stations.PickAsync(Station1, new StationPickOrder([new PickCount(Variety, 2)], [new ConsumableId("C-9")]), Token);
+
+        Assert.Equal([new ConsumableId("C-9"), C1], picked); // 指名したものも数に入る。ほかのステーションの在庫は出さない
+        Assert.Empty(target.Calls);
+    }
 }
