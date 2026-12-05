@@ -154,6 +154,26 @@ const station = (more: Partial<StationStatus> = {}): StationStatus => ({
 describe('stationInventoryOf（ステーションの在庫の画面に出す、ステーション）', () => {
   const at = new Date('2026-11-25T09:30:00Z');
 
+  it('空のプレートの枚数と、頼んでいるプレートを、届け先・中身・様子の文にして出す', () => {
+    const inventory = stationInventoryOf(
+      station({
+        emptyPlates: [{ plateType: 'PL', count: 3 }],
+        plateRequests: [
+          { request: 3, device: 'DEV-2', place: 1, contents: [{ variety: 'CT-1', count: 2 }, { variety: 'CT-2', count: 1 }], stage: 'accepted', requestedAt: at, unanswered: false },
+          { request: 4, device: 'DEV-2', place: 2, contents: [{ variety: 'CT-1', count: 1 }], stage: 'requested', requestedAt: at, unanswered: true },
+          { request: 5, device: 'DEV-3', place: 1, contents: [{ variety: 'CT-1', count: 1 }], stage: 'made', requestedAt: at, unanswered: false },
+        ],
+      }),
+    );
+
+    expect(inventory.emptyPlates).toEqual([{ plateType: 'PL', count: 3 }]);
+    expect(inventory.plateRequests).toEqual([
+      { request: 3, requestedAt: at, to: 'DEV-2 の置き場所1', contents: 'CT-1 2個、CT-2 1個', state: '作れると応答', tone: 'ok', note: null },
+      { request: 4, requestedAt: at, to: 'DEV-2 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: '頼んでから決まった時間たっても、応答もできた知らせもありません。ステーションを確かめてください。' },
+      { request: 5, requestedAt: at, to: 'DEV-3 の置き場所1', contents: 'CT-1 1個', state: 'できた。届ける途中', tone: 'ok', note: null },
+    ]);
+  });
+
   it('品種ごとの数と、消耗品ごとの状態を出す', () => {
     const inventory = stationInventoryOf(
       station({

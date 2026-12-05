@@ -9,11 +9,12 @@ import type {
   RecoveryReason,
   ServerCondition,
   StationItemStatus,
+  StationPlateRequest,
   StationStatus,
 } from './api/equipmentStatus';
 import type { DeviceInside, HeldConsumable, PlatePlaceBox, SettingRow, Slot, Stocker } from './devices';
 import { equipmentId } from './equipment';
-import type { Condition, StationInventory, StationItemState } from './station';
+import type { Condition, StationInventory, StationItemState, StationPlateRow } from './station';
 
 const conditionLabel = (condition: ServerCondition): Condition | null => (condition === 'new' ? '新品' : condition === 'used' ? '中古品' : null);
 
@@ -167,5 +168,16 @@ export function stationInventoryOf(s: StationStatus): StationInventory {
     panel: panelId(s.panel),
     summary: s.stock.map((l) => ({ variety: l.variety, available: l.available, reserved: l.reserved, replenishWaiting: l.replenishWaiting })),
     items: s.items.map((i) => ({ id: i.id, variety: i.variety, condition: conditionLabel(i.condition), receivedAt: i.arrivedAt, state: itemStateOf(i.state) })),
+    emptyPlates: s.emptyPlates,
+    plateRequests: s.plateRequests.map(plateRowOf),
   };
+}
+
+/** ステーションに頼んでいるプレートを、画面に出す形にする。応答がないものは、段階より先に知らせる。 */
+function plateRowOf(r: StationPlateRequest): StationPlateRow {
+  const base = { request: r.request, requestedAt: r.requestedAt, to: `${r.device} の置き場所${r.place}`, contents: r.contents.map((c) => `${c.variety} ${c.count}個`).join('、') };
+  if (r.unanswered) {
+    return { ...base, state: '応答がない', tone: 'attention', note: '頼んでから決まった時間たっても、応答もできた知らせもありません。ステーションを確かめてください。' };
+  }
+  return { ...base, state: plateStageLabel[r.stage], tone: r.stage === 'requested' ? 'quiet' : 'ok', note: null };
 }

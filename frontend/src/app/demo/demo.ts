@@ -284,6 +284,8 @@ export const demoStations: readonly StationInventory[] = [
         state: { kind: 'needsCheck', reason: '登録されていない ID として入ってきました。' },
       },
     ],
+    emptyPlates: [],
+    plateRequests: [],
   },
 ];
 
