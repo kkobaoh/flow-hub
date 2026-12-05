@@ -12,6 +12,25 @@ export type TransportMethodWire = 'kanban' | 'oneTimeKanban' | 'abnormalRecovery
 /** 搬送の段階。waiting は AGV の割り当て待ち、ほかは AGV の様子の搬送と同じ。 */
 export type TransportListStage = 'waiting' | TransportStageWire;
 
+/** 受け渡しの許可を断ったわけ（サーバーの TransportRefusalView と同じ言葉）。 */
+export type TransferRefusalReason = 'notEnoughFreeSlots' | 'notInStocker';
+
+/** 受け渡しの許可を断ったわけと、わけにかかわる消耗品。 */
+export interface TransferRefusal {
+  readonly reason: TransferRefusalReason;
+  readonly consumables: readonly string[];
+}
+
+const REFUSAL_LABELS: Record<TransferRefusalReason, string> = {
+  notEnoughFreeSlots: 'ストッカーに空いているスロットが足りません',
+  notInStocker: '回収する消耗品が記録上ストッカーにありません',
+};
+
+/** 断ったわけを、画面に出す文にする（消耗品があれば添える）。 */
+export function refusalText(reason: TransferRefusalReason, consumables: readonly string[]): string {
+  return consumables.length === 0 ? REFUSAL_LABELS[reason] : `${REFUSAL_LABELS[reason]}：${consumables.join('、')}`;
+}
+
 /** サーバーから届く、1つの搬送。 */
 export interface TransportData {
   readonly id: number;
@@ -34,6 +53,8 @@ export interface TransportData {
   readonly notReady: SuspensionNotReady;
   /** プレートごと運ぶなら、プレートの種類と置き場所（届けるなら届ける先、回収するなら回収する元）。プレートで運ばなければ null。 */
   readonly plate: TransportPlate | null;
+  /** 受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null（項目がなければ、断っていない）。 */
+  readonly refusal?: TransferRefusal | null;
 }
 
 /** プレートごと運ぶ搬送のプレート。 */
@@ -113,7 +134,22 @@ function parseTransport(value: unknown): TransportData {
     paused: value.paused,
     notReady: parseNotReady(value.notReady, what),
     plate: parsePlate(value.plate, what),
+    // 断っていなければ、項目を置かない（断っていないことは、項目がないことで表す）
+    ...refusalOf(parseRefusal(value.refusal, what)),
   };
+}
+
+const refusalOf = (refusal: TransferRefusal | null) => (refusal === null ? {} : { refusal });
+
+/** 断ったわけの項目がなければ（頼み直しを扱う前のサーバー）、断っていないものとみなす。 */
+function parseRefusal(value: unknown, what: string): TransferRefusal | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value) || !(value.reason === 'notEnoughFreeSlots' || value.reason === 'notInStocker') || !Array.isArray(value.consumables)) {
+    throw new TypeError(`${what}許可を断ったわけの形が正しくありません。`);
+  }
+  return { reason: value.reason, consumables: value.consumables.map((id: unknown) => text(id, `${what}断ったわけの消耗品`)) };
 }
 
 /** プレートの項目がなければ（プレートを扱う前のサーバー）、プレートで運ばないものとみなす。 */
@@ -189,6 +225,7 @@ export function toTransports(transports: readonly TransportData[]): Transport[] 
     agv: t.agv === null ? null : agvId(t.agv),
     step: t.stage === 'waiting' ? '割り当て待ち' : STAGE_LABELS[t.stage],
     stepNote: t.paused ? '一時停止中' : '',
+    refusal: t.refusal == null ? null : `受け渡しの許可を断りました（${refusalText(t.refusal.reason, t.refusal.consumables)}）`,
   }));
 }
 

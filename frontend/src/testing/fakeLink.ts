@@ -13,7 +13,7 @@ import type { MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../fe
 import type { MapDraft } from '../features/routing/mapEdit';
 import { demoMapDraft } from '../app/demo/demo';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../features/fleet/api/fleetSnapshot';
-import type { InterruptedTransportResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
 import type { MessagesSnapshot } from '../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
@@ -82,6 +82,8 @@ export interface FakeLink extends ServerLink {
   readonly canceledTransports: readonly number[];
   /** やり直した中断した搬送（送った順）。 */
   readonly retriedTransports: readonly number[];
+  /** 許可を頼み直した搬送の番号。 */
+  readonly permissionRetriedTransports: readonly number[];
   /** 取りやめた中断した搬送（送った順）。 */
   readonly canceledInterruptedTransports: readonly number[];
   /** 中断した搬送のやり直し・取りやめに返す結果を決める。 */
@@ -120,6 +122,7 @@ export function createFakeLink(initial?: {
   const consumableCommands: ConsumableCommand[] = [];
   const canceledTransports: number[] = [];
   const retriedTransports: number[] = [];
+  const permissionRetriedTransports: number[] = [];
   const canceledInterruptedTransports: number[] = [];
   let interruptedResult: InterruptedTransportResult = 'resumed';
   const agvTypeCommands: AgvTypeCommand[] = [];
@@ -176,6 +179,7 @@ export function createFakeLink(initial?: {
     consumableCommands,
     canceledTransports,
     retriedTransports,
+    permissionRetriedTransports,
     canceledInterruptedTransports,
     agvTypeCommands,
     agvRegistrationCommands,
@@ -218,6 +222,10 @@ export function createFakeLink(initial?: {
     retryTransport(number) {
       retriedTransports.push(number);
       return Promise.resolve(interruptedResult);
+    },
+    retryTransferPermission(number) {
+      permissionRetriedTransports.push(number);
+      return Promise.resolve<PermissionRetryResult>({ kind: 'granted' });
     },
     cancelInterruptedTransport(number) {
       canceledInterruptedTransports.push(number);

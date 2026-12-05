@@ -23,6 +23,8 @@ export interface DispatchPageProps {
   readonly onRetry: (number: number) => Promise<string | null>;
   /** 中断した搬送を取りやめる（確かめる画面で選んだあと）。結果の知らせがあれば、その文を返す。 */
   readonly onCancelInterrupted: (number: number) => Promise<string | null>;
+  /** 受け渡しの許可を断った搬送の、許可を頼み直す（確かめる画面で選んだあと）。結果の知らせの文を返す。 */
+  readonly onRetryPermission: (number: number) => Promise<string | null>;
 }
 
 const TABS: readonly { readonly stage: TransportStage; readonly label: string; readonly note: string; readonly empty: string }[] = [
@@ -52,6 +54,9 @@ const CANCEL_BODY: Record<TransportStage, string> = {
   suspended: '中断した搬送を終わりにします。AGV がものを積んでいれば、載せたまま待ちます。受け渡しの途中で中断していたら、その消耗品を所在不明にします。',
 };
 
+const RETRY_PERMISSION_BODY =
+  'ストッカーを直したあとに押します。消耗品の管理が、許可を出せるかを判断し直します。許可できれば、装置へ許可を出して受け渡しを進めます。';
+
 const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。';
 
 const actionButton =
@@ -59,10 +64,10 @@ const actionButton =
 const cell = 'px-3 py-3.5 align-top';
 
 /** 搬送の一覧（docs/screens.md の「2 搬送の一覧」）。待ち行列、走っている搬送、中断した搬送をタブで分けて見る。 */
-export function DispatchPage({ transports, permissions, offline, onCancel, onRetry, onCancelInterrupted }: DispatchPageProps) {
+export function DispatchPage({ transports, permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission }: DispatchPageProps) {
   const [stage, setStage] = useState<TransportStage>(() => initialTransportTab(transports));
   // 確かめる画面を出している操作（取りやめるか、中断した搬送のやり直しか）
-  const [pending, setPending] = useState<{ readonly transport: Transport; readonly action: 'cancel' | 'retry' } | null>(null);
+  const [pending, setPending] = useState<{ readonly transport: Transport; readonly action: 'cancel' | 'retry' | 'retryPermission' } | null>(null);
   // 送って結果を待っているあいだは、取りやめを押せなくする。結果の知らせは、一覧の上に出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -80,7 +85,7 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
     setNotice(null);
     try {
       const suspended = transport.status.stage === 'suspended';
-      const send = action === 'retry' ? onRetry : suspended ? onCancelInterrupted : onCancel;
+      const send = action === 'retry' ? onRetry : action === 'retryPermission' ? onRetryPermission : suspended ? onCancelInterrupted : onCancel;
       setNotice(await send(transport.number));
     } finally {
       setSending(false);
@@ -180,9 +185,24 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                     <td className={cell}>
                       <div className="font-bold">{t.step}</div>
                       {t.stepNote !== '' && <div className="text-[13px] text-ink-muted">{t.stepNote}</div>}
+                      {t.refusal != null && (
+                        <div data-refusal="" className="mt-1 text-[13px] font-bold text-attention">
+                          {t.refusal}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 align-top">
                       <div className="flex justify-end gap-2">
+                        {t.refusal != null && (
+                          <button
+                            type="button"
+                            disabled={cancelBlocked !== null || sending}
+                            onClick={() => setPending({ transport: t, action: 'retryPermission' })}
+                            className={`${actionButton} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`}
+                          >
+                            許可を頼み直す
+                          </button>
+                        )}
                         {suspended && (
                           <button
                             type="button"
@@ -213,7 +233,16 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
       )}
 
       {pending !== null &&
-        (pending.action === 'retry' ? (
+        (pending.action === 'retryPermission' ? (
+          <ConfirmDialog
+            title={`搬送 #${pending.transport.number} の受け渡しの許可を頼み直しますか？`}
+            body={RETRY_PERMISSION_BODY}
+            confirmLabel="許可を頼み直す"
+            tone="primary"
+            onConfirm={() => void confirm()}
+            onCancel={() => setPending(null)}
+          />
+        ) : pending.action === 'retry' ? (
           <ConfirmDialog
             title={`搬送 #${pending.transport.number} をやり直しますか？`}
             body={RETRY_BODY}

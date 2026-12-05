@@ -136,3 +136,24 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     expect(toTransports([data({ stage: 'movingToDestination', agv: 'AGV-1', paused: true })])[0]?.stepNote).toBe('一時停止中');
   });
 });
+
+describe('許可を断ったわけ（plan.md RP-3）', () => {
+  const data = (refusal: unknown) => ({
+    version: 1,
+    transports: [
+      { id: 7, source: 'ST-1', destination: 'DEV-1', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AGV-1', paused: false, notReady: null, plate: null, refusal },
+    ],
+  });
+
+  it('断ったわけを、行に出す文にする。項目がなければ断っていない', () => {
+    const [refused] = toTransports(parseTransports(data({ reason: 'notEnoughFreeSlots', consumables: ['T-1', 'T-2'] })).transports);
+    const [none] = toTransports(parseTransports(data(undefined)).transports);
+
+    expect(refused?.refusal).toBe('受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1、T-2）');
+    expect(none?.refusal).toBeNull();
+  });
+
+  it('知らないわけは、例外にする', () => {
+    expect(() => parseTransports(data({ reason: 'sleeping', consumables: [] }))).toThrow();
+  });
+});

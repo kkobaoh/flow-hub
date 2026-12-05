@@ -32,6 +32,8 @@ export interface Transport {
   /** いまの段階（割り当て待ち、搬送先へ移動 など）と、その補足。 */
   readonly step: string;
   readonly stepNote: string;
+  /** 受け渡しの許可を断ったまま止まっていれば、そのわけの文（「許可を頼み直す」を出す）。なければ null。 */
+  readonly refusal?: string | null;
 }
 
 /**

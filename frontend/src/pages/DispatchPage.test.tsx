@@ -34,10 +34,20 @@ function setup(overrides: Partial<DispatchPageProps> = {}) {
   const onCancel = vi.fn<DispatchPageProps['onCancel']>().mockResolvedValue(null);
   const onRetry = vi.fn<DispatchPageProps['onRetry']>().mockResolvedValue(null);
   const onCancelInterrupted = vi.fn<DispatchPageProps['onCancelInterrupted']>().mockResolvedValue(null);
+  const onRetryPermission = vi.fn<DispatchPageProps['onRetryPermission']>().mockResolvedValue('許可を出しました。受け渡しを進めます。');
   const view = render(
-    <DispatchPage transports={list} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={onRetry} onCancelInterrupted={onCancelInterrupted} {...overrides} />,
+    <DispatchPage
+      transports={list}
+      permissions={initialRoles.運用}
+      offline={false}
+      onCancel={onCancel}
+      onRetry={onRetry}
+      onCancelInterrupted={onCancelInterrupted}
+      onRetryPermission={onRetryPermission}
+      {...overrides}
+    />,
   );
-  return { ...view, onCancel, onRetry, onCancelInterrupted };
+  return { ...view, onCancel, onRetry, onCancelInterrupted, onRetryPermission };
 }
 
 /** 取りやめるを押し、確かめる画面で「取りやめる」を選ぶ。 */
@@ -152,6 +162,36 @@ describe('DispatchPage（搬送の一覧）', () => {
 
     expect(button(rowOf(container, 12), '取りやめる').disabled).toBe(true);
     expect(container.textContent).toContain('操作権限が必要です');
+  });
+
+  it('許可を断った搬送は、行にわけを出し、確かめる画面で選んだときだけ頼み直して結果を一覧の上に出す', async () => {
+    const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1）' };
+    const { container, onRetryPermission } = setup({ transports: [refused, { ...list[1]!, number: 13 }] });
+    click(tab(container, '走っている'));
+
+    expect(rowOf(container, 12).querySelector('[data-refusal]')?.textContent).toBe('受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1）');
+    expect(button(rowOf(container, 13), '許可を頼み直す')).toBeUndefined(); // 断っていない搬送には出さない
+
+    click(button(rowOf(container, 12), '許可を頼み直す'));
+    expect(onRetryPermission).not.toHaveBeenCalled();
+    await act(async () => {
+      click(button(container.querySelector('[role="alertdialog"]')!, '許可を頼み直す'));
+      await Promise.resolve();
+    });
+
+    expect(onRetryPermission).toHaveBeenCalledWith(12);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('許可を出しました。受け渡しを進めます。');
+  });
+
+  it('許可を頼み直すは、パーミッションがないかつながっていなければ押せない', () => {
+    const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません）' };
+    const denied = setup({ transports: [refused], permissions: initialRoles.閲覧のみ });
+    click(tab(denied.container, '走っている'));
+    expect(button(rowOf(denied.container, 12), '許可を頼み直す').disabled).toBe(true);
+
+    const offline = setup({ transports: [refused], offline: true });
+    click(tab(offline.container, '走っている'));
+    expect(button(rowOf(offline.container, 12), '許可を頼み直す').disabled).toBe(true);
   });
 
   it('タブに搬送がないときは、そのことを出す', () => {

@@ -2,7 +2,7 @@ import { holdsCarrierHeight } from '../../../features/routing/model';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
-import type { InterruptedTransportResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../../features/fleet/api/fleetSnapshot';
 import type { ConfigurationCommand, ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../../features/routing/api/mapDraft';
@@ -91,6 +91,18 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           return 'resumed';
         },
         (r) => r === 'resumed',
+      ),
+    retryTransferPermission: (number) =>
+      change(
+        (): PermissionRetryResult => {
+          const transport = world.transports.find((t) => t.id === number);
+          if (transport?.refusal == null) {
+            return { kind: 'notRefused' };
+          }
+          world.transports = world.transports.map((t) => (t === transport ? { ...t, refusal: null } : t));
+          return { kind: 'granted' };
+        },
+        (r) => r.kind === 'granted',
       ),
     cancelInterruptedTransport: (number) =>
       change(

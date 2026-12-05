@@ -13,6 +13,7 @@ const meta = {
     onCancel: () => Promise.resolve(null),
     onRetry: () => Promise.resolve(null),
     onCancelInterrupted: () => Promise.resolve(null),
+    onRetryPermission: () => Promise.resolve('許可を出しました。受け渡しを進めます。'),
   },
   decorators: [
     (Story) => (

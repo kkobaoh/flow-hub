@@ -11,7 +11,7 @@ import { parseConsumables } from '../../features/tool/api/consumablesSnapshot';
 import { parseConfiguration, sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
 import { loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, validateMapDraft } from '../../features/routing/api/mapDraft';
 import { parseFleet, sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
-import { sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
+import { sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
 import { sendConsumableCommand } from '../../features/tool/api/consumableCommands';
 import { loadConsumableHistory } from '../../features/tool/api/consumableHistory';
 import { parseMessages } from '../../features/alarm/api/messages';
@@ -59,6 +59,7 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     cancelTransport: (number) => sendCancelTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
     retryTransport: (number) => sendRetryTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
     cancelInterruptedTransport: (number) => sendCancelInterruptedTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
+    retryTransferPermission: (number) => sendRetryTransferPermission(baseUrl, number, COMMAND_TIMEOUT_MS),
     operateAgvTypes: (command) => sendAgvTypeCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateAgvRegistrations: (command) => sendAgvRegistrationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateConfiguration: (command) => sendConfigurationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
