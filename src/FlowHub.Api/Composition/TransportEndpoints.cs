@@ -1,3 +1,6 @@
+using FlowHub.Api.Composition.Screens;
+using FlowHub.Consumables.Application;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
 using Microsoft.AspNetCore.Builder;
@@ -11,10 +14,11 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class TransportEndpoints
 {
-    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching)
+    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(consumables);
 
         var group = endpoints.MapGroup("/transports").RequirePage("viewTransports").RequireScreenCommand("transportCancel");
 
@@ -37,6 +41,16 @@ internal static class TransportEndpoints
             OnInterruptedAsync(() => dispatching.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
         group.MapPost("/{id:long}/cancel-interrupted", (long id, CancellationToken cancellationToken) =>
             OnInterruptedAsync(() => dispatching.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
+
+        // 受け渡しの許可を断った搬送の、許可を頼み直す（docs/domain.md「許可を断ったあとの頼み直し」）
+        group.MapPost("/{id:long}/retry-permission", async (long id, CancellationToken cancellationToken) =>
+            Results.Json(await consumables.RetryTransferPermissionAsync(new TransportId(id), cancellationToken).ConfigureAwait(false) switch
+            {
+                PermissionGranted => new { result = "granted" },
+                PermissionNotRefused => new { result = "notRefused" },
+                PermissionRefusedAgain again => (object)new { result = "refusedAgain", reason = TransportRefusalView.ReasonText(again.Reason), consumables = again.Consumables.Select(c => c.Value).ToArray() },
+                var other => throw new InvalidOperationException($"知らない頼み直しの結果です：{other}"),
+            }));
         return group;
     }
 

@@ -1052,7 +1052,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var cancel = await Send($"/transports/{id.Value}/cancel-interrupted", "{}", csrf);
         using var unknown = await Send("/transports/999/retry", "{}", csrf);
 
+        using var retryPermission = await Send($"/transports/{id.Value}/retry-permission", "{}", csrf);
+
         // 中断していない搬送なので、どちらも断る
+        Assert.Equal("notRefused", (string?)JsonNode.Parse(await retryPermission.Content.ReadAsStringAsync(Token))!["result"]); // 許可を断っていない
         Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await retry.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await cancel.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);

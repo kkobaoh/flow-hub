@@ -368,6 +368,23 @@ public sealed class ScreenFeedTests : IDisposable
     }
 
     [Fact]
+    public void 受け渡しの許可を断った搬送にはわけと消耗品を付け変われば違う様子とみなす()
+    {
+        var refusal = new RefusedTransfer(new TransportId(3), new DeviceId("DEV-1"), TransferRefusalReason.NotEnoughFreeSlots, [new ConsumableId("T-1")]);
+        var listing = Listing(3, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.TransferringAtDestination, Paused: false));
+
+        var refused = TransportSnapshot.From(listing, null, n => n, refusal: refusal);
+        var same = TransportSnapshot.From(listing, null, n => n, refusal: refusal with { Consumables = [new ConsumableId("T-1")] });
+        var granted = TransportSnapshot.From(listing, null, n => n);
+
+        Assert.Equal("notEnoughFreeSlots", refused.Refusal!.Reason);
+        Assert.Equal(["T-1"], refused.Refusal.Consumables);
+        Assert.Equal(refused, same);
+        Assert.NotEqual(refused, granted);
+        Assert.Null(granted.Refusal);
+    }
+
+    [Fact]
     public void 中断した搬送にだけAGVがまだ動かせない理由を付ける()
     {
         static string? NotReady(string agv) => "positionReset";

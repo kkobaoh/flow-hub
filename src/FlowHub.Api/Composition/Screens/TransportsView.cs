@@ -35,7 +35,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
     /// <param name="description">頼んだ側から聞いた中身。聞けなければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする。</param>
     /// <param name="notReadyOf">AGV が、まだ動かせない理由（動かせれば null）。中断した搬送のときだけ聞く。</param>
-    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null)
+    /// <param name="refusal">受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null。</param>
+    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null, RefusedTransfer? refusal = null)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(endpointName);
@@ -62,8 +63,12 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             agv is not null && stage is "interrupted" or "interruptedDuringTransfer" ? notReadyOf?.Invoke(agv) : null)
         {
             Plate = description is null ? null : TransportPlateView.From(description.Plate),
+            Refusal = refusal is null ? null : TransportRefusalView.From(refusal),
         };
     }
+
+    /// <summary>受け渡しの許可を断ったまま止まっていれば、そのわけ（画面に「許可を頼み直す」を出す）。なければ null。</summary>
+    public TransportRefusalView? Refusal { get; init; }
 
     /// <summary>プレートごと運ぶなら、プレートの種類と置き場所。プレートで運ばないか、頼んだ側から聞けなければ null。</summary>
     public TransportPlateView? Plate { get; init; }
@@ -81,7 +86,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Agv == other.Agv
         && Paused == other.Paused
         && NotReady == other.NotReady
-        && Plate == other.Plate;
+        && Plate == other.Plate
+        && Equals(Refusal, other.Refusal);
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, Agv, Paused);
 
@@ -101,6 +107,29 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         TransportPurpose.ReturnFromAgv => "returnFromAgv",
         _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, "知らない搬送の目的です。"),
     };
+}
+
+/// <summary>受け渡しの許可を断ったわけ。</summary>
+/// <param name="Reason"><c>notEnoughFreeSlots</c>（空いているスロットが足りない）、<c>notInStocker</c>（回収するものが記録上ストッカーにない）。</param>
+/// <param name="Consumables">わけにかかわる消耗品の ID。</param>
+internal sealed record TransportRefusalView(string Reason, IReadOnlyList<string> Consumables)
+{
+    public static TransportRefusalView From(RefusedTransfer refusal)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+        return new(ReasonText(refusal.Reason), [.. refusal.Consumables.Select(c => c.Value)]);
+    }
+
+    public static string ReasonText(TransferRefusalReason reason) => reason switch
+    {
+        TransferRefusalReason.NotEnoughFreeSlots => "notEnoughFreeSlots",
+        TransferRefusalReason.NotInStocker => "notInStocker",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない断ったわけです。"),
+    };
+
+    public bool Equals(TransportRefusalView? other) => other is not null && Reason == other.Reason && Consumables.SequenceEqual(other.Consumables);
+
+    public override int GetHashCode() => Reason.GetHashCode(StringComparison.Ordinal);
 }
 
 /// <summary>運ぶものの、品種ごとの数。</summary>

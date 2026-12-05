@@ -218,8 +218,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     private IReadOnlyList<TransportSnapshot> ReadTransports()
     {
         var descriptions = ToolPlanning.DescribeTransports();
+        var refused = Consumables.RefusedTransfers().ToDictionary(r => r.Transport);
         var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
-        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf))];
+        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport)))];
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>
@@ -316,7 +317,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         UserLoginEndpoints.Map(app, _timeProvider);
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices));
         app.MapSystemEndpoints(Dispatching);
-        app.MapTransportEndpoints(Dispatching);
+        app.MapTransportEndpoints(Dispatching, Consumables);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
         app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));
