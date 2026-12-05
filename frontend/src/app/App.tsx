@@ -271,6 +271,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     onNavigate: go,
     onChangePassword: () => window.location.assign('/login?change-password'),
     onLogout: logout,
+    unreadable: server.unreadable,
   };
 
   const content = (r: Route): ReactNode => {

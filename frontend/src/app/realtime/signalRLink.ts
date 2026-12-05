@@ -114,72 +114,81 @@ function connect(baseUrl: string, handlers: ServerHandlers): () => void {
     try {
       handlers.onSystemStatus(parseSystemStatus(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた運転状態の様子を使えませんでした。', error);
+      handlers.onUnreadable('systemStatus');
     }
   });
   connection.on(AGVS, (value: unknown) => {
     try {
       handlers.onAgvs(parseAgvs(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた AGV の様子を使えませんでした。', error);
+      handlers.onUnreadable('agvs');
     }
   });
   connection.on(MESSAGES, (value: unknown) => {
     try {
       handlers.onMessages(parseMessages(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いたメッセージの様子を使えませんでした。', error);
+      handlers.onUnreadable('messages');
     }
   });
   connection.on(MAP, (value: unknown) => {
     try {
       handlers.onMap(parseMap(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いたマップの様子を使えませんでした。', error);
+      handlers.onUnreadable('map');
     }
   });
   connection.on(EQUIPMENT, (value: unknown) => {
     try {
       handlers.onEquipment(parseEquipmentStatus(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた装置とステーションの様子を使えませんでした。', error);
+      handlers.onUnreadable('equipment');
     }
   });
   connection.on(TRANSPORTS, (value: unknown) => {
     try {
       handlers.onTransports(parseTransports(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた搬送の一覧を使えませんでした。', error);
+      handlers.onUnreadable('transports');
     }
   });
   connection.on(CONSUMABLES, (value: unknown) => {
     try {
       handlers.onConsumables(parseConsumables(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた消耗品の記録を使えませんでした。', error);
+      handlers.onUnreadable('consumables');
     }
   });
   connection.on(FLEET, (value: unknown) => {
     try {
       handlers.onFleet(parseFleet(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた AGV と AGV の種類の登録を使えませんでした。', error);
+      handlers.onUnreadable('fleet');
     }
   });
   connection.on(CONFIGURATION, (value: unknown) => {
     try {
       handlers.onConfiguration(parseConfiguration(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた消耗品の構成を使えませんでした。', error);
+      handlers.onUnreadable('configuration');
     }
   });
   connection.onreconnecting(() => handlers.onConnection('reconnecting'));

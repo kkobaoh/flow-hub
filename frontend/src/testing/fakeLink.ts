@@ -1,6 +1,6 @@
 import type { HistoryPage } from '../features/tool/api/consumableHistory';
 import type { CommandResult } from '../shared/api/postCommand';
-import type { ConnectionState, ServerHandlers, ServerLink } from '../app/realtime/link';
+import type { ConnectionState, ServerHandlers, ServerLink, SnapshotKind } from '../app/realtime/link';
 import type { AgvId } from '../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../features/fleet/api/agvCommands';
 import type { AgvsSnapshot } from '../features/fleet/api/agvSnapshots';
@@ -50,6 +50,8 @@ export interface FakeLink extends ServerLink {
   emitConsumables(snapshot: ConsumablesSnapshot): void;
   emitFleet(snapshot: FleetSnapshot): void;
   emitConfiguration(snapshot: ConfigurationSnapshot): void;
+  /** 形の正しくない様子が届いたことにする。 */
+  emitUnreadable(kind: SnapshotKind): void;
   /** 消耗品の構成へ送られた操作。 */
   readonly configurationCommands: readonly ConfigurationCommand[];
   /** 消耗品の構成の操作の結果を決める（既定は saved）。 */
@@ -376,6 +378,9 @@ export function createFakeLink(initial?: {
     },
     emitConfiguration(snapshot) {
       handlers?.onConfiguration(snapshot);
+    },
+    emitUnreadable(kind) {
+      handlers?.onUnreadable(kind);
     },
   };
 }

@@ -25,6 +25,9 @@ import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
 /** サーバーから届くものを受け取る。 */
+/** サーバーから届く様子の種類。 */
+export type SnapshotKind = 'systemStatus' | 'agvs' | 'messages' | 'map' | 'equipment' | 'transports' | 'consumables' | 'fleet' | 'configuration';
+
 export interface ServerHandlers {
   readonly onConnection: (state: ConnectionState) => void;
   readonly onSystemStatus: (snapshot: SystemStatusSnapshot) => void;
@@ -36,6 +39,8 @@ export interface ServerHandlers {
   readonly onConsumables: (snapshot: ConsumablesSnapshot) => void;
   readonly onFleet: (snapshot: FleetSnapshot) => void;
   readonly onConfiguration: (snapshot: ConfigurationSnapshot) => void;
+  /** 届いた様子の形が正しくなくて、使えなかった（前の様子のまま。画面で「最新ではない」と知らせる）。 */
+  readonly onUnreadable: (kind: SnapshotKind) => void;
 }
 
 /**

@@ -19,6 +19,7 @@ function connect() {
     onConsumables: vi.fn(),
     onFleet: vi.fn(),
     onConfiguration: vi.fn(),
+    onUnreadable: vi.fn(),
   } satisfies ServerHandlers;
   link.connect(handlers);
   const last = <K extends keyof typeof handlers>(key: K) => handlers[key].mock.calls.at(-1)![0] as Parameters<ServerHandlers[K]>[0];

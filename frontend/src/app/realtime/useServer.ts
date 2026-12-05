@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState } from 'react';
-import type { ConnectionState, ServerLink } from './link';
+import type { ConnectionState, ServerLink, SnapshotKind } from './link';
 import type { AgvsSnapshot } from '../../features/fleet/api/agvSnapshots';
 import type { MapSnapshot } from '../../features/routing/api/mapSnapshot';
 import type { EquipmentStatusSnapshot } from '../../features/tool/api/equipmentStatus';
@@ -23,6 +23,8 @@ export interface ServerView {
   readonly consumables: SnapshotView<ConsumablesSnapshot>;
   readonly fleet: SnapshotView<FleetSnapshot>;
   readonly configuration: SnapshotView<ConfigurationSnapshot>;
+  /** 形が正しくなくて使えず、最新ではない様子の種類（使えなかった順）。その種類の正しい様子が届いたら外す。 */
+  readonly unreadable: readonly SnapshotKind[];
 }
 
 const initialStatus: StatusView = { kind: 'waiting' };
@@ -58,10 +60,12 @@ export function useServer(link: ServerLink | null): ServerView {
   const [consumables, dispatchConsumables] = useReducer(receiveConsumables, initialConsumables);
   const [fleet, dispatchFleet] = useReducer(receiveFleet, initialFleet);
   const [configuration, dispatchConfiguration] = useReducer(receiveConfiguration, initialConfiguration);
+  const [unreadable, setUnreadable] = useState<readonly SnapshotKind[]>([]);
 
-  useEffect(
-    () =>
-      link?.connect({
+  useEffect(() => {
+    // 正しい様子が届いたら、その種類を「最新ではない」から外す
+    const fresh = (kind: SnapshotKind) => setUnreadable((kinds) => (kinds.includes(kind) ? kinds.filter((k) => k !== kind) : kinds));
+    return link?.connect({
         onConnection: (state) => {
           setConnection(state);
           if (state !== 'connected') {
@@ -76,18 +80,45 @@ export function useServer(link: ServerLink | null): ServerView {
             dispatchConfiguration({ type: 'disconnected' });
           }
         },
-        onSystemStatus: (snapshot) => dispatch({ type: 'snapshot', snapshot }),
-        onAgvs: (snapshot) => dispatchAgvs({ type: 'snapshot', snapshot }),
-        onMessages: (snapshot) => dispatchMessages({ type: 'snapshot', snapshot }),
-        onMap: (snapshot) => dispatchMap({ type: 'snapshot', snapshot }),
-        onEquipment: (snapshot) => dispatchEquipment({ type: 'snapshot', snapshot }),
-        onTransports: (snapshot) => dispatchTransports({ type: 'snapshot', snapshot }),
-        onConsumables: (snapshot) => dispatchConsumables({ type: 'snapshot', snapshot }),
-        onFleet: (snapshot) => dispatchFleet({ type: 'snapshot', snapshot }),
-        onConfiguration: (snapshot) => dispatchConfiguration({ type: 'snapshot', snapshot }),
-      }),
-    [link],
-  );
+        onSystemStatus: (snapshot) => {
+          fresh('systemStatus');
+          dispatch({ type: 'snapshot', snapshot });
+        },
+        onAgvs: (snapshot) => {
+          fresh('agvs');
+          dispatchAgvs({ type: 'snapshot', snapshot });
+        },
+        onMessages: (snapshot) => {
+          fresh('messages');
+          dispatchMessages({ type: 'snapshot', snapshot });
+        },
+        onMap: (snapshot) => {
+          fresh('map');
+          dispatchMap({ type: 'snapshot', snapshot });
+        },
+        onEquipment: (snapshot) => {
+          fresh('equipment');
+          dispatchEquipment({ type: 'snapshot', snapshot });
+        },
+        onTransports: (snapshot) => {
+          fresh('transports');
+          dispatchTransports({ type: 'snapshot', snapshot });
+        },
+        onConsumables: (snapshot) => {
+          fresh('consumables');
+          dispatchConsumables({ type: 'snapshot', snapshot });
+        },
+        onFleet: (snapshot) => {
+          fresh('fleet');
+          dispatchFleet({ type: 'snapshot', snapshot });
+        },
+        onConfiguration: (snapshot) => {
+          fresh('configuration');
+          dispatchConfiguration({ type: 'snapshot', snapshot });
+        },
+        onUnreadable: (kind) => setUnreadable((kinds) => (kinds.includes(kind) ? kinds : [...kinds, kind])),
+      });
+  }, [link]);
 
-  return { connection, status, agvs, messages, map, equipment, transports, consumables, fleet, configuration };
+  return { connection, status, agvs, messages, map, equipment, transports, consumables, fleet, configuration, unreadable };
 }

@@ -22,7 +22,7 @@ describe('useServer', () => {
     const { latest } = watch(link);
 
     expect(link.connected).toBe(true);
-    expect(latest()).toEqual({ connection: 'connecting', status: { kind: 'waiting' }, agvs: { kind: 'waiting' }, messages: { kind: 'waiting' }, map: { kind: 'waiting' }, equipment: { kind: 'waiting' }, transports: { kind: 'waiting' }, consumables: { kind: 'waiting' }, fleet: { kind: 'waiting' }, configuration: { kind: 'waiting' } });
+    expect(latest()).toEqual({ connection: 'connecting', status: { kind: 'waiting' }, agvs: { kind: 'waiting' }, messages: { kind: 'waiting' }, map: { kind: 'waiting' }, equipment: { kind: 'waiting' }, transports: { kind: 'waiting' }, consumables: { kind: 'waiting' }, fleet: { kind: 'waiting' }, configuration: { kind: 'waiting' }, unreadable: [] });
   });
 
   it('届いた運転状態の様子と、つながりの様子を持つ', () => {
@@ -179,5 +179,24 @@ describe('useServer', () => {
     rendered.rerender(null);
 
     expect(link.connected).toBe(false);
+  });
+
+  it('使えなかった様子の種類を「最新ではない」として持ち、その種類の正しい様子が届いたら外す', () => {
+    const link = createFakeLink();
+    const { latest } = watch(link);
+
+    act(() => {
+      link.emitConnection('connected');
+      link.emitUnreadable('agvs');
+      link.emitUnreadable('transports');
+      link.emitUnreadable('agvs');
+    });
+    expect(latest().unreadable).toEqual(['agvs', 'transports']);
+
+    act(() => link.emitSystemStatus({ version: 1, state: 'started' }));
+    expect(latest().unreadable).toEqual(['agvs', 'transports']); // ほかの種類が届いても外さない
+
+    act(() => link.emitAgvs({ version: 1, agvs: [] }));
+    expect(latest().unreadable).toEqual(['transports']);
   });
 });
