@@ -74,6 +74,21 @@ public class DispatchingDistanceTests
     }
 
     [Fact]
+    public void 行けるパネルは一番短い経路の距離が求まるパネルと同じ()
+    {
+        var map = Snapshot();
+
+        foreach (var special in new[] { true, false })
+        {
+            foreach (var from in map.Panels.Select(p => p.Id).Append(new PanelId("Z")))
+            {
+                var expected = map.Panels.Select(p => p.Id).Where(to => PathDistance.Shortest(map, from, to, special) is not null).ToHashSet();
+                Assert.Equal(expected, PathDistance.ReachableFrom(map, from, special));
+            }
+        }
+    }
+
+    [Fact]
     public void 特殊消耗品受け渡しパネルは走れるときだけ通る()
     {
         var map = Snapshot();

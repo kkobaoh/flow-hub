@@ -936,18 +936,28 @@ public sealed class DispatchingService(
             _unassignableNoticed.Remove(id); // 割り当てたか、取りやめた
         }
 
+        if (waiting.Length == 0)
+        {
+            return;
+        }
+
+        // AGV ごとに、行けるパネルを1回だけ求める（搬送ごと・AGV ごとに経路を探し直さない。台数が多いと重くなるため）
+        var fleet = _agvs.Keys.Select(id =>
+        {
+            var view = traffic.GetAgv(id);
+            var reachable = view.StopsAt is KnownAgvPosition at ? PathDistance.ReachableFrom(map, at.Panel, view.CanTravelSpecialTransfer) : null;
+            return (Id: id, Carrier: Agv(id).Carrier, Controlled: IsSystemControlled(id), view.CanTravelSpecialTransfer, Reachable: reachable);
+        }).ToArray();
         foreach (var transport in waiting)
         {
             var source = transport.Request.Source.Panel;
             var request = new AssignmentRequest(source, transport.Request.Carrier, specialPanels.Contains(source) || specialPanels.Contains(transport.Request.Destination.Panel));
-            var agvs = _agvs.Keys.Select(id =>
-            {
-                var view = traffic.GetAgv(id);
-                var reach = view.StopsAt is KnownAgvPosition at
-                    ? PathDistance.Shortest(map, at.Panel, source, view.CanTravelSpecialTransfer) is null ? ReachToSource.NoRoute : ReachToSource.Reachable
-                    : ReachToSource.PositionUnknown;
-                return new AgvReach(id, Agv(id).Carrier, IsSystemControlled(id), view.CanTravelSpecialTransfer, reach);
-            });
+            var agvs = fleet.Select(agv => new AgvReach(
+                agv.Id,
+                agv.Carrier,
+                agv.Controlled,
+                agv.CanTravelSpecialTransfer,
+                agv.Reachable is null ? ReachToSource.PositionUnknown : agv.Reachable.Contains(source) ? ReachToSource.Reachable : ReachToSource.NoRoute));
             switch (Unassignable.Of(request, agvs))
             {
                 case WaitingFor.NoCapableAgv { Reason: var reason }:
