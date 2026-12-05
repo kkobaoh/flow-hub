@@ -117,7 +117,7 @@ PL-2a〜PL-4a（消耗品の種類と加工の種類、プレートの置き場�
 | DG-7 消耗品の搬送計画（FlowHub.ToolPlanning） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-8 利用者とロール（FlowHub.Identity） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-9 画面のメッセージ（FlowHub.Notifications） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
-| DG-10 BuildingBlocks（FlowHub.BuildingBlocks） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-10 BuildingBlocks（FlowHub.BuildingBlocks） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-11 外部との窓口（FlowHub.Gateway） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
 | DG-12 シミュレーター（FlowHub.Simulator） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
 | DG-13 組み立て（FlowHub.Api） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
