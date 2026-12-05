@@ -305,6 +305,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             await next(context).ConfigureAwait(false);
 
+            // 操作の結果は、続きの処理（イベントを届けた先の判断、画面へ送る様子）を待たずに返す（docs/domain.md「応答時間」）。
+            // 続きの処理の結果は、画面の更新で届く
+            await context.Response.CompleteAsync().ConfigureAwait(false);
+
             // リクエストが途中で切れても、受け付けた処理のイベントは届け、画面へ様子を送る
             await AfterWorkAsync(CancellationToken.None).ConfigureAwait(false);
         });

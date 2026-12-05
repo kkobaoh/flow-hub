@@ -11,6 +11,18 @@
     <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
     <ProjectReference Include="..\..\src\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
     <ProjectReference Include="..\..\src\FlowHub.Traffic\FlowHub.Traffic\FlowHub.Traffic.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Api\FlowHub.Api.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Dispatching\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 時間を測るので、テストを並べて流さない（ほかのテストの重さが混ざらないように） -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
 </Project>
