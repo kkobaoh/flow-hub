@@ -6,8 +6,9 @@
 |---|---|
 | [domain-rules.md](domain-rules.md) | ドメインの決まりの図（登場するもの、消耗品の分け方と運び方、搬送の考え方と優先度、所在、届ける・回収するの判断、プレートの置き場所の移り変わり、プレート搬送のやり取り、ステーションの中、AGV の選び方、段取り替え、ID の照合）。domain.md を図にしたもの |
 | [usecase.md](usecase.md) | ユースケース図（ロールごとの人のアクターと、AGV・装置・ステーション・上位システム） |
-| [domain-model.md](domain-model.md) | ドメインモデル図（コンテキストごとの主な概念と、そのつながり） |
+| [domain-model.md](domain-model.md) | ドメインモデル図（全体の概要。コンテキストの間のつながり） |
 | [object.md](object.md) | オブジェクト図（初期データで起動し、消耗品を届けている瞬間） |
 | [system-architecture.md](system-architecture.md) | システム構成図（利用者・現場・サーバー・DB と、サーバーの中のプロジェクトとスキーマ） |
+| [projects/](projects/README.md) | **プロジェクトごとの図**（システム構成、ユースケース、ドメインモデル、オブジェクト。14 プロジェクト） |
 
 - コンテキストの間の依存の向きは AGENTS.md の図、開発のときのつながり（Vite、E2E、統合テスト）は docs/development.md の図にあります。
