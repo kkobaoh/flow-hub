@@ -303,6 +303,24 @@ public class ConsumablesPlateRequestTests
     }
 
     [Fact]
+    public async Task 通信をためる先を渡すと頼んだと記録して通信は送るまで出さない()
+    {
+        var f = Setup();
+        Stock(f, Near, CutterA, "A-1");
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, None);
+        await SetAsync(f, (1, CutterA, 1));
+        var outbox = new OutboundCalls();
+
+        var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], outbox, None));
+
+        Assert.NotNull(f.Service.PlateRequest(id)); // 頼んだと記録した
+        Assert.Empty(f.Stations.Requests);
+        await outbox.SendAsync(None);
+        await outbox.SendAsync(None);
+        Assert.Single(f.Stations.Requests); // 送ったものは2回出さない
+    }
+
+    [Fact]
     public async Task 通信は決まった時間で切り失敗として扱ってやり直さない()
     {
         var f = Setup();

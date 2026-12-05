@@ -73,10 +73,16 @@ public sealed partial class ConsumablesService
     /// どのステーションでも作れないことを知らせる（置き場所ごとに、足りなくなったときに1回）。足りない品種は補充を頼み、
     /// 空のプレートが足りないステーションは上位システムに知らせる。
     /// </summary>
-    public async Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, CancellationToken cancellationToken)
+    public Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, CancellationToken cancellationToken) =>
+        SendingAsync(outbox => NotifyPlateShortageAsync(need, lack, outbox, cancellationToken), cancellationToken);
+
+    /// <inheritdoc cref="NotifyPlateShortageAsync(PlateNeed, PlateLack, CancellationToken)"/>
+    /// <param name="outbox">頼む・知らせる通信をためる先（呼び出す側が、ロックを外してから送る）。</param>
+    public async Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(need);
         ArgumentNullException.ThrowIfNull(lack);
+        ArgumentNullException.ThrowIfNull(outbox);
         var (first, emptyShort) = await LockedAsync(() =>
         {
             var first = _platePlaces.NoteShortage(need.Device, need.Place);
@@ -91,15 +97,15 @@ public sealed partial class ConsumablesService
 
         foreach (var variety in lack.Varieties)
         {
-            await RequestReplenishmentAsync(variety.Variety, variety.Count, cancellationToken).ConfigureAwait(false);
+            await RequestReplenishmentAsync(variety.Variety, variety.Count, outbox, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var station in emptyShort)
         {
-            await SendAsync(
-                [new OutboundCall(ExternalPartner.Upstream, ExternalCall.EmptyPlateShortage, ct => upstream.NotifyEmptyPlatesShortAsync(station, need.PlateType, ct))],
-                $"plate:{need.Device}:{need.Place}",
-                cancellationToken).ConfigureAwait(false);
+            Defer(
+                outbox,
+                new OutboundCall(ExternalPartner.Upstream, ExternalCall.EmptyPlateShortage, ct => upstream.NotifyEmptyPlatesShortAsync(station, need.PlateType, ct)),
+                $"plate:{need.Device}:{need.Place}");
         }
 
         await publisher.PublishAsync(
@@ -112,9 +118,15 @@ public sealed partial class ConsumablesService
     /// 頼む通信が失敗しても、届いたかわからないので、頼んだものとして扱う（応答がなければ、決まった時間で画面に知らせる）。
     /// </summary>
     /// <returns>頼んだプレートの番号。</returns>
-    public async Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, CancellationToken cancellationToken) =>
+        SendingAsync(outbox => RequestPlatesAsync(station, needs, outbox, cancellationToken), cancellationToken);
+
+    /// <inheritdoc cref="RequestPlatesAsync(StationId, IReadOnlyList{PlateNeed}, CancellationToken)"/>
+    /// <param name="outbox">頼む通信をためる先（呼び出す側が、ロックを外してから送る）。</param>
+    public async Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(needs);
+        ArgumentNullException.ThrowIfNull(outbox);
         var orders = await LockedAsync(() =>
         {
             Station(station);
@@ -146,10 +158,7 @@ public sealed partial class ConsumablesService
         {
             // 失敗しても、頼んだものとして扱う（記録は残したまま。応答がなければ、決まった時間でも画面に知らせる）
             PlateOrder[] batch = [.. group];
-            await SendAsync(
-                [new OutboundCall(new StationPartner(station), ExternalCall.PlateRequest, ct => stations.RequestPlatesAsync(station, batch, ct))],
-                $"station:{station}",
-                cancellationToken).ConfigureAwait(false);
+            Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.PlateRequest, ct => stations.RequestPlatesAsync(station, batch, ct)), $"station:{station}");
         }
 
         await PublishStockChangedAsync($"station:{station}", cancellationToken).ConfigureAwait(false);

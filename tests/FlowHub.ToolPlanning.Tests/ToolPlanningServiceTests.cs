@@ -308,6 +308,24 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
+    public async Task 補充を頼む通信はロックを外してから行う()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 3));
+        f.Replenishment.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var replanning = f.Planning.ReplanAsync(None);
+        await f.Replenishment.Received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        // 補充の応答を待っているあいだも、搬送計画のロックは空いている
+        var described = await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Single(described);
+        f.Replenishment.Hold.SetResult();
+        await replanning;
+    }
+
+    [Fact]
     public async Task 割り当てた要求は届ける途中として数え同じ不足に重ねて頼まない()
     {
         var f = Setup();

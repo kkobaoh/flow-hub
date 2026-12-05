@@ -159,10 +159,17 @@ internal sealed class RecordingReplenishment : IUpstreamGateway
 
     public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
+    /// <summary>設定すると、補充の頼みの応答を、これが終わるまで待たせる。</summary>
+    public TaskCompletionSource? Hold { get; set; }
+
+    /// <summary>補充の頼みが届いたら終わる。</summary>
+    public TaskCompletionSource Received { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
     {
         Requests.Add((variety, quantity));
-        return Task.CompletedTask;
+        Received.TrySetResult();
+        return Hold?.Task ?? Task.CompletedTask;
     }
 
     public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;

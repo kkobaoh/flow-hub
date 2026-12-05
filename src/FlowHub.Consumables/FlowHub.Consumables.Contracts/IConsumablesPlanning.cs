@@ -77,7 +77,8 @@ public interface IConsumablesPlanning
 
     void ReleaseReservations(IReadOnlyList<ConsumableId> ids);
 
-    Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken);
+    /// <summary>補充を頼む。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
+    Task RequestReplenishmentAsync(VarietyId variety, int quantity, OutboundCalls outbox, CancellationToken cancellationToken);
 
     // ---- 指名、手入力、出庫 ----
 
@@ -92,7 +93,8 @@ public interface IConsumablesPlanning
 
     Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken);
 
-    Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken);
+    /// <summary>出庫を頼む。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
+    Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken);
 
     // ---- プレート ----
 
@@ -102,9 +104,11 @@ public interface IConsumablesPlanning
 
     PlateLack PlateLackOf(PlateNeed need);
 
-    Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, CancellationToken cancellationToken);
+    /// <summary>どのステーションでも作れないことを知らせる。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
+    Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, OutboundCalls outbox, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, CancellationToken cancellationToken);
+    /// <summary>ステーションにプレートを頼む。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
+    Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, OutboundCalls outbox, CancellationToken cancellationToken);
 
     /// <summary>頼んだプレート。なければ（届け終えた、取りやめたなど）false。</summary>
     bool TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record);

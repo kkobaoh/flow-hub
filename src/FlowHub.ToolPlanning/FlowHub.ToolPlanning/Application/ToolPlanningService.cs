@@ -72,15 +72,7 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        await LockedAsync(outbox => ReplanCoreAsync(outbox, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -89,25 +81,18 @@ public sealed class ToolPlanningService(
     /// 割り当て済みなら受け付けない。
     /// </summary>
     /// <returns>頼んだか。割り当て済みの要求に入っているか、ステーションにない消耗品なら、頼まずに断る。</returns>
-    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+    public Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        LockedAsync(async outbox =>
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
                 return ShipmentResult.InAssignedTransport;
             }
 
-            var result = await consumables.RequestShipmentAsync(id, by, cancellationToken).ConfigureAwait(false);
-            await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+            var result = await consumables.RequestShipmentAsync(id, by, outbox, cancellationToken).ConfigureAwait(false);
+            await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
             return result;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+        }, cancellationToken);
 
     /// <summary>
     /// ユーザーが、消耗品の記録を手入力で直した。届ける・回収する要求に入っていれば、割り当て前ならその要求を取りやめてから直し、判断をやり直す。
@@ -124,10 +109,8 @@ public sealed class ToolPlanningService(
     public Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
         ChangeRecordAsync(id, () => consumables.DeleteManuallyAsync(id, by, cancellationToken), cancellationToken);
 
-    private async Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+    private Task<ManualEntryResult> ChangeRecordAsync(ConsumableId id, Func<Task<ManualEntryResult>> change, CancellationToken cancellationToken) =>
+        LockedAsync(async outbox =>
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
@@ -136,46 +119,32 @@ public sealed class ToolPlanningService(
 
             // 断られても、取りやめた要求は判断のやり直しで出し直す
             var result = await change().ConfigureAwait(false);
-            await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+            await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
             return result;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+        }, cancellationToken);
 
     /// <summary>
     /// ユーザーが、装置へ届ける消耗品を指名した。指名を記録して、判断をやり直す。
     /// </summary>
     /// <returns>指名したか。指名できない消耗品なら、何も変えずに断る。</returns>
-    public async Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, OperatorName by, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+    public Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        LockedAsync(async outbox =>
         {
             var result = consumables.Designate(device, id, by);
             if (result == DesignationResult.Designated)
             {
-                await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+                await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
             }
 
             return result;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+        }, cancellationToken);
 
     /// <summary>
     /// ユーザーが、指名を取り消した。届ける要求に入っていれば、割り当て前ならその要求を取りやめてから取り消し、判断をやり直す。
     /// </summary>
     /// <returns>取り消したか。割り当て済みの要求に入っていれば、取り消さずに断る。</returns>
-    public async Task<DesignationCancelResult> CancelDesignationAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+    public Task<DesignationCancelResult> CancelDesignationAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        LockedAsync(async outbox =>
         {
             if (!await CancelRequestContainingAsync(id, cancellationToken).ConfigureAwait(false))
             {
@@ -183,14 +152,9 @@ public sealed class ToolPlanningService(
             }
 
             consumables.CancelDesignation(id, by);
-            await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+            await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
             return DesignationCancelResult.Canceled;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+        }, cancellationToken);
 
     /// <summary>
     /// 消耗品が入っている要求を、割り当て前なら取りやめて予約を解く。
@@ -213,7 +177,8 @@ public sealed class ToolPlanningService(
         return true;
     }
 
-    private async Task ReplanCoreAsync(CancellationToken cancellationToken)
+    /// <param name="outbox">外部への通信をためる先（ロックを外してから送る）。</param>
+    private async Task ReplanCoreAsync(OutboundCalls outbox, CancellationToken cancellationToken)
     {
         await CancelWaitingAsync(cancellationToken).ConfigureAwait(false);
         await CancelUnneededAsync(cancellationToken).ConfigureAwait(false);
@@ -299,12 +264,12 @@ public sealed class ToolPlanningService(
 
         foreach (var (variety, quantity) in deliveries.Lacking)
         {
-            await consumables.RequestReplenishmentAsync(variety, quantity, cancellationToken).ConfigureAwait(false);
+            await consumables.RequestReplenishmentAsync(variety, quantity, outbox, cancellationToken).ConfigureAwait(false);
         }
 
         await CancelStalePlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await SettleChangedPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
-        await RequestPlatesAsync(distances, cancellationToken).ConfigureAwait(false);
+        await RequestPlatesAsync(distances, outbox, cancellationToken).ConfigureAwait(false);
         await RequestPlateDeliveriesAsync(cancellationToken).ConfigureAwait(false);
         await RequestPlateRecoveriesAsync(distances, cancellationToken).ConfigureAwait(false);
     }
@@ -477,7 +442,7 @@ public sealed class ToolPlanningService(
     /// プレートの要る置き場所のプレートを、優先度の順（同じなら必要時刻の順）に、作れるステーションのうち選び方で選んだところへ頼む（同じ装置のぶんはまとめて）。
     /// どこでも作れなければ、1回知らせる。プレートを運ぶキャリアの種類を決めていなければ、頼まない。
     /// </summary>
-    private async Task RequestPlatesAsync(DistanceCache distances, CancellationToken cancellationToken)
+    private async Task RequestPlatesAsync(DistanceCache distances, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
@@ -496,7 +461,7 @@ public sealed class ToolPlanningService(
             var candidates = consumables.PlateStationCandidates(need);
             if (candidates.Count == 0)
             {
-                await consumables.NotifyPlateShortageAsync(need, consumables.PlateLackOf(need), cancellationToken).ConfigureAwait(false);
+                await consumables.NotifyPlateShortageAsync(need, consumables.PlateLackOf(need), outbox, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -519,7 +484,7 @@ public sealed class ToolPlanningService(
 
         foreach (var group in plan.GroupBy(p => (p.Station, p.Need.Device)))
         {
-            await consumables.RequestPlatesAsync(group.Key.Station, [.. group.Select(p => p.Need)], cancellationToken).ConfigureAwait(false);
+            await consumables.RequestPlatesAsync(group.Key.Station, [.. group.Select(p => p.Need)], outbox, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -534,8 +499,7 @@ public sealed class ToolPlanningService(
             return;
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        await LockedAsync(async outbox =>
         {
             var cancellation = _trips.Cancel(canceled.Transport, canceled.Loaded);
             consumables.ReleaseReservations(cancellation.Released);
@@ -554,14 +518,43 @@ public sealed class ToolPlanningService(
 
             if (dispatching.IsRunning)
             {
-                await ReplanCoreAsync(cancellationToken).ConfigureAwait(false);
+                await ReplanCoreAsync(outbox, cancellationToken).ConfigureAwait(false);
+            }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// ロックを取って処理し、ロックを外してから、処理の中でためた外部への通信を送る（ロックを持ったまま通信を待たないため）。
+    /// 処理が途中で失敗しても、ためた通信は送る（消耗品の管理は、もう頼んだものとして状態を進めているため）。
+    /// </summary>
+    private async Task<T> LockedAsync<T>(Func<OutboundCalls, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var outbox = new OutboundCalls();
+        try
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await work(outbox).ConfigureAwait(false);
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
         finally
         {
-            _gate.Release();
+            await outbox.SendAsync(cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc cref="LockedAsync{T}(Func{OutboundCalls, Task{T}}, CancellationToken)"/>
+    private async Task LockedAsync(Func<OutboundCalls, Task> work, CancellationToken cancellationToken) =>
+        await LockedAsync(async outbox =>
+        {
+            await work(outbox).ConfigureAwait(false);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 配車から、搬送が完了したと知らされた。消耗品の搬送でなければ扱わない。

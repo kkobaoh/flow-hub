@@ -116,9 +116,15 @@ public sealed partial class ConsumablesService
     /// 届ける予約が付いているかどうかは、搬送の要求を持つ搬送計画が確かめてから呼ぶ。
     /// </summary>
     /// <returns>頼んだか。ステーションにない消耗品（登録されていないものも）なら、頼まずに断る。</returns>
-    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
+    public Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+        SendingAsync(outbox => RequestShipmentAsync(id, by, outbox, cancellationToken), cancellationToken);
+
+    /// <inheritdoc cref="RequestShipmentAsync(ConsumableId, OperatorName, CancellationToken)"/>
+    /// <param name="outbox">頼む通信をためる先（呼び出す側が、ロックを外してから送る）。</param>
+    public async Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(by);
+        ArgumentNullException.ThrowIfNull(outbox);
         // 「出庫を頼んだ」と記録してから、ロックを外して頼む（通信に失敗しても、頼んだものとして扱う）
         var station = await LockedAsync(() =>
         {
@@ -136,10 +142,7 @@ public sealed partial class ConsumablesService
             return ShipmentResult.NotAtStation;
         }
 
-        await SendAsync(
-            [new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct))],
-            $"station:{station}",
-            cancellationToken).ConfigureAwait(false);
+        Defer(outbox, new OutboundCall(new StationPartner(station), ExternalCall.Shipment, ct => stations.RequestShipmentAsync(station, id, ct)), $"station:{station}");
         return ShipmentResult.Requested;
     }
 

@@ -485,18 +485,21 @@ public sealed partial class ConsumablesService(
     /// 上位システムに補充を頼む。頼んでまだ入庫されていない数を引いたぶんだけ頼む（1以上のときだけ）。
     /// </summary>
     /// <param name="quantity">今足りない数。</param>
-    public async Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
+    public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) =>
+        SendingAsync(outbox => RequestReplenishmentAsync(variety, quantity, outbox, cancellationToken), cancellationToken);
+
+    /// <inheritdoc cref="RequestReplenishmentAsync(VarietyId, int, CancellationToken)"/>
+    /// <param name="outbox">頼む通信をためる先（呼び出す側が、ロックを外してから送る）。</param>
+    public async Task RequestReplenishmentAsync(VarietyId variety, int quantity, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+        ArgumentNullException.ThrowIfNull(outbox);
 
         // 頼む数を決めて「頼んだ」と記録してから、ロックを外して頼む（通信に失敗しても、頼んだものとして扱う）
         var more = await LockedAsync(() => _replenishment.Request(variety, quantity), cancellationToken).ConfigureAwait(false);
         if (more > 0)
         {
-            await SendAsync(
-                [new OutboundCall(ExternalPartner.Upstream, ExternalCall.Replenishment, ct => upstream.RequestReplenishmentAsync(variety, more, ct))],
-                $"replenishment:{variety}",
-                cancellationToken).ConfigureAwait(false);
+            Defer(outbox, new OutboundCall(ExternalPartner.Upstream, ExternalCall.Replenishment, ct => upstream.RequestReplenishmentAsync(variety, more, ct)), $"replenishment:{variety}");
         }
     }
 
@@ -676,6 +679,27 @@ public sealed partial class ConsumablesService(
 
     /// <summary>ロックの中で決めた、外部へ出す通信（ロックを外してから送る）。</summary>
     private sealed record OutboundCall(ExternalPartner Partner, ExternalCall Call, Func<CancellationToken, Task> Send);
+
+    /// <summary>通信を、呼び出す側が送るまでためておく（時間切れと失敗の知らせは、送るときに <see cref="SendAsync"/> が受け持つ）。</summary>
+    private void Defer(OutboundCalls outbox, OutboundCall call, string correlationId) =>
+        outbox.Add(ct => SendAsync([call], correlationId, ct));
+
+    /// <summary>通信をためながら処理し、終わったらすぐ送る（呼び出す側がロックを持っていないとき）。</summary>
+    private static async Task<T> SendingAsync<T>(Func<OutboundCalls, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var outbox = new OutboundCalls();
+        var result = await work(outbox).ConfigureAwait(false);
+        await outbox.SendAsync(cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <inheritdoc cref="SendingAsync{T}(Func{OutboundCalls, Task{T}}, CancellationToken)"/>
+    private static async Task SendingAsync(Func<OutboundCalls, Task> work, CancellationToken cancellationToken) =>
+        await SendingAsync(async outbox =>
+        {
+            await work(outbox).ConfigureAwait(false);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 外部へ通信する（ロックを外してから呼ぶ）。決まった時間で切る。失敗（つながらない、時間切れ）しても、届いたかわからないので、
