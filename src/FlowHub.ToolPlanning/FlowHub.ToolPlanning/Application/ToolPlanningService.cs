@@ -274,7 +274,8 @@ public sealed class ToolPlanningService(
 
         // 回収は、すぐ頼む（必要時刻の順）。届けるものは、ロックを外してからステーションに出す消耗品を頼み、返った ID で頼む（docs/domain.md「搬送の優先度」）
         await RequestAsync(TripPlanner.PlanRecoveries(recoveries).OrderBy(t => t.NeededBy), cancellationToken).ConfigureAwait(false);
-        foreach (var trip in deliveries.Trips.OrderBy(t => t.NeededBy))
+        // ステーションに頼む順は、届ける順と同じ（装置ごとの優先度、次に必要時刻。基本の原則6）
+        foreach (var trip in deliveries.Trips.OrderBy(t => t.Priority, TransportPriorityOrder.Comparer).ThenBy(t => t.NeededBy))
         {
             var pick = new PendingPick(trip);
             _pendingPicks.Add(pick);
@@ -644,12 +645,6 @@ public sealed class ToolPlanningService(
         }
     }
 
-    /// <summary>そのステーションから、その往復の装置へ、まだ届けられるか（予約も、ほかの装置への指名もない）。</summary>
-    private bool StillDeliverable(ConsumableId id, Trip trip) =>
-        consumables.VarietyOrUnknown(id) is KnownVariety known
-        && (consumables.GetStationStock(known.Variety).Any(s => s.Consumable == id && s.Station == trip.Station)
-            || consumables.GetDesignated(trip.Device, known.Variety).Contains(id));
-
     /// <summary>頼んでいる途中の往復を忘れる。</summary>
     private async Task ForgetPicksAsync(IReadOnlyList<PendingPick> picks)
     {
@@ -664,19 +659,18 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
-    /// ステーションが返した、届けられる消耗品で搬送を頼む（ロックの中で呼ぶ）。確かめたあとに、ほかの往復が予約を付けたものがあれば、その品種はこの回は届けない。
+    /// ステーションが返した、届けられる消耗品で搬送を頼む（ロックの中で呼ぶ）。予約を付ける前に、消耗品の管理が確かめ直す
+    /// （返ったあとに、ほかの往復が予約を付けたなどで届けられなくなった品種は、この回は届けず、知らせる。基本の原則5）。
     /// </summary>
     private async Task RequestPickedAsync(Trip planned, StationPickResult picked, CancellationToken cancellationToken)
     {
-        var taken = picked.Picked
-            .Where(id => !StillDeliverable(id, planned))
-            .Select(consumables.VarietyOrUnknown)
-            .ToHashSet();
-        var result = taken.Count == 0
-            ? picked
-            : new StationPickResult(
-                [.. picked.Picked.Where(id => !taken.Contains(consumables.VarietyOrUnknown(id)))],
-                [.. picked.Refused, .. taken.OfType<KnownVariety>().Select(v => v.Variety)]);
+        if (picked.Picked.Count == 0)
+        {
+            return;
+        }
+
+        var reserved = await consumables.ReservePickedAsync(planned.Station, planned.Device, planned.PickOrder, picked.Picked, cancellationToken).ConfigureAwait(false);
+        var result = new StationPickResult(reserved.Picked, [.. picked.Refused, .. reserved.Refused]);
         if (result.Picked.Count == 0)
         {
             return;

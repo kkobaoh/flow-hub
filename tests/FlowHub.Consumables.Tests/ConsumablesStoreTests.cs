@@ -576,6 +576,30 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 必要時刻を残していない置き場所は起動した時刻を使うが推測なのでDBには残さない()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
+        await store.AddVarietyAsync(new VarietyId("CA"), ConsumableKind.Cutter, Token);
+        var plated = new DeviceId("DP");
+        await store.AddDeviceAsync(new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 1), Token);
+        store.SaveStockerSetting(
+            plated,
+            new Dictionary<VarietyId, int>(),
+            new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [new VarietyId("CA")] = 1 }) });
+
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            Assert.Single(service.PlateNeeds()); // 起動した時刻から数えて、プレートを頼む
+        }
+
+        Assert.Empty((await (await OpenAsync()).LoadAsync(Token)).PlateNeededSince);
+    }
+
+    [Fact]
     public async Task 装置の指示で回収すると決めたら保存し再起動しても回収を頼む()
     {
         var store = await OpenAsync();

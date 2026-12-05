@@ -99,6 +99,9 @@ public interface IConsumablesPlanning
     /// <summary>ステーションに出す消耗品を頼み、返った ID を確かめる（ロックを持ったまま呼ばない。返るまで、決まった時間待つ）。</summary>
     Task<StationPickResult> PickAtStationAsync(StationId station, DeviceId device, StationPickOrder order, CancellationToken cancellationToken);
 
+    /// <summary>ステーションが返した ID を確かめ直し、届けられる品種のものに届ける予約を付ける。届けられなくなった品種は知らせる。</summary>
+    Task<StationPickResult> ReservePickedAsync(StationId station, DeviceId device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken);
+
     // ---- プレート ----
 
     IReadOnlyList<PlateNeed> PlateNeeds();

@@ -150,8 +150,8 @@ public sealed partial class ConsumablesService(
             {
                 foreach (var place in setting.Places.Keys.Where(p => !configuration.PlateNeededSince.Any(n => n.Device == device && n.Place == p)))
                 {
-                    // 残していなければ（この仕組みより前の DB）、空いた時刻はわからないので、起動した時刻から数えて残す
-                    _persistence.SavePlateNeededSince(device, place, started);
+                    // 残していなければ（この仕組みより前の DB）、空いた時刻はわからない。並べる順のために起動した時刻を使うが、
+                    // 推測なので DB には残さない（事実として残さない。基本の原則2）
                     _platePlaces.NoteSettingChanged(device, place, started);
                 }
             }

@@ -197,4 +197,32 @@ public class ConsumablesStationPickTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new PickCount(VarietyA, 0));
     }
+
+    [Fact]
+    public async Task 頼むときはそのステーションのもうほかの往復に予約した消耗品を除いてほしいIDとして添える()
+    {
+        var f = Setup();
+        f.Service.ReserveForDelivery(OtherDevice, [A2, A1]);
+        f.Stations.Answer = [A3];
+
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+
+        Assert.Equal([A1, A2], Assert.Single(f.Stations.Picks).Order.Excluded);
+    }
+
+    [Fact]
+    public async Task 返ったIDを確かめ直して届けられる品種に予約を付け届けられなくなった品種は知らせる()
+    {
+        var f = Setup();
+        var order = Order((VarietyA, 1), (VarietyB, 1));
+        f.Service.ReserveForDelivery(OtherDevice, [B1]); // 返ったあとに、ほかが予約した
+
+        var result = await f.Service.ReservePickedAsync(Station, Device, order, [A1, B1], None);
+
+        Assert.Equal(new StationPickResult([A1], [VarietyB]), result);
+        Assert.True(f.Service.GetStationStock(VarietyA).All(s => s.Consumable != A1)); // A-1 は予約した
+        var failed = Assert.Single(f.Events.Published.OfType<StationPickFailed>());
+        Assert.Equal(StationPickProblem.Undeliverable, failed.Problem);
+        Assert.Equal([VarietyB], failed.Varieties);
+    }
 }

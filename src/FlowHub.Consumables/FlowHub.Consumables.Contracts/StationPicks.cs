@@ -25,8 +25,14 @@ public sealed record PickCount
 /// <param name="Designated">出してもらうよう指名した消耗品。</param>
 public sealed record StationPickOrder(IReadOnlyList<PickCount> Counts, IReadOnlyList<ConsumableId> Designated)
 {
+    /// <summary>
+    /// 除いてほしい消耗品（そのステーションにある、もうほかの往復に予約した、まだ積んでいないもの）。ステーションは、これを除いて選ぶ
+    /// （未決事項 #23。2026-12-05 に決定。予約はシステムが知っている事実なので渡し、どれを出すかは引き続きステーションが決める）。
+    /// </summary>
+    public IReadOnlyList<ConsumableId> Excluded { get; init; } = [];
+
     public bool Equals(StationPickOrder? other) =>
-        other is not null && Counts.SequenceEqual(other.Counts) && Designated.SequenceEqual(other.Designated);
+        other is not null && Counts.SequenceEqual(other.Counts) && Designated.SequenceEqual(other.Designated) && Excluded.SequenceEqual(other.Excluded);
 
     public override int GetHashCode() => HashCode.Combine(Counts.Count, Designated.Count);
 }

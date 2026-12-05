@@ -348,6 +348,46 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
+    public async Task ステーションに頼む順は装置ごとの優先度が先で同じなら必要時刻の順()
+    {
+        var f = Setup();
+        var other = new DeviceId("D2");
+        f.Consumables.RegisterDevice(new DeviceLayout(other, new PanelId("D2"), SlotsPerStocker: [3]));
+        await SetWithPrioritiesAsync(f, [(VarietyA, 1, 2)]); // D1 は優先度2。不足を先に見つける
+        await f.Planning.ReplanAsync(None);
+        f.Time.Now = T1;
+        await f.Consumables.SetStockerSettingAsync(
+            other, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) }, None);
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(["device:D2", "device:D1"], f.Dispatching.Orders.Select(o => o.Order.DestinationEndpoint)); // 必要時刻は D1 が早いが、優先度は D2 が先
+    }
+
+    [Fact]
+    public async Task ステーションが返したあとにほかの往復が予約したものはこの回は届けない()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replanning = f.Planning.ReplanAsync(None);
+        while (f.Stations.Picks.Count == 0)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        f.Consumables.ReserveForDelivery(Device, [new ConsumableId("A-1")]); // 返るまでのあいだに、ほかが予約した
+        f.Stations.Answer = [new ConsumableId("A-1")];
+        f.Stations.Hold.SetResult();
+        await replanning;
+
+        Assert.Empty(f.Dispatching.Orders);
+    }
+
+    [Fact]
     public async Task 届けられるものが返らなければその往復は頼まず次の判断でまた頼む()
     {
         var f = Setup();
