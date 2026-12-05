@@ -110,3 +110,41 @@ public sealed record WaitingForAgv : TransportProgress;
 /// <summary>AGV に割り当てている。</summary>
 /// <param name="Paused">一時停止しているか（運転状態の停止、AGV の緊急停止など）。</param>
 public sealed record AssignedTo(AgvId Agv, AssignedTransportStage Stage, bool Paused) : TransportProgress;
+
+/// <summary>受け渡しの許可を、いま出してよいか（許可を断った搬送の頼み直しに使う。docs/domain.md「許可を断ったあとの頼み直し」）。</summary>
+public enum TransferReadiness
+{
+    /// <summary>出してよい（運転状態がスタートで、搬送は受け渡し待ち。一時停止も中断もしていない）。</summary>
+    Ready,
+
+    /// <summary>運転状態が停止なので、出さない（停止中は受け渡しの許可を出さない）。</summary>
+    SystemStopped,
+
+    /// <summary>搬送が一時停止している（AGV が緊急停止で止まった）ので、出さない。</summary>
+    Paused,
+
+    /// <summary>搬送が中断した（AGV が異常、経路がない）ので、出さない。</summary>
+    Interrupted,
+
+    /// <summary>受け渡しの段階の搬送ではない（取りやめた、終わった、まだ受け渡しパネルに着いていない）。</summary>
+    NotTransferring,
+}
+
+/// <summary>受け渡しの許可を、いま出してよいかの決まり（配車と画面で同じ決まりを使う）。</summary>
+public static class TransferReadinessRule
+{
+    /// <param name="running">運転状態がスタートか。</param>
+    /// <param name="progress">搬送の進み具合。</param>
+    public static TransferReadiness Of(bool running, TransportProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        return progress switch
+        {
+            AssignedTo { Stage: AssignedTransportStage.Interrupted or AssignedTransportStage.InterruptedDuringTransfer } => TransferReadiness.Interrupted,
+            AssignedTo { Stage: AssignedTransportStage.TransferringAtSource or AssignedTransportStage.TransferringAtDestination } assigned =>
+                !running ? TransferReadiness.SystemStopped : assigned.Paused ? TransferReadiness.Paused : TransferReadiness.Ready,
+            AssignedTo or WaitingForAgv => TransferReadiness.NotTransferring,
+            _ => throw new ArgumentOutOfRangeException(nameof(progress), progress, "知らない搬送の進み具合です。"),
+        };
+    }
+}

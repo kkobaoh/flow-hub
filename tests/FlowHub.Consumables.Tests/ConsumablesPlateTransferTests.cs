@@ -29,6 +29,8 @@ public class ConsumablesPlateTransferTests
     {
         public bool IsRunning => true;
 
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
+
         public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
             Task.FromResult(TravelDistance.Unreachable);
 

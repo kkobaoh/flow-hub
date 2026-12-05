@@ -378,6 +378,8 @@ public sealed class ScreenFeedTests : IDisposable
         var granted = TransportSnapshot.From(listing, null, n => n);
 
         Assert.Equal("notEnoughFreeSlots", refused.Refusal!.Reason);
+        Assert.Equal("ready", refused.Refusal.Retry);
+        Assert.Equal("systemStopped", TransportSnapshot.From(listing, null, n => n, refusal: refusal, running: false).Refusal!.Retry);
         Assert.Equal(["T-1"], refused.Refusal.Consumables);
         Assert.Equal(refused, same);
         Assert.NotEqual(refused, granted);

@@ -44,6 +44,8 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>運転状態がスタートか。</summary>
     public bool IsRunning { get; set; } = true;
 
+    public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
+
     public List<(TransportId Id, TransportOrder Order)> Orders { get; } = [];
 
     public List<TransportId> Cancelled { get; } = [];

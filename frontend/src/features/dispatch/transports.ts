@@ -34,6 +34,8 @@ export interface Transport {
   readonly stepNote: string;
   /** 受け渡しの許可を断ったまま止まっていれば、そのわけの文（「許可を頼み直す」を出す）。なければ null。 */
   readonly refusal?: string | null;
+  /** 許可をいま頼み直せない理由（頼み直せるか、断っていなければ null）。 */
+  readonly refusalBlocked?: string | null;
 }
 
 /**

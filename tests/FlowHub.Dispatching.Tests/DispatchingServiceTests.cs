@@ -1327,4 +1327,18 @@ public class DispatchingServiceTests
         var overdue = Assert.Single(events.Of<TransferOverdue>());
         Assert.Equal(("device-1", TransferSide.Unload), (overdue.Endpoint, overdue.Side));
     }
+
+    [Fact]
+    public async Task 受け渡しの許可をいま出してよいかを搬送ごとに答える()
+    {
+        var (service, _, _) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        Assert.Equal(TransferReadiness.NotTransferring, service.TransferReadinessOf(id)); // まだ搬送元へ向かっている
+
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        Assert.Equal(TransferReadiness.Ready, service.TransferReadinessOf(id));
+        Assert.Equal(TransferReadiness.NotTransferring, service.TransferReadinessOf(new TransportId(99)));
+    }
 }

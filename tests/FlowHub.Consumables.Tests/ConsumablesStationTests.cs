@@ -32,6 +32,8 @@ public class ConsumablesStationTests
 
         public bool IsRunning => true;
 
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
+
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

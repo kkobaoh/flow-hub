@@ -637,14 +637,22 @@ public sealed partial class ConsumablesService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_refused.TryGetValue(transport, out var refusal))
+            // 配車の状態は、ロックの中で読む（読んでから判断するまでに変わらないように。ロックの順は、消耗品の管理 → 配車）
+            var readiness = _refused.ContainsKey(transport) ? dispatching.TransferReadinessOf(transport) : TransferReadiness.NotTransferring;
+            switch (readiness)
             {
-                result = PermissionRetryResult.NotRefused;
-            }
-            else
-            {
-                var again = DecidePermission(refusal.Requested, outbox);
-                result = again is null ? PermissionRetryResult.Granted : PermissionRetryResult.RefusedAgain(again.Reason, again.Consumables);
+                case TransferReadiness.NotTransferring:
+                    result = PermissionRetryResult.NotRefused;
+                    break;
+                case TransferReadiness.SystemStopped or TransferReadiness.Paused or TransferReadiness.Interrupted:
+                    result = PermissionRetryResult.NotNow(readiness); // 停止中・一時停止・中断中は、許可を出さない
+                    break;
+                case TransferReadiness.Ready:
+                    var again = DecidePermission(_refused[transport].Requested, outbox);
+                    result = again is null ? PermissionRetryResult.Granted : PermissionRetryResult.RefusedAgain(again.Reason, again.Consumables);
+                    break;
+                default:
+                    throw new InvalidOperationException($"知らない受け渡しの状態です：{readiness}");
             }
         }
         finally

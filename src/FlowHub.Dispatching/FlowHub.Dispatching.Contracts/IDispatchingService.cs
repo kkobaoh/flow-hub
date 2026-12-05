@@ -25,6 +25,9 @@ public interface IDispatchingService
     /// <summary>システムの運転状態がスタートか（停止中は、自動で判断して頼みごとをしない）。</summary>
     bool IsRunning { get; }
 
+    /// <summary>その搬送に、受け渡しの許可をいま出してよいか（許可を断った搬送の頼み直しに使う）。知らない搬送なら、受け渡しの段階ではない。</summary>
+    TransferReadiness TransferReadinessOf(TransportId id);
+
     /// <summary>受け渡しの相手が、受け渡しを終えた。</summary>
     Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken);
 

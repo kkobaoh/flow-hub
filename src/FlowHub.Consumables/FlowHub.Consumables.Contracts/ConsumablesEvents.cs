@@ -99,6 +99,9 @@ public abstract record PermissionRetryResult
     /// <summary>許可を断っていない搬送（断っていない、取りやめた、終わった）なので、頼み直せない。</summary>
     public static PermissionRetryResult NotRefused { get; } = new PermissionNotRefused();
 
+    /// <summary>いまは許可を出せない（運転状態が停止、搬送が一時停止・中断）ので、頼み直さなかった。</summary>
+    public static PermissionRetryResult NotNow(TransferReadiness readiness) => new PermissionNotNow(readiness);
+
     /// <summary>また断った（画面の通知は重ねて出さない）。</summary>
     public static PermissionRetryResult RefusedAgain(TransferRefusalReason reason, IReadOnlyList<ConsumableId> consumables) => new PermissionRefusedAgain(reason, consumables);
 }
@@ -117,6 +120,22 @@ public sealed record PermissionNotRefused : PermissionRetryResult
     internal PermissionNotRefused()
     {
     }
+}
+
+/// <summary>いまは許可を出せないので、頼み直さなかった。</summary>
+public sealed record PermissionNotNow : PermissionRetryResult
+{
+    internal PermissionNotNow(TransferReadiness readiness)
+    {
+        if (readiness is not (TransferReadiness.SystemStopped or TransferReadiness.Paused or TransferReadiness.Interrupted))
+        {
+            throw new ArgumentOutOfRangeException(nameof(readiness), readiness, "いまは出せないわけではありません。");
+        }
+
+        Readiness = readiness;
+    }
+
+    public TransferReadiness Readiness { get; }
 }
 
 /// <summary>また断った。</summary>

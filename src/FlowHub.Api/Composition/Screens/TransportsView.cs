@@ -36,7 +36,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする。</param>
     /// <param name="notReadyOf">AGV が、まだ動かせない理由（動かせれば null）。中断した搬送のときだけ聞く。</param>
     /// <param name="refusal">受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null。</param>
-    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null, RefusedTransfer? refusal = null)
+    /// <param name="running">運転状態がスタートか（許可を頼み直せるかに使う）。</param>
+    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null, RefusedTransfer? refusal = null, bool running = true)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(endpointName);
@@ -63,7 +64,7 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
             agv is not null && stage is "interrupted" or "interruptedDuringTransfer" ? notReadyOf?.Invoke(agv) : null)
         {
             Plate = description is null ? null : TransportPlateView.From(description.Plate),
-            Refusal = refusal is null ? null : TransportRefusalView.From(refusal),
+            Refusal = refusal is null ? null : TransportRefusalView.From(refusal, TransferReadinessRule.Of(running, listing.Progress)),
         };
     }
 
@@ -112,13 +113,24 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
 /// <summary>受け渡しの許可を断ったわけ。</summary>
 /// <param name="Reason"><c>notEnoughFreeSlots</c>（空いているスロットが足りない）、<c>notInStocker</c>（回収するものが記録上ストッカーにない）。</param>
 /// <param name="Consumables">わけにかかわる消耗品の ID。</param>
-internal sealed record TransportRefusalView(string Reason, IReadOnlyList<string> Consumables)
+/// <param name="Retry">いま許可を頼み直せるか。<c>ready</c>、<c>systemStopped</c>（停止中）、<c>paused</c>（一時停止中）、<c>interrupted</c>（中断した）、<c>notTransferring</c>。</param>
+internal sealed record TransportRefusalView(string Reason, IReadOnlyList<string> Consumables, string Retry = "ready")
 {
-    public static TransportRefusalView From(RefusedTransfer refusal)
+    public static TransportRefusalView From(RefusedTransfer refusal, TransferReadiness readiness)
     {
         ArgumentNullException.ThrowIfNull(refusal);
-        return new(ReasonText(refusal.Reason), [.. refusal.Consumables.Select(c => c.Value)]);
+        return new(ReasonText(refusal.Reason), [.. refusal.Consumables.Select(c => c.Value)], ReadinessText(readiness));
     }
+
+    public static string ReadinessText(TransferReadiness readiness) => readiness switch
+    {
+        TransferReadiness.Ready => "ready",
+        TransferReadiness.SystemStopped => "systemStopped",
+        TransferReadiness.Paused => "paused",
+        TransferReadiness.Interrupted => "interrupted",
+        TransferReadiness.NotTransferring => "notTransferring",
+        _ => throw new ArgumentOutOfRangeException(nameof(readiness), readiness, "知らない受け渡しの状態です。"),
+    };
 
     public static string ReasonText(TransferRefusalReason reason) => reason switch
     {
@@ -127,7 +139,7 @@ internal sealed record TransportRefusalView(string Reason, IReadOnlyList<string>
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない断ったわけです。"),
     };
 
-    public bool Equals(TransportRefusalView? other) => other is not null && Reason == other.Reason && Consumables.SequenceEqual(other.Consumables);
+    public bool Equals(TransportRefusalView? other) => other is not null && Reason == other.Reason && Retry == other.Retry && Consumables.SequenceEqual(other.Consumables);
 
     public override int GetHashCode() => Reason.GetHashCode(StringComparison.Ordinal);
 }

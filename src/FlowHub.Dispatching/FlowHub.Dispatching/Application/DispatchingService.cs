@@ -184,6 +184,26 @@ public sealed class DispatchingService(
     /// 搬送の一覧（待ち行列にあるものと、AGV に割り当てているもの。中断したものも含む）を、搬送の番号の順に返す（画面に出すため）。
     /// 終わった搬送と、取りやめた搬送は出さない。
     /// </summary>
+    public TransferReadiness TransferReadinessOf(TransportId id)
+    {
+        _gate.Wait();
+        try
+        {
+            var holder = _agvs.FirstOrDefault(pair => pair.Value.Active?.Id == id);
+            if (holder.Value?.Active is not { } transport)
+            {
+                return TransferReadiness.NotTransferring;
+            }
+
+            var assignment = AssignmentOf(holder.Key, transport);
+            return TransferReadinessRule.Of(_running, new AssignedTo(assignment.Agv, assignment.Stage, assignment.Paused));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public IReadOnlyList<TransportListing> ListTransports()
     {
         _gate.Wait();

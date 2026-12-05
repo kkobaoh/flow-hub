@@ -46,6 +46,8 @@ public class HistoryPurgerTests
 
         public bool IsRunning => true;
 
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
+
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -183,6 +183,15 @@ describe('DispatchPage（搬送の一覧）', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('許可を出しました。受け渡しを進めます。');
   });
 
+  it('許可をいま頼み直せないときは、押せず、その理由を出す', () => {
+    const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません）', refusalBlocked: '停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。' };
+    const { container } = setup({ transports: [refused] });
+    click(tab(container, '走っている'));
+
+    expect(button(rowOf(container, 12), '許可を頼み直す').disabled).toBe(true);
+    expect(rowOf(container, 12).textContent).toContain('停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。');
+  });
+
   it('許可を頼み直すは、パーミッションがないかつながっていなければ押せない', () => {
     const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません）' };
     const denied = setup({ transports: [refused], permissions: initialRoles.閲覧のみ });

@@ -1,5 +1,5 @@
 import { postSessionOperation, postWithSession } from '../../../shared/api/postCommand';
-import { refusalText, type TransferRefusalReason } from './transportsSnapshot';
+import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
 
 /**
  * 搬送を取りやめた結果（サーバーの TransportCancelResult と同じ言葉）。
@@ -96,6 +96,7 @@ export type PermissionRetryResult =
   | { readonly kind: 'granted' }
   | { readonly kind: 'notRefused' }
   | { readonly kind: 'refusedAgain'; readonly reason: TransferRefusalReason; readonly consumables: readonly string[] }
+  | { readonly kind: 'notNow'; readonly reason: Exclude<PermissionRetryReadiness, 'ready' | 'notTransferring'> }
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'failed' };
 
@@ -115,6 +116,11 @@ export async function sendRetryTransferPermission(baseUrl: string, number: numbe
       case 'granted':
       case 'notRefused':
         return { kind: result };
+      case 'notNow':
+        if (reason !== 'systemStopped' && reason !== 'paused' && reason !== 'interrupted') {
+          return { kind: 'failed' };
+        }
+        return { kind: 'notNow', reason };
       case 'refusedAgain':
         if (!REFUSAL_REASONS.includes(reason) || !Array.isArray(consumables) || !consumables.every((id) => typeof id === 'string')) {
           return { kind: 'failed' };
@@ -136,6 +142,8 @@ export function permissionRetryNotice(result: PermissionRetryResult): string {
       return '許可を出しました。受け渡しを進めます。';
     case 'notRefused':
       return '許可を断った搬送ではなくなっていました（ほかの人が先に頼み直したか、取りやめたかもしれません）。';
+    case 'notNow':
+      return `頼み直しませんでした。${retryBlockedText(result.reason) ?? ''}`;
     case 'refusedAgain':
       return `また許可を断りました（${refusalText(result.reason, result.consumables)}）。ストッカーを確かめてください。`;
     case 'forbidden':

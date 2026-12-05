@@ -153,6 +153,14 @@ describe('許可を断ったわけ（plan.md RP-3）', () => {
     expect(none?.refusal).toBeNull();
   });
 
+  it('いま頼み直せなければ、その理由を行に渡す', () => {
+    const [stopped] = toTransports(parseTransports(data({ reason: 'notInStocker', consumables: [], retry: 'systemStopped' })).transports);
+    const [ready] = toTransports(parseTransports(data({ reason: 'notInStocker', consumables: [], retry: 'ready' })).transports);
+
+    expect(stopped?.refusalBlocked).toBe('停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。');
+    expect(ready?.refusalBlocked).toBeNull();
+  });
+
   it('知らないわけは、例外にする', () => {
     expect(() => parseTransports(data({ reason: 'sleeping', consumables: [] }))).toThrow();
   });

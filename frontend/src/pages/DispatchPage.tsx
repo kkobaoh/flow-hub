@@ -162,7 +162,7 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                 const cancelBlocked = cancelBlockedReason(t, permissions, offline);
                 const retryBlocked = suspended ? retryBlockedReason(t, permissions, offline) : null;
                 // 権限がないことは、一覧の上に1つだけ出す。中断した搬送は、やり直せない理由を優先して出す
-                const reason = noPermission === null ? (retryBlocked ?? cancelBlocked) : null;
+                const reason = noPermission === null ? (retryBlocked ?? t.refusalBlocked ?? cancelBlocked) : null;
                 return (
                   <tr key={t.number} className="border-b border-disabled-border last:border-b-0">
                     <td className="px-4 py-3.5 align-top font-number text-lg font-bold">#{t.number}</td>
@@ -196,7 +196,7 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                         {t.refusal != null && (
                           <button
                             type="button"
-                            disabled={cancelBlocked !== null || sending}
+                            disabled={cancelBlocked !== null || t.refusalBlocked != null || sending}
                             onClick={() => setPending({ transport: t, action: 'retryPermission' })}
                             className={`${actionButton} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`}
                           >

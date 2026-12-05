@@ -67,6 +67,15 @@ describe('sendRetryTransferPermission（許可の頼み直し）', () => {
     expect(permissionRetryNotice(result)).toBe('また許可を断りました（回収する消耗品が記録上ストッカーにありません：C-1）。ストッカーを確かめてください。');
   });
 
+  it('いま頼み直せないときは、そのわけを返す', async () => {
+    reply({ result: 'notNow', reason: 'paused' });
+
+    const result = await sendRetryTransferPermission('', 7, 10_000);
+
+    expect(result).toEqual({ kind: 'notNow', reason: 'paused' });
+    expect(permissionRetryNotice(result)).toBe('頼み直しませんでした。搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。');
+  });
+
   it('思わない応答は failed（やり直さない）', async () => {
     reply({ result: 'refusedAgain', reason: 'sleeping', consumables: [] });
 

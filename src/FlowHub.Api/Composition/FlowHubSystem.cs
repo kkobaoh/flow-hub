@@ -221,8 +221,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     {
         var descriptions = ToolPlanning.DescribeTransports();
         var refused = Consumables.RefusedTransfers().ToDictionary(r => r.Transport);
+        var running = Dispatching.IsRunning;
         var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
-        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport)))];
+        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running))];
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>

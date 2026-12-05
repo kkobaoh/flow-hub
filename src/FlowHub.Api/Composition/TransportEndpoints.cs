@@ -48,6 +48,7 @@ internal static class TransportEndpoints
             {
                 PermissionGranted => new { result = "granted" },
                 PermissionNotRefused => new { result = "notRefused" },
+                PermissionNotNow notNow => (object)new { result = "notNow", reason = TransportRefusalView.ReadinessText(notNow.Readiness) },
                 PermissionRefusedAgain again => (object)new { result = "refusedAgain", reason = TransportRefusalView.ReasonText(again.Reason), consumables = again.Consumables.Select(c => c.Value).ToArray() },
                 var other => throw new InvalidOperationException($"知らない頼み直しの結果です：{other}"),
             }));

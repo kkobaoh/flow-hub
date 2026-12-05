@@ -15,10 +15,28 @@ export type TransportListStage = 'waiting' | TransportStageWire;
 /** 受け渡しの許可を断ったわけ（サーバーの TransportRefusalView と同じ言葉）。 */
 export type TransferRefusalReason = 'notEnoughFreeSlots' | 'notInStocker';
 
-/** 受け渡しの許可を断ったわけと、わけにかかわる消耗品。 */
+/** いま許可を頼み直せるか（サーバーの TransportRefusalView.Retry と同じ言葉）。 */
+export type PermissionRetryReadiness = 'ready' | 'systemStopped' | 'paused' | 'interrupted' | 'notTransferring';
+
+/** 受け渡しの許可を断ったわけと、わけにかかわる消耗品と、いま頼み直せるか。 */
 export interface TransferRefusal {
   readonly reason: TransferRefusalReason;
   readonly consumables: readonly string[];
+  readonly retry: PermissionRetryReadiness;
+}
+
+const READINESS: readonly unknown[] = ['ready', 'systemStopped', 'paused', 'interrupted', 'notTransferring'];
+
+const NOT_READY_TEXT: Record<Exclude<PermissionRetryReadiness, 'ready'>, string> = {
+  systemStopped: '停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。',
+  paused: '搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。',
+  interrupted: '搬送が中断しています。中断した搬送として、やり直すか取りやめてください。',
+  notTransferring: '受け渡しを待っている搬送ではないので、頼み直せません。',
+};
+
+/** いま許可を頼み直せない理由の文（頼み直せるなら null）。 */
+export function retryBlockedText(readiness: PermissionRetryReadiness): string | null {
+  return readiness === 'ready' ? null : NOT_READY_TEXT[readiness];
 }
 
 const REFUSAL_LABELS: Record<TransferRefusalReason, string> = {
@@ -149,7 +167,12 @@ function parseRefusal(value: unknown, what: string): TransferRefusal | null {
   if (!isRecord(value) || !(value.reason === 'notEnoughFreeSlots' || value.reason === 'notInStocker') || !Array.isArray(value.consumables)) {
     throw new TypeError(`${what}許可を断ったわけの形が正しくありません。`);
   }
-  return { reason: value.reason, consumables: value.consumables.map((id: unknown) => text(id, `${what}断ったわけの消耗品`)) };
+  // 頼み直せるかの項目がなければ（項目を足す前のサーバー）、頼み直せるものとみなす（押せばサーバーが判断する）
+  const retry = value.retry ?? 'ready';
+  if (!READINESS.includes(retry)) {
+    throw new TypeError(`${what}許可を頼み直せるかがわかりません（${String(retry)}）。`);
+  }
+  return { reason: value.reason, consumables: value.consumables.map((id: unknown) => text(id, `${what}断ったわけの消耗品`)), retry: retry as PermissionRetryReadiness };
 }
 
 /** プレートの項目がなければ（プレートを扱う前のサーバー）、プレートで運ばないものとみなす。 */
@@ -226,6 +249,7 @@ export function toTransports(transports: readonly TransportData[]): Transport[] 
     step: t.stage === 'waiting' ? '割り当て待ち' : STAGE_LABELS[t.stage],
     stepNote: t.paused ? '一時停止中' : '',
     refusal: t.refusal == null ? null : `受け渡しの許可を断りました（${refusalText(t.refusal.reason, t.refusal.consumables)}）`,
+    refusalBlocked: t.refusal == null ? null : retryBlockedText(t.refusal.retry),
   }));
 }
 

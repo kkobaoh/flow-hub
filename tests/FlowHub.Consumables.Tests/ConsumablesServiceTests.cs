@@ -36,6 +36,11 @@ public class ConsumablesServiceTests
 
         public bool IsRunning => true;
 
+        /// <summary>受け渡しの許可をいま出してよいか（頼み直しのテストで変える）。</summary>
+        public TransferReadiness Readiness { get; set; } = TransferReadiness.Ready;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => Readiness;
+
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -280,6 +285,25 @@ public class ConsumablesServiceTests
         Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
         Assert.Empty(f.Devices.Grants);
         Assert.Single(f.Service.RefusedTransfers());
+    }
+
+    [Theory]
+    [InlineData(TransferReadiness.SystemStopped)]
+    [InlineData(TransferReadiness.Paused)]
+    [InlineData(TransferReadiness.Interrupted)]
+    public async Task 停止中と一時停止中と中断中は頼み直さずわけを返す(TransferReadiness readiness)
+    {
+        var f = Setup();
+        var unknown = new ConsumableId("C-X");
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
+        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1)));
+        f.Dispatching.Readiness = readiness;
+
+        var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
+
+        Assert.Equal(readiness, Assert.IsType<PermissionNotNow>(result).Readiness);
+        Assert.Empty(f.Devices.Grants);
+        Assert.Single(f.Service.RefusedTransfers()); // まだ頼み直せる
     }
 
     [Fact]
