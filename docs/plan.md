@@ -102,6 +102,28 @@ PL-2a〜PL-4a（消耗品の種類と加工の種類、プレートの置き場�
 | PR-20 最新ではないことを画面で知らせる（原則2・5） | 画面が、形の正しくない様子を使えなかったとき、上の帯の下に、使えなかった種類と「表示は最新ではありません」を出し、正しい様子が届いたら消す | 済み |
 | PR-21 古い記録を消せなかったことを知らせる（原則5） | 消耗品のこれまでの動きの古い記録を消すのに失敗したら、ログに加えて、管理者に画面で知らせる | 済み |
 
+## プロジェクトごとの図と、文書の抜け漏れ（2026-12-06）
+
+ユーザーの頼み：プロジェクトごとに、システム構成、ユースケース、ドメインモデル、オブジェクトの図を足し、文書の抜け漏れを整える。今のコードから描く。
+
+| 小ステップ | やること | 状態 |
+|---|---|---|
+| DG-1 マップ（FlowHub.Map） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-2 ルーティング（FlowHub.Routing） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-3 全台の経路の計画（FlowHub.PathPlanning） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-4 交通整理（FlowHub.Traffic） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-5 配車（FlowHub.Dispatching） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-6 消耗品の管理（FlowHub.Consumables） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-7 消耗品の搬送計画（FlowHub.ToolPlanning） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-8 利用者とロール（FlowHub.Identity） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-9 画面のメッセージ（FlowHub.Notifications） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-10 BuildingBlocks（FlowHub.BuildingBlocks） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-11 外部との窓口（FlowHub.Gateway） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-12 シミュレーター（FlowHub.Simulator） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-13 組み立て（FlowHub.Api） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-14 画面（frontend） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-15 文書全体の抜け漏れを見直す | README、AGENTS.md の文書の表、development.md のディレクトリ、古くなった全体の図の日付と中身 | まだ |
+
 ## そのあと
 
 | 項目 | 内容 |
