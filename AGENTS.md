@@ -19,7 +19,9 @@
 | [docs/agv-protocol.md](docs/agv-protocol.md) | AGV との通信の仕様（URL、JSON の形式） |
 | [docs/screens.md](docs/screens.md) | 画面仕様（画面の一覧、権限、画面ごとの中身） |
 | [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、新しい機能をどこに置くか、ディレクトリ） |
-| [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、ユースケース図、ドメインモデル図、オブジェクト図、システム構成図） |
+| [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、ユースケース図、ドメインモデル図、オブジェクト図、システム構成図。プロジェクトごとの4つの図は [docs/diagrams/projects/](docs/diagrams/projects/README.md)） |
+| [docs/study-guide.md](docs/study-guide.md) | 写経の順番（コードを読んで理解するときの、おすすめの順番） |
+| [tests/FlowHub.PerformanceTests/README.md](tests/FlowHub.PerformanceTests/README.md) | 応答時間を測るテストの流し方と、測った結果 |
 
 - 設計の検討や仕様に関わる作業の前に、**docs/domain.md と docs/open-issues.md を読みます**。
 - 仕様が決まったら、docs/domain.md に反映し、docs/open-issues.md から該当する項目を削除します。
@@ -290,12 +292,14 @@ flowchart TD
     - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします。DB の部分（マイグレーションやテーブルの作り）を変えたとき、push する前に流します。
     - 接続文字列は **ユーザーシークレット** に置きます（リポジトリに入れないため）。雛型は `tests/FlowHub.IntegrationTests/secrets.template.json`、使い方は同じディレクトリの `README.md` にあります。環境変数があれば、そちらを優先します。
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
+  - **応答時間を測るテスト**（`tests/FlowHub.PerformanceTests`）も、ふだんの `dotnet test` には含めません。全台の計画や AGV・画面の処理を変えたとき、push する前に `dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true` で流します（目標は docs/domain.md の「応答時間」）。
 - `FlowHub.Api` は、各コンテキストの組み立てとエントリーポイントだけを担当します。
 - `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
 - `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
   - コンテキストは、外の通信の形（DTO、JSON）を知りません。交通整理は、AGV とやり取りするための公開の形（`AgvOutgoingCommand`、`AgvReport` など）と入り口（`AgvLink`）だけを見せ、内部の型は出しません。
   - 受け付けなかった通信（読めない通知など）は、Gateway が決めた口（`IGatewayAlerts`）で知らせます。ログに残すことと画面で知らせる文は、組み立て（`FlowHub.Api` の `GatewayAlerts`）が受け持ちます。Gateway は画面のメッセージ（Notifications）を参照しません。
 - **`clients/`** には、AGV と装置に配る DLL（`FlowHub.Client`。1つの DLL で、使うメソッドで AGV 用か装置用かを分ける）を置きます。
+  - **今はまだ取り込んでいません**（置き場とビルドの設定だけを用意しています）。それまでは、Gateway の `AgvMessages` が AGV の JSON を読み書きしています。
   - フレームワークは **netstandard2.0** です。配るのは DLL のファイルです。
   - **DTO はクライアントが持ちます**。サーバーは `FlowHub.Gateway` だけが `FlowHub.Client` を参照し、DTO だけを使います（クライアントの実装は使いません）。
   - 既存のクライアントを取り込むので、**既存の決まりのまま** ビルドします。`clients/Directory.Build.props` と `clients/Directory.Packages.props` で、このリポジトリの共通の設定（警告をエラーにする、コード分析、パッケージのバージョンの一元管理）を受け継がないようにしています。

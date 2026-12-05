@@ -503,7 +503,7 @@ src/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/
 clients/                 （配る DLL。netstandard2.0。既存の決まりのまま）
-  FlowHub.Client/
+  FlowHub.Client/          （まだ取り込んでいない。置き場とビルドの設定だけを用意している）
 tests/
   FlowHub.Api.Tests/
   FlowHub.BuildingBlocks.Tests/
@@ -522,6 +522,9 @@ tests/
   FlowHub.PerformanceTests/  （応答時間を測る。ふだんの dotnet test には含めない）
   FlowHub.ArchitectureTests/
 frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）
+docs/                （仕様と手引き。一覧は AGENTS.md の「ドキュメント」）
+  diagrams/            全体の図
+    projects/            プロジェクトごとの図（システム構成、ユースケース、ドメインモデル、オブジェクト）
 ```
 
 ### コンテキストの中
