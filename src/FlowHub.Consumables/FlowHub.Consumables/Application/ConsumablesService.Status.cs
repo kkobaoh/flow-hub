@@ -157,12 +157,17 @@ public sealed partial class ConsumablesService
     /// <summary>置き場所のプレートの様子（置いてあれば載っているもの、頼んでいればその頼み）。</summary>
     private PlacePlate PlacePlateOf(DeviceId device, int place, Func<ConsumableItem, HeldConsumable> held)
     {
-        if (_platePlaces.IsPlaced(device, place))
+        if (_platePlaces.PlacedType(device, place) is { } plateType)
         {
-            return new PlacedPlacePlate([.. _ledger.Items
-                .Where(c => c.Location == new OnPlate(device, place))
-                .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
-                .Select(held)]);
+            return new PlacedPlacePlate(
+                plateType,
+                [.. _ledger.Items
+                    .Where(c => c.Location == new OnPlate(device, place))
+                    .OrderBy(c => c.Id.Value, StringComparer.Ordinal)
+                    .Select(held)])
+            {
+                Recovery = _platePlaces.RecoveryStatusOf(device, place, HasTakenFrom(device, place)),
+            };
         }
 
         return _plateRequests.For(device, place) is { } request

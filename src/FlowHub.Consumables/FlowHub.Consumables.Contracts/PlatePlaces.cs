@@ -121,12 +121,42 @@ public sealed record NoPlacePlate : PlacePlate
 public sealed record RequestedPlacePlate(PlateRequestId Request, StationId Station, PlateRequestStage Stage) : PlacePlate;
 
 /// <summary>プレートが置いてあり、載っている消耗品（ID の順）。</summary>
-public sealed record PlacedPlacePlate(IReadOnlyList<HeldConsumable> Consumables) : PlacePlate
+public sealed record PlacedPlacePlate(PlateTypeId PlateType, IReadOnlyList<HeldConsumable> Consumables) : PlacePlate
 {
-    public bool Equals(PlacedPlacePlate? other) => other is not null && Consumables.SequenceEqual(other.Consumables);
+    /// <summary>回収の様子（回収しない、回収すると決めた、回収を頼んだ）。</summary>
+    public PlateRecoveryStatus Recovery { get; init; } = PlateRecoveryStatus.None;
 
-    public override int GetHashCode() => Consumables.Count;
+    public bool Equals(PlacedPlacePlate? other) =>
+        other is not null && PlateType == other.PlateType && Consumables.SequenceEqual(other.Consumables) && Recovery == other.Recovery;
+
+    public override int GetHashCode() => HashCode.Combine(PlateType, Consumables.Count);
 }
+
+/// <summary>置き場所のプレートの回収の様子。</summary>
+public abstract record PlateRecoveryStatus
+{
+    private protected PlateRecoveryStatus()
+    {
+    }
+
+    /// <summary>回収しない。</summary>
+    public static PlateRecoveryStatus None { get; } = new NoPlateRecovery();
+}
+
+/// <summary>回収しない。</summary>
+public sealed record NoPlateRecovery : PlateRecoveryStatus
+{
+    internal NoPlateRecovery()
+    {
+    }
+}
+
+/// <summary>回収すると決めて、まだ搬送を頼んでいない。</summary>
+/// <param name="WaitingForProcessing">加工部に取り込んでいるものが戻るのを待っている。</param>
+public sealed record PlateRecoveryDecided(PlateRecoveryReason Reason, bool WaitingForProcessing) : PlateRecoveryStatus;
+
+/// <summary>回収の搬送を頼んだ。</summary>
+public sealed record PlateRecoveryRequested(PlateRecoveryReason Reason, TransportId Transport) : PlateRecoveryStatus;
 
 /// <summary>ステーションにある、あるプレートの種類の空のプレートの枚数。</summary>
 public sealed record PlateTypeCount(PlateTypeId PlateType, int Count);

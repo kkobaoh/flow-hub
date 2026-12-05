@@ -230,7 +230,25 @@ public class ConsumablesPlateTransferTests
 
         var plate = Assert.IsType<PlacedPlacePlate>(Assert.Single(statuses.Devices).PlatePlaces[0].Plate);
         Assert.Equal([A1, A2], plate.Consumables.Select(c => c.Id));
+        Assert.Equal((Plate, PlateRecoveryStatus.None), (plate.PlateType, plate.Recovery));
         Assert.Empty(Assert.Single(statuses.Stations).PlateRequests);
+    }
+
+    [Fact]
+    public async Task 置き場所のプレートの様子に回収すると決めたわけと取り込み中で待っていることと頼んだ搬送を出す()
+    {
+        var f = await PlacedAsync();
+        PlateRecoveryStatus RecoveryNow() => ((PlacedPlacePlate)Assert.Single(f.Service.ReadStatuses().Devices).PlatePlaces[0].Plate).Recovery;
+        await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
+
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        Assert.Equal(new PlateRecoveryDecided(PlateRecoveryReason.DeviceInstruction, WaitingForProcessing: true), RecoveryNow());
+
+        await f.Service.ReportReturnedToPlateAsync(Device, A1, 1, None);
+        Assert.Equal(new PlateRecoveryDecided(PlateRecoveryReason.DeviceInstruction, WaitingForProcessing: false), RecoveryNow());
+
+        f.Service.NotePlateRecoveryRequested(Device, 1, new TransportId(22));
+        Assert.Equal(new PlateRecoveryRequested(PlateRecoveryReason.DeviceInstruction, new TransportId(22)), RecoveryNow());
     }
 
     // ---- プレートの回収（PL-4a） ----

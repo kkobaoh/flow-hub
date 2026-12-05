@@ -203,6 +203,13 @@ internal sealed class PlatePlaceBook
 
     public bool IsRecoveryDecided(DeviceId device, int place) => _recoveries.ContainsKey((device, place));
 
+    /// <summary>置き場所のプレートの回収の様子。</summary>
+    /// <param name="waitingForProcessing">加工部に取り込んでいるものが戻るのを待っているか（回収すると決めて、まだ頼んでいないときに使う）。</param>
+    public PlateRecoveryStatus RecoveryStatusOf(DeviceId device, int place, bool waitingForProcessing) =>
+        !_recoveries.TryGetValue((device, place), out var mark) ? PlateRecoveryStatus.None
+        : mark.Transport is { } transport ? new PlateRecoveryRequested(mark.Reason, transport)
+        : new PlateRecoveryDecided(mark.Reason, waitingForProcessing);
+
     /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート（装置の ID と置き場所の番号の順）。</summary>
     public IReadOnlyList<(DeviceId Device, int Place, DateTimeOffset DecidedAt, PlateRecoveryReason Reason)> RecoveriesToRequest() =>
         [.. _recoveries

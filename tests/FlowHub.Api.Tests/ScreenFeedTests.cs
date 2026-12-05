@@ -195,7 +195,8 @@ public sealed class ScreenFeedTests : IDisposable
                 PlatePlaces =
                 [
                     new PlatePlaceLine(1, [new PlaceCount(new VarietyId("CA"), 2)]) { Plate = new RequestedPlacePlate(new PlateRequestId(3), new StationId("ST-1"), PlateRequestStage.Accepted) },
-                    new PlatePlaceLine(2, []) { Plate = new PlacedPlacePlate([held]) },
+                    new PlatePlaceLine(2, []) { Plate = new PlacedPlacePlate(new PlateTypeId("PL"), [held]) { Recovery = new PlateRecoveryRequested(PlateRecoveryReason.AllDiscarded, new TransportId(22)) } },
+                    new PlatePlaceLine(4, []) { Plate = new PlacedPlacePlate(new PlateTypeId("PL"), []) { Recovery = new PlateRecoveryDecided(PlateRecoveryReason.DeviceInstruction, WaitingForProcessing: true) } },
                     new PlatePlaceLine(3, []),
                 ],
             }],
@@ -211,7 +212,12 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(
             [
                 new PlacePlateView("requested", 3, "ST-1", "accepted", []),
-                new PlacePlateView("placed", null, null, null, [new HeldView("A-1", "CA", "new", false, false, new RecoveryView("none", null))]),
+                new PlacePlateView("placed", null, null, null, [new HeldView("A-1", "CA", "new", false, false, new RecoveryView("none", null))])
+                {
+                    PlateType = "PL",
+                    Recovery = new PlateRecoveryView("requested", "allDiscarded", 22, false),
+                },
+                new PlacePlateView("placed", null, null, null, []) { PlateType = "PL", Recovery = new PlateRecoveryView("decided", "deviceInstruction", null, true) },
                 PlacePlateView.None,
             ],
             Assert.Single(snapshot.Devices).PlatePlaces.Select(p => p.Plate));

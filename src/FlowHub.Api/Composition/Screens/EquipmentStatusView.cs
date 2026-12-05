@@ -137,14 +137,48 @@ internal sealed record PlacePlateView(string Kind, long? Request, string? Statio
     {
         NoPlacePlate => None,
         RequestedPlacePlate requested => new PlacePlateView("requested", requested.Request.Value, requested.Station.Value, PlateStageText.Of(requested.Stage), []),
-        PlacedPlacePlate placed => new PlacePlateView("placed", null, null, null, [.. placed.Consumables.Select(HeldView.From)]),
+        PlacedPlacePlate placed => new PlacePlateView("placed", null, null, null, [.. placed.Consumables.Select(HeldView.From)])
+        {
+            PlateType = placed.PlateType.Value,
+            Recovery = PlateRecoveryView.From(placed.Recovery),
+        },
         _ => throw new InvalidOperationException($"知らない置き場所のプレートです（{plate}）。"),
     };
 
+    /// <summary>置いてあるプレートの種類（<c>placed</c> のときだけ）。</summary>
+    public string? PlateType { get; init; }
+
+    /// <summary>置いてあるプレートの回収の様子（<c>placed</c> のときだけ）。</summary>
+    public PlateRecoveryView? Recovery { get; init; }
+
     public bool Equals(PlacePlateView? other) =>
-        other is not null && Kind == other.Kind && Request == other.Request && Station == other.Station && Stage == other.Stage && Consumables.SequenceEqual(other.Consumables);
+        other is not null && Kind == other.Kind && Request == other.Request && Station == other.Station && Stage == other.Stage && Consumables.SequenceEqual(other.Consumables)
+        && PlateType == other.PlateType && Recovery == other.Recovery;
 
     public override int GetHashCode() => HashCode.Combine(Kind, Request);
+}
+
+/// <summary>置き場所のプレートの回収の様子。</summary>
+/// <param name="State"><c>none</c>（回収しない）、<c>decided</c>（回収すると決めた。まだ頼んでいない）、<c>requested</c>（回収の搬送を頼んだ）。</param>
+/// <param name="Reason"><c>allDiscarded</c>（すべて廃棄になった）か <c>deviceInstruction</c>（装置の指示）。<c>none</c> のときは null。</param>
+/// <param name="Transport">頼んだ搬送の番号（<c>requested</c> のときだけ）。</param>
+/// <param name="WaitingForProcessing">加工部に取り込んでいるものが戻るのを待っている（<c>decided</c> のときだけ true になりうる）。</param>
+internal sealed record PlateRecoveryView(string State, string? Reason, long? Transport, bool WaitingForProcessing)
+{
+    public static PlateRecoveryView From(PlateRecoveryStatus status) => status switch
+    {
+        NoPlateRecovery => new("none", null, null, false),
+        PlateRecoveryDecided decided => new("decided", ReasonText(decided.Reason), null, decided.WaitingForProcessing),
+        PlateRecoveryRequested requested => new("requested", ReasonText(requested.Reason), requested.Transport.Value, false),
+        _ => throw new InvalidOperationException($"知らない回収の様子です（{status}）。"),
+    };
+
+    private static string ReasonText(PlateRecoveryReason reason) => reason switch
+    {
+        PlateRecoveryReason.AllDiscarded => "allDiscarded",
+        PlateRecoveryReason.DeviceInstruction => "deviceInstruction",
+        _ => throw new InvalidOperationException($"知らない回収のわけです（{reason}）。"),
+    };
 }
 
 /// <summary>頼んだプレートの段階の文字：<c>requested</c>（応答を待っている）、<c>accepted</c>（作れると応答があった）、<c>made</c>（できた）。</summary>
