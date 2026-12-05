@@ -35,6 +35,7 @@
     <Project Path="tests/FlowHub.Map.Tests/FlowHub.Map.Tests.csproj" />
     <Project Path="tests/FlowHub.Notifications.Tests/FlowHub.Notifications.Tests.csproj" />
     <Project Path="tests/FlowHub.PathPlanning.Tests/FlowHub.PathPlanning.Tests.csproj" />
+    <Project Path="tests/FlowHub.PerformanceTests/FlowHub.PerformanceTests.csproj" />
     <Project Path="tests/FlowHub.Routing.Tests/FlowHub.Routing.Tests.csproj" />
     <Project Path="tests/FlowHub.Simulator.Tests/FlowHub.Simulator.Tests.csproj" />
     <Project Path="tests/FlowHub.ToolPlanning.Tests/FlowHub.ToolPlanning.Tests.csproj" />

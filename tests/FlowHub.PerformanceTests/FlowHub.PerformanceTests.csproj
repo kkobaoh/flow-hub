@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- 重いので、ふだんの dotnet test には含めない（流し方は README.md を参照） -->
+    <IsTestProject Condition="'$(RunPerformanceTests)' != 'true'">false</IsTestProject>
+    <IsTestingPlatformApplication Condition="'$(RunPerformanceTests)' != 'true'">false</IsTestingPlatformApplication>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.PathPlanning\FlowHub.PathPlanning\FlowHub.PathPlanning.csproj" />
+  </ItemGroup>
+
+</Project>

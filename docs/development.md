@@ -519,6 +519,7 @@ tests/
   FlowHub.Simulator.Tests/
   FlowHub.Gateway.Tests/
   FlowHub.IntegrationTests/
+  FlowHub.PerformanceTests/  （応答時間を測る。ふだんの dotnet test には含めない）
   FlowHub.ArchitectureTests/
 frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）
 ```
