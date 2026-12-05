@@ -111,7 +111,7 @@ PL-2a〜PL-4a（消耗品の種類と加工の種類、プレートの置き場�
 | DG-1 マップ（FlowHub.Map） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-2 ルーティング（FlowHub.Routing） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-3 全台の経路の計画（FlowHub.PathPlanning） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
-| DG-4 交通整理（FlowHub.Traffic） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-4 交通整理（FlowHub.Traffic） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-5 配車（FlowHub.Dispatching） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
 | DG-6 消耗品の管理（FlowHub.Consumables） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
 | DG-7 消耗品の搬送計画（FlowHub.ToolPlanning） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
