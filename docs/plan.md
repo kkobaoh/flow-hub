@@ -109,7 +109,7 @@ PL-2a〜PL-4a（消耗品の種類と加工の種類、プレートの置き場�
 | 小ステップ | やること | 状態 |
 |---|---|---|
 | DG-1 マップ（FlowHub.Map） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
-| DG-2 ルーティング（FlowHub.Routing） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
+| DG-2 ルーティング（FlowHub.Routing） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | 済み |
 | DG-3 全台の経路の計画（FlowHub.PathPlanning） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
 | DG-4 交通整理（FlowHub.Traffic） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
 | DG-5 配車（FlowHub.Dispatching） | システム構成、ユースケース、ドメインモデル、オブジェクトの図を `docs/diagrams/projects/` に書く | まだ |
