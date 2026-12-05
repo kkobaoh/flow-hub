@@ -21,6 +21,14 @@ public sealed record TransferPermissionRequested(
     TransferSide Side) : IIntegrationEvent;
 
 /// <summary>
+/// 受け渡しを始めてから（キャリアを下げ終えてから）決めた時間を過ぎても、相手（装置やステーション）から完了の知らせがない
+/// （受け渡しごとに1回、画面で知らせる。そのまま待ち続ける。基本の原則5。2026-12-05 に決定）。
+/// </summary>
+/// <param name="Endpoint">受け渡しの相手の参照。</param>
+/// <param name="Waited">待った時間（決めた時間）。</param>
+public sealed record TransferOverdue(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, string Endpoint, TransferSide Side, TimeSpan Waited) : IIntegrationEvent;
+
+/// <summary>
 /// 搬送の段階と合わない知らせ（搬送元へ移動している途中に「キャリアが上がった」が届いた、など）が届いた。状態は変えていない（ログに残し、画面で警告する）。
 /// </summary>
 /// <param name="Report">届いた知らせの種類。</param>

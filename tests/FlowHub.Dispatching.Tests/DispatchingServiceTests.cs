@@ -149,12 +149,15 @@ public class DispatchingServiceTests
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
 
-    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup(PanelId agvAt)
+    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup(PanelId agvAt, TimeProvider? time = null, TimeSpan? transferOverdueAfter = null)
     {
         var traffic = new FakeTraffic();
         traffic.SetAgv(agvAt);
         var events = new RecordingPublisher();
-        var service = new DispatchingService(traffic, MapStore(), events, new FixedTimeProvider());
+        var service = new DispatchingService(traffic, MapStore(), events, time ?? new FixedTimeProvider())
+        {
+            TransferOverdueAfter = transferOverdueAfter ?? TimeSpan.FromMinutes(5),
+        };
         service.RegisterAgv(Agv, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
         service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         return (service, traffic, events);
@@ -1275,5 +1278,53 @@ public class DispatchingServiceTests
         await service.RequestTransportAsync(Order(), None); // AGV-1 が空くのを待つ
 
         Assert.Empty(events.Of<TransportUnassignable>());
+    }
+
+    // ---- 受け渡しが終わらない（plan.md ST-3） ----
+
+    [Fact]
+    public async Task 受け渡しを始めて決めた時間を過ぎても終わらなければ1回知らせてそのまま待つ()
+    {
+        var time = new ManualTimeProvider(Now);
+        var (service, traffic, events) = Setup(A, time);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        time.Advance(TimeSpan.FromMinutes(5) - TimeSpan.FromSeconds(1));
+        Assert.Empty(events.Of<TransferOverdue>());
+        time.Advance(TimeSpan.FromSeconds(1));
+        time.Advance(TimeSpan.FromMinutes(10));
+
+        var overdue = Assert.Single(events.Of<TransferOverdue>());
+        Assert.Equal((id, Agv, "station-1", TransferSide.Load, TimeSpan.FromMinutes(5), "ToolPlanning"), (overdue.Transport, overdue.Agv, overdue.Endpoint, overdue.Side, overdue.Waited, overdue.Requester));
+        Assert.Equal($"transport:{id}", overdue.Metadata.CorrelationId);
+
+        await service.ReportTransferCompletedAsync(id, None); // 知らせたあとも、終わればふつうに進める
+        Assert.Equal([Agv], traffic.Raises);
+    }
+
+    [Fact]
+    public async Task 決めた時間のうちに受け渡しを終えれば知らせず次の受け渡しは始めから数え直す()
+    {
+        var time = new ManualTimeProvider(Now);
+        var (service, traffic, events) = Setup(A, time, transferOverdueAfter: TimeSpan.FromMinutes(1));
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+        time.Advance(TimeSpan.FromSeconds(50));
+        await service.ReportTransferCompletedAsync(id, None);
+        traffic.SetAgv(S);
+        await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
+        traffic.SetAgv(D, AgvState.Moving);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        time.Advance(TimeSpan.FromSeconds(50));
+        Assert.Empty(events.Of<TransferOverdue>());
+        time.Advance(TimeSpan.FromSeconds(10));
+
+        var overdue = Assert.Single(events.Of<TransferOverdue>());
+        Assert.Equal(("device-1", TransferSide.Unload), (overdue.Endpoint, overdue.Side));
     }
 }

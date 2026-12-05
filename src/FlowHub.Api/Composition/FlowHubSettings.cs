@@ -12,7 +12,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Dispatching:TransferOverdueAfter」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -39,6 +39,9 @@ internal sealed record FlowHubSettings(
     /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間。</summary>
     public TimeoutSetting StationPickTimeout { get; init; } = TimeoutSetting.StationPick(null);
 
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
+    public TimeoutSetting TransferOverdue { get; init; } = TimeoutSetting.TransferOverdue(null);
+
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
     public const int DefaultHistoryRetentionDays = 365;
 
@@ -62,6 +65,7 @@ internal sealed record FlowHubSettings(
         {
             ExternalCallTimeout = TimeoutSetting.ExternalCall(configuration[TimeoutSetting.ExternalCallKey]),
             StationPickTimeout = TimeoutSetting.StationPick(configuration[TimeoutSetting.StationPickKey]),
+            TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
         };
     }
 

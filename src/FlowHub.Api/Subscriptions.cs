@@ -32,6 +32,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new TransportInterruptedNotifier(loggerFactory.CreateLogger<TransportInterruptedNotifier>(), notices));
         subscriptions.Subscribe(() => new MoveBlockedNotifier(loggerFactory.CreateLogger<MoveBlockedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportUnassignableNotifier(loggerFactory.CreateLogger<TransportUnassignableNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransferOverdueNotifier(loggerFactory.CreateLogger<TransferOverdueNotifier>(), notices));
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
@@ -716,4 +717,36 @@ internal sealed partial class TransportUnassignableNotifier(ILogger<TransportUna
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 #{Transport} を運べる AGV がいないので、割り当てを待ちます。{Why} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, long transport, string why, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>受け渡しを始めてから決めた時間を過ぎても、終わらない（受け渡しごとに1回。そのまま待つ。基本の原則5）。</summary>
+internal sealed partial class TransferOverdueNotifier(ILogger<TransferOverdueNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferOverdue>
+{
+    public Task HandleAsync(TransferOverdue integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var partner = TransferEndpointNames.DisplayName(integrationEvent.Endpoint);
+        var side = integrationEvent.Side switch
+        {
+            TransferSide.Load => "積み込み",
+            TransferSide.Unload => "降ろし",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Side, "知らない受け渡しの向きです。"),
+        };
+        var waited = WaitedText(integrationEvent.Waited);
+        Log(logger, integrationEvent.Transport.Value, partner, side, waited, integrationEvent.Agv.Value, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            $"搬送 #{integrationEvent.Transport.Value} の受け渡しが終わりません",
+            $"{partner} での{side}を始めてから{waited}たちましたが、完了の知らせがありません。{integrationEvent.Agv} はそのまま待ちます。{partner} の様子を確かめてください。",
+            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+    }
+
+    /// <summary>待った時間を、分か秒で書く。</summary>
+    private static string WaitedText(TimeSpan waited) =>
+        waited.Ticks % TimeSpan.TicksPerMinute == 0
+            ? $"{(long)waited.TotalMinutes}分"
+            : $"{(long)Math.Ceiling(waited.TotalSeconds)}秒";
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 #{Transport} の受け渡し（{Partner} での{Side}）が、{Waited}を過ぎても終わりません。{Agv} はそのまま待ちます。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, long transport, string partner, string side, string waited, string agv, Guid eventId, string correlationId, Guid? causationId);
 }

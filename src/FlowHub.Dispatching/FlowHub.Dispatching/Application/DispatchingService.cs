@@ -42,7 +42,23 @@ public sealed class DispatchingService(
     /// <inheritdoc />
     public bool IsRunning => _running;
 
-    public void Dispose() => _gate.Dispose();
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間（既定5分）。</summary>
+    public TimeSpan TransferOverdueAfter { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>受け渡しが終わらないと知らせるタイマー（搬送ごと。受け渡しを始めるたびに数え直す。番号で古いタイマーを見分ける）。</summary>
+    private readonly Dictionary<TransportId, (ITimer Timer, long Number)> _transferTimers = [];
+    private long _transferTimerNumber;
+
+    public void Dispose()
+    {
+        foreach (var (timer, _) in _transferTimers.Values)
+        {
+            timer.Dispose();
+        }
+
+        _transferTimers.Clear();
+        _gate.Dispose();
+    }
 
     // ---- 登録と頼み ----
 
@@ -747,6 +763,7 @@ public sealed class DispatchingService(
                     break;
 
                 case RequestTransferPermission permission:
+                    StartTransferTimer(transport, permission);
                     await PublishAsync(correlationId, m => new TransferPermissionRequested(m, permission.Transport, request.Requester, request.CargoRefs, permission.At.Endpoint, permission.Side), cancellationToken).ConfigureAwait(false);
                     break;
 
@@ -785,6 +802,43 @@ public sealed class DispatchingService(
             }
         }
     }
+
+    /// <summary>受け渡しを始めた（ロックの中で呼ぶ）。決めた時間を過ぎても同じ段階のままなら、知らせる。</summary>
+    private void StartTransferTimer(Transport transport, RequestTransferPermission permission)
+    {
+        if (_transferTimers.Remove(transport.Id, out var old))
+        {
+            old.Timer.Dispose();
+        }
+
+        var number = ++_transferTimerNumber;
+        var stage = transport.Stage;
+        var timer = timeProvider.CreateTimer(_ => _ = OnTransferOverdueAsync(transport.Id, number, stage, permission), null, TransferOverdueAfter, Timeout.InfiniteTimeSpan);
+        _transferTimers[transport.Id] = (timer, number);
+    }
+
+    /// <summary>決めた時間が過ぎた。まだその受け渡しの段階のままなら、1回知らせる（そのまま待つ）。</summary>
+    private Task<bool> OnTransferOverdueAsync(TransportId id, long number, TransportStage stage, RequestTransferPermission permission) =>
+        RunAsync(async () =>
+        {
+            if (!_transferTimers.TryGetValue(id, out var entry) || entry.Number != number)
+            {
+                return false; // もう数え直したか、片づけた
+            }
+
+            _transferTimers.Remove(id);
+            entry.Timer.Dispose();
+            if (!_transports.TryGetValue(id, out var transport) || transport.Stage != stage || transport.AssignedAgv is not { } agv)
+            {
+                return false; // 受け渡しを終えたか、取りやめた
+            }
+
+            await PublishAsync(
+                $"transport:{id}",
+                m => new TransferOverdue(m, id, transport.Request.Requester, agv, permission.At.Endpoint, permission.Side, TransferOverdueAfter),
+                CancellationToken.None).ConfigureAwait(false);
+            return true;
+        });
 
     /// <summary>
     /// 搬送を終えた。充電を待っていたなら充電に向かわせ、割り当てをやり直す。

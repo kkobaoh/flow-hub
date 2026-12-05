@@ -17,6 +17,9 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間の設定のキー（既定 30秒）。</summary>
     public const string StationPickKey = "Station:PickTimeout";
 
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間の設定のキー（既定 5分）。</summary>
+    public const string TransferOverdueKey = "Dispatching:TransferOverdueAfter";
+
     /// <summary>タイマーで待てる一番長い時間（<see cref="CancellationTokenSource"/> が受け付ける上限）。</summary>
     private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
@@ -30,6 +33,10 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting StationPick(string? written) => Parse(StationPickKey, TimeSpan.FromSeconds(30), "ステーションが出す消耗品の ID を返すのを {0} 秒待ちます", written);
+
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting TransferOverdue(string? written) => Parse(TransferOverdueKey, TimeSpan.FromMinutes(5), "受け渡しが {0} 秒を過ぎても終わらなければ知らせます", written);
 
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);

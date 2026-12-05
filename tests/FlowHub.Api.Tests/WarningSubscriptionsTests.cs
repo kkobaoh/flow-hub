@@ -218,7 +218,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)
@@ -442,5 +442,16 @@ public class WarningSubscriptionsTests
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("DEV-1 のストッカーに空きがなく、届けられません", notice.Title);
         Assert.Contains("CA が2個足りません", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 受け渡しが終わらないことを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new TransferOverdue(EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", new AgvId("AGV-1"), "device:DEV-1", TransferSide.Unload, TimeSpan.FromMinutes(5)));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Equal("搬送 #7 の受け渡しが終わりません", notice.Title);
+        Assert.Contains("DEV-1 での降ろしを始めてから5分たちましたが", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AGV-1 はそのまま待ちます", notice.Detail, StringComparison.Ordinal);
     }
 }

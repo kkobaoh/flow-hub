@@ -892,6 +892,32 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Contains("30 秒待ちます", notice.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, 300)]
+    [InlineData("00:10:00", 600)]
+    [InlineData("abc", 300)]
+    public void 受け渡しが終わらないと知らせるまでの時間を設定から読み書いていないか誤りなら5分にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Dispatching:TransferOverdueAfter"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).TransferOverdue.Timeout);
+    }
+
+    [Fact]
+    public async Task 受け渡しが終わらないと知らせるまでの時間を配車に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            TransferOverdue = TimeoutSetting.TransferOverdue("0"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), _system.Dispatching.TransferOverdueAfter);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Dispatching:TransferOverdueAfter", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("300 秒を過ぎても", notice.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task 再起動したらAGVの中にあった消耗品を所在不明にしてログと画面で知らせほかの消耗品は戻す()
     {

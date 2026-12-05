@@ -139,7 +139,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var simulator = new EquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>());
 
         var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore);
-        var dispatching = new DispatchingService(traffic, map, events, timeProvider);
+        var dispatching = new DispatchingService(traffic, map, events, timeProvider) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
+        await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
         var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore)
