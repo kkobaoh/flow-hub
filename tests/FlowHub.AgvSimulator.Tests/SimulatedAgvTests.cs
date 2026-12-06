@@ -1,0 +1,194 @@
+namespace FlowHub.AgvSimulator.Tests;
+
+public sealed class SimulatedAgvTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+
+    private static readonly AgvSimulatorOptions Options = new()
+    {
+        SpeedMmPerSecond = 500,
+        RotateSecondsPer90Degrees = 2,
+        CarrierSeconds = 3,
+        MeasuredHeightMm = 100,
+        InitialBatteryPercent = 100,
+        DrainMmPerPercent = 10_000,
+        ChargeSecondsPerPercent = 10,
+        ChargePanels = ["CHG"],
+    };
+
+    [Fact]
+    public void 動作コマンドを受けたらすぐ受信を知らせ動作ごとにかかる時間のあとで完了を知らせる()
+    {
+        var agv = AtPanel("A", 0);
+
+        var received = agv.Receive([Motion(12, Forward(800, "B"), Rotate(90))], Start);
+        Assert.Equal([AgvNotification.MotionReceived(12)], received);
+
+        // 800mm を 500mm/秒で 1.6秒
+        Assert.Empty(agv.Advance(Start.AddSeconds(1.5)));
+        Assert.Equal([AgvNotification.Moved(12, MoveDirection.Forward, "B")], agv.Advance(Start.AddSeconds(1.6)));
+
+        // 0度から90度への回転は 2秒（前の動作を終えた時刻から数える）
+        Assert.Empty(agv.Advance(Start.AddSeconds(3.5)));
+        Assert.Equal([AgvNotification.Rotated(12, 90)], agv.Advance(Start.AddSeconds(3.6)));
+        Assert.Equal(("B", 90), (agv.Panel, agv.Heading));
+    }
+
+    [Fact]
+    public void 時刻をまとめて進めても動作の完了を順に知らせる()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([Motion(1, Backward(500, "B"), Forward(500, "C"))], Start);
+
+        Assert.Equal(
+            [AgvNotification.Moved(1, MoveDirection.Backward, "B"), AgvNotification.Moved(1, MoveDirection.Forward, "C")],
+            agv.Advance(Start.AddSeconds(10)));
+    }
+
+    [Fact]
+    public void 回転は近いほうの向きで測り180度なら4秒かかる()
+    {
+        var agv = AtPanel("A", 350);
+        agv.Receive([Motion(1, Rotate(10))], Start); // 20度
+        Assert.Equal([AgvNotification.Rotated(1, 10)], agv.Advance(Start.AddSeconds(20.0 / 90 * 2)));
+
+        agv.Receive([Motion(2, Rotate(190))], Start.AddSeconds(1));
+        Assert.Empty(agv.Advance(Start.AddSeconds(4.9)));
+        Assert.Equal([AgvNotification.Rotated(2, 190)], agv.Advance(Start.AddSeconds(5)));
+    }
+
+    [Fact]
+    public void 緊急停止を受けたら残りの動作を捨ててエラーを知らせアラームクリアで戻る()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([Motion(1, Forward(500, "B"), Forward(500, "C"))], Start);
+        agv.Advance(Start.AddSeconds(1)); // B に着いた
+
+        var stopped = agv.Receive([new EmergencyStopCommand(2)], Start.AddSeconds(1.5));
+        Assert.Equal([AgvNotification.Error(AgvErrorKind.ServerRequestedStop)], stopped);
+        Assert.Empty(agv.Advance(Start.AddSeconds(10))); // C へは行かない
+        Assert.Equal("B", agv.Panel);
+        Assert.True(agv.Alarm);
+
+        Assert.Equal([AgvNotification.AlarmCleared(3)], agv.Receive([new AlarmClearCommand(3)], Start.AddSeconds(11)));
+        Assert.False(agv.Alarm);
+    }
+
+    [Fact]
+    public void アラームの間は動作コマンドとキャリアのコマンドを動かさず警告を残す()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([new EmergencyStopCommand(1)], Start);
+
+        Assert.Empty(agv.Receive([Motion(2, Forward(500, "B")), new RaiseCarrierCommand(3)], Start.AddSeconds(1)));
+        Assert.Empty(agv.Advance(Start.AddSeconds(10)));
+        Assert.Equal("A", agv.Panel);
+        Assert.Equal(2, agv.TakeWarnings().Count);
+    }
+
+    [Fact]
+    public void 位置リセットで位置を上書きし完了と今の充電残量を知らせる()
+    {
+        var agv = new SimulatedAgv(Options, Start);
+        Assert.Null(agv.Panel);
+
+        var reset = agv.Receive([new PositionResetCommand(1, "P", 270)], Start);
+
+        Assert.Equal([AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100)], reset);
+        Assert.Equal(("P", 270), (agv.Panel, agv.Heading));
+    }
+
+    [Fact]
+    public void 高さのないキャリアを下げるコマンドでは測った高さを知らせてから下がったことを知らせる()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([new LowerCarrierCommand(1, HeightMm: null), new RaiseCarrierCommand(2)], Start);
+
+        Assert.Empty(agv.Advance(Start.AddSeconds(2.9)));
+        Assert.Equal([AgvNotification.CarrierHeightMeasured(1, 100), AgvNotification.CarrierLowered(1)], agv.Advance(Start.AddSeconds(3)));
+        Assert.Equal([AgvNotification.CarrierRaised(2)], agv.Advance(Start.AddSeconds(6)));
+    }
+
+    [Fact]
+    public void 高さのあるキャリアを下げるコマンドでは高さを測らない()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([new LowerCarrierCommand(1, HeightMm: 80)], Start);
+
+        Assert.Equal([AgvNotification.CarrierLowered(1)], agv.Advance(Start.AddSeconds(3)));
+    }
+
+    [Fact]
+    public void 走った距離で充電残量が減り変わったときに知らせる()
+    {
+        var agv = AtPanel("A", 0);
+        agv.Receive([Motion(1, Forward(6_000, "B"), Forward(6_000, "C"))], Start);
+
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "B")], agv.Advance(Start.AddSeconds(12)));
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "C"), AgvNotification.Battery(99)], agv.Advance(Start.AddSeconds(24)));
+    }
+
+    [Fact]
+    public void 充電残量がなくなったら充電切れのエラーを知らせて止まる()
+    {
+        var agv = AtPanel("A", 0, Options with { InitialBatteryPercent = 1 });
+        agv.Receive([Motion(1, Forward(10_000, "B"), Forward(500, "C"))], Start);
+
+        Assert.Equal(
+            [AgvNotification.Moved(1, MoveDirection.Forward, "B"), AgvNotification.Battery(0), AgvNotification.Error(AgvErrorKind.BatteryDepleted)],
+            agv.Advance(Start.AddSeconds(100)));
+        Assert.Equal("B", agv.Panel);
+        Assert.True(agv.Alarm);
+    }
+
+    [Fact]
+    public void 充電ピンのあるパネルに停車している間は充電残量が増え100で止まる()
+    {
+        var agv = AtPanel("A", 0, Options with { InitialBatteryPercent = 98 });
+        agv.Receive([Motion(1, Forward(500, "CHG"))], Start);
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "CHG")], agv.Advance(Start.AddSeconds(1)));
+
+        Assert.Empty(agv.Advance(Start.AddSeconds(10.9)));
+        Assert.Equal([AgvNotification.Battery(99)], agv.Advance(Start.AddSeconds(11)));
+        Assert.Equal([AgvNotification.Battery(100)], agv.Advance(Start.AddSeconds(100)));
+        Assert.Empty(agv.Advance(Start.AddSeconds(200)));
+        Assert.Null(agv.NextDue);
+    }
+
+    [Fact]
+    public void 動いている間と充電ピンのないパネルでは充電しない()
+    {
+        var agv = AtPanel("CHG", 0, Options with { InitialBatteryPercent = 50 });
+        agv.Receive([Motion(1, Rotate(90))], Start);
+        Assert.Equal([AgvNotification.Rotated(1, 90)], agv.Advance(Start.AddSeconds(2)));
+
+        agv.Receive([Motion(2, Forward(500, "A"))], Start.AddSeconds(5)); // 停車していた 3秒ぶんは、1% に足りない
+        Assert.Equal([AgvNotification.Moved(2, MoveDirection.Forward, "A")], agv.Advance(Start.AddSeconds(6)));
+        Assert.Empty(agv.Advance(Start.AddSeconds(100)));
+    }
+
+    [Fact]
+    public void 次に知らせることがある時刻を返す()
+    {
+        var agv = AtPanel("A", 0);
+        Assert.Null(agv.NextDue);
+
+        agv.Receive([Motion(1, Forward(500, "B"))], Start);
+        Assert.Equal(Start.AddSeconds(1), agv.NextDue);
+    }
+
+    private static SimulatedAgv AtPanel(string panel, int heading, AgvSimulatorOptions? options = null)
+    {
+        var agv = new SimulatedAgv(options ?? Options, Start);
+        agv.Receive([new PositionResetCommand(0, panel, heading)], Start);
+        return agv;
+    }
+
+    private static MotionCommand Motion(long number, params MotionStep[] steps) => new(number, steps);
+
+    private static MoveStep Forward(int distanceMm, string panel) => new(MoveDirection.Forward, distanceMm, panel);
+
+    private static MoveStep Backward(int distanceMm, string panel) => new(MoveDirection.Backward, distanceMm, panel);
+
+    private static RotateStep Rotate(int heading) => new(heading);
+}

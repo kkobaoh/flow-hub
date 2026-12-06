@@ -24,6 +24,7 @@
     <Project Path="src/FlowHub.Traffic/FlowHub.Traffic.Contracts/FlowHub.Traffic.Contracts.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FlowHub.AgvSimulator.Tests/FlowHub.AgvSimulator.Tests.csproj" />
     <Project Path="tests/FlowHub.Api.Tests/FlowHub.Api.Tests.csproj" />
     <Project Path="tests/FlowHub.ArchitectureTests/FlowHub.ArchitectureTests.csproj" />
     <Project Path="tests/FlowHub.BuildingBlocks.Tests/FlowHub.BuildingBlocks.Tests.csproj" />
@@ -40,5 +41,8 @@
     <Project Path="tests/FlowHub.Simulator.Tests/FlowHub.Simulator.Tests.csproj" />
     <Project Path="tests/FlowHub.ToolPlanning.Tests/FlowHub.ToolPlanning.Tests.csproj" />
     <Project Path="tests/FlowHub.Traffic.Tests/FlowHub.Traffic.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/FlowHub.AgvSimulator/FlowHub.AgvSimulator.csproj" />
   </Folder>
 </Solution>
