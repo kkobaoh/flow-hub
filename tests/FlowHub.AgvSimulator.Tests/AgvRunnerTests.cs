@@ -31,6 +31,35 @@ public sealed class AgvRunnerTests
     }
 
     [Fact]
+    public async Task 受け取ったコマンドと送った通知をログに残す()
+    {
+        var logs = new List<string>();
+        var (server, clock, run, cancel) = StartRunner(position: null, log: message =>
+        {
+            lock (logs)
+            {
+                logs.Add(message);
+            }
+        });
+        try
+        {
+            server.Push(new CommandBatch([new PositionResetCommand(7, "A", 90)], 7, []));
+            await server.WaitForAsync(3, clock);
+            await Task.Delay(50, TestContext.Current.CancellationToken); // 送ったあとにログを書くので、少し待つ
+
+            lock (logs)
+            {
+                Assert.Contains(logs, l => l.Contains("AGV-1", StringComparison.Ordinal) && l.Contains("コマンド 7", StringComparison.Ordinal) && l.Contains("positionReset", StringComparison.Ordinal));
+                Assert.Contains(logs, l => l.Contains("AGV-1", StringComparison.Ordinal) && l.Contains("""{"type":"positionResetCompleted","number":7}""", StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            await StopAsync(run, cancel);
+        }
+    }
+
+    [Fact]
     public async Task 再起動したらシステムが把握していた位置から動く()
     {
         var (server, clock, run, cancel) = StartRunner(position: new AgvPosition("A", 0));
@@ -67,13 +96,14 @@ public sealed class AgvRunnerTests
         }
     }
 
-    private static (FakeServer Server, ManualTimeProvider Clock, Task Run, CancellationTokenSource Cancel) StartRunner(AgvPosition? position, int failFirstNotifications = 0)
+    private static (FakeServer Server, ManualTimeProvider Clock, Task Run, CancellationTokenSource Cancel) StartRunner(
+        AgvPosition? position, int failFirstNotifications = 0, Action<string>? log = null)
     {
         var clock = new ManualTimeProvider(Start);
         var server = new FakeServer(position, failFirstNotifications);
         var options = new AgvSimulatorOptions();
         var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var runner = new AgvRunner("AGV-1", server, options, clock, _ => { });
+        var runner = new AgvRunner("AGV-1", server, options, clock, log ?? (_ => { }));
         return (server, clock, Task.Run(() => runner.RunAsync(cancel.Token), cancel.Token), cancel);
     }
 

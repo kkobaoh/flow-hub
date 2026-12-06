@@ -56,6 +56,11 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
             }
 
             lastReceived = batch.LastNumber ?? lastReceived;
+            foreach (var command in batch.Commands)
+            {
+                log($"{agvId}：コマンド {command.Number} を受け取りました（{Describe(command)}）。");
+            }
+
             IReadOnlyList<AgvNotification> notifications;
             IReadOnlyList<string> warnings;
             lock (_gate)
@@ -113,6 +118,7 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
             switch (result)
             {
                 case NotifyResult.Accepted:
+                    log($"{agvId}：通知しました {AgvWire.Write(notification)}");
                     break;
                 case NotifyResult.Rejected:
                     log($"{agvId}：通知 {AgvWire.Write(notification)} を断られました（読めないか、登録されていない）。送り直しません。");
@@ -150,4 +156,21 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+    /// <summary>ログに出す、コマンドの中身（通信の仕様の名前で）。</summary>
+    private static string Describe(AgvCommand command) => command switch
+    {
+        MotionCommand motion => $"motion：{string.Join("、", motion.Steps.Select(step => step switch
+        {
+            MoveStep move => $"{move.Direction.ToString().ToLowerInvariant()} {move.Panel}",
+            RotateStep rotate => $"rotate {rotate.Heading}",
+            _ => throw new InvalidOperationException($"知らない動作です（{step.GetType().Name}）。"),
+        }))}",
+        EmergencyStopCommand => "emergencyStop",
+        AlarmClearCommand => "alarmClear",
+        PositionResetCommand reset => $"positionReset {reset.Panel} {reset.Heading}",
+        LowerCarrierCommand lower => lower.HeightMm is { } height ? $"lowerCarrier {height}mm" : "lowerCarrier（高さを測る）",
+        RaiseCarrierCommand => "raiseCarrier",
+        _ => throw new InvalidOperationException($"知らないコマンドです（{command.GetType().Name}）。"),
+    };
 }
