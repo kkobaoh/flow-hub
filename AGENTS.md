@@ -289,10 +289,11 @@ flowchart TD
   - DB を使うテストは、基本的に **SQLite** で流します。テストは、できるだけ **軽く、たくさん回せる** ように保ちます。
   - **ローカルの PostgreSQL** を使うのは、**最後の統合テストだけ** です。
     - 統合テストは `tests/FlowHub.IntegrationTests` に置きます。ふだんの `dotnet test` には **含めません**（PostgreSQL なしで軽く回せるようにするため）。
-    - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします。DB の部分（マイグレーションやテーブルの作り）を変えたとき、push する前に流します。
+    - 流すときは `dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true` とします（`scripts/check.ps1 -Integration` でも流せます）。DB の部分（マイグレーションやテーブルの作り）を変えたとき、push する前に流します。CI では流しません（社内で Docker を使えないため）。
     - 接続文字列は **ユーザーシークレット** に置きます（リポジトリに入れないため）。雛型は `tests/FlowHub.IntegrationTests/secrets.template.json`、使い方は同じディレクトリの `README.md` にあります。環境変数があれば、そちらを優先します。
       - 設定のしかた：`dotnet user-secrets set "Postgres:ConnectionString" "Host=localhost;..." --project tests/FlowHub.IntegrationTests`
   - **応答時間を測るテスト**（`tests/FlowHub.PerformanceTests`）も、ふだんの `dotnet test` には含めません。全台の計画や AGV・画面の処理を変えたとき、push する前に `dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true` で流します（目標は docs/domain.md の「応答時間」）。
+- **プルリクエストの前に `scripts/check.ps1` を流します**（サーバーのビルドとテスト、画面の型チェック・テスト・ビルド・E2E（モック））。社内の CI ができたら、プルリクエストのときに同じスクリプトを呼びます。くわしくは docs/development.md の「プルリクエストの前の確かめ」。
 - `FlowHub.Api` は、各コンテキストの組み立てとエントリーポイントだけを担当します。
 - `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
 - `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。

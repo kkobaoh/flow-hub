@@ -63,6 +63,32 @@ flowchart LR
     end
 ```
 
+## プルリクエストの前の確かめ（scripts/check.ps1）
+
+プルリクエストを出す前に、確かめをまとめて流します。社内の CI のパイプラインができたら、**プルリクエストのときだけ**、同じスクリプトを呼びます（流す中身を CI とローカルでそろえるため）。
+
+```powershell
+./scripts/check.ps1                # ふだん
+./scripts/check.ps1 -Integration   # DB の部分（マイグレーションやテーブル）を変えたとき
+./scripts/check.ps1 -Install       # まっさらな環境（CI など）で、先に道具と部品を入れる
+```
+
+| 順 | 確かめ | 中身 |
+|---|---|---|
+| 1 | サーバーのビルド | `dotnet build`（警告はエラー） |
+| 2 | サーバーのテスト | `dotnet test --no-build`（アーキテクチャテストを含む。PostgreSQL は使わない） |
+| 3 | 画面の型チェック | `npm run typecheck` |
+| 4 | 画面のテスト | `npm test`（Vitest） |
+| 5 | 画面のビルド | `npm run build` |
+| 6 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
+| 7 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
+
+- 1つでも失敗したら、そこで止めて 0 以外の終了コードを返します。最後に、確かめごとの結果と時間の表を出します。
+- **PostgreSQL の統合テストは、CI では流しません**（社内で Docker を使えないため）。DB の部分を変えた人が、push する前にローカルで `-Integration` を付けて流します。
+- 本物のサーバーを使う E2E（`npm run e2e`）と応答時間のテストは、時間がかかるので含めません。画面やサーバーの流れを大きく変えたときに、別に流します。
+- Windows PowerShell 5.1 でも PowerShell 7 でも動きます。5.1 は BOM のない UTF-8 を読めないので、`.ps1` は BOM 付きの UTF-8 にします（`.editorconfig`）。
+- Vitest は、ドライブ文字が小文字の場所から流すとテストを見つけられないので、スクリプトの中で大文字にそろえています。
+
 ## 初回起動の設定
 
 初期設定が済んでいない環境では、API を起動する前に導入担当者が ASP.NET Core の設定 `Identity:SetupPassword`（環境変数名は `Identity__SetupPassword`）に設置先専用のパスワードを設定します。設定値はリポジトリに保存しません。
