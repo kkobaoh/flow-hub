@@ -3,6 +3,7 @@ using System.Text.Json;
 using FlowHub.Api.Composition;
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
+using FlowHub.BuildingBlocks;
 using FlowHub.Gateway.Agv;
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
@@ -188,6 +189,30 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         var operations = new List<TimeSpan>();
         var continuations = new List<TimeSpan>();
         var watch = new Stopwatch();
+
+        // 続きの処理の内訳：イベントを届けた先（購読者）ごとの時間。届けるたびに Activity が作られるので、それを集める
+        var handlers = new Dictionary<string, (int Count, double Milliseconds)>();
+        var measuring = false;
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == InProcessEventBus.ActivitySource.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity =>
+            {
+                if (!measuring)
+                {
+                    return;
+                }
+
+                lock (handlers)
+                {
+                    var (count, milliseconds) = handlers.GetValueOrDefault(activity.DisplayName);
+                    handlers[activity.DisplayName] = (count + 1, milliseconds + activity.Duration.TotalMilliseconds);
+                }
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+
         for (var i = 0; i < 20; i++)
         {
             // ストッカーの設定（段取り替え）。続きの処理で、不足を判断し直して、届ける搬送を頼み、AGV を割り当てる
@@ -195,15 +220,26 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             watch.Restart();
             await system.Consumables.SetStockerSettingAsync(device, new Dictionary<VarietyId, int> { [Variety] = 3 }, Token);
             operations.Add(watch.Elapsed);
+            measuring = i > 0; // 初めの1回（JIT）は数えない
             watch.Restart();
             await system.AfterWorkAsync(Token);
             continuations.Add(watch.Elapsed);
+            measuring = false;
         }
 
         var slowest = operations.Skip(1).Max(); // 初めの1回（JIT）は数えない
         output.WriteLine(
             $"画面の操作（ストッカーの設定、AGV・装置・ステーション {Count}台）：最大 {slowest.TotalMilliseconds:F0}ms。" +
             $"返したあとの続きの処理（目標なし。記録だけ）：最大 {continuations.Skip(1).Max().TotalMilliseconds:F0}ms、頼んだ搬送 {system.Dispatching.ListTransports().Count}件");
+        var total = continuations.Skip(1).Sum(time => time.TotalMilliseconds);
+        var delivered = handlers.Values.Sum(value => value.Milliseconds);
+        output.WriteLine($"続きの処理の内訳（2回目から19回の合計 {total:F0}ms。イベントを届けた先ごと、時間の長い順）：");
+        foreach (var (name, (count, milliseconds)) in handlers.OrderByDescending(pair => pair.Value.Milliseconds).Take(10))
+        {
+            output.WriteLine($"  {milliseconds,7:F0}ms（{milliseconds / total,4:P0}） {count,4}回  {name}");
+        }
+
+        output.WriteLine($"  {total - delivered,7:F0}ms（{(total - delivered) / total,4:P0}）       イベントを届けた先のほか（画面へ送る様子を作って送る、など）");
         Assert.True(slowest <= Target, $"画面の操作の結果が返るまで、最大 {slowest.TotalMilliseconds:F0}ms かかりました（目標 {Target.TotalMilliseconds:F0}ms 以内）。");
     }
 }
