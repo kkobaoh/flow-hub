@@ -116,12 +116,18 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     public bool IsFixedInPlan => (!IsSystemControlled && !IsManualMoving) || EscapingTo is not null || IsObstacle;
 
     /// <summary>
-    /// 行き先がなく、通り道を塞いでいたら待機パネルへ動かしてよい状況か。待機中で、キャリアが上がっていて、
-    /// 充電ピンのあるパネル（充電中）にいないこと。
+    /// 搬送があるか（配車が知らせる）。搬送のある AGV は、行き先に着いて待機中になっても、次の頼み（キャリアを下げる、次の行き先）が来るので、どかさない。
+    /// メモリにだけ持つ（再起動したら、配車が割り当てたときに、また知らせる）。
+    /// </summary>
+    public bool HasTransport { get; set; }
+
+    /// <summary>
+    /// 搬送も行き先もなく、通り道を塞いでいたら待機パネルへ動かしてよい状況か。待機中で、キャリアが上がっていて、
+    /// 充電ピンのあるパネル（充電中）にいないこと（docs/domain.md「搬送も移動もない AGV」）。
     /// </summary>
     /// <param name="onChargingPin">今いるパネルに充電ピンがあるか。</param>
     public bool CanBeMovedAside(bool onChargingPin) =>
-        Destination is null && Travel.Status == AgvTravelStatus.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
+        !HasTransport && Destination is null && Travel.Status == AgvTravelStatus.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
 
     // ---- 行き先 ----
 

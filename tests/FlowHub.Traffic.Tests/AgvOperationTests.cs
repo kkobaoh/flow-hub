@@ -122,6 +122,16 @@ public class AgvOperationTests
     }
 
     [Fact]
+    public void 搬送のあるAGVは行き先がなく待機中でもどかさない()
+    {
+        // 搬送元や搬送先に着いてから、キャリアを下げるまでの間など（docs/domain.md「搬送も移動もない AGV」）
+        var agv = Idle(Agv1);
+        agv.HasTransport = true;
+
+        Assert.False(agv.CanBeMovedAside(onChargingPin: false));
+    }
+
+    [Fact]
     public void ほかのコンテキストに見せる状態は走行の状態から決まる()
     {
         Assert.Equal(AgvState.ResettingPosition, Resetting(Agv1).State);

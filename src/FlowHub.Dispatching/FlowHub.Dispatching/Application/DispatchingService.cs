@@ -867,6 +867,7 @@ public sealed class DispatchingService(
     {
         var agv = Agv(id);
         agv.Active = null;
+        traffic.SetHasTransport(id, false); // 搬送がなくなったので、通り道を塞いでいたら、どかしてよい
         var decision = agv.Charging.OnTransportFinished(SituationOf(id));
         await OnChargingDecisionAsync(id, decision, cancellationToken).ConfigureAwait(false);
         await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が空いた
@@ -950,6 +951,8 @@ public sealed class DispatchingService(
         foreach (var assignment in assignments)
         {
             Agv(assignment.Transport.AssignedAgv!).Active = assignment.Transport;
+            // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
+            traffic.SetHasTransport(assignment.Transport.AssignedAgv!, true);
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
         }
 

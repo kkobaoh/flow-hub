@@ -403,6 +403,40 @@ public sealed class TrafficService(
     // ---- 配車などからの頼み ----
 
     /// <summary>
+    /// AGV に搬送があるかを覚える。搬送のある AGV は、通り道を塞いでいても待機パネルへどかさない。変わったら、全台の経路を計画し直す。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">登録されていない AGV のとき。</exception>
+    public void SetHasTransport(AgvId id, bool hasTransport)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        _gate.Wait();
+        try
+        {
+            if (!_agvs.TryGetValue(id, out var entry))
+            {
+                throw new InvalidOperationException($"{id} は登録されていません。");
+            }
+
+            if (entry.HasTransport == hasTransport)
+            {
+                return;
+            }
+
+            entry.HasTransport = hasTransport;
+            ReplanAll(); // どかせるか・どかせないかが変わった
+
+            foreach (var other in _agvs.Values)
+            {
+                other.NotifyChanged(); // 渡すコマンドができたかもしれない
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
     /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいかを切り替える。切り替えたら、全台の経路を計画し直す。
     /// </summary>
     public void SetEvacuationEnabled(bool enabled)

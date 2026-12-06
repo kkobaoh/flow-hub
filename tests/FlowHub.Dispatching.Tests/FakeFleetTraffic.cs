@@ -50,6 +50,10 @@ internal sealed class FakeFleetTraffic : ITrafficService
     {
     }
 
+    public void SetHasTransport(AgvId id, bool hasTransport)
+    {
+    }
+
     public Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>AGV を置く。走っているなら、止まれる最初の位置も渡す。</summary>

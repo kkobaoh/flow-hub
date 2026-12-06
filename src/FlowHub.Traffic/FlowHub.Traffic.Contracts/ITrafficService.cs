@@ -44,6 +44,13 @@ public interface ITrafficService
     void SetEvacuationEnabled(bool enabled);
 
     /// <summary>
+    /// AGV に搬送があるかを知らせる（配車が、割り当てたときと、搬送を終えたときに呼ぶ）。搬送のある AGV は、行き先がなく待機中でも、
+    /// 通り道を塞いでいる AGV として待機パネルへどかさない（搬送元や搬送先に着いてから、キャリアを下げるまでの間など）。
+    /// 変わったら、全台の経路を計画し直す。
+    /// </summary>
+    void SetHasTransport(AgvId id, bool hasTransport);
+
+    /// <summary>
     /// コントロールステータスを切り替える。切り替えたら、全台の経路を計画し直す。
     /// マニュアルとロックに切り替えるときは、行き先と残りの経路を捨てる（着いたことは知らせない）。
     /// </summary>

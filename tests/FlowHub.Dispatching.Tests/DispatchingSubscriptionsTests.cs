@@ -64,6 +64,10 @@ public class DispatchingSubscriptionsTests
         {
         }
 
+        public void SetHasTransport(AgvId id, bool hasTransport)
+        {
+        }
+
         public Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 

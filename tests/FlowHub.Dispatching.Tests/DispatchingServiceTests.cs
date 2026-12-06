@@ -95,6 +95,11 @@ public class DispatchingServiceTests
 
         public void SetEvacuationEnabled(bool enabled) => EvacuationChanges.Add(enabled);
 
+        /// <summary>搬送があるかの知らせ（知らせた順）。</summary>
+        public List<(AgvId Agv, bool HasTransport)> TransportHolds { get; } = [];
+
+        public void SetHasTransport(AgvId id, bool hasTransport) => TransportHolds.Add((id, hasTransport));
+
         /// <summary>止めた AGV（止めた順）。</summary>
         public List<AgvId> Stops { get; } = [];
 
@@ -1285,6 +1290,19 @@ public class DispatchingServiceTests
         var noticed = Assert.Single(events.Of<TransportUnassignable>());
         Assert.Equal((id, UnassignableReason.NoRoute), (noticed.Transport, noticed.Reason));
         Assert.Empty(traffic.Moves);
+    }
+
+    [Fact]
+    public async Task 割り当てたら搬送があると交通整理に知らせ終えたら搬送がなくなったと知らせる()
+    {
+        // 搬送のある AGV を、交通整理が「行き先のない AGV」として待機パネルへどかさないように（着いてからキャリアを下げるまでの間など）
+        var (service, traffic, _) = Setup(A);
+
+        var id = await LoadedTransport(service, traffic); // 割り当てて、搬送元で積み込んだ
+        Assert.Equal([(Agv, true)], traffic.TransportHolds);
+
+        await CompleteTransport(service, traffic, id);
+        Assert.Equal([(Agv, true), (Agv, false)], traffic.TransportHolds);
     }
 
     [Fact]
