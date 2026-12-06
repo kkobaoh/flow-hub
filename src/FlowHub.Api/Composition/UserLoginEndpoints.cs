@@ -67,15 +67,19 @@ internal static class UserLoginEndpoints
             options.Events.OnValidatePrincipal = async context =>
             {
                 var session = ReadTicket(context.Principal);
+                var loginSession = ReadSessionId(context.Principal);
                 var store = context.HttpContext.RequestServices.GetRequiredService<IUserLogins>();
                 var token = context.HttpContext.RequestAborted;
-                if (session is null || context.Properties.IssuedUtc is not { } last || !await store.IsCurrentAsync(session, token).ConfigureAwait(false))
+                var now = context.Options.TimeProvider!.GetUtcNow();
+                // ログアウトしたセッションの Cookie は、ログアウトのあとに出し直されたものや持ち出されたものでも使えない
+                if (session is null || loginSession is null || context.Properties.IssuedUtc is not { } last
+                    || !await store.IsCurrentAsync(session, token).ConfigureAwait(false)
+                    || !await store.IsSessionActiveAsync(loginSession, session.UserId, now, token).ConfigureAwait(false))
                 {
                     context.RejectPrincipal();
                     return;
                 }
                 var lifetime = await store.GetIdleTimeoutAsync(session.UserId, token).ConfigureAwait(false);
-                var now = context.Options.TimeProvider!.GetUtcNow();
                 if (now - last >= lifetime)
                 {
                     context.RejectPrincipal();
@@ -321,9 +325,15 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応のロック解除結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/logout", async (HttpContext context, IAntiforgery csrf) =>
+        group.MapPost("/logout", async (HttpContext context, IAntiforgery csrf, IUserLogins logins) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
+            // サーバーに残したこのログイン（セッション）だけを消す。ほかの端末のログインはそのまま
+            if (ReadSessionId(context.User) is { } loginSession)
+            {
+                await logins.EndSessionAsync(loginSession, context.RequestAborted).ConfigureAwait(false);
+            }
+
             await context.SignOutAsync(Scheme).ConfigureAwait(false);
             return Results.NoContent();
         }).RequireAuthorization(SignedIn);
@@ -337,12 +347,42 @@ internal static class UserLoginEndpoints
         return id is null || stamp is null || stage is not ("ready" or "temporary") ? null : new(id, stamp, stage == "temporary");
     }
 
+    /// <summary>ログインの Cookie に入れた、サーバーに残したログイン（セッション）の番号。なければ、読めなければ null。</summary>
+    internal static LoginSessionId? ReadSessionId(ClaimsPrincipal? principal)
+    {
+        var value = principal?.FindFirstValue(SessionClaim);
+        if (value is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new LoginSessionId(value);
+        }
+        catch (ArgumentException)
+        {
+            return null; // 形の正しくない番号は、セッションがないものとして断る
+        }
+    }
+
+    private const string SessionClaim = "session";
+
     private static async Task<IResult> SignInAsync(HttpContext context, UserSession session, IUserLogins store, TimeProvider clock, CancellationToken token)
     {
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, session.UserId),
-            new Claim("credential", session.CredentialStamp), new Claim("stage", session.MustChangePassword ? "temporary" : "ready")], Scheme);
-        var lifetime = await store.GetIdleTimeoutAsync(session.UserId, token).ConfigureAwait(false);
         var now = clock.GetUtcNow();
+
+        // 同じ端末で入れ替わるログイン（仮パスワードから変えた、など）は、前のセッションを消してから新しく残す
+        if (ReadSessionId(context.User) is { } previous)
+        {
+            await store.EndSessionAsync(previous, token).ConfigureAwait(false);
+        }
+
+        var loginSession = await store.StartSessionAsync(session.UserId, now, token).ConfigureAwait(false);
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, session.UserId),
+            new Claim("credential", session.CredentialStamp), new Claim("stage", session.MustChangePassword ? "temporary" : "ready"),
+            new Claim(SessionClaim, loginSession.Value)], Scheme);
+        var lifetime = await store.GetIdleTimeoutAsync(session.UserId, token).ConfigureAwait(false);
         await context.SignInAsync(Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties
         {
             IssuedUtc = now, ExpiresUtc = Expires(now, lifetime),

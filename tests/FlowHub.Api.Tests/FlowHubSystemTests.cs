@@ -745,6 +745,48 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         return client;
     }
 
+    [Fact]
+    public async Task ログアウトしたらそのログインのCookieはあとから使えずほかのログインはそのまま()
+    {
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        var cookie = _cookies.GetCookies(client.BaseAddress!).Single(c => c.Name == "FlowHub.User").Value;
+        using var other = new HttpClient { BaseAddress = client.BaseAddress };
+        var otherCookie = await LoginAsync(other, "screen", "screen-test-password");
+
+        using var logout = await Send("/identity/user/logout", "{}", await FormToken("/identity/user/session"));
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        // ログアウトの前に写しておいた Cookie（出し直されたもの、持ち出されたもの）は、もう使えない
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WithCookieAsync(client.BaseAddress!, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await WithCookieAsync(client.BaseAddress!, otherCookie)).StatusCode); // ほかの端末のログインはそのまま
+    }
+
+    /// <summary>別の端末としてログインし、ログインの Cookie を返す。</summary>
+    private static async Task<string> LoginAsync(HttpClient client, string userId, string password)
+    {
+        using var form = await client.GetAsync(new Uri("/identity/user/form", UriKind.Relative), Token);
+        var antiforgery = form.Headers.GetValues("Set-Cookie").Select(v => v[..v.IndexOf(';', StringComparison.Ordinal)]).ToArray();
+        var csrf = JsonNode.Parse(await form.Content.ReadAsStringAsync(Token))!["requestToken"]!.GetValue<string>();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/identity/user/login", UriKind.Relative));
+        request.Headers.Add("X-FlowHub-CSRF", csrf);
+        request.Headers.Add("Cookie", string.Join("; ", antiforgery));
+        request.Content = new StringContent(new JsonObject { ["userId"] = userId, ["password"] = password }.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await client.SendAsync(request, Token);
+        response.EnsureSuccessStatusCode();
+        var set = response.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith("FlowHub.User=", StringComparison.Ordinal));
+        return set["FlowHub.User=".Length..set.IndexOf(';', StringComparison.Ordinal)];
+    }
+
+    /// <summary>その Cookie だけを付けて、今のアカウントを読む。</summary>
+    private static async Task<HttpResponseMessage> WithCookieAsync(Uri baseAddress, string cookie)
+    {
+        using var client = new HttpClient { BaseAddress = baseAddress };
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/identity/user/session", UriKind.Relative));
+        request.Headers.Add("Cookie", "FlowHub.User=" + cookie);
+        return await client.SendAsync(request, Token);
+    }
+
     private static async Task<JsonArray> CommandsAsync(HttpClient client, long lastReceived, string agv = "AGV-1")
     {
         using var response = await client.GetAsync(new Uri($"/agv/{agv}/commands?lastReceived={lastReceived}", UriKind.Relative), Token);
