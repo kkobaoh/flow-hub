@@ -1,8 +1,11 @@
 using FlowHub.Dispatching.Application;
-using FlowHub.Identity.Infrastructure;
+using FlowHub.Identity.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -61,7 +64,9 @@ internal static partial class AgvOperationEndpoints
             Run(agvId, "コントロールステータスの切り替え", async id =>
             {
                 var target = ParseControl(body.Status);
-                var position = new PositionBody(body.Panel, body.Heading).ToPose();
+                var position = new PositionBody(body.Panel, body.Heading).ToPose() is { } pose
+                    ? PositionReset.To(new PanelId(pose.NodeId), new Heading(pose.Heading))
+                    : PositionReset.None;
                 var permissions = http.Features.Get<CurrentAccount>()!.Permissions;
                 void CheckPermission(ControlStatus current)
                 {
@@ -69,7 +74,7 @@ internal static partial class AgvOperationEndpoints
                     if (!permissions.Contains(basic ? "controlBasic" : "controlAdvanced"))
                         throw new ControlChangePermissionException();
                 }
-                return await dispatching.ChangeControlStatusAsync(id, target, position, cancellationToken, CheckPermission).ConfigureAwait(false) ? Accepted : Reserved;
+                return await dispatching.ChangeControlStatusAsync(id, target, position, CheckPermission, cancellationToken).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
         var manual = group.MapGroup("/manual");

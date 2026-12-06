@@ -13,6 +13,15 @@ describe('panelOptions（行き先と位置で選べるパネル）', () => {
     expect(options.find((o) => o.id === 'SB2')?.label).toBe('SB2（待機パネル・充電ピンあり）');
   });
 
+  it('行き止まりのパネル（受け渡し・待機）には、入ってくる向きを付ける（つながりが逆向きに書いてあれば、反対の向き）', () => {
+    const options = panelOptions(sampleLayout);
+    const deadEnd = (id: string) => options.find((o) => o.id === id)?.deadEndHeading;
+
+    expect([deadEnd('SB'), deadEnd('SB2'), deadEnd('ST'), deadEnd('D1')]).toEqual([270, 90, 0, 180]);
+    expect(deadEnd('P1')).toBeUndefined();
+    expect(deadEnd('SP')).toBeUndefined();
+  });
+
   it('特殊消耗品受け渡しパネルは、着いたときの向きを、キャリアを下ろす角度に決めておく', () => {
     const sp = panelOptions(sampleLayout).find((o) => o.id === 'SP');
 

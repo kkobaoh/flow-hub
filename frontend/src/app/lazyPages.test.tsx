@@ -1,0 +1,23 @@
+import { act, Suspense } from 'react';
+import { describe, expect, it } from 'vitest';
+import { render } from '../testing/render';
+import { DispatchPage } from './lazyPages';
+
+describe('lazyPages', () => {
+  it('画面は、開いたときに読み、読み終えるまで代わりのものを出す', async () => {
+    const noMessage = () => Promise.resolve(null);
+    const { container } = render(
+      <Suspense fallback={<p>読み込んでいます</p>}>
+        <DispatchPage transports={[]} permissions={new Set()} offline={false} onCancel={noMessage} onRetry={noMessage} onCancelInterrupted={noMessage} onRetryPermission={noMessage} />
+      </Suspense>,
+    );
+    expect(container.textContent).toBe('読み込んでいます');
+
+    await act(async () => {
+      await import('../pages/DispatchPage');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(container.querySelector('[role="tablist"][aria-label="搬送の段階"]')).not.toBeNull();
+  });
+});

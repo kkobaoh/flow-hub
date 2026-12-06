@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using FlowHub.BuildingBlocks.Contracts;
 
 namespace FlowHub.BuildingBlocks;
 

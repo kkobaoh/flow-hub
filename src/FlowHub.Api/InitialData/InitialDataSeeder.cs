@@ -1,13 +1,17 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Infrastructure;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Logging;
 
@@ -34,7 +38,7 @@ public sealed class InitialDataException : Exception
 }
 
 /// <summary>
-/// 開発用の初期データ（JSON ファイル）を DB に入れる（docs/plan.md「初期データ」）。
+/// 開発用の初期データ（JSON ファイル）を DB に入れる（docs/development.md「初期データ」）。
 /// マップ、交通整理、配車、消耗品の管理の4つの DB がすべて空のときだけ、まとめて入れる。
 /// 入れる前に全体を確かめ、ファイルがないか中身が正しくなければ、何も入れずにログに出して <see cref="InitialDataException"/> を投げる。
 /// </summary>
@@ -50,9 +54,9 @@ internal static partial class InitialDataSeeder
     public static async Task<bool> SeedIfEmptyAsync(
         string path,
         IMapEditor map,
-        TrafficStore traffic,
-        DispatchingStore dispatching,
-        ConsumablesStore consumables,
+        ITrafficStore traffic,
+        IDispatchingRegistry dispatching,
+        IConsumablesStore consumables,
         MapValidationOptions mapValidation,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -62,7 +66,7 @@ internal static partial class InitialDataSeeder
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(consumables);
 
-        var empty = map.Current is null
+        var empty = map.Current is NoPublishedMap
             && await traffic.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await dispatching.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);
@@ -81,7 +85,7 @@ internal static partial class InitialDataSeeder
                 throw new InvalidDataException($"初期データの AGV の種類 {type.Id} の ID か名前が、ほかの種類と重なっています。");
             }
 
-            await dispatching.AddAgvTypeAsync(type.Id, type.GoChargeBelowPercent, type.ResumeAtPercent, cancellationToken).ConfigureAwait(false);
+            await dispatching.AddAgvTypeAsync(type.Id, ChargeOf(type.GoChargeBelowPercent), ChargeOf(type.ResumeAtPercent), cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var agv in data.Agvs)
@@ -96,9 +100,19 @@ internal static partial class InitialDataSeeder
             await consumables.AddProcessTypeAsync(processType, cancellationToken).ConfigureAwait(false);
         }
 
+        foreach (var plateType in configuration.PlateTypes)
+        {
+            await consumables.AddPlateTypeAsync(plateType, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var kind in configuration.Kinds)
+        {
+            await consumables.AddKindAsync(kind, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var variety in configuration.Varieties)
         {
-            await consumables.AddVarietyAsync(variety.Variety, variety.ProcessType, cancellationToken).ConfigureAwait(false);
+            await consumables.AddVarietyAsync(variety.Variety, variety.Kind, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var device in configuration.Devices)
@@ -113,7 +127,12 @@ internal static partial class InitialDataSeeder
 
         foreach (var setting in configuration.StockerSettings)
         {
-            consumables.SaveStockerSetting(setting.Device, setting.Counts);
+            consumables.SaveStockerSetting(setting.Device, setting.Counts, setting.Priorities, setting.Places);
+        }
+
+        if (configuration.PlateCarrier is PlateCarrierSet { Carrier: var plateCarrier })
+        {
+            consumables.SavePlateCarrier(plateCarrier);
         }
 
         foreach (var arrival in configuration.ExpectedArrivals)
@@ -172,7 +191,7 @@ internal static partial class InitialDataSeeder
         {
             var panels = Each(file.Map.Panels, errors, "パネル", p => new Panel(new PanelId(p.Id), p.Type, p.ChargingPin)
             {
-                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? new Heading(heading) : null,
+                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? LoweringHeading.At(new Heading(heading)) : LoweringHeading.None,
             });
             var connections = Each(file.Map.Connections, errors, "つながり", c => new Connection(new PanelId(c.From), new PanelId(c.To), c.DistanceMm, new Heading(c.Heading), c.OneWay));
             var placements = Each(file.Map.Panels, errors, "パネルの位置", p => KeyValuePair.Create(new PanelId(p.Id), Placement(p)));
@@ -187,7 +206,7 @@ internal static partial class InitialDataSeeder
                 {
                     var result = MapSnapshot.Create(panels, connections, mapValidation, drawing);
                     errors.AddRange(result.Errors.Select(e => $"マップ：{e.Message}"));
-                    map = result.Snapshot;
+                    map = result.IsValid ? result.Snapshot : null;
                 }
             }
         }
@@ -199,8 +218,8 @@ internal static partial class InitialDataSeeder
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(t.Id, "id");
             var motion = new MotionProfile(t.ForwardSpeedMmPerSecond, t.BackwardSpeedMmPerSecond, t.RotationSpeedDegreesPerSecond);
-            var goBelow = t.GoChargeBelowPercent ?? DispatchingStore.InitialGoChargeBelowPercent;
-            var resumeAt = t.ResumeAtPercent ?? DispatchingStore.InitialResumeAtPercent;
+            var goBelow = t.GoChargeBelowPercent ?? ChargingDefaults.InitialGoChargeBelowPercent;
+            var resumeAt = t.ResumeAtPercent ?? ChargingDefaults.InitialResumeAtPercent;
             if (goBelow is < 0 or > 100 || resumeAt is < 0 or > 100 || goBelow >= resumeAt)
             {
                 throw new ArgumentException($"充電の設定値（充電に向かう値 {goBelow}%、割り当てに戻す値 {resumeAt}%）が正しくありません。");
@@ -223,15 +242,38 @@ internal static partial class InitialDataSeeder
 
         // ---- 消耗品の管理 ----
         var consumables = file.Consumables ?? new ConsumablesData();
-        var processTypes = Each(consumables.ProcessTypes, errors, "加工の種類", p => new ProcessTypeSettings(new ProcessTypeId(p.Id), new CarrierTypeId(p.Carrier), p.CarrierCapacity));
-        Unique(processTypes.Select(p => p.Id.Value), errors, "加工の種類");
+        var processTypes = Each(consumables.ProcessTypes, errors, "加工の種類", p => new ProcessTypeId(p.Id));
+        Unique(processTypes.Select(p => p.Value), errors, "加工の種類");
+
+        var plateTypes = Each(consumables.PlateTypes, errors, "プレートの種類", p => new PlateTypeSettings(new PlateTypeId(p.Id), p.Capacity));
+        Unique(plateTypes.Select(p => p.Id.Value), errors, "プレートの種類");
+
+        var kinds = Each(consumables.Kinds, errors, "消耗品の種類", k =>
+        {
+            var kind = ConsumableKind.FromId(k.Kind);
+            var processType = new ProcessTypeId(k.ProcessType);
+            if (!processTypes.Contains(processType))
+            {
+                throw new ArgumentException($"消耗品の種類 {k.Kind} の加工の種類 {k.ProcessType} がありません。");
+            }
+
+            KindCarriage carriage = (k.Plate, k.Carrier, k.Capacity) switch
+            {
+                ({ } plate, null, null) when plateTypes.Any(p => p.Id.Value == plate) => new PlateCarriage(new PlateTypeId(plate)),
+                ({ } plate, null, null) => throw new ArgumentException($"消耗品の種類 {k.Kind} のプレートの種類 {plate} がありません。"),
+                (null, { } carrier, { } capacity) => new CarrierCarriage(new CarrierTypeId(carrier), capacity),
+                _ => throw new ArgumentException($"消耗品の種類 {k.Kind} には、plate か、carrier と capacity のどちらかを書いてください。"),
+            };
+            return new ConsumableKindSettings(kind, processType, carriage);
+        });
+        Unique(kinds.Select(k => k.Kind.Id), errors, "消耗品の種類");
 
         var varieties = Each(consumables.Varieties, errors, "品種", v =>
         {
-            var processType = new ProcessTypeId(v.ProcessType);
-            return processTypes.Any(p => p.Id == processType)
-                ? new VarietyConfiguration(new VarietyId(v.Id), processType)
-                : throw new ArgumentException($"品種 {v.Id} の加工の種類 {v.ProcessType} がありません。");
+            var kind = ConsumableKind.FromId(v.Kind);
+            return kinds.Any(k => k.Kind == kind)
+                ? new VarietyConfiguration(new VarietyId(v.Id), kind)
+                : throw new ArgumentException($"品種 {v.Id} の消耗品の種類 {v.Kind} の設定がありません。");
         });
         Unique(varieties.Select(v => v.Variety.Value), errors, "品種");
         bool HasVariety(VarietyId variety) => varieties.Any(v => v.Variety == variety);
@@ -240,7 +282,7 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(d.TransferPanel);
             return IsTransferPanel(panel)
-                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker)
+                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
                 : throw new ArgumentException($"装置 {d.Id} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");
@@ -249,7 +291,7 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(s.TransferPanel);
             return IsTransferPanel(panel)
-                ? new StationLayout(new StationId(s.Id), panel)
+                ? new StationLayout(new StationId(s.Id), panel, [.. s.Kinds.Select(ConsumableKind.FromId)])
                 : throw new ArgumentException($"ステーション {s.Id} の受け渡しパネル {s.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(stations.Select(s => s.Id.Value), errors, "ステーション");
@@ -271,7 +313,13 @@ internal static partial class InitialDataSeeder
                 }
             }
 
-            return new StockerSettingConfiguration(device, counts);
+            var platePlaces = devices.Single(d => d.Id == device).PlatePlaces;
+            var places = s.Places.ToDictionary(
+                p => p.Place >= 1 && p.Place <= platePlaces ? p.Place : throw new ArgumentException($"装置 {s.Device} に、置き場所 {p.Place} はありません。"),
+                p => new PlatePlaceSetting(p.Counts.ToDictionary(
+                    pair => HasVariety(new VarietyId(pair.Key)) ? new VarietyId(pair.Key) : throw new ArgumentException($"装置 {s.Device} の置き場所 {p.Place} の品種 {pair.Key} がありません。"),
+                    pair => pair.Value)));
+            return new StockerSettingConfiguration(device, counts) { Places = places };
         });
         Unique(stockerSettings.Select(s => s.Device.Value), errors, "ストッカーの設定の装置");
 
@@ -290,7 +338,12 @@ internal static partial class InitialDataSeeder
                 map,
                 agvTypes,
                 agvs,
-                new ConsumablesConfiguration(devices, stations, processTypes, varieties, stockerSettings, arrivals));
+                new ConsumablesConfiguration(devices, stations, processTypes, varieties, stockerSettings, arrivals)
+                {
+                    Kinds = kinds,
+                    PlateTypes = plateTypes,
+                    PlateCarrier = string.IsNullOrWhiteSpace(consumables.PlateCarrier) ? PlateCarrier.NotSet : PlateCarrier.Of(new CarrierTypeId(consumables.PlateCarrier)),
+                });
     }
 
     /// <summary>要素ごとに作る。作れなかったもの（ID が空、値が範囲外など）は errors に足して飛ばす。</summary>
@@ -305,7 +358,7 @@ internal static partial class InitialDataSeeder
         return new PanelPlacement(
             new GridPosition(column, row),
             panel.CrossOffset is { } offset ? new CrossOffset(offset.EastMm, offset.SouthMm) : CrossOffset.None,
-            panel.Outline is { } o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : null);
+            panel.Outline is { } o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : PanelOutline.None);
     }
 
     private static List<TResult> Each<TSource, TResult>(IEnumerable<TSource> items, List<string> errors, string what, Func<TSource, TResult> create)
@@ -342,4 +395,7 @@ internal static partial class InitialDataSeeder
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Message}")]
     private static partial void LogInvalid(ILogger logger, string message);
+
+    /// <summary>初期データの充電の値（書いていなければ、既定値）。</summary>
+    private static ChargePercent ChargeOf(int? percent) => percent is { } value ? ChargePercent.Of(value) : ChargePercent.Default;
 }

@@ -1,5 +1,6 @@
 import type { AgvDetail, AgvTransport } from '../AgvCard';
 import type { AgvOperation, ControlStatus } from '../controlStatus';
+import type { ManualActivity } from '../manual';
 import { agvId, type Activity, type AgvPosition } from '../agv';
 import { heading, panelId, type MapLayout, type PanelId } from '../../routing/model';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
@@ -17,7 +18,9 @@ export type TransportStageWire =
   | 'loweringAtDestination'
   | 'transferringAtDestination'
   | 'raisingAtDestination'
-  | 'interrupted';
+  | 'interrupted'
+  | 'interruptedDuringTransfer'
+  | 'raisingForRetry';
 
 /** 段階を、画面に出す言葉にする（搬送の一覧の見本と同じ言い方）。 */
 export const STAGE_LABELS: Record<TransportStageWire, string> = {
@@ -30,6 +33,8 @@ export const STAGE_LABELS: Record<TransportStageWire, string> = {
   transferringAtDestination: '搬送先で受け渡し中',
   raisingAtDestination: '搬送先でキャリアを上げている',
   interrupted: '中断',
+  interruptedDuringTransfer: '中断（受け渡しの途中）',
+  raisingForRetry: 'やり直す前にキャリアを上げている',
 };
 
 /** サーバーから届く、割り当て済みの搬送。 */
@@ -42,6 +47,14 @@ export interface TransportWire {
   readonly stage: TransportStageWire;
   readonly paused: boolean;
 }
+
+/** サーバーから届く、走る途中で待っているわけ（サーバーの AgvWaitingSnapshot と同じ形）。 */
+export type AgvWaitingWire =
+  | { readonly kind: 'none'; readonly agv: null; readonly panel: null }
+  | { readonly kind: 'blocked'; readonly agv: null; readonly panel: null }
+  | { readonly kind: 'turn'; readonly agv: string; readonly panel: string };
+
+const NOT_WAITING: AgvWaitingWire = { kind: 'none', agv: null, panel: null };
 
 /** サーバーから届く、1台の AGV の様子（届いた形のまま）。 */
 export interface AgvWire {
@@ -61,6 +74,10 @@ export interface AgvWire {
   readonly route: readonly string[];
   /** 割り当て済みの搬送。なければ null。 */
   readonly transport: TransportWire | null;
+  /** マニュアルで、今走らせているもの（行き先へ、1つずつの動作、走らせていない）。 */
+  readonly manual: ManualActivity;
+  /** 走る途中で待っているわけ（届いていなければ、待っていない）。 */
+  readonly waiting?: AgvWaitingWire;
 }
 
 /** サーバーから届く、すべての AGV の様子。変わるたびに番号が進む。 */
@@ -71,6 +88,7 @@ export interface AgvsSnapshot extends Versioned {
 const STATES: ReadonlySet<string> = new Set<AgvServerState>(['unregistered', 'resettingPosition', 'idle', 'moving', 'emergencyStopped', 'error']);
 const STAGES: ReadonlySet<string> = new Set(Object.keys(STAGE_LABELS));
 const CONTROLS: ReadonlySet<string> = new Set<ControlStatus>(['auto', 'assignmentPaused', 'manual', 'locked', 'detached']);
+const MANUALS: ReadonlySet<string> = new Set<ManualActivity>(['none', 'destination', 'steps']);
 
 /** サーバーから届いた値を検証して、AGV の様子にする。形が正しくなければ例外にする。 */
 export function parseAgvs(value: unknown): AgvsSnapshot {
@@ -99,6 +117,9 @@ function parseAgv(value: unknown): AgvWire {
   if (typeof v.control !== 'string' || !CONTROLS.has(v.control)) {
     throw new TypeError(`${id} のコントロールステータスがわかりません（${String(v.control)}）。`);
   }
+  if (typeof v.manual !== 'string' || !MANUALS.has(v.manual)) {
+    throw new TypeError(`${id} のマニュアルの様子がわかりません（${String(v.manual)}）。`);
+  }
   if (typeof v.carrierMoving !== 'boolean') {
     throw new TypeError(`${id} のキャリアの様子がありません。`);
   }
@@ -124,7 +145,42 @@ function parseAgv(value: unknown): AgvWire {
     control: v.control as ControlStatus,
     carrierMoving: v.carrierMoving,
     batteryPercent: battery,
+    manual: v.manual as ManualActivity,
+    waiting: parseWaiting(v.waiting ?? NOT_WAITING, id),
   };
+}
+
+function parseWaiting(value: unknown, id: string): AgvWaitingWire {
+  if (typeof value !== 'object' || value === null) {
+    throw new TypeError(`${id} の待っているわけの形が正しくありません。`);
+  }
+  const w = value as Record<string, unknown>;
+  switch (w.kind) {
+    case 'none':
+    case 'blocked':
+      return { kind: w.kind, agv: null, panel: null };
+    case 'turn':
+      if (typeof w.agv !== 'string' || w.agv === '' || typeof w.panel !== 'string') {
+        throw new TypeError(`${id} の順番待ちに、待っている相手かパネルがありません。`);
+      }
+      return { kind: 'turn', agv: agvId(w.agv), panel: panelId(w.panel) };
+    default:
+      throw new TypeError(`${id} の待っているわけがわかりません（${String(w.kind)}）。`);
+  }
+}
+
+/** 待っているわけを、カードに出す言葉にする（docs/screens.md「AGV の様子」）。待っていなければ null。 */
+function waitingText(w: AgvWaitingWire): string | null {
+  switch (w.kind) {
+    case 'none':
+      return null;
+    case 'blocked':
+      return '塞がれて行けません';
+    case 'turn':
+      return `順番待ち（${w.agv} が ${w.panel} を通るのを待っています）`;
+    default:
+      throw new Error(`知らない待ち方です: ${JSON.stringify(w satisfies never)}`);
+  }
 }
 
 function parsePanels(value: unknown, what: string): string[] {
@@ -218,6 +274,8 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       operation,
       transport: transportOf(agv.transport),
       batteryPercent: agv.batteryPercent,
+      manualActivity: agv.manual,
+      waiting: waitingText(agv.waiting ?? NOT_WAITING),
     };
   });
 }

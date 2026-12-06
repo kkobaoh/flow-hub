@@ -18,6 +18,19 @@ const st1: StationInventory = {
     { id: 'T-0110', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'available' } },
     { id: 'X-9001', variety: null, condition: null, receivedAt: at, state: { kind: 'needsCheck', reason: '登録されていない ID として入ってきました。' } },
   ],
+  emptyPlates: [],
+  plateRequests: [],
+};
+
+const st2: StationInventory = {
+  id: equipmentId('ST-2'),
+  panel: panelId('ST2'),
+  summary: [],
+  items: [],
+  emptyPlates: [{ plateType: 'PL', count: 3 }],
+  plateRequests: [
+    { request: 4, requestedAt: at, to: 'DEV-2 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: 'ステーションを確かめてください。' },
+  ],
 };
 
 function setup(overrides: Partial<StationPageProps> = {}) {
@@ -135,5 +148,21 @@ describe('StationPage（ステーションの在庫）', () => {
     expect(byText(rowOf(container, 'T-0110'), '出庫する').disabled).toBe(true);
     expect(byText(rowOf(container, 'X-9001'), '確かめて直す').disabled).toBe(true);
     expect(container.textContent).toContain('操作権限が必要です');
+  });
+
+  it('プレートを扱うステーションは、空のプレートの枚数と、頼んでいるプレートを出す', () => {
+    const { container } = setup({ stations: [st1, st2], selected: 'ST-2' });
+    const empty = [...container.querySelectorAll('[aria-labelledby="empty-plate-title"] tbody tr')].map((r) => r.textContent);
+    const requests = [...container.querySelectorAll('[aria-labelledby="plate-request-title"] tbody tr')].map((r) => r.textContent);
+
+    expect(empty).toEqual(['PL3']);
+    expect(requests).toEqual(['11/20 14:02DEV-2 の置き場所2CT-1 1個応答がないステーションを確かめてください。']);
+  });
+
+  it('プレートを扱わないステーションには、プレートの欄を出さない', () => {
+    const { container } = setup();
+
+    expect(container.querySelector('[aria-labelledby="empty-plate-title"]')).toBeNull();
+    expect(container.querySelector('[aria-labelledby="plate-request-title"]')).toBeNull();
   });
 });

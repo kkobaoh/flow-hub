@@ -14,7 +14,7 @@ import type { Transport } from '../../features/dispatch/transports';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { CarrierHeight } from '../../features/routing/api/mapDraft';
 import type { AgvEntry, AgvType } from '../../features/fleet/agvs';
-import type { DeviceConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
+import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, StationConfig, Variety } from '../../features/tool/config';
 import type { ConsumableLocation, ConsumableRecord } from '../../features/tool/consumables';
 import type { DeviceInside, HeldConsumable } from '../../features/tool/devices';
 
@@ -123,6 +123,7 @@ export const demoTransports: readonly Transport[] = [
     number: 14,
     status: { stage: 'queued' },
     kind: '届ける',
+    method: 'カンバン',
     from: 'ST-1',
     to: 'DEV-2',
     cargo: '[品種A] 2個',
@@ -135,6 +136,7 @@ export const demoTransports: readonly Transport[] = [
     number: 15,
     status: { stage: 'queued' },
     kind: '回収する',
+    method: 'カンバン',
     from: 'DEV-1',
     to: 'ST-1',
     cargo: '[品種B] 1個（設定にない品種）',
@@ -147,6 +149,7 @@ export const demoTransports: readonly Transport[] = [
     number: 12,
     status: { stage: 'running' },
     kind: '届ける',
+    method: 'カンバン',
     from: 'ST-1',
     to: 'DEV-1',
     cargo: '[品種A] 1個、[品種B] 1個',
@@ -157,8 +160,9 @@ export const demoTransports: readonly Transport[] = [
   },
   {
     number: 11,
-    status: { stage: 'suspended' },
+    status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' },
     kind: '回収する',
+    method: '異常の復旧',
     from: 'DEV-1',
     to: 'ST-1',
     cargo: '不明な消耗品 1個（ID の食い違い）',
@@ -198,10 +202,11 @@ export const demoDevices: readonly DeviceInside[] = [
       },
     ],
     handover: [],
+    places: [],
     setting: [
-      { variety: '[品種A]', target: 2, have: 2, status: 'enough' },
-      { variety: '[品種B]', target: 1, have: 1, status: 'enough' },
-      { variety: '[品種D]', target: 0, have: 1, status: 'notInSetting' },
+      { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
+      { variety: '[品種B]', target: 1, have: 1, priority: null, status: 'enough' },
+      { variety: '[品種D]', target: 0, have: 1, priority: null, status: 'notInSetting' },
     ],
   },
   {
@@ -221,18 +226,29 @@ export const demoDevices: readonly DeviceInside[] = [
       },
     ],
     handover: [],
+    places: [],
     setting: [
-      { variety: '[品種A]', target: 2, have: 2, status: 'enough' },
-      { variety: '[品種B]', target: 2, have: 2, status: 'enough' },
+      { variety: '[品種A]', target: 2, have: 2, priority: 1, status: 'enough' },
+      { variety: '[品種B]', target: 2, have: 2, priority: null, status: 'enough' },
     ],
   },
   {
     id: equipmentId('DEV-3'),
     panel: panelId('SP'),
     processing: [],
-    stockers: [{ name: 'ストッカー1', layout: 'plate', items: [held('T-0301', '[品種C]', '新品')] }],
+    stockers: [
+      {
+        name: 'ストッカー（プレートの置き場所 2枚）',
+        layout: 'plate',
+        places: [
+          { number: 1, plateType: '[カッター用プレート]', items: [held('T-0301', '[品種C]', '新品')], state: 'プレートがある（まだ使う）', tone: 'ok' },
+          { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+        ],
+      },
+    ],
     handover: [held('T-0302', '[品種C]', '新品・受け渡し部にある')],
-    setting: [{ variety: '[品種C]', target: 1, have: 1, status: 'enough' }],
+    places: [{ number: 1, counts: [{ variety: '[品種C]', count: 1 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [{ variety: '[品種C]', count: 1 }], priority: null, state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' }],
+    setting: [{ variety: '[品種C]', target: 1, have: 1, priority: null, status: 'enough' }],
   },
 ];
 
@@ -268,6 +284,8 @@ export const demoStations: readonly StationInventory[] = [
         state: { kind: 'needsCheck', reason: '登録されていない ID として入ってきました。' },
       },
     ],
+    emptyPlates: [],
+    plateRequests: [],
   },
 ];
 
@@ -319,29 +337,36 @@ export const demoAgvTypes: readonly AgvType[] = [
 export const demoCarriers: readonly string[] = ['[キャリアの種類A]', '[キャリアの種類B]'];
 
 /** 見本の加工の種類。 */
-export const demoProcessKinds: readonly ProcessKind[] = [
-  { name: '[加工の種類A]', carrier: '[キャリアの種類A]', capacity: 3 },
-  { name: '[加工の種類B]', carrier: '[キャリアの種類B]', capacity: 4 },
+export const demoProcessKinds: readonly ProcessKind[] = [{ name: '[加工の種類A]' }, { name: '[加工の種類B]' }];
+
+/** 見本のプレートの種類。 */
+export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }];
+
+/** 見本の消耗品の種類と、その設定。 */
+export const demoKinds: readonly ConsumableKindConfig[] = [
+  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工の種類B]', plate: '[プレートの種類A]' }, hasVarieties: true },
+  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
+  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工の種類A]', carrier: '[キャリアの種類A]', capacity: 3 }, hasVarieties: true },
 ];
 
 /** 見本の品種と ID の対応（在庫と記録は demoRecords とそろえている）。 */
 export const demoConfigVarieties: readonly Variety[] = [
-  { name: '[品種A]', processKind: '[加工の種類A]', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true },
-  { name: '[品種B]', processKind: '[加工の種類A]', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true },
-  { name: '[品種C]', processKind: '[加工の種類B]', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true },
-  { name: '[品種D]', processKind: '[加工の種類A]', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true },
-  { name: '[品種E]', processKind: '[加工の種類A]', ids: [], stockedIds: [], inUse: false },
+  { name: '[品種A]', kind: 'peeler', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true},
+  { name: '[品種B]', kind: 'peeler', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true},
+  { name: '[品種C]', kind: 'cutter', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true},
+  { name: '[品種D]', kind: 'peeler', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true},
+  { name: '[品種E]', kind: 'peeler', ids: [], stockedIds: [], inUse: false},
 ];
 
 /** 見本の装置の構成（中身は demoDevices とそろえている）。 */
 export const demoDeviceConfigs: readonly DeviceConfig[] = [
-  { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1, 2, 3], [1, 2, 3]], busy: true },
-  { id: 'DEV-2', panel: 'D2', slots: [4], occupied: [[1, 2, 3, 4]], busy: true },
-  { id: 'DEV-3', panel: 'SP', slots: [2], occupied: [[1]], busy: true },
+  { id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1, 2, 3], [1, 2, 3]], busy: true, ranks: [], platePlaces: 0 },
+  { id: 'DEV-2', panel: 'D2', slots: [4], occupied: [[1, 2, 3, 4]], busy: true, ranks: [], platePlaces: 0 },
+  { id: 'DEV-3', panel: 'SP', slots: [2], occupied: [[1]], busy: true, ranks: [], platePlaces: 0 },
 ];
 
 /** 見本のステーションの構成。 */
-export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true }];
+export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
 /** 見本のロール（最初の4つと、加えたロール）。 */
 export const demoRoles: readonly Role[] = [

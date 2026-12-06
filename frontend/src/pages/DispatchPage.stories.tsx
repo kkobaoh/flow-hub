@@ -6,7 +6,15 @@ import { DispatchPage } from './DispatchPage';
 const meta = {
   title: '搬送の一覧/TransportsScreen',
   component: DispatchPage,
-  args: { transports: demoTransports, permissions: initialRoles.運用, offline: false, onCancel: () => Promise.resolve(null) },
+  args: {
+    transports: demoTransports,
+    permissions: initialRoles.運用,
+    offline: false,
+    onCancel: () => Promise.resolve(null),
+    onRetry: () => Promise.resolve(null),
+    onCancelInterrupted: () => Promise.resolve(null),
+    onRetryPermission: () => Promise.resolve('許可を出しました。受け渡しを進めます。'),
+  },
   decorators: [
     (Story) => (
       <div className="flex flex-col gap-4 bg-ground p-5 font-sans text-graphite">

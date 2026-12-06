@@ -1,4 +1,5 @@
 import { panelId, type MapLayout } from '../../../features/routing/model';
+import type { KindSetup } from '../../../features/tool/config';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
 import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
@@ -24,10 +25,15 @@ export interface MockWorld {
   /** AGV の登録（コントロールステータスは agvs から入れる）。 */
   agvEntries: Omit<AgvEntry, 'control'>[];
   chargeDefaults: { chargeAt: number; resumeAt: number };
-  processKinds: { name: string; carrier: string; capacity: number }[];
-  varieties: { name: string; processKind: string; expected: string[] }[];
-  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number> }[];
-  stations: { id: string; panel: string }[];
+  processKinds: { name: string }[];
+  /** 消耗品の種類（サーバーのコードで決まる3つ）と、その設定。 */
+  kinds: { id: string; name: string; carriage: 'plate' | 'carrier'; setup: KindSetup | null }[];
+  plateTypes: { id: string; capacity: number }[];
+  plateCarrier: string | null;
+  varieties: { name: string; kind: string; expected: string[] }[];
+  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number }[];
+  stations: { id: string; panel: string; kinds: string[] }[];
+  stationSelection: 'nearest' | 'oldest';
   consumables: ConsumableData[];
   /** ステーションに入った日時（消耗品の ID ごと）。 */
   arrivedAt: Record<string, Date>;
@@ -58,7 +64,8 @@ export function createMockWorld(): MockWorld {
     draft: { revision: 0, savedAt: null, draft: null },
     heights: { D1: { heightMm: 320, source: 'measured', at: at(60 * 24) } },
     agvs: [
-      agv('AGV-1', 'P3', 90, 'idle', 'auto', 72),
+      // 順番待ちの見本（AGV-2 が P4 を通るのを待っている）
+      { ...agv('AGV-1', 'P3', 90, 'idle', 'auto', 72), waiting: { kind: 'turn', agv: 'AGV-2', panel: 'P4' } },
       agv('AGV-2', 'SB2', 90, 'idle', 'assignmentPaused', 35),
       agv('AGV-3', null, null, 'unregistered', 'detached', null),
     ],
@@ -69,17 +76,25 @@ export function createMockWorld(): MockWorld {
       { id: 'AGV-3' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
     ],
     chargeDefaults: { chargeAt: 20, resumeAt: 80 },
-    processKinds: [{ name: 'drill', carrier: 'tool-carrier', capacity: 4 }],
+    processKinds: [{ name: 'drill' }],
+    kinds: [
+      { id: 'cutter', name: 'カッター', carriage: 'plate', setup: null },
+      { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null },
+      { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 } },
+    ],
+    plateTypes: [],
+    plateCarrier: null,
     varieties: [
-      { name: 'DR-5', processKind: 'drill', expected: ['T-0901', 'T-0902'] },
-      { name: 'DR-8', processKind: 'drill', expected: [] },
+      { name: 'DR-5', kind: 'peeler', expected: ['T-0901', 'T-0902']},
+      { name: 'DR-8', kind: 'peeler', expected: []},
     ],
     devices: [
-      { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 } },
-      { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 } },
-      { id: 'DEV-3', panel: 'SP', slots: [2], setting: {} },
+      { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 }, ranks: [] },
+      { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 }, ranks: [] },
+      { id: 'DEV-3', panel: 'SP', slots: [2], setting: {}, ranks: [] },
     ],
-    stations: [{ id: 'ST-1', panel: 'ST' }],
+    stations: [{ id: 'ST-1', panel: 'ST', kinds: ['peeler'] }],
+    stationSelection: 'nearest',
     consumables,
     arrivedAt: Object.fromEntries(consumables.filter((c) => c.location.kind === 'station').map((c, i) => [c.id, at(120 - i * 10)])),
     transports: [
@@ -89,10 +104,29 @@ export function createMockWorld(): MockWorld {
         destination: 'DEV-1',
         neededBy: at(-30),
         purpose: 'delivery',
+        method: 'kanban',
         cargo: [{ variety: 'DR-8', count: 1 }],
         stage: 'waiting',
         agv: null,
         paused: false,
+        notReady: null,
+        plate: null,
+      },
+      {
+        // 受け渡しの許可を断った見本（ストッカーに空きが足りない。「許可を頼み直す」で許可する）
+        id: 13,
+        source: 'ST-1',
+        destination: 'DEV-2',
+        neededBy: at(-10),
+        purpose: 'delivery',
+        method: 'kanban',
+        cargo: [{ variety: 'DR-5', count: 1 }],
+        stage: 'transferringAtDestination',
+        agv: 'AGV-2',
+        paused: false,
+        notReady: null,
+        plate: null,
+        refusal: { reason: 'notEnoughFreeSlots', consumables: ['T-0903'], retry: 'ready' },
       },
     ],
     messages: [
@@ -135,6 +169,8 @@ export function createMockWorld(): MockWorld {
       reservedPanels: panel === null ? [] : [panel],
       route: [],
       transport: null,
+      manual: 'none',
+      waiting: { kind: 'none', agv: null, panel: null },
     };
   }
 }

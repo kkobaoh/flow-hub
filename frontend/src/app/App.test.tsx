@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { App as BusinessApp, type AppProps } from './App';
 import { initialRoles } from '../features/auth/permissions';
@@ -7,6 +7,18 @@ import { createFakeLink, type FakeLink } from '../testing/fakeLink';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+
+// 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
+vi.mock('./lazyPages', async () => ({
+  FleetPage: (await import('../pages/FleetPage')).FleetPage,
+  ToolSettingsPage: (await import('../pages/ToolSettingsPage')).ToolSettingsPage,
+  ConsumablesPage: (await import('../pages/ConsumablesPage')).ConsumablesPage,
+  DevicesPage: (await import('../pages/DevicesPage')).DevicesPage,
+  MapEditPage: (await import('../pages/MapEditPage')).MapEditPage,
+  StationPage: (await import('../pages/StationPage')).StationPage,
+  DispatchPage: (await import('../pages/DispatchPage')).DispatchPage,
+  UserDirectoryPage: (await import('../pages/UserDirectoryPage')).UserDirectoryPage,
+}));
 
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
 const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;
@@ -22,7 +34,7 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
   collectWaiting: 0,
   mismatchedSlots: [],
   setupErrors: [],
-  stocker: [{ variety: 'DR-5', target: 1, have: 1 }],
+  stocker: [{ variety: 'DR-5', target: 1, have: 1, priority: null }],
   slots: { total: 2, free: 1, delivering: 0 },
   processing: [],
   stockerSlots: [
@@ -30,6 +42,7 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
     { stocker: 1, slot: 2, consumable: null },
   ],
   handover: [],
+  platePlaces: [],
   ...more,
 });
 
@@ -48,6 +61,8 @@ const equipmentStatus: EquipmentStatusSnapshot = {
         { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'DEV-1' } },
         { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch' } },
       ],
+      emptyPlates: [],
+      plateRequests: [],
     },
   ],
   varieties: ['DR-5', 'DR-6'],
@@ -117,10 +132,13 @@ describe('App', () => {
             destination: 'DEV-1',
             neededBy: new Date('2026-11-25T10:00:00Z'),
             purpose: 'delivery',
+            method: 'kanban',
             cargo: [{ variety: 'DR-5', count: 2 }],
             stage: 'movingToSource',
             agv: 'AGV-1',
             paused: false,
+            notReady: null,
+            plate: null,
           },
         ],
       }),
@@ -296,7 +314,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 1 }] }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした。');
     window.location.hash = '';
   });
@@ -434,22 +452,26 @@ describe('App', () => {
     act(() =>
       link.emitConfiguration({
         version: 1,
-        processKinds: [{ name: 'drill', carrier: 'X', capacity: 2 }, { name: 'mill', carrier: 'Y', capacity: 1 }],
-        varieties: [{ name: 'DR-5', processKind: 'drill', ids: [], stockedIds: [], inUse: false }],
+        processKinds: [{ name: 'drill' }, { name: 'mill' }],
+        kinds: [],
+        plateTypes: [],
+        varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], inUse: false}],
         devices: [],
         stations: [],
+        stationSelection: 'nearest',
+        plateCarrier: null,
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');
     link.respondToConfiguration('inUse');
-    click([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('mill'))!.querySelectorAll('button')[1]!);
+    click([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('mill'))!.querySelectorAll('button')[0]!);
     await act(async () => {
       click(buttonByText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
       await Promise.resolve();
     });
 
     expect(link.configurationCommands).toEqual([{ kind: 'deleteProcessKind', name: 'mill' }]);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類の品種があるので、消せませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
     window.location.hash = '';
   });
 
@@ -471,11 +493,12 @@ describe('App', () => {
             collectWaiting: 0,
             mismatchedSlots: [],
             setupErrors: [],
-            stocker: [{ variety: 'DR-5', target: 3, have: 1 }],
+            stocker: [{ variety: 'DR-5', target: 3, have: 1, priority: null }],
             slots: { total: 10, free: 8, delivering: 0 },
             processing: [],
             stockerSlots: [],
             handover: [],
+            platePlaces: [],
           },
         ],
         stations: [],
@@ -524,8 +547,8 @@ describe('App', () => {
       link.emitAgvs({
         version: 1,
         agvs: [
-          { id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null },
-          { id: 'AGV-2', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null },
+          { id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null, manual: 'none' },
+          { id: 'AGV-2', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
         ],
       }),
     );
@@ -537,7 +560,7 @@ describe('App', () => {
     act(() =>
       link.emitAgvs({
         version: 2,
-        agvs: [{ id: 'AGV-1', panel: 'P4', heading: 90, state: 'idle', control: 'auto', carrierMoving: false, batteryPercent: 71, reservedPanels: [], route: [], transport: null }],
+        agvs: [{ id: 'AGV-1', panel: 'P4', heading: 90, state: 'idle', control: 'auto', carrierMoving: false, batteryPercent: 71, reservedPanels: [], route: [], transport: null, manual: 'none' }],
       }),
     );
     expect(container.querySelector('[data-agv="AGV-1"]')?.getAttribute('transform')).toContain('translate(4500 1500)'); // P4 の十字
@@ -556,6 +579,7 @@ describe('App', () => {
             id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
             reservedPanels: ['P3', 'P4'], route: ['P3', 'P4', 'P5'],
             transport: { id: 12, from: 'ST-1', to: 'DEV-1', stage: 'movingToDestination', paused: false },
+            manual: 'none',
           },
         ],
       },
@@ -575,7 +599,7 @@ describe('App', () => {
       connection: 'connected',
       map: serverMap,
       status: { version: 1, state: 'started' },
-      agvs: { version: 1, agvs: [{ id: 'AGV-2', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null }] },
+      agvs: { version: 1, agvs: [{ id: 'AGV-2', panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' }] },
     });
     const { container } = render(<App link={link} />);
 
@@ -720,12 +744,12 @@ describe('App', () => {
   // ---- AGV への操作 ----
 
   /** AGV-1 が P3 にいて、AGV-1 のカードを開いた形。 */
-  function openAgv1(control: 'auto' | 'manual' = 'auto') {
+  function openAgv1(control: 'auto' | 'manual' = 'auto', manual: 'none' | 'destination' | 'steps' = 'none') {
     const link = createFakeLink({
       connection: 'connected',
       map: serverMap,
       status: { version: 1, state: 'started' },
-      agvs: { version: 1, agvs: [{ id: 'AGV-1', panel: 'P3', heading: 90, state: 'idle', control, carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null }] },
+      agvs: { version: 1, agvs: [{ id: 'AGV-1', panel: 'P3', heading: 90, state: 'idle', control, carrierMoving: false, batteryPercent: 72, reservedPanels: [], route: [], transport: null, manual }] },
     });
     const rendered = render(<App link={link} />);
     click(rendered.container.querySelector('[data-agv="AGV-1"]')!);
@@ -799,5 +823,12 @@ describe('App', () => {
     });
 
     expect(link.agvCommands).toEqual([{ id: 'AGV-1', command: { kind: 'manualMove', destination: 'D1', arrival: null } }]); // ID の順で最初のパネル
+  });
+
+  it('マニュアルで行き先へ走っている途中は、サーバーから届いた様子で、ほかの指示を押せなくする', () => {
+    const { card } = openAgv1('manual', 'destination');
+
+    expect(buttonByText(card(), 'この行き先へ動かす').disabled).toBe(true);
+    expect(card().textContent).toContain('行き先へ走っている途中は、ほかの指示を送れません。');
   });
 });

@@ -37,11 +37,28 @@ export interface StockSummary {
   readonly replenishWaiting: number;
 }
 
+/** ステーションに頼んでいるプレート1枚（画面に出す形）。tone は様子の文の色。note は、様子に添える説明（なければ null）。 */
+export interface StationPlateRow {
+  readonly request: number;
+  readonly requestedAt: Date;
+  /** 届け先（DEV-2 の置き場所1 など）。 */
+  readonly to: string;
+  /** 載せる品種と個数（CT-1 2個、CT-2 1個 など）。 */
+  readonly contents: string;
+  readonly state: string;
+  readonly tone: 'ok' | 'quiet' | 'attention';
+  readonly note: string | null;
+}
+
 export interface StationInventory {
   readonly id: EquipmentId;
   readonly panel: PanelId;
   readonly summary: readonly StockSummary[];
   readonly items: readonly StationItem[];
+  /** プレートの種類ごとの空のプレートの枚数（ステーションが知らせてきた枚数）。 */
+  readonly emptyPlates: readonly { readonly plateType: string; readonly count: number }[];
+  /** このステーションに頼んでいるプレート（頼んだ順）。 */
+  readonly plateRequests: readonly StationPlateRow[];
 }
 
 /** 直した内容。 */

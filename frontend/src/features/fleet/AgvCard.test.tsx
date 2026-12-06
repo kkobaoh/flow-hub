@@ -81,8 +81,16 @@ describe('AgvCard', () => {
   it('充電残量がまだ届いていなければ「不明」、搬送がなければ「なし」と出す', () => {
     const { container } = render(<AgvCard {...props({ agv: { ...agv, batteryPercent: null } })} />);
 
-    expect(container.textContent).toContain('不明');
+    expect(container.textContent).toContain('不明（届くまで搬送を割り当てません）');
     expect(container.textContent).toContain('なし');
+  });
+
+  it('走る途中で待っていれば、待っているわけを出す。待っていなければ欄を出さない', () => {
+    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AGV-2 が P5 を通るのを待っています）' } })} />);
+    expect(container.textContent).toContain('順番待ち（AGV-2 が P5 を通るのを待っています）');
+
+    rerender(<AgvCard {...props({ agv: { ...agv, waiting: null } })} />);
+    expect(container.textContent).not.toContain('待ち');
   });
 
   it('充電パネルで充電しているときは、状態を「充電中」と出す', () => {

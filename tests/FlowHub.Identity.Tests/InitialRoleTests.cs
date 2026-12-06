@@ -1,4 +1,5 @@
 using FlowHub.Identity.Domain;
+using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Identity.Tests;
 
@@ -16,7 +17,7 @@ public class InitialRoleTests
         Assert.True(InitialRoles.Viewer.IsDefault);
         Assert.True(InitialRoles.Operator.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. operation]));
         Assert.True(InitialRoles.Maintainer.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. maintenance]));
-        Assert.True(InitialRoles.Administrator.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. maintenance, Permission.AgvAdd, Permission.AgvEdit, Permission.AgvDelete, Permission.AgvAlign, Permission.AgvTypeAdd, Permission.AgvTypeEdit, Permission.AgvTypeDelete, Permission.MapValidate, Permission.CarrierHeight, Permission.MapEdit, Permission.MapPublish, Permission.ProcessTypeAdd, Permission.ProcessTypeEdit, Permission.ProcessTypeDelete, Permission.VarietyAdd, Permission.VarietyEdit, Permission.VarietyDelete, Permission.DeviceAdd, Permission.DeviceEdit, Permission.DeviceDelete, Permission.StationAdd, Permission.StationEdit, Permission.StationDelete, Permission.ArrivalAdd, Permission.ArrivalRemove, Permission.UserAdmin]));
+        Assert.True(InitialRoles.Administrator.Permissions.SetEquals([.. InitialRoles.Viewer.Permissions, .. maintenance, Permission.AgvAdd, Permission.AgvEdit, Permission.AgvDelete, Permission.AgvAlign, Permission.AgvTypeAdd, Permission.AgvTypeEdit, Permission.AgvTypeDelete, Permission.MapValidate, Permission.CarrierHeight, Permission.MapEdit, Permission.MapPublish, Permission.ProcessTypeAdd, Permission.ProcessTypeDelete, Permission.KindEdit, Permission.PlateTypeAdd, Permission.PlateTypeEdit, Permission.PlateTypeDelete, Permission.VarietyAdd, Permission.VarietyEdit, Permission.VarietyDelete, Permission.DeviceAdd, Permission.DeviceEdit, Permission.DeviceDelete, Permission.StationAdd, Permission.StationEdit, Permission.StationDelete, Permission.StationSelection, Permission.ArrivalAdd, Permission.ArrivalRemove, Permission.UserAdmin]));
         Assert.Equal(RoleKind.Administrator, InitialRoles.Administrator.Kind);
         Assert.All(new[] { InitialRoles.Operator, InitialRoles.Maintainer, InitialRoles.Administrator }, role =>
         {

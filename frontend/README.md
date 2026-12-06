@@ -4,7 +4,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 ## 使い方
 
-このディレクトリ（`frontend/`）で実行します。Node.js が要ります。
+このディレクトリ（`frontend/`）で実行します。Node.js **v24.14.1** が要ります（`.nvmrc`。v24.15.0 は Windows で落ちることがあるので使いません。docs/development.md「Node の版」）。
 
 | やること | コマンド |
 |---|---|
@@ -16,6 +16,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 | テストを流す | `npm test`（変更を見張って流し続けるときは `npm run test:watch`） |
 | E2E テストを流す（サーバーの Api と開発用のサーバーは、テストが自分で起こす。.NET が要る） | `npm run e2e` |
 | サーバーなしで E2E テストを流す（通信の部品をモックにする。.NET は要らない） | `npm run e2e:mock` |
+| 文書（リポジトリの `.md`）の Mermaid の図が描けるかを確かめる | `npm run docs:diagrams` |
 | ビルドする（`dist/` に出る） | `npm run build` |
 | Storybook を開く（http://localhost:6006） | `npm run storybook` |
 | Storybook をビルドする（`storybook-static/` に出る） | `npm run build-storybook` |
@@ -63,7 +64,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 ## 決まりごと
 
-- サードパーティーのライブラリは、基本的に使いません（サーバー側と同じ方針。CLAUDE.md の「サードパーティーのライブラリ」を参照）。
+- サードパーティーのライブラリは、基本的に使いません（サーバー側と同じ方針。AGENTS.md の「サードパーティーのライブラリ」を参照）。
 - パッケージのバージョンは、`package.json` に **決まった版** で書きます（`^` や `~` を付けません）。
 - Storybook のテレメトリ（利用状況の送信）は止めています（`.storybook/main.ts`）。
 - テストを先に書きます（TDD）。テストのファイルは、テストする部品の隣に `*.test.tsx` で置きます。

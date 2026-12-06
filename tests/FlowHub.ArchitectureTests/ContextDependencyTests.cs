@@ -8,9 +8,10 @@ namespace FlowHub.ArchitectureTests;
 /// </summary>
 public class ContextDependencyTests
 {
-    /// <summary>決まりを確かめるプロジェクト（組み立ては、どれを参照してもよいので除く）。</summary>
-    public static TheoryData<string> CheckedProjects =>
-        new(ContextRules.Projects.Where(p => p.Role != ProjectRole.Host).Select(p => p.Name));
+    /// <summary>決まりを確かめるアセンブリ（組み立ては、どれを参照してもよいので除く）。</summary>
+    public static TheoryData<string> CheckedAssemblies => new(ContextRules.AssemblyRules.Select(r => r.Assembly));
+
+    public static TheoryData<string> Contexts => new(ContextRules.AllowedReferences.Keys);
 
     [Fact]
     public void srcのすべてのプロジェクトが決まりに載っている()
@@ -20,15 +21,43 @@ public class ContextDependencyTests
         Assert.Equal(ContextRules.Projects.Select(p => p.Name).Order().ToArray(), projects);
     }
 
+    /// <summary>コンテキストのディレクトリには、本体と Contracts の2つのプロジェクトだけを置く。</summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void コンテキストは本体とContractsの2つのプロジェクトを持つ(string context)
+    {
+        var directory = Path.Combine(RepositoryRoot, "src", context);
+        var projects = Directory.GetFiles(directory, "*.csproj", SearchOption.AllDirectories)
+            .Select(csproj => Path.GetRelativePath(directory, csproj).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal([$"{context}.Contracts/{context}.Contracts.csproj", $"{context}/{context}.csproj"], projects);
+    }
+
+    [Fact]
+    public void 相手がコンテキストなら参照してよいのはContractsだけ()
+    {
+        // 本体まで参照してよい例外は、今はない
+        Assert.All(ContextRules.Projects, p => Assert.Empty(p.MayReferenceImplementation));
+        var dispatching = ContextRules.AssemblyRules.Single(r => r.Assembly == "FlowHub.Dispatching").MayReference;
+        Assert.Contains("FlowHub.Dispatching.Contracts", dispatching);
+        Assert.Contains("FlowHub.Traffic.Contracts", dispatching);
+        Assert.DoesNotContain("FlowHub.Traffic", dispatching);
+
+        var contracts = ContextRules.AssemblyRules.Single(r => r.Assembly == "FlowHub.Dispatching.Contracts").MayReference;
+        Assert.DoesNotContain("FlowHub.Dispatching", contracts);
+    }
+
     /// <summary>
     /// アセンブリが実際に使っている相手で確かめる（csproj に書かずに、ほかのプロジェクトを通して使ってしまったものも見つかる）。
     /// </summary>
     [Theory]
-    [MemberData(nameof(CheckedProjects))]
-    public void 使っているのは参照してよい相手だけ(string project)
+    [MemberData(nameof(CheckedAssemblies))]
+    public void 使っているのは参照してよい相手だけ(string assembly)
     {
-        var rule = ContextRules.Projects.Single(p => p.Name == project);
-        var used = Assembly.Load(project)
+        var rule = ContextRules.AssemblyRules.Single(r => r.Assembly == assembly);
+        var used = Assembly.Load(assembly)
             .GetReferencedAssemblies()
             .Select(a => a.Name!)
             .Where(name => name.StartsWith("FlowHub.", StringComparison.Ordinal));
@@ -46,6 +75,19 @@ public class ContextDependencyTests
             .Select(e => (Project: Path.GetFileName(csproj), Reference: e.Attribute("Include")!.Value)));
 
         Assert.DoesNotContain(references, r => r.Reference.Replace('\\', '/').Contains("/src/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void 開発の道具はすべて決まりに載っていてサーバーのプロジェクトを参照しない()
+    {
+        var tools = Path.Combine(RepositoryRoot, "tools");
+        var csprojs = Directory.Exists(tools) ? Directory.GetFiles(tools, "*.csproj", SearchOption.AllDirectories) : [];
+
+        Assert.Equal(ContextRules.Tools.Order(StringComparer.Ordinal), csprojs.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+        var references = csprojs.SelectMany(csproj => XDocument.Load(csproj)
+            .Descendants("ProjectReference")
+            .Select(e => (Project: Path.GetFileName(csproj), Reference: e.Attribute("Include")!.Value)));
+        Assert.Empty(references);
     }
 
     private static string RepositoryRoot

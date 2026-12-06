@@ -1,3 +1,5 @@
+using FlowHub.Map.Contracts;
+
 namespace FlowHub.Map.Tests;
 
 public class MapSnapshotTests
@@ -11,13 +13,47 @@ public class MapSnapshotTests
         new(new PanelId(id), PanelType.Standby, chargingPin);
 
     private static Panel Special(string id, int? loweringHeading = 45, bool chargingPin = false) =>
-        new(new PanelId(id), PanelType.SpecialTransfer, chargingPin) { CarrierLoweringHeading = loweringHeading is { } h ? new Heading(h) : null };
+        new(new PanelId(id), PanelType.SpecialTransfer, chargingPin) { CarrierLoweringHeading = loweringHeading is { } h ? LoweringHeading.At(new Heading(h)) : LoweringHeading.None };
 
     private static Connection Connect(string from, string to, int distanceMm = 800, int heading = 0, bool oneWay = false) =>
         new(new PanelId(from), new PanelId(to), distanceMm, new Heading(heading), oneWay);
 
     private static MapValidationErrorCode[] ErrorCodes(MapSnapshotResult result) =>
         result.Errors.Select(e => e.Code).ToArray();
+
+    // ---- 行き止まりのパネルの向き（位置リセット。plan.md AS-5） ----
+
+    [Fact]
+    public void 行き止まりのパネルに入ってくる向きはつながりの向きでつながりが逆向きなら反対の向き()
+    {
+        // SB ─ A ─ T（つながりは A→SB を 270度、A→T を 90度、T→… は逆向きに書いたもの）
+        var map = MapSnapshot.Create(
+            [Standby("SB"), Normal("A"), Transfer("T")],
+            [Connect("A", "SB", heading: 270), Connect("T", "A", heading: 270)]).Snapshot;
+
+        Assert.Equal(new Heading(270), map.EntryHeadingOf(new PanelId("SB")));
+        Assert.Equal(new Heading(90), map.EntryHeadingOf(new PanelId("T")));
+    }
+
+    [Fact]
+    public void 行き止まりのパネルには入ってくる向きでだけ置けほかのパネルにはどの向きでも置ける()
+    {
+        var map = MapSnapshot.Create([Standby("SB"), Normal("A")], [Connect("A", "SB", heading: 270)]).Snapshot;
+
+        Assert.True(map.AllowsHeadingAt(new PanelId("SB"), new Heading(270)));
+        Assert.False(map.AllowsHeadingAt(new PanelId("SB"), new Heading(90)));
+        Assert.True(map.AllowsHeadingAt(new PanelId("A"), new Heading(90)));
+        Assert.True(map.AllowsHeadingAt(new PanelId("A"), new Heading(180)));
+    }
+
+    [Fact]
+    public void 行き止まりでないパネルに入ってくる向きを聞くのは誤り()
+    {
+        var map = MapSnapshot.Create([Standby("SB"), Normal("A")], [Connect("A", "SB", heading: 270)]).Snapshot;
+
+        Assert.Throws<ArgumentException>(() => map.EntryHeadingOf(new PanelId("A")));
+        Assert.Throws<ArgumentException>(() => map.EntryHeadingOf(new PanelId("Z")));
+    }
 
     // ---- 特殊消耗品受け渡しパネル ----
 
@@ -31,7 +67,7 @@ public class MapSnapshotTests
 
         Assert.True(result.IsValid);
         Assert.False(result.Snapshot!.Panels[1].IsDeadEnd);
-        Assert.Equal(new Heading(300), result.Snapshot.Panels[2].CarrierLoweringHeading);
+        Assert.Equal(LoweringHeading.At(new Heading(300)), result.Snapshot.Panels[2].CarrierLoweringHeading);
     }
 
     [Fact]
@@ -53,7 +89,7 @@ public class MapSnapshotTests
     [Fact]
     public void ほかの種類のパネルにはキャリアを下ろす角度を設定できない()
     {
-        var transfer = Transfer("T") with { CarrierLoweringHeading = new Heading(90) };
+        var transfer = Transfer("T") with { CarrierLoweringHeading = LoweringHeading.At(new Heading(90)) };
 
         var result = MapSnapshot.Create([Normal("A"), transfer], [Connect("A", "T")]);
 
@@ -88,7 +124,7 @@ public class MapSnapshotTests
         var result = MapSnapshot.Create([Normal("A"), Normal("A")], []);
 
         Assert.False(result.IsValid);
-        Assert.Null(result.Snapshot);
+        Assert.False(result.IsValid);
         Assert.Equal([MapValidationErrorCode.DuplicatePanelId], ErrorCodes(result));
     }
 

@@ -1,4 +1,5 @@
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -12,7 +13,7 @@ internal static class TestMaps
             [new Connection(new PanelId("A"), new PanelId("T"), 1000, new Heading(90), OneWay: false)],
             drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
             {
-                [new PanelId("A")] = new(new GridPosition(0, 0), CrossOffset.None, null),
+                [new PanelId("A")] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None),
                 [new PanelId("T")] = new(new GridPosition(1, 0), CrossOffset.None, new Outline(1500, -800, 2000, 1600)),
             })).Snapshot!;
 }

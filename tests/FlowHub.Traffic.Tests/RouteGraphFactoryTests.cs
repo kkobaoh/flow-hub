@@ -1,6 +1,9 @@
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Domain;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -25,7 +28,7 @@ public class RouteGraphFactoryTests
         var graph = RouteGraphFactory.FromMap(map);
 
         // A で 180度を向いていても、回転して前進するか、後退して B へ行ける
-        var result = Planner.Plan(new RouteRequest(graph, new Pose("A", 180), "B", null, Motion));
+        var result = Planner.Plan(new RouteRequest(graph, new Pose("A", 180), "B", GoalHeading.Any, Motion));
         Assert.True(result.Found);
     }
 
@@ -41,7 +44,7 @@ public class RouteGraphFactoryTests
         var graph = RouteGraphFactory.FromMap(map);
 
         // A で 180度を向いていると、後退で D に入るほうが速いが、前進でしか入れない
-        var enter = Planner.Plan(new RouteRequest(graph, new Pose("A", 180), "D", null, Motion));
+        var enter = Planner.Plan(new RouteRequest(graph, new Pose("A", 180), "D", GoalHeading.Any, Motion));
         Assert.Equal(
             [
                 new RotateStep("A", 0, new Pose("A", 0)),
@@ -50,7 +53,7 @@ public class RouteGraphFactoryTests
             enter.Steps);
 
         // D の中では回転できない
-        var rotate = Planner.Plan(new RouteRequest(graph, new Pose("D", 0), "D", 90, Motion));
+        var rotate = Planner.Plan(new RouteRequest(graph, new Pose("D", 0), "D", GoalHeading.Exactly(90), Motion));
         Assert.False(rotate.Found);
     }
 
@@ -68,11 +71,11 @@ public class RouteGraphFactoryTests
 
         var graph = RouteGraphFactory.FromMap(map);
 
-        var forward = Planner.Plan(new RouteRequest(graph, new Pose("A", 45), "B", null, Motion));
+        var forward = Planner.Plan(new RouteRequest(graph, new Pose("A", 45), "B", GoalHeading.Any, Motion));
         Assert.Equal([new MoveStep(MoveDirection.Forward, "A", "B", 1200, new Pose("B", 45))], forward.Steps);
 
         // B から A へは、一方通行を逆に通らず、C を回る
-        var back = Planner.Plan(new RouteRequest(graph, new Pose("B", 45), "A", null, Motion));
+        var back = Planner.Plan(new RouteRequest(graph, new Pose("B", 45), "A", GoalHeading.Any, Motion));
         Assert.DoesNotContain(back.Steps, step => step is MoveStep { From: "B", To: "A" });
         Assert.Contains(back.Steps, step => step is MoveStep { To: "C" });
     }

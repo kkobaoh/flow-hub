@@ -1,10 +1,10 @@
 # 開発の手引き
 
-CLAUDE.md から、ふだんは読まなくてよい、調べるときに見る部分を移したものです。決めごと（何をしてよいか）は CLAUDE.md にあり、ここには表、図、手順を置きます。
+AGENTS.md から、ふだんは読まなくてよい、調べるときに見る部分を移したものです。決めごと（何をしてよいか）は AGENTS.md にあり、ここには表、図、手順を置きます。
 
 ## 使っているライブラリ
 
-使ってよい条件（商用で使える OSS、コピーレフトでない、ユーザーに確認してから足す）は、CLAUDE.md の「サードパーティーのライブラリ」にあります。
+使ってよい条件（商用で使える OSS、コピーレフトでない、ユーザーに確認してから足す）は、AGENTS.md の「サードパーティーのライブラリ」にあります。
 
 | パッケージ | 用途 | ライセンス |
 |---|---|---|
@@ -21,7 +21,9 @@ CLAUDE.md から、ふだんは読まなくてよい、調べるときに見る�
 | vitest（npm） | 画面のテスト | MIT |
 | jsdom（npm） | 画面のテストで、ブラウザーの代わりをする | MIT |
 | @playwright/test（npm） | 画面を本物のブラウザーで確かめる E2E テスト（Microsoft 製。依存の playwright、playwright-core も Apache-2.0） | Apache-2.0 |
+| mermaid（npm） | 文書の Mermaid の図が描けるかを確かめる（`npm run docs:diagrams`。画面には入らない） | MIT |
 
+- mermaid の依存の **elkjs は EPL-2.0 か GPL-3.0 の選択** です（EPL-2.0 を選ぶ。ファイル単位の弱いコピーレフト）。lightningcss と同じく、開発の道具の中でだけ動き、配る成果物には入らず、手を加えずに使うので、使ってよいことにしています（2026-12-06 に確認）。そのほかの依存は MIT、ISC、BSD、Apache-2.0、Unlicense、dompurify（MPL-2.0 か Apache-2.0 の選択）です。
 - npm のパッケージは、依存しているものも含めてライセンスを確かめています。vite が CSS の処理に使う **lightningcss は MPL-2.0** です（ファイル単位の弱いコピーレフト）。ビルドの道具の中でだけ動き、配る成果物には入らず、手を加えずに使うので、使ってよいことにしています。
 - @microsoft/signalr の依存先（Node.js で動かすときに使う ws、node-fetch、eventsource、fetch-cookie、tough-cookie など）も、MIT、BSD、Unlicense（パブリックドメイン相当）で、コピーレフトのものはありません。
 
@@ -62,6 +64,47 @@ flowchart LR
         IntegrationTests["FlowHub.IntegrationTests"] --> Postgres[("ローカルの PostgreSQL<br/>接続文字列はユーザーシークレット")]
     end
 ```
+
+## プルリクエストの前の確かめ（scripts/check.ps1）
+
+プルリクエストを出す前に、確かめをまとめて流します。社内の CI のパイプラインができたら、**プルリクエストのときだけ**、同じスクリプトを呼びます（流す中身を CI とローカルでそろえるため）。
+
+```powershell
+./scripts/check.ps1                # ふだん
+./scripts/check.ps1 -Integration   # DB の部分（マイグレーションやテーブル）を変えたとき
+./scripts/check.ps1 -Install       # まっさらな環境（CI など）で、先に道具と部品を入れる
+```
+
+| 順 | 確かめ | 中身 |
+|---|---|---|
+| 1 | サーバーのビルド | `dotnet build`（警告はエラー） |
+| 2 | サーバーのテスト | `dotnet test --no-build`（アーキテクチャテストを含む。PostgreSQL は使わない） |
+| 3 | 画面の型チェック | `npm run typecheck` |
+| 4 | 画面のテスト | `npm test`（Vitest） |
+| 5 | 画面のビルド | `npm run build` |
+| 6 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
+| 7 | 文書の図 | `npm run docs:diagrams`（git で管理している `.md` の Mermaid の図を、Chromium で描いて確かめる） |
+| 8 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
+
+- 1つでも失敗したら、そこで止めて 0 以外の終了コードを返します。最後に、確かめごとの結果と時間の表を出します。
+- **PostgreSQL の統合テストは、CI では流しません**（社内で Docker を使えないため）。DB の部分を変えた人が、push する前にローカルで `-Integration` を付けて流します。
+- 本物のサーバーを使う E2E（`npm run e2e`）と応答時間のテストは、時間がかかるので含めません。画面やサーバーの流れを大きく変えたときに、別に流します。
+- Windows PowerShell 5.1 でも PowerShell 7 でも動きます。5.1 は BOM のない UTF-8 を読めないので、`.ps1` は BOM 付きの UTF-8 にします（`.editorconfig`）。
+- Vitest は、ドライブ文字が小文字の場所から流すとテストを見つけられないので、スクリプトの中で大文字にそろえています。
+
+## Node の版
+
+- 画面の開発と確かめには、**Node.js v24.14.1** を使います（`frontend/.nvmrc`、`frontend/package.json` の `engines`）。
+- **v24.15.0 は使いません。** Windows では、ときどきネイティブの異常（終了コード `0xC0000409`、メッセージなし）で落ちます。E2E の途中で Vite や Playwright のワーカーが止まり、「ユーザーとロールを読み込めませんでした」「サーバーとつないでいます」が出て、テストが落ちていました（plan.md LO-4）。
+  - 2026-12-06 に、初期設定の E2E で比べました。v24.15.0 では28回中6回落ち、v24.14.1 では10回中0回でした。似た報告：[nodejs/node#62991](https://github.com/nodejs/node/issues/62991)（v24.15.0 の Windows でのネイティブの異常。v24.14.1 では起きない）。
+  - `scripts/check.ps1` は、v24.15.0 なら始める前に止めます。決めた版と違う版なら、知らせてから流します。
+- 版を上げるときは、初期設定の E2E（`npx playwright test e2e/setup.spec.ts --project=setup`）を10回ほど流し、落ちないことを確かめてから、`.nvmrc` と `engines` を直します。
+
+## 画面のバンドル
+
+- 地図（最初に開く画面）のほかの画面は、**開いたときに読みます**（`frontend/src/app/lazyPages.ts` の `React.lazy`）。はじめに読む量を減らし、Vite の「500KB を超えた」警告を出さないためです。初めて開く画面は、読み終えるまで「画面を読み込んでいます。」を出します。
+- 2026-12-06 時点：はじめに読む JS は 472KB（gzip で 135KB）、画面ごとの JS は 9〜28KB です（分ける前は、1つで 606KB、gzip で 165KB）。
+- 画面を足したら、`lazyPages.ts` に足します。App のテスト（`App.test.tsx`）は、`lazyPages` を、すぐ読み込む画面に差し替えて確かめるので、そちらの差し替えにも足します。
 
 ## 初回起動の設定
 
@@ -213,17 +256,6 @@ sequenceDiagram
 
 管理画面は `GET /identity/user/account` の `userId` と `permissions` で、操作中のユーザーと管理権限を確認します。サーバーは要求ごとにユーザーと現在のロールを照合し、そのロールのパーミッションを返します。
 
-```mermaid
-sequenceDiagram
-    participant UI as ログイン中の管理画面
-    participant API as 認証 API
-    participant DB as 認証 DB
-    UI->>API: GET /identity/user/account（ログイン時の Cookie）
-    API->>DB: セッションを照合し、現在のロールとパーミッションを取得
-    API-->>UI: ユーザー ID、現在のロール名（roleName）、パーミッション
-    UI->>UI: ユーザー管理の操作が可能かを判定
-```
-
 業務画面では操作の HTTP 応答、SignalR の接続交渉とロングポーリングの応答で認証失効を検出します。
 
 業務画面のメニューで「ログアウト」を押したときの流れです。
@@ -275,99 +307,45 @@ sequenceDiagram
     UI->>UI: /login に移動
 ```
 
-運転状態の取得（`GET /system/status`）には通常ログインが必要です。スタートと停止は次の順番で受け付けます。
+### 画面からの操作の共通の流れ
 
-```mermaid
-sequenceDiagram
-    participant UI as 業務画面
-    participant API as 運転状態 API
-    participant DB as 認証 DB
-    participant D as 配車
-    UI->>API: セッションから CSRF トークンを取得
-    UI->>API: POST /system/start または /system/stop（Cookie・トークン付き）
-    API->>DB: 現在のユーザー・ロールの operation 権限を照合
-    alt 通常ログイン済み・操作権限あり・トークン有効
-        API->>D: スタートまたは停止
-        API-->>UI: 204
-    else 受け付け条件を満たさない
-        API-->>UI: 未認証は 401、変更待ち・権限不足は 403、トークン不正は 400
-    end
-```
-
-搬送の取りやめでは、サーバーが現在の権限を確認してから搬送番号を配車へ渡します。
-
-```mermaid
-sequenceDiagram
-    participant UI as 搬送一覧
-    participant API as 搬送 API
-    participant D as 配車
-    UI->>API: POST /transports/{id}/cancel（Cookie・CSRF トークン付き）
-    API->>API: 通常ログイン、現在の transportCancel 権限、トークンを照合
-    alt すべて有効
-        API->>D: 指定した搬送を取りやめる
-        D-->>API: 搬送の段階に応じた結果
-        API-->>UI: 取りやめ結果（未知の搬送番号は 404）
-    else 権限不足
-        API-->>UI: 403
-        UI->>UI: 取りやめる権限がない旨を表示
-    end
-```
-
-ストッカー設定の保存では、画面を開いた後に変更された権限も反映します。
-
-```mermaid
-sequenceDiagram
-    participant UI as 装置とストッカー画面
-    participant API as ストッカー設定 API
-    participant C as 消耗品の管理
-    UI->>API: POST /devices/{deviceId}/stocker-setting（品種別個数、Cookie、CSRF トークン）
-    API->>API: 通常ログインと現在の stockerSetting 権限を照合
-    alt 権限あり・トークン有効
-        API->>C: 指定した装置の設定を保存
-        C-->>API: 保存結果
-        API-->>UI: 保存結果を返す
-    else 権限不足
-        API-->>UI: 403（設定を保持）
-        UI->>UI: 変更する権限がないことを表示
-    end
-```
-
-消耗品の出庫・要確認の修正・指名・指名取消には消耗品操作権限、在庫の手入力（登録・修正・削除）には在庫手入力権限が必要です。どちらも画面を開いた後の権限変更を反映します。
+画面からの操作は、どれも同じ流れで受け付けます。サーバーは、送信のたびに現在の権限を確かめるので、画面を開いたあとに変わった権限も反映します。
 
 ```mermaid
 sequenceDiagram
     participant UI as 業務画面
     participant API as 画面用 API
-    participant Service as 消耗品管理・搬送計画
-    UI->>API: セッション情報を取得
+    participant Target as 渡す先（下の表）
+    UI->>API: GET /identity/user/session
     API-->>UI: CSRF トークン
     UI->>API: 操作を送信（認証 Cookie・CSRF トークン）
-    API->>API: ログイン状態・その操作に必要な現在の権限・トークンを確認
+    API->>API: 通常ログイン・その操作に必要な現在の権限・トークンを確認
     alt 許可
-        API->>Service: 対象の消耗品を操作
-        Service-->>API: 操作結果
+        API->>Target: 操作を実行
+        Target-->>API: 操作結果
         API-->>UI: 操作結果
     else 権限不足
         API-->>UI: 403
-        UI->>UI: 権限がないことを表示
+        UI->>UI: 権限がないことを、操作した場所に表示
     end
 ```
 
-マップ編集画面で下書きを開くときは、閲覧のみのロールでも通常ログインが済んでいれば取得できます。
+| 操作 | 窓口 | 確かめる権限 | 渡す先 | 補足 |
+|---|---|---|---|---|
+| 運転のスタート・停止 | `POST /system/start`、`/system/stop` | operation | 配車 | 成功は 204。未認証は 401、仮パスワードの変更待ちと権限不足は 403、トークン不正は 400。運転状態の取得（`GET /system/status`）は通常ログインだけを確かめる |
+| 搬送の取りやめ | `POST /transports/{id}/cancel` | transportCancel | 配車 | 搬送の段階に応じた結果を返す。未知の搬送番号は 404 |
+| ストッカー設定の保存 | `POST /devices/{deviceId}/stocker-setting`（品種別個数） | stockerSetting | 消耗品の管理 | 権限不足のときは、設定を変えない |
+| 消耗品の出庫・要確認の修正・指名・指名取消 | － | 消耗品操作権限 | 消耗品の管理・搬送計画 | － |
+| 在庫の手入力（登録・修正・削除） | － | 在庫手入力権限 | 消耗品の管理・搬送計画 | － |
+| キャリアの高さの設定・解除 | 対象パネルと高さ（解除時は null）を送る | 操作別の権限 | マップ | 公開中の版の受け渡しパネルに設定する。保存した高さ、解除結果、または変更できない理由を返す |
+| AGV 本体と種類の登録・変更・削除、登録をそろえる | － | 要求された登録操作の権限 | AGV と種類の登録管理 | 交通整理と配車で AGV の登録が食い違い、「登録をそろえる」を選んだ場合も同じ流れ |
+| 消耗品の構成の変更（加工の種類・品種・入庫の予定・装置・ステーション） | － | 構成画面の閲覧権限と、要求された作業の権限 | 消耗品の管理 | － |
+| 緊急停止 | AGV のカード | emergencyStop | 交通整理 | 確認ダイアログを挟まずに送信を始める。受付結果は、状態による拒否とパネル予約による拒否を区別する。権限不足はカードに理由を出す |
+| アラームクリア・位置リセット | AGV のカード | recovery | 交通整理 | 確認ダイアログで確定してから送信する。ほかは緊急停止と同じ |
+| コントロールステータスの切り替え | AGV のカード | 現在と切り替え先がともにオート・割り当て停止なら controlBasic、それ以外は controlAdvanced | 配車・交通整理 | 画面を開いてから AGV の状態が変わる場合があるので、サーバーは交通整理が持つ現在の状態と、指定された切り替え先を組にして判定する。権限不足はカードに理由を出す |
+| マニュアル操作（移動・単発動作・キャリア昇降） | マニュアル操作欄 | manual | 交通整理 | 操作結果、または状態による拒否を返す。権限不足はマニュアル操作欄に理由を出す |
 
-```mermaid
-sequenceDiagram
-    participant UI as マップ編集画面
-    participant API as 画面用 API
-    UI->>API: GET /map/draft
-    alt 未ログイン
-        API-->>UI: 401
-    else 仮パスワード変更待ち
-        API-->>UI: 403
-    else 通常ログイン済み
-        API-->>UI: 下書きの状態・公開版番号・キャリアの高さ
-    end
-```
+マップ編集画面で下書きを開くとき（`GET /map/draft`）は、閲覧のみのロールでも通常ログインが済んでいれば取得できます。未ログインは 401、仮パスワードの変更待ちは 403 で、通常ログイン済みなら下書きの状態・公開版番号・キャリアの高さを返します。
 
 マップの下書きは、保存・検証・公開のたびに現在の編集権限を確認します。検証後に権限が外れた場合も、公開時に拒否します。
 
@@ -409,128 +387,6 @@ sequenceDiagram
             API->>API: 運転状態と AGV の停止を確認し、対象のマップを再検証
             API-->>UI: 公開した版番号、または公開できない理由
         end
-    end
-```
-
-キャリアの高さは公開中の版の受け渡しパネルに設定します。高さを消すときも同じ権限を確認します。
-
-```mermaid
-sequenceDiagram
-    participant UI as マップ編集画面
-    participant API as 画面用 API
-    participant Map as マップ
-    UI->>API: セッション情報を取得
-    API-->>UI: CSRF トークン
-    UI->>API: 対象パネル・高さ（解除時は null）・トークンを送信
-    API->>API: ログイン状態・操作別の権限・トークンを確認（下書き本体の公開には編集権限も必要）
-    alt 権限不足
-        API-->>UI: 403（高さを変更する権限がないことを表示）
-    else 認証・権限・トークンが有効
-        API->>Map: 公開中の受け渡しパネルの高さを設定・解除
-        Map-->>API: 設定結果
-        API-->>UI: 保存した高さ、解除結果、または変更できない理由
-    end
-```
-
-画面から AGV 本体や種類を登録・変更・削除するときは、送信時点で構成を変更する権限があるかを確認します。交通整理と配車で AGV の登録が食い違い、「登録をそろえる」を選んだ場合も同じ流れです。
-
-```mermaid
-sequenceDiagram
-    participant UI as AGV と AGV の種類の登録画面
-    participant API as 画面用 API
-    participant Catalog as AGV と種類の登録管理
-    UI->>API: セッション情報を取得
-    API-->>UI: CSRF トークン
-    UI->>API: 本体や種類の登録・変更・削除、または登録をそろえる要求を送信
-    API->>API: ログイン状態・要求された登録操作の権限・トークンを確認
-    alt 権限不足
-        API-->>UI: 403（登録を変更する権限がないことを表示）
-    else 操作を許可
-        API->>Catalog: 指定された操作を実行
-        Catalog-->>API: 操作結果
-        API-->>UI: 操作結果
-    end
-```
-
-消耗品の構成画面では、加工の種類・品種・入庫の予定・装置・ステーションを変更するたびに、現在の権限を確認します。
-
-```mermaid
-sequenceDiagram
-    participant UI as 消耗品の構成画面
-    participant API as 画面用 API
-    participant Service as 消耗品の管理
-    UI->>API: セッション情報を取得
-    API-->>UI: CSRF トークン
-    UI->>API: 構成の変更内容とトークンを送信
-    API->>API: ログイン状態・構成画面の閲覧権限・要求された作業の権限・トークンを確認
-    alt 権限不足
-        API-->>UI: 403（構成を変更する権限がないことを表示）
-    else 操作を許可
-        API->>Service: 指定された構成変更を実行
-        Service-->>API: 操作結果
-        API-->>UI: 操作結果
-    end
-```
-
-AGV のカードで緊急停止を押すと、確認ダイアログを挟まずに送信を開始します。アラームクリアと位置リセットは確認ダイアログで確定してから送信します。
-
-```mermaid
-sequenceDiagram
-    participant UI as AGV のカード
-    participant API as 画面用 API
-    participant Traffic as 交通整理
-    UI->>API: セッション情報を取得
-    API-->>UI: CSRF トークン
-    UI->>API: 対象 AGV・操作内容・トークンを送信
-    API->>API: ログイン状態・現在の操作権限・トークンを確認
-    Note over API: 緊急停止は emergencyStop、アラームクリアと位置リセットは recovery
-    alt 権限不足
-        API-->>UI: 403（カードに理由を表示）
-    else 操作を許可
-        API->>Traffic: 緊急停止・アラームクリア・位置リセットのいずれかを要求
-        Traffic-->>API: 受付結果
-        API-->>UI: 受付結果（状態による拒否・パネル予約による拒否を区別）
-    end
-```
-
-コントロールステータスの切り替えでは、画面を開いてから AGV の状態が変わる場合があります。サーバーは交通整理が持つ現在の状態と指定された切り替え先を組にして判定します。
-
-```mermaid
-sequenceDiagram
-    participant UI as AGV のカード
-    participant API as 画面用 API
-    participant Fleet as 配車・交通整理
-    UI->>API: セッション情報を取得
-    API-->>UI: CSRF トークン
-    UI->>API: 対象 AGV・切り替え先・トークンを送信
-    API->>API: 通常ログイン・現在の権限・トークンを確認
-    API->>Fleet: 切り替えを要求
-    Note over Fleet: 現在と切り替え先がともにオート・割り当て停止なら controlBasic、それ以外は controlAdvanced
-    alt 必要な権限がある
-        Fleet-->>API: 業務条件を確認して切り替え結果を返す
-        API-->>UI: 受付結果
-    else 権限不足
-        API-->>UI: 403（カードに理由を表示）
-    end
-```
-
-マニュアル操作の移動・単発動作・キャリア昇降は、送信のたびに現在の権限を確認します。
-
-```mermaid
-sequenceDiagram
-    participant UI as マニュアル操作欄
-    participant API as 画面用 API
-    participant Traffic as 交通整理
-    UI->>API: セッション情報を取得
-    API-->>UI: CSRF トークン
-    UI->>API: 対象 AGV・操作内容・トークンを送信
-    API->>API: ログイン状態・manual 権限・トークンを確認
-    alt 権限不足
-        API-->>UI: 403（マニュアル操作欄に理由を表示）
-    else 操作を許可
-        API->>Traffic: 移動・単発動作・キャリア昇降を要求
-        Traffic-->>API: 受付結果
-        API-->>UI: 操作結果、または状態による拒否
     end
 ```
 
@@ -594,6 +450,83 @@ sequenceDiagram
     UI->>API: 一覧を再取得
 ```
 
+## 初期データ
+
+- 設定（`InitialData:Path`）で **ファイルを指定したときだけ** 入れます。開発用の設定（appsettings.Development.json）にだけ書き、本番の設定には書きません。
+- マップ、交通整理、配車、消耗品の管理の **4つの DB がすべて空のときだけ**、まとめて入れます。1つでも中身があれば、何も入れません（複数の DB にまたがる構成が、中途半端に入らないようにするため）。
+- 入れる前に全体を確かめ、**ファイルがない、または中身が正しくないとき** は、何も入れずに、ログに出して **起動しません**。
+- 中身は、動作を確かめやすい小さな構成にします（実際の配置がわかったら合わせます）。
+
+```
+              ST-1           ST-2（ステーション）
+               |              |
+SB ─ P1 ─ P2 ─ P3 ─ P4 ─ SB2         SB, SB2：待機パネル（SB2 は充電ピンあり）
+     |                   |
+     P8 ─ P7 ─ P6 ─ P5
+          |    |
+        DEV-2 DEV-1（装置の受け渡し）
+```
+
+| 構成 | 中身 |
+|---|---|
+| マップ | 通常パネル8枚の環。パネルの間はすべて1000mm、両方向。行き止まりは、ステーションの受け渡し2枚、装置の受け渡し2枚、待機パネル2枚（1枚は充電ピンあり） |
+| AGV | 種類は1つ（前進 500mm/秒、後退 250mm/秒、回転 90度/秒、充電の設定値は既定値）。AGV-1 と AGV-2、キャリアの種類は `tool-carrier` |
+| 消耗品の管理 | ピーラー：加工の種類 `drill`（キャリアに4本）、品種 `DR-5` と `DR-8`。カッター：加工の種類 `cut`、プレートの種類 `cutter-plate`（1枚に4個）、品種 `CT-1`。装置 DEV-1、DEV-2（ストッカー1つ、スロット10個。DEV-2 はプレートの置き場所も2枚）。ストッカーの設定は DEV-1 が `DR-5` 3本・`DR-8` 2本、DEV-2 が `DR-5` 2本と、置き場所1に `CT-1` 2個。ステーション ST-1（ピーラー）、ST-2（カッター）。プレートを運ぶキャリアの種類は `tool-carrier`。入庫の予定と空のプレートはなし（在庫と空のプレートは、シミュレーターの補充で入る） |
+
+## シミュレーター（装置・ステーション・上位システム）
+
+本物の通信ができるまで、装置・ステーション・上位システムのポートは、**自動で完了を返すシミュレーター**（`FlowHub.Simulator`）で仮に実装します。待ち時間は `TimeProvider` で測ります（テストでは早送りできます）。待ち時間の既定値は仮の値で、現場の目安がわかったら合わせます。
+
+| 頼み | シミュレーターがすること | 待ち時間（設定値） |
+|---|---|---|
+| 装置への受け渡しの許可 | 待ち時間のあとに、受け渡しの完了を通知する。出し入れした消耗品の ID は、頼んだとおり | 既定 **10秒** |
+| ステーションへの受け渡しの許可 | 同じ | 既定 **10秒**（装置とは別の設定値） |
+| ステーションへの出庫の頼み | 待ち時間のあとに、ステーションから「出た」を通知する | 既定 **10秒**（受け渡しとは別の設定値） |
+| 上位システムへの補充の頼み | 待ち時間のあとに、頼まれた数だけ **新品** の消耗品を新しい ID（`SIM-品種-連番`）で作り、入庫の予定に登録して、ステーションで読み取った通知を送る。入庫するステーションは設定で指定する（指定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目） | 既定 **60秒** |
+| 上位システムへの段取り替えのエラー | ログに残すだけ | － |
+| ステーションへのプレートの頼み | 応答の待ち時間のあとに、作れるか（そのステーションに在庫と空のプレートがあるか）を応える。作れるなら、作る待ち時間のあとに、指名したものと、そのステーションの在庫の入庫した順に載せて「できた」を通知し、空のプレートを1枚減らした枚数を知らせる | 応答 既定 **5秒**、作る 既定 **30秒** |
+| ステーションでのプレートの受け渡しの許可 | ステーションの待ち時間のあとに、プレートの中身で完了を通知する。降ろすとき（届けずに返したプレート）は、空のプレートを1枚増やした枚数も知らせる | 既定 **10秒** |
+| 装置でのプレートの受け渡しの許可 | 装置の待ち時間のあとに、頼んだとおりの完了を通知する。降ろしたら、使い終わる時間のあとに、その置き場所のプレートごとの回収を指示する。積んだ（回収した）プレートをステーションで降ろしたら、空のプレートを1枚増やした枚数を知らせる | 受け渡し 既定 **10秒**、使い終わる 既定 **5分** |
+| ステーションへの出す消耗品の頼み | すぐに、指名したものと、そのステーションの在庫の入庫した順（先入れ先出し）で選んだ ID を返す（除いてほしい ID は選ばない）。足りなければ、あるぶんだけ返す | なし（すぐ返す） |
+| 上位システムへの空のプレートが足りない知らせ | 補充の待ち時間のあとに、人が空のプレートを1枚足したものとして、増やした枚数を知らせる | 既定 **60秒**（補充と同じ設定値） |
+
+- 空のプレートの枚数の知らせの番号は、ステーションごとに、起動して最初の知らせを振り直しの印（-1）にし、そのあと 1 から付けます。
+
+- いつも頼んだとおりに完了します。時間のばらつきや、エラー（照合のエラー、空きスロットがないなど）は起こしません。必要になったら足せる作りにします。
+- AGV は、本物か、下の **AGV のシミュレーター** がつないでくる前提です。
+
+## AGV のシミュレーター（tools/FlowHub.AgvSimulator）
+
+本物の AGV のかわりに、**別のプロセス** で、本物と同じく HTTP でシステムにつなぎます（[agv-protocol.md](agv-protocol.md)）。`src/` のプロジェクトは参照しません（通信の仕様だけを知る。アーキテクチャテストで守らせる）。
+
+```powershell
+dotnet run --project tools/FlowHub.AgvSimulator -- --server http://localhost:5020 --agvs AGV-1,AGV-2 --charge-panels SB2
+dotnet run --project tools/FlowHub.AgvSimulator -- --config agv-sim.json   # 細かい設定はファイルで（項目は下の表の名前）
+```
+
+- 起動したら、システムが把握していた位置を聞き（わかれば、そこから始める）、今の充電残量を知らせ、コマンドを `lastReceived=-1` から取りに行きます（再起動と同じ）。位置がわからなければ、本物と同じく、**画面で位置リセットするのを待ちます**。
+- 受け取ったコマンドと、送った通知を、ログ（コンソール）に出します。止めるときは Ctrl+C です。
+
+| 設定（JSON の名前） | 中身 | 既定値 |
+|---|---|---|
+| `server`（`--server`） | つなぐシステムの URL | `http://localhost:5020` |
+| `agvs`（`--agvs`） | 動かす AGV の ID | `AGV-1` |
+| `chargePanels`（`--charge-panels`） | 充電ピンのあるパネルの ID（シミュレーターはマップを知らないので渡す） | なし |
+| `speedMmPerSecond` | 走る速さ。前進・後退にかかる時間は、距離をこれで割る | 500 |
+| `rotateSecondsPer90Degrees` | 90度の回転にかかる秒数（近いほうに回った角度に比例） | 2 |
+| `carrierSeconds` | キャリアを上げる、下げるのにかかる秒数 | 3 |
+| `measuredHeightMm` | 高さのないキャリアを下げるコマンドで、測ったことにする高さ | 100 |
+| `initialBatteryPercent` | 起動したときの充電残量 | 100 |
+| `drainMmPerPercent` | 充電残量が 1% 減るまでに走る距離（mm） | 10000（10m） |
+| `chargeSecondsPerPercent` | 充電ピンのあるパネルに停車している間、1% 増えるまでの秒数 | 10 |
+
+- 動作コマンドは、受け取ったらすぐ受信を知らせ、動作ごとに、かかる時間のあとで完了を知らせます。次の動作は、前の動作を終えた時刻から始めます。
+- 緊急停止は、すぐに残りの動作を捨て、アラームにしてエラー（`serverRequestedStop`）を知らせます。アラームの間は、動作とキャリアのコマンドを動かさず、ログに残します。アラームクリアで戻ります。
+- 充電残量が 0% になったら、充電切れのエラー（`batteryDepleted`）を知らせて止まります（アラームになる）。
+- 位置リセットを終えたら、今の充電残量も知らせます（登録されたばかりの AGV の残量を、システムが知るため）。
+- つながらない・時間切れなら、1秒待ってやり直します。通知は出した順に送り、送れなかった通知は同じものを送り直します（順番を崩さない）。読めない・登録されていないと断られた通知は、ログに残して送り直しません。
+- 時間のばらつきや、緊急停止・充電切れ以外のエラー（バンパー、十字の検出漏れなど）は、まだ起こしません。
+
 ## 新しい機能をどこに置くか
 
 新しい機能を、別のプロジェクト（コンテキスト）に分けるか、既存のプロジェクトに足すかは、次の指標で決めます。
@@ -623,15 +556,16 @@ sequenceDiagram
 1. 組み立てでつなぐだけで済むかを見る。
 2. 分ける理由に当てはまるかを見る。当てはまらなければ、既存のプロジェクトに足す。
 3. 迷ったら、まず同じプロジェクトの中で切り離しておく。分けるのはあとからでもできるが、まとめ直すのは高くつくため。
-4. 分けると決めたら、依存の向きの決まり（`tests/FlowHub.ArchitectureTests/ContextRules.cs`）と、CLAUDE.md のコンテキストの表・図、ディレクトリを、一緒に直す。
-- 分けるか足すかは、構成の決めごとなので、ユーザーに確認してから決めます。
+4. 分けると決めたら、依存の向きの決まり（`tests/FlowHub.ArchitectureTests/ContextRules.cs`）と、AGENTS.md のコンテキストの表・図、ディレクトリを、一緒に直す。
 
 ## ディレクトリ
 
 ```
 src/
   FlowHub.BuildingBlocks/
-  FlowHub.Map/
+  FlowHub.Map/           （コンテキストは、どれも下に2つのプロジェクトを持つ）
+    FlowHub.Map/           本体（Domain、Application、Infrastructure、直下の入り口）
+    FlowHub.Map.Contracts/ ほかのコンテキストに見せる型
   FlowHub.Routing/
   FlowHub.PathPlanning/
   FlowHub.Notifications/
@@ -644,7 +578,7 @@ src/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/
 clients/                 （配る DLL。netstandard2.0。既存の決まりのまま）
-  FlowHub.Client/
+  FlowHub.Client/          （まだ取り込んでいない。置き場とビルドの設定だけを用意している）
 tests/
   FlowHub.Api.Tests/
   FlowHub.BuildingBlocks.Tests/
@@ -660,6 +594,85 @@ tests/
   FlowHub.Simulator.Tests/
   FlowHub.Gateway.Tests/
   FlowHub.IntegrationTests/
+  FlowHub.PerformanceTests/  （応答時間を測る。ふだんの dotnet test には含めない）
   FlowHub.ArchitectureTests/
 frontend/            （画面。React + TypeScript + Vite + Tailwind CSS + Vitest + Storybook）
+docs/                （仕様と手引き。一覧は AGENTS.md の「ドキュメント」）
+  diagrams/            全体の図
+    projects/            プロジェクトごとの図（システム構成、ユースケース、ドメインモデル、オブジェクト）
 ```
+
+### コンテキストの中
+
+どのコンテキストも、ディレクトリの下に、本体と Contracts の2つのプロジェクトを持ち、同じフォルダ（名前空間）に分けます。配車を例にします。
+
+```
+FlowHub.Dispatching/              コンテキストのディレクトリ
+  FlowHub.Dispatching.Contracts/    Contracts のプロジェクト：ほかのコンテキストに見せる型（public）
+    TransportId.cs                    ID などの値の型
+    TransportOrder.cs                 外に渡すと決めた形
+    IDispatchingService.cs            窓口のインターフェース
+    DispatchingEvents.cs              イベント
+  FlowHub.Dispatching/              本体のプロジェクト
+    Domain/                           中の判断と計算（internal）
+      Transport.cs
+    Application/                      中の窓口とポート。ロック、後始末、決まりごと
+      DispatchingService.cs
+    Infrastructure/                   DB の実装（internal）。外に見せるのは DispatchingDatabase だけ
+      Migrations/
+```
+
+- 本体は、自分の Contracts と、依存してよい相手の **Contracts だけ** を参照します。相手の本体（Domain、Application、Infrastructure）は、コンパイルの時点で使えません。
+- Contracts は、本体を参照しません（依存してよい相手の Contracts と BuildingBlocks だけ）。値の型を作るときの検証に要る部品は、Contracts に `internal` で置きます（例：マップの `MapValidator`、ルーティングの `Angles`）。
+- Contracts の `internal`（外から作らせないコンストラクターなど）は、`InternalsVisibleTo` で、本体とテストにだけ見せます。
+- 相手の入り口や窓口は、Contracts のインターフェースで受け取り、本物は組み立て（`FlowHub.Api`）が作って渡します。本体まで参照する例外（`ContextRules.cs` の `MayReferenceImplementation`）は、今はありません。
+  - 交通整理は、経路の計算を `IRoutePlanner`、`IPathPlanner` で受け取る（本物は `RoutePlanner`、`PrioritizedPlanner`）。
+  - 消耗品の搬送計画は、消耗品の管理を `IConsumablesPlanning` で受け取る（本物は `ConsumablesService`）。
+  - Gateway は、交通整理の AGV とのやり取りの入り口を `IAgvLink` で受け取る（本物は `AgvLink`）。
+  - Simulator は、通知を送る先を自分のポート（`ISimulationTarget`）で受け取る（消耗品の管理に渡す部品は、組み立ての `ConsumablesSimulationTarget`）。
+
+| 置き場 | 置くもの | 公開 | 変えるとき |
+|---|---|---|---|
+| Contracts のプロジェクト | ほかのコンテキストに見せる型：ID などの値の型、外に渡すと決めた形、窓口のインターフェース、イベント、組み立てが差すポート | public | 使う側への影響を考える（軽々しく変えない） |
+| `Domain/` | 判断と計算（副作用なし） | internal | 自由に直せる |
+| `Application/` | 窓口の実装、ロック、後始末、残す先のポート | internal（組み立てが作る窓口だけ public） | 自由に直せる |
+| `Infrastructure/` | DB や通信の実装 | internal（DB を開く入り口 `…Database` だけ public） | 自由に直せる |
+| 本体の直下 | 入り口（DB を使わない窓口を作るクラス、DB を使わないときの実装、計算を始めるクラス） | public | 使う側への影響を考える |
+
+配車コンテキストでは、次のように型を参照します。矢印は、参照する側から参照される側へ向かいます。
+
+```mermaid
+flowchart LR
+    Caller["ほかのコンテキスト"]
+    subgraph Dispatching["配車コンテキスト"]
+        I["Infrastructure<br/>DB への読み書き"]
+        A["Application<br/>処理の進行と保存の指示"]
+        D["Domain<br/>業務上の判断と状態遷移"]
+        C["Contracts<br/>公開窓口・ID・データ型・イベント"]
+        I -->|"保存用インターフェースを実装する"| A
+        A -->|"搬送の状態遷移を依頼する"| D
+        A -->|"公開窓口を実装する"| C
+        D -->|"搬送 ID などを使う"| C
+        I -->|"公開する型を使う"| C
+    end
+    Caller -->|"公開窓口を使う"| C
+```
+
+実行時には、Application の `DispatchingRegistry` が `IDispatchingRegistryRepository` を通して保存を依頼し、Infrastructure が DB に書き込みます。保存用インターフェースを Application が定義するため、コードの依存は図のとおり Infrastructure から Application に向かいます。
+
+- 名前空間は、プロジェクトとフォルダに合わせます（例：`FlowHub.Map.Contracts`、`FlowHub.Map.Application`）。
+- Routing と PathPlanning は、状態を持たない計算だけなので、`Application/` と `Infrastructure/` を持ちません。本体の直下の `RoutePlanner`、`PrioritizedPlanner` が計算を始める入り口で、中の部品は `Domain/` に置きます（Routing とマップは、今は `Domain/` に置く部品がありません）。
+- アーキテクチャテストで、次を守らせます。
+  - コンテキストのディレクトリには、本体と Contracts の2つのプロジェクトだけを置く
+  - Contracts の名前空間の型は、Contracts のプロジェクトにだけ置く
+  - 参照してよいのは、相手の Contracts だけ（例外は `ContextRules.cs` に書いた相手）
+  - 本体の直下の公開の型は入口のクラスだけ（インターフェース、record、enum、struct は Contracts に置く）
+  - `Infrastructure/` が公開するのは、DB を開く入り口だけ
+  - 使う側（`FlowHub.Api`、Gateway、Simulator）が使う `Infrastructure/` の型も、DB を開く入り口だけ
+  - ほかのコンテキストに見せる値の型は struct にしない（`default` で検証を通らずに作れるため）
+  - Contracts の型は、null で意味（「なし」「わからない」など）を表さない（null になりうる項目を置かず、状態ごとの型で表す）
+  - 層の間の依存の向き
+- 利用者とロール（Identity）は、管理の操作（管理者か確かめる → 重なりや最後の管理者を確かめる → 書き込む）を1つの DB のトランザクションにするため、**作業の単位のポート**（`Application/IIdentityStore.cs` の `IIdentityWork`）を使います。
+  - Application が `BeginAdministrationAsync` で作業を始め（トランザクションを開き、管理者のロールの行を押さえる）、読んで、決まりごとで判断し、書いて、`CommitAsync` で確定します。確定しないまま閉じたら、書いたものは捨てます。
+  - 利用者の書き換えは、読んだときの版を確かめて書きます。ほかで書き換わっていたら（ログインの失敗の数え直しなど）、操作をはじめからやり直します。
+  - 決まりごとは Application（`UserLoginService`、`FirstAdministratorService`）と Domain に、DB とのやり取りは Infrastructure（`DbIdentityStore`）に置きます。

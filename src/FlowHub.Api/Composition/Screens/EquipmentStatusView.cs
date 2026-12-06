@@ -1,4 +1,5 @@
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 
@@ -31,6 +32,9 @@ internal sealed record DeviceStatusView(
     IReadOnlyList<HeldView> Handover,
     string Panel)
 {
+    /// <summary>プレートの置き場所ごとの設定（置き場所の番号の順）。</summary>
+    public IReadOnlyList<PlatePlaceView> PlatePlaces { get; init; } = [];
+
     public static DeviceStatusView From(DeviceStatus status)
     {
         ArgumentNullException.ThrowIfNull(status);
@@ -40,12 +44,15 @@ internal sealed record DeviceStatusView(
             status.CollectWaiting,
             [.. status.MismatchedSlots.Select(s => new SlotView(s.Stocker, s.Slot))],
             [.. status.SetupErrors.Select(v => v.Value)],
-            [.. status.Stocker.Select(l => new StockerLineView(l.Variety.Value, l.Target, l.Have))],
+            [.. status.Stocker.Select(StockerLineView.From)],
             new SlotSummaryView(status.Slots.Total, status.Slots.Free, status.Slots.Delivering),
             [.. status.Processing.Select(HeldView.From)],
             [.. status.StockerSlots.Select(StockerSlotView.From)],
             [.. status.Handover.Select(HeldView.From)],
-            status.TransferPanel.Value);
+            status.TransferPanel.Value)
+        {
+            PlatePlaces = [.. status.PlatePlaces.Select(PlatePlaceView.From)],
+        };
     }
 
     public bool Equals(DeviceStatusView? other) =>
@@ -60,7 +67,8 @@ internal sealed record DeviceStatusView(
         && Processing.SequenceEqual(other.Processing)
         && StockerSlots.SequenceEqual(other.StockerSlots)
         && Handover.SequenceEqual(other.Handover)
-        && Panel == other.Panel;
+        && Panel == other.Panel
+        && PlatePlaces.SequenceEqual(other.PlatePlaces);
 
     public override int GetHashCode() => HashCode.Combine(Id, Shortage, CollectWaiting, Slots);
 }
@@ -68,9 +76,122 @@ internal sealed record DeviceStatusView(
 /// <summary>ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。</summary>
 internal sealed record SlotView(int Stocker, int Slot);
 
-internal sealed record StockerLineView(string Variety, int Target, int Have);
+/// <summary>ストッカーの設定の1行。優先度は、装置ごとの優先度の順位（設定していなければ null）。</summary>
+internal sealed record StockerLineView(string Variety, int Target, int Have, int? Priority)
+{
+    public static StockerLineView From(StockerLine line) => new(
+        line.Variety.Value,
+        line.Target,
+        line.Have,
+        line.Priority switch
+        {
+            RankedDevicePriority ranked => ranked.Rank,
+            UnrankedDevicePriority => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line.Priority, "知らない優先度です。"),
+        });
+}
 
 internal sealed record SlotSummaryView(int Total, int Free, int Delivering);
+
+/// <summary>プレートの置き場所1つの設定とプレート。優先度は、装置ごとの優先度の順位（設定していなければ null）。</summary>
+internal sealed record PlatePlaceView(int Place, IReadOnlyList<PlaceCountView> Counts, int? Priority)
+{
+    public PlacePlateView Plate { get; init; } = PlacePlateView.None;
+
+    public static PlatePlaceView From(PlatePlaceLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return new PlatePlaceView(
+            line.Place,
+            [.. line.Counts.Select(c => new PlaceCountView(c.Variety.Value, c.Count))],
+            line.Priority switch
+            {
+                RankedDevicePriority ranked => ranked.Rank,
+                UnrankedDevicePriority => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(line), line.Priority, "知らない優先度です。"),
+            })
+        {
+            Plate = PlacePlateView.From(line.Plate),
+        };
+    }
+
+    public bool Equals(PlatePlaceView? other) => other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate;
+
+    public override int GetHashCode() => HashCode.Combine(Place, Priority);
+}
+
+/// <summary>置き場所の設定の1行。</summary>
+internal sealed record PlaceCountView(string Variety, int Count);
+
+/// <summary>置き場所のプレート。</summary>
+/// <param name="Kind"><c>none</c>（ない）、<c>requested</c>（ステーションに頼んでいる）、<c>placed</c>（置いてある）。</param>
+/// <param name="Request">頼んだプレートの番号（<c>requested</c> のときだけ）。</param>
+/// <param name="Station">頼んだステーション（<c>requested</c> のときだけ）。</param>
+/// <param name="Stage">頼みの段階（<c>requested</c> のときだけ。<see cref="PlateStageText"/>）。</param>
+/// <param name="Consumables">載っている消耗品（<c>placed</c> のときだけ。ほかは空）。</param>
+internal sealed record PlacePlateView(string Kind, long? Request, string? Station, string? Stage, IReadOnlyList<HeldView> Consumables)
+{
+    public static PlacePlateView None { get; } = new("none", null, null, null, []);
+
+    public static PlacePlateView From(PlacePlate plate) => plate switch
+    {
+        NoPlacePlate => None,
+        RequestedPlacePlate requested => new PlacePlateView("requested", requested.Request.Value, requested.Station.Value, PlateStageText.Of(requested.Stage), []),
+        PlacedPlacePlate placed => new PlacePlateView("placed", null, null, null, [.. placed.Consumables.Select(HeldView.From)])
+        {
+            PlateType = placed.PlateType.Value,
+            Recovery = PlateRecoveryView.From(placed.Recovery),
+        },
+        _ => throw new InvalidOperationException($"知らない置き場所のプレートです（{plate}）。"),
+    };
+
+    /// <summary>置いてあるプレートの種類（<c>placed</c> のときだけ）。</summary>
+    public string? PlateType { get; init; }
+
+    /// <summary>置いてあるプレートの回収の様子（<c>placed</c> のときだけ）。</summary>
+    public PlateRecoveryView? Recovery { get; init; }
+
+    public bool Equals(PlacePlateView? other) =>
+        other is not null && Kind == other.Kind && Request == other.Request && Station == other.Station && Stage == other.Stage && Consumables.SequenceEqual(other.Consumables)
+        && PlateType == other.PlateType && Recovery == other.Recovery;
+
+    public override int GetHashCode() => HashCode.Combine(Kind, Request);
+}
+
+/// <summary>置き場所のプレートの回収の様子。</summary>
+/// <param name="State"><c>none</c>（回収しない）、<c>decided</c>（回収すると決めた。まだ頼んでいない）、<c>requested</c>（回収の搬送を頼んだ）。</param>
+/// <param name="Reason"><c>allDiscarded</c>（すべて廃棄になった）か <c>deviceInstruction</c>（装置の指示）。<c>none</c> のときは null。</param>
+/// <param name="Transport">頼んだ搬送の番号（<c>requested</c> のときだけ）。</param>
+/// <param name="WaitingForProcessing">加工部に取り込んでいるものが戻るのを待っている（<c>decided</c> のときだけ true になりうる）。</param>
+internal sealed record PlateRecoveryView(string State, string? Reason, long? Transport, bool WaitingForProcessing)
+{
+    public static PlateRecoveryView From(PlateRecoveryStatus status) => status switch
+    {
+        NoPlateRecovery => new("none", null, null, false),
+        PlateRecoveryDecided decided => new("decided", ReasonText(decided.Reason), null, decided.WaitingForProcessing),
+        PlateRecoveryRequested requested => new("requested", ReasonText(requested.Reason), requested.Transport.Value, false),
+        _ => throw new InvalidOperationException($"知らない回収の様子です（{status}）。"),
+    };
+
+    private static string ReasonText(PlateRecoveryReason reason) => reason switch
+    {
+        PlateRecoveryReason.AllDiscarded => "allDiscarded",
+        PlateRecoveryReason.DeviceInstruction => "deviceInstruction",
+        _ => throw new InvalidOperationException($"知らない回収のわけです（{reason}）。"),
+    };
+}
+
+/// <summary>頼んだプレートの段階の文字：<c>requested</c>（応答を待っている）、<c>accepted</c>（作れると応答があった）、<c>made</c>（できた）。</summary>
+internal static class PlateStageText
+{
+    public static string Of(PlateRequestStage stage) => stage switch
+    {
+        PlateRequestStage.Requested => "requested",
+        PlateRequestStage.Accepted => "accepted",
+        PlateRequestStage.Made => "made",
+        _ => throw new InvalidOperationException($"知らない頼みの段階です（{stage}）。"),
+    };
+}
 
 /// <summary>スロットと、その中身（空いていれば null）。</summary>
 internal sealed record StockerSlotView(int Stocker, int Slot, HeldView? Consumable)
@@ -100,7 +221,7 @@ internal sealed record HeldView(string Id, string? Variety, string? Condition, b
     public static HeldView From(HeldConsumable held)
     {
         ArgumentNullException.ThrowIfNull(held);
-        return new HeldView(held.Id.Value, held.Variety?.Value, ConditionText.Of(held.Variety, held.Condition), held.Mismatched, held.DiscardRequested, RecoveryView.From(held.Recovery));
+        return new HeldView(held.Id.Value, (held.Variety as KnownVariety)?.Variety.Value, ConditionText.Of((held.Variety as KnownVariety)?.Variety, held.Condition), held.Mismatched, held.DiscardRequested, RecoveryView.From(held.Recovery));
     }
 }
 
@@ -139,8 +260,18 @@ internal sealed record StationStatusView(string Id, int NeedsCheck, int Replenis
             status.ReplenishWaiting,
             [.. status.Stock.Select(l => new StationLineView(l.Variety.Value, l.Available, l.Reserved, l.ReplenishWaiting))],
             [.. status.Items.Select(StationItemView.From)],
-            status.TransferPanel.Value);
+            status.TransferPanel.Value)
+        {
+            EmptyPlates = [.. status.EmptyPlates.Select(e => new PlateTypeCountView(e.PlateType.Value, e.Count))],
+            PlateRequests = [.. status.PlateRequests.Select(StationPlateRequestView.From)],
+        };
     }
+
+    /// <summary>プレートの種類ごとの空のプレートの枚数。</summary>
+    public IReadOnlyList<PlateTypeCountView> EmptyPlates { get; init; } = [];
+
+    /// <summary>このステーションに頼んでいるプレート（頼んだ順）。</summary>
+    public IReadOnlyList<StationPlateRequestView> PlateRequests { get; init; } = [];
 
     public bool Equals(StationStatusView? other) =>
         other is not null
@@ -149,12 +280,39 @@ internal sealed record StationStatusView(string Id, int NeedsCheck, int Replenis
         && ReplenishWaiting == other.ReplenishWaiting
         && Stock.SequenceEqual(other.Stock)
         && Items.SequenceEqual(other.Items)
-        && Panel == other.Panel;
+        && Panel == other.Panel
+        && EmptyPlates.SequenceEqual(other.EmptyPlates)
+        && PlateRequests.SequenceEqual(other.PlateRequests);
 
     public override int GetHashCode() => HashCode.Combine(Id, NeedsCheck, ReplenishWaiting);
 }
 
 internal sealed record StationLineView(string Variety, int Available, int Reserved, int ReplenishWaiting);
+
+internal sealed record PlateTypeCountView(string PlateType, int Count);
+
+/// <summary>ステーションに頼んでいるプレート（中身の意味は <see cref="StationPlateRequest"/>）。段階は <see cref="PlateStageText"/>。</summary>
+internal sealed record StationPlateRequestView(long Request, string Device, int Place, IReadOnlyList<PlaceCountView> Contents, string Stage, DateTimeOffset RequestedAt, bool Unanswered)
+{
+    public static StationPlateRequestView From(StationPlateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new StationPlateRequestView(
+            request.Request.Value,
+            request.Device.Value,
+            request.Place,
+            [.. request.Contents.Select(c => new PlaceCountView(c.Variety.Value, c.Count))],
+            PlateStageText.Of(request.Stage),
+            request.RequestedAt,
+            request.Unanswered);
+    }
+
+    public bool Equals(StationPlateRequestView? other) =>
+        other is not null && Request == other.Request && Device == other.Device && Place == other.Place && Contents.SequenceEqual(other.Contents)
+        && Stage == other.Stage && RequestedAt == other.RequestedAt && Unanswered == other.Unanswered;
+
+    public override int GetHashCode() => HashCode.Combine(Request, Stage);
+}
 
 /// <summary>ステーションにある消耗品。</summary>
 /// <param name="Condition"><c>new</c> か <c>used</c>。品種がわからないものは null。</param>
@@ -163,7 +321,7 @@ internal sealed record StationItemView(string Id, string? Variety, string? Condi
     public static StationItemView From(StationItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new StationItemView(item.Id.Value, item.Variety?.Value, ConditionText.Of(item.Variety, item.Condition), item.ArrivedAt, StationItemStateView.From(item.State));
+        return new StationItemView(item.Id.Value, (item.Variety as KnownVariety)?.Variety.Value, ConditionText.Of((item.Variety as KnownVariety)?.Variety, item.Condition), item.ArrivedAt, StationItemStateView.From(item.State));
     }
 }
 

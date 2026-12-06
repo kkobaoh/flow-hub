@@ -28,6 +28,9 @@ export function heading(degrees: number): Heading {
 
 export type PanelType = 'Normal' | 'Transfer' | 'Standby' | 'SpecialTransfer';
 
+/** キャリアの高さを持てるパネル（受け渡しパネルと、特殊消耗品受け渡しパネル）か。 */
+export const holdsCarrierHeight = (type: PanelType): boolean => type === 'Transfer' || type === 'SpecialTransfer';
+
 /** 十字のずれ（mm）。東と南を正にする。 */
 export interface OffsetMm {
   readonly x: number;

@@ -20,6 +20,17 @@ const meta = {
     onRegister: () => Promise.resolve(null),
     onEdit: () => Promise.resolve(null),
     onDelete: () => Promise.resolve(null),
+    onLoadHistory: () =>
+      Promise.resolve({
+        hasMore: true,
+        entries: [
+          { at: new Date('2026-11-18T09:12:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'handover', device: 'DEV-1' }, to: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 1 } } },
+          { at: new Date('2026-11-18T09:10:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'DEV-1' } } },
+          { at: new Date('2026-11-18T09:02:00+09:00'), category: 'designation', change: { kind: 'designated', operator: 'tanaka', device: 'DEV-1' } },
+          { at: new Date('2026-11-17T16:40:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'outside' }, to: { kind: 'station', station: 'ST-1' } } },
+        ],
+      }),
+    historyStorage: null,
   },
   decorators: [
     (Story) => (

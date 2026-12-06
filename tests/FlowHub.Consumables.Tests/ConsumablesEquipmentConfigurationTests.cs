@@ -1,7 +1,10 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -21,7 +24,12 @@ public class ConsumablesEquipmentConfigurationTests
 
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -36,11 +44,20 @@ public class ConsumablesEquipmentConfigurationTests
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -63,17 +80,61 @@ public class ConsumablesEquipmentConfigurationTests
     {
         public List<string> Calls { get; } = [];
 
-        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts) => Calls.Add($"setting {device}");
+        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) => Calls.Add($"setting {device}");
 
         public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable}");
 
         public void RemoveExpectedArrival(ConsumableId consumable) => Calls.Add($"arrival- {consumable}");
 
-        public void SaveProcessType(ProcessTypeSettings settings) => Calls.Add($"process {settings.Id}");
+        public void SaveProcessType(ProcessTypeId processType) => Calls.Add($"process {processType}");
 
         public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
 
-        public void SaveVariety(VarietyId variety, ProcessTypeId processType) => Calls.Add($"variety {variety}");
+        public void SaveKind(ConsumableKindSettings settings) => Calls.Add($"kind {settings.Kind}");
+
+        public void SavePlateType(PlateTypeSettings settings) => Calls.Add($"plate {settings.Id}");
+
+        public void DeletePlateType(PlateTypeId plateType) => Calls.Add($"plate- {plateType}");
+
+        public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety}");
+
+        public void SaveStationSelection(StationSelectionRule rule) => Calls.Add($"selection {rule}");
+
+        public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
+
+        public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
+
+        public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
+
+        public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
+
+        public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
+
+        public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
+
+        public void SaveConsumable(StoredConsumable record)
+        {
+        }
+
+        public void DeleteConsumable(ConsumableId id)
+        {
+        }
+
+        public void SaveOutstandingReplenishment(VarietyId variety, int count)
+        {
+        }
+
+        public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
+
+        public void DeletePlateRecovery(DeviceId device, int place) => Calls.Add($"recovery- {device} {place}");
+
+        public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
+
+        public void DeletePlateNeededSince(DeviceId device, int place) => Calls.Add($"since- {device} {place}");
+
+        public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
+
+        public void DeleteRefusedStation(StationId station) => Calls.Add($"refused- {station}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
@@ -95,16 +156,17 @@ public class ConsumablesEquipmentConfigurationTests
         var events = new RecordingPublisher();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), SlotsPerStocker: [2, 2]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("PS1")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
+        service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
         return new Fixture(service, saved, events);
     }
 
     private static DeviceLayout Layout(string id, string panel, params int[] slots) => new(new DeviceId(id), new PanelId(panel), slots);
 
     private static Task<ManualEntryResult> PutAsync(Fixture f, string id, ConsumableLocation location) =>
-        f.Service.RegisterManuallyAsync(new ConsumableId(id), VarietyA, ConsumableCondition.New, location, None);
+        f.Service.RegisterManuallyAsync(new ConsumableId(id), VarietyA, ConsumableCondition.New, location, new OperatorName("tester"), None);
 
     // ---- 装置 ----
 
@@ -138,7 +200,7 @@ public class ConsumablesEquipmentConfigurationTests
 
         Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.AddDeviceAsync(Layout("D2", "N1", 3), Panels, None));
         Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.AddDeviceAsync(Layout("D2", "PS1", 3), Panels, None));
-        Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PD1")), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PD1"), [ConsumableKind.Peeler]), Panels, None));
         Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.UpdateDeviceAsync(Layout("D1", "PS1", 2, 2), Panels, None));
         Assert.Empty(f.Saved.Calls);
     }
@@ -196,9 +258,9 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteDeviceAsync(Device, None));
         f.Service.ReleaseReservations([new ConsumableId("C1")]);
 
-        Assert.Equal(DesignationResult.Designated, f.Service.Designate(Device, new ConsumableId("C2")));
+        Assert.Equal(DesignationResult.Designated, f.Service.Designate(Device, new ConsumableId("C2"), new OperatorName("tester")));
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteDeviceAsync(Device, None));
-        f.Service.CancelDesignation(new ConsumableId("C2"));
+        f.Service.CancelDesignation(new ConsumableId("C2"), new OperatorName("tester"));
 
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteDeviceAsync(Device, None));
     }
@@ -245,14 +307,14 @@ public class ConsumablesEquipmentConfigurationTests
     // ---- ステーション ----
 
     [Fact]
-    public async Task ステーションは1台だけで2台目は断る()
+    public async Task ステーションは何台でも加えられる()
     {
         var f = Setup();
 
-        var result = await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS2")), Panels, None);
+        var result = await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None);
 
-        Assert.Equal(ConfigurationChangeResult.StationLimit, result);
-        Assert.Empty(f.Saved.Calls);
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal([Station, new StationId("S2")], f.Service.Stations);
     }
 
     [Fact]
@@ -260,11 +322,11 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2")), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
         Assert.Equal(new PanelId("PS2"), f.Service.StationEndpoint(Station).Panel);
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteStationAsync(Station, None));
         Assert.Empty(f.Service.Stations);
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS1")), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS1"), [ConsumableKind.Peeler]), Panels, None));
 
         Assert.Equal(["station S1 PS2", "station- S1", "station S2 PS1"], f.Saved.Calls);
     }
@@ -275,11 +337,11 @@ public class ConsumablesEquipmentConfigurationTests
         var f = Setup();
         Assert.Equal(ManualEntryResult.Saved, await PutAsync(f, "C1", new AtStation(Station)));
 
-        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2")), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteStationAsync(Station, None));
 
         // 装置のストッカーへ移し、回収の予約が残っているあいだも、運び先のステーションは使われている
-        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("C1"), VarietyA, ConsumableCondition.Used, new InStocker(Device, new SlotRef(1, 1)), None));
+        Assert.Equal(ManualEntryResult.Saved, await f.Service.EditManuallyAsync(new ConsumableId("C1"), VarietyA, ConsumableCondition.Used, new InStocker(Device, new SlotRef(1, 1)), new OperatorName("tester"), None));
         f.Service.ReserveForRecovery([new ConsumableId("C1")]);
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteStationAsync(Station, None));
         f.Service.ReleaseReservations([new ConsumableId("C1")]);
@@ -291,7 +353,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateStationAsync(new StationLayout(new StationId("S9"), new PanelId("PS2")), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateStationAsync(new StationLayout(new StationId("S9"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
         Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteStationAsync(new StationId("S9"), None));
     }
 
@@ -313,6 +375,6 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal([new SlotRef(2, 1)], d1.OccupiedSlots);
         Assert.True(d1.InUse);
         Assert.False(configuration.Devices[1].InUse);
-        Assert.Equal([new StationConfigurationView(Station, new PanelId("PS1"), InUse: false)], configuration.Stations);
+        Assert.Equal([new StationConfigurationView(Station, new PanelId("PS1"), InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
     }
 }

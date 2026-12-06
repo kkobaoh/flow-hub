@@ -19,4 +19,13 @@ public sealed record SimulatorOptions
 
     /// <summary>補充を入庫するステーションの ID。指定がなければ、ID の順で一番目のステーション。</summary>
     public string? ReplenishmentStation { get; init; }
+
+    /// <summary>ステーションにプレートを頼んでから、作れるかを応えるまでの待ち時間（既定は5秒）。</summary>
+    public TimeSpan PlateAnswerDelay { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>作れると応えてから、プレートができたと知らせるまでの待ち時間（既定は30秒）。</summary>
+    public TimeSpan PlateMakeDelay { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>装置にプレートを降ろしてから、使い終わってプレートごとの回収を指示するまでの時間（既定は5分）。</summary>
+    public TimeSpan PlateUseDuration { get; init; } = TimeSpan.FromMinutes(5);
 }

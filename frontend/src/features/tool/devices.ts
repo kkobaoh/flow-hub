@@ -1,6 +1,7 @@
 import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
+import type { SavedPlace } from './api/consumableCommands';
 
 /** 装置の中にある1個の消耗品。tone は、回収を頼んだもの（collect）や、食い違いでふさいでいるもの（blocked）を目立たせるため。 */
 export interface HeldConsumable {
@@ -20,10 +21,22 @@ export interface Slot {
   readonly content: SlotContent;
 }
 
-/** ストッカー。スロットがあるものと、プレートに載せたまま置くもの。 */
+/** プレートの置き場所1つ。tone は様子の文の色（ok：使っている、quiet：待っている・空き、attention：回収する）。 */
+export interface PlatePlaceBox {
+  readonly number: number;
+  /** 置いてあるプレートの種類（置いていなければ null）。 */
+  readonly plateType: string | null;
+  /** 載っている消耗品。 */
+  readonly items: readonly HeldConsumable[];
+  /** 様子の文（プレートがある、ステーションに頼んでいる、回収する途中 など）。 */
+  readonly state: string;
+  readonly tone: 'ok' | 'quiet' | 'attention';
+}
+
+/** ストッカー。スロットがあるものと、プレートに載せたまま置くもの（置き場所ごと）。 */
 export type Stocker =
   | { readonly name: string; readonly layout: 'slots'; readonly slots: readonly Slot[] }
-  | { readonly name: string; readonly layout: 'plate'; readonly items: readonly HeldConsumable[] };
+  | { readonly name: string; readonly layout: 'plate'; readonly places: readonly PlatePlaceBox[] };
 
 /** 品種ごとの設定と様子。status はサーバーの判断（足りている、足りない、設定より多い、設定にない）。 */
 export interface SettingRow {
@@ -32,6 +45,8 @@ export interface SettingRow {
   readonly target: number;
   /** ある新品（届ける途中を含む）。 */
   readonly have: number;
+  /** 装置ごとの優先度（生産を止めないための順位。1 が一番先。設定していなければ null）。 */
+  readonly priority: number | null;
   readonly status: 'enough' | 'short' | 'excess' | 'notInSetting';
 }
 
@@ -46,17 +61,38 @@ export interface DeviceInside {
   /** 受け渡し部にあるもの。 */
   readonly handover: readonly HeldConsumable[];
   readonly setting: readonly SettingRow[];
+  /** プレートの置き場所ごとの設定と様子（番号の順。置き場所のない装置は空）。 */
+  readonly places: readonly PlaceSettingRow[];
 }
 
-/** 編集中の設定の1行（個数は、入力のままの文字）。 */
+/** 置き場所1つの設定（載せる品種と個数、装置ごとの優先度）と、いまの様子。 */
+export interface PlaceSettingRow {
+  readonly number: number;
+  readonly counts: readonly { readonly variety: string; readonly count: number }[];
+  readonly priority: number | null;
+  readonly state: string;
+  readonly tone: PlatePlaceBox['tone'];
+}
+
+/** 編集中の置き場所1つの設定（個数と優先度は、入力のままの文字。優先度は空なら設定しない）。 */
+export interface PlaceDraft {
+  readonly number: number;
+  readonly lines: readonly { readonly variety: string; readonly count: string }[];
+  readonly priority: string;
+}
+
+/** 編集中の設定の1行（個数と優先度は、入力のままの文字。優先度は空なら設定しない）。 */
 export interface DraftRow {
   readonly variety: string;
   readonly target: string;
+  readonly priority: string;
 }
 
 export interface SavedRow {
   readonly variety: string;
   readonly target: number;
+  /** 装置ごとの優先度（設定しなければ null）。 */
+  readonly priority: number | null;
 }
 
 /** 出す装置：指定した装置があればそれ、なければ番号がいちばん小さい装置（docs/screens.md）。 */
@@ -68,25 +104,25 @@ export function chooseDevice(devices: readonly DeviceInside[], wanted: string | 
   return [...devices].sort((a, b) => byIdNumber(a.id, b.id))[0] ?? null;
 }
 
-/** 置ける個数の上限（すべてのスロットの数）。プレートに載せたまま置くストッカーがあれば、上限なし（null）。 */
-export function slotCapacity(device: DeviceInside): number | null {
-  let total = 0;
-  for (const s of device.stockers) {
-    if (s.layout === 'plate') {
-      return null;
-    }
-    total += s.slots.length;
-  }
-  return total;
+/** 品種ごとの設定で置ける個数の上限（すべてのスロットの数）。プレートの置き場所は、置き場所ごとの設定で決めるので数えない。 */
+export function slotCapacity(device: DeviceInside): number {
+  return device.stockers.reduce((total, s) => total + (s.layout === 'slots' ? s.slots.length : 0), 0);
 }
 
 const COUNT = /^\d+$/;
 
-/** 設定を保存できない理由（保存できるなら null）。個数は 0 以上の整数で、合計はスロットの数まで。 */
+/** 優先度の入力が正しいか（空か、1 以上の整数）。 */
+const priorityOk = (text: string) => text.trim() === '' || (COUNT.test(text.trim()) && Number(text) >= 1);
+
+/** 設定を保存できない理由（保存できるなら null）。個数は 0 以上の整数で、合計はスロットの数まで。優先度は空か 1 以上の整数。 */
 export function settingProblem(draft: readonly DraftRow[], capacity: number | null): string | null {
   const bad = draft.find((r) => !COUNT.test(r.target.trim()));
   if (bad) {
     return `${bad.variety} の個数を、0 以上の整数で入れてください。`;
+  }
+  const badPriority = draft.find((r) => !priorityOk(r.priority));
+  if (badPriority) {
+    return `${badPriority.variety} の優先度は、空か 1 以上の整数で入れてください。`;
   }
   const total = draft.reduce((sum, r) => sum + Number(r.target), 0);
   if (capacity !== null && total > capacity) {
@@ -95,12 +131,40 @@ export function settingProblem(draft: readonly DraftRow[], capacity: number | nu
   return null;
 }
 
-/** 保存する設定。0個の品種は、設定から外す。 */
+/** 保存する設定。0個の品種は、設定から外す。優先度は空なら null。 */
 export function toSaved(draft: readonly DraftRow[]): SavedRow[] {
-  return draft.map((r) => ({ variety: r.variety, target: Number(r.target) })).filter((r) => r.target > 0);
+  return draft
+    .map((r) => ({ variety: r.variety, target: Number(r.target), priority: r.priority.trim() === '' ? null : Number(r.priority) }))
+    .filter((r) => r.target > 0);
 }
 
-/** 編集を始めるときの下書き（いま設定にある品種だけ）。 */
+/** 編集を始めるときの下書き（いま設定にある品種だけ。優先度は、なければ空）。 */
 export function draftOf(setting: readonly SettingRow[]): DraftRow[] {
-  return setting.filter((r) => r.target > 0).map((r) => ({ variety: r.variety, target: String(r.target) }));
+  return setting.filter((r) => r.target > 0).map((r) => ({ variety: r.variety, target: String(r.target), priority: r.priority === null ? '' : String(r.priority) }));
+}
+
+/** 置き場所ごとの設定の編集を始めるときの下書き。 */
+export function placeDraftOf(places: readonly PlaceSettingRow[]): PlaceDraft[] {
+  return places.map((p) => ({ number: p.number, lines: p.counts.map((c) => ({ variety: c.variety, count: String(c.count) })), priority: p.priority === null ? '' : String(p.priority) }));
+}
+
+/** 置き場所ごとの設定を保存できない理由（保存できるなら null）。個数は 1 以上の整数、優先度は空か 1 以上の整数。1枚に載る個数などは、サーバーが確かめる。 */
+export function placeProblem(drafts: readonly PlaceDraft[]): string | null {
+  for (const p of drafts) {
+    const bad = p.lines.find((l) => !COUNT.test(l.count.trim()) || Number(l.count) < 1);
+    if (bad) {
+      return `置き場所${p.number} の ${bad.variety} の個数を、1 以上の整数で入れてください。`;
+    }
+    if (!priorityOk(p.priority)) {
+      return `置き場所${p.number} の優先度は、空か 1 以上の整数で入れてください。`;
+    }
+  }
+  return null;
+}
+
+/** 保存する置き場所ごとの設定。品種のない置き場所は、設定を外すので送らない。 */
+export function toSavedPlaces(drafts: readonly PlaceDraft[]): SavedPlace[] {
+  return drafts
+    .filter((p) => p.lines.length > 0)
+    .map((p) => ({ place: p.number, priority: p.priority.trim() === '' ? null : Number(p.priority), counts: p.lines.map((l) => ({ variety: l.variety, count: Number(l.count) })) }));
 }

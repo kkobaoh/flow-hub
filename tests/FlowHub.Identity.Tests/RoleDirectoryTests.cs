@@ -1,3 +1,5 @@
+using FlowHub.Identity.Application;
+using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -17,9 +19,9 @@ public class RoleDirectoryTests
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
-        await RoleDirectory.InitializeAsync(db, token);
-        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorStore(options).CreateAsync("first", token));
-        var users = new UserLoginStore(options);
+        await IdentityDatabase.InitializeRolesAsync(db, token);
+        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("first", token));
+        var users = new UserLoginService(new DbIdentityStore(options));
         var initial = Assert.IsType<UserLoginResult.Accepted>(await users.LoginAsync("first", first.TemporaryPassword,
             DateTimeOffset.UnixEpoch, 5, TimeSpan.FromMinutes(15), token));
         var admin = Assert.IsType<PasswordChangeResult.Changed>(await users.ChangeInitialPasswordAsync(initial.Session, "permanent", 8, token));
@@ -33,8 +35,8 @@ public class RoleDirectoryTests
         Assert.Equal(RoleChangeResult.Changed, await users.ChangeRoleAsync(admin.Session, "target", "viewer", token));
         Assert.Equal(DeleteRoleResult.Deleted, await Delete("operator"));
         Assert.False(await db.Set<RolePermissionRow>().AnyAsync(p => p.RoleId == "operator", token));
-        await RoleDirectory.InitializeAsync(db, token);
-        Assert.DoesNotContain(await new RoleDirectory(options).ListAsync(token), r => r.Id == "operator");
+        await IdentityDatabase.InitializeRolesAsync(db, token);
+        Assert.DoesNotContain(await new RoleDirectoryService(new DbIdentityStore(options)).ListAsync(token), r => r.Id == "operator");
     }
 
     [Fact]
@@ -47,19 +49,19 @@ public class RoleDirectoryTests
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
-        await RoleDirectory.InitializeAsync(db, token);
-        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorStore(options).CreateAsync("first", token));
-        var users = new UserLoginStore(options);
+        await IdentityDatabase.InitializeRolesAsync(db, token);
+        var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("first", token));
+        var users = new UserLoginService(new DbIdentityStore(options));
         var now = DateTimeOffset.UnixEpoch;
         var initial = Assert.IsType<UserLoginResult.Accepted>(await users.LoginAsync("first", first.TemporaryPassword, now, 5, TimeSpan.FromMinutes(15), token));
         var admin = Assert.IsType<PasswordChangeResult.Changed>(await users.ChangeInitialPasswordAsync(initial.Session, "permanent", 8, token));
         Assert.IsType<AddUserResult.Created>(await users.AddAsync(admin.Session, "before", token));
-        Assert.Equal(DefaultRoleResult.Administrator, await RoleDirectory.SetDefaultAsync(db, "admin", token));
-        Assert.Equal(DefaultRoleResult.NotFound, await RoleDirectory.SetDefaultAsync(db, "unknown", token));
-        Assert.Equal("viewer", Assert.Single(await new RoleDirectory(options).ListAsync(token), r => r.IsDefault).Id);
-        Assert.Equal(DefaultRoleResult.Changed, await RoleDirectory.SetDefaultAsync(db, "operator", token));
+        Assert.Equal(DefaultRoleResult.Administrator, await users.SetDefaultRoleAsync(admin.Session, "admin", token));
+        Assert.Equal(DefaultRoleResult.NotFound, await users.SetDefaultRoleAsync(admin.Session, "unknown", token));
+        Assert.Equal("viewer", Assert.Single(await new RoleDirectoryService(new DbIdentityStore(options)).ListAsync(token), r => r.IsDefault).Id);
+        Assert.Equal(DefaultRoleResult.Changed, await users.SetDefaultRoleAsync(admin.Session, "operator", token));
         Assert.IsType<AddUserResult.Created>(await users.AddAsync(admin.Session, "after", token));
-        var roles = await new RoleDirectory(options).ListAsync(token);
+        var roles = await new RoleDirectoryService(new DbIdentityStore(options)).ListAsync(token);
         Assert.Equal("operator", Assert.Single(roles, r => r.IsDefault).Id);
         var directory = await users.ListAsync(now, token);
         Assert.Equal("viewer", Assert.Single(directory, u => u.Id == "before").Role);
@@ -106,7 +108,8 @@ public class RoleDirectoryTests
         legacy.ExecuteNonQuery();
         await Open(3);
         var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
-        Assert.Equal(48, migrated.Count);
+        Assert.Equal(52, migrated.Count);
+        Assert.Contains("stationSelection", migrated);
         Assert.Contains("mapEdit", migrated);
         Assert.Contains("mapPublish", migrated);
         Assert.Contains("mapValidate", migrated);
@@ -116,7 +119,11 @@ public class RoleDirectoryTests
         Assert.Contains("agvTypeDelete", migrated);
         Assert.DoesNotContain("configure", migrated);
         Assert.Contains("processTypeAdd", migrated);
-        Assert.Contains("processTypeEdit", migrated);
+        Assert.DoesNotContain("processTypeEdit", migrated);
+        Assert.Contains("kindEdit", migrated);
+        Assert.Contains("plateTypeAdd", migrated);
+        Assert.Contains("plateTypeEdit", migrated);
+        Assert.Contains("plateTypeDelete", migrated);
         Assert.Contains("processTypeDelete", migrated);
         Assert.Contains("varietyAdd", migrated);
         Assert.Contains("varietyEdit", migrated);

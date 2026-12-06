@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    AGV のシミュレーター（開発の道具）。本物の AGV と同じく、HTTP でシステムにつなぐ（docs/agv-protocol.md）。
+    src/ のプロジェクトは参照しない（通信の仕様だけを知る。アーキテクチャテストで守らせる）。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.AgvSimulator.Tests" />
+  </ItemGroup>
+
+</Project>

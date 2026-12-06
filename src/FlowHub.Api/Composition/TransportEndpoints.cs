@@ -1,4 +1,7 @@
-using FlowHub.Dispatching;
+using FlowHub.Api.Composition.Screens;
+using FlowHub.Consumables.Application;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -11,10 +14,11 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class TransportEndpoints
 {
-    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching)
+    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(consumables);
 
         var group = endpoints.MapGroup("/transports").RequirePage("viewTransports").RequireScreenCommand("transportCancel");
 
@@ -31,8 +35,48 @@ internal static class TransportEndpoints
                 return Results.NotFound(); // 知らない搬送
             }
         });
+
+        // 中断した搬送をやり直す・取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）
+        group.MapPost("/{id:long}/retry", (long id, CancellationToken cancellationToken) =>
+            OnInterruptedAsync(() => dispatching.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
+        group.MapPost("/{id:long}/cancel-interrupted", (long id, CancellationToken cancellationToken) =>
+            OnInterruptedAsync(() => dispatching.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
+
+        // 受け渡しの許可を断った搬送の、許可を頼み直す（docs/domain.md「許可を断ったあとの頼み直し」）
+        group.MapPost("/{id:long}/retry-permission", async (long id, CancellationToken cancellationToken) =>
+            Results.Json(await consumables.RetryTransferPermissionAsync(new TransportId(id), cancellationToken).ConfigureAwait(false) switch
+            {
+                PermissionGranted => new { result = "granted" },
+                PermissionNotRefused => new { result = "notRefused" },
+                PermissionNotNow notNow => (object)new { result = "notNow", reason = TransportRefusalView.ReadinessText(notNow.Readiness) },
+                PermissionRefusedAgain again => (object)new { result = "refusedAgain", reason = TransportRefusalView.ReasonText(again.Reason), consumables = again.Consumables.Select(c => c.Value).ToArray() },
+                var other => throw new InvalidOperationException($"知らない頼み直しの結果です：{other}"),
+            }));
         return group;
     }
+
+    private static async Task<IResult> OnInterruptedAsync(Func<Task<InterruptedTransportResult>> run)
+    {
+        try
+        {
+            return Results.Json(new { result = ToText(await run().ConfigureAwait(false)) });
+        }
+        catch (InvalidOperationException)
+        {
+            return Results.NotFound(); // 知らない搬送
+        }
+    }
+
+    private static string ToText(InterruptedTransportResult result) => result switch
+    {
+        InterruptedTransportResult.Resumed => "resumed",
+        InterruptedTransportResult.Canceled => "canceled",
+        InterruptedTransportResult.Completed => "completed",
+        InterruptedTransportResult.NotInterrupted => "notInterrupted",
+        InterruptedTransportResult.CannotRetryDuringTransfer => "cannotRetryDuringTransfer",
+        InterruptedTransportResult.AgvNotReady => "agvNotReady",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない結果です。"),
+    };
 
     private static string ToText(TransportCancelResult result) => result switch
     {

@@ -1,4 +1,5 @@
 using FlowHub.Dispatching.Domain;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 

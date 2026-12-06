@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.Map\FlowHub.Map\FlowHub.Map.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Routing\FlowHub.Routing\FlowHub.Routing.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.PathPlanning\FlowHub.PathPlanning\FlowHub.PathPlanning.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Traffic\FlowHub.Traffic\FlowHub.Traffic.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

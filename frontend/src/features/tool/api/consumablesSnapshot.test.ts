@@ -37,6 +37,7 @@ describe('parseConsumables', () => {
     ['並びがない', { version: 1 }],
     ['ID がない', { version: 1, consumables: [{ ...wire, id: '' }] }],
     ['知らない所在', { version: 1, consumables: [{ ...wire, location: { kind: 'moon' } }] }],
+    ['置き場所の番号がない', { version: 1, consumables: [{ ...wire, location: { kind: 'plate', device: 'DEV-4' } }] }],
     ['スロットの番号がない', { version: 1, consumables: [{ ...wire, location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: null } }] }],
     ['知らない予約', { version: 1, consumables: [{ ...wire, reservation: { ...wire.reservation, kind: 'gift' } }] }],
     ['知らない要確認のわけ', { version: 1, consumables: [{ ...wire, checkReason: 'why' }] }],

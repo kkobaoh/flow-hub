@@ -1,12 +1,15 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>
-/// 消耗品の構成（加工の種類、品種、入庫の予定）を、動いている間に加える・変える・消すテスト。
+/// 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定）を、動いている間に加える・変える・消すテスト。
 /// </summary>
 public class ConsumablesConfigurationTests
 {
@@ -20,7 +23,12 @@ public class ConsumablesConfigurationTests
 
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -35,11 +43,20 @@ public class ConsumablesConfigurationTests
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -47,6 +64,8 @@ public class ConsumablesConfigurationTests
 
     private sealed class RecordingUpstream : IUpstreamGateway
     {
+        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
@@ -75,18 +94,67 @@ public class ConsumablesConfigurationTests
     {
         public List<string> Calls { get; } = [];
 
-        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts) =>
+        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) =>
             Calls.Add($"setting {device} {string.Join(",", counts.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}");
 
         public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable} {variety}");
 
         public void RemoveExpectedArrival(ConsumableId consumable) => Calls.Add($"arrival- {consumable}");
 
-        public void SaveProcessType(ProcessTypeSettings settings) => Calls.Add($"process {settings.Id} {settings.Carrier} {settings.CarrierCapacity}");
+        public void SaveProcessType(ProcessTypeId processType) => Calls.Add($"process {processType}");
 
         public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
 
-        public void SaveVariety(VarietyId variety, ProcessTypeId processType) => Calls.Add($"variety {variety} {processType}");
+        public void SaveKind(ConsumableKindSettings settings) => Calls.Add($"kind {settings.Kind} {settings.ProcessType} {settings.Carriage switch
+        {
+            PlateCarriage plate => plate.Plate.Value,
+            CarrierCarriage carrier => $"{carrier.Carrier} {carrier.Capacity}",
+            _ => "?",
+        }}");
+
+        public void SavePlateType(PlateTypeSettings settings) => Calls.Add($"plate {settings.Id} {settings.Capacity}");
+
+        public void DeletePlateType(PlateTypeId plateType) => Calls.Add($"plate- {plateType}");
+
+        public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety} {kind}");
+
+        public void SaveStationSelection(StationSelectionRule rule) => Calls.Add($"selection {rule}");
+
+        public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
+
+        public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
+
+        public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
+
+        public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
+
+        public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
+
+        public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
+
+        public void SaveConsumable(StoredConsumable record)
+        {
+        }
+
+        public void DeleteConsumable(ConsumableId id)
+        {
+        }
+
+        public void SaveOutstandingReplenishment(VarietyId variety, int count)
+        {
+        }
+
+        public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
+
+        public void DeletePlateRecovery(DeviceId device, int place) => Calls.Add($"recovery- {device} {place}");
+
+        public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
+
+        public void DeletePlateNeededSince(DeviceId device, int place) => Calls.Add($"since- {device} {place}");
+
+        public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
+
+        public void DeleteRefusedStation(StationId station) => Calls.Add($"refused- {station}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
@@ -101,7 +169,10 @@ public class ConsumablesConfigurationTests
 
     private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events, RecordingUpstream Upstream);
 
-    /// <summary>装置 D1（スロット4つ）、ステーション S1、加工の種類 P（キャリア X、2個）と Q（キャリア Y、3個）。品種 A、B は P。</summary>
+    /// <summary>
+    /// 装置 D1（スロット4つ）、ステーション S1、加工の種類 P と Q、プレートの種類 PL（4個）。
+    /// ピーラーは P（キャリア X、2個）、カッターは Q（プレート PL）、砥石はまだ決めていない。品種 A、B はピーラー。
+    /// </summary>
     private static Fixture Setup()
     {
         var saved = new RecordingPersistence();
@@ -109,30 +180,32 @@ public class ConsumablesConfigurationTests
         var upstream = new RecordingUpstream();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), upstream, events, TimeProvider.System, saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [4]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterProcessType(new ProcessTypeSettings(OtherProcess, new CarrierTypeId("Y"), CarrierCapacity: 3));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterProcessType(OtherProcess);
+        service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, OtherProcess, new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         return new Fixture(service, saved, events, upstream);
     }
 
     private static Task<ManualEntryResult> StockAsync(Fixture f, string id, VarietyId variety) =>
-        f.Service.RegisterManuallyAsync(new ConsumableId(id), variety, ConsumableCondition.New, new AtStation(Station), None);
+        f.Service.RegisterManuallyAsync(new ConsumableId(id), variety, ConsumableCondition.New, new AtStation(Station), new OperatorName("tester"), None);
 
     // ---- 加工の種類 ----
 
     [Fact]
-    public async Task 加工の種類を加えると保存してキャリアの種類の候補にも入る()
+    public async Task 加工の種類を加えると保存する()
     {
         var f = Setup();
 
-        var result = await f.Service.AddProcessTypeAsync(new ProcessTypeSettings(new ProcessTypeId("R"), new CarrierTypeId("Z"), 4), None);
+        var result = await f.Service.AddProcessTypeAsync(new ProcessTypeId("R"), None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
-        Assert.Contains("process R Z 4", f.Saved.Calls);
-        Assert.Contains(new CarrierTypeId("Z"), f.Service.CarrierTypes);
-        Assert.Contains(f.Service.ReadConfiguration().ProcessTypes, p => p.Id == new ProcessTypeId("R"));
+        Assert.Equal(["process R"], f.Saved.Calls);
+        Assert.Equal([Process, OtherProcess, new ProcessTypeId("R")], f.Service.ReadConfiguration().ProcessTypes);
         Assert.Single(f.Events.Published.OfType<StockChanged>());
     }
 
@@ -141,64 +214,144 @@ public class ConsumablesConfigurationTests
     {
         var f = Setup();
 
-        var result = await f.Service.AddProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("Z"), 4), None);
-
-        Assert.Equal(ConfigurationChangeResult.AlreadyRegistered, result);
-        Assert.Equal(new CarrierTypeId("X"), f.Service.ProcessTypeOf(VarietyA).Carrier);
+        Assert.Equal(ConfigurationChangeResult.AlreadyRegistered, await f.Service.AddProcessTypeAsync(Process, None));
         Assert.Empty(f.Saved.Calls);
         Assert.Empty(f.Events.Published);
     }
 
     [Fact]
-    public async Task 加工の種類のキャリアの種類と個数は品種があっても変えられ次の判断から効く()
+    public async Task 消耗品の種類を入れていない加工の種類は消せる()
     {
         var f = Setup();
-        Assert.Equal(ManualEntryResult.Saved, await StockAsync(f, "C1", VarietyA));
+        await f.Service.AddProcessTypeAsync(new ProcessTypeId("R"), None);
 
-        var result = await f.Service.UpdateProcessTypeAsync(new ProcessTypeSettings(Process, new CarrierTypeId("Z"), 5), None);
+        var result = await f.Service.DeleteProcessTypeAsync(new ProcessTypeId("R"), None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
-        var settings = f.Service.ProcessTypeOf(VarietyA);
-        Assert.Equal(new CarrierTypeId("Z"), settings.Carrier);
-        Assert.Equal(5, settings.CarrierCapacity);
-        Assert.Contains("process P Z 5", f.Saved.Calls);
-        Assert.DoesNotContain(new CarrierTypeId("X"), f.Service.CarrierTypes);
+        Assert.Contains("process- R", f.Saved.Calls);
+        Assert.Equal([Process, OtherProcess], f.Service.ReadConfiguration().ProcessTypes);
     }
 
     [Fact]
-    public async Task 登録していない加工の種類は変えるのも消すのも断る()
+    public async Task 消耗品の種類を入れた加工の種類は品種がなくても消すのを断る()
     {
         var f = Setup();
-        var unknown = new ProcessTypeId("R");
 
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateProcessTypeAsync(new ProcessTypeSettings(unknown, new CarrierTypeId("Z"), 1), None));
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteProcessTypeAsync(unknown, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteProcessTypeAsync(OtherProcess, None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteProcessTypeAsync(new ProcessTypeId("R"), None));
         Assert.Empty(f.Saved.Calls);
     }
 
+    // ---- 消耗品の種類 ----
+
     [Fact]
-    public async Task 品種のない加工の種類は消せる()
+    public void 消耗品の種類はコードで決めた順にすべて出し決めていないものも出す()
     {
         var f = Setup();
 
-        var result = await f.Service.DeleteProcessTypeAsync(OtherProcess, None);
+        var kinds = f.Service.ReadConfiguration().Kinds;
 
-        Assert.Equal(ConfigurationChangeResult.Saved, result);
-        Assert.Contains("process- Q", f.Saved.Calls);
-        Assert.DoesNotContain(f.Service.ReadConfiguration().ProcessTypes, p => p.Id == OtherProcess);
-        Assert.DoesNotContain(new CarrierTypeId("Y"), f.Service.CarrierTypes);
+        Assert.Equal([ConsumableKind.Cutter, ConsumableKind.Grindstone, ConsumableKind.Peeler], kinds.Select(k => k.Kind));
+        Assert.Equal(KindSetup.NotSetUp, kinds.Single(k => k.Kind == ConsumableKind.Grindstone).Setup);
+        var peeler = kinds.Single(k => k.Kind == ConsumableKind.Peeler);
+        Assert.True(peeler.HasVarieties);
+        Assert.Equal(Process, Assert.IsType<KindSetUp>(peeler.Setup).Settings.ProcessType);
+        Assert.False(kinds.Single(k => k.Kind == ConsumableKind.Cutter).HasVarieties);
     }
 
     [Fact]
-    public async Task 品種のある加工の種類は消すのを断る()
+    public async Task まだ決めていない消耗品の種類を決めると品種を加えられるようになる()
+    {
+        var f = Setup();
+        var settings = new ConsumableKindSettings(ConsumableKind.Grindstone, OtherProcess, new PlateCarriage(new PlateTypeId("PL")));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.AddVarietyAsync(new VarietyId("G"), ConsumableKind.Grindstone, None));
+
+        var result = await f.Service.UpdateKindAsync(settings, None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal(["kind grindstone Q PL"], f.Saved.Calls);
+        Assert.Equal(settings, f.Service.SettingsOf(ConsumableKind.Grindstone));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddVarietyAsync(new VarietyId("G"), ConsumableKind.Grindstone, None));
+    }
+
+    [Fact]
+    public async Task 品種のある消耗品の種類はキャリアの設定は変えられるが加工の種類は変えられない()
     {
         var f = Setup();
 
-        var result = await f.Service.DeleteProcessTypeAsync(Process, None);
+        var carrier = await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("Z"), 5)), None);
+        var process = await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, OtherProcess, new CarrierCarriage(new CarrierTypeId("Z"), 5)), None);
 
-        Assert.Equal(ConfigurationChangeResult.InUse, result);
-        Assert.Contains(f.Service.ReadConfiguration().ProcessTypes, p => p.Id == Process);
+        Assert.Equal(ConfigurationChangeResult.Saved, carrier);
+        Assert.Equal(ConfigurationChangeResult.InUse, process);
+        Assert.Equal(["kind peeler P Z 5"], f.Saved.Calls);
+        Assert.Equal(new CarrierCarriage(new CarrierTypeId("Z"), 5), f.Service.SettingsOf(ConsumableKind.Peeler).Carriage);
+        Assert.Equal([new CarrierTypeId("Z")], f.Service.CarrierTypes);
+    }
+
+    [Fact]
+    public async Task 品種のない消耗品の種類は加工の種類を変えられる()
+    {
+        var f = Setup();
+
+        var result = await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal(Process, f.Service.SettingsOf(ConsumableKind.Cutter).ProcessType);
+    }
+
+    [Fact]
+    public async Task 登録していない加工の種類やプレートの種類では消耗品の種類を決めるのを断る()
+    {
+        var f = Setup();
+
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateKindAsync(
+            new ConsumableKindSettings(ConsumableKind.Grindstone, new ProcessTypeId("R"), new PlateCarriage(new PlateTypeId("PL"))), None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateKindAsync(
+            new ConsumableKindSettings(ConsumableKind.Grindstone, OtherProcess, new PlateCarriage(new PlateTypeId("NONE"))), None));
         Assert.Empty(f.Saved.Calls);
+        Assert.Equal(KindSetup.NotSetUp, f.Service.ReadConfiguration().Kinds.Single(k => k.Kind == ConsumableKind.Grindstone).Setup);
+    }
+
+    [Fact]
+    public void 消耗品の種類の運び方に合わない設定は作れない()
+    {
+        Assert.Throws<ArgumentException>(() => new ConsumableKindSettings(ConsumableKind.Peeler, Process, new PlateCarriage(new PlateTypeId("PL"))));
+        Assert.Throws<ArgumentException>(() => new ConsumableKindSettings(ConsumableKind.Cutter, Process, new CarrierCarriage(new CarrierTypeId("X"), 1)));
+    }
+
+    // ---- プレートの種類 ----
+
+    [Fact]
+    public async Task プレートの種類を加えて変えて使っていなければ消せる()
+    {
+        var f = Setup();
+        var plate = new PlateTypeId("PL2");
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddPlateTypeAsync(new PlateTypeSettings(plate, 3), None));
+        Assert.Equal(ConfigurationChangeResult.AlreadyRegistered, await f.Service.AddPlateTypeAsync(new PlateTypeSettings(plate, 9), None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdatePlateTypeAsync(new PlateTypeSettings(plate, 6), None));
+        Assert.Equal(6, f.Service.ReadConfiguration().PlateTypes.Single(p => p.Settings.Id == plate).Settings.Capacity);
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeletePlateTypeAsync(plate, None));
+
+        Assert.Equal(["plate PL2 3", "plate PL2 6", "plate- PL2"], f.Saved.Calls);
+        Assert.DoesNotContain(f.Service.ReadConfiguration().PlateTypes, p => p.Settings.Id == plate);
+    }
+
+    [Fact]
+    public async Task 消耗品の種類が使っているプレートの種類は消すのを断り兼用もできる()
+    {
+        var f = Setup();
+        await f.Service.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Grindstone, OtherProcess, new PlateCarriage(new PlateTypeId("PL"))), None);
+        f.Saved.Calls.Clear();
+
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeletePlateTypeAsync(new PlateTypeId("PL"), None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeletePlateTypeAsync(new PlateTypeId("NONE"), None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdatePlateTypeAsync(new PlateTypeSettings(new PlateTypeId("NONE"), 1), None));
+        Assert.Empty(f.Saved.Calls);
+        Assert.Equal(
+            [ConsumableKind.Cutter, ConsumableKind.Grindstone],
+            f.Service.ReadConfiguration().PlateTypes.Single(p => p.Settings.Id == new PlateTypeId("PL")).UsedBy);
     }
 
     // ---- 品種 ----
@@ -209,58 +362,58 @@ public class ConsumablesConfigurationTests
         var f = Setup();
         var variety = new VarietyId("C");
 
-        var result = await f.Service.AddVarietyAsync(variety, OtherProcess, None);
+        var result = await f.Service.AddVarietyAsync(variety, ConsumableKind.Cutter, None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
-        Assert.Contains("variety C Q", f.Saved.Calls);
-        Assert.Equal(OtherProcess, f.Service.ProcessTypeOf(variety).Id);
+        Assert.Contains("variety C cutter", f.Saved.Calls);
+        Assert.Equal(ConsumableKind.Cutter, f.Service.KindOf(variety));
         Assert.Single(f.Events.Published.OfType<StockChanged>());
     }
 
     [Fact]
-    public async Task 同じ名前の品種と登録していない加工の種類の品種は加えるのを断る()
+    public async Task 同じ名前の品種と決めていない消耗品の種類の品種は加えるのを断る()
     {
         var f = Setup();
 
-        Assert.Equal(ConfigurationChangeResult.AlreadyRegistered, await f.Service.AddVarietyAsync(VarietyA, OtherProcess, None));
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.AddVarietyAsync(new VarietyId("C"), new ProcessTypeId("R"), None));
+        Assert.Equal(ConfigurationChangeResult.AlreadyRegistered, await f.Service.AddVarietyAsync(VarietyA, ConsumableKind.Cutter, None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.AddVarietyAsync(new VarietyId("C"), ConsumableKind.Grindstone, None));
         Assert.Empty(f.Saved.Calls);
-        Assert.Equal(Process, f.Service.ProcessTypeOf(VarietyA).Id);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.KindOf(VarietyA));
     }
 
     [Fact]
-    public async Task 使われていない品種は加工の種類を変えられる()
+    public async Task 使われていない品種は消耗品の種類を変えられる()
     {
         var f = Setup();
 
-        var result = await f.Service.UpdateVarietyAsync(VarietyB, OtherProcess, None);
+        var result = await f.Service.UpdateVarietyAsync(VarietyB, ConsumableKind.Cutter, None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
-        Assert.Equal(OtherProcess, f.Service.ProcessTypeOf(VarietyB).Id);
-        Assert.Contains("variety B Q", f.Saved.Calls);
+        Assert.Equal(ConsumableKind.Cutter, f.Service.KindOf(VarietyB));
+        Assert.Contains("variety B cutter", f.Saved.Calls);
     }
 
     [Fact]
-    public async Task 消耗品の記録にある品種は加工の種類を変えるのも消すのも断る()
+    public async Task 消耗品の記録にある品種は消耗品の種類を変えるのも消すのも断る()
     {
         var f = Setup();
         Assert.Equal(ManualEntryResult.Saved, await StockAsync(f, "C1", VarietyA));
         f.Saved.Calls.Clear();
 
-        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(VarietyA, OtherProcess, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(VarietyA, ConsumableKind.Cutter, None));
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteVarietyAsync(VarietyA, None));
-        Assert.Equal(Process, f.Service.ProcessTypeOf(VarietyA).Id);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.KindOf(VarietyA));
         Assert.Empty(f.Saved.Calls);
     }
 
     [Fact]
-    public async Task ストッカーの設定で1個以上にしている品種は加工の種類を変えるのも消すのも断る()
+    public async Task ストッカーの設定で1個以上にしている品種は消耗品の種類を変えるのも消すのも断る()
     {
         var f = Setup();
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         f.Saved.Calls.Clear();
 
-        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(VarietyA, OtherProcess, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateVarietyAsync(VarietyA, ConsumableKind.Cutter, None));
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteVarietyAsync(VarietyA, None));
         Assert.Empty(f.Saved.Calls);
     }
@@ -304,7 +457,7 @@ public class ConsumablesConfigurationTests
         await f.Service.RequestReplenishmentAsync(VarietyB, 2, None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteVarietyAsync(VarietyB, None));
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddVarietyAsync(VarietyB, Process, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddVarietyAsync(VarietyB, ConsumableKind.Peeler, None));
         await f.Service.RequestReplenishmentAsync(VarietyB, 2, None);
 
         Assert.Equal([(VarietyB, 2), (VarietyB, 2)], f.Upstream.Requests);
@@ -316,8 +469,8 @@ public class ConsumablesConfigurationTests
         var f = Setup();
         var unknown = new VarietyId("C");
 
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateVarietyAsync(unknown, Process, None));
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateVarietyAsync(VarietyB, new ProcessTypeId("R"), None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateVarietyAsync(unknown, ConsumableKind.Peeler, None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateVarietyAsync(VarietyB, ConsumableKind.Grindstone, None));
         Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteVarietyAsync(unknown, None));
         Assert.Empty(f.Saved.Calls);
     }
@@ -378,10 +531,10 @@ public class ConsumablesConfigurationTests
 
         var configuration = f.Service.ReadConfiguration();
 
-        Assert.Equal([Process, OtherProcess], configuration.ProcessTypes.Select(p => p.Id));
+        Assert.Equal([Process, OtherProcess], configuration.ProcessTypes);
         Assert.Equal([VarietyA, VarietyB], configuration.Varieties.Select(v => v.Variety));
         var a = configuration.Varieties[0];
-        Assert.Equal(Process, a.ProcessType);
+        Assert.Equal(ConsumableKind.Peeler, a.Kind);
         Assert.Equal([new ConsumableId("C5"), new ConsumableId("C7")], a.ExpectedIds);
         Assert.Equal([new ConsumableId("C1"), new ConsumableId("C2")], a.StockedIds);
         Assert.True(a.InUse);

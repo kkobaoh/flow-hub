@@ -1,7 +1,8 @@
+import { holdsCarrierHeight } from '../../../features/routing/model';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
-import type { TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../../features/fleet/api/fleetSnapshot';
 import type { ConfigurationCommand, ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../../features/routing/api/mapDraft';
@@ -29,7 +30,13 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       h.onMessages({ version, messages: [...world.messages].sort((a, b) => b.sequence - a.sequence) });
       h.onMap(mapOf(world, version));
       h.onEquipment(equipmentOf(world, version));
-      h.onTransports({ version, transports: [...world.transports] });
+      // 許可を頼み直せるかは、サーバーと同じく、運転状態と搬送の一時停止から決める
+      h.onTransports({
+        version,
+        transports: world.transports.map((t) =>
+          t.refusal == null ? t : { ...t, refusal: { ...t.refusal, retry: !world.running ? 'systemStopped' : t.paused ? 'paused' : 'ready' } },
+        ),
+      });
       h.onConsumables({ version, consumables: world.consumables.map((c) => ({ ...c })) });
       h.onFleet(fleetOf(world, version));
       h.onConfiguration(configurationOf(world, version));
@@ -73,9 +80,61 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
         },
         (r) => r === 'canceled',
       ),
+    retryTransport: (number) =>
+      change(
+        (): InterruptedTransportResult => {
+          const transport = world.transports.find((t) => t.id === number);
+          if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
+            return 'notInterrupted';
+          }
+          if (transport.notReady !== null) {
+            return 'agvNotReady';
+          }
+          if (transport.stage === 'interruptedDuringTransfer') {
+            return 'cannotRetryDuringTransfer';
+          }
+          world.transports = world.transports.map((t) => (t === transport ? { ...t, stage: 'movingToSource' } : t));
+          return 'resumed';
+        },
+        (r) => r === 'resumed',
+      ),
+    retryTransferPermission: (number) =>
+      change(
+        (): PermissionRetryResult => {
+          const transport = world.transports.find((t) => t.id === number);
+          if (transport?.refusal == null) {
+            return { kind: 'notRefused' };
+          }
+          if (!world.running) {
+            return { kind: 'notNow', reason: 'systemStopped' };
+          }
+          world.transports = world.transports.map((t) => (t === transport ? { ...t, refusal: null } : t));
+          notice(`搬送 ${number} の受け渡しの許可を出しました`, '画面の中だけの見本のデータです。');
+          return { kind: 'granted' };
+        },
+        (r) => r.kind === 'granted',
+      ),
+    cancelInterruptedTransport: (number) =>
+      change(
+        (): InterruptedTransportResult => {
+          const transport = world.transports.find((t) => t.id === number);
+          if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
+            return 'notInterrupted';
+          }
+          if (transport.notReady !== null) {
+            return 'agvNotReady';
+          }
+          world.transports = world.transports.filter((t) => t !== transport);
+          notice(`中断した搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          return 'canceled';
+        },
+        (r) => r === 'canceled',
+      ),
     operateAgvTypes: (command) => change(() => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateAgvRegistrations: (command) => change(() => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateConfiguration: (command) => change(() => operateConfiguration(world, command), (r) => r === 'saved'),
+    // 見本では、これまでの動きを記録しない
+    loadConsumableHistory: () => Promise.resolve({ entries: [], hasMore: false }),
     loadMapDraft: (): Promise<MapDraftLoad> =>
       Promise.resolve({
         revision: world.draft.revision,
@@ -94,7 +153,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     validateMapDraft: (draft) => Promise.resolve(validate(world, draft)),
     publishMapDraft: (revision, draft) => change(() => publishMap(world, revision, draft), (r) => r.result === 'published'),
     saveCarrierHeight: (panel, heightMm): Promise<CarrierHeightOutcome> => {
-      if (!world.map.layout.panels.some((p) => p.id === panel && p.type === 'Transfer')) {
+      if (!world.map.layout.panels.some((p) => p.id === panel && holdsCarrierHeight(p.type))) {
         return Promise.resolve({ result: 'notTransferPanel' });
       }
       if (heightMm === null) {
@@ -156,7 +215,10 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
   const replace = (id: string, patch: Partial<ConsumableData>) => {
     world.consumables = world.consumables.map((c) => (c.id === id ? { ...c, ...patch } : c));
   };
-  const processTypeOf = (variety: string) => world.varieties.find((v) => v.name === variety)?.processKind ?? null;
+  const processTypeOf = (variety: string) => {
+    const kind = world.varieties.find((v) => v.name === variety)?.kind;
+    return world.kinds.find((k) => k.id === kind)?.setup?.processKind ?? null;
+  };
   const slotTaken = (location: ConsumableLocation, except: string | null) =>
     location.kind === 'slot' &&
     world.consumables.some((c) => c.id !== except && c.location.kind === 'slot' && c.location.device === location.device && c.location.stocker === location.stocker && c.location.slot === location.slot);
@@ -170,6 +232,7 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
         return 'exceedsSlots';
       }
       device.setting = Object.fromEntries(command.counts.map((c) => [c.variety, c.count]));
+      device.priorities = Object.fromEntries(command.counts.flatMap((c) => (c.priority === null ? [] : [[c.variety, c.priority]])));
       return 'saved';
     }
     case 'ship': {
@@ -299,7 +362,7 @@ function operateAgvRegistrations(world: MockWorld, command: AgvRegistrationComma
       world.agvEntries = [...world.agvEntries, { id: asAgvId(command.id), type: command.type, carrier: command.carrier, registration: 'both' }];
       world.agvs = [
         ...world.agvs,
-        { id: command.id, panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null },
+        { id: command.id, panel: null, heading: null, state: 'unregistered', control: 'detached', carrierMoving: false, batteryPercent: null, reservedPanels: [], route: [], transport: null, manual: 'none' },
       ];
       return 'saved';
     case 'change':
@@ -336,37 +399,81 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
     hasPanel(world, panel) && ![...world.devices, ...world.stations].some((e) => e.id !== self && e.panel === panel);
   switch (command.kind) {
     case 'addProcessKind':
-      if (world.processKinds.some((k) => k.name === command.processKind.name)) {
+      if (world.processKinds.some((k) => k.name === command.name)) {
         return 'alreadyRegistered';
       }
-      world.processKinds = [...world.processKinds, { ...command.processKind }];
-      return 'saved';
-    case 'editProcessKind':
-      if (!world.processKinds.some((k) => k.name === command.processKind.name)) {
-        return 'notFound';
-      }
-      world.processKinds = world.processKinds.map((k) => (k.name === command.processKind.name ? { ...command.processKind } : k));
+      world.processKinds = [...world.processKinds, { name: command.name }];
       return 'saved';
     case 'deleteProcessKind':
-      if (world.varieties.some((v) => v.processKind === command.name)) {
+      if (!world.processKinds.some((k) => k.name === command.name)) {
+        return 'notFound';
+      }
+      if (world.kinds.some((k) => k.setup?.processKind === command.name)) {
         return 'inUse';
       }
       world.processKinds = world.processKinds.filter((k) => k.name !== command.name);
+      return 'saved';
+    case 'editKind': {
+      const kind = world.kinds.find((k) => k.id === command.consumableKind);
+      if (kind === undefined || !world.processKinds.some((p) => p.name === command.setup.processKind)) {
+        return 'notFound';
+      }
+      const setup = command.setup;
+      if (setup.carriage === 'plate' && !world.plateTypes.some((p) => p.id === setup.plate)) {
+        return 'notFound';
+      }
+      if (kind.setup !== null && kind.setup.processKind !== command.setup.processKind && world.varieties.some((v) => v.kind === kind.id)) {
+        return 'inUse';
+      }
+      kind.setup = { ...setup };
+      return 'saved';
+    }
+    case 'addPlateType':
+      if (world.plateTypes.some((p) => p.id === command.id)) {
+        return 'alreadyRegistered';
+      }
+      world.plateTypes = [...world.plateTypes, { id: command.id, capacity: command.capacity }];
+      return 'saved';
+    case 'editPlateType': {
+      const plate = world.plateTypes.find((p) => p.id === command.id);
+      if (plate === undefined) {
+        return 'notFound';
+      }
+      plate.capacity = command.capacity;
+      return 'saved';
+    }
+    case 'deletePlateType':
+      if (!world.plateTypes.some((p) => p.id === command.id)) {
+        return 'notFound';
+      }
+      if (world.kinds.some((k) => k.setup?.carriage === 'plate' && k.setup.plate === command.id)) {
+        return 'inUse';
+      }
+      world.plateTypes = world.plateTypes.filter((p) => p.id !== command.id);
+      return 'saved';
+    case 'setPlateCarrier':
+      world.plateCarrier = command.carrier;
       return 'saved';
     case 'addVariety':
       if (variety(command.name) !== undefined) {
         return 'alreadyRegistered';
       }
-      world.varieties = [...world.varieties, { name: command.name, processKind: command.processKind, expected: [] }];
+      if ((world.kinds.find((k) => k.id === command.consumableKind)?.setup ?? null) === null) {
+        return 'notFound';
+      }
+      world.varieties = [...world.varieties, { name: command.name, kind: command.consumableKind, expected: [] }];
       return 'saved';
     case 'editVariety':
       if (variety(command.name) === undefined) {
         return 'notFound';
       }
-      if (varietyInUse(command.name)) {
+      if ((world.kinds.find((k) => k.id === command.consumableKind)?.setup ?? null) === null) {
+        return 'notFound';
+      }
+      if (variety(command.name)!.kind !== command.consumableKind && varietyInUse(command.name)) {
         return 'inUse';
       }
-      world.varieties = world.varieties.map((v) => (v.name === command.name ? { ...v, processKind: command.processKind } : v));
+      world.varieties = world.varieties.map((v) => (v.name === command.name ? { ...v, kind: command.consumableKind } : v));
       return 'saved';
     case 'deleteVariety':
       if (variety(command.name) === undefined) {
@@ -403,7 +510,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (!panelFree(command.device.panel, command.device.id)) {
         return 'panelUnavailable';
       }
-      world.devices = [...world.devices, { id: command.device.id, panel: command.device.panel, slots: [...command.device.slots], setting: {} }];
+      world.devices = [...world.devices, { id: command.device.id, panel: command.device.panel, slots: [...command.device.slots], setting: {}, ranks: command.device.slotRanks.map((r) => ({ ...r })), platePlaces: command.device.platePlaces }];
       return 'saved';
     case 'editDevice': {
       const device = world.devices.find((d) => d.id === command.device.id);
@@ -415,6 +522,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       }
       device.panel = command.device.panel;
       device.slots = [...command.device.slots];
+      device.ranks = command.device.slotRanks.map((r) => ({ ...r }));
       return 'saved';
     }
     case 'deleteDevice':
@@ -424,13 +532,13 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       world.devices = world.devices.filter((d) => d.id !== command.id);
       return 'saved';
     case 'addStation':
-      if (world.stations.length > 0) {
-        return 'stationLimit';
+      if (world.stations.some((s) => s.id === command.station.id)) {
+        return 'alreadyRegistered';
       }
       if (!panelFree(command.station.panel, command.station.id)) {
         return 'panelUnavailable';
       }
-      world.stations = [{ ...command.station }];
+      world.stations = [...world.stations, { ...command.station, kinds: [...command.station.kinds] }];
       return 'saved';
     case 'editStation': {
       const station = world.stations.find((s) => s.id === command.station.id);
@@ -441,6 +549,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
         return stationBusy(world, station.id) ? 'inUse' : 'panelUnavailable';
       }
       station.panel = command.station.panel;
+      station.kinds = [...command.station.kinds];
       return 'saved';
     }
     case 'deleteStation':
@@ -448,6 +557,9 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
         return 'inUse';
       }
       world.stations = world.stations.filter((s) => s.id !== command.id);
+      return 'saved';
+    case 'setStationSelection':
+      world.stationSelection = command.rule;
       return 'saved';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
@@ -488,6 +600,9 @@ function publishMap(world: MockWorld, revision: number, draft: MapDraft | null):
     detached.includes(a.id) ? { ...a, panel: null, heading: null, state: 'unregistered', control: 'detached', reservedPanels: [], route: [] } : a,
   );
   world.map = { version: world.map.version + 1, layout: published.layout, outlines: { ...published.outlines } };
+  // 受け渡しパネルでなくなったパネルのキャリアの高さは消す（同じ ID で置き直したときに、前の高さを使わないため）
+  const holders = new Set(published.layout.panels.filter((p) => holdsCarrierHeight(p.type)).map((p) => p.id as string));
+  world.heights = Object.fromEntries(Object.entries(world.heights).filter(([panel]) => holders.has(panel)));
   world.draft = { revision: world.draft.revision + 1, savedAt: null, draft: null };
   return { result: 'published', version: world.map.version, agvs: detached };
 }

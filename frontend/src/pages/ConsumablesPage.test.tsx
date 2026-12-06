@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import type { ConsumableRecord } from '../features/tool/consumables';
 import { ConsumablesPage, type ConsumablesPageProps } from './ConsumablesPage';
+import type { HistoryEntry, HistoryPage } from '../features/tool/api/consumableHistory';
 import { demoDevices } from '../app/demo/demo';
 import { initialRoles } from '../features/auth/permissions';
 
@@ -32,6 +33,7 @@ function setup(overrides: Partial<ConsumablesPageProps> = {}) {
     onRegister: vi.fn<ConsumablesPageProps['onRegister']>().mockResolvedValue(null),
     onEdit: vi.fn<ConsumablesPageProps['onEdit']>().mockResolvedValue(null),
     onDelete: vi.fn<ConsumablesPageProps['onDelete']>().mockResolvedValue(null),
+    onLoadHistory: vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValue({ entries: [], hasMore: false }),
   };
   const view = render(
     <ConsumablesPage
@@ -42,6 +44,7 @@ function setup(overrides: Partial<ConsumablesPageProps> = {}) {
       varieties={['[品種A]', '[品種B]']}
       permissions={initialRoles.保守}
       offline={false}
+      historyStorage={null}
       {...handlers}
       {...overrides}
     />,
@@ -90,13 +93,13 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     expect(container.textContent).toContain('「Z」に合う消耗品はありません。');
   });
 
-  it('開いた消耗品の所在、予約、指名を出す。これまでの動きは、まだ記録していないと出す', () => {
+  it('開いた消耗品の所在、予約、指名を出し、これまでの動きを読み始める', () => {
     const { container } = setup({ selected: 'T-0101' });
     const item = container.querySelector('[aria-labelledby="item-title"]')!;
 
     expect(item.textContent).toContain('DEV-1 のストッカー1・スロット1');
     expect(item.textContent).toContain('[加工の種類A]');
-    expect(container.querySelector('[aria-labelledby="history-title"]')?.textContent).toContain('これまでの動きは、まだ記録していません');
+    expect(container.querySelector('[aria-labelledby="history-title"]')?.textContent).toContain('これまでの動きを読んでいます。');
   });
 
   it('予約は、入っている搬送の番号と目的を出す。番号がわからなければ目的だけ', () => {
@@ -231,5 +234,66 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     expect(byText(container, '手入力で登録する').disabled).toBe(true);
     expect(byText(container, '記録を直す').disabled).toBe(true);
     expect(container.textContent).toContain('操作権限が必要です');
+  });
+
+  // ---- これまでの動き ----
+
+  const at = (hour: number) => new Date(2026, 10, 18, hour, 5);
+  const page = (hasMore: boolean, ...entries: HistoryEntry[]): HistoryPage => ({ entries, hasMore });
+  const moved: HistoryEntry = { at: at(10), category: 'location', change: { kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'DEV-1' } } };
+  const planned: HistoryEntry = { at: at(9), category: 'plannedSlot', change: { kind: 'slotPlanned', device: 'DEV-1', stocker: 1, slot: 1 } };
+  const designated: HistoryEntry = { at: at(8), category: 'designation', change: { kind: 'designated', operator: 'alice', device: 'DEV-1' } };
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  const rows = (c: HTMLElement) => [...c.querySelectorAll('ol[aria-label="これまでの動き（新しい順）"] li')].map((li) => li.textContent);
+  const checkbox = (c: HTMLElement, label: string) =>
+    [...c.querySelectorAll('label')].find((l) => l.textContent === label)!.querySelector<HTMLInputElement>('input')!;
+
+  it('開いた消耗品のこれまでの動きを新しい順に出し、入れ先のスロットと要確認は最初は出さない', async () => {
+    const onLoadHistory = vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValue(page(false, moved, planned, designated));
+    const { container } = setup({ selected: base.id, onLoadHistory });
+    await flush();
+
+    expect(onLoadHistory).toHaveBeenCalledWith(base.id, 0);
+    expect(rows(container)).toEqual(['2026/11/18 10:05所在AGV（搬送 #12） から DEV-1 の受け渡し部 へ', '2026/11/18 08:05指名DEV-1 に指名した（alice）']);
+    expect(checkbox(container, '入れ先のスロット').checked).toBe(false);
+    expect(checkbox(container, '要確認').checked).toBe(false);
+  });
+
+  it('出す種類を切り替えると、すぐに出し分け、このブラウザーで覚える', async () => {
+    const storage = new Map<string, string>();
+    const historyStorage = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v) } as unknown as Storage;
+    const onLoadHistory = vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValue(page(false, moved, planned, designated));
+    const { container } = setup({ selected: base.id, onLoadHistory, historyStorage });
+    await flush();
+
+    click(checkbox(container, '入れ先のスロット'));
+    click(checkbox(container, '所在'));
+
+    expect(rows(container)).toEqual(['2026/11/18 09:05入れ先のスロット入れ先を DEV-1 のストッカー1 のスロット1 に決めた', '2026/11/18 08:05指名DEV-1 に指名した（alice）']);
+    expect(JSON.parse(storage.get('flowhub.consumableHistory.categories')!)).toEqual(['manualEntry', 'condition', 'designation', 'plannedSlot', 'shipment']);
+  });
+
+  it('「もっと見る」で、読んだ件数を読み飛ばして古いほうを足す', async () => {
+    const onLoadHistory = vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValueOnce(page(true, moved, planned)).mockResolvedValueOnce(page(false, designated));
+    const { container } = setup({ selected: base.id, onLoadHistory });
+    await flush();
+
+    click(byText(container, 'もっと見る'));
+    await flush();
+
+    expect(onLoadHistory).toHaveBeenLastCalledWith(base.id, 2);
+    expect(rows(container)).toHaveLength(2); // 入れ先のスロットは出さない
+    expect(rows(container)[1]).toContain('指名した');
+    expect(byText(container, 'もっと見る')).toBeUndefined();
+  });
+
+  it('記録がなければそう出し、読めなければ読めなかったと出す', async () => {
+    const empty = setup({ selected: base.id });
+    await flush();
+    expect(empty.container.textContent).toContain('まだ記録がありません。');
+
+    const failed = setup({ selected: base.id, onLoadHistory: vi.fn<ConsumablesPageProps['onLoadHistory']>().mockResolvedValue('failed') });
+    await flush();
+    expect(failed.container.querySelector('[role="alert"]')?.textContent).toContain('これまでの動きを読めませんでした');
   });
 });

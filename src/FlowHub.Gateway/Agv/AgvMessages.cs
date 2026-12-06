@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Gateway.Agv;
 
@@ -52,7 +54,7 @@ internal static class AgvMessages
                 break;
             case AgvLowerCarrierCommand lower:
                 json["type"] = "lowerCarrier";
-                if (lower.HeightMm is { } height)
+                if (lower.Height is LowerCarrierTo { HeightMm: var height })
                 {
                     json["heightMm"] = height;
                 }

@@ -2,10 +2,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { consumableCommandRequest, consumableNotice, sendConsumableCommand } from './consumableCommands';
 
 describe('consumableCommandRequest（消耗品の操作を、サーバーの窓口へ送る形にする）', () => {
-  it('ストッカーの設定は、品種ごとの個数を送る', () => {
-    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 2 }] })).toEqual({
+  it('ストッカーの設定は、品種ごとの個数と装置ごとの優先度を送る', () => {
+    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 2, priority: 1 }] })).toEqual({
       path: '/devices/DEV-1/stocker-setting',
-      body: { counts: [{ variety: 'DR-5', count: 2 }] },
+      body: { counts: [{ variety: 'DR-5', count: 2, priority: 1 }] },
+    });
+  });
+
+  it('置き場所の設定も変えるときは、置き場所ごとの品種と個数と優先度も送る', () => {
+    expect(
+      consumableCommandRequest({
+        kind: 'stockerSetting',
+        device: 'DEV-2',
+        counts: [],
+        places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }],
+      }),
+    ).toEqual({
+      path: '/devices/DEV-2/stocker-setting',
+      body: { counts: [], places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }] },
     });
   });
 
@@ -99,6 +113,10 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['designate', 'designated', null],
     ['cancelDesignation', 'canceled', null],
     ['stockerSetting', 'exceedsSlots', '個数の合計がスロットの数を超えているので、保存できませんでした。'],
+    ['stockerSetting', 'noSuchPlace', 'この装置にない置き場所があるので、保存できませんでした。表示を確かめてください。'],
+    ['stockerSetting', 'wrongCarriage', '置き場所には、プレートで運ぶ品種だけを、スロットにはプレートで運ばない品種だけを設定できます。保存できませんでした。'],
+    ['stockerSetting', 'mixedKinds', '1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。'],
+    ['stockerSetting', 'exceedsPlateCapacity', '置き場所の個数の合計が、プレート1枚に載る個数を超えているので、保存できませんでした。'],
     ['ship', 'notAtStation', 'ステーションにないので、出庫できませんでした。表示を確かめてください。'],
     ['ship', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、出庫できませんでした。'],
     ['cancelDesignation', 'inAssignedTransport', '届ける搬送に AGV を割り当て済みなので、指名を取り消せませんでした。'],

@@ -1,4 +1,5 @@
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Api.InitialData;
 
@@ -116,6 +117,11 @@ internal sealed class ConsumablesData
 {
     public List<ProcessTypeData> ProcessTypes { get; set; } = [];
 
+    public List<PlateTypeData> PlateTypes { get; set; } = [];
+
+    /// <summary>消耗品の種類の設定（決めるものだけ）。</summary>
+    public List<KindData> Kinds { get; set; } = [];
+
     public List<VarietyData> Varieties { get; set; } = [];
 
     public List<DeviceData> Devices { get; set; } = [];
@@ -125,22 +131,43 @@ internal sealed class ConsumablesData
     public List<StockerSettingData> StockerSettings { get; set; } = [];
 
     public List<ExpectedArrivalData> ExpectedArrivals { get; set; } = [];
+
+    /// <summary>プレートを運ぶキャリアの種類。書かなければ、決めていない。</summary>
+    public string? PlateCarrier { get; set; }
 }
 
 internal sealed class ProcessTypeData
 {
     public string Id { get; set; } = string.Empty;
+}
 
-    public string Carrier { get; set; } = string.Empty;
+internal sealed class PlateTypeData
+{
+    public string Id { get; set; } = string.Empty;
 
-    public int CarrierCapacity { get; set; }
+    public int Capacity { get; set; }
+}
+
+/// <summary>消耗品の種類の設定。プレート搬送なら plate、専用 AGV 搬送なら carrier と capacity を書く。</summary>
+internal sealed class KindData
+{
+    public string Kind { get; set; } = string.Empty;
+
+    public string ProcessType { get; set; } = string.Empty;
+
+    public string? Plate { get; set; }
+
+    public string? Carrier { get; set; }
+
+    public int? Capacity { get; set; }
 }
 
 internal sealed class VarietyData
 {
     public string Id { get; set; } = string.Empty;
 
-    public string ProcessType { get; set; } = string.Empty;
+    public string Kind { get; set; } = string.Empty;
+
 }
 
 internal sealed class DeviceData
@@ -150,6 +177,21 @@ internal sealed class DeviceData
     public string TransferPanel { get; set; } = string.Empty;
 
     public List<int> SlotsPerStocker { get; set; } = [];
+
+    /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ）。書かなければ、設定しない。</summary>
+    public List<SlotRankData> SlotRanks { get; set; } = [];
+
+    /// <summary>プレートの置き場所の枚数。書かなければ 0。</summary>
+    public int PlatePlaces { get; set; }
+}
+
+internal sealed class SlotRankData
+{
+    public int Stocker { get; set; }
+
+    public int Slot { get; set; }
+
+    public int Rank { get; set; }
 }
 
 internal sealed class StationData
@@ -157,11 +199,24 @@ internal sealed class StationData
     public string Id { get; set; } = string.Empty;
 
     public string TransferPanel { get; set; } = string.Empty;
+
+    /// <summary>扱える消耗品の種類の ID（cutter、grindstone、peeler。1つ以上）。</summary>
+    public List<string> Kinds { get; set; } = [];
 }
 
 internal sealed class StockerSettingData
 {
     public string Device { get; set; } = string.Empty;
+
+    public Dictionary<string, int> Counts { get; set; } = [];
+
+    /// <summary>プレートの置き場所ごとの設定（設定する置き場所だけ）。</summary>
+    public List<PlatePlaceData> Places { get; set; } = [];
+}
+
+internal sealed class PlatePlaceData
+{
+    public int Place { get; set; }
 
     public Dictionary<string, int> Counts { get; set; } = [];
 }

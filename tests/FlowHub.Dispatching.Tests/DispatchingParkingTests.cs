@@ -1,8 +1,13 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 
@@ -58,7 +63,7 @@ public class DispatchingParkingTests
                 new Panel(CP, PanelType.Standby, true),
                 new Panel(SB1, PanelType.Standby, false),
                 new Panel(SB2, PanelType.Standby, false),
-                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
             ],
             [
                 new Connection(A1, A2, 800, new Heading(90), false),
@@ -81,6 +86,7 @@ public class DispatchingParkingTests
         {
             traffic.Set(agv, A1);
             service.RegisterAgv(agv, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+            service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), agv, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         }
 
         return (service, traffic, events);
@@ -205,7 +211,7 @@ public class DispatchingParkingTests
     {
         var (service, traffic, _) = Setup(Agv1);
         var id = await service.RequestTransportAsync(
-            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, Now.AddMinutes(10)), None);
+            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10)), None);
         await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv1), None);
         traffic.Agvs[Agv1] = traffic.Agvs[Agv1] with { State = AgvState.EmergencyStopped };
         await service.StopAsync(None);
@@ -290,7 +296,7 @@ public class DispatchingParkingTests
         traffic.Set(Agv1, A1, control: ControlStatus.Manual);
         await service.StopAsync(None);
 
-        await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Empty(traffic.Moves);
     }
@@ -300,7 +306,7 @@ public class DispatchingParkingTests
     {
         var (service, traffic, _) = Setup(Agv1);
         var id = await service.RequestTransportAsync(
-            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, Now.AddMinutes(10)), None);
+            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10)), None);
         await service.StopAsync(None);
         var parking = ParkingOf(traffic, Agv1);
 

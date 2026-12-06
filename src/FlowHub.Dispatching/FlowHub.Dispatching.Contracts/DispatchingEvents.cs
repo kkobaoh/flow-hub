@@ -1,0 +1,97 @@
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Dispatching.Contracts;
+
+// 搬送のイベントには要求元（Requester）を入れる。各コンテキストは、自分が頼んだ搬送のイベントだけを処理する。
+
+/// <summary>
+/// 受け渡しの相手（装置やステーション）に、搬送の許可を出してほしい。受け渡しを終えたら、配車に知らせてもらう。
+/// </summary>
+public sealed record TransferPermissionRequested(
+    EventMetadata Metadata,
+    TransportId Transport,
+    string Requester,
+    IReadOnlyList<string> CargoRefs,
+    string Endpoint,
+    TransferSide Side) : IIntegrationEvent;
+
+/// <summary>
+/// 受け渡しを始めてから（キャリアを下げ終えてから）決めた時間を過ぎても、相手（装置やステーション）から完了の知らせがない
+/// （受け渡しごとに1回、画面で知らせる。そのまま待ち続ける。基本の原則5。2026-12-05 に決定）。
+/// </summary>
+/// <param name="Endpoint">受け渡しの相手の参照。</param>
+/// <param name="Waited">待った時間（決めた時間）。</param>
+public sealed record TransferOverdue(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, string Endpoint, TransferSide Side, TimeSpan Waited) : IIntegrationEvent;
+
+/// <summary>
+/// 搬送の段階と合わない知らせ（搬送元へ移動している途中に「キャリアが上がった」が届いた、など）が届いた。状態は変えていない（ログに残し、画面で警告する）。
+/// </summary>
+/// <param name="Report">届いた知らせの種類。</param>
+public sealed record TransportReportMismatched(EventMetadata Metadata, TransportId Transport, string Requester, TransportReportKind Report) : IIntegrationEvent;
+
+/// <summary>搬送を進める知らせの種類。</summary>
+public enum TransportReportKind
+{
+    /// <summary>AGV がパネルに着いた。</summary>
+    Arrived,
+
+    /// <summary>キャリアが下がった。</summary>
+    CarrierLowered,
+
+    /// <summary>キャリアが上がった。</summary>
+    CarrierRaised,
+
+    /// <summary>受け渡しの相手が、受け渡しを終えた。</summary>
+    TransferCompleted,
+}
+
+/// <summary>搬送が完了した。</summary>
+public sealed record TransportCompleted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
+
+/// <summary>搬送を中断した（AGV の異常、または経路が見つからない）。画面で知らせる。</summary>
+public sealed record TransportInterrupted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
+
+/// <summary>
+/// 割り当て待ちの搬送に、運べる AGV がいない（待ちはじめに1回、画面で知らせる。わけが変わったら、また知らせる。基本の原則5。2026-12-05 に決定）。
+/// AGV が空くのを待っているだけのときは、知らせない。
+/// </summary>
+/// <param name="Source">搬送元の受け渡しパネル。</param>
+public sealed record TransportUnassignable(EventMetadata Metadata, TransportId Transport, string Requester, UnassignableReason Reason, CarrierTypeId Carrier, PanelId Source) : IIntegrationEvent;
+
+/// <summary>運べる AGV がいないわけ。</summary>
+public enum UnassignableReason
+{
+    /// <summary>そのキャリアの種類で、システムが動かせる AGV（オートか割り当て停止）が1台もいない。</summary>
+    NoAgvForCarrier,
+
+    /// <summary>そのキャリアの種類の AGV はいるが、特殊消耗品受け渡しパネルを走れるものがいない。</summary>
+    NoAgvForSpecialTransfer,
+
+    /// <summary>運べる AGV はいるが、位置のわかるどの AGV からも、搬送元へ行けない。</summary>
+    NoRoute,
+}
+
+/// <summary>行ける充電ポートがない。空いたら向かわせる。画面で知らせる。</summary>
+public sealed record NoChargingPortAvailable(EventMetadata Metadata, AgvId Agv) : IIntegrationEvent;
+
+/// <summary>AGV を動かそうとしたが、予約が取れずに止まっている。画面で警告する。</summary>
+public sealed record MoveBlocked(EventMetadata Metadata, AgvId Agv, PanelId Destination) : IIntegrationEvent;
+
+/// <summary>システムの運転状態がスタートになった（搬送計画は、不足と回収の判断を1回行う）。</summary>
+public sealed record OperationStarted(EventMetadata Metadata) : IIntegrationEvent;
+
+/// <summary>運転状態を停止にしたとき、AGV を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めた（画面で知らせる）。</summary>
+public sealed record NoParkingSpace(EventMetadata Metadata, AgvId Agv) : IIntegrationEvent;
+
+/// <summary>
+/// 割り当てたあとの搬送を取りやめた。要求元は、届ける途中の数から外して判断をやり直す。
+/// </summary>
+/// <param name="Agv">止まった AGV。</param>
+/// <param name="Loaded">AGV がものを積んだまま止まったか（届けるか返すまで、その AGV にほかの搬送は割り当てない）。</param>
+/// <param name="CargoLost">受け渡しの途中で中断した搬送を取りやめたので、その受け渡しの消耗品の所在がわからなくなった（要求元が所在不明にする）。</param>
+public sealed record TransportCanceled(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, bool Loaded, bool CargoLost = false) : IIntegrationEvent;

@@ -1,9 +1,12 @@
 using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Application;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 using Microsoft.Extensions.Logging;
 
@@ -33,7 +36,7 @@ internal enum MapPublishResult
 /// <summary>公開した結果と、その中身。</summary>
 /// <param name="Version">公開した版の番号（公開したときだけ）。</param>
 /// <param name="Problems">検証で見つかった問題（<see cref="MapPublishResult.Invalid"/> のとき）。</param>
-/// <param name="Agvs">走っている AGV（<see cref="MapPublishResult.AgvMoving"/> のとき）か、切り離しにした AGV（公開したとき）。</param>
+/// <param name="Agvs">走っている AGV（<see cref="MapPublishResult.AgvMoving"/> のとき）。ほかは空。</param>
 internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, IReadOnlyList<string> Problems, IReadOnlyList<string> Agvs);
 
 /// <summary>
@@ -41,8 +44,8 @@ internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, I
 /// </summary>
 /// <remarks>
 /// 公開できるのは、運転状態が停止で、走っている AGV がないときだけ。公開したら、すぐにその版に切り替え、下書きを消す。
-/// 装置やステーションの受け渡しパネルがない版は、検証の問題として断る。いるパネルが新しい版にない AGV は、公開する前に切り離しにする
-/// （公開に失敗しても、切り離しのまま。動かさない側に倒す）。
+/// 装置やステーションの受け渡しパネルがない版と、AGV がいまいるパネルがない版は、検証の問題として断る
+/// （AGV の現物はそこにいるので、予約を外すと、ほかの AGV が入ってくるおそれがあるため。基本の原則1・2。2026-12-05 に決定）。
 /// 公開は1つずつ行い、配車は公開が終わるまで運転開始要求を断る。
 /// </remarks>
 internal sealed partial class MapPublisher(
@@ -51,7 +54,6 @@ internal sealed partial class MapPublisher(
     TrafficService traffic,
     DispatchingService dispatching,
     ConsumablesService consumables,
-    INoticeBoard notices,
     ILogger<MapPublisher> logger) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -63,7 +65,7 @@ internal sealed partial class MapPublisher(
     {
         ArgumentNullException.ThrowIfNull(draft);
         var result = draft.ToSnapshot(validation);
-        return result.Snapshot is { } snapshot ? EquipmentProblems(snapshot) : [.. result.Errors.Select(e => e.Message)];
+        return result.IsValid ? [.. EquipmentProblems(result.Snapshot), .. AgvProblems(result.Snapshot)] : [.. result.Errors.Select(e => e.Message)];
     }
 
     public async Task<MapDraftSave> SaveDraftAsync(int revision, MapDraft draft, DateTimeOffset savedAt, CancellationToken cancellationToken)
@@ -92,7 +94,7 @@ internal sealed partial class MapPublisher(
                 return Refused(MapPublishResult.Stale);
             }
 
-            draft ??= shared.Saved?.Draft;
+            draft ??= (shared.Saved as SavedMapDraft)?.Draft;
             if (draft is null) return Refused(MapPublishResult.NoSavedDraft);
 
             return await dispatching.PublishMapWhileStoppedAsync(
@@ -113,35 +115,35 @@ internal sealed partial class MapPublisher(
         }
 
         var result = draft.ToSnapshot(validation);
-        if (result.Snapshot is not { } snapshot)
+        if (!result.IsValid)
         {
             return new MapPublishOutcome(MapPublishResult.Invalid, 0, [.. result.Errors.Select(e => e.Message)], []);
         }
 
-        var problems = EquipmentProblems(snapshot);
+        var snapshot = result.Snapshot;
+        string[] problems = [.. EquipmentProblems(snapshot), .. AgvProblems(snapshot)];
         if (problems.Length > 0)
         {
             return new MapPublishOutcome(MapPublishResult.Invalid, 0, problems, []);
         }
 
-        // 先に切り離しにしてから公開する（公開したあとに、なくなったパネルにいる AGV が残らないように）
-        var detached = await traffic.DetachAgvsOffMapAsync(snapshot.Panels.Select(p => p.Id).ToHashSet(), cancellationToken).ConfigureAwait(false);
         map.Publish(snapshot);
         map.DeleteDraft();
         await traffic.MapPublishedAsync(cancellationToken).ConfigureAwait(false);
 
         var version = map.CurrentVersion;
-        var names = detached.Select(a => a.Value).ToArray();
-        LogPublished(logger, version, names.Length == 0 ? "なし" : string.Join("、", names));
-        if (names.Length > 0)
-        {
-            await notices.PostAsync(
-                $"マップの版{version}を公開し、{string.Join("、", names)} を切り離しにしました",
-                "いるパネルが新しい版にないため、位置がわからなくなりました。位置を指定して、切り離しから戻してください。",
-                cancellationToken, "viewMapEdit").ConfigureAwait(false);
-        }
+        LogPublished(logger, version);
+        return new MapPublishOutcome(MapPublishResult.Published, version, [], []);
+    }
 
-        return new MapPublishOutcome(MapPublishResult.Published, version, [], names);
+    /// <summary>AGV がいまいるパネルが、新しい版にあるか（位置がわからない AGV は、確かめない）。</summary>
+    private string[] AgvProblems(MapSnapshot snapshot)
+    {
+        var panels = snapshot.Panels.Select(p => p.Id).ToHashSet();
+        return [.. traffic.ListAgvs()
+            .Where(a => a.Position is KnownAgvPosition known && !panels.Contains(known.Panel))
+            .OrderBy(a => a.Id.Value, StringComparer.Ordinal)
+            .Select(a => $"AGV {a.Id} がいるパネル {((KnownAgvPosition)a.Position).Panel} が、この版にありません。先に AGV をこの版にあるパネルへ動かすか、AGV の登録から外してください。")];
     }
 
     /// <summary>登録してある装置とステーションの受け渡しパネルが、新しい版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）か。</summary>
@@ -157,6 +159,6 @@ internal sealed partial class MapPublisher(
 
     private static MapPublishOutcome Refused(MapPublishResult result) => new(result, 0, [], []);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "マップの版{Version}を公開しました。切り離しにした AGV：{Detached}")]
-    private static partial void LogPublished(ILogger logger, int version, string detached);
+    [LoggerMessage(Level = LogLevel.Information, Message = "マップの版{Version}を公開しました。")]
+    private static partial void LogPublished(ILogger logger, int version);
 }

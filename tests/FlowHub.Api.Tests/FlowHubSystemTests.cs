@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -7,14 +8,19 @@ using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
 using FlowHub.Simulator;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Infrastructure;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Infrastructure;
+using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -66,10 +72,35 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         _system?.Dispose();
         _loggerFactory.Dispose();
         _logs.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        if (Directory.Exists(_directory))
+        await DeleteDirectoryAsync(_directory);
+    }
+
+    /// <summary>
+    /// DB のファイルを置いたディレクトリを消す。
+    /// </summary>
+    /// <remarks>
+    /// 画面がつないだときの送り（ハブの OnConnectedAsync）は、テストが最初の様子を受け取ったあとも、残りの様子を送るために DB を読み続けている。
+    /// アプリを止めても、取り消された読み込みが DB のファイルを手放すまで少しかかるので、消せるまで少し待ってやり直す。
+    /// </remarks>
+    private static async Task DeleteDirectoryAsync(string directory)
+    {
+        for (var attempt = 1; ; attempt++)
         {
-            Directory.Delete(_directory, recursive: true);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (!Directory.Exists(directory))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 50)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+            }
         }
     }
 
@@ -87,9 +118,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)],
             drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
             {
-                [A] = new(new GridPosition(0, 1), CrossOffset.None, null),
+                [A] = new(new GridPosition(0, 1), CrossOffset.None, PanelOutline.None),
                 [S] = new(new GridPosition(0, 0), CrossOffset.None, new Outline(-500, -1200, 2000, 1500)),
-                [D] = new(new GridPosition(1, 1), CrossOffset.None, null),
+                [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
             })).Snapshot!);
 
         var traffic = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
@@ -100,7 +131,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
 
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: null, resumeAtPercent: null, Token);
+        await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
         foreach (var agv in dispatchingAgvs)
         {
             await dispatching.AddAgvAsync(agv, "small", CarrierX, Token);
@@ -344,7 +375,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenStart.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenStop.StatusCode);
         Assert.Equal("stopped", await StatusAsync(client));
-        var logins = _app!.Services.GetRequiredService<UserLoginStore>();
+        var logins = _app!.Services.GetRequiredService<IUserLogins>();
         var adminLogin = Assert.IsType<UserLoginResult.Accepted>(
             await logins.LoginAsync("first", "permanent-test-password", TimeProvider.System.GetUtcNow(), 5, TimeSpan.FromMinutes(15), Token));
         var hideDirectory = new PermissionChange("viewer", "viewUsers", false);
@@ -460,7 +491,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, deniedStop.StatusCode);
         using var allowedStart = await Send("/system/start", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.NoContent, allowedStart.StatusCode);
-        var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue);
+        var order = new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue);
         var transportId = await _system!.Dispatching.RequestTransportAsync(order, Token);
         var cancelPath = $"/transports/{transportId.Value}/cancel";
         using var deniedCancel = await Send(cancelPath, "{}", viewerToken);
@@ -480,7 +511,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var configurationActions = new (string Permission, string Route)[]
         {
             ("processTypeAdd", "/process-types"),
-            ("processTypeEdit", "/process-types/UNKNOWN/edit"),
+            ("kindEdit", "/kinds/UNKNOWN/edit"),
+            ("plateTypeAdd", "/plate-types"),
+            ("plateTypeEdit", "/plate-types/UNKNOWN/edit"),
+            ("plateTypeDelete", "/plate-types/UNKNOWN/delete"),
             ("processTypeDelete", "/process-types/UNKNOWN/delete"),
             ("varietyAdd", "/varieties"),
             ("varietyEdit", "/varieties/UNKNOWN/edit"),
@@ -491,6 +525,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("stationAdd", "/stations"),
             ("stationEdit", "/stations/UNKNOWN/edit"),
             ("stationDelete", "/stations/UNKNOWN/delete"),
+            ("stationSelection", "/station-selection"),
             ("arrivalAdd", "/varieties/UNKNOWN/expected-arrivals"),
             ("arrivalRemove", "/expected-arrivals/UNKNOWN/delete"),
         };
@@ -710,6 +745,48 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         return client;
     }
 
+    [Fact]
+    public async Task ログアウトしたらそのログインのCookieはあとから使えずほかのログインはそのまま()
+    {
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        var cookie = _cookies.GetCookies(client.BaseAddress!).Single(c => c.Name == "FlowHub.User").Value;
+        using var other = new HttpClient { BaseAddress = client.BaseAddress };
+        var otherCookie = await LoginAsync(other, "screen", "screen-test-password");
+
+        using var logout = await Send("/identity/user/logout", "{}", await FormToken("/identity/user/session"));
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        // ログアウトの前に写しておいた Cookie（出し直されたもの、持ち出されたもの）は、もう使えない
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WithCookieAsync(client.BaseAddress!, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await WithCookieAsync(client.BaseAddress!, otherCookie)).StatusCode); // ほかの端末のログインはそのまま
+    }
+
+    /// <summary>別の端末としてログインし、ログインの Cookie を返す。</summary>
+    private static async Task<string> LoginAsync(HttpClient client, string userId, string password)
+    {
+        using var form = await client.GetAsync(new Uri("/identity/user/form", UriKind.Relative), Token);
+        var antiforgery = form.Headers.GetValues("Set-Cookie").Select(v => v[..v.IndexOf(';', StringComparison.Ordinal)]).ToArray();
+        var csrf = JsonNode.Parse(await form.Content.ReadAsStringAsync(Token))!["requestToken"]!.GetValue<string>();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/identity/user/login", UriKind.Relative));
+        request.Headers.Add("X-FlowHub-CSRF", csrf);
+        request.Headers.Add("Cookie", string.Join("; ", antiforgery));
+        request.Content = new StringContent(new JsonObject { ["userId"] = userId, ["password"] = password }.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await client.SendAsync(request, Token);
+        response.EnsureSuccessStatusCode();
+        var set = response.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith("FlowHub.User=", StringComparison.Ordinal));
+        return set["FlowHub.User=".Length..set.IndexOf(';', StringComparison.Ordinal)];
+    }
+
+    /// <summary>その Cookie だけを付けて、今のアカウントを読む。</summary>
+    private static async Task<HttpResponseMessage> WithCookieAsync(Uri baseAddress, string cookie)
+    {
+        using var client = new HttpClient { BaseAddress = baseAddress };
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/identity/user/session", UriKind.Relative));
+        request.Headers.Add("Cookie", "FlowHub.User=" + cookie);
+        return await client.SendAsync(request, Token);
+    }
+
     private static async Task<JsonArray> CommandsAsync(HttpClient client, long lastReceived, string agv = "AGV-1")
     {
         using var response = await client.GetAsync(new Uri($"/agv/{agv}/commands?lastReceived={lastReceived}", UriKind.Relative), Token);
@@ -753,10 +830,42 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync(startOnLaunch: true);
         var client = await ServeAsync(system);
-        await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
+        await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
 
         // 切り離しから、A に置いてオートに戻す（位置リセットの完了の通知は HTTP で届く）
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
+        var reset = (await CommandsAsync(client, -1)).Single()!;
+        using var notified = await client.PostAsync(
+            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
+            Token);
+
+        // 充電残量の通知が届くまでは、搬送を割り当てない
+        Assert.Empty(await CommandsAsync(client, (long)reset["number"]!));
+        using var battery = await client.PostAsync(
+            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent("""{ "type": "battery", "percent": 90 }""", Encoding.UTF8, "application/json"),
+            Token);
+        var commands = await CommandsAsync(client, (long)reset["number"]!);
+
+        Assert.Equal(HttpStatusCode.NoContent, notified.StatusCode);
+        Assert.Equal("motion", (string?)commands.Single()!["type"]); // 充電残量の通知を配車が受けて、S へ向かわせた
+    }
+
+    [Fact]
+    public async Task 切り離しの間に充電残量が届いていても位置リセットを終えたら搬送を割り当てる()
+    {
+        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
+        var system = await StartAsync(startOnLaunch: true);
+        var client = await ServeAsync(system);
+        await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
+
+        // AGV（シミュレーター）は、起動したら、切り離しのうちに充電残量を知らせる
+        using var early = await client.PostAsync(
+            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent("""{ "type": "battery", "percent": 100 }""", Encoding.UTF8, "application/json"),
+            Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var notified = await client.PostAsync(
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
@@ -764,8 +873,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             Token);
         var commands = await CommandsAsync(client, (long)reset["number"]!);
 
-        Assert.Equal(HttpStatusCode.NoContent, notified.StatusCode);
-        Assert.Equal("motion", (string?)commands.Single()!["type"]); // 位置リセットの完了を配車が受けて、S へ向かわせた
+        Assert.Equal("motion", (string?)commands.Single()!["type"]);
     }
 
     [Fact]
@@ -794,6 +902,137 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal("ST-2", settings.Simulator.ReplenishmentStation);
         Assert.True(settings.StartOnLaunch);
         Assert.False(FlowHubSettings.Read(new ConfigurationBuilder().Build(), _directory).StartOnLaunch); // 書かなければ停止から
+    }
+
+    [Theory]
+    [InlineData(null, 10)]
+    [InlineData("00:00:30", 30)]
+    public void 外部との通信のタイムアウトを設定から読み書いていなければ10秒にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["External:CallTimeout"] = written }).Build();
+
+        var setting = FlowHubSettings.Read(configuration, _directory).ExternalCallTimeout;
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), setting.Timeout);
+        Assert.IsType<TimeoutSetting.Accepted>(setting);
+    }
+
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("-00:00:05")]
+    [InlineData("十秒")]
+    [InlineData("100.00:00:00")] // 待てる時間（約49日）を超える
+    public void 外部との通信のタイムアウトが0以下か読めなければ10秒にして書いた値を覚える(string written)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["External:CallTimeout"] = written }).Build();
+
+        var setting = FlowHubSettings.Read(configuration, _directory).ExternalCallTimeout;
+
+        Assert.Equal(TimeSpan.FromSeconds(10), setting.Timeout);
+        Assert.Equal(written, Assert.IsType<TimeoutSetting.Rejected>(setting).Written);
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("00:01:00", 60)]
+    [InlineData("0", 30)]
+    public void ステーションが出すIDを待つ時間を設定から読み書いていないか誤りなら30秒にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Station:PickTimeout"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).StationPickTimeout.Timeout);
+    }
+
+    [Fact]
+    public async Task ステーションが出すIDを待つ時間を消耗品の管理に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            StationPickTimeout = TimeoutSetting.StationPick("-00:00:01"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), _system.Consumables.PickTimeout);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Station:PickTimeout", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("30 秒待ちます", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, 300)]
+    [InlineData("00:10:00", 600)]
+    [InlineData("abc", 300)]
+    public void 受け渡しが終わらないと知らせるまでの時間を設定から読み書いていないか誤りなら5分にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Dispatching:TransferOverdueAfter"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).TransferOverdue.Timeout);
+    }
+
+    [Fact]
+    public async Task 受け渡しが終わらないと知らせるまでの時間を配車に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            TransferOverdue = TimeoutSetting.TransferOverdue("0"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), _system.Dispatching.TransferOverdueAfter);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Dispatching:TransferOverdueAfter", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("300 秒を過ぎても", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 再起動したらAGVの中にあった消耗品を所在不明にしてログと画面で知らせほかの消耗品は戻す()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
+        using (var first = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token))
+        {
+            first.Consumables.RegisterStation(new StationLayout(new StationId("ST-9"), new PanelId("S"), [ConsumableKind.Peeler]));
+            first.Consumables.RegisterProcessType(new ProcessTypeId("drill-9"));
+            first.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+            first.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.Peeler);
+            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(3)));
+            first.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        }
+
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(new LostLocation(), _system.Consumables.GetConsumable(new ConsumableId("T-1")).Location);
+        Assert.True(_system.Consumables.TryGetConsumable(new ConsumableId("T-2"), out _));
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "再起動したので、AGV の中にあった消耗品を所在不明にしました");
+        Assert.Contains("T-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("T-1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 外部との通信のタイムアウトを消耗品の管理に渡す()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            ExternalCallTimeout = TimeoutSetting.ExternalCall("00:00:30"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), _system.Consumables.ExternalCallTimeout);
+        Assert.DoesNotContain(_system.Notices.Recent, n => n.Title == "設定の誤り");
+    }
+
+    [Fact]
+    public async Task 外部との通信のタイムアウトの設定が誤っていたら10秒で動きログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            ExternalCallTimeout = TimeoutSetting.ExternalCall("00:00:00"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), _system.Consumables.ExternalCallTimeout);
+        Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("External:CallTimeout", StringComparison.Ordinal));
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("External:CallTimeout", notice.Detail, StringComparison.Ordinal);
     }
 
     // ---- 運転状態 ----
@@ -846,7 +1085,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, DateTimeOffset.MaxValue), Token);
+        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
 
         var cancel = $"/transports/{id.Value}/cancel";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
@@ -860,6 +1099,31 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.OK, canceled.StatusCode);
         Assert.Equal("canceled", (string?)JsonNode.Parse(await canceled.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task HTTPで中断した搬送のやり直しと取りやめを頼める()
+    {
+        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        var id = await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
+
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        using var denied = await anonymous.PostAsync(new Uri($"/transports/{id.Value}/retry", UriKind.Relative), null, Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        var csrf = await FormToken("/identity/user/session");
+        using var retry = await Send($"/transports/{id.Value}/retry", "{}", csrf);
+        using var cancel = await Send($"/transports/{id.Value}/cancel-interrupted", "{}", csrf);
+        using var unknown = await Send("/transports/999/retry", "{}", csrf);
+
+        using var retryPermission = await Send($"/transports/{id.Value}/retry-permission", "{}", csrf);
+
+        // 中断していない搬送なので、どちらも断る
+        Assert.Equal("notRefused", (string?)JsonNode.Parse(await retryPermission.Content.ReadAsStringAsync(Token))!["result"]); // 許可を断っていない
+        Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await retry.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal("notInterrupted", (string?)JsonNode.Parse(await cancel.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
@@ -908,7 +1172,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, unknownStatus.Status);
         Assert.Equal(HttpStatusCode.NotFound, unknownAgv.Status);
         Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), await OperateAsync(client, stop, "{}"));
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var resetCompleted = await client.PostAsync(new Uri("/agv/AGV-1/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"), Token);
@@ -925,7 +1189,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var completed = await client.PostAsync(
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
@@ -946,10 +1210,11 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await consumables.AddProcessTypeAsync(new ProcessTypeSettings(new ProcessTypeId("P"), CarrierX, 2), Token);
-        await consumables.AddVarietyAsync(new VarietyId("DR-5"), new ProcessTypeId("P"), Token);
-        await consumables.AddVarietyAsync(new VarietyId("DR-6"), new ProcessTypeId("P"), Token);
-        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
+        await consumables.AddProcessTypeAsync(new ProcessTypeId("P"), Token);
+        await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(CarrierX, 2)), Token);
+        await consumables.AddVarietyAsync(new VarietyId("DR-5"), ConsumableKind.Peeler, Token);
+        await consumables.AddVarietyAsync(new VarietyId("DR-6"), ConsumableKind.Peeler, Token);
+        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token);
     }
 
@@ -982,6 +1247,58 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ストッカーの設定で装置ごとの優先度を保存し1未満は断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        const string path = "/devices/DEV-1/stocker-setting";
+
+        var saved = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 1, "priority": 2 }, { "variety": "DR-6", "count": 1 }] }""");
+        var zero = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 1, "priority": 0 }] }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), saved);
+        Assert.Equal(HttpStatusCode.BadRequest, zero.Status);
+        Assert.Equal(
+            [new StockerLine(new VarietyId("DR-5"), 1, 0) { Priority = DevicePriority.Rank(2) }, new StockerLine(new VarietyId("DR-6"), 1, 0)],
+            system.Consumables.ReadStatuses().Devices.Single().Stocker);
+    }
+
+    [Fact]
+    public async Task 装置にプレートの置き場所を足し置き場所ごとの設定を保存し合わない設定は断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await system.Consumables.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 3), Token);
+        await system.Consumables.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("P"), new PlateCarriage(new PlateTypeId("PL"))), Token);
+        await system.Consumables.AddVarietyAsync(new VarietyId("CU-1"), ConsumableKind.Cutter, Token);
+        const string path = "/devices/DEV-1/stocker-setting";
+
+        var device = await OperateAsync(client, "/configuration/devices/DEV-1/edit", """{ "panel": "D", "slots": [2], "platePlaces": 2 }""");
+        var saved = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 1 }], "places": [{ "place": 2, "priority": 1, "counts": [{ "variety": "CU-1", "count": 3 }] }] }""");
+        var slotsOnly = await OperateAsync(client, path, """{ "counts": [{ "variety": "DR-5", "count": 2 }] }""");
+        var exceeds = await OperateAsync(client, path, """{ "counts": [], "places": [{ "place": 1, "counts": [{ "variety": "CU-1", "count": 4 }] }] }""");
+        var wrong = await OperateAsync(client, path, """{ "counts": [], "places": [{ "place": 1, "counts": [{ "variety": "DR-5", "count": 1 }] }] }""");
+        var noPlace = await OperateAsync(client, path, """{ "counts": [], "places": [{ "place": 3, "counts": [] }] }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), device);
+        Assert.Equal((HttpStatusCode.OK, "saved"), saved);
+        Assert.Equal((HttpStatusCode.OK, "saved"), slotsOnly);
+        Assert.Equal((HttpStatusCode.OK, "exceedsPlateCapacity"), exceeds);
+        Assert.Equal((HttpStatusCode.OK, "wrongCarriage"), wrong);
+        Assert.Equal((HttpStatusCode.OK, "noSuchPlace"), noPlace);
+        Assert.Equal(2, system.Consumables.ReadConfiguration().Devices.Single().PlatePlaces);
+        Assert.Equal(
+            [new PlatePlaceLine(1, []), new PlatePlaceLine(2, [new PlaceCount(new VarietyId("CU-1"), 3)]) { Priority = DevicePriority.Rank(1) }],
+            system.Consumables.ReadStatuses().Devices.Single().PlatePlaces);
+    }
+
+    [Fact]
     public async Task ステーションの消耗品の出庫を頼みステーションにないものは断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
@@ -989,8 +1306,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new AtStation(new StationId("ST-1")));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 1)));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 1)));
 
         var requested = await OperateAsync(client, "/consumables/T-1/ship", "{}");
         var notAtStation = await OperateAsync(client, "/consumables/T-2/ship", "{}");
@@ -1031,20 +1348,20 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.New, new AtStation(new StationId("ST-1")));
-        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), new ProcessTypeId("P"), ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
 
         var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "device": "DEV-1" }""");
         var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "device": "DEV-1" }""");
         var noDevice = await OperateAsync(client, "/consumables/T-1/designate", "{}");
-        Assert.Equal(new DeviceId("DEV-1"), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").DesignatedFor);
+        Assert.Equal(DeviceTarget.To(new DeviceId("DEV-1")), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
         var canceled = await OperateAsync(client, "/consumables/T-1/cancel-designation", "{}");
 
         Assert.Equal((HttpStatusCode.OK, "designated"), designated);
         Assert.Equal((HttpStatusCode.OK, "notDesignatable"), used);
         Assert.Equal(HttpStatusCode.BadRequest, noDevice.Status);
         Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
-        Assert.Null(system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").DesignatedFor);
+        Assert.Equal(DeviceTarget.None, system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
     }
 
     [Fact]
@@ -1067,7 +1384,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(new AtStation(new StationId("ST-1")), Record().Location);
 
         var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "device": "DEV-1", "stocker": 1, "slot": 2 } }""");
-        Assert.Equal((new VarietyId("DR-6"), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
+        Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
         var deleted = await OperateAsync(client, "/consumables/T-1/delete", "{}");
         var gone = await OperateAsync(client, "/consumables/T-1/delete", "{}");
 
@@ -1078,12 +1395,22 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         Assert.Empty(system.Consumables.ReadConsumables());
+
+        // 削除したあとも、これまでの動きは同じ ID で読める（新しい順。操作した利用者のログイン名つき）
+        using var history = JsonDocument.Parse(await client.GetStringAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token));
+        var entries = history.RootElement.GetProperty("entries").EnumerateArray().ToArray();
+        Assert.Equal(["deleted", "edited", "registered"], entries.Select(e => e.GetProperty("kind").GetString()));
+        Assert.All(entries, e => Assert.Equal(("manualEntry", "screen"), (e.GetProperty("category").GetString(), e.GetProperty("operator").GetString())));
+        Assert.Equal("slot", entries[1].GetProperty("location").GetProperty("kind").GetString());
+        Assert.False(history.RootElement.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(new Uri("/consumables/T-1/history?skip=-1", UriKind.Relative), Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token)).StatusCode);
     }
 
-    // ---- 消耗品の構成（加工の種類、品種、入庫の予定） ----
+    // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----
 
     [Fact]
-    public async Task 加工の種類と品種と入庫の予定を加え変え消し使われているものは断る()
+    public async Task 加工の種類と消耗品の種類とプレートの種類と品種と入庫の予定を加え変え消し使われているものは断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         await SeedConsumablesAsync();
@@ -1092,16 +1419,25 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
 
-        var addedProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q", "carrier": "Y", "capacity": 3 }""");
-        var sameProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q", "carrier": "Y", "capacity": 3 }""");
-        var badCapacity = await OperateAsync(client, "/configuration/process-types", """{ "id": "R", "carrier": "Y", "capacity": 0 }""");
-        var editedProcess = await OperateAsync(client, "/configuration/process-types/P/edit", """{ "carrier": "Z", "capacity": 4 }""");
+        var addedProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q" }""");
+        var sameProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q" }""");
         var processInUse = await OperateAsync(client, "/configuration/process-types/P/delete", "{}");
 
-        var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "processType": "Q" }""");
-        var unknownProcess = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "processType": "R" }""");
-        var varietyInUse = await OperateAsync(client, "/configuration/varieties/DR-5/edit", """{ "processType": "Q" }""");
-        var editedVariety = await OperateAsync(client, "/configuration/varieties/DR-6/edit", """{ "processType": "Q" }""");
+        var addedPlate = await OperateAsync(client, "/configuration/plate-types", """{ "id": "PL", "capacity": 3 }""");
+        var badCapacity = await OperateAsync(client, "/configuration/plate-types", """{ "id": "PL2", "capacity": 0 }""");
+        var editedPlate = await OperateAsync(client, "/configuration/plate-types/PL/edit", """{ "capacity": 5 }""");
+        var editedPeeler = await OperateAsync(client, "/configuration/kinds/peeler/edit", """{ "processType": "P", "carrier": "Z", "capacity": 4 }""");
+        var peelerInUse = await OperateAsync(client, "/configuration/kinds/peeler/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
+        var cutterSetUp = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "plate": "PL" }""");
+        var carriageMismatch = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
+        var unknownKind = await OperateAsync(client, "/configuration/kinds/drill/edit", """{ "processType": "Q", "plate": "PL" }""");
+        var plateInUse = await OperateAsync(client, "/configuration/plate-types/PL/delete", "{}");
+        var plateCarrier = await OperateAsync(client, "/configuration/plate-carrier", """{ "carrier": "plate-carrier" }""");
+
+        var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "kind": "cutter" }""");
+        var kindNotSetUp = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "kind": "grindstone" }""");
+        var varietyInUse = await OperateAsync(client, "/configuration/varieties/DR-5/edit", """{ "kind": "cutter" }""");
+        var editedVariety = await OperateAsync(client, "/configuration/varieties/DR-6/edit", """{ "kind": "cutter" }""");
 
         var expected = await OperateAsync(client, "/configuration/varieties/DR-7/expected-arrivals", """{ "consumable": "T-5" }""");
         var stocked = await OperateAsync(client, "/configuration/varieties/DR-7/expected-arrivals", """{ "consumable": "T-1" }""");
@@ -1111,11 +1447,20 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         Assert.Equal((HttpStatusCode.OK, "saved"), addedProcess);
         Assert.Equal((HttpStatusCode.OK, "alreadyRegistered"), sameProcess);
-        Assert.Equal(HttpStatusCode.BadRequest, badCapacity.Status);
-        Assert.Equal((HttpStatusCode.OK, "saved"), editedProcess);
         Assert.Equal((HttpStatusCode.OK, "inUse"), processInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), addedPlate);
+        Assert.Equal(HttpStatusCode.BadRequest, badCapacity.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), editedPlate);
+        Assert.Equal((HttpStatusCode.OK, "saved"), editedPeeler);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), peelerInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), cutterSetUp);
+        Assert.Equal(HttpStatusCode.BadRequest, carriageMismatch.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownKind.Status);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), plateInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), plateCarrier);
+        Assert.Equal(PlateCarrier.Of(new CarrierTypeId("plate-carrier")), system.Consumables.ReadConfiguration().PlateCarrier);
         Assert.Equal((HttpStatusCode.OK, "saved"), addedVariety);
-        Assert.Equal((HttpStatusCode.OK, "notFound"), unknownProcess);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), kindNotSetUp);
         Assert.Equal((HttpStatusCode.OK, "inUse"), varietyInUse);
         Assert.Equal((HttpStatusCode.OK, "saved"), editedVariety);
         Assert.Equal((HttpStatusCode.OK, "saved"), expected);
@@ -1125,9 +1470,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "saved"), deletedVariety);
 
         var configuration = system.Consumables.ReadConfiguration();
-        Assert.Equal([("P", "Z", 4), ("Q", "Y", 3)], configuration.ProcessTypes.Select(p => (p.Id.Value, p.Carrier.Value, p.CarrierCapacity)));
-        Assert.Equal([("DR-5", "P"), ("DR-6", "Q")], configuration.Varieties.Select(v => (v.Variety.Value, v.ProcessType.Value)));
-        Assert.Equal(["Y", "Z"], system.Consumables.CarrierTypes.Select(c => c.Value));
+        Assert.Equal(["P", "Q"], configuration.ProcessTypes.Select(p => p.Value));
+        Assert.Equal([new PlateTypeSettings(new PlateTypeId("PL"), 5)], configuration.PlateTypes.Select(p => p.Settings));
+        Assert.Equal([("DR-5", "peeler"), ("DR-6", "cutter")], configuration.Varieties.Select(v => (v.Variety.Value, v.Kind.Id)));
+        Assert.Equal(["Z", "plate-carrier"], system.Consumables.CarrierTypes.Select(c => c.Value));
     }
 
     [Fact]
@@ -1147,9 +1493,15 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var notTransfer = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "A", "slots": [1] }""");
         var taken = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "D", "slots": [1] }""");
         var noStocker = await OperateAsync(client, "/configuration/devices", """{ "id": "DEV-3", "panel": "S", "slots": [] }""");
-        var edited = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4] }""");
-        var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S" }""");
-        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S" }""");
+        var badRank = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 5, "rank": 1 }] }""");
+        var edited = await OperateAsync(client, "/configuration/devices/DEV-2/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 3, "rank": 1 }] }""");
+        var ranks = system.Consumables.ReadConfiguration().Devices.Single().SlotRanks;
+        var noKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": [] }""");
+        var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["cutter", "peeler"] }""");
+        var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["peeler"] }""");
+        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S", "kinds": ["peeler"] }"""); // 受け渡しパネルが使われている
+        var oldest = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "oldest" }""");
+        var unknownRule = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "random" }""");
         var deleted = await OperateAsync(client, "/configuration/devices/DEV-2/delete", "{}");
         var gone = await OperateAsync(client, "/configuration/stations/ST-9/delete", "{}");
 
@@ -1157,14 +1509,21 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), notTransfer);
         Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), taken);
         Assert.Equal(HttpStatusCode.BadRequest, noStocker.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, badRank.Status); // ないスロットに順位を付けた
         Assert.Equal((HttpStatusCode.OK, "saved"), edited);
+        Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 3)] = 1 }, ranks);
+        Assert.Equal(HttpStatusCode.BadRequest, noKinds.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, mixedKinds.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), station);
-        Assert.Equal((HttpStatusCode.OK, "stationLimit"), secondStation);
+        Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), secondStation);
+        Assert.Equal((HttpStatusCode.OK, "saved"), oldest);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownRule.Status);
+        Assert.Equal(StationSelectionRule.Oldest, system.Consumables.StationSelection);
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         var configuration = system.Consumables.ReadConfiguration();
         Assert.Empty(configuration.Devices);
-        Assert.Equal([new StationConfigurationView(new StationId("ST-1"), S, InUse: false)], configuration.Stations);
+        Assert.Equal([new StationConfigurationView(new StationId("ST-1"), S, InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
     }
 
     // ---- マップの下書き（マップの編集の画面から） ----
@@ -1226,13 +1585,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task 停止中で走っているAGVがなければ下書きを公開してすぐ切り替えいるパネルがなくなったAGVは切り離しにし下書きを消す()
+    public async Task AGVがいるパネルをなくす版は公開を断りどのAGVかを出しほかは停止中で走っているAGVがなければ公開してすぐ切り替え下書きを消す()
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, new Pose("A", 0), Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using (await client.PostAsync(
             new Uri("/agv/AGV-1/notifications", UriKind.Relative),
@@ -1242,20 +1601,26 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
 
         // A を P1 に置き換えた版（A にいる AGV-1 は、いるパネルがなくなる）
-        var draft = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString().Replace("\"A\"", "\"P1\"", StringComparison.Ordinal);
+        var original = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
+        var draft = original.Replace("\"A\"", "\"P1\"", StringComparison.Ordinal);
         var stale = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 5, "draft": {{draft}} }""");
-        var published = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{draft}} }""");
+        var refused = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{draft}} }""");
 
         Assert.Equal("stale", (string)stale["result"]!);
+        Assert.Equal("problems", (string)refused["result"]!);
+        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("AGV AGV-1 がいるパネル A", StringComparison.Ordinal));
+        var agv = system.Traffic.GetAgv(Agv1);
+        Assert.Equal((ControlStatus.AssignmentPaused, AgvPosition.At(new PanelId("A"), new Heading(0))), (agv.Control, agv.Position)); // 何も変えていない
+
+        // AGV がいるパネルを残した版は、公開する
+        var published = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 0, "draft": {{original}} }""");
         Assert.Equal("published", (string)published["result"]!);
         Assert.Equal(2, (int)published["version"]!);
-        Assert.Equal(["AGV-1"], published["agvs"]!.AsArray().Select(a => (string)a!));
-        var agv = system.Traffic.GetAgv(Agv1);
-        Assert.Equal((ControlStatus.Detached, (Pose?)null), (agv.Control, agv.Position));
+        Assert.Empty(published["agvs"]!.AsArray());
         var after = await GetJsonAsync(client, "/map/draft");
         Assert.Null(after["savedAt"]); // 下書きは消え、公開中の版の写しから始める
         Assert.Equal(2, (int)after["publishedVersion"]!);
-        Assert.Contains(after["draft"]!["panels"]!.AsArray(), p => (string)p!["id"]! == "P1");
+        Assert.Contains(after["draft"]!["panels"]!.AsArray(), p => (string)p!["id"]! == "A");
     }
 
     [Fact]
@@ -1489,7 +1854,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
         var options = Database;
         var dispatching = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await dispatching.AddAgvTypeAsync("ghost", null, null, Token); // 配車の側にだけ、同じ ID の種類がある
+        await dispatching.AddAgvTypeAsync("ghost", ChargePercent.Default, ChargePercent.Default, Token); // 配車の側にだけ、同じ ID の種類がある
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
@@ -1530,7 +1895,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S), Token);
+        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token); // D には外形がない
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);

@@ -1,0 +1,61 @@
+using System.Globalization;
+
+namespace FlowHub.Api.Composition;
+
+/// <summary>
+/// 待つ時間の設定（"00:00:10" の形）。書いていなければ既定の時間。0 以下か読めない値なら、既定の時間で動き、書いた値を覚えておく
+/// （起動したときにログと画面で知らせる）。
+/// </summary>
+/// <param name="Key">設定のキー。</param>
+/// <param name="DefaultTimeout">既定の時間。</param>
+/// <param name="Effect">何を何秒待つか（{0} に秒数が入る。誤りを知らせる文に使う）。</param>
+internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, string Effect)
+{
+    /// <summary>外部（装置、ステーション、上位システム）との通信を待つ時間の設定のキー（既定 10秒）。</summary>
+    public const string ExternalCallKey = "External:CallTimeout";
+
+    /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間の設定のキー（既定 30秒）。</summary>
+    public const string StationPickKey = "Station:PickTimeout";
+
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間の設定のキー（既定 5分）。</summary>
+    public const string TransferOverdueKey = "Dispatching:TransferOverdueAfter";
+
+    /// <summary>タイマーで待てる一番長い時間（<see cref="CancellationTokenSource"/> が受け付ける上限）。</summary>
+    private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>待つ時間。</summary>
+    public abstract TimeSpan Timeout { get; }
+
+    /// <summary>外部との通信を待つ時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting ExternalCall(string? written) => Parse(ExternalCallKey, TimeSpan.FromSeconds(10), "外部との通信は {0} 秒で切ります", written);
+
+    /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting StationPick(string? written) => Parse(StationPickKey, TimeSpan.FromSeconds(30), "ステーションが出す消耗品の ID を返すのを {0} 秒待ちます", written);
+
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting TransferOverdue(string? written) => Parse(TransferOverdueKey, TimeSpan.FromMinutes(5), "受け渡しが {0} 秒を過ぎても終わらなければ知らせます", written);
+
+    /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
+    public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);
+
+    private static TimeoutSetting Parse(string key, TimeSpan defaultTimeout, string effect, string? written) =>
+        written is null ? new Accepted(key, defaultTimeout, effect, defaultTimeout)
+        : TimeSpan.TryParse(written, CultureInfo.InvariantCulture, out var timeout) && timeout > TimeSpan.Zero && timeout <= Longest ? new Accepted(key, defaultTimeout, effect, timeout)
+        : new Rejected(key, defaultTimeout, effect, written);
+
+    /// <summary>使える時間が書いてある（または、書いていない）。</summary>
+    public sealed record Accepted(string Key, TimeSpan DefaultTimeout, string Effect, TimeSpan Value) : TimeoutSetting(Key, DefaultTimeout, Effect)
+    {
+        public override TimeSpan Timeout => Value;
+    }
+
+    /// <summary>0 以下か読めない値が書いてあるので、既定の時間で動く。</summary>
+    /// <param name="Written">設定に書いてあった値。</param>
+    public sealed record Rejected(string Key, TimeSpan DefaultTimeout, string Effect, string Written) : TimeoutSetting(Key, DefaultTimeout, Effect)
+    {
+        public override TimeSpan Timeout => DefaultTimeout;
+    }
+}

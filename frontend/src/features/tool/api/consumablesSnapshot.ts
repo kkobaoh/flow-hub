@@ -71,12 +71,14 @@ function location(value: unknown, what: string): ConsumableLocation {
   if (!isRecord(value)) {
     throw new TypeError(`${what}の形が正しくありません。`);
   }
-  const kind = oneOf(value.kind, ['station', 'slot', 'processing', 'handover', 'agv', 'unknown'] as const, what);
+  const kind = oneOf(value.kind, ['station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, what);
   switch (kind) {
     case 'station':
       return { kind, station: text(value.station, `${what}のステーション`) };
     case 'slot':
       return { kind, device: text(value.device, `${what}の装置`), stocker: number(value.stocker, `${what}のストッカー`), slot: number(value.slot, `${what}のスロット`) };
+    case 'plate':
+      return { kind, device: text(value.device, `${what}の装置`), place: number(value.place, `${what}の置き場所`) };
     case 'processing':
     case 'handover':
       return { kind, device: text(value.device, `${what}の装置`) };
@@ -105,7 +107,7 @@ function parseConsumable(value: unknown): ConsumableData {
     processType: optionalText(value.processType, `${id} の加工の種類`),
     condition: value.condition === null ? null : oneOf(value.condition, ['new', 'used'] as const, `${id} の新品・中古品`),
     location: location(value.location, `${id} の所在`),
-    checkReason: value.checkReason === null ? null : oneOf(value.checkReason, ['unregisteredId', 'foundAfterLost', 'idMismatch'] as const, `${id} の要確認のわけ`),
+    checkReason: value.checkReason === null ? null : oneOf(value.checkReason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const, `${id} の要確認のわけ`),
     reservation:
       r === null
         ? null

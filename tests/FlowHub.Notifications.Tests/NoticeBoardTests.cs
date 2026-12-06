@@ -1,3 +1,5 @@
+using FlowHub.Notifications.Contracts;
+
 namespace FlowHub.Notifications.Tests;
 
 public sealed class NoticeBoardTests
@@ -10,11 +12,11 @@ public sealed class NoticeBoardTests
     public async Task 知らせに番号を1から順に付け今の時刻を入れて新しい順に出す()
     {
         var clock = new SettableTimeProvider(T0);
-        var board = new InMemoryNoticeBoard(clock, capacity: 10);
+        var board = InMemoryNotices.Create(clock, capacity: 10);
 
-        var first = await board.PostAsync("搬送を中断しました", "搬送 #11", Token);
+        var first = await board.PostAsync("搬送を中断しました", "搬送 #11", NoticeAudience.Administrators, Token);
         clock.Now = T0.AddMinutes(5);
-        await board.PostAsync("予約が取れずに止まっています", "AGV-1", Token);
+        await board.PostAsync("予約が取れずに止まっています", "AGV-1", NoticeAudience.Administrators, Token);
 
         Assert.Equal(1, first.Sequence);
         Assert.Equal(T0, first.At);
@@ -25,11 +27,11 @@ public sealed class NoticeBoardTests
     [Fact]
     public async Task 残すのは新しいほうから決まった件数まで()
     {
-        var board = new InMemoryNoticeBoard(new SettableTimeProvider(T0), capacity: 2);
+        var board = InMemoryNotices.Create(new SettableTimeProvider(T0), capacity: 2);
 
         for (var i = 1; i <= 3; i++)
         {
-            await board.PostAsync($"知らせ{i}", string.Empty, Token);
+            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
         }
 
         Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title));
@@ -38,7 +40,7 @@ public sealed class NoticeBoardTests
     [Fact]
     public void 件数は1以上()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryNoticeBoard(TimeProvider.System, capacity: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InMemoryNotices.Create(TimeProvider.System, capacity: 0));
     }
 
     [Fact]

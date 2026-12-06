@@ -1,7 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -36,19 +40,19 @@ public class SpecialTransferAccessTests
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(P("A"), PanelType.Normal, false),
-                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
                 new Panel(P("B"), PanelType.Normal, false),
             ],
             [
                 new Connection(P("A"), P("X"), 800, new Heading(90), OneWay: false),
                 new Connection(P("X"), P("B"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion, canTravelSpecialTransfer);
         await service.ResetPositionAsync(Agv, new Pose("A", 90), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.ChangeControlStatusAsync(Agv, control, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, control, PositionReset.None, None);
         return service;
     }
 
@@ -57,9 +61,9 @@ public class SpecialTransferAccessTests
     {
         var service = await ReadyAsync(canTravelSpecialTransfer: false);
 
-        Assert.Null(service.EstimateMoveCost(Agv, P("B")));
-        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("B"), null, "move", None));
-        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("X"), null, "move", None));
+        Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, P("B")));
+        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("B"), MoveDeadline.None, "move", None));
+        Assert.Equal(MoveResult.NoRoute, await service.MoveAgvAsync(Agv, P("X"), MoveDeadline.None, "move", None));
     }
 
     [Fact]
@@ -67,8 +71,8 @@ public class SpecialTransferAccessTests
     {
         var service = await ReadyAsync(canTravelSpecialTransfer: true);
 
-        Assert.NotNull(service.EstimateMoveCost(Agv, P("B")));
-        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv, P("B"), null, "move", None));
+        Assert.IsType<ReachableEstimate>(service.EstimateMoveCost(Agv, P("B")));
+        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv, P("B"), MoveDeadline.None, "move", None));
     }
 
     [Fact]

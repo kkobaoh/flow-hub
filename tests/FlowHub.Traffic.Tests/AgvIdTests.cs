@@ -1,3 +1,5 @@
+using FlowHub.Traffic.Contracts;
+
 namespace FlowHub.Traffic.Tests;
 
 public class AgvIdTests

@@ -1,11 +1,15 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -37,7 +41,7 @@ public sealed class TrafficStoreTests : IDisposable
     }
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<TrafficStore> OpenAsync() =>
+    private Task<ITrafficStore> OpenAsync() =>
         TrafficDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
@@ -52,7 +56,7 @@ public sealed class TrafficStoreTests : IDisposable
 
     private static TrafficService Service(ICommandNumberStore numbers)
     {
-        var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
         service.RegisterAgv(Agv, Motion);
         return service;
     }
@@ -122,7 +126,7 @@ public sealed class TrafficStoreTests : IDisposable
         await store.AddAgvAsync(new AgvId("AGV-2"), "small", Token);
         await store.AddAgvAsync(Agv, "small", Token);
 
-        Assert.Equal([new TrafficAgvRegistration(Agv, "small"), new TrafficAgvRegistration(new AgvId("AGV-2"), "small")], await store.LoadAgvRegistrationsAsync(Token));
+        Assert.Equal([new TrafficAgvRegistration(Agv, AgvTypeChoice.Of("small")), new TrafficAgvRegistration(new AgvId("AGV-2"), AgvTypeChoice.Of("small"))], await store.LoadAgvRegistrationsAsync(Token));
     }
 
     [Fact]
@@ -133,7 +137,7 @@ public sealed class TrafficStoreTests : IDisposable
 
         await store.AddUnconfiguredAgvAsync(Agv, Token);
         await store.AddUnconfiguredAgvAsync(Agv, Token); // 2回目は何もしない
-        Assert.Equal([new TrafficAgvRegistration(Agv, null)], await store.LoadAgvRegistrationsAsync(Token));
+        Assert.Equal([new TrafficAgvRegistration(Agv, AgvTypeChoice.Undecided)], await store.LoadAgvRegistrationsAsync(Token));
         Assert.Empty(await store.LoadAgvsAsync(Token)); // 種類が決まるまでは、動かす AGV に入れない
         Assert.Equal(ControlStatus.Detached, store.StatusOf(Agv));
 
@@ -149,7 +153,7 @@ public sealed class TrafficStoreTests : IDisposable
     {
         var statuses = new InMemoryControlStatusStore();
         statuses.Save(new AgvId("AGV-2"), ControlStatus.Detached);
-        using var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
+        using var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
         service.RegisterAgv(Agv, Motion); // 保存していなければオート
         service.RegisterAgv(new AgvId("AGV-2"), Motion);
 
@@ -245,7 +249,7 @@ public sealed class TrafficStoreTests : IDisposable
     // ---- コントロールステータス ----
 
     /// <summary>AGV-1 を DB に登録して、保存場所を開く。</summary>
-    private async Task<TrafficStore> OpenWithAgvAsync()
+    private async Task<ITrafficStore> OpenWithAgvAsync()
     {
         var store = await OpenAsync();
         await store.AddAgvTypeAsync("small", Motion, Token);
@@ -254,9 +258,9 @@ public sealed class TrafficStoreTests : IDisposable
     }
 
     /// <summary>コマンドの番号とコントロールステータスを DB に保存する交通整理（起動したときと同じ）。</summary>
-    private static TrafficService ServiceWithStatuses(TrafficStore store)
+    private static TrafficService ServiceWithStatuses(ITrafficStore store)
     {
-        var service = new TrafficService(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
         service.RegisterAgv(Agv, Motion);
         return service;
     }
@@ -264,7 +268,7 @@ public sealed class TrafficStoreTests : IDisposable
     /// <summary>切り離しから、位置を指定してオートに戻す（位置リセットの完了まで）。</summary>
     private static async Task AttachAsync(TrafficService service)
     {
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, new Pose("A", 0), Token);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = Assert.Single(await service.HandleCommandRequestAsync(Agv, -1, Token));
         await service.HandlePositionResetCompletedAsync(Agv, reset.Number, Token);
     }
@@ -284,7 +288,7 @@ public sealed class TrafficStoreTests : IDisposable
         using (var first = ServiceWithStatuses(store))
         {
             await AttachAsync(first);
-            await first.ChangeControlStatusAsync(Agv, ControlStatus.Locked, position: null, Token);
+            await first.ChangeControlStatusAsync(Agv, ControlStatus.Locked, PositionReset.None, Token);
         }
 
         using var second = ServiceWithStatuses(await OpenAsync());
@@ -312,7 +316,7 @@ public sealed class TrafficStoreTests : IDisposable
         var store = await OpenWithAgvAsync();
         using (var first = ServiceWithStatuses(store))
         {
-            await first.ChangeControlStatusAsync(Agv, ControlStatus.Auto, new Pose("A", 0), Token);
+            await first.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         }
 
         using var second = ServiceWithStatuses(await OpenAsync());

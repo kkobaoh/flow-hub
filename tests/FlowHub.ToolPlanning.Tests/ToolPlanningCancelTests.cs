@@ -1,10 +1,15 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -40,21 +45,24 @@ public class ToolPlanningCancelTests
         var time = new ManualTimeProvider(T0);
         var dispatching = new FakeDispatching();
         var replenishment = new RecordingReplenishment();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), replenishment, publisher ?? new IgnoringPublisher(), time);
+        var stations = new NoStations();
+        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, publisher ?? new IgnoringPublisher(), time);
+        stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        consumables.RegisterProcessType(new ProcessTypeSettings(Process, Carrier, CarrierCapacity: 2));
-        consumables.RegisterVariety(VarietyA, Process);
-        consumables.RegisterVariety(VarietyB, Process);
-        consumables.RegisterVariety(VarietyZ, Process);
-        return new Fixture(new ToolPlanningService(consumables, dispatching, time), consumables, dispatching, replenishment, time);
+        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        consumables.RegisterProcessType(Process);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(Carrier, 2)));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
+        return new Fixture(new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time), consumables, dispatching, replenishment, time);
     }
 
     private static void AtStation(Fixture f, string id, VarietyId variety) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
 
     private static void Carried(Fixture f, string id, VarietyId variety, ConsumableCondition condition = ConsumableCondition.New) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, Process, condition, new OnAgv(Held));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new OnAgv(Held));
 
     private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
@@ -76,7 +84,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true);
         var deliver = Assert.Single(f.Dispatching.FromAgvOrders).Id;
 
-        Assert.Equal(new TransportDescription(TransportPurpose.DeliveryFromAgv, [new CargoCount(VarietyA, 1)], [new ConsumableId("A-1")]), f.Planning.DescribeTransports()[deliver]);
+        Assert.Equal(new TransportDescription(TransportPurpose.DeliveryFromAgv, TransportMethod.OneTimeKanban, [new CargoCount(ConsumableVariety.Of(VarietyA), 1)], [new ConsumableId("A-1")]), f.Planning.DescribeTransports()[deliver]);
     }
 
     [Fact]
@@ -90,7 +98,7 @@ public class ToolPlanningCancelTests
         await CanceledAsync(f, Held, loaded: true); // どの装置でも要らないので返す
         var back = Assert.Single(f.Dispatching.FromAgvOrders).Id;
 
-        Assert.Equal(new TransportDescription(TransportPurpose.ReturnFromAgv, [new CargoCount(VarietyA, 2), new CargoCount(VarietyB, 1)], [new ConsumableId("A-1"), new ConsumableId("A-2"), new ConsumableId("B-1")]), f.Planning.DescribeTransports()[back]);
+        Assert.Equal(new TransportDescription(TransportPurpose.ReturnFromAgv, TransportMethod.OneTimeKanban, [new CargoCount(ConsumableVariety.Of(VarietyA), 2), new CargoCount(ConsumableVariety.Of(VarietyB), 1)], [new ConsumableId("A-1"), new ConsumableId("A-2"), new ConsumableId("B-1")]), f.Planning.DescribeTransports()[back]);
     }
 
     // ---- 取りやめの知らせ ----
@@ -275,7 +283,7 @@ public class ToolPlanningCancelTests
     public async Task 割り当て済みの回収の要求がまるごと要らなくなったら取りやめる()
     {
         var f = Setup();
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await SetAsync(f, (VarietyA, 0)); // Z は設定にないので回収する
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
@@ -295,7 +303,7 @@ public class ToolPlanningCancelTests
         var bus = new InProcessEventBus(subscriptions);
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await SetAsync(f, (VarietyA, 0));
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();

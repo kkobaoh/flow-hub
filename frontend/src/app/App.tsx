@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FleetPage } from '../pages/FleetPage';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
-import { ToolSettingsPage } from '../pages/ToolSettingsPage';
-import { ConsumablesPage } from '../pages/ConsumablesPage';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { DevicesPage } from '../pages/DevicesPage';
 import { matchesQuery } from '../shared/utils/listing';
-import { MapEditPage } from '../pages/MapEditPage';
 import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
 import type { Permissions } from '../features/auth/permissions';
@@ -14,10 +9,7 @@ import { useCurrentAccount, type Account } from '../features/auth/useCurrentAcco
 import { useIdentity } from '../features/auth/identity';
 import { MainLayout } from './layouts/MainLayout';
 import { screens, pagePermission, type ScreenKey } from './screens';
-import { StationPage } from '../pages/StationPage';
-import { DispatchPage } from '../pages/DispatchPage';
 import { fixProblem } from '../features/tool/station';
-import { UserDirectoryPage } from '../pages/UserDirectoryPage';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
 import { latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from '../features/alarm/messageList';
@@ -27,7 +19,7 @@ import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult 
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
 import { useServer } from './realtime/useServer';
-import type { MapLayout } from '../features/routing/model';
+import { holdsCarrierHeight, type MapLayout } from '../features/routing/model';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import { equipmentDetails } from '../features/tool/equipmentDetails';
 import { deviceInsideOf, stationInventoryOf } from '../features/tool/inside';
@@ -35,10 +27,10 @@ import { toTransports } from '../features/dispatch/api/transportsSnapshot';
 import { toHit, toRecord } from '../features/tool/api/consumablesSnapshot';
 import { agvRegistrationNotice, agvTypeNotice, type AgvRegistrationCommand } from '../features/fleet/api/fleetSnapshot';
 import { configurationNotice, type ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
-import type { ProcessKind } from '../features/tool/config';
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
-import { cancelNotice } from '../features/dispatch/api/transportCommands';
+import { cancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
+import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage } from './lazyPages';
 
 const noPermissions: Permissions = new Set();
 
@@ -71,7 +63,6 @@ const commandFailed = {
 
 
 /** キャリアの種類の候補（いまある加工の種類のもの。重ねず、名前の順）。 */
-const carrierSuggestions = (kinds: readonly ProcessKind[]) => [...new Set(kinds.map((k) => k.carrier))].sort();
 
 /** サーバーから様子が届くまで出す。 */
 function Loading({ what }: { readonly what: string }) {
@@ -171,6 +162,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   /** AGV の登録の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
   const operateAgvRegistrations = async (command: AgvRegistrationCommand) => agvRegistrationNotice(await link.operateAgvRegistrations(command));
   const operateConsumables = async (command: ConsumableCommand) => consumableNotice(command.kind, await link.operateConsumables(command));
+  // これまでの動きは、開いている消耗品が変わったときに読み直すので、同じ関数を渡し続ける
+  const loadHistory = useCallback((id: string, skip: number) => link.loadConsumableHistory(id, skip), [link]);
   /** 消耗品の構成の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
   const operateConfiguration = async (command: ConfigurationCommand) => configurationNotice(command, await link.operateConfiguration(command));
   // AGV は、サーバーから届いた様子を、描いているマップに合わせて使う（まだ届いていなければ、いない）
@@ -271,6 +264,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     onNavigate: go,
     onChangePassword: () => window.location.assign('/login?change-password'),
     onLogout: logout,
+    unreadable: server.unreadable,
   };
 
   const content = (r: Route): ReactNode => {
@@ -284,6 +278,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             onCancel={async (n) => cancelNotice(await link.cancelTransport(n))}
+            onRetry={async (n) => interruptedNotice(await link.retryTransport(n))}
+            onCancelInterrupted={async (n) => interruptedNotice(await link.cancelInterruptedTransport(n))}
+            onRetryPermission={async (n) => permissionRetryNotice(await link.retryTransferPermission(n))}
           />
         );
       case 'devices':
@@ -297,7 +294,10 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             permissions={permissions}
             offline={offline}
             onSelect={(id) => navigate('devices', id)}
-            onSaveSetting={(id, rows) => operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target })) })}
+            onSaveSetting={(id, rows) => operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })) })}
+            onSavePlaces={(id, rows, places) =>
+              operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), places })
+            }
           />
         );
       case 'station':
@@ -344,6 +344,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
               }
               return notice;
             }}
+            onLoadHistory={loadHistory}
+            historyStorage={browserStorage()}
           />
         );
       case 'agvs':
@@ -373,16 +375,23 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         ) : (
           <ToolSettingsPage
             processKinds={server.configuration.snapshot.processKinds}
+            kinds={server.configuration.snapshot.kinds}
+            plateTypes={server.configuration.snapshot.plateTypes}
+            plateCarrier={server.configuration.snapshot.plateCarrier}
+            onSetPlateCarrier={(carrier) => operateConfiguration({ kind: 'setPlateCarrier', carrier })}
             varieties={server.configuration.snapshot.varieties}
             devices={server.configuration.snapshot.devices}
             stations={server.configuration.snapshot.stations}
-            carriers={carrierSuggestions(server.configuration.snapshot.processKinds)}
+            stationSelection={server.configuration.snapshot.stationSelection}
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
-            onSaveProcessKind={(original, k) => operateConfiguration({ kind: original === null ? 'addProcessKind' : 'editProcessKind', processKind: k })}
+            onAddProcessKind={(name) => operateConfiguration({ kind: 'addProcessKind', name })}
             onDeleteProcessKind={(name) => operateConfiguration({ kind: 'deleteProcessKind', name })}
-            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, processKind: v.processKind })}
+            onSaveKind={(consumableKind, setup) => operateConfiguration({ kind: 'editKind', consumableKind, setup })}
+            onSavePlateType={(original, plate) => operateConfiguration({ kind: original === null ? 'addPlateType' : 'editPlateType', ...plate })}
+            onDeletePlateType={(id) => operateConfiguration({ kind: 'deletePlateType', id })}
+            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind })}
             onDeleteVariety={(name) => operateConfiguration({ kind: 'deleteVariety', name })}
             onAddId={(variety, id) => operateConfiguration({ kind: 'addId', variety, id })}
             onRemoveId={(_, id) => operateConfiguration({ kind: 'removeId', id })}
@@ -390,6 +399,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onDeleteDevice={(id) => operateConfiguration({ kind: 'deleteDevice', id })}
             onSaveStation={(original, station) => operateConfiguration({ kind: original === null ? 'addStation' : 'editStation', station })}
             onDeleteStation={(id) => operateConfiguration({ kind: 'deleteStation', id })}
+            onSetStationSelection={(rule) => operateConfiguration({ kind: 'setStationSelection', rule })}
           />
         );
       case 'users':
@@ -419,7 +429,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             savedAt={draftView.load.savedAt}
             publishedVersion={draftView.load.publishedVersion}
             equipment={editEquipment}
-            heights={Object.fromEntries(layout.panels.filter((p) => p.type === 'Transfer').map((p) => [p.id, draftView.load.heights[p.id] ?? null]))}
+            heights={Object.fromEntries(layout.panels.filter((p) => holdsCarrierHeight(p.type)).map((p) => [p.id, draftView.load.heights[p.id] ?? null]))}
             running={run !== 'stopped'} // わからないときは、運転中として扱う（公開の決まりが厳しい側）
             travelingAgvs={agvs.filter((a) => a.operation === 'traveling').map((a) => a.id)}
             permissions={permissions}
@@ -438,7 +448,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onPublish={async (d) => {
               const outcome = await link.publishMapDraft(draftView.load.revision, d);
               if (outcome.result === 'published') {
-                // 下書きは消えたので、公開した版の写しから始め直す（切り離しにした AGV は、画面のメッセージで知らせる）
+                // 下書きは消えたので、公開した版の写しから始め直す
                 await reloadDraft();
               }
               return mapPublishNotice(outcome);
@@ -508,7 +518,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         />
       ) : (
         <MainLayout {...frame} current={route.screen} title={screens.find((s) => s.key === route.screen)?.title ?? ''}>
-          {content(route)}
+          <Suspense fallback={<Loading what="画面" />}>{content(route)}</Suspense>
         </MainLayout>
       )}
       {leaving !== null && (

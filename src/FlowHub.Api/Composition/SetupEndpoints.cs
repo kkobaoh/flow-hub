@@ -1,5 +1,5 @@
 using FlowHub.Identity.Infrastructure;
-using FlowHub.Identity;
+using FlowHub.Identity.Contracts;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -49,7 +49,7 @@ internal static class SetupEndpoints
         services.AddAntiforgery(options => options.HeaderName = "X-FlowHub-CSRF");
     }
 
-    internal static void Map(WebApplication app, FirstAdministratorStore store, TimeProvider clock)
+    internal static void Map(WebApplication app, IFirstAdministrator store, TimeProvider clock)
     {
         var failureLimit = app.Configuration.GetValue("Identity:LoginFailureLimit", 5);
         var lockDuration = app.Configuration.GetValue("Identity:LockDuration", TimeSpan.FromMinutes(15));

@@ -1,21 +1,25 @@
 using FlowHub.Api.Database;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Simulator;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Gateway.Agv;
 using Microsoft.Extensions.Configuration;
 
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Dispatching:TransferOverdueAfter」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
 /// <param name="StartOnLaunch">起動したらすぐ、運転状態をスタートにするか（開発用。指定しなければ停止から始める）。</param>
 /// <param name="NoticeCapacity">画面で知らせるメッセージを、新しいほうから何件残すか。</param>
 /// <param name="MinimumCrossDistanceMm">マップの検証で、隣り合うパネルの十字の交点の間に求める最小の距離（mm）。</param>
+/// <param name="HistoryRetentionDays">消耗品のこれまでの動きを残す日数（1以上）。これより古い記録は消す。</param>
 internal sealed record FlowHubSettings(
     DatabaseOptions Database,
     TrafficPlanningOptions Planning,
@@ -23,11 +27,24 @@ internal sealed record FlowHubSettings(
     SimulatorOptions Simulator,
     string? InitialDataPath = null,
     bool StartOnLaunch = false,
-    int NoticeCapacity = InMemoryNoticeBoard.DefaultCapacity,
+    int NoticeCapacity = InMemoryNotices.DefaultCapacity,
     int MinimumCrossDistanceMm = MapValidationOptions.DefaultMinimumCrossDistanceMm,
     bool HasSetupPassword = false,
-    TimeSpan? AdministratorIdleTimeout = null)
+    TimeSpan? AdministratorIdleTimeout = null,
+    int HistoryRetentionDays = FlowHubSettings.DefaultHistoryRetentionDays)
 {
+    /// <summary>外部（装置、ステーション、上位システム）との通信を待つ時間。</summary>
+    public TimeoutSetting ExternalCallTimeout { get; init; } = TimeoutSetting.ExternalCall(null);
+
+    /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間。</summary>
+    public TimeoutSetting StationPickTimeout { get; init; } = TimeoutSetting.StationPick(null);
+
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
+    public TimeoutSetting TransferOverdue { get; init; } = TimeoutSetting.TransferOverdue(null);
+
+    /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
+    public const int DefaultHistoryRetentionDays = 365;
+
     /// <param name="contentRoot">アプリのフォルダー。初期データのファイルの場所は、ここからの場所として読む。</param>
     public static FlowHubSettings Read(IConfiguration configuration, string contentRoot)
     {
@@ -40,12 +57,25 @@ internal sealed record FlowHubSettings(
             configuration.GetSection("Simulator").Get<SimulatorOptions>() ?? new SimulatorOptions(),
             string.IsNullOrWhiteSpace(initialData) ? null : Path.Combine(contentRoot, initialData),
             configuration.GetValue<bool>("System:StartOnLaunch"),
-            configuration.GetValue("Notifications:Capacity", InMemoryNoticeBoard.DefaultCapacity),
+            configuration.GetValue("Notifications:Capacity", InMemoryNotices.DefaultCapacity),
             configuration.GetValue("Map:MinimumCrossDistanceMm", MapValidationOptions.DefaultMinimumCrossDistanceMm),
             !string.IsNullOrEmpty(configuration["Identity:SetupPassword"]),
-            configuration.GetValue<TimeSpan?>("Identity:Administrator:IdleTimeout"));
+            configuration.GetValue<TimeSpan?>("Identity:Administrator:IdleTimeout"),
+            configuration.GetValue("Consumables:HistoryRetentionDays", DefaultHistoryRetentionDays))
+        {
+            ExternalCallTimeout = TimeoutSetting.ExternalCall(configuration[TimeoutSetting.ExternalCallKey]),
+            StationPickTimeout = TimeoutSetting.StationPick(configuration[TimeoutSetting.StationPickKey]),
+            TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
+        };
     }
 
     /// <summary>マップを公開するときの検証のオプション。</summary>
     public MapValidationOptions MapValidation => new() { MinimumCrossDistanceMm = MinimumCrossDistanceMm };
+
+    /// <summary>消耗品のこれまでの動きを残す期間。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">残す日数が1より小さいとき（設定の誤り）。</exception>
+    public TimeSpan HistoryRetention =>
+        HistoryRetentionDays >= 1
+            ? TimeSpan.FromDays(HistoryRetentionDays)
+            : throw new ArgumentOutOfRangeException(nameof(HistoryRetentionDays), HistoryRetentionDays, "Consumables:HistoryRetentionDays は1以上にしてください。");
 }

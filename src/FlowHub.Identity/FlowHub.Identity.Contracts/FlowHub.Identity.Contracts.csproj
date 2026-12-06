@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Identity がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Identity）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Identity" />
+    <InternalsVisibleTo Include="FlowHub.Identity.Tests" />
+  </ItemGroup>
+
+</Project>

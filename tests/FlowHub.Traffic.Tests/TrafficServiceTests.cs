@@ -1,8 +1,12 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -57,7 +61,7 @@ public class TrafficServiceTests
     {
         var map = MapStore();
         var events = new RecordingPublisher();
-        var service = new TrafficService(map, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(map, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
         await service.ResetPositionAsync(Agv, pose, CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
@@ -73,7 +77,7 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
 
-        var result = await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.Started, result);
         var command = Assert.IsType<MotionCommand>(Assert.Single(await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None)));
@@ -84,7 +88,7 @@ public class TrafficServiceTests
     public async Task 着いたら着いたことを流れのIDを付けて知らせる()
     {
         var (service, events, _) = await ReadyAt(new Pose("A", 0));
-        await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None);
 
         await service.HandleMoveCompletedAsync(Agv, 2, MoveDirection.Forward, B, CancellationToken.None);
@@ -102,7 +106,7 @@ public class TrafficServiceTests
     {
         var (service, events, _) = await ReadyAt(new Pose("T", 0));
 
-        var result = await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.AlreadyThere, result);
         Assert.IsType<AgvArrived>(Assert.Single(events.Published));
@@ -114,7 +118,7 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
 
-        var result = await service.MoveAgvAsync(Agv, X, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, X, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.NoRoute, result);
         Assert.Empty(await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None));
@@ -125,8 +129,8 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
 
-        Assert.Equal(1600.0 / 500, service.EstimateMoveCost(Agv, T)!.Value.TotalSeconds, precision: 6);
-        Assert.Null(service.EstimateMoveCost(Agv, X));
+        Assert.Equal(1600.0 / 500, Assert.IsType<ReachableEstimate>(service.EstimateMoveCost(Agv, T)).Duration.TotalSeconds, precision: 6);
+        Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, X));
     }
 
     // ---- キャリア ----
@@ -151,7 +155,7 @@ public class TrafficServiceTests
         Assert.Equal([new LowerCarrierCommand(2, null)], await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None));
 
         await service.HandleCarrierHeightMeasuredAsync(Agv, 2, 118, CancellationToken.None);
-        Assert.Equal(118, map.CarrierHeightOf(T));
+        Assert.Equal(118, Assert.IsType<CarrierHeightSetting>(map.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -230,7 +234,7 @@ public class TrafficServiceTests
         var view = service.GetAgv(Agv);
 
         Assert.Equal(Agv, view.Id);
-        Assert.Equal(new Pose("A", 0), view.Position);
+        Assert.Equal(AgvPosition.At(new PanelId("A"), new Heading(0)), view.Position);
         Assert.Equal(AgvState.Idle, view.State);
         Assert.True(view.CarrierRaised);
         Assert.Equal(0, view.CumulativeDistanceMm);
@@ -245,7 +249,7 @@ public class TrafficServiceTests
         service.RegisterAgv(other, Motion);
         await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None); // B を予約している
 
-        var result = await service.MoveAgvAsync(Agv, T, null, "transport-1", CancellationToken.None);
+        var result = await service.MoveAgvAsync(Agv, T, MoveDeadline.None, "transport-1", CancellationToken.None);
 
         Assert.Equal(MoveResult.Waiting, result);
     }
@@ -268,7 +272,38 @@ public class TrafficServiceTests
         service.RegisterAgv(other, Motion);
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("NOWHERE", 0), CancellationToken.None));
-        Assert.Null(service.GetAgv(other).Position);
+        Assert.Equal(AgvPosition.Unknown, service.GetAgv(other).Position);
+    }
+
+    [Fact]
+    public async Task 行き止まりのパネルには入ってくる向きでだけ位置リセットできる()
+    {
+        // T（受け渡しパネル）には、B から 0度で前進して入る。後退でだけ出て回転できないので、ほかの向きでは動けない（AS-5）
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var other = new AgvId("AGV-2");
+        service.RegisterAgv(other, Motion);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("T", 180), CancellationToken.None));
+        Assert.Contains("0度", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(AgvPosition.Unknown, service.GetAgv(other).Position);
+        Assert.True(await service.ResetPositionAsync(other, new Pose("T", 0), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 切り離しから戻すときも行き止まりのパネルには入ってくる向きでだけ置ける()
+    {
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var other = new AgvId("AGV-2");
+        service.RegisterAgv(other, Motion);
+        await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None);
+        await service.HandleCommandRequestAsync(other, -1, CancellationToken.None);
+        await service.HandlePositionResetCompletedAsync(other, 1, CancellationToken.None);
+        await service.ChangeControlStatusAsync(other, ControlStatus.Locked, PositionReset.None, CancellationToken.None);
+        await service.ChangeControlStatusAsync(other, ControlStatus.Detached, PositionReset.None, CancellationToken.None);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.ChangeControlStatusAsync(other, ControlStatus.Auto, PositionReset.To(T, new Heading(90)), CancellationToken.None));
+        Assert.Equal(ControlStatus.Detached, service.GetAgv(other).Control);
     }
 
     [Fact]
@@ -276,7 +311,7 @@ public class TrafficServiceTests
     {
         // A で 90度を向いている。0度の方向の B へは、まず 0度へ回転してから前進する
         var (service, events, _) = await ReadyAt(new Pose("A", 90));
-        await service.MoveAgvAsync(Agv, B, null, "transport-1", CancellationToken.None);
+        await service.MoveAgvAsync(Agv, B, MoveDeadline.None, "transport-1", CancellationToken.None);
         Assert.Equal(
             [new MotionCommand(2, [new RotateCommand(0)])],
             await service.HandleCommandRequestAsync(Agv, 1, CancellationToken.None));
@@ -313,10 +348,10 @@ public class TrafficServiceTests
     [Fact]
     public void 位置がわからないAGVの移動コストは求められない()
     {
-        using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
 
-        Assert.Null(service.EstimateMoveCost(Agv, T));
+        Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, T));
     }
 
     [Fact]
@@ -337,7 +372,7 @@ public class TrafficServiceTests
     {
         var map = MapStore();
         var events = new RecordingPublisher();
-        using var service = new TrafficService(map, events, new FixedTimeProvider());
+        using var service = TrafficFactory.Create(map, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
         await service.ResetPositionAsync(Agv, new Pose("A", 0), CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
@@ -350,7 +385,7 @@ public class TrafficServiceTests
     [Fact]
     public void 配車からはインターフェースを通して使える()
     {
-        using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
 
         Assert.IsAssignableFrom<ITrafficService>(service);
     }
@@ -358,7 +393,7 @@ public class TrafficServiceTests
     [Fact]
     public void 同じAGVは二重に登録できない()
     {
-        using var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion);
 
         Assert.Throws<InvalidOperationException>(() => service.RegisterAgv(Agv, Motion));
@@ -367,7 +402,7 @@ public class TrafficServiceTests
     [Fact]
     public void 登録していないAGVは扱えない()
     {
-        var service = new TrafficService(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
 
         Assert.Throws<InvalidOperationException>(() => service.GetAgv(Agv));
     }

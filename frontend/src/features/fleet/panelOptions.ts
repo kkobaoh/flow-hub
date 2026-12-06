@@ -1,4 +1,4 @@
-import type { MapLayout, Panel } from '../routing/model';
+import { heading, type Heading, type MapLayout, type Panel } from '../routing/model';
 import type { DestinationOption } from './ManualPanel';
 
 function labelOf(panel: Panel): string {
@@ -17,15 +17,36 @@ function labelOf(panel: Panel): string {
 }
 
 /**
+ * 行き止まりのパネルに、前進で入ってくる向き（つながりは1本だけ。逆向きに書いてあれば、反対の向き）。行き止まりでないか、つながりがなければ undefined。
+ */
+function deadEndHeadingOf(layout: MapLayout, panel: Panel): Heading | undefined {
+  if (panel.type !== 'Transfer' && panel.type !== 'Standby') {
+    return undefined;
+  }
+
+  const connection = layout.connections.find((c) => c.from === panel.id || c.to === panel.id);
+  if (connection === undefined) {
+    return undefined;
+  }
+
+  return connection.to === panel.id ? connection.heading : heading((connection.heading + 180) % 360);
+}
+
+/**
  * マニュアルの行き先と、位置リセット・切り離しから戻すときに選べるパネル。マップのパネルを ID の順に並べ、種類がわかる名前にする。
- * 特殊消耗品受け渡しパネルは、着いたときの向きをキャリアを下ろす角度に決めておく。
+ * 特殊消耗品受け渡しパネルは、着いたときの向きをキャリアを下ろす角度に決めておく。行き止まりのパネルには、入ってくる向きを付ける。
  */
 export function panelOptions(layout: MapLayout): DestinationOption[] {
   return [...layout.panels]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((panel) =>
-      panel.type === 'SpecialTransfer' && panel.carrierLoweringHeading !== undefined
+    .map((panel): DestinationOption => {
+      const deadEndHeading = deadEndHeadingOf(layout, panel);
+      if (deadEndHeading !== undefined) {
+        return { id: panel.id, label: labelOf(panel), deadEndHeading };
+      }
+
+      return panel.type === 'SpecialTransfer' && panel.carrierLoweringHeading !== undefined
         ? { id: panel.id, label: labelOf(panel), fixedArrival: panel.carrierLoweringHeading }
-        : { id: panel.id, label: labelOf(panel) },
-    );
+        : { id: panel.id, label: labelOf(panel) };
+    });
 }

@@ -1,6 +1,6 @@
 # オブジェクト図
 
-初期データ（`src/FlowHub.Api/InitialData/initial-data.json`）で起動し、消耗品を1回届けているところの、ある瞬間のオブジェクトです。値は例です（搬送や消耗品の ID と位置は、説明のために置いたもの）。
+初期データ（`src/FlowHub.Api/InitialData/initial-data.json`）で起動し、消耗品を1回届けているところの、ある瞬間のオブジェクトです（2026-12-06 時点の型の名前）。プロジェクトごとのオブジェクト図は [projects/](projects/README.md) にあります。値は例です（搬送や消耗品の ID と位置は、説明のために置いたもの）。
 
 ## マップ（公開した版1）
 
@@ -34,14 +34,14 @@ classDiagram
         出どころ = AGV が測った
     }
 
-    class agv1["AGV-1 : AgvEntry"] {
+    class agv1["AGV-1 : AgvOperation"] {
         コントロールステータス = Auto
         位置 = P6, 180度
         状態 = Moving
         キャリア = Raised
         充電残量 = 82%
     }
-    class agv2["AGV-2 : AgvEntry"] {
+    class agv2["AGV-2 : AgvOperation"] {
         コントロールステータス = Auto
         位置 = SB, 270度
         状態 = Idle
@@ -64,29 +64,30 @@ classDiagram
         必要時刻 = 10:30
     }
 
-    class drill["drill : ProcessTypeSettings"] {
-        キャリアの種類 = tool-carrier
-        キャリアに入る個数 = 4
+    class peeler["ピーラー : ConsumableKindSettings"] {
+        加工の種類 = drill
+        運び方 = キャリア（tool-carrier、4個まで）
     }
-    class dr5["DR-5 : Variety"]
+    class dr5["DR-5 : 品種（VarietyId）"]
     class dev1["DEV-1 : DeviceLayout"] {
         受け渡しパネル = D1
         ストッカー = [10]
     }
-    class setting1["DEV-1 の設定 : StockerSetting"] {
+    class setting1["DEV-1 の設定 : DeviceStockerSetting"] {
         DR-5 = 3
         DR-8 = 2
     }
     class st1["ST-1 : StationLayout"] {
         受け渡しパネル = ST
+        扱う種類 = ピーラー
     }
-    class c101["T-0101 : Consumable"] {
+    class c101["T-0101 : ConsumableItem"] {
         品種 = DR-5
         状態 = 新品
         所在 = OnAgv（搬送 7）
         予約 = 届ける（DEV-1）
     }
-    class c201["T-0201 : Consumable"] {
+    class c201["T-0201 : ConsumableItem"] {
         品種 = DR-5
         状態 = 中古品
         所在 = InStocker（DEV-1、1-3）
@@ -101,7 +102,7 @@ classDiagram
     transport7 --> agv1 : 割り当て（AgvId）
     request7 --> st1 : 受け渡しパネル ST
     request7 --> dev1 : 受け渡しパネル D1
-    dr5 --> drill
+    dr5 --> peeler
     dev1 *-- setting1
     setting1 --> dr5
     c101 --> dr5

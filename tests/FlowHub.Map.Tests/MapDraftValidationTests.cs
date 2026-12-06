@@ -1,3 +1,5 @@
+using FlowHub.Map.Contracts;
+
 namespace FlowHub.Map.Tests;
 
 /// <summary>
@@ -5,12 +7,12 @@ namespace FlowHub.Map.Tests;
 /// </summary>
 public class MapDraftValidationTests
 {
-    private static DraftPanel Normal(string id, int column) => new(id, "Normal", false, null, column, 0, 0, 0, null);
+    private static DraftPanel Normal(string id, int column) => new(id, "Normal", false, DraftLoweringHeading.None, column, 0, 0, 0, DraftPanelOutline.None);
 
     /// <summary>P1 ─ P2 ─ D1（受け渡しパネル、外形あり）。</summary>
     private static MapDraft Valid() => new(
         1000,
-        [Normal("P1", 0), Normal("P2", 1), new DraftPanel("D1", "Transfer", true, null, 2, 0, 0, 0, new DraftOutline(1500, -800, 2000, 1600))],
+        [Normal("P1", 0), Normal("P2", 1), new DraftPanel("D1", "Transfer", true, DraftLoweringHeading.None, 2, 0, 0, 0, new DraftOutline(1500, -800, 2000, 1600))],
         [new DraftConnection("P1", "P2", 1000, 90, false), new DraftConnection("P2", "D1", 1000, 90, false)]);
 
     [Fact]
@@ -31,7 +33,7 @@ public class MapDraftValidationTests
 
         var result = draft.ToSnapshot(MapValidationOptions.Default);
 
-        Assert.Null(result.Snapshot);
+        Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.Code == MapValidationErrorCode.UnknownPanel);
     }
 
@@ -50,12 +52,12 @@ public class MapDraftValidationTests
     {
         var draft = new MapDraft(
             0,
-            [new DraftPanel(" ", "Wall", false, 400, 0, 0, 0, 0, new DraftOutline(0, 0, 0, 10))],
+            [new DraftPanel(" ", "Wall", false, DraftLoweringHeading.Of(400), 0, 0, 0, 0, new DraftOutline(0, 0, 0, 10))],
             [new DraftConnection("P1", "P2", 1000, -90, false)]);
 
         var result = draft.ToSnapshot(MapValidationOptions.Default);
 
-        Assert.Null(result.Snapshot);
+        Assert.False(result.IsValid);
         Assert.All(result.Errors, e => Assert.Equal(MapValidationErrorCode.InvalidValue, e.Code));
         Assert.Equal(
             [

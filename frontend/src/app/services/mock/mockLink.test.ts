@@ -3,6 +3,7 @@ import type { ServerHandlers } from '../../realtime/link';
 import { agvId } from '../../../features/fleet/agv';
 import { panelId } from '../../../features/routing/model';
 import { createMockLink } from './mockLink';
+import { createMockWorld } from './mockWorld';
 
 /** モックのつながりにつなぎ、届いた様子の最後を取り出せるようにする。 */
 function connect() {
@@ -18,6 +19,7 @@ function connect() {
     onConsumables: vi.fn(),
     onFleet: vi.fn(),
     onConfiguration: vi.fn(),
+    onUnreadable: vi.fn(),
   } satisfies ServerHandlers;
   link.connect(handlers);
   const last = <K extends keyof typeof handlers>(key: K) => handlers[key].mock.calls.at(-1)![0] as Parameters<ServerHandlers[K]>[0];
@@ -33,7 +35,8 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST-1', 'DEV-1', 'DEV-2', 'DEV-3']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AGV-1', 'AGV-2', 'AGV-3']);
-    expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill', carrier: 'tool-carrier', capacity: 4 }]);
+    expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill' }]);
+    expect(last('onConfiguration').kinds.find((k) => k.id === 'peeler')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
   });
 
   it('運転のスタートと停止は、番号を進めて様子に出る', async () => {
@@ -72,6 +75,13 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onAgvs').agvs.find((a) => a.id === 'AGV-3')).toMatchObject({ panel: 'P1', control: 'auto', state: 'idle' });
   });
 
+  it('キャリアの高さは、受け渡しパネルと特殊消耗品受け渡しパネルに入れられ、ほかのパネルには入れられない', async () => {
+    const { link } = connect();
+
+    expect(await link.saveCarrierHeight('SP', 280)).toMatchObject({ result: 'saved', height: { heightMm: 280 } });
+    expect(await link.saveCarrierHeight('P1', 280)).toEqual({ result: 'notTransferPanel' });
+  });
+
   it('マップの下書きを保存して公開すると、版が進み、下書きは消える。運転中は断る', async () => {
     const { link, last } = connect();
     const loaded = await link.loadMapDraft();
@@ -92,10 +102,20 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('消耗品の構成で、品種を加えて、使われている品種は消せない', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', processKind: 'drill' })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', consumableKind: 'peeler' })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-10', consumableKind: 'cutter' })).toBe('notFound');
     expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' })).toBe('inUse');
 
     expect(last('onConfiguration').varieties.map((v) => v.name)).toContain('DR-9');
+  });
+
+  it('装置の入れるスロットの優先順位を変えられる', async () => {
+    const { link, last } = connect();
+
+    const slotRanks = [{ stocker: 1, slot: 2, rank: 1 }];
+    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'DEV-3', panel: 'SP', slots: [2], slotRanks, platePlaces: 0 } })).toBe('saved');
+
+    expect(last('onConfiguration').devices.find((d) => d.id === 'DEV-3')?.ranks).toEqual(slotRanks);
   });
 
   it('搬送を取りやめると一覧から消え、メッセージで知らせる', async () => {
@@ -103,7 +123,42 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(await link.cancelTransport(12)).toBe('canceled');
 
-    expect(last('onTransports').transports).toEqual([]);
+    expect(last('onTransports').transports.map((t) => t.id)).not.toContain(12);
     expect(last('onMessages').messages[0]!.title).toBe('搬送 12 を取りやめました');
+  });
+
+  it('中断した搬送は、AGV が動かせればやり直すと走り出し、取りやめると一覧から消える', async () => {
+    const world = createMockWorld();
+    const base = world.transports[0]!;
+    world.transports = [
+      { ...base, id: 20, stage: 'interrupted', agv: 'AGV-1', notReady: null },
+      { ...base, id: 21, stage: 'interruptedDuringTransfer', agv: 'AGV-2', notReady: null },
+      { ...base, id: 22, stage: 'interrupted', agv: 'AGV-3', notReady: 'positionReset' },
+    ];
+    const link = createMockLink(world);
+
+    expect(await link.retryTransport(22)).toBe('agvNotReady');
+    expect(await link.retryTransport(21)).toBe('cannotRetryDuringTransfer');
+    expect(await link.retryTransport(20)).toBe('resumed');
+    expect(await link.cancelInterruptedTransport(21)).toBe('canceled');
+    expect(await link.retryTransport(12)).toBe('notInterrupted');
+
+    expect(world.transports.map((t) => [t.id, t.stage])).toEqual([
+      [20, 'movingToSource'],
+      [22, 'interrupted'],
+    ]);
+  });
+
+  it('許可を断った搬送は、許可を頼み直すと断ったわけが消える。断っていなければ頼み直せない', async () => {
+    const { link, last } = connect();
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal?.retry).toBe('systemStopped');
+    expect(await link.retryTransferPermission(13)).toEqual({ kind: 'notNow', reason: 'systemStopped' }); // 停止中は頼み直さない
+
+    await link.startSystem();
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal?.retry).toBe('ready');
+    expect(await link.retryTransferPermission(13)).toEqual({ kind: 'granted' });
+    expect(await link.retryTransferPermission(13)).toEqual({ kind: 'notRefused' });
+
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal).toBeNull();
   });
 });

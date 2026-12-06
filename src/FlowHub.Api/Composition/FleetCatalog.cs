@@ -1,10 +1,13 @@
 using System.Text.RegularExpressions;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Notifications;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Logging;
@@ -71,8 +74,8 @@ internal enum AgvTypeOperationResult
 /// 画面へ送る様子は、メモリに写しておき、変えたときに読み直す（画面へ送るたびに DB を読まないため）。操作は1つずつ行う。
 /// </remarks>
 internal sealed partial class FleetCatalog(
-    TrafficStore trafficStore,
-    DispatchingStore dispatchingStore,
+    ITrafficStore trafficStore,
+    IDispatchingRegistry dispatchingStore,
     TrafficService traffic,
     DispatchingService dispatching,
     INoticeBoard notices,
@@ -108,9 +111,9 @@ internal sealed partial class FleetCatalog(
             .Select(id => (Traffic: inTraffic.GetValueOrDefault(id), Dispatching: inDispatching.GetValueOrDefault(id), Id: id))
             .Select(a => new AgvRegistrationView(
                 a.Id.Value,
-                a.Traffic?.TypeId ?? a.Dispatching?.TypeId,
+                (a.Traffic?.Type as AgvTypeChosen)?.TypeId ?? a.Dispatching?.TypeId,
                 a.Dispatching?.Carrier.Value,
-                a.Traffic is null ? "dispatchOnly" : a.Dispatching is not null ? "both" : a.Traffic.TypeId is null ? "unconfigured" : "trafficOnly"))
+                a.Traffic is null ? "dispatchOnly" : a.Dispatching is not null ? "both" : a.Traffic.Type is AgvTypeUndecided ? "unconfigured" : "trafficOnly"))
             .ToArray();
 
         var (chargeAt, resumeAt) = await dispatchingStore.ChargingDefaultsAsync(cancellationToken).ConfigureAwait(false);
@@ -133,7 +136,7 @@ internal sealed partial class FleetCatalog(
 
             try
             {
-                await dispatchingStore.AddAgvTypeAsync(input.Id, input.ChargeAt, input.ResumeAt, cancellationToken).ConfigureAwait(false);
+                await dispatchingStore.AddAgvTypeAsync(input.Id, input.ChargeAt is { } chargeAt ? ChargePercent.Of(chargeAt) : ChargePercent.Default, input.ResumeAt is { } resumeAt ? ChargePercent.Of(resumeAt) : ChargePercent.Default, cancellationToken).ConfigureAwait(false);
                 return AgvTypeOperationResult.Saved;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -294,7 +297,7 @@ internal sealed partial class FleetCatalog(
             await notices.PostAsync(
                 "AGV の登録が食い違っています",
                 $"{typeId} を保存するときに、走行と配車の片方にだけ書けたまま、元に戻せませんでした。AGV と AGV の種類の登録の画面で確かめてください。",
-                CancellationToken.None, "viewAgvs").ConfigureAwait(false);
+                NoticeAudience.WithPermission("viewAgvs"), CancellationToken.None).ConfigureAwait(false);
         }
     }
 

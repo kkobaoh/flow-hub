@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { RunIndicator } from '../../features/system/systemStatus';
 import { AppHeader, type SignedInUser } from './AppHeader';
+import type { SnapshotKind } from '../realtime/link';
 import { MessageRail, MessageTab, type Message } from '../../features/alarm/MessageRail';
 import type { Permissions } from '../../features/auth/permissions';
 import type { ScreenKey } from '../screens';
@@ -19,6 +20,8 @@ export interface MainLayoutProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  /** 形が正しくなくて使えず、最新ではない様子の種類。 */
+  readonly unreadable?: readonly SnapshotKind[];
   /** 見出しの右に置くもの（「〜を加える」のボタンなど）。 */
   readonly actions?: ReactNode;
   readonly children: ReactNode;
@@ -55,6 +58,7 @@ export function MainLayout(props: MainLayoutProps) {
         onNavigate={props.onNavigate}
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
+        unreadable={props.unreadable ?? []}
       />
       <main className="mx-auto box-border flex w-full max-w-[1200px] flex-col gap-4 px-4 pt-6 pb-12 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

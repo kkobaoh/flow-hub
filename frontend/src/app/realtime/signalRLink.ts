@@ -11,8 +11,9 @@ import { parseConsumables } from '../../features/tool/api/consumablesSnapshot';
 import { parseConfiguration, sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
 import { loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, validateMapDraft } from '../../features/routing/api/mapDraft';
 import { parseFleet, sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
-import { sendCancelTransport } from '../../features/dispatch/api/transportCommands';
+import { sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
 import { sendConsumableCommand } from '../../features/tool/api/consumableCommands';
+import { loadConsumableHistory } from '../../features/tool/api/consumableHistory';
 import { parseMessages } from '../../features/alarm/api/messages';
 import { parseSystemStatus } from '../../features/system/systemStatus';
 
@@ -56,6 +57,9 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     operateAgv: (id, command) => sendAgvCommand(baseUrl, id, command, COMMAND_TIMEOUT_MS),
     operateConsumables: (command) => sendConsumableCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     cancelTransport: (number) => sendCancelTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
+    retryTransport: (number) => sendRetryTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
+    cancelInterruptedTransport: (number) => sendCancelInterruptedTransport(baseUrl, number, COMMAND_TIMEOUT_MS),
+    retryTransferPermission: (number) => sendRetryTransferPermission(baseUrl, number, COMMAND_TIMEOUT_MS),
     operateAgvTypes: (command) => sendAgvTypeCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateAgvRegistrations: (command) => sendAgvRegistrationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateConfiguration: (command) => sendConfigurationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
@@ -64,6 +68,7 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     validateMapDraft: (draft) => validateMapDraft(baseUrl, draft, COMMAND_TIMEOUT_MS),
     publishMapDraft: (revision, draft) => publishMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     saveCarrierHeight: (panel, heightMm) => saveCarrierHeight(baseUrl, panel, heightMm, COMMAND_TIMEOUT_MS),
+    loadConsumableHistory: (id, skip) => loadConsumableHistory(baseUrl, id, skip, COMMAND_TIMEOUT_MS),
   };
 }
 
@@ -109,72 +114,81 @@ function connect(baseUrl: string, handlers: ServerHandlers): () => void {
     try {
       handlers.onSystemStatus(parseSystemStatus(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた運転状態の様子を使えませんでした。', error);
+      handlers.onUnreadable('systemStatus');
     }
   });
   connection.on(AGVS, (value: unknown) => {
     try {
       handlers.onAgvs(parseAgvs(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた AGV の様子を使えませんでした。', error);
+      handlers.onUnreadable('agvs');
     }
   });
   connection.on(MESSAGES, (value: unknown) => {
     try {
       handlers.onMessages(parseMessages(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いたメッセージの様子を使えませんでした。', error);
+      handlers.onUnreadable('messages');
     }
   });
   connection.on(MAP, (value: unknown) => {
     try {
       handlers.onMap(parseMap(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いたマップの様子を使えませんでした。', error);
+      handlers.onUnreadable('map');
     }
   });
   connection.on(EQUIPMENT, (value: unknown) => {
     try {
       handlers.onEquipment(parseEquipmentStatus(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた装置とステーションの様子を使えませんでした。', error);
+      handlers.onUnreadable('equipment');
     }
   });
   connection.on(TRANSPORTS, (value: unknown) => {
     try {
       handlers.onTransports(parseTransports(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた搬送の一覧を使えませんでした。', error);
+      handlers.onUnreadable('transports');
     }
   });
   connection.on(CONSUMABLES, (value: unknown) => {
     try {
       handlers.onConsumables(parseConsumables(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた消耗品の記録を使えませんでした。', error);
+      handlers.onUnreadable('consumables');
     }
   });
   connection.on(FLEET, (value: unknown) => {
     try {
       handlers.onFleet(parseFleet(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた AGV と AGV の種類の登録を使えませんでした。', error);
+      handlers.onUnreadable('fleet');
     }
   });
   connection.on(CONFIGURATION, (value: unknown) => {
     try {
       handlers.onConfiguration(parseConfiguration(value));
     } catch (error) {
-      // 形の正しくない様子は使わず、今の様子のままにする
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた消耗品の構成を使えませんでした。', error);
+      handlers.onUnreadable('configuration');
     }
   });
   connection.onreconnecting(() => handlers.onConnection('reconnecting'));

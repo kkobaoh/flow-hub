@@ -1,3 +1,5 @@
+using FlowHub.PathPlanning.Contracts;
+
 namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>
@@ -17,7 +19,7 @@ public class PrioritizedPlannerTests
         new(from, to, distance, heading, oneWay);
 
     private static PlanningAgent Agent(string id, string node, int heading, string? goal = null, int? goalHeading = null, IReadOnlyList<AgentAction>? committed = null) =>
-        new(id, new AgentPose(node, heading), Motion, goal is null ? null : new AgentGoal(goal, goalHeading), committed ?? [], Movable: false);
+        new(id, new AgentPose(node, heading), Motion, goal is null ? PlanningGoal.None : new AgentGoal(goal, goalHeading is { } h ? ArrivalHeading.Exactly(h) : ArrivalHeading.Any), committed ?? [], Movable: false);
 
     private static PlanningResult Plan(PlanningMap map, IReadOnlyList<PlanningAgent> agents, IReadOnlyList<PlanningObstacle>? obstacles = null, TimeSpan? horizon = null) =>
         new PrioritizedPlanner().Plan(new PlanningRequest(map, agents, obstacles ?? [], ImprovementBudget: TimeSpan.Zero, horizon ?? Horizon));

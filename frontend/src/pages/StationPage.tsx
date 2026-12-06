@@ -14,6 +14,7 @@ import {
   type Condition,
   type Fix,
   type StationInventory,
+  type StationPlateRow,
   type StationItem,
 } from '../features/tool/station';
 
@@ -132,6 +133,8 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           </table>
         </div>
       </section>
+
+      {(station.emptyPlates.length > 0 || station.plateRequests.length > 0) && <PlateSections station={station} />}
 
       <section aria-labelledby="items-title" className={section}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -332,6 +335,90 @@ function FixDialog({ item, varieties, onSave, onCancel }: { readonly item: Stati
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const plateTone: Record<StationPlateRow['tone'], string> = {
+  ok: 'text-running',
+  quiet: 'text-ink-muted',
+  attention: 'text-attention',
+};
+
+/** プレートを扱うステーションの、空のプレートの枚数と、頼んでいるプレート。 */
+function PlateSections({ station }: { readonly station: StationInventory }) {
+  return (
+    <div className="flex flex-wrap gap-4">
+      <section aria-labelledby="empty-plate-title" className={`${section} flex-[1_1_260px]`}>
+        <h2 id="empty-plate-title" className="m-0 text-lg font-bold">
+          空のプレート
+        </h2>
+        <p className="m-0 text-sm text-ink-muted">ステーションが知らせてきた枚数です（人が足したり抜いたりしたときも）。</p>
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              <th scope="col" className={th}>
+                プレートの種類
+              </th>
+              <th scope="col" className={th}>
+                枚数
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {station.emptyPlates.map((e) => (
+              <tr key={e.plateType} className="border-b border-disabled-border">
+                <td className="px-3 py-2.5 font-bold">{e.plateType}</td>
+                <td className="px-3 py-2.5 font-number text-[17px] font-semibold">{e.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {station.emptyPlates.length === 0 && <p className="m-0 text-sm text-ink-muted">まだ枚数の知らせが届いていません。</p>}
+      </section>
+
+      <section aria-labelledby="plate-request-title" className={`${section} flex-[2_1_480px]`}>
+        <h2 id="plate-request-title" className="m-0 text-lg font-bold">
+          頼んでいるプレート
+        </h2>
+        <p className="m-0 text-sm text-ink-muted">
+          装置の置き場所が空くと、システムがステーションにプレートを頼みます。作れると応答するか、できた知らせが来たら、AGV を向かわせます。
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-sm">
+            <thead>
+              <tr>
+                <th scope="col" className={th}>
+                  頼んだ日時
+                </th>
+                <th scope="col" className={th}>
+                  届け先
+                </th>
+                <th scope="col" className={th}>
+                  載せる品種と個数
+                </th>
+                <th scope="col" className={th}>
+                  様子
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {station.plateRequests.map((r) => (
+                <tr key={r.request} className="border-b border-disabled-border align-top">
+                  <td className="px-3 py-2.5 font-number text-base font-medium">{dateTimeOf(r.requestedAt)}</td>
+                  <td className="px-3 py-2.5">{r.to}</td>
+                  <td className="px-3 py-2.5">{r.contents}</td>
+                  <td className="px-3 py-2.5">
+                    <div className={`font-bold ${plateTone[r.tone]}`}>{r.state}</div>
+                    {r.note !== null && <div className="text-xs text-ink-muted">{r.note}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {station.plateRequests.length === 0 && <p className="m-0 py-3 text-sm text-ink-muted">頼んでいるプレートはありません。</p>}
+        </div>
+      </section>
     </div>
   );
 }

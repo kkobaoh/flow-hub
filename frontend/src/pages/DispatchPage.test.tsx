@@ -10,6 +10,7 @@ const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
 
 const base = {
   kind: '届ける',
+  method: 'カンバン',
   from: 'ST-1',
   to: 'DEV-1',
   cargo: '[品種A] 1個',
@@ -19,8 +20,9 @@ const base = {
 const list: Transport[] = [
   { ...base, number: 14, status: { stage: 'queued' }, neededBy: at('10:20'), agv: null, step: '割り当て待ち' },
   { ...base, number: 12, status: { stage: 'running' }, neededBy: at('10:02'), agv: agvId('AGV-1'), step: '搬送先へ移動' },
-  { ...base, number: 11, status: { stage: 'suspended' }, neededBy: at('09:40'), agv: agvId('AGV-3'), step: '中断' },
-  { ...base, number: 10, status: { stage: 'suspended' }, neededBy: at('09:50'), agv: agvId('AGV-2'), step: '中断' },
+  { ...base, number: 11, status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' }, neededBy: at('09:40'), agv: agvId('AGV-3'), step: '中断' },
+  { ...base, number: 10, status: { stage: 'suspended', retry: 'allowed', notReady: null }, neededBy: at('09:50'), agv: agvId('AGV-2'), step: '中断' },
+  { ...base, number: 9, status: { stage: 'suspended', retry: 'duringTransfer', notReady: null }, neededBy: at('09:55'), agv: agvId('AGV-4'), step: '中断（受け渡しの途中）' },
 ];
 
 const rows = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map((r) => r.querySelector('td')?.textContent);
@@ -30,8 +32,22 @@ const rowOf = (c: HTMLElement, number: number) => [...c.querySelectorAll('tbody 
 
 function setup(overrides: Partial<DispatchPageProps> = {}) {
   const onCancel = vi.fn<DispatchPageProps['onCancel']>().mockResolvedValue(null);
-  const view = render(<DispatchPage transports={list} permissions={initialRoles.運用} offline={false} onCancel={onCancel} {...overrides} />);
-  return { ...view, onCancel };
+  const onRetry = vi.fn<DispatchPageProps['onRetry']>().mockResolvedValue(null);
+  const onCancelInterrupted = vi.fn<DispatchPageProps['onCancelInterrupted']>().mockResolvedValue(null);
+  const onRetryPermission = vi.fn<DispatchPageProps['onRetryPermission']>().mockResolvedValue('許可を出しました。受け渡しを進めます。');
+  const view = render(
+    <DispatchPage
+      transports={list}
+      permissions={initialRoles.運用}
+      offline={false}
+      onCancel={onCancel}
+      onRetry={onRetry}
+      onCancelInterrupted={onCancelInterrupted}
+      onRetryPermission={onRetryPermission}
+      {...overrides}
+    />,
+  );
+  return { ...view, onCancel, onRetry, onCancelInterrupted, onRetryPermission };
 }
 
 /** 取りやめるを押し、確かめる画面で「取りやめる」を選ぶ。 */
@@ -44,12 +60,22 @@ async function cancel(c: HTMLElement, number: number) {
 }
 
 describe('DispatchPage（搬送の一覧）', () => {
+  it('種類の横に、搬送の方式の札を出す（わからなければ出さない）', () => {
+    const { container } = setup({ transports: [{ ...list[0]!, method: '1回きり' }, { ...list[1]!, method: null }] });
+
+    click(tab(container, '待ち行列'));
+    expect(rowOf(container, 14).textContent).toContain('届ける1回きり');
+    expect(rowOf(container, 14).querySelector('[data-method]')?.textContent).toBe('1回きり');
+    click(tab(container, '走っている'));
+    expect(rowOf(container, 12).querySelector('[data-method]')).toBeNull();
+  });
+
   it('タブに件数を出し、中断した搬送があれば「中断した」を開く', () => {
     const { container } = setup();
 
     expect(tab(container, '待ち行列').textContent).toBe('待ち行列1');
     expect(tab(container, '中断した').getAttribute('aria-selected')).toBe('true');
-    expect(rows(container)).toEqual(['#11', '#10']);
+    expect(rows(container)).toEqual(['#11', '#10', '#9']);
   });
 
   it('タブを切り替える', () => {
@@ -84,12 +110,42 @@ describe('DispatchPage（搬送の一覧）', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('取りやめを受け付けました。');
   });
 
-  it('中断した搬送は、やり直すも取りやめるもまだ押せず、理由を出す', () => {
+  it('中断した搬送は、AGV がまだ動かせなければ、やり直すも取りやめるも押せず、理由を出す', () => {
     const { container } = setup();
 
     expect(button(rowOf(container, 11), 'やり直す').disabled).toBe(true);
     expect(button(rowOf(container, 11), '取りやめる').disabled).toBe(true);
-    expect(rowOf(container, 11).textContent).toContain('中断した搬送のやり直しと取りやめは、まだできません');
+    expect(rowOf(container, 11).textContent).toContain('位置リセットのあとに選べます。');
+  });
+
+  it('中断した搬送のやり直すは、確かめる画面で「やり直す」を選んだときだけ送る', async () => {
+    const { container, onRetry } = setup();
+
+    click(button(rowOf(container, 10), 'やり直す'));
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain('#10 をやり直しますか');
+    await act(async () => {
+      click(button(container.querySelector('[role="alertdialog"]')!, 'やり直す'));
+      await Promise.resolve();
+    });
+
+    expect(onRetry).toHaveBeenCalledWith(10);
+  });
+
+  it('中断した搬送の取りやめるは、中断した搬送の取りやめとして送る', async () => {
+    const { container, onCancel, onCancelInterrupted } = setup();
+
+    await cancel(container, 10);
+
+    expect(onCancelInterrupted).toHaveBeenCalledWith(10);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('受け渡しの途中で中断した搬送は、やり直せず、取りやめだけ押せる', () => {
+    const { container } = setup();
+
+    expect(button(rowOf(container, 9), 'やり直す').disabled).toBe(true);
+    expect(button(rowOf(container, 9), '取りやめる').disabled).toBe(false);
+    expect(rowOf(container, 9).textContent).toContain('受け渡しの途中で中断したので、やり直せません');
   });
 
   it('サーバーとつながっていないときは、取りやめを押せない', () => {
@@ -97,7 +153,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     click(tab(container, '走っている'));
 
     expect(button(rowOf(container, 12), '取りやめる').disabled).toBe(true);
-    expect(rowOf(container, 12).textContent).toContain('サーバーとつながっていないので、取りやめられません。');
+    expect(rowOf(container, 12).textContent).toContain('サーバーとつながっていないので、送れません。');
   });
 
   it('パーミッションがなければ、ボタンを押せず、理由を出す', () => {
@@ -106,6 +162,45 @@ describe('DispatchPage（搬送の一覧）', () => {
 
     expect(button(rowOf(container, 12), '取りやめる').disabled).toBe(true);
     expect(container.textContent).toContain('操作権限が必要です');
+  });
+
+  it('許可を断った搬送は、行にわけを出し、確かめる画面で選んだときだけ頼み直して結果を一覧の上に出す', async () => {
+    const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1）' };
+    const { container, onRetryPermission } = setup({ transports: [refused, { ...list[1]!, number: 13 }] });
+    click(tab(container, '走っている'));
+
+    expect(rowOf(container, 12).querySelector('[data-refusal]')?.textContent).toBe('受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1）');
+    expect(button(rowOf(container, 13), '許可を頼み直す')).toBeUndefined(); // 断っていない搬送には出さない
+
+    click(button(rowOf(container, 12), '許可を頼み直す'));
+    expect(onRetryPermission).not.toHaveBeenCalled();
+    await act(async () => {
+      click(button(container.querySelector('[role="alertdialog"]')!, '許可を頼み直す'));
+      await Promise.resolve();
+    });
+
+    expect(onRetryPermission).toHaveBeenCalledWith(12);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('許可を出しました。受け渡しを進めます。');
+  });
+
+  it('許可をいま頼み直せないときは、押せず、その理由を出す', () => {
+    const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません）', refusalBlocked: '停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。' };
+    const { container } = setup({ transports: [refused] });
+    click(tab(container, '走っている'));
+
+    expect(button(rowOf(container, 12), '許可を頼み直す').disabled).toBe(true);
+    expect(rowOf(container, 12).textContent).toContain('停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。');
+  });
+
+  it('許可を頼み直すは、パーミッションがないかつながっていなければ押せない', () => {
+    const refused = { ...list[1]!, refusal: '受け渡しの許可を断りました（ストッカーに空いているスロットが足りません）' };
+    const denied = setup({ transports: [refused], permissions: initialRoles.閲覧のみ });
+    click(tab(denied.container, '走っている'));
+    expect(button(rowOf(denied.container, 12), '許可を頼み直す').disabled).toBe(true);
+
+    const offline = setup({ transports: [refused], offline: true });
+    click(tab(offline.container, '走っている'));
+    expect(button(rowOf(offline.container, 12), '許可を頼み直す').disabled).toBe(true);
   });
 
   it('タブに搬送がないときは、そのことを出す', () => {

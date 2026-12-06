@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.Dispatching\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FlowHub.Simulator\FlowHub.Simulator.csproj" />
   </ItemGroup>
 

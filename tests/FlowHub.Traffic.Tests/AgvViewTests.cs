@@ -1,7 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -25,7 +29,10 @@ public class AgvViewTests
             where TEvent : IIntegrationEvent => Task.CompletedTask;
     }
 
-    /// <summary>N →(180度) M →(180度) S の通路。AGV は N で南（180度）を向いて待機中。</summary>
+    /// <summary>
+    /// N →(180度) M →(180度) S の通路。AGV は N で南（180度）を向いて待機中。
+    /// N が行き止まりのパネルなら、M から入ってくる向き（北、0度）を向いている。
+    /// </summary>
     /// <param name="startType">N の種類。</param>
     private static async Task<TrafficService> ReadyAsync(PanelType startType = PanelType.Normal)
     {
@@ -36,9 +43,9 @@ public class AgvViewTests
                 new Connection(new PanelId("N"), new PanelId("M"), 800, new Heading(180), OneWay: false),
                 new Connection(new PanelId("M"), new PanelId("S"), 800, new Heading(180), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("N", 180), None);
+        await service.ResetPositionAsync(Agv, new Pose("N", startType is PanelType.Transfer or PanelType.Standby ? 0 : 180), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
         return service;
@@ -49,31 +56,31 @@ public class AgvViewTests
     {
         var service = await ReadyAsync();
 
-        Assert.Equal(new Pose("N", 180), service.GetAgv(Agv).StopsAt);
+        Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), service.GetAgv(Agv).StopsAt);
     }
 
     [Fact]
     public async Task 走っているAGVの止まれる最初の位置は渡した区間を走り終えたところ()
     {
         var service = await ReadyAsync();
-        await service.MoveAgvAsync(Agv, new PanelId("S"), null, "move", None); // N → M → S を1つの区間で渡す
+        await service.MoveAgvAsync(Agv, new PanelId("S"), MoveDeadline.None, "move", None); // N → M → S を1つの区間で渡す
 
         var view = service.GetAgv(Agv);
 
-        Assert.Equal(new Pose("N", 180), view.Position);
-        Assert.Equal(new Pose("S", 180), view.StopsAt);
+        Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), view.Position);
+        Assert.Equal(AgvPosition.At(new PanelId("S"), new Heading(180)), view.StopsAt);
     }
 
     [Fact]
     public async Task 充電残量はまだ届いていなければわからず届いたら最後の値を持つ()
     {
         var service = await ReadyAsync();
-        Assert.Null(service.GetAgv(Agv).BatteryPercent);
+        Assert.Equal(BatteryLevel.NotReported, service.GetAgv(Agv).Battery);
 
         await service.HandleBatteryChangedAsync(Agv, 57, None);
         await service.HandleBatteryChangedAsync(Agv, 55, None);
 
-        Assert.Equal(55, service.GetAgv(Agv).BatteryPercent);
+        Assert.Equal(BatteryLevel.Of(55), service.GetAgv(Agv).Battery);
     }
 
     [Fact]
@@ -98,9 +105,9 @@ public class AgvViewTests
         var all = service.ListAgvs();
 
         Assert.Equal(["AGV-0", "AGV-1"], all.Select(a => a.Id.Value));
-        Assert.Null(all[0].Position); // 位置がわからない
+        Assert.Equal(AgvPosition.Unknown, all[0].Position); // 位置がわからない
         Assert.Equal(AgvState.Unregistered, all[0].State);
-        Assert.Equal(new Pose("N", 180), all[1].Position);
+        Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), all[1].Position);
     }
 
     [Fact]
@@ -110,7 +117,7 @@ public class AgvViewTests
         Assert.Equal([new PanelId("N")], service.GetAgv(Agv).ReservedPanels); // 止まっていても、いるパネルは予約している
         Assert.Empty(service.GetAgv(Agv).RoutePanels); // 行き先がなければ、経路はない
 
-        await service.MoveAgvAsync(Agv, new PanelId("S"), null, "move", None);
+        await service.MoveAgvAsync(Agv, new PanelId("S"), MoveDeadline.None, "move", None);
         var view = service.GetAgv(Agv);
 
         Assert.Equal([new PanelId("N"), new PanelId("M"), new PanelId("S")], view.RoutePanels);

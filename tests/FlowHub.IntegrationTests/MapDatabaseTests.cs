@@ -1,5 +1,6 @@
 using FlowHub.Api.Database;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 
@@ -22,7 +23,7 @@ public class MapDatabaseTests
     private static MapSnapshotResult Drawn(IEnumerable<Panel> panels, IEnumerable<Connection> connections)
     {
         var list = panels.ToList();
-        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), new CrossOffset(i * 10, -i * 5), p.Type == PanelType.Transfer ? UnderT : null)));
+        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), new CrossOffset(i * 10, -i * 5), p.Type == PanelType.Transfer ? UnderT : PanelOutline.None)));
         return MapSnapshot.Create(list, connections, drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>(placements)));
     }
 
@@ -53,10 +54,10 @@ public class MapDatabaseTests
         var reopened = await OpenAsync(options);
 
         Assert.Equal([1, 2], await reopened.GetPublishedVersionsAsync(Token));
-        Assert.Equal(latest.Panels, reopened.Current!.Panels);
-        Assert.Equal(latest.Connections, reopened.Current!.Connections);
-        Assert.Equal(120, reopened.CarrierHeightOf(T));
-        Assert.Equal(latest.Drawing!.Placements[T], reopened.Current!.Drawing!.Placements[T]);
+        Assert.Equal(latest.Panels, ((PublishedMap)reopened.Current).Snapshot.Panels);
+        Assert.Equal(latest.Connections, ((PublishedMap)reopened.Current).Snapshot.Connections);
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+        Assert.Equal(((Drawn)latest.Drawing).Drawing.Placements[T], ((Drawn)((PublishedMap)reopened.Current).Snapshot.Drawing).Drawing.Placements[T]);
         Assert.Equal(2, reopened.CurrentVersion);
     }
 }

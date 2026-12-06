@@ -1,5 +1,6 @@
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 
@@ -19,6 +20,25 @@ internal sealed record AgvsSnapshot(long Version, IReadOnlyList<AgvSnapshot> Agv
 /// <param name="Stage">段階。<c>movingToSource</c>、<c>loweringAtSource</c>、<c>transferringAtSource</c>、<c>raisingAtSource</c>、<c>movingToDestination</c>、<c>loweringAtDestination</c>、<c>transferringAtDestination</c>、<c>raisingAtDestination</c>、<c>interrupted</c>。</param>
 /// <param name="Paused">一時停止しているか。</param>
 internal sealed record AgvTransportSnapshot(long Id, string From, string To, string Stage, bool Paused);
+
+/// <summary>
+/// 画面へ送る、走る途中で待っているわけ。
+/// </summary>
+/// <param name="Kind"><c>none</c>（待っていない）、<c>blocked</c>（塞がれて行けない）、<c>turn</c>（順番待ち）。</param>
+/// <param name="Agv">順番待ちで待っている相手。順番待ちでなければ null。</param>
+/// <param name="Panel">相手が通るパネル。順番待ちでなければ null。</param>
+internal sealed record AgvWaitingSnapshot(string Kind, string? Agv, string? Panel)
+{
+    public static AgvWaitingSnapshot None { get; } = new("none", null, null);
+
+    public static AgvWaitingSnapshot From(AgvWaiting waiting) => waiting switch
+    {
+        NotWaiting => None,
+        BlockedByOthers => new("blocked", null, null),
+        WaitingForTurn turn => new("turn", turn.Agv.Value, turn.Panel.Value),
+        _ => throw new ArgumentOutOfRangeException(nameof(waiting), waiting, "知らない待ち方です。"),
+    };
+}
 
 /// <summary>
 /// 画面へ送る、1台の AGV の様子。言葉は画面の側と合わせる。並びは中身で比べる（変わったときだけ送るため）。
@@ -41,6 +61,12 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
     /// <summary>割り当て済みの搬送。なければ null。</summary>
     public AgvTransportSnapshot? Transport { get; init; }
 
+    /// <summary>マニュアルで、今走らせているもの。<c>none</c>、<c>destination</c>（行き先へ）、<c>steps</c>（1つずつの動作）。</summary>
+    public string Manual { get; init; } = "none";
+
+    /// <summary>走る途中で待っているわけ。</summary>
+    public AgvWaitingSnapshot Waiting { get; init; } = AgvWaitingSnapshot.None;
+
     /// <summary>交通整理の AGV の様子と、配車の割り当て済みの搬送を、画面へ送る形にする。</summary>
     /// <param name="assignment">その AGV に割り当てている搬送。なければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする（消耗品の管理が書き方を知っている）。</param>
@@ -50,16 +76,18 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         ArgumentNullException.ThrowIfNull(endpointName);
         return new AgvSnapshot(
             view.Id.Value,
-            view.Position?.NodeId,
-            view.Position?.Heading,
+            view.Position is KnownAgvPosition panel ? panel.Panel.Value : null,
+            view.Position is KnownAgvPosition heading ? heading.Heading.Degrees : null,
             StateText(view.State),
             ControlText(view.Control),
             view.CarrierMoving,
-            view.BatteryPercent)
+            view.Battery is BatteryReported battery ? battery.Percent : null)
         {
             ReservedPanels = [.. view.ReservedPanels.Select(p => p.Value)],
             Route = [.. view.RoutePanels.Select(p => p.Value)],
             Transport = assignment is null ? null : TransportOf(assignment, endpointName),
+            Manual = ManualText(view.Manual),
+            Waiting = AgvWaitingSnapshot.From(view.Waiting),
         };
     }
 
@@ -74,7 +102,9 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         && BatteryPercent == other.BatteryPercent
         && ReservedPanels.SequenceEqual(other.ReservedPanels)
         && Route.SequenceEqual(other.Route)
-        && Equals(Transport, other.Transport);
+        && Equals(Transport, other.Transport)
+        && Manual == other.Manual
+        && Waiting == other.Waiting;
 
     public override int GetHashCode() => HashCode.Combine(Id, Panel, Heading, State, Control, CarrierMoving, BatteryPercent, Transport);
 
@@ -95,6 +125,14 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         AgvState.EmergencyStopped => "emergencyStopped",
         AgvState.Error => "error",
         _ => throw new ArgumentOutOfRangeException(nameof(state), state, "知らない AGV の状態です。"),
+    };
+
+    private static string ManualText(ManualActivity manual) => manual switch
+    {
+        ManualActivity.None => "none",
+        ManualActivity.Destination => "destination",
+        ManualActivity.Steps => "steps",
+        _ => throw new ArgumentOutOfRangeException(nameof(manual), manual, "知らないマニュアルの様子です。"),
     };
 
     internal static string ControlText(ControlStatus control) => control switch

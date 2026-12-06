@@ -1,3 +1,4 @@
+import type { HistoryPage } from '../../features/tool/api/consumableHistory';
 import type { CommandResult } from '../../shared/api/postCommand';
 import type { AgvId } from '../../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../../features/fleet/api/agvCommands';
@@ -10,7 +11,7 @@ import type { ConfigurationCommand, ConfigurationResult, ConfigurationSnapshot }
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../features/routing/api/mapDraft';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../../features/fleet/api/fleetSnapshot';
-import type { TransportCancelResult } from '../../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../../features/tool/api/consumableCommands';
 import type { MessagesSnapshot } from '../../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
@@ -24,6 +25,9 @@ import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
 /** サーバーから届くものを受け取る。 */
+/** サーバーから届く様子の種類。 */
+export type SnapshotKind = 'systemStatus' | 'agvs' | 'messages' | 'map' | 'equipment' | 'transports' | 'consumables' | 'fleet' | 'configuration';
+
 export interface ServerHandlers {
   readonly onConnection: (state: ConnectionState) => void;
   readonly onSystemStatus: (snapshot: SystemStatusSnapshot) => void;
@@ -35,6 +39,8 @@ export interface ServerHandlers {
   readonly onConsumables: (snapshot: ConsumablesSnapshot) => void;
   readonly onFleet: (snapshot: FleetSnapshot) => void;
   readonly onConfiguration: (snapshot: ConfigurationSnapshot) => void;
+  /** 届いた様子の形が正しくなくて、使えなかった（前の様子のまま。画面で「最新ではない」と知らせる）。 */
+  readonly onUnreadable: (kind: SnapshotKind) => void;
 }
 
 /**
@@ -55,6 +61,12 @@ export interface ServerLink {
   operateConsumables(command: ConsumableCommand): Promise<ConsumableCommandResult>;
   /** 搬送を取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
   cancelTransport(number: number): Promise<TransportCancelResult>;
+  /** 中断した搬送をやり直す（応答がなければ、あきらめて failed。やり直さない）。 */
+  retryTransport(number: number): Promise<InterruptedTransportResult>;
+  /** 中断した搬送を取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
+  cancelInterruptedTransport(number: number): Promise<InterruptedTransportResult>;
+  /** 受け渡しの許可を断った搬送の、許可を頼み直す（応答がなければ、あきらめて failed。やり直さない）。 */
+  retryTransferPermission(number: number): Promise<PermissionRetryResult>;
   /** AGV の種類を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */
   operateAgvTypes(command: AgvTypeCommand): Promise<AgvTypeCommandResult>;
   /** AGV の登録を加える・変える・そろえる・消す（応答がなければ、あきらめて failed。やり直さない）。 */
@@ -71,6 +83,8 @@ export interface ServerLink {
   publishMapDraft(revision: number, draft: MapDraft | null): Promise<MapPublishOutcome>;
   /** 受け渡しパネルのキャリアの高さを入れる（null で設定なし。応答がなければ failed。やり直さない）。 */
   saveCarrierHeight(panel: string, heightMm: number | null): Promise<CarrierHeightOutcome>;
+  /** 消耗品のこれまでの動きを、新しいほうから skip 件読み飛ばして読む（応答がなければ failed。やり直さない）。 */
+  loadConsumableHistory(id: string, skip: number): Promise<HistoryPage | 'failed'>;
 }
 
 /** 操作を送って、応答を待つ長さ。 */

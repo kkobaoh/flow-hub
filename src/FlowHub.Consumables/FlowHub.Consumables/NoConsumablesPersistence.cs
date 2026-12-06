@@ -1,0 +1,136 @@
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Consumables.Contracts;
+
+namespace FlowHub.Consumables;
+
+/// <summary>
+/// 何も保存しない（DB を使わないとき。再起動すると消える）。
+/// </summary>
+public sealed class NoConsumablesPersistence : IConsumablesPersistence
+{
+    public static readonly NoConsumablesPersistence Instance = new();
+
+    private NoConsumablesPersistence()
+    {
+    }
+
+    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places)
+    {
+    }
+
+    public void AddExpectedArrival(ConsumableId consumable, VarietyId variety)
+    {
+    }
+
+    public void RemoveExpectedArrival(ConsumableId consumable)
+    {
+    }
+
+    public void SaveProcessType(ProcessTypeId processType)
+    {
+    }
+
+    public void DeleteProcessType(ProcessTypeId processType)
+    {
+    }
+
+    public void SaveKind(ConsumableKindSettings settings)
+    {
+    }
+
+    public void SavePlateType(PlateTypeSettings settings)
+    {
+    }
+
+    public void DeletePlateType(PlateTypeId plateType)
+    {
+    }
+
+    public void SaveVariety(VarietyId variety, ConsumableKind kind)
+    {
+    }
+
+    public void SaveStationSelection(StationSelectionRule rule)
+    {
+    }
+
+    public void SavePlateCarrier(CarrierTypeId carrier)
+    {
+    }
+
+    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
+    {
+    }
+
+    public void SavePlateRequest(PlateRequestRecord request)
+    {
+    }
+
+    public void DeletePlateRequest(PlateRequestId request)
+    {
+    }
+
+    public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType)
+    {
+    }
+
+    public void DeletePlacedPlate(DeviceId device, int place)
+    {
+    }
+
+    public void SaveConsumable(StoredConsumable record)
+    {
+    }
+
+    public void DeleteConsumable(ConsumableId id)
+    {
+    }
+
+    public void SaveOutstandingReplenishment(VarietyId variety, int count)
+    {
+    }
+
+    public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    {
+    }
+
+    public void DeletePlateRecovery(DeviceId device, int place)
+    {
+    }
+
+    public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since)
+    {
+    }
+
+    public void DeletePlateNeededSince(DeviceId device, int place)
+    {
+    }
+
+    public void SaveRefusedStation(StationId station)
+    {
+    }
+
+    public void DeleteRefusedStation(StationId station)
+    {
+    }
+
+    public void DeleteVariety(VarietyId variety)
+    {
+    }
+
+    public void SaveDevice(DeviceLayout layout)
+    {
+    }
+
+    public void DeleteDevice(DeviceId device)
+    {
+    }
+
+    public void SaveStation(StationLayout layout)
+    {
+    }
+
+    public void DeleteStation(StationId station)
+    {
+    }
+}

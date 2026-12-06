@@ -1,3 +1,5 @@
+using FlowHub.PathPlanning.Contracts;
+
 namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>
@@ -14,7 +16,7 @@ public class TieBreakTests
 
     private static AgentPlan PlanOne(PlanningNode[] nodes, IEnumerable<PlanningEdge> edges, string goal)
     {
-        var agent = new PlanningAgent("AGV-1", new AgentPose("S", 0), Motion, new AgentGoal(goal, Heading: null), Committed: [], Movable: false);
+        var agent = new PlanningAgent("AGV-1", new AgentPose("S", 0), Motion, new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: false);
         var result = new PrioritizedPlanner().Plan(new PlanningRequest(new PlanningMap(nodes, edges), [agent], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
         return Assert.Single(result.Plans);
     }

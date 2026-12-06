@@ -13,6 +13,8 @@ const wire = (overrides: Partial<AgvWire> = {}): AgvWire => ({
   reservedPanels: ['P3'],
   route: [],
   transport: null,
+  manual: 'none',
+  waiting: { kind: 'none', agv: null, panel: null },
   ...overrides,
 });
 
@@ -34,6 +36,9 @@ describe('parseAgvs', () => {
     ['充電残量が範囲の外', { version: 1, agvs: [wire({ batteryPercent: 101 })] }],
     ['予約が並びでない', { version: 1, agvs: [wire({ reservedPanels: 'P3' as never })] }],
     ['経路に空のパネル', { version: 1, agvs: [wire({ route: ['P3', ''] })] }],
+    ['知らないマニュアルの様子', { version: 1, agvs: [wire({ manual: 'running' as never })] }],
+    ['知らない待ち方', { version: 1, agvs: [wire({ waiting: { kind: 'sleeping' } as never })] }],
+    ['順番待ちに相手がない', { version: 1, agvs: [wire({ waiting: { kind: 'turn', agv: null, panel: 'P5' } as never })] }],
     ['知らない搬送の段階', { version: 1, agvs: [wire({ transport: { id: 1, from: 'ST-1', to: 'DEV-1', stage: 'flying' as never, paused: false } })] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseAgvs(value)).toThrow();
@@ -45,6 +50,31 @@ describe('toAgvDetails', () => {
     const [agv] = toAgvDetails([wire()], sampleLayout);
 
     expect(agv).toMatchObject({ id: 'AGV-1', label: 'AGV-1', position: { kind: 'onMap', panel: 'P3', heading: 90 }, control: 'auto', batteryPercent: 72 });
+  });
+
+  it('待っているわけが届いていなければ、待っていないとする', () => {
+    const { waiting: _, ...old } = wire();
+
+    expect(parseAgvs({ version: 1, agvs: [old] }).agvs[0]?.waiting).toEqual({ kind: 'none', agv: null, panel: null });
+  });
+
+  it('待っているわけを、カードに出す言葉にする', () => {
+    const agvs = toAgvDetails(
+      [
+        wire({ waiting: { kind: 'turn', agv: 'AGV-2', panel: 'P5' } }),
+        wire({ id: 'AGV-2', waiting: { kind: 'blocked', agv: null, panel: null } }),
+        wire({ id: 'AGV-3' }),
+      ],
+      sampleLayout,
+    );
+
+    expect(agvs.map((a) => a.waiting)).toEqual(['順番待ち（AGV-2 が P5 を通るのを待っています）', '塞がれて行けません', null]);
+  });
+
+  it('マニュアルで今走らせているものを、マニュアルの欄に渡す', () => {
+    const agvs = toAgvDetails([wire({ manual: 'destination' }), wire({ id: 'AGV-2', manual: 'steps' }), wire({ id: 'AGV-3' })], sampleLayout);
+
+    expect(agvs.map((a) => a.manualActivity)).toEqual(['destination', 'steps', 'none']);
   });
 
   it('位置が届いていなければ、位置がわからない', () => {

@@ -1,0 +1,164 @@
+using FlowHub.Map.Contracts;
+using FlowHub.PathPlanning.Contracts;
+using FlowHub.Routing.Contracts;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Traffic.Domain;
+
+/// <summary>
+/// 登録した AGV ごとの、交通整理での扱い（docs/domain.md「AGV の操作の状態」「交通整理」）。走行（<see cref="AgvTravel"/>）に、
+/// コントロールステータス、頼まれた行き先、全台の計画での扱い（障害物にするか、逃がしているか）を合わせて持ち、
+/// 「だれが動かすか」「計画でどう扱うか」の決まりを答える。
+/// </summary>
+/// <remarks>
+/// タイマーや、待っている通信への知らせ、公開するイベントの覚えなどの技術的なものは、Application の側で足す。
+/// </remarks>
+internal class AgvOperation(AgvTravel travel, MotionProfile motion)
+{
+    public AgvTravel Travel { get; } = travel;
+
+    /// <summary>動きの速さ（AGV の種類の値を変えたら、置き換える）。</summary>
+    public MotionProfile Motion { get; set; } = motion;
+
+    /// <summary>コントロールステータス。</summary>
+    public ControlStatus Control { get; set; }
+
+    /// <summary>特殊消耗品受け渡しパネルを走れるか。</summary>
+    public bool CanTravelSpecialTransfer { get; set; }
+
+    /// <summary>最後に届いた充電残量（%）。起動してから一度も届いていなければ null（メモリにだけ持ち、再起動したら次に届くまでわからない）。</summary>
+    public int? BatteryPercent { get; set; }
+
+    /// <summary>切り離しから切り替える先。位置リセットの完了の通知を受けたら、これに切り替える。</summary>
+    public ControlStatus? PendingControl { get; set; }
+
+    /// <summary>今の一連の流れの ID（配車からの頼みに付いてきたもの）。</summary>
+    public string? CorrelationId { get; set; }
+
+    /// <summary>頼まれた行き先。着いたら null。設定し直すと、着いたときの向きも消す（向きは、行き先と一緒にだけ持つ）。</summary>
+    public PanelId? Destination
+    {
+        get;
+        set
+        {
+            field = value;
+            ArrivalHeading = null;
+        }
+    }
+
+    /// <summary>マニュアルの行き先で指定された、着いたときの向き。指定がなければ null。</summary>
+    public int? ArrivalHeading { get; private set; }
+
+    /// <summary>頼まれた搬送の必要時刻（計画の順番に使う）。搬送のない移動なら null。</summary>
+    public DateTimeOffset? NeededBy { get; set; }
+
+    /// <summary>頼まれた順（同じ必要時刻のときの順番に使う）。</summary>
+    public long RequestOrder { get; set; }
+
+    /// <summary>行き先への計画の結果。行き先がなければ null。</summary>
+    public PlanStatus? PlanStatus { get; set; }
+
+    /// <summary>前の計画で、止まっているので障害物にした（再開したら、計画を立て直す）。</summary>
+    public bool WasObstacle { get; set; }
+
+    /// <summary>緊急停止が、設定の時間を過ぎて長引いている（障害物にする）。</summary>
+    public bool StoppedLong { get; set; }
+
+    /// <summary>待ちの輪を解くために逃がしている先の待機パネル。逃がしていなければ null。行き先（<see cref="Destination"/>）は変えない。</summary>
+    public PanelId? EscapingTo { get; set; }
+
+    // ---- だれが動かすか ----
+
+    /// <summary>システムの判断で動かす（オートか割り当て停止）。</summary>
+    public bool IsSystemControlled => Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
+
+    /// <summary>マニュアルで、1つずつの動作で動かしている（行き先がない）。全台の計画では障害物にし、通る順番には従わせない。</summary>
+    public bool IsManualStepping => Control == ControlStatus.Manual && Destination is null;
+
+    /// <summary>マニュアルで、行き先を指定して走らせている。全台の計画で一番先に計画する。</summary>
+    public bool IsManualMoving => Control == ControlStatus.Manual && Destination is not null;
+
+    /// <summary>切り離し中で、戻す操作（位置リセット）もまだ受けていない。コマンドを渡さず、全台の計画にも入れない。</summary>
+    public bool IsDetachedForGood => Control == ControlStatus.Detached && PendingControl is null;
+
+    /// <summary>マニュアルで、今走らせているもの。行き先があれば行き先へ、なければ、渡したか並べた動作があれば1つずつの動作。</summary>
+    public ManualActivity ManualActivity =>
+        Control != ControlStatus.Manual ? ManualActivity.None
+        : Destination is not null ? ManualActivity.Destination
+        : Travel.HasRoute ? ManualActivity.Steps
+        : ManualActivity.None;
+
+    /// <summary>ほかのコンテキストに見せる状態。</summary>
+    public AgvState State => Travel.Status switch
+    {
+        AgvTravelStatus.Unregistered => AgvState.Unregistered,
+        AgvTravelStatus.ResettingPosition => AgvState.ResettingPosition,
+        AgvTravelStatus.Idle => AgvState.Idle,
+        AgvTravelStatus.Moving => AgvState.Moving,
+        AgvTravelStatus.EmergencyStopped => AgvState.EmergencyStopped,
+        _ => AgvState.Error,
+    };
+
+    // ---- 全台の計画での扱い ----
+
+    /// <summary>
+    /// 計画で動かせない障害物にする：位置リセット待ち、異常、緊急停止が長引いた（設定の時間を過ぎた）もの。
+    /// 障害物は、予約しているパネル（止まった区間）を塞ぐ。
+    /// </summary>
+    public bool IsObstacle => Travel.Status switch
+    {
+        AgvTravelStatus.ResettingPosition or AgvTravelStatus.Error => true,
+        AgvTravelStatus.EmergencyStopped => StoppedLong,
+        _ => false,
+    };
+
+    /// <summary>計画で動かせない（障害物にする）：システムが動かさない、逃がしている、止まっている。</summary>
+    public bool IsFixedInPlan => (!IsSystemControlled && !IsManualMoving) || EscapingTo is not null || IsObstacle;
+
+    /// <summary>
+    /// 行き先がなく、通り道を塞いでいたら待機パネルへ動かしてよい状況か。待機中で、キャリアが上がっていて、
+    /// 充電ピンのあるパネル（充電中）にいないこと。
+    /// </summary>
+    /// <param name="onChargingPin">今いるパネルに充電ピンがあるか。</param>
+    public bool CanBeMovedAside(bool onChargingPin) =>
+        Destination is null && Travel.Status == AgvTravelStatus.Idle && Travel.Carrier == CarrierState.Raised && !onChargingPin;
+
+    // ---- 行き先 ----
+
+    /// <summary>マニュアルの行き先を、着いたときの向きと一緒に設定する。</summary>
+    public void SetManualDestination(PanelId destination, int? arrivalHeading)
+    {
+        Destination = destination;
+        ArrivalHeading = arrivalHeading;
+    }
+
+    /// <summary>行き先と、まだ渡していない残りの経路を捨てる。</summary>
+    public void DropDestination()
+    {
+        Destination = null;
+        EscapingTo = null;
+        PlanStatus = null;
+        if (Travel.RemainingSections.Count > 0)
+        {
+            Travel.SetRoute([], dispatchNow: false);
+        }
+    }
+}
+
+/// <summary>AGV からの通知の扱いの読み方。</summary>
+internal static class ReportJudgement
+{
+    /// <summary>
+    /// 通知を無視したわけ。受け付けた通知と、ログに残すだけの通知と、異常にした通知（「異常になった」で知らせる）は、無視ではないので null。
+    /// </summary>
+    public static IgnoredReportReason? IgnoredReasonOf(NotificationOutcome outcome) => outcome switch
+    {
+        NotificationOutcome.Accepted or NotificationOutcome.Logged or NotificationOutcome.Fault => null,
+        NotificationOutcome.Rejected => IgnoredReportReason.Meaningless,
+        NotificationOutcome.IgnoredUnexpected => IgnoredReportReason.Unexpected,
+        NotificationOutcome.IgnoredDuplicate => IgnoredReportReason.Duplicate,
+        NotificationOutcome.IgnoredStale => IgnoredReportReason.Stale,
+        NotificationOutcome.IgnoredInError => IgnoredReportReason.InError,
+        _ => throw new InvalidOperationException($"想定していない通知の結果です：{outcome}"),
+    };
+}

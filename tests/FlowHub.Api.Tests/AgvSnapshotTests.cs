@@ -1,9 +1,13 @@
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Consumables;
-using FlowHub.Dispatching;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -15,7 +19,7 @@ public class AgvSnapshotTests
     private static readonly AgvId Agv1 = new("AGV-1");
 
     private static AgvView View() =>
-        new(Agv1, new Pose("P3", 90), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 0)
+        new(Agv1, AgvPosition.At(new PanelId("P3"), new Heading(90)), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 0)
         {
             ReservedPanels = [new PanelId("P3"), new PanelId("P4")],
             RoutePanels = [new PanelId("P3"), new PanelId("P4"), new PanelId("D1")],
@@ -54,6 +58,33 @@ public class AgvSnapshotTests
     public void 割り当て済みの搬送がなければ搬送はない()
     {
         Assert.Null(AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName).Transport);
+    }
+
+    [Theory]
+    [InlineData(ManualActivity.None, "none")]
+    [InlineData(ManualActivity.Destination, "destination")]
+    [InlineData(ManualActivity.Steps, "steps")]
+    public void マニュアルで走らせているものを入れ変わったら違う様子とみなす(ManualActivity manual, string expected)
+    {
+        var snapshot = AgvSnapshot.From(View() with { Manual = manual }, assignment: null, TransferEndpointNames.DisplayName);
+        var other = AgvSnapshot.From(View() with { Manual = manual == ManualActivity.None ? ManualActivity.Steps : ManualActivity.None }, assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.Equal(expected, snapshot.Manual);
+        Assert.NotEqual(snapshot, other);
+    }
+
+    [Fact]
+    public void 走る途中で待っているわけを入れ変わったら違う様子とみなす()
+    {
+        var none = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);
+        var blocked = AgvSnapshot.From(View() with { Waiting = AgvWaiting.Blocked }, assignment: null, TransferEndpointNames.DisplayName);
+        var turn = AgvSnapshot.From(View() with { Waiting = AgvWaiting.For(new AgvId("AGV-2"), new PanelId("P5")) }, assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.Equal(new AgvWaitingSnapshot("none", null, null), none.Waiting);
+        Assert.Equal(new AgvWaitingSnapshot("blocked", null, null), blocked.Waiting);
+        Assert.Equal(new AgvWaitingSnapshot("turn", "AGV-2", "P5"), turn.Waiting);
+        Assert.NotEqual(none, blocked);
+        Assert.NotEqual(blocked, turn);
     }
 
     [Fact]

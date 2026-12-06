@@ -1,8 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Domain;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -27,7 +30,12 @@ public class ConsumablesDesignationTests
 
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -44,12 +52,21 @@ public class ConsumablesDesignationTests
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
 
@@ -64,11 +81,12 @@ public class ConsumablesDesignationTests
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterDevice(new DeviceLayout(OtherDevice, new PanelId("D2"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterConsumable(A1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(A2, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterConsumable(A1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(A2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return service;
     }
 
@@ -80,7 +98,7 @@ public class ConsumablesDesignationTests
     {
         using var service = Setup();
 
-        service.Designate(Device, A2);
+        service.Designate(Device, A2, new OperatorName("tester"));
 
         Assert.Equal([A2], service.GetDesignated(Device, VarietyA));
         Assert.Empty(service.GetDesignated(OtherDevice, VarietyA));
@@ -92,12 +110,12 @@ public class ConsumablesDesignationTests
     {
         using var service = Setup();
         var used = new ConsumableId("U-1");
-        service.RegisterConsumable(used, VarietyA, Process, ConsumableCondition.Used, new AtStation(Station));
+        service.RegisterConsumable(used, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(Station));
         var inStocker = new ConsumableId("S-1");
-        service.RegisterConsumable(inStocker, VarietyA, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        service.RegisterConsumable(inStocker, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
-        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, used));
-        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, inStocker));
+        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, used, new OperatorName("tester")));
+        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, inStocker, new OperatorName("tester")));
     }
 
     [Fact]
@@ -106,21 +124,21 @@ public class ConsumablesDesignationTests
         using var service = Setup();
         var x = new ConsumableId("X-1");
         await service.ReportReadAtStationAsync(Station, x, None);
-        await service.RequestShipmentAsync(A1, None);
+        await service.RequestShipmentAsync(A1, new OperatorName("tester"), None);
         service.ReserveForDelivery(OtherDevice, [A2]);
 
-        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, x));
-        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, A1));
-        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, A2));
+        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, x, new OperatorName("tester")));
+        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, A1, new OperatorName("tester")));
+        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(Device, A2, new OperatorName("tester")));
     }
 
     [Fact]
     public void 指名済みの消耗品はもう一度指名できない()
     {
         using var service = Setup();
-        Assert.Equal(DesignationResult.Designated, service.Designate(Device, A2));
+        Assert.Equal(DesignationResult.Designated, service.Designate(Device, A2, new OperatorName("tester")));
 
-        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(OtherDevice, A2));
+        Assert.Equal(DesignationResult.NotDesignatable, service.Designate(OtherDevice, A2, new OperatorName("tester")));
     }
 
     [Fact]
@@ -128,7 +146,7 @@ public class ConsumablesDesignationTests
     {
         // 割り当て前の要求を取りやめて出し直すときに、また指名から選べるようにするため
         using var service = Setup();
-        service.Designate(Device, A2);
+        service.Designate(Device, A2, new OperatorName("tester"));
 
         service.ReserveForDelivery(Device, [A2]);
         service.ReleaseReservations([A2]);
@@ -140,7 +158,7 @@ public class ConsumablesDesignationTests
     public void 予約している間は指名の候補に出さない()
     {
         using var service = Setup();
-        service.Designate(Device, A2);
+        service.Designate(Device, A2, new OperatorName("tester"));
 
         service.ReserveForDelivery(Device, [A2]);
 
@@ -151,12 +169,12 @@ public class ConsumablesDesignationTests
     public async Task 積み込んだり出庫を頼んだりして指名の条件に合わなくなったら指名は外れる()
     {
         using var service = Setup();
-        service.Designate(Device, A1);
-        service.Designate(Device, A2);
+        service.Designate(Device, A1, new OperatorName("tester"));
+        service.Designate(Device, A2, new OperatorName("tester"));
         await service.OnTransferPermissionRequestedAsync(Permission(new TransportId(1), Endpoints.Station(Station), TransferSide.Load, A1), None);
         await service.ReportTransferCompletedAsync(new TransportId(1), [A1], None);
 
-        await service.RequestShipmentAsync(A2, None);
+        await service.RequestShipmentAsync(A2, new OperatorName("tester"), None);
 
         Assert.Empty(service.GetDesignated(Device, VarietyA));
         Assert.False(service.IsDesignated(A1));
@@ -167,9 +185,9 @@ public class ConsumablesDesignationTests
     public void 指名を取り消すと先入れ先出しの候補に戻る()
     {
         using var service = Setup();
-        service.Designate(Device, A2);
+        service.Designate(Device, A2, new OperatorName("tester"));
 
-        service.CancelDesignation(A2);
+        service.CancelDesignation(A2, new OperatorName("tester"));
 
         Assert.Empty(service.GetDesignated(Device, VarietyA));
         Assert.Equal([A1, A2], service.GetStationStock(VarietyA).Select(s => s.Consumable));

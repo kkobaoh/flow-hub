@@ -10,6 +10,7 @@ import type { AgvPose } from '../features/fleet/api/agvCommands';
 import { AgvCard, type AgvDetail } from '../features/fleet/AgvCard';
 import { placedAgvs, unplacedAgvs } from '../features/fleet/agvPlacement';
 import { AppHeader, type SignedInUser } from '../app/layouts/AppHeader';
+import type { SnapshotKind } from '../app/realtime/link';
 import { ConsumableCard } from '../features/tool/ConsumableCard';
 import type { ControlStatus } from '../features/fleet/controlStatus';
 import { EquipmentCard, type EquipmentDetail } from '../features/tool/EquipmentCard';
@@ -44,6 +45,8 @@ export interface MapPageProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  /** 形が正しくなくて使えず、最新ではない様子の種類。 */
+  readonly unreadable?: readonly SnapshotKind[];
   readonly onStart: () => void;
   readonly onStop: () => void;
   readonly onMarkAllSeen: () => void;
@@ -160,6 +163,7 @@ export function MapPage(props: MapPageProps) {
         onNavigate={props.onNavigate}
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
+        unreadable={props.unreadable ?? []}
       />
       <main className="flex min-h-0 flex-1">
         <section aria-label="マップ" className="relative min-h-[420px] min-w-0 flex-1 bg-floor">

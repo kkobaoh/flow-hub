@@ -5,7 +5,7 @@ namespace FlowHub.ArchitectureTests;
 /// <summary>プロジェクトの役割。</summary>
 internal enum ProjectRole
 {
-    /// <summary>コンテキスト（CLAUDE.md の「コンテキスト」）。</summary>
+    /// <summary>コンテキスト（AGENTS.md の「コンテキスト」）。</summary>
     Context,
 
     /// <summary>コンテキストの間のやり取りの部品（BuildingBlocks）。</summary>
@@ -18,11 +18,25 @@ internal enum ProjectRole
     Host,
 }
 
-/// <summary>プロジェクトの決まり：役割と、参照してよい相手（名前は FlowHub. を付けたもの）。</summary>
-internal sealed record ProjectRule(string Name, ProjectRole Role, IReadOnlyList<string> MayReference);
+/// <summary>
+/// プロジェクトの決まり：役割と、参照してよい相手（名前は FlowHub. を付けたもの）。
+/// コンテキストは、<c>src/FlowHub.X/</c> の下に、本体（<c>FlowHub.X</c>）と Contracts（<c>FlowHub.X.Contracts</c>）の2つのプロジェクトを持つ。
+/// 相手がコンテキストのとき、参照してよいのは、その Contracts だけ。
+/// </summary>
+internal sealed record ProjectRule(string Name, ProjectRole Role, IReadOnlyList<string> MayReference)
+{
+    /// <summary>
+    /// 本体まで参照してよい相手（例外）。今はない。相手の入り口や窓口は、Contracts のインターフェースで受け取り、組み立てが本物を渡す。
+    /// 増やすときは、構成の決めごとなので、ユーザーに確認する。
+    /// </summary>
+    public IReadOnlyList<string> MayReferenceImplementation { get; init; } = [];
+}
+
+/// <summary>アセンブリと、そのアセンブリが参照してよい相手のアセンブリ。</summary>
+internal sealed record AssemblyRule(string Assembly, IReadOnlyList<string> MayReference);
 
 /// <summary>
-/// プロジェクトの間の依存の決まり。**依存の向きの決まりのもとは、ここだけ**（CLAUDE.md は、ここを指す）。
+/// プロジェクトの間の依存の決まり。**依存の向きの決まりのもとは、ここだけ**（AGENTS.md は、ここを指す）。
 /// 決まりを変えるときは、構成の決めごとなので、ユーザーに確認してからここを直す。
 /// </summary>
 internal static class ContextRules
@@ -57,14 +71,57 @@ internal static class ContextRules
         Rule("Api", ProjectRole.Host),
     ];
 
+    /// <summary>
+    /// <c>tools/</c> の開発の道具。どれも <c>src/</c> のプロジェクトを参照しない（AGV のシミュレーターは、通信の仕様だけを知る）。
+    /// </summary>
+    public static readonly IReadOnlyList<string> Tools =
+    [
+        // AGV のシミュレーター：本物の AGV と同じく、HTTP でシステムにつなぐ
+        Name("AgvSimulator"),
+    ];
+
     /// <summary>コンテキストごとに、参照してよい相手（イベントの購読の決まりにも使う）。</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> AllowedReferences { get; } =
         Projects.Where(p => p.Role == ProjectRole.Context).ToDictionary(p => p.Name, p => p.MayReference);
 
-    /// <summary>コンテキストのアセンブリ。</summary>
+    /// <summary>Contracts のプロジェクトの名前の終わり。</summary>
+    public const string ContractsSuffix = ".Contracts";
+
+    /// <summary>コンテキストのアセンブリ（本体と Contracts）。</summary>
+    public static IReadOnlyList<Assembly> AssembliesOf(string context) =>
+        [Assembly.Load(context), Assembly.Load(context + ContractsSuffix)];
+
+    /// <summary>すべてのコンテキストのアセンブリ（本体と Contracts）。</summary>
     public static IReadOnlyList<Assembly> ContextAssemblies { get; } =
-        [.. AllowedReferences.Keys.Select(Assembly.Load)];
+        [.. AllowedReferences.Keys.SelectMany(AssembliesOf)];
+
+    /// <summary>アセンブリが属するコンテキスト（Contracts なら、その本体の名前）。</summary>
+    public static string ContextOf(Assembly assembly)
+    {
+        var name = assembly.GetName().Name!;
+        return name.EndsWith(ContractsSuffix, StringComparison.Ordinal) && AllowedReferences.ContainsKey(name[..^ContractsSuffix.Length])
+            ? name[..^ContractsSuffix.Length]
+            : name;
+    }
+
+    /// <summary>
+    /// 決まりを確かめるアセンブリと、参照してよい相手のアセンブリ（組み立ては、どれを参照してもよいので除く）。
+    /// コンテキストの Contracts は、本体を参照しない。
+    /// </summary>
+    public static IReadOnlyList<AssemblyRule> AssemblyRules { get; } =
+    [
+        .. Projects.Where(p => p.Role != ProjectRole.Host).SelectMany(p =>
+        {
+            string[] contracts = [.. p.MayReference.Select(r => AllowedReferences.ContainsKey(r) ? r + ContractsSuffix : r)];
+            string[] body = [.. contracts, .. p.MayReferenceImplementation];
+            return p.Role == ProjectRole.Context
+                ? new AssemblyRule[] { new(p.Name, [p.Name + ContractsSuffix, .. body]), new(p.Name + ContractsSuffix, contracts) }
+                : [new AssemblyRule(p.Name, body)];
+        }),
+    ];
+
+    private static string Name(string name) => $"FlowHub.{name}";
 
     private static ProjectRule Rule(string name, ProjectRole role, params string[] mayReference) =>
-        new($"FlowHub.{name}", role, [.. mayReference.Select(r => $"FlowHub.{r}")]);
+        new(Name(name), role, [.. mayReference.Select(Name)]);
 }

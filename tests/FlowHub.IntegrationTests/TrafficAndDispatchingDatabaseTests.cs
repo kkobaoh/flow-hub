@@ -1,8 +1,10 @@
 using FlowHub.Api.Database;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Infrastructure;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 
 namespace FlowHub.IntegrationTests;
@@ -79,7 +81,7 @@ public class TrafficAndDispatchingDatabaseTests
 
         var store = await OpenDispatchingAsync(options);
         await store.SetChargingDefaultsAsync(25, 85, Token);
-        await store.AddAgvTypeAsync("small", goChargeBelowPercent: 30, resumeAtPercent: null, Token);
+        await store.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Of(30), resumeAtPercent: ChargePercent.Default, Token);
         await store.AddAgvAsync(Agv, "small", new CarrierTypeId("X"), Token);
 
         var reopened = await OpenDispatchingAsync(options);
@@ -87,13 +89,13 @@ public class TrafficAndDispatchingDatabaseTests
         Assert.Equal([new DispatchingAgvConfiguration(Agv, new CarrierTypeId("X"), 30, 85)], await reopened.LoadAgvsAsync(Token));
     }
 
-    private static Task<TrafficStore> OpenTrafficAsync(DatabaseOptions options) =>
+    private static Task<ITrafficStore> OpenTrafficAsync(DatabaseOptions options) =>
         TrafficDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, TrafficDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
             Token);
 
-    private static Task<DispatchingStore> OpenDispatchingAsync(DatabaseOptions options) =>
+    private static Task<IDispatchingRegistry> OpenDispatchingAsync(DatabaseOptions options) =>
         DispatchingDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, DispatchingDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),

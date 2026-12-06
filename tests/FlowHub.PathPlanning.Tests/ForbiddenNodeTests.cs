@@ -1,3 +1,5 @@
+using FlowHub.PathPlanning.Contracts;
+
 namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>
@@ -22,7 +24,7 @@ public class ForbiddenNodeTests
         [Edge("A", "X", 0), Edge("X", "B", 0), Edge("A", "C", 90), Edge("C", "D", 0), Edge("D", "B", 270)]);
 
     private static PlanningAgent Agent(string id, string node, int heading, string? goal, params string[] forbidden) =>
-        new(id, new AgentPose(node, heading), Motion, goal is null ? null : new AgentGoal(goal, Heading: null), Committed: [], Movable: goal is null)
+        new(id, new AgentPose(node, heading), Motion, goal is null ? PlanningGoal.None : new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: goal is null)
         {
             ForbiddenNodes = forbidden.ToHashSet(),
         };

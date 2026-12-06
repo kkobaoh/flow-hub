@@ -1,3 +1,5 @@
+using FlowHub.Map.Contracts;
+
 namespace FlowHub.Map.Tests;
 
 /// <summary>
@@ -15,7 +17,7 @@ public class MapDrawingTests
         new(new PanelId(from), new PanelId(to), distanceMm, new Heading(heading), OneWay: false);
 
     private static KeyValuePair<PanelId, PanelPlacement> At(string id, int column, int row, int eastMm = 0, int southMm = 0, Outline? outline = null) =>
-        new(new PanelId(id), new PanelPlacement(new GridPosition(column, row), new CrossOffset(eastMm, southMm), outline));
+        new(new PanelId(id), new PanelPlacement(new GridPosition(column, row), new CrossOffset(eastMm, southMm), (PanelOutline?)outline ?? PanelOutline.None));
 
     private static MapDrawing Drawing(params KeyValuePair<PanelId, PanelPlacement>[] placements) => new(Size, new Dictionary<PanelId, PanelPlacement>(placements));
 
@@ -31,7 +33,7 @@ public class MapDrawingTests
             drawing: Drawing(At("A", 0, 0), At("T", 0, 1, outline: outline)));
 
         Assert.True(result.IsValid, string.Join(" / ", result.Errors.Select(e => e.Message)));
-        var drawing = result.Snapshot!.Drawing!;
+        var drawing = ((Drawn)result.Snapshot!.Drawing).Drawing;
         Assert.Equal(Size, drawing.PanelSizeMm);
         Assert.Equal(new GridPosition(0, 1), drawing.Placements[new PanelId("T")].Position);
         Assert.Equal(outline, drawing.Placements[new PanelId("T")].Outline);
@@ -43,7 +45,7 @@ public class MapDrawingTests
         var result = MapSnapshot.Create([Normal("A"), Normal("B")], [Connect("A", "B", distanceMm: 100)]);
 
         Assert.True(result.IsValid);
-        Assert.Null(result.Snapshot!.Drawing);
+        Assert.Equal(MapDrawingState.None, result.Snapshot.Drawing);
     }
 
     [Fact]

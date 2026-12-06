@@ -1,7 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 
@@ -41,7 +45,7 @@ public class DispatchingSpecialTransferTests
             [
                 new Panel(A, PanelType.Normal, false),
                 new Panel(S, PanelType.Transfer, false),
-                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(X, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
             ],
             [new Connection(A, S, 800, new Heading(0), false), new Connection(A, X, 800, new Heading(90), false)]).Snapshot!);
         return store;
@@ -55,19 +59,21 @@ public class DispatchingSpecialTransferTests
         traffic.Costs[(Agv1, S)] = TimeSpan.FromSeconds(1);
         traffic.Costs[(Agv1, X)] = TimeSpan.FromSeconds(1);
         service.RegisterAgv(Agv1, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+        service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv1, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         if (includeCapable)
         {
             traffic.Set(Agv2, A, canTravelSpecialTransfer: true);
             traffic.Costs[(Agv2, S)] = TimeSpan.FromSeconds(9);
             traffic.Costs[(Agv2, X)] = TimeSpan.FromSeconds(9);
             service.RegisterAgv(Agv2, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+            service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv2, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         }
 
         return (service, traffic);
     }
 
     private static TransportOrder Order(PanelId source, PanelId destination) =>
-        new("test", ["C-1"], source, "source", destination, "destination", CarrierX, Now.AddMinutes(10));
+        new("test", ["C-1"], source, "source", destination, "destination", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10));
 
     [Fact]
     public async Task 搬送先が特殊消耗品受け渡しパネルなら走れるAGVにだけ割り当てる()

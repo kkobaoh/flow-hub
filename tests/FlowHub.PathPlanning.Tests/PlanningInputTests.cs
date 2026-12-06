@@ -1,3 +1,5 @@
+using FlowHub.PathPlanning.Contracts;
+
 namespace FlowHub.PathPlanning.Tests;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class PlanningInputTests
             ]);
 
     private static PlanningAgent Agent(string id, string node, string? goal = null) =>
-        new(id, new AgentPose(node, 0), Motion, goal is null ? null : new AgentGoal(goal, Heading: null), Committed: [], Movable: true);
+        new(id, new AgentPose(node, 0), Motion, goal is null ? PlanningGoal.None : new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: true);
 
     // ---- マップ ----
 
@@ -83,8 +85,8 @@ public class PlanningInputTests
     [Fact]
     public void ゴールの向きは指定しないこともできて指定するなら0から359()
     {
-        Assert.Null(new AgentGoal("T", Heading: null).Heading);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new AgentGoal("T", Heading: 360));
+        Assert.True(new AgentGoal("T", ArrivalHeading.Any).Heading.Accepts(270));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ArrivalHeading.Exactly(360));
     }
 
     // ---- 計画の頼み ----

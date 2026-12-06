@@ -2,6 +2,7 @@ using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Tests;
 
@@ -41,7 +42,7 @@ public sealed class MapDatabaseTests : IDisposable
     private static MapSnapshotResult Drawn(IEnumerable<Panel> panels, IEnumerable<Connection> connections)
     {
         var list = panels.ToList();
-        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), CrossOffset.None, p.Type == PanelType.Transfer ? UnderT : null)));
+        var placements = list.Select((p, i) => KeyValuePair.Create(p.Id, new PanelPlacement(new GridPosition(i, 0), CrossOffset.None, p.Type == PanelType.Transfer ? UnderT : PanelOutline.None)));
         return MapSnapshot.Create(list, connections, drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>(placements)));
     }
 
@@ -71,7 +72,7 @@ public sealed class MapDatabaseTests : IDisposable
     {
         var store = await OpenAsync();
 
-        Assert.Null(store.Current);
+        Assert.IsType<NoPublishedMap>(store.Current);
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        var map = reopened.Current!;
+        var map = ((PublishedMap)reopened.Current).Snapshot;
         Assert.Equal(ThreePanels().Panels, map.Panels);
         Assert.Equal(ThreePanels().Connections, map.Connections);
     }
@@ -95,10 +96,10 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        var drawing = reopened.Current!.Drawing!;
+        var drawing = ((Drawn)((PublishedMap)reopened.Current).Snapshot.Drawing).Drawing;
         Assert.Equal(1000, drawing.PanelSizeMm);
         Assert.Equal(new PanelPlacement(new GridPosition(2, 0), CrossOffset.None, UnderT), drawing.Placements[T]);
-        Assert.Equal(new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, null), drawing.Placements[A]);
+        Assert.Equal(new PanelPlacement(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None), drawing.Placements[A]);
     }
 
     [Fact]
@@ -108,7 +109,7 @@ public sealed class MapDatabaseTests : IDisposable
         var undrawn = MapSnapshot.Create([new Panel(A, PanelType.Normal, false)], []).Snapshot!;
 
         Assert.Throws<ArgumentException>(() => store.Publish(undrawn));
-        Assert.Null(store.Current);
+        Assert.IsType<NoPublishedMap>(store.Current);
     }
 
     [Fact]
@@ -128,14 +129,14 @@ public sealed class MapDatabaseTests : IDisposable
     public async Task 特殊消耗品受け渡しパネルとキャリアを下ろす角度も次に開いたときに読める()
     {
         var store = await OpenAsync();
-        var special = new Panel(new PanelId("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(215) };
+        var special = new Panel(new PanelId("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(215)) };
         store.Publish(Drawn(
             [new Panel(A, PanelType.Normal, false), special],
             [new Connection(A, special.Id, 800, new Heading(0), OneWay: false)]).Snapshot!);
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(special, reopened.Current!.Panels[1]);
+        Assert.Equal(special, ((PublishedMap)reopened.Current).Snapshot.Panels[1]);
     }
 
     [Fact]
@@ -148,7 +149,7 @@ public sealed class MapDatabaseTests : IDisposable
         var reopened = await OpenAsync();
 
         Assert.Equal([1, 2], await reopened.GetPublishedVersionsAsync(Token));
-        Assert.Equal(TwoPanels().Connections, reopened.Current!.Connections);
+        Assert.Equal(TwoPanels().Connections, ((PublishedMap)reopened.Current).Snapshot.Connections);
     }
 
     // ---- キャリアの高さ ----
@@ -162,7 +163,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(120, reopened.CarrierHeightOf(T));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -171,14 +172,14 @@ public sealed class MapDatabaseTests : IDisposable
         var store = await OpenAsync();
         store.Publish(ThreePanels());
         store.SetCarrierHeight(T, 120, T0);
-        Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), store.CarrierHeightSettingOf(T));
+        Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), store.CarrierHeightOf(T));
 
         var saved = store.SetManualCarrierHeight(T, 150, T0.AddMinutes(1));
 
         Assert.Equal(CarrierHeightSaveResult.Saved, saved);
         var reopened = await OpenAsync();
-        Assert.Equal(new CarrierHeightSetting(150, CarrierHeightSource.Manual, T0.AddMinutes(1)), reopened.CarrierHeightSettingOf(T));
-        Assert.Equal(150, reopened.CarrierHeightOf(T));
+        Assert.Equal(new CarrierHeightSetting(150, CarrierHeightSource.Manual, T0.AddMinutes(1)), reopened.CarrierHeightOf(T));
+        Assert.Equal(150, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -188,12 +189,12 @@ public sealed class MapDatabaseTests : IDisposable
         store.Publish(ThreePanels());
         store.SetManualCarrierHeight(T, 150, T0);
 
-        Assert.Equal(CarrierHeightSaveResult.Saved, store.SetManualCarrierHeight(T, null, T0.AddMinutes(1)));
+        Assert.Equal(CarrierHeightSaveResult.Saved, store.ClearManualCarrierHeight(T, T0.AddMinutes(1)));
 
         var reopened = await OpenAsync();
-        Assert.Null(reopened.CarrierHeightSettingOf(T));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
         reopened.SetCarrierHeight(T, 130, T0.AddMinutes(2));
-        Assert.Equal(130, reopened.CarrierHeightOf(T));
+        Assert.Equal(130, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -204,7 +205,7 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Equal(CarrierHeightSaveResult.NoMap, store.SetManualCarrierHeight(T, 150, T0));
         store.Publish(ThreePanels());
         Assert.Equal(CarrierHeightSaveResult.NotTransferPanel, store.SetManualCarrierHeight(A, 150, T0));
-        Assert.Null(store.CarrierHeightSettingOf(A));
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(A));
     }
 
     [Fact]
@@ -217,7 +218,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(120, reopened.CarrierHeightOf(T));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -230,7 +231,7 @@ public sealed class MapDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal(135, reopened.CarrierHeightOf(T));
+        Assert.Equal(135, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -242,6 +243,64 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.SetCarrierHeight(A, 120, T0));
 
         var reopened = await OpenAsync();
-        Assert.Null(reopened.CarrierHeightOf(A));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
+    }
+
+    [Fact]
+    public async Task 特殊消耗品受け渡しパネルにもキャリアの高さを入れられAGVが測った高さも残す()
+    {
+        var store = await OpenAsync();
+        var x = new PanelId("X");
+        store.Publish(Drawn(
+            [new Panel(A, PanelType.Normal, false), new Panel(x, PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(215)) }],
+            [new Connection(A, x, 800, new Heading(0), OneWay: false)]).Snapshot!);
+
+        var manual = store.SetManualCarrierHeight(x, 150, T0);
+        store.SetCarrierHeight(x, 140, T0.AddMinutes(1));
+
+        var reopened = await OpenAsync();
+        Assert.Equal(CarrierHeightSaveResult.Saved, manual);
+        Assert.Equal(new CarrierHeightSetting(140, CarrierHeightSource.Measured, T0.AddMinutes(1)), reopened.CarrierHeightOf(x));
+    }
+
+    [Fact]
+    public async Task 公開した版で受け渡しパネルでなくなったパネルの高さは消し同じIDで置き直しても前の高さを使わない()
+    {
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
+
+        store.Publish(TwoPanels()); // T がなくなった
+        var afterRemoval = store.CarrierHeightOf(T);
+        store.Publish(ThreePanels()); // 同じ ID で置き直した
+
+        var reopened = await OpenAsync();
+        Assert.Equal(CarrierHeightState.None, afterRemoval);
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(T));
+    }
+
+    [Fact]
+    public async Task 開いたときに今の版の受け渡しパネルでないパネルの高さが残っていたら消す()
+    {
+        // 版を残してから高さを消すまでのあいだに落ちたときの形
+        var store = await OpenAsync();
+        store.Publish(ThreePanels());
+        store.SetCarrierHeight(T, 120, T0);
+        await using (var command = _connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO carrier_heights (PanelId, HeightMm, Source, SetAt) VALUES ('A', 90, 'Manual', '2026-11-18 09:00:00+00:00')";
+            await command.ExecuteNonQueryAsync(Token);
+        }
+
+        var reopened = await OpenAsync();
+        var again = await OpenAsync();
+
+        Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
+        Assert.Equal(CarrierHeightState.None, again.CarrierHeightOf(A));
+        await using var count = _connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM carrier_heights WHERE PanelId = 'A'";
+        Assert.Equal(0L, await count.ExecuteScalarAsync(Token));
     }
 }

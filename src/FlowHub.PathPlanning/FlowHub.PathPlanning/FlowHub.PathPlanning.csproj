@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.PathPlanning.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FlowHub.PathPlanning.Contracts\FlowHub.PathPlanning.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

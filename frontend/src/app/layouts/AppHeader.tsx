@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RunIndicator } from '../../features/system/systemStatus';
 import { screens, pagePermission, type ScreenKey } from '../screens';
+import type { SnapshotKind } from '../realtime/link';
+import { StaleNotice } from './StaleNotice';
 
 export interface SignedInUser {
   readonly visible?: import('../../features/auth/permissions').Permissions;
@@ -20,6 +22,8 @@ export interface AppHeaderProps {
   readonly onNavigate: (screen: ScreenKey) => void;
   readonly onChangePassword: () => void;
   readonly onLogout: () => void;
+  /** 形が正しくなくて使えず、最新ではない様子の種類（帯のすぐ下に知らせる）。 */
+  readonly unreadable?: readonly SnapshotKind[];
 }
 
 /** 帯に出す運転状態の言葉。 */
@@ -31,7 +35,7 @@ const smallButton =
   'min-h-11 rounded-lg border border-control-border bg-white px-2.5 text-[13px] font-bold text-graphite focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 /** どの画面にも出す上の帯。左に名前と運転状態、右にユーザーとメニュー。名前を押すと、マップの画面へ移る。 */
-export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout }: AppHeaderProps) {
+export function AppHeader({ run, user, current, mapVersion, onNavigate, onChangePassword, onLogout, unreadable = [] }: AppHeaderProps) {
   const [open, setOpen] = useState(false);
   const allowed = screens.filter(s => !user.visible || user.visible.has(pagePermission[s.key]));
   const menuRef = useRef<HTMLDivElement>(null);
@@ -71,6 +75,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
   );
 
   return (
+    <>
     <header className="relative z-15 flex flex-wrap items-center gap-x-5 gap-y-3 bg-graphite px-3 py-2 text-white sm:px-5 sm:py-2.5">
       <button
         type="button"
@@ -142,5 +147,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         )}
       </div>
     </header>
+    <StaleNotice kinds={unreadable} />
+    </>
   );
 }

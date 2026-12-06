@@ -4,11 +4,15 @@ using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
 using FlowHub.Api.InitialData;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using FlowHub.Simulator;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -87,7 +91,7 @@ public sealed class InitialDataTests : IDisposable
     {
         var options = Database;
         var map = await MapDatabase.OpenAsync(b => Databases.Configure(b, options, MapDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        return map.Current;
+        return map.Current is PublishedMap { Snapshot: var snapshot } ? snapshot : null;
     }
 
     [Fact]
@@ -98,9 +102,20 @@ public sealed class InitialDataTests : IDisposable
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-1")).Control); // 新しく登録した AGV は切り離しから
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-2")).Control);
         Assert.Equal([new DeviceId("DEV-1"), new DeviceId("DEV-2")], system.Consumables.Devices);
-        Assert.Equal([new StationId("ST-1")], system.Consumables.Stations);
-        Assert.Equal(13, (await OpenMapAsync())!.Panels.Count);
+        Assert.Equal([new StationId("ST-1"), new StationId("ST-2")], system.Consumables.Stations);
+        Assert.Equal(14, (await OpenMapAsync())!.Panels.Count);
         Assert.Equal("標準の AGV", Assert.Single(system.Fleet.Current.Types).Name); // 初期データには、種類の名前も書ける
+    }
+
+    [Fact]
+    public async Task 初期データにはプレートで運ぶカッターとプレートを運ぶキャリアの種類も入れる()
+    {
+        var system = await StartAsync(BundledFile);
+
+        Assert.Equal(PlateCarrier.Of(new CarrierTypeId("tool-carrier")), system.Consumables.PlateCarrier);
+        var need = Assert.Single(system.Consumables.PlateNeeds()); // DEV-2 の置き場所1にプレートが要る
+        Assert.Equal((new DeviceId("DEV-2"), 1), (need.Device, need.Place));
+        Assert.Equal([new StationId("ST-2")], system.Consumables.StationsHandling(ConsumableKind.Cutter));
     }
 
     [Fact]
@@ -108,11 +123,11 @@ public sealed class InitialDataTests : IDisposable
     {
         await StartAsync(BundledFile);
 
-        var drawing = (await OpenMapAsync())!.Drawing!;
+        var drawing = ((Drawn)(await OpenMapAsync())!.Drawing).Drawing;
         Assert.Equal(1000, drawing.PanelSizeMm);
         Assert.Equal(new GridPosition(2, 0), drawing.Placements[new PanelId("ST")].Position);
         Assert.Equal(new Outline(3050, 2900, 900, 2100), drawing.Placements[new PanelId("D1")].Outline);
-        Assert.Null(drawing.Placements[new PanelId("P1")].Outline);
+        Assert.Equal(PanelOutline.None, drawing.Placements[new PanelId("P1")].Outline);
     }
 
     [Fact]
@@ -128,7 +143,7 @@ public sealed class InitialDataTests : IDisposable
         var system = await StartAsync(path);
 
         var panel = (await OpenMapAsync())!.Panels.Single(p => p.Id == new PanelId("X"));
-        Assert.Equal((PanelType.SpecialTransfer, new Heading(45)), (panel.Type, panel.CarrierLoweringHeading));
+        Assert.Equal((PanelType.SpecialTransfer, LoweringHeading.At(new Heading(45))), (panel.Type, panel.CarrierLoweringHeading));
         Assert.Equal(new PanelId("X"), system.Consumables.DeviceEndpoint(new DeviceId("DEV-1")).Panel);
     }
 
@@ -156,6 +171,19 @@ public sealed class InitialDataTests : IDisposable
     }
 
     [Fact]
+    public async Task 装置のスロットに入れる優先順位を書け省略したら設定しない()
+    {
+        var path = WriteModified(json => json["consumables"]!["devices"]![0]!["slotRanks"] = new JsonArray(
+            new JsonObject { ["stocker"] = 1, ["slot"] = 2, ["rank"] = 1 }));
+
+        var system = await StartAsync(path);
+
+        var devices = system.Consumables.ReadConfiguration().Devices;
+        Assert.Equal(new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 }, devices[0].SlotRanks);
+        Assert.All(devices.Skip(1), d => Assert.Empty(d.SlotRanks));
+    }
+
+    [Fact]
     public async Task 再起動したときはDBが空でないので入れ直さない()
     {
         using (await StartAsync(BundledFile))
@@ -177,7 +205,7 @@ public sealed class InitialDataTests : IDisposable
         map.Publish(MapSnapshot.Create(
             [new Panel(new PanelId("X"), PanelType.Normal, false)],
             [],
-            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement> { [new PanelId("X")] = new(new GridPosition(0, 0), CrossOffset.None, null) })).Snapshot!);
+            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement> { [new PanelId("X")] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None) })).Snapshot!);
 
         var system = await StartAsync(BundledFile);
 
@@ -216,6 +244,7 @@ public sealed class InitialDataTests : IDisposable
         { "パネルの一辺の長さがない", "map.panelSizeMm=null" },
         { "受け渡しパネルがマップにない", "consumables.devices.0.transferPanel=NOWHERE" },
         { "品種の加工の種類がない", "consumables.varieties.0.processType=unknown" },
+        { "品種の優先度が 1 より小さい", "consumables.varieties.0.rank=0" },
         { "ストッカーの設定の品種がない", "consumables.stockerSettings.1.counts.DR-9=1" },
         { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=DEV-9" },
         { "入庫の予定の品種がない", "consumables.expectedArrivals+C-1=unknown" },

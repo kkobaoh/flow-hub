@@ -7,8 +7,8 @@ import type { Condition } from './station';
 export type ConsumableLocation =
   | { readonly kind: 'station'; readonly station: string }
   | { readonly kind: 'slot'; readonly device: string; readonly stocker: number; readonly slot: number }
-  /** プレートに載せたまま置くストッカー。 */
-  | { readonly kind: 'plate'; readonly device: string; readonly stocker: number }
+  /** プレートに載って、装置のプレートの置き場所にある。 */
+  | { readonly kind: 'plate'; readonly device: string; readonly place: number }
   | { readonly kind: 'processing'; readonly device: string }
   | { readonly kind: 'handover'; readonly device: string }
   /** AGV の中。積んでいる AGV がわからなければ null。 */
@@ -44,7 +44,7 @@ export function locationLabel(location: ConsumableLocation): string {
     case 'slot':
       return `${location.device} のストッカー${location.stocker}・スロット${location.slot}`;
     case 'plate':
-      return `${location.device} のストッカー${location.stocker}`;
+      return `${location.device} の置き場所${location.place}`;
     case 'processing':
       return `${location.device} の加工部`;
     case 'handover':
@@ -110,13 +110,12 @@ export function cancelNominationBlockedReason(record: ConsumableRecord, permissi
   return record.nomination?.assigned ? '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。' : null;
 }
 
-/** 登録・直すときに選べる所在：ステーションと、装置のストッカーの空きスロット（プレートはストッカー）。直すときは、いまの所在も。 */
+/** 登録・直すときに選べる所在：ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない。docs/domain.md）。直すときは、いまの所在も。 */
 export function locationOptions(stations: readonly string[], devices: readonly DeviceInside[], current: ConsumableLocation | null): ConsumableLocation[] {
   const options: ConsumableLocation[] = [...stations].sort(byIdNumber).map((station) => ({ kind: 'station', station }));
   for (const d of [...devices].sort((a, b) => byIdNumber(a.id, b.id))) {
     d.stockers.forEach((s, i) => {
       if (s.layout === 'plate') {
-        options.push({ kind: 'plate', device: d.id, stocker: i + 1 });
         return;
       }
       for (const slot of s.slots) {

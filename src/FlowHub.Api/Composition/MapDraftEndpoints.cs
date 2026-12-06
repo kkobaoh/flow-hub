@@ -1,5 +1,6 @@
-using FlowHub.Identity.Infrastructure;
+using FlowHub.Identity.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +14,7 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 /// <remarks>
 /// - 読む（<c>GET /map/draft</c>）：<c>{ "revision", "savedAt", "publishedVersion", "draft", "heights" }</c>。下書きがなければ、公開中の版の写しを返す（<c>savedAt</c> は null）。公開中の版もなければ <c>draft</c> は null。
-///   <c>heights</c> は、公開中の版の受け渡しパネルのうち、キャリアの高さの設定があるもの（<c>{ "panel", "heightMm", "source": "measured" | "manual", "setAt" }</c>）。
+///   <c>heights</c> は、公開中の版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）のうち、キャリアの高さの設定があるもの（<c>{ "panel", "heightMm", "source": "measured" | "manual", "setAt" }</c>）。
 /// - キャリアの高さを入れる（<c>POST /map/carrier-heights/{panel}</c>、<c>{ "heightMm": 1 以上 | null }</c>）：<c>{ "result": "saved" | "notTransferPanel" | "noMap", "height" }</c>。
 ///   下書きとは別に、すぐ使う。null なら設定なし（AGV が測る）。高さが 1 未満：400。
 /// - 保存する（<c>POST /map/draft</c>、<c>{ "revision": 読んだときの番号, "draft": … }</c>）：<c>{ "result": "saved" | "stale", "revision" }</c>。
@@ -37,8 +38,9 @@ internal static partial class MapDraftEndpoints
         mapPage.MapGet("/draft", () =>
         {
             var state = map.ReadDraft();
-            var draft = state.Saved?.Draft ?? (map.Current is { Drawing: not null } current ? MapDraft.FromSnapshot(current) : null);
-            return Results.Json(new DraftResponse(state.Revision, state.Saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
+            var saved = state.Saved as SavedMapDraft;
+            var draft = saved?.Draft ?? (map.Current is PublishedMap { Snapshot: { Drawing: Drawn } current } ? MapDraft.FromSnapshot(current) : null);
+            return Results.Json(new DraftResponse(state.Revision, saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
         }).RequireAuthorization(UserLoginEndpoints.Ready);
 
         mapPage.MapGroup("").RequireScreenCommand("carrierHeight").MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
@@ -50,7 +52,9 @@ internal static partial class MapDraftEndpoints
             }
 
             var id = new PanelId(panel);
-            var saved = map.SetManualCarrierHeight(id, body.HeightMm, timeProvider.GetUtcNow());
+            var saved = body.HeightMm is { } heightMm
+                ? map.SetManualCarrierHeight(id, heightMm, timeProvider.GetUtcNow())
+                : map.ClearManualCarrierHeight(id, timeProvider.GetUtcNow());
             var result = saved switch
             {
                 CarrierHeightSaveResult.Saved => "saved",
@@ -59,7 +63,7 @@ internal static partial class MapDraftEndpoints
                 _ => throw new InvalidOperationException($"知らないキャリアの高さの結果です（{saved}）。"),
             };
             LogHeightSaved(logger, panel, body.HeightMm, result);
-            return Results.Json(new HeightResponse(result, map.CarrierHeightSettingOf(id) is { } setting ? HeightView.From(id, setting) : null));
+            return Results.Json(new HeightResponse(result, map.CarrierHeightOf(id) is CarrierHeightSetting setting ? HeightView.From(id, setting) : null));
         });
 
         var commands = mapPage.MapGroup("/draft");
@@ -122,12 +126,12 @@ internal static partial class MapDraftEndpoints
 
     /// <summary>公開中の版の受け渡しパネルのうち、キャリアの高さの設定があるもの（並べた順）。</summary>
     private static HeightView[] Heights(IMapEditor map) =>
-        map.Current is { } current
+        map.Current is PublishedMap { Snapshot: var current }
             ? [.. current.Panels
-                .Where(p => p.Type == PanelType.Transfer)
-                .Select(p => (p.Id, Setting: map.CarrierHeightSettingOf(p.Id)))
-                .Where(h => h.Setting is not null)
-                .Select(h => HeightView.From(h.Id, h.Setting!))]
+                .Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer)
+                .Select(p => (p.Id, Setting: map.CarrierHeightOf(p.Id)))
+                .Where(h => h.Setting is CarrierHeightSetting)
+                .Select(h => HeightView.From(h.Id, (CarrierHeightSetting)h.Setting))]
             : [];
 
     /// <summary>下書きの形が正しいか（並びと、ID・種類・つながりの元と先の文字がある。値そのものは確かめない）。</summary>

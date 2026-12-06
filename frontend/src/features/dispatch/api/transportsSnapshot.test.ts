@@ -7,6 +7,7 @@ const wire = {
   destination: 'DEV-1',
   neededBy: '2026-11-25T10:00:00+00:00',
   purpose: 'delivery',
+  method: 'kanban',
   cargo: [
     { variety: 'DR-5', count: 2 },
     { variety: null, count: 1 },
@@ -14,6 +15,8 @@ const wire = {
   stage: 'movingToDestination',
   agv: 'AGV-1',
   paused: false,
+  notReady: null,
+  plate: null,
 };
 
 describe('parseTransports', () => {
@@ -28,11 +31,14 @@ describe('parseTransports', () => {
     ['並びがない', { version: 1 }],
     ['番号が 0', { version: 1, transports: [{ ...wire, id: 0 }] }],
     ['知らない目的', { version: 1, transports: [{ ...wire, purpose: 'play' }] }],
+    ['知らない方式', { version: 1, transports: [{ ...wire, method: 'push' }] }],
     ['知らない段階', { version: 1, transports: [{ ...wire, stage: 'flying' }] }],
     ['必要時刻が読めない', { version: 1, transports: [{ ...wire, neededBy: 'あした' }] }],
     ['数が 0', { version: 1, transports: [{ ...wire, cargo: [{ variety: 'DR-5', count: 0 }] }] }],
     ['割り当て待ちなのに AGV がある', { version: 1, transports: [{ ...wire, stage: 'waiting' }] }],
     ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agv: null }] }],
+    ['知らない、まだ動かせない理由', { version: 1, transports: [{ ...wire, notReady: 'sleeping' }] }],
+    ['プレートの置き場所が 0', { version: 1, transports: [{ ...wire, plate: { plateType: 'PL', device: 'DEV-1', place: 0 } }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseTransports(value)).toThrow();
   });
@@ -44,14 +50,26 @@ const data = (more: Partial<TransportData>): TransportData => ({
   destination: 'DEV-1',
   neededBy: new Date('2026-11-25T10:00:00Z'),
   purpose: 'delivery',
+  method: 'kanban',
   cargo: [{ variety: 'DR-5', count: 2 }],
   stage: 'waiting',
   agv: null,
   paused: false,
+  notReady: null,
+  plate: null,
   ...more,
 });
 
 describe('toTransports（搬送の一覧の画面に出す形にする）', () => {
+  it.each([
+    ['kanban', 'カンバン'],
+    ['oneTimeKanban', '1回きり'],
+    ['abnormalRecovery', '異常の復旧'],
+    [null, null],
+  ] as const)('方式の札（%s）', (method, label) => {
+    expect(toTransports([data({ method })])[0]?.method).toBe(label);
+  });
+
   it('割り当て待ちは待ち行列、割り当てたものは走っている、中断したものは中断したにする', () => {
     const [queued, running, suspended] = toTransports([
       data({ id: 1 }),
@@ -61,7 +79,19 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
 
     expect(queued).toMatchObject({ number: 1, status: { stage: 'queued' }, agv: null, step: '割り当て待ち' });
     expect(running).toMatchObject({ number: 2, status: { stage: 'running' }, agv: 'AGV-1', step: '搬送元へ移動' });
-    expect(suspended).toMatchObject({ number: 3, status: { stage: 'suspended' }, agv: 'AGV-2', step: '中断' });
+    expect(suspended).toMatchObject({ number: 3, status: { stage: 'suspended', retry: 'allowed', notReady: null }, agv: 'AGV-2', step: '中断' });
+  });
+
+  it('受け渡しの途中で中断したものはやり直せない中断にし、AGV がまだ動かせない理由を持たせる', () => {
+    const [t] = toTransports([data({ stage: 'interruptedDuringTransfer', agv: 'AGV-2', notReady: 'positionReset' })]);
+
+    expect(t).toMatchObject({ status: { stage: 'suspended', retry: 'duringTransfer', notReady: 'positionReset' }, step: '中断（受け渡しの途中）' });
+  });
+
+  it('古いサーバーで、まだ動かせない理由の項目がなければ null とみなす', () => {
+    const { notReady: _, ...old } = wire;
+
+    expect(parseTransports({ version: 1, transports: [old] }).transports[0]?.notReady).toBeNull();
   });
 
   it('種類と運ぶものは、頼んだ側から聞いた目的と品種ごとの数で出す', () => {
@@ -79,11 +109,59 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     expect(toTransports([data({ purpose })])[0]?.kind).toBe(kind);
   });
 
+  it('プレートの項目がない古いサーバーでも読み、プレートで運ばないものとみなす', () => {
+    const { plate: _, ...old } = wire;
+
+    expect(parseTransports({ version: 1, transports: [old] }).transports[0]?.plate).toBeNull();
+  });
+
+  it('プレートごと運ぶものは、プレートの種類と1枚と、載っているものと置き場所を出す', () => {
+    const plate = { plateType: 'PL', device: 'DEV-2', place: 1 };
+    const [delivery, recovery, empty] = toTransports([
+      data({ plate, cargo: [{ variety: 'CT-1', count: 2 }] }),
+      data({ plate, purpose: 'recovery', cargo: [{ variety: 'CT-1', count: 1 }] }),
+      data({ plate, purpose: 'recovery', cargo: [] }),
+    ]);
+
+    expect(delivery?.cargo).toBe('PL 1枚（CT-1 2個。置き場所1 へ）');
+    expect(recovery?.cargo).toBe('PL 1枚（CT-1 1個。置き場所1 から）');
+    expect(empty?.cargo).toBe('PL 1枚（置き場所1 から）');
+  });
+
   it('目的がわからないものは、運ぶものの数だけ出す', () => {
     expect(toTransports([data({ purpose: null, cargo: [{ variety: null, count: 3 }] })])[0]?.cargo).toBe('3個');
   });
 
   it('一時停止中なら、段階の補足に出す', () => {
     expect(toTransports([data({ stage: 'movingToDestination', agv: 'AGV-1', paused: true })])[0]?.stepNote).toBe('一時停止中');
+  });
+});
+
+describe('許可を断ったわけ（plan.md RP-3）', () => {
+  const data = (refusal: unknown) => ({
+    version: 1,
+    transports: [
+      { id: 7, source: 'ST-1', destination: 'DEV-1', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AGV-1', paused: false, notReady: null, plate: null, refusal },
+    ],
+  });
+
+  it('断ったわけを、行に出す文にする。項目がなければ断っていない', () => {
+    const [refused] = toTransports(parseTransports(data({ reason: 'notEnoughFreeSlots', consumables: ['T-1', 'T-2'] })).transports);
+    const [none] = toTransports(parseTransports(data(undefined)).transports);
+
+    expect(refused?.refusal).toBe('受け渡しの許可を断りました（ストッカーに空いているスロットが足りません：T-1、T-2）');
+    expect(none?.refusal).toBeNull();
+  });
+
+  it('いま頼み直せなければ、その理由を行に渡す', () => {
+    const [stopped] = toTransports(parseTransports(data({ reason: 'notInStocker', consumables: [], retry: 'systemStopped' })).transports);
+    const [ready] = toTransports(parseTransports(data({ reason: 'notInStocker', consumables: [], retry: 'ready' })).transports);
+
+    expect(stopped?.refusalBlocked).toBe('停止中は受け渡しの許可を出しません。スタートしてから頼み直してください。');
+    expect(ready?.refusalBlocked).toBeNull();
+  });
+
+  it('知らないわけは、例外にする', () => {
+    expect(() => parseTransports(data({ reason: 'sleeping', consumables: [] }))).toThrow();
   });
 });

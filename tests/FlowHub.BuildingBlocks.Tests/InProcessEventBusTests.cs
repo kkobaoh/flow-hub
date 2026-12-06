@@ -1,3 +1,5 @@
+using FlowHub.BuildingBlocks.Contracts;
+
 namespace FlowHub.BuildingBlocks.Tests;
 
 public class InProcessEventBusTests

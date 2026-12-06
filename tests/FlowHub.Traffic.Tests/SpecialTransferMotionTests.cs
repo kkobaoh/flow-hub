@@ -1,8 +1,12 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -43,7 +47,7 @@ public class SpecialTransferMotionTests
         store.Publish(MapSnapshot.Create(
             [
                 new Panel(P("A"), PanelType.Normal, false),
-                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = new Heading(45) },
+                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
                 new Panel(P("B"), PanelType.Normal, false),
             ],
             [
@@ -51,12 +55,12 @@ public class SpecialTransferMotionTests
                 new Connection(P("X"), P("B"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
         var events = new RecordingPublisher();
-        var service = new TrafficService(store, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, Motion, canTravelSpecialTransfer: true);
         await service.ResetPositionAsync(Agv, start, None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.ChangeControlStatusAsync(Agv, control, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, control, PositionReset.None, None);
         return (service, events);
     }
 
@@ -70,13 +74,13 @@ public class SpecialTransferMotionTests
     {
         var (service, events) = await ReadyAsync(new Pose("A", 90));
 
-        await service.MoveAgvAsync(Agv, P("X"), null, "transport-1", None);
+        await service.MoveAgvAsync(Agv, P("X"), MoveDeadline.None, "transport-1", None);
         var motion = await MotionOf(service);
         await service.HandleMoveCompletedAsync(Agv, motion.Number, MoveDirection.Forward, P("X"), None);
         await service.HandleRotationCompletedAsync(Agv, motion.Number, 45, None);
 
         Assert.Equal<TravelCommand>([new ForwardCommand(800, P("X"), Special: true), new RotateSpecialCommand(45)], motion.Steps);
-        Assert.Equal(new Pose("X", 45), service.GetAgv(Agv).Position);
+        Assert.Equal(AgvPosition.At(new PanelId("X"), new Heading(45)), service.GetAgv(Agv).Position);
         Assert.Equal(P("X"), Assert.Single(events.Published.OfType<AgvArrived>()).Panel);
     }
 
@@ -85,7 +89,7 @@ public class SpecialTransferMotionTests
     {
         var (service, _) = await ReadyAsync(new Pose("A", 90));
 
-        await service.MoveAgvAsync(Agv, P("B"), null, "move", None);
+        await service.MoveAgvAsync(Agv, P("B"), MoveDeadline.None, "move", None);
 
         Assert.Equal<TravelCommand>([new ForwardCommand(800, P("X"), Special: true), new ForwardCommand(800, P("B"), Special: true)], (await MotionOf(service)).Steps);
     }
@@ -95,7 +99,7 @@ public class SpecialTransferMotionTests
     {
         var (service, _) = await ReadyAsync(new Pose("X", 45));
 
-        await service.MoveAgvAsync(Agv, P("B"), null, "move", None);
+        await service.MoveAgvAsync(Agv, P("B"), MoveDeadline.None, "move", None);
 
         Assert.Equal<TravelCommand>([new RotateCommand(90)], (await MotionOf(service)).Steps);
     }
@@ -110,6 +114,26 @@ public class SpecialTransferMotionTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => atOtherHeading.LowerCarrierAsync(Agv, "transport-1", None));
 
         Assert.IsType<LowerCarrierCommand>(Assert.Single(await atLoweringHeading.HandleCommandRequestAsync(Agv, 1, None)));
+    }
+
+    [Fact]
+    public async Task 高さがなければAGVが測り測った高さを残して次に下げるときに使う()
+    {
+        var (service, _) = await ReadyAsync(new Pose("X", 45));
+
+        await service.LowerCarrierAsync(Agv, "transport-1", None);
+        var first = await service.HandleCommandRequestAsync(Agv, 1, None);
+        var measured = await service.HandleCarrierHeightMeasuredAsync(Agv, 2, 118, None);
+        await service.HandleCarrierLoweredAsync(Agv, 2, None);
+        await service.RaiseCarrierAsync(Agv, "transport-1", None);
+        await service.HandleCommandRequestAsync(Agv, 2, None);
+        await service.HandleCarrierRaisedAsync(Agv, 3, None);
+        await service.LowerCarrierAsync(Agv, "transport-1", None);
+        var second = await service.HandleCommandRequestAsync(Agv, 3, None);
+
+        Assert.Equal([new LowerCarrierCommand(2, null)], first);
+        Assert.Equal(NotificationOutcome.Accepted, measured);
+        Assert.Equal([new LowerCarrierCommand(4, 118)], second);
     }
 
     // ---- マニュアル ----

@@ -1,8 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Domain;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -27,7 +30,12 @@ public class ConsumablesPlanningTests
 
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -44,12 +52,21 @@ public class ConsumablesPlanningTests
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
 
@@ -58,6 +75,8 @@ public class ConsumablesPlanningTests
 
     private sealed class RecordingReplenishment : IUpstreamGateway
     {
+        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
@@ -92,25 +111,26 @@ public class ConsumablesPlanningTests
         var publisher = new RecordingPublisher();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), replenishment, publisher, new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
-        service.RegisterVariety(VarietyZ, Process);
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
         return new Fixture(service, replenishment, publisher);
     }
 
     private static ConsumableId InStocker(Fixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, variety, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(Fixture f, string id, VarietyId variety)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, variety, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -123,10 +143,10 @@ public class ConsumablesPlanningTests
     public void 取りやめた搬送で積んだままのものを届けられるかと予約と一緒に返す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, Process, ConsumableCondition.New, new OnAgv(Transport1));
-        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, Process, ConsumableCondition.Used, new OnAgv(Transport1));
-        f.Service.RegisterConsumable(new ConsumableId("B-1"), VarietyB, Process, ConsumableCondition.New, new OnAgv(Transport1));
-        f.Service.RegisterConsumable(new ConsumableId("B-2"), VarietyB, Process, ConsumableCondition.New, new OnAgv(new TransportId(2)));
+        f.Service.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(Transport1));
+        f.Service.RegisterConsumable(new ConsumableId("A-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new OnAgv(Transport1));
+        f.Service.RegisterConsumable(new ConsumableId("B-1"), VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(Transport1));
+        f.Service.RegisterConsumable(new ConsumableId("B-2"), VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(2)));
         AtStation(f, "B-3", VarietyB);
         f.Service.ReserveForDelivery(Device, [new ConsumableId("B-1")]);
 
@@ -134,14 +154,48 @@ public class ConsumablesPlanningTests
 
         Assert.Equal(
             [
-                new CarriedConsumable(new ConsumableId("A-1"), VarietyA, Deliverable: true, ReservedFor: null),
-                new CarriedConsumable(new ConsumableId("A-2"), VarietyA, Deliverable: false, ReservedFor: null), // 中古品は届けない
-                new CarriedConsumable(new ConsumableId("B-1"), VarietyB, Deliverable: true, ReservedFor: Device),
+                new CarriedConsumable(new ConsumableId("A-1"), ConsumableVariety.Of(VarietyA), Deliverable: true, ReservedFor: DeviceTarget.None),
+                new CarriedConsumable(new ConsumableId("A-2"), ConsumableVariety.Of(VarietyA), Deliverable: false, ReservedFor: DeviceTarget.None), // 中古品は届けない
+                new CarriedConsumable(new ConsumableId("B-1"), ConsumableVariety.Of(VarietyB), Deliverable: true, ReservedFor: DeviceTarget.To(Device)),
             ],
             carried);
     }
 
     // ---- 判断 ----
+
+    [Fact]
+    public async Task 装置ごとの優先度は設定の品種ごとに持ち設定していないか設定にない品種は順位なし()
+    {
+        var f = Setup();
+
+        await f.Service.SetStockerSettingAsync(
+            Device,
+            new Dictionary<VarietyId, int> { [VarietyA] = 1, [VarietyB] = 1 },
+            new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) },
+            None);
+
+        Assert.Equal(DevicePriority.Rank(1), f.Service.PriorityOf(Device, VarietyA));
+        Assert.Equal(DevicePriority.Unranked, f.Service.PriorityOf(Device, VarietyB));
+        Assert.Equal(DevicePriority.Unranked, f.Service.PriorityOf(Device, new VarietyId("Q")));
+    }
+
+    [Fact]
+    public async Task 設定にない品種に優先度を付けるのは呼ぶ側の誤り()
+    {
+        var f = Setup();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.SetStockerSettingAsync(
+            Device,
+            new Dictionary<VarietyId, int> { [VarietyA] = 1 },
+            new Dictionary<VarietyId, DevicePriority> { [VarietyB] = DevicePriority.Rank(1) },
+            None));
+    }
+
+    [Fact]
+    public void 装置ごとの優先度の順位は1以上()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DevicePriority.Rank(0));
+    }
 
     [Fact]
     public async Task 設定と在庫を比べて不足を返す()
@@ -176,7 +230,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
 
-        Assert.Equal([new DeviceRecovery(z, VarietyZ, Process, RecoveryReason.NotInSetting)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(z, ConsumableVariety.Of(VarietyZ), ConsumableKind.Peeler, RecoveryReason.NotInSetting)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -225,7 +279,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestDiscardAsync(Device, used, None);
 
-        Assert.Equal([new DeviceRecovery(used, VarietyA, Process, RecoveryReason.Discard)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(used, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Discard)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -323,7 +377,7 @@ public class ConsumablesPlanningTests
         await f.Service.ReportReadAtStationAsync(Station, a, None);
 
         Assert.Equal([new StationStock(a, Station)], f.Service.GetStationStock(VarietyA));
-        Assert.Equal(Process, f.Service.GetConsumable(a).ProcessType);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.GetConsumable(a).Kind);
     }
 
     // ---- 補充 ----
@@ -372,7 +426,7 @@ public class ConsumablesPlanningTests
         var f = Setup();
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("X-1"), None);
-        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.New, None);
+        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
@@ -385,10 +439,10 @@ public class ConsumablesPlanningTests
         // 所在不明だった C-9 がステーションで見つかった。前からあった消耗品なので、補充ではない
         var f = Setup();
         var c9 = new ConsumableId("C-9");
-        f.Service.RegisterConsumable(c9, VarietyA, Process, ConsumableCondition.New, new UnknownLocation());
+        f.Service.RegisterConsumable(c9, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, c9, None);
-        await f.Service.CorrectAtStationAsync(c9, VarietyA, ConsumableCondition.New, None);
+        await f.Service.CorrectAtStationAsync(c9, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
@@ -401,7 +455,7 @@ public class ConsumablesPlanningTests
         var f = Setup();
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.ReportReadAtStationAsync(Station, new ConsumableId("X-1"), None);
-        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.Used, None);
+        await f.Service.CorrectAtStationAsync(new ConsumableId("X-1"), VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None);
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
@@ -450,7 +504,8 @@ public class ConsumablesPlanningTests
         Assert.Equal([Station], f.Service.Stations);
         Assert.Equal(new TransferEndpoint(new PanelId("D"), Endpoints.Device(Device)), f.Service.DeviceEndpoint(Device));
         Assert.Equal(new TransferEndpoint(new PanelId("S"), Endpoints.Station(Station)), f.Service.StationEndpoint(Station));
-        Assert.Equal(Process, f.Service.ProcessTypeOf(VarietyA).Id);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.KindOf(VarietyA));
+        Assert.Equal(Process, f.Service.SettingsOf(ConsumableKind.Peeler).ProcessType);
     }
 
     [Fact]

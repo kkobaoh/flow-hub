@@ -1,12 +1,17 @@
+using FlowHub.PathPlanning;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Gateway.Agv;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -31,7 +36,20 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     private readonly RecordingPublisher _events = new();
     private readonly RecordingRegistrations _registrations = new();
     private readonly TrafficService _service;
+    private readonly RecordingAlerts _alerts = new();
     private WebApplication? _app;
+
+    /// <summary>外との窓口が知らせたことを覚えておく。</summary>
+    private sealed class RecordingAlerts : IGatewayAlerts
+    {
+        public List<(AgvId Agv, string Body)> Unreadable { get; } = [];
+
+        public Task UnreadableAgvNotificationAsync(AgvId agv, string body, CancellationToken cancellationToken)
+        {
+            Unreadable.Add((agv, body));
+            return Task.CompletedTask;
+        }
+    }
     private HttpClient? _client;
 
     public AgvEndpointsTests()
@@ -47,7 +65,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
                 new Connection(new PanelId("A"), B, 800, new Heading(0), OneWay: false),
                 new Connection(B, T, 800, new Heading(0), OneWay: false),
             ]).Snapshot!);
-        _service = new TrafficService(_map, _events, TimeProvider.System, autoRegistrations: _registrations);
+        _service = new TrafficService(_map, _events, TimeProvider.System, new RoutePlanner(), new PrioritizedPlanner(TimeProvider.System), autoRegistrations: _registrations);
         _service.RegisterAgv(Agv, Motion);
     }
 
@@ -93,7 +111,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         _app = builder.Build();
-        _app.MapAgvEndpoints(new AgvLink(_service), new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System);
+        _app.MapAgvEndpoints(new AgvLink(_service), new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System, _alerts);
         await _app.StartAsync(None);
 
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -162,7 +180,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
         var polling = CommandsAsync(client, 1);
         await Task.Delay(200, None);
-        await _service.MoveAgvAsync(Agv, B, null, "test", None);
+        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
         var commands = await polling;
 
         AssertJson("""[{ "number": 2, "type": "motion", "steps": [{ "action": "forward", "distanceMm": 800, "panel": "B" }] }]""", commands);
@@ -175,7 +193,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         // B（0度）から A へは、向きを変えずに後退するのが一番安い
         var client = await StartAsync();
         await ReadyAtAsync("B", 0);
-        await _service.MoveAgvAsync(Agv, new PanelId("A"), null, "test", None);
+        await _service.MoveAgvAsync(Agv, new PanelId("A"), MoveDeadline.None, "test", None);
 
         var commands = await CommandsAsync(client, 1);
 
@@ -188,7 +206,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         // A（90度）から B へは、まず 0度へ回転する。区間は回転で区切るので、最初の動作コマンドは回転だけ
         var client = await StartAsync();
         await ReadyAtAsync("A", 90);
-        await _service.MoveAgvAsync(Agv, B, null, "test", None);
+        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
 
         var commands = await CommandsAsync(client, 1);
 
@@ -200,7 +218,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     {
         var client = await StartAsync();
         await ReadyAtAsync("A", 90);
-        await _service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, position: null, None);
+        await _service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None);
         await _service.ManualStepAsync(Agv, new ManualFreeRotate(45), None);
 
         var commands = await CommandsAsync(client, 1);
@@ -325,7 +343,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     {
         var client = await StartAsync();
         await ReadyAtAsync("A", 0);
-        await _service.MoveAgvAsync(Agv, B, null, "test", None);
+        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
         await CommandsAsync(client, 1);
 
         using var received = await NotifyAsync(client, """{ "type": "motionReceived", "number": 2 }""");
@@ -333,7 +351,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.NoContent, received.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
-        Assert.Equal(new Pose("B", 0), _service.GetAgv(Agv).Position);
+        Assert.Equal(AgvPosition.At(new PanelId("B"), new Heading(0)), _service.GetAgv(Agv).Position);
     }
 
     [Fact]
@@ -347,7 +365,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         using var response = await NotifyAsync(client, """{ "type": "carrierHeightMeasured", "number": 2, "heightMm": 135 }""");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(135, _map.CarrierHeightOf(T));
+        Assert.Equal(135, Assert.IsType<CarrierHeightSetting>(_map.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -434,5 +452,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         using var response = await NotifyAsync(client, json);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var alert = Assert.Single(_alerts.Unreadable); // 受け付けず、ログに残して知らせる
+        Assert.Equal((new AgvId("AGV-1"), json), (alert.Agv, alert.Body));
     }
 }

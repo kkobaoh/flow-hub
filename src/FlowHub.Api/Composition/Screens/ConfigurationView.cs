@@ -1,33 +1,49 @@
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 
 /// <summary>
-/// 画面へ送る、消耗品の構成（消耗品の構成の画面の、加工の種類、品種、装置、ステーション）。変わるたびに番号を進める。
+/// 画面へ送る、消耗品の構成（消耗品の構成の画面の、加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号を進める。
 /// </summary>
 /// <param name="Version">様子の番号。1から始まり、変わるたびに1つ進む。</param>
-/// <param name="ProcessTypes">加工の種類（ID の順）。</param>
+/// <param name="ProcessTypes">加工の種類の ID（ID の順）。</param>
+/// <param name="Kinds">消耗品の種類（コードで決めた順）と、その設定。</param>
+/// <param name="PlateTypes">プレートの種類（ID の順）。</param>
 /// <param name="Varieties">品種（ID の順）。</param>
 /// <param name="Devices">装置（ID の順）。</param>
 /// <param name="Stations">ステーション（ID の順）。</param>
 internal sealed record ConfigurationSnapshot(
     long Version,
-    IReadOnlyList<ProcessTypeConfigurationView> ProcessTypes,
+    IReadOnlyList<string> ProcessTypes,
+    IReadOnlyList<KindConfigurationView> Kinds,
+    IReadOnlyList<PlateTypeConfigurationView> PlateTypes,
     IReadOnlyList<VarietyView> Varieties,
     IReadOnlyList<DeviceConfigurationWire> Devices,
     IReadOnlyList<StationConfigurationWire> Stations)
 {
     public bool LocationsOnly { get; init; }
 
+    /// <summary>ステーションの選び方（<c>nearest</c>：装置から近い順、<c>oldest</c>：古いものから）。</summary>
+    public string StationSelection { get; init; } = "nearest";
+
+    /// <summary>プレートを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
+    public string? PlateCarrier { get; init; }
+
     public static ConfigurationSnapshot From(long version, ConsumablesConfigurationView configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         return new ConfigurationSnapshot(
             version,
-            [.. configuration.ProcessTypes.Select(p => new ProcessTypeConfigurationView(p.Id.Value, p.Carrier.Value, p.CarrierCapacity))],
+            [.. configuration.ProcessTypes.Select(p => p.Value)],
+            [.. configuration.Kinds.Select(KindConfigurationView.From)],
+            [.. configuration.PlateTypes.Select(p => new PlateTypeConfigurationView(p.Settings.Id.Value, p.Settings.Capacity, [.. p.UsedBy.Select(k => k.Id)])
+            {
+                EmptyPlates = [.. p.EmptyPlates.Select(e => new EmptyPlatesView(e.Station.Value, e.Count))],
+            })],
             [.. configuration.Varieties.Select(v => new VarietyView(
                 v.Variety.Value,
-                v.ProcessType.Value,
+                v.Kind.Id,
                 [.. v.ExpectedIds.Select(id => id.Value)],
                 [.. v.StockedIds.Select(id => id.Value)],
                 v.InUse))],
@@ -36,41 +52,109 @@ internal sealed record ConfigurationSnapshot(
                 d.TransferPanel.Value,
                 [.. d.SlotsPerStocker],
                 [.. d.OccupiedSlots.Select(s => new SlotView(s.Stocker, s.Slot))],
-                d.InUse))],
-            [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse))]);
+                d.InUse)
+            {
+                Ranks = [.. d.SlotRanks.OrderBy(pair => pair.Key).Select(pair => new SlotRankView(pair.Key.Stocker, pair.Key.Slot, pair.Value))],
+                PlatePlaces = d.PlatePlaces,
+            })],
+            [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse) { Kinds = [.. s.Kinds.Select(k => k.Id)] })])
+        {
+            StationSelection = configuration.StationSelection switch
+            {
+                StationSelectionRule.Nearest => "nearest",
+                StationSelectionRule.Oldest => "oldest",
+                _ => throw new ArgumentOutOfRangeException(nameof(configuration), configuration.StationSelection, "知らないステーションの選び方です。"),
+            },
+            PlateCarrier = configuration.PlateCarrier switch
+            {
+                PlateCarrierSet set => set.Carrier.Value,
+                PlateCarrierNotSet => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(configuration), configuration.PlateCarrier, "知らないプレートのキャリアの設定です。"),
+            },
+        };
     }
 
     public bool Equals(ConfigurationSnapshot? other) =>
         other is not null
         && Version == other.Version
         && ProcessTypes.SequenceEqual(other.ProcessTypes)
+        && Kinds.SequenceEqual(other.Kinds)
+        && PlateTypes.SequenceEqual(other.PlateTypes)
         && Varieties.SequenceEqual(other.Varieties)
         && Devices.SequenceEqual(other.Devices)
-        && Stations.SequenceEqual(other.Stations);
+        && Stations.SequenceEqual(other.Stations)
+        && StationSelection == other.StationSelection
+        && PlateCarrier == other.PlateCarrier;
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }
 
-/// <summary>画面へ送る、加工の種類。</summary>
-/// <param name="Carrier">キャリアの種類。</param>
-/// <param name="Capacity">キャリアに入る消耗品の個数。</param>
-internal sealed record ProcessTypeConfigurationView(string Id, string Carrier, int Capacity);
+/// <summary>画面へ送る、消耗品の種類と、その設定。決めていなければ、加工の種類から下は null。</summary>
+/// <param name="Carriage">運び方（<c>plate</c>：プレート搬送、<c>carrier</c>：専用 AGV 搬送）。</param>
+/// <param name="Plate">プレート搬送で使うプレートの種類。</param>
+/// <param name="Carrier">専用 AGV 搬送のキャリアの種類。</param>
+/// <param name="Capacity">専用 AGV 搬送のキャリアに入る個数。</param>
+/// <param name="HasVarieties">品種があるか（あれば、加工の種類を変えられない）。</param>
+internal sealed record KindConfigurationView(
+    string Id, string Name, string Carriage, string? ProcessType, string? Plate, string? Carrier, int? Capacity, bool HasVarieties)
+{
+    public static KindConfigurationView From(ConsumableKindView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var carriage = view.Kind switch
+        {
+            PlateCarriedKind => "plate",
+            AgvCarriedKind => "carrier",
+            _ => throw new InvalidOperationException($"知らない消耗品の種類です（{view.Kind}）。"),
+        };
+        var empty = new KindConfigurationView(view.Kind.Id, view.Kind.Name, carriage, null, null, null, null, view.HasVarieties);
+        return view.Setup switch
+        {
+            KindNotSetUp => empty,
+            KindSetUp { Settings: var settings } => settings.Carriage switch
+            {
+                PlateCarriage plate => empty with { ProcessType = settings.ProcessType.Value, Plate = plate.Plate.Value },
+                CarrierCarriage carrier => empty with { ProcessType = settings.ProcessType.Value, Carrier = carrier.Carrier.Value, Capacity = carrier.Capacity },
+                _ => throw new InvalidOperationException($"知らない運ぶものの設定です（{settings.Carriage}）。"),
+            },
+            _ => throw new InvalidOperationException($"知らない設定の様子です（{view.Setup}）。"),
+        };
+    }
+}
+
+/// <summary>画面へ送る、プレートの種類。</summary>
+/// <param name="Capacity">1枚に載る個数。</param>
+/// <param name="UsedBy">使っている消耗品の種類の ID（あれば消せない）。</param>
+internal sealed record PlateTypeConfigurationView(string Id, int Capacity, IReadOnlyList<string> UsedBy)
+{
+    /// <summary>ステーションごとの空のプレートの枚数（ステーションの ID の順）。</summary>
+    public IReadOnlyList<EmptyPlatesView> EmptyPlates { get; init; } = [];
+
+    public bool Equals(PlateTypeConfigurationView? other) =>
+        other is not null && Id == other.Id && Capacity == other.Capacity && UsedBy.SequenceEqual(other.UsedBy) && EmptyPlates.SequenceEqual(other.EmptyPlates);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Capacity);
+}
+
+/// <summary>ステーションにある空のプレートの枚数。</summary>
+internal sealed record EmptyPlatesView(string Station, int Count);
 
 /// <summary>画面へ送る、品種。</summary>
 /// <param name="Expected">入庫の予定の ID（外せる。ID の順）。</param>
 /// <param name="Stocked">消耗品の記録にある ID（外せない。ID の順）。</param>
-/// <param name="InUse">使われているか（使われていたら、加工の種類を変えられず、消せない）。</param>
-internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse)
+/// <param name="Kind">消耗品の種類の ID。</param>
+/// <param name="InUse">使われているか（使われていたら、消耗品の種類を変えられず、消せない）。</param>
+internal sealed record VarietyView(string Id, string Kind, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse)
 {
     public bool Equals(VarietyView? other) =>
         other is not null
         && Id == other.Id
-        && ProcessType == other.ProcessType
+        && Kind == other.Kind
         && Expected.SequenceEqual(other.Expected)
         && Stocked.SequenceEqual(other.Stocked)
         && InUse == other.InUse;
 
-    public override int GetHashCode() => HashCode.Combine(Id, ProcessType, InUse);
+    public override int GetHashCode() => HashCode.Combine(Id, Kind, InUse);
 }
 
 /// <summary>画面へ送る、装置の構成。</summary>
@@ -80,8 +164,15 @@ internal sealed record VarietyView(string Id, string ProcessType, IReadOnlyList<
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
 internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnlyList<int> Slots, IReadOnlyList<SlotView> Occupied, bool InUse)
 {
+    /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ。スロットの番号の順）。</summary>
+    public IReadOnlyList<SlotRankView> Ranks { get; init; } = [];
+
+    /// <summary>プレートの置き場所の枚数。</summary>
+    public int PlatePlaces { get; init; }
+
     public bool Equals(DeviceConfigurationWire? other) =>
-        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse;
+        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse
+        && Ranks.SequenceEqual(other.Ranks) && PlatePlaces == other.PlatePlaces;
 
     public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
 }
@@ -90,4 +181,16 @@ internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnl
 /// <summary>画面へ送る、ステーションの構成。</summary>
 /// <param name="Panel">受け渡しパネル。</param>
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
-internal sealed record StationConfigurationWire(string Id, string Panel, bool InUse);
+internal sealed record StationConfigurationWire(string Id, string Panel, bool InUse)
+{
+    /// <summary>扱える消耗品の種類の ID（コードで決めた順）。</summary>
+    public IReadOnlyList<string> Kinds { get; init; } = [];
+
+    public bool Equals(StationConfigurationWire? other) =>
+        other is not null && Id == other.Id && Panel == other.Panel && InUse == other.InUse && Kinds.SequenceEqual(other.Kinds);
+
+    public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
+}
+
+/// <summary>入れるスロットの優先順位（1 が一番先）。</summary>
+internal sealed record SlotRankView(int Stocker, int Slot, int Rank);

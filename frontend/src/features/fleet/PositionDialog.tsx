@@ -43,6 +43,10 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
   }, []);
 
   const chosen = panels.find((p) => p.id === panel);
+  // 行き止まりのパネルは、前進でだけ入り、後退でだけ出て、回転できないので、向きは入ってくる向きだけ（サーバーもほかの向きは断る）
+  const fixed = chosen?.deadEndHeading;
+  const choices = fixed === undefined ? CARDINALS : CARDINALS.filter(([deg]) => deg === fixed);
+  const effective = fixed === undefined ? direction : String(fixed);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/55 p-4">
@@ -79,25 +83,28 @@ export function PositionDialog({ title, confirmLabel, panels, initial, onConfirm
           <label className="text-[13px] font-bold" htmlFor={`${titleId}-heading`}>
             向き
           </label>
-          <select id={`${titleId}-heading`} aria-label="向き" value={direction} onChange={(e) => setDirection(e.target.value)} className={selectClass}>
-            <option value="">選んでください</option>
-            {CARDINALS.map(([deg, dir]) => (
+          <select id={`${titleId}-heading`} aria-label="向き" value={effective} onChange={(e) => setDirection(e.target.value)} className={selectClass}>
+            {fixed === undefined && <option value="">選んでください</option>}
+            {choices.map(([deg, dir]) => (
               <option key={deg} value={deg}>
                 {deg}°（{dir}）
               </option>
             ))}
           </select>
         </div>
+        {fixed !== undefined && (
+          <p className="m-0 text-xs text-ink-muted">行き止まりのパネルなので、向きは入ってくる向き（{fixed}°）です。後退でだけ出て、回転できません。</p>
+        )}
         <div className="mt-2 flex flex-wrap justify-end gap-2">
           <button ref={cancelRef} type="button" onClick={onCancel} className={`${buttonBase} border border-control-border bg-white text-graphite`}>
             やめる
           </button>
           <button
             type="button"
-            disabled={chosen === undefined || direction === ''}
+            disabled={chosen === undefined || effective === ''}
             onClick={() => {
-              if (chosen !== undefined && direction !== '') {
-                onConfirm({ panel: chosen.id as PanelId, heading: toHeading(Number(direction)) });
+              if (chosen !== undefined && effective !== '') {
+                onConfirm({ panel: chosen.id as PanelId, heading: toHeading(Number(effective)) });
               }
             }}
             className={`${buttonBase} bg-graphite text-white`}

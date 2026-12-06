@@ -2,19 +2,29 @@
   <Folder Name="/src/">
     <Project Path="src/FlowHub.Api/FlowHub.Api.csproj" />
     <Project Path="src/FlowHub.BuildingBlocks/FlowHub.BuildingBlocks.csproj" />
-    <Project Path="src/FlowHub.Consumables/FlowHub.Consumables.csproj" />
-    <Project Path="src/FlowHub.Dispatching/FlowHub.Dispatching.csproj" />
+    <Project Path="src/FlowHub.Consumables/FlowHub.Consumables/FlowHub.Consumables.csproj" />
+    <Project Path="src/FlowHub.Consumables/FlowHub.Consumables.Contracts/FlowHub.Consumables.Contracts.csproj" />
+    <Project Path="src/FlowHub.Dispatching/FlowHub.Dispatching/FlowHub.Dispatching.csproj" />
+    <Project Path="src/FlowHub.Dispatching/FlowHub.Dispatching.Contracts/FlowHub.Dispatching.Contracts.csproj" />
     <Project Path="src/FlowHub.Gateway/FlowHub.Gateway.csproj" />
-    <Project Path="src/FlowHub.Identity/FlowHub.Identity.csproj" />
-    <Project Path="src/FlowHub.Map/FlowHub.Map.csproj" />
-    <Project Path="src/FlowHub.Notifications/FlowHub.Notifications.csproj" />
-    <Project Path="src/FlowHub.PathPlanning/FlowHub.PathPlanning.csproj" />
-    <Project Path="src/FlowHub.Routing/FlowHub.Routing.csproj" />
+    <Project Path="src/FlowHub.Identity/FlowHub.Identity/FlowHub.Identity.csproj" />
+    <Project Path="src/FlowHub.Identity/FlowHub.Identity.Contracts/FlowHub.Identity.Contracts.csproj" />
+    <Project Path="src/FlowHub.Map/FlowHub.Map/FlowHub.Map.csproj" />
+    <Project Path="src/FlowHub.Map/FlowHub.Map.Contracts/FlowHub.Map.Contracts.csproj" />
+    <Project Path="src/FlowHub.Notifications/FlowHub.Notifications/FlowHub.Notifications.csproj" />
+    <Project Path="src/FlowHub.Notifications/FlowHub.Notifications.Contracts/FlowHub.Notifications.Contracts.csproj" />
+    <Project Path="src/FlowHub.PathPlanning/FlowHub.PathPlanning/FlowHub.PathPlanning.csproj" />
+    <Project Path="src/FlowHub.PathPlanning/FlowHub.PathPlanning.Contracts/FlowHub.PathPlanning.Contracts.csproj" />
+    <Project Path="src/FlowHub.Routing/FlowHub.Routing/FlowHub.Routing.csproj" />
+    <Project Path="src/FlowHub.Routing/FlowHub.Routing.Contracts/FlowHub.Routing.Contracts.csproj" />
     <Project Path="src/FlowHub.Simulator/FlowHub.Simulator.csproj" />
-    <Project Path="src/FlowHub.ToolPlanning/FlowHub.ToolPlanning.csproj" />
-    <Project Path="src/FlowHub.Traffic/FlowHub.Traffic.csproj" />
+    <Project Path="src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/FlowHub.ToolPlanning.csproj" />
+    <Project Path="src/FlowHub.ToolPlanning/FlowHub.ToolPlanning.Contracts/FlowHub.ToolPlanning.Contracts.csproj" />
+    <Project Path="src/FlowHub.Traffic/FlowHub.Traffic/FlowHub.Traffic.csproj" />
+    <Project Path="src/FlowHub.Traffic/FlowHub.Traffic.Contracts/FlowHub.Traffic.Contracts.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FlowHub.AgvSimulator.Tests/FlowHub.AgvSimulator.Tests.csproj" />
     <Project Path="tests/FlowHub.Api.Tests/FlowHub.Api.Tests.csproj" />
     <Project Path="tests/FlowHub.ArchitectureTests/FlowHub.ArchitectureTests.csproj" />
     <Project Path="tests/FlowHub.BuildingBlocks.Tests/FlowHub.BuildingBlocks.Tests.csproj" />
@@ -26,9 +36,13 @@
     <Project Path="tests/FlowHub.Map.Tests/FlowHub.Map.Tests.csproj" />
     <Project Path="tests/FlowHub.Notifications.Tests/FlowHub.Notifications.Tests.csproj" />
     <Project Path="tests/FlowHub.PathPlanning.Tests/FlowHub.PathPlanning.Tests.csproj" />
+    <Project Path="tests/FlowHub.PerformanceTests/FlowHub.PerformanceTests.csproj" />
     <Project Path="tests/FlowHub.Routing.Tests/FlowHub.Routing.Tests.csproj" />
     <Project Path="tests/FlowHub.Simulator.Tests/FlowHub.Simulator.Tests.csproj" />
     <Project Path="tests/FlowHub.ToolPlanning.Tests/FlowHub.ToolPlanning.Tests.csproj" />
     <Project Path="tests/FlowHub.Traffic.Tests/FlowHub.Traffic.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/FlowHub.AgvSimulator/FlowHub.AgvSimulator.csproj" />
   </Folder>
 </Solution>

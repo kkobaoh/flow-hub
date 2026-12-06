@@ -1,22 +1,32 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
-import type { DeviceConfig, ProcessKind, StationConfig, Variety } from '../features/tool/config';
+import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, StationConfig, Variety } from '../features/tool/config';
 import { ToolSettingsPage, type ToolSettingsPageProps } from './ToolSettingsPage';
 import { initialRoles } from '../features/auth/permissions';
 
-const processKinds: ProcessKind[] = [
-  { name: '[加工A]', carrier: '[キャリアA]', capacity: 3 },
-  { name: '[加工B]', carrier: '[キャリアB]', capacity: 4 },
+const processKinds: ProcessKind[] = [{ name: '[加工A]' }, { name: '[加工B]' }];
+const kinds: ConsumableKindConfig[] = [
+  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工B]', plate: '[プレートA]' }, hasVarieties: false },
+  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
+  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 3 }, hasVarieties: true },
 ];
-const varieties: Variety[] = [{ name: '[品種A]', processKind: '[加工A]', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
-const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true }];
-const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true }];
+const plateTypes: PlateTypeConfig[] = [
+  { id: '[プレートA]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] },
+  { id: '[プレートB]', capacity: 3, usedBy: [], emptyPlates: [] },
+];
+const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
+const devices: DeviceConfig[] = [{ id: 'DEV-1', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2 }];
+const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
 function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
   const handlers = {
-    onSaveProcessKind: vi.fn(() => Promise.resolve<string | null>(null)),
+    onAddProcessKind: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteProcessKind: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSaveKind: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSavePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
+    onDeletePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSetPlateCarrier: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onAddId: vi.fn(() => Promise.resolve<string | null>(null)),
@@ -25,14 +35,18 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onDeleteDevice: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveStation: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteStation: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSetStationSelection: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const view = render(
     <ToolSettingsPage
       processKinds={processKinds}
+      kinds={kinds}
+      plateTypes={plateTypes}
+      plateCarrier={null}
       varieties={varieties}
       devices={devices}
       stations={stations}
-      carriers={['[キャリアA]', '[キャリアB]']}
+      stationSelection="nearest"
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -59,52 +73,42 @@ async function clickAndWait(button: Element) {
 }
 
 describe('ToolSettingsPage（消耗品の構成）', () => {
-  it('削除だけを許可したロールは加工の種類の追加と変更を押せない', () => {
+  it('削除だけを許可したロールは加工の種類を加えられない。加工の種類は変えられないので「変える」を出さない', () => {
     const { container } = setup({ permissions: new Set(['processTypeDelete']) });
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
-    const unused = row(container, '[加工B]');
-    expect(byText(unused, '変える').disabled).toBe(true);
-    expect(byText(unused, '消す').disabled).toBe(false);
+    const row1 = row(container, '[加工A]');
+    expect(byText(row1, '変える')).toBeUndefined();
+    expect(row1.textContent).toContain('ピーラー');
   });
 
-  it('加工の種類を加える。キャリアの種類は文字で入れ、いまあるものを候補に出す', async () => {
-    const { container, onSaveProcessKind } = setup();
+  it('加工の種類は名前だけを入れて加える', async () => {
+    const { container, onAddProcessKind } = setup();
 
     click(byText(container, '加工の種類を加える'));
     const d = dialog(container);
+    change(input(d, '加工の種類の名前'), '[加工A]');
+    expect(d.textContent).toContain('[加工A] は、もう登録してあります。');
     change(input(d, '加工の種類の名前'), '[加工C]');
-    const carrier = input(d, 'キャリアの種類');
-    const list = d.querySelector(`datalist[id="${carrier.getAttribute('list')}"]`)!;
-    expect([...list.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['[キャリアA]', '[キャリアB]']);
-    change(carrier, '[キャリアC]');
-    change(input(d, 'キャリアに入る個数'), '2');
+    expect(input(d, 'キャリアの種類')).toBeNull();
     await clickAndWait(byText(d, '加工の種類を保存する'));
 
-    expect(onSaveProcessKind).toHaveBeenCalledWith(null, { name: '[加工C]', carrier: '[キャリアC]', capacity: 2 });
-  });
-
-  it('運び方は出さない（今回はプレート搬送を使わない）', () => {
-    const { container } = setup();
-
-    expect(container.textContent).not.toContain('運び方');
-    click(byText(container, '加工の種類を加える'));
-    expect(select(dialog(container), '運び方')).toBeNull();
+    expect(onAddProcessKind).toHaveBeenCalledWith('[加工C]');
   });
 
   it('断られたら、表の上に理由を出し、送っている間は押せない', async () => {
     let answer: (text: string | null) => void = () => {};
     const onDeleteProcessKind = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)));
-    const { container } = setup({ onDeleteProcessKind });
+    const { container } = setup({ onDeleteProcessKind, processKinds: [...processKinds, { name: '[加工C]' }] });
 
-    click(byText(row(container, '[加工B]'), '消す'));
+    click(byText(row(container, '[加工C]'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
     await act(async () => {
-      answer('その加工の種類の品種があるので、消せませんでした。');
+      answer('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類の品種があるので、消せませんでした。');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
     expect(byText(container, '加工の種類を加える').disabled).toBe(false);
   });
 
@@ -120,27 +124,34 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     expect(byText(container, '装置を加える').disabled).toBe(true);
   });
 
-  it('品種を加える', async () => {
+  it('品種は、設定を決めた消耗品の種類から選んで加え、表には消耗品の種類の名前を出す', async () => {
     const { container, onSaveVariety } = setup();
 
     click(tab(container, '品種'));
+    expect(row(container, '[品種A]').textContent).toContain('ピーラー');
     click(byText(container, '品種を加える'));
+    const kind = select(dialog(container), '消耗品の種類');
+    expect([...kind.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', '選ぶ'],
+      ['cutter', 'カッター'],
+      ['peeler', 'ピーラー'],
+    ]);
     change(input(dialog(container), '品種の名前'), '[品種B]');
-    change(select(dialog(container), '加工の種類'), '[加工B]');
+    change(kind, 'cutter');
     await clickAndWait(byText(dialog(container), '品種を保存する'));
 
-    expect(onSaveVariety).toHaveBeenCalledWith(null, { name: '[品種B]', processKind: '[加工B]' });
+    expect(onSaveVariety).toHaveBeenCalledWith(null, { name: '[品種B]', kind: 'cutter' });
   });
 
-  it('品種がある加工の種類は消せず、ないものは確かめてから消す', async () => {
-    const { container, onDeleteProcessKind } = setup();
+  it('消耗品の種類を入れた加工の種類は品種がなくても消せず、入れていないものは確かめてから消す', async () => {
+    const { container, onDeleteProcessKind } = setup({ processKinds: [...processKinds, { name: '[加工C]' }] });
 
-    expect(byText(row(container, '[加工A]'), '消す').disabled).toBe(true);
-    expect(row(container, '[加工A]').textContent).toContain('[品種A] の加工の種類なので、消せません。');
+    expect(byText(row(container, '[加工B]'), '消す').disabled).toBe(true);
+    expect(row(container, '[加工B]').textContent).toContain('カッター を入れているので、消せません。');
 
-    click(byText(row(container, '[加工B]'), '消す'));
+    click(byText(row(container, '[加工C]'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
-    expect(onDeleteProcessKind).toHaveBeenCalledWith('[加工B]');
+    expect(onDeleteProcessKind).toHaveBeenCalledWith('[加工C]');
   });
 
   it.each(['arrivalAdd', 'arrivalRemove'] as const)('入庫予定の %s だけを許可すると対応するボタンだけが使える', (permission) => {
@@ -186,12 +197,97 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     change(input(d, 'ストッカー1 のスロットの数'), '3');
     click(byText(d, 'ストッカーを加える'));
     change(input(d, 'ストッカー2 のスロットの数'), '4');
+    change(input(d, 'ストッカー2 のスロット4 の順位'), '1');
     click(byText(d, 'ストッカーを加える'));
     click(d.querySelector('button[aria-label="ストッカー3 を外す"]')!);
-    expect(d.textContent).not.toContain('プレート');
     await clickAndWait(byText(d, '装置を保存する'));
 
-    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-2', panel: 'D2', slots: [3, 4] });
+    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-2', panel: 'D2', slots: [3, 4], slotRanks: [{ stocker: 2, slot: 4, rank: 1 }], platePlaces: 0 });
+  });
+
+  it('プレートの置き場所だけの装置を加えられ、ストッカーも置き場所もなければ保存できない', async () => {
+    const { container, onSaveDevice } = setup();
+
+    click(tab(container, '装置'));
+    click(byText(container, '装置を加える'));
+    const d = dialog(container);
+    change(input(d, '装置の ID'), 'DEV-4');
+    change(select(d, '受け渡しパネル'), 'D2');
+    click(d.querySelector('button[aria-label="ストッカー1 を外す"]')!);
+    expect(d.textContent).toContain('ストッカーかプレートの置き場所を、1 つ以上入れてください。');
+    change(input(d, 'プレートの置き場所の枚数'), '3');
+    await clickAndWait(byText(d, '装置を保存する'));
+
+    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DEV-4', panel: 'D2', slots: [], slotRanks: [], platePlaces: 3 });
+  });
+
+  it('装置の一覧に、プレートの置き場所の枚数を出す', () => {
+    const { container } = setup();
+
+    click(tab(container, '装置'));
+
+    expect(row(container, 'DEV-1').textContent).toContain('2枚');
+  });
+
+  it('消耗品の種類は加えも消しもせず、決めていないものは決め、決めたものは変える', async () => {
+    const { container, onSaveKind } = setup();
+
+    click(tab(container, '消耗品の種類'));
+    expect(byText(container, '消耗品の種類を加える')).toBeUndefined();
+    expect(byText(row(container, 'カッター'), '消す')).toBeUndefined();
+    expect(row(container, '砥石').textContent).toContain('まだ決めていない');
+    click(byText(row(container, '砥石'), '決める'));
+    const d = dialog(container);
+    expect(d.textContent).toContain('加工の種類を選んでください。');
+    change(select(d, '加工の種類'), '[加工B]');
+    change(select(d, 'プレートの種類'), '[プレートB]');
+    await clickAndWait(byText(d, '消耗品の種類の設定を保存する'));
+
+    expect(onSaveKind).toHaveBeenCalledWith('grindstone', { carriage: 'plate', processKind: '[加工B]', plate: '[プレートB]' });
+  });
+
+  it('品種のある消耗品の種類は、加工の種類を変えられず、キャリアの設定は変えられる', async () => {
+    const { container, onSaveKind } = setup();
+
+    click(tab(container, '消耗品の種類'));
+    click(byText(row(container, 'ピーラー'), '変える'));
+    const d = dialog(container);
+    change(select(d, '加工の種類'), '[加工B]');
+    expect(d.textContent).toContain('ピーラー の品種があるので、加工の種類を変えられません。');
+    change(select(d, '加工の種類'), '[加工A]');
+    change(input(d, 'キャリアに入る個数'), '4');
+    await clickAndWait(byText(d, '消耗品の種類の設定を保存する'));
+
+    expect(onSaveKind).toHaveBeenCalledWith('peeler', { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 4 });
+  });
+
+  it('プレートの種類を加えて変え、使っているものは消せない', async () => {
+    const { container, onSavePlateType } = setup();
+
+    click(tab(container, 'プレートの種類'));
+    expect(byText(row(container, '[プレートA]'), '消す').disabled).toBe(true);
+    expect(row(container, '[プレートA]').textContent).toContain('カッター が使っているので、消せません。');
+    expect(byText(row(container, '[プレートB]'), '消す').disabled).toBe(false);
+    click(byText(container, 'プレートの種類を加える'));
+    change(input(dialog(container), 'プレートの種類の名前'), '[プレートC]');
+    change(input(dialog(container), '1枚に載る個数'), '0');
+    expect(dialog(container).textContent).toContain('1枚に載る個数を、1 以上の整数で入れてください。');
+    change(input(dialog(container), '1枚に載る個数'), '6');
+    await clickAndWait(byText(dialog(container), 'プレートの種類を保存する'));
+
+    expect(onSavePlateType).toHaveBeenCalledWith(null, { id: '[プレートC]', capacity: 6 });
+  });
+
+  it('プレートを運ぶキャリアの種類を決め、空のプレートの枚数をステーションごとに出す', async () => {
+    const { container, onSetPlateCarrier } = setup();
+
+    click(tab(container, 'プレートの種類'));
+    expect(container.textContent).toContain('まだ決めていないので、プレートの搬送を頼めません。');
+    expect(row(container, '[プレートA]').textContent).toContain('ST-2：3枚');
+    change(input(container, 'プレートを運ぶキャリアの種類'), 'plate-carrier');
+    await clickAndWait(byText(container, '決める'));
+
+    expect(onSetPlateCarrier).toHaveBeenCalledWith('plate-carrier');
   });
 
   it('装置を消すのを断られたら、表の上に理由を出す', async () => {
@@ -204,6 +300,32 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     expect(onDeleteDevice).toHaveBeenCalledWith('DEV-1');
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。');
+  });
+
+  it('装置の一覧に、入れるスロットの優先順位を順位の順に出す', () => {
+    const { container } = setup();
+
+    click(tab(container, '装置'));
+
+    expect(row(container, 'DEV-1').textContent).toContain('1：ストッカー2 のスロット1、2：ストッカー1 のスロット3');
+  });
+
+  it('装置を変える：いまの順位が入っていて、順位が正しくなければ保存できない', async () => {
+    const { container, onSaveDevice } = setup();
+
+    click(tab(container, '装置'));
+    click(byText(row(container, 'DEV-1'), '変える'));
+    const d = dialog(container);
+    expect(input(d, 'ストッカー2 のスロット1 の順位').value).toBe('1');
+    change(input(d, 'ストッカー1 のスロット1 の順位'), '0');
+    expect(byText(d, '装置を保存する').disabled).toBe(true);
+    expect(d.textContent).toContain('ストッカー1 のスロット1 の順位は、1 以上の整数で入れてください（空なら設定しません）。');
+    change(input(d, 'ストッカー1 のスロット1 の順位'), '');
+    change(input(d, 'ストッカー1 のスロット3 の順位'), '');
+    await clickAndWait(byText(d, '装置を保存する'));
+
+    // プレートの置き場所の枚数は、まだ画面で変えられないので、今の枚数のまま送る
+    expect(onSaveDevice).toHaveBeenCalledWith('DEV-1', { id: 'DEV-1', panel: 'D1', slots: [3, 3], slotRanks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 });
   });
 
   it('装置を変える：ID は変えられず、消耗品があるスロットは減らせない', () => {
@@ -226,19 +348,51 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(byText(container, 'ステーションを加える'));
     change(input(dialog(container), 'ステーションの ID'), 'ST-2');
     change(select(dialog(container), '受け渡しパネル'), 'D2');
+    const kind = (name: string) => [...dialog(container).querySelectorAll('label')].find((l) => l.textContent === name)!.querySelector('input')!;
+    expect(dialog(container).textContent).toContain('扱える消耗品の種類を、1つ以上選んでください。');
+    click(kind('ピーラー'));
+    click(kind('カッター'));
+    expect(dialog(container).textContent).toContain('運び方の違う消耗品の種類');
+    click(kind('ピーラー'));
+    click(kind('砥石'));
     await clickAndWait(byText(dialog(container), 'ステーションを保存する'));
 
-    expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST-2', panel: 'D2' });
+    expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST-2', panel: 'D2', kinds: ['cutter', 'grindstone'] });
   });
 
-  it('ステーションは1台だけで、あれば加えるのを押せない', () => {
+  it('ステーションの選び方を変えると送り、権限がなければ変えられない', async () => {
+    const { container, onSetStationSelection } = setup();
+    click(tab(container, 'ステーション'));
+    const rule = select(container, '届ける元のステーションの選び方');
+    expect(rule.value).toBe('nearest');
+
+    await act(async () => {
+      change(rule, 'oldest');
+      await Promise.resolve();
+    });
+
+    expect(onSetStationSelection).toHaveBeenCalledWith('oldest');
+    const viewer = setup({ permissions: new Set(['stationEdit']) });
+    click(tab(viewer.container, 'ステーション'));
+    expect(select(viewer.container, '届ける元のステーションの選び方').disabled).toBe(true);
+  });
+
+  it('ステーションの一覧に、扱える消耗品の種類の名前を出す', () => {
     const { container } = setup();
 
     click(tab(container, 'ステーション'));
 
-    expect(byText(container, 'ステーションを加える').disabled).toBe(true);
-    expect(container.textContent).toContain('1台だけ登録できます');
+    expect(row(container, 'ST-1').textContent).toContain('ピーラー');
   });
+
+  it('ステーションがあっても、まだ加えられる', () => {
+    const { container } = setup();
+
+    click(tab(container, 'ステーション'));
+
+    expect(byText(container, 'ステーションを加える').disabled).toBe(false);
+  });
+
 
   it('管理者でなければ、どの操作も使えず、理由を出す', () => {
     const { container } = setup({ permissions: initialRoles.保守 });

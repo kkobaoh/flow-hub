@@ -1,8 +1,13 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 
@@ -56,14 +61,18 @@ public class DispatchingServiceTests
 
         public AgvView GetAgv(AgvId id) => Agvs[id];
 
-        public TimeSpan? EstimateMoveCost(AgvId id, PanelId destination) => TimeSpan.FromSeconds(10);
+        /// <summary>移動コストを見積もると「行けない」になる行き先（向きのせいで出られない、など）。</summary>
+        public HashSet<PanelId> Unreachable { get; } = [];
+
+        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) =>
+            Unreachable.Contains(destination) ? MoveEstimate.Unreachable : MoveEstimate.Of(TimeSpan.FromSeconds(10));
 
         public bool IsReservedByOther(PanelId panel, AgvId self) => ReservedByOthers.Contains(panel);
 
-        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, DateTimeOffset? neededBy, string correlationId, CancellationToken cancellationToken)
+        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
         {
             Moves.Add((id, destination, correlationId));
-            NeededBys.Add(neededBy);
+            NeededBys.Add(neededBy is MoveNeededBy deadline ? deadline.Time : null);
             return Task.FromResult(NextMoveResult);
         }
 
@@ -95,16 +104,19 @@ public class DispatchingServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, Pose? position, CancellationToken cancellationToken, Action<ControlStatus>? checkPermission = null)
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+            ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
+
+        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
         {
-            checkPermission?.Invoke(Agvs[id].Control);
+            checkPermission(Agvs[id].Control);
             ControlChanges.Add((id, target));
             Agvs[id] = Agvs[id] with { Control = target };
             return Task.FromResult(true);
         }
 
         public void SetAgv(PanelId at, AgvState state = AgvState.Idle, bool carrierRaised = true) =>
-            Agvs[Agv] = new AgvView(Agv, new Pose(at.Value, 0), state, carrierRaised, CumulativeDistanceMm: 0);
+            Agvs[Agv] = new AgvView(Agv, AgvPosition.At(at, new Heading(0)), state, carrierRaised, CumulativeDistanceMm: 0);
     }
 
     /// <summary>
@@ -136,17 +148,22 @@ public class DispatchingServiceTests
         DestinationPanel: D,
         DestinationEndpoint: "device-1",
         Carrier: CarrierX,
+        Priority: TransportPriority.Unranked,
         NeededBy: Now.AddMinutes(neededInMinutes));
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
 
-    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup(PanelId agvAt)
+    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup(PanelId agvAt, TimeProvider? time = null, TimeSpan? transferOverdueAfter = null)
     {
         var traffic = new FakeTraffic();
         traffic.SetAgv(agvAt);
         var events = new RecordingPublisher();
-        var service = new DispatchingService(traffic, MapStore(), events, new FixedTimeProvider());
+        var service = new DispatchingService(traffic, MapStore(), events, time ?? new FixedTimeProvider())
+        {
+            TransferOverdueAfter = transferOverdueAfter ?? TimeSpan.FromMinutes(5),
+        };
         service.RegisterAgv(Agv, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
+        service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
         return (service, traffic, events);
     }
 
@@ -495,6 +512,68 @@ public class DispatchingServiceTests
         Assert.Empty(events.Of<TransportReportMismatched>());
     }
 
+    // ---- 中断した搬送のやり直しと取りやめ ----
+
+    [Fact]
+    public async Task 中断した搬送はAGVが動かせるようになるまでやり直せない()
+    {
+        var (service, traffic, _) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A, AgvState.Error);
+
+        Assert.Equal(InterruptedTransportResult.AgvNotReady, await service.RetryInterruptedAsync(id, None));
+        Assert.Equal(InterruptedTransportResult.AgvNotReady, await service.CancelInterruptedAsync(id, None));
+    }
+
+    [Fact]
+    public async Task 位置リセットのあとにやり直すと搬送元へ向かう()
+    {
+        var (service, traffic, _) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A); // 位置リセットが済んで待機中
+        traffic.Moves.Clear();
+
+        var result = await service.RetryInterruptedAsync(id, None);
+
+        Assert.Equal(InterruptedTransportResult.Resumed, result);
+        Assert.Equal((Agv, S), (traffic.Moves.Single().Agv, traffic.Moves.Single().To));
+    }
+
+    [Fact]
+    public async Task 中断した搬送を取りやめると知らせてAGVを空ける()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A);
+
+        var result = await service.CancelInterruptedAsync(id, None);
+
+        Assert.Equal(InterruptedTransportResult.Canceled, result);
+        var canceled = Assert.Single(events.Of<TransportCanceled>());
+        Assert.Equal((id, false, false), (canceled.Transport, canceled.Loaded, canceled.CargoLost));
+        Assert.Empty(service.ListAssignments());
+    }
+
+    [Fact]
+    public async Task 受け渡しの途中で中断した搬送を取りやめると消耗品の所在がわからなくなったと知らせる()
+    {
+        var (service, traffic, events) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, await service.RetryInterruptedAsync(id, None));
+        await service.CancelInterruptedAsync(id, None);
+
+        Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
+    }
+
     // ---- 充電 ----
 
     [Fact]
@@ -599,7 +678,7 @@ public class DispatchingServiceTests
     public async Task オートでないAGVには搬送を割り当てない(ControlStatus status)
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, status, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, status, PositionReset.None, None);
 
         await service.RequestTransportAsync(Order(), None);
 
@@ -610,10 +689,10 @@ public class DispatchingServiceTests
     public async Task オートに戻したら待っている搬送を割り当てる()
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
         await service.RequestTransportAsync(Order(), None);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Equal(S, Assert.Single(traffic.Moves).To);
     }
@@ -627,7 +706,7 @@ public class DispatchingServiceTests
         var (service, traffic, _) = Setup(A);
         await service.RequestTransportAsync(Order(), None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv, status, position: null, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ChangeControlStatusAsync(Agv, status, PositionReset.None, None));
         Assert.Empty(traffic.ControlChanges);
     }
 
@@ -637,7 +716,7 @@ public class DispatchingServiceTests
         var (service, traffic, _) = Setup(A);
         await service.RequestTransportAsync(Order(), None);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
         Assert.Equal([(Agv, ControlStatus.AssignmentPaused)], traffic.ControlChanges);
     }
@@ -646,7 +725,7 @@ public class DispatchingServiceTests
     public async Task 割り当て停止のAGVも充電ポートへ向かわせる()
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None);
 
@@ -659,8 +738,8 @@ public class DispatchingServiceTests
         var (service, traffic, _) = Setup(A);
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, position: null, None); // 交通整理が行き先を捨てる
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None); // 交通整理が行き先を捨てる
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Equal(2, traffic.Moves.Count(m => m.To == CP));
     }
@@ -669,12 +748,12 @@ public class DispatchingServiceTests
     public async Task マニュアルの間は充電ポートへ向かわせずオートに戻したら向かわせる()
     {
         var (service, traffic, _) = Setup(A);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None);
 
         await service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), Agv, 19), None);
         Assert.Empty(traffic.Moves);
 
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
         Assert.Equal(CP, Assert.Single(traffic.Moves).To);
     }
 
@@ -1060,7 +1139,7 @@ public class DispatchingServiceTests
 
     private static readonly TransportId LoadedBy = new(1);
 
-    private static AgvTransportOrder FromAgvOrder() => new("ToolPlanning", ["C-1"], LoadedBy, D, "device-1", Now.AddMinutes(10));
+    private static AgvTransportOrder FromAgvOrder() => new("ToolPlanning", ["C-1"], LoadedBy, D, "device-1", TransportPriority.First, Now.AddMinutes(10));
 
     [Fact]
     public async Task AGV自身が搬送元の搬送は積み込みを飛ばして搬送先へ向かい降ろしたら完了する()
@@ -1102,11 +1181,11 @@ public class DispatchingServiceTests
     {
         var (service, traffic, _) = Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
 
         var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
         var whilePaused = traffic.Moves.Count(m => m.CorrelationId == $"transport:{id}");
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.Auto, PositionReset.None, None);
 
         Assert.Equal(0, whilePaused);
         Assert.Equal((Agv, D, $"transport:{id}"), traffic.Moves[^1]);
@@ -1125,7 +1204,7 @@ public class DispatchingServiceTests
     {
         var (service, traffic, _) = Setup(A);
         await CanceledWhileLoaded(service, traffic);
-        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, position: null, None);
+        await service.ChangeControlStatusAsync(Agv, ControlStatus.AssignmentPaused, PositionReset.None, None);
         await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
@@ -1176,5 +1255,108 @@ public class DispatchingServiceTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
         Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
+    }
+
+    // ---- 運べる AGV がいない搬送（原則5。plan.md PR-15） ----
+
+    [Fact]
+    public async Task キャリアの合うAGVがいない搬送は待ちはじめに1回だけ知らせる()
+    {
+        var (service, _, events) = Setup(A);
+
+        var id = await service.RequestTransportAsync(Order() with { Carrier = new CarrierTypeId("Y") }, None);
+        await service.RequestTransportAsync(Order() with { Carrier = new CarrierTypeId("Y") }, None); // 割り当てをやり直しても、同じ搬送はもう知らせない
+
+        var noticed = events.Of<TransportUnassignable>().ToArray();
+        Assert.Equal(2, noticed.Length);
+        Assert.Equal((id, UnassignableReason.NoAgvForCarrier, new CarrierTypeId("Y"), S), (noticed[0].Transport, noticed[0].Reason, noticed[0].Carrier, noticed[0].Source));
+        Assert.NotEqual(noticed[0].Transport, noticed[1].Transport);
+    }
+
+    [Fact]
+    public async Task 空いているAGVが向きのせいで搬送元へ行けないときは経路がないと知らせる()
+    {
+        // マップの上ではつながっていても、移動コスト（向きも含めて求める）で行けなければ、経路がない（AS-4）
+        var (service, traffic, events) = Setup(A);
+        traffic.Unreachable.Add(S);
+
+        var id = await service.RequestTransportAsync(Order(), None);
+
+        var noticed = Assert.Single(events.Of<TransportUnassignable>());
+        Assert.Equal((id, UnassignableReason.NoRoute), (noticed.Transport, noticed.Reason));
+        Assert.Empty(traffic.Moves);
+    }
+
+    [Fact]
+    public async Task AGVが空くのを待っているだけのときは知らせない()
+    {
+        var (service, _, events) = Setup(A);
+
+        await service.RequestTransportAsync(Order(), None); // AGV-1 に割り当てる
+        await service.RequestTransportAsync(Order(), None); // AGV-1 が空くのを待つ
+
+        Assert.Empty(events.Of<TransportUnassignable>());
+    }
+
+    // ---- 受け渡しが終わらない（plan.md ST-3） ----
+
+    [Fact]
+    public async Task 受け渡しを始めて決めた時間を過ぎても終わらなければ1回知らせてそのまま待つ()
+    {
+        var time = new ManualTimeProvider(Now);
+        var (service, traffic, events) = Setup(A, time);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        time.Advance(TimeSpan.FromMinutes(5) - TimeSpan.FromSeconds(1));
+        Assert.Empty(events.Of<TransferOverdue>());
+        time.Advance(TimeSpan.FromSeconds(1));
+        time.Advance(TimeSpan.FromMinutes(10));
+
+        var overdue = Assert.Single(events.Of<TransferOverdue>());
+        Assert.Equal((id, Agv, "station-1", TransferSide.Load, TimeSpan.FromMinutes(5), "ToolPlanning"), (overdue.Transport, overdue.Agv, overdue.Endpoint, overdue.Side, overdue.Waited, overdue.Requester));
+        Assert.Equal($"transport:{id}", overdue.Metadata.CorrelationId);
+
+        await service.ReportTransferCompletedAsync(id, None); // 知らせたあとも、終わればふつうに進める
+        Assert.Equal([Agv], traffic.Raises);
+    }
+
+    [Fact]
+    public async Task 決めた時間のうちに受け渡しを終えれば知らせず次の受け渡しは始めから数え直す()
+    {
+        var time = new ManualTimeProvider(Now);
+        var (service, traffic, events) = Setup(A, time, transferOverdueAfter: TimeSpan.FromMinutes(1));
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+        time.Advance(TimeSpan.FromSeconds(50));
+        await service.ReportTransferCompletedAsync(id, None);
+        traffic.SetAgv(S);
+        await service.OnCarrierRaisedAsync(new CarrierRaised(Meta(), Agv), None);
+        traffic.SetAgv(D, AgvState.Moving);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        time.Advance(TimeSpan.FromSeconds(50));
+        Assert.Empty(events.Of<TransferOverdue>());
+        time.Advance(TimeSpan.FromSeconds(10));
+
+        var overdue = Assert.Single(events.Of<TransferOverdue>());
+        Assert.Equal(("device-1", TransferSide.Unload), (overdue.Endpoint, overdue.Side));
+    }
+
+    [Fact]
+    public async Task 受け渡しの許可をいま出してよいかを搬送ごとに答える()
+    {
+        var (service, _, _) = Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        Assert.Equal(TransferReadiness.NotTransferring, service.TransferReadinessOf(id)); // まだ搬送元へ向かっている
+
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+
+        Assert.Equal(TransferReadiness.Ready, service.TransferReadinessOf(id));
+        Assert.Equal(TransferReadiness.NotTransferring, service.TransferReadinessOf(new TransportId(99)));
     }
 }

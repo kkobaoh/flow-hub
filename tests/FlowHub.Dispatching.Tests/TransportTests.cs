@@ -1,6 +1,9 @@
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 
@@ -16,6 +19,7 @@ public class TransportTests
         Source: Station,
         Destination: Device,
         Carrier: new CarrierTypeId("X"),
+        Priority: TransportPriority.Unranked,
         NeededBy: new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.Zero));
 
     private static Transport NewTransport() => new(new TransportId(1), Delivery);

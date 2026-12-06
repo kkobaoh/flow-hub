@@ -1,8 +1,12 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -111,12 +115,12 @@ public class TrafficStopHandlingTests
     private static async Task<(TrafficService Service, ManualTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async()
     {
         var clock = new ManualTimeProvider();
-        var service = new TrafficService(Crossroads(), new IgnoringPublisher(), clock);
+        var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), clock);
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("E", 270));
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
-        await service.MoveAgvAsync(Agv2, new PanelId("W"), Start, "transport-2", None);
-        await service.MoveAgvAsync(Agv1, new PanelId("S"), Start.AddMinutes(10), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Start), "transport-2", None);
+        await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start.AddMinutes(10)), "transport-1", None);
         return (service, clock);
     }
 
@@ -277,11 +281,11 @@ public class TrafficStopHandlingTests
                 new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
                 new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new ManualTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("M", 90));
 
-        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), Start, "transport-1", None);
+        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var evacuation = await MotionOf(service, Agv2);
         var beforeEvacuated = await MotionOf(service, Agv1);
         await service.HandleMoveCompletedAsync(Agv2, 2, MoveDirection.Forward, new PanelId("P"), None);
@@ -311,12 +315,12 @@ public class TrafficStopHandlingTests
                 new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
                 new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
-        var service = new TrafficService(store, new IgnoringPublisher(), new ManualTimeProvider());
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("N", 180));
         await ReadyAsync(service, Agv2, new Pose("M", 90));
         service.SetEvacuationEnabled(false);
 
-        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), Start, "transport-1", None);
+        var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var whileDisabled = await MotionOf(service, Agv2);
         service.SetEvacuationEnabled(true);
         var afterEnabled = await MotionOf(service, Agv2);

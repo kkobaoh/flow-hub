@@ -5,8 +5,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FlowHub.Consumables\FlowHub.Consumables.csproj" />
-    <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
+    <ProjectReference Include="..\FlowHub.Consumables\FlowHub.Consumables.Contracts\FlowHub.Consumables.Contracts.csproj" />
+    <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching.Contracts\FlowHub.Dispatching.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

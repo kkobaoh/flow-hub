@@ -38,6 +38,7 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
       variety,
       target: d.setting[variety] ?? 0,
       have: inStocker.filter((c) => c.variety === variety && c.condition === 'new').length,
+      priority: d.priorities?.[variety] ?? null,
     }));
     const total = d.slots.reduce((a, b) => a + b, 0);
     return {
@@ -57,6 +58,7 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
         }),
       ),
       handover: world.consumables.filter((c) => c.location.kind === 'handover' && c.location.device === d.id).map(held),
+      platePlaces: [],
     };
   });
   const stations = world.stations.map((s) => {
@@ -81,6 +83,8 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
         replenishWaiting: 0,
       })),
       items,
+      emptyPlates: [],
+      plateRequests: [],
     };
   });
   return { version, devices, stations, varieties: world.varieties.map((v) => v.name).sort() };
@@ -108,7 +112,7 @@ export function fleetOf(world: MockWorld, version: number): FleetSnapshot {
     types: world.agvTypes,
     entries: world.agvEntries.map((e) => ({ ...e, control: world.agvs.find((a) => a.id === e.id)?.control ?? null })),
     defaults: world.chargeDefaults,
-    carriers: [...new Set(world.processKinds.map((k) => k.carrier))].sort(),
+    carriers: [...new Set(world.kinds.flatMap((k) => (k.setup?.carriage === 'carrier' ? [k.setup.carrier] : [])))].sort(),
   };
 }
 
@@ -118,9 +122,15 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
   return {
     version,
     processKinds: world.processKinds.map((k) => ({ ...k })),
+    kinds: world.kinds.map((k) => ({ ...k, hasVarieties: world.varieties.some((v) => v.kind === k.id) })),
+    plateTypes: world.plateTypes.map((p) => ({
+      ...p,
+      usedBy: world.kinds.filter((k) => k.setup?.carriage === 'plate' && k.setup.plate === p.id).map((k) => k.id),
+      emptyPlates: [],
+    })),
     varieties: world.varieties.map((v) => {
       const stocked = world.consumables.filter((c) => c.variety === v.name).map((c) => c.id).sort();
-      return { name: v.name, processKind: v.processKind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name) };
+      return { name: v.name, kind: v.kind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name) };
     }),
     devices: world.devices.map((d) => ({
       id: d.id,
@@ -130,8 +140,12 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
         world.consumables.flatMap((c) => (c.location.kind === 'slot' && c.location.device === d.id && c.location.stocker === i + 1 ? [c.location.slot] : [])),
       ),
       busy: deviceBusy(world, d.id),
+      ranks: d.ranks.map((r) => ({ ...r })),
+      platePlaces: d.platePlaces ?? 0,
     })),
-    stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id) })),
+    stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id), kinds: [...s.kinds] })),
+    stationSelection: world.stationSelection,
+    plateCarrier: world.plateCarrier,
   };
 }
 

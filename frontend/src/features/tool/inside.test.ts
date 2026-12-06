@@ -24,6 +24,7 @@ const device = (more: Partial<DeviceStatus> = {}): DeviceStatus => ({
   processing: [],
   stockerSlots: [],
   handover: [],
+  platePlaces: [],
   ...more,
 });
 
@@ -80,14 +81,56 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
     expect(inside.handover).toEqual([{ id: 'T-3', variety: 'DR-5', note: '新品・受け渡し部にある', tone: 'normal' }]);
   });
 
+  it('プレートの置き場所は、置き場所ごとにプレートの種類と載っているものと様子を出す', () => {
+    const inside = deviceInsideOf(
+      device({
+        platePlaces: [
+          { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', plateType: 'PL', consumables: [held({ id: 'C-1' }), held({ id: 'C-2', condition: 'used', discardRequested: true })], recovery: { state: 'none' } } },
+          { place: 2, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted' } },
+          { place: 3, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'requested', reason: 'allDiscarded', transport: 22 } } },
+          { place: 4, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'decided', reason: 'deviceInstruction', waitingForProcessing: true } } },
+          { place: 5, counts: [], priority: null, plate: { kind: 'none' } },
+        ],
+      }),
+    );
+
+    const [plates] = inside.stockers;
+    expect(plates).toEqual({
+      name: 'ストッカー（プレートの置き場所 5枚）',
+      layout: 'plate',
+      places: [
+        {
+          number: 1,
+          plateType: 'PL',
+          items: [
+            { id: 'C-1', variety: 'DR-5', note: '新品', tone: 'normal' },
+            { id: 'C-2', variety: 'DR-5', note: '中古品・廃棄', tone: 'collect' },
+          ],
+          state: 'プレートがある（まだ使う）',
+          tone: 'ok',
+        },
+        { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+        { number: 3, plateType: 'PL', items: [], state: 'すべて廃棄。回収する途中（搬送 #22）', tone: 'attention' },
+        { number: 4, plateType: 'PL', items: [], state: '装置の指示で回収する。加工部のものが戻るのを待っている', tone: 'attention' },
+        { number: 5, plateType: null, items: [], state: '空き', tone: 'quiet' },
+      ],
+    });
+  });
+
+  it('スロットとプレートの置き場所の両方がある装置は、スロットのストッカーのあとに置き場所を出す', () => {
+    const inside = deviceInsideOf(device({ stockerSlots: [{ stocker: 1, slot: 1, consumable: null }], platePlaces: [{ place: 1, counts: [], priority: null, plate: { kind: 'none' } }] }));
+
+    expect(inside.stockers.map((s) => s.name)).toEqual(['ストッカー1', 'ストッカー（プレートの置き場所 1枚）']);
+  });
+
   it('品種ごとの状態は、設定の個数とある新品から決める', () => {
     const inside = deviceInsideOf(
       device({
         stocker: [
-          { variety: 'A', target: 2, have: 2 },
-          { variety: 'B', target: 2, have: 1 },
-          { variety: 'C', target: 1, have: 2 },
-          { variety: 'D', target: 0, have: 1 },
+          { variety: 'A', target: 2, have: 2, priority: null },
+          { variety: 'B', target: 2, have: 1, priority: null },
+          { variety: 'C', target: 1, have: 2, priority: null },
+          { variety: 'D', target: 0, have: 1, priority: null },
         ],
       }),
     );
@@ -103,11 +146,33 @@ const station = (more: Partial<StationStatus> = {}): StationStatus => ({
   replenishWaiting: 0,
   stock: [],
   items: [],
+  emptyPlates: [],
+  plateRequests: [],
   ...more,
 });
 
 describe('stationInventoryOf（ステーションの在庫の画面に出す、ステーション）', () => {
   const at = new Date('2026-11-25T09:30:00Z');
+
+  it('空のプレートの枚数と、頼んでいるプレートを、届け先・中身・様子の文にして出す', () => {
+    const inventory = stationInventoryOf(
+      station({
+        emptyPlates: [{ plateType: 'PL', count: 3 }],
+        plateRequests: [
+          { request: 3, device: 'DEV-2', place: 1, contents: [{ variety: 'CT-1', count: 2 }, { variety: 'CT-2', count: 1 }], stage: 'accepted', requestedAt: at, unanswered: false },
+          { request: 4, device: 'DEV-2', place: 2, contents: [{ variety: 'CT-1', count: 1 }], stage: 'requested', requestedAt: at, unanswered: true },
+          { request: 5, device: 'DEV-3', place: 1, contents: [{ variety: 'CT-1', count: 1 }], stage: 'made', requestedAt: at, unanswered: false },
+        ],
+      }),
+    );
+
+    expect(inventory.emptyPlates).toEqual([{ plateType: 'PL', count: 3 }]);
+    expect(inventory.plateRequests).toEqual([
+      { request: 3, requestedAt: at, to: 'DEV-2 の置き場所1', contents: 'CT-1 2個、CT-2 1個', state: '作れると応答', tone: 'ok', note: null },
+      { request: 4, requestedAt: at, to: 'DEV-2 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: '頼んでから決まった時間たっても、応答もできた知らせもありません。ステーションを確かめてください。' },
+      { request: 5, requestedAt: at, to: 'DEV-3 の置き場所1', contents: 'CT-1 1個', state: 'できた。届ける途中', tone: 'ok', note: null },
+    ]);
+  });
 
   it('品種ごとの数と、消耗品ごとの状態を出す', () => {
     const inventory = stationInventoryOf(

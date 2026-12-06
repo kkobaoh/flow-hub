@@ -21,3 +21,7 @@ indent_size = 2
 [*.md]
 # 行末の空白2つは改行の意味になるので、消さない
 trim_trailing_whitespace = false
+
+[*.ps1]
+# Windows PowerShell 5.1 は、BOM のない UTF-8 を正しく読めない（日本語が化ける）
+charset = utf-8-bom

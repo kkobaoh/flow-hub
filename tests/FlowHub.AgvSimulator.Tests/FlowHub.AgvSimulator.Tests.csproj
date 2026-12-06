@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\FlowHub.AgvSimulator\FlowHub.AgvSimulator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 時刻を手で進める TimeProvider は、装置のシミュレーターのテストと同じものを使う -->
+    <Compile Include="..\FlowHub.Simulator.Tests\ManualTimeProvider.cs" Link="ManualTimeProvider.cs" />
+  </ItemGroup>
+
+</Project>

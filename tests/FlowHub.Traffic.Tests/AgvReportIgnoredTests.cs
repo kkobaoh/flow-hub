@@ -1,8 +1,12 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -46,12 +50,12 @@ public class AgvReportIgnoredTests
                 new Connection(P("B"), P("C"), 800, new Heading(0), OneWay: false),
             ]).Snapshot!);
         var events = new RecordingPublisher();
-        var service = new TrafficService(store, events, new FixedTimeProvider());
+        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
         service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
         await service.ResetPositionAsync(Agv, new Pose("A", 0), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.MoveAgvAsync(Agv, P("C"), null, "transport-1", None);
+        await service.MoveAgvAsync(Agv, P("C"), MoveDeadline.None, "transport-1", None);
         var motion = (await service.HandleCommandRequestAsync(Agv, 1, None)).OfType<MotionCommand>().Single();
         events.Published.Clear();
         return (service, events, motion);

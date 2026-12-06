@@ -61,7 +61,7 @@
       "command": "dotnet",
       "args": [
         "ef", "migrations", "add", "${input:migrationName}",
-        "--project", "src/FlowHub.${input:dbContext}",
+        "--project", "src/FlowHub.${input:dbContext}/FlowHub.${input:dbContext}",
         "--startup-project", "src/FlowHub.Api",
         "--context", "${input:dbContext}DbContext",
         "--output-dir", "Infrastructure/Migrations"

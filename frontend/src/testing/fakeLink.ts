@@ -1,5 +1,6 @@
+import type { HistoryPage } from '../features/tool/api/consumableHistory';
 import type { CommandResult } from '../shared/api/postCommand';
-import type { ConnectionState, ServerHandlers, ServerLink } from '../app/realtime/link';
+import type { ConnectionState, ServerHandlers, ServerLink, SnapshotKind } from '../app/realtime/link';
 import type { AgvId } from '../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../features/fleet/api/agvCommands';
 import type { AgvsSnapshot } from '../features/fleet/api/agvSnapshots';
@@ -12,7 +13,7 @@ import type { MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../fe
 import type { MapDraft } from '../features/routing/mapEdit';
 import { demoMapDraft } from '../app/demo/demo';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../features/fleet/api/fleetSnapshot';
-import type { TransportCancelResult } from '../features/dispatch/api/transportCommands';
+import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
 import type { MessagesSnapshot } from '../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
@@ -49,6 +50,8 @@ export interface FakeLink extends ServerLink {
   emitConsumables(snapshot: ConsumablesSnapshot): void;
   emitFleet(snapshot: FleetSnapshot): void;
   emitConfiguration(snapshot: ConfigurationSnapshot): void;
+  /** 形の正しくない様子が届いたことにする。 */
+  emitUnreadable(kind: SnapshotKind): void;
   /** 消耗品の構成へ送られた操作。 */
   readonly configurationCommands: readonly ConfigurationCommand[];
   /** 消耗品の構成の操作の結果を決める（既定は saved）。 */
@@ -79,8 +82,20 @@ export interface FakeLink extends ServerLink {
   respondToAgvRegistrations(result: AgvRegistrationResult): void;
   /** 取りやめを頼まれた搬送（頼まれた順）。 */
   readonly canceledTransports: readonly number[];
+  /** やり直した中断した搬送（送った順）。 */
+  readonly retriedTransports: readonly number[];
+  /** 許可を頼み直した搬送の番号。 */
+  readonly permissionRetriedTransports: readonly number[];
+  /** 取りやめた中断した搬送（送った順）。 */
+  readonly canceledInterruptedTransports: readonly number[];
+  /** 中断した搬送のやり直し・取りやめに返す結果を決める。 */
+  respondToInterrupted(result: InterruptedTransportResult): void;
   /** 取りやめの結果を決める（既定は canceled）。holdResponses で止めておける。 */
   respondToCancel(result: TransportCancelResult): void;
+  /** 読むよう頼まれた、これまでの動き（消耗品の ID と、読み飛ばす件数）。 */
+  readonly historyRequests: readonly { readonly id: string; readonly skip: number }[];
+  /** これまでの動きを読んだときの答えを決める（既定は、記録なし）。 */
+  respondToHistory(result: HistoryPage | 'failed'): void;
 }
 
 /**
@@ -108,12 +123,18 @@ export function createFakeLink(initial?: {
   let agvResult: AgvCommandResult = 'accepted';
   const consumableCommands: ConsumableCommand[] = [];
   const canceledTransports: number[] = [];
+  const retriedTransports: number[] = [];
+  const permissionRetriedTransports: number[] = [];
+  const canceledInterruptedTransports: number[] = [];
+  let interruptedResult: InterruptedTransportResult = 'resumed';
   const agvTypeCommands: AgvTypeCommand[] = [];
   let agvTypeResult: AgvTypeCommandResult | null = null;
   const agvRegistrationCommands: AgvRegistrationCommand[] = [];
   let agvRegistrationResult: AgvRegistrationResult | null = null;
   let cancelResult: TransportCancelResult = 'canceled';
   let consumableResult: ConsumableCommandResult | null = null;
+  const historyRequests: { id: string; skip: number }[] = [];
+  let historyResult: HistoryPage | 'failed' = { entries: [], hasMore: false };
   const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved' } as const;
 
   const send = (command: Command): Promise<CommandResult> => {
@@ -159,6 +180,9 @@ export function createFakeLink(initial?: {
     agvCommands,
     consumableCommands,
     canceledTransports,
+    retriedTransports,
+    permissionRetriedTransports,
+    canceledInterruptedTransports,
     agvTypeCommands,
     agvRegistrationCommands,
     respondToAgvRegistrations(next) {
@@ -194,6 +218,21 @@ export function createFakeLink(initial?: {
       }
       return new Promise((resolve) => held.push(() => resolve(answer)));
     },
+    respondToInterrupted(next) {
+      interruptedResult = next;
+    },
+    retryTransport(number) {
+      retriedTransports.push(number);
+      return Promise.resolve(interruptedResult);
+    },
+    retryTransferPermission(number) {
+      permissionRetriedTransports.push(number);
+      return Promise.resolve<PermissionRetryResult>({ kind: 'granted' });
+    },
+    cancelInterruptedTransport(number) {
+      canceledInterruptedTransports.push(number);
+      return Promise.resolve(interruptedResult);
+    },
     respondToConsumables(next) {
       consumableResult = next;
     },
@@ -206,6 +245,14 @@ export function createFakeLink(initial?: {
       mapDraftSave = next;
     },
     loadMapDraft: () => Promise.resolve(mapDraftLoad),
+    historyRequests,
+    respondToHistory(next) {
+      historyResult = next;
+    },
+    loadConsumableHistory(id, skip) {
+      historyRequests.push({ id, skip });
+      return Promise.resolve(historyResult);
+    },
     savedCarrierHeights,
     saveCarrierHeight(panel, heightMm) {
       savedCarrierHeights.push({ panel, heightMm });
@@ -331,6 +378,9 @@ export function createFakeLink(initial?: {
     },
     emitConfiguration(snapshot) {
       handlers?.onConfiguration(snapshot);
+    },
+    emitUnreadable(kind) {
+      handlers?.onUnreadable(kind);
     },
   };
 }

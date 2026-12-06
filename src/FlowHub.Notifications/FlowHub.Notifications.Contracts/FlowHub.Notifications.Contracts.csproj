@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Notifications がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Notifications）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Notifications" />
+    <InternalsVisibleTo Include="FlowHub.Notifications.Tests" />
+    <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

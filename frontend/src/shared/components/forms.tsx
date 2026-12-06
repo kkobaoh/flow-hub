@@ -77,6 +77,7 @@ export function Choice({
   options,
   onChange,
   unselected = true,
+  disabled = false,
 }: {
   readonly label: string;
   readonly value: string;
@@ -84,11 +85,13 @@ export function Choice({
   readonly onChange: (v: string) => void;
   /** 「選ぶ」（未選択）を置くか。 */
   readonly unselected?: boolean;
+  /** 選べなくするか。 */
+  readonly disabled?: boolean;
 }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-bold">
       {label}
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={field}>
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={field}>
         {unselected && <option value="">選ぶ</option>}
         {options.map((o) => {
           const [v, text] = typeof o === 'string' ? [o, o] : o;

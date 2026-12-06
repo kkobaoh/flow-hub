@@ -1,12 +1,14 @@
 using System.Reflection;
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 
 namespace FlowHub.ArchitectureTests;
 
 /// <summary>
-/// 層の間の依存の向きと、イベントのルール（CLAUDE.md「ルール」「コンテキストの間のやり取り」）を守らせるテスト。
+/// 層の間の依存の向きと、イベントのルール（AGENTS.md「ルール」「コンテキストの間のやり取り」）を守らせるテスト。
 /// </summary>
 public class LayerAndEventRulesTests
 {
@@ -18,9 +20,10 @@ public class LayerAndEventRulesTests
         Infrastructure,
     }
 
-    public static TheoryData<string> Contexts => new(ContextRules.ContextAssemblies.Select(a => a.GetName().Name!));
+    public static TheoryData<string> Contexts => new(ContextRules.AllowedReferences.Keys);
 
-    private static Type[] TypesOf(string context) => Assembly.Load(context).GetTypes();
+    /// <summary>コンテキストの型（本体と Contracts）。</summary>
+    private static Type[] TypesOf(string context) => [.. ContextRules.AssembliesOf(context).SelectMany(a => a.GetTypes())];
 
     private static IEnumerable<Type> AllContextTypes => ContextRules.ContextAssemblies.SelectMany(a => a.GetTypes());
 
@@ -82,6 +85,153 @@ public class LayerAndEventRulesTests
         Assert.Empty(Violations(context, Layer.Application, Layer.Infrastructure));
     }
 
+    /// <summary>
+    /// Infrastructure の層が外に見せるのは、DB を開く入り口（静的クラス「…Database」）だけにする。
+    /// 組み立てが Infrastructure の具体的な型に依存しないようにするため（EF Core が作るマイグレーションは除く）。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void Infrastructureの層が公開するのはDBを開く入り口だけ(string context)
+    {
+        var exposed = TypesOf(context)
+            .Where(type => type.IsVisible && LayerOf(type) == Layer.Infrastructure)
+            .Where(type => type.Namespace?.EndsWith(".Migrations", StringComparison.Ordinal) != true)
+            .Where(type => !(type.IsAbstract && type.IsSealed && type.Name.EndsWith("Database", StringComparison.Ordinal)))
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(exposed);
+    }
+
+    /// <summary>コンテキストを使う側（組み立てと、外の相手とのつなぎ）のアセンブリ。</summary>
+    public static TheoryData<string> Users =>
+        new(ContextRules.Projects.Where(p => p.Role is ProjectRole.Host or ProjectRole.Adapter).Select(p => p.Name));
+
+    /// <summary>そのアセンブリが使っている、コンテキストの Infrastructure の層の型。</summary>
+    private static Type[] InfrastructureUsedBy(string user) =>
+        [.. Assembly.Load(user).GetTypes()
+            .SelectMany(TypeReferences.UsedTypes)
+            .Where(used => IsFlowHub(used) && used.Assembly.GetName().Name != user && LayerOf(used) == Layer.Infrastructure)
+            .Distinct()];
+
+    [Fact]
+    public void 組み立てが使っているDBを開く入り口を拾う()
+    {
+        Assert.Contains(InfrastructureUsedBy("FlowHub.Api"), type => type.Name == "MapDatabase");
+    }
+
+    /// <summary>
+    /// 組み立てと外の相手とのつなぎは、コンテキストの Infrastructure の型のうち、DB を開く入り口（静的クラス「…Database」）だけを使う
+    /// （公開されているマイグレーションの型なども使わない）。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Users))]
+    public void 使う側はInfrastructureの層のうちDBを開く入り口だけを使う(string user)
+    {
+        var used = InfrastructureUsedBy(user)
+            .Where(type => !(type.IsAbstract && type.IsSealed && type.Name.EndsWith("Database", StringComparison.Ordinal)))
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(used);
+    }
+
+    /// <summary>
+    /// ほかのコンテキストに見せる型（インターフェース、record、enum、struct）は Contracts に置き、
+    /// 直下（FlowHub.コンテキスト）には、入り口（DB を使わない窓口を作るクラス、計算を始めるクラスなど）だけを置く。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void ほかのコンテキストに見せる型はContractsに置く(string context)
+    {
+        var misplaced = TypesOf(context)
+            .Where(type => type.IsVisible && type.Namespace == context)
+            .Where(type => type.IsInterface || type.IsEnum || type.IsValueType || type.GetMethod("<Clone>$") is not null)
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(misplaced);
+    }
+
+    /// <summary>
+    /// Contracts のプロジェクトには Contracts の名前空間（FlowHub.コンテキスト.Contracts）の型だけを置き、本体には置かない。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void Contractsの名前空間の型はContractsのプロジェクトにだけ置く(string context)
+    {
+        var contracts = context + ContextRules.ContractsSuffix;
+        var misplaced = TypesOf(context)
+            .Where(type => type.Namespace?.StartsWith("FlowHub.", StringComparison.Ordinal) == true)
+            .Where(type => (type.Assembly.GetName().Name == contracts) != (type.Namespace == contracts))
+            .Select(type => $"{type.Assembly.GetName().Name}: {type.FullName}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(misplaced);
+    }
+
+    /// <summary>
+    /// ほかのコンテキストに見せる値の型は、struct にしない（struct は default で作ると、検証を通らずにできてしまうため）。
+    /// enum は除く。
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void ほかのコンテキストに見せる値の型はstructにしない(string context)
+    {
+        var structs = TypesOf(context)
+            .Where(type => type.IsVisible && type.IsValueType && !type.IsEnum)
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(structs);
+    }
+
+    /// <summary>ほかのコンテキストに見せる型の、null になりうる項目（プロパティ、フィールド、メソッドの引数と戻り値）。</summary>
+    private static string[] NullableMembers(string context)
+    {
+        var nullability = new NullabilityInfoContext();
+        bool Nullable(NullabilityInfo info) => info.ReadState == NullabilityState.Nullable || info.WriteState == NullabilityState.Nullable;
+        var found = new List<string>();
+        foreach (var type in TypesOf(context).Where(type => type.IsVisible && LayerOf(type) == Layer.None && type.Namespace?.EndsWith(".Contracts", StringComparison.Ordinal) == true))
+        {
+            const BindingFlags members = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            foreach (var property in type.GetProperties(members).Where(p => p.Name != "EqualityContract"))
+            {
+                if (Nullable(nullability.Create(property))) found.Add($"{type.FullName}.{property.Name}");
+            }
+
+            foreach (var field in type.GetFields(members))
+            {
+                if (Nullable(nullability.Create(field))) found.Add($"{type.FullName}.{field.Name}");
+            }
+
+            foreach (var method in type.GetMethods(members).Where(m => !m.IsSpecialName && m.Name is not ("Equals" or "<Clone>$" or "PrintMembers" or "CompareTo")).Cast<MethodBase>().Concat(type.GetConstructors()))
+            {
+                if (method is MethodInfo info && Nullable(nullability.Create(info.ReturnParameter))) found.Add($"{type.FullName}.{method.Name}() の戻り値");
+                foreach (var parameter in method.GetParameters().Where(p => !p.IsOut && Nullable(nullability.Create(p))))
+                {
+                    found.Add($"{type.FullName}.{method.Name}({parameter.Name})");
+                }
+            }
+        }
+
+        return [.. found.Distinct().Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>業務の意味（「なし」「わからない」など）を null で表さない（ほかのコンテキストに見せる型では、null になりうる項目を置かない）。</summary>
+    [Theory]
+    [MemberData(nameof(Contexts))]
+    public void ほかのコンテキストに見せる型はnullで意味を表さない(string context)
+    {
+        var nullable = NullableMembers(context);
+        Assert.True(nullable.Length == 0, "null で意味を表している：" + Environment.NewLine + string.Join(Environment.NewLine, nullable));
+    }
+
     // ---- イベント ----
 
     [Fact]
@@ -90,7 +240,7 @@ public class LayerAndEventRulesTests
         var violations = AllContextTypes
             .Where(type => !type.IsAbstract && SubscribedEvent(type) is not null)
             .Select(type => (Subscriber: type, Event: SubscribedEvent(type)!))
-            .Where(pair => !ContextRules.AllowedReferences[pair.Subscriber.Assembly.GetName().Name!].Contains(pair.Event.Assembly.GetName().Name))
+            .Where(pair => !ContextRules.AllowedReferences[ContextRules.ContextOf(pair.Subscriber.Assembly)].Contains(ContextRules.ContextOf(pair.Event.Assembly)))
             .Select(pair => $"{pair.Subscriber.FullName} → {pair.Event.FullName}")
             .ToArray();
 

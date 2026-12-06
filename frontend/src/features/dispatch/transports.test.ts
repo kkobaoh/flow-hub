@@ -9,6 +9,7 @@ function transport(number: number, overrides: Partial<Transport> = {}): Transpor
     number,
     status: { stage: 'queued' },
     kind: '届ける',
+    method: 'カンバン',
     from: 'ST-1',
     to: 'DEV-1',
     cargo: '[品種A] 1個',
@@ -20,7 +21,7 @@ function transport(number: number, overrides: Partial<Transport> = {}): Transpor
   };
 }
 
-const suspended = { stage: 'suspended' } as const;
+const suspended = { stage: 'suspended', retry: 'allowed', notReady: null } as const;
 
 describe('transportsOf（タブごとの搬送と並べ方）', () => {
   it('選んだタブの搬送だけを、必要時刻が早い順に並べる', () => {
@@ -55,14 +56,31 @@ describe('initialTransportTab（開いたときのタブ）', () => {
 describe('押せない理由', () => {
   it('パーミッションがなければ、取りやめもやり直しも押せない', () => {
     expect(cancelBlockedReason(transport(1), initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
-    expect(retryBlockedReason(initialRoles.閲覧のみ)).toContain('操作権限が必要です');
+    expect(retryBlockedReason(transport(1, { status: suspended }), initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
     expect(permissionNote(initialRoles.閲覧のみ)).toContain('操作権限が必要です');
     expect(permissionNote(initialRoles.運用)).toBeNull();
   });
 
-  it('中断した搬送は、やり直しも取りやめもまだできない', () => {
-    expect(cancelBlockedReason(transport(1, { status: suspended }), initialRoles.運用, false)).toContain('まだできません');
-    expect(retryBlockedReason(initialRoles.運用)).toContain('まだできません');
+  it('中断した搬送は、AGV が動かせれば、やり直しも取りやめも押せる', () => {
+    expect(cancelBlockedReason(transport(1, { status: suspended }), initialRoles.運用, false)).toBeNull();
+    expect(retryBlockedReason(transport(1, { status: suspended }), initialRoles.運用, false)).toBeNull();
+  });
+
+  it.each([
+    ['positionReset', '位置リセットのあとに選べます'],
+    ['notAuto', 'コントロールステータスをオートにすると選べます'],
+  ] as const)('中断した搬送の AGV がまだ動かせなければ、やり直しも取りやめも押せない（%s）', (notReady, reason) => {
+    const t = transport(1, { status: { ...suspended, notReady } });
+
+    expect(cancelBlockedReason(t, initialRoles.運用, false)).toContain(reason);
+    expect(retryBlockedReason(t, initialRoles.運用, false)).toContain(reason);
+  });
+
+  it('受け渡しの途中で中断した搬送は、やり直せず、取りやめだけ押せる', () => {
+    const t = transport(1, { status: { ...suspended, retry: 'duringTransfer' } });
+
+    expect(retryBlockedReason(t, initialRoles.運用, false)).toContain('やり直せません');
+    expect(cancelBlockedReason(t, initialRoles.運用, false)).toBeNull();
   });
 
   it('サーバーとつながっていなければ、取りやめられない', () => {

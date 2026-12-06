@@ -1,8 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Domain;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -26,7 +29,12 @@ public class ConsumablesStatusTests
 
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -41,11 +49,20 @@ public class ConsumablesStatusTests
 
     private sealed class NoDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -56,25 +73,26 @@ public class ConsumablesStatusTests
     {
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyB, Process);
-        service.RegisterVariety(VarietyZ, Process);
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
         return service;
     }
 
     private static ConsumableId InStocker(ConsumablesService service, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        service.RegisterConsumable(consumable, variety, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(ConsumablesService service, string id, VarietyId variety)
     {
         var consumable = new ConsumableId(id);
-        service.RegisterConsumable(consumable, variety, Process, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -181,7 +199,7 @@ public class ConsumablesStatusTests
     // ---- 装置の中 ----
 
     private static HeldConsumable Held(ConsumableId id, VarietyId? variety, ConsumableCondition condition = ConsumableCondition.New, RecoveryState? recovery = null, bool mismatched = false, bool discard = false) =>
-        new(id, variety, condition, mismatched, discard, recovery ?? new NotRecovering());
+        new(id, variety is { } known ? ConsumableVariety.Of(known) : ConsumableVariety.Unknown, condition, mismatched, discard, recovery ?? new NotRecovering());
 
     [Fact]
     public async Task 装置の中はスロットごとにある消耗品か空きを出し加工部と受け渡し部にあるものも出す()
@@ -238,22 +256,22 @@ public class ConsumablesStatusTests
         var a2 = AtStation(service, "A2", VarietyA);
         service.ReserveForDelivery(Device, [a2]);
         var a3 = AtStation(service, "A3", VarietyA);
-        service.Designate(Device, a3);
+        service.Designate(Device, a3, new OperatorName("tester"));
         var a4 = AtStation(service, "A4", VarietyA);
-        await service.RequestShipmentAsync(a4, None);
+        await service.RequestShipmentAsync(a4, new OperatorName("tester"), None);
         var u1 = new ConsumableId("U1");
-        service.RegisterConsumable(u1, VarietyB, Process, ConsumableCondition.Used, new AtStation(Station));
+        service.RegisterConsumable(u1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(Station));
         var x1 = new ConsumableId("X1");
         await service.ReportReadAtStationAsync(Station, x1, None);
 
         Assert.Equal(
             [
-                new StationItem(a1, VarietyA, ConsumableCondition.New, Now, new Deliverable()),
-                new StationItem(a2, VarietyA, ConsumableCondition.New, Now, new ReservedForDelivery(Device)),
-                new StationItem(a3, VarietyA, ConsumableCondition.New, Now, new DesignatedFor(Device)),
-                new StationItem(a4, VarietyA, ConsumableCondition.New, Now, new ShippingRequested()),
-                new StationItem(u1, VarietyB, ConsumableCondition.Used, Now, new NotDeliverable()),
-                new StationItem(x1, null, ConsumableCondition.New, Now, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
+                new StationItem(a1, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new Deliverable()),
+                new StationItem(a2, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new ReservedForDelivery(Device)),
+                new StationItem(a3, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new DesignatedFor(Device)),
+                new StationItem(a4, ConsumableVariety.Of(VarietyA), ConsumableCondition.New, Now, new ShippingRequested()),
+                new StationItem(u1, ConsumableVariety.Of(VarietyB), ConsumableCondition.Used, Now, new NotDeliverable()),
+                new StationItem(x1, ConsumableVariety.Unknown, ConsumableCondition.New, Now, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
             ],
             StationOf(service).Items);
     }
@@ -277,13 +295,14 @@ public class ConsumablesStatusTests
     }
 
     [Fact]
-    public void 加工の種類にあるキャリアの種類を重ねずにIDの順に出す()
+    public void キャリアの種類は専用AGV搬送の消耗品の種類の設定から出しプレート搬送のものは出さない()
     {
         var service = Setup();
-        service.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("Q"), new CarrierTypeId("A-carrier"), CarrierCapacity: 1));
-        service.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("R"), new CarrierTypeId("X"), CarrierCapacity: 1));
+        service.RegisterProcessType(new ProcessTypeId("Q"));
+        service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("Q"), new PlateCarriage(new PlateTypeId("PL"))));
 
-        Assert.Equal([new CarrierTypeId("A-carrier"), new CarrierTypeId("X")], service.CarrierTypes);
+        Assert.Equal([new CarrierTypeId("X")], service.CarrierTypes);
     }
 
     [Fact]
@@ -301,22 +320,22 @@ public class ConsumablesStatusTests
     {
         var service = Setup();
         var a1 = AtStation(service, "A1", VarietyA);
-        service.Designate(Device, a1);
+        service.Designate(Device, a1, new OperatorName("tester"));
         var a2 = AtStation(service, "A2", VarietyA);
         service.ReserveForDelivery(Device, [a2]);
         var a3 = AtStation(service, "A3", VarietyA);
-        await service.RequestShipmentAsync(a3, None);
+        await service.RequestShipmentAsync(a3, new OperatorName("tester"), None);
         var b1 = InStocker(service, "B1", VarietyB, 1);
         service.ReserveForRecovery([b1]);
         await service.ReportReadAtStationAsync(Station, new ConsumableId("X1"), None);
 
         Assert.Equal(
             [
-                new ConsumableRecord(a1, VarietyA, Process, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), DesignatedFor: Device, ShippingRequested: false),
-                new ConsumableRecord(a2, VarietyA, Process, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new DeliveryReservation(Device), null, false),
-                new ConsumableRecord(a3, VarietyA, Process, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), null, true),
-                new ConsumableRecord(b1, VarietyB, Process, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), NeedsCheckReason.NotNeeded, new RecoveryReservation(), null, false),
-                new ConsumableRecord(new ConsumableId("X1"), null, null, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.UnregisteredId, new NoReservation(), null, false),
+                new ConsumableRecord(a1, ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), Designation: DeviceTarget.To(Device), ShippingRequested: false),
+                new ConsumableRecord(a2, ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new DeliveryReservation(Device), DeviceTarget.None, false),
+                new ConsumableRecord(a3, ConsumableVariety.Of(VarietyA), ConsumableProcessType.Of(Process), ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.NotNeeded, new NoReservation(), DeviceTarget.None, true),
+                new ConsumableRecord(b1, ConsumableVariety.Of(VarietyB), ConsumableProcessType.Of(Process), ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), NeedsCheckReason.NotNeeded, new RecoveryReservation(), DeviceTarget.None, false),
+                new ConsumableRecord(new ConsumableId("X1"), ConsumableVariety.Unknown, ConsumableProcessType.Unknown, ConsumableCondition.New, new AtStation(Station), NeedsCheckReason.UnregisteredId, new NoReservation(), DeviceTarget.None, false),
             ],
             service.ReadConsumables());
     }

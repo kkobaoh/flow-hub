@@ -1,3 +1,5 @@
+using FlowHub.Map.Contracts;
+
 namespace FlowHub.Map.Tests;
 
 public class InMemoryMapTests
@@ -19,13 +21,13 @@ public class InMemoryMapTests
 
         store.Publish(map);
 
-        Assert.Same(map, store.Current);
+        Assert.Same(map, Assert.IsType<PublishedMap>(store.Current).Snapshot);
     }
 
     [Fact]
     public void マップを公開する前は今の版がない()
     {
-        Assert.Null(InMemoryMap.Create().Current);
+        Assert.IsType<NoPublishedMap>(InMemoryMap.Create().Current);
     }
 
     [Fact]
@@ -46,7 +48,7 @@ public class InMemoryMapTests
         var store = InMemoryMap.Create();
         store.Publish(Map());
 
-        Assert.Null(store.CarrierHeightOf(T));
+        Assert.Equal(CarrierHeightState.None, store.CarrierHeightOf(T));
     }
 
     [Fact]
@@ -57,7 +59,7 @@ public class InMemoryMapTests
 
         store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
 
-        Assert.Equal(120, store.CarrierHeightOf(T));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]
@@ -68,10 +70,10 @@ public class InMemoryMapTests
         store.SetCarrierHeight(T, heightMm: 120, setAt: Now);
 
         store.SetCarrierHeight(T, heightMm: 100, setAt: Now.AddMinutes(-1)); // 古い設定（遅れて届いた測定など）
-        Assert.Equal(120, store.CarrierHeightOf(T));
+        Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
 
         store.SetCarrierHeight(T, heightMm: 118, setAt: Now.AddMinutes(1));
-        Assert.Equal(118, store.CarrierHeightOf(T));
+        Assert.Equal(118, Assert.IsType<CarrierHeightSetting>(store.CarrierHeightOf(T)).HeightMm);
     }
 
     [Fact]

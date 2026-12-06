@@ -1,7 +1,11 @@
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Dispatching.Contracts;
 
 namespace FlowHub.Dispatching.Tests;
 
@@ -11,12 +15,13 @@ public class TransportQueueTests
     private static readonly ChargingPolicy Policy = new(20, 80);
     private static readonly DateTimeOffset BaseTime = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private static TransportRequest Request(string cargo, int neededInMinutes) => new(
+    private static TransportRequest Request(string cargo, int neededInMinutes, TransportPriority? priority = null) => new(
         Requester: "ToolPlanning",
         CargoRefs: [cargo],
         Source: new TransferPoint(new PanelId("S"), "station-1"),
         Destination: new TransferPoint(new PanelId("D"), "device-1"),
         Carrier: CarrierX,
+        Priority: priority ?? TransportPriority.Unranked,
         NeededBy: BaseTime.AddMinutes(neededInMinutes));
 
     private static AgvCandidate IdleAgv(string id) =>
@@ -59,6 +64,35 @@ public class TransportQueueTests
         var assigned = queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
 
         Assert.Equal([first.Id], assigned.Select(a => a.Transport.Id));
+    }
+
+    [Fact]
+    public void 優先度を必要時刻より先に比べ順位の小さい搬送から割り当てる()
+    {
+        var queue = new TransportQueue();
+        queue.Add(Request("C-1", 10, TransportPriority.Rank(2)));
+        var urgent = queue.Add(Request("C-2", 30, TransportPriority.Rank(1)));
+
+        var assigned = queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
+
+        Assert.Equal([urgent.Id], assigned.Select(a => a.Transport.Id));
+    }
+
+    [Fact]
+    public void 一番先の搬送はどの順位より先で順位のない搬送は順位のある搬送のあと()
+    {
+        var queue = new TransportQueue();
+        var unranked = queue.Add(Request("C-1", 0));
+        var ranked = queue.Add(Request("C-2", 20, TransportPriority.Rank(1)));
+        var first = queue.Add(Request("C-3", 30, TransportPriority.First));
+
+        Assert.Equal([first.Id, ranked.Id, unranked.Id], queue.Waiting.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void 優先度の順位は1以上()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TransportPriority.Rank(0));
     }
 
     [Fact]

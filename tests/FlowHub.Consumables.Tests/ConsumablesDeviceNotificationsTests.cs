@@ -1,8 +1,11 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Domain;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Consumables.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -27,7 +30,12 @@ public class ConsumablesDeviceNotificationsTests
 
     private sealed class NoDispatching : IDispatchingService
     {
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+            Task.FromResult(TravelDistance.Unreachable);
+
         public bool IsRunning => true;
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -44,6 +52,8 @@ public class ConsumablesDeviceNotificationsTests
 
     private sealed class RecordingDevices : IDeviceGateway
     {
+        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<IReadOnlyList<CargoSlot>> Grants { get; } = [];
 
         public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
@@ -55,6 +65,13 @@ public class ConsumablesDeviceNotificationsTests
 
     private sealed class NoStations : IStationGateway
     {
+        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
+
+        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
 
@@ -63,6 +80,8 @@ public class ConsumablesDeviceNotificationsTests
 
     private sealed class RecordingUpstream : IUpstreamGateway
     {
+        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public List<(DeviceId Device, VarietyId Variety)> SetupErrors { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -98,25 +117,28 @@ public class ConsumablesDeviceNotificationsTests
         var publisher = new RecordingPublisher();
         var service = new ConsumablesService(new NoDispatching(), devices, new NoStations(), upstream, publisher, new FixedTimeProvider());
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S")));
-        service.RegisterProcessType(new ProcessTypeSettings(Process, new CarrierTypeId("X"), CarrierCapacity: 2));
-        service.RegisterProcessType(new ProcessTypeSettings(OtherProcess, new CarrierTypeId("Y"), CarrierCapacity: 2));
-        service.RegisterVariety(VarietyA, Process);
-        service.RegisterVariety(VarietyQ, OtherProcess);
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterProcessType(OtherProcess);
+        service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, OtherProcess, new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyQ, ConsumableKind.Cutter);
         return new Fixture(service, devices, upstream, publisher);
     }
 
     private static ConsumableId InStocker(Fixture f, string id, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, VarietyA, Process, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(Fixture f, string id)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, VarietyA, Process, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -136,7 +158,7 @@ public class ConsumablesDeviceNotificationsTests
         var report = await f.Service.ReportTakenIntoProcessingAsync(Device, c1, None);
 
         var view = f.Service.GetConsumable(c1);
-        Assert.Equal(new InProcessing(Device, Slot(1)), view.Location);
+        Assert.Equal(new InProcessing(Device, ProcessingHome.AtSlot(Slot(1))), view.Location);
         Assert.Equal(ConsumableCondition.Used, view.Condition);
         Assert.Empty(report.Mismatched);
         Assert.Empty(f.Publisher.Published.OfType<DeviceReportMismatched>());
@@ -191,7 +213,7 @@ public class ConsumablesDeviceNotificationsTests
 
         var report = await f.Service.ReportTakenIntoProcessingAsync(Device, a, None);
 
-        Assert.Equal(new InProcessing(Device, null), f.Service.GetConsumable(a).Location);
+        Assert.Equal(new InProcessing(Device, ProcessingHome.Unknown), f.Service.GetConsumable(a).Location);
         Assert.Equal([a], report.Mismatched);
         var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
         Assert.Equal((Device, DeviceReportKind.TakenIntoProcessing), (mismatched.Device, mismatched.Report));
@@ -233,7 +255,7 @@ public class ConsumablesDeviceNotificationsTests
 
         var report = await f.Service.ReportReturnedToStockerAsync(Device, c1, Slot(2), None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c2).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c2).Location);
         Assert.Equal([c2], report.Mismatched);
         var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
         Assert.Equal((Device, DeviceReportKind.ReturnedToStocker), (mismatched.Device, mismatched.Report));
@@ -263,9 +285,9 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), c5, None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c1).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c1).Location);
         var read = f.Service.GetConsumable(c5);
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), read.Location);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), read.Location);
         Assert.Equal(NeedsCheckReason.IdMismatch, read.Check);
     }
 
@@ -292,14 +314,14 @@ public class ConsumablesDeviceNotificationsTests
         var f = Setup();
         InStocker(f, "C-1", 1);
         var z = new ConsumableId("A-0");
-        f.Service.RegisterConsumable(z, VarietyQ, OtherProcess, ConsumableCondition.New, new InStocker(Device, Slot(2)));
+        f.Service.RegisterConsumable(z, VarietyQ, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, Slot(2)));
         var c5 = AtStation(f, "C-5");
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), c5, None);
 
         Assert.Equal(
-            [new DeviceRecovery(c5, VarietyA, Process, RecoveryReason.Mismatch), new DeviceRecovery(z, VarietyQ, OtherProcess, RecoveryReason.NotInSetting)],
+            [new DeviceRecovery(c5, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Mismatch), new DeviceRecovery(z, ConsumableVariety.Of(VarietyQ), ConsumableKind.Cutter, RecoveryReason.NotInSetting)],
             f.Service.EvaluateDevice(Device).Recoveries);
     }
 
@@ -326,10 +348,10 @@ public class ConsumablesDeviceNotificationsTests
 
         var view = f.Service.GetConsumable(x);
         Assert.Null(view.Variety);
-        Assert.Equal(Process, view.ProcessType);
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), view.Location);
+        Assert.Equal(ConsumableKind.Peeler, view.Kind);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
         Assert.True(view.NeedsCheck);
-        Assert.Equal([new DeviceRecovery(x, null, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(x, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -341,7 +363,7 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), x, None);
 
-        Assert.Equal(Process, f.Service.GetConsumable(x).ProcessType);
+        Assert.Equal(ConsumableKind.Peeler, f.Service.GetConsumable(x).Kind);
     }
 
     [Fact]
@@ -402,11 +424,11 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportReplacedAsync(Device, Slot(1), c7, None);
 
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c5).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c5).Location);
         var replaced = f.Service.GetConsumable(c7);
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), replaced.Location);
+        Assert.Equal(new LostInSlot(Device, Slot(1)), replaced.Location);
         Assert.Equal(NeedsCheckReason.IdMismatch, replaced.Check);
-        Assert.Equal([new DeviceRecovery(c7, VarietyA, Process, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(c7, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -421,8 +443,8 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportReplacedAsync(Device, Slot(1), y, None);
 
         var view = f.Service.GetConsumable(y);
-        Assert.Equal((null, Process), (view.Variety, view.ProcessType));
-        Assert.Equal(new UnknownLocation(Device, Slot(1)), view.Location);
+        Assert.Equal((null, ConsumableKind.Peeler), (view.Variety, view.Kind));
+        Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
     }
 
     // ---- 段取り替え ----
@@ -478,6 +500,6 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportSetupRequestedAsync(Device, VarietyA, None);
 
         Assert.Equal(4, f.Publisher.Published.OfType<StockChanged>().Count());
-        Assert.Equal(new UnknownLocation(), f.Service.GetConsumable(c2).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c2).Location);
     }
 }

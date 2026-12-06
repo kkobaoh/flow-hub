@@ -1,9 +1,13 @@
 using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Application;
-using FlowHub.Dispatching;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
+using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
+using FlowHub.ToolPlanning.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -20,16 +24,19 @@ public class ToolPlanningSubscriptionsTests
         var dispatching = new FakeDispatching();
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
-        using var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), new RecordingReplenishment(), bus, time);
-        using var planning = new ToolPlanningService(consumables, dispatching, time);
+        var stations = new NoStations();
+        using var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, new RecordingReplenishment(), bus, time);
+        stations.PickFrom(consumables);
+        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
         ToolPlanningSubscriptions.Register(subscriptions, planning);
 
         var device = new DeviceId("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S")));
-        consumables.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("P"), new CarrierTypeId("X"), CarrierCapacity: 2));
-        consumables.RegisterVariety(variety, new ProcessTypeId("P"));
+        consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S"), [ConsumableKind.Peeler]));
+        consumables.RegisterProcessType(new ProcessTypeId("P"));
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterVariety(variety, ConsumableKind.Peeler);
         consumables.RegisterExpectedArrival(new ConsumableId("A-1"), variety);
         await consumables.ReportReadAtStationAsync(new StationId("S1"), new ConsumableId("A-1"), None);
 
@@ -58,14 +65,17 @@ public class ToolPlanningSubscriptionsTests
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
         var replenishment = new RecordingReplenishment();
-        using var consumables = new ConsumablesService(dispatching, new NoDevices(), new NoStations(), replenishment, new IgnoringPublisher(), time);
-        using var planning = new ToolPlanningService(consumables, dispatching, time);
+        var stations = new NoStations();
+        using var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, replenishment, new IgnoringPublisher(), time);
+        stations.PickFrom(consumables);
+        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
         ToolPlanningSubscriptions.Register(subscriptions, planning);
         var device = new DeviceId("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterProcessType(new ProcessTypeSettings(new ProcessTypeId("P"), new CarrierTypeId("X"), CarrierCapacity: 2));
-        consumables.RegisterVariety(variety, new ProcessTypeId("P"));
+        consumables.RegisterProcessType(new ProcessTypeId("P"));
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterVariety(variety, ConsumableKind.Peeler);
         await consumables.SetStockerSettingAsync(device, new Dictionary<VarietyId, int> { [variety] = 1 }, None);
 
         await bus.PublishAsync(new OperationStarted(EventMetadata.Start("operation", time)), None);
