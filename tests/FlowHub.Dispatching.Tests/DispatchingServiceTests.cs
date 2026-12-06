@@ -61,7 +61,11 @@ public class DispatchingServiceTests
 
         public AgvView GetAgv(AgvId id) => Agvs[id];
 
-        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(10));
+        /// <summary>移動コストを見積もると「行けない」になる行き先（向きのせいで出られない、など）。</summary>
+        public HashSet<PanelId> Unreachable { get; } = [];
+
+        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) =>
+            Unreachable.Contains(destination) ? MoveEstimate.Unreachable : MoveEstimate.Of(TimeSpan.FromSeconds(10));
 
         public bool IsReservedByOther(PanelId panel, AgvId self) => ReservedByOthers.Contains(panel);
 
@@ -1267,6 +1271,20 @@ public class DispatchingServiceTests
         Assert.Equal(2, noticed.Length);
         Assert.Equal((id, UnassignableReason.NoAgvForCarrier, new CarrierTypeId("Y"), S), (noticed[0].Transport, noticed[0].Reason, noticed[0].Carrier, noticed[0].Source));
         Assert.NotEqual(noticed[0].Transport, noticed[1].Transport);
+    }
+
+    [Fact]
+    public async Task 空いているAGVが向きのせいで搬送元へ行けないときは経路がないと知らせる()
+    {
+        // マップの上ではつながっていても、移動コスト（向きも含めて求める）で行けなければ、経路がない（AS-4）
+        var (service, traffic, events) = Setup(A);
+        traffic.Unreachable.Add(S);
+
+        var id = await service.RequestTransportAsync(Order(), None);
+
+        var noticed = Assert.Single(events.Of<TransportUnassignable>());
+        Assert.Equal((id, UnassignableReason.NoRoute), (noticed.Transport, noticed.Reason));
+        Assert.Empty(traffic.Moves);
     }
 
     [Fact]

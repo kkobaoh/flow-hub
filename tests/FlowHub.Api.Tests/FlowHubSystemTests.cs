@@ -853,6 +853,30 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task 切り離しの間に充電残量が届いていても位置リセットを終えたら搬送を割り当てる()
+    {
+        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
+        var system = await StartAsync(startOnLaunch: true);
+        var client = await ServeAsync(system);
+        await system.Dispatching.RequestTransportAsync(new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, DateTimeOffset.MaxValue), Token);
+
+        // AGV（シミュレーター）は、起動したら、切り離しのうちに充電残量を知らせる
+        using var early = await client.PostAsync(
+            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent("""{ "type": "battery", "percent": 100 }""", Encoding.UTF8, "application/json"),
+            Token);
+        await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
+        var reset = (await CommandsAsync(client, -1)).Single()!;
+        using var notified = await client.PostAsync(
+            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
+            Token);
+        var commands = await CommandsAsync(client, (long)reset["number"]!);
+
+        Assert.Equal("motion", (string?)commands.Single()!["type"]);
+    }
+
+    [Fact]
     public void 設定をappsettingsの形から読む()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

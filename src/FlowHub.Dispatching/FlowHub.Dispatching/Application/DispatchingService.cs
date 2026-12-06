@@ -932,7 +932,20 @@ public sealed class DispatchingService(
 
         var candidates = _agvs.Values.Select(agv => agv.CandidateFrom(traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();
         var specialPanels = CurrentMap().Panels.Where(p => p.Type == PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
-        var assignments = _queue.AssignWaiting(candidates, (candidate, source) => CostOf(traffic.EstimateMoveCost(candidate.Id, source)), specialPanels.Contains);
+        // 求めた移動コスト（向きも含む）は覚えておき、運べない理由の判断にも使う（同じ経路を2度探さない）
+        var estimated = new Dictionary<(AgvId Agv, PanelId Source), TimeSpan?>();
+        TimeSpan? Estimate(AgvCandidate candidate, PanelId source)
+        {
+            if (!estimated.TryGetValue((candidate.Id, source), out var cost))
+            {
+                cost = CostOf(traffic.EstimateMoveCost(candidate.Id, source));
+                estimated[(candidate.Id, source)] = cost;
+            }
+
+            return cost;
+        }
+
+        var assignments = _queue.AssignWaiting(candidates, Estimate, specialPanels.Contains);
 
         foreach (var assignment in assignments)
         {
@@ -940,14 +953,16 @@ public sealed class DispatchingService(
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
         }
 
-        await NoticeUnassignableAsync(specialPanels, cancellationToken).ConfigureAwait(false);
+        await NoticeUnassignableAsync(specialPanels, estimated, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// まだ割り当て待ちの搬送のうち、運べる AGV がいないものを、待ちはじめに1回知らせる（わけが変わったら、また知らせる）。
     /// AGV 自身が搬送元の搬送（積んだまま止まった AGV）は、その AGV を待つだけなので、ここでは扱わない。
+    /// 割り当てで移動コストを求めた AGV と搬送元は、その結果（向きも含む）で行けるかを決める。求めていなければ、マップのつながりだけで決める。
     /// </summary>
-    private async Task NoticeUnassignableAsync(HashSet<PanelId> specialPanels, CancellationToken cancellationToken)
+    private async Task NoticeUnassignableAsync(
+        HashSet<PanelId> specialPanels, Dictionary<(AgvId Agv, PanelId Source), TimeSpan?> estimated, CancellationToken cancellationToken)
     {
         var map = CurrentMap();
         var waiting = _queue.Waiting.Where(t => t.Request.FromAgv is null).ToArray();
@@ -977,7 +992,9 @@ public sealed class DispatchingService(
                 agv.Carrier,
                 agv.Controlled,
                 agv.CanTravelSpecialTransfer,
-                agv.Reachable is null ? ReachToSource.PositionUnknown : agv.Reachable.Contains(source) ? ReachToSource.Reachable : ReachToSource.NoRoute));
+                agv.Reachable is null ? ReachToSource.PositionUnknown
+                : estimated.TryGetValue((agv.Id, source), out var cost) ? (cost is null ? ReachToSource.NoRoute : ReachToSource.Reachable)
+                : agv.Reachable.Contains(source) ? ReachToSource.Reachable : ReachToSource.NoRoute));
             switch (Unassignable.Of(request, agvs))
             {
                 case WaitingFor.NoCapableAgv { Reason: var reason }:
