@@ -21,7 +21,9 @@ AGENTS.md から、ふだんは読まなくてよい、調べるときに見る�
 | vitest（npm） | 画面のテスト | MIT |
 | jsdom（npm） | 画面のテストで、ブラウザーの代わりをする | MIT |
 | @playwright/test（npm） | 画面を本物のブラウザーで確かめる E2E テスト（Microsoft 製。依存の playwright、playwright-core も Apache-2.0） | Apache-2.0 |
+| mermaid（npm） | 文書の Mermaid の図が描けるかを確かめる（`npm run docs:diagrams`。画面には入らない） | MIT |
 
+- mermaid の依存の **elkjs は EPL-2.0 か GPL-3.0 の選択** です（EPL-2.0 を選ぶ。ファイル単位の弱いコピーレフト）。lightningcss と同じく、開発の道具の中でだけ動き、配る成果物には入らず、手を加えずに使うので、使ってよいことにしています（2026-12-06 に確認）。そのほかの依存は MIT、ISC、BSD、Apache-2.0、Unlicense、dompurify（MPL-2.0 か Apache-2.0 の選択）です。
 - npm のパッケージは、依存しているものも含めてライセンスを確かめています。vite が CSS の処理に使う **lightningcss は MPL-2.0** です（ファイル単位の弱いコピーレフト）。ビルドの道具の中でだけ動き、配る成果物には入らず、手を加えずに使うので、使ってよいことにしています。
 - @microsoft/signalr の依存先（Node.js で動かすときに使う ws、node-fetch、eventsource、fetch-cookie、tough-cookie など）も、MIT、BSD、Unlicense（パブリックドメイン相当）で、コピーレフトのものはありません。
 
@@ -81,7 +83,8 @@ flowchart LR
 | 4 | 画面のテスト | `npm test`（Vitest） |
 | 5 | 画面のビルド | `npm run build` |
 | 6 | 画面の E2E（モック） | `npm run e2e:mock`（サーバーなし） |
-| 7 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
+| 7 | 文書の図 | `npm run docs:diagrams`（git で管理している `.md` の Mermaid の図を、Chromium で描いて確かめる） |
+| 8 | 統合テスト | `-Integration` のときだけ。ローカルの PostgreSQL（接続文字列はユーザーシークレットか環境変数） |
 
 - 1つでも失敗したら、そこで止めて 0 以外の終了コードを返します。最後に、確かめごとの結果と時間の表を出します。
 - **PostgreSQL の統合テストは、CI では流しません**（社内で Docker を使えないため）。DB の部分を変えた人が、push する前にローカルで `-Integration` を付けて流します。

@@ -10,6 +10,7 @@
       4. 画面のテスト（Vitest）
       5. 画面のビルド
       6. サーバーなしの画面の E2E（モック）
+      7. 文書の Mermaid の図が描けるか
     -Integration を付けると、最後にローカルの PostgreSQL で統合テストも流す（接続文字列は、ユーザーシークレットか環境変数。
     tests/FlowHub.IntegrationTests/README.md）。
     Windows PowerShell 5.1 と PowerShell 7（Linux の CI）のどちらでも動く。
@@ -87,6 +88,7 @@ Invoke-Step -Name '画面の型チェック' -Directory $frontend -Command { npm
 Invoke-Step -Name '画面のテスト' -Directory $frontend -Command { npm test }
 Invoke-Step -Name '画面のビルド' -Directory $frontend -Command { npm run build }
 Invoke-Step -Name '画面の E2E（モック）' -Directory $frontend -Command { npm run e2e:mock -- --trace off }
+Invoke-Step -Name '文書の図（Mermaid）' -Directory $frontend -Command { npm run docs:diagrams }
 
 if ($Integration) {
     Invoke-Step -Name '統合テスト（ローカルの PostgreSQL）' -Directory $root -Command { dotnet test --project tests/FlowHub.IntegrationTests -p:RunIntegrationTests=true }

@@ -22,6 +22,7 @@
 | 小ステップ | やること | 状態 |
 |---|---|---|
 | CI-1 スクリプト | `scripts/check.ps1` に、サーバーのビルドとテスト、画面の型チェック・テスト・ビルド・E2E（モック）をまとめる。`-Integration` でローカルの PostgreSQL の統合テストも流す。手引きは docs/development.md | 済み |
+| CI-3 文書の図 | `npm run docs:diagrams`（mermaid で文書の図を描いて確かめる）を作り、`scripts/check.ps1` に入れる | 済み |
 | CI-2 社内の CI | 社内の CI のパイプラインができたら、プルリクエストのときに `scripts/check.ps1 -Install` を呼ぶ | 社内の CI を待つ |
 
 ## そのあと

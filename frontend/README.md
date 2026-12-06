@@ -16,6 +16,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 | テストを流す | `npm test`（変更を見張って流し続けるときは `npm run test:watch`） |
 | E2E テストを流す（サーバーの Api と開発用のサーバーは、テストが自分で起こす。.NET が要る） | `npm run e2e` |
 | サーバーなしで E2E テストを流す（通信の部品をモックにする。.NET は要らない） | `npm run e2e:mock` |
+| 文書（リポジトリの `.md`）の Mermaid の図が描けるかを確かめる | `npm run docs:diagrams` |
 | ビルドする（`dist/` に出る） | `npm run build` |
 | Storybook を開く（http://localhost:6006） | `npm run storybook` |
 | Storybook をビルドする（`storybook-static/` に出る） | `npm run build-storybook` |
