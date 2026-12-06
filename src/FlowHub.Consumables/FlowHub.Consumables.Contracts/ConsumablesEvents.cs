@@ -37,6 +37,9 @@ public enum DeviceReportKind
     /// <summary>ストッカーに戻した。</summary>
     ReturnedToStocker,
 
+    /// <summary>受け渡し部からストッカーに入れた。</summary>
+    StoredInStocker,
+
     /// <summary>プレートの置き場所に戻した。</summary>
     ReturnedToPlate,
 }

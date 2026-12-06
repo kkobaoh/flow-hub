@@ -37,6 +37,40 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>
+    /// 装置が、届いた消耗品を、受け渡し部からストッカーに入れた（入れ先はシステムが指示するが、入れたスロットは知らせを正とする）。
+    /// 記録上その装置の受け渡し部になかったとき（同じ知らせが重なって、もうそのスロットにあるときは除く）と、
+    /// 入れたスロットに記録上別の消耗品があるとき（その消耗品は所在不明にする）は、食い違いとして返す。新品・中古品は変えない。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">装置か消耗品が登録されていないとき。</exception>
+    public async Task<NotificationReport> ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
+    {
+        var report = await LockedAsync(() =>
+        {
+            EnsureSlot(device, slot);
+            var consumable = Consumable(id);
+            var mismatched = new List<ConsumableId>();
+            var alreadyThere = consumable.Location is InStocker stocker && stocker.Device == device && stocker.Slot == slot;
+            if (!alreadyThere && !(consumable.Location is AtTransferUnit unit && unit.Device == device))
+            {
+                mismatched.Add(id);
+            }
+
+            foreach (var other in AtSlot(device, slot).Where(c => c.Id != id).ToArray())
+            {
+                MarkLost(other.Id);
+                mismatched.Add(other.Id);
+            }
+
+            Put(_ledger[id] with { Location = new InStocker(device, slot) });
+            return new NotificationReport(mismatched);
+        }, cancellationToken).ConfigureAwait(false);
+
+        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await PublishMismatchAsync(device, DeviceReportKind.StoredInStocker, report, cancellationToken).ConfigureAwait(false);
+        return report;
+    }
+
+    /// <summary>
     /// 装置が、使い終わった中古品をストッカーに戻した（戻すスロットは装置が決める）。
     /// 戻したスロットに記録上別の消耗品があれば、その消耗品を所在不明にする。
     /// </summary>

@@ -18,6 +18,9 @@ public interface ISimulationTarget
 
     Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
 
+    /// <summary>装置が、届いた消耗品を、受け渡し部からストッカーのスロットに入れた。</summary>
+    Task ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
+
     Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
 
     void RegisterExpectedArrival(ConsumableId id, VarietyId variety);
@@ -113,7 +116,18 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.Select(c => c.Consumable).ToArray();
-        return Later(options.DeviceTransferDelay, (target, token) => target.ReportTransferCompletedAsync(transport, ids, token));
+        return Later(options.DeviceTransferDelay, async (target, token) =>
+        {
+            await target.ReportTransferCompletedAsync(transport, ids, token).ConfigureAwait(false);
+            if (side == TransferSide.Unload)
+            {
+                // 降ろしたものは、すぐに、指示された入れ先のスロットに入れたと知らせる（docs/domain.md「装置から受け取る情報」）
+                foreach (var item in cargo)
+                {
+                    await target.ReportStoredInStockerAsync(device, item.Consumable, item.Slot, token).ConfigureAwait(false);
+                }
+            }
+        });
     }
 
     Task IStationGateway.GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)

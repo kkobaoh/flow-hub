@@ -286,6 +286,7 @@ internal sealed partial class DeviceReportMismatchedNotifier(ILogger<DeviceRepor
         {
             DeviceReportKind.TakenIntoProcessing => "加工部に取り込んだ",
             DeviceReportKind.ReturnedToStocker => "ストッカーに戻した",
+            DeviceReportKind.StoredInStocker => "ストッカーに入れた",
             DeviceReportKind.ReturnedToPlate => "プレートの置き場所に戻した",
             _ => throw new InvalidOperationException($"想定していない装置の通知の種類です：{integrationEvent.Report}"),
         };

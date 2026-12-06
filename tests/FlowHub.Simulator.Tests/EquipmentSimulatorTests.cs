@@ -43,6 +43,9 @@ public class EquipmentSimulatorTests
         public Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"出庫 {station} {id}");
 
+        public Task ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
+            Record($"入れた {device} {id} {slot.Stocker}-{slot.Slot}");
+
         public void RegisterExpectedArrival(ConsumableId id, VarietyId variety) =>
             Record($"予定 {id} {variety}");
 
@@ -193,7 +196,21 @@ public class EquipmentSimulatorTests
         await simulator.WhenIdleAsync();
 
         Assert.Equal(0, before);
-        Assert.Equal(["完了 7 C-1,C-2"], target.Calls);
+        // 降ろしたものは、完了のあと、指示された入れ先のスロットに入れたと知らせる
+        Assert.Equal(["完了 7 C-1,C-2", "入れた DEV-1 C-1 1-1", "入れた DEV-1 C-2 1-2"], target.Calls);
+    }
+
+    [Fact]
+    public async Task 装置から積むときはストッカーに入れた知らせを出さない()
+    {
+        var (simulator, target, clock, _) = Setup();
+        IDeviceGateway devices = simulator;
+        await devices.GrantTransferAsync(Device, Transport, TransferSide.Load, [new CargoSlot(C1, new SlotRef(1, 1))], Token);
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await simulator.WhenIdleAsync();
+
+        Assert.Equal(["完了 7 C-1"], target.Calls);
     }
 
     [Fact]

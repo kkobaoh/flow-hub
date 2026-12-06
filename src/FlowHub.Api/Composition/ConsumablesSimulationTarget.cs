@@ -16,6 +16,9 @@ internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables
     public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
         consumables.ReportTransferCompletedAsync(transport, transferred, cancellationToken);
 
+    public Task ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
+        consumables.ReportStoredInStockerAsync(device, id, slot, cancellationToken);
+
     public Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
         consumables.ReportShippedFromStationAsync(station, id, cancellationToken);
 

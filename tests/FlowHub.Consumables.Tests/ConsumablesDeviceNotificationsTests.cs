@@ -228,6 +228,77 @@ public class ConsumablesDeviceNotificationsTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportTakenIntoProcessingAsync(Device, new ConsumableId("X-1"), None));
     }
 
+    // ---- ストッカーに入れた（受け渡し部から。2026-12-06 に決定） ----
+
+    [Fact]
+    public async Task 受け渡し部からストッカーに入れた消耗品は通知されたスロットのストッカーにある()
+    {
+        // 入れ先に決めたスロット（1）と違うスロット（2）でも、知らせを正とする
+        var f = Setup();
+        var c1 = new ConsumableId("C-1");
+        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
+
+        var report = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(2), None);
+
+        var view = f.Service.GetConsumable(c1);
+        Assert.Equal(new InStocker(Device, Slot(2)), view.Location);
+        Assert.Equal(ConsumableCondition.New, view.Condition);
+        Assert.Empty(report.Mismatched);
+        Assert.Empty(f.Publisher.Published.OfType<DeviceReportMismatched>());
+        Assert.Single(f.Publisher.Published.OfType<StockChanged>());
+    }
+
+    [Fact]
+    public async Task 入れた消耗品が記録上その装置の受け渡し部になければ知らせを正として食い違いを返す()
+    {
+        var f = Setup();
+        var c1 = AtStation(f, "C-1");
+
+        var report = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(1), None);
+
+        Assert.Equal(new InStocker(Device, Slot(1)), f.Service.GetConsumable(c1).Location);
+        Assert.Equal([c1], report.Mismatched);
+        var mismatched = Assert.Single(f.Publisher.Published.OfType<DeviceReportMismatched>());
+        Assert.Equal((Device, DeviceReportKind.StoredInStocker), (mismatched.Device, mismatched.Report));
+    }
+
+    [Fact]
+    public async Task 入れたスロットに記録上別の消耗品があればその消耗品を所在不明にして食い違いを返す()
+    {
+        var f = Setup();
+        var c1 = new ConsumableId("C-1");
+        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
+        var c2 = InStocker(f, "C-2", 2);
+
+        var report = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(2), None);
+
+        Assert.Equal(new InStocker(Device, Slot(2)), f.Service.GetConsumable(c1).Location);
+        Assert.Equal(new LostLocation(), f.Service.GetConsumable(c2).Location);
+        Assert.Equal([c2], report.Mismatched);
+    }
+
+    [Fact]
+    public async Task 同じ知らせが重なって届いても結果は変わらず食い違いにもしない()
+    {
+        var f = Setup();
+        var c1 = new ConsumableId("C-1");
+        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
+        await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(1), None);
+
+        var again = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(1), None);
+
+        Assert.Equal(new InStocker(Device, Slot(1)), f.Service.GetConsumable(c1).Location);
+        Assert.Empty(again.Mismatched);
+    }
+
+    [Fact]
+    public async Task 未登録のIDをストッカーに入れた知らせはエラーにする()
+    {
+        var f = Setup();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.ReportStoredInStockerAsync(Device, new ConsumableId("X-1"), Slot(1), None));
+    }
+
     // ---- ストッカーに戻した ----
 
     [Fact]
