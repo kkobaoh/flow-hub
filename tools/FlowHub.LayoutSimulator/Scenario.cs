@@ -28,6 +28,12 @@ internal sealed record Scenario
     /// <summary>数える時間（分）。ならしの時間のあとから数える。</summary>
     public double MeasureMinutes { get; init; } = 480;
 
+    /// <summary>需要（スロットのある装置が消耗品を使う時間）。書かなければ、装置は消耗品を使わない。</summary>
+    public DemandSettings? Demand { get; init; }
+
+    /// <summary>乱数の種（使う時間のばらつき）。同じ種なら、同じ結果になる。</summary>
+    public int Seed { get; init; } = 1;
+
     /// <summary>AGV の動き（走る速さ、回転やキャリアの時間、充電残量）。つなぐ先と AGV の ID、充電ピンのあるパネルは、ここでは使わない（もとの構成から決まる）。</summary>
     public AgvSimulatorOptions Agv { get; init; } = new();
 
@@ -78,6 +84,7 @@ internal sealed record Scenario
             throw new ArgumentException("置く AGV（agvs）は、1つのパネルに1台だけ置きます。");
         }
 
+        Demand?.Validate();
         Agv.Validate();
     }
 }

@@ -49,6 +49,32 @@ public sealed class SimulationRunTests
     }
 
     [Fact]
+    public async Task 装置が消耗品を使うと使い終わったものの回収と次の配達が続く()
+    {
+        // 需要がなければ、最初に届け終えたところで搬送は止まる。使う動きがあれば、使い終わるたびに回収と配達が起きる
+        var without = await SimulationRun.RunAsync(TwoAgvs(120), NullLoggerFactory.Instance, Token);
+        var with = await SimulationRun.RunAsync(
+            TwoAgvs(120) with { Demand = new DemandSettings { UseMinutes = 10, SpreadMinutes = 2 }, Seed = 7 }, NullLoggerFactory.Instance, Token);
+
+        Assert.Equal(0, without.ConsumablesUsed);
+        Assert.True(with.ConsumablesUsed >= 10, $"使い終えた消耗品は {with.ConsumablesUsed} 個");
+        Assert.True(with.FinishedTransports > without.FinishedTransports, $"終えた搬送は {without.FinishedTransports} 件 → {with.FinishedTransports} 件");
+    }
+
+    [Fact]
+    public async Task 使う時間にばらつきがあっても乱数の種が同じなら同じ結果になり種を変えると変わる()
+    {
+        var scenario = TwoAgvs(90) with { Demand = new DemandSettings { UseMinutes = 8, SpreadMinutes = 4 }, Seed = 3 };
+
+        var first = await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token);
+        var second = await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token);
+        var other = await SimulationRun.RunAsync(scenario with { Seed = 4 }, NullLoggerFactory.Instance, Token);
+
+        Assert.Equal(first, second);
+        Assert.NotEqual(first, other);
+    }
+
+    [Fact]
     public async Task 置いたAGVがなければ搬送は終わらない()
     {
         var summary = await SimulationRun.RunAsync(TwoAgvs(10) with { Agvs = [] }, NullLoggerFactory.Instance, Token);

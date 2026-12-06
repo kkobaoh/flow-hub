@@ -42,7 +42,7 @@ internal static class LayoutSimulatorProgram
                 var scenario = Scenario.Load(path);
                 var watch = Stopwatch.StartNew();
                 var summary = await SimulationRun.RunAsync(scenario, loggers, stop.Token).ConfigureAwait(false);
-                Console.WriteLine($"{summary.Name}：{summary.Simulated.TotalMinutes:F0}分ぶんを {watch.Elapsed.TotalSeconds:F1}秒で流し、搬送を {summary.FinishedTransports}件終えました。");
+                Console.WriteLine($"{summary.Name}：{summary.Simulated.TotalMinutes:F0}分ぶんを {watch.Elapsed.TotalSeconds:F1}秒で流し、搬送を {summary.FinishedTransports}件終え、消耗品を {summary.ConsumablesUsed}個使い終えました。");
             }
         }
         catch (ArgumentException e)

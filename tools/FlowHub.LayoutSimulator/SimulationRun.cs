@@ -16,7 +16,8 @@ namespace FlowHub.LayoutSimulator;
 /// <summary>流した結果の要約。</summary>
 /// <param name="Simulated">流した時間（仮の時刻で）。</param>
 /// <param name="FinishedTransports">AGV を割り当てたあと、終えた搬送の数。</param>
-internal sealed record RunSummary(string Name, TimeSpan Simulated, int FinishedTransports);
+/// <param name="ConsumablesUsed">装置が使い終えた消耗品の数。</param>
+internal sealed record RunSummary(string Name, TimeSpan Simulated, int FinishedTransports, int ConsumablesUsed);
 
 /// <summary>
 /// シナリオを、早送りで流す。本物と同じシステム（配車・交通整理・搬送計画・消耗品の管理）を、仮の時刻で組み立て、
@@ -62,12 +63,15 @@ internal static class SimulationRun
                 agvs.Add(new AgvBridge(id, link, new SimulatedAgv(motion, clock.GetUtcNow()), system.AfterWorkAsync));
             }
 
+            var demand = scenario.Demand is { } demandSettings
+                ? new DeviceDemand(system.Consumables, demandSettings, new Random(scenario.Seed), system.AfterWorkAsync)
+                : null;
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
             var assigned = new HashSet<TransportId>();
             var finished = 0;
             while (true)
             {
-                await SettleAsync(system, agvs, clock, cancellationToken).ConfigureAwait(false);
+                await SettleAsync(system, agvs, demand, clock, cancellationToken).ConfigureAwait(false);
 
                 // 割り当てた搬送が一覧からなくなったら、終えた
                 var now = system.Dispatching.ListTransports().Where(t => t.Progress is AssignedTo).Select(t => t.Transport).ToHashSet();
@@ -79,8 +83,8 @@ internal static class SimulationRun
                     break;
                 }
 
-                // 次に何かが起きる時刻（AGV が動作を終える、タイマーの期限）まで飛ばす。何もなければ、終わりまで
-                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Where(due => due is not null).Min() ?? end;
+                // 次に何かが起きる時刻（AGV が動作を終える、装置が使い終わる、タイマーの期限）まで飛ばす。何もなければ、終わりまで
+                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Append(demand?.NextDue).Where(due => due is not null).Min() ?? end;
                 var target = next < end ? next : end;
                 clock.AdvanceTo(target > clock.GetUtcNow() ? target : clock.GetUtcNow());
                 await system.WhenSimulatorIdleAsync().ConfigureAwait(false); // 待ち時間が明けた通知は、別のスレッドで続くので、終わるのを待つ
@@ -90,7 +94,7 @@ internal static class SimulationRun
                 }
             }
 
-            return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, finished);
+            return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, finished, demand?.Used ?? 0);
         }
         finally
         {
@@ -107,8 +111,8 @@ internal static class SimulationRun
         }
     }
 
-    /// <summary>今の時刻のまま、やり取りが落ち着くまで回す（後始末をし、AGV にコマンドを渡し、すぐ出る通知を知らせる）。</summary>
-    private static async Task SettleAsync(FlowHubSystem system, List<AgvBridge> agvs, VirtualClock clock, CancellationToken cancellationToken)
+    /// <summary>今の時刻のまま、やり取りが落ち着くまで回す（後始末をし、AGV にコマンドを渡し、すぐ出る通知を知らせ、装置に消耗品を使わせる）。</summary>
+    private static async Task SettleAsync(FlowHubSystem system, List<AgvBridge> agvs, DeviceDemand? demand, VirtualClock clock, CancellationToken cancellationToken)
     {
         bool changed;
         do
@@ -120,6 +124,11 @@ internal static class SimulationRun
             {
                 changed |= await agv.TakeCommandsAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
                 changed |= await agv.AdvanceAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+            }
+
+            if (demand is not null)
+            {
+                changed |= await demand.StepAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             }
         }
         while (changed);
