@@ -10,19 +10,30 @@ async function submit(request: APIRequestContext, path: string, data: Record<str
   return response;
 }
 
-test('業務メニューでログアウトすると履歴にある業務画面へ戻っても操作できない', async ({ page }) => {
-  await page.goto('/#/map');
-  await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
-  await page.locator('button[aria-controls="main-menu"]').click();
-  await page.locator('[data-screen="transports"]').click();
-  await page.locator('button[aria-controls="main-menu"]').click();
-  await page.getByRole('button', { name: 'ログアウト' }).click();
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByLabel('ユーザー ID')).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByLabel('ユーザー ID')).toBeVisible();
-  expect((await page.request.get('/identity/user/account')).status()).toBe(401);
+test('業務メニューでログアウトすると履歴にある業務画面へ戻っても操作できない', async ({ request, browser, baseURL }) => {
+  // ログアウトすると、そのログインはサーバーから消える（写した Cookie も使えない）。ほかのテストと同じログインを使わず、自分専用の利用者でログインする
+  const userId = 'logout-test';
+  const added = await submit(request, 'users', { userId });
+  const context = await browser.newContext({ baseURL });
+  try {
+    await submit(context.request, 'login', { userId, password: (await added.json()).temporaryPassword }, 'form');
+    await submit(context.request, 'initial-password', { password: 'logout-test-password' });
+    const page = await context.newPage();
+    await page.goto('/#/map');
+    await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
+    await page.locator('button[aria-controls="main-menu"]').click();
+    await page.locator('[data-screen="transports"]').click();
+    await page.locator('button[aria-controls="main-menu"]').click();
+    await page.getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByLabel('ユーザー ID')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByLabel('ユーザー ID')).toBeVisible();
+    expect((await page.request.get('/identity/user/account')).status()).toBe(401);
+  } finally {
+    await context.close();
+  }
 });
 
 test('仮パスワード再発行後は接続済みの画面も次のポーリングでログイン画面に移る', async ({ request, browser, baseURL }) => {
