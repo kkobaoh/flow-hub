@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { App as BusinessApp, type AppProps } from './App';
 import { initialRoles } from '../features/auth/permissions';
@@ -7,6 +7,18 @@ import { createFakeLink, type FakeLink } from '../testing/fakeLink';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
 import type { DeviceStatus, EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
 import { sampleEquipment, sampleLayout } from './demo/sampleLayout';
+
+// 画面は開いたときに読む（lazyPages）が、ここでは、すぐ読み込む画面に差し替えて、画面を開いた直後から確かめる
+vi.mock('./lazyPages', async () => ({
+  FleetPage: (await import('../pages/FleetPage')).FleetPage,
+  ToolSettingsPage: (await import('../pages/ToolSettingsPage')).ToolSettingsPage,
+  ConsumablesPage: (await import('../pages/ConsumablesPage')).ConsumablesPage,
+  DevicesPage: (await import('../pages/DevicesPage')).DevicesPage,
+  MapEditPage: (await import('../pages/MapEditPage')).MapEditPage,
+  StationPage: (await import('../pages/StationPage')).StationPage,
+  DispatchPage: (await import('../pages/DispatchPage')).DispatchPage,
+  UserDirectoryPage: (await import('../pages/UserDirectoryPage')).UserDirectoryPage,
+}));
 
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
 const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;

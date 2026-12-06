@@ -92,6 +92,12 @@ flowchart LR
 - Windows PowerShell 5.1 でも PowerShell 7 でも動きます。5.1 は BOM のない UTF-8 を読めないので、`.ps1` は BOM 付きの UTF-8 にします（`.editorconfig`）。
 - Vitest は、ドライブ文字が小文字の場所から流すとテストを見つけられないので、スクリプトの中で大文字にそろえています。
 
+## 画面のバンドル
+
+- 地図（最初に開く画面）のほかの画面は、**開いたときに読みます**（`frontend/src/app/lazyPages.ts` の `React.lazy`）。はじめに読む量を減らし、Vite の「500KB を超えた」警告を出さないためです。初めて開く画面は、読み終えるまで「画面を読み込んでいます。」を出します。
+- 2026-12-06 時点：はじめに読む JS は 472KB（gzip で 135KB）、画面ごとの JS は 9〜28KB です（分ける前は、1つで 606KB、gzip で 165KB）。
+- 画面を足したら、`lazyPages.ts` に足します。App のテスト（`App.test.tsx`）は、`lazyPages` を、すぐ読み込む画面に差し替えて確かめるので、そちらの差し替えにも足します。
+
 ## 初回起動の設定
 
 初期設定が済んでいない環境では、API を起動する前に導入担当者が ASP.NET Core の設定 `Identity:SetupPassword`（環境変数名は `Identity__SetupPassword`）に設置先専用のパスワードを設定します。設定値はリポジトリに保存しません。

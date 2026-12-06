@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FleetPage } from '../pages/FleetPage';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
-import { ToolSettingsPage } from '../pages/ToolSettingsPage';
-import { ConsumablesPage } from '../pages/ConsumablesPage';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
-import { DevicesPage } from '../pages/DevicesPage';
 import { matchesQuery } from '../shared/utils/listing';
-import { MapEditPage } from '../pages/MapEditPage';
 import { MapPage } from '../pages/MapPage';
 import { useRoute, type Route } from './router';
 import type { Permissions } from '../features/auth/permissions';
@@ -14,10 +9,7 @@ import { useCurrentAccount, type Account } from '../features/auth/useCurrentAcco
 import { useIdentity } from '../features/auth/identity';
 import { MainLayout } from './layouts/MainLayout';
 import { screens, pagePermission, type ScreenKey } from './screens';
-import { StationPage } from '../pages/StationPage';
-import { DispatchPage } from '../pages/DispatchPage';
 import { fixProblem } from '../features/tool/station';
-import { UserDirectoryPage } from '../pages/UserDirectoryPage';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
 import { latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from '../features/alarm/messageList';
@@ -38,6 +30,7 @@ import { configurationNotice, type ConfigurationCommand } from '../features/tool
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
 import { cancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
+import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage } from './lazyPages';
 
 const noPermissions: Permissions = new Set();
 
@@ -525,7 +518,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         />
       ) : (
         <MainLayout {...frame} current={route.screen} title={screens.find((s) => s.key === route.screen)?.title ?? ''}>
-          {content(route)}
+          <Suspense fallback={<Loading what="画面" />}>{content(route)}</Suspense>
         </MainLayout>
       )}
       {leaving !== null && (
