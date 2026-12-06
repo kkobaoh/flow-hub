@@ -92,6 +92,14 @@ flowchart LR
 - Windows PowerShell 5.1 でも PowerShell 7 でも動きます。5.1 は BOM のない UTF-8 を読めないので、`.ps1` は BOM 付きの UTF-8 にします（`.editorconfig`）。
 - Vitest は、ドライブ文字が小文字の場所から流すとテストを見つけられないので、スクリプトの中で大文字にそろえています。
 
+## Node の版
+
+- 画面の開発と確かめには、**Node.js v24.14.1** を使います（`frontend/.nvmrc`、`frontend/package.json` の `engines`）。
+- **v24.15.0 は使いません。** Windows では、ときどきネイティブの異常（終了コード `0xC0000409`、メッセージなし）で落ちます。E2E の途中で Vite や Playwright のワーカーが止まり、「ユーザーとロールを読み込めませんでした」「サーバーとつないでいます」が出て、テストが落ちていました（plan.md LO-4）。
+  - 2026-12-06 に、初期設定の E2E で比べました。v24.15.0 では28回中6回落ち、v24.14.1 では10回中0回でした。似た報告：[nodejs/node#62991](https://github.com/nodejs/node/issues/62991)（v24.15.0 の Windows でのネイティブの異常。v24.14.1 では起きない）。
+  - `scripts/check.ps1` は、v24.15.0 なら始める前に止めます。決めた版と違う版なら、知らせてから流します。
+- 版を上げるときは、初期設定の E2E（`npx playwright test e2e/setup.spec.ts --project=setup`）を10回ほど流し、落ちないことを確かめてから、`.nvmrc` と `engines` を直します。
+
 ## 画面のバンドル
 
 - 地図（最初に開く画面）のほかの画面は、**開いたときに読みます**（`frontend/src/app/lazyPages.ts` の `React.lazy`）。はじめに読む量を減らし、Vite の「500KB を超えた」警告を出さないためです。初めて開く画面は、読み終えるまで「画面を読み込んでいます。」を出します。

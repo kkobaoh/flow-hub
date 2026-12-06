@@ -76,6 +76,18 @@ function Write-Summary {
     $results | Format-Table -AutoSize | Out-String | Write-Host
 }
 
+# Node の版を確かめる。Windows の v24.15.0 は、ときどきネイティブの異常（0xC0000409）で落ち、E2E の途中で Vite や
+# Playwright のワーカーが止まる（docs/development.md「Node の版」）。決めた版は frontend/.nvmrc
+$expectedNode = (Get-Content (Join-Path $frontend '.nvmrc') -TotalCount 1).Trim()
+$actualNode = (node --version).Trim().TrimStart('v')
+if ($actualNode -eq '24.15.0') {
+    Write-Host "Node v$actualNode は、E2E の途中で落ちることがあるので使えません。Node v$expectedNode を入れてください（frontend/.nvmrc）。" -ForegroundColor Red
+    exit 1
+}
+if ($actualNode -ne $expectedNode) {
+    Write-Host "Node v$actualNode で流します（決めた版は v$expectedNode。frontend/.nvmrc）。" -ForegroundColor Yellow
+}
+
 if ($Install) {
     Invoke-Step -Name '道具を入れる（dotnet tool restore）' -Directory $root -Command { dotnet tool restore }
     Invoke-Step -Name '画面の部品を入れる（npm ci）' -Directory $frontend -Command { npm ci }

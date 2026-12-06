@@ -4,7 +4,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 ## 使い方
 
-このディレクトリ（`frontend/`）で実行します。Node.js が要ります。
+このディレクトリ（`frontend/`）で実行します。Node.js **v24.14.1** が要ります（`.nvmrc`。v24.15.0 は Windows で落ちることがあるので使いません。docs/development.md「Node の版」）。
 
 | やること | コマンド |
 |---|---|
