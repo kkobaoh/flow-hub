@@ -78,16 +78,30 @@ public class ContextDependencyTests
     }
 
     [Fact]
-    public void 開発の道具はすべて決まりに載っていてサーバーのプロジェクトを参照しない()
+    public void 開発の道具はすべて決まりに載っていて決めた相手だけを参照する()
     {
         var tools = Path.Combine(RepositoryRoot, "tools");
         var csprojs = Directory.Exists(tools) ? Directory.GetFiles(tools, "*.csproj", SearchOption.AllDirectories) : [];
 
-        Assert.Equal(ContextRules.Tools.Order(StringComparer.Ordinal), csprojs.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+        Assert.Equal(ContextRules.Tools.Keys.Order(StringComparer.Ordinal), csprojs.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+        foreach (var csproj in csprojs)
+        {
+            var references = XDocument.Load(csproj)
+                .Descendants("ProjectReference")
+                .Select(e => Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value.Replace('\\', '/')));
+            Assert.Empty(references.Except(ContextRules.Tools[Path.GetFileNameWithoutExtension(csproj)!]));
+        }
+    }
+
+    [Fact]
+    public void サーバーのプロジェクトは開発の道具を参照しない()
+    {
+        var csprojs = Directory.GetFiles(Path.Combine(RepositoryRoot, "src"), "*.csproj", SearchOption.AllDirectories);
         var references = csprojs.SelectMany(csproj => XDocument.Load(csproj)
             .Descendants("ProjectReference")
-            .Select(e => (Project: Path.GetFileName(csproj), Reference: e.Attribute("Include")!.Value)));
-        Assert.Empty(references);
+            .Select(e => e.Attribute("Include")!.Value.Replace('\\', '/')));
+
+        Assert.DoesNotContain(references, r => r.Contains("/tools/", StringComparison.Ordinal));
     }
 
     private static string RepositoryRoot

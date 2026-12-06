@@ -4,6 +4,8 @@
     <InternalsVisibleTo Include="FlowHub.Api.Tests" />
     <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
     <InternalsVisibleTo Include="FlowHub.PerformanceTests" />
+    <InternalsVisibleTo Include="FlowHub.LayoutSimulator" />
+    <InternalsVisibleTo Include="FlowHub.LayoutSimulator.Tests" />
   </ItemGroup>
 
   <ItemGroup>

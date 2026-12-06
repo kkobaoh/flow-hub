@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FlowHub.AgvSimulator.Tests" />
+    <InternalsVisibleTo Include="FlowHub.LayoutSimulator" />
+    <InternalsVisibleTo Include="FlowHub.LayoutSimulator.Tests" />
   </ItemGroup>
 
 </Project>

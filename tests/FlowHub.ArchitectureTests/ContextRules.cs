@@ -72,13 +72,16 @@ internal static class ContextRules
     ];
 
     /// <summary>
-    /// <c>tools/</c> の開発の道具。どれも <c>src/</c> のプロジェクトを参照しない（AGV のシミュレーターは、通信の仕様だけを知る）。
+    /// <c>tools/</c> の開発の道具と、参照してよいプロジェクト（csproj のファイル名）。<c>src/</c> のプロジェクトは、どこからも参照されない。
     /// </summary>
-    public static readonly IReadOnlyList<string> Tools =
-    [
-        // AGV のシミュレーター：本物の AGV と同じく、HTTP でシステムにつなぐ
-        Name("AgvSimulator"),
-    ];
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Tools = new Dictionary<string, IReadOnlyList<string>>
+    {
+        // AGV のシミュレーター：本物の AGV と同じく、HTTP でシステムにつなぐ。通信の仕様だけを知り、src/ を参照しない
+        [Name("AgvSimulator")] = [],
+
+        // 構成を比べるシミュレーション：本物と同じシステムを早送りで動かすので、組み立てを参照する。AGV の動きは、AGV のシミュレーターのものを使う
+        [Name("LayoutSimulator")] = [Name("Api"), Name("AgvSimulator")],
+    };
 
     /// <summary>コンテキストごとに、参照してよい相手（イベントの購読の決まりにも使う）。</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> AllowedReferences { get; } =

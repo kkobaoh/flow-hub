@@ -33,6 +33,7 @@
     <Project Path="tests/FlowHub.Gateway.Tests/FlowHub.Gateway.Tests.csproj" />
     <Project Path="tests/FlowHub.Identity.Tests/FlowHub.Identity.Tests.csproj" />
     <Project Path="tests/FlowHub.IntegrationTests/FlowHub.IntegrationTests.csproj" />
+    <Project Path="tests/FlowHub.LayoutSimulator.Tests/FlowHub.LayoutSimulator.Tests.csproj" />
     <Project Path="tests/FlowHub.Map.Tests/FlowHub.Map.Tests.csproj" />
     <Project Path="tests/FlowHub.Notifications.Tests/FlowHub.Notifications.Tests.csproj" />
     <Project Path="tests/FlowHub.PathPlanning.Tests/FlowHub.PathPlanning.Tests.csproj" />
@@ -44,5 +45,6 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/FlowHub.AgvSimulator/FlowHub.AgvSimulator.csproj" />
+    <Project Path="tools/FlowHub.LayoutSimulator/FlowHub.LayoutSimulator.csproj" />
   </Folder>
 </Solution>

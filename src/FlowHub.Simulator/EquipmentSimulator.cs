@@ -85,8 +85,10 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         _afterNotified = afterNotified;
     }
 
-    /// <summary>今動いている頼みが、すべて終わるまで待つ（テスト用）。</summary>
-    internal async Task WhenIdleAsync()
+    /// <summary>
+    /// 通知する時刻が来た頼みが、すべて終わるまで待つ。時刻を手で進めるとき（テスト、早送りのシミュレーション）に、進めたあとで呼ぶ。
+    /// </summary>
+    public async Task WhenIdleAsync()
     {
         // 通知の中で次の頼みを足すことがあるので、通知する時刻が来た頼みがなくなるまで繰り返す。まだ時刻が来ていない頼みは待たない
         while (true)

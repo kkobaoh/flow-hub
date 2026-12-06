@@ -53,6 +53,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private volatile ScreenFeed? _screen;
     private readonly ILogger _logger;
     private HistoryPurger? _historyPurger;
+    private EquipmentSimulator? _simulator;
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -171,6 +172,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
         simulator.Attach(new ConsumablesSimulationTarget(consumables), system.AfterWorkAsync);
+        system._simulator = simulator;
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直し）のあとも、後始末をする
         traffic.AttachAfterBackgroundWork(system.AfterWorkAsync);
@@ -284,6 +286,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// HTTP のリクエスト、シミュレーターの通知、交通整理のタイマーのあとは、すべてここを通す。
     /// 失敗したら、ログに残して画面で知らせ、例外は外へ出さない（画面の操作は結果を先に返しているため。基本の原則5）。
     /// </summary>
+    /// <summary>
+    /// 装置・ステーション・上位システムのシミュレーターが、通知する時刻が来た頼みを通知し終えるまで待つ。
+    /// 時刻を手で進めるとき（早送りのシミュレーション）に、進めたあとで呼ぶ。
+    /// </summary>
+    public Task WhenSimulatorIdleAsync() => _simulator?.WhenIdleAsync() ?? Task.CompletedTask;
+
     public Task AfterWorkAsync(CancellationToken cancellationToken) =>
         AfterWorkFailures.RunAsync(DeliverAndPublishAsync, Notices, _logger, cancellationToken);
 

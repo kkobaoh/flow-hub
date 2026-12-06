@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    構成を比べるシミュレーション（開発の道具）。マップの作り、AGV の台数、ステーションの台数を変えた案を、早送りで流して比べる。
+    本物と同じ配車・交通整理・搬送計画・消耗品の管理を動かすので、組み立て（FlowHub.Api）を参照する。
+    AGV の動きは、AGV のシミュレーター（tools/FlowHub.AgvSimulator）のものを、HTTP を通さずに使う。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.LayoutSimulator.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.Api\FlowHub.Api.csproj" />
+    <ProjectReference Include="..\FlowHub.AgvSimulator\FlowHub.AgvSimulator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

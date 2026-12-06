@@ -1,0 +1,11 @@
+{
+  // 見本：初期データの構成（src/FlowHub.Api/InitialData/initial-data.json）で、AGV 2台
+  "name": "初期データ・AGV 2台",
+  "initialData": "../../../src/FlowHub.Api/InitialData/initial-data.json",
+  "agvs": [
+    { "id": "AGV-1", "panel": "SB", "heading": 270 },
+    { "id": "AGV-2", "panel": "SB2", "heading": 90 }
+  ],
+  "warmUpMinutes": 0,
+  "measureMinutes": 30
+}
