@@ -300,11 +300,11 @@ public class ManualCommandTests
     public async Task 行き止まりのパネルには後退で入れず前進で出られず回転もできない()
     {
         var (atS, _) = await OneManualAsync(new Pose("S", 270)); // 後退すると東の T へ
-        var (facingS, _) = await OneManualAsync(new Pose("T", 270)); // 前進すると西の S へ
         var (atT, _) = await OneManualAsync(new Pose("T", 90)); // 前進で入ったときの向き
 
         Assert.Equal(ManualStepResult.NotAllowed, await atS.ManualStepAsync(Agv1, new ManualBackward(), None));
-        Assert.Equal(ManualStepResult.NotAllowed, await facingS.ManualStepAsync(Agv1, new ManualForward(), None));
+        // T で西を向いていれば前進で S へ出られてしまうが、行き止まりのパネルには入ってくる向きでしか置けない（AS-5）
+        await Assert.ThrowsAsync<ArgumentException>(() => OneManualAsync(new Pose("T", 270)));
         Assert.Equal(ManualStepResult.NotAllowed, await atT.ManualStepAsync(Agv1, new ManualRotate(0), None));
         Assert.Equal(ManualStepResult.NotAllowed, await atT.ManualStepAsync(Agv1, new ManualFreeRotate(45), None));
         Assert.Equal(ManualStepResult.Accepted, await atT.ManualStepAsync(Agv1, new ManualBackward(), None));

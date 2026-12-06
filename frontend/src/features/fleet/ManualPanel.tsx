@@ -16,6 +16,11 @@ export interface DestinationOption {
   readonly label: string;
   /** 着いたときの向きが決まっているパネル（特殊消耗品受け渡しパネル。キャリアを下ろす角度）なら、その向き。 */
   readonly fixedArrival?: Heading;
+  /**
+   * 行き止まりのパネル（受け渡しパネル、待機パネル）なら、前進で入ってくる向き。後退でだけ出て回転できないので、
+   * そこにいる AGV はいつもこの向き（位置リセットでは、この向きだけを選べる）。
+   */
+  readonly deadEndHeading?: Heading;
 }
 
 export interface ManualPanelProps {

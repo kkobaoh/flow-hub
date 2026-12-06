@@ -33,6 +33,25 @@ function choose(el: HTMLSelectElement, value: string) {
 }
 
 describe('PositionDialog', () => {
+  it('行き止まりのパネルを選んだら、向きは入ってくる向きだけを選べる', () => {
+    const onConfirm = vi.fn();
+    const deadEnd = [
+      { id: panelId('SB'), label: 'SB（待機パネル）', deadEndHeading: heading(270) },
+      { id: panelId('P3'), label: 'P3' },
+    ];
+    const { container } = render(<PositionDialog {...props({ panels: deadEnd, initial: { panel: panelId('P3'), heading: heading(90) }, onConfirm })} />);
+
+    choose(select(container, 'パネル'), 'SB');
+
+    expect([...select(container, '向き').options].map((o) => o.value)).toEqual(['270']);
+    expect(dialog(container).textContent).toContain('入ってくる向き');
+    click(byText(container, '位置リセットする'));
+    expect(onConfirm).toHaveBeenCalledWith({ panel: 'SB', heading: 270 });
+
+    choose(select(container, 'パネル'), 'P3');
+    expect([...select(container, '向き').options].map((o) => o.value)).toEqual(['', '0', '90', '180', '270']);
+  });
+
   it('十字の上まで動かしてから行うことを伝え、パネルと 0・90・180・270 度の向きを選ばせる', () => {
     const { container } = render(<PositionDialog {...props()} />);
 

@@ -21,6 +21,40 @@ public class MapSnapshotTests
     private static MapValidationErrorCode[] ErrorCodes(MapSnapshotResult result) =>
         result.Errors.Select(e => e.Code).ToArray();
 
+    // ---- 行き止まりのパネルの向き（位置リセット。plan.md AS-5） ----
+
+    [Fact]
+    public void 行き止まりのパネルに入ってくる向きはつながりの向きでつながりが逆向きなら反対の向き()
+    {
+        // SB ─ A ─ T（つながりは A→SB を 270度、A→T を 90度、T→… は逆向きに書いたもの）
+        var map = MapSnapshot.Create(
+            [Standby("SB"), Normal("A"), Transfer("T")],
+            [Connect("A", "SB", heading: 270), Connect("T", "A", heading: 270)]).Snapshot;
+
+        Assert.Equal(new Heading(270), map.EntryHeadingOf(new PanelId("SB")));
+        Assert.Equal(new Heading(90), map.EntryHeadingOf(new PanelId("T")));
+    }
+
+    [Fact]
+    public void 行き止まりのパネルには入ってくる向きでだけ置けほかのパネルにはどの向きでも置ける()
+    {
+        var map = MapSnapshot.Create([Standby("SB"), Normal("A")], [Connect("A", "SB", heading: 270)]).Snapshot;
+
+        Assert.True(map.AllowsHeadingAt(new PanelId("SB"), new Heading(270)));
+        Assert.False(map.AllowsHeadingAt(new PanelId("SB"), new Heading(90)));
+        Assert.True(map.AllowsHeadingAt(new PanelId("A"), new Heading(90)));
+        Assert.True(map.AllowsHeadingAt(new PanelId("A"), new Heading(180)));
+    }
+
+    [Fact]
+    public void 行き止まりでないパネルに入ってくる向きを聞くのは誤り()
+    {
+        var map = MapSnapshot.Create([Standby("SB"), Normal("A")], [Connect("A", "SB", heading: 270)]).Snapshot;
+
+        Assert.Throws<ArgumentException>(() => map.EntryHeadingOf(new PanelId("A")));
+        Assert.Throws<ArgumentException>(() => map.EntryHeadingOf(new PanelId("Z")));
+    }
+
     // ---- 特殊消耗品受け渡しパネル ----
 
     [Fact]

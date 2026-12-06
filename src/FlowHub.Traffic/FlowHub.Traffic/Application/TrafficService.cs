@@ -665,9 +665,19 @@ public sealed class TrafficService(
     /// <summary>位置のパネルが、今のマップにあることを確かめる。</summary>
     private void RequireOnMap(Pose position)
     {
-        if (!CurrentMap().Panels.Any(panel => panel.Id.Value == position.NodeId))
+        var map = CurrentMap();
+        var panel = new PanelId(position.NodeId);
+        if (!map.Panels.Any(p => p.Id == panel))
         {
             throw new ArgumentException($"パネル {position.NodeId} は、今のマップにありません。", nameof(position));
+        }
+
+        // 行き止まりのパネルは、前進でだけ入り、後退でだけ出て、回転できない。ほかの向きでは動けないので、置かせない
+        if (!map.AllowsHeadingAt(panel, new Heading(position.Heading)))
+        {
+            throw new ArgumentException(
+                $"パネル {position.NodeId} は行き止まり（受け渡しパネルか待機パネル）なので、向きは入ってくる向きの {map.EntryHeadingOf(panel).Degrees}度にしてください。",
+                nameof(position));
         }
     }
 

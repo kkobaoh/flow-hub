@@ -55,6 +55,34 @@ public sealed class MapSnapshot
             ? MapSnapshotResult.Valid(new MapSnapshot(panelArray, connectionArray, drawing))
             : MapSnapshotResult.Invalid(errors);
     }
+
+    /// <summary>
+    /// 行き止まりのパネル（受け渡しパネル、待機パネル）に、前進で入ってきたときの向き。前進でだけ入り、後退でだけ出て、回転できないので、
+    /// そこにいる AGV は、いつもこの向き（docs/domain.md「パネルの種類」）。
+    /// </summary>
+    /// <exception cref="ArgumentException">パネルがないか、行き止まりでないとき。</exception>
+    public Heading EntryHeadingOf(PanelId panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (Panels.FirstOrDefault(p => p.Id == panel) is not { IsDeadEnd: true })
+        {
+            throw new ArgumentException($"パネル {panel} は、このマップの行き止まりのパネルではありません。", nameof(panel));
+        }
+
+        // 検証済みなので、行き止まりのパネルのつながりは1本だけ
+        var connection = Connections.Single(c => c.From == panel || c.To == panel);
+        return connection.To == panel ? connection.Heading : connection.Heading.Reverse();
+    }
+
+    /// <summary>このパネルに、この向きで止まっていられるか。行き止まりのパネルでは入ってくる向きだけ、ほかのパネルはどの向きでもよい。</summary>
+    /// <exception cref="ArgumentException">パネルがないとき。</exception>
+    public bool AllowsHeadingAt(PanelId panel, Heading heading)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        ArgumentNullException.ThrowIfNull(heading);
+        var found = Panels.FirstOrDefault(p => p.Id == panel) ?? throw new ArgumentException($"パネル {panel} は、このマップにありません。", nameof(panel));
+        return !found.IsDeadEnd || EntryHeadingOf(panel) == heading;
+    }
 }
 
 /// <summary>

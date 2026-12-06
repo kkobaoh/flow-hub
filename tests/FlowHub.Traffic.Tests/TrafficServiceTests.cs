@@ -276,6 +276,37 @@ public class TrafficServiceTests
     }
 
     [Fact]
+    public async Task 行き止まりのパネルには入ってくる向きでだけ位置リセットできる()
+    {
+        // T（受け渡しパネル）には、B から 0度で前進して入る。後退でだけ出て回転できないので、ほかの向きでは動けない（AS-5）
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var other = new AgvId("AGV-2");
+        service.RegisterAgv(other, Motion);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("T", 180), CancellationToken.None));
+        Assert.Contains("0度", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(AgvPosition.Unknown, service.GetAgv(other).Position);
+        Assert.True(await service.ResetPositionAsync(other, new Pose("T", 0), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 切り離しから戻すときも行き止まりのパネルには入ってくる向きでだけ置ける()
+    {
+        var (service, _, _) = await ReadyAt(new Pose("A", 0));
+        var other = new AgvId("AGV-2");
+        service.RegisterAgv(other, Motion);
+        await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None);
+        await service.HandleCommandRequestAsync(other, -1, CancellationToken.None);
+        await service.HandlePositionResetCompletedAsync(other, 1, CancellationToken.None);
+        await service.ChangeControlStatusAsync(other, ControlStatus.Locked, PositionReset.None, CancellationToken.None);
+        await service.ChangeControlStatusAsync(other, ControlStatus.Detached, PositionReset.None, CancellationToken.None);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.ChangeControlStatusAsync(other, ControlStatus.Auto, PositionReset.To(T, new Heading(90)), CancellationToken.None));
+        Assert.Equal(ControlStatus.Detached, service.GetAgv(other).Control);
+    }
+
+    [Fact]
     public async Task 回転から始まる経路では回転の完了を受けて次の区間を渡し着いたら知らせる()
     {
         // A で 90度を向いている。0度の方向の B へは、まず 0度へ回転してから前進する

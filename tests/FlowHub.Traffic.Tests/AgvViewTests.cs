@@ -29,7 +29,10 @@ public class AgvViewTests
             where TEvent : IIntegrationEvent => Task.CompletedTask;
     }
 
-    /// <summary>N →(180度) M →(180度) S の通路。AGV は N で南（180度）を向いて待機中。</summary>
+    /// <summary>
+    /// N →(180度) M →(180度) S の通路。AGV は N で南（180度）を向いて待機中。
+    /// N が行き止まりのパネルなら、M から入ってくる向き（北、0度）を向いている。
+    /// </summary>
     /// <param name="startType">N の種類。</param>
     private static async Task<TrafficService> ReadyAsync(PanelType startType = PanelType.Normal)
     {
@@ -42,7 +45,7 @@ public class AgvViewTests
             ]).Snapshot!);
         var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("N", 180), None);
+        await service.ResetPositionAsync(Agv, new Pose("N", startType is PanelType.Transfer or PanelType.Standby ? 0 : 180), None);
         await service.HandleCommandRequestAsync(Agv, -1, None);
         await service.HandlePositionResetCompletedAsync(Agv, 1, None);
         return service;
