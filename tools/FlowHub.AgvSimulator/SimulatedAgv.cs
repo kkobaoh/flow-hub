@@ -62,9 +62,9 @@ internal sealed class SimulatedAgv
     {
         ArgumentNullException.ThrowIfNull(commands);
         var output = new List<AgvNotification>();
-        AdvanceCore(now, output);
         foreach (var command in commands)
         {
+            AdvanceCore(now, output); // 先に受けた、待たずに終わるコマンドを先に終える（通知の順を、受けた順にそろえる）
             switch (command)
             {
                 case EmergencyStopCommand:
@@ -116,6 +116,15 @@ internal sealed class SimulatedAgv
 
         AdvanceCore(now, output); // 待たずに終わるコマンドは、ここで終える
         return output;
+    }
+
+    /// <summary>
+    /// 再起動したときに、システムが把握していた位置から始める（GET position の応答）。位置リセットとちがい、通知は出さない。
+    /// </summary>
+    public void RestorePosition(AgvPosition position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        (Panel, Heading) = (position.Panel, position.Heading);
     }
 
     /// <summary>時刻を進め、その時刻までに終えた動作の完了と、充電残量の変化を、起きた順に返す。</summary>

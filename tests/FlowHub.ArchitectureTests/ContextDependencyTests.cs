@@ -77,6 +77,19 @@ public class ContextDependencyTests
         Assert.DoesNotContain(references, r => r.Reference.Replace('\\', '/').Contains("/src/", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void 開発の道具はすべて決まりに載っていてサーバーのプロジェクトを参照しない()
+    {
+        var tools = Path.Combine(RepositoryRoot, "tools");
+        var csprojs = Directory.Exists(tools) ? Directory.GetFiles(tools, "*.csproj", SearchOption.AllDirectories) : [];
+
+        Assert.Equal(ContextRules.Tools.Order(StringComparer.Ordinal), csprojs.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+        var references = csprojs.SelectMany(csproj => XDocument.Load(csproj)
+            .Descendants("ProjectReference")
+            .Select(e => (Project: Path.GetFileName(csproj), Reference: e.Attribute("Include")!.Value)));
+        Assert.Empty(references);
+    }
+
     private static string RepositoryRoot
     {
         get

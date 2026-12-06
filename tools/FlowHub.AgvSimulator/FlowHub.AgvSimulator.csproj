@@ -5,6 +5,7 @@
     src/ のプロジェクトは参照しない（通信の仕様だけを知る。アーキテクチャテストで守らせる）。
   -->
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

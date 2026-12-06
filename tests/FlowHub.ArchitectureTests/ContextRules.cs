@@ -71,6 +71,15 @@ internal static class ContextRules
         Rule("Api", ProjectRole.Host),
     ];
 
+    /// <summary>
+    /// <c>tools/</c> の開発の道具。どれも <c>src/</c> のプロジェクトを参照しない（AGV のシミュレーターは、通信の仕様だけを知る）。
+    /// </summary>
+    public static readonly IReadOnlyList<string> Tools =
+    [
+        // AGV のシミュレーター：本物の AGV と同じく、HTTP でシステムにつなぐ
+        Name("AgvSimulator"),
+    ];
+
     /// <summary>コンテキストごとに、参照してよい相手（イベントの購読の決まりにも使う）。</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> AllowedReferences { get; } =
         Projects.Where(p => p.Role == ProjectRole.Context).ToDictionary(p => p.Name, p => p.MayReference);
