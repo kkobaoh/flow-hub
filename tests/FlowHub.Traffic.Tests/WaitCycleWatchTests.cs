@@ -279,4 +279,40 @@ public class WaitCycleWatchTests
         Assert.Equal([Agv1, Agv2], Assert.Single(events.Published.OfType<EscapeImpossible>()).Agvs);
         Assert.Empty(events.Published.OfType<AgvEscaped>());
     }
+
+    [Fact]
+    public async Task 互いに相手のいる行き止まりを行き先にして計画が立たない2台も待ちの輪として逃がす()
+    {
+        // 交差点 M の北に受け渡しパネル D1、南に受け渡しパネル ST、東に待機パネル S。本物の全台の計画を使う
+        var store = InMemoryMap.Create();
+        store.Publish(MapSnapshot.Create(
+            [
+                new Panel(P("M"), PanelType.Normal, false),
+                new Panel(P("D1"), PanelType.Transfer, false),
+                new Panel(P("ST"), PanelType.Transfer, false),
+                new Panel(P("S"), PanelType.Standby, false),
+            ],
+            [
+                new Connection(P("M"), P("D1"), 800, new Heading(0), OneWay: false),
+                new Connection(P("M"), P("ST"), 800, new Heading(180), OneWay: false),
+                new Connection(P("M"), P("S"), 800, new Heading(90), OneWay: false),
+            ]).Snapshot!);
+        var clock = new ManualTimeProvider();
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(store, events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
+        await ReadyAsync(service, Agv1, new Pose("D1", 0));
+        await ReadyAsync(service, Agv2, new Pose("ST", 180));
+        service.SetHasTransport(Agv1, true);
+        service.SetHasTransport(Agv2, true);
+
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None));
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None));
+        clock.Advance(Delay);
+        Assert.Equal([Agv1, Agv2], Assert.Single(events.Published.OfType<WaitCycleDetected>()).Agvs);
+        clock.Advance(Delay);
+
+        var escaped = Assert.Single(events.Published.OfType<AgvEscaped>());
+        Assert.Equal((Agv2, P("S")), (escaped.Agv, escaped.Standby)); // 必要時刻が遅いほう
+        Assert.Contains("必要時刻", escaped.Reason, StringComparison.Ordinal);
+    }
 }

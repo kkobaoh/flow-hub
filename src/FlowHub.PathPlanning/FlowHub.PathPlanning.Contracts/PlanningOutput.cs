@@ -47,7 +47,14 @@ public enum PlanStatus
 /// AGV ごとの計画。
 /// </summary>
 /// <param name="Actions">時刻つきの動作の並び（すでに渡した動作も含む）。</param>
-public sealed record AgentPlan(string AgentId, PlanStatus Status, IReadOnlyList<TimedAction> Actions);
+public sealed record AgentPlan(string AgentId, PlanStatus Status, IReadOnlyList<TimedAction> Actions)
+{
+    /// <summary>
+    /// 塞がれていて行けない（<see cref="PlanStatus.Blocked"/>）ときの、塞いでいる AGV。ほかの AGV をすべて無視したときの、
+    /// 行き先までの一番近い経路の上（行き先を含む）に、計画で止まり続けることになっている AGV（ID の順）。それ以外のときは空。
+    /// </summary>
+    public IReadOnlyList<string> BlockedBy { get; init; } = [];
+}
 
 /// <summary>
 /// 全台の経路の計画の結果。

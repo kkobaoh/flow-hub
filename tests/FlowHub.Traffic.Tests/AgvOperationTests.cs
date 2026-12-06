@@ -1,4 +1,5 @@
 using FlowHub.Map.Contracts;
+using FlowHub.PathPlanning.Contracts;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Domain;
@@ -158,5 +159,39 @@ public class AgvOperationTests
         var reservations = new PanelReservations();
 
         Assert.Empty(WaitGraphs.Of([Idle(Agv1), Idle(Agv2)], reservations, gate: null));
+    }
+
+    [Fact]
+    public void 塞がれていて計画が立たないAGVは塞いでいるAGVを待っている()
+    {
+        // 行き止まりの2台が、互いに相手のいるパネルを行き先にしている（docs/domain.md「保険：デッドロックを検出して解消する」）
+        var agv1 = Idle(Agv1);
+        agv1.Destination = new PanelId("S");
+        agv1.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+        var agv2 = Idle(Agv2);
+        agv2.Destination = new PanelId("W");
+        agv2.SetPlanResult(PlanStatus.Blocked, [Agv1]);
+
+        var graph = WaitGraphs.Of([agv1, agv2], new PanelReservations(), gate: null);
+
+        Assert.Equal([Agv2], graph[Agv1]);
+        Assert.Equal([Agv1], graph[Agv2]);
+        Assert.Equal([Agv1, Agv2], WaitCycles.Find(graph));
+    }
+
+    [Fact]
+    public void 塞いでいる相手は塞がれていて行けないときだけ持つ()
+    {
+        var agv = Idle(Agv1);
+        agv.Destination = new PanelId("S");
+        agv.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+
+        agv.SetPlanResult(PlanStatus.Planned, [Agv2]);
+        Assert.Empty(agv.BlockedBy);
+
+        agv.SetPlanResult(PlanStatus.Blocked, [Agv2]);
+        agv.DropDestination();
+        Assert.Null(agv.PlanStatus);
+        Assert.Empty(agv.BlockedBy);
     }
 }

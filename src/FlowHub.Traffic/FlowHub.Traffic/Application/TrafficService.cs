@@ -618,7 +618,7 @@ public sealed class TrafficService(
         {
             RefuseUnlessSystemControlled(entry);
             entry.Destination = null;
-            entry.PlanStatus = null;
+            entry.SetPlanResult(null, []);
             entry.Travel.CancelRoute();
             ReplanAll();
             return true;
@@ -1093,7 +1093,7 @@ public sealed class TrafficService(
             && travel.Position?.NodeId == destination.Value)
         {
             entry.Destination = null;
-            entry.PlanStatus = null;
+            entry.SetPlanResult(null, []);
             if (entry.Control != ControlStatus.Manual)
             {
                 entry.PendingEvents.Add(metadata => new AgvArrived(metadata, travel.Id, destination)); // マニュアルの行き先は知らせない
@@ -1182,7 +1182,7 @@ public sealed class TrafficService(
         _passingGate.Update(result.PassingOrder);
         foreach (var (entry, plan) in ordered.Zip(result.Plans))
         {
-            entry.PlanStatus = entry.Destination is null ? null : plan.Status;
+            entry.SetPlanResult(entry.Destination is null ? null : plan.Status, [.. plan.BlockedBy.Select(id => new AgvId(id))]);
             var travel = entry.Travel;
             IReadOnlyList<TravelSection> sections = plan.Status == PlanStatus.Planned
                 ? TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions.Skip(travel.CommittedCommands.Count)), specialPanels)
@@ -1235,7 +1235,7 @@ public sealed class TrafficService(
         }
 
         _passingGate.Append(travel.Id, result.PassingOrder);
-        entry.PlanStatus = plan.Status;
+        entry.SetPlanResult(plan.Status, []);
         var sections = TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions), SpecialPanelHeadings());
         if (sections.Count > 0)
         {

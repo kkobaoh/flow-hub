@@ -151,6 +151,7 @@ internal static class WaitGraphs
     /// <summary>
     /// 待ちのグラフを作る。次の区間を渡してもらえずにいる AGV が、その区間のパネルを予約している AGV と、
     /// そのパネルを先に通る予定の AGV を待っている。マニュアルで1つずつ動かしている AGV と、逃がしている AGV は、通る順番を待たないので入れない。
+    /// 塞がれていて計画が立たない AGV は、全台の計画が返した、塞いでいる AGV を待っている（計画で動かせない AGV は入れない）。
     /// </summary>
     /// <param name="gate">パネルごとの通る順番。計画がまだなければ null。</param>
     public static Dictionary<AgvId, IReadOnlyCollection<AgvId>> Of(IEnumerable<AgvOperation> agvs, PanelReservations reservations, PassingOrderGate? gate)
@@ -161,6 +162,12 @@ internal static class WaitGraphs
         foreach (var agv in agvs)
         {
             var id = agv.Travel.Id;
+            if (agv.PlanStatus == PlanStatus.Blocked && !agv.IsFixedInPlan && agv.BlockedBy.Count > 0)
+            {
+                graph[id] = agv.BlockedBy;
+                continue;
+            }
+
             var panels = agv.Travel.WaitingPanels;
             if (panels.Count == 0 || agv.IsManualStepping || agv.EscapingTo is not null)
             {

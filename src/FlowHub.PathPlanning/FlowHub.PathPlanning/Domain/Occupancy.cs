@@ -73,6 +73,10 @@ internal sealed class Occupancy
     public IEnumerable<string> ProvisionalOwnersAt(string node) =>
         _reservations.TryGetValue(node, out var list) ? list.Where(r => r.Provisional).Select(r => r.Owner) : [];
 
+    /// <summary>そのノードに止まり続ける（ずっと使う）AGV。仮の予約は入れない。</summary>
+    public IEnumerable<string> StayingOwnersAt(string node) =>
+        _reservations.TryGetValue(node, out var list) ? list.Where(r => !r.Provisional && r.End == Forever).Select(r => r.Owner) : [];
+
     /// <summary>ノードごとの、使う AGV（使い始めの順。同じ時刻なら、予約した順）。</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> PassingOrder() =>
         _reservations

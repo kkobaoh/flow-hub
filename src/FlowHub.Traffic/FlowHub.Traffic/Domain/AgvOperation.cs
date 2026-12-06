@@ -56,7 +56,21 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     public long RequestOrder { get; set; }
 
     /// <summary>行き先への計画の結果。行き先がなければ null。</summary>
-    public PlanStatus? PlanStatus { get; set; }
+    public PlanStatus? PlanStatus { get; private set; }
+
+    /// <summary>
+    /// 塞がれていて行けない（<see cref="PlanStatus.Blocked"/>）ときの、塞いでいる AGV（全台の計画が返す）。それ以外のときは空。
+    /// 待ちのグラフで、この AGV が待っている相手にする。
+    /// </summary>
+    public IReadOnlyList<AgvId> BlockedBy { get; private set; } = [];
+
+    /// <summary>行き先への計画の結果を設定する。塞いでいる AGV は、塞がれていて行けないときだけ持つ。</summary>
+    public void SetPlanResult(PlanStatus? status, IReadOnlyList<AgvId> blockedBy)
+    {
+        ArgumentNullException.ThrowIfNull(blockedBy);
+        PlanStatus = status;
+        BlockedBy = status == FlowHub.PathPlanning.Contracts.PlanStatus.Blocked ? [.. blockedBy] : [];
+    }
 
     /// <summary>前の計画で、止まっているので障害物にした（再開したら、計画を立て直す）。</summary>
     public bool WasObstacle { get; set; }
@@ -143,7 +157,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     {
         Destination = null;
         EscapingTo = null;
-        PlanStatus = null;
+        SetPlanResult(null, []);
         if (Travel.RemainingSections.Count > 0)
         {
             Travel.SetRoute([], dispatchNow: false);

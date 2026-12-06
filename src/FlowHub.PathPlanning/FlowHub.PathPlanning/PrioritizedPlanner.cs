@@ -174,9 +174,34 @@ public sealed class PrioritizedPlanner(TimeProvider? clock = null) : IPathPlanne
                 .Select(state => new AgentPlan(
                     state.Agent.Id,
                     state.Status!.Value,
-                    state.Committed.Concat(state.Planned).Select(s => new TimedAction(s.Action, TimeSpan.FromTicks(s.Start), TimeSpan.FromTicks(s.End))).ToArray()))
+                    state.Committed.Concat(state.Planned).Select(s => new TimedAction(s.Action, TimeSpan.FromTicks(s.Start), TimeSpan.FromTicks(s.End))).ToArray())
+                {
+                    BlockedBy = state.Status == PlanStatus.Blocked ? BlockersOf(state) : [],
+                })
                 .ToArray();
             return new PlanningResult(plans, _occupancy.PassingOrder());
+        }
+
+        /// <summary>
+        /// 塞がれていて行けない AGV を塞いでいる AGV（全台を計画し終えてから求める）。ほかの AGV をすべて無視したときの、
+        /// 行き先までの一番近い経路の上（行き先を含む）に、止まり続けることになっている AGV（ID の順）。
+        /// </summary>
+        private string[] BlockersOf(AgentState state)
+        {
+            if (state.Agent.Goal is not AgentGoal goal
+                || SafeIntervalSearch.Search(GraphFor(state), new Occupancy(), ignoreProvisional: false, state.Agent.Motion, state.Pose, state.EndTime, goal, _horizon) is not { } steps)
+            {
+                return [];
+            }
+
+            return steps
+                .Select(step => step.Action is MoveAction move ? move.To : null)
+                .OfType<string>()
+                .SelectMany(_occupancy.StayingOwnersAt)
+                .Where(owner => owner != state.Agent.Id)
+                .Distinct()
+                .Order(StringComparer.Ordinal)
+                .ToArray();
         }
 
         /// <param name="evacuate">通り道を塞いでいるので繰り上げた。行き先がなく動かせるなら、待機パネルへどかす。</param>

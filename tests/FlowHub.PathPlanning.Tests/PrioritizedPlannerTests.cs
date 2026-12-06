@@ -150,6 +150,30 @@ public class PrioritizedPlannerTests
         Assert.Empty(PlanOf(result, "AGV-1").Actions);
     }
 
+    [Fact]
+    public void 塞がれていて行けないときは一番近い経路の上に止まり続けるAGVを塞いでいる相手として返す()
+    {
+        // 行き止まりの D1 と ST にいる2台が、互いに相手のいるパネルを行き先にする
+        var map = new PlanningMap(
+            [DeadEnd("D1"), Normal("M"), DeadEnd("ST"), Normal("X")],
+            [Edge("M", "D1", 180), Edge("M", "ST", 0), Edge("M", "X", 90)]);
+
+        var result = Plan(map, [Agent("AGV-1", "D1", 180, goal: "ST"), Agent("AGV-2", "ST", 0, goal: "D1")]);
+
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
+        Assert.Equal(["AGV-2"], PlanOf(result, "AGV-1").BlockedBy);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-2").Status);
+        Assert.Equal(["AGV-1"], PlanOf(result, "AGV-2").BlockedBy);
+    }
+
+    [Fact]
+    public void 計画できたAGVには塞いでいる相手がない()
+    {
+        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")]);
+
+        Assert.Empty(PlanOf(result, "AGV-1").BlockedBy);
+    }
+
     // ---- 計画が立てられないとき ----
 
     [Fact]
@@ -168,6 +192,7 @@ public class PrioritizedPlannerTests
         var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")], obstacles: [new PlanningObstacle("AGV-9", ["B"])]);
 
         Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
+        Assert.Equal(["AGV-9"], PlanOf(result, "AGV-1").BlockedBy);
         Assert.Equal(["AGV-9"], result.PassingOrder["B"]);
     }
 
@@ -177,6 +202,7 @@ public class PrioritizedPlannerTests
         var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")], horizon: TimeSpan.FromSeconds(2));
 
         Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
+        Assert.Empty(PlanOf(result, "AGV-1").BlockedBy);
     }
 
     // ---- 動き方の決まり ----
