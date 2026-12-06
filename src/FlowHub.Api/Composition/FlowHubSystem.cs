@@ -53,6 +53,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private volatile ScreenFeed? _screen;
     private readonly ILogger _logger;
     private HistoryPurger? _historyPurger;
+    private EventSubscriptions? _subscriptions;
     private EquipmentSimulator? _simulator;
 
     private FlowHubSystem(
@@ -166,6 +167,8 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, loggerFactory.CreateLogger<MapPublisher>());
         var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
+
+        system._subscriptions = subscriptions;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -286,6 +289,14 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// HTTP のリクエスト、シミュレーターの通知、交通整理のタイマーのあとは、すべてここを通す。
     /// 失敗したら、ログに残して画面で知らせ、例外は外へ出さない（画面の操作は結果を先に返しているため。基本の原則5）。
     /// </summary>
+    /// <summary>
+    /// 組み立てたあとに、イベントの購読を足す。構成を比べるシミュレーション（tools/FlowHub.LayoutSimulator）が、数字を集めるために使う。
+    /// コンテキストの購読は、ここではなく、コンテキストごとの Subscriptions.cs に書く。
+    /// </summary>
+    public void Subscribe<TEvent>(Func<IEventSubscriber<TEvent>> createHandler)
+        where TEvent : IIntegrationEvent =>
+        (_subscriptions ?? throw new InvalidOperationException("まだ組み立てていません。")).Subscribe(createHandler);
+
     /// <summary>
     /// 装置・ステーション・上位システムのシミュレーターが、通知する時刻が来た頼みを通知し終えるまで待つ。
     /// 時刻を手で進めるとき（早送りのシミュレーション）に、進めたあとで呼ぶ。

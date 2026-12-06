@@ -2,6 +2,8 @@ using System.Text.Json;
 using FlowHub.AgvSimulator;
 using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Gateway.Agv;
 using FlowHub.Map.Contracts;
@@ -15,9 +17,9 @@ namespace FlowHub.LayoutSimulator;
 
 /// <summary>流した結果の要約。</summary>
 /// <param name="Simulated">流した時間（仮の時刻で）。</param>
-/// <param name="FinishedTransports">AGV を割り当てたあと、終えた搬送の数。</param>
-/// <param name="ConsumablesUsed">装置が使い終えた消耗品の数。</param>
-internal sealed record RunSummary(string Name, TimeSpan Simulated, int FinishedTransports, int ConsumablesUsed);
+/// <param name="ConsumablesUsed">装置が使い終えた消耗品の数（ならしの時間も含む）。</param>
+/// <param name="Report">数えた結果（ならしの時間を除く）。</param>
+internal sealed record RunSummary(string Name, TimeSpan Simulated, int ConsumablesUsed, RunReport Report);
 
 /// <summary>
 /// シナリオを、早送りで流す。本物と同じシステム（配車・交通整理・搬送計画・消耗品の管理）を、仮の時刻で組み立て、
@@ -51,7 +53,13 @@ internal static class SimulationRun
                 HasSetupPassword: true); // 画面は使わないが、起動の確かめを通すため
             using var system = await FlowHubSystem.StartAsync(settings, clock, loggers, cancellationToken).ConfigureAwait(false);
 
-            var motion = scenario.Agv with { ChargePanels = ChargePanelsOf(scenario.InitialData) };
+            var chargePanels = ChargePanelsOf(scenario.InitialData);
+            var motion = scenario.Agv with { ChargePanels = chargePanels };
+            var metrics = new RunMetrics(Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes));
+            system.Subscribe(() => new Listener<TransportCompleted>(e => metrics.Completed(e.Transport, clock.GetUtcNow())));
+            system.Subscribe(() => new Listener<TransportCanceled>(e => metrics.Canceled(e.Transport, clock.GetUtcNow())));
+            system.Subscribe(() => new Listener<WaitCycleDetected>(_ => metrics.WaitCycleDetected(clock.GetUtcNow())));
+            system.Subscribe(() => new Listener<AgvEscaped>(_ => metrics.Escaped(clock.GetUtcNow())));
             var link = new AgvLink(system.Traffic);
             var agvs = new List<AgvBridge>();
             foreach (var placement in scenario.Agvs)
@@ -67,16 +75,11 @@ internal static class SimulationRun
                 ? new DeviceDemand(system.Consumables, demandSettings, new Random(scenario.Seed), system.AfterWorkAsync)
                 : null;
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
-            var assigned = new HashSet<TransportId>();
-            var finished = 0;
+            var placed = scenario.Agvs.Select(a => new AgvId(a.Id)).ToHashSet();
             while (true)
             {
                 await SettleAsync(system, agvs, demand, clock, cancellationToken).ConfigureAwait(false);
-
-                // 割り当てた搬送が一覧からなくなったら、終えた
-                var now = system.Dispatching.ListTransports().Where(t => t.Progress is AssignedTo).Select(t => t.Transport).ToHashSet();
-                finished += assigned.Count(id => !now.Contains(id));
-                assigned = now;
+                metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels));
 
                 if (clock.GetUtcNow() >= end)
                 {
@@ -94,7 +97,7 @@ internal static class SimulationRun
                 }
             }
 
-            return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, finished, demand?.Used ?? 0);
+            return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, demand?.Used ?? 0, metrics.Finish(clock.GetUtcNow()));
         }
         finally
         {
@@ -132,6 +135,55 @@ internal static class SimulationRun
             }
         }
         while (changed);
+    }
+
+    /// <summary>今の様子を、数えるための形にする。</summary>
+    private static Observation Observe(FlowHubSystem system, DeviceDemand? demand, HashSet<AgvId> placed, string[] chargePanels)
+    {
+        var listings = system.Dispatching.ListTransports();
+        var transports = listings.Select(t => new TransportObservation(t.Transport, t.NeededBy, t.Progress switch
+        {
+            AssignedTo { Stage: AssignedTransportStage.RaisingAtDestination } => TransportPhase.Unloaded,
+            AssignedTo { Stage: AssignedTransportStage.Interrupted or AssignedTransportStage.InterruptedDuringTransfer } => TransportPhase.Interrupted,
+            _ => TransportPhase.Underway,
+        })).ToArray();
+
+        // ものを載せているのは、搬送元で積み始めてから搬送先で降ろし終えるまでと、取りやめで積んだまま止まっている間
+        var carrying = listings
+            .Select(t => t.Progress)
+            .OfType<AssignedTo>()
+            .Where(a => a.Stage is AssignedTransportStage.TransferringAtSource or AssignedTransportStage.RaisingAtSource
+                or AssignedTransportStage.MovingToDestination or AssignedTransportStage.LoweringAtDestination or AssignedTransportStage.TransferringAtDestination)
+            .Select(a => a.Agv)
+            .ToHashSet();
+        var agvs = system.Traffic.ListAgvs()
+            .Where(view => placed.Contains(view.Id))
+            .Select(view => new AgvObservation(
+                view.Id,
+                AgvActivities.Of(
+                    view,
+                    onChargingPin: view.Position is KnownAgvPosition { Panel: var panel } && chargePanels.Contains(panel.Value, StringComparer.Ordinal),
+                    loaded: carrying.Contains(view.Id) || system.Dispatching.IsLoaded(view.Id)),
+                view.Waiting))
+            .ToArray();
+
+        // 装置が止まっている：スロットのある装置は取り込める新品がない品種がある、プレートは設定のある置き場所にプレートが置かれていない
+        var noPlate = system.Consumables.ReadStatuses().Devices
+            .Where(device => device.PlatePlaces.Any(place => place.Counts.Count > 0 && place.Plate is not PlacedPlacePlate))
+            .Select(device => device.Device.Value);
+        var starved = demand?.StarvedDevices().Select(device => device.Value) ?? [];
+        return new Observation(transports, agvs, [.. starved.Concat(noPlate).Distinct(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>イベントを受けて、数える側へ伝える。</summary>
+    private sealed class Listener<TEvent>(Action<TEvent> handle) : IEventSubscriber<TEvent>
+        where TEvent : IIntegrationEvent
+    {
+        public Task HandleAsync(TEvent integrationEvent, CancellationToken cancellationToken)
+        {
+            handle(integrationEvent);
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>もとの構成のマップで、充電ピンのあるパネル（AGV の動きに渡す）。</summary>

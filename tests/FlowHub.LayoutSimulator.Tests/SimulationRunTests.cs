@@ -36,7 +36,7 @@ public sealed class SimulationRunTests
         var summary = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, Token);
 
         Assert.Equal(TimeSpan.FromMinutes(30), summary.Simulated);
-        Assert.True(summary.FinishedTransports >= 3, $"終えた搬送は {summary.FinishedTransports} 件");
+        Assert.True(summary.Report.Delivered >= 3, $"終えた搬送は {summary.Report.Delivered} 件");
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class SimulationRunTests
 
         Assert.Equal(0, without.ConsumablesUsed);
         Assert.True(with.ConsumablesUsed >= 10, $"使い終えた消耗品は {with.ConsumablesUsed} 個");
-        Assert.True(with.FinishedTransports > without.FinishedTransports, $"終えた搬送は {without.FinishedTransports} 件 → {with.FinishedTransports} 件");
+        Assert.True(with.Report.Delivered > without.Report.Delivered, $"終えた搬送は {without.Report.Delivered} 件 → {with.Report.Delivered} 件");
     }
 
     [Fact]
@@ -75,10 +75,26 @@ public sealed class SimulationRunTests
     }
 
     [Fact]
+    public async Task 数える時間のぶんだけAGVの使われ方と搬送の待ち時間を数える()
+    {
+        var summary = await SimulationRun.RunAsync(
+            TwoAgvs(60) with { WarmUpMinutes = 30, Demand = new DemandSettings { UseMinutes = 10 } }, NullLoggerFactory.Instance, Token);
+
+        var report = summary.Report;
+        Assert.Equal(TimeSpan.FromMinutes(90), summary.Simulated);
+        Assert.Equal(TimeSpan.FromMinutes(60), report.Measured);
+        Assert.True(report.Delivered > 0, "届いた搬送がない");
+        Assert.True(report.AverageWait > TimeSpan.Zero && report.AverageWait <= report.LongestWait);
+        Assert.Equal(2, report.AgvTime.Count);
+        Assert.All(report.AgvTime.Values, times => Assert.Equal(report.Measured, TimeSpan.FromTicks(times.Values.Sum(t => t.Ticks))));
+        Assert.True(report.Escapes <= report.WaitCycles); // 待ちの輪の知らせ（イベント）が届いている。逃がすのは、立て直したあと
+    }
+
+    [Fact]
     public async Task 置いたAGVがなければ搬送は終わらない()
     {
         var summary = await SimulationRun.RunAsync(TwoAgvs(10) with { Agvs = [] }, NullLoggerFactory.Instance, Token);
 
-        Assert.Equal(0, summary.FinishedTransports);
+        Assert.Equal(0, summary.Report.Delivered);
     }
 }
