@@ -1,0 +1,128 @@
+using System.Text.Json;
+
+namespace FlowHub.LayoutSimulator.Tests;
+
+/// <summary>シナリオの案（使う AGV の台数、使うステーション）を、流す1回ぶんに広げることのテスト。</summary>
+public sealed class ScenarioVariantTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("flowhub-layout-variant-tests-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private string BaseFile()
+    {
+        var path = Path.Combine(_directory, "base.json");
+        File.WriteAllText(path, """
+            {
+              // もとの構成
+              "map": { "panels": [ { "id": "SB", "chargingPin": true }, { "id": "P1" } ] },
+              "consumables": {
+                "stations": [
+                  { "id": "ST-1", "transferPanel": "P1", "kinds": ["drill"] },
+                  { "id": "ST-2", "transferPanel": "P2", "kinds": ["drill"] }
+                ]
+              }
+            }
+            """);
+        return path;
+    }
+
+    private Scenario Base(params ScenarioVariant[] variants) => new()
+    {
+        Name = "もと",
+        InitialData = BaseFile(),
+        Agvs = [new AgvPlacement("AGV-1", "SB", 270), new AgvPlacement("AGV-2", "SB2", 90), new AgvPlacement("AGV-3", "SB3", 90)],
+        Variants = variants,
+    };
+
+    [Fact]
+    public void 案を書かなければAGVもステーションもすべて使う1回になる()
+    {
+        var run = Assert.Single(Base().Expand());
+
+        Assert.Equal("もと", run.Name);
+        Assert.Equal(3, run.Agvs.Count);
+        Assert.IsType<AllStations>(run.Stations);
+    }
+
+    [Fact]
+    public void 台数を書いた案はAGVを書いた順に先頭からその台数だけ置く()
+    {
+        var runs = Base(new ScenarioVariant { Name = "1台", AgvCount = 1 }, new ScenarioVariant { Name = "2台", AgvCount = 2 }, new ScenarioVariant { Name = "全部" }).Expand();
+
+        Assert.Equal(["もと／1台", "もと／2台", "もと／全部"], runs.Select(r => r.Name));
+        Assert.Equal(["AGV-1"], runs[0].Agvs.Select(a => a.Id));
+        Assert.Equal(["AGV-1", "AGV-2"], runs[1].Agvs.Select(a => a.Id));
+        Assert.Equal(3, runs[2].Agvs.Count);
+    }
+
+    [Fact]
+    public void 台数が置けるAGVより多いか負なら流さない()
+    {
+        Assert.Contains("agvCount", Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = "多い", AgvCount = 4 }).Expand()).Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = "負", AgvCount = -1 }).Expand());
+    }
+
+    [Fact]
+    public void ステーションを書いた案はそのステーションだけを使う()
+    {
+        var run = Assert.Single(Base(new ScenarioVariant { Name = "ST-2 だけ", Stations = ["ST-2"] }).Expand());
+
+        Assert.Equal(["ST-2"], Assert.IsType<OnlyStations>(run.Stations).Ids);
+    }
+
+    [Fact]
+    public void もとの構成にないステーションを書いたら流さない()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = "ない", Stations = ["ST-9"] }).Expand());
+
+        Assert.Contains("ST-9", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 案の名前がないか重なっていたら流さない()
+    {
+        Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = " " }).Expand());
+        Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = "同じ" }, new ScenarioVariant { Name = "同じ" }).Expand());
+    }
+
+    [Fact]
+    public void シナリオのファイルから案を読む()
+    {
+        var path = Path.Combine(_directory, "scenario.json");
+        File.WriteAllText(path, $$"""
+            {
+              "name": "もと",
+              "initialData": {{JsonSerializer.Serialize(BaseFile())}},
+              "agvs": [ { "id": "AGV-1", "panel": "SB", "heading": 270 }, { "id": "AGV-2", "panel": "SB2", "heading": 90 } ],
+              "variants": [ { "name": "1台・ST-1", "agvCount": 1, "stations": ["ST-1"] } ]
+            }
+            """);
+
+        var run = Assert.Single(Scenario.Load(path).Expand());
+
+        Assert.Equal("もと／1台・ST-1", run.Name);
+        Assert.Single(run.Agvs);
+        Assert.Equal(["ST-1"], Assert.IsType<OnlyStations>(run.Stations).Ids);
+    }
+
+    // ---- もとの構成 ----
+
+    [Fact]
+    public void もとの構成からステーションと充電ピンのあるパネルを読む()
+    {
+        Assert.Equal(["ST-1", "ST-2"], BaseConfiguration.StationIds(BaseFile()));
+        Assert.Equal(["SB"], BaseConfiguration.ChargePanels(BaseFile()));
+    }
+
+    [Fact]
+    public void 使わないステーションを外したもとの構成を作る()
+    {
+        var json = BaseConfiguration.WithStations(BaseFile(), new OnlyStations(["ST-2"]));
+
+        var path = Path.Combine(_directory, "filtered.json");
+        File.WriteAllText(path, json);
+        Assert.Equal(["ST-2"], BaseConfiguration.StationIds(path));
+        Assert.Equal(["SB"], BaseConfiguration.ChargePanels(path)); // ほかは変えない（受け渡しパネルもマップに残る）
+    }
+}

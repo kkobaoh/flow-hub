@@ -91,6 +91,16 @@ public sealed class SimulationRunTests
     }
 
     [Fact]
+    public async Task 案で使わないステーションを外すとそのステーションからは届かない()
+    {
+        // 初期データの ST-1（ドリル）を外すと、ドリルを出すステーションがなくなり、装置へ届ける搬送ができない
+        var all = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, Token);
+        var without = await SimulationRun.RunAsync(TwoAgvs(30) with { Stations = new OnlyStations(["ST-2"]) }, NullLoggerFactory.Instance, Token);
+
+        Assert.True(without.Report.Delivered < all.Report.Delivered, $"届いた搬送は {all.Report.Delivered} 件 → {without.Report.Delivered} 件");
+    }
+
+    [Fact]
     public async Task 置いたAGVがなければ搬送は終わらない()
     {
         var summary = await SimulationRun.RunAsync(TwoAgvs(10) with { Agvs = [] }, NullLoggerFactory.Instance, Token);

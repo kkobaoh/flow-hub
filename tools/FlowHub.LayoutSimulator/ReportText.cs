@@ -5,7 +5,8 @@ namespace FlowHub.LayoutSimulator;
 /// <summary>数えた結果（<see cref="RunReport"/>）を、コンソールに出す文にする。</summary>
 internal static class ReportText
 {
-    private static readonly (AgvActivity Activity, string Name)[] Activities =
+    /// <summary>AGV の使われ方の、出す順と名前。</summary>
+    public static IReadOnlyList<(AgvActivity Activity, string Name)> Activities { get; } =
     [
         (AgvActivity.Carrying, "運んでいる"),
         (AgvActivity.TravelingEmpty, "空で走っている"),

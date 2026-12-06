@@ -1,4 +1,3 @@
-using System.Text.Json;
 using FlowHub.AgvSimulator;
 using FlowHub.Api.Composition;
 using FlowHub.Api.Database;
@@ -43,17 +42,25 @@ internal static class SimulationRun
         var directory = Directory.CreateTempSubdirectory("flowhub-layout-simulator-").FullName;
         try
         {
+            // 案で使わないステーションは、置かれていないものとして、もとの構成から外す
+            var initialData = scenario.InitialData;
+            if (scenario.Stations is not AllStations)
+            {
+                initialData = Path.Combine(directory, "initial-data.json");
+                await File.WriteAllTextAsync(initialData, BaseConfiguration.WithStations(scenario.InitialData, scenario.Stations), cancellationToken).ConfigureAwait(false);
+            }
+
             var settings = new FlowHubSettings(
                 new DatabaseOptions { Provider = DatabaseProvider.Sqlite, SqliteDirectory = directory },
                 new TrafficPlanningOptions(),
                 new AgvEndpointOptions(),
                 new SimulatorOptions(),
-                InitialDataPath: scenario.InitialData,
+                InitialDataPath: initialData,
                 StartOnLaunch: true,
                 HasSetupPassword: true); // 画面は使わないが、起動の確かめを通すため
             using var system = await FlowHubSystem.StartAsync(settings, clock, loggers, cancellationToken).ConfigureAwait(false);
 
-            var chargePanels = ChargePanelsOf(scenario.InitialData);
+            var chargePanels = BaseConfiguration.ChargePanels(scenario.InitialData);
             var motion = scenario.Agv with { ChargePanels = chargePanels };
             var metrics = new RunMetrics(Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes));
             system.Subscribe(() => new Listener<TransportCompleted>(e => metrics.Completed(e.Transport, clock.GetUtcNow())));
@@ -184,18 +191,5 @@ internal static class SimulationRun
             handle(integrationEvent);
             return Task.CompletedTask;
         }
-    }
-
-    /// <summary>もとの構成のマップで、充電ピンのあるパネル（AGV の動きに渡す）。</summary>
-    private static string[] ChargePanelsOf(string initialDataPath)
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(initialDataPath), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-        var root = document.RootElement;
-        var map = root.TryGetProperty("map", out var nested) ? nested : root;
-        return map.TryGetProperty("panels", out var panels)
-            ? [.. panels.EnumerateArray()
-                .Where(p => p.TryGetProperty("chargingPin", out var pin) && pin.ValueKind == JsonValueKind.True)
-                .Select(p => p.GetProperty("id").GetString()!)]
-            : [];
     }
 }

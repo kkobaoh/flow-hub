@@ -1,10 +1,26 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FlowHub.AgvSimulator;
 
 namespace FlowHub.LayoutSimulator;
 
 /// <summary>AGV を置く場所（位置リセットするパネルと向き）。行き止まりのパネルなら、向きは入ってくる向き。</summary>
 internal sealed record AgvPlacement(string Id, string Panel, int Heading);
+
+/// <summary>
+/// 比べる案。もとの構成のうち、使う AGV の台数と、使うステーションを変える。書かなかったものは、すべて使う。
+/// </summary>
+internal sealed record ScenarioVariant
+{
+    /// <summary>報告に出す、案の名前。</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>使う AGV の台数。シナリオの agvs に書いた順に、先頭からこの台数を置く。書かなければ（null）、すべて置く。</summary>
+    public int? AgvCount { get; init; }
+
+    /// <summary>使うステーションの ID。ほかのステーションは、もとの構成から外す。書かなければ（null）、すべて使う。</summary>
+    public IReadOnlyList<string>? Stations { get; init; }
+}
 
 /// <summary>
 /// 流すシナリオ（docs/development.md「構成を比べるシミュレーション」）。
@@ -36,6 +52,52 @@ internal sealed record Scenario
 
     /// <summary>AGV の動き（走る速さ、回転やキャリアの時間、充電残量）。つなぐ先と AGV の ID、充電ピンのあるパネルは、ここでは使わない（もとの構成から決まる）。</summary>
     public AgvSimulatorOptions Agv { get; init; } = new();
+
+    /// <summary>比べる案。書かなければ、AGV もステーションもすべて使う1回だけを流す。</summary>
+    public IReadOnlyList<ScenarioVariant> Variants { get; init; } = [];
+
+    /// <summary>使うステーション（案を広げたときに決まる。シナリオのファイルには書かない）。</summary>
+    [JsonIgnore]
+    public StationChoice Stations { get; init; } = new AllStations();
+
+    /// <summary>
+    /// 案ごとに、流す1回ぶんのシナリオに広げる（名前は「シナリオ／案」）。案がなければ、このシナリオのまま1回。
+    /// </summary>
+    /// <exception cref="ArgumentException">案の中身が正しくないとき。</exception>
+    public IReadOnlyList<Scenario> Expand()
+    {
+        if (Variants.Count == 0)
+        {
+            return [this];
+        }
+
+        if (Variants.Any(v => string.IsNullOrWhiteSpace(v.Name)) || Variants.Select(v => v.Name).Distinct(StringComparer.Ordinal).Count() != Variants.Count)
+        {
+            throw new ArgumentException($"{Name}：案（variants）には名前（name）を入れ、同じ名前を2回書きません。");
+        }
+
+        var known = BaseConfiguration.StationIds(InitialData);
+        return [.. Variants.Select(variant =>
+        {
+            if (variant.AgvCount is { } count && (count < 0 || count > Agvs.Count))
+            {
+                throw new ArgumentException($"{Name}／{variant.Name}：使う AGV の台数（agvCount）は、0 以上、置く AGV（agvs）の数（{Agvs.Count}）以下にします（{count}）。");
+            }
+
+            if (variant.Stations?.Where(id => !known.Contains(id, StringComparer.Ordinal)).ToArray() is { Length: > 0 } unknown)
+            {
+                throw new ArgumentException($"{Name}／{variant.Name}：もとの構成にないステーションです（{string.Join("、", unknown)}）。");
+            }
+
+            return this with
+            {
+                Name = $"{Name}／{variant.Name}",
+                Agvs = [.. Agvs.Take(variant.AgvCount ?? Agvs.Count)],
+                Stations = variant.Stations is { } stations ? new OnlyStations([.. stations]) : new AllStations(),
+                Variants = [],
+            };
+        })];
+    }
 
     /// <summary>ファイルから読む。もとの構成のファイルは、シナリオのファイルの場所から見た道でよい。</summary>
     /// <exception cref="ArgumentException">中身が正しくないとき。</exception>
