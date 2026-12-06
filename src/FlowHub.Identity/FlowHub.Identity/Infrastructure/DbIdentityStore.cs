@@ -18,6 +18,14 @@ internal sealed class UserRow
     public long Version { get; set; }
 }
 
+/// <summary>サーバーに残したログイン。</summary>
+internal sealed class SessionRow
+{
+    public required string Id { get; init; }
+    public required string UserId { get; init; }
+    public long LastSeenTicks { get; set; }
+}
+
 internal sealed class RoleRow
 {
     public required string Id { get; init; }
@@ -103,6 +111,55 @@ internal sealed class DbIdentityStore(DbContextOptions<IdentityDbContext> option
     {
         await using var db = new IdentityDbContext(options);
         return await UpdateUserAsync(db, next, token).ConfigureAwait(false);
+    }
+
+    public async Task AddSessionAsync(StoredSession session, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        await using var db = new IdentityDbContext(options);
+        db.Sessions.Add(new SessionRow { Id = session.Id, UserId = session.UserId, LastSeenTicks = session.LastSeenTicks });
+        await db.SaveChangesAsync(token).ConfigureAwait(false);
+    }
+
+    public async Task<StoredSession?> FindSessionAsync(string id, CancellationToken token)
+    {
+        await using var db = new IdentityDbContext(options);
+        var row = await db.Sessions.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, token).ConfigureAwait(false);
+        return row is null ? null : new StoredSession(row.Id, row.UserId, row.LastSeenTicks);
+    }
+
+    public async Task TouchSessionAsync(string id, long lastSeenTicks, CancellationToken token)
+    {
+        await using var db = new IdentityDbContext(options);
+        if (await db.Sessions.SingleOrDefaultAsync(s => s.Id == id, token).ConfigureAwait(false) is { } row)
+        {
+            row.LastSeenTicks = lastSeenTicks;
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<IReadOnlyList<StoredSessionExpiry>> ListSessionExpiriesAsync(CancellationToken token)
+    {
+        await using var db = new IdentityDbContext(options);
+        var sessions = await db.Sessions.AsNoTracking().ToListAsync(token).ConfigureAwait(false);
+        var idle = await (from user in db.Users
+                          join role in db.Roles on user.RoleId equals role.Id
+                          select new { user.Id, role.IdleTimeoutTicks }).ToDictionaryAsync(x => x.Id, x => x.IdleTimeoutTicks, token).ConfigureAwait(false);
+        return [.. sessions.Select(s => new StoredSessionExpiry(s.Id, s.LastSeenTicks, idle.GetValueOrDefault(s.UserId)))];
+    }
+
+    public async Task DeleteSessionsAsync(IReadOnlyCollection<string> ids, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await using var db = new IdentityDbContext(options);
+        var rows = await db.Sessions.Where(s => ids.Contains(s.Id)).ToListAsync(token).ConfigureAwait(false);
+        db.Sessions.RemoveRange(rows);
+        await db.SaveChangesAsync(token).ConfigureAwait(false);
     }
 
     public async Task<bool> IsSetupCompleteAsync(CancellationToken token)

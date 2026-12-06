@@ -61,6 +61,26 @@ namespace FlowHub.Identity.Infrastructure.Migrations
                     b.ToTable("roles", "identity");
                 });
 
+            modelBuilder.Entity("FlowHub.Identity.Infrastructure.SessionRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<long>("LastSeenTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("sessions", "identity");
+                });
+
             modelBuilder.Entity("FlowHub.Identity.Infrastructure.SetupCompletion", b =>
                 {
                     b.Property<int>("Id")

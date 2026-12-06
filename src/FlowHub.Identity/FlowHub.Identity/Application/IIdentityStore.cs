@@ -24,6 +24,13 @@ internal sealed record StoredAccount(StoredUser User, string RoleName, IReadOnly
 /// <summary>初期設定のログインの失敗の数え方と、その版。</summary>
 internal sealed record StoredSetupLogin(SetupLoginState State, long Version);
 
+/// <summary>サーバーに残したログイン。</summary>
+/// <param name="LastSeenTicks">最後に使った時刻（UTC の tick。1分ごとに書く）。</param>
+internal sealed record StoredSession(string Id, string UserId, long LastSeenTicks);
+
+/// <summary>セッションと、その利用者のロールのログインしておける時間（片付けの判断に使う）。</summary>
+internal sealed record StoredSessionExpiry(string Id, long LastSeenTicks, long IdleTimeoutTicks);
+
 /// <summary>
 /// 利用者とロールの保存先。1つずつの読み書きと、利用者とロールの管理の作業（<see cref="IIdentityWork"/>）を始める入り口。
 /// </summary>
@@ -61,6 +68,19 @@ internal interface IIdentityStore
 
     /// <summary>最初の管理者を加え、初期設定を終えたことを、いっしょに残す。もう終わっていれば、何も残さずに false。</summary>
     Task<bool> TryCompleteSetupAsync(StoredUser administrator, CancellationToken token);
+
+    Task AddSessionAsync(StoredSession session, CancellationToken token);
+
+    Task<StoredSession?> FindSessionAsync(string id, CancellationToken token);
+
+    /// <summary>最後に使った時刻を書き直す。もうなければ、何もしない。</summary>
+    Task TouchSessionAsync(string id, long lastSeenTicks, CancellationToken token);
+
+    /// <summary>すべてのセッションと、その利用者のロールのログインしておける時間（利用者がいなければ 0）。</summary>
+    Task<IReadOnlyList<StoredSessionExpiry>> ListSessionExpiriesAsync(CancellationToken token);
+
+    /// <summary>そのセッションたちを消す。もうないものは、とばす。</summary>
+    Task DeleteSessionsAsync(IReadOnlyCollection<string> ids, CancellationToken token);
 }
 
 /// <summary>

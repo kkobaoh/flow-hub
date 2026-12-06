@@ -24,6 +24,7 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     public DbSet<RoleRow> Roles => Set<RoleRow>();
     public DbSet<SetupLoginRow> SetupLogin => Set<SetupLoginRow>();
     public DbSet<SetupCompletion> SetupCompletions => Set<SetupCompletion>();
+    public DbSet<SessionRow> Sessions => Set<SessionRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +47,11 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
         users.ToTable("users");
         users.HasKey(row => row.Id);
         users.Property(row => row.Version).IsConcurrencyToken();
+        var sessions = modelBuilder.Entity<SessionRow>();
+        sessions.ToTable("sessions");
+        sessions.HasKey(row => row.Id);
+        sessions.Property(row => row.Id).HasMaxLength(32);
+        sessions.HasIndex(row => row.UserId);
         var completion = modelBuilder.Entity<SetupCompletion>();
         completion.ToTable("setup_completion");
         completion.HasKey(row => row.Id);

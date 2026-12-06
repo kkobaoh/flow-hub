@@ -1,6 +1,28 @@
 namespace FlowHub.Identity.Contracts;
 
 public sealed record UserSession(string UserId, string CredentialStamp, bool MustChangePassword);
+
+/// <summary>
+/// サーバーに残したログイン（セッション）の番号。ログインの Cookie に入れ、ログアウトで消す（docs/screens.md「パスワードとログインの決まり」）。
+/// 32桁の16進数。
+/// </summary>
+public sealed record LoginSessionId
+{
+    public LoginSessionId(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Length != 32 || !value.All(char.IsAsciiHexDigit))
+        {
+            throw new ArgumentException("セッションの番号は、32桁の16進数です。", nameof(value));
+        }
+
+        Value = value;
+    }
+
+    public string Value { get; }
+
+    public override string ToString() => Value;
+}
 public sealed record CurrentAccount(string UserId, string RoleName, IReadOnlyList<string> Permissions);
 
 public enum RoleChangeResult { Changed, Forbidden, NotFound, LastAdministrator }
@@ -163,6 +185,19 @@ public interface IUserLogins
     Task<UserLoginResult> LoginAsync(string userId, string password, DateTimeOffset now, int limit, TimeSpan lockDuration, CancellationToken token);
 
     Task<bool> IsCurrentAsync(UserSession session, CancellationToken token);
+
+    /// <summary>
+    /// ログインしたので、セッションを残して番号を返す。あわせて、ログインしたままの時間を過ぎたセッションをまとめて消す。
+    /// </summary>
+    Task<LoginSessionId> StartSessionAsync(string userId, DateTimeOffset now, CancellationToken token);
+
+    /// <summary>
+    /// そのセッションが残っていて、その利用者のものか（ログアウトしていないか）。使ったので、最後に使った時刻を残す（1分ごと）。
+    /// </summary>
+    Task<bool> IsSessionActiveAsync(LoginSessionId session, string userId, DateTimeOffset now, CancellationToken token);
+
+    /// <summary>ログアウトしたので、そのセッションだけを消す（ほかの端末のログインはそのまま）。もうなければ、何もしない。</summary>
+    Task EndSessionAsync(LoginSessionId session, CancellationToken token);
 
     Task<PasswordChangeResult> ChangeOwnPasswordAsync(UserSession session, string current, string password,
         int minimumLength, DateTimeOffset now, int limit, TimeSpan lockDuration, CancellationToken token);

@@ -52,6 +52,16 @@ public class UserLoginServiceTests
 
         public Task<bool> TryCompleteSetupAsync(StoredUser administrator, CancellationToken token) => throw new NotSupportedException();
 
+        public Task AddSessionAsync(StoredSession session, CancellationToken token) => throw new NotSupportedException();
+
+        public Task<StoredSession?> FindSessionAsync(string id, CancellationToken token) => throw new NotSupportedException();
+
+        public Task TouchSessionAsync(string id, long lastSeenTicks, CancellationToken token) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<StoredSessionExpiry>> ListSessionExpiriesAsync(CancellationToken token) => throw new NotSupportedException();
+
+        public Task DeleteSessionsAsync(IReadOnlyCollection<string> ids, CancellationToken token) => throw new NotSupportedException();
+
         private bool Update(Dictionary<string, StoredUser> users, StoredUser next)
         {
             if (ConflictsToSimulate > 0)

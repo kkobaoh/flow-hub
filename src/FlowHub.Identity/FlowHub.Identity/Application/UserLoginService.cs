@@ -258,6 +258,46 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         }
     }
 
+    public async Task<LoginSessionId> StartSessionAsync(string userId, DateTimeOffset now, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        // ログアウトせずに閉じた端末のぶんを、ログインのたびにまとめて片付ける
+        var expired = (await store.ListSessionExpiriesAsync(token).ConfigureAwait(false))
+            .Where(s => LoginSessions.IsExpired(s.LastSeenTicks, s.IdleTimeoutTicks, now))
+            .Select(s => s.Id)
+            .ToArray();
+        await store.DeleteSessionsAsync(expired, token).ConfigureAwait(false);
+
+        var id = LoginSessions.NewId();
+        await store.AddSessionAsync(new StoredSession(id.Value, userId, now.UtcTicks), token).ConfigureAwait(false);
+        return id;
+    }
+
+    public async Task<bool> IsSessionActiveAsync(LoginSessionId session, string userId, DateTimeOffset now, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(userId);
+        var stored = await store.FindSessionAsync(session.Value, token).ConfigureAwait(false);
+        if (stored is null || stored.UserId != userId)
+        {
+            return false; // ログアウトした、片付けた、ほかの利用者のもの
+        }
+
+        if (LoginSessions.ShouldTouch(stored.LastSeenTicks, now))
+        {
+            await store.TouchSessionAsync(stored.Id, now.UtcTicks, token).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    public Task EndSessionAsync(LoginSessionId session, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return store.DeleteSessionsAsync([session.Value], token);
+    }
+
     public async Task<bool> IsCurrentAsync(UserSession session, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(session);
