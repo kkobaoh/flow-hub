@@ -758,6 +758,13 @@ public sealed class ToolPlanningService(
                 continue;
             }
 
+            // 装置で降ろし終えた届ける要求は、もう届いているので、取りやめない（搬送が終わる知らせを待つ）。
+            // 届いた消耗品に予約を付け直すと、受け渡し部にあるぶんと予約のぶんで、2重に数えてしまう
+            if (trip.Kind == TripKind.Delivery && trip.Cargo.All(c => consumables.LocationOf(c) is not (AtStation or OnAgv)))
+            {
+                continue;
+            }
+
             if (IsStillNeeded(trip.Kind, trip.Device, trip.Cargo))
             {
                 continue;

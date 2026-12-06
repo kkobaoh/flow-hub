@@ -296,6 +296,34 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task 装置で降ろし終えた届ける要求は取りやめず届いた消耗品に届ける予約を付け直さない()
+    {
+        // 降ろし終えてから搬送が終わる（キャリアを上げる）までの間に、判断をやり直す（降ろし終えた知らせで在庫が変わるため）。
+        // このとき、届いた消耗品に予約を付け直すと、受け渡し部にあるぶんと予約のぶんで2重に数えてしまう（plan.md AS-9）
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        var f = Setup(bus);
+        ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
+        f.Consumables.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+        f.Dispatching.AssignAll();
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], "station:S1", TransferSide.Load), None);
+        await bus.FlushAsync(None);
+        await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("A-1")], None);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), id, ConsumablesService.Requester, ["A-1"], "device:D1", TransferSide.Unload), None);
+        await bus.FlushAsync(None);
+        await f.Consumables.ReportTransferCompletedAsync(id, [new ConsumableId("A-1")], None);
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Dispatching.CancelRequests);
+        Assert.IsType<NoReservation>(Assert.Single(f.Consumables.ReadConsumables()).Reservation);
+        Assert.Equal(1, Assert.Single(f.Consumables.ReadStatuses().Devices).Stocker.Single().Have); // 2個あるとは数えない
+    }
+
+    [Fact]
     public async Task 積み込んだあとの回収の要求は取りやめない()
     {
         // 消耗品の管理が、配車の「搬送の許可を出してほしい」を受けて、受け渡しの完了で所在を AGV の中にする
