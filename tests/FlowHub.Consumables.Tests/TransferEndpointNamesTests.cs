@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -11,7 +12,7 @@ public class TransferEndpointNamesTests
     [Fact]
     public void 装置とステーションの参照はその番号にする()
     {
-        Assert.Equal("DEV-1", TransferEndpointNames.DisplayName(Endpoints.Device(new DeviceId("DEV-1"))));
+        Assert.Equal("DEV-1", TransferEndpointNames.DisplayName(Endpoints.Device(new DeviceSerialNumber("DEV-1"))));
         Assert.Equal("ST-1", TransferEndpointNames.DisplayName(Endpoints.Station(new StationId("ST-1"))));
     }
 

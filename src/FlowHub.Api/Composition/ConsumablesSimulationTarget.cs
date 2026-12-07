@@ -3,6 +3,7 @@ using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Simulator;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -16,7 +17,7 @@ internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables
     public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
         consumables.ReportTransferCompletedAsync(transport, transferred, cancellationToken);
 
-    public Task ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
+    public Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
         consumables.ReportStoredInStockerAsync(device, id, slot, cancellationToken);
 
     public Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
@@ -46,10 +47,10 @@ internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables
         return record is not null;
     }
 
-    public bool TryGetPlacedPlate(DeviceId device, int place, [NotNullWhen(true)] out PlateTypeId? plateType) =>
+    public bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [NotNullWhen(true)] out PlateTypeId? plateType) =>
         consumables.TryGetPlacedPlate(device, place, out plateType);
 
-    public Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken) =>
+    public Task ReportPlateRecoveryRequestedAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken) =>
         consumables.ReportPlateRecoveryRequestedAsync(device, place, cancellationToken);
 
     public bool TryGetVariety(ConsumableId id, [NotNullWhen(true)] out VarietyId? variety)

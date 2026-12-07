@@ -6,6 +6,7 @@ using FlowHub.Map.Contracts;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -14,7 +15,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public sealed class ConsumablesStoreTests : IDisposable
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
@@ -57,9 +58,9 @@ public sealed class ConsumablesStoreTests : IDisposable
 
     private sealed class NoDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 
@@ -407,8 +408,8 @@ public sealed class ConsumablesStoreTests : IDisposable
         using (var service = ServiceFrom(await store.LoadAsync(Token), store))
         {
             await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, Token);
-            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddDeviceAsync(new DeviceLayout(new DeviceId("D2"), new PanelId("D2"), [4]), panels, Token));
-            Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateDeviceAsync(new DeviceLayout(new DeviceId("D2"), new PanelId("D2"), [1, 2]), panels, Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("D2"), [4]), panels, Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("D2"), [1, 2]), panels, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteDeviceAsync(Device, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateStationAsync(new StationLayout(Station, new PanelId("S2"), [ConsumableKind.Peeler]), panels, Token));
         }
@@ -416,7 +417,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         var configuration = await (await OpenAsync()).LoadAsync(Token);
 
         var device = Assert.Single(configuration.Devices);
-        Assert.Equal((new DeviceId("D2"), new PanelId("D2")), (device.Id, device.TransferPanel));
+        Assert.Equal((new DeviceSerialNumber("D2"), new PanelId("D2")), (device.Id, device.TransferPanel));
         Assert.Equal([1, 2], device.SlotsPerStocker);
         Assert.Empty(configuration.StockerSettings); // 消した装置のストッカーの設定も消える
         Assert.Equal([new StationLayout(Station, new PanelId("S2"), [ConsumableKind.Peeler])], configuration.Stations);
@@ -585,7 +586,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
         await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
         await store.AddVarietyAsync(new VarietyId("CA"), ConsumableKind.Cutter, Token);
-        var plated = new DeviceId("DP");
+        var plated = new DeviceSerialNumber("DP");
         await store.AddDeviceAsync(new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 1), Token);
         store.SaveStockerSetting(
             plated,
@@ -607,7 +608,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         var store = await OpenAsync();
         await AddBasicsAsync(store);
         await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
-        var plated = new DeviceId("DP");
+        var plated = new DeviceSerialNumber("DP");
         await store.AddDeviceAsync(new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 2), Token);
         store.SavePlacedPlate(plated, 2, new PlateTypeId("PL"));
         using (var service = ServiceFrom(await store.LoadAsync(Token), store))

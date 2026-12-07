@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -14,10 +15,10 @@ internal abstract record TransferEnd
 
     /// <summary>装置のストッカーとの受け渡し。</summary>
     /// <param name="Slots">降ろすときの入れ先、積むときの取り出すスロット（決めていない消耗品は入れない）。</param>
-    public sealed record Stocker(DeviceId Device, IReadOnlyDictionary<ConsumableId, SlotRef> Slots) : TransferEnd;
+    public sealed record Stocker(DeviceSerialNumber Device, IReadOnlyDictionary<ConsumableId, SlotRef> Slots) : TransferEnd;
 
     /// <summary>装置のプレートの置き場所との受け渡し（プレートごと置く、取り出す）。</summary>
-    public sealed record PlatePlace(DeviceId Device, int Place) : TransferEnd;
+    public sealed record PlatePlace(DeviceSerialNumber Device, int Place) : TransferEnd;
 
     /// <summary>ステーションとの受け渡し。</summary>
     public sealed record Station(StationId Id) : TransferEnd;
@@ -34,7 +35,7 @@ internal sealed record PendingTransfer(TransferEnd End, TransferSide Side, IRead
     public PlateRequestId? Plate { get; init; }
 
     /// <summary>その装置との受け渡しか（ストッカーでも、プレートの置き場所でも）。</summary>
-    public bool IsAt(DeviceId device) => End switch
+    public bool IsAt(DeviceSerialNumber device) => End switch
     {
         TransferEnd.Stocker s => s.Device == device,
         TransferEnd.PlatePlace p => p.Device == device,
@@ -128,7 +129,7 @@ internal static class SlotPlanner
     /// 装置のふさがっているスロット（減らせない）：消耗品があるスロット（所在不明でスロットがわかっているものを含む）、
     /// 受け渡しで決めたスロット、加工中の消耗品の元のスロット。
     /// </summary>
-    public static IReadOnlySet<SlotRef> Occupied(DeviceId device, IReadOnlyCollection<ConsumableItem> items, IEnumerable<PendingTransfer> pending) =>
+    public static IReadOnlySet<SlotRef> Occupied(DeviceSerialNumber device, IReadOnlyCollection<ConsumableItem> items, IEnumerable<PendingTransfer> pending) =>
         items
             .Select(c => c.Location switch
             {
@@ -187,7 +188,7 @@ internal static class SlotPlanner
     /// <summary>
     /// 回収で取り出すスロット。その装置のストッカーにあるものと、照合のエラーなどで現物がスロットにあるとわかっている所在不明のもの。なければ null。
     /// </summary>
-    private static SlotRef? StockerSlotOf(DeviceId device, ConsumableItem? item) => item?.Location switch
+    private static SlotRef? StockerSlotOf(DeviceSerialNumber device, ConsumableItem? item) => item?.Location switch
     {
         InStocker stocker when stocker.Device == device => stocker.Slot,
         LostInSlot lost when lost.Device == device => lost.Slot,

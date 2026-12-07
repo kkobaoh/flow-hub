@@ -10,6 +10,7 @@ using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -163,7 +164,7 @@ public sealed class ScreenFeedTests : IDisposable
     public async Task 装置とステーションの様子が変わったら番号を進めて送る()
     {
         static ConsumablesStatuses Statuses(int shortage) => new(
-            [new DeviceStatus(new DeviceId("DEV-1"), shortage, 1, [new SlotRef(1, 2)], [new VarietyId("DR-8")], [new StockerLine(new VarietyId("DR-5"), 2, 1) { Priority = DevicePriority.Rank(1) }], new SlotSummary(10, 7, 1), [], [], [], new PanelId("D1"))],
+            [new DeviceStatus(new DeviceSerialNumber("DEV-1"), shortage, 1, [new SlotRef(1, 2)], [new VarietyId("DR-8")], [new StockerLine(new VarietyId("DR-5"), 2, 1) { Priority = DevicePriority.Rank(1) }], new SlotSummary(10, 7, 1), [], [], [], new PanelId("D1"))],
             [new StationStatus(new StationId("ST-1"), 1, 2, [new StationLine(new VarietyId("DR-5"), 3, 0, 2)], [], new PanelId("S"))],
             [new VarietyId("DR-5")]);
         _equipment = () => Statuses(shortage: 1);
@@ -190,7 +191,7 @@ public sealed class ScreenFeedTests : IDisposable
         var requestedAt = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
         var held = new HeldConsumable(new ConsumableId("A-1"), ConsumableVariety.Of(new VarietyId("CA")), ConsumableCondition.New, false, false, new NotRecovering());
         _equipment = () => new ConsumablesStatuses(
-            [new DeviceStatus(new DeviceId("DEV-1"), 0, 0, [], [], [], new SlotSummary(0, 0, 0), [], [], [], new PanelId("D1"))
+            [new DeviceStatus(new DeviceSerialNumber("DEV-1"), 0, 0, [], [], [], new SlotSummary(0, 0, 0), [], [], [], new PanelId("D1"))
             {
                 PlatePlaces =
                 [
@@ -203,7 +204,7 @@ public sealed class ScreenFeedTests : IDisposable
             [new StationStatus(new StationId("ST-1"), 0, 0, [], [], new PanelId("S"))
             {
                 EmptyPlates = [new PlateTypeCount(new PlateTypeId("PL"), 4)],
-                PlateRequests = [new StationPlateRequest(new PlateRequestId(3), new DeviceId("DEV-1"), 1, [new PlaceCount(new VarietyId("CA"), 2)], PlateRequestStage.Accepted, requestedAt, Unanswered: false)],
+                PlateRequests = [new StationPlateRequest(new PlateRequestId(3), new DeviceSerialNumber("DEV-1"), 1, [new PlaceCount(new VarietyId("CA"), 2)], PlateRequestStage.Accepted, requestedAt, Unanswered: false)],
             }],
             []);
         Attach();
@@ -242,9 +243,9 @@ public sealed class ScreenFeedTests : IDisposable
                 [new TransportId(4)] = new(TransportPurpose.Delivery, TransportMethod.Kanban, [], [new ConsumableId("T-2")]),
             },
             n => n.Split(':')[1]);
-        ConsumableRecord Record(string id, ConsumableLocation location, ConsumableReservation reservation, DeviceId? designated = null) =>
+        ConsumableRecord Record(string id, ConsumableLocation location, ConsumableReservation reservation, DeviceSerialNumber? designated = null) =>
             new(new ConsumableId(id), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableProcessType.Of(new ProcessTypeId("drill")), ConsumableCondition.New, location, NeedsCheckReason.NotNeeded, reservation, designated is { } device ? DeviceTarget.To(device) : DeviceTarget.None, ShippingRequested: false);
-        var device = new DeviceId("DEV-1");
+        var device = new DeviceSerialNumber("DEV-1");
 
         var atStation = ConsumableSnapshot.From(Record("T-1", new AtStation(new StationId("ST-1")), new DeliveryReservation(device), designated: device), transports);
         var onAgv = ConsumableSnapshot.From(Record("T-2", new OnAgv(new TransportId(4)), new DeliveryReservation(device)), transports);
@@ -324,7 +325,7 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 消耗品の構成の装置とステーションを画面へ送る形にする()
     {
-        var device = new DeviceConfigurationView(new DeviceId("DEV-1"), new PanelId("D1"), [2, 3], [new SlotRef(2, 1)], InUse: true) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } };
+        var device = new DeviceConfigurationView(new DeviceSerialNumber("DEV-1"), new PanelId("D1"), [2, 3], [new SlotRef(2, 1)], InUse: true) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } };
         var station = new StationConfigurationView(new StationId("ST-1"), new PanelId("ST"), InUse: false) { Kinds = [ConsumableKind.Cutter, ConsumableKind.Grindstone] };
 
         var snapshot = ConfigurationSnapshot.From(1, new([], [], [device], [station]));
@@ -359,7 +360,7 @@ public sealed class ScreenFeedTests : IDisposable
     {
         var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("CT-1")), 2)], [])
         {
-            Plate = new PlateAtPlace(new PlateTypeId("PL"), new DeviceId("DEV-2"), 1),
+            Plate = new PlateAtPlace(new PlateTypeId("PL"), new DeviceSerialNumber("DEV-2"), 1),
         };
 
         var snapshot = TransportSnapshot.From(Listing(3, new WaitingForAgv()), description, n => n.Split(':')[1]);
@@ -370,7 +371,7 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 受け渡しの許可を断った搬送にはわけと消耗品を付け変われば違う様子とみなす()
     {
-        var refusal = new RefusedTransfer(new TransportId(3), new DeviceId("DEV-1"), TransferRefusalReason.NotEnoughFreeSlots, [new ConsumableId("T-1")]);
+        var refusal = new RefusedTransfer(new TransportId(3), new DeviceSerialNumber("DEV-1"), TransferRefusalReason.NotEnoughFreeSlots, [new ConsumableId("T-1")]);
         var listing = Listing(3, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.TransferringAtDestination, Paused: false));
 
         var refused = TransportSnapshot.From(listing, null, n => n, refusal: refusal);
@@ -426,7 +427,7 @@ public sealed class ScreenFeedTests : IDisposable
         var statuses = new ConsumablesStatuses(
             [
                 new DeviceStatus(
-                    new DeviceId("DEV-1"), 0, 2, [], [], [], new SlotSummary(2, 0, 0),
+                    new DeviceSerialNumber("DEV-1"), 0, 2, [], [], [], new SlotSummary(2, 0, 0),
                     Processing: [Held("T-1", new NotRecovering()) with { Condition = ConsumableCondition.Used }],
                     StockerSlots:
                     [
@@ -439,7 +440,7 @@ public sealed class ScreenFeedTests : IDisposable
             ],
             [
                 new StationStatus(new StationId("ST-1"), 1, 0, [], [
-                    new StationItem(new ConsumableId("T-3"), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableCondition.New, at, new ReservedForDelivery(new DeviceId("DEV-1"))),
+                    new StationItem(new ConsumableId("T-3"), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableCondition.New, at, new ReservedForDelivery(new DeviceSerialNumber("DEV-1"))),
                     new StationItem(new ConsumableId("X-1"), ConsumableVariety.Unknown, ConsumableCondition.New, at, new CheckNeeded(NeedsCheckReason.UnregisteredId)),
                     new StationItem(new ConsumableId("U-1"), ConsumableVariety.Of(new VarietyId("DR-5")), ConsumableCondition.Used, at, new NotDeliverable()),
                 ], new PanelId("S")),

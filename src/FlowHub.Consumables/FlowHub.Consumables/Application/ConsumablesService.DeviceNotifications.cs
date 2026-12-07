@@ -1,6 +1,7 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -13,7 +14,7 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 装置が、消耗品を加工部に取り込んだ（照合は装置で済んでいる）。中古品にして、元のスロットを覚える。
     /// </summary>
-    public async Task<NotificationReport> ReportTakenIntoProcessingAsync(DeviceId device, ConsumableId id, CancellationToken cancellationToken)
+    public async Task<NotificationReport> ReportTakenIntoProcessingAsync(DeviceSerialNumber device, ConsumableId id, CancellationToken cancellationToken)
     {
         var report = await LockedAsync(() =>
         {
@@ -42,7 +43,7 @@ public sealed partial class ConsumablesService
     /// 入れたスロットに記録上別の消耗品があるとき（その消耗品は所在不明にする）は、食い違いとして返す。新品・中古品は変えない。
     /// </summary>
     /// <exception cref="InvalidOperationException">装置か消耗品が登録されていないとき。</exception>
-    public async Task<NotificationReport> ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
+    public async Task<NotificationReport> ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
     {
         var report = await LockedAsync(() =>
         {
@@ -74,7 +75,7 @@ public sealed partial class ConsumablesService
     /// 装置が、使い終わった中古品をストッカーに戻した（戻すスロットは装置が決める）。
     /// 戻したスロットに記録上別の消耗品があれば、その消耗品を所在不明にする。
     /// </summary>
-    public async Task<NotificationReport> ReportReturnedToStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
+    public async Task<NotificationReport> ReportReturnedToStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
     {
         var report = await LockedAsync(() =>
         {
@@ -108,7 +109,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
-    public async Task<NotificationReport> ReportReturnedToPlateAsync(DeviceId device, ConsumableId id, int place, CancellationToken cancellationToken)
+    public async Task<NotificationReport> ReportReturnedToPlateAsync(DeviceSerialNumber device, ConsumableId id, int place, CancellationToken cancellationToken)
     {
         var (report, unrecorded, recorded) = await LockedAsync(() =>
         {
@@ -162,7 +163,7 @@ public sealed partial class ConsumablesService
     /// 読み取った消耗品は現物がスロットにあるので、人の確認が要るものとして、そのスロットにあるとする（不整合として回収する）。
     /// </summary>
     /// <param name="readId">装置が読み取った ID。未登録なら、品種のわからない消耗品として登録する。</param>
-    public async Task ReportIdMismatchAsync(DeviceId device, SlotRef slot, ConsumableId readId, CancellationToken cancellationToken)
+    public async Task ReportIdMismatchAsync(DeviceSerialNumber device, SlotRef slot, ConsumableId readId, CancellationToken cancellationToken)
     {
         await LockedAsync(() => ReplaceAtSlot(device, slot, readId), cancellationToken).ConfigureAwait(false);
 
@@ -174,7 +175,7 @@ public sealed partial class ConsumablesService
     /// 交換後の消耗品も、人の確認が要るものとして、そのスロットにあるとする（不整合として回収する）。
     /// </summary>
     /// <param name="newId">交換後の消耗品の ID。未登録なら、品種のわからない消耗品として登録する。</param>
-    public async Task ReportReplacedAsync(DeviceId device, SlotRef slot, ConsumableId newId, CancellationToken cancellationToken)
+    public async Task ReportReplacedAsync(DeviceSerialNumber device, SlotRef slot, ConsumableId newId, CancellationToken cancellationToken)
     {
         await LockedAsync(() => ReplaceAtSlot(device, slot, newId), cancellationToken).ConfigureAwait(false);
 
@@ -184,7 +185,7 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 装置から、段取り替えのリクエストが来た。品種がストッカーの設定に含まれて（1個以上）いなければ、上位システムにエラーを知らせる。
     /// </summary>
-    public async Task ReportSetupRequestedAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
+    public async Task ReportSetupRequestedAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
     {
         // エラーを記録してから、ロックを外して上位システムに知らせる（通信に失敗しても、知らせたものとして扱う）
         var isError = await LockedAsync(() =>
@@ -219,7 +220,7 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// スロットにあると記録されていたものを所在不明にし、現物（<paramref name="actual"/>）を、人の確認が要るものとしてそのスロットに置く。
     /// </summary>
-    private void ReplaceAtSlot(DeviceId device, SlotRef slot, ConsumableId actual)
+    private void ReplaceAtSlot(DeviceSerialNumber device, SlotRef slot, ConsumableId actual)
     {
         EnsureSlot(device, slot);
         var recorded = AtSlot(device, slot).ToArray();
@@ -243,7 +244,7 @@ public sealed partial class ConsumablesService
     /// 未登録の消耗品の消耗品の種類。記録上そのスロットにあった消耗品の消耗品の種類を使う。
     /// 記録上何もなければ、装置の設定にある消耗品の種類が1つだけならそれを使い、そうでなければエラーにする。
     /// </summary>
-    private ConsumableKind KindForUnknown(DeviceId device, ConsumableItem[] recorded)
+    private ConsumableKind KindForUnknown(DeviceSerialNumber device, ConsumableItem[] recorded)
     {
         if (recorded.Select(c => c.Kind).FirstOrDefault(k => k is not null) is { } known)
         {
@@ -259,7 +260,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>そのスロットにあると記録されている消耗品（ストッカーにあるものと、現物がスロットにある所在不明のもの）。</summary>
-    private IEnumerable<ConsumableItem> AtSlot(DeviceId device, SlotRef slot) =>
+    private IEnumerable<ConsumableItem> AtSlot(DeviceSerialNumber device, SlotRef slot) =>
         _ledger.Items.Where(c => c.Location == new InStocker(device, slot) || c.Location == new LostInSlot(device, slot));
 
     /// <summary>所在不明にし、付いていた予約を解く。</summary>
@@ -269,7 +270,7 @@ public sealed partial class ConsumablesService
         _ledger.ReleaseAll(id);
     }
 
-    private void EnsureSlot(DeviceId device, SlotRef slot)
+    private void EnsureSlot(DeviceSerialNumber device, SlotRef slot)
     {
         if (!Layout(device).AllSlots.Contains(slot))
         {

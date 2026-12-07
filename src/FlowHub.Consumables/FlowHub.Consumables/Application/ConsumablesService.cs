@@ -3,6 +3,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -62,7 +63,7 @@ public sealed partial class ConsumablesService(
     private readonly Dictionary<TransportId, (TransferPermissionRequested Requested, RefusedTransfer Refusal)> _refused = [];
 
     /// <summary>ストッカーが詰まっていると知らせた装置（詰まりが解けるまで、もう知らせない。メモリーにだけ持つ）。</summary>
-    private readonly HashSet<DeviceId> _jamNoticed = [];
+    private readonly HashSet<DeviceSerialNumber> _jamNoticed = [];
 
     private readonly IConsumableHistoryStore _history = history ?? NoConsumableHistory.Instance;
 
@@ -263,12 +264,12 @@ public sealed partial class ConsumablesService(
     public void RegisterVariety(VarietyId variety, ConsumableKind kind) => Locked(() => _catalog.RegisterVariety(variety, kind));
 
     /// <summary>登録されている装置（登録した順）。</summary>
-    public IReadOnlyList<DeviceId> Devices => Locked(() => _catalog.Devices.Keys.ToArray());
+    public IReadOnlyList<DeviceSerialNumber> Devices => Locked(() => _catalog.Devices.Keys.ToArray());
 
     /// <summary>登録されているステーション（登録した順）。</summary>
     public IReadOnlyList<StationId> Stations => Locked(() => _catalog.Stations.Keys.ToArray());
 
-    public TransferEndpoint DeviceEndpoint(DeviceId device) =>
+    public TransferEndpoint DeviceEndpoint(DeviceSerialNumber device) =>
         Locked(() => new TransferEndpoint(Layout(device).TransferPanel, Endpoints.Device(device)));
 
     public TransferEndpoint StationEndpoint(StationId station) =>
@@ -388,7 +389,7 @@ public sealed partial class ConsumablesService(
     /// 装置のストッカーの設定（品種ごとにストックしておく個数）を変える。装置ごとの優先度は、どの品種にも設定しない。
     /// </summary>
     /// <returns>保存したか。個数の合計がスロットの数を超えていたら、保存しない。</returns>
-    public Task<StockerSettingResult> SetStockerSettingAsync(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, CancellationToken cancellationToken) =>
+    public Task<StockerSettingResult> SetStockerSettingAsync(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, CancellationToken cancellationToken) =>
         SetStockerSettingAsync(device, counts, new Dictionary<VarietyId, DevicePriority>(), cancellationToken);
 
     /// <summary>
@@ -398,7 +399,7 @@ public sealed partial class ConsumablesService(
     /// <returns>保存したか。個数の合計がスロットの数を超えているなどで、保存しないこともある。</returns>
     /// <exception cref="ArgumentException">設定にない品種に優先度を付けたとき。</exception>
     public Task<StockerSettingResult> SetStockerSettingAsync(
-        DeviceId device,
+        DeviceSerialNumber device,
         IReadOnlyDictionary<VarietyId, int> counts,
         IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
         CancellationToken cancellationToken) =>
@@ -410,7 +411,7 @@ public sealed partial class ConsumablesService(
     /// <param name="places">プレートの置き場所ごとの設定（設定する置き場所だけ。ない置き場所は設定なしになる）。</param>
     /// <exception cref="ArgumentException">設定にない品種に優先度を付けたとき。</exception>
     public Task<StockerSettingResult> SetStockerSettingAsync(
-        DeviceId device,
+        DeviceSerialNumber device,
         IReadOnlyDictionary<VarietyId, int> counts,
         IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
         IReadOnlyDictionary<int, PlatePlaceSetting> places,
@@ -422,7 +423,7 @@ public sealed partial class ConsumablesService(
 
     /// <param name="places">置き場所ごとの設定。null なら、今の置き場所の設定のまま。</param>
     private async Task<StockerSettingResult> SetStockerSettingCoreAsync(
-        DeviceId device,
+        DeviceSerialNumber device,
         IReadOnlyDictionary<VarietyId, int> counts,
         IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
         IReadOnlyDictionary<int, PlatePlaceSetting>? places,
@@ -459,7 +460,7 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 装置から、中古品の廃棄リクエストが来た。
     /// </summary>
-    public async Task RequestDiscardAsync(DeviceId device, ConsumableId id, CancellationToken cancellationToken)
+    public async Task RequestDiscardAsync(DeviceSerialNumber device, ConsumableId id, CancellationToken cancellationToken)
     {
         await LockedAsync(() =>
         {
@@ -488,10 +489,10 @@ public sealed partial class ConsumablesService(
     /// <remarks>
     /// 取り込み中の元のスロットは、届ける数の上限では空きとして数える（足りなければ入れ先に使うため）。
     /// </remarks>
-    public DeviceNeeds EvaluateDevice(DeviceId device) => Locked(() => Evaluate(device));
+    public DeviceNeeds EvaluateDevice(DeviceSerialNumber device) => Locked(() => Evaluate(device));
 
     /// <summary>装置の不足と回収を判断する（ロックの中で呼ぶ）。</summary>
-    private DeviceNeeds Evaluate(DeviceId device) =>
+    private DeviceNeeds Evaluate(DeviceSerialNumber device) =>
         DeviceEvaluator.Evaluate(Layout(device), _catalog.Settings.GetValueOrDefault(device), _ledger);
 
     // ---- ステーションの在庫と予約 ----
@@ -525,7 +526,7 @@ public sealed partial class ConsumablesService(
     /// <summary>
     /// 消耗品を、装置へ届けるものとして予約する。届ける途中の数に入り、ステーションの在庫から外れる。
     /// </summary>
-    public void ReserveForDelivery(DeviceId device, IReadOnlyList<ConsumableId> ids)
+    public void ReserveForDelivery(DeviceSerialNumber device, IReadOnlyList<ConsumableId> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);
         Locked(() =>
@@ -892,7 +893,7 @@ public sealed partial class ConsumablesService(
     private void NoteArrival(ConsumableId id, ConsumableLocation location) => _ledger.NoteArrival(id, location, timeProvider.GetUtcNow());
 
     /// <summary>装置からの通知が記録と食い違っていたら、知らせる。</summary>
-    private async Task PublishMismatchAsync(DeviceId device, DeviceReportKind kind, NotificationReport report, CancellationToken cancellationToken)
+    private async Task PublishMismatchAsync(DeviceSerialNumber device, DeviceReportKind kind, NotificationReport report, CancellationToken cancellationToken)
     {
         if (report.Mismatched.Count > 0)
         {
@@ -920,7 +921,7 @@ public sealed partial class ConsumablesService(
     private ConsumableItem Consumable(ConsumableId id) =>
         _ledger.Find(id) ?? throw new InvalidOperationException($"消耗品 {id} は登録されていません。");
 
-    private DeviceLayout Layout(DeviceId device) => _catalog.Layout(device);
+    private DeviceLayout Layout(DeviceSerialNumber device) => _catalog.Layout(device);
 
     private ConsumableKindSettings KindSettings(ConsumableKind kind) => _catalog.KindSettings(kind);
 
@@ -930,7 +931,7 @@ public sealed partial class ConsumablesService(
     /// 装置ごとの優先度（docs/domain.md「搬送の優先度」）。ストッカーの設定のその品種の優先度で、設定していないか、設定にない品種なら順位なし。
     /// </summary>
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
-    public DevicePriority PriorityOf(DeviceId device, VarietyId variety) => Locked(() =>
+    public DevicePriority PriorityOf(DeviceSerialNumber device, VarietyId variety) => Locked(() =>
     {
         Layout(device);
         return _catalog.Settings.TryGetValue(device, out var setting) ? setting.PriorityOf(variety) : DevicePriority.Unranked;

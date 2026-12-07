@@ -59,12 +59,12 @@ internal static class ContextRules
         Rule("Dispatching", ProjectRole.Context, BuildingBlocks, "Traffic", "Routing", "Map"),
         // 受け渡す相手（装置、ステーション、ローダー）の登録と、受け渡しのやり取り。消耗品の管理とワークの管理が参照する（2026-12-07）
         Rule("Equipment", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
-        Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
-        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Dispatching", "Map"),
+        Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),
+        Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Equipment", "Dispatching", "Map"),
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）
-        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Dispatching"),
+        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Equipment", "Dispatching"),
 
         // 外部との窓口：AGV（交通整理）、装置・ステーション（消耗品の管理）、受け渡しの可否（配車）との通信。通信の形は clients/ の FlowHub.Client の DTO
         Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client"),

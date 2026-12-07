@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -20,7 +21,7 @@ public sealed record ConsumablesStatuses(IReadOnlyList<DeviceStatus> Devices, IR
 /// <param name="Handover">受け渡し部にある消耗品（ID の順）。</param>
 /// <param name="TransferPanel">装置の受け渡しパネル。</param>
 public sealed record DeviceStatus(
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Shortage,
     int CollectWaiting,
     IReadOnlyList<SlotRef> MismatchedSlots,
@@ -150,10 +151,10 @@ public abstract record StationItemState;
 public sealed record Deliverable : StationItemState;
 
 /// <summary>届ける予約が付いている。</summary>
-public sealed record ReservedForDelivery(DeviceId Device) : StationItemState;
+public sealed record ReservedForDelivery(DeviceSerialNumber Device) : StationItemState;
 
 /// <summary>指名されている。</summary>
-public sealed record DesignatedFor(DeviceId Device) : StationItemState;
+public sealed record DesignatedFor(DeviceSerialNumber Device) : StationItemState;
 
 /// <summary>要確認。</summary>
 public sealed record CheckNeeded(NeedsCheckReason Reason) : StationItemState;
@@ -244,7 +245,7 @@ public abstract record ConsumableReservation;
 public sealed record NoReservation : ConsumableReservation;
 
 /// <summary>装置へ届ける予約。</summary>
-public sealed record DeliveryReservation(DeviceId Device) : ConsumableReservation;
+public sealed record DeliveryReservation(DeviceSerialNumber Device) : ConsumableReservation;
 
 /// <summary>装置から回収する予約。</summary>
 public sealed record RecoveryReservation : ConsumableReservation;

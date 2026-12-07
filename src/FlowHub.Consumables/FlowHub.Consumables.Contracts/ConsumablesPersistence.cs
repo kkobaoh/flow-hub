@@ -1,4 +1,5 @@
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -10,7 +11,7 @@ public interface IConsumablesPersistence
     /// <param name="counts">品種ごとにストックしておく個数。</param>
     /// <param name="priorities">品種ごとの装置ごとの優先度（設定したものだけ）。</param>
     void SaveStockerSetting(
-        DeviceId device,
+        DeviceSerialNumber device,
         IReadOnlyDictionary<VarietyId, int> counts,
         IReadOnlyDictionary<VarietyId, DevicePriority> priorities,
         IReadOnlyDictionary<int, PlatePlaceSetting> places);
@@ -46,7 +47,7 @@ public interface IConsumablesPersistence
     void SaveDevice(DeviceLayout layout);
 
     /// <summary>装置を消す。その装置のストッカーの設定も一緒に消す。</summary>
-    void DeleteDevice(DeviceId device);
+    void DeleteDevice(DeviceSerialNumber device);
 
     /// <summary>ステーションを保存する（なければ加え、あれば受け渡しパネルを置き換える）。</summary>
     void SaveStation(StationLayout layout);
@@ -70,22 +71,22 @@ public interface IConsumablesPersistence
     void DeletePlateRequest(PlateRequestId request);
 
     /// <summary>装置の置き場所にプレートを置いた。</summary>
-    void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType);
+    void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType);
 
     /// <summary>装置の置き場所からプレートがなくなった（回収した、所在不明になった）。</summary>
-    void DeletePlacedPlate(DeviceId device, int place);
+    void DeletePlacedPlate(DeviceSerialNumber device, int place);
 
     /// <summary>置き場所のプレートを回収すると決めた（なければ加え、あれば置き換える）。</summary>
-    void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason);
+    void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason);
 
     /// <summary>置き場所のプレートを回収すると決めたことが、なくなった（積んだ、取り消した）。</summary>
-    void DeletePlateRecovery(DeviceId device, int place);
+    void DeletePlateRecovery(DeviceSerialNumber device, int place);
 
     /// <summary>置き場所の、プレートが要るようになった時刻を保存する（なければ加え、あれば置き換える）。</summary>
-    void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since);
+    void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since);
 
     /// <summary>置き場所の、プレートが要るようになった時刻を消す（置き場所の設定がなくなった）。</summary>
-    void DeletePlateNeededSince(DeviceId device, int place);
+    void DeletePlateNeededSince(DeviceSerialNumber device, int place);
 
     /// <summary>ステーションが、プレートを作れないと応答した（もう残っていれば、何もしない）。</summary>
     void SaveRefusedStation(StationId station);
@@ -142,7 +143,7 @@ public interface IConsumablesStore : IConsumablesPersistence, IConsumableHistory
 public sealed record VarietyConfiguration(VarietyId Variety, ConsumableKind Kind);
 
 /// <summary>装置のストッカーの設定（品種ごとにストックしておく個数と、装置ごとの優先度）。</summary>
-public sealed record StockerSettingConfiguration(DeviceId Device, IReadOnlyDictionary<VarietyId, int> Counts)
+public sealed record StockerSettingConfiguration(DeviceSerialNumber Device, IReadOnlyDictionary<VarietyId, int> Counts)
 {
     /// <summary>品種ごとの装置ごとの優先度（設定したものだけ。ない品種は順位なし）。</summary>
     public IReadOnlyDictionary<VarietyId, DevicePriority> Priorities { get; init; } = new Dictionary<VarietyId, DevicePriority>();
@@ -209,13 +210,13 @@ public sealed record ConsumablesConfiguration(
 public sealed record EmptyPlatesConfiguration(StationId Station, PlateTypeId PlateType, int Count);
 
 /// <summary>装置の置き場所にあるプレート。</summary>
-public sealed record PlacedPlateConfiguration(DeviceId Device, int Place, PlateTypeId PlateType);
+public sealed record PlacedPlateConfiguration(DeviceSerialNumber Device, int Place, PlateTypeId PlateType);
 
 /// <summary>回収すると決めたプレート（決めた時刻とわけ）。搬送は残さないので、再起動したら、まだ頼んでいないものとして戻す。</summary>
-public sealed record PlateRecoveryConfiguration(DeviceId Device, int Place, DateTimeOffset DecidedAt, PlateRecoveryReason Reason);
+public sealed record PlateRecoveryConfiguration(DeviceSerialNumber Device, int Place, DateTimeOffset DecidedAt, PlateRecoveryReason Reason);
 
 /// <summary>置き場所の、プレートが要るようになった時刻。</summary>
-public sealed record PlateNeededSinceConfiguration(DeviceId Device, int Place, DateTimeOffset Since);
+public sealed record PlateNeededSinceConfiguration(DeviceSerialNumber Device, int Place, DateTimeOffset Since);
 
 /// <summary>
 /// 再起動しても残す、消耗品1個の記録（docs/domain.md「外部とのやり取りと、再起動の決まり」。未決事項 #9 を 2026-12-05 に決定）。
@@ -278,14 +279,14 @@ public abstract record StoredDiscard
     /// <summary>廃棄リクエストはない。</summary>
     public static StoredDiscard None { get; } = new NoDiscard();
 
-    public static StoredDiscard By(DeviceId device) => new DiscardRequested(device);
+    public static StoredDiscard By(DeviceSerialNumber device) => new DiscardRequested(device);
 }
 
 /// <summary>廃棄リクエストはない。</summary>
 public sealed record NoDiscard : StoredDiscard;
 
 /// <summary>その装置が廃棄リクエストを出した。</summary>
-public sealed record DiscardRequested(DeviceId Device) : StoredDiscard;
+public sealed record DiscardRequested(DeviceSerialNumber Device) : StoredDiscard;
 
 /// <summary>品種の、補充を頼んでまだ入庫されていない数。</summary>
 public sealed record OutstandingReplenishment(VarietyId Variety, int Count);

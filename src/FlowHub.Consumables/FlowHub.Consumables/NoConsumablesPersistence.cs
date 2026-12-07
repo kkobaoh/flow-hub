@@ -1,5 +1,6 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables;
 
@@ -14,7 +15,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places)
+    public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places)
     {
     }
 
@@ -70,11 +71,11 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType)
+    public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType)
     {
     }
 
-    public void DeletePlacedPlate(DeviceId device, int place)
+    public void DeletePlacedPlate(DeviceSerialNumber device, int place)
     {
     }
 
@@ -90,19 +91,19 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
     {
     }
 
-    public void DeletePlateRecovery(DeviceId device, int place)
+    public void DeletePlateRecovery(DeviceSerialNumber device, int place)
     {
     }
 
-    public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since)
+    public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since)
     {
     }
 
-    public void DeletePlateNeededSince(DeviceId device, int place)
+    public void DeletePlateNeededSince(DeviceSerialNumber device, int place)
     {
     }
 
@@ -122,7 +123,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void DeleteDevice(DeviceId device)
+    public void DeleteDevice(DeviceSerialNumber device)
     {
     }
 

@@ -1,6 +1,7 @@
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -26,7 +27,7 @@ public sealed record TransferMismatched(
 /// 装置からの通知が、記録と食い違った。所在は通知を正として更新した（ログに残し、画面で警告する）。
 /// </summary>
 /// <param name="Mismatched">記録と食い違った消耗品。</param>
-public sealed record DeviceReportMismatched(EventMetadata Metadata, DeviceId Device, DeviceReportKind Report, IReadOnlyList<ConsumableId> Mismatched) : IIntegrationEvent;
+public sealed record DeviceReportMismatched(EventMetadata Metadata, DeviceSerialNumber Device, DeviceReportKind Report, IReadOnlyList<ConsumableId> Mismatched) : IIntegrationEvent;
 
 /// <summary>記録と食い違うことのある、装置からの通知の種類。</summary>
 public enum DeviceReportKind
@@ -68,7 +69,7 @@ public enum StationReportKind
 public sealed record TransferPermissionRefused(
     EventMetadata Metadata,
     TransportId Transport,
-    DeviceId Device,
+    DeviceSerialNumber Device,
     TransferRefusalReason Reason,
     IReadOnlyList<ConsumableId> Consumables) : IIntegrationEvent;
 
@@ -87,7 +88,7 @@ public enum TransferRefusalReason
 /// </summary>
 /// <param name="Reason">最後に断ったわけ。</param>
 /// <param name="Consumables">わけにかかわる消耗品。</param>
-public sealed record RefusedTransfer(TransportId Transport, DeviceId Device, TransferRefusalReason Reason, IReadOnlyList<ConsumableId> Consumables);
+public sealed record RefusedTransfer(TransportId Transport, DeviceSerialNumber Device, TransferRefusalReason Reason, IReadOnlyList<ConsumableId> Consumables);
 
 /// <summary>許可を頼み直した結果（docs/domain.md「許可を断ったあとの頼み直し」）。</summary>
 public abstract record PermissionRetryResult
@@ -157,7 +158,7 @@ public sealed record PermissionRefusedAgain : PermissionRetryResult
 }
 
 /// <summary>ステーションに頼んだプレートに、決まった時間（既定は5分）たっても、応答もできた知らせもない（画面で知らせ、ユーザーに任せる）。</summary>
-public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationId Station, DeviceId Device, int Place) : IIntegrationEvent;
+public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationId Station, DeviceSerialNumber Device, int Place) : IIntegrationEvent;
 
 /// <summary>
 /// 装置から、記録ではプレートのない置き場所についての知らせが来た（記録と食い違っている。画面で知らせる）。
@@ -165,7 +166,7 @@ public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequest
 /// </summary>
 /// <param name="Recorded">プレートがあるものとして記録を直したか。置き場所の設定がなく、プレートの種類がわからなければ false（人が確かめる）。</param>
 /// <param name="Report">どの知らせか。</param>
-public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceId Device, int Place, bool Recorded, UnrecordedPlateReport Report) : IIntegrationEvent;
+public sealed record UnrecordedPlateReported(EventMetadata Metadata, DeviceSerialNumber Device, int Place, bool Recorded, UnrecordedPlateReport Report) : IIntegrationEvent;
 
 /// <summary>記録ではプレートのない置き場所についての、装置からの知らせの種類。</summary>
 public enum UnrecordedPlateReport
@@ -211,7 +212,7 @@ public abstract record ExternalPartner
 }
 
 /// <summary>装置。</summary>
-public sealed record DevicePartner(DeviceId Device) : ExternalPartner;
+public sealed record DevicePartner(DeviceSerialNumber Device) : ExternalPartner;
 
 /// <summary>ステーション。</summary>
 public sealed record StationPartner(StationId Station) : ExternalPartner;
@@ -253,7 +254,7 @@ public sealed record ConsumableTransportWaiting(EventMetadata Metadata, IReadOnl
 /// ストッカーに空きがなく、空きを作る回収もないので、不足している消耗品を届けられない（装置ごとに、詰まりはじめたときに1回。画面で知らせる。
 /// 詰まりを解くのは装置や運用の責務。2026-12-05 に決定）。
 /// </summary>
-public sealed record StockerJammed(EventMetadata Metadata, DeviceId Device, IReadOnlyList<LackingVariety> Lacking) : IIntegrationEvent;
+public sealed record StockerJammed(EventMetadata Metadata, DeviceSerialNumber Device, IReadOnlyList<LackingVariety> Lacking) : IIntegrationEvent;
 
 /// <summary>プレートの搬送を頼めずに、待っているわけ。</summary>
 public enum PlateWaitReason
@@ -278,10 +279,10 @@ public enum PlateWaitReason
 /// 置き場所のプレートの搬送（届ける、回収する、積んだまま止まったものを届けるか返す）を頼めずに、待っている
 /// （置き場所とわけごとに、待ちはじめたときに1回。画面で知らせる）。
 /// </summary>
-public sealed record PlateTransportWaiting(EventMetadata Metadata, DeviceId Device, int Place, PlateWaitReason Reason) : IIntegrationEvent;
+public sealed record PlateTransportWaiting(EventMetadata Metadata, DeviceSerialNumber Device, int Place, PlateWaitReason Reason) : IIntegrationEvent;
 
 /// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回。画面で知らせる）。</summary>
-public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceId Device, int Place, PlateLack Lack) : IIntegrationEvent;
+public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceSerialNumber Device, int Place, PlateLack Lack) : IIntegrationEvent;
 
 /// <summary>ステーションが知らせてきた、プレートに載せた消耗品が、頼んだ品種や個数と合わない（知らせを正として届ける。画面で知らせる）。</summary>
 /// <param name="Made">載せたと知らせてきた消耗品。</param>

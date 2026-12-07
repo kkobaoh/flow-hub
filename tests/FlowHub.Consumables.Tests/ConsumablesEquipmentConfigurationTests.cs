@@ -5,6 +5,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -13,7 +14,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesEquipmentConfigurationTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
@@ -44,9 +45,9 @@ public class ConsumablesEquipmentConfigurationTests
 
     private sealed class NoDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
@@ -80,7 +81,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         public List<string> Calls { get; } = [];
 
-        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) => Calls.Add($"setting {device}");
+        public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) => Calls.Add($"setting {device}");
 
         public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable}");
 
@@ -108,9 +109,9 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
 
-        public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
+        public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
 
-        public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
+        public void DeletePlacedPlate(DeviceSerialNumber device, int place) => Calls.Add($"placed- {device} {place}");
 
         public void SaveConsumable(StoredConsumable record)
         {
@@ -124,13 +125,13 @@ public class ConsumablesEquipmentConfigurationTests
         {
         }
 
-        public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
+        public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
 
-        public void DeletePlateRecovery(DeviceId device, int place) => Calls.Add($"recovery- {device} {place}");
+        public void DeletePlateRecovery(DeviceSerialNumber device, int place) => Calls.Add($"recovery- {device} {place}");
 
-        public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
+        public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
 
-        public void DeletePlateNeededSince(DeviceId device, int place) => Calls.Add($"since- {device} {place}");
+        public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
 
         public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
 
@@ -140,7 +141,7 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id} {layout.TransferPanel} {string.Join(",", layout.SlotsPerStocker)}");
 
-        public void DeleteDevice(DeviceId device) => Calls.Add($"device- {device}");
+        public void DeleteDevice(DeviceSerialNumber device) => Calls.Add($"device- {device}");
 
         public void SaveStation(StationLayout layout) => Calls.Add($"station {layout.Id} {layout.TransferPanel}");
 
@@ -163,7 +164,7 @@ public class ConsumablesEquipmentConfigurationTests
         return new Fixture(service, saved, events);
     }
 
-    private static DeviceLayout Layout(string id, string panel, params int[] slots) => new(new DeviceId(id), new PanelId(panel), slots);
+    private static DeviceLayout Layout(string id, string panel, params int[] slots) => new(new DeviceSerialNumber(id), new PanelId(panel), slots);
 
     private static Task<ManualEntryResult> PutAsync(Fixture f, string id, ConsumableLocation location) =>
         f.Service.RegisterManuallyAsync(new ConsumableId(id), VarietyA, ConsumableCondition.New, location, new OperatorName("tester"), None);
@@ -179,8 +180,8 @@ public class ConsumablesEquipmentConfigurationTests
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
         Assert.Equal(["device D2 PD2 3"], f.Saved.Calls);
-        Assert.Contains(new DeviceId("D2"), f.Service.Devices);
-        Assert.Equal(3, f.Service.EvaluateDevice(new DeviceId("D2")).FreeSlots);
+        Assert.Contains(new DeviceSerialNumber("D2"), f.Service.Devices);
+        Assert.Equal(3, f.Service.EvaluateDevice(new DeviceSerialNumber("D2")).FreeSlots);
         Assert.Single(f.Events.Published.OfType<StockChanged>());
     }
 
@@ -231,7 +232,7 @@ public class ConsumablesEquipmentConfigurationTests
         var f = Setup();
 
         Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateDeviceAsync(Layout("D9", "PD2", 1), Panels, None));
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteDeviceAsync(new DeviceId("D9"), None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteDeviceAsync(new DeviceSerialNumber("D9"), None));
     }
 
     [Fact]

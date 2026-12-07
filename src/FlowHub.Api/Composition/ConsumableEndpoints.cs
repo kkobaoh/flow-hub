@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -52,8 +53,8 @@ internal static partial class ConsumableEndpoints
                     .ToDictionary(c => ToVariety(c.Variety), c => DevicePriority.Rank(c.Priority!.Value));
                 // 置き場所を送ってこなければ（スロットだけの画面）、置き場所の設定はそのままにする
                 var result = body.Places is { } places
-                    ? await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, ToPlaces(places), cancellationToken).ConfigureAwait(false)
-                    : await consumables.SetStockerSettingAsync(new DeviceId(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
+                    ? await consumables.SetStockerSettingAsync(new DeviceSerialNumber(deviceId), counts, priorities, ToPlaces(places), cancellationToken).ConfigureAwait(false)
+                    : await consumables.SetStockerSettingAsync(new DeviceSerialNumber(deviceId), counts, priorities, cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
                     StockerSettingResult.Saved => "saved",
@@ -140,7 +141,7 @@ internal static partial class ConsumableEndpoints
     private static ConsumableLocation ToLocation(LocationBody? body) => body?.Kind switch
     {
         "station" when !string.IsNullOrWhiteSpace(body.Station) => new AtStation(new StationId(body.Station)),
-        "slot" when !string.IsNullOrWhiteSpace(body.Device) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceId(body.Device), new SlotRef(stocker, slot)),
+        "slot" when !string.IsNullOrWhiteSpace(body.Device) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceSerialNumber(body.Device), new SlotRef(stocker, slot)),
         _ => throw new ArgumentException($"所在は、ステーションか、ストッカーのスロットを指定してください（{body?.Kind}）。", nameof(body)),
     };
 
@@ -149,7 +150,7 @@ internal static partial class ConsumableEndpoints
         endpoints.MapGroup("").RequireScreenCommand("designate").MapPost("/designate", (string id, DesignationBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名", id, async () =>
             {
-                var device = string.IsNullOrWhiteSpace(body.Device) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceId(body.Device);
+                var device = string.IsNullOrWhiteSpace(body.Device) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceSerialNumber(body.Device);
                 var result = await toolPlanning.DesignateAsync(device, ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {

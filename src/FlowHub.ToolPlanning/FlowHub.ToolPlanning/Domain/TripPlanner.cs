@@ -3,6 +3,7 @@ using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
@@ -15,7 +16,7 @@ internal sealed record CarrierLoad(ConsumableKind Kind, CarrierCarriage Carriage
 /// 装置のある品種の不足。
 /// </summary>
 /// <param name="Since">最初に不足を見つけた時刻。</param>
-internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, DateTimeOffset Since, CarrierLoad Load)
+internal sealed record Shortage(DeviceSerialNumber Device, VarietyId Variety, int Count, DateTimeOffset Since, CarrierLoad Load)
 {
     /// <summary>搬送の優先度（docs/domain.md「搬送の優先度」。その装置のストッカーの設定の、装置ごとの優先度）。</summary>
     public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
@@ -27,7 +28,7 @@ internal sealed record Shortage(DeviceId Device, VarietyId Variety, int Count, D
 /// <param name="Since">回収が必要だと判断した時刻。</param>
 /// <param name="Station">返すステーション。</param>
 /// <param name="Station">返すステーションと、選んだわけ。</param>
-internal sealed record Recovery(DeviceId Device, DeviceRecovery Item, DateTimeOffset Since, CarrierLoad Load, StationChoice Station)
+internal sealed record Recovery(DeviceSerialNumber Device, DeviceRecovery Item, DateTimeOffset Since, CarrierLoad Load, StationChoice Station)
 {
     /// <summary>搬送の優先度（不整合は一番先、設定にある品種はその装置ごとの優先度、ほかは順位なし）。</summary>
     public TransportPriority Priority { get; init; } = TransportPriority.Unranked;
@@ -51,7 +52,7 @@ internal enum TripKind
 /// <param name="Priority">搬送の優先度（まとめたものの中で一番先のもの）。</param>
 /// <param name="NeededBy">必要時刻（まとめたものの中で一番早い時刻）。</param>
 /// <param name="Station">届けるなら届ける元、回収するなら返す先のステーション。</param>
-internal sealed record Trip(TripKind Kind, DeviceId Device, StationId Station, CarrierLoad Load, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
+internal sealed record Trip(TripKind Kind, DeviceSerialNumber Device, StationId Station, CarrierLoad Load, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
 {
     /// <summary>搬送の方式。指名したものを届けるなら1回きりのカンバン、不整合を回収するなら異常の復旧、ほかはカンバン。</summary>
     public TransportMethod Method { get; init; } = TransportMethod.Kanban;
@@ -94,9 +95,9 @@ internal static class TripPlanner
     /// <param name="distance">ステーションから不足している装置までの経路の距離（行けないか、その種類を扱わないステーションなら null。そこからは取らない）。</param>
     public static DeliveryPlan PlanDeliveries(
         IEnumerable<Shortage> shortages,
-        IReadOnlyDictionary<DeviceId, int> freeSlots,
+        IReadOnlyDictionary<DeviceSerialNumber, int> freeSlots,
         Func<VarietyId, IReadOnlyList<StationStock>> stationStock,
-        Func<DeviceId, VarietyId, IReadOnlyList<StationStock>> designated,
+        Func<DeviceSerialNumber, VarietyId, IReadOnlyList<StationStock>> designated,
         StationSelectionRule rule,
         Func<StationId, Shortage, int?> distance)
     {
@@ -107,7 +108,7 @@ internal static class TripPlanner
         ArgumentNullException.ThrowIfNull(distance);
 
         var pools = new Dictionary<VarietyId, StockPool>();
-        var free = new Dictionary<DeviceId, int>(freeSlots);
+        var free = new Dictionary<DeviceSerialNumber, int>(freeSlots);
         var lacking = new Dictionary<VarietyId, int>();
         var picks = new List<(Shortage Shortage, StationStock Stock, bool Designated, string Why)>();
         var unreachable = new List<ConsumableId>();

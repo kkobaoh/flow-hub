@@ -14,6 +14,7 @@ using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.InitialData;
 
@@ -282,7 +283,7 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(d.TransferPanel);
             return IsTransferPanel(panel)
-                ? new DeviceLayout(new DeviceId(d.Id), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
+                ? new DeviceLayout(new DeviceSerialNumber(d.Id), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
                 : throw new ArgumentException($"装置 {d.Id} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");
@@ -298,7 +299,7 @@ internal static partial class InitialDataSeeder
 
         var stockerSettings = Each(consumables.StockerSettings, errors, "ストッカーの設定", s =>
         {
-            var device = new DeviceId(s.Device);
+            var device = new DeviceSerialNumber(s.Device);
             if (!devices.Any(d => d.Id == device))
             {
                 throw new ArgumentException($"ストッカーの設定の装置 {s.Device} がありません。");

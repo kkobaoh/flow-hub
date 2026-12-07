@@ -6,6 +6,7 @@ using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -46,9 +47,9 @@ public class ConsumablesStationKindTests
 
     private sealed class NoDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway

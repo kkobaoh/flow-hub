@@ -5,6 +5,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -13,7 +14,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesConfigurationTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly ProcessTypeId OtherProcess = new("Q");
@@ -43,9 +44,9 @@ public class ConsumablesConfigurationTests
 
     private sealed class NoDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
@@ -74,7 +75,7 @@ public class ConsumablesConfigurationTests
             return Task.CompletedTask;
         }
 
-        public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingPublisher : IEventPublisher
@@ -94,7 +95,7 @@ public class ConsumablesConfigurationTests
     {
         public List<string> Calls { get; } = [];
 
-        public void SaveStockerSetting(DeviceId device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) =>
+        public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) =>
             Calls.Add($"setting {device} {string.Join(",", counts.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}");
 
         public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable} {variety}");
@@ -128,9 +129,9 @@ public class ConsumablesConfigurationTests
 
         public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
 
-        public void SavePlacedPlate(DeviceId device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
+        public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
 
-        public void DeletePlacedPlate(DeviceId device, int place) => Calls.Add($"placed- {device} {place}");
+        public void DeletePlacedPlate(DeviceSerialNumber device, int place) => Calls.Add($"placed- {device} {place}");
 
         public void SaveConsumable(StoredConsumable record)
         {
@@ -144,13 +145,13 @@ public class ConsumablesConfigurationTests
         {
         }
 
-        public void SavePlateRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
+        public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
 
-        public void DeletePlateRecovery(DeviceId device, int place) => Calls.Add($"recovery- {device} {place}");
+        public void DeletePlateRecovery(DeviceSerialNumber device, int place) => Calls.Add($"recovery- {device} {place}");
 
-        public void SavePlateNeededSince(DeviceId device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
+        public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
 
-        public void DeletePlateNeededSince(DeviceId device, int place) => Calls.Add($"since- {device} {place}");
+        public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
 
         public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
 
@@ -160,7 +161,7 @@ public class ConsumablesConfigurationTests
 
         public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id}");
 
-        public void DeleteDevice(DeviceId device) => Calls.Add($"device- {device}");
+        public void DeleteDevice(DeviceSerialNumber device) => Calls.Add($"device- {device}");
 
         public void SaveStation(StationLayout layout) => Calls.Add($"station {layout.Id}");
 

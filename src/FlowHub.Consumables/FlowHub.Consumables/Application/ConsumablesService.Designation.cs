@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -12,7 +13,7 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 届ける消耗品を指名する。ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものに限る（登録されていないものも、指名できないものとして断る）。
     /// </summary>
-    public DesignationResult Designate(DeviceId device, ConsumableId id, OperatorName by) =>
+    public DesignationResult Designate(DeviceSerialNumber device, ConsumableId id, OperatorName by) =>
         Locked(() =>
         {
             ArgumentNullException.ThrowIfNull(by);
@@ -48,7 +49,7 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// その装置へ届けるように指名された、その品種の消耗品のうち、予約していないもの（入庫した順）。
     /// </summary>
-    public IReadOnlyList<ConsumableId> GetDesignated(DeviceId device, VarietyId variety) =>
+    public IReadOnlyList<ConsumableId> GetDesignated(DeviceSerialNumber device, VarietyId variety) =>
         Locked(() =>
         {
             ForgetInvalidDesignations();

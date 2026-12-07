@@ -1,3 +1,5 @@
+using FlowHub.Equipment.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -23,22 +25,6 @@ public enum ConsumableCondition
 {
     New,
     Used,
-}
-
-/// <summary>
-/// 装置の ID。
-/// </summary>
-public sealed record DeviceId
-{
-    public DeviceId(string value)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        Value = value;
-    }
-
-    public string Value { get; }
-
-    public override string ToString() => Value;
 }
 
 /// <summary>
@@ -125,11 +111,11 @@ public abstract record DeviceTarget
     /// <summary>決まっていない。</summary>
     public static DeviceTarget None { get; } = new NoDeviceTarget();
 
-    public static DeviceTarget To(DeviceId device) => new DeviceTargeted(device);
+    public static DeviceTarget To(DeviceSerialNumber device) => new DeviceTargeted(device);
 }
 
 /// <summary>届け先の装置は決まっていない。</summary>
 public sealed record NoDeviceTarget : DeviceTarget;
 
 /// <summary>届け先の装置。</summary>
-public sealed record DeviceTargeted(DeviceId Device) : DeviceTarget;
+public sealed record DeviceTargeted(DeviceSerialNumber Device) : DeviceTarget;

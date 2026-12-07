@@ -6,6 +6,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -14,7 +15,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesDeviceNotificationsTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly ProcessTypeId OtherProcess = new("Q");
@@ -52,11 +53,11 @@ public class ConsumablesDeviceNotificationsTests
 
     private sealed class RecordingDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public List<IReadOnlyList<CargoSlot>> Grants { get; } = [];
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
         {
             Grants.Add(cargo);
             return Task.CompletedTask;
@@ -82,11 +83,11 @@ public class ConsumablesDeviceNotificationsTests
     {
         public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<(DeviceId Device, VarietyId Variety)> SetupErrors { get; } = [];
+        public List<(DeviceSerialNumber Device, VarietyId Variety)> SetupErrors { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
+        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
         {
             SetupErrors.Add((device, variety));
             return Task.CompletedTask;

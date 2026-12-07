@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -49,7 +50,7 @@ public sealed record DeviceNeeds(IReadOnlyDictionary<VarietyId, int> Shortages, 
 }
 
 /// <summary>ストッカーが詰まって、届けられない装置と、届けられない品種と個数（品種の ID の順）。</summary>
-public sealed record StockerJam(DeviceId Device, IReadOnlyList<LackingVariety> Lacking);
+public sealed record StockerJam(DeviceSerialNumber Device, IReadOnlyList<LackingVariety> Lacking);
 
 /// <summary>届けられない品種と個数。</summary>
 public sealed record LackingVariety(VarietyId Variety, int Count);

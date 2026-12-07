@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -12,7 +13,7 @@ public sealed partial class ConsumablesService
     /// 段取り替えのエラーになった品種（装置ごと）。設定を変えるか、次のリクエストが通ったら消す。
     /// DB には残さない（起動し直すと消える。上位システムと画面のメッセージには知らせてある）。
     /// </summary>
-    private readonly Dictionary<DeviceId, HashSet<VarietyId>> _setupErrors = [];
+    private readonly Dictionary<DeviceSerialNumber, HashSet<VarietyId>> _setupErrors = [];
 
     /// <summary>装置とステーションの、今の様子。</summary>
     public ConsumablesStatuses ReadStatuses() => Locked(() =>
@@ -45,7 +46,7 @@ public sealed partial class ConsumablesService
             .ToArray();
     });
 
-    private DeviceStatus DeviceStatusOf(DeviceId device)
+    private DeviceStatus DeviceStatusOf(DeviceSerialNumber device)
     {
         var needs = Evaluate(device);
         var atDevice = _ledger.Items.Where(c => c.Location switch
@@ -155,7 +156,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>置き場所のプレートの様子（置いてあれば載っているもの、頼んでいればその頼み）。</summary>
-    private PlacePlate PlacePlateOf(DeviceId device, int place, Func<ConsumableItem, HeldConsumable> held)
+    private PlacePlate PlacePlateOf(DeviceSerialNumber device, int place, Func<ConsumableItem, HeldConsumable> held)
     {
         if (_platePlaces.PlacedType(device, place) is { } plateType)
         {

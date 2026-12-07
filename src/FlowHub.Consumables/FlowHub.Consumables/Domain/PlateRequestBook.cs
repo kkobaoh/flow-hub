@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -39,9 +40,9 @@ internal sealed class PlateRequestBook
     public PlateRequestRecord? Find(PlateRequestId request) => _requests.GetValueOrDefault(request);
 
     /// <summary>その置き場所に頼んでいるプレート（1つの置き場所に頼めるのは1枚）。</summary>
-    public PlateRequestRecord? For(DeviceId device, int place) => _requests.Values.FirstOrDefault(r => r.Device == device && r.Place == place);
+    public PlateRequestRecord? For(DeviceSerialNumber device, int place) => _requests.Values.FirstOrDefault(r => r.Device == device && r.Place == place);
 
-    public bool HasFor(DeviceId device, int place) => For(device, place) is not null;
+    public bool HasFor(DeviceSerialNumber device, int place) => For(device, place) is not null;
 
     /// <summary>そのステーションに頼んでいるプレート（番号の順）。</summary>
     public IReadOnlyList<PlateRequestRecord> At(StationId station) => [.. _requests.Values.Where(r => r.Station == station).OrderBy(r => r.Id.Value)];
@@ -138,7 +139,7 @@ internal sealed class PlateRequestBook
     /// 搬送の優先度と必要時刻も、新しい置き場所のものにする。頼みがないか、もうその置き場所なら、何も変えない。
     /// </summary>
     /// <exception cref="InvalidOperationException">その置き場所に、ほかのプレートを頼んでいるとき。</exception>
-    public PlateRequestChange Redirect(PlateRequestId request, DeviceId device, int place, DevicePriority priority, DateTimeOffset neededBy)
+    public PlateRequestChange Redirect(PlateRequestId request, DeviceSerialNumber device, int place, DevicePriority priority, DateTimeOffset neededBy)
     {
         if (!_requests.TryGetValue(request, out var record) || (record.Device == device && record.Place == place))
         {

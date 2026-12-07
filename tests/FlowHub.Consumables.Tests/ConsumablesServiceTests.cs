@@ -7,12 +7,13 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 public class ConsumablesServiceTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
@@ -64,11 +65,11 @@ public class ConsumablesServiceTests
 
     private sealed class FakeDeviceGateway : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<(DeviceId Device, TransportId Transport, TransferSide Side, IReadOnlyList<CargoSlot> Cargo)> Grants { get; } = [];
+        public List<(DeviceSerialNumber Device, TransportId Transport, TransferSide Side, IReadOnlyList<CargoSlot> Cargo)> Grants { get; } = [];
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
         {
             Grants.Add((device, transport, side, cargo));
             return Task.CompletedTask;
@@ -488,7 +489,7 @@ public class ConsumablesServiceTests
     [Fact]
     public void 装置とステーションと加工の種類のIDは空にできない()
     {
-        Assert.Throws<ArgumentException>(() => new DeviceId(" "));
+        Assert.Throws<ArgumentException>(() => new DeviceSerialNumber(" "));
         Assert.Throws<ArgumentException>(() => new StationId(""));
         Assert.Throws<ArgumentException>(() => new ProcessTypeId(" "));
         Assert.Equal("D1", Device.ToString());

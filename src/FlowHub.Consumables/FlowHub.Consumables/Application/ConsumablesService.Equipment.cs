@@ -2,6 +2,7 @@ using FlowHub.Consumables.Domain;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -96,7 +97,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>装置を消す（使われていないときだけ）。ストッカーの設定と段取り替えのエラーも一緒に消す。</summary>
-    public Task<ConfigurationChangeResult> DeleteDeviceAsync(DeviceId device, CancellationToken cancellationToken) =>
+    public Task<ConfigurationChangeResult> DeleteDeviceAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"device:{device}", () =>
         {
             if (!_catalog.Devices.ContainsKey(device))
@@ -238,7 +239,7 @@ public sealed partial class ConsumablesService
     /// 装置が使われているか：その装置にある消耗品（ストッカー、加工部、受け渡し部、スロットにある所在不明）、
     /// その装置へ届ける予約と指名、許可を出して完了を待っている受け渡しのどれかがある。
     /// </summary>
-    private bool IsDeviceInUse(DeviceId device)
+    private bool IsDeviceInUse(DeviceSerialNumber device)
     {
         ForgetInvalidDesignations();
         return _ledger.Items.Any(c => c.Location switch
@@ -279,5 +280,5 @@ public sealed partial class ConsumablesService
     /// 装置のふさがっているスロット（減らせない）：消耗品があるスロット（所在不明でスロットがわかっているものを含む）、
     /// 届ける入れ先に決めたスロット、加工中の消耗品の元のスロット。
     /// </summary>
-    private IReadOnlySet<SlotRef> OccupiedSlots(DeviceId device) => SlotPlanner.Occupied(device, _ledger.Items, _pending.Values);
+    private IReadOnlySet<SlotRef> OccupiedSlots(DeviceSerialNumber device) => SlotPlanner.Occupied(device, _ledger.Items, _pending.Values);
 }

@@ -1,13 +1,14 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Domain;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
 /// <summary>搬送計画が選んだわけ（ステーションの選び方、往復のまとめ方）の文のテスト（backlog #27）。</summary>
 public class PlanningReasonsTests
 {
-    private static readonly DeviceId D1 = new("D1");
+    private static readonly DeviceSerialNumber D1 = new("D1");
     private static readonly StationId S1 = new("S1");
     private static readonly StationId S2 = new("S2");
     private static readonly VarietyId DrillA = new("DR-A");
@@ -21,7 +22,7 @@ public class PlanningReasonsTests
     {
         var plan = TripPlanner.PlanDeliveries(
             [new Shortage(D1, DrillA, 3, T0, Load)],
-            new Dictionary<DeviceId, int> { [D1] = 5 },
+            new Dictionary<DeviceSerialNumber, int> { [D1] = 5 },
             _ => [Stock("A-1", S2), Stock("A-2", S2), Stock("A-3", S2), Stock("A-9", S1)],
             (_, _) => [],
             StationSelectionRule.Nearest,
@@ -40,7 +41,7 @@ public class PlanningReasonsTests
     {
         var plan = TripPlanner.PlanDeliveries(
             [new Shortage(D1, DrillA, 2, T0, Load)],
-            new Dictionary<DeviceId, int> { [D1] = 5 },
+            new Dictionary<DeviceSerialNumber, int> { [D1] = 5 },
             _ => [Stock("A-1", S2)],
             (_, _) => [Stock("A-7", S1)],
             StationSelectionRule.Oldest,

@@ -8,6 +8,7 @@ using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Traffic.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -20,8 +21,8 @@ namespace FlowHub.ToolPlanning.Tests;
 /// </remarks>
 public class ToolPlanningPlateRequestTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId Other = new("D2");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber Other = new("D2");
     private static readonly StationId S1 = new("S1");
     private static readonly StationId S2 = new("S2");
     private static readonly PanelId P1 = new("P1");
@@ -80,7 +81,7 @@ public class ToolPlanningPlateRequestTests
         }
     }
 
-    private static Task<StockerSettingResult> SetAsync(Fixture f, DeviceId device, params (int Place, int Count, int? Rank)[] places) =>
+    private static Task<StockerSettingResult> SetAsync(Fixture f, DeviceSerialNumber device, params (int Place, int Count, int? Rank)[] places) =>
         f.Consumables.SetStockerSettingAsync(
             device,
             new Dictionary<VarietyId, int>(),

@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.LayoutSimulator;
 
@@ -15,7 +16,7 @@ namespace FlowHub.LayoutSimulator;
 /// </remarks>
 internal sealed class DeviceDemand(ConsumablesService consumables, DemandSettings settings, Random random, Func<CancellationToken, Task> afterWork)
 {
-    private readonly Dictionary<(DeviceId Device, VarietyId Variety), InUse> _inUse = [];
+    private readonly Dictionary<(DeviceSerialNumber Device, VarietyId Variety), InUse> _inUse = [];
 
     /// <summary>使い終えた消耗品の数。</summary>
     public int Used { get; private set; }
@@ -24,7 +25,7 @@ internal sealed class DeviceDemand(ConsumablesService consumables, DemandSetting
     public DateTimeOffset? NextDue => _inUse.Count == 0 ? null : _inUse.Values.Min(u => u.DoneAt);
 
     /// <summary>設定にある品種のうち、取り込める新品がなくて使えていないものがある装置。</summary>
-    public IReadOnlyList<DeviceId> StarvedDevices() =>
+    public IReadOnlyList<DeviceSerialNumber> StarvedDevices() =>
         [.. consumables.ReadStatuses().Devices
             .Where(device => device.Stocker.Any(line => line.Target > 0 && !_inUse.ContainsKey((device.Device, line.Variety))))
             .Select(device => device.Device)];
@@ -70,7 +71,7 @@ internal sealed class DeviceDemand(ConsumablesService consumables, DemandSetting
     }
 
     /// <summary>その装置のストッカーにある、取り込める新品（スロットの番号の小さいもの）。様子は、知らせるたびに変わるので読み直す。</summary>
-    private (ConsumableId Consumable, SlotRef Slot)? NextNew(DeviceId device, VarietyId variety) =>
+    private (ConsumableId Consumable, SlotRef Slot)? NextNew(DeviceSerialNumber device, VarietyId variety) =>
         consumables.ReadStatuses().Devices.Single(d => d.Device == device).StockerSlots
             .OrderBy(slot => slot.Slot)
             .Select(slot => slot.Content is OccupiedSlot { Consumable: var held } ? (Held: held, slot.Slot) : ((HeldConsumable Held, SlotRef Slot)?)null)
@@ -80,7 +81,7 @@ internal sealed class DeviceDemand(ConsumablesService consumables, DemandSetting
             : null;
 
     /// <summary>戻すスロット（元のスロットが空いていればそこ、ふさがっていれば空いているスロット、なければ null）。</summary>
-    private SlotRef? ReturnSlot(DeviceId device, SlotRef original)
+    private SlotRef? ReturnSlot(DeviceSerialNumber device, SlotRef original)
     {
         var slots = consumables.ReadStatuses().Devices.Single(d => d.Device == device).StockerSlots;
         return slots.Any(slot => slot.Slot == original && slot.Content is EmptySlot)

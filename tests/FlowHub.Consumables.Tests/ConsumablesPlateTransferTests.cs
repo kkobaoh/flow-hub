@@ -6,6 +6,7 @@ using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -14,7 +15,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesPlateTransferTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly PlateTypeId Plate = new("PL");
     private static readonly VarietyId CutterA = new("CA");
@@ -47,11 +48,11 @@ public class ConsumablesPlateTransferTests
 
     private sealed class RecordingDevices : IDeviceGateway
     {
-        public List<(DeviceId Device, TransportId Transport, TransferSide Side, int Place, IReadOnlyList<ConsumableId> Cargo)> PlateGrants { get; } = [];
+        public List<(DeviceSerialNumber Device, TransportId Transport, TransferSide Side, int Place, IReadOnlyList<ConsumableId> Cargo)> PlateGrants { get; } = [];
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
         {
             PlateGrants.Add((device, transport, side, place, cargo));
             return Task.CompletedTask;

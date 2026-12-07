@@ -8,6 +8,7 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -30,7 +31,7 @@ public class ToolPlanningSubscriptionsTests
         using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
         ToolPlanningSubscriptions.Register(subscriptions, planning);
 
-        var device = new DeviceId("D1");
+        var device = new DeviceSerialNumber("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(new StationId("S1"), new PanelId("S"), [ConsumableKind.Peeler]));
@@ -70,7 +71,7 @@ public class ToolPlanningSubscriptionsTests
         stations.PickFrom(consumables);
         using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
         ToolPlanningSubscriptions.Register(subscriptions, planning);
-        var device = new DeviceId("D1");
+        var device = new DeviceSerialNumber("D1");
         var variety = new VarietyId("A");
         consumables.RegisterDevice(new DeviceLayout(device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterProcessType(new ProcessTypeId("P"));

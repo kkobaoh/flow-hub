@@ -5,6 +5,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -13,7 +14,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesPlatePlaceTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly ProcessTypeId Cut = new("カット");
     private static readonly ProcessTypeId Peel = new("ピール");
     private static readonly PlateTypeId CutterPlate = new("カッター用");
@@ -47,9 +48,9 @@ public class ConsumablesPlatePlaceTests
 
     private sealed class NoDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoStations : IStationGateway
@@ -70,11 +71,11 @@ public class ConsumablesPlatePlaceTests
     {
         public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<(DeviceId Device, VarietyId Variety)> SetupErrors { get; } = [];
+        public List<(DeviceSerialNumber Device, VarietyId Variety)> SetupErrors { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
+        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
         {
             SetupErrors.Add((device, variety));
             return Task.CompletedTask;
@@ -128,7 +129,7 @@ public class ConsumablesPlatePlaceTests
     public async Task プレートの置き場所だけの装置を加えられ構成に置き場所の枚数を出す()
     {
         var f = Setup();
-        var only = new DeviceLayout(new DeviceId("D2"), new PanelId("PD2"), [], PlatePlaces: 3);
+        var only = new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), [], PlatePlaces: 3);
 
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddDeviceAsync(only, Panels, None));
 
@@ -143,8 +144,8 @@ public class ConsumablesPlatePlaceTests
         var f = Setup();
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            f.Service.AddDeviceAsync(new DeviceLayout(new DeviceId("D2"), new PanelId("PD2"), []), Panels, None));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceLayout(new DeviceId("D2"), new PanelId("PD2"), [1], PlatePlaces: -1));
+            f.Service.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), []), Panels, None));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), [1], PlatePlaces: -1));
     }
 
     [Fact]

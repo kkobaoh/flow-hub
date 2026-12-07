@@ -31,6 +31,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -1215,7 +1216,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await consumables.AddVarietyAsync(new VarietyId("DR-5"), ConsumableKind.Peeler, Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-6"), ConsumableKind.Peeler, Token);
         await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
-        await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token);
+        await consumables.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("DEV-1"), D, [2]), Token);
     }
 
     [Fact]
@@ -1307,7 +1308,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 1)));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(new DeviceSerialNumber("DEV-1"), new SlotRef(1, 1)));
 
         var requested = await OperateAsync(client, "/consumables/T-1/ship", "{}");
         var notAtStation = await OperateAsync(client, "/consumables/T-2/ship", "{}");
@@ -1354,7 +1355,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "device": "DEV-1" }""");
         var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "device": "DEV-1" }""");
         var noDevice = await OperateAsync(client, "/consumables/T-1/designate", "{}");
-        Assert.Equal(DeviceTarget.To(new DeviceId("DEV-1")), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
+        Assert.Equal(DeviceTarget.To(new DeviceSerialNumber("DEV-1")), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
         var canceled = await OperateAsync(client, "/consumables/T-1/cancel-designation", "{}");
 
         Assert.Equal((HttpStatusCode.OK, "designated"), designated);
@@ -1384,7 +1385,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(new AtStation(new StationId("ST-1")), Record().Location);
 
         var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "device": "DEV-1", "stocker": 1, "slot": 2 } }""");
-        Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceId("DEV-1"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
+        Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceSerialNumber("DEV-1"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
         var deleted = await OperateAsync(client, "/consumables/T-1/delete", "{}");
         var gone = await OperateAsync(client, "/consumables/T-1/delete", "{}");
 
@@ -1896,7 +1897,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
-        await consumables.AddDeviceAsync(new DeviceLayout(new DeviceId("DEV-1"), D, [2]), Token); // D には外形がない
+        await consumables.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("DEV-1"), D, [2]), Token); // D には外形がない
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         var map = new SnapshotQueue<MapViewSnapshot>();

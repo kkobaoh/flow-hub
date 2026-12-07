@@ -1,6 +1,7 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
@@ -10,11 +11,11 @@ namespace FlowHub.ToolPlanning.Domain;
 /// </summary>
 internal sealed class NeedClock
 {
-    private readonly Dictionary<(DeviceId Device, VarietyId Variety), DateTimeOffset> _shortageSince = [];
+    private readonly Dictionary<(DeviceSerialNumber Device, VarietyId Variety), DateTimeOffset> _shortageSince = [];
     private readonly Dictionary<ConsumableId, DateTimeOffset> _recoverySince = [];
 
     /// <summary>その装置で、今不足している品種。出てこなかった品種の時刻は忘れる（ほかの装置のものは変えない）。</summary>
-    public void KeepShortages(DeviceId device, IEnumerable<VarietyId> varieties)
+    public void KeepShortages(DeviceSerialNumber device, IEnumerable<VarietyId> varieties)
     {
         var keep = varieties.ToHashSet();
         foreach (var key in _shortageSince.Keys.Where(key => key.Device == device && !keep.Contains(key.Variety)).ToArray())
@@ -24,7 +25,7 @@ internal sealed class NeedClock
     }
 
     /// <summary>その不足を最初に見つけた時刻（初めてなら、今の時刻を覚える）。</summary>
-    public DateTimeOffset ShortageSince(DeviceId device, VarietyId variety, DateTimeOffset now)
+    public DateTimeOffset ShortageSince(DeviceSerialNumber device, VarietyId variety, DateTimeOffset now)
     {
         _shortageSince.TryAdd((device, variety), now);
         return _shortageSince[(device, variety)];
@@ -172,7 +173,7 @@ internal abstract record CarriedDecision
     /// <param name="Picks">届けるもの。</param>
     /// <param name="NeededBy">必要時刻（届ける品種の不足のうち、一番早い時刻）。</param>
     /// <param name="CargoRemains">届けたあとも、まだ積んだままのものがあるか。</param>
-    public sealed record DeliverTo(DeviceId Device, IReadOnlyList<ConsumableId> Picks, DateTimeOffset NeededBy, bool CargoRemains) : CarriedDecision;
+    public sealed record DeliverTo(DeviceSerialNumber Device, IReadOnlyList<ConsumableId> Picks, DateTimeOffset NeededBy, bool CargoRemains) : CarriedDecision;
 }
 
 /// <summary>
@@ -185,7 +186,7 @@ internal static class CarriedPlanner
     /// （残りがあれば、届けたあとに返す）。必要な装置がなければ、全部を返す。
     /// </summary>
     /// <param name="carried">積んでいるもののうち、届ける予約をしていないもの。</param>
-    public static CarriedDecision Decide(IReadOnlyList<CarriedConsumable> carried, IReadOnlyList<Shortage> shortages, IReadOnlyDictionary<DeviceId, int> freeSlots)
+    public static CarriedDecision Decide(IReadOnlyList<CarriedConsumable> carried, IReadOnlyList<Shortage> shortages, IReadOnlyDictionary<DeviceSerialNumber, int> freeSlots)
     {
         ArgumentNullException.ThrowIfNull(carried);
         ArgumentNullException.ThrowIfNull(shortages);

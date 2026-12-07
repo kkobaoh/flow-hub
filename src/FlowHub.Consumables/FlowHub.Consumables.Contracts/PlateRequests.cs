@@ -1,4 +1,5 @@
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -24,7 +25,7 @@ public sealed record PlateRequestId
 /// <param name="Priority">置き場所の装置ごとの優先度。</param>
 /// <param name="NeededBy">必要時刻（置き場所が空いた時刻と、設定した時刻の遅いほう）。</param>
 public sealed record PlateNeed(
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Place,
     ConsumableKind Kind,
     PlateTypeId PlateType,
@@ -58,7 +59,7 @@ public sealed record PlateLack(IReadOnlyList<PlaceCount> Varieties, IReadOnlyLis
 /// <summary>ステーションに頼むプレート1枚。</summary>
 /// <param name="Contents">載せる品種と個数（指名したものも数に入る）。</param>
 /// <param name="Designated">載せるよう指名した消耗品。</param>
-public sealed record PlateOrder(PlateRequestId Id, DeviceId Device, int Place, PlateTypeId PlateType, IReadOnlyList<PlaceCount> Contents, IReadOnlyList<ConsumableId> Designated)
+public sealed record PlateOrder(PlateRequestId Id, DeviceSerialNumber Device, int Place, PlateTypeId PlateType, IReadOnlyList<PlaceCount> Contents, IReadOnlyList<ConsumableId> Designated)
 {
     public bool Equals(PlateOrder? other) =>
         other is not null && Id == other.Id && Device == other.Device && Place == other.Place && PlateType == other.PlateType
@@ -95,7 +96,7 @@ public enum PlateRequestStage
 /// <param name="UnansweredNoticed">応答がないことを、もう画面で知らせたか。</param>
 public sealed record PlateRequestRecord(
     PlateRequestId Id,
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Place,
     StationId Station,
     PlateTypeId PlateType,
@@ -188,7 +189,7 @@ public static class PlateCargo
 /// </summary>
 /// <param name="Priority">置き場所の装置ごとの優先度。</param>
 /// <param name="NeededBy">その置き場所でプレートが要るようになった時刻。</param>
-public sealed record PlateDestination(DeviceId Device, int Place, DevicePriority Priority, DateTimeOffset NeededBy);
+public sealed record PlateDestination(DeviceSerialNumber Device, int Place, DevicePriority Priority, DateTimeOffset NeededBy);
 
 /// <summary>装置のプレートを回収すると決めたわけ。</summary>
 public enum PlateRecoveryReason
@@ -210,7 +211,7 @@ public enum PlateRecoveryReason
 /// <param name="Cargo">載っている消耗品（ID の順）。</param>
 /// <param name="PlateType">置いてあるプレートの種類。</param>
 public sealed record PlateRecovery(
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Place,
     PlateTypeId PlateType,
     DevicePriority Priority,
@@ -228,7 +229,7 @@ public static class PlacedPlateCargo
     private const string Prefix = "placed-plate:";
 
     /// <summary>装置の置き場所にあるプレートの、荷の参照。</summary>
-    public static string Of(DeviceId device, int place)
+    public static string Of(DeviceSerialNumber device, int place)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(place);
@@ -236,7 +237,7 @@ public static class PlacedPlateCargo
     }
 
     /// <summary>荷の参照が、装置の置き場所にあるプレートなら、その装置と置き場所の番号を返す。</summary>
-    public static bool TryParse(string cargoRef, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DeviceId? device, out int place)
+    public static bool TryParse(string cargoRef, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DeviceSerialNumber? device, out int place)
     {
         ArgumentNullException.ThrowIfNull(cargoRef);
         device = null;
@@ -255,7 +256,7 @@ public static class PlacedPlateCargo
             return false;
         }
 
-        device = new DeviceId(rest[(separator + 1)..].ToString());
+        device = new DeviceSerialNumber(rest[(separator + 1)..].ToString());
         return true;
     }
 }

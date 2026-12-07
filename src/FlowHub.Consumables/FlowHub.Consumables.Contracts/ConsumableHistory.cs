@@ -1,3 +1,5 @@
+using FlowHub.Equipment.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -72,7 +74,7 @@ public sealed record ConditionChanged(ConsumableCondition From, ConsumableCondit
 }
 
 /// <summary>装置の受け渡し部にある消耗品の、入れ先のスロットを決めた。</summary>
-public sealed record SlotPlanned(DeviceId Device, SlotRef Slot) : HistoryChange
+public sealed record SlotPlanned(DeviceSerialNumber Device, SlotRef Slot) : HistoryChange
 {
     public override HistoryCategory Category => HistoryCategory.PlannedSlot;
 }
@@ -114,13 +116,13 @@ public sealed record CorrectedAtStation(OperatorName Operator, VarietyId Variety
 }
 
 /// <summary>装置に指名した。</summary>
-public sealed record Designated(OperatorName Operator, DeviceId Device) : HistoryChange
+public sealed record Designated(OperatorName Operator, DeviceSerialNumber Device) : HistoryChange
 {
     public override HistoryCategory Category => HistoryCategory.Designation;
 }
 
 /// <summary>指名を取り消した。</summary>
-public sealed record DesignationCanceled(OperatorName Operator, DeviceId Device) : HistoryChange
+public sealed record DesignationCanceled(OperatorName Operator, DeviceSerialNumber Device) : HistoryChange
 {
     public override HistoryCategory Category => HistoryCategory.Designation;
 }

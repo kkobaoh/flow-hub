@@ -4,6 +4,7 @@ using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -12,8 +13,8 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class ConsumablesStationPickTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId OtherDevice = new("D2");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber OtherDevice = new("D2");
     private static readonly StationId Station = new("S1");
     private static readonly StationId OtherStation = new("S2");
     private static readonly ProcessTypeId Process = new("P");
@@ -48,9 +49,9 @@ public class ConsumablesStationPickTests
 
     private sealed class NoDevices : IDeviceGateway
     {
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>出す消耗品の頼みに、決めておいた ID を返す（Hang なら返さない、Fail なら失敗する）。</summary>

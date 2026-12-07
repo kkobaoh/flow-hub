@@ -2,14 +2,15 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>装置のストッカーのスロットの決め方のテスト（docs/domain.md「装置のストッカー」）。</summary>
 public class SlotPlannerTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId Other = new("D2");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber Other = new("D2");
     private static readonly DeviceLayout Layout = new(Device, new PanelId("D"), [3]);
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");
@@ -22,7 +23,7 @@ public class SlotPlannerTests
     private static ConsumableItem Item(ConsumableId id, ConsumableLocation location) =>
         new(id, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, location);
 
-    private static PendingTransfer Unloading(DeviceId device, ConsumableId id, SlotRef slot) =>
+    private static PendingTransfer Unloading(DeviceSerialNumber device, ConsumableId id, SlotRef slot) =>
         new(new TransferEnd.Stocker(device, new Dictionary<ConsumableId, SlotRef> { [id] = slot }), TransferSide.Unload, [id]);
 
     [Fact]

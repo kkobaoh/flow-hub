@@ -1,5 +1,6 @@
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Contracts;
 
@@ -73,5 +74,5 @@ public sealed record NoTransportPlate : TransportPlate
 }
 
 /// <summary>プレートごと運ぶ（届けるなら届ける先、回収するなら回収する元の置き場所）。</summary>
-public sealed record PlateAtPlace(PlateTypeId PlateType, DeviceId Device, int Place) : TransportPlate;
+public sealed record PlateAtPlace(PlateTypeId PlateType, DeviceSerialNumber Device, int Place) : TransportPlate;
 

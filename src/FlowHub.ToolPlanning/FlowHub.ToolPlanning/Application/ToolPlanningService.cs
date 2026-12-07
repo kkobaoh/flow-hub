@@ -6,6 +6,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Domain;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Application;
 
@@ -147,7 +148,7 @@ public sealed class ToolPlanningService(
     /// ユーザーが、装置へ届ける消耗品を指名した。指名を記録して、判断をやり直す。
     /// </summary>
     /// <returns>指名したか。指名できない消耗品なら、何も変えずに断る。</returns>
-    public Task<DesignationResult> DesignateAsync(DeviceId device, ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
+    public Task<DesignationResult> DesignateAsync(DeviceSerialNumber device, ConsumableId id, OperatorName by, CancellationToken cancellationToken) =>
         LockedAsync(async work =>
         {
             var result = consumables.Designate(device, id, by);
@@ -213,7 +214,7 @@ public sealed class ToolPlanningService(
         var recoveries = new List<Recovery>();
         var recovering = new List<ConsumableId>();
         var unreturnable = new List<ConsumableId>();
-        var freeSlots = new Dictionary<DeviceId, int>();
+        var freeSlots = new Dictionary<DeviceSerialNumber, int>();
         var jams = new List<StockerJam>();
         foreach (var device in consumables.Devices)
         {
@@ -252,7 +253,7 @@ public sealed class ToolPlanningService(
         }
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
-        var supply = new Dictionary<(StationId Station, DeviceId Device, ConsumableKind Kind), int?>();
+        var supply = new Dictionary<(StationId Station, DeviceSerialNumber Device, ConsumableKind Kind), int?>();
         foreach (var shortage in shortages)
         {
             foreach (var station in consumables.StationsHandling(shortage.Load.Kind))
@@ -499,7 +500,7 @@ public sealed class ToolPlanningService(
 
         var rule = consumables.StationSelection;
         var plan = new List<(StationId Station, PlateNeed Need)>();
-        var reasons = new Dictionary<(StationId Station, DeviceId Device, int Place), string>();
+        var reasons = new Dictionary<(StationId Station, DeviceSerialNumber Device, int Place), string>();
         foreach (var need in PlateRequestOrder.Sort(consumables.PlateNeeds()))
         {
             var candidates = consumables.PlateStationCandidates(need);
@@ -792,7 +793,7 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>その要求のぶんの予約を外して判断し、要るものが1つでもあるか。予約は元に戻す。</summary>
-    private bool IsStillNeeded(TripKind kind, DeviceId device, IReadOnlyList<ConsumableId> cargo)
+    private bool IsStillNeeded(TripKind kind, DeviceSerialNumber device, IReadOnlyList<ConsumableId> cargo)
     {
         consumables.ReleaseReservations(cargo);
         var needs = consumables.EvaluateDevice(device);
@@ -833,7 +834,7 @@ public sealed class ToolPlanningService(
             }
 
             var shortages = new List<Shortage>();
-            var freeSlots = new Dictionary<DeviceId, int>();
+            var freeSlots = new Dictionary<DeviceSerialNumber, int>();
             foreach (var device in consumables.Devices)
             {
                 var needs = consumables.EvaluateDevice(device);
@@ -943,7 +944,7 @@ public sealed class ToolPlanningService(
         return id;
     }
 
-    private Shortage[] ShortagesOf(DeviceId device, DeviceNeeds needs, DateTimeOffset now)
+    private Shortage[] ShortagesOf(DeviceSerialNumber device, DeviceNeeds needs, DateTimeOffset now)
     {
         _clock.KeepShortages(device, needs.Shortages.Keys);
 

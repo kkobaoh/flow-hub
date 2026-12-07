@@ -1,6 +1,7 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -52,17 +53,17 @@ public sealed record AtStation(StationId Station) : ConsumableLocation;
 public sealed record OnAgv(TransportId Transport) : ConsumableLocation;
 
 /// <summary>装置の受け渡し部にある。入れ先のスロットが決まっていれば、それを持つ。</summary>
-public sealed record AtTransferUnit(DeviceId Device, SlotHint PlannedSlot) : ConsumableLocation;
+public sealed record AtTransferUnit(DeviceSerialNumber Device, SlotHint PlannedSlot) : ConsumableLocation;
 
 /// <summary>装置のストッカーのスロットにある。</summary>
-public sealed record InStocker(DeviceId Device, SlotRef Slot) : ConsumableLocation;
+public sealed record InStocker(DeviceSerialNumber Device, SlotRef Slot) : ConsumableLocation;
 
 /// <summary>プレートに載って、装置のプレートの置き場所にある（置き場所の番号は 1 から）。</summary>
-public sealed record OnPlate(DeviceId Device, int Place) : ConsumableLocation;
+public sealed record OnPlate(DeviceSerialNumber Device, int Place) : ConsumableLocation;
 
 /// <summary>装置の加工部にある（管理しない。存在を描画するだけ）。</summary>
 /// <param name="Home">取り込む前にあった場所（使い終わったら原則ここに戻る。わからないこともある）。</param>
-public sealed record InProcessing(DeviceId Device, ProcessingHome Home) : ConsumableLocation;
+public sealed record InProcessing(DeviceSerialNumber Device, ProcessingHome Home) : ConsumableLocation;
 
 /// <summary>加工部に取り込む前にあった場所（ストッカーのスロットか、プレートの置き場所。わからないこともある）。</summary>
 public abstract record ProcessingHome
@@ -104,7 +105,7 @@ public abstract record UnknownLocation : ConsumableLocation;
 public sealed record LostLocation : UnknownLocation;
 
 /// <summary>所在不明だが、現物が装置のスロットにあるとわかっている（そのスロットはふさがっている）。</summary>
-public sealed record LostInSlot(DeviceId Device, SlotRef Slot) : UnknownLocation;
+public sealed record LostInSlot(DeviceSerialNumber Device, SlotRef Slot) : UnknownLocation;
 
 /// <summary>スロットが決まっているか（受け渡し部の入れ先、加工部の元のスロット）。</summary>
 public abstract record SlotHint
@@ -130,7 +131,7 @@ public sealed record DeviceLayout
     /// <param name="TransferPanel">装置の受け渡し部の、受け渡しパネル。</param>
     /// <param name="SlotsPerStocker">ストッカーごとのスロットの数（ストッカーの番号の順。1以上）。</param>
     /// <param name="PlatePlaces">プレートの置き場所の枚数（0 以上。カッター・砥石をプレートに載せたまま置く）。</param>
-    public DeviceLayout(DeviceId Id, PanelId TransferPanel, IReadOnlyList<int> SlotsPerStocker, int PlatePlaces = 0)
+    public DeviceLayout(DeviceSerialNumber Id, PanelId TransferPanel, IReadOnlyList<int> SlotsPerStocker, int PlatePlaces = 0)
     {
         ArgumentNullException.ThrowIfNull(SlotsPerStocker);
         ArgumentOutOfRangeException.ThrowIfNegative(PlatePlaces);
@@ -145,7 +146,7 @@ public sealed record DeviceLayout
         this.PlatePlaces = PlatePlaces;
     }
 
-    public DeviceId Id { get; }
+    public DeviceSerialNumber Id { get; }
 
     public PanelId TransferPanel { get; }
 

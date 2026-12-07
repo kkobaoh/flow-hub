@@ -1,5 +1,6 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -23,7 +24,7 @@ public sealed partial class ConsumablesService
     /// 予約は付けない（付けるのは <see cref="ReservePickedAsync"/>）。使わなかった ID は、ステーションに知らせない。
     /// </summary>
     /// <param name="device">届ける先の装置（その装置へ指名したものは、届けられる）。</param>
-    public async Task<StationPickResult> PickAtStationAsync(StationId station, DeviceId device, StationPickOrder order, CancellationToken cancellationToken)
+    public async Task<StationPickResult> PickAtStationAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(device);
@@ -48,7 +49,7 @@ public sealed partial class ConsumablesService
     /// 返ったあとに、ほかの往復が予約を付けたなどで届けられなくなった品種は、この回は届けず、知らせる。
     /// </summary>
     /// <param name="picked">ステーションが返して、確かめた ID。</param>
-    public async Task<StationPickResult> ReservePickedAsync(StationId station, DeviceId device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken)
+    public async Task<StationPickResult> ReservePickedAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(device);
@@ -70,7 +71,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     /// <param name="returned">返った ID（返ってこなければ null）。</param>
     /// <returns>確かめた結果と、届けない品種を画面で知らせるか（そのステーションと品種で、うまくいってから初めてか）。</returns>
-    private (StationPickResult Result, bool FirstTime) CheckPick(StationId station, DeviceId device, StationPickOrder order, IReadOnlyList<ConsumableId>? returned, bool reserve)
+    private (StationPickResult Result, bool FirstTime) CheckPick(StationId station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId>? returned, bool reserve)
     {
         Station(station);
         Layout(device);
@@ -141,7 +142,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>そのステーションから、その装置へ届けられる消耗品か（ロックの中で呼ぶ）。</summary>
-    private bool CanPick(ConsumableId id, StationId station, DeviceId device) =>
+    private bool CanPick(ConsumableId id, StationId station, DeviceSerialNumber device) =>
         _ledger.TryFind(id, out var item)
         && item.Location == new AtStation(station)
         && _ledger.IsDeliverable(item)

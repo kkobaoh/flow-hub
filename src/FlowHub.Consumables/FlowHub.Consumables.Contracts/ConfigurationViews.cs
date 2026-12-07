@@ -1,3 +1,5 @@
+using FlowHub.Equipment.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -120,7 +122,7 @@ public sealed record VarietyConfigurationView(
 /// <param name="OccupiedSlots">ふさがっているスロット（減らせない。番号の順）。</param>
 /// <param name="InUse">使われているか（消耗品・届ける予約・指名・受け渡しの途中がある）。使われていたら、受け渡しパネルを変えられず、消せない。</param>
 public sealed record DeviceConfigurationView(
-    DeviceId Device,
+    DeviceSerialNumber Device,
     Map.Contracts.PanelId TransferPanel,
     IReadOnlyList<int> SlotsPerStocker,
     IReadOnlyList<SlotRef> OccupiedSlots,

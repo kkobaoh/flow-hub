@@ -24,6 +24,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.PerformanceTests;
 
@@ -54,7 +55,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
     /// <summary>格子の index 枚めのパネルに、斜め（45度）に付けた受け渡しパネル（行き止まり）。</summary>
     private static PanelId Transfer(int index) => new($"T{index:D3}");
 
-    private static DeviceId Device(int index) => new($"DEV-{index + 1:D3}");
+    private static DeviceSerialNumber Device(int index) => new($"DEV-{index + 1:D3}");
 
     private static StationId Station(int index) => new($"ST-{index + 1:D3}");
 

@@ -1,6 +1,7 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -9,7 +10,7 @@ namespace FlowHub.Consumables.Tests;
 /// </summary>
 public class HistoryChangesTests
 {
-    private static readonly DeviceId Dev1 = new("DEV-1");
+    private static readonly DeviceSerialNumber Dev1 = new("DEV-1");
     private static readonly AtStation Station = new(new StationId("ST-1"));
 
     private static ConsumableState State(ConsumableLocation location, ConsumableCondition condition = ConsumableCondition.New, NeedsCheckReason check = NeedsCheckReason.NotNeeded) =>

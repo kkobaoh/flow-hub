@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -48,19 +49,19 @@ internal sealed class ConsumableLedger
     private readonly Dictionary<ConsumableId, StationId> _origins = [];
 
     /// <summary>届ける予約（消耗品 → 届け先の装置）。装置で降ろしたら外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _deliveries = [];
+    private readonly Dictionary<ConsumableId, DeviceSerialNumber> _deliveries = [];
 
     /// <summary>回収の予約。装置から積み込んだら外す。</summary>
     private readonly HashSet<ConsumableId> _recoveries = [];
 
     /// <summary>廃棄リクエストを受けた消耗品と装置。装置から積み込んだら外す。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _discards = [];
+    private readonly Dictionary<ConsumableId, DeviceSerialNumber> _discards = [];
 
     /// <summary>出庫を頼んで、まだ出ていない消耗品（届ける候補にしない）。</summary>
     private readonly HashSet<ConsumableId> _shipping = [];
 
     /// <summary>指名（消耗品 → 届け先の装置）。条件に合わなくなったものは、参照する前に外す（<see cref="ForgetInvalidDesignations"/>）。</summary>
-    private readonly Dictionary<ConsumableId, DeviceId> _designations = [];
+    private readonly Dictionary<ConsumableId, DeviceSerialNumber> _designations = [];
 
     /// <summary>搬送を頼めずに待っていることを知らせた消耗品とわけ（待たなくなるまで、もう知らせない）。</summary>
     private readonly HashSet<(ConsumableId Id, TransportWaitReason Reason)> _waitNoticed = [];
@@ -234,7 +235,7 @@ internal sealed class ConsumableLedger
     // ---- 予約、廃棄リクエスト、出庫の頼み ----
 
     /// <summary>装置へ届けるものとして予約する。</summary>
-    public void ReserveForDelivery(ConsumableId id, DeviceId device)
+    public void ReserveForDelivery(ConsumableId id, DeviceSerialNumber device)
     {
         _deliveries[id] = device;
         ClearWaiting(id);
@@ -247,7 +248,7 @@ internal sealed class ConsumableLedger
         ClearWaiting(id);
     }
 
-    public void RequestDiscard(ConsumableId id, DeviceId device)
+    public void RequestDiscard(ConsumableId id, DeviceSerialNumber device)
     {
         _discards[id] = device;
         _changed.Add(id);
@@ -302,12 +303,12 @@ internal sealed class ConsumableLedger
 
     public bool IsReservedForDelivery(ConsumableId id) => _deliveries.ContainsKey(id);
 
-    public bool TryGetDeliveryTarget(ConsumableId id, [NotNullWhen(true)] out DeviceId? device) => _deliveries.TryGetValue(id, out device);
+    public bool TryGetDeliveryTarget(ConsumableId id, [NotNullWhen(true)] out DeviceSerialNumber? device) => _deliveries.TryGetValue(id, out device);
 
     /// <summary>その装置へ届ける予約をした消耗品。</summary>
-    public IReadOnlyList<ConsumableItem> ReservedFor(DeviceId device) => [.. _deliveries.Where(pair => pair.Value == device).Select(pair => _items[pair.Key])];
+    public IReadOnlyList<ConsumableItem> ReservedFor(DeviceSerialNumber device) => [.. _deliveries.Where(pair => pair.Value == device).Select(pair => _items[pair.Key])];
 
-    public bool HasDeliveryTo(DeviceId device) => _deliveries.ContainsValue(device);
+    public bool HasDeliveryTo(DeviceSerialNumber device) => _deliveries.ContainsValue(device);
 
     public bool HasDeliveries => _deliveries.Count > 0;
 
@@ -335,7 +336,7 @@ internal sealed class ConsumableLedger
     /// 届ける消耗品を指名する。届けられるもので、届ける予約も指名もないものに限る（登録されていないものも、指名できない）。
     /// </summary>
     /// <returns>指名したか。</returns>
-    public bool Designate(ConsumableId id, DeviceId device)
+    public bool Designate(ConsumableId id, DeviceSerialNumber device)
     {
         ForgetInvalidDesignations();
         if (!_items.TryGetValue(id, out var item) || !IsFreeStock(item))
@@ -350,7 +351,7 @@ internal sealed class ConsumableLedger
 
     /// <summary>指名を取り消す。</summary>
     /// <returns>指名していたか（していたら、その装置）。</returns>
-    public bool CancelDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceId? device)
+    public bool CancelDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceSerialNumber? device)
     {
         var canceled = _designations.Remove(id, out device);
         if (canceled)
@@ -371,15 +372,15 @@ internal sealed class ConsumableLedger
 
     public bool IsDesignated(ConsumableId id) => _designations.ContainsKey(id);
 
-    public bool TryGetDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceId? device) => _designations.TryGetValue(id, out device);
+    public bool TryGetDesignation(ConsumableId id, [NotNullWhen(true)] out DeviceSerialNumber? device) => _designations.TryGetValue(id, out device);
 
-    public bool HasDesignationTo(DeviceId device) => _designations.ContainsValue(device);
+    public bool HasDesignationTo(DeviceSerialNumber device) => _designations.ContainsValue(device);
 
     /// <summary>その装置へ届けるように指名した消耗品。</summary>
-    public IReadOnlyList<ConsumableItem> DesignatedTo(DeviceId device) => [.. _designations.Where(d => d.Value == device).Select(d => _items[d.Key])];
+    public IReadOnlyList<ConsumableItem> DesignatedTo(DeviceSerialNumber device) => [.. _designations.Where(d => d.Value == device).Select(d => _items[d.Key])];
 
     /// <summary>その装置へ届けるように指名した、その品種の消耗品のうち、届ける予約をしていないもの（入庫した順）。</summary>
-    public IReadOnlyList<ConsumableId> DesignatedFor(DeviceId device, VarietyId variety) =>
+    public IReadOnlyList<ConsumableId> DesignatedFor(DeviceSerialNumber device, VarietyId variety) =>
         [.. _designations
             .Where(pair => pair.Value == device && _items[pair.Key].Variety == variety && !_deliveries.ContainsKey(pair.Key))
             .Select(pair => pair.Key)

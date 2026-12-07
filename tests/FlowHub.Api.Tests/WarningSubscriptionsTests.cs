@@ -11,6 +11,7 @@ using FlowHub.Traffic;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -122,7 +123,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 外部との通信の失敗を相手と中身と一緒に画面で知らせる()
     {
-        var (log, device) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("transport:3", Time), new DevicePartner(new DeviceId("DEV-4")), ExternalCall.TransferPermission));
+        var (log, device) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("transport:3", Time), new DevicePartner(new DeviceSerialNumber("DEV-4")), ExternalCall.TransferPermission));
         var (_, station) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("station:ST-2", Time), new StationPartner(new StationId("ST-2")), ExternalCall.PlateRequest));
         var (_, upstream) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("replenishment:CA", Time), ExternalPartner.Upstream, ExternalCall.Replenishment));
 
@@ -152,10 +153,10 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task プレートの搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
-        var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.CarrierNotSet));
-        var (_, held) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.HeldPlateUnreachable));
-        var (_, unreachable) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.ReturnStationUnreachable));
-        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, PlateWaitReason.ReturnStationUnknown));
+        var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, PlateWaitReason.CarrierNotSet));
+        var (_, held) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, PlateWaitReason.HeldPlateUnreachable));
+        var (_, unreachable) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, PlateWaitReason.ReturnStationUnreachable));
+        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, PlateWaitReason.ReturnStationUnknown));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("プレートの搬送を頼めずに待っています", carrier.Title);
@@ -168,8 +169,8 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 記録にないプレートの回収の指示を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true, UnrecordedPlateReport.RecoveryInstruction));
-        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceId("DEV-4"), 3, Recorded: false, UnrecordedPlateReport.RecoveryInstruction));
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, Recorded: true, UnrecordedPlateReport.RecoveryInstruction));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceSerialNumber("DEV-4"), 3, Recorded: false, UnrecordedPlateReport.RecoveryInstruction));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("記録にないプレートの回収の指示がありました", notice.Title);
@@ -182,8 +183,8 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 記録にないプレートの置き場所に戻したことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, Recorded: true, UnrecordedPlateReport.ReturnedToPlate));
-        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceId("DEV-4"), 3, Recorded: false, UnrecordedPlateReport.ReturnedToPlate));
+        var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, Recorded: true, UnrecordedPlateReport.ReturnedToPlate));
+        var (_, unknown) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DEV-4:3", Time), new DeviceSerialNumber("DEV-4"), 3, Recorded: false, UnrecordedPlateReport.ReturnedToPlate));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("戻しました", log.Message, StringComparison.Ordinal);
@@ -196,9 +197,9 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task プレートの応答がないことと作れないことと中身の違いを警告としてログに残し画面で知らせる()
     {
-        var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationId("ST-2"), new DeviceId("DEV-4"), 2));
+        var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationId("ST-2"), new DeviceSerialNumber("DEV-4"), 2));
         var (_, shortage) = await PublishAsync(new PlateShortageNoticed(
-            EventMetadata.Start("plate:DEV-4:2", Time), new DeviceId("DEV-4"), 2, new PlateLack([new PlaceCount(new VarietyId("CA"), 2)], [new StationId("ST-2")])));
+            EventMetadata.Start("plate:DEV-4:2", Time), new DeviceSerialNumber("DEV-4"), 2, new PlateLack([new PlaceCount(new VarietyId("CA"), 2)], [new StationId("ST-2")])));
         var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationId("ST-2"), [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Warning, log1.Level);
@@ -344,7 +345,7 @@ public class WarningSubscriptionsTests
     public async Task 受け渡しの許可を断ったことをエラーとしてログに残し画面で知らせる(TransferRefusalReason reason, string because)
     {
         var (log, notice) = await PublishAsync(new TransferPermissionRefused(
-            EventMetadata.Start("transport:7", Time), new TransportId(7), new DeviceId("D1"), reason, [new ConsumableId("C-1")]));
+            EventMetadata.Start("transport:7", Time), new TransportId(7), new DeviceSerialNumber("D1"), reason, [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
@@ -373,7 +374,7 @@ public class WarningSubscriptionsTests
     public async Task 装置の通知と記録の食い違いを警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new DeviceReportMismatched(
-            EventMetadata.Start("device:D1", Time), new DeviceId("D1"), DeviceReportKind.ReturnedToStocker, [new ConsumableId("C-2")]));
+            EventMetadata.Start("device:D1", Time), new DeviceSerialNumber("D1"), DeviceReportKind.ReturnedToStocker, [new ConsumableId("C-2")]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("D1", log.Message, StringComparison.Ordinal);
@@ -451,7 +452,7 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ストッカーの詰まりを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.Start("stocker:DEV-1", Time), new DeviceId("DEV-1"), [new LackingVariety(new VarietyId("CA"), 2)]));
+        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.Start("stocker:DEV-1", Time), new DeviceSerialNumber("DEV-1"), [new LackingVariety(new VarietyId("CA"), 2)]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("DEV-1 のストッカーに空きがなく、届けられません", notice.Title);

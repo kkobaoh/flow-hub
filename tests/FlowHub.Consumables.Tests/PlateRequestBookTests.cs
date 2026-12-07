@@ -1,13 +1,14 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>頼んだプレートの台帳の、段階の進み方のテスト（docs/domain.md「ステーション」「プレート」）。</summary>
 public class PlateRequestBookTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly PlateTypeId Plate = new("PL");
     private static readonly VarietyId CutterA = new("CA");
@@ -213,7 +214,7 @@ public class PlateRequestBookTests
         Assert.Equal(request.Id, book.DeliveredBy(transport)!.Id);
         Assert.Null(book.DeliveredBy(new TransportId(8)));
 
-        var other = new DeviceId("D2");
+        var other = new DeviceSerialNumber("D2");
         var redirected = Commit(book, book.Redirect(request.Id, other, 3, DevicePriority.Rank(4), T0.AddMinutes(9)));
 
         Assert.Equal((other, 3), (redirected.Device, redirected.Place));

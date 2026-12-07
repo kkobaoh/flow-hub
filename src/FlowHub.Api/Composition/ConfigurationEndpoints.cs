@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -103,7 +104,7 @@ internal static partial class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand("deviceDelete").MapPost("/devices/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の削除", id, () =>
-                consumables.DeleteDeviceAsync(new DeviceId(Required(id, "装置")), cancellationToken)));
+                consumables.DeleteDeviceAsync(new DeviceSerialNumber(Required(id, "装置")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("stationAdd").MapPost("/stations", (StationBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ステーションの追加", body.Id ?? "", () =>
@@ -124,7 +125,7 @@ internal static partial class ConfigurationEndpoints
 
     private static DeviceLayout ToDevice(string? id, DeviceBody body) =>
         new(
-            new DeviceId(Required(id, "装置")),
+            new DeviceSerialNumber(Required(id, "装置")),
             new PanelId(Required(body.Panel, "受け渡しパネル")),
             body.Slots ?? throw new ArgumentException("ストッカーごとのスロットの数を指定してください。", nameof(body)),
             body.PlatePlaces ?? 0)

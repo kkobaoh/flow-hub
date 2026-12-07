@@ -10,6 +10,7 @@ using FlowHub.ToolPlanning.Application;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -18,7 +19,7 @@ namespace FlowHub.ToolPlanning.Tests;
 /// </summary>
 public class ToolPlanningCancelTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly CarrierTypeId Carrier = new("X");
@@ -179,7 +180,7 @@ public class ToolPlanningCancelTests
     public async Task 複数の装置で必要なら不足の必要時刻が一番早い装置にだけ届ける()
     {
         var f = Setup();
-        var device2 = new DeviceId("D2");
+        var device2 = new DeviceSerialNumber("D2");
         f.Consumables.RegisterDevice(new DeviceLayout(device2, new PanelId("D2"), SlotsPerStocker: [3]));
         await f.Consumables.SetStockerSettingAsync(device2, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         await f.Planning.ReplanAsync(None); // D2 の不足は T0

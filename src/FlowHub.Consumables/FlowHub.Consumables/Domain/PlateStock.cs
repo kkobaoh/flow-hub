@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -131,56 +132,56 @@ internal sealed class StationPlateStock
 internal sealed class PlatePlaceBook
 {
     /// <summary>置き場所にあるプレート（プレートの種類）。回収するまで、その置き場所はふさがっている。</summary>
-    private readonly Dictionary<(DeviceId Device, int Place), PlateTypeId> _placed = [];
+    private readonly Dictionary<(DeviceSerialNumber Device, int Place), PlateTypeId> _placed = [];
 
     /// <summary>置き場所ごとの、プレートが要るようになった時刻（空いた時刻と、設定した時刻の遅いほう）。</summary>
-    private readonly Dictionary<(DeviceId Device, int Place), DateTimeOffset> _since = [];
+    private readonly Dictionary<(DeviceSerialNumber Device, int Place), DateTimeOffset> _since = [];
 
     /// <summary>作れないことを知らせた置き場所（その置き場所のプレートを頼むまで、もう知らせない）。</summary>
-    private readonly HashSet<(DeviceId Device, int Place)> _shortageNoticed = [];
+    private readonly HashSet<(DeviceSerialNumber Device, int Place)> _shortageNoticed = [];
 
     /// <summary>搬送を頼めずに待っていることを知らせた置き場所とわけ（待たなくなるまで、もう知らせない）。</summary>
-    private readonly HashSet<(DeviceId Device, int Place, PlateWaitReason Reason)> _waitNoticed = [];
+    private readonly HashSet<(DeviceSerialNumber Device, int Place, PlateWaitReason Reason)> _waitNoticed = [];
 
     /// <summary>その置き場所のプレートの搬送を頼めずに、待っていることを知らせる。</summary>
     /// <returns>まだ知らせていなかったか（知らせるのは、置き場所とわけごとに、待たなくなるまでに1回）。</returns>
-    public bool NoteWaiting(DeviceId device, int place, PlateWaitReason reason) => _waitNoticed.Add((device, place, reason));
+    public bool NoteWaiting(DeviceSerialNumber device, int place, PlateWaitReason reason) => _waitNoticed.Add((device, place, reason));
 
     /// <summary>その置き場所は、もう待っていない（搬送を頼めた、プレートを置いた、頼みを終えた）。また待つことになったら、知らせられるようにする。</summary>
-    public void ClearWaiting(DeviceId device, int place) => _waitNoticed.RemoveWhere(w => w.Device == device && w.Place == place);
+    public void ClearWaiting(DeviceSerialNumber device, int place) => _waitNoticed.RemoveWhere(w => w.Device == device && w.Place == place);
 
-    public bool IsPlaced(DeviceId device, int place) => _placed.ContainsKey((device, place));
+    public bool IsPlaced(DeviceSerialNumber device, int place) => _placed.ContainsKey((device, place));
 
     /// <summary>その装置に、置いてあるプレートがあるか。</summary>
-    public bool HasPlacedAt(DeviceId device) => _placed.Keys.Any(k => k.Device == device);
+    public bool HasPlacedAt(DeviceSerialNumber device) => _placed.Keys.Any(k => k.Device == device);
 
     /// <summary>置き場所にプレートを置いた（起動したときに戻すのも同じ）。</summary>
-    public void Place(DeviceId device, int place, PlateTypeId plateType)
+    public void Place(DeviceSerialNumber device, int place, PlateTypeId plateType)
     {
         _placed[(device, place)] = plateType;
         ClearWaiting(device, place);
     }
 
     /// <summary>置き場所の設定を決めたか変えた。プレートが要るようになった時刻を、その時刻にする。</summary>
-    public void NoteSettingChanged(DeviceId device, int place, DateTimeOffset now) => _since[(device, place)] = now;
+    public void NoteSettingChanged(DeviceSerialNumber device, int place, DateTimeOffset now) => _since[(device, place)] = now;
 
     /// <summary>置き場所の設定がなくなった。</summary>
-    public void NoteSettingRemoved(DeviceId device, int place) => _since.Remove((device, place));
+    public void NoteSettingRemoved(DeviceSerialNumber device, int place) => _since.Remove((device, place));
 
     /// <summary>プレートが要るようになった時刻。覚えていなければ、今の時刻。</summary>
-    public DateTimeOffset NeededSince(DeviceId device, int place, DateTimeOffset now) => _since.GetValueOrDefault((device, place), now);
+    public DateTimeOffset NeededSince(DeviceSerialNumber device, int place, DateTimeOffset now) => _since.GetValueOrDefault((device, place), now);
 
     /// <summary>その置き場所のプレートを、どのステーションでも作れないことを知らせる。</summary>
     /// <returns>まだ知らせていなかったか（知らせるのは、その置き場所のプレートを頼むまでに1回）。</returns>
-    public bool NoteShortage(DeviceId device, int place) => _shortageNoticed.Add((device, place));
+    public bool NoteShortage(DeviceSerialNumber device, int place) => _shortageNoticed.Add((device, place));
 
     /// <summary>その置き場所のプレートを頼んだ。また足りなくなったら、知らせられるようにする。</summary>
-    public void NoteRequested(DeviceId device, int place) => _shortageNoticed.Remove((device, place));
+    public void NoteRequested(DeviceSerialNumber device, int place) => _shortageNoticed.Remove((device, place));
 
     // ---- 回収 ----
 
     /// <summary>回収すると決めたプレート（置き場所ごと）。搬送を頼んだら、その搬送を覚える。</summary>
-    private readonly Dictionary<(DeviceId Device, int Place), RecoveryMark> _recoveries = [];
+    private readonly Dictionary<(DeviceSerialNumber Device, int Place), RecoveryMark> _recoveries = [];
 
     private sealed record RecoveryMark(DateTimeOffset DecidedAt, PlateRecoveryReason Reason, TransportId? Transport);
 
@@ -188,12 +189,12 @@ internal sealed class PlatePlaceBook
     /// 置き場所のプレートを回収すると決める。プレートがないか、もう決めていれば、何も変えない（回収すると決めた時刻も変えない）。
     /// </summary>
     /// <returns>決めたか。</returns>
-    public bool DecideRecovery(DeviceId device, int place, DateTimeOffset now, PlateRecoveryReason reason) =>
+    public bool DecideRecovery(DeviceSerialNumber device, int place, DateTimeOffset now, PlateRecoveryReason reason) =>
         IsPlaced(device, place) && _recoveries.TryAdd((device, place), new RecoveryMark(now, reason, Transport: null));
 
     /// <summary>起動したときに、回収すると決めたことを戻す（搬送は残していないので、まだ頼んでいないものとして）。</summary>
     /// <exception cref="InvalidOperationException">その置き場所にプレートがないとき。</exception>
-    public void RestoreRecovery(DeviceId device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
+    public void RestoreRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason)
     {
         if (!DecideRecovery(device, place, decidedAt, reason))
         {
@@ -201,17 +202,17 @@ internal sealed class PlatePlaceBook
         }
     }
 
-    public bool IsRecoveryDecided(DeviceId device, int place) => _recoveries.ContainsKey((device, place));
+    public bool IsRecoveryDecided(DeviceSerialNumber device, int place) => _recoveries.ContainsKey((device, place));
 
     /// <summary>置き場所のプレートの回収の様子。</summary>
     /// <param name="waitingForProcessing">加工部に取り込んでいるものが戻るのを待っているか（回収すると決めて、まだ頼んでいないときに使う）。</param>
-    public PlateRecoveryStatus RecoveryStatusOf(DeviceId device, int place, bool waitingForProcessing) =>
+    public PlateRecoveryStatus RecoveryStatusOf(DeviceSerialNumber device, int place, bool waitingForProcessing) =>
         !_recoveries.TryGetValue((device, place), out var mark) ? PlateRecoveryStatus.None
         : mark.Transport is { } transport ? new PlateRecoveryRequested(mark.Reason, transport)
         : new PlateRecoveryDecided(mark.Reason, waitingForProcessing);
 
     /// <summary>回収すると決めて、まだ搬送を頼んでいないプレート（装置の ID と置き場所の番号の順）。</summary>
-    public IReadOnlyList<(DeviceId Device, int Place, DateTimeOffset DecidedAt, PlateRecoveryReason Reason)> RecoveriesToRequest() =>
+    public IReadOnlyList<(DeviceSerialNumber Device, int Place, DateTimeOffset DecidedAt, PlateRecoveryReason Reason)> RecoveriesToRequest() =>
         [.. _recoveries
             .Where(r => r.Value.Transport is null)
             .OrderBy(r => r.Key.Device.Value, StringComparer.Ordinal)
@@ -219,7 +220,7 @@ internal sealed class PlatePlaceBook
             .Select(r => (r.Key.Device, r.Key.Place, r.Value.DecidedAt, r.Value.Reason))];
 
     /// <summary>回収の搬送を頼んだ（回収を決めていなければ、何もしない）。</summary>
-    public void NoteRecoveryRequested(DeviceId device, int place, TransportId transport)
+    public void NoteRecoveryRequested(DeviceSerialNumber device, int place, TransportId transport)
     {
         if (_recoveries.TryGetValue((device, place), out var mark))
         {
@@ -229,7 +230,7 @@ internal sealed class PlatePlaceBook
     }
 
     /// <summary>回収の搬送が、積む前に取りやめになった。また頼めるようにする。</summary>
-    public void NoteRecoveryCanceled(DeviceId device, int place)
+    public void NoteRecoveryCanceled(DeviceSerialNumber device, int place)
     {
         if (_recoveries.TryGetValue((device, place), out var mark))
         {
@@ -241,7 +242,7 @@ internal sealed class PlatePlaceBook
     /// 置き場所のプレートを、AGV が積んだ。置き場所は空き、プレートが要るようになった時刻は、空いた時刻（今）になる。
     /// </summary>
     /// <returns>プレートがあったか。</returns>
-    public bool Lift(DeviceId device, int place, DateTimeOffset now)
+    public bool Lift(DeviceSerialNumber device, int place, DateTimeOffset now)
     {
         if (!_placed.Remove((device, place)))
         {
@@ -258,10 +259,10 @@ internal sealed class PlatePlaceBook
     /// 回収すると決めたことを取り消す（回収の搬送を、装置で積んでいる途中で中断したとき。プレートがどうなったかわからないので、
     /// 置き場所はふさがったままにし、システムからは回収に行かず、装置の指示か人の確認を待つ）。
     /// </summary>
-    public void ForgetRecovery(DeviceId device, int place) => _recoveries.Remove((device, place));
+    public void ForgetRecovery(DeviceSerialNumber device, int place) => _recoveries.Remove((device, place));
 
     /// <summary>置き場所にあるプレートの種類。なければ null。</summary>
-    public PlateTypeId? PlacedType(DeviceId device, int place) => _placed.GetValueOrDefault((device, place));
+    public PlateTypeId? PlacedType(DeviceSerialNumber device, int place) => _placed.GetValueOrDefault((device, place));
 }
 
 /// <summary>

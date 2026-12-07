@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Infrastructure;
 
@@ -57,15 +58,15 @@ internal static class HistoryCodec
         {
             "moved" => new Moved(PlaceFrom(p.From), PlaceFrom(p.To)),
             "conditionChanged" => new ConditionChanged(Parse<ConsumableCondition>(p.FromCondition), Parse<ConsumableCondition>(p.ToCondition)),
-            "slotPlanned" => new SlotPlanned(new DeviceId(Required(p.Device)), new SlotRef(Required(p.Stocker), Required(p.Slot))),
+            "slotPlanned" => new SlotPlanned(new DeviceSerialNumber(Required(p.Device)), new SlotRef(Required(p.Stocker), Required(p.Slot))),
             "checkRaised" => new CheckRaised(Parse<NeedsCheckReason>(p.Reason)),
             "checkResolved" => new CheckResolved(),
             "manuallyRegistered" => new ManuallyRegistered(OperatorOf(p), new VarietyId(Required(p.Variety)), Parse<ConsumableCondition>(p.Condition), LocationFrom(p.Location)),
             "manuallyEdited" => new ManuallyEdited(OperatorOf(p), new VarietyId(Required(p.Variety)), Parse<ConsumableCondition>(p.Condition), LocationFrom(p.Location)),
             "manuallyDeleted" => new ManuallyDeleted(OperatorOf(p)),
             "correctedAtStation" => new CorrectedAtStation(OperatorOf(p), new VarietyId(Required(p.Variety)), Parse<ConsumableCondition>(p.Condition)),
-            "designated" => new Designated(OperatorOf(p), new DeviceId(Required(p.Device))),
-            "designationCanceled" => new DesignationCanceled(OperatorOf(p), new DeviceId(Required(p.Device))),
+            "designated" => new Designated(OperatorOf(p), new DeviceSerialNumber(Required(p.Device))),
+            "designationCanceled" => new DesignationCanceled(OperatorOf(p), new DeviceSerialNumber(Required(p.Device))),
             "shipmentRequested" => new ShipmentRequested(OperatorOf(p)),
             _ => throw new InvalidOperationException($"知らないこれまでの動きの種類です（{kind}）。"),
         };
@@ -108,7 +109,7 @@ internal static class HistoryCodec
     {
         var p = Required(place);
         SlotRef? slot = p.Stocker is { } stocker && p.Slot is { } number ? new SlotRef(stocker, number) : null;
-        DeviceId? device = p.Device is { } id ? new DeviceId(id) : null;
+        DeviceSerialNumber? device = p.Device is { } id ? new DeviceSerialNumber(id) : null;
         return p.Kind switch
         {
             "station" => new AtStation(new StationId(Required(p.Station))),

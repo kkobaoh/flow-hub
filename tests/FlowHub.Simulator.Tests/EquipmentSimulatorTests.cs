@@ -2,6 +2,7 @@ using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Simulator.Tests;
 
@@ -11,7 +12,7 @@ namespace FlowHub.Simulator.Tests;
 public class EquipmentSimulatorTests
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    private static readonly DeviceId Device = new("DEV-1");
+    private static readonly DeviceSerialNumber Device = new("DEV-1");
     private static readonly StationId Station1 = new("ST-1");
     private static readonly StationId Station2 = new("ST-2");
     private static readonly VarietyId Variety = new("V");
@@ -43,7 +44,7 @@ public class EquipmentSimulatorTests
         public Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"出庫 {station} {id}");
 
-        public Task ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
+        public Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
             Record($"入れた {device} {id} {slot.Stocker}-{slot.Slot}");
 
         public void RegisterExpectedArrival(ConsumableId id, VarietyId variety) =>
@@ -60,7 +61,7 @@ public class EquipmentSimulatorTests
 
         public Dictionary<PlateRequestId, PlateRequestRecord> Requests { get; } = [];
 
-        public Dictionary<(DeviceId, int), PlateTypeId> Placed { get; } = [];
+        public Dictionary<(DeviceSerialNumber, int), PlateTypeId> Placed { get; } = [];
 
         public IReadOnlyList<StationStock> GetStationStock(VarietyId variety)
         {
@@ -110,10 +111,10 @@ public class EquipmentSimulatorTests
         public bool TryGetPlateRequest(PlateRequestId request, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateRequestRecord? record) =>
             Requests.TryGetValue(request, out record);
 
-        public bool TryGetPlacedPlate(DeviceId device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType) =>
+        public bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType) =>
             Placed.TryGetValue((device, place), out plateType);
 
-        public Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken) =>
+        public Task ReportPlateRecoveryRequestedAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken) =>
             Record($"回収の指示 {device} {place}");
 
         public bool TryGetVariety(ConsumableId id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VarietyId? variety)

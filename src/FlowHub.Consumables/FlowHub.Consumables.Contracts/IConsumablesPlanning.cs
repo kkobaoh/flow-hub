@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -18,7 +19,7 @@ public interface IConsumablesPlanning
 {
     // ---- 構成 ----
 
-    IReadOnlyList<DeviceId> Devices { get; }
+    IReadOnlyList<DeviceSerialNumber> Devices { get; }
 
     IReadOnlyList<StationId> Stations { get; }
 
@@ -31,7 +32,7 @@ public interface IConsumablesPlanning
     /// <summary>プレートを運ぶキャリア。</summary>
     PlateCarrier PlateCarrier { get; }
 
-    TransferEndpoint DeviceEndpoint(DeviceId device);
+    TransferEndpoint DeviceEndpoint(DeviceSerialNumber device);
 
     TransferEndpoint StationEndpoint(StationId station);
 
@@ -43,7 +44,7 @@ public interface IConsumablesPlanning
     /// <summary>その消耗品の種類を扱うステーション。</summary>
     IReadOnlyList<StationId> StationsHandling(ConsumableKind kind);
 
-    DevicePriority PriorityOf(DeviceId device, VarietyId variety);
+    DevicePriority PriorityOf(DeviceSerialNumber device, VarietyId variety);
 
     // ---- 消耗品 ----
 
@@ -64,14 +65,14 @@ public interface IConsumablesPlanning
 
     // ---- 不足と回収の判断、在庫、予約 ----
 
-    DeviceNeeds EvaluateDevice(DeviceId device);
+    DeviceNeeds EvaluateDevice(DeviceSerialNumber device);
 
     IReadOnlyList<StationStock> GetStationStock(VarietyId variety);
 
     /// <summary>その搬送で AGV に積んでいる消耗品。</summary>
     IReadOnlyList<CarriedConsumable> GetCarried(TransportId transport);
 
-    void ReserveForDelivery(DeviceId device, IReadOnlyList<ConsumableId> ids);
+    void ReserveForDelivery(DeviceSerialNumber device, IReadOnlyList<ConsumableId> ids);
 
     void ReserveForRecovery(IReadOnlyList<ConsumableId> ids);
 
@@ -82,11 +83,11 @@ public interface IConsumablesPlanning
 
     // ---- 指名、手入力、出庫 ----
 
-    DesignationResult Designate(DeviceId device, ConsumableId id, OperatorName by);
+    DesignationResult Designate(DeviceSerialNumber device, ConsumableId id, OperatorName by);
 
     void CancelDesignation(ConsumableId id, OperatorName by);
 
-    IReadOnlyList<ConsumableId> GetDesignated(DeviceId device, VarietyId variety);
+    IReadOnlyList<ConsumableId> GetDesignated(DeviceSerialNumber device, VarietyId variety);
 
     Task<ManualEntryResult> EditManuallyAsync(
         ConsumableId id, VarietyId variety, ConsumableCondition condition, ConsumableLocation location, OperatorName by, CancellationToken cancellationToken);
@@ -97,10 +98,10 @@ public interface IConsumablesPlanning
     Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken);
 
     /// <summary>ステーションに出す消耗品を頼み、返った ID を確かめる（ロックを持ったまま呼ばない。返るまで、決まった時間待つ）。</summary>
-    Task<StationPickResult> PickAtStationAsync(StationId station, DeviceId device, StationPickOrder order, CancellationToken cancellationToken);
+    Task<StationPickResult> PickAtStationAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken);
 
     /// <summary>ステーションが返した ID を確かめ直し、届けられる品種のものに届ける予約を付ける。届けられなくなった品種は知らせる。</summary>
-    Task<StationPickResult> ReservePickedAsync(StationId station, DeviceId device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken);
+    Task<StationPickResult> ReservePickedAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken);
 
     // ---- プレート ----
 
@@ -155,25 +156,25 @@ public interface IConsumablesPlanning
     IReadOnlyList<PlateDestination> PlateDestinationsFor(PlateRequestId request);
 
     /// <summary>積んだまま止まっているプレートの届け先を、その置き場所に変える（もとの置き場所は、プレートの要るところに戻る）。</summary>
-    void RedirectPlate(PlateRequestId request, DeviceId device, int place);
+    void RedirectPlate(PlateRequestId request, DeviceSerialNumber device, int place);
 
     /// <summary>回収すると決めて（すべて廃棄になった、装置の指示があった）、まだ搬送を頼んでいないプレート（装置の ID と置き場所の番号の順）。</summary>
     IReadOnlyList<PlateRecovery> PlatesToRecover();
 
     /// <summary>そのプレートを回収する搬送を頼んだ。</summary>
-    void NotePlateRecoveryRequested(DeviceId device, int place, TransportId transport);
+    void NotePlateRecoveryRequested(DeviceSerialNumber device, int place, TransportId transport);
 
     /// <summary>そのプレートを回収する搬送が、積む前に取りやめになった（また頼む）。</summary>
-    void NotePlateRecoveryCanceled(DeviceId device, int place);
+    void NotePlateRecoveryCanceled(DeviceSerialNumber device, int place);
 
     /// <summary>
     /// その置き場所のプレートの搬送を頼めずに、待っていることを知らせる（置き場所とわけごとに、待ちはじめたときに1回。
     /// 搬送を頼めたか、プレートを置いたか、頼みを終えたら、また知らせられるようになる）。
     /// </summary>
     /// <summary>回収すると決めたが、加工部に取り込んでいる消耗品があるので、まだ回収を頼めないプレート。</summary>
-    IReadOnlyList<(DeviceId Device, int Place)> PlateRecoveriesWaitingForProcessing();
+    IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlateRecoveriesWaitingForProcessing();
 
-    Task NotifyPlateWaitingAsync(DeviceId device, int place, PlateWaitReason reason, CancellationToken cancellationToken);
+    Task NotifyPlateWaitingAsync(DeviceSerialNumber device, int place, PlateWaitReason reason, CancellationToken cancellationToken);
 
     /// <summary>
     /// その消耗品の搬送を頼めずに、待っていることを知らせる（消耗品とわけごとに、待ちはじめたときに1回。

@@ -3,6 +3,7 @@ using System.Globalization;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Simulator;
 
@@ -19,7 +20,7 @@ public interface ISimulationTarget
     Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
 
     /// <summary>装置が、届いた消耗品を、受け渡し部からストッカーのスロットに入れた。</summary>
-    Task ReportStoredInStockerAsync(DeviceId device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
+    Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
 
     Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
 
@@ -43,9 +44,9 @@ public interface ISimulationTarget
     bool TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record);
 
     /// <summary>装置の置き場所にあるプレートの種類（プレートがなければ false）。</summary>
-    bool TryGetPlacedPlate(DeviceId device, int place, [NotNullWhen(true)] out PlateTypeId? plateType);
+    bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [NotNullWhen(true)] out PlateTypeId? plateType);
 
-    Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken);
+    Task ReportPlateRecoveryRequestedAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken);
 
     /// <summary>消耗品の品種（記録にないか、品種がわからなければ false）。</summary>
     bool TryGetVariety(ConsumableId id, [NotNullWhen(true)] out VarietyId? variety);
@@ -112,7 +113,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         }
     }
 
-    Task IDeviceGateway.GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
+    Task IDeviceGateway.GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.Select(c => c.Consumable).ToArray();
@@ -173,7 +174,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// 装置でのプレートの受け渡し。頼まれたとおりの完了を通知する。降ろしたら、使い終わる時間のあとにプレートごとの回収を指示する。
     /// 積んだら（回収）、そのプレートの種類を覚えておく（ステーションで降ろしたら、空のプレートが1枚増える）。
     /// </summary>
-    Task IDeviceGateway.GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+    Task IDeviceGateway.GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.ToArray();
@@ -349,7 +350,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         }
     }
 
-    Task IUpstreamGateway.NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken)
+    Task IUpstreamGateway.NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
     {
         LogSetupError(logger, device.ToString(), variety.ToString());
         return Task.CompletedTask;

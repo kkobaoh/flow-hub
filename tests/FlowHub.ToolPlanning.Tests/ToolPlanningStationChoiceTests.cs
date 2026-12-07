@@ -4,6 +4,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -16,7 +17,7 @@ namespace FlowHub.ToolPlanning.Tests;
 /// </remarks>
 public class ToolPlanningStationChoiceTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly PanelId DevicePanel = new("D");
     private static readonly StationId S1 = new("S1");
     private static readonly StationId S2 = new("S2");

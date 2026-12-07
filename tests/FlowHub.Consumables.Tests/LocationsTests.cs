@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -20,7 +21,7 @@ public class LocationsTests
     [Fact]
     public void 装置のすべてのスロットを番号の順に並べる()
     {
-        var layout = new DeviceLayout(new DeviceId("D1"), new Map.Contracts.PanelId("D"), SlotsPerStocker: [2, 1]);
+        var layout = new DeviceLayout(new DeviceSerialNumber("D1"), new Map.Contracts.PanelId("D"), SlotsPerStocker: [2, 1]);
 
         Assert.Equal([new SlotRef(1, 1), new SlotRef(1, 2), new SlotRef(2, 1)], layout.AllSlots);
     }
@@ -28,8 +29,8 @@ public class LocationsTests
     [Fact]
     public void 受け渡しの相手の参照を読み取る()
     {
-        Assert.Equal((new DeviceId("D1"), (StationId?)null), Endpoints.Parse(Endpoints.Device(new DeviceId("D1"))));
-        Assert.Equal(((DeviceId?)null, new StationId("S1")), Endpoints.Parse(Endpoints.Station(new StationId("S1"))));
+        Assert.Equal((new DeviceSerialNumber("D1"), (StationId?)null), Endpoints.Parse(Endpoints.Device(new DeviceSerialNumber("D1"))));
+        Assert.Equal(((DeviceSerialNumber?)null, new StationId("S1")), Endpoints.Parse(Endpoints.Station(new StationId("S1"))));
         Assert.Throws<ArgumentException>(() => Endpoints.Parse("unknown:X"));
     }
 }

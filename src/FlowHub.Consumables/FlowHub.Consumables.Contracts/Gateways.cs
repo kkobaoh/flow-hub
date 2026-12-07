@@ -1,4 +1,5 @@
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -13,12 +14,12 @@ public sealed record CargoSlot(ConsumableId Consumable, SlotRef Slot);
 public interface IDeviceGateway
 {
     /// <summary>装置に、受け渡し（キャリアへの出し入れ）の許可を出す。終わったら、出し入れした消耗品の ID を付けて完了を通知してくる。</summary>
-    Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken);
+    Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken);
 
     /// <summary>
     /// 装置に、プレートの受け渡しの許可を出す。降ろすときは置き場所の番号とプレートに載っている消耗品の ID、回収するときは取り出す置き場所の番号を入れる。
     /// </summary>
-    Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken);
+    Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -31,7 +32,7 @@ public interface IUpstreamGateway
     Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken);
 
     /// <summary>段取り替えのエラー（リクエストされた品種が、ストッカーの設定に含まれていない）を知らせる。</summary>
-    Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken);
+    Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken);
 
     /// <summary>ステーションの、そのプレートの種類の空のプレートが足りないことを知らせる。</summary>
     Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken);

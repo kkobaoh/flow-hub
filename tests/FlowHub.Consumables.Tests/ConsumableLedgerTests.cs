@@ -1,14 +1,15 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>消耗品の台帳（記録、予約、指名、入庫した順、出したステーション）のテスト。</summary>
 public class ConsumableLedgerTests
 {
-    private static readonly DeviceId Device = new("D1");
-    private static readonly DeviceId Other = new("D2");
+    private static readonly DeviceSerialNumber Device = new("D1");
+    private static readonly DeviceSerialNumber Other = new("D2");
     private static readonly StationId Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");

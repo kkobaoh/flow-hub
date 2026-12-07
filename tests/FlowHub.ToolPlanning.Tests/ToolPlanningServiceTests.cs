@@ -8,12 +8,13 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
 public class ToolPlanningServiceTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly CarrierTypeId Carrier = new("X");
@@ -351,7 +352,7 @@ public class ToolPlanningServiceTests
     public async Task ステーションに頼む順は装置ごとの優先度が先で同じなら必要時刻の順()
     {
         var f = Setup();
-        var other = new DeviceId("D2");
+        var other = new DeviceSerialNumber("D2");
         f.Consumables.RegisterDevice(new DeviceLayout(other, new PanelId("D2"), SlotsPerStocker: [3]));
         await SetWithPrioritiesAsync(f, [(VarietyA, 1, 2)]); // D1 は優先度2。不足を先に見つける
         await f.Planning.ReplanAsync(None);

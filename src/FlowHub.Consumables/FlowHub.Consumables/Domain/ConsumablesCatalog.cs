@@ -1,4 +1,5 @@
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Domain;
 
@@ -11,7 +12,7 @@ namespace FlowHub.Consumables.Domain;
 /// </remarks>
 internal sealed class ConsumablesCatalog
 {
-    private readonly Dictionary<DeviceId, DeviceLayout> _devices = [];
+    private readonly Dictionary<DeviceSerialNumber, DeviceLayout> _devices = [];
     private readonly Dictionary<StationId, StationLayout> _stations = [];
     private readonly HashSet<ProcessTypeId> _processTypes = [];
     private readonly Dictionary<PlateTypeId, PlateTypeSettings> _plateTypes = [];
@@ -19,11 +20,11 @@ internal sealed class ConsumablesCatalog
     /// <summary>消耗品の種類の設定（決めてあるものだけ。決めていない消耗品の種類は使わない）。</summary>
     private readonly Dictionary<ConsumableKind, ConsumableKindSettings> _kinds = [];
     private readonly Dictionary<VarietyId, VarietySetting> _varieties = [];
-    private readonly Dictionary<DeviceId, DeviceStockerSetting> _settings = [];
+    private readonly Dictionary<DeviceSerialNumber, DeviceStockerSetting> _settings = [];
 
     // ---- 読む ----
 
-    public IReadOnlyDictionary<DeviceId, DeviceLayout> Devices => _devices;
+    public IReadOnlyDictionary<DeviceSerialNumber, DeviceLayout> Devices => _devices;
 
     public IReadOnlyDictionary<StationId, StationLayout> Stations => _stations;
 
@@ -36,10 +37,10 @@ internal sealed class ConsumablesCatalog
     public IReadOnlyDictionary<VarietyId, VarietySetting> Varieties => _varieties;
 
     /// <summary>装置ごとのストッカーの設定（設定した装置だけ）。</summary>
-    public IReadOnlyDictionary<DeviceId, DeviceStockerSetting> Settings => _settings;
+    public IReadOnlyDictionary<DeviceSerialNumber, DeviceStockerSetting> Settings => _settings;
 
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
-    public DeviceLayout Layout(DeviceId device) =>
+    public DeviceLayout Layout(DeviceSerialNumber device) =>
         _devices.TryGetValue(device, out var layout)
             ? layout
             : throw new InvalidOperationException($"装置 {device} は登録されていません。");
@@ -121,7 +122,7 @@ internal sealed class ConsumablesCatalog
         _devices[layout.Id] = layout;
     }
 
-    public void RemoveDevice(DeviceId device) => _devices.Remove(device);
+    public void RemoveDevice(DeviceSerialNumber device) => _devices.Remove(device);
 
     public void PutStation(StationLayout layout)
     {
@@ -153,13 +154,13 @@ internal sealed class ConsumablesCatalog
 
     public void RemoveVariety(VarietyId variety) => _varieties.Remove(variety);
 
-    public void PutSetting(DeviceId device, DeviceStockerSetting setting)
+    public void PutSetting(DeviceSerialNumber device, DeviceStockerSetting setting)
     {
         ArgumentNullException.ThrowIfNull(setting);
         _settings[device] = setting;
     }
 
-    public void RemoveSetting(DeviceId device) => _settings.Remove(device);
+    public void RemoveSetting(DeviceSerialNumber device) => _settings.Remove(device);
 
     // ---- 決まり ----
 

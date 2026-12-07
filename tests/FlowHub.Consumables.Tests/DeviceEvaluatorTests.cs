@@ -1,13 +1,14 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>装置の不足と回収の判断のテスト（台帳から中身を集めるところと、照合のエラー・廃棄リクエストの回収）。</summary>
 public class DeviceEvaluatorTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly DeviceLayout Layout = new(Device, new PanelId("D"), [4]);
     private static readonly StationId Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
@@ -81,7 +82,7 @@ public class DeviceEvaluatorTests
     [Fact]
     public void ほかの装置にあるものは数えない()
     {
-        var other = new DeviceId("D2");
+        var other = new DeviceSerialNumber("D2");
         var ledger = Ledger(
             (A1, new InStocker(other, Slot(1)), ConsumableCondition.New),
             (A2, new LostInSlot(other, Slot(2)), ConsumableCondition.New));

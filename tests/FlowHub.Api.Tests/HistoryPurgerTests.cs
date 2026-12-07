@@ -8,6 +8,7 @@ using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -45,7 +46,7 @@ public class HistoryPurgerTests
     {
         public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantPlateTransferAsync(DeviceId device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -71,7 +72,7 @@ public class HistoryPurgerTests
 
         public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task GrantTransferAsync(DeviceId device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
+        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
@@ -81,7 +82,7 @@ public class HistoryPurgerTests
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task NotifySetupErrorAsync(DeviceId device, VarietyId variety, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
             where TEvent : IIntegrationEvent => throw new NotSupportedException();

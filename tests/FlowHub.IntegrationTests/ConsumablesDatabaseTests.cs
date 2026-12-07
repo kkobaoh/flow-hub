@@ -6,6 +6,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using Microsoft.EntityFrameworkCore;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.IntegrationTests;
 
@@ -14,7 +15,7 @@ namespace FlowHub.IntegrationTests;
 /// </summary>
 public class ConsumablesDatabaseTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
 

@@ -1,12 +1,13 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>ステーションのプレートの様子、置き場所の様子、プレートを作れるかの判断のテスト（docs/domain.md「ステーション」「プレート」）。</summary>
 public class PlateStockTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationId S1 = new("S1");
     private static readonly StationId S2 = new("S2");
     private static readonly PlateTypeId Plate = new("PL");
@@ -105,7 +106,7 @@ public class PlateStockTests
         Assert.True(places.IsPlaced(Device, 2));
         Assert.False(places.IsPlaced(Device, 1));
         Assert.True(places.HasPlacedAt(Device));
-        Assert.False(places.HasPlacedAt(new DeviceId("D2")));
+        Assert.False(places.HasPlacedAt(new DeviceSerialNumber("D2")));
     }
 
     [Fact]
@@ -352,7 +353,7 @@ public class PlateStockTests
     [Fact]
     public void 置き場所のプレートの荷の参照は装置と置き場所の番号を読み戻せる()
     {
-        var odd = new DeviceId("LINE:2");
+        var odd = new DeviceSerialNumber("LINE:2");
 
         Assert.True(PlacedPlateCargo.TryParse(PlacedPlateCargo.Of(odd, 12), out var device, out var place));
         Assert.Equal((odd, 12), (device, place));

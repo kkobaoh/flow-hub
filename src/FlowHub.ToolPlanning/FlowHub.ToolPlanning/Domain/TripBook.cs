@@ -1,6 +1,7 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Domain;
 
@@ -16,7 +17,7 @@ internal abstract record CarriedDestination
 
     /// <summary>装置へ届ける。</summary>
     /// <param name="CargoRemains">降ろしたあとも、まだ積んだままか（一部だけ届けるとき）。</param>
-    public sealed record Deliver(DeviceId Device, bool CargoRemains) : CarriedDestination;
+    public sealed record Deliver(DeviceSerialNumber Device, bool CargoRemains) : CarriedDestination;
 
     /// <summary>ステーションへ返す。</summary>
     public sealed record ReturnToStation : CarriedDestination
@@ -54,7 +55,7 @@ internal sealed record TripSummary(TransportId Transport, TransportPurpose Purpo
 
 /// <summary>装置の置き場所のプレートを回収する搬送。</summary>
 /// <param name="Cargo">頼んだときに載っていた消耗品。</param>
-internal sealed record PlateRecoveryTrip(DeviceId Device, int Place, PlateTypeId PlateType, IReadOnlyList<ConsumableId> Cargo);
+internal sealed record PlateRecoveryTrip(DeviceSerialNumber Device, int Place, PlateTypeId PlateType, IReadOnlyList<ConsumableId> Cargo);
 
 /// <summary>搬送を取りやめたときの後始末。</summary>
 /// <param name="Released">予約を解く消耗品。</param>

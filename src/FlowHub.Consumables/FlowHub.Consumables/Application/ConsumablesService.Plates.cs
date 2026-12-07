@@ -3,6 +3,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -228,7 +229,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>装置の置き場所にあるプレートの種類。プレートがなければ false。</summary>
-    public bool TryGetPlacedPlate(DeviceId device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType)
+    public bool TryGetPlacedPlate(DeviceSerialNumber device, int place, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PlateTypeId? plateType)
     {
         plateType = Locked(() => _platePlaces.PlacedType(device, place));
         return plateType is not null;
@@ -273,7 +274,7 @@ public sealed partial class ConsumablesService
             : record.Contents.SelectMany(c => Enumerable.Repeat<VarietyId?>(c.Variety, c.Count));
 
     /// <summary>積んだまま止まっているプレートの届け先を、その置き場所に変える。</summary>
-    public void RedirectPlate(PlateRequestId request, DeviceId device, int place) => Locked(() =>
+    public void RedirectPlate(PlateRequestId request, DeviceSerialNumber device, int place) => Locked(() =>
     {
         if (!Layout(device).HasPlace(place))
         {
@@ -398,7 +399,7 @@ public sealed partial class ConsumablesService
     /// 置き場所の設定が変わったところの、プレートが要るようになった時刻を、設定した時刻にする（ロックの中で呼ぶ）。
     /// ステーションに頼んだプレートは、取り消さない（外へ出した依頼は変えない。できたあと、搬送計画が届け先を決め直す）。
     /// </summary>
-    private void ApplyPlaceSettingChanges(DeviceId device, DeviceStockerSetting before, DeviceStockerSetting after)
+    private void ApplyPlaceSettingChanges(DeviceSerialNumber device, DeviceStockerSetting before, DeviceStockerSetting after)
     {
         var now = timeProvider.GetUtcNow();
         foreach (var place in before.Places.Keys.Union(after.Places.Keys))
@@ -507,7 +508,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>その置き場所に、プレートがあるか、頼んでいるプレートがあるか。</summary>
-    private bool IsPlaceOccupied(DeviceId device, int place) =>
+    private bool IsPlaceOccupied(DeviceSerialNumber device, int place) =>
         _platePlaces.IsPlaced(device, place) || _plateRequests.HasFor(device, place);
 
     /// <summary>起動したときに、頼んだプレートを戻す（応答待ちのタイマーは、頼んだ時刻から数え続ける）。</summary>
@@ -534,7 +535,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
-    public async Task ReportPlateRecoveryRequestedAsync(DeviceId device, int place, CancellationToken cancellationToken)
+    public async Task ReportPlateRecoveryRequestedAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken)
     {
         var (unrecorded, decided) = await LockedAsync(() =>
         {
@@ -567,7 +568,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>置き場所の設定の品種の、消耗品の種類のプレートの種類。設定がないか空なら、わからない（null）。</summary>
-    private PlateTypeId? PlateTypeOfSetting(DeviceId device, int place) =>
+    private PlateTypeId? PlateTypeOfSetting(DeviceSerialNumber device, int place) =>
         _catalog.Settings.TryGetValue(device, out var setting)
         && setting.Places.TryGetValue(place, out var placeSetting)
         && placeSetting.Counts.Keys.Select(VarietyKind).FirstOrDefault() is { } kind
@@ -578,7 +579,7 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// その置き場所のプレートの搬送を頼めずに、待っていることを知らせる（基本の原則5。置き場所とわけごとに、待ちはじめたときに1回）。
     /// </summary>
-    public async Task NotifyPlateWaitingAsync(DeviceId device, int place, PlateWaitReason reason, CancellationToken cancellationToken)
+    public async Task NotifyPlateWaitingAsync(DeviceSerialNumber device, int place, PlateWaitReason reason, CancellationToken cancellationToken)
     {
         var first = await LockedAsync(() =>
         {
@@ -651,11 +652,11 @@ public sealed partial class ConsumablesService
         }).ToArray());
 
     /// <summary>そのプレートを回収する搬送を頼んだ。</summary>
-    public void NotePlateRecoveryRequested(DeviceId device, int place, TransportId transport) =>
+    public void NotePlateRecoveryRequested(DeviceSerialNumber device, int place, TransportId transport) =>
         Locked(() => _platePlaces.NoteRecoveryRequested(device, place, transport));
 
     /// <summary>そのプレートを回収する搬送が、積む前に取りやめになった（また頼む）。</summary>
-    public void NotePlateRecoveryCanceled(DeviceId device, int place) => Locked(() => _platePlaces.NoteRecoveryCanceled(device, place));
+    public void NotePlateRecoveryCanceled(DeviceSerialNumber device, int place) => Locked(() => _platePlaces.NoteRecoveryCanceled(device, place));
 
     /// <summary>
     /// プレートの消耗品が、すべて廃棄になっていたら、回収すると決める（ロックの中で呼ぶ）。そのプレートから加工部に取り込んでいるものも、
@@ -675,18 +676,18 @@ public sealed partial class ConsumablesService
         item.Location is InProcessing { Home: ProcessingHome.HomePlace home } processing && processing.Device == plate.Device && home.Place == plate.Place;
 
     /// <summary>そのプレートから、加工部に取り込んでいる消耗品があるか（ロックの中で呼ぶ）。</summary>
-    private bool HasTakenFrom(DeviceId device, int place) =>
+    private bool HasTakenFrom(DeviceSerialNumber device, int place) =>
         _ledger.Items.Any(c => IsTakenFrom(c, new OnPlate(device, place)));
 
     /// <summary>
     /// 回収すると決めたが、加工部に取り込んでいる消耗品があるので、まだ回収を頼めないプレート（すべてプレートに戻るまで待つ）。
     /// </summary>
-    public IReadOnlyList<(DeviceId Device, int Place)> PlateRecoveriesWaitingForProcessing() => Locked(() =>
-        (IReadOnlyList<(DeviceId, int)>)[.. _platePlaces.RecoveriesToRequest().Where(r => HasTakenFrom(r.Device, r.Place)).Select(r => (r.Device, r.Place))]);
+    public IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlateRecoveriesWaitingForProcessing() => Locked(() =>
+        (IReadOnlyList<(DeviceSerialNumber, int)>)[.. _platePlaces.RecoveriesToRequest().Where(r => HasTakenFrom(r.Device, r.Place)).Select(r => (r.Device, r.Place))]);
 
     /// <summary>置き場所のプレートを回収すると決め、決めたら残す（ロックの中で呼ぶ）。</summary>
     /// <returns>決めたか（プレートがないか、もう決めていれば false）。</returns>
-    private bool DecidePlateRecovery(DeviceId device, int place, PlateRecoveryReason reason)
+    private bool DecidePlateRecovery(DeviceSerialNumber device, int place, PlateRecoveryReason reason)
     {
         var now = timeProvider.GetUtcNow();
         if (!_platePlaces.DecideRecovery(device, place, now, reason))
@@ -711,7 +712,7 @@ public sealed partial class ConsumablesService
     /// 装置の置き場所から回収するプレートの、受け渡しの許可を出す（ロックの中で呼ぶ）。装置で積むときは、取り出す置き場所の番号を入れる。
     /// ステーションで降ろすときは、載っている消耗品の ID を入れる。
     /// </summary>
-    private void GrantPlateRecoveryTransfer(TransferPermissionRequested requested, DeviceId device, int place, List<OutboundCall> outbox)
+    private void GrantPlateRecoveryTransfer(TransferPermissionRequested requested, DeviceSerialNumber device, int place, List<OutboundCall> outbox)
     {
         var (endDevice, endStation) = Endpoints.Parse(requested.Endpoint);
         switch ((requested.Side, endDevice, endStation))

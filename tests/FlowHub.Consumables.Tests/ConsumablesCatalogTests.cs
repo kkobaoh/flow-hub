@@ -2,13 +2,14 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
 
 /// <summary>構成（加工の種類、プレートの種類、消耗品の種類、品種、装置、ステーション、ストッカーの設定）の決まりのテスト。</summary>
 public class ConsumablesCatalogTests
 {
-    private static readonly DeviceId Device = new("D1");
+    private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly ProcessTypeId Cut = new("カット");
     private static readonly ProcessTypeId Peel = new("ピール");
     private static readonly PlateTypeId Plate = new("PL");
@@ -50,7 +51,7 @@ public class ConsumablesCatalogTests
         Assert.Throws<InvalidOperationException>(() => catalog.RegisterDevice(Layout));
         Assert.Throws<InvalidOperationException>(() => catalog.RegisterProcessType(Cut));
         Assert.Throws<InvalidOperationException>(() => catalog.RegisterVariety(CutterA, ConsumableKind.Cutter));
-        Assert.Throws<InvalidOperationException>(() => catalog.Layout(new DeviceId("D9")));
+        Assert.Throws<InvalidOperationException>(() => catalog.Layout(new DeviceSerialNumber("D9")));
         Assert.Throws<InvalidOperationException>(() => catalog.Station(new StationId("S9")));
         Assert.Throws<InvalidOperationException>(() => catalog.VarietyKind(new VarietyId("X")));
         Assert.Equal(ConsumableKind.Cutter, catalog.VarietyKind(CutterA));

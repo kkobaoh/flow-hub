@@ -1,4 +1,5 @@
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -165,7 +166,7 @@ public sealed record PlateTypeCount(PlateTypeId PlateType, int Count);
 /// <param name="Unanswered">応答もできた知らせもないまま、決まった時間がたったか。</param>
 public sealed record StationPlateRequest(
     PlateRequestId Request,
-    DeviceId Device,
+    DeviceSerialNumber Device,
     int Place,
     IReadOnlyList<PlaceCount> Contents,
     PlateRequestStage Stage,
