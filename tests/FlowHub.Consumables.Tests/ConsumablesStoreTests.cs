@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -22,6 +23,9 @@ public sealed class ConsumablesStoreTests : IDisposable
     private static readonly VarietyId VarietyB = new("B");
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+
+    /// <summary>装置の登録（Equipment）。DB を開き直しても、同じ登録を使う（装置の受け渡しパネルは、ここから読む）。</summary>
+    private readonly IDeviceRegistry _devices = InMemoryEquipment.CreateDevices();
 
     public ConsumablesStoreTests() => _connection.Open();
 
@@ -84,16 +88,24 @@ public sealed class ConsumablesStoreTests : IDisposable
         ConsumablesDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
+            _devices,
             Token);
 
+    /// <summary>装置を、装置の登録に入れてから、消耗品の設定（ストッカー、置き場所）を保存する。</summary>
+    private async Task AddDeviceAsync(IConsumablesStore store, DeviceLayout layout)
+    {
+        Assert.Equal(DeviceRegistrationResult.Saved, await _devices.AddAsync(new DeviceRegistration(layout.Id, layout.TransferPanel, new DeviceKind("K")), new HashSet<PanelId> { layout.TransferPanel }, Token));
+        await store.AddDeviceAsync(layout, Token);
+    }
+
     /// <summary>装置 D1（ストッカー2つ、スロット 2 と 3）、ステーション S1、加工の種類 P、ピーラー（P、キャリア X、2個）、品種 A と B（ピーラー）を登録する。</summary>
-    private static async Task AddBasicsAsync(IConsumablesStore store)
+    private async Task AddBasicsAsync(IConsumablesStore store)
     {
         await store.AddProcessTypeAsync(Process, Token);
         await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
         await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
         await store.AddVarietyAsync(VarietyB, ConsumableKind.Peeler, Token);
-        await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 } }, Token);
+        await AddDeviceAsync(store, new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3]) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(2, 3)] = 1 } });
         await store.AddStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]), Token);
     }
 
@@ -152,9 +164,9 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     /// <summary>保存してある構成を読み込んだ、消耗品の管理。</summary>
-    private static ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, IConsumablesStore store)
+    private ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, IConsumablesStore store)
     {
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), store);
+        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), store, deviceRegistry: _devices);
         service.LoadConfiguration(configuration);
         return service;
     }
@@ -408,7 +420,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         using (var service = ServiceFrom(await store.LoadAsync(Token), store))
         {
             await service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, Token);
-            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("D2"), [4]), panels, Token));
+            Assert.Equal(ConfigurationChangeResult.Saved, await service.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("D2"), [4]), new DeviceKind("K"), panels, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("D2"), [1, 2]), panels, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteDeviceAsync(Device, Token));
             Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateStationAsync(new StationLayout(Station, new PanelId("S2"), [ConsumableKind.Peeler]), panels, Token));
@@ -531,7 +543,7 @@ public sealed class ConsumablesStoreTests : IDisposable
 
         var time = new ManualTimeProvider(requestedAt.AddMinutes(4));
         var events = new EventRecorder();
-        using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, time, store);
+        using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, time, store, deviceRegistry: _devices);
         service.LoadConfiguration(configuration);
         time.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(new PlateRequestId(7), Assert.Single(events.Published.OfType<PlateRequestUnanswered>()).Request);
@@ -587,7 +599,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
         await store.AddVarietyAsync(new VarietyId("CA"), ConsumableKind.Cutter, Token);
         var plated = new DeviceSerialNumber("DP");
-        await store.AddDeviceAsync(new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 1), Token);
+        await AddDeviceAsync(store, new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 1));
         store.SaveStockerSetting(
             plated,
             new Dictionary<VarietyId, int>(),
@@ -609,7 +621,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         await AddBasicsAsync(store);
         await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
         var plated = new DeviceSerialNumber("DP");
-        await store.AddDeviceAsync(new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 2), Token);
+        await AddDeviceAsync(store, new DeviceLayout(plated, new PanelId("DP"), [2], PlatePlaces: 2));
         store.SavePlacedPlate(plated, 2, new PlateTypeId("PL"));
         using (var service = ServiceFrom(await store.LoadAsync(Token), store))
         {
@@ -646,7 +658,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         }
 
         var reopened = await OpenAsync();
-        using var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened);
+        using var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices);
         var lost = restarted.LoadConfiguration(await reopened.LoadAsync(Token));
 
         Assert.Empty(lost);
@@ -670,14 +682,14 @@ public sealed class ConsumablesStoreTests : IDisposable
         }
 
         var reopened = await OpenAsync();
-        using (var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened))
+        using (var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices))
         {
             Assert.Equal([c1], restarted.LoadConfiguration(await reopened.LoadAsync(Token)));
             Assert.Equal(new LostLocation(), restarted.GetConsumable(c1).Location);
         }
 
         var again = await OpenAsync();
-        using var third = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), again);
+        using var third = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), again, deviceRegistry: _devices);
         Assert.Empty(third.LoadConfiguration(await again.LoadAsync(Token))); // 所在不明として残っている
         Assert.Equal(new LostLocation(), third.GetConsumable(c1).Location);
     }
@@ -732,5 +744,48 @@ public sealed class ConsumablesStoreTests : IDisposable
 
         Assert.Equal(new Dictionary<VarietyId, int> { [VarietyB] = 1 }, Assert.Single(configuration.StockerSettings).Counts);
         Assert.Equal([(new ConsumableId("C-2"), VarietyB)], configuration.ExpectedArrivals.Select(e => (e.Consumable, e.Variety)));
+    }
+
+    // ---- 装置の登録（Equipment）とのつながり ----
+
+    [Fact]
+    public async Task 装置の登録にあって消耗品の設定のない装置はストッカーも置き場所もない装置として読む()
+    {
+        // ワークだけの装置や、消耗品の設定を保存できなかった装置
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await _devices.AddAsync(new DeviceRegistration(new DeviceSerialNumber("WK0001"), new PanelId("W"), new DeviceKind("WK")), new HashSet<PanelId> { new("W") }, Token);
+
+        var loaded = (await (await OpenAsync()).LoadAsync(Token)).Devices;
+
+        Assert.Equal(["D1", "WK0001"], loaded.Select(d => d.Id.Value));
+        var workOnly = loaded[1];
+        Assert.Equal(new PanelId("W"), workOnly.TransferPanel);
+        Assert.Empty(workOnly.SlotsPerStocker);
+        Assert.Equal(0, workOnly.PlatePlaces);
+    }
+
+    [Fact]
+    public async Task 受け渡しパネルは装置の登録から読む()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await _devices.UpdateAsync(new DeviceRegistration(Device, new PanelId("D9"), new DeviceKind("K")), new HashSet<PanelId> { new("D9") }, Token);
+
+        var loaded = (await (await OpenAsync()).LoadAsync(Token)).Devices;
+
+        Assert.Equal(new PanelId("D9"), Assert.Single(loaded).TransferPanel);
+    }
+
+    [Fact]
+    public async Task 消耗品の設定があるのに装置の登録にない装置があれば読めない()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await _devices.RemoveAsync(Device, Token);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await (await OpenAsync()).LoadAsync(Token));
+
+        Assert.Contains("D1", error.Message, StringComparison.Ordinal);
     }
 }

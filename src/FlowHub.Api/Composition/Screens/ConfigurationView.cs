@@ -1,5 +1,6 @@
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 
@@ -56,6 +57,7 @@ internal sealed record ConfigurationSnapshot(
             {
                 Ranks = [.. d.SlotRanks.OrderBy(pair => pair.Key).Select(pair => new SlotRankView(pair.Key.Stocker, pair.Key.Slot, pair.Value))],
                 PlatePlaces = d.PlatePlaces,
+                Kind = d.Registration is RegisteredDevice { Registration.Kind: var kind } ? kind.Value : "",
             })],
             [.. configuration.Stations.Select(s => new StationConfigurationWire(s.Station.Value, s.TransferPanel.Value, s.InUse) { Kinds = [.. s.Kinds.Select(k => k.Id)] })])
         {
@@ -170,9 +172,12 @@ internal sealed record DeviceConfigurationWire(string SerialNumber, string Panel
     /// <summary>プレートの置き場所の枚数。</summary>
     public int PlatePlaces { get; init; }
 
+    /// <summary>装置の種類（どんな加工ができるか）。装置の登録にないときは空。</summary>
+    public string Kind { get; init; } = "";
+
     public bool Equals(DeviceConfigurationWire? other) =>
         other is not null && SerialNumber == other.SerialNumber && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse
-        && Ranks.SequenceEqual(other.Ranks) && PlatePlaces == other.PlatePlaces;
+        && Ranks.SequenceEqual(other.Ranks) && PlatePlaces == other.PlatePlaces && Kind == other.Kind;
 
     public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, InUse);
 }

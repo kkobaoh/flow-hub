@@ -174,6 +174,9 @@ internal sealed class DeviceData
 {
     public string SerialNumber { get; set; } = string.Empty;
 
+    /// <summary>装置の種類（どんな加工ができるか）。書かなければ、シリアルナンバーの先頭の2文字（形が違って読めなければ、必ず書く）。</summary>
+    public string Kind { get; set; } = string.Empty;
+
     public string TransferPanel { get; set; } = string.Empty;
 
     public List<int> SlotsPerStocker { get; set; } = [];

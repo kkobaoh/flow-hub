@@ -95,12 +95,14 @@ internal static partial class ConfigurationEndpoints
     private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger)
     {
         commands.MapGroup("").RequireScreenCommand("equipmentAdd").MapPost("/devices", (DeviceBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "装置の追加", body.SerialNumber ?? "", () =>
-                consumables.AddDeviceAsync(ToDevice(body.SerialNumber, body), transferPanels(), cancellationToken)));
+            RunAsync(logger, "装置の追加", body.SerialNumber ?? "", () => string.IsNullOrWhiteSpace(body.Kind)
+                ? consumables.AddDeviceAsync(ToDevice(body.SerialNumber, body), transferPanels(), cancellationToken)
+                : consumables.AddDeviceAsync(ToDevice(body.SerialNumber, body), new DeviceKind(body.Kind), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("equipmentEdit").MapPost("/devices/{id}/edit", (string id, DeviceBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "装置の変更", id, () =>
-                consumables.UpdateDeviceAsync(ToDevice(id, body), transferPanels(), cancellationToken)));
+            RunAsync(logger, "装置の変更", id, () => string.IsNullOrWhiteSpace(body.Kind)
+                ? consumables.UpdateDeviceAsync(ToDevice(id, body), transferPanels(), cancellationToken)
+                : consumables.UpdateDeviceAsync(ToDevice(id, body), new DeviceKind(body.Kind), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("equipmentDelete").MapPost("/devices/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の削除", id, () =>
@@ -181,6 +183,7 @@ internal static partial class ConfigurationEndpoints
         ConfigurationChangeResult.SlotsOccupied => "slotsOccupied",
         ConfigurationChangeResult.PlacesOccupied => "placesOccupied",
         ConfigurationChangeResult.ExceedsStockerSetting => "exceedsStockerSetting",
+        ConfigurationChangeResult.KindRequired => "kindRequired",
         _ => throw new InvalidOperationException($"知らない消耗品の構成の変更の結果です（{result}）。"),
     };
 
@@ -222,7 +225,7 @@ internal static partial class ConfigurationEndpoints
 
     /// <param name="SlotRanks">入れるスロットの優先順位（順位を設定したスロットだけ）。省けば設定しない。</param>
     /// <param name="PlatePlaces">プレートの置き場所の枚数。省けば 0。</param>
-    private sealed record DeviceBody(string? SerialNumber, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks, int? PlatePlaces = null);
+    private sealed record DeviceBody(string? SerialNumber, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks, int? PlatePlaces = null, string? Kind = null);
 
     private sealed record SlotRankBody(int Stocker, int Slot, int Rank);
 

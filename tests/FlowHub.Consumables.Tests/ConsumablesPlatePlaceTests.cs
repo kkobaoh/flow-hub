@@ -139,12 +139,8 @@ public class ConsumablesPlatePlaceTests
     }
 
     [Fact]
-    public async Task ストッカーも置き場所もない装置は頼みの誤りにする()
+    public void プレートの置き場所の枚数が負の装置は作れない()
     {
-        var f = Setup();
-
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            f.Service.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), []), Panels, None));
         Assert.Throws<ArgumentOutOfRangeException>(() => new DeviceLayout(new DeviceSerialNumber("D2"), new PanelId("PD2"), [1], PlatePlaces: -1));
     }
 

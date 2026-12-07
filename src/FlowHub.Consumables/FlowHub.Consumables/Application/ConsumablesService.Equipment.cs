@@ -16,12 +16,30 @@ namespace FlowHub.Consumables.Application;
 /// </remarks>
 public sealed partial class ConsumablesService
 {
-    /// <summary>装置を加える。ストッカーの設定はまだないので、不足も回収もない装置として判断の対象になる。</summary>
-    /// <exception cref="ArgumentException">ストッカーがないとき（頼みの誤り）。</exception>
-    public Task<ConfigurationChangeResult> AddDeviceAsync(DeviceLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
+    /// <summary>
+    /// 装置を加える。ストッカーの設定はまだないので、不足も回収もない装置として判断の対象になる。
+    /// 装置の種類は、シリアルナンバーの先頭の2文字にする（形が違って読めなければ、加えられない）。
+    /// </summary>
+    public Task<ConfigurationChangeResult> AddDeviceAsync(DeviceLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken) =>
+        AddDeviceAsync(layout, new KindNotGiven(), transferPanels, cancellationToken);
+
+    /// <summary>装置を加える。装置の種類は、渡したものにする。</summary>
+    public Task<ConfigurationChangeResult> AddDeviceAsync(DeviceLayout layout, DeviceKind kind, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
     {
-        EnsureLayout(layout, transferPanels);
-        return ChangeConfigurationAsync($"device:{layout.Id}", () =>
+        ArgumentNullException.ThrowIfNull(kind);
+        return AddDeviceAsync(layout, new KindGiven(kind), transferPanels, cancellationToken);
+    }
+
+    /// <summary>
+    /// ストッカーもプレートの置き場所もない装置も、加えられる（ワークだけを扱う装置。消耗品の搬送の対象にならない）。
+    /// 装置の登録（Equipment）につないでいれば、ロックの中で、先に登録へ書く（ロックを取る順番は、消耗品の管理 → Equipment）。
+    /// 消耗品の設定を保存できなかったら、登録を取り消してから、失敗を伝える。
+    /// </summary>
+    private Task<ConfigurationChangeResult> AddDeviceAsync(DeviceLayout layout, KindInput kind, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(transferPanels);
+        return ChangeConfigurationAsync($"device:{layout.Id}", async () =>
         {
             if (_catalog.Devices.ContainsKey(layout.Id))
             {
@@ -33,7 +51,35 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.PanelUnavailable;
             }
 
-            _persistence.SaveDevice(layout);
+            if (deviceRegistry is not null)
+            {
+                if (DeviceKinds.Resolve(kind, layout.Id) is not KindGiven { Kind: var resolved })
+                {
+                    return ConfigurationChangeResult.KindRequired;
+                }
+
+                var registered = await deviceRegistry.AddAsync(new DeviceRegistration(layout.Id, layout.TransferPanel, resolved), AvailableForDevices(transferPanels), cancellationToken).ConfigureAwait(false);
+                if (DeviceRegistrations.Refusal(registered) is { } refusal)
+                {
+                    return refusal;
+                }
+            }
+
+            try
+            {
+                _persistence.SaveDevice(layout);
+            }
+            catch
+            {
+                // 消耗品の設定が書けなかった：登録を取り消す（取り消せなければ、登録だけが残る。失敗は、どちらも呼び出した側へ伝わる）
+                if (deviceRegistry is not null)
+                {
+                    await deviceRegistry.RemoveAsync(layout.Id, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                throw;
+            }
+
             _catalog.PutDevice(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
@@ -42,12 +88,23 @@ public sealed partial class ConsumablesService
     /// <summary>
     /// 装置の受け渡しパネルと、ストッカーごとのスロットの数を変える。受け渡しパネルは、使われていないときだけ変えられる。
     /// 減らすストッカーとスロットは空のときだけで、減らしたあとのスロットの数がストッカーの設定の個数の合計を下回るなら断る。
+    /// 装置の種類は、変えない。
     /// </summary>
-    /// <exception cref="ArgumentException">ストッカーがないとき（頼みの誤り）。</exception>
-    public Task<ConfigurationChangeResult> UpdateDeviceAsync(DeviceLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
+    public Task<ConfigurationChangeResult> UpdateDeviceAsync(DeviceLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken) =>
+        UpdateDeviceAsync(layout, new KindNotGiven(), transferPanels, cancellationToken);
+
+    /// <summary>装置を変える。装置の種類も、渡したものに変える。</summary>
+    public Task<ConfigurationChangeResult> UpdateDeviceAsync(DeviceLayout layout, DeviceKind kind, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
     {
-        EnsureLayout(layout, transferPanels);
-        return ChangeConfigurationAsync($"device:{layout.Id}", () =>
+        ArgumentNullException.ThrowIfNull(kind);
+        return UpdateDeviceAsync(layout, new KindGiven(kind), transferPanels, cancellationToken);
+    }
+
+    private Task<ConfigurationChangeResult> UpdateDeviceAsync(DeviceLayout layout, KindInput kind, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(transferPanels);
+        return ChangeConfigurationAsync($"device:{layout.Id}", async () =>
         {
             if (!_catalog.Devices.TryGetValue(layout.Id, out var before))
             {
@@ -83,7 +140,39 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
 
-            _persistence.SaveDevice(layout);
+            // 装置の登録（Equipment）へ、先に書く。消耗品の設定を保存できなかったら、登録をもとに戻す
+            DeviceRegistration? registeredBefore = null;
+            if (deviceRegistry is not null)
+            {
+                if (deviceRegistry.Find(layout.Id) is not RegisteredDevice { Registration: var current })
+                {
+                    throw new InvalidOperationException($"装置 {layout.Id} が、装置の登録（Equipment）にありません。");
+                }
+
+                var next = new DeviceRegistration(layout.Id, layout.TransferPanel, kind is KindGiven { Kind: var given } ? given : current.Kind);
+                var registered = await deviceRegistry.UpdateAsync(next, AvailableForDevices(transferPanels), cancellationToken).ConfigureAwait(false);
+                if (DeviceRegistrations.Refusal(registered) is { } refusal)
+                {
+                    return refusal;
+                }
+
+                registeredBefore = current;
+            }
+
+            try
+            {
+                _persistence.SaveDevice(layout);
+            }
+            catch
+            {
+                if (deviceRegistry is not null && registeredBefore is not null)
+                {
+                    await deviceRegistry.UpdateAsync(registeredBefore, new HashSet<PanelId> { registeredBefore.TransferPanel }, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                throw;
+            }
+
             _catalog.PutDevice(layout);
             if (setting is not null && setting.Places.Keys.Any(place => !layout.HasPlace(place)))
             {
@@ -92,13 +181,17 @@ public sealed partial class ConsumablesService
                 _persistence.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places);
                 _catalog.PutSetting(layout.Id, trimmed);
             }
+
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
 
-    /// <summary>装置を消す（使われていないときだけ）。ストッカーの設定と段取り替えのエラーも一緒に消す。</summary>
+    /// <summary>
+    /// 装置を消す（使われていないときだけ）。ストッカーの設定と段取り替えのエラーも一緒に消す。
+    /// 消耗品の設定を先に消し、そのあと装置の登録（Equipment）から消す（登録から消せなければ、消耗品の設定のない装置として登録に残り、失敗が呼び出した側へ伝わる）。
+    /// </summary>
     public Task<ConfigurationChangeResult> DeleteDeviceAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"device:{device}", () =>
+        ChangeConfigurationAsync($"device:{device}", async () =>
         {
             if (!_catalog.Devices.ContainsKey(device))
             {
@@ -114,6 +207,11 @@ public sealed partial class ConsumablesService
             _catalog.RemoveDevice(device);
             _catalog.RemoveSetting(device);
             _setupErrors.Remove(device);
+            if (deviceRegistry is not null)
+            {
+                await deviceRegistry.RemoveAsync(device, cancellationToken).ConfigureAwait(false);
+            }
+
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -209,6 +307,7 @@ public sealed partial class ConsumablesService
             {
                 SlotRanks = d.SlotRanks,
                 PlatePlaces = d.PlatePlaces,
+                Registration = deviceRegistry?.Find(d.Id) ?? DeviceLookup.Unknown,
             })
             .ToArray();
 
@@ -219,15 +318,12 @@ public sealed partial class ConsumablesService
             .Select(s => new StationConfigurationView(s.Id, s.TransferPanel, IsStationInUse(s.Id)) { Kinds = s.Kinds })
             .ToArray();
 
-    private static void EnsureLayout(DeviceLayout layout, IReadOnlySet<PanelId> transferPanels)
-    {
-        ArgumentNullException.ThrowIfNull(layout);
-        ArgumentNullException.ThrowIfNull(transferPanels);
-        if (layout.SlotsPerStocker.Count == 0 && layout.PlatePlaces == 0)
-        {
-            throw new ArgumentException($"装置 {layout.Id} のストッカーかプレートの置き場所を、1つ以上入れてください。", nameof(layout));
-        }
-    }
+    /// <summary>
+    /// 装置の登録（Equipment）に渡す、装置が使ってよい受け渡しパネル：公開中のマップの受け渡しパネルから、ステーションが使っているものを除く
+    /// （装置どうしの重なりは、登録が確かめる）。
+    /// </summary>
+    private HashSet<PanelId> AvailableForDevices(IReadOnlySet<PanelId> transferPanels) =>
+        [.. transferPanels.Where(panel => _catalog.Stations.Values.All(s => s.TransferPanel != panel))];
 
     /// <summary>公開中のマップの受け渡しパネルで、ほかの装置もステーションも使っていないか。</summary>
     private bool IsPanelAvailable(PanelId panel, IReadOnlySet<PanelId> transferPanels) =>

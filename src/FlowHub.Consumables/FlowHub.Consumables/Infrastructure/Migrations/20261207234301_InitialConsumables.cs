@@ -64,7 +64,6 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
-                    TransferPanel = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     HasStockerSetting = table.Column<bool>(type: "boolean", nullable: false),
                     PlatePlaces = table.Column<int>(type: "integer", nullable: false)
                 },

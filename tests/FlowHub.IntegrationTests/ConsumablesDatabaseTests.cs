@@ -7,6 +7,7 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment;
 
 namespace FlowHub.IntegrationTests;
 
@@ -34,6 +35,7 @@ public class ConsumablesDatabaseTests
         await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
         await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
         await store.AddVarietyAsync(new VarietyId("C"), ConsumableKind.Cutter, Token);
+        await Devices.AddAsync(new DeviceRegistration(Device, new PanelId("D"), new DeviceKind("K")), new HashSet<PanelId> { new("D") }, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3], PlatePlaces: 2) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
         await store.AddStationAsync(new StationLayout(new StationSerialNumber("S1"), new PanelId("S"), [ConsumableKind.Peeler]), Token);
         var places = new Dictionary<int, PlatePlaceSetting>
@@ -86,9 +88,13 @@ public class ConsumablesDatabaseTests
         Assert.Equal(start.AddDays(2), Assert.Single(remaining.Entries).At);
     }
 
+    /// <summary>装置の登録（Equipment）。テストの間、同じ登録を使う（装置の受け渡しパネルは、ここから読む）。</summary>
+    private static readonly IDeviceRegistry Devices = InMemoryEquipment.CreateDevices();
+
     private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>
         ConsumablesDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
+            Devices,
             Token);
 }

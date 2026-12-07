@@ -57,6 +57,7 @@ internal static partial class InitialDataSeeder
         IMapEditor map,
         ITrafficStore traffic,
         IDispatchingRegistry dispatching,
+        IDeviceRegistry devices,
         IConsumablesStore consumables,
         MapValidationOptions mapValidation,
         ILogger logger,
@@ -65,11 +66,13 @@ internal static partial class InitialDataSeeder
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(traffic);
         ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(consumables);
 
         var empty = map.Current is NoPublishedMap
             && await traffic.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await dispatching.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
+            && devices.List().Count == 0
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);
         if (!empty)
         {
@@ -116,8 +119,16 @@ internal static partial class InitialDataSeeder
             await consumables.AddVarietyAsync(variety.Variety, variety.Kind, cancellationToken).ConfigureAwait(false);
         }
 
+        // 装置は、先に装置の登録（Equipment）へ入れ、そのあと消耗品の設定（ストッカー、置き場所）を入れる
+        var devicePanels = configuration.Devices.Select(d => d.TransferPanel).ToHashSet();
         foreach (var device in configuration.Devices)
         {
+            var registered = await devices.AddAsync(new DeviceRegistration(device.Id, device.TransferPanel, data.DeviceKinds[device.Id]), devicePanels, cancellationToken).ConfigureAwait(false);
+            if (registered != DeviceRegistrationResult.Saved)
+            {
+                throw new InvalidDataException($"初期データの装置 {device.Id} を、装置の登録に入れられませんでした（{registered}）。受け渡しパネルが、ほかの装置と重なっていないか確かめてください。");
+            }
+
             await consumables.AddDeviceAsync(device, cancellationToken).ConfigureAwait(false);
         }
 
@@ -288,6 +299,20 @@ internal static partial class InitialDataSeeder
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");
 
+        // 装置の種類：書いてあればそれ、なければシリアルナンバーの先頭の2文字。形が違って読めなければ、書いてもらう
+        var deviceKinds = Each(consumables.Devices, errors, "装置の種類", d =>
+        {
+            var serial = new DeviceSerialNumber(d.SerialNumber);
+            if (!string.IsNullOrWhiteSpace(d.Kind))
+            {
+                return (Serial: serial, Kind: new DeviceKind(d.Kind));
+            }
+
+            return DeviceKind.DefaultFor(serial) is DefaultDeviceKind { Kind: var kind }
+                ? (Serial: serial, Kind: kind)
+                : throw new ArgumentException($"装置 {d.SerialNumber} の装置の種類（kind）を書いてください（シリアルナンバーの形が違うので、先頭の2文字を既定の値にできません）。");
+        });
+
         var stations = Each(consumables.Stations, errors, "ステーション", s =>
         {
             var panel = new PanelId(s.TransferPanel);
@@ -344,7 +369,10 @@ internal static partial class InitialDataSeeder
                     Kinds = kinds,
                     PlateTypes = plateTypes,
                     PlateCarrier = string.IsNullOrWhiteSpace(consumables.PlateCarrier) ? PlateCarrier.NotSet : PlateCarrier.Of(new CarrierTypeId(consumables.PlateCarrier)),
-                });
+                })
+            {
+                DeviceKinds = deviceKinds.GroupBy(k => k.Serial).ToDictionary(g => g.Key, g => g.First().Kind),
+            };
     }
 
     /// <summary>要素ごとに作る。作れなかったもの（ID が空、値が範囲外など）は errors に足して飛ばす。</summary>
@@ -389,7 +417,11 @@ internal static partial class InitialDataSeeder
 
     private sealed record AgvSeed(AgvSerialNumber Id, string Type, CarrierTypeId Carrier);
 
-    private sealed record SeedData(MapSnapshot Map, IReadOnlyList<AgvTypeSeed> AgvTypes, IReadOnlyList<AgvSeed> Agvs, ConsumablesConfiguration Consumables);
+    private sealed record SeedData(MapSnapshot Map, IReadOnlyList<AgvTypeSeed> AgvTypes, IReadOnlyList<AgvSeed> Agvs, ConsumablesConfiguration Consumables)
+    {
+        /// <summary>装置ごとの、装置の種類（装置の登録に入れる）。</summary>
+        public Dictionary<DeviceSerialNumber, DeviceKind> DeviceKinds { get; init; } = [];
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "DB が空なので、初期データ {Path} を入れました。")]
     private static partial void LogSeeded(ILogger logger, string path);

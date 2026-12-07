@@ -33,6 +33,11 @@ public enum ConfigurationChangeResult
 
     /// <summary>減らしたあとのスロットの数より、ストッカーの設定の個数の合計が多い。</summary>
     ExceedsStockerSetting,
+
+    /// <summary>
+    /// 装置の種類を入れていないので、加えられない（シリアルナンバーの形が違って、先頭の2文字を既定の値にできない）。
+    /// </summary>
+    KindRequired,
 }
 
 /// <summary>
@@ -134,11 +139,15 @@ public sealed record DeviceConfigurationView(
     /// <summary>プレートの置き場所の枚数。</summary>
     public int PlatePlaces { get; init; }
 
+    /// <summary>装置の登録（Equipment）にある中身（装置の種類など）。装置の登録につないでいなければ、登録していないものとして出す。</summary>
+    public DeviceLookup Registration { get; init; } = DeviceLookup.Unknown;
+
     public bool Equals(DeviceConfigurationView? other) =>
         other is not null
         && Device == other.Device
         && PlatePlaces == other.PlatePlaces
         && TransferPanel == other.TransferPanel
+        && Registration == other.Registration
         && SlotsPerStocker.SequenceEqual(other.SlotsPerStocker)
         && OccupiedSlots.SequenceEqual(other.OccupiedSlots)
         && InUse == other.InUse

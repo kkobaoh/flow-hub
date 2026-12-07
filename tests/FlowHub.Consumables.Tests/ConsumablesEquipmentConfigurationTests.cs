@@ -5,6 +5,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Tests;
@@ -139,7 +140,18 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
-        public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id} {layout.TransferPanel} {string.Join(",", layout.SlotsPerStocker)}");
+        /// <summary>装置の保存と削除を、失敗させる。</summary>
+        public bool FailOnDevice { get; set; }
+
+        public void SaveDevice(DeviceLayout layout)
+        {
+            if (FailOnDevice)
+            {
+                throw new InvalidOperationException("保存できません。");
+            }
+
+            Calls.Add($"device {layout.Id} {layout.TransferPanel} {string.Join(",", layout.SlotsPerStocker)}");
+        }
 
         public void DeleteDevice(DeviceSerialNumber device) => Calls.Add($"device- {device}");
 
@@ -207,11 +219,115 @@ public class ConsumablesEquipmentConfigurationTests
     }
 
     [Fact]
-    public async Task ストッカーのない装置は頼みの誤り()
+    public async Task ストッカーもプレートの置き場所もない装置も加えられる()
     {
+        // ワークだけを扱う装置（docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）
         var f = Setup();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.AddDeviceAsync(Layout("D2", "PD2"), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddDeviceAsync(Layout("D2", "PD2"), Panels, None));
+
+        Assert.Empty(f.Service.ReadConfiguration().Devices.Single(d => d.Device.Value == "D2").SlotsPerStocker);
+    }
+
+    // ---- 装置の登録（Equipment）へ書く ----
+
+    private static readonly DeviceSerialNumber Dr1 = new("DR0001");
+
+    /// <summary>装置の登録（Equipment）につないだ消耗品の管理。登録には、まだ何もない。ステーション S1（PS1）がある。</summary>
+    private static (ConsumablesService Service, IDeviceRegistry Registry, RecordingPersistence Saved) SetupWithRegistry()
+    {
+        var registry = InMemoryEquipment.CreateDevices();
+        var saved = new RecordingPersistence();
+        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new RecordingPublisher(), TimeProvider.System, saved, deviceRegistry: registry);
+        service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
+        return (service, registry, saved);
+    }
+
+    private static DeviceRegistration Registered(IDeviceRegistry registry, DeviceSerialNumber device) =>
+        Assert.IsType<RegisteredDevice>(registry.Find(device)).Registration;
+
+    [Fact]
+    public async Task 装置を加えると登録にも書き装置の種類はシリアルナンバーの先頭の2文字にする()
+    {
+        var (service, registry, _) = SetupWithRegistry();
+
+        var result = await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, result);
+        Assert.Equal(new DeviceRegistration(Dr1, new PanelId("PD1"), new DeviceKind("DR")), Registered(registry, Dr1));
+    }
+
+    [Fact]
+    public async Task 装置の種類を入れたらその種類で登録する()
+    {
+        var (service, registry, _) = SetupWithRegistry();
+
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), new DeviceKind("ダイサー"), Panels, None);
+
+        Assert.Equal(new DeviceKind("ダイサー"), Registered(registry, Dr1).Kind);
+    }
+
+    [Fact]
+    public async Task 形が違うシリアルナンバーの装置は装置の種類を入れなければ加えられない()
+    {
+        var (service, registry, _) = SetupWithRegistry();
+        var odd = new DeviceSerialNumber("1号機");
+
+        Assert.Equal(ConfigurationChangeResult.KindRequired, await service.AddDeviceAsync(new DeviceLayout(odd, new PanelId("PD1"), [2]), Panels, None));
+        Assert.IsType<UnknownDevice>(registry.Find(odd));
+        Assert.Empty(service.ReadConfiguration().Devices);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.AddDeviceAsync(new DeviceLayout(odd, new PanelId("PD1"), [2]), new DeviceKind("研削"), Panels, None));
+        Assert.Equal(new DeviceKind("研削"), Registered(registry, odd).Kind);
+    }
+
+    [Fact]
+    public async Task 装置を変えると登録の受け渡しパネルも変え装置の種類は入れなければそのままにする()
+    {
+        var (service, registry, _) = SetupWithRegistry();
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), new DeviceKind("ダイサー"), Panels, None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD2"), [3]), Panels, None));
+        Assert.Equal(new DeviceRegistration(Dr1, new PanelId("PD2"), new DeviceKind("ダイサー")), Registered(registry, Dr1));
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD2"), [3]), new DeviceKind("研削"), Panels, None));
+        Assert.Equal(new DeviceKind("研削"), Registered(registry, Dr1).Kind);
+    }
+
+    [Fact]
+    public async Task 装置を消すと登録からも消す()
+    {
+        var (service, registry, _) = SetupWithRegistry();
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteDeviceAsync(Dr1, None));
+
+        Assert.IsType<UnknownDevice>(registry.Find(Dr1));
+    }
+
+    [Fact]
+    public async Task 消耗品の設定を保存できなかったら登録を取り消して失敗を伝える()
+    {
+        var (service, registry, saved) = SetupWithRegistry();
+        saved.FailOnDevice = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None));
+
+        Assert.IsType<UnknownDevice>(registry.Find(Dr1));
+        Assert.Empty(service.ReadConfiguration().Devices);
+    }
+
+    [Fact]
+    public async Task 変えるときに消耗品の設定を保存できなかったら登録をもとに戻す()
+    {
+        var (service, registry, saved) = SetupWithRegistry();
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
+        saved.FailOnDevice = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD2"), [3]), new DeviceKind("研削"), Panels, None));
+
+        Assert.Equal(new DeviceRegistration(Dr1, new PanelId("PD1"), new DeviceKind("DR")), Registered(registry, Dr1));
+        Assert.Equal(new PanelId("PD1"), service.ReadConfiguration().Devices.Single().TransferPanel);
     }
 
     [Fact]

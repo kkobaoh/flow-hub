@@ -20,13 +20,19 @@ public static class ConsumablesDatabase
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    /// <param name="devices">
+    /// 装置の登録（Equipment）。装置の受け渡しパネルは、ここから読む（消耗品の管理の DB には持たない）。
+    /// 登録にある装置が、消耗品の管理の装置になる。
+    /// </param>
     public static async Task<IConsumablesStore> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
+        IDeviceDirectory devices,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
+        ArgumentNullException.ThrowIfNull(devices);
 
         var builder = new DbContextOptionsBuilder<ConsumablesDbContext>();
         configure(builder);
@@ -37,7 +43,7 @@ public static class ConsumablesDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        return new DbConsumablesStore(() => new ConsumablesDbContext(options));
+        return new DbConsumablesStore(() => new ConsumablesDbContext(options), devices);
     }
 }
 
@@ -48,8 +54,13 @@ public static class ConsumablesDatabase
 internal sealed class DbConsumablesStore : IConsumablesStore
 {
     private readonly Func<ConsumablesDbContext> _createContext;
+    private readonly IDeviceDirectory _deviceDirectory;
 
-    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext) => _createContext = createContext;
+    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext, IDeviceDirectory deviceDirectory)
+    {
+        _createContext = createContext;
+        _deviceDirectory = deviceDirectory;
+    }
 
     // ---- これまでの動き ----
 
@@ -169,7 +180,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(layout);
 
         await using var context = _createContext();
-        context.Devices.Add(new DeviceRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value, PlatePlaces = layout.PlatePlaces });
+        context.Devices.Add(new DeviceRow { Id = layout.Id.Value, PlatePlaces = layout.PlatePlaces });
         context.DeviceStockers.AddRange(layout.SlotsPerStocker.Select((slots, index) => new DeviceStockerRow
         {
             DeviceSerialNumber = layout.Id.Value,
@@ -221,16 +232,26 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var placeCounts = await context.PlatePlaceCounts.ToListAsync(cancellationToken).ConfigureAwait(false);
         var arrivals = await context.ExpectedArrivals.ToListAsync(cancellationToken).ConfigureAwait(false);
 
+        // 装置は、装置の登録（Equipment）にあるもの。受け渡しパネルは登録から、ストッカーと置き場所は、ここの DB から読む。
+        // 登録にあって、ここに設定のない装置は、ストッカーも置き場所もない装置（ワークだけの装置など）にする
+        var registered = _deviceDirectory.List();
+        var unregistered = devices.Select(d => d.Id).Except(registered.Select(r => r.SerialNumber.Value), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (unregistered.Length > 0)
+        {
+            throw new InvalidOperationException($"消耗品の設定のある装置（{string.Join("、", unregistered)}）が、装置の登録（Equipment）にありません。");
+        }
+
+        var platePlaces = devices.ToDictionary(d => d.Id, d => d.PlatePlaces, StringComparer.Ordinal);
         return new ConsumablesConfiguration(
-            Devices: devices
-                .OrderBy(d => d.Id, StringComparer.Ordinal)
-                .Select(d => new DeviceLayout(
-                    new DeviceSerialNumber(d.Id),
-                    new PanelId(d.TransferPanel),
-                    stockers.Where(s => s.DeviceSerialNumber == d.Id).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray(),
-                    d.PlatePlaces)
+            Devices: registered
+                .OrderBy(r => r.SerialNumber.Value, StringComparer.Ordinal)
+                .Select(r => new DeviceLayout(
+                    r.SerialNumber,
+                    r.TransferPanel,
+                    stockers.Where(s => s.DeviceSerialNumber == r.SerialNumber.Value).OrderBy(s => s.StockerNumber).Select(s => s.SlotCount).ToArray(),
+                    platePlaces.GetValueOrDefault(r.SerialNumber.Value))
                 {
-                    SlotRanks = slotRanks.Where(r => r.DeviceSerialNumber == d.Id).ToDictionary(r => new SlotRef(r.StockerNumber, r.SlotNumber), r => r.Rank),
+                    SlotRanks = slotRanks.Where(s => s.DeviceSerialNumber == r.SerialNumber.Value).ToDictionary(s => new SlotRef(s.StockerNumber, s.SlotNumber), s => s.Rank),
                 })
                 .ToArray(),
             Stations: stations
@@ -526,7 +547,6 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             context.Devices.Add(row);
         }
 
-        row.TransferPanel = layout.TransferPanel.Value;
         row.PlatePlaces = layout.PlatePlaces;
         context.DeviceStockers.RemoveRange(context.DeviceStockers.Where(s => s.DeviceSerialNumber == layout.Id.Value));
         context.DeviceStockers.AddRange(layout.SlotsPerStocker.Select((slots, index) => new DeviceStockerRow

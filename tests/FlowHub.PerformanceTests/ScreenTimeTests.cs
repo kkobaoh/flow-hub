@@ -25,6 +25,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment.Infrastructure;
 
 namespace FlowHub.PerformanceTests;
 
@@ -102,12 +103,14 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             await dispatching.AddAgvAsync(new AgvSerialNumber($"AGV-{i + 1:D3}"), "small", Carrier, Token);
         }
 
-        var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var devices = await EquipmentDatabase.OpenDevicesAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), devices, Token);
         await consumables.AddProcessTypeAsync(new ProcessTypeId("P"), Token);
         await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(Carrier, 1)), Token);
         await consumables.AddVarietyAsync(Variety, ConsumableKind.Peeler, Token);
         for (var i = 0; i < Count; i++)
         {
+            await devices.AddAsync(new DeviceRegistration(Device(i), Transfer(i), new DeviceKind("D")), new HashSet<PanelId> { Transfer(i) }, Token);
             await consumables.AddDeviceAsync(new DeviceLayout(Device(i), Transfer(i), [10]), Token);
             await consumables.AddStationAsync(new StationLayout(Station(i), Transfer(Count + i), [ConsumableKind.Peeler]), Token);
         }

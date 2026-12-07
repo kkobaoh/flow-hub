@@ -90,6 +90,9 @@ public abstract record DeviceLookup
     private protected DeviceLookup()
     {
     }
+
+    /// <summary>登録していない（または、装置の登録につないでいない）。</summary>
+    public static DeviceLookup Unknown { get; } = new UnknownDevice();
 }
 
 /// <summary>登録してある装置。</summary>

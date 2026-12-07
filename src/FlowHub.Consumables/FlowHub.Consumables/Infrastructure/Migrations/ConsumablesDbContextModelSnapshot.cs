@@ -144,11 +144,6 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int>("PlatePlaces")
                         .HasColumnType("integer");
 
-                    b.Property<string>("TransferPanel")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
                     b.HasKey("Id");
 
                     b.ToTable("devices", "consumables");

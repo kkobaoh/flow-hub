@@ -5,12 +5,12 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Infrastructure;
 
-/// <summary>装置。</summary>
+/// <summary>
+/// 装置の、消耗品の設定（ストッカー、プレートの置き場所）。受け渡しパネルと装置の種類は、装置の登録（Equipment）が持つ。
+/// </summary>
 internal sealed class DeviceRow
 {
     public string Id { get; set; } = string.Empty;
-
-    public string TransferPanel { get; set; } = string.Empty;
 
     /// <summary>ストッカーの設定をしたか（空の設定も「設定あり」）。</summary>
     public bool HasStockerSetting { get; set; }
@@ -364,7 +364,6 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.ToTable("devices");
             entity.HasKey(d => d.Id);
             entity.Property(d => d.Id).HasMaxLength(IdLength);
-            entity.Property(d => d.TransferPanel).HasMaxLength(IdLength);
         });
 
         modelBuilder.Entity<DeviceStockerRow>(entity =>

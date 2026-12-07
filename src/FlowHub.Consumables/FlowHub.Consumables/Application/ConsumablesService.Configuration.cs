@@ -368,10 +368,28 @@ public sealed partial class ConsumablesService
         || _catalog.Settings.Values.Any(setting => setting.Includes(variety));
 
     /// <summary>ロックの中で構成を変え、保存したら在庫が変わったことを知らせる（保存はロックの中で、知らせるのはロックの外で）。</summary>
+    private Task<ConfigurationChangeResult> ChangeConfigurationAsync(
+        string correlationId, Func<ConfigurationChangeResult> change, CancellationToken cancellationToken) =>
+        ChangeConfigurationAsync(correlationId, () => Task.FromResult(change()), cancellationToken);
+
+    /// <summary>
+    /// ロックの中で構成を変える。変える途中で、下のコンテキスト（装置の登録）へ書くのを待てる。
+    /// ロックを取る順番は、消耗品の管理 → 下のコンテキスト（逆の向きには呼ばれない）。
+    /// </summary>
     private async Task<ConfigurationChangeResult> ChangeConfigurationAsync(
-        string correlationId, Func<ConfigurationChangeResult> change, CancellationToken cancellationToken)
+        string correlationId, Func<Task<ConfigurationChangeResult>> change, CancellationToken cancellationToken)
     {
-        var result = await LockedAsync(change, cancellationToken).ConfigureAwait(false);
+        ConfigurationChangeResult result;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            result = await change().ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+
         if (result == ConfigurationChangeResult.Saved)
         {
             await PublishStockChangedAsync($"configuration:{correlationId}", cancellationToken).ConfigureAwait(false);

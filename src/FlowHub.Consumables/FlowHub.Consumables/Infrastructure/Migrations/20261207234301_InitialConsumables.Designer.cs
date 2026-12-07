@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Consumables.Infrastructure.Migrations
 {
     [DbContext(typeof(ConsumablesDbContext))]
-    [Migration("20261207161612_InitialConsumables")]
+    [Migration("20261207234301_InitialConsumables")]
     partial class InitialConsumables
     {
         /// <inheritdoc />
@@ -146,11 +146,6 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
                     b.Property<int>("PlatePlaces")
                         .HasColumnType("integer");
-
-                    b.Property<string>("TransferPanel")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
 
