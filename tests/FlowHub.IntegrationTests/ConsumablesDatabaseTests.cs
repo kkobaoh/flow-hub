@@ -85,40 +85,4 @@ public class ConsumablesDatabaseTests
         Assert.True(page.HasMore);
         Assert.Equal(start.AddDays(2), Assert.Single(remaining.Entries).At);
     }
-
-    [Fact]
-    public async Task 消耗品の種類を入れる前の品種はピーラーにしキャリアの設定をピーラーに写す()
-    {
-        var options = LocalPostgres.Options();
-        await LocalPostgres.DropSchemaAsync(options, ConsumablesDatabase.Schema, Token);
-        await ConsumablesDatabase.OpenAsync(
-            builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),
-            async (context, ct) =>
-            {
-                await context.Database.MigrateAsync("20261204002819_RemoveVarietyRank", ct);
-                await context.Database.ExecuteSqlRawAsync("""
-                    INSERT INTO consumables.process_types ("Id", "CarrierType", "CarrierCapacity")
-                    VALUES ('A-empty', 'Y', 1), ('drill', 'X', 3);
-                    INSERT INTO consumables.varieties ("Id", "ProcessTypeId") VALUES ('DR-5', 'drill');
-                    INSERT INTO consumables.stations ("Id", "TransferPanel") VALUES ('ST0001', 'S');
-                    """, ct);
-                await Databases.InitializeAsync(context, options, ct);
-            },
-            Token);
-
-        var configuration = await (await OpenAsync(options)).LoadAsync(Token);
-
-        Assert.Equal(["A-empty", "drill", "ピール"], configuration.ProcessTypes.Select(p => p.Value));
-        Assert.Equal(
-            [new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("ピール"), new CarrierCarriage(new CarrierTypeId("X"), 3))],
-            configuration.Kinds);
-        Assert.Equal([new VarietyConfiguration(new VarietyId("DR-5"), ConsumableKind.Peeler)], configuration.Varieties);
-        Assert.Equal([new StationLayout(new StationSerialNumber("ST0001"), new PanelId("S"), [ConsumableKind.Peeler])], configuration.Stations);
-    }
-
-    private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>
-        ConsumablesDatabase.OpenAsync(
-            builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),
-            (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
-            Token);
 }

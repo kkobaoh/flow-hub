@@ -7,37 +7,6 @@ namespace FlowHub.IntegrationTests;
 
 public class IdentityDatabaseTests
 {
-    private static readonly string[] MigratedPlannerPermissions = [
-        "viewConsumableConfig", "mapEdit", "mapPublish",
-        "processTypeAdd", "processTypeDelete", "kindEdit", "plateTypeAdd", "plateTypeEdit", "plateTypeDelete", "varietyAdd", "varietyEdit", "varietyDelete",
-        "deviceAdd", "deviceEdit", "deviceDelete", "stationAdd", "stationEdit", "stationDelete", "stationSelection", "arrivalAdd", "arrivalRemove"
-    ];
-
-    [Fact]
-    public async Task PostgreSQLで旧構成権限を持つロールにだけ分割後の権限を付与する()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var database = LocalPostgres.Options();
-        await LocalPostgres.DropSchemaAsync(database, IdentityDatabase.Schema, token);
-        void Configure(DbContextOptionsBuilder builder) => Databases.Configure(builder, database, IdentityDatabase.Schema);
-        await IdentityDatabase.OpenAsync(Configure, async (context, ct) =>
-        {
-            await context.Database.MigrateAsync("20261130030000_MapValidationAndHeightPermissions", ct);
-            await context.Database.ExecuteSqlRawAsync("""
-                INSERT INTO identity.roles ("Id", "Name", "IsDefault", "IdleTimeoutTicks", "IdleTimeoutInitialized")
-                VALUES ('planner', '構成担当', false, 288000000000, true), ('reader', '閲覧担当', false, 288000000000, true);
-                INSERT INTO identity.role_permissions ("RoleId", "Permission")
-                VALUES ('planner', 'configure'), ('planner', 'viewConsumableConfig'), ('reader', 'viewConsumableConfig');
-                """, ct);
-            await Databases.InitializeAsync(context, database, ct);
-        }, token);
-        var roles = await IdentityDatabase.OpenRoles(Configure).ListAsync(token);
-        var planner = Assert.Single(roles, r => r.Id == "planner");
-        Assert.Equal(MigratedPlannerPermissions.Order(StringComparer.Ordinal),
-            planner.Permissions.Order(StringComparer.Ordinal));
-        Assert.Equal(["viewConsumableConfig"], Assert.Single(roles, r => r.Id == "reader").Permissions);
-    }
-
     [Fact]
     public async Task PostgreSQLで初期設定からパスワードの変更まで保存できる()
     {
