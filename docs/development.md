@@ -647,6 +647,7 @@ src/
   FlowHub.Traffic/
   FlowHub.Dispatching/
   FlowHub.ToolPlanning/
+  FlowHub.Equipment/     （受け渡す相手：装置、ステーション、ローダー。今はシリアルナンバーの型だけ）
   FlowHub.Consumables/
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
@@ -664,6 +665,7 @@ tests/
   FlowHub.Traffic.Tests/
   FlowHub.Dispatching.Tests/
   FlowHub.ToolPlanning.Tests/
+  FlowHub.Equipment.Tests/
   FlowHub.Consumables.Tests/
   FlowHub.Simulator.Tests/
   FlowHub.Gateway.Tests/

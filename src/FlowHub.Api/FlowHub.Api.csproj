@@ -16,6 +16,7 @@
     <ProjectReference Include="..\FlowHub.Identity\FlowHub.Identity\FlowHub.Identity.csproj" />
     <ProjectReference Include="..\FlowHub.Traffic\FlowHub.Traffic\FlowHub.Traffic.csproj" />
     <ProjectReference Include="..\FlowHub.Dispatching\FlowHub.Dispatching\FlowHub.Dispatching.csproj" />
+    <ProjectReference Include="..\FlowHub.Equipment\FlowHub.Equipment\FlowHub.Equipment.csproj" />
     <ProjectReference Include="..\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />
     <ProjectReference Include="..\FlowHub.ToolPlanning\FlowHub.ToolPlanning\FlowHub.ToolPlanning.csproj" />
   </ItemGroup>

@@ -6,6 +6,8 @@
     <Project Path="src/FlowHub.Consumables/FlowHub.Consumables.Contracts/FlowHub.Consumables.Contracts.csproj" />
     <Project Path="src/FlowHub.Dispatching/FlowHub.Dispatching/FlowHub.Dispatching.csproj" />
     <Project Path="src/FlowHub.Dispatching/FlowHub.Dispatching.Contracts/FlowHub.Dispatching.Contracts.csproj" />
+    <Project Path="src/FlowHub.Equipment/FlowHub.Equipment/FlowHub.Equipment.csproj" />
+    <Project Path="src/FlowHub.Equipment/FlowHub.Equipment.Contracts/FlowHub.Equipment.Contracts.csproj" />
     <Project Path="src/FlowHub.Gateway/FlowHub.Gateway.csproj" />
     <Project Path="src/FlowHub.Identity/FlowHub.Identity/FlowHub.Identity.csproj" />
     <Project Path="src/FlowHub.Identity/FlowHub.Identity.Contracts/FlowHub.Identity.Contracts.csproj" />
@@ -30,6 +32,7 @@
     <Project Path="tests/FlowHub.BuildingBlocks.Tests/FlowHub.BuildingBlocks.Tests.csproj" />
     <Project Path="tests/FlowHub.Consumables.Tests/FlowHub.Consumables.Tests.csproj" />
     <Project Path="tests/FlowHub.Dispatching.Tests/FlowHub.Dispatching.Tests.csproj" />
+    <Project Path="tests/FlowHub.Equipment.Tests/FlowHub.Equipment.Tests.csproj" />
     <Project Path="tests/FlowHub.Gateway.Tests/FlowHub.Gateway.Tests.csproj" />
     <Project Path="tests/FlowHub.Identity.Tests/FlowHub.Identity.Tests.csproj" />
     <Project Path="tests/FlowHub.IntegrationTests/FlowHub.IntegrationTests.csproj" />

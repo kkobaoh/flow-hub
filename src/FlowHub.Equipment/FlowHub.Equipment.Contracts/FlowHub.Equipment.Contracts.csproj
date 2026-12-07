@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Equipment がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Equipment）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Equipment" />
+    <InternalsVisibleTo Include="FlowHub.Equipment.Tests" />
+    <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
+  </ItemGroup>
+
+</Project>
