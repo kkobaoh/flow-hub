@@ -31,7 +31,7 @@ export interface MockWorld {
   plateTypes: { id: string; capacity: number }[];
   plateCarrier: string | null;
   varieties: { name: string; kind: string; expected: string[] }[];
-  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number }[];
+  devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number; kind?: string }[];
   stations: { id: string; panel: string; kinds: string[] }[];
   stationSelection: 'nearest' | 'oldest';
   consumables: ConsumableData[];

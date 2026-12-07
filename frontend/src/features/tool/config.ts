@@ -58,6 +58,8 @@ export interface DeviceConfig {
   readonly ranks: readonly SlotRank[];
   /** プレートの置き場所の枚数。 */
   readonly platePlaces: number;
+  /** 装置の種類（どんな加工ができるか）。装置の登録にないときは空。 */
+  readonly kind: string;
 }
 
 /** スロットに入れる優先順位。 */
@@ -154,6 +156,8 @@ export interface VarietyDraft {
 export interface DeviceDraft {
   readonly id: string;
   readonly panel: string;
+  /** 装置の種類（入れた文字のまま）。加えるときに空なら、シリアルナンバーの先頭の2文字になる。 */
+  readonly kind: string;
   /** ストッカーごとのスロットの数。 */
   readonly slots: readonly string[];
   /** プレートの置き場所の枚数（入れた文字のまま）。 */
@@ -261,10 +265,16 @@ export function deviceDraftOf(device: DeviceConfig): DeviceDraft {
   return {
     id: device.id,
     panel: device.panel,
+    kind: device.kind,
     slots: device.slots.map(String),
     places: String(device.platePlaces),
     ranks: Object.fromEntries(device.ranks.map((r) => [slotRankKey(r.stocker, r.slot), String(r.rank)])),
   };
+}
+
+/** シリアルナンバーが決まった形（大文字のアルファベット2文字と数字4桁）で、先頭の2文字を装置の種類の既定の値にできるか。 */
+export function hasDefaultDeviceKind(serialNumber: string): boolean {
+  return /^[A-Z]{2}[0-9]{4}$/.test(serialNumber.trim());
 }
 
 /** 装置を保存できない理由。original は直す前の装置（加えるときは null）。減らすのは、減るぶんが空のときだけ。 */
@@ -273,7 +283,9 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
     nameProblem(draft.id, '装置のシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
     (!/^\d+$/.test(draft.places.trim()) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
-    (draft.slots.length === 0 && Number(draft.places) === 0 ? 'ストッカーかプレートの置き場所を、1 つ以上入れてください。' : null);
+    (draft.kind.trim() === '' && !hasDefaultDeviceKind(draft.id)
+      ? '装置の種類を入れてください（シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えません）。'
+      : null);
   if (basic !== null) {
     return basic;
   }

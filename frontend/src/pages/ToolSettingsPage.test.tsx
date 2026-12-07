@@ -16,7 +16,7 @@ const plateTypes: PlateTypeConfig[] = [
   { id: '[プレートB]', capacity: 3, usedBy: [], emptyPlates: [] },
 ];
 const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
-const devices: DeviceConfig[] = [{ id: 'AA0001', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2 }];
+const devices: DeviceConfig[] = [{ id: 'AA0001', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2, kind: 'ダイサー' }];
 const stations: StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
 function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
@@ -192,6 +192,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(byText(container, '装置を加える'));
     const d = dialog(container);
     change(input(d, '装置のシリアルナンバー'), 'BB0001');
+    change(input(d, '装置の種類（空なら、シリアルナンバーの先頭の2文字）'), '研削');
     expect([...select(d, '受け渡しパネル').options].map((o) => o.value)).toEqual(['', 'D2', 'SP']);
     change(select(d, '受け渡しパネル'), 'D2');
     change(input(d, 'ストッカー1 のスロットの数'), '3');
@@ -202,10 +203,10 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(d.querySelector('button[aria-label="ストッカー3 を外す"]')!);
     await clickAndWait(byText(d, '装置を保存する'));
 
-    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'BB0001', panel: 'D2', slots: [3, 4], slotRanks: [{ stocker: 2, slot: 4, rank: 1 }], platePlaces: 0 });
+    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'BB0001', panel: 'D2', slots: [3, 4], slotRanks: [{ stocker: 2, slot: 4, rank: 1 }], platePlaces: 0, kind: '研削' });
   });
 
-  it('プレートの置き場所だけの装置を加えられ、ストッカーも置き場所もなければ保存できない', async () => {
+  it('プレートの置き場所だけの装置を加えられる', async () => {
     const { container, onSaveDevice } = setup();
 
     click(tab(container, '装置'));
@@ -214,11 +215,10 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     change(input(d, '装置のシリアルナンバー'), 'DD0001');
     change(select(d, '受け渡しパネル'), 'D2');
     click(d.querySelector('button[aria-label="ストッカー1 を外す"]')!);
-    expect(d.textContent).toContain('ストッカーかプレートの置き場所を、1 つ以上入れてください。');
     change(input(d, 'プレートの置き場所の枚数'), '3');
     await clickAndWait(byText(d, '装置を保存する'));
 
-    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DD0001', panel: 'D2', slots: [], slotRanks: [], platePlaces: 3 });
+    expect(onSaveDevice).toHaveBeenCalledWith(null, { id: 'DD0001', panel: 'D2', slots: [], slotRanks: [], platePlaces: 3, kind: '' });
   });
 
   it('装置の一覧に、プレートの置き場所の枚数を出す', () => {
@@ -325,7 +325,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(d, '装置を保存する'));
 
     // プレートの置き場所の枚数は、まだ画面で変えられないので、今の枚数のまま送る
-    expect(onSaveDevice).toHaveBeenCalledWith('AA0001', { id: 'AA0001', panel: 'D1', slots: [3, 3], slotRanks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 });
+    expect(onSaveDevice).toHaveBeenCalledWith('AA0001', { id: 'AA0001', panel: 'D1', slots: [3, 3], slotRanks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: 'ダイサー' }); // 装置の種類は、変えなければ今のまま
   });
 
   it('装置を変える：ID は変えられず、消耗品があるスロットは減らせない', () => {

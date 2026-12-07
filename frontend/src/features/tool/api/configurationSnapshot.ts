@@ -141,7 +141,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     }),
     devices: records(value.devices, '装置').map((d) => {
       const id = text(d.serialNumber, '装置のシリアルナンバー');
-      if (!Array.isArray(d.slots) || (d.slots.length === 0 && value.locationsOnly !== true)) {
+      // ストッカーのない装置もある（プレートを置くだけの装置、ワークだけの装置）
+      if (!Array.isArray(d.slots)) {
         throw new TypeError(`装置 ${id} のストッカーが正しくありません。`);
       }
       const slots = d.slots.map((n: unknown) => positiveInteger(n, `装置 ${id} のスロットの数`));
@@ -168,7 +169,9 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       if (typeof platePlaces !== 'number' || !Number.isInteger(platePlaces) || platePlaces < 0) {
         throw new TypeError(`装置 ${id} のプレートの置き場所の枚数が正しくありません（${String(platePlaces)}）。`);
       }
-      return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`), ranks, platePlaces };
+      // 装置の種類。古いサーバーで項目がなければ、空にする
+      const kind = typeof d.kind === 'string' ? d.kind : '';
+      return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`), ranks, platePlaces, kind };
     }),
     stations: records(value.stations, 'ステーション').map((s) => {
       const id = text(s.serialNumber, 'ステーションのシリアルナンバー');
@@ -197,7 +200,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'removeId'; readonly id: string }
   | {
       readonly kind: 'addDevice' | 'editDevice';
-      readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number };
+      readonly device: { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number; readonly kind: string };
     }
   | { readonly kind: 'deleteDevice'; readonly id: string }
   | { readonly kind: 'addStation' | 'editStation'; readonly station: StationDraft }
@@ -218,6 +221,7 @@ export type ConfigurationResult =
   | 'slotsOccupied'
   | 'placesOccupied'
   | 'exceedsStockerSetting'
+  | 'kindRequired'
   | 'forbidden'
   | 'failed';
 
@@ -230,6 +234,7 @@ const SERVER_RESULTS = [
   'slotsOccupied',
   'placesOccupied',
   'exceedsStockerSetting',
+  'kindRequired',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -269,12 +274,12 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'addDevice':
       return {
         path: '/configuration/devices',
-        body: { serialNumber: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces },
+        body: { serialNumber: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces, kind: command.device.kind },
       };
     case 'editDevice':
       return {
         path: `/configuration/devices/${segment(command.device.id)}/edit`,
-        body: { panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces },
+        body: { panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces, kind: command.device.kind },
       };
     case 'deleteDevice':
       return { path: `/configuration/devices/${segment(command.id)}/delete`, body: {} };
@@ -341,6 +346,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return command.kind === 'editKind' || command.kind === 'editPlateType'
         ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。'
         : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
+    case 'kindRequired':
+      return '装置の種類を入れてください。シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えませんでした。';
     case 'failed':
       return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:

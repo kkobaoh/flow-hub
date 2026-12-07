@@ -510,7 +510,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (!panelFree(command.device.panel, command.device.id)) {
         return 'panelUnavailable';
       }
-      world.devices = [...world.devices, { id: command.device.id, panel: command.device.panel, slots: [...command.device.slots], setting: {}, ranks: command.device.slotRanks.map((r) => ({ ...r })), platePlaces: command.device.platePlaces }];
+      world.devices = [...world.devices, { id: command.device.id, panel: command.device.panel, slots: [...command.device.slots], setting: {}, ranks: command.device.slotRanks.map((r) => ({ ...r })), platePlaces: command.device.platePlaces, kind: command.device.kind }];
       return 'saved';
     case 'editDevice': {
       const device = world.devices.find((d) => d.id === command.device.id);

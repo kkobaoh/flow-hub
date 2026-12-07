@@ -12,14 +12,14 @@ const wire = {
   plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ stationSerialNumber: 'ST0002', count: 3 }] }],
   plateCarrier: 'plate-carrier',
   varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
-  devices: [{ serialNumber: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
+  devices: [{ serialNumber: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: '' }],
   stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false, kinds: ['peeler'] }],
   stationSelection: 'oldest',
 };
 
 describe('parseConfiguration', () => {
   it('編集マップ用の設備一覧は、スロットの中身を受け取らずに表示できる', () => {
-    const devices = [{ serialNumber: 'AA0001', panel: 'D1', slots: [], occupied: [], inUse: false, platePlaces: 0 }];
+    const devices = [{ serialNumber: 'AA0001', panel: 'D1', slots: [], occupied: [], inUse: false, platePlaces: 0, kind: '' }];
     expect(parseConfiguration({ ...wire, locationsOnly: true, devices }).devices[0]?.panel).toBe('D1');
   });
   it('サーバーから届いた消耗品の構成を、型にする（入庫の予定と在庫にある ID を、対応させた ID にまとめる）', () => {
@@ -34,7 +34,7 @@ describe('parseConfiguration', () => {
       plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] }],
       plateCarrier: 'plate-carrier',
       varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
-      devices: [{ id: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
+      devices: [{ id: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: '' }],
       stations: [{ id: 'ST0001', panel: 'ST', busy: false, kinds: ['peeler'] }],
       stationSelection: 'oldest',
     });
@@ -89,7 +89,7 @@ describe('configurationRequest', () => {
       'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。',
     );
     expect(configurationNotice({ kind: 'deletePlateType', id: 'PL' }, 'inUse')).toBe('そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。');
-    expect(configurationNotice({ kind: 'editDevice', device: { id: 'DD0001', panel: 'D4', slots: [], slotRanks: [], platePlaces: 1 } }, 'placesOccupied')).toBe(
+    expect(configurationNotice({ kind: 'editDevice', device: { id: 'DD0001', panel: 'D4', slots: [], slotRanks: [], platePlaces: 1, kind: '' } }, 'placesOccupied')).toBe(
       '減らすプレートの置き場所に、プレートがあるか、頼んでいるプレートがあるので、減らせませんでした。',
     );
   });
@@ -109,9 +109,9 @@ describe('configurationRequest', () => {
 describe('configurationRequest（装置とステーション）', () => {
   it('装置を加える・変える・消す', () => {
     const slotRanks = [{ stocker: 2, slot: 3, rank: 1 }];
-    const device = { id: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 };
-    expect(configurationRequest({ kind: 'addDevice', device })).toEqual({ path: '/configuration/devices', body: { serialNumber: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
-    expect(configurationRequest({ kind: 'editDevice', device })).toEqual({ path: '/configuration/devices/BB0001/edit', body: { panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
+    const device = { id: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2, kind: '' };
+    expect(configurationRequest({ kind: 'addDevice', device })).toEqual({ path: '/configuration/devices', body: { serialNumber: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2, kind: '' } });
+    expect(configurationRequest({ kind: 'editDevice', device })).toEqual({ path: '/configuration/devices/BB0001/edit', body: { panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2, kind: '' } });
     expect(configurationRequest({ kind: 'deleteDevice', id: 'BB0001' })).toEqual({ path: '/configuration/devices/BB0001/delete', body: {} });
   });
 
@@ -167,7 +167,7 @@ describe('configurationNotice', () => {
     expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['peeler'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',
     );
-    expect(configurationNotice({ kind: 'editDevice', device: { id: 'AA0001', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0 } }, 'exceedsStockerSetting')).toBe(
+    expect(configurationNotice({ kind: 'editDevice', device: { id: 'AA0001', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0, kind: '' } }, 'exceedsStockerSetting')).toBe(
       'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。',
     );
   });

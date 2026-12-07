@@ -304,11 +304,11 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
 
       {tab === 'device' && (
         <Table
-          note="装置ごとに、受け渡しパネルと、スロットのストッカー（ピーラー）か、プレートの置き場所の枚数（カッター・砥石）を決めます。1台に両方あってもかまいません。"
+          note="装置ごとに、受け渡しパネルと、スロットのストッカー（ピーラー）か、プレートの置き場所の枚数（カッター・砥石）を決めます。ワークだけを扱う装置は、どちらもなくてかまいません。1台に両方あってもかまいません。"
           addLabel="装置を加える"
           allowed={canAdd && serverEnabled}
           onAdd={() => setDialog({ kind: 'device', target: null })}
-          columns={['装置', '受け渡しパネル', 'スロットのストッカー', 'プレートの置き場所', '入れるスロットの優先順位']}
+          columns={['装置', '装置の種類', '受け渡しパネル', 'スロットのストッカー', 'プレートの置き場所', '入れるスロットの優先順位']}
           notice={noticeLine}
         >
           {[...props.devices]
@@ -316,6 +316,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
             .map((d) => (
               <tr key={d.id} className="border-b border-disabled-border">
                 <td className={`${td} font-number text-[17px] font-bold`}>{d.id}</td>
+                <td className={td}>{d.kind === '' ? '－' : d.kind}</td>
                 <td className={td}>{d.panel}</td>
                 <td className={td}>{d.slots.map((n, i) => `ストッカー${i + 1}：スロット ${n}`).join('、') || '－'}</td>
                 <td className={td}>{d.platePlaces === 0 ? '－' : `${d.platePlaces}枚`}</td>
@@ -726,7 +727,7 @@ function IdsDialog({
 
 /** 保存する装置の構成。 */
 /** 送る装置の構成。 */
-type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number };
+type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number; readonly kind: string };
 
 /** 入れるスロットの優先順位を、順位の順に文にする。 */
 function ranksText(device: DeviceConfig): string {
@@ -752,7 +753,7 @@ function DeviceDialog({
   readonly onSave: (device: DeviceToSave) => void;
   readonly onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<DeviceDraft>(() => (target === null ? { id: '', panel: '', slots: [''], places: '0', ranks: {} } : deviceDraftOf(target)));
+  const [draft, setDraft] = useState<DeviceDraft>(() => (target === null ? { id: '', panel: '', kind: '', slots: [''], places: '0', ranks: {} } : deviceDraftOf(target)));
   const problem = deviceProblem(draft, existing, target);
   const setSlot = (i: number, v: string) => setDraft((d) => ({ ...d, slots: d.slots.map((s, j) => (j === i ? v : s)) }));
 
@@ -760,6 +761,7 @@ function DeviceDialog({
     <FormDialog title={target === null ? '装置を加える' : `${target.id} を変える`} onCancel={onCancel}>
       {target === null && <TextField label="装置のシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
       <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <TextField label="装置の種類（空なら、シリアルナンバーの先頭の2文字）" value={draft.kind} onChange={(kind) => setDraft((d) => ({ ...d, kind }))} />
       <div className="flex flex-col gap-2">
         {draft.slots.map((s, i) => (
           <div key={i} className="flex items-end gap-2">
@@ -787,7 +789,7 @@ function DeviceDialog({
           </button>
         </div>
       </div>
-      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: Number(draft.places) })} />
+      <FormFooter problem={problem} saveLabel="装置を保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, slots: draft.slots.map(Number), slotRanks: draftSlotRanks(draft), platePlaces: Number(draft.places), kind: draft.kind.trim() })} />
     </FormDialog>
   );
 }
