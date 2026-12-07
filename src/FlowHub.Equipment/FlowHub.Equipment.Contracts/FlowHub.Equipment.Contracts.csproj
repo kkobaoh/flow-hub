@@ -7,4 +7,8 @@
     <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.Map\FlowHub.Map.Contracts\FlowHub.Map.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>

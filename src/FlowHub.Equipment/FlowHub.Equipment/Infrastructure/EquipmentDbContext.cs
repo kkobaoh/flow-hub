@@ -1,0 +1,36 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace FlowHub.Equipment.Infrastructure;
+
+/// <summary>登録してある装置。</summary>
+internal sealed class DeviceRow
+{
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public string TransferPanel { get; set; } = string.Empty;
+
+    /// <summary>装置の種類。</summary>
+    public string Kind { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// 受け渡す相手の DB。スキーマは <see cref="EquipmentDatabase.Schema"/>。
+/// </summary>
+internal sealed class EquipmentDbContext(DbContextOptions<EquipmentDbContext> options) : DbContext(options)
+{
+    public DbSet<DeviceRow> Devices => Set<DeviceRow>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(EquipmentDatabase.Schema);
+
+        modelBuilder.Entity<DeviceRow>(entity =>
+        {
+            entity.ToTable("devices");
+            entity.HasKey(d => d.SerialNumber);
+            entity.Property(d => d.SerialNumber).HasMaxLength(100);
+            entity.Property(d => d.TransferPanel).HasMaxLength(100);
+            entity.Property(d => d.Kind).HasMaxLength(100);
+        });
+    }
+}

@@ -36,14 +36,6 @@ public static class NotificationsDatabase
         await using (var context = new NotificationsDbContext(options))
         {
             await initialize(context, cancellationToken).ConfigureAwait(false);
-            if (context.Database.IsSqlite())
-            {
-                await using var upgrade = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                var columns = await context.Database.SqlQueryRaw<string>("""SELECT name AS Value FROM pragma_table_info('notices')""").ToListAsync(cancellationToken).ConfigureAwait(false);
-                if (!columns.Contains("RequiredPermission"))
-                    await context.Database.ExecuteSqlRawAsync("ALTER TABLE notices ADD COLUMN RequiredPermission TEXT NULL", cancellationToken).ConfigureAwait(false);
-                await upgrade.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
         }
 
         var board = new NoticeBoard(new DbNoticeRepository(() => new NotificationsDbContext(options)), timeProvider, capacity);

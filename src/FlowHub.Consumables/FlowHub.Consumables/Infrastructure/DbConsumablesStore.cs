@@ -35,37 +35,6 @@ public static class ConsumablesDatabase
         await using (var context = new ConsumablesDbContext(options))
         {
             await initialize(context, cancellationToken).ConfigureAwait(false);
-            if (context.Database.IsSqlite())
-            {
-                // EnsureCreated は既存の開発用 DB に列を足さない（品種の優先度の列は、使わなくなったので残っていてもかまわない）
-                // ストッカーの設定の、装置ごとの優先度の列（AddStockerSettingPriority）
-                var settingColumns = await context.Database.SqlQueryRaw<string>("""SELECT name AS Value FROM pragma_table_info('stocker_settings')""").ToListAsync(cancellationToken).ConfigureAwait(false);
-                if (!settingColumns.Contains("Priority"))
-                {
-                    await context.Database.ExecuteSqlRawAsync("ALTER TABLE stocker_settings ADD COLUMN Priority INTEGER NULL", cancellationToken).ConfigureAwait(false);
-                }
-
-                // 入れるスロットの優先順位の表（AddDeviceSlotRanks）
-                await context.Database.ExecuteSqlRawAsync(
-                    """
-                    CREATE TABLE IF NOT EXISTS device_slot_ranks (
-                        DeviceSerialNumber TEXT NOT NULL, StockerNumber INTEGER NOT NULL, SlotNumber INTEGER NOT NULL, Rank INTEGER NOT NULL,
-                        CONSTRAINT PK_device_slot_ranks PRIMARY KEY (DeviceSerialNumber, StockerNumber, SlotNumber),
-                        CONSTRAINT FK_device_slot_ranks_devices_DeviceId FOREIGN KEY (DeviceSerialNumber) REFERENCES devices (Id) ON DELETE CASCADE)
-                    """,
-                    cancellationToken).ConfigureAwait(false);
-
-                // 消耗品のこれまでの動きの表（AddConsumableHistory）
-                await context.Database.ExecuteSqlRawAsync(
-                    """
-                    CREATE TABLE IF NOT EXISTS consumable_history (
-                        Id INTEGER NOT NULL CONSTRAINT PK_consumable_history PRIMARY KEY AUTOINCREMENT,
-                        ConsumableId TEXT NOT NULL, AtUtcTicks INTEGER NOT NULL, Kind TEXT NOT NULL, Payload TEXT NOT NULL);
-                    CREATE INDEX IF NOT EXISTS IX_consumable_history_ConsumableId_Id ON consumable_history (ConsumableId, Id);
-                    CREATE INDEX IF NOT EXISTS IX_consumable_history_AtUtcTicks ON consumable_history (AtUtcTicks);
-                    """,
-                    cancellationToken).ConfigureAwait(false);
-            }
         }
 
         return new DbConsumablesStore(() => new ConsumablesDbContext(options));
