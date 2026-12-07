@@ -44,8 +44,8 @@
     }
   ],
   "agvs": [
-    { "id": "AG0001", "type": "standard", "carrier": "tool-carrier" },
-    { "id": "AG0002", "type": "standard", "carrier": "tool-carrier" }
+    { "serialNumber": "AG0001", "type": "standard", "carrier": "tool-carrier" },
+    { "serialNumber": "AG0002", "type": "standard", "carrier": "tool-carrier" }
   ],
   "consumables": {
     "processTypes": [

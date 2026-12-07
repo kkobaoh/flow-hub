@@ -28,7 +28,7 @@ internal interface IAgvServer
 
 /// <summary>HTTP でシステムとやり取りする。</summary>
 /// <param name="http">BaseAddress にシステムの URL を入れたもの。時間切れは、ここではなく <paramref name="timeouts"/> で決める。</param>
-internal sealed class HttpAgvServer(HttpClient http, string agvId, HttpAgvServer.Timeouts timeouts) : IAgvServer
+internal sealed class HttpAgvServer(HttpClient http, string agvSerialNumber, HttpAgvServer.Timeouts timeouts) : IAgvServer
 {
     /// <summary>応答を待つ時間。コマンドを取りに行くときは、システムが待つ時間（既定 25秒）より長くする。</summary>
     public sealed record Timeouts(TimeSpan Poll, TimeSpan Other)
@@ -36,7 +36,7 @@ internal sealed class HttpAgvServer(HttpClient http, string agvId, HttpAgvServer
         public static readonly Timeouts Default = new(Poll: TimeSpan.FromSeconds(40), Other: TimeSpan.FromSeconds(10));
     }
 
-    private string Base => $"agv/{Uri.EscapeDataString(agvId)}";
+    private string Base => $"agv/{Uri.EscapeDataString(agvSerialNumber)}";
 
     public async Task<CommandBatch> GetCommandsAsync(long lastReceived, CancellationToken cancellationToken)
     {

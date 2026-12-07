@@ -27,7 +27,7 @@ internal sealed record AgvTransportSnapshot(long Id, string From, string To, str
 /// <param name="Kind"><c>none</c>（待っていない）、<c>blocked</c>（塞がれて行けない）、<c>turn</c>（順番待ち）。</param>
 /// <param name="Agv">順番待ちで待っている相手。順番待ちでなければ null。</param>
 /// <param name="Panel">相手が通るパネル。順番待ちでなければ null。</param>
-internal sealed record AgvWaitingSnapshot(string Kind, string? Agv, string? Panel)
+internal sealed record AgvWaitingSnapshot(string Kind, string? AgvSerialNumber, string? Panel)
 {
     public static AgvWaitingSnapshot None { get; } = new("none", null, null);
 
@@ -50,7 +50,7 @@ internal sealed record AgvWaitingSnapshot(string Kind, string? Agv, string? Pane
 /// <param name="Control">コントロールステータス。<c>auto</c>、<c>assignmentPaused</c>、<c>manual</c>、<c>locked</c>、<c>detached</c>。</param>
 /// <param name="CarrierMoving">キャリアを上げ下げしている途中か。</param>
 /// <param name="BatteryPercent">最後に届いた充電残量（%）。まだ届いていなければ null。</param>
-internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, string State, string Control, bool CarrierMoving, int? BatteryPercent)
+internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Heading, string State, string Control, bool CarrierMoving, int? BatteryPercent)
 {
     /// <summary>予約しているパネル（いるパネルも含む）。</summary>
     public IReadOnlyList<string> ReservedPanels { get; init; } = [];
@@ -93,7 +93,7 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
 
     public bool Equals(AgvSnapshot? other) =>
         other is not null
-        && Id == other.Id
+        && SerialNumber == other.SerialNumber
         && Panel == other.Panel
         && Heading == other.Heading
         && State == other.State
@@ -106,7 +106,7 @@ internal sealed record AgvSnapshot(string Id, string? Panel, int? Heading, strin
         && Manual == other.Manual
         && Waiting == other.Waiting;
 
-    public override int GetHashCode() => HashCode.Combine(Id, Panel, Heading, State, Control, CarrierMoving, BatteryPercent, Transport);
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, Heading, State, Control, CarrierMoving, BatteryPercent, Transport);
 
     private static AgvTransportSnapshot TransportOf(AgvAssignment assignment, Func<string, string> endpointName) =>
         new(

@@ -2,12 +2,12 @@ import type { Heading, PanelId } from '../routing/model';
 
 declare const agvIdBrand: unique symbol;
 
-/** AGV の ID。空でない文字列。 */
+/** AGV のシリアルナンバー。空でない文字列。 */
 export type AgvId = string & { readonly [agvIdBrand]: true };
 
 export function agvId(value: string): AgvId {
   if (value.trim() === '') {
-    throw new RangeError('AGV の ID が空です。');
+    throw new RangeError('AGV のシリアルナンバーが空です。');
   }
   return value as AgvId;
 }

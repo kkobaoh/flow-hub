@@ -83,7 +83,7 @@ function location(value: unknown, what: string): ConsumableLocation {
     case 'handover':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'agv':
-      return { kind, agv: optionalText(value.agv, `${what}の AGV`) };
+      return { kind, agv: optionalText(value.agvSerialNumber, `${what}の AGV`) };
     case 'unknown':
       return { kind };
     default:

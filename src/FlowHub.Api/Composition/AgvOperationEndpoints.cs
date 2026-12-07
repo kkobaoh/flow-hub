@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 画面から AGV を操作する HTTP の窓口（<c>/agvs/{agvId}/…</c>）。AGV との通信の窓口（<c>/agv/…</c>）とは別。
+/// 画面から AGV を操作する HTTP の窓口（<c>/agvs/{agvSerialNumber}/…</c>）。AGV との通信の窓口（<c>/agv/…</c>）とは別。
 /// </summary>
 /// <remarks>
 /// 返す形は <c>{ "result": "…" }</c>。
@@ -34,34 +34,34 @@ internal static partial class AgvOperationEndpoints
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var group = endpoints.MapGroup("/agvs/{agvId}").RequirePage("viewMap");
-        Task<IResult> Run(string agvId, string operation, Func<AgvSerialNumber, Task<string>> action) => RunAsync(traffic, logger, agvId, operation, action);
+        var group = endpoints.MapGroup("/agvs/{agvSerialNumber}").RequirePage("viewMap");
+        Task<IResult> Run(string agvSerialNumber, string operation, Func<AgvSerialNumber, Task<string>> action) => RunAsync(traffic, logger, agvSerialNumber, operation, action);
 
         var emergencyStop = group.MapGroup("/emergency-stop").RequireScreenCommand("emergencyStop");
-        emergencyStop.MapPost("", (string agvId, CancellationToken cancellationToken) =>
-            Run(agvId, "緊急停止", async id =>
+        emergencyStop.MapPost("", (string agvSerialNumber, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "緊急停止", async id =>
             {
                 await traffic.EmergencyStopAsync(id, cancellationToken).ConfigureAwait(false);
                 return Accepted;
             }));
 
-        group.MapGroup("").RequireScreenCommand("alarmClear").MapPost("/alarm-clear", (string agvId, CancellationToken cancellationToken) =>
-            Run(agvId, "アラームクリア", async id =>
+        group.MapGroup("").RequireScreenCommand("alarmClear").MapPost("/alarm-clear", (string agvSerialNumber, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "アラームクリア", async id =>
             {
                 await traffic.ClearAlarmAsync(id, cancellationToken).ConfigureAwait(false);
                 return Accepted;
             }));
 
-        group.MapGroup("").RequireScreenCommand("positionReset").MapPost("/position-reset", (string agvId, PositionBody body, CancellationToken cancellationToken) =>
-            Run(agvId, "位置リセット", async id =>
+        group.MapGroup("").RequireScreenCommand("positionReset").MapPost("/position-reset", (string agvSerialNumber, PositionBody body, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "位置リセット", async id =>
             {
                 var position = body.ToPose() ?? throw new ArgumentException("位置（パネルと向き）を指定してください。", nameof(body));
                 return await traffic.ResetPositionAsync(id, position, cancellationToken).ConfigureAwait(false) ? Accepted : Reserved;
             }));
 
         var control = group.MapGroup("/control").RequireScreenCommand("controlBasic", "controlAdvanced");
-        control.MapPost("", (string agvId, ControlBody body, HttpContext http, CancellationToken cancellationToken) =>
-            Run(agvId, "コントロールステータスの切り替え", async id =>
+        control.MapPost("", (string agvSerialNumber, ControlBody body, HttpContext http, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "コントロールステータスの切り替え", async id =>
             {
                 var target = ParseControl(body.Status);
                 var position = new PositionBody(body.Panel, body.Heading).ToPose() is { } pose
@@ -78,8 +78,8 @@ internal static partial class AgvOperationEndpoints
             }));
 
         var manual = group.MapGroup("/manual");
-        manual.MapGroup("").RequireScreenCommand("manualMove").MapPost("/move", (string agvId, ManualMoveBody body, CancellationToken cancellationToken) =>
-            Run(agvId, "マニュアルの行き先", async id =>
+        manual.MapGroup("").RequireScreenCommand("manualMove").MapPost("/move", (string agvSerialNumber, ManualMoveBody body, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "マニュアルの行き先", async id =>
             {
                 var destination = string.IsNullOrWhiteSpace(body.Destination) ? throw new ArgumentException("行き先を指定してください。", nameof(body)) : new PanelId(body.Destination);
                 var arrival = body.Arrival is { } degrees ? new Heading(degrees) : (Heading?)null;
@@ -95,8 +95,8 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        manual.MapGroup("").RequireScreenCommand("manualStep").MapPost("/step", (string agvId, ManualStepBody body, CancellationToken cancellationToken) =>
-            Run(agvId, "マニュアルの1つずつの動作", async id =>
+        manual.MapGroup("").RequireScreenCommand("manualStep").MapPost("/step", (string agvSerialNumber, ManualStepBody body, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "マニュアルの1つずつの動作", async id =>
             {
                 var result = await traffic.ManualStepAsync(id, body.ToStep(), cancellationToken).ConfigureAwait(false);
                 return result switch
@@ -108,8 +108,8 @@ internal static partial class AgvOperationEndpoints
                 };
             }));
 
-        manual.MapGroup("").RequireScreenCommand("manualCarrier").MapPost("/carrier", (string agvId, ManualCarrierBody body, CancellationToken cancellationToken) =>
-            Run(agvId, "マニュアルのキャリアの上げ下げ", async id =>
+        manual.MapGroup("").RequireScreenCommand("manualCarrier").MapPost("/carrier", (string agvSerialNumber, ManualCarrierBody body, CancellationToken cancellationToken) =>
+            Run(agvSerialNumber, "マニュアルのキャリアの上げ下げ", async id =>
             {
                 switch (body.Action)
                 {
@@ -133,14 +133,14 @@ internal static partial class AgvOperationEndpoints
     private const string Reserved = "reserved";
     private const string NotAllowed = "notAllowed";
 
-    private static async Task<IResult> RunAsync(TrafficService traffic, ILogger logger, string agvId, string operation, Func<AgvSerialNumber, Task<string>> action)
+    private static async Task<IResult> RunAsync(TrafficService traffic, ILogger logger, string agvSerialNumber, string operation, Func<AgvSerialNumber, Task<string>> action)
     {
-        if (string.IsNullOrWhiteSpace(agvId) || traffic.ListAgvs().All(a => a.Id.Value != agvId))
+        if (string.IsNullOrWhiteSpace(agvSerialNumber) || traffic.ListAgvs().All(a => a.Id.Value != agvSerialNumber))
         {
             return Results.NotFound();
         }
 
-        var id = new AgvSerialNumber(agvId);
+        var id = new AgvSerialNumber(agvSerialNumber);
         try
         {
             return Results.Json(new OperationResponse(await action(id).ConfigureAwait(false)));
@@ -148,18 +148,18 @@ internal static partial class AgvOperationEndpoints
         catch (ArgumentException exception)
         {
             // 頼みの形が正しくない。交通整理と配車は、確かめてから状態を変えるので、何も変えていない
-            LogRefused(logger, operation, agvId, exception.Message);
+            LogRefused(logger, operation, agvSerialNumber, exception.Message);
             return Results.BadRequest(new OperationResponse("invalid"));
         }
         catch (ControlChangePermissionException exception)
         {
-            LogRefused(logger, operation, agvId, exception.Message);
+            LogRefused(logger, operation, agvSerialNumber, exception.Message);
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
         catch (InvalidOperationException exception)
         {
             // 今の状態では受け付けられない。交通整理と配車は、確かめてから状態を変えるので、何も変えていない
-            LogRefused(logger, operation, agvId, exception.Message);
+            LogRefused(logger, operation, agvSerialNumber, exception.Message);
             return Results.Json(new OperationResponse(NotAllowed), statusCode: StatusCodes.Status409Conflict);
         }
     }

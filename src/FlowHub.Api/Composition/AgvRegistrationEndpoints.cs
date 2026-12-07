@@ -28,7 +28,7 @@ internal static partial class AgvRegistrationEndpoints
 
         var registrations = endpoints.MapGroup("/agv-registrations").RequirePage("viewAgvs");
         registrations.MapGroup("").RequireScreenCommand("agvAdd").MapPost("", (AgvBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "AGV を加える", body.Id ?? "", () => catalog.AddAgvAsync(body.Id ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
+            RunAsync(logger, "AGV を加える", body.SerialNumber ?? "", () => catalog.AddAgvAsync(body.SerialNumber ?? "", body.Type ?? "", body.Carrier ?? "", cancellationToken)));
 
         registrations.MapGroup("").RequireScreenCommand("agvEdit").MapPost("/{id}/edit", (string id, AgvBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV を変える", id, () => catalog.ChangeAgvAsync(id, body.Type ?? "", body.Carrier ?? "", cancellationToken)));
@@ -76,5 +76,5 @@ internal static partial class AgvRegistrationEndpoints
 
     private sealed record OperationResponse(string Result);
 
-    private sealed record AgvBody(string? Id, string? Type, string? Carrier);
+    private sealed record AgvBody(string? SerialNumber, string? Type, string? Carrier);
 }

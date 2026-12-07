@@ -41,7 +41,7 @@
 ## 第3段：交通整理 Traffic（約3,600行。最大の山場）
 
 - [ ] Contracts
-  - [AgvId.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/AgvId.cs)、[ControlStatus.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ControlStatus.cs)、[TrafficEvents.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/TrafficEvents.cs)、[ITrafficService.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ITrafficService.cs)、[ITrafficStore.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ITrafficStore.cs)
+  - [AgvSerialNumber.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/AgvSerialNumber.cs)、[ControlStatus.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ControlStatus.cs)、[TrafficEvents.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/TrafficEvents.cs)、[ITrafficService.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ITrafficService.cs)、[ITrafficStore.cs](../src/FlowHub.Traffic/FlowHub.Traffic.Contracts/ITrafficStore.cs)
 - [ ] Domain の小さな部品
   - [PanelReservations.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/PanelReservations.cs)、[TravelCommand.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/TravelCommand.cs)、[TravelSection.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/TravelSection.cs)、[PassingOrderGate.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/PassingOrderGate.cs)、[AgvCommand.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/AgvCommand.cs)
 - [ ] [Domain/AgvTravel.cs](../src/FlowHub.Traffic/FlowHub.Traffic/Domain/AgvTravel.cs)（約850行。AGV の集約）

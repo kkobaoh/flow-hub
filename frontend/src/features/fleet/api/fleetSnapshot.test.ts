@@ -5,8 +5,8 @@ const wire = {
   version: 2,
   types: [{ id: 'small', name: '小さい', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
   agvs: [
-    { id: 'AG0001', type: 'small', carrier: 'X', control: 'detached', registration: 'both' },
-    { id: 'AG0002', type: null, carrier: 'X', control: null, registration: 'dispatchOnly' },
+    { serialNumber: 'AG0001', type: 'small', carrier: 'X', control: 'detached', registration: 'both' },
+    { serialNumber: 'AG0002', type: null, carrier: 'X', control: null, registration: 'dispatchOnly' },
   ],
   defaults: { chargeAt: 20, resumeAt: 80 },
   carriers: ['X', 'Y'],
@@ -27,7 +27,7 @@ describe('parseFleet', () => {
   });
 
   it('自動で登録して種類が未定の AGV も読む', () => {
-    const parsed = parseFleet({ ...wire, agvs: [{ id: 'AG0009', type: null, carrier: null, control: null, registration: 'unconfigured' }] });
+    const parsed = parseFleet({ ...wire, agvs: [{ serialNumber: 'AG0009', type: null, carrier: null, control: null, registration: 'unconfigured' }] });
 
     expect(parsed.entries).toEqual([{ id: 'AG0009', type: null, carrier: null, control: null, registration: 'unconfigured' }]);
   });
@@ -90,7 +90,7 @@ describe('agvRegistrationRequest', () => {
     expect(agvRegistrationNotice(result)).toBe('AGV の登録を変更する権限がありません。');
   });
   it('加える・変える・そろえる・消す', () => {
-    expect(agvRegistrationRequest({ kind: 'add', id: 'AG0005', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations', body: { id: 'AG0005', type: 'small', carrier: 'X' } });
+    expect(agvRegistrationRequest({ kind: 'add', id: 'AG0005', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations', body: { serialNumber: 'AG0005', type: 'small', carrier: 'X' } });
     expect(agvRegistrationRequest({ kind: 'change', id: 'AG0005', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations/AG0005/edit', body: { type: 'small', carrier: 'X' } });
     expect(agvRegistrationRequest({ kind: 'align', id: 'AG0005', type: null, carrier: 'X' })).toEqual({ path: '/agv-registrations/AG0005/align', body: { type: null, carrier: 'X' } });
     expect(agvRegistrationRequest({ kind: 'delete', id: 'AGV 5' })).toEqual({ path: '/agv-registrations/AGV%205/delete', body: {} });

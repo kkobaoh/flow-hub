@@ -73,7 +73,7 @@ export function parseFleet(value: unknown): FleetSnapshot {
       };
     }),
     entries: records(value.agvs, 'AGV').map((a) => {
-      const id = text(a.id, 'AGV の ID');
+      const id = text(a.serialNumber, 'AGV のシリアルナンバー');
       return {
         id: agvId(id),
         type: optionalText(a.type, `${id} の種類`),
@@ -107,7 +107,7 @@ export function agvRegistrationRequest(command: AgvRegistrationCommand): { reado
   const base = `/agv-registrations/${encodeURIComponent(command.id)}`;
   switch (command.kind) {
     case 'add':
-      return { path: '/agv-registrations', body: { id: command.id, type: command.type, carrier: command.carrier } };
+      return { path: '/agv-registrations', body: { serialNumber: command.id, type: command.type, carrier: command.carrier } };
     case 'change':
       return { path: `${base}/edit`, body: { type: command.type, carrier: command.carrier } };
     case 'align':

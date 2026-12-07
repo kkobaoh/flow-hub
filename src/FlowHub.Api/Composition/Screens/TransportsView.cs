@@ -29,7 +29,7 @@ internal sealed record TransportsSnapshot(long Version, IReadOnlyList<TransportS
 /// <param name="Agv">割り当てた AGV。割り当て待ちなら null。</param>
 /// <param name="Paused">一時停止しているか。</param>
 /// <param name="NotReady">中断した搬送の AGV が、まだ動かせない理由（やり直す・取りやめるを選べない）。<c>positionReset</c>（位置リセットの前）、<c>notAuto</c>（コントロールステータスがオートでない）。選べるか、中断していなければ null。</param>
-internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, string? Method, IReadOnlyList<CargoCountView> Cargo, string Stage, string? Agv, bool Paused, string? NotReady = null)
+internal sealed record TransportSnapshot(long Id, string Source, string Destination, DateTimeOffset NeededBy, string? Purpose, string? Method, IReadOnlyList<CargoCountView> Cargo, string Stage, string? AgvSerialNumber, bool Paused, string? NotReady = null)
 {
     /// <summary>配車の搬送と、頼んだ側から聞いた中身を、画面へ送る形にする。</summary>
     /// <param name="description">頼んだ側から聞いた中身。聞けなければ null。</param>
@@ -84,13 +84,13 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Method == other.Method
         && Cargo.SequenceEqual(other.Cargo)
         && Stage == other.Stage
-        && Agv == other.Agv
+        && AgvSerialNumber == other.AgvSerialNumber
         && Paused == other.Paused
         && NotReady == other.NotReady
         && Plate == other.Plate
         && Equals(Refusal, other.Refusal);
 
-    public override int GetHashCode() => HashCode.Combine(Id, Stage, Agv, Paused);
+    public override int GetHashCode() => HashCode.Combine(Id, Stage, AgvSerialNumber, Paused);
 
     private static string MethodText(TransportMethod method) => method switch
     {

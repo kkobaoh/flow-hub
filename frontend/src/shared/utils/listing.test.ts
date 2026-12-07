@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { byIdNumber, matchesQuery, sortForList } from './listing';
 
 describe('byIdNumber（番号の順）', () => {
-  it('番号は数として比べる（AG0002 は AG0010 より前）', () => {
-    expect(['AG0010', 'AG0002', 'AG0001'].sort(byIdNumber)).toEqual(['AG0001', 'AG0002', 'AG0010']);
+  it('番号は数として比べる（A-2 は A-10 より前）', () => {
+    expect(['A-10', 'A-2', 'A-1'].sort(byIdNumber)).toEqual(['A-1', 'A-2', 'A-10']);
   });
 });
 
@@ -22,10 +22,10 @@ describe('sortForList（気をつけるものを上、残りは番号の順）',
 
 describe('matchesQuery（探す）', () => {
   it('大文字・小文字、区切りの「-」と空白を気にせず、含んでいれば合うとする', () => {
-    expect(matchesQuery('AG0002', '2')).toBe(true);
-    expect(matchesQuery('AG0002', 'agv2')).toBe(true);
-    expect(matchesQuery('AG0002', 'AG0002')).toBe(true);
-    expect(matchesQuery('AG0002', '3')).toBe(false);
+    expect(matchesQuery('AB-0002', '2')).toBe(true);
+    expect(matchesQuery('AB-0002', 'ab0002')).toBe(true);
+    expect(matchesQuery('AB-0002', 'AB-0002')).toBe(true);
+    expect(matchesQuery('AB-0002', '3')).toBe(false);
   });
 
   it('何も入れていなければ、すべてに合う', () => {

@@ -1773,7 +1773,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         return condition();
     }
 
-    private static AgvRegistrationView? RegistrationOf(FlowHubSystem system, string id) => system.Fleet.Current.Agvs.SingleOrDefault(a => a.Id == id);
+    private static AgvRegistrationView? RegistrationOf(FlowHubSystem system, string id) => system.Fleet.Current.Agvs.SingleOrDefault(a => a.SerialNumber == id);
 
     [Fact]
     public async Task AGVを加え変え消す()
@@ -1782,16 +1782,16 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedConsumablesAsync(); // キャリアの種類 X
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        const string registration = """{ "id": "AG0005", "type": "small", "carrier": "X" }""";
+        const string registration = """{ "serialNumber": "AG0005", "type": "small", "carrier": "X" }""";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
         Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/agv-registrations", registration)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/agv-registrations", registration)).Status);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await OperateAsync(client, "/agv-types", """{ "id": "large", "name": "大きい", "forward": 800, "backward": 400, "rotation": 90, "special": true }""");
 
-        var added = await OperateAsync(client, "/agv-registrations", """{ "id": "AG0005", "type": "small", "carrier": "X" }""");
-        var again = await OperateAsync(client, "/agv-registrations", """{ "id": "AG0005", "type": "small", "carrier": "X" }""");
-        var unknownCarrier = await OperateAsync(client, "/agv-registrations", """{ "id": "AG0006", "type": "small", "carrier": "Q" }""");
+        var added = await OperateAsync(client, "/agv-registrations", """{ "serialNumber": "AG0005", "type": "small", "carrier": "X" }""");
+        var again = await OperateAsync(client, "/agv-registrations", """{ "serialNumber": "AG0005", "type": "small", "carrier": "X" }""");
+        var unknownCarrier = await OperateAsync(client, "/agv-registrations", """{ "serialNumber": "AG0006", "type": "small", "carrier": "Q" }""");
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0005")).Control); // 加えた AGV は切り離しから
         var changed = await OperateAsync(client, "/agv-registrations/AG0005/edit", """{ "type": "large", "carrier": "X" }""");
         Assert.True(system.Traffic.GetAgv(new AgvSerialNumber("AG0005")).CanTravelSpecialTransfer); // 変えた種類が、動かす AGV に効いた

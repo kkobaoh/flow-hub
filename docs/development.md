@@ -54,7 +54,7 @@ flowchart LR
     subgraph dev["開発（デバッグの「Api + 画面」）"]
         Edge["Edge"] -->|"http://localhost:5173"| Vite["Vite の開発用のサーバー<br/>（frontend）"]
         Vite -->|"/hubs（SignalR）、/identity/、/system、<br/>/transports、/agvs、/agv-types、<br/>/agv-registrations、/configuration、<br/>/map/、/devices、/consumables を渡す"| Api["FlowHub.Api<br/>http://localhost:5020<br/>（装置・ステーション・上位システムは<br/>中のシミュレーターが代わりをする）"]
-        AGV["AGV"] -->|"/agv/{agvId}/…（HTTP）"| Api
+        AGV["AGV"] -->|"/agv/{agvSerialNumber}/…（HTTP）"| Api
         Api --> Sqlite[("SQLite<br/>src/FlowHub.Api/data/<br/>コンテキストごとに1ファイル")]
     end
     subgraph e2e["E2E テスト（npm run e2e）"]
@@ -510,7 +510,7 @@ dotnet run --project tools/FlowHub.AgvSimulator -- --config agv-sim.json   # 細
 | 設定（JSON の名前） | 中身 | 既定値 |
 |---|---|---|
 | `server`（`--server`） | つなぐシステムの URL | `http://localhost:5020` |
-| `agvs`（`--agvs`） | 動かす AGV の ID | `AG0001` |
+| `agvs`（`--agvs`） | 動かす AGV のシリアルナンバー | `AG0001` |
 | `chargePanels`（`--charge-panels`） | 充電ピンのあるパネルの ID（シミュレーターはマップを知らないので渡す） | なし |
 | `speedMmPerSecond` | 走る速さ。前進・後退にかかる時間は、距離をこれで割る | 500 |
 | `rotateSecondsPer90Degrees` | 90度の回転にかかる秒数（近いほうに回った角度に比例） | 2 |
@@ -569,7 +569,7 @@ flowchart LR
 |---|---|---|
 | `name` | 報告に出す名前 | ファイルの名前 |
 | `initialData` | もとの構成（マップ、AGV、装置、ステーション）。[初期データ](#初期データ) と同じ形のファイル。シナリオのファイルの場所から見た道でよい | （必ず書く） |
-| `agvs` | 置く AGV（`id`、`panel`、`heading`）。もとの構成に登録してある AGV を、パネルに位置リセットしてオートにする。行き止まりのパネルなら、向きは入ってくる向き | なし（置かない） |
+| `agvs` | 置く AGV（`serialNumber`、`panel`、`heading`）。もとの構成に登録してある AGV を、パネルに位置リセットしてオートにする。行き止まりのパネルなら、向きは入ってくる向き | なし（置かない） |
 | `warmUpMinutes` | ならしの時間（分）。この間の動きは数えない | 30 |
 | `measureMinutes` | 数える時間（分） | 480 |
 | `demand` | スロットのある装置が、消耗品1個を使い終わるまでの時間。`useMinutes`（平均）、`spreadMinutes`（平均 ± この幅で一様）、`overrides`（装置 `device` と品種 `variety` ごとの決まり。上から見て最初に当てはまったもの） | 書かなければ、装置は消耗品を使わない |

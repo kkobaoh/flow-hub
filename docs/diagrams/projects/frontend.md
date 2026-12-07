@@ -112,7 +112,7 @@ classDiagram
         version 番号
     }
     class AgvDetail {
-        AgvId・位置・状態・コントロール・
+        AgvSerialNumber・位置・状態・コントロール・
         搬送・充電残量・待っているわけ
     }
     class Transport {

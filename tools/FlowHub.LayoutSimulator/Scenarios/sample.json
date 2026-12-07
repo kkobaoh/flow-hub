@@ -5,8 +5,8 @@
 
   // 置く AGV（もとの構成に登録してあるもの）。案の agvCount は、ここに書いた順に、先頭からその台数を置く
   "agvs": [
-    { "id": "AG0001", "panel": "SB", "heading": 270 },
-    { "id": "AG0002", "panel": "SB2", "heading": 90 }
+    { "serialNumber": "AG0001", "panel": "SB", "heading": 270 },
+    { "serialNumber": "AG0002", "panel": "SB2", "heading": 90 }
   ],
 
   // ならしの時間（数えない）と、数える時間（分）

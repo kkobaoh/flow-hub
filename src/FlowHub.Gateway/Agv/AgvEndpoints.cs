@@ -28,13 +28,13 @@ public static class AgvEndpoints
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var group = endpoints.MapGroup("/agv/{agvId}");
-        group.MapGet("/commands", (string agvId, string? lastReceived, CancellationToken cancellationToken) =>
-            GetCommandsAsync(traffic, options, timeProvider, agvId, lastReceived, cancellationToken));
-        group.MapGet("/position", (string agvId, CancellationToken cancellationToken) =>
-            GetPositionAsync(traffic, agvId, cancellationToken));
-        group.MapPost("/notifications", (string agvId, HttpRequest request, CancellationToken cancellationToken) =>
-            PostNotificationAsync(traffic, alerts, agvId, request, cancellationToken));
+        var group = endpoints.MapGroup("/agv/{agvSerialNumber}");
+        group.MapGet("/commands", (string agvSerialNumber, string? lastReceived, CancellationToken cancellationToken) =>
+            GetCommandsAsync(traffic, options, timeProvider, agvSerialNumber, lastReceived, cancellationToken));
+        group.MapGet("/position", (string agvSerialNumber, CancellationToken cancellationToken) =>
+            GetPositionAsync(traffic, agvSerialNumber, cancellationToken));
+        group.MapPost("/notifications", (string agvSerialNumber, HttpRequest request, CancellationToken cancellationToken) =>
+            PostNotificationAsync(traffic, alerts, agvSerialNumber, request, cancellationToken));
         return group;
     }
 
@@ -42,14 +42,14 @@ public static class AgvEndpoints
     /// コマンドを取りに来た（ロングポーリング）。渡すコマンドがあればすぐに返し、なければできるまで待つ。待つ時間を過ぎたら空の配列を返す。
     /// </summary>
     private static async Task<IResult> GetCommandsAsync(
-        IAgvLink traffic, AgvEndpointOptions options, TimeProvider timeProvider, string agvId, string? lastReceived, CancellationToken cancellationToken)
+        IAgvLink traffic, AgvEndpointOptions options, TimeProvider timeProvider, string agvSerialNumber, string? lastReceived, CancellationToken cancellationToken)
     {
         if (!long.TryParse(lastReceived, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var last) || last < -1)
         {
             return Results.BadRequest();
         }
 
-        var id = new AgvSerialNumber(agvId);
+        var id = new AgvSerialNumber(agvSerialNumber);
         var deadline = timeProvider.GetUtcNow() + options.CommandWait;
         if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvLinkContact.Unconfigured)
         {
@@ -88,9 +88,9 @@ public static class AgvEndpoints
     /// <summary>
     /// 位置を取りに来た（再起動したとき）。最後に把握していた位置を返す。わからなければ 204。
     /// </summary>
-    private static async Task<IResult> GetPositionAsync(IAgvLink traffic, string agvId, CancellationToken cancellationToken)
+    private static async Task<IResult> GetPositionAsync(IAgvLink traffic, string agvSerialNumber, CancellationToken cancellationToken)
     {
-        var id = new AgvSerialNumber(agvId);
+        var id = new AgvSerialNumber(agvSerialNumber);
         if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvLinkContact.Unconfigured)
         {
             return Results.NoContent(); // 種類が決まっていない AGV の位置は、わからない
@@ -107,9 +107,9 @@ public static class AgvEndpoints
     /// <summary>
     /// 通知（完了、エラー、充電残量）が届いた。形式が読めなければ、受け付けずに知らせて 400。受け付けても、無視しても 204 を返す。
     /// </summary>
-    private static async Task<IResult> PostNotificationAsync(IAgvLink traffic, IGatewayAlerts alerts, string agvId, HttpRequest request, CancellationToken cancellationToken)
+    private static async Task<IResult> PostNotificationAsync(IAgvLink traffic, IGatewayAlerts alerts, string agvSerialNumber, HttpRequest request, CancellationToken cancellationToken)
     {
-        var id = new AgvSerialNumber(agvId);
+        var id = new AgvSerialNumber(agvSerialNumber);
         switch (traffic.Sender(id))
         {
             case AgvLinkSender.Registered:

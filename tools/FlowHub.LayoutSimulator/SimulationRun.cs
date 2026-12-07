@@ -87,7 +87,7 @@ internal static class SimulationRun
             foreach (var placement in scenario.Agvs)
             {
                 // 切り離しの AGV を、決めた場所に置いてオートに戻す（位置リセットのコマンドが AGV に届き、終えると充電残量も知らせる）
-                var id = new AgvSerialNumber(placement.Id);
+                var id = new AgvSerialNumber(placement.SerialNumber);
                 await system.Dispatching.ChangeControlStatusAsync(
                     id, ControlStatus.Auto, PositionReset.To(new PanelId(placement.Panel), new Heading(placement.Heading)), cancellationToken).ConfigureAwait(false);
                 agvs.Add(new AgvBridge(id, link, new SimulatedAgv(motion, clock.GetUtcNow()), system.AfterWorkAsync));
@@ -97,7 +97,7 @@ internal static class SimulationRun
                 ? new DeviceDemand(system.Consumables, demandSettings, new Random(scenario.Seed), system.AfterWorkAsync)
                 : null;
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
-            var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.Id)).ToHashSet();
+            var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.SerialNumber)).ToHashSet();
             while (true)
             {
                 await SettleAsync(system, agvs, demand, clock, cancellationToken).ConfigureAwait(false);

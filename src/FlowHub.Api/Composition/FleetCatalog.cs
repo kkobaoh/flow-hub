@@ -27,7 +27,7 @@ internal sealed record AgvTypeView(string Id, string Name, double Forward, doubl
 /// <param name="Type">使う種類の ID。配車にだけ登録してあれば null。</param>
 /// <param name="Carrier">キャリアの種類。交通整理にだけ登録してあれば null。</param>
 /// <param name="Registration"><c>both</c>、<c>trafficOnly</c>、<c>dispatchOnly</c>、<c>unconfigured</c>（自動で登録して、種類とキャリアの種類がまだない）。</param>
-internal sealed record AgvRegistrationView(string Id, string? Type, string? Carrier, string Registration);
+internal sealed record AgvRegistrationView(string SerialNumber, string? Type, string? Carrier, string Registration);
 
 /// <summary>AGV と AGV の種類の登録の、今の様子。</summary>
 /// <param name="Types">種類（ID の順。交通整理と配車の両方にあるもの）。</param>

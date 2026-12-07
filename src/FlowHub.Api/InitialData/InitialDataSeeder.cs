@@ -234,10 +234,10 @@ internal static partial class InitialDataSeeder
         {
             if (!agvTypes.Any(t => t.Id == a.Type))
             {
-                throw new ArgumentException($"AGV {a.Id} の種類 {a.Type} がありません。");
+                throw new ArgumentException($"AGV {a.SerialNumber} の種類 {a.Type} がありません。");
             }
 
-            return new AgvSeed(new AgvSerialNumber(a.Id), a.Type, new CarrierTypeId(a.Carrier));
+            return new AgvSeed(new AgvSerialNumber(a.SerialNumber), a.Type, new CarrierTypeId(a.Carrier));
         });
         Unique(agvs.Select(a => a.Id.Value), errors, "AGV");
 

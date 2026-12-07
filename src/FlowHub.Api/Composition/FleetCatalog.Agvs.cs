@@ -44,7 +44,7 @@ internal sealed partial class FleetCatalog
             var agv = ToAgvSerialNumber(id);
             var (motion, charge) = await TypeOfAsync(typeId, cancellationToken).ConfigureAwait(false);
             var carrierType = ToCarrier(carrier);
-            if (_current.Agvs.Any(a => a.Id == agv.Value))
+            if (_current.Agvs.Any(a => a.SerialNumber == agv.Value))
             {
                 return AgvEntryOperationResult.IdTaken;
             }
@@ -68,7 +68,7 @@ internal sealed partial class FleetCatalog
             var agv = ToAgvSerialNumber(id);
             var (motion, charge) = await TypeOfAsync(typeId, cancellationToken).ConfigureAwait(false);
             var carrierType = ToCarrier(carrier);
-            var entry = _current.Agvs.FirstOrDefault(a => a.Id == agv.Value);
+            var entry = _current.Agvs.FirstOrDefault(a => a.SerialNumber == agv.Value);
             switch (entry?.Registration)
             {
                 case null:
@@ -117,7 +117,7 @@ internal sealed partial class FleetCatalog
         RunAgvAsync(async () =>
         {
             var agv = ToAgvSerialNumber(id);
-            var entry = _current.Agvs.FirstOrDefault(a => a.Id == agv.Value);
+            var entry = _current.Agvs.FirstOrDefault(a => a.SerialNumber == agv.Value);
             switch (entry?.Registration)
             {
                 case "trafficOnly":
@@ -161,7 +161,7 @@ internal sealed partial class FleetCatalog
         RunAgvAsync(async () =>
         {
             var agv = ToAgvSerialNumber(id);
-            if (_current.Agvs.All(a => a.Id != agv.Value))
+            if (_current.Agvs.All(a => a.SerialNumber != agv.Value))
             {
                 return AgvEntryOperationResult.NotFound;
             }

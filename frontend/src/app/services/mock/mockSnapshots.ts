@@ -162,5 +162,5 @@ export function stationBusy(world: MockWorld, station: string): boolean {
   return world.consumables.some((c) => (c.location.kind === 'station' && c.location.station === station) || c.reservation !== null || c.location.kind === 'agv');
 }
 
-/** 見本の AGV の ID（型をそろえるため）。 */
+/** 見本の AGV のシリアルナンバー（型をそろえるため）。 */
 export const asAgvId = (id: string) => id as AgvId;

@@ -99,7 +99,7 @@ classDiagram
     agv1 ..> reservation
     agv2 ..> reservation
     transport7 *-- request7
-    transport7 --> agv1 : 割り当て（AgvId）
+    transport7 --> agv1 : 割り当て（AgvSerialNumber）
     request7 --> st1 : 受け渡しパネル ST
     request7 --> dev1 : 受け渡しパネル D1
     dr5 --> peeler
@@ -112,4 +112,4 @@ classDiagram
 ```
 
 - 配車の搬送（7）は、運ぶものを中身のわからない参照（`T-0101`、`T-0102`）としてだけ持ちます。何を運んでいるかを知っているのは、消耗品の管理と搬送計画です。
-- コンテキストの間は ID で指し合います（`AgvId`、`PanelId`、`DeviceSerialNumber`）。
+- コンテキストの間は ID で指し合います（`AgvSerialNumber`、`PanelId`、`DeviceSerialNumber`）。

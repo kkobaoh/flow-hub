@@ -23,7 +23,7 @@ flowchart LR
             Http["画面の HTTP の窓口<br/>/system、/transports、/agvs、/agv-types、<br/>/agv-registrations、/devices、/consumables、<br/>/configuration、/map/…、ログイン"]
             Compose["組み立て・後始末（AfterWorkAsync）<br/>イベントを届けてから、画面へ様子を送る"]
         end
-        Gateway["FlowHub.Gateway（外部との窓口）<br/>/agv/{agvId}/commands、/position、/notifications"]
+        Gateway["FlowHub.Gateway（外部との窓口）<br/>/agv/{agvSerialNumber}/commands、/position、/notifications"]
         Simulator["FlowHub.Simulator<br/>装置・ステーション・上位システムの代わり"]
         Contexts["コンテキスト（下の図）"]
     end

@@ -3,8 +3,8 @@
 コンテキストごとの主な集約と、コンテキストの間のつながりです。2026-12-06 時点のコードから描いています。コンテキストの中のくわしい型は、プロジェクトごとのドメインモデル図（[projects/](projects/README.md)）にあります。
 
 - `<<集約>>` は、1つのロックや1つの保存の単位でまとめて持つものです。
-- コンテキストの間では、ID（`AgvId`、`PanelId`、`DeviceSerialNumber`、`TransportId` など）だけで指し合います。相手の内部の型は持ちません。
-- ID の型は、その概念を持つコンテキストの Contracts に置きます（`PanelId` はマップ、`AgvId` は交通整理、`TransportId` は配車、`DeviceSerialNumber`・`StationSerialNumber` は Equipment、`ConsumableId` は消耗品の管理）。
+- コンテキストの間では、ID（`AgvSerialNumber`、`PanelId`、`DeviceSerialNumber`、`TransportId` など）だけで指し合います。相手の内部の型は持ちません。
+- ID の型は、その概念を持つコンテキストの Contracts に置きます（`PanelId` はマップ、`AgvSerialNumber` は交通整理、`TransportId` は配車、`DeviceSerialNumber`・`StationSerialNumber` は Equipment、`ConsumableId` は消耗品の管理）。
 
 ## コンテキストの間のつながり
 
@@ -22,13 +22,13 @@ classDiagram
     namespace Traffic {
         class AgvOperation {
             <<集約：AGV 1台>>
-            AgvId Id
+            AgvSerialNumber Id
             位置（PanelId と向き）
             ControlStatus
         }
         class PanelReservations {
             <<全台で共有>>
-            PanelId → AgvId
+            PanelId → AgvSerialNumber
         }
     }
     namespace Dispatching {
@@ -37,10 +37,10 @@ classDiagram
             TransportId Id
             運ぶものの参照（中身は知らない）
             搬送元・搬送先（PanelId と相手の参照）
-            AgvId? 割り当てた AGV
+            AgvSerialNumber? 割り当てた AGV
         }
         class AgvDispatch {
-            AgvId Id
+            AgvSerialNumber Id
             CarrierTypeId キャリアの種類
             充電の様子
         }
@@ -83,9 +83,9 @@ classDiagram
     MapSnapshot "1" *-- "*" Panel
     AgvOperation ..> Panel : PanelId
     PanelReservations ..> Panel : PanelId
-    PanelReservations ..> AgvOperation : AgvId
-    AgvDispatch ..> AgvOperation : 同じ AgvId
-    Transport ..> AgvDispatch : AgvId
+    PanelReservations ..> AgvOperation : AgvSerialNumber
+    AgvDispatch ..> AgvOperation : 同じ AgvSerialNumber
+    Transport ..> AgvDispatch : AgvSerialNumber
     Transport ..> Panel : 受け渡しパネル
     ConsumableLedger "1" *-- "*" ConsumableItem
     ConsumableItem ..> Transport : 運ばれているとき TransportId

@@ -10,7 +10,7 @@
 |---|---|
 | 方式 | HTTP。AGV からシステムへ、リクエストを送る（システムから AGV へ送る経路はない） |
 | データの形式 | JSON（UTF-8）。項目の名前は camelCase |
-| AGV の名乗り方 | URL の中に AGV の ID を入れる（`/agv/{agvId}/...`） |
+| AGV の名乗り方 | URL の中に AGV のシリアルナンバーを入れる（`/agv/{agvSerialNumber}/...`） |
 | 指示の番号 | JSON の整数（64 ビット）。1 から1つずつ増える。AGV が番号を持っていないときは `-1` |
 | 距離 | 整数、mm |
 | 角度 | 整数、度。絶対角度で 0〜359 |
@@ -35,7 +35,7 @@ sequenceDiagram
     participant AGV
     participant System as システム
 
-    AGV->>System: GET /agv/{agvId}/commands?lastReceived=11
+    AGV->>System: GET /agv/{agvSerialNumber}/commands?lastReceived=11
     Note over System: 渡すコマンドがなければ、25秒待って空の配列を返す
     System-->>AGV: 200 commands: [ 12 motion（B へ前進、C へ前進、90度へ回転） ]
     AGV->>System: GET …/commands?lastReceived=12（次を取りに来る）
@@ -51,12 +51,12 @@ sequenceDiagram
     Note over AGV: 緊急停止には完了の通知がない。かわりにアラームを発報し、エラーを通知する
 ```
 
-- 再起動した AGV は、`lastReceived=-1` で取りに来て、`GET /agv/{agvId}/position` で位置を聞きます。システムは、走りかけだった動作コマンドを渡し直しません（[domain.md](domain.md) の「動作コマンドの受信の確認」）。
+- 再起動した AGV は、`lastReceived=-1` で取りに来て、`GET /agv/{agvSerialNumber}/position` で位置を聞きます。システムは、走りかけだった動作コマンドを渡し直しません（[domain.md](domain.md) の「動作コマンドの受信の確認」）。
 
 ## 1. コマンドを取りに来る（ロングポーリング）
 
 ```
-GET /agv/{agvId}/commands?lastReceived={番号}
+GET /agv/{agvSerialNumber}/commands?lastReceived={番号}
 ```
 
 - `lastReceived`：前回受け取ったコマンドの番号。初めて動かすときと、再起動したあとは `-1`。
@@ -107,7 +107,7 @@ GET /agv/{agvId}/commands?lastReceived={番号}
 ## 2. 位置を取りに来る（再起動したとき）
 
 ```
-GET /agv/{agvId}/position
+GET /agv/{agvSerialNumber}/position
 ```
 
 応答（200）：システムが最後に把握していた位置。
@@ -123,7 +123,7 @@ GET /agv/{agvId}/position
 AGV からの通知は、すべて **同じ URL** に POST する。どの通知かは、JSON の `type` で分ける。
 
 ```
-POST /agv/{agvId}/notifications
+POST /agv/{agvSerialNumber}/notifications
 ```
 
 ```json

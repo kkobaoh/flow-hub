@@ -51,8 +51,8 @@ public sealed class ScenarioVariantTests : IDisposable
         var runs = Base(new ScenarioVariant { Name = "1台", AgvCount = 1 }, new ScenarioVariant { Name = "2台", AgvCount = 2 }, new ScenarioVariant { Name = "全部" }).Expand();
 
         Assert.Equal(["もと／1台", "もと／2台", "もと／全部"], runs.Select(r => r.Name));
-        Assert.Equal(["AG0001"], runs[0].Agvs.Select(a => a.Id));
-        Assert.Equal(["AG0001", "AG0002"], runs[1].Agvs.Select(a => a.Id));
+        Assert.Equal(["AG0001"], runs[0].Agvs.Select(a => a.SerialNumber));
+        Assert.Equal(["AG0001", "AG0002"], runs[1].Agvs.Select(a => a.SerialNumber));
         Assert.Equal(3, runs[2].Agvs.Count);
     }
 
@@ -94,7 +94,7 @@ public sealed class ScenarioVariantTests : IDisposable
             {
               "name": "もと",
               "initialData": {{JsonSerializer.Serialize(BaseFile())}},
-              "agvs": [ { "id": "AG0001", "panel": "SB", "heading": 270 }, { "id": "AG0002", "panel": "SB2", "heading": 90 } ],
+              "agvs": [ { "serialNumber": "AG0001", "panel": "SB", "heading": 270 }, { "serialNumber": "AG0002", "panel": "SB2", "heading": 90 } ],
               "variants": [ { "name": "1台・ST0001", "agvCount": 1, "stations": ["ST0001"] } ]
             }
             """);

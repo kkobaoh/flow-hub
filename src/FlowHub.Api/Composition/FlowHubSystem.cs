@@ -253,7 +253,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     {
         var fleet = Fleet.Current;
         var controls = Traffic.ListAgvs().ToDictionary(a => a.Id.Value, a => AgvSnapshot.ControlText(a.Control));
-        var agvs = fleet.Agvs.Select(a => new FleetAgvView(a.Id, a.Type, a.Carrier, controls.GetValueOrDefault(a.Id), a.Registration)).ToArray();
+        var agvs = fleet.Agvs.Select(a => new FleetAgvView(a.SerialNumber, a.Type, a.Carrier, controls.GetValueOrDefault(a.SerialNumber), a.Registration)).ToArray();
         return new FleetScreenState(fleet, agvs, [.. Consumables.CarrierTypes.Select(c => c.Value)]);
     }
 

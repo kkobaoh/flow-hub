@@ -5,7 +5,7 @@ using FlowHub.AgvSimulator;
 namespace FlowHub.LayoutSimulator;
 
 /// <summary>AGV を置く場所（位置リセットするパネルと向き）。行き止まりのパネルなら、向きは入ってくる向き。</summary>
-internal sealed record AgvPlacement(string Id, string Panel, int Heading);
+internal sealed record AgvPlacement(string SerialNumber, string Panel, int Heading);
 
 /// <summary>
 /// 比べる案。もとの構成のうち、使う AGV の台数と、使うステーションを変える。書かなかったものは、すべて使う。
@@ -136,7 +136,7 @@ internal sealed record Scenario
             throw new ArgumentException($"ならしの時間（warmUpMinutes）は 0 以上、数える時間（measureMinutes）は正の値にします（{WarmUpMinutes}、{MeasureMinutes}）。");
         }
 
-        if (Agvs.Any(a => string.IsNullOrWhiteSpace(a.Id) || string.IsNullOrWhiteSpace(a.Panel)) || Agvs.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() != Agvs.Count)
+        if (Agvs.Any(a => string.IsNullOrWhiteSpace(a.SerialNumber) || string.IsNullOrWhiteSpace(a.Panel)) || Agvs.Select(a => a.SerialNumber).Distinct(StringComparer.Ordinal).Count() != Agvs.Count)
         {
             throw new ArgumentException("置く AGV（agvs）には、ID とパネルを入れ、同じ ID を2回書きません。");
         }

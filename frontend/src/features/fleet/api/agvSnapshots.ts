@@ -107,10 +107,10 @@ function parseAgv(value: unknown): AgvWire {
     throw new TypeError('AGV の形が正しくありません。');
   }
   const v = value as Record<string, unknown>;
-  if (typeof v.id !== 'string') {
-    throw new TypeError('AGV の ID がありません。');
+  if (typeof v.serialNumber !== 'string') {
+    throw new TypeError('AGV のシリアルナンバーがありません。');
   }
-  const id = agvId(v.id);
+  const id = agvId(v.serialNumber);
   if (typeof v.state !== 'string' || !STATES.has(v.state)) {
     throw new TypeError(`${id} の状態がわかりません（${String(v.state)}）。`);
   }
@@ -160,10 +160,10 @@ function parseWaiting(value: unknown, id: string): AgvWaitingWire {
     case 'blocked':
       return { kind: w.kind, agv: null, panel: null };
     case 'turn':
-      if (typeof w.agv !== 'string' || w.agv === '' || typeof w.panel !== 'string') {
+      if (typeof w.agvSerialNumber !== 'string' || w.agvSerialNumber === '' || typeof w.panel !== 'string') {
         throw new TypeError(`${id} の順番待ちに、待っている相手かパネルがありません。`);
       }
-      return { kind: 'turn', agv: agvId(w.agv), panel: panelId(w.panel) };
+      return { kind: 'turn', agv: agvId(w.agvSerialNumber), panel: panelId(w.panel) };
     default:
       throw new TypeError(`${id} の待っているわけがわかりません（${String(w.kind)}）。`);
   }

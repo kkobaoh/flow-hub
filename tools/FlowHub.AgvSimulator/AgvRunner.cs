@@ -10,7 +10,7 @@ namespace FlowHub.AgvSimulator;
 /// - 通知は、出した順に1つずつ送る。つながらない・時間切れなら、待って同じ通知を送り直す（順番を崩さない）。断られた通知は、ログに残して飛ばす。
 /// - AGV の状態（<see cref="SimulatedAgv"/>）は、ロックの中でだけ触り、ロックの中では通信しない。
 /// </remarks>
-internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOptions options, TimeProvider clock, Action<string> log)
+internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSimulatorOptions options, TimeProvider clock, Action<string> log)
 {
     /// <summary>つながらないときに、送り直すまで待つ時間。</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
@@ -27,11 +27,11 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
         if (position is not null)
         {
             agv.RestorePosition(position);
-            log($"{agvId}：システムが把握していた位置 {position.Panel}（{position.Heading}度）から始めます。");
+            log($"{agvSerialNumber}：システムが把握していた位置 {position.Panel}（{position.Heading}度）から始めます。");
         }
         else
         {
-            log($"{agvId}：位置がわからないので、画面で位置リセットするのを待ちます。");
+            log($"{agvSerialNumber}：位置がわからないので、画面で位置リセットするのを待ちます。");
         }
 
         lock (_gate)
@@ -52,13 +52,13 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
             var batch = await RetryAsync(token => server.GetCommandsAsync(lastReceived, token), cancellationToken).ConfigureAwait(false);
             foreach (var warning in batch.Warnings)
             {
-                log($"{agvId}：{warning}");
+                log($"{agvSerialNumber}：{warning}");
             }
 
             lastReceived = batch.LastNumber ?? lastReceived;
             foreach (var command in batch.Commands)
             {
-                log($"{agvId}：コマンド {command.Number} を受け取りました（{Describe(command)}）。");
+                log($"{agvSerialNumber}：コマンド {command.Number} を受け取りました（{Describe(command)}）。");
             }
 
             IReadOnlyList<AgvNotification> notifications;
@@ -72,7 +72,7 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
 
             foreach (var warning in warnings)
             {
-                log($"{agvId}：{warning}");
+                log($"{agvSerialNumber}：{warning}");
             }
 
             Publish(notifications);
@@ -118,10 +118,10 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
             switch (result)
             {
                 case NotifyResult.Accepted:
-                    log($"{agvId}：通知しました {AgvWire.Write(notification)}");
+                    log($"{agvSerialNumber}：通知しました {AgvWire.Write(notification)}");
                     break;
                 case NotifyResult.Rejected:
-                    log($"{agvId}：通知 {AgvWire.Write(notification)} を断られました（読めないか、登録されていない）。送り直しません。");
+                    log($"{agvSerialNumber}：通知 {AgvWire.Write(notification)} を断られました（読めないか、登録されていない）。送り直しません。");
                     break;
                 default:
                     throw new InvalidOperationException($"知らない結果です（{result}）。");
@@ -148,7 +148,7 @@ internal sealed class AgvRunner(string agvId, IAgvServer server, AgvSimulatorOpt
             }
             catch (Exception e) when (e is HttpRequestException or TimeoutException && !cancellationToken.IsCancellationRequested)
             {
-                log($"{agvId}：システムとやり取りできませんでした（{e.Message}）。{RetryDelay.TotalSeconds:F0}秒後にやり直します。");
+                log($"{agvSerialNumber}：システムとやり取りできませんでした（{e.Message}）。{RetryDelay.TotalSeconds:F0}秒後にやり直します。");
             }
 
             await Task.Delay(RetryDelay, clock, cancellationToken).ConfigureAwait(false);

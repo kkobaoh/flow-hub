@@ -94,7 +94,7 @@ classDiagram
         <<搬送：状態遷移>>
         TransportId Id
         TransportStage 段階
-        AgvId? 割り当てた AGV
+        AgvSerialNumber? 割り当てた AGV
         TransportStage? 中断した段階
     }
     class TransportRequest {
@@ -139,7 +139,7 @@ classDiagram
     }
     class AgvDispatch {
         <<AGV 1台の配車での様子>>
-        AgvId Id
+        AgvSerialNumber Id
         CarrierTypeId キャリアの種類
         ChargingPolicy 充電の値
         bool 積んでいる

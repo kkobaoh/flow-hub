@@ -106,7 +106,7 @@ internal sealed class AgvTypeData
 
 internal sealed class AgvData
 {
-    public string Id { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
 
     public string Type { get; set; } = string.Empty;
 

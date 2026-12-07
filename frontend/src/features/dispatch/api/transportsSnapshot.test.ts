@@ -13,7 +13,7 @@ const wire = {
     { variety: null, count: 1 },
   ],
   stage: 'movingToDestination',
-  agv: 'AG0001',
+  agvSerialNumber: 'AG0001',
   paused: false,
   notReady: null,
   plate: null,
@@ -21,9 +21,12 @@ const wire = {
 
 describe('parseTransports', () => {
   it('サーバーから届いた搬送の一覧を、型にする', () => {
+    // 型にした形では、AGV のシリアルナンバーの項目名が agv になる
+    const { agvSerialNumber, ...rest } = wire;
+    const parsed = { ...rest, agv: agvSerialNumber };
     expect(parseTransports({ version: 3, transports: [wire] })).toEqual({
       version: 3,
-      transports: [{ ...wire, neededBy: new Date('2026-11-25T10:00:00Z') }],
+      transports: [{ ...parsed, neededBy: new Date('2026-11-25T10:00:00Z') }],
     });
   });
 
@@ -36,7 +39,7 @@ describe('parseTransports', () => {
     ['必要時刻が読めない', { version: 1, transports: [{ ...wire, neededBy: 'あした' }] }],
     ['数が 0', { version: 1, transports: [{ ...wire, cargo: [{ variety: 'DR-5', count: 0 }] }] }],
     ['割り当て待ちなのに AGV がある', { version: 1, transports: [{ ...wire, stage: 'waiting' }] }],
-    ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agv: null }] }],
+    ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agvSerialNumber: null }] }],
     ['知らない、まだ動かせない理由', { version: 1, transports: [{ ...wire, notReady: 'sleeping' }] }],
     ['プレートの置き場所が 0', { version: 1, transports: [{ ...wire, plate: { plateType: 'PL', deviceSerialNumber: 'AA0001', place: 0 } }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
@@ -141,7 +144,7 @@ describe('許可を断ったわけ（plan.md RP-3）', () => {
   const data = (refusal: unknown) => ({
     version: 1,
     transports: [
-      { id: 7, source: 'ST0001', destination: 'AA0001', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AG0001', paused: false, notReady: null, plate: null, refusal },
+      { id: 7, source: 'ST0001', destination: 'AA0001', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agvSerialNumber: 'AG0001', paused: false, notReady: null, plate: null, refusal },
     ],
   });
 

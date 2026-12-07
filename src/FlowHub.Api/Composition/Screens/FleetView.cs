@@ -27,7 +27,7 @@ internal sealed record FleetSnapshot(long Version, IReadOnlyList<AgvTypeView> Ty
 /// <param name="Carrier">キャリアの種類（交通整理にだけ登録してあれば null）。</param>
 /// <param name="Control">コントロールステータス（動かしていない AGV なら null）。</param>
 /// <param name="Registration"><c>both</c>、<c>trafficOnly</c>、<c>dispatchOnly</c>。</param>
-internal sealed record FleetAgvView(string Id, string? Type, string? Carrier, string? Control, string Registration);
+internal sealed record FleetAgvView(string SerialNumber, string? Type, string? Carrier, string? Control, string Registration);
 
 internal sealed record ChargeDefaultsView(int ChargeAt, int ResumeAt);
 

@@ -72,7 +72,7 @@ classDiagram
     }
     class IGatewayAlerts {
         <<interface>>
-        UnreadableAgvNotificationAsync(AgvId, 本文)
+        UnreadableAgvNotificationAsync(AgvSerialNumber, 本文)
     }
     class IAgvLink {
         <<交通整理の公開の入り口>>

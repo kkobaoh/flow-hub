@@ -139,7 +139,7 @@ describe('MapPage', () => {
     expect(card(container)).toBeNull();
   });
 
-  it('カードの操作を、その AGV の ID を付けて知らせる', () => {
+  it('カードの操作を、その AGV のシリアルナンバー を付けて知らせる', () => {
     const onEmergencyStop = vi.fn();
     const { container } = render(<MapPage {...props({ onEmergencyStop })} />);
 

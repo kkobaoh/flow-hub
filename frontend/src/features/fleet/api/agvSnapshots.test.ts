@@ -18,28 +18,37 @@ const wire = (overrides: Partial<AgvWire> = {}): AgvWire => ({
   ...overrides,
 });
 
+/** サーバーから届く形（JSON）。AGV のシリアルナンバーの項目名が、型にした形と違う。 */
+const json = ({ id, waiting, ...rest }: AgvWire): Record<string, unknown> => {
+  if (waiting === undefined) {
+    return { serialNumber: id, ...rest };
+  }
+  const { agv, ...waitingRest } = waiting;
+  return { serialNumber: id, ...rest, waiting: { ...waitingRest, agvSerialNumber: agv } };
+};
+
 describe('parseAgvs', () => {
   it('サーバーから届いた AGV の様子を、型にする', () => {
     const value = { version: 4, agvs: [wire(), wire({ id: 'AG0002', panel: null, heading: null, state: 'unregistered', batteryPercent: null })] };
 
-    expect(parseAgvs(value)).toEqual(value);
+    expect(parseAgvs({ version: 4, agvs: value.agvs.map(json) })).toEqual(value);
   });
 
   it.each([
     ['並びがない', { version: 1 }],
     ['番号が正しくない', { version: 0, agvs: [] }],
-    ['ID が空', { version: 1, agvs: [wire({ id: '' })] }],
-    ['知らない状態', { version: 1, agvs: [wire({ state: 'sleeping' as never })] }],
-    ['知らないコントロールステータス', { version: 1, agvs: [wire({ control: 'remote' as never })] }],
-    ['向きが範囲の外', { version: 1, agvs: [wire({ heading: 360 })] }],
-    ['パネルと向きの片方だけ', { version: 1, agvs: [wire({ heading: null })] }],
-    ['充電残量が範囲の外', { version: 1, agvs: [wire({ batteryPercent: 101 })] }],
-    ['予約が並びでない', { version: 1, agvs: [wire({ reservedPanels: 'P3' as never })] }],
-    ['経路に空のパネル', { version: 1, agvs: [wire({ route: ['P3', ''] })] }],
-    ['知らないマニュアルの様子', { version: 1, agvs: [wire({ manual: 'running' as never })] }],
-    ['知らない待ち方', { version: 1, agvs: [wire({ waiting: { kind: 'sleeping' } as never })] }],
-    ['順番待ちに相手がない', { version: 1, agvs: [wire({ waiting: { kind: 'turn', agv: null, panel: 'P5' } as never })] }],
-    ['知らない搬送の段階', { version: 1, agvs: [wire({ transport: { id: 1, from: 'ST0001', to: 'AA0001', stage: 'flying' as never, paused: false } })] }],
+    ['ID が空', { version: 1, agvs: [json(wire({ id: '' }))] }],
+    ['知らない状態', { version: 1, agvs: [json(wire({ state: 'sleeping' as never }))] }],
+    ['知らないコントロールステータス', { version: 1, agvs: [json(wire({ control: 'remote' as never }))] }],
+    ['向きが範囲の外', { version: 1, agvs: [json(wire({ heading: 360 }))] }],
+    ['パネルと向きの片方だけ', { version: 1, agvs: [json(wire({ heading: null }))] }],
+    ['充電残量が範囲の外', { version: 1, agvs: [json(wire({ batteryPercent: 101 }))] }],
+    ['予約が並びでない', { version: 1, agvs: [json(wire({ reservedPanels: 'P3' as never }))] }],
+    ['経路に空のパネル', { version: 1, agvs: [json(wire({ route: ['P3', ''] }))] }],
+    ['知らないマニュアルの様子', { version: 1, agvs: [json(wire({ manual: 'running' as never }))] }],
+    ['知らない待ち方', { version: 1, agvs: [json(wire({ waiting: { kind: 'sleeping' } as never }))] }],
+    ['順番待ちに相手がない', { version: 1, agvs: [json(wire({ waiting: { kind: 'turn', agv: null, panel: 'P5' } as never }))] }],
+    ['知らない搬送の段階', { version: 1, agvs: [json(wire({ transport: { id: 1, from: 'ST0001', to: 'AA0001', stage: 'flying' as never, paused: false } }))] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseAgvs(value)).toThrow();
   });
@@ -53,7 +62,7 @@ describe('toAgvDetails', () => {
   });
 
   it('待っているわけが届いていなければ、待っていないとする', () => {
-    const { waiting: _, ...old } = wire();
+    const { waiting: _, ...old } = json(wire());
 
     expect(parseAgvs({ version: 1, agvs: [old] }).agvs[0]?.waiting).toEqual({ kind: 'none', agv: null, panel: null });
   });

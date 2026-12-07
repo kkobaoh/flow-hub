@@ -15,7 +15,7 @@ flowchart LR
     Api["FlowHub.Api<br/>（画面からの AGV の操作、<br/>AGV の登録、画面への様子）"]
 
     subgraph traffic["FlowHub.Traffic"]
-        Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、AgvView、<br/>AgvId、ControlStatus、イベント"]
+        Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、AgvView、<br/>AgvSerialNumber、ControlStatus、イベント"]
         Service["Application<br/>TrafficService、AgvLink、TrafficStore"]
         Domain["Domain<br/>AgvOperation、AgvTravel、PanelReservations、<br/>PassingOrderGate、WaitCycles"]
         Repo["Infrastructure<br/>DbTrafficRepository"]
@@ -101,7 +101,7 @@ classDiagram
     }
     class AgvTravel {
         <<走行：区間と指示と位置>>
-        AgvId Id
+        AgvSerialNumber Id
         Pose? 位置
         CarrierState キャリア
         long 累計の走行距離

@@ -127,7 +127,7 @@ function parseTransport(value: unknown): TransportData {
     throw new TypeError(`${what}段階がわかりません（${String(value.stage)}）。`);
   }
   const stage = value.stage as TransportListStage;
-  const agv = value.agv === null ? null : text(value.agv, `${what}AGV`);
+  const agv = value.agvSerialNumber === null ? null : text(value.agvSerialNumber, `${what}AGV`);
   if ((stage === 'waiting') !== (agv === null)) {
     throw new TypeError(`${what}AGV と段階が合いません。`);
   }

@@ -15,8 +15,8 @@ public class ParkingPlannerTests
 
     private static AgvDispatch Agv(string id, int? battery = null)
     {
-        var agvId = new AgvSerialNumber(id);
-        var agv = new AgvDispatch(agvId, new CarrierTypeId("CT"), Policy, new AgvCharging(agvId, Policy));
+        var agvSerialNumber = new AgvSerialNumber(id);
+        var agv = new AgvDispatch(agvSerialNumber, new CarrierTypeId("CT"), Policy, new AgvCharging(agvSerialNumber, Policy));
         if (battery is { } percent)
         {
             agv.Charging.OnBatteryChanged(percent, new AgvSituation(false, false));
