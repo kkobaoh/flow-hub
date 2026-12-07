@@ -211,6 +211,20 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 寄り道させたことは選んだわけと一緒に情報としてログに残し画面では知らせない()
+    {
+        var (logs, notices) = await PublishAllAsync(new AgvDetoured(EventMetadata.Start("transport:7", Time), new AgvId("AGV-2"), new PanelId("SB"), "必要時刻の遅い順に選びました。"));
+
+        var log = Assert.Single(logs);
+        Assert.Equal(LogLevel.Information, log.Level);
+        Assert.Contains("AGV-2", log.Message, StringComparison.Ordinal);
+        Assert.Contains("SB", log.Message, StringComparison.Ordinal);
+        Assert.Contains("必要時刻の遅い順に選びました。", log.Message, StringComparison.Ordinal);
+        Assert.Contains("transport:7", log.Message, StringComparison.Ordinal);
+        Assert.Empty(notices);
+    }
+
+    [Fact]
     public void 警告のイベントを購読する()
     {
         var subscriptions = new EventSubscriptions();
@@ -218,7 +232,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

@@ -280,10 +280,31 @@ public class WaitCycleWatchTests
         Assert.Empty(events.Published.OfType<AgvEscaped>());
     }
 
-    [Fact]
-    public async Task 互いに相手のいる行き止まりを行き先にして計画が立たない2台も待ちの輪として逃がす()
+    /// <summary>
+    /// 寄り道で解かない計画の代わり。本物の計画が寄り道で解いたら、寄り道のない「互いを塞いでいて行けない」結果に差し替える
+    /// （寄り道が成り立たないのに逃がせる場面は、本物の計画では作りにくいため）。
+    /// </summary>
+    private sealed class NoDetourPlanner : IPathPlanner
     {
-        // 交差点 M の北に受け渡しパネル D1、南に受け渡しパネル ST、東に待機パネル S。本物の全台の計画を使う
+        private readonly PrioritizedPlanner _real = new(TimeProvider.System);
+
+        public PlanningResult Plan(PlanningRequest request)
+        {
+            var result = _real.Plan(request);
+            if (!result.Plans.Any(plan => plan.Detour is DetourVia))
+            {
+                return result;
+            }
+
+            var ids = request.Agents.Select(agent => agent.Id).ToArray();
+            var plans = request.Agents.Select(agent => new AgentPlan(agent.Id, PlanStatus.Blocked, []) { BlockedBy = [.. ids.Where(id => id != agent.Id)] }).ToArray();
+            return new PlanningResult(plans, request.Agents.ToDictionary(agent => agent.Pose.NodeId, agent => (IReadOnlyList<string>)[agent.Id]));
+        }
+    }
+
+    /// <summary>交差点 M の北に受け渡しパネル D1、南に受け渡しパネル ST、東に待機パネル S。</summary>
+    private static IMapEditor Cross()
+    {
         var store = InMemoryMap.Create();
         store.Publish(MapSnapshot.Create(
             [
@@ -297,9 +318,41 @@ public class WaitCycleWatchTests
                 new Connection(P("M"), P("ST"), 800, new Heading(180), OneWay: false),
                 new Connection(P("M"), P("S"), 800, new Heading(90), OneWay: false),
             ]).Snapshot!);
+        return store;
+    }
+
+    [Fact]
+    public async Task 互いに相手のいる行き止まりを行き先にした2台は寄り道で解き待ちの輪にしない()
+    {
         var clock = new ManualTimeProvider();
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(store, events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
+        var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
+        await ReadyAsync(service, Agv1, new Pose("D1", 0));
+        await ReadyAsync(service, Agv2, new Pose("ST", 180));
+        service.SetHasTransport(Agv1, true);
+        service.SetHasTransport(Agv2, true);
+
+        await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None);
+        await service.MapPublishedAsync(None); // 立て直しても、同じ寄り道は知らせ直さない
+        clock.Advance(Delay);
+        clock.Advance(Delay);
+
+        var detoured = Assert.Single(events.Published.OfType<AgvDetoured>());
+        Assert.Equal((Agv2, P("S")), (detoured.Agv, detoured.Standby)); // 必要時刻が遅いほう
+        Assert.Contains("必要時刻", detoured.Reason, StringComparison.Ordinal);
+        Assert.Equal([P("ST"), P("M"), P("S"), P("M"), P("D1")], service.GetAgv(Agv2).RoutePanels); // 経路が待機パネルを通る（同じ区間を2回並べない）
+        Assert.IsType<NotWaiting>(service.GetAgv(Agv2).Waiting);
+        Assert.Empty(events.Published.OfType<WaitCycleDetected>());
+        Assert.Empty(events.Published.OfType<AgvEscaped>());
+    }
+
+    [Fact]
+    public async Task 互いに相手のいる行き止まりを行き先にして計画が立たない2台も待ちの輪として逃がす()
+    {
+        var clock = new ManualTimeProvider();
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: new NoDetourPlanner());
         await ReadyAsync(service, Agv1, new Pose("D1", 0));
         await ReadyAsync(service, Agv2, new Pose("ST", 180));
         service.SetHasTransport(Agv1, true);

@@ -1,0 +1,149 @@
+using FlowHub.PathPlanning.Contracts;
+
+namespace FlowHub.PathPlanning.Tests;
+
+/// <summary>
+/// 互いを塞いで行けない AGV の片方を、待機パネルに寄り道させて解くテスト（docs/domain.md「互いを塞いで行けない AGV」）。
+/// </summary>
+/// <remarks>
+/// 交差点 M の北（0度）に受け渡しパネル D1、南（180度）に受け渡しパネル ST、東（90度）に待機パネル S1、西（270度）に待機パネル S2（S1 より遠い）。
+/// </remarks>
+public class DetourTests
+{
+    private static readonly AgentMotion Motion = new(500, 250, 90);
+
+    private static PlanningNode Normal(string id) => new(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false);
+
+    private static PlanningNode Standby(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true, IsStandby: true);
+
+    private static PlanningNode Transfer(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true);
+
+    private static PlanningEdge Edge(string from, string to, int heading, int distance = 800) => new(from, to, distance, heading, OneWay: false);
+
+    private static PlanningAgent Mover(string id, string node, int heading, string goal, double? dueMinutes = null) =>
+        new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: false)
+        {
+            Due = dueMinutes is { } minutes ? DueTime.In(TimeSpan.FromMinutes(minutes)) : DueTime.None,
+        };
+
+    private static PlanningResult Plan(PlanningMap map, PlanningAgent[] agents, params PlanningObstacle[] obstacles) =>
+        new PrioritizedPlanner().Plan(new PlanningRequest(map, agents, obstacles, ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
+
+    private static AgentPlan PlanOf(PlanningResult result, string agent) => result.Plans.Single(p => p.AgentId == agent);
+
+    private static string[] Visits(AgentPlan plan) => [.. plan.Actions.Select(a => a.Action).OfType<MoveAction>().Select(m => m.To)];
+
+    private static PlanningMap Cross(bool withS1 = true, bool withS2 = true)
+    {
+        var nodes = new List<PlanningNode> { Normal("M"), Transfer("D1"), Transfer("ST") };
+        var edges = new List<PlanningEdge> { Edge("M", "D1", 0), Edge("M", "ST", 180) };
+        if (withS1)
+        {
+            nodes.Add(Standby("S1"));
+            edges.Add(Edge("M", "S1", 90));
+        }
+
+        if (withS2)
+        {
+            nodes.Add(Standby("S2"));
+            edges.Add(Edge("M", "S2", 270, distance: 1200));
+        }
+
+        return new PlanningMap(nodes, edges);
+    }
+
+    [Fact]
+    public void 互いの位置を行き先にした2台は必要時刻の遅いほうを一番近い待機パネルに寄り道させて両方行ける()
+    {
+        var result = Plan(Cross(), [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)]);
+
+        var agv1 = PlanOf(result, "AGV-1");
+        var agv2 = PlanOf(result, "AGV-2");
+        Assert.Equal(PlanStatus.Planned, agv1.Status);
+        Assert.Equal(PlanStatus.Planned, agv2.Status);
+        Assert.Equal(["M", "ST"], Visits(agv1));
+        Assert.Equal(["M", "S1", "M", "D1"], Visits(agv2));
+        Assert.IsType<NoDetour>(agv1.Detour);
+        var detour = Assert.IsType<DetourVia>(agv2.Detour);
+        Assert.Equal("S1", detour.Standby);
+        Assert.Contains("必要時刻", detour.Reason, StringComparison.Ordinal);
+        Assert.Contains("S1", detour.Reason, StringComparison.Ordinal);
+        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["ST"]); // AGV-2 が出てから、AGV-1 が入る
+        Assert.Equal(["AGV-1", "AGV-2"], result.PassingOrder["D1"]);
+    }
+
+    [Fact]
+    public void 寄り道するのは頼みの並び順によらず必要時刻の遅いほう()
+    {
+        var result = Plan(Cross(), [Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9), Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5)]);
+
+        Assert.IsType<DetourVia>(PlanOf(result, "AGV-2").Detour);
+        Assert.IsType<NoDetour>(PlanOf(result, "AGV-1").Detour);
+    }
+
+    [Fact]
+    public void 搬送のない移動を搬送より先に寄り道させ同じならIDの順に選ぶ()
+    {
+        var noDue = Plan(Cross(), [Mover("AGV-1", "D1", 0, goal: "ST"), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)]);
+        Assert.Contains("搬送のない", Assert.IsType<DetourVia>(PlanOf(noDue, "AGV-1").Detour).Reason, StringComparison.Ordinal);
+        Assert.Equal(PlanStatus.Planned, PlanOf(noDue, "AGV-2").Status);
+
+        var same = Plan(Cross(), [Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 5), Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5)]);
+        Assert.IsType<DetourVia>(PlanOf(same, "AGV-1").Detour);
+        Assert.IsType<NoDetour>(PlanOf(same, "AGV-2").Detour);
+    }
+
+    [Fact]
+    public void 近い待機パネルがふさがっていれば次に近い空いている待機パネルに寄り道する()
+    {
+        var result = Plan(
+            Cross(),
+            [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)],
+            new PlanningObstacle("AGV-9", ["S1"]));
+
+        Assert.Equal("S2", Assert.IsType<DetourVia>(PlanOf(result, "AGV-2").Detour).Standby);
+        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AGV-1").Status);
+    }
+
+    [Fact]
+    public void 空いている待機パネルがなければ寄り道させず塞がれていて行けないままにする()
+    {
+        var result = Plan(Cross(withS1: false, withS2: false), [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)]);
+
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-2").Status);
+        Assert.Equal(["AGV-2"], PlanOf(result, "AGV-1").BlockedBy);
+        Assert.IsType<NoDetour>(PlanOf(result, "AGV-2").Detour);
+    }
+
+    [Fact]
+    public void 動かせないAGVに塞がれているだけなら寄り道させない()
+    {
+        // AGV-1 を塞いでいるのは障害物（寄り道しても行けない）。互いを塞いではいない
+        var result = Plan(Cross(), [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5)], new PlanningObstacle("AGV-9", ["ST"]));
+
+        var plan = PlanOf(result, "AGV-1");
+        Assert.Equal(PlanStatus.Blocked, plan.Status);
+        Assert.Empty(plan.Actions);
+        Assert.IsType<NoDetour>(plan.Detour);
+    }
+
+    [Fact]
+    public void 三台が輪になって互いを塞いでいても1台ずつ寄り道させて全台行ける()
+    {
+        // 交差点 M のまわりに行き止まり A、B、C と、待機パネル S1、S2。A→B、B→C、C→A へ行きたい
+        var map = new PlanningMap(
+            [Normal("M"), Normal("X"), Transfer("A"), Transfer("B"), Transfer("C"), Standby("S1"), Standby("S2")],
+            [Edge("M", "A", 0), Edge("M", "B", 90), Edge("M", "X", 180), Edge("X", "C", 180), Edge("X", "S1", 90), Edge("X", "S2", 270)]);
+
+        var result = Plan(map,
+        [
+            Mover("AGV-1", "A", 0, goal: "B", dueMinutes: 5),
+            Mover("AGV-2", "B", 90, goal: "C", dueMinutes: 6),
+            Mover("AGV-3", "C", 180, goal: "A", dueMinutes: 7),
+        ]);
+
+        Assert.All(result.Plans, plan => Assert.Equal(PlanStatus.Planned, plan.Status));
+        Assert.IsType<DetourVia>(PlanOf(result, "AGV-3").Detour);
+    }
+}

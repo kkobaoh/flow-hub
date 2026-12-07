@@ -646,9 +646,10 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
             _ => new Pose(completion.Arrived!.Value, Position.Heading),
         };
 
-        // 異常のときは予約を保つ
+        // 異常のときは予約を保つ。渡した指示（取り消せない）の残りでもう一度通るパネルも保つ。
+        // まだ渡していない区間で通るパネルは手放し、その区間を渡すときに予約し直す（寄り道した AGV が、通路を塞ぎ続けないように）
         var current = new PanelId(Position.NodeId);
-        if (!_error && left != current && !RemainingPanels().Contains(left))
+        if (!_error && left != current && !PanelsOf(remaining).Contains(left))
         {
             reservations.Release(Id, left);
         }
@@ -818,8 +819,16 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// </summary>
     private HashSet<PanelId> RemainingPanels()
     {
-        var panels = new HashSet<PanelId>(_remainingSections.SelectMany(s => s.Panels));
-        foreach (var step in _active?.Remaining ?? [])
+        var panels = PanelsOf(_active?.Remaining ?? []);
+        panels.UnionWith(_remainingSections.SelectMany(s => s.Panels));
+        return panels;
+    }
+
+    /// <summary>動作の並びが、これから入るパネル。</summary>
+    private static HashSet<PanelId> PanelsOf(IEnumerable<TravelCommand> steps)
+    {
+        var panels = new HashSet<PanelId>();
+        foreach (var step in steps)
         {
             if (step is ForwardCommand forward)
             {

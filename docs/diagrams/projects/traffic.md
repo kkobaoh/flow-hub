@@ -83,7 +83,7 @@ flowchart LR
     Timer --> U10
 ```
 
-- 知らせたことは、イベント（`AgvArrived`、`CarrierLowered`、`CarrierRaised`、`AgvStopped`、`AgvResumed`、`AgvFaulted`、`AgvPositionResetCompleted`、`AgvBatteryChanged`、`ChargingPortReleased`、`ManualStepsDropped`、`AgvAutoRegistered`、`AgvReportIgnored`、`WaitCycleDetected`、`AgvEscaped`、`EscapeImpossible`）で、配車と組み立て（画面の知らせ）に届けます。
+- 知らせたことは、イベント（`AgvArrived`、`CarrierLowered`、`CarrierRaised`、`AgvStopped`、`AgvResumed`、`AgvFaulted`、`AgvPositionResetCompleted`、`AgvBatteryChanged`、`ChargingPortReleased`、`ManualStepsDropped`、`AgvAutoRegistered`、`AgvReportIgnored`、`WaitCycleDetected`、`AgvEscaped`、`AgvDetoured`、`EscapeImpossible`）で、配車と組み立て（画面の知らせ）に届けます。
 
 ## ドメインモデル
 

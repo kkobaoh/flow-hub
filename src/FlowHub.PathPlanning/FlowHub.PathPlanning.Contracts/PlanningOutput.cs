@@ -43,6 +43,19 @@ public enum PlanStatus
     Blocked,
 }
 
+/// <summary>計画で、待機パネルに寄り道させたか。</summary>
+public abstract record PlanDetour;
+
+/// <summary>寄り道させていない。</summary>
+public sealed record NoDetour : PlanDetour;
+
+/// <summary>
+/// 互いを塞いで行けない AGV を解くために、この AGV を待機パネルに寄り道させてから、行き先へ向かわせる。
+/// </summary>
+/// <param name="Standby">寄り道する待機パネル。</param>
+/// <param name="Reason">この AGV と待機パネルを選んだ理由（ログに出す）。</param>
+public sealed record DetourVia(string Standby, string Reason) : PlanDetour;
+
 /// <summary>
 /// AGV ごとの計画。
 /// </summary>
@@ -54,6 +67,9 @@ public sealed record AgentPlan(string AgentId, PlanStatus Status, IReadOnlyList<
     /// 行き先までの一番近い経路の上（行き先を含む）に、計画で止まり続けることになっている AGV（ID の順）。それ以外のときは空。
     /// </summary>
     public IReadOnlyList<string> BlockedBy { get; init; } = [];
+
+    /// <summary>待機パネルに寄り道させたか（寄り道の動作は <see cref="Actions"/> に入っている）。</summary>
+    public PlanDetour Detour { get; init; } = new NoDetour();
 }
 
 /// <summary>

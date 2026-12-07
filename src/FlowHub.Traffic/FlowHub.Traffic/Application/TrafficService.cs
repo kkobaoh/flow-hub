@@ -333,24 +333,8 @@ public sealed class TrafficService(
     }
 
     /// <summary>走る予定の経路（今のパネルから、渡した区間と、まだ渡していない区間をつないで行き先まで）。走る予定がなければ空。</summary>
-    private static PanelId[] RoutePanelsOf(AgvTravel travel)
-    {
-        if (travel.RemainingRoutePanels is not { } committed)
-        {
-            return [];
-        }
-
-        var panels = new List<PanelId>(committed);
-        foreach (var panel in travel.RemainingSections.SelectMany(section => section.Panels))
-        {
-            if (panels[^1] != panel)
-            {
-                panels.Add(panel);
-            }
-        }
-
-        return panels.Count < 2 ? [] : [.. panels];
-    }
+    private static PanelId[] RoutePanelsOf(AgvTravel travel) =>
+        travel.RemainingRoutePanels is { Count: >= 2 } panels ? [.. panels] : [];
 
     /// <summary>
     /// AGV の今の位置から、パネルまでの移動コスト（所要時間）。経路が見つからなければ null。予約は考えない。
@@ -1183,6 +1167,12 @@ public sealed class TrafficService(
         foreach (var (entry, plan) in ordered.Zip(result.Plans))
         {
             entry.SetPlanResult(entry.Destination is null ? null : plan.Status, [.. plan.BlockedBy.Select(id => new AgvId(id))]);
+            if (entry.ChangeDetour(plan.Detour) && plan.Detour is DetourVia detour)
+            {
+                var agv = entry.Travel.Id;
+                entry.PendingEvents.Add(metadata => new AgvDetoured(metadata, agv, new PanelId(detour.Standby), detour.Reason));
+            }
+
             var travel = entry.Travel;
             IReadOnlyList<TravelSection> sections = plan.Status == PlanStatus.Planned
                 ? TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions.Skip(travel.CommittedCommands.Count)), specialPanels)
@@ -1236,6 +1226,7 @@ public sealed class TrafficService(
 
         _passingGate.Append(travel.Id, result.PassingOrder);
         entry.SetPlanResult(plan.Status, []);
+        entry.ChangeDetour(plan.Detour);
         var sections = TravelSectionBuilder.Build(travel.PlanningStart, ToRouteSteps(travel.PlanningStart, plan.Actions), SpecialPanelHeadings());
         if (sections.Count > 0)
         {

@@ -194,4 +194,21 @@ public class AgvOperationTests
         Assert.Null(agv.PlanStatus);
         Assert.Empty(agv.BlockedBy);
     }
+
+    [Fact]
+    public void 寄り道は新しく始まったときだけ知らせ行き先を捨てたら忘れる()
+    {
+        var agv = Idle(Agv1);
+        agv.Destination = new PanelId("S");
+        var viaW = new DetourVia("W", "わけ");
+
+        Assert.True(agv.ChangeDetour(viaW));
+        Assert.False(agv.ChangeDetour(new DetourVia("W", "立て直しても同じ"))); // 同じ待機パネルへの寄り道が続いている
+        Assert.True(agv.ChangeDetour(new DetourVia("E", "別の待機パネル")));
+        Assert.False(agv.ChangeDetour(new NoDetour()));
+
+        agv.ChangeDetour(viaW);
+        agv.DropDestination();
+        Assert.True(agv.ChangeDetour(viaW)); // 忘れているので、また新しい寄り道
+    }
 }

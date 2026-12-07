@@ -97,6 +97,13 @@ public enum IgnoredReportReason
 public sealed record WaitCycleDetected(EventMetadata Metadata, IReadOnlyList<AgvId> Agvs) : IIntegrationEvent;
 
 /// <summary>
+/// 全台の計画で、互いを塞いで行けない AGV を解くために、この AGV を待機パネルに寄り道させてから行き先へ向かわせることにした。
+/// ふつうの計画のうちなので、画面では知らせず、選んだ理由をログに残す。
+/// </summary>
+/// <param name="Reason">その AGV と待機パネルを選んだ理由。</param>
+public sealed record AgvDetoured(EventMetadata Metadata, AgvId Agv, PanelId Standby, string Reason) : IIntegrationEvent;
+
+/// <summary>
 /// 計画を立て直しても待ちの輪が解けないので、輪の中の1台を待機パネルへ逃がした。待機パネルに着いたら、もとの行き先へ向かう。
 /// </summary>
 /// <param name="Reason">その AGV と待機パネルを選んだ理由。</param>

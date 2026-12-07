@@ -44,6 +44,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
         subscriptions.Subscribe(() => new WaitCycleDetectedNotifier(loggerFactory.CreateLogger<WaitCycleDetectedNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvEscapedNotifier(loggerFactory.CreateLogger<AgvEscapedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvDetouredLogger(loggerFactory.CreateLogger<AgvDetouredLogger>()));
         subscriptions.Subscribe(() => new EscapeImpossibleNotifier(loggerFactory.CreateLogger<EscapeImpossibleNotifier>(), notices));
 
         // 消耗品の管理から
@@ -412,6 +413,23 @@ internal sealed partial class AgvEscapedNotifier(ILogger<AgvEscapedNotifier> log
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "待ちの輪を解くために、{Agv} を待機パネル {Standby} へ逃がしました。理由：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, string standby, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>
+/// 全台の計画で、互いを塞いで行けない AGV の1台を、待機パネルに寄り道させた。ふつうの計画のうちなので、画面では知らせず、選んだ理由をログに残す（基本の原則5）。
+/// </summary>
+internal sealed partial class AgvDetouredLogger(ILogger<AgvDetouredLogger> logger) : IEventSubscriber<AgvDetoured>
+{
+    public Task HandleAsync(AgvDetoured integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.Value, integrationEvent.Standby.Value, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} を、待機パネル {Standby} に寄り道させてから行き先へ向かわせます。選んだわけ：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, string standby, string reason, Guid eventId, string correlationId, Guid? causationId);
 }
 

@@ -64,6 +64,19 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// </summary>
     public IReadOnlyList<AgvId> BlockedBy { get; private set; } = [];
 
+    /// <summary>全台の計画で、待機パネルに寄り道させているか（寄り道を知らせるのは、新しく始まったときだけにするために覚える）。</summary>
+    public PlanDetour Detour { get; private set; } = new NoDetour();
+
+    /// <summary>計画の寄り道を覚える。</summary>
+    /// <returns>新しく寄り道が始まったか（寄り道していなかった、または別の待機パネルへの寄り道に変わった）。</returns>
+    public bool ChangeDetour(PlanDetour detour)
+    {
+        ArgumentNullException.ThrowIfNull(detour);
+        var started = detour is DetourVia { Standby: var standby } && !(Detour is DetourVia { Standby: var before } && before == standby);
+        Detour = detour;
+        return started;
+    }
+
     /// <summary>行き先への計画の結果を設定する。塞いでいる AGV は、塞がれていて行けないときだけ持つ。</summary>
     public void SetPlanResult(PlanStatus? status, IReadOnlyList<AgvId> blockedBy)
     {
@@ -157,6 +170,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     {
         Destination = null;
         EscapingTo = null;
+        Detour = new NoDetour();
         SetPlanResult(null, []);
         if (Travel.RemainingSections.Count > 0)
         {

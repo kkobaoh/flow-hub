@@ -332,6 +332,33 @@ public class AgvTravelTests
     }
 
     [Fact]
+    public void まだ渡していない区間でもう一度通るパネルは通り過ぎたら手放し渡すときに予約し直す()
+    {
+        // A→B→C と進んで C で 180度へ回転し、C→B と戻る。区間は [A→B→C, 回転] と [C→B] の2つ
+        var gate = new SwitchableTurnGate();
+        var reservations = new PanelReservations();
+        var travel = new AgvTravel(Agv1, reservations, turnGate: gate);
+        travel.ResetPosition(new Pose("A", 0));
+        travel.OnCommandRequest(NoneReceived);
+        travel.OnPositionResetCompleted(1);
+        travel.SetRoute(TravelSectionBuilder.Build(
+            new Pose("A", 0),
+            [Forward("A", "B", 0), Forward("B", "C", 0), Rotate("C", 180), Forward("C", "B", 180)]));
+        travel.OnCommandRequest(1);
+        gate.IsOpen = false; // 次の区間は、まだ渡さない（ほかの AGV が先に通る番）
+
+        travel.OnMoveCompleted(2, MoveDirection.Forward, P("B"));
+        travel.OnMoveCompleted(2, MoveDirection.Forward, P("C"));
+        travel.OnRotationCompleted(2, 180);
+        var whileWaiting = reservations.ReservedBy(Agv1).ToArray();
+        gate.IsOpen = true;
+        travel.TryDispatchNext();
+
+        Assert.Equal([P("C")], whileWaiting); // B は、戻りの区間を渡すまで、ほかの AGV が通れる
+        Assert.Equal([P("B"), P("C")], reservations.ReservedBy(Agv1).OrderBy(p => p.Value, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void 走っている間でもまだ渡していない区間は入れ替えられる()
     {
         // A→B→C で 90度へ回転する区間を走っている。残りを C→D から、C で 180度へ回転して B へ戻る経路に入れ替える
