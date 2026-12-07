@@ -15,7 +15,7 @@ function el(container: HTMLElement, id: string): Element {
 describe('MapCanvas の装置とステーション', () => {
   it('外形を、受け渡しパネルに重ねて描く（床の下にあるので、点線で透かす）', () => {
     const { container } = render(<MapCanvas layout={sampleLayout} equipment={sampleEquipment} />);
-    const outline = el(container, 'DEV-1').querySelector('[data-outline]');
+    const outline = el(container, 'AA0001').querySelector('[data-outline]');
 
     expect(outline?.getAttribute('stroke-dasharray')).not.toBeNull();
     expect(outline?.getAttribute('x')).toBe('3050');
@@ -25,16 +25,16 @@ describe('MapCanvas の装置とステーション', () => {
   it('押せる印にし、名前と気をつけることを読み上げる', () => {
     const { container } = render(<MapCanvas layout={sampleLayout} equipment={sampleEquipment} />);
 
-    expect(el(container, 'DEV-1').getAttribute('role')).toBe('button');
-    expect(el(container, 'DEV-1').getAttribute('aria-label')).toBe('DEV-1（回収待ち 2、ID 食い違い）');
-    expect(el(container, 'DEV-3').getAttribute('aria-label')).toBe('DEV-3');
+    expect(el(container, 'AA0001').getAttribute('role')).toBe('button');
+    expect(el(container, 'AA0001').getAttribute('aria-label')).toBe('AA0001（回収待ち 2、ID 食い違い）');
+    expect(el(container, 'CC0001').getAttribute('aria-label')).toBe('CC0001');
   });
 
   it('気をつけることがあれば、札を出す', () => {
     const { container } = render(<MapCanvas layout={sampleLayout} equipment={sampleEquipment} />);
 
-    expect([...el(container, 'DEV-1').querySelectorAll('[data-tag]')].map((t) => t.textContent)).toEqual(['回収待ち 2', 'ID 食い違い']);
-    expect(el(container, 'DEV-3').querySelectorAll('[data-tag]')).toHaveLength(0);
+    expect([...el(container, 'AA0001').querySelectorAll('[data-tag]')].map((t) => t.textContent)).toEqual(['回収待ち 2', 'ID 食い違い']);
+    expect(el(container, 'CC0001').querySelectorAll('[data-tag]')).toHaveLength(0);
   });
 
   it('押すと選び、マウスを乗せたことを知らせる', () => {
@@ -45,12 +45,12 @@ describe('MapCanvas の装置とステーション', () => {
     );
 
     click(el(container, 'ST-1'));
-    pressKey(el(container, 'DEV-2'), 'Enter');
-    hover(el(container, 'DEV-1'), true);
-    hover(el(container, 'DEV-1'), false);
+    pressKey(el(container, 'BB0001'), 'Enter');
+    hover(el(container, 'AA0001'), true);
+    hover(el(container, 'AA0001'), false);
 
-    expect(onSelectEquipment.mock.calls).toEqual([['ST-1'], ['DEV-2']]);
-    expect(onHighlightEquipment.mock.calls).toEqual([['DEV-1'], [null]]);
+    expect(onSelectEquipment.mock.calls).toEqual([['ST-1'], ['BB0001']]);
+    expect(onHighlightEquipment.mock.calls).toEqual([['AA0001'], [null]]);
   });
 
   it('選んでいるものと、マウスを乗せているものを見分けられるようにする', () => {
@@ -58,13 +58,13 @@ describe('MapCanvas の装置とステーション', () => {
       <MapCanvas
         layout={sampleLayout}
         equipment={sampleEquipment}
-        selectedEquipment={equipmentId('DEV-1')}
+        selectedEquipment={equipmentId('AA0001')}
         highlightedEquipment={equipmentId('ST-1')}
       />,
     );
 
-    expect(el(container, 'DEV-1').getAttribute('data-emphasis')).toBe('selected');
-    expect(el(container, 'DEV-1').getAttribute('aria-pressed')).toBe('true');
+    expect(el(container, 'AA0001').getAttribute('data-emphasis')).toBe('selected');
+    expect(el(container, 'AA0001').getAttribute('aria-pressed')).toBe('true');
     expect(el(container, 'ST-1').getAttribute('data-emphasis')).toBe('highlighted');
   });
 

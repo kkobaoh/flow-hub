@@ -14,7 +14,7 @@ const st1: StationInventory = {
   panel: panelId('ST'),
   summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 2 }],
   items: [
-    { id: 'T-0111', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'reserved', device: 'DEV-1' } },
+    { id: 'T-0111', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'reserved', device: 'AA0001' } },
     { id: 'T-0110', variety: '[品種A]', condition: '新品', receivedAt: at, state: { kind: 'available' } },
     { id: 'X-9001', variety: null, condition: null, receivedAt: at, state: { kind: 'needsCheck', reason: '登録されていない ID として入ってきました。' } },
   ],
@@ -29,7 +29,7 @@ const st2: StationInventory = {
   items: [],
   emptyPlates: [{ plateType: 'PL', count: 3 }],
   plateRequests: [
-    { request: 4, requestedAt: at, to: 'DEV-2 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: 'ステーションを確かめてください。' },
+    { request: 4, requestedAt: at, to: 'BB0001 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: 'ステーションを確かめてください。' },
   ],
 };
 
@@ -91,7 +91,7 @@ describe('StationPage（ステーションの在庫）', () => {
   it('届ける予約が付いているものは、届け先を出し、出庫は送ってサーバーが断ったら理由を出す', async () => {
     const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
     const { container } = setup({ onShip });
-    expect(rowOf(container, 'T-0111').textContent).toContain('届ける予約あり（DEV-1 へ）');
+    expect(rowOf(container, 'T-0111').textContent).toContain('届ける予約あり（AA0001 へ）');
 
     click(byText(rowOf(container, 'T-0111'), '出庫する'));
     click(byText(container.querySelector('[role="alertdialog"]')!, '出庫する'));
@@ -156,7 +156,7 @@ describe('StationPage（ステーションの在庫）', () => {
     const requests = [...container.querySelectorAll('[aria-labelledby="plate-request-title"] tbody tr')].map((r) => r.textContent);
 
     expect(empty).toEqual(['PL3']);
-    expect(requests).toEqual(['11/20 14:02DEV-2 の置き場所2CT-1 1個応答がないステーションを確かめてください。']);
+    expect(requests).toEqual(['11/20 14:02BB0001 の置き場所2CT-1 1個応答がないステーションを確かめてください。']);
   });
 
   it('プレートを扱わないステーションには、プレートの欄を出さない', () => {

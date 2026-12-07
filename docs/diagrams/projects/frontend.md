@@ -125,7 +125,7 @@ classDiagram
     }
     class Route {
         screen 画面
-        target 選んだもの（#/devices/DEV-2 など）
+        target 選んだもの（#/devices/BB0001 など）
     }
 
     ServerLink ..> ServerHandlers : 届いたものを渡す

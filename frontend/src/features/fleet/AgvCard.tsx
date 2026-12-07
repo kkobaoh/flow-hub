@@ -12,7 +12,7 @@ import type { Permissions } from '../auth/permissions';
 
 /** AGV に割り当て済みの搬送（カードに出す形）。 */
 export interface AgvTransport {
-  /** 番号と搬送元から搬送先（「#12 ST-1 から DEV-1 へ」）。 */
+  /** 番号と搬送元から搬送先（「#12 ST-1 から AA0001 へ」）。 */
   readonly label: string;
   /** 今の段階（「搬送先へ移動」など。一時停止中なら、そう添える）。 */
   readonly step: string;

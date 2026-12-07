@@ -40,7 +40,7 @@ function setup(overrides: Partial<MapEditPageProps> = {}) {
       draftVersion={4}
       savedAt={new Date('2026-11-21T10:12:00')}
       publishedVersion={3}
-      equipment={[{ id: 'DEV-1', panel: 'D1' }]}
+      equipment={[{ id: 'AA0001', panel: 'D1' }]}
       heights={{ D1: { heightMm: 320, source: 'measured', at: new Date('2026-11-20T09:00:00') } }}
       running={false}
       travelingAgvs={[]}
@@ -128,7 +128,7 @@ describe('MapEditPage（マップの編集）', () => {
     const { container, onSaveHeight, onDirtyChange } = setup();
 
     click(target(container, 'D1'));
-    expect(side(container).textContent).toContain('DEV-1');
+    expect(side(container).textContent).toContain('AA0001');
     expect(side(container).textContent).toContain('AGV が測った値');
     change(side(container).querySelector<HTMLInputElement>('input[aria-label="キャリアの高さ"]')!, '350');
     click(byText(side(container), '高さを保存する'));

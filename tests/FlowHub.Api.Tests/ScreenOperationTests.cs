@@ -8,7 +8,7 @@ public class ScreenOperationTests
 {
     [Theory]
     [InlineData("POST", "/transports/3/cancel", true)]
-    [InlineData("POST", "/devices/DEV-1/stocker-setting", true)]
+    [InlineData("POST", "/devices/AA0001/stocker-setting", true)]
     [InlineData("DELETE", "/consumables/T-1", true)]
     [InlineData("GET", "/consumables/T-1/history", false)]
     [InlineData("POST", "/identity/user/logout", false)]

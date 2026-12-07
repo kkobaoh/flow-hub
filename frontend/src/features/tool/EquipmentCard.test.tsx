@@ -6,7 +6,7 @@ import { EquipmentCard, type EquipmentCardProps, type EquipmentDetail } from './
 import { initialRoles } from '../auth/permissions';
 
 const device: EquipmentDetail = {
-  id: equipmentId('DEV-1'),
+  id: equipmentId('AA0001'),
   kind: 'device',
   panel: panelId('D1'),
   outlineMm: { x: 3050, y: 2900, width: 900, height: 2100 },
@@ -49,7 +49,7 @@ describe('EquipmentCard', () => {
     const onClose = vi.fn();
     const { container } = render(<EquipmentCard {...props({ onClose })} />);
 
-    expect(container.querySelector('h2')?.textContent).toBe('DEV-1');
+    expect(container.querySelector('h2')?.textContent).toBe('AA0001');
     expect(container.textContent).toContain('装置（受け渡しパネル D1）');
     click(container.querySelector('button[aria-label="閉じる"]')!);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -101,8 +101,8 @@ describe('EquipmentCard', () => {
     click(byText(stationCard.container, 'ステーションの在庫を開く'));
 
     expect(onOpen.mock.calls).toEqual([
-      ['devices', 'DEV-1'],
-      ['devices', 'DEV-1'],
+      ['devices', 'AA0001'],
+      ['devices', 'AA0001'],
       ['station', 'ST-1'],
       ['station', 'ST-1'],
     ]);

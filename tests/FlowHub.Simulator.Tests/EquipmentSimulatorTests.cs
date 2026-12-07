@@ -12,7 +12,7 @@ namespace FlowHub.Simulator.Tests;
 public class EquipmentSimulatorTests
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    private static readonly DeviceSerialNumber Device = new("DEV-1");
+    private static readonly DeviceSerialNumber Device = new("AA0001");
     private static readonly StationId Station1 = new("ST-1");
     private static readonly StationId Station2 = new("ST-2");
     private static readonly VarietyId Variety = new("V");
@@ -198,7 +198,7 @@ public class EquipmentSimulatorTests
 
         Assert.Equal(0, before);
         // 降ろしたものは、完了のあと、指示された入れ先のスロットに入れたと知らせる
-        Assert.Equal(["完了 7 C-1,C-2", "入れた DEV-1 C-1 1-1", "入れた DEV-1 C-2 1-2"], target.Calls);
+        Assert.Equal(["完了 7 C-1,C-2", "入れた AA0001 C-1 1-1", "入れた AA0001 C-2 1-2"], target.Calls);
     }
 
     [Fact]
@@ -446,7 +446,7 @@ public class EquipmentSimulatorTests
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(299));
         Assert.Single(target.Calls);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
-        Assert.Equal(["完了 7 C-1", "回収の指示 DEV-1 1"], target.Calls);
+        Assert.Equal(["完了 7 C-1", "回収の指示 AA0001 1"], target.Calls);
     }
 
     [Fact]

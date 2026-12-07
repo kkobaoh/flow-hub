@@ -21,7 +21,7 @@ public class SerialNumberTests
     }
 
     [Theory]
-    [InlineData("DEV-1")] // これまでの ID の形
+    [InlineData("D-1")] // これまでの ID のような形（記号と番号）
     [InlineData("dr0001")] // 小文字
     [InlineData("DR001")] // 数字が3桁
     [InlineData("DR00001")] // 数字が5桁

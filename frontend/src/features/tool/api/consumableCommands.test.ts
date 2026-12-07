@@ -3,8 +3,8 @@ import { consumableCommandRequest, consumableNotice, sendConsumableCommand } fro
 
 describe('consumableCommandRequest（消耗品の操作を、サーバーの窓口へ送る形にする）', () => {
   it('ストッカーの設定は、品種ごとの個数と装置ごとの優先度を送る', () => {
-    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 2, priority: 1 }] })).toEqual({
-      path: '/devices/DEV-1/stocker-setting',
+    expect(consumableCommandRequest({ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 2, priority: 1 }] })).toEqual({
+      path: '/devices/AA0001/stocker-setting',
       body: { counts: [{ variety: 'DR-5', count: 2, priority: 1 }] },
     });
   });
@@ -13,27 +13,27 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
     expect(
       consumableCommandRequest({
         kind: 'stockerSetting',
-        device: 'DEV-2',
+        device: 'BB0001',
         counts: [],
         places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }],
       }),
     ).toEqual({
-      path: '/devices/DEV-2/stocker-setting',
+      path: '/devices/BB0001/stocker-setting',
       body: { counts: [], places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }] },
     });
   });
 
   it('指名と、指名の取り消し', () => {
-    expect(consumableCommandRequest({ kind: 'designate', consumable: 'T-1', device: 'DEV-1' })).toEqual({ path: '/consumables/T-1/designate', body: { device: 'DEV-1' } });
+    expect(consumableCommandRequest({ kind: 'designate', consumable: 'T-1', device: 'AA0001' })).toEqual({ path: '/consumables/T-1/designate', body: { device: 'AA0001' } });
     expect(consumableCommandRequest({ kind: 'cancelDesignation', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/cancel-designation', body: {} });
   });
 
   it('在庫の手入力（登録・直す・消す）', () => {
-    const record = { id: 'T-1', variety: 'DR-5', condition: '新品', location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 } } as const;
+    const record = { id: 'T-1', variety: 'DR-5', condition: '新品', location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } } as const;
 
     expect(consumableCommandRequest({ kind: 'register', record })).toEqual({
       path: '/consumables',
-      body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 } },
+      body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } },
     });
     expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST-1' } } })).toEqual({
       path: '/consumables/T-1/edit',
@@ -88,8 +88,8 @@ describe('sendConsumableCommand', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal('fetch', fetch);
-    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'DEV-1', counts: [] }, 10_000);
-    expect(fetch).toHaveBeenLastCalledWith('/devices/DEV-1/stocker-setting', expect.objectContaining({
+    const result = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0001', counts: [] }, 10_000);
+    expect(fetch).toHaveBeenLastCalledWith('/devices/AA0001/stocker-setting', expect.objectContaining({
       headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
     expect(consumableNotice('stockerSetting', result)).toBe('ストッカーの設定を変更する権限がありません。');

@@ -5,7 +5,7 @@ import { ListPanel, type ConsumableHit, type ListPanelProps } from './ListPanel'
 
 const hits: ConsumableHit[] = [
   { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST-1', status: '届けられる', at: { kind: 'equipment', id: 'ST-1' } },
-  { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'DEV-1 のストッカー1・スロット1', status: '使える', at: { kind: 'equipment', id: 'DEV-1' } },
+  { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1・スロット1', status: '使える', at: { kind: 'equipment', id: 'AA0001' } },
 ] as ConsumableHit[];
 
 function props(overrides: Partial<ListPanelProps> = {}): ListPanelProps {
@@ -44,7 +44,7 @@ describe('ListPanel', () => {
 
     click(tab(container, '装置'));
 
-    expect(rows(container)).toEqual(['DEV-1', 'DEV-2', 'DEV-3']);
+    expect(rows(container)).toEqual(['AA0001', 'BB0001', 'CC0001']);
     expect(container.textContent).toContain('回収待ち 2、ID 食い違い');
   });
 

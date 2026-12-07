@@ -12,7 +12,7 @@ const agv: AgvDetail = {
   status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },
   control: 'auto',
   operation: 'traveling',
-  transport: { label: '#12 ST-1 から DEV-1 へ', step: '搬送先へ移動' },
+  transport: { label: '#12 ST-1 から AA0001 へ', step: '搬送先へ移動' },
   batteryPercent: 72,
 };
 
@@ -80,7 +80,7 @@ export const MaintainerManual: Story = {
         destinations={[
           { id: panelId('SB'), label: 'SB（待機パネル）' },
           { id: panelId('SB2'), label: 'SB2（待機パネル・充電ピンあり）' },
-          { id: panelId('D1'), label: 'D1（DEV-1 の受け渡しパネル）' },
+          { id: panelId('D1'), label: 'D1（AA0001 の受け渡しパネル）' },
         ]}
         onMove={() => Promise.resolve('blocked')}
         onStep={() => Promise.resolve('accepted')}

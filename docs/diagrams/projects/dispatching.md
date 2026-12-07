@@ -186,7 +186,7 @@ classDiagram
 
 ## オブジェクト
 
-ST-1 から DEV-1 へ届ける搬送 #12 を AGV-1 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
+ST-1 から AA0001 へ届ける搬送 #12 を AGV-1 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -207,7 +207,7 @@ classDiagram
         ST / station:ST-1
     }
     class dst12["搬送先 : TransferPoint"] {
-        D1 / device:DEV-1
+        D1 / device:AA0001
     }
     class t13["#13 : Transport"] {
         段階 = Waiting

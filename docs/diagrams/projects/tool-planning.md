@@ -144,13 +144,13 @@ classDiagram
 
 ## オブジェクト
 
-DEV-1 で DR-5 が1個足りないと判断して、ST-1 から届ける搬送 #12 を頼んだ瞬間です（値は例）。
+AA0001 で DR-5 が1個足りないと判断して、ST-1 から届ける搬送 #12 を頼んだ瞬間です（値は例）。
 
 ```mermaid
 classDiagram
     direction LR
 
-    class s1["DEV-1 の不足 : Shortage"] {
+    class s1["AA0001 の不足 : Shortage"] {
         品種 = DR-5
         個数 = 1
         優先度 = Ranked(1)
@@ -158,7 +158,7 @@ classDiagram
     }
     class trip["#12 : Trip"] {
         届ける
-        装置 = DEV-1
+        装置 = AA0001
         ステーション = ST-1
         運ぶもの = T-0101
         方式 = Kanban

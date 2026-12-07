@@ -66,14 +66,14 @@ describe('AgvCard', () => {
   });
 
   it('状態、コントロールステータス、位置、搬送、充電残量を出す', () => {
-    const { container } = render(<AgvCard {...props({ agv: { ...agv, transport: { label: '#12 ST-1 から DEV-1 へ', step: '搬送先へ移動' } } })} />);
+    const { container } = render(<AgvCard {...props({ agv: { ...agv, transport: { label: '#12 ST-1 から AA0001 へ', step: '搬送先へ移動' } } })} />);
     const text = container.textContent ?? '';
 
     expect(text).toContain('待機中');
     expect(text).toContain('オート');
     expect(text).toContain('P3');
     expect(text).toContain('90°（東）');
-    expect(text).toContain('#12 ST-1 から DEV-1 へ');
+    expect(text).toContain('#12 ST-1 から AA0001 へ');
     expect(text).toContain('搬送先へ移動');
     expect(text).toContain('72%');
   });

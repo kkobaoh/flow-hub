@@ -41,7 +41,7 @@ export interface StockSummary {
 export interface StationPlateRow {
   readonly request: number;
   readonly requestedAt: Date;
-  /** 届け先（DEV-2 の置き場所1 など）。 */
+  /** 届け先（BB0001 の置き場所1 など）。 */
   readonly to: string;
   /** 載せる品種と個数（CT-1 2個、CT-2 1個 など）。 */
   readonly contents: string;

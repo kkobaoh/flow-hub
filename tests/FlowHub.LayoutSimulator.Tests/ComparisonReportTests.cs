@@ -19,7 +19,7 @@ public sealed class ComparisonReportTests
             Reissued: 7,
             Interrupted: 0,
             Remaining: 3,
-            DeviceStopped: new Dictionary<string, TimeSpan> { ["DEV-2"] = TimeSpan.FromMinutes(6), ["DEV-1"] = TimeSpan.FromMinutes(12) },
+            DeviceStopped: new Dictionary<string, TimeSpan> { ["BB0001"] = TimeSpan.FromMinutes(6), ["AA0001"] = TimeSpan.FromMinutes(12) },
             AgvTime: agvs.ToDictionary(
                 id => new AgvId(id),
                 _ => (IReadOnlyDictionary<AgvActivity, TimeSpan>)new Dictionary<AgvActivity, TimeSpan>
@@ -42,7 +42,7 @@ public sealed class ComparisonReportTests
         Assert.Contains("| もと／1台 | 1 | 15.0 | 95 | 400 | 18.0 | 50.0% | 0.0% | 25.0% | 25.0% | 0.0% | 0.0% | 4 | 3 |", markdown, StringComparison.Ordinal);
         Assert.Contains("| もと／2台 | 2 | 22.0 | 95 | 400 | 18.0 | 50.0% | 0.0% | 25.0% | 25.0% | 0.0% | 0.0% | 4 | 3 |", markdown, StringComparison.Ordinal);
         Assert.Contains("## もと／2台", markdown, StringComparison.Ordinal);
-        Assert.Contains("- 装置が止まった時間：DEV-1 12.0分（10.0%）、DEV-2 6.0分（5.0%）", markdown, StringComparison.Ordinal);
+        Assert.Contains("- 装置が止まった時間：AA0001 12.0分（10.0%）、BB0001 6.0分（5.0%）", markdown, StringComparison.Ordinal);
         Assert.Contains("- AGV-2：運んでいる 50.0%", markdown, StringComparison.Ordinal);
     }
 
@@ -65,7 +65,7 @@ public sealed class ComparisonReportTests
         Assert.Contains("\"もと／\"\"1台\"\", A\",届いた搬送,,30,件", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",必要時刻から届くまで（平均）,,95,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",割り当て前の出し直し,,7,回", lines);
-        Assert.Contains("\"もと／\"\"1台\"\", A\",装置が止まった時間,DEV-1,720,秒", lines);
+        Assert.Contains("\"もと／\"\"1台\"\", A\",装置が止まった時間,AA0001,720,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",AGV の時間（運んでいる）,AGV-1,3600,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",AGV の時間（充電）,AGV-1,0,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",予約待ちの回数,P2,5,回", lines);

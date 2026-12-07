@@ -14,7 +14,7 @@ const byId = (id: string) => {
 const meta = {
   title: '画面の枠/EquipmentCard',
   component: EquipmentCard,
-  args: { equipment: byId('DEV-1'), permissions: initialRoles.運用, onClose: () => {}, onOpen: () => {} },
+  args: { equipment: byId('AA0001'), permissions: initialRoles.運用, onClose: () => {}, onOpen: () => {} },
   decorators: [
     (Story) => (
       <div className="w-[380px] bg-ground">
@@ -38,5 +38,5 @@ export const Station: Story = {
 
 /** 気をつけることがない装置。 */
 export const NothingToWatch: Story = {
-  args: { equipment: byId('DEV-3') },
+  args: { equipment: byId('CC0001') },
 };

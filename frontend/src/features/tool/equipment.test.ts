@@ -3,7 +3,7 @@ import { attentionNote, attentionTag, equipmentId, labelSide, textWidthMm } from
 
 describe('equipmentId', () => {
   it('空でない文字列から作れる', () => {
-    expect(equipmentId('DEV-1')).toBe('DEV-1');
+    expect(equipmentId('AA0001')).toBe('AA0001');
     expect(() => equipmentId(' ')).toThrow(RangeError);
   });
 });

@@ -14,15 +14,15 @@ function device(id: string, stockers: readonly Stocker[] = [slots('ストッカ�
 }
 
 describe('chooseDevice（出す装置）', () => {
-  const devices = [device('DEV-10'), device('DEV-2'), device('DEV-1')];
+  const devices = [device('AB0001'), device('BB0001'), device('AA0001')];
 
   it('指定した装置があれば、それを出す', () => {
-    expect(chooseDevice(devices, 'DEV-2')?.id).toBe('DEV-2');
+    expect(chooseDevice(devices, 'BB0001')?.id).toBe('BB0001');
   });
 
   it('指定がないときや、ない装置のときは、番号がいちばん小さい装置', () => {
-    expect(chooseDevice(devices, null)?.id).toBe('DEV-1');
-    expect(chooseDevice(devices, 'DEV-99')?.id).toBe('DEV-1');
+    expect(chooseDevice(devices, null)?.id).toBe('AA0001');
+    expect(chooseDevice(devices, 'ZZ0001')?.id).toBe('AA0001');
   });
 
   it('装置がなければ null', () => {
@@ -32,11 +32,11 @@ describe('chooseDevice（出す装置）', () => {
 
 describe('slotCapacity（スロットの数）', () => {
   it('すべてのストッカーのスロットを足す', () => {
-    expect(slotCapacity(device('DEV-1', [slots('ストッカー1', 3), slots('ストッカー2', 3)]))).toBe(6);
+    expect(slotCapacity(device('AA0001', [slots('ストッカー1', 3), slots('ストッカー2', 3)]))).toBe(6);
   });
 
   it('プレートの置き場所は数えない', () => {
-    expect(slotCapacity(device('DEV-1', [slots('ストッカー1', 3), { name: 'ストッカー（プレートの置き場所 2枚）', layout: 'plate', places: [] }]))).toBe(3);
+    expect(slotCapacity(device('AA0001', [slots('ストッカー1', 3), { name: 'ストッカー（プレートの置き場所 2枚）', layout: 'plate', places: [] }]))).toBe(3);
   });
 });
 

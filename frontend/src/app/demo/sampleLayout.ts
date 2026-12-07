@@ -36,17 +36,17 @@ export const sampleEquipment: readonly EquipmentOnMap[] = [
     attentions: [{ kind: 'needsCheck', count: 1 }, { kind: 'replenishWaiting', count: 2 }],
   },
   {
-    id: equipmentId('DEV-2'), kind: 'device', panel: panelId('D2'),
+    id: equipmentId('BB0001'), kind: 'device', panel: panelId('D2'),
     outlineMm: { x: 1100, y: 2900, width: 1850, height: 1750 },
     attentions: [{ kind: 'setupError', count: 1 }],
   },
   {
-    id: equipmentId('DEV-1'), kind: 'device', panel: panelId('D1'),
+    id: equipmentId('AA0001'), kind: 'device', panel: panelId('D1'),
     outlineMm: { x: 3050, y: 2900, width: 900, height: 2100 },
     attentions: [{ kind: 'collectWaiting', count: 2 }, { kind: 'idMismatch', count: 1 }],
   },
   {
-    id: equipmentId('DEV-3'), kind: 'device', panel: panelId('SP'),
+    id: equipmentId('CC0001'), kind: 'device', panel: panelId('SP'),
     outlineMm: { x: 4050, y: 2900, width: 1700, height: 1600 },
     attentions: [],
   },

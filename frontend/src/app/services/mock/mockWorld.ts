@@ -52,11 +52,11 @@ export function createMockWorld(): MockWorld {
     station('T-0102', 'DR-5'),
     station('T-0103', 'DR-8'),
     { ...station('X-0001', null), condition: null, processType: null, checkReason: 'unregisteredId' },
-    slot('T-0201', 'DR-5', 'DEV-1', 1, 1),
-    slot('T-0202', 'DR-8', 'DEV-1', 1, 2),
-    { ...slot('T-0203', 'DR-5', 'DEV-1', 1, 3), condition: 'used', reservation: { kind: 'recovery', device: 'DEV-1', transport: null, assigned: false } },
-    slot('T-0301', 'DR-5', 'DEV-2', 1, 1),
-    { ...base('T-0401', 'DR-5'), location: { kind: 'processing', device: 'DEV-2' }, condition: 'used' },
+    slot('T-0201', 'DR-5', 'AA0001', 1, 1),
+    slot('T-0202', 'DR-8', 'AA0001', 1, 2),
+    { ...slot('T-0203', 'DR-5', 'AA0001', 1, 3), condition: 'used', reservation: { kind: 'recovery', device: 'AA0001', transport: null, assigned: false } },
+    slot('T-0301', 'DR-5', 'BB0001', 1, 1),
+    { ...base('T-0401', 'DR-5'), location: { kind: 'processing', device: 'BB0001' }, condition: 'used' },
   ];
   return {
     running: false,
@@ -89,9 +89,9 @@ export function createMockWorld(): MockWorld {
       { name: 'DR-8', kind: 'peeler', expected: []},
     ],
     devices: [
-      { id: 'DEV-1', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 }, ranks: [] },
-      { id: 'DEV-2', panel: 'D2', slots: [4], setting: { 'DR-5': 2 }, ranks: [] },
-      { id: 'DEV-3', panel: 'SP', slots: [2], setting: {}, ranks: [] },
+      { id: 'AA0001', panel: 'D1', slots: [6], setting: { 'DR-5': 3, 'DR-8': 2 }, ranks: [] },
+      { id: 'BB0001', panel: 'D2', slots: [4], setting: { 'DR-5': 2 }, ranks: [] },
+      { id: 'CC0001', panel: 'SP', slots: [2], setting: {}, ranks: [] },
     ],
     stations: [{ id: 'ST-1', panel: 'ST', kinds: ['peeler'] }],
     stationSelection: 'nearest',
@@ -101,7 +101,7 @@ export function createMockWorld(): MockWorld {
       {
         id: 12,
         source: 'ST-1',
-        destination: 'DEV-1',
+        destination: 'AA0001',
         neededBy: at(-30),
         purpose: 'delivery',
         method: 'kanban',
@@ -116,7 +116,7 @@ export function createMockWorld(): MockWorld {
         // 受け渡しの許可を断った見本（ストッカーに空きが足りない。「許可を頼み直す」で許可する）
         id: 13,
         source: 'ST-1',
-        destination: 'DEV-2',
+        destination: 'BB0001',
         neededBy: at(-10),
         purpose: 'delivery',
         method: 'kanban',

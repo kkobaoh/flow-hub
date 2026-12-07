@@ -13,7 +13,7 @@ const agvs: AgvDetail[] = [
   {
     id: agvId('AGV-1'), label: '1', position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
     status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },
-    control: 'auto', operation: 'traveling', transport: { label: '#12 ST-1 から DEV-1 へ', step: '搬送先へ移動' }, batteryPercent: 72,
+    control: 'auto', operation: 'traveling', transport: { label: '#12 ST-1 から AA0001 へ', step: '搬送先へ移動' }, batteryPercent: 72,
   },
   {
     id: agvId('AGV-3'), label: '3', position: { kind: 'onMap', panel: panelId('SB'), heading: heading(90) },
@@ -173,28 +173,28 @@ describe('MapPage', () => {
   it('装置やステーションを押すと、そのカードを出す。AGV を押すと、AGV のカードに切り替える', () => {
     const { container } = render(<MapPage {...props()} />);
 
-    click(container.querySelector('[data-equipment="DEV-1"]')!);
-    expect(card(container)?.querySelector('h2')?.textContent).toBe('DEV-1');
-    expect(container.querySelector('[data-equipment="DEV-1"]')?.getAttribute('aria-pressed')).toBe('true');
+    click(container.querySelector('[data-equipment="AA0001"]')!);
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('AA0001');
+    expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('aria-pressed')).toBe('true');
 
     click(marker(container, 'AGV-1'));
     expect(card(container)?.querySelector('h2')?.textContent).toBe('AGV-1');
-    expect(container.querySelector('[data-equipment="DEV-1"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('装置のカードから、詳しい画面を開くことを知らせる', () => {
     const onOpenEquipment = vi.fn();
     const { container } = render(<MapPage {...props({ onOpenEquipment })} />);
 
-    click(container.querySelector('[data-equipment="DEV-1"]')!);
+    click(container.querySelector('[data-equipment="AA0001"]')!);
     click([...card(container)!.querySelectorAll('button')].find((b) => b.textContent === '装置とストッカーを開く')!);
 
-    expect(onOpenEquipment).toHaveBeenCalledWith('devices', 'DEV-1');
+    expect(onOpenEquipment).toHaveBeenCalledWith('devices', 'AA0001');
   });
 
   it('マップだけを閲覧できる人には設備の詳細と消耗品検索を表示しない', () => {
     const { container } = render(<MapPage {...props({ user: { name: '担当', role: 'マップ', visible: new Set(['viewMap']) } })} />);
-    click(container.querySelector('[data-equipment="DEV-1"]')!);
+    click(container.querySelector('[data-equipment="AA0001"]')!);
     expect(card(container)).toBeNull();
     click(container.querySelector('button[aria-label="一覧"]')!);
     expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(['AGV']);
@@ -250,8 +250,8 @@ describe('MapPage', () => {
     click(container.querySelector('[data-row="T-0101"]')!);
 
     expect(card(container)?.querySelector('h2')?.textContent).toBe('T-0101');
-    expect(card(container)?.textContent).toContain('DEV-1 のストッカー1・スロット1');
-    expect(container.querySelector('[data-equipment="DEV-1"]')?.getAttribute('data-emphasis')).toBe('highlighted');
+    expect(card(container)?.textContent).toContain('AA0001 のストッカー1・スロット1');
+    expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('data-emphasis')).toBe('highlighted');
 
     click([...card(container)!.querySelectorAll('button')].find((b) => b.textContent === 'これまでの動きと手入力を開く')!);
     expect(onOpenConsumable).toHaveBeenCalledWith('T-0101');

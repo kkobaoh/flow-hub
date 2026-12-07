@@ -93,11 +93,11 @@ test('一覧の行にマウスを乗せるとマップで目立たせ、押す�
 test('装置を押してカードを開き、装置とストッカーの画面へ移る', async ({ page }) => {
   const errors = collectErrors(page);
 
-  await page.locator('[data-equipment="DEV-1"]').click();
-  await expect(card(page)).toContainText('DEV-1');
+  await page.locator('[data-equipment="AA0001"]').click();
+  await expect(card(page)).toContainText('AA0001');
   await card(page).getByRole('button', { name: '装置とストッカーを開く' }).click();
 
-  await expect(page).toHaveURL(/#\/devices\/DEV-1$/);
-  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('DEV-1');
+  await expect(page).toHaveURL(/#\/devices\/AA0001$/);
+  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('AA0001');
   expect(errors).toEqual([]);
 });

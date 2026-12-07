@@ -6,7 +6,7 @@ namespace FlowHub.Consumables.Contracts;
 public static class TransferEndpointNames
 {
     /// <summary>
-    /// 装置やステーションの参照なら、その番号（DEV-1、ST-1 など）。読めない参照（消耗品の管理が渡したものでない）は、そのまま返す。
+    /// 装置やステーションの参照なら、その番号（AA0001、ST-1 など）。読めない参照（消耗品の管理が渡したものでない）は、そのまま返す。
     /// </summary>
     public static string DisplayName(string endpoint)
     {

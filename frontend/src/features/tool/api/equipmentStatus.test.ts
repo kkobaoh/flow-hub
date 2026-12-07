@@ -3,7 +3,7 @@ import { parseEquipmentStatus } from './equipmentStatus';
 
 const held = { id: 'T-1', variety: 'DR-5', condition: 'new', mismatched: false, discardRequested: false, recovery: { state: 'none', reason: null } };
 const device = {
-  id: 'DEV-1',
+  id: 'AA0001',
   panel: 'D1',
   shortage: 2,
   collectWaiting: 1,
@@ -29,7 +29,7 @@ const station = {
   replenishWaiting: 2,
   stock: [{ variety: 'DR-5', available: 3, reserved: 1, replenishWaiting: 2 }],
   items: [
-    { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: '2026-11-25T09:30:00+00:00', state: { kind: 'reserved', device: 'DEV-1', reason: null } },
+    { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: '2026-11-25T09:30:00+00:00', state: { kind: 'reserved', device: 'AA0001', reason: null } },
     { id: 'X-1', variety: null, condition: null, arrivedAt: '2026-11-25T08:12:00+00:00', state: { kind: 'needsCheck', device: null, reason: 'unregisteredId' } },
   ],
 };
@@ -42,7 +42,7 @@ describe('parseEquipmentStatus', () => {
     expect(parsed.version).toBe(4);
     expect(parsed.varieties).toEqual(['DR-5', 'DR-6']);
     const [dev] = parsed.devices;
-    expect(dev).toMatchObject({ id: 'DEV-1', panel: 'D1', shortage: 2, stocker: device.stocker, slots: device.slots });
+    expect(dev).toMatchObject({ id: 'AA0001', panel: 'D1', shortage: 2, stocker: device.stocker, slots: device.slots });
     expect(dev?.processing).toEqual([{ id: 'T-0', variety: 'DR-5', condition: 'used', mismatched: false, discardRequested: false, recovery: { state: 'none' } }]);
     expect(dev?.stockerSlots).toEqual([
       { stocker: 1, slot: 1, consumable: { id: 'T-1', variety: 'DR-5', condition: 'new', mismatched: false, discardRequested: false, recovery: { state: 'none' } } },
@@ -52,7 +52,7 @@ describe('parseEquipmentStatus', () => {
     const [st] = parsed.stations;
     expect(st).toMatchObject({ id: 'ST-1', panel: 'ST', needsCheck: 1, stock: station.stock });
     expect(st?.items).toEqual([
-      { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'DEV-1' } },
+      { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
       { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'unregisteredId' } },
     ]);
   });
@@ -70,7 +70,7 @@ describe('parseEquipmentStatus', () => {
     const plateStation = {
       ...station,
       emptyPlates: [{ plateType: 'PL', count: 3 }],
-      plateRequests: [{ request: 3, device: 'DEV-1', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
+      plateRequests: [{ request: 3, device: 'AA0001', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
     };
 
     const parsed = parseEquipmentStatus({ ...snapshot, devices: [plated], stations: [plateStation] });
@@ -93,7 +93,7 @@ describe('parseEquipmentStatus', () => {
     ]);
     expect(parsed.stations[0]?.emptyPlates).toEqual([{ plateType: 'PL', count: 3 }]);
     expect(parsed.stations[0]?.plateRequests).toEqual([
-      { request: 3, device: 'DEV-1', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: new Date('2026-12-05T09:00:00Z'), unanswered: true },
+      { request: 3, device: 'AA0001', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: new Date('2026-12-05T09:00:00Z'), unanswered: true },
     ]);
   });
 

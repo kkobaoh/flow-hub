@@ -34,7 +34,7 @@ export const Default: Story = {};
 
 /** プレートに載せたまま置く装置（スロットがない）。 */
 export const Plate: Story = {
-  args: { selected: 'DEV-3' },
+  args: { selected: 'CC0001' },
 };
 
 /** 閲覧のみのロール。設定は変えられない。 */

@@ -125,14 +125,14 @@ public sealed class RunMetricsTests
     public void 装置が止まった時間は数える時間の中だけを装置ごとに足す()
     {
         var metrics = new RunMetrics(measureFrom: At(10));
-        metrics.Observe(At(5), new Observation([], [], ["DEV-1"]));
-        metrics.Observe(At(20), new Observation([], [], ["DEV-1", "DEV-2"]));
+        metrics.Observe(At(5), new Observation([], [], ["AA0001"]));
+        metrics.Observe(At(20), new Observation([], [], ["AA0001", "BB0001"]));
         metrics.Observe(At(25), new Observation([], [], []));
 
         var report = metrics.Finish(At(60));
 
-        Assert.Equal(TimeSpan.FromMinutes(15), report.DeviceStopped["DEV-1"]);
-        Assert.Equal(TimeSpan.FromMinutes(5), report.DeviceStopped["DEV-2"]);
+        Assert.Equal(TimeSpan.FromMinutes(15), report.DeviceStopped["AA0001"]);
+        Assert.Equal(TimeSpan.FromMinutes(5), report.DeviceStopped["BB0001"]);
     }
 
     // ---- AGV ----

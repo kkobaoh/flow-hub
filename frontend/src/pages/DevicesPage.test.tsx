@@ -8,7 +8,7 @@ import { DevicesPage, type DevicesPageProps } from './DevicesPage';
 import { initialRoles } from '../features/auth/permissions';
 
 const dev1: DeviceInside = {
-  id: equipmentId('DEV-1'),
+  id: equipmentId('AA0001'),
   panel: panelId('D1'),
   processing: [{ id: 'T-0100', variety: '[品種A]', note: '中古品・取り込み中', tone: 'normal' }],
   stockers: [
@@ -31,7 +31,7 @@ const dev1: DeviceInside = {
 };
 
 const dev2: DeviceInside = {
-  id: equipmentId('DEV-2'),
+  id: equipmentId('BB0001'),
   panel: panelId('D2'),
   processing: [],
   stockers: [
@@ -80,11 +80,11 @@ describe('DevicesPage（装置とストッカー）', () => {
   it('装置を番号の順に選べ、選んだ装置を知らせる', () => {
     const { container, onSelect } = setup();
 
-    expect([...deviceSelect(container).options].map((o) => o.text)).toEqual(['DEV-1（受け渡しパネル D1）', 'DEV-2（受け渡しパネル D2）']);
-    expect(deviceSelect(container).value).toBe('DEV-1');
+    expect([...deviceSelect(container).options].map((o) => o.text)).toEqual(['AA0001（受け渡しパネル D1）', 'BB0001（受け渡しパネル D2）']);
+    expect(deviceSelect(container).value).toBe('AA0001');
 
-    change(deviceSelect(container), 'DEV-2');
-    expect(onSelect).toHaveBeenCalledWith('DEV-2');
+    change(deviceSelect(container), 'BB0001');
+    expect(onSelect).toHaveBeenCalledWith('BB0001');
   });
 
   it('加工部、スロット、受け渡し部の中身を出す', () => {
@@ -98,7 +98,7 @@ describe('DevicesPage（装置とストッカー）', () => {
   });
 
   it('プレートの置き場所は、置き場所ごとにプレートの種類と載っているものと様子を並べる', () => {
-    const { container } = setup({ selected: 'DEV-2' });
+    const { container } = setup({ selected: 'BB0001' });
     const places = [...container.querySelectorAll('[aria-label^="置き場所"]')].map((p) => p.textContent);
 
     expect(container.textContent).toContain('ストッカー（プレートの置き場所 2枚）');
@@ -127,7 +127,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '設定を保存する'));
     await flush();
 
-    expect(onSaveSetting).toHaveBeenCalledWith('DEV-1', [{ variety: '[品種B]', target: 2, priority: null }]);
+    expect(onSaveSetting).toHaveBeenCalledWith('AA0001', [{ variety: '[品種B]', target: 2, priority: null }]);
     expect(container.querySelector('input[type="number"]')).toBeNull();
   });
 
@@ -141,7 +141,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '設定を保存する'));
     await flush();
 
-    expect(onSaveSetting).toHaveBeenCalledWith('DEV-1', [{ variety: '[品種A]', target: 2, priority: 3 }]);
+    expect(onSaveSetting).toHaveBeenCalledWith('AA0001', [{ variety: '[品種A]', target: 2, priority: 3 }]);
   });
 
   it('優先度が 1 以上の整数でなければ、保存できず理由を出す', () => {
@@ -223,7 +223,7 @@ describe('DevicesPage（装置とストッカー）', () => {
   });
 
   it('置き場所ごとの設定と様子を出す。スロットのない装置には、品種ごとの設定を出さない', () => {
-    const { container } = setup({ selected: 'DEV-2' });
+    const { container } = setup({ selected: 'BB0001' });
     const rows = [...container.querySelectorAll('[aria-labelledby="place-setting-title"] tbody tr')].map((r) => r.textContent);
 
     expect(rows).toEqual(['置き場所1[品種C] 2個1プレートがある（まだ使う）', '置き場所2－－ステーション ST-2 に頼んでいる（作れると応答）']);
@@ -231,7 +231,7 @@ describe('DevicesPage（装置とストッカー）', () => {
   });
 
   it('置き場所ごとに品種と個数と優先度を変えて保存する。品種のない置き場所は送らない', async () => {
-    const { container, onSavePlaces } = setup({ selected: 'DEV-2' });
+    const { container, onSavePlaces } = setup({ selected: 'BB0001' });
 
     click(byText(container, '置き場所の設定を変える（段取り替え）'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="置き場所1 の [品種C] の個数"]')!, '3');
@@ -242,7 +242,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '置き場所の設定を保存する'));
     await flush();
 
-    expect(onSavePlaces).toHaveBeenCalledWith('DEV-2', [], [
+    expect(onSavePlaces).toHaveBeenCalledWith('BB0001', [], [
       { place: 1, priority: 1, counts: [{ variety: '[品種C]', count: 3 }] },
       { place: 2, priority: 2, counts: [{ variety: '[品種C]', count: 1 }] },
     ]);
@@ -250,7 +250,7 @@ describe('DevicesPage（装置とストッカー）', () => {
 
   it('置き場所から品種を外し、個数が 1 以上でなければ保存できず理由を出す', async () => {
     const onSavePlaces = vi.fn<DevicesPageProps['onSavePlaces']>().mockResolvedValue('1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。');
-    const { container } = setup({ selected: 'DEV-2', onSavePlaces });
+    const { container } = setup({ selected: 'BB0001', onSavePlaces });
 
     click(byText(container, '置き場所の設定を変える（段取り替え）'));
     change(container.querySelector<HTMLInputElement>('input[aria-label="置き場所1 の [品種C] の個数"]')!, '0');
@@ -261,7 +261,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     click(byText(container, '置き場所の設定を保存する'));
     await flush();
 
-    expect(onSavePlaces).toHaveBeenCalledWith('DEV-2', [], []);
+    expect(onSavePlaces).toHaveBeenCalledWith('BB0001', [], []);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('1つの置き場所に、違う消耗品の種類の品種は設定できません。保存できませんでした。');
   });
 });

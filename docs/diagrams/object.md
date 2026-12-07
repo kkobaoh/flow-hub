@@ -9,8 +9,8 @@ flowchart LR
     SB["SB<br/>待機"] --- P1["P1"] --- P2["P2"] --- P3["P3"] --- P4["P4"] --- SB2["SB2<br/>待機・充電ピン"]
     P1 --- P8["P8"] --- P7["P7"] --- P6["P6"] --- P5["P5"] --- P4
     P2 --- ST["ST<br/>受け渡し<br/>（ステーション ST-1）"]
-    P7 --- D2["D2<br/>受け渡し<br/>（装置 DEV-2）"]
-    P6 --- D1["D1<br/>受け渡し<br/>（装置 DEV-1）"]
+    P7 --- D2["D2<br/>受け渡し<br/>（装置 BB0001）"]
+    P6 --- D1["D1<br/>受け渡し<br/>（装置 AA0001）"]
 ```
 
 - パネルの一辺は 1000mm、つながりの距離はどれも 1000mm、どれも一方通行ではありません。
@@ -59,7 +59,7 @@ classDiagram
         要求元 = consumables
         運ぶもの = T-0101, T-0102
         搬送元 = ST（station:ST-1）
-        搬送先 = D1（device:DEV-1）
+        搬送先 = D1（device:AA0001）
         キャリアの種類 = tool-carrier
         必要時刻 = 10:30
     }
@@ -69,11 +69,11 @@ classDiagram
         運び方 = キャリア（tool-carrier、4個まで）
     }
     class dr5["DR-5 : 品種（VarietyId）"]
-    class dev1["DEV-1 : DeviceLayout"] {
+    class dev1["AA0001 : DeviceLayout"] {
         受け渡しパネル = D1
         ストッカー = [10]
     }
-    class setting1["DEV-1 の設定 : DeviceStockerSetting"] {
+    class setting1["AA0001 の設定 : DeviceStockerSetting"] {
         DR-5 = 3
         DR-8 = 2
     }
@@ -85,12 +85,12 @@ classDiagram
         品種 = DR-5
         状態 = 新品
         所在 = OnAgv（搬送 7）
-        予約 = 届ける（DEV-1）
+        予約 = 届ける（AA0001）
     }
     class c201["T-0201 : ConsumableItem"] {
         品種 = DR-5
         状態 = 中古品
-        所在 = InStocker（DEV-1、1-3）
+        所在 = InStocker（AA0001、1-3）
         予約 = 回収
     }
 

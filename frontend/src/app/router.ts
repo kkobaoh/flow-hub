@@ -11,7 +11,7 @@ export interface Route {
 
 const MAP: Route = { screen: 'map', target: null };
 
-/** URL の # のあと（#/devices/DEV-2 など）から、画面を決める。何もないときや知らない名前は、マップの画面。 */
+/** URL の # のあと（#/devices/BB0001 など）から、画面を決める。何もないときや知らない名前は、マップの画面。 */
 export function routeFromHash(hash: string): Route {
   const [key = '', ...rest] = hash.replace(/^#\/?/, '').split('/');
   if (!KEYS.has(key)) {

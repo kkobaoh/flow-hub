@@ -8,21 +8,21 @@ describe('routeFromHash（URL の # のあとから、画面を決める）', ()
   });
 
   it('画面の名前のあとに、開くもの（装置など）を読む', () => {
-    expect(routeFromHash('#/devices/DEV-2')).toEqual({ screen: 'devices', target: 'DEV-2' });
+    expect(routeFromHash('#/devices/BB0001')).toEqual({ screen: 'devices', target: 'BB0001' });
     expect(routeFromHash('#/devices/')).toEqual({ screen: 'devices', target: null });
   });
 
   it('何もないときや、知らない名前のときは、マップの画面にする', () => {
     expect(routeFromHash('')).toEqual({ screen: 'map', target: null });
     expect(routeFromHash('#/')).toEqual({ screen: 'map', target: null });
-    expect(routeFromHash('#/nothing/DEV-1')).toEqual({ screen: 'map', target: null });
+    expect(routeFromHash('#/nothing/AA0001')).toEqual({ screen: 'map', target: null });
   });
 });
 
 describe('hashOf', () => {
   it('画面と開くものを、URL の # のあとの形にする', () => {
     expect(hashOf({ screen: 'devices', target: null })).toBe('#/devices');
-    expect(hashOf({ screen: 'devices', target: 'DEV-2' })).toBe('#/devices/DEV-2');
+    expect(hashOf({ screen: 'devices', target: 'BB0001' })).toBe('#/devices/BB0001');
   });
 
   it('読んで戻すと同じになる（記号を含むものも）', () => {

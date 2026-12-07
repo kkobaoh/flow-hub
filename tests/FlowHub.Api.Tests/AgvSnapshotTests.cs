@@ -33,7 +33,7 @@ public class AgvSnapshotTests
             new TransportId(12),
             new SourceTransferPoint(new PanelId("ST"), "station:ST-1"),
             new PanelId("D1"),
-            "device:DEV-1",
+            "device:AA0001",
             AssignedTransportStage.MovingToDestination,
             Paused: true);
 
@@ -41,17 +41,17 @@ public class AgvSnapshotTests
 
         Assert.Equal(["P3", "P4"], snapshot.ReservedPanels);
         Assert.Equal(["P3", "P4", "D1"], snapshot.Route);
-        Assert.Equal(new AgvTransportSnapshot(12, "ST-1", "DEV-1", "movingToDestination", Paused: true), snapshot.Transport);
+        Assert.Equal(new AgvTransportSnapshot(12, "ST-1", "AA0001", "movingToDestination", Paused: true), snapshot.Transport);
     }
 
     [Fact]
     public void ものを積んだまま止まっていたAGVが搬送元ならAGVの名前を搬送元にする()
     {
-        var assignment = new AgvAssignment(Agv1, new TransportId(13), new SourceAgv(Agv1), new PanelId("D1"), "device:DEV-1", AssignedTransportStage.Interrupted, Paused: false);
+        var assignment = new AgvAssignment(Agv1, new TransportId(13), new SourceAgv(Agv1), new PanelId("D1"), "device:AA0001", AssignedTransportStage.Interrupted, Paused: false);
 
         var snapshot = AgvSnapshot.From(View(), assignment, TransferEndpointNames.DisplayName);
 
-        Assert.Equal(new AgvTransportSnapshot(13, "AGV-1", "DEV-1", "interrupted", Paused: false), snapshot.Transport);
+        Assert.Equal(new AgvTransportSnapshot(13, "AGV-1", "AA0001", "interrupted", Paused: false), snapshot.Transport);
     }
 
     [Fact]

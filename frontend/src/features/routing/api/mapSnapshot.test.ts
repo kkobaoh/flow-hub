@@ -10,7 +10,7 @@ const wire = {
     { id: 'SP', type: 'SpecialTransfer', hasChargingPin: false, carrierLoweringHeading: 45, column: 2, row: 1, crossOffsetEastMm: 120, crossOffsetSouthMm: -40 },
   ],
   connections: [{ from: 'P1', to: 'SP', distanceMm: 1000, heading: 90, oneWay: false }],
-  equipment: [{ id: 'DEV-3', kind: 'device', panel: 'SP', outline: { xMm: 1500, yMm: 1900, widthMm: 900, heightMm: 800 } }],
+  equipment: [{ id: 'CC0001', kind: 'device', panel: 'SP', outline: { xMm: 1500, yMm: 1900, widthMm: 900, heightMm: 800 } }],
 };
 
 describe('parseMap', () => {
@@ -23,7 +23,7 @@ describe('parseMap', () => {
     expect(map.layout.panels[1]).toEqual({ id: 'SP', type: 'SpecialTransfer', hasChargingPin: false, carrierLoweringHeading: 45, column: 2, row: 1, crossOffsetMm: { x: 120, y: -40 } });
     expect(map.layout.panels[0]).not.toHaveProperty('carrierLoweringHeading');
     expect(map.layout.connections).toEqual([{ from: 'P1', to: 'SP', distanceMm: 1000, heading: 90, oneWay: false }]);
-    expect(map.equipment).toEqual([{ id: 'DEV-3', kind: 'device', panel: 'SP', outlineMm: { x: 1500, y: 1900, width: 900, height: 800 }, attentions: [] }]);
+    expect(map.equipment).toEqual([{ id: 'CC0001', kind: 'device', panel: 'SP', outlineMm: { x: 1500, y: 1900, width: 900, height: 800 }, attentions: [] }]);
   });
 
   it('まだ公開していない（版が 0）ときは、パネルのないマップ', () => {

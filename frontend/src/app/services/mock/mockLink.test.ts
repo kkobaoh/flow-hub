@@ -33,7 +33,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(handlers.onConnection).toHaveBeenCalledWith('connected');
     expect(last('onSystemStatus').state).toBe('stopped');
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
-    expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST-1', 'DEV-1', 'DEV-2', 'DEV-3']);
+    expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST-1', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AGV-1', 'AGV-2', 'AGV-3']);
     expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill' }]);
     expect(last('onConfiguration').kinds.find((k) => k.id === 'peeler')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
@@ -113,9 +113,9 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     const { link, last } = connect();
 
     const slotRanks = [{ stocker: 1, slot: 2, rank: 1 }];
-    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'DEV-3', panel: 'SP', slots: [2], slotRanks, platePlaces: 0 } })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'editDevice', device: { id: 'CC0001', panel: 'SP', slots: [2], slotRanks, platePlaces: 0 } })).toBe('saved');
 
-    expect(last('onConfiguration').devices.find((d) => d.id === 'DEV-3')?.ranks).toEqual(slotRanks);
+    expect(last('onConfiguration').devices.find((d) => d.id === 'CC0001')?.ranks).toEqual(slotRanks);
   });
 
   it('搬送を取りやめると一覧から消え、メッセージで知らせる', async () => {

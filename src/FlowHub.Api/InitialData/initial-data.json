@@ -65,16 +65,16 @@
       { "id": "CT-1", "kind": "cutter" }
     ],
     "devices": [
-      { "id": "DEV-1", "transferPanel": "D1", "slotsPerStocker": [10] },
-      { "id": "DEV-2", "transferPanel": "D2", "slotsPerStocker": [10], "platePlaces": 2 }
+      { "id": "AA0001", "transferPanel": "D1", "slotsPerStocker": [10] },
+      { "id": "BB0001", "transferPanel": "D2", "slotsPerStocker": [10], "platePlaces": 2 }
     ],
     "stations": [
       { "id": "ST-1", "transferPanel": "ST", "kinds": ["peeler"] },
       { "id": "ST-2", "transferPanel": "ST2", "kinds": ["cutter"] }
     ],
     "stockerSettings": [
-      { "device": "DEV-1", "counts": { "DR-5": 3, "DR-8": 2 } },
-      { "device": "DEV-2", "counts": { "DR-5": 2 }, "places": [{ "place": 1, "counts": { "CT-1": 2 } }] }
+      { "device": "AA0001", "counts": { "DR-5": 3, "DR-8": 2 } },
+      { "device": "BB0001", "counts": { "DR-5": 2 }, "places": [{ "place": 1, "counts": { "CT-1": 2 } }] }
     ],
     "expectedArrivals": [],
     "plateCarrier": "tool-carrier"

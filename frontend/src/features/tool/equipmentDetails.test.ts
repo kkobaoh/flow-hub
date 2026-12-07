@@ -13,7 +13,7 @@ const onMap = (id: string, kind: 'device' | 'station', panel: string): Equipment
 });
 
 const device: DeviceStatus = {
-  id: 'DEV-1',
+  id: 'AA0001',
   panel: 'D1',
   shortage: 2,
   collectWaiting: 1,
@@ -31,10 +31,10 @@ const statuses = (devices: DeviceStatus[], stations: StationStatus[]): Equipment
 
 describe('equipmentDetails（マップに描き、カードに出す装置とステーション）', () => {
   it('位置と外形はマップの、気をつけることと中身は装置の様子のものを使う', () => {
-    const [dev] = equipmentDetails([onMap('DEV-1', 'device', 'D1')], statuses([device], []));
+    const [dev] = equipmentDetails([onMap('AA0001', 'device', 'D1')], statuses([device], []));
 
     expect(dev).toMatchObject({
-      id: 'DEV-1',
+      id: 'AA0001',
       panel: 'D1',
       outlineMm: { x: 10, y: 20, width: 30, height: 40 },
       attentions: [
@@ -53,7 +53,7 @@ describe('equipmentDetails（マップに描き、カードに出す装置とス
   it('数が 0 の気をつけることは出さない', () => {
     const quiet = { ...device, shortage: 0, collectWaiting: 0, mismatchedSlots: [], setupErrors: [] };
 
-    expect(equipmentDetails([onMap('DEV-1', 'device', 'D1')], statuses([quiet], []))[0]?.attentions).toEqual([]);
+    expect(equipmentDetails([onMap('AA0001', 'device', 'D1')], statuses([quiet], []))[0]?.attentions).toEqual([]);
   });
 
   it('ステーションは、要確認と補充待ちと品種ごとの数を出す', () => {
@@ -70,7 +70,7 @@ describe('equipmentDetails（マップに描き、カードに出す装置とス
   });
 
   it('様子がまだ届いていない装置とステーションは、中身を空にする', () => {
-    const [dev, st] = equipmentDetails([onMap('DEV-9', 'device', 'D1'), onMap('ST-1', 'station', 'ST')], null);
+    const [dev, st] = equipmentDetails([onMap('JJ0001', 'device', 'D1'), onMap('ST-1', 'station', 'ST')], null);
 
     expect(dev).toMatchObject({ kind: 'device', attentions: [], stocker: [], slots: { total: 0, free: 0, delivering: 0 }, details: {} });
     expect(st).toMatchObject({ kind: 'station', attentions: [], stock: [], details: {} });

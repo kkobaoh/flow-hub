@@ -260,7 +260,7 @@ function positionOf(agv: AgvWire, layout: MapLayout): AgvPosition {
  * - 印の名前は、ID そのまま。
  * - 描いているマップにないパネルにいれば、マップの外（offMap）にする。
  * - 充電しているかは、AGV から知らせがないので、わからないにする。
- * - 割り当て済みの搬送は、番号と搬送元から搬送先（「#12 ST-1 から DEV-1 へ」）と、今の段階にする。
+ * - 割り当て済みの搬送は、番号と搬送元から搬送先（「#12 ST-1 から AA0001 へ」）と、今の段階にする。
  */
 export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDetail[] {
   return agvs.map((agv) => {

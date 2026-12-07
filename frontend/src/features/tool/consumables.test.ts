@@ -37,10 +37,10 @@ const 運用 = initialRoles.運用;
 describe('locationLabel', () => {
   it('所在を文にする', () => {
     expect(locationLabel({ kind: 'station', station: 'ST-1' })).toBe('ST-1');
-    expect(locationLabel({ kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 })).toBe('DEV-1 のストッカー1・スロット2');
-    expect(locationLabel({ kind: 'plate', device: 'DEV-3', place: 1 })).toBe('DEV-3 の置き場所1');
-    expect(locationLabel({ kind: 'processing', device: 'DEV-1' })).toBe('DEV-1 の加工部');
-    expect(locationLabel({ kind: 'handover', device: 'DEV-1' })).toBe('DEV-1 の受け渡し部');
+    expect(locationLabel({ kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 })).toBe('AA0001 のストッカー1・スロット2');
+    expect(locationLabel({ kind: 'plate', device: 'CC0001', place: 1 })).toBe('CC0001 の置き場所1');
+    expect(locationLabel({ kind: 'processing', device: 'AA0001' })).toBe('AA0001 の加工部');
+    expect(locationLabel({ kind: 'handover', device: 'AA0001' })).toBe('AA0001 の受け渡し部');
     expect(locationLabel({ kind: 'agv', agv: 'AGV-1' })).toBe('AGV-1 の中');
     expect(locationLabel({ kind: 'agv', agv: null })).toBe('AGV の中');
     expect(locationLabel({ kind: 'unknown' })).toBe('所在不明');
@@ -66,15 +66,15 @@ describe('editBlockedReason（記録を直す・消すのを押せない理由�
 
   it('AGV の中、加工部・受け渡し部、AGV を割り当て済みの搬送の予約付き、出庫を頼んだものは、直せない', () => {
     expect(editBlockedReason(record({ location: { kind: 'agv', agv: 'AGV-1' } }), 保守)).toContain('AGV に積んでいる');
-    expect(editBlockedReason(record({ location: { kind: 'processing', device: 'DEV-1' } }), 保守)).toContain('加工部');
-    expect(editBlockedReason(record({ location: { kind: 'handover', device: 'DEV-1' } }), 保守)).toContain('受け渡し部');
+    expect(editBlockedReason(record({ location: { kind: 'processing', device: 'AA0001' } }), 保守)).toContain('加工部');
+    expect(editBlockedReason(record({ location: { kind: 'handover', device: 'AA0001' } }), 保守)).toContain('受け渡し部');
     expect(editBlockedReason(record({ reservation: { transport: 12, assigned: true, purpose: '' } }), 保守)).toContain('搬送 #12');
     expect(editBlockedReason(record({ shipping: true }), 保守)).toContain('出庫を頼んでいる');
   });
 
   it('割り当て前の予約や指名だけなら、直せる', () => {
     expect(editBlockedReason(record({ reservation: { transport: 14, assigned: false, purpose: '' } }), 保守)).toBeNull();
-    expect(editBlockedReason(record({ nomination: { device: 'DEV-1', assigned: false } }), 保守)).toBeNull();
+    expect(editBlockedReason(record({ nomination: { device: 'AA0001', assigned: false } }), 保守)).toBeNull();
   });
 });
 
@@ -82,7 +82,7 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
   it('ステーションにある、要確認でない新品で、予約も出庫もないものだけ指名できる', () => {
     expect(nominateBlockedReason(record(), 運用)).toBeNull();
     for (const r of [
-      record({ location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 1 } }),
+      record({ location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 } }),
       record({ needsCheck: true }),
       record({ condition: '中古品' }),
       record({ reservation: { transport: 14, assigned: false, purpose: '' } }),
@@ -93,7 +93,7 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
   });
 
   it('指名による交換と指名取消を個別に許可できる', () => {
-    const nominated = record({ nomination: { device: 'DEV-1', assigned: false } });
+    const nominated = record({ nomination: { device: 'AA0001', assigned: false } });
     expect(nominateBlockedReason(record(), new Set(['designate']))).toBeNull();
     expect(cancelNominationBlockedReason(nominated, new Set(['designate']))).not.toBeNull();
     expect(nominateBlockedReason(record(), new Set(['cancelDesignation']))).not.toBeNull();
@@ -107,15 +107,15 @@ describe('nominateBlockedReason（指名を押せない理由）', () => {
 
 describe('cancelNominationBlockedReason（指名の取り消し）', () => {
   it('割り当て前なら取り消せる', () => {
-    expect(cancelNominationBlockedReason(record({ nomination: { device: 'DEV-1', assigned: false } }), 運用)).toBeNull();
-    expect(cancelNominationBlockedReason(record({ nomination: { device: 'DEV-1', assigned: true } }), 運用)).toBe(
+    expect(cancelNominationBlockedReason(record({ nomination: { device: 'AA0001', assigned: false } }), 運用)).toBeNull();
+    expect(cancelNominationBlockedReason(record({ nomination: { device: 'AA0001', assigned: true } }), 運用)).toBe(
       '届ける搬送に AGV を割り当て済みなので、指名を取り消せません。',
     );
   });
 });
 
 const dev1: DeviceInside = {
-  id: equipmentId('DEV-1'),
+  id: equipmentId('AA0001'),
   panel: panelId('D1'),
   processing: [],
   stockers: [
@@ -132,16 +132,16 @@ const dev1: DeviceInside = {
   places: [],
   setting: [],
 };
-const dev3: DeviceInside = { ...dev1, id: equipmentId('DEV-3'), stockers: [{ name: 'ストッカー（プレートの置き場所 1枚）', layout: 'plate', places: [{ number: 1, plateType: 'PL', items: [], state: 'プレートがある（まだ使う）', tone: 'ok' }] }] };
+const dev3: DeviceInside = { ...dev1, id: equipmentId('CC0001'), stockers: [{ name: 'ストッカー（プレートの置き場所 1枚）', layout: 'plate', places: [{ number: 1, plateType: 'PL', items: [], state: 'プレートがある（まだ使う）', tone: 'ok' }] }] };
 
 describe('locationOptions（選べる所在）', () => {
   it('ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない）', () => {
-    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'DEV-1 のストッカー1・スロット2']);
+    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'AA0001 のストッカー1・スロット2']);
   });
 
   it('直すときは、いまの所在も選べる', () => {
-    const current = { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 1 } as const;
-    expect(locationOptions(['ST-1'], [dev1], current).map(locationLabel)).toContain('DEV-1 のストッカー1・スロット1');
+    const current = { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 } as const;
+    expect(locationOptions(['ST-1'], [dev1], current).map(locationLabel)).toContain('AA0001 のストッカー1・スロット1');
   });
 });
 

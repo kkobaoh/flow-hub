@@ -102,7 +102,7 @@ public sealed class InitialDataTests : IDisposable
 
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-1")).Control); // 新しく登録した AGV は切り離しから
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-2")).Control);
-        Assert.Equal([new DeviceSerialNumber("DEV-1"), new DeviceSerialNumber("DEV-2")], system.Consumables.Devices);
+        Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], system.Consumables.Devices);
         Assert.Equal([new StationId("ST-1"), new StationId("ST-2")], system.Consumables.Stations);
         Assert.Equal(14, (await OpenMapAsync())!.Panels.Count);
         Assert.Equal("標準の AGV", Assert.Single(system.Fleet.Current.Types).Name); // 初期データには、種類の名前も書ける
@@ -114,8 +114,8 @@ public sealed class InitialDataTests : IDisposable
         var system = await StartAsync(BundledFile);
 
         Assert.Equal(PlateCarrier.Of(new CarrierTypeId("tool-carrier")), system.Consumables.PlateCarrier);
-        var need = Assert.Single(system.Consumables.PlateNeeds()); // DEV-2 の置き場所1にプレートが要る
-        Assert.Equal((new DeviceSerialNumber("DEV-2"), 1), (need.Device, need.Place));
+        var need = Assert.Single(system.Consumables.PlateNeeds()); // BB0001 の置き場所1にプレートが要る
+        Assert.Equal((new DeviceSerialNumber("BB0001"), 1), (need.Device, need.Place));
         Assert.Equal([new StationId("ST-2")], system.Consumables.StationsHandling(ConsumableKind.Cutter));
     }
 
@@ -145,7 +145,7 @@ public sealed class InitialDataTests : IDisposable
 
         var panel = (await OpenMapAsync())!.Panels.Single(p => p.Id == new PanelId("X"));
         Assert.Equal((PanelType.SpecialTransfer, LoweringHeading.At(new Heading(45))), (panel.Type, panel.CarrierLoweringHeading));
-        Assert.Equal(new PanelId("X"), system.Consumables.DeviceEndpoint(new DeviceSerialNumber("DEV-1")).Panel);
+        Assert.Equal(new PanelId("X"), system.Consumables.DeviceEndpoint(new DeviceSerialNumber("AA0001")).Panel);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class InitialDataTests : IDisposable
         _systems.Clear();
         var restarted = await StartAsync(BundledFile);
 
-        Assert.Equal([new DeviceSerialNumber("DEV-1"), new DeviceSerialNumber("DEV-2")], restarted.Consumables.Devices); // 二重に入れると、登録が重なって失敗する
+        Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], restarted.Consumables.Devices); // 二重に入れると、登録が重なって失敗する
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class InitialDataTests : IDisposable
         { "品種の加工の種類がない", "consumables.varieties.0.processType=unknown" },
         { "品種の優先度が 1 より小さい", "consumables.varieties.0.rank=0" },
         { "ストッカーの設定の品種がない", "consumables.stockerSettings.1.counts.DR-9=1" },
-        { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=DEV-9" },
+        { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=JJ0001" },
         { "入庫の予定の品種がない", "consumables.expectedArrivals+C-1=unknown" },
         { "AGV の ID が重なる", "agvs.1.id=AGV-1" },
         { "JSON として読めない", "!" },

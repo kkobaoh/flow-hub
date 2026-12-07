@@ -37,11 +37,11 @@ test('搬送の一覧：サーバーの搬送の一覧を、段階ごとのタ�
 
 test('URL で指定した装置を、読み込み直しても出す', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/#/devices/DEV-2');
+  await page.goto('/#/devices/BB0001');
 
-  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('DEV-2');
+  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('BB0001');
   await page.reload();
-  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('DEV-2');
+  await expect(page.getByRole('combobox', { name: '装置' })).toHaveValue('BB0001');
   expect(errors).toEqual([]);
 });
 
@@ -73,10 +73,10 @@ test('マップの編集：パネルを置いて保存しないまま移ろう�
 
 test('装置とストッカー：サーバーの装置の中を出し、ストッカーの設定をサーバーへ保存する', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/#/devices/DEV-2');
+  await page.goto('/#/devices/BB0001');
 
   const inside = page.locator('[aria-labelledby="inside-title"]');
-  await expect(inside).toContainText('スロット10'); // 初期データの DEV-2 は、スロットが 10
+  await expect(inside).toContainText('スロット10'); // 初期データの BB0001 は、スロットが 10
   const setting = page.locator('[aria-labelledby="setting-title"]');
   await expect(setting.getByRole('row', { name: /DR-5/ })).toBeVisible();
 
@@ -270,7 +270,7 @@ test('消耗品の構成：装置のストッカーを加えて外し、ステ�
   await page.goto('/#/consumableConfig');
 
   await page.getByRole('tab', { name: '装置' }).click();
-  const device = page.getByRole('row', { name: /DEV-2/ });
+  const device = page.getByRole('row', { name: /BB0001/ });
   await expect(device).toContainText('ストッカー1：スロット 10'); // 初期データの装置
   await device.getByRole('button', { name: '変える' }).click();
   let dialog = page.getByRole('dialog');

@@ -49,7 +49,7 @@ const deviceStatus = (id: string, more: Partial<DeviceStatus> = {}): DeviceStatu
 /** サーバーから届いたことにする装置とステーションの様子。 */
 const equipmentStatus: EquipmentStatusSnapshot = {
   version: 1,
-  devices: [deviceStatus('DEV-1'), deviceStatus('DEV-2', { panel: 'D2' })],
+  devices: [deviceStatus('AA0001'), deviceStatus('BB0001', { panel: 'D2' })],
   stations: [
     {
       id: 'ST-1',
@@ -58,7 +58,7 @@ const equipmentStatus: EquipmentStatusSnapshot = {
       replenishWaiting: 0,
       stock: [{ variety: 'DR-5', available: 0, reserved: 1, replenishWaiting: 0 }],
       items: [
-        { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'DEV-1' } },
+        { id: 'T-5', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
         { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'idMismatch' } },
       ],
       emptyPlates: [],
@@ -129,7 +129,7 @@ describe('App', () => {
           {
             id: 12,
             source: 'ST-1',
-            destination: 'DEV-1',
+            destination: 'AA0001',
             neededBy: new Date('2026-11-25T10:00:00Z'),
             purpose: 'delivery',
             method: 'kanban',
@@ -144,7 +144,7 @@ describe('App', () => {
       }),
     );
     const row = container.querySelector('tbody tr')!;
-    expect(row.textContent).toContain('ST-1 から DEV-1');
+    expect(row.textContent).toContain('ST-1 から AA0001');
     expect(row.textContent).toContain('DR-5 2個');
     expect(row.textContent).toContain('搬送元へ移動');
 
@@ -191,7 +191,7 @@ describe('App', () => {
 
     const select = item.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!;
     act(() => {
-      select.value = 'DEV-2';
+      select.value = 'BB0001';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await act(async () => {
@@ -199,7 +199,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'designate', consumable: 'T-5', device: 'DEV-2' }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'designate', consumable: 'T-5', device: 'BB0001' }]);
     window.location.hash = '';
   });
 
@@ -288,20 +288,20 @@ describe('App', () => {
   });
 
   it('URL で指定した装置を、装置とストッカーの画面で開く', () => {
-    window.location.hash = '#/devices/DEV-2';
+    window.location.hash = '#/devices/BB0001';
     const link = connected();
     const { container } = render(<App link={link} />);
     expect(container.textContent).toContain('装置とステーションの様子を読み込んでいます。');
 
     act(() => link.emitEquipment(equipmentStatus));
 
-    expect(container.querySelector<HTMLSelectElement>('select[aria-label="装置"]')?.value).toBe('DEV-2');
-    expect(container.textContent).toContain('DEV-2（受け渡しパネル D2）');
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="装置"]')?.value).toBe('BB0001');
+    expect(container.textContent).toContain('BB0001（受け渡しパネル D2）');
     window.location.hash = '';
   });
 
   it('装置とストッカーの画面で、届いた装置の中を出し、設定の保存をサーバーへ送って、断られたら理由を出す', async () => {
-    window.location.hash = '#/devices/DEV-1';
+    window.location.hash = '#/devices/AA0001';
     const link = connected();
     const { container } = render(<App link={link} />);
     act(() => link.emitEquipment(equipmentStatus));
@@ -314,7 +314,7 @@ describe('App', () => {
       await Promise.resolve();
     });
 
-    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'DEV-1', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
+    expect(link.consumableCommands).toEqual([{ kind: 'stockerSetting', device: 'AA0001', counts: [{ variety: 'DR-5', count: 1, priority: null }] }]);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('個数の合計がスロットの数を超えているので、保存できませんでした。');
     window.location.hash = '';
   });
@@ -324,7 +324,7 @@ describe('App', () => {
     const link = connected();
     const { container } = render(<App link={link} />);
     act(() => link.emitEquipment(equipmentStatus));
-    expect(container.textContent).toContain('届ける予約あり（DEV-1 へ）');
+    expect(container.textContent).toContain('届ける予約あり（AA0001 へ）');
 
     link.respondToConsumables('inAssignedTransport');
     const row = [...container.querySelectorAll('[aria-labelledby="items-title"] tbody tr')].find((r) => r.textContent?.includes('T-5'))!;
@@ -479,15 +479,15 @@ describe('App', () => {
     window.location.hash = '';
     const link = connected();
     const { container } = render(<App link={link} />);
-    const dev1 = () => container.querySelector('[data-equipment="DEV-1"]');
-    expect(dev1()?.getAttribute('aria-label')).toBe('DEV-1'); // 様子が届くまでは、札がない
+    const dev1 = () => container.querySelector('[data-equipment="AA0001"]');
+    expect(dev1()?.getAttribute('aria-label')).toBe('AA0001'); // 様子が届くまでは、札がない
 
     act(() =>
       link.emitEquipment({
         version: 1,
         devices: [
           {
-            id: 'DEV-1',
+            id: 'AA0001',
             panel: 'D1',
             shortage: 2,
             collectWaiting: 0,
@@ -506,7 +506,7 @@ describe('App', () => {
       }),
     );
 
-    expect(dev1()?.getAttribute('aria-label')).toBe('DEV-1（不足 2）');
+    expect(dev1()?.getAttribute('aria-label')).toBe('AA0001（不足 2）');
     click(dev1()!);
     const card = container.querySelector('[data-agv-card]');
     expect(card?.textContent).toContain('まだ 2個足りません');
@@ -578,7 +578,7 @@ describe('App', () => {
           {
             id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
             reservedPanels: ['P3', 'P4'], route: ['P3', 'P4', 'P5'],
-            transport: { id: 12, from: 'ST-1', to: 'DEV-1', stage: 'movingToDestination', paused: false },
+            transport: { id: 12, from: 'ST-1', to: 'AA0001', stage: 'movingToDestination', paused: false },
             manual: 'none',
           },
         ],
@@ -590,7 +590,7 @@ describe('App', () => {
     expect(container.querySelectorAll('[data-route]')).toHaveLength(2); // P3→P4、P4→P5
     click(container.querySelector('[data-agv="AGV-1"]')!);
     const card = container.querySelector('[data-agv-card]');
-    expect(card?.textContent).toContain('#12 ST-1 から DEV-1 へ');
+    expect(card?.textContent).toContain('#12 ST-1 から AA0001 へ');
     expect(card?.textContent).toContain('搬送先へ移動');
   });
 

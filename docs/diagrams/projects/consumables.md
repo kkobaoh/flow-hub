@@ -187,17 +187,17 @@ classDiagram
 
 ## オブジェクト
 
-DEV-1（スロット6）に DR-5 を3個置く設定で、1個足りず、ST-1 の T-0101 を届ける予約を付けた瞬間です（値は例）。
+AA0001（スロット6）に DR-5 を3個置く設定で、1個足りず、ST-1 の T-0101 を届ける予約を付けた瞬間です（値は例）。
 
 ```mermaid
 classDiagram
     direction LR
 
-    class dev1["DEV-1 : DeviceLayout"] {
+    class dev1["AA0001 : DeviceLayout"] {
         受け渡しパネル = D1
         スロットの数 = 6
     }
-    class set1["DEV-1 の設定 : DeviceStockerSetting"] {
+    class set1["AA0001 の設定 : DeviceStockerSetting"] {
         DR-5 = 3個（優先度 1）
     }
     class st1["ST-1 : StationLayout"] {
@@ -208,20 +208,20 @@ classDiagram
         品種 = DR-5
         新品
         所在 = AtStation(ST-1)
-        予約 = DEV-1 へ届ける
+        予約 = AA0001 へ届ける
     }
     class c2["T-0102 : ConsumableItem"] {
         品種 = DR-5
         新品
-        所在 = InStocker(DEV-1, 1-1)
+        所在 = InStocker(AA0001, 1-1)
     }
     class c3["T-0103 : ConsumableItem"] {
         品種 = DR-5
         中古品
-        所在 = InStocker(DEV-1, 1-2)
-        廃棄リクエスト = DEV-1
+        所在 = InStocker(AA0001, 1-2)
+        廃棄リクエスト = AA0001
     }
-    class needs["DEV-1 の判断 : DeviceNeeds"] {
+    class needs["AA0001 の判断 : DeviceNeeds"] {
         不足 = DR-5 が 1個
         回収 = T-0103（廃棄）
         空いているスロット = 3

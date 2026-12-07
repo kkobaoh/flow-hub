@@ -4,13 +4,13 @@ import { DEFAULT_HISTORY_CATEGORIES, historyText, parseHistoryPage, readHistoryC
 const wire = {
   hasMore: true,
   entries: [
-    { at: '2026-11-18T09:00:00.0000000+00:00', category: 'designation', kind: 'designated', operator: 'alice', device: 'DEV-1' },
+    { at: '2026-11-18T09:00:00.0000000+00:00', category: 'designation', kind: 'designated', operator: 'alice', device: 'AA0001' },
     {
       at: '2026-11-18T08:00:00.0000000+00:00',
       category: 'location',
       kind: 'moved',
       from: { kind: 'agv', transport: 12 },
-      to: { kind: 'handover', device: 'DEV-1', stocker: 1, slot: 2 },
+      to: { kind: 'handover', device: 'AA0001', stocker: 1, slot: 2 },
     },
     { at: '2026-11-18T07:00:00.0000000+00:00', category: 'condition', kind: 'conditionChanged', condition: 'used', fromCondition: 'new' },
   ],
@@ -41,12 +41,12 @@ class MemoryStorage implements Storage {
 describe('プレートの置き場所', () => {
   it('置き場所のプレートの上にあったことを読み、文にする', () => {
     const page = parseHistoryPage({
-      entries: [{ at: '2026-12-04T00:00:00Z', category: 'location', kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DEV-4', place: 2 } }],
+      entries: [{ at: '2026-12-04T00:00:00Z', category: 'location', kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DD0001', place: 2 } }],
       hasMore: false,
     });
 
-    expect(page.entries[0]?.change).toEqual({ kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DEV-4', place: 2 } });
-    expect(historyText(page.entries[0]!.change).text).toContain('DEV-4 の置き場所2');
+    expect(page.entries[0]?.change).toEqual({ kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DD0001', place: 2 } });
+    expect(historyText(page.entries[0]!.change).text).toContain('DD0001 の置き場所2');
   });
 });
 
@@ -57,7 +57,7 @@ describe('parseHistoryPage', () => {
     expect(page.hasMore).toBe(true);
     expect(page.entries.map((e) => e.category)).toEqual(['designation', 'location', 'condition']);
     expect(page.entries[0]?.at.toISOString()).toBe('2026-11-18T09:00:00.000Z');
-    expect(page.entries[1]?.change).toEqual({ kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'DEV-1' } });
+    expect(page.entries[1]?.change).toEqual({ kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'AA0001' } });
   });
 
   it.each([
@@ -75,8 +75,8 @@ describe('parseHistoryPage', () => {
 describe('historyText', () => {
   it('何が起きたかを文にし、操作した利用者は分けて返す', () => {
     expect(historyText({ kind: 'moved', from: { kind: 'outside' }, to: { kind: 'station', station: 'ST-1' } })).toEqual({ text: 'システムの外 から ST-1 へ', operator: null });
-    expect(historyText({ kind: 'moved', from: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 2 }, to: { kind: 'processing', device: 'DEV-1' } }).text).toBe(
-      'DEV-1 のストッカー1 のスロット2 から DEV-1 の加工部 へ',
+    expect(historyText({ kind: 'moved', from: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 }, to: { kind: 'processing', device: 'AA0001' } }).text).toBe(
+      'AA0001 のストッカー1 のスロット2 から AA0001 の加工部 へ',
     );
     expect(historyText({ kind: 'conditionChanged', from: 'new', to: 'used' }).text).toBe('新品から中古品になった');
     expect(historyText({ kind: 'checkRaised', reason: 'idMismatch' }).text).toBe('要確認になった（装置で ID が食い違った）');
@@ -84,7 +84,7 @@ describe('historyText', () => {
       text: '手入力で直した（DR-5、中古品、所在不明）',
       operator: 'alice',
     });
-    expect(historyText({ kind: 'designationCanceled', operator: 'bob', device: 'DEV-2' })).toEqual({ text: 'DEV-2 への指名を取り消した', operator: 'bob' });
+    expect(historyText({ kind: 'designationCanceled', operator: 'bob', device: 'BB0001' })).toEqual({ text: 'BB0001 への指名を取り消した', operator: 'bob' });
   });
 });
 

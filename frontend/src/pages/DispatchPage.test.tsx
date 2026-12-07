@@ -12,7 +12,7 @@ const base = {
   kind: '届ける',
   method: 'カンバン',
   from: 'ST-1',
-  to: 'DEV-1',
+  to: 'AA0001',
   cargo: '[品種A] 1個',
   stepNote: '',
 } as const;

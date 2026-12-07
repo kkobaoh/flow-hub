@@ -11,7 +11,7 @@ function transport(number: number, overrides: Partial<Transport> = {}): Transpor
     kind: '届ける',
     method: 'カンバン',
     from: 'ST-1',
-    to: 'DEV-1',
+    to: 'AA0001',
     cargo: '[品種A] 1個',
     neededBy: at('10:00'),
     agv: null,

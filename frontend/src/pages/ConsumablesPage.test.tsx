@@ -12,7 +12,7 @@ const base: ConsumableRecord = {
   variety: '[品種A]',
   processKind: '[加工の種類A]',
   condition: '新品',
-  location: { kind: 'slot', device: 'DEV-1', stocker: 1, slot: 1 },
+  location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 },
   needsCheck: false,
   reservation: null,
   nomination: null,
@@ -22,7 +22,7 @@ const base: ConsumableRecord = {
 const records: ConsumableRecord[] = [
   base,
   { ...base, id: 'T-0110', location: { kind: 'station', station: 'ST-1' } },
-  { ...base, id: 'T-0111', location: { kind: 'station', station: 'ST-1' }, nomination: { device: 'DEV-2', assigned: false } },
+  { ...base, id: 'T-0111', location: { kind: 'station', station: 'ST-1' }, nomination: { device: 'BB0001', assigned: false } },
 ];
 
 function setup(overrides: Partial<ConsumablesPageProps> = {}) {
@@ -97,16 +97,16 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     const { container } = setup({ selected: 'T-0101' });
     const item = container.querySelector('[aria-labelledby="item-title"]')!;
 
-    expect(item.textContent).toContain('DEV-1 のストッカー1・スロット1');
+    expect(item.textContent).toContain('AA0001 のストッカー1・スロット1');
     expect(item.textContent).toContain('[加工の種類A]');
     expect(container.querySelector('[aria-labelledby="history-title"]')?.textContent).toContain('これまでの動きを読んでいます。');
   });
 
   it('予約は、入っている搬送の番号と目的を出す。番号がわからなければ目的だけ', () => {
-    const reserved = (transport: number | null): ConsumableRecord => ({ ...base, reservation: { transport, assigned: false, purpose: 'DEV-1 へ届ける' } });
+    const reserved = (transport: number | null): ConsumableRecord => ({ ...base, reservation: { transport, assigned: false, purpose: 'AA0001 へ届ける' } });
 
-    expect(setup({ records: [reserved(3)], selected: 'T-0101' }).container.textContent).toContain('搬送 #3（DEV-1 へ届ける）');
-    expect(setup({ records: [reserved(null)], selected: 'T-0101' }).container.textContent).toContain('予約DEV-1 へ届ける');
+    expect(setup({ records: [reserved(3)], selected: 'T-0101' }).container.textContent).toContain('搬送 #3（AA0001 へ届ける）');
+    expect(setup({ records: [reserved(null)], selected: 'T-0101' }).container.textContent).toContain('予約AA0001 へ届ける');
   });
 
   it('ステーションにある新品は、装置を選んで指名できる', async () => {
@@ -114,20 +114,20 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     const nominate = byText(container, '指名する');
 
     expect(nominate.disabled).toBe(true);
-    change(container.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!, 'DEV-2');
+    change(container.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!, 'BB0001');
     await act(async () => {
       click(byText(container, '指名する'));
       await Promise.resolve();
     });
 
-    expect(onNominate).toHaveBeenCalledWith('T-0110', 'DEV-2');
+    expect(onNominate).toHaveBeenCalledWith('T-0110', 'BB0001');
   });
 
   it('指名をサーバーが断ったら、理由を出す', async () => {
     const onNominate = vi.fn<ConsumablesPageProps['onNominate']>().mockResolvedValue('指名できませんでした。');
     const { container } = setup({ selected: 'T-0110', onNominate });
 
-    change(container.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!, 'DEV-2');
+    change(container.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!, 'BB0001');
     await act(async () => {
       click(byText(container, '指名する'));
       await Promise.resolve();
@@ -175,7 +175,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
   it('指名してあれば、取り消せる', async () => {
     const { container, onCancelNomination } = setup({ selected: 'T-0111' });
 
-    expect(container.textContent).toContain('DEV-2 へ届けるものに指名');
+    expect(container.textContent).toContain('BB0001 へ届けるものに指名');
     await act(async () => {
       click(byText(container, '指名を取り消す'));
       await Promise.resolve();
@@ -220,7 +220,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     change(dialog.querySelector<HTMLSelectElement>('select[aria-label="品種"]')!, '[品種B]');
     click(dialog.querySelector<HTMLInputElement>('input[value="新品"]')!);
     const where = dialog.querySelector<HTMLSelectElement>('select[aria-label="所在"]')!;
-    change(where, [...where.options].find((o) => o.text === 'DEV-2 のストッカー1・スロット4')?.value ?? '');
+    change(where, [...where.options].find((o) => o.text === 'BB0001 のストッカー1・スロット4')?.value ?? '');
     expect(save.disabled).toBe(true);
     change(where, [...where.options].find((o) => o.text === 'ST-1')!.value);
     click(save);
@@ -240,9 +240,9 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
 
   const at = (hour: number) => new Date(2026, 10, 18, hour, 5);
   const page = (hasMore: boolean, ...entries: HistoryEntry[]): HistoryPage => ({ entries, hasMore });
-  const moved: HistoryEntry = { at: at(10), category: 'location', change: { kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'DEV-1' } } };
-  const planned: HistoryEntry = { at: at(9), category: 'plannedSlot', change: { kind: 'slotPlanned', device: 'DEV-1', stocker: 1, slot: 1 } };
-  const designated: HistoryEntry = { at: at(8), category: 'designation', change: { kind: 'designated', operator: 'alice', device: 'DEV-1' } };
+  const moved: HistoryEntry = { at: at(10), category: 'location', change: { kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'AA0001' } } };
+  const planned: HistoryEntry = { at: at(9), category: 'plannedSlot', change: { kind: 'slotPlanned', device: 'AA0001', stocker: 1, slot: 1 } };
+  const designated: HistoryEntry = { at: at(8), category: 'designation', change: { kind: 'designated', operator: 'alice', device: 'AA0001' } };
   const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
   const rows = (c: HTMLElement) => [...c.querySelectorAll('ol[aria-label="これまでの動き（新しい順）"] li')].map((li) => li.textContent);
   const checkbox = (c: HTMLElement, label: string) =>
@@ -254,7 +254,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     await flush();
 
     expect(onLoadHistory).toHaveBeenCalledWith(base.id, 0);
-    expect(rows(container)).toEqual(['2026/11/18 10:05所在AGV（搬送 #12） から DEV-1 の受け渡し部 へ', '2026/11/18 08:05指名DEV-1 に指名した（alice）']);
+    expect(rows(container)).toEqual(['2026/11/18 10:05所在AGV（搬送 #12） から AA0001 の受け渡し部 へ', '2026/11/18 08:05指名AA0001 に指名した（alice）']);
     expect(checkbox(container, '入れ先のスロット').checked).toBe(false);
     expect(checkbox(container, '要確認').checked).toBe(false);
   });
@@ -269,7 +269,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     click(checkbox(container, '入れ先のスロット'));
     click(checkbox(container, '所在'));
 
-    expect(rows(container)).toEqual(['2026/11/18 09:05入れ先のスロット入れ先を DEV-1 のストッカー1 のスロット1 に決めた', '2026/11/18 08:05指名DEV-1 に指名した（alice）']);
+    expect(rows(container)).toEqual(['2026/11/18 09:05入れ先のスロット入れ先を AA0001 のストッカー1 のスロット1 に決めた', '2026/11/18 08:05指名AA0001 に指名した（alice）']);
     expect(JSON.parse(storage.get('flowhub.consumableHistory.categories')!)).toEqual(['manualEntry', 'condition', 'designation', 'plannedSlot', 'shipment']);
   });
 
