@@ -21,7 +21,7 @@ flowchart LR
         Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、CurrentAccount、結果の型"]
         Service["Application<br/>UserLoginService、FirstAdministratorService、<br/>RoleDirectoryService"]
         Domain["Domain<br/>InitialRoles、Permission、RoleRules、<br/>SetupLoginState、UserSessions、UserId"]
-        Repo["Infrastructure<br/>DbIdentityStore、IdentityDatabase"]
+        Repo["Infrastructure<br/>DbIdentityRepository、IdentityDatabase"]
     end
 
     DB[("スキーマ identity")]

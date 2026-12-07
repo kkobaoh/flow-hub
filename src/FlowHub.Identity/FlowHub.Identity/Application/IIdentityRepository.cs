@@ -34,7 +34,7 @@ internal sealed record StoredSessionExpiry(string Id, long LastSeenTicks, long I
 /// <summary>
 /// 利用者とロールの保存先。1つずつの読み書きと、利用者とロールの管理の作業（<see cref="IIdentityWork"/>）を始める入り口。
 /// </summary>
-internal interface IIdentityStore
+internal interface IIdentityRepository
 {
     /// <summary>
     /// 利用者とロールの管理の作業を始める。管理者のロールを押さえ、管理者の確かめから書き込みまでを、ほかの管理の作業と重ならないようにする。

@@ -20,14 +20,14 @@ public class SetupLoginTests
         await using var db = new IdentityDbContext(options);
         await db.Database.EnsureCreatedAsync(token);
         var now = DateTimeOffset.UnixEpoch;
-        var store = new FirstAdministratorService(new DbIdentityStore(options));
+        var store = new FirstAdministratorService(new DbIdentityRepository(options));
         for (var i = 0; i < 4; i++)
         {
             Assert.Equal(SetupLoginResult.Denied, await Attempt(false, now));
         }
 
         Assert.Equal(SetupLoginResult.Locked, await Attempt(false, now));
-        store = new FirstAdministratorService(new DbIdentityStore(options));
+        store = new FirstAdministratorService(new DbIdentityRepository(options));
         Assert.Equal(SetupLoginResult.Locked, await Attempt(true, now.AddMinutes(15).AddTicks(-1)));
         Assert.Equal(SetupLoginResult.Allowed, await Attempt(true, now.AddMinutes(15)));
         await store.CreateAsync("admin", token);

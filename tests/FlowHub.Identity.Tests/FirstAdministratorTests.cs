@@ -22,9 +22,9 @@ public class FirstAdministratorTests
         await db.Database.EnsureCreatedAsync(token);
 
         var created = Assert.IsType<FirstAdministratorResult.Created>(
-            await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("  Admin01　", token));
+            await new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("  Admin01　", token));
         Assert.IsType<FirstAdministratorResult.AlreadyCompleted>(
-            await new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("another", token));
+            await new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("another", token));
         var admin = await db.Users.SingleAsync(token);
         Assert.Equal("Admin01", admin.Id);
         Assert.Equal("admin", admin.RoleId);
@@ -46,7 +46,7 @@ public class FirstAdministratorTests
         await db.Database.EnsureCreatedAsync(token);
         await db.Database.ExecuteSqlRawAsync(
             "CREATE TRIGGER fail_insert BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'test'); END", token);
-        await Assert.ThrowsAsync<DbUpdateException>(() => new FirstAdministratorService(new DbIdentityStore(options)).CreateAsync("first", token));
+        await Assert.ThrowsAsync<DbUpdateException>(() => new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("first", token));
         Assert.False(await db.SetupCompletions.AnyAsync(token));
         Assert.False(await db.Users.AnyAsync(token));
     }

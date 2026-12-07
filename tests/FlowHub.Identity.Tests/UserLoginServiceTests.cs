@@ -12,7 +12,7 @@ public class UserLoginServiceTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>メモリーに置く保存先。作業は、確定したときだけ書いたものを残す。</summary>
-    private sealed class MemoryStore : IIdentityStore
+    private sealed class MemoryStore : IIdentityRepository
     {
         public Dictionary<string, StoredUser> Users { get; } = [];
 

@@ -28,7 +28,7 @@ public sealed class LoginSessionTests : IAsyncDisposable
             IdentityDatabase.InitializeRolesAsync(db, CancellationToken.None).GetAwaiter().GetResult();
         }
 
-        var store = new DbIdentityStore(options);
+        var store = new DbIdentityRepository(options);
         Assert.IsType<FirstAdministratorResult.Created>(new FirstAdministratorService(store).CreateAsync("Admin", CancellationToken.None).GetAwaiter().GetResult());
         _logins = new UserLoginService(store);
         _idle = _logins.GetIdleTimeoutAsync("Admin", CancellationToken.None).GetAwaiter().GetResult();

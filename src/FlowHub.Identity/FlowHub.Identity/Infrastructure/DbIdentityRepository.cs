@@ -1,49 +1,120 @@
 using FlowHub.Identity.Application;
+using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace FlowHub.Identity.Infrastructure;
 
-internal sealed class UserRow
+/// <summary>
+/// 利用者とロールのコンテキストの DB の入り口。DbContext は外に出さず、DB の設定を受け取って窓口を開く。
+/// </summary>
+public static class IdentityDatabase
 {
-    public required string Id { get; init; }
-    public required string RoleId { get; init; }
-    public string PasswordHash { get; set; } = string.Empty;
-    public bool MustChangePassword { get; set; }
-    public long? LastLoginTicks { get; set; }
-    public int Failures { get; set; }
-    public long LockedUntilTicks { get; set; }
-    public long LockGeneration { get; set; }
-    public long Version { get; set; }
-}
+    /// <summary>利用者とロールのコンテキストのスキーマ名（SQLite ではファイル名）。</summary>
+    public const string Schema = "identity";
 
-/// <summary>サーバーに残したログイン。</summary>
-internal sealed class SessionRow
-{
-    public required string Id { get; init; }
-    public required string UserId { get; init; }
-    public long LastSeenTicks { get; set; }
-}
+    /// <summary>
+    /// ログインと、利用者とロールの管理の窓口を開く。DB は、先に <see cref="OpenAsync(Action{DbContextOptionsBuilder}, Func{DbContext, CancellationToken, Task}, CancellationToken)"/> で使える状態にしておく。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static IUserLogins OpenUserLogins(Action<DbContextOptionsBuilder> configure) =>
+        new UserLoginService(new DbIdentityRepository(Options(configure)));
 
-internal sealed class RoleRow
-{
-    public required string Id { get; init; }
-    public required string Name { get; set; }
-    public bool IsDefault { get; set; }
-    public bool IdleTimeoutInitialized { get; set; }
-    public long IdleTimeoutTicks { get; set; }
-    public List<RolePermissionRow> Permissions { get; } = [];
-}
+    /// <summary>ロールの一覧の窓口を開く。DB は、先に OpenAsync で使える状態にしておく。</summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    public static IRoleDirectory OpenRoles(Action<DbContextOptionsBuilder> configure) =>
+        new RoleDirectoryService(new DbIdentityRepository(Options(configure)));
 
-internal sealed class RolePermissionRow
-{
-    public required string RoleId { get; init; }
-    public required string Permission { get; init; }
+    /// <summary>
+    /// 最初の管理者の窓口を開く。DB を使える状態にし、ロールがまだなければ初期のロールを入れる。
+    /// 管理者のロールの「操作がないままログインしておける時間」は、初期のロールの値にする。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    public static Task<IFirstAdministrator> OpenAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        CancellationToken cancellationToken) =>
+        OpenAsync(configure, initialize, null, cancellationToken);
+
+    /// <summary>
+    /// 最初の管理者の窓口を開く。DB を使える状態にし、ロールがまだなければ初期のロールを入れる。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    /// <param name="administratorIdleTimeout">
+    /// 管理者のロールの「操作がないままログインしておける時間」の最初の値。null なら、初期のロールの値。入れるのは、まだ入れていないときの1回だけ。
+    /// </param>
+    public static async Task<IFirstAdministrator> OpenAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        TimeSpan? administratorIdleTimeout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(initialize);
+
+        var options = Options(configure);
+        await using var context = new IdentityDbContext(options);
+        await initialize(context, cancellationToken).ConfigureAwait(false);
+        if (context.Database.IsSqlite())
+        {
+            await IdentitySqliteUpgrade.ApplyAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+
+        await InitializeRolesAsync(context, cancellationToken).ConfigureAwait(false);
+        var adminId = InitialRoles.Administrator.Id;
+        var initialTimeout = administratorIdleTimeout ?? InitialRoles.Administrator.IdleTimeout;
+        await context.Roles.Where(r => r.Id == adminId && !r.IdleTimeoutInitialized).ExecuteUpdateAsync(update =>
+            update.SetProperty(r => r.IdleTimeoutInitialized, true).SetProperty(r => r.IdleTimeoutTicks, initialTimeout.Ticks), cancellationToken).ConfigureAwait(false);
+        return new FirstAdministratorService(new DbIdentityRepository(options));
+    }
+
+    /// <summary>ロールがまだなければ、初期のロールを入れる。</summary>
+    internal static async Task InitializeRolesAsync(IdentityDbContext db, CancellationToken token)
+    {
+        if (await db.Roles.AnyAsync(token).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        foreach (var role in new[] { InitialRoles.Viewer, InitialRoles.Operator, InitialRoles.Maintainer, InitialRoles.Administrator })
+        {
+            var row = new RoleRow { Id = role.Id, Name = role.Name, IsDefault = role.IsDefault, IdleTimeoutTicks = role.IdleTimeout.Ticks };
+            foreach (var permission in role.Permissions)
+            {
+                row.Permissions.Add(new RolePermissionRow { RoleId = role.Id, Permission = PermissionNames.Name(permission) });
+            }
+
+            db.Roles.Add(row);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+        }
+        catch (DbUpdateException)
+        {
+            // 別プロセスが先に初期化をコミットした場合だけ、その状態を使う
+            if (!await db.Roles.AnyAsync(r => r.Id == InitialRoles.Administrator.Id, token).ConfigureAwait(false))
+            {
+                throw;
+            }
+        }
+    }
+
+    private static DbContextOptions<IdentityDbContext> Options(Action<DbContextOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = new DbContextOptionsBuilder<IdentityDbContext>();
+        configure(builder);
+        return builder.Options;
+    }
 }
 
 /// <summary>利用者とロールの保存先（DB）。決まりごとは持たず、読み書きだけをする。</summary>
-internal sealed class DbIdentityStore(DbContextOptions<IdentityDbContext> options) : IIdentityStore
+internal sealed class DbIdentityRepository(DbContextOptions<IdentityDbContext> options) : IIdentityRepository
 {
     public async Task<IIdentityWork> BeginAdministrationAsync(CancellationToken token)
     {
@@ -255,19 +326,19 @@ internal sealed class DbIdentityStore(DbContextOptions<IdentityDbContext> option
 /// <summary>利用者とロールの管理の作業（1つのトランザクション）。</summary>
 internal sealed class DbIdentityWork(IdentityDbContext db, IDbContextTransaction transaction) : IIdentityWork
 {
-    public Task<StoredUser?> FindUserAsync(string userId, CancellationToken token) => DbIdentityStore.FindUserAsync(db, userId, token);
+    public Task<StoredUser?> FindUserAsync(string userId, CancellationToken token) => DbIdentityRepository.FindUserAsync(db, userId, token);
 
     public async Task<StoredRole?> FindRoleAsync(string roleId, CancellationToken token)
     {
         var row = await db.Roles.AsNoTracking().Include(r => r.Permissions).SingleOrDefaultAsync(r => r.Id == roleId, token).ConfigureAwait(false);
-        return row is null ? null : DbIdentityStore.ToStored(row);
+        return row is null ? null : DbIdentityRepository.ToStored(row);
     }
 
     public async Task<IReadOnlyList<StoredRole>> FindRolesAsync(IReadOnlyCollection<string> roleIds, CancellationToken token)
     {
         var ids = roleIds.ToArray();
         var rows = await db.Roles.AsNoTracking().Include(r => r.Permissions).Where(r => ids.Contains(r.Id)).ToListAsync(token).ConfigureAwait(false);
-        return [.. rows.Select(DbIdentityStore.ToStored)];
+        return [.. rows.Select(DbIdentityRepository.ToStored)];
     }
 
     public Task<bool> RoleNameTakenAsync(string name, string exceptRoleId, CancellationToken token) =>
@@ -281,7 +352,7 @@ internal sealed class DbIdentityWork(IdentityDbContext db, IDbContextTransaction
 
     public async Task<bool> TryAddUserAsync(StoredUser user, CancellationToken token)
     {
-        db.Users.Add(DbIdentityStore.ToRow(user));
+        db.Users.Add(DbIdentityRepository.ToRow(user));
         try
         {
             await db.SaveChangesAsync(token).ConfigureAwait(false);
@@ -323,7 +394,7 @@ internal sealed class DbIdentityWork(IdentityDbContext db, IDbContextTransaction
     public Task SetDefaultRoleAsync(string roleId, CancellationToken token) =>
         db.Roles.Where(r => r.IsDefault || r.Id == roleId).ExecuteUpdateAsync(change => change.SetProperty(r => r.IsDefault, r => r.Id == roleId), token);
 
-    public Task<bool> TryUpdateUserAsync(StoredUser next, CancellationToken token) => DbIdentityStore.UpdateUserAsync(db, next, token);
+    public Task<bool> TryUpdateUserAsync(StoredUser next, CancellationToken token) => DbIdentityRepository.UpdateUserAsync(db, next, token);
 
     public Task CommitAsync(CancellationToken token) => transaction.CommitAsync(token);
 

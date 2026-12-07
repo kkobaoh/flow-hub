@@ -7,32 +7,32 @@ using Microsoft.AspNetCore.Identity;
 namespace FlowHub.Identity.Application;
 
 /// <summary>
-/// 利用者のログインと、利用者とロールの管理の決まりごと。DB とのやり取りは <see cref="IIdentityStore"/> を通す。
+/// 利用者のログインと、利用者とロールの管理の決まりごと。DB とのやり取りは <see cref="IIdentityRepository"/> を通す。
 /// </summary>
 /// <remarks>
 /// 管理の操作は、管理者のロールを押さえた作業（1つのトランザクション）の中で、管理者か確かめてから行う。
 /// 利用者を書き換えるときに、読んだあとにほかで書き換わっていたら（ログインの失敗の数え直しなど）、操作をはじめからやり直す。
 /// </remarks>
-internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
+internal sealed class UserLoginService(IIdentityRepository repository) : IUserLogins
 {
     private readonly PasswordHasher<StoredUser> _hasher = new();
 
     public async Task<CurrentAccount?> GetCurrentAccountAsync(UserSession session, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var account = await store.FindAccountAsync(session.UserId, token).ConfigureAwait(false);
+        var account = await repository.FindAccountAsync(session.UserId, token).ConfigureAwait(false);
         return account is not null && !account.User.MustChangePassword && SessionOf(account.User) == session
             ? new CurrentAccount(session.UserId, account.RoleName, account.Permissions)
             : null;
     }
 
     public async Task<TimeSpan> GetIdleTimeoutAsync(string userId, CancellationToken token) =>
-        TimeSpan.FromTicks(await store.IdleTimeoutTicksAsync(userId, token).ConfigureAwait(false));
+        TimeSpan.FromTicks(await repository.IdleTimeoutTicksAsync(userId, token).ConfigureAwait(false));
 
     public async Task<AddUserResult> AddAsync(UserSession actor, string userId, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+        await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return new AddUserResult.Forbidden();
 
         UserId id;
@@ -52,7 +52,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(permissions);
-        await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+        await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return SaveRoleResult.Forbidden;
         name = name.Trim();
         if (name.Length == 0) return SaveRoleResult.InvalidName;
@@ -94,7 +94,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
     public async Task<SavePermissionsResult> SavePermissionsAsync(UserSession actor, IReadOnlyList<PermissionChange> changes, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+        await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return SavePermissionsResult.Forbidden;
         var cells = new HashSet<(string, string)>();
         foreach (var change in changes)
@@ -126,7 +126,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
     public async Task<DeleteRoleResult> DeleteRoleAsync(UserSession actor, string roleId, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+        await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return DeleteRoleResult.Forbidden;
         var role = await work.FindRoleAsync(roleId, token).ConfigureAwait(false);
         if (role is null) return DeleteRoleResult.NotFound;
@@ -142,7 +142,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
     public async Task<DefaultRoleResult> SetDefaultRoleAsync(UserSession actor, string roleId, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+        await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
         if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return DefaultRoleResult.Forbidden;
         if (!RoleRules.CanBeDefault(KindOf(roleId))) return DefaultRoleResult.Administrator;
         if (await work.FindRoleAsync(roleId, token).ConfigureAwait(false) is null) return DefaultRoleResult.NotFound;
@@ -156,7 +156,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         ArgumentNullException.ThrowIfNull(actor);
         while (true)
         {
-            await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+            await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
             if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return RoleChangeResult.Forbidden;
             var user = await work.FindUserAsync(userId, token).ConfigureAwait(false);
             if (user is null || await work.FindRoleAsync(roleId, token).ConfigureAwait(false) is null) return RoleChangeResult.NotFound;
@@ -173,7 +173,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         ArgumentNullException.ThrowIfNull(actor);
         while (true)
         {
-            await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+            await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
             if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false) || actor.UserId == userId)
                 return new PasswordResetResult.Forbidden();
             var target = await work.FindUserAsync(userId, token).ConfigureAwait(false);
@@ -189,7 +189,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
 
     public async Task<IReadOnlyList<UserDetails>> ListAsync(DateTimeOffset now, CancellationToken token)
     {
-        var users = await store.ListUsersAsync(token).ConfigureAwait(false);
+        var users = await repository.ListUsersAsync(token).ConfigureAwait(false);
         return [.. users.Select(user =>
         {
             UserLock userLock = user.LockedUntilTicks > now.UtcTicks
@@ -205,7 +205,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         ArgumentNullException.ThrowIfNull(actor);
         while (true)
         {
-            await using var work = await store.BeginAdministrationAsync(token).ConfigureAwait(false);
+            await using var work = await repository.BeginAdministrationAsync(token).ConfigureAwait(false);
             if (!await IsAdministratorAsync(work, actor, token).ConfigureAwait(false)) return UnlockResult.Forbidden;
             var user = await work.FindUserAsync(userId, token).ConfigureAwait(false);
             if (user is null) return UnlockResult.NotFound;
@@ -235,7 +235,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
 
         while (true)
         {
-            var user = await store.FindUserAsync(id.Value, token).ConfigureAwait(false);
+            var user = await repository.FindUserAsync(id.Value, token).ConfigureAwait(false);
             if (user is null || password is null) return new UserLoginResult.Denied();
             if (now.UtcTicks < user.LockedUntilTicks) return new UserLoginResult.Locked();
             var matches = Verify(user, password);
@@ -245,7 +245,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
             if (recordLogin || state != next)
             {
                 var updated = WithLoginState(user, next, result) with { LastLoginTicks = recordLogin ? now.UtcTicks : user.LastLoginTicks };
-                if (!await store.TryUpdateUserAsync(updated, token).ConfigureAwait(false)) continue; // 同時に届いた試行を取りこぼさず、判断し直す
+                if (!await repository.TryUpdateUserAsync(updated, token).ConfigureAwait(false)) continue; // 同時に届いた試行を取りこぼさず、判断し直す
             }
 
             return result switch
@@ -263,14 +263,14 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
         // ログアウトせずに閉じた端末のぶんを、ログインのたびにまとめて片付ける
-        var expired = (await store.ListSessionExpiriesAsync(token).ConfigureAwait(false))
+        var expired = (await repository.ListSessionExpiriesAsync(token).ConfigureAwait(false))
             .Where(s => LoginSessions.IsExpired(s.LastSeenTicks, s.IdleTimeoutTicks, now))
             .Select(s => s.Id)
             .ToArray();
-        await store.DeleteSessionsAsync(expired, token).ConfigureAwait(false);
+        await repository.DeleteSessionsAsync(expired, token).ConfigureAwait(false);
 
         var id = LoginSessions.NewId();
-        await store.AddSessionAsync(new StoredSession(id.Value, userId, now.UtcTicks), token).ConfigureAwait(false);
+        await repository.AddSessionAsync(new StoredSession(id.Value, userId, now.UtcTicks), token).ConfigureAwait(false);
         return id;
     }
 
@@ -278,7 +278,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userId);
-        var stored = await store.FindSessionAsync(session.Value, token).ConfigureAwait(false);
+        var stored = await repository.FindSessionAsync(session.Value, token).ConfigureAwait(false);
         if (stored is null || stored.UserId != userId)
         {
             return false; // ログアウトした、片付けた、ほかの利用者のもの
@@ -286,7 +286,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
 
         if (LoginSessions.ShouldTouch(stored.LastSeenTicks, now))
         {
-            await store.TouchSessionAsync(stored.Id, now.UtcTicks, token).ConfigureAwait(false);
+            await repository.TouchSessionAsync(stored.Id, now.UtcTicks, token).ConfigureAwait(false);
         }
 
         return true;
@@ -295,13 +295,13 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
     public Task EndSessionAsync(LoginSessionId session, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return store.DeleteSessionsAsync([session.Value], token);
+        return repository.DeleteSessionsAsync([session.Value], token);
     }
 
     public async Task<bool> IsCurrentAsync(UserSession session, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var user = await store.FindUserAsync(session.UserId, token).ConfigureAwait(false);
+        var user = await repository.FindUserAsync(session.UserId, token).ConfigureAwait(false);
         return user is not null && SessionOf(user) == session;
     }
 
@@ -316,7 +316,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockDuration, TimeSpan.Zero);
         while (true)
         {
-            var user = await store.FindUserAsync(session.UserId, token).ConfigureAwait(false);
+            var user = await repository.FindUserAsync(session.UserId, token).ConfigureAwait(false);
             if (user is null || user.MustChangePassword || SessionOf(user) != session) return new PasswordChangeResult.Expired();
             if (now.UtcTicks < user.LockedUntilTicks) return new PasswordChangeResult.Locked();
             var (result, next) = new SetupLoginState(user.Failures, user.LockedUntilTicks).Check(Verify(user, current), now, limit, lockDuration);
@@ -339,7 +339,7 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
                 default: throw new InvalidOperationException("未対応のパスワード照合結果です。");
             }
 
-            if (!await store.TryUpdateUserAsync(updated, token).ConfigureAwait(false)) continue;
+            if (!await repository.TryUpdateUserAsync(updated, token).ConfigureAwait(false)) continue;
             return outcome;
         }
     }
@@ -352,12 +352,12 @@ internal sealed class UserLoginService(IIdentityStore store) : IUserLogins
         if (new StringInfo(password).LengthInTextElements < minimumLength) return new PasswordChangeResult.TooShort();
         while (true)
         {
-            var user = await store.FindUserAsync(session.UserId, token).ConfigureAwait(false);
+            var user = await repository.FindUserAsync(session.UserId, token).ConfigureAwait(false);
             if (user is null || !user.MustChangePassword || SessionOf(user) != session) return new PasswordChangeResult.Expired();
             if (Verify(user, password)) return new PasswordChangeResult.Unchanged();
 
             var updated = user with { PasswordHash = _hasher.HashPassword(user, password), MustChangePassword = false };
-            if (!await store.TryUpdateUserAsync(updated, token).ConfigureAwait(false)) continue; // 読み直して、まだ同じ仮パスワードなら変える
+            if (!await repository.TryUpdateUserAsync(updated, token).ConfigureAwait(false)) continue; // 読み直して、まだ同じ仮パスワードなら変える
             return new PasswordChangeResult.Changed(SessionOf(updated));
         }
     }
