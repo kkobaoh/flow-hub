@@ -24,7 +24,7 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
   });
 
   it('指名と、指名の取り消し', () => {
-    expect(consumableCommandRequest({ kind: 'designate', consumable: 'T-1', device: 'AA0001' })).toEqual({ path: '/consumables/T-1/designate', body: { device: 'AA0001' } });
+    expect(consumableCommandRequest({ kind: 'designate', consumable: 'T-1', device: 'AA0001' })).toEqual({ path: '/consumables/T-1/designate', body: { deviceSerialNumber: 'AA0001' } });
     expect(consumableCommandRequest({ kind: 'cancelDesignation', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/cancel-designation', body: {} });
   });
 
@@ -33,7 +33,7 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
 
     expect(consumableCommandRequest({ kind: 'register', record })).toEqual({
       path: '/consumables',
-      body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } },
+      body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', deviceSerialNumber: 'AA0001', stocker: 1, slot: 2 } },
     });
     expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST-1' } } })).toEqual({
       path: '/consumables/T-1/edit',

@@ -95,8 +95,8 @@ internal static partial class ConfigurationEndpoints
     private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger)
     {
         commands.MapGroup("").RequireScreenCommand("deviceAdd").MapPost("/devices", (DeviceBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "装置の追加", body.Id ?? "", () =>
-                consumables.AddDeviceAsync(ToDevice(body.Id, body), transferPanels(), cancellationToken)));
+            RunAsync(logger, "装置の追加", body.SerialNumber ?? "", () =>
+                consumables.AddDeviceAsync(ToDevice(body.SerialNumber, body), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("deviceEdit").MapPost("/devices/{id}/edit", (string id, DeviceBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の変更", id, () =>
@@ -222,7 +222,7 @@ internal static partial class ConfigurationEndpoints
 
     /// <param name="SlotRanks">入れるスロットの優先順位（順位を設定したスロットだけ）。省けば設定しない。</param>
     /// <param name="PlatePlaces">プレートの置き場所の枚数。省けば 0。</param>
-    private sealed record DeviceBody(string? Id, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks, int? PlatePlaces = null);
+    private sealed record DeviceBody(string? SerialNumber, string? Panel, IReadOnlyList<int>? Slots, IReadOnlyList<SlotRankBody>? SlotRanks, int? PlatePlaces = null);
 
     private sealed record SlotRankBody(int Stocker, int Slot, int Rank);
 

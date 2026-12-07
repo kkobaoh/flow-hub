@@ -76,12 +76,12 @@ function location(value: unknown, what: string): ConsumableLocation {
     case 'station':
       return { kind, station: text(value.station, `${what}のステーション`) };
     case 'slot':
-      return { kind, device: text(value.device, `${what}の装置`), stocker: number(value.stocker, `${what}のストッカー`), slot: number(value.slot, `${what}のスロット`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), stocker: number(value.stocker, `${what}のストッカー`), slot: number(value.slot, `${what}のスロット`) };
     case 'plate':
-      return { kind, device: text(value.device, `${what}の装置`), place: number(value.place, `${what}の置き場所`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), place: number(value.place, `${what}の置き場所`) };
     case 'processing':
     case 'handover':
-      return { kind, device: text(value.device, `${what}の装置`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'agv':
       return { kind, agv: optionalText(value.agv, `${what}の AGV`) };
     case 'unknown':
@@ -113,11 +113,11 @@ function parseConsumable(value: unknown): ConsumableData {
         ? null
         : {
             kind: oneOf(r.kind, ['delivery', 'recovery'] as const, `${id} の予約`),
-            device: optionalText(r.device, `${id} の予約の装置`),
+            device: optionalText(r.deviceSerialNumber, `${id} の予約の装置`),
             transport: r.transport === null ? null : number(r.transport, `${id} の予約の搬送の番号`),
             assigned: flag(r.assigned, `${id} の予約の割り当て`),
           },
-    designation: d === null ? null : { device: text(d.device, `${id} の指名の装置`), assigned: flag(d.assigned, `${id} の指名の割り当て`) },
+    designation: d === null ? null : { device: text(d.deviceSerialNumber, `${id} の指名の装置`), assigned: flag(d.assigned, `${id} の指名の割り当て`) },
     shipping: flag(value.shipping, `${id} の出庫の頼み`),
   };
 }

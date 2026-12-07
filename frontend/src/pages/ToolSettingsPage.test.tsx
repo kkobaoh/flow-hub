@@ -191,7 +191,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(tab(container, '装置'));
     click(byText(container, '装置を加える'));
     const d = dialog(container);
-    change(input(d, '装置の ID'), 'BB0001');
+    change(input(d, '装置のシリアルナンバー'), 'BB0001');
     expect([...select(d, '受け渡しパネル').options].map((o) => o.value)).toEqual(['', 'D2', 'SP']);
     change(select(d, '受け渡しパネル'), 'D2');
     change(input(d, 'ストッカー1 のスロットの数'), '3');
@@ -211,7 +211,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(tab(container, '装置'));
     click(byText(container, '装置を加える'));
     const d = dialog(container);
-    change(input(d, '装置の ID'), 'DD0001');
+    change(input(d, '装置のシリアルナンバー'), 'DD0001');
     change(select(d, '受け渡しパネル'), 'D2');
     click(d.querySelector('button[aria-label="ストッカー1 を外す"]')!);
     expect(d.textContent).toContain('ストッカーかプレートの置き場所を、1 つ以上入れてください。');
@@ -334,7 +334,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(tab(container, '装置'));
     click(byText(row(container, 'AA0001'), '変える'));
     const d = dialog(container);
-    expect(input(d, '装置の ID')).toBeNull();
+    expect(input(d, '装置のシリアルナンバー')).toBeNull();
     change(input(d, 'ストッカー2 のスロットの数'), '2');
 
     expect(byText(d, '装置を保存する').disabled).toBe(true);

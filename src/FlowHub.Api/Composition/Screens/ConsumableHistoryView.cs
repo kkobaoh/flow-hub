@@ -46,7 +46,7 @@ internal sealed record HistoryEntryView(
     string? Variety = null,
     string? Condition = null,
     string? FromCondition = null,
-    string? Device = null,
+    string? DeviceSerialNumber = null,
     int? Stocker = null,
     int? Slot = null,
     string? Reason = null)
@@ -60,15 +60,15 @@ internal sealed record HistoryEntryView(
         {
             Moved moved => new(at, category, "moved", From: HistoryPlaceView.Of(moved.From), To: HistoryPlaceView.Of(moved.To)),
             ConditionChanged changed => new(at, category, "conditionChanged", Condition: Text(changed.To), FromCondition: Text(changed.From)),
-            SlotPlanned planned => new(at, category, "slotPlanned", Device: planned.Device.Value, Stocker: planned.Slot.Stocker, Slot: planned.Slot.Slot),
+            SlotPlanned planned => new(at, category, "slotPlanned", DeviceSerialNumber: planned.Device.Value, Stocker: planned.Slot.Stocker, Slot: planned.Slot.Slot),
             CheckRaised raised => new(at, category, "checkRaised", Reason: CheckReasonText.Of(raised.Reason)),
             CheckResolved => new(at, category, "checkResolved"),
             ManuallyRegistered registered => new(at, category, "registered", registered.Operator.Value, Location: HistoryPlaceView.Of(registered.Location), Variety: registered.Variety.Value, Condition: Text(registered.Condition)),
             ManuallyEdited edited => new(at, category, "edited", edited.Operator.Value, Location: HistoryPlaceView.Of(edited.Location), Variety: edited.Variety.Value, Condition: Text(edited.Condition)),
             ManuallyDeleted deleted => new(at, category, "deleted", deleted.Operator.Value),
             CorrectedAtStation corrected => new(at, category, "corrected", corrected.Operator.Value, Variety: corrected.Variety.Value, Condition: Text(corrected.Condition)),
-            Designated designated => new(at, category, "designated", designated.Operator.Value, Device: designated.Device.Value),
-            DesignationCanceled canceled => new(at, category, "designationCanceled", canceled.Operator.Value, Device: canceled.Device.Value),
+            Designated designated => new(at, category, "designated", designated.Operator.Value, DeviceSerialNumber: designated.Device.Value),
+            DesignationCanceled canceled => new(at, category, "designationCanceled", canceled.Operator.Value, DeviceSerialNumber: canceled.Device.Value),
             ShipmentRequested shipment => new(at, category, "shipmentRequested", shipment.Operator.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(entry), entry.Change, "知らないこれまでの動きです。"),
         };
@@ -99,7 +99,7 @@ internal sealed record HistoryEntryView(
 /// </summary>
 /// <param name="Kind"><c>outside</c>（システムの外）、<c>station</c>、<c>slot</c>、<c>processing</c>、<c>handover</c>、<c>agv</c>、<c>unknown</c>。</param>
 /// <param name="Stocker">ストッカーの番号（スロット、受け渡し部の入れ先、加工部の元のスロット、所在不明の現物のスロット）。</param>
-internal sealed record HistoryPlaceView(string Kind, string? Station = null, string? Device = null, int? Stocker = null, int? Slot = null, long? Transport = null)
+internal sealed record HistoryPlaceView(string Kind, string? Station = null, string? DeviceSerialNumber = null, int? Stocker = null, int? Slot = null, long? Transport = null)
 {
     /// <summary>プレートの置き場所の番号（置き場所のプレートの上にあったときだけ）。</summary>
     public int? Place { get; init; }
@@ -114,16 +114,16 @@ internal sealed record HistoryPlaceView(string Kind, string? Station = null, str
     public static HistoryPlaceView Of(ConsumableLocation location) => location switch
     {
         AtStation at => new("station", Station: at.Station.Value),
-        InStocker stocker => new("slot", Device: stocker.Device.Value, Stocker: stocker.Slot.Stocker, Slot: stocker.Slot.Slot),
-        OnPlate plate => new("plate", Device: plate.Device.Value) { Place = plate.Place },
+        InStocker stocker => new("slot", DeviceSerialNumber: stocker.Device.Value, Stocker: stocker.Slot.Stocker, Slot: stocker.Slot.Slot),
+        OnPlate plate => new("plate", DeviceSerialNumber: plate.Device.Value) { Place = plate.Place },
         InProcessing processing => new(
-            "processing", Device: processing.Device.Value, Stocker: (processing.Home as ProcessingHome.HomeSlot)?.Slot.Stocker, Slot: (processing.Home as ProcessingHome.HomeSlot)?.Slot.Slot)
+            "processing", DeviceSerialNumber: processing.Device.Value, Stocker: (processing.Home as ProcessingHome.HomeSlot)?.Slot.Stocker, Slot: (processing.Home as ProcessingHome.HomeSlot)?.Slot.Slot)
         {
             Place = (processing.Home as ProcessingHome.HomePlace)?.Place,
         },
-        AtTransferUnit unit => new("handover", Device: unit.Device.Value, Stocker: (unit.PlannedSlot as KnownSlot)?.Slot.Stocker, Slot: (unit.PlannedSlot as KnownSlot)?.Slot.Slot),
+        AtTransferUnit unit => new("handover", DeviceSerialNumber: unit.Device.Value, Stocker: (unit.PlannedSlot as KnownSlot)?.Slot.Stocker, Slot: (unit.PlannedSlot as KnownSlot)?.Slot.Slot),
         OnAgv onAgv => new("agv", Transport: onAgv.Transport.Value),
-        LostInSlot lost => new("unknown", Device: lost.Device.Value, Stocker: lost.Slot.Stocker, Slot: lost.Slot.Slot),
+        LostInSlot lost => new("unknown", DeviceSerialNumber: lost.Device.Value, Stocker: lost.Slot.Stocker, Slot: lost.Slot.Slot),
         LostLocation => new("unknown"),
         _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らない所在です。"),
     };

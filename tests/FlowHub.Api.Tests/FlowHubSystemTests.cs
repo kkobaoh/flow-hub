@@ -637,7 +637,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         {
             ("consumableShip", "ship", "{}"),
             ("consumableCorrect", "correct", """{"variety":"DR-5","condition":"new"}"""),
-            ("designate", "designate", """{"device":"AA0001"}"""),
+            ("designate", "designate", """{"deviceSerialNumber": "AA0001"}"""),
             ("cancelDesignation", "cancel-designation", "{}"),
         };
         foreach (var (granted, _, _) in actions)
@@ -1352,8 +1352,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
         system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
 
-        var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "device": "AA0001" }""");
-        var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "device": "AA0001" }""");
+        var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "deviceSerialNumber": "AA0001" }""");
+        var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "deviceSerialNumber": "AA0001" }""");
         var noDevice = await OperateAsync(client, "/consumables/T-1/designate", "{}");
         Assert.Equal(DeviceTarget.To(new DeviceSerialNumber("AA0001")), system.Consumables.ReadConsumables().Single(c => c.Id.Value == "T-1").Designation);
         var canceled = await OperateAsync(client, "/consumables/T-1/cancel-designation", "{}");
@@ -1384,7 +1384,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var unknownPlace = await OperateAsync(client, "/consumables", """{ "id": "T-2", "variety": "DR-5", "condition": "new", "location": { "kind": "moon" } }""");
         Assert.Equal(new AtStation(new StationId("ST-1")), Record().Location);
 
-        var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "device": "AA0001", "stocker": 1, "slot": 2 } }""");
+        var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "deviceSerialNumber": "AA0001", "stocker": 1, "slot": 2 } }""");
         Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceSerialNumber("AA0001"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
         var deleted = await OperateAsync(client, "/consumables/T-1/delete", "{}");
         var gone = await OperateAsync(client, "/consumables/T-1/delete", "{}");
@@ -1484,16 +1484,16 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         const string path = "/configuration/devices";
-        const string device = """{ "id": "BB0001", "panel": "D", "slots": [2, 3] }""";
+        const string device = """{ "serialNumber": "BB0001", "panel": "D", "slots": [2, 3] }""";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
         Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, path, device)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, path, device)).Status);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
         var added = await OperateAsync(client, path, device);
-        var notTransfer = await OperateAsync(client, "/configuration/devices", """{ "id": "CC0001", "panel": "A", "slots": [1] }""");
-        var taken = await OperateAsync(client, "/configuration/devices", """{ "id": "CC0001", "panel": "D", "slots": [1] }""");
-        var noStocker = await OperateAsync(client, "/configuration/devices", """{ "id": "CC0001", "panel": "S", "slots": [] }""");
+        var notTransfer = await OperateAsync(client, "/configuration/devices", """{ "serialNumber": "CC0001", "panel": "A", "slots": [1] }""");
+        var taken = await OperateAsync(client, "/configuration/devices", """{ "serialNumber": "CC0001", "panel": "D", "slots": [1] }""");
+        var noStocker = await OperateAsync(client, "/configuration/devices", """{ "serialNumber": "CC0001", "panel": "S", "slots": [] }""");
         var badRank = await OperateAsync(client, "/configuration/devices/BB0001/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 5, "rank": 1 }] }""");
         var edited = await OperateAsync(client, "/configuration/devices/BB0001/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 3, "rank": 1 }] }""");
         var ranks = system.Consumables.ReadConfiguration().Devices.Single().SlotRanks;

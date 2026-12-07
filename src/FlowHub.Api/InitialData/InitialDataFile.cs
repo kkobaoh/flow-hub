@@ -172,7 +172,7 @@ internal sealed class VarietyData
 
 internal sealed class DeviceData
 {
-    public string Id { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
 
     public string TransferPanel { get; set; } = string.Empty;
 
@@ -206,7 +206,7 @@ internal sealed class StationData
 
 internal sealed class StockerSettingData
 {
-    public string Device { get; set; } = string.Empty;
+    public string DeviceSerialNumber { get; set; } = string.Empty;
 
     public Dictionary<string, int> Counts { get; set; } = [];
 

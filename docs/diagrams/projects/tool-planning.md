@@ -81,7 +81,7 @@ classDiagram
     }
     class Trip {
         TripKind 届ける／回収する
-        DeviceId 装置
+        DeviceSerialNumber 装置
         StationId ステーション
         CarrierLoad 運び方と1往復の個数
         ConsumableId[] 運ぶもの
@@ -98,13 +98,13 @@ classDiagram
         <<装置の置き場所のプレートを回収する>>
     }
     class Shortage {
-        DeviceId 装置
+        DeviceSerialNumber 装置
         VarietyId 品種
         int 個数
         優先度と必要時刻
     }
     class Recovery {
-        DeviceId 装置
+        DeviceSerialNumber 装置
         DeviceRecovery 回収するもの
         StationId 返す先
     }

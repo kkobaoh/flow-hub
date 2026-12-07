@@ -122,7 +122,7 @@ classDiagram
         <<集約：構成>>
     }
     class DeviceLayout {
-        DeviceId Id
+        DeviceSerialNumber Id
         PanelId 受け渡しパネル
         int[] ストッカーごとのスロットの数
         int プレートの置き場所の枚数

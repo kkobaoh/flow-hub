@@ -162,7 +162,7 @@ internal sealed record VarietyView(string Id, string Kind, IReadOnlyList<string>
 /// <param name="Slots">ストッカーごとのスロットの数。</param>
 /// <param name="Occupied">ふさがっているスロット（減らせない）。</param>
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
-internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnlyList<int> Slots, IReadOnlyList<SlotView> Occupied, bool InUse)
+internal sealed record DeviceConfigurationWire(string SerialNumber, string Panel, IReadOnlyList<int> Slots, IReadOnlyList<SlotView> Occupied, bool InUse)
 {
     /// <summary>入れるスロットの優先順位（順位を設定したスロットだけ。スロットの番号の順）。</summary>
     public IReadOnlyList<SlotRankView> Ranks { get; init; } = [];
@@ -171,10 +171,10 @@ internal sealed record DeviceConfigurationWire(string Id, string Panel, IReadOnl
     public int PlatePlaces { get; init; }
 
     public bool Equals(DeviceConfigurationWire? other) =>
-        other is not null && Id == other.Id && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse
+        other is not null && SerialNumber == other.SerialNumber && Panel == other.Panel && Slots.SequenceEqual(other.Slots) && Occupied.SequenceEqual(other.Occupied) && InUse == other.InUse
         && Ranks.SequenceEqual(other.Ranks) && PlatePlaces == other.PlatePlaces;
 
-    public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, InUse);
 }
 
 

@@ -307,7 +307,7 @@ function parsePlatePlace(value: Record<string, unknown>, device: string): PlateP
 }
 
 function parseDevice(value: Record<string, unknown>): DeviceStatus {
-  const id = text(value.id, '装置の ID');
+  const id = text(value.serialNumber, '装置のシリアルナンバー');
   if (!isRecord(value.slots)) {
     throw new TypeError(`装置 ${id} の様子の形が正しくありません。`);
   }
@@ -351,7 +351,7 @@ function itemState(value: unknown, what: string): StationItemStatus {
   switch (kind) {
     case 'reserved':
     case 'designated':
-      return { kind, device: text(value.device, `${what}の装置`) };
+      return { kind, device: text(value.deviceSerialNumber, `${what}の装置`) };
     case 'needsCheck':
       return { kind, reason: oneOf(value.reason, ['unregisteredId', 'foundAfterLost', 'idMismatch', 'unhandledKind'] as const, `${what}のわけ`) };
     case 'deliverable':
@@ -403,7 +403,7 @@ function parseStation(value: Record<string, unknown>): StationStatus {
       const what = `${id} に頼んだプレート ${request} `;
       return {
         request,
-        device: text(r.device, `${what}の装置`),
+        device: text(r.deviceSerialNumber, `${what}の装置`),
         place: count(r.place, `${what}の置き場所`, 1),
         contents: placeCounts(r.contents, `${what}の中身`),
         stage: oneOf(r.stage, plateStages, `${what}の段階`),

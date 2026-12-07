@@ -3,7 +3,7 @@ import { screens, type ScreenKey } from './screens';
 
 const KEYS: ReadonlySet<string> = new Set(screens.map((s) => s.key));
 
-/** 開いている画面と、その画面で開くもの（装置の ID など。ないときは null）。 */
+/** 開いている画面と、その画面で開くもの（装置のシリアルナンバー など。ないときは null）。 */
 export interface Route {
   readonly screen: ScreenKey;
   readonly target: string | null;

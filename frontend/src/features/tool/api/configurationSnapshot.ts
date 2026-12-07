@@ -140,7 +140,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       };
     }),
     devices: records(value.devices, '装置').map((d) => {
-      const id = text(d.id, '装置の ID');
+      const id = text(d.serialNumber, '装置のシリアルナンバー');
       if (!Array.isArray(d.slots) || (d.slots.length === 0 && value.locationsOnly !== true)) {
         throw new TypeError(`装置 ${id} のストッカーが正しくありません。`);
       }
@@ -269,7 +269,7 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'addDevice':
       return {
         path: '/configuration/devices',
-        body: { id: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces },
+        body: { serialNumber: command.device.id, panel: command.device.panel, slots: command.device.slots, slotRanks: command.device.slotRanks, platePlaces: command.device.platePlaces },
       };
     case 'editDevice':
       return {

@@ -758,7 +758,7 @@ function DeviceDialog({
 
   return (
     <FormDialog title={target === null ? '装置を加える' : `${target.id} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="装置の ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      {target === null && <TextField label="装置のシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
       <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
       <div className="flex flex-col gap-2">
         {draft.slots.map((s, i) => (

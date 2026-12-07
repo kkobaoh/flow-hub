@@ -149,7 +149,7 @@ internal sealed record TransportRefusalView(string Reason, IReadOnlyList<string>
 internal sealed record CargoCountView(string? Variety, int Count);
 
 /// <summary>プレートごと運ぶ搬送の、プレートの種類と置き場所（届けるなら届ける先、回収するなら回収する元）。</summary>
-internal sealed record TransportPlateView(string PlateType, string Device, int Place)
+internal sealed record TransportPlateView(string PlateType, string DeviceSerialNumber, int Place)
 {
     public static TransportPlateView? From(TransportPlate plate) => plate switch
     {

@@ -3,7 +3,7 @@ import { parseEquipmentStatus } from './equipmentStatus';
 
 const held = { id: 'T-1', variety: 'DR-5', condition: 'new', mismatched: false, discardRequested: false, recovery: { state: 'none', reason: null } };
 const device = {
-  id: 'AA0001',
+  serialNumber: 'AA0001',
   panel: 'D1',
   shortage: 2,
   collectWaiting: 1,
@@ -29,8 +29,8 @@ const station = {
   replenishWaiting: 2,
   stock: [{ variety: 'DR-5', available: 3, reserved: 1, replenishWaiting: 2 }],
   items: [
-    { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: '2026-11-25T09:30:00+00:00', state: { kind: 'reserved', device: 'AA0001', reason: null } },
-    { id: 'X-1', variety: null, condition: null, arrivedAt: '2026-11-25T08:12:00+00:00', state: { kind: 'needsCheck', device: null, reason: 'unregisteredId' } },
+    { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: '2026-11-25T09:30:00+00:00', state: { kind: 'reserved', deviceSerialNumber: 'AA0001', reason: null } },
+    { id: 'X-1', variety: null, condition: null, arrivedAt: '2026-11-25T08:12:00+00:00', state: { kind: 'needsCheck', deviceSerialNumber: null, reason: 'unregisteredId' } },
   ],
 };
 const snapshot = { version: 4, devices: [device], stations: [station], varieties: ['DR-5', 'DR-6'] };
@@ -70,7 +70,7 @@ describe('parseEquipmentStatus', () => {
     const plateStation = {
       ...station,
       emptyPlates: [{ plateType: 'PL', count: 3 }],
-      plateRequests: [{ request: 3, device: 'AA0001', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
+      plateRequests: [{ request: 3, deviceSerialNumber: 'AA0001', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
     };
 
     const parsed = parseEquipmentStatus({ ...snapshot, devices: [plated], stations: [plateStation] });
@@ -122,7 +122,7 @@ describe('parseEquipmentStatus', () => {
     ['回収が要るのにわけがない', withHeld({ recovery: { state: 'needed', reason: null } })],
     ['入庫した日時が読めない', withItem({ arrivedAt: 'きのう' })],
     ['知らない状態', withItem({ state: { kind: 'lost' } })],
-    ['届ける予約の装置がない', withItem({ state: { kind: 'reserved', device: null } })],
+    ['届ける予約の装置がない', withItem({ state: { kind: 'reserved', deviceSerialNumber: null } })],
     ['知らない要確認のわけ', withItem({ state: { kind: 'needsCheck', reason: 'why' } })],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseEquipmentStatus(value)).toThrow();

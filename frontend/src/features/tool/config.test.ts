@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import {
   deviceDeleteBlockedReason,
   deviceDraftOf,
@@ -104,7 +104,7 @@ describe('varietyProblem と ID の対応', () => {
 
 describe('deviceProblem（装置を保存できない理由）', () => {
   it('ID と受け渡しパネルを入れ、スロットの数は 1 以上の整数', () => {
-    expect(deviceProblem(deviceDraft({ id: '' }), [], null)).toBe('装置の ID を入れてください。');
+    expect(deviceProblem(deviceDraft({ id: '' }), [], null)).toBe('装置のシリアルナンバーを入れてください。');
     expect(deviceProblem(deviceDraft({ panel: '' }), [], null)).toBe('受け渡しパネルを選んでください。');
     expect(deviceProblem(deviceDraft({ slots: [] }), [], null)).toBe('ストッカーかプレートの置き場所を、1 つ以上入れてください。');
     expect(deviceProblem(deviceDraft({ slots: [], places: '2' }), [], null)).toBeNull();

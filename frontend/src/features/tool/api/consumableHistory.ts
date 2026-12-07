@@ -96,12 +96,12 @@ function parsePlace(value: unknown): HistoryPlace {
     case 'station':
       return { kind, station: text(value.station, 'ステーション') };
     case 'slot':
-      return { kind, device: text(value.device, '装置'), stocker: positive(value.stocker, 'ストッカーの番号'), slot: positive(value.slot, 'スロットの番号') };
+      return { kind, device: text(value.deviceSerialNumber, '装置'), stocker: positive(value.stocker, 'ストッカーの番号'), slot: positive(value.slot, 'スロットの番号') };
     case 'plate':
-      return { kind, device: text(value.device, '装置'), place: positive(value.place, '置き場所の番号') };
+      return { kind, device: text(value.deviceSerialNumber, '装置'), place: positive(value.place, '置き場所の番号') };
     case 'processing':
     case 'handover':
-      return { kind, device: text(value.device, '装置') };
+      return { kind, device: text(value.deviceSerialNumber, '装置') };
     case 'agv':
       return { kind, transport: positive(value.transport, '搬送の番号') };
   }
@@ -119,7 +119,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
     case 'conditionChanged':
       return { kind, from: oneOf(v.fromCondition, CONDITIONS, '変わる前の新品・中古品'), to: oneOf(v.condition, CONDITIONS, '新品・中古品') };
     case 'slotPlanned':
-      return { kind, device: text(v.device, '装置'), stocker: positive(v.stocker, 'ストッカーの番号'), slot: positive(v.slot, 'スロットの番号') };
+      return { kind, device: text(v.deviceSerialNumber, '装置'), stocker: positive(v.stocker, 'ストッカーの番号'), slot: positive(v.slot, 'スロットの番号') };
     case 'checkRaised':
       return { kind, reason: oneOf(v.reason, REASONS, '要確認のわけ') };
     case 'checkResolved':
@@ -140,7 +140,7 @@ function parseChange(v: Record<string, unknown>): HistoryChange {
       return { kind, operator: text(v.operator, '操作した利用者'), variety: text(v.variety, '品種'), condition: oneOf(v.condition, CONDITIONS, '新品・中古品') };
     case 'designated':
     case 'designationCanceled':
-      return { kind, operator: text(v.operator, '操作した利用者'), device: text(v.device, '装置') };
+      return { kind, operator: text(v.operator, '操作した利用者'), device: text(v.deviceSerialNumber, '装置') };
   }
 }
 

@@ -22,7 +22,7 @@ internal static class ScreenAccess
                 return equipment with
                 {
                     Devices = Can("viewDevices") ? equipment.Devices : !Can("viewConsumables") ? [] :
-                        equipment.Devices.Select(d => new DeviceStatusView(d.Id, 0, 0, [], [], [], new(0, 0, 0), [],
+                        equipment.Devices.Select(d => new DeviceStatusView(d.SerialNumber, 0, 0, [], [], [], new(0, 0, 0), [],
                             d.StockerSlots.Where(s => s.Consumable is null).ToArray(), [], d.Panel)).ToArray(),
                     Stations = Can("viewStation") ? equipment.Stations : !Can("viewConsumables") ? [] :
                         equipment.Stations.Select(s => new StationStatusView(s.Id, 0, 0, [], [], s.Panel)).ToArray(),

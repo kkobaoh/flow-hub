@@ -3,8 +3,8 @@
 コンテキストごとの主な集約と、コンテキストの間のつながりです。2026-12-06 時点のコードから描いています。コンテキストの中のくわしい型は、プロジェクトごとのドメインモデル図（[projects/](projects/README.md)）にあります。
 
 - `<<集約>>` は、1つのロックや1つの保存の単位でまとめて持つものです。
-- コンテキストの間では、ID（`AgvId`、`PanelId`、`DeviceId`、`TransportId` など）だけで指し合います。相手の内部の型は持ちません。
-- ID の型は、その概念を持つコンテキストの Contracts に置きます（`PanelId` はマップ、`AgvId` は交通整理、`TransportId` は配車、`DeviceId`・`StationId`・`ConsumableId` は消耗品の管理）。
+- コンテキストの間では、ID（`AgvId`、`PanelId`、`DeviceSerialNumber`、`TransportId` など）だけで指し合います。相手の内部の型は持ちません。
+- ID の型は、その概念を持つコンテキストの Contracts に置きます（`PanelId` はマップ、`AgvId` は交通整理、`TransportId` は配車、`DeviceSerialNumber` は Equipment、`StationId`・`ConsumableId` は消耗品の管理）。
 
 ## コンテキストの間のつながり
 
@@ -55,7 +55,7 @@ classDiagram
         }
         class ConsumablesCatalog {
             <<集約：構成>>
-            装置（DeviceId、受け渡しパネル PanelId）
+            装置（DeviceSerialNumber、受け渡しパネル PanelId）
             ステーション（StationId、受け渡しパネル PanelId）
             消耗品の種類・品種・プレートの種類
         }

@@ -270,7 +270,7 @@ export function deviceDraftOf(device: DeviceConfig): DeviceDraft {
 /** 装置を保存できない理由。original は直す前の装置（加えるときは null）。減らすのは、減るぶんが空のときだけ。 */
 export function deviceProblem(draft: DeviceDraft, existing: readonly string[], original: DeviceConfig | null): string | null {
   const basic =
-    nameProblem(draft.id, '装置の ID ', existing, original?.id ?? null) ??
+    nameProblem(draft.id, '装置のシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
     (!/^\d+$/.test(draft.places.trim()) ? 'プレートの置き場所の枚数を、0 以上の整数で入れてください。' : null) ??
     (draft.slots.length === 0 && Number(draft.places) === 0 ? 'ストッカーかプレートの置き場所を、1 つ以上入れてください。' : null);

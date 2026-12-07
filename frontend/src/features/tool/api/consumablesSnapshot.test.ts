@@ -6,10 +6,10 @@ const wire = {
   variety: 'DR-5',
   processType: 'drill',
   condition: 'new',
-  location: { kind: 'station', station: 'ST-1', device: null, stocker: null, slot: null, agv: null },
+  location: { kind: 'station', station: 'ST-1', deviceSerialNumber: null, stocker: null, slot: null, agv: null },
   checkReason: null,
-  reservation: { kind: 'delivery', device: 'AA0001', transport: 3, assigned: false, from: 'ST-1', to: 'AA0001' },
-  designation: { device: 'AA0001', assigned: false },
+  reservation: { kind: 'delivery', deviceSerialNumber: 'AA0001', transport: 3, assigned: false, from: 'ST-1', to: 'AA0001' },
+  designation: { deviceSerialNumber: 'AA0001', assigned: false },
   shipping: false,
 };
 
@@ -37,8 +37,8 @@ describe('parseConsumables', () => {
     ['並びがない', { version: 1 }],
     ['ID がない', { version: 1, consumables: [{ ...wire, id: '' }] }],
     ['知らない所在', { version: 1, consumables: [{ ...wire, location: { kind: 'moon' } }] }],
-    ['置き場所の番号がない', { version: 1, consumables: [{ ...wire, location: { kind: 'plate', device: 'DD0001' } }] }],
-    ['スロットの番号がない', { version: 1, consumables: [{ ...wire, location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: null } }] }],
+    ['置き場所の番号がない', { version: 1, consumables: [{ ...wire, location: { kind: 'plate', deviceSerialNumber: 'DD0001' } }] }],
+    ['スロットの番号がない', { version: 1, consumables: [{ ...wire, location: { kind: 'slot', deviceSerialNumber: 'AA0001', stocker: 1, slot: null } }] }],
     ['知らない予約', { version: 1, consumables: [{ ...wire, reservation: { ...wire.reservation, kind: 'gift' } }] }],
     ['知らない要確認のわけ', { version: 1, consumables: [{ ...wire, checkReason: 'why' }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {

@@ -183,7 +183,7 @@ function parsePlate(value: unknown, what: string): TransportPlate | null {
   if (!isRecord(value)) {
     throw new TypeError(`${what}プレートの形が正しくありません。`);
   }
-  return { plateType: text(value.plateType, `${what}プレートの種類`), device: text(value.device, `${what}プレートの装置`), place: positive(value.place, `${what}プレートの置き場所`) };
+  return { plateType: text(value.plateType, `${what}プレートの種類`), device: text(value.deviceSerialNumber, `${what}プレートの装置`), place: positive(value.place, `${what}プレートの置き場所`) };
 }
 
 /** サーバーから届いた値を検証して、搬送の一覧にする。形が正しくなければ例外にする。 */

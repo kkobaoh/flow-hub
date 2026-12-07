@@ -12,14 +12,14 @@ const wire = {
   plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }],
   plateCarrier: 'plate-carrier',
   varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
-  devices: [{ id: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
+  devices: [{ serialNumber: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
   stations: [{ id: 'ST-1', panel: 'ST', inUse: false, kinds: ['peeler'] }],
   stationSelection: 'oldest',
 };
 
 describe('parseConfiguration', () => {
   it('編集マップ用の設備一覧は、スロットの中身を受け取らずに表示できる', () => {
-    const devices = [{ id: 'AA0001', panel: 'D1', slots: [], occupied: [], inUse: false, platePlaces: 0 }];
+    const devices = [{ serialNumber: 'AA0001', panel: 'D1', slots: [], occupied: [], inUse: false, platePlaces: 0 }];
     expect(parseConfiguration({ ...wire, locationsOnly: true, devices }).devices[0]?.panel).toBe('D1');
   });
   it('サーバーから届いた消耗品の構成を、型にする（入庫の予定と在庫にある ID を、対応させた ID にまとめる）', () => {
@@ -110,7 +110,7 @@ describe('configurationRequest（装置とステーション）', () => {
   it('装置を加える・変える・消す', () => {
     const slotRanks = [{ stocker: 2, slot: 3, rank: 1 }];
     const device = { id: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 };
-    expect(configurationRequest({ kind: 'addDevice', device })).toEqual({ path: '/configuration/devices', body: { id: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
+    expect(configurationRequest({ kind: 'addDevice', device })).toEqual({ path: '/configuration/devices', body: { serialNumber: 'BB0001', panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
     expect(configurationRequest({ kind: 'editDevice', device })).toEqual({ path: '/configuration/devices/BB0001/edit', body: { panel: 'D2', slots: [2, 3], slotRanks, platePlaces: 2 } });
     expect(configurationRequest({ kind: 'deleteDevice', id: 'BB0001' })).toEqual({ path: '/configuration/devices/BB0001/delete', body: {} });
   });

@@ -38,7 +38,7 @@ describe('parseTransports', () => {
     ['割り当て待ちなのに AGV がある', { version: 1, transports: [{ ...wire, stage: 'waiting' }] }],
     ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agv: null }] }],
     ['知らない、まだ動かせない理由', { version: 1, transports: [{ ...wire, notReady: 'sleeping' }] }],
-    ['プレートの置き場所が 0', { version: 1, transports: [{ ...wire, plate: { plateType: 'PL', device: 'AA0001', place: 0 } }] }],
+    ['プレートの置き場所が 0', { version: 1, transports: [{ ...wire, plate: { plateType: 'PL', deviceSerialNumber: 'AA0001', place: 0 } }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseTransports(value)).toThrow();
   });

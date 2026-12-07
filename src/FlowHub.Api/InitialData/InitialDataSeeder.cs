@@ -283,8 +283,8 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(d.TransferPanel);
             return IsTransferPanel(panel)
-                ? new DeviceLayout(new DeviceSerialNumber(d.Id), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
-                : throw new ArgumentException($"装置 {d.Id} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
+                ? new DeviceLayout(new DeviceSerialNumber(d.SerialNumber), panel, d.SlotsPerStocker, d.PlatePlaces) { SlotRanks = d.SlotRanks.ToDictionary(r => new SlotRef(r.Stocker, r.Slot), r => r.Rank) }
+                : throw new ArgumentException($"装置 {d.SerialNumber} の受け渡しパネル {d.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(devices.Select(d => d.Id.Value), errors, "装置");
 
@@ -299,10 +299,10 @@ internal static partial class InitialDataSeeder
 
         var stockerSettings = Each(consumables.StockerSettings, errors, "ストッカーの設定", s =>
         {
-            var device = new DeviceSerialNumber(s.Device);
+            var device = new DeviceSerialNumber(s.DeviceSerialNumber);
             if (!devices.Any(d => d.Id == device))
             {
-                throw new ArgumentException($"ストッカーの設定の装置 {s.Device} がありません。");
+                throw new ArgumentException($"ストッカーの設定の装置 {s.DeviceSerialNumber} がありません。");
             }
 
             var counts = s.Counts.ToDictionary(pair => new VarietyId(pair.Key), pair => pair.Value);
@@ -310,15 +310,15 @@ internal static partial class InitialDataSeeder
             {
                 if (!HasVariety(variety) || count < 0)
                 {
-                    throw new ArgumentException($"装置 {s.Device} のストッカーの設定の品種 {variety}（{count} 本）が正しくありません。");
+                    throw new ArgumentException($"装置 {s.DeviceSerialNumber} のストッカーの設定の品種 {variety}（{count} 本）が正しくありません。");
                 }
             }
 
             var platePlaces = devices.Single(d => d.Id == device).PlatePlaces;
             var places = s.Places.ToDictionary(
-                p => p.Place >= 1 && p.Place <= platePlaces ? p.Place : throw new ArgumentException($"装置 {s.Device} に、置き場所 {p.Place} はありません。"),
+                p => p.Place >= 1 && p.Place <= platePlaces ? p.Place : throw new ArgumentException($"装置 {s.DeviceSerialNumber} に、置き場所 {p.Place} はありません。"),
                 p => new PlatePlaceSetting(p.Counts.ToDictionary(
-                    pair => HasVariety(new VarietyId(pair.Key)) ? new VarietyId(pair.Key) : throw new ArgumentException($"装置 {s.Device} の置き場所 {p.Place} の品種 {pair.Key} がありません。"),
+                    pair => HasVariety(new VarietyId(pair.Key)) ? new VarietyId(pair.Key) : throw new ArgumentException($"装置 {s.DeviceSerialNumber} の置き場所 {p.Place} の品種 {pair.Key} がありません。"),
                     pair => pair.Value)));
             return new StockerSettingConfiguration(device, counts) { Places = places };
         });

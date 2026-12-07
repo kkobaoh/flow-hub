@@ -141,7 +141,7 @@ internal static partial class ConsumableEndpoints
     private static ConsumableLocation ToLocation(LocationBody? body) => body?.Kind switch
     {
         "station" when !string.IsNullOrWhiteSpace(body.Station) => new AtStation(new StationId(body.Station)),
-        "slot" when !string.IsNullOrWhiteSpace(body.Device) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceSerialNumber(body.Device), new SlotRef(stocker, slot)),
+        "slot" when !string.IsNullOrWhiteSpace(body.DeviceSerialNumber) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceSerialNumber(body.DeviceSerialNumber), new SlotRef(stocker, slot)),
         _ => throw new ArgumentException($"所在は、ステーションか、ストッカーのスロットを指定してください（{body?.Kind}）。", nameof(body)),
     };
 
@@ -150,7 +150,7 @@ internal static partial class ConsumableEndpoints
         endpoints.MapGroup("").RequireScreenCommand("designate").MapPost("/designate", (string id, DesignationBody body, ClaimsPrincipal user, CancellationToken cancellationToken) =>
             RunAsync(logger, "指名", id, async () =>
             {
-                var device = string.IsNullOrWhiteSpace(body.Device) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceSerialNumber(body.Device);
+                var device = string.IsNullOrWhiteSpace(body.DeviceSerialNumber) ? throw new ArgumentException("届け先の装置を指定してください。", nameof(body)) : new DeviceSerialNumber(body.DeviceSerialNumber);
                 var result = await toolPlanning.DesignateAsync(device, ToConsumable(id), OperatorOf(user), cancellationToken).ConfigureAwait(false);
                 return result switch
                 {
@@ -227,9 +227,9 @@ internal static partial class ConsumableEndpoints
 
     private sealed record CorrectionBody(string? Variety, string? Condition);
 
-    private sealed record DesignationBody(string? Device);
+    private sealed record DesignationBody(string? DeviceSerialNumber);
 
     private sealed record RecordBody(string? Id, string? Variety, string? Condition, LocationBody? Location);
 
-    private sealed record LocationBody(string? Kind, string? Station, string? Device, int? Stocker, int? Slot);
+    private sealed record LocationBody(string? Kind, string? Station, string? DeviceSerialNumber, int? Stocker, int? Slot);
 }

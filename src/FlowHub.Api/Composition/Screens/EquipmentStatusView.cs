@@ -20,7 +20,7 @@ internal sealed record EquipmentStatusSnapshot(long Version, IReadOnlyList<Devic
 /// <summary>画面へ送る装置の様子（中身の意味は <see cref="DeviceStatus"/>）。</summary>
 /// <param name="StockerSlots">すべてのスロットの中身。空いていれば、消耗品は null。</param>
 internal sealed record DeviceStatusView(
-    string Id,
+    string SerialNumber,
     int Shortage,
     int CollectWaiting,
     IReadOnlyList<SlotView> MismatchedSlots,
@@ -57,7 +57,7 @@ internal sealed record DeviceStatusView(
 
     public bool Equals(DeviceStatusView? other) =>
         other is not null
-        && Id == other.Id
+        && SerialNumber == other.SerialNumber
         && Shortage == other.Shortage
         && CollectWaiting == other.CollectWaiting
         && MismatchedSlots.SequenceEqual(other.MismatchedSlots)
@@ -70,7 +70,7 @@ internal sealed record DeviceStatusView(
         && Panel == other.Panel
         && PlatePlaces.SequenceEqual(other.PlatePlaces);
 
-    public override int GetHashCode() => HashCode.Combine(Id, Shortage, CollectWaiting, Slots);
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, Shortage, CollectWaiting, Slots);
 }
 
 /// <summary>ストッカーのスロット（ストッカーの番号とスロットの番号。どちらも 1 から）。</summary>
@@ -292,7 +292,7 @@ internal sealed record StationLineView(string Variety, int Available, int Reserv
 internal sealed record PlateTypeCountView(string PlateType, int Count);
 
 /// <summary>ステーションに頼んでいるプレート（中身の意味は <see cref="StationPlateRequest"/>）。段階は <see cref="PlateStageText"/>。</summary>
-internal sealed record StationPlateRequestView(long Request, string Device, int Place, IReadOnlyList<PlaceCountView> Contents, string Stage, DateTimeOffset RequestedAt, bool Unanswered)
+internal sealed record StationPlateRequestView(long Request, string DeviceSerialNumber, int Place, IReadOnlyList<PlaceCountView> Contents, string Stage, DateTimeOffset RequestedAt, bool Unanswered)
 {
     public static StationPlateRequestView From(StationPlateRequest request)
     {
@@ -308,7 +308,7 @@ internal sealed record StationPlateRequestView(long Request, string Device, int 
     }
 
     public bool Equals(StationPlateRequestView? other) =>
-        other is not null && Request == other.Request && Device == other.Device && Place == other.Place && Contents.SequenceEqual(other.Contents)
+        other is not null && Request == other.Request && DeviceSerialNumber == other.DeviceSerialNumber && Place == other.Place && Contents.SequenceEqual(other.Contents)
         && Stage == other.Stage && RequestedAt == other.RequestedAt && Unanswered == other.Unanswered;
 
     public override int GetHashCode() => HashCode.Combine(Request, Stage);
@@ -331,7 +331,7 @@ internal sealed record StationItemView(string Id, string? Variety, string? Condi
 /// <param name="Kind"><c>deliverable</c>、<c>reserved</c>、<c>designated</c>、<c>needsCheck</c>、<c>shipping</c>、<c>notDeliverable</c>。</param>
 /// <param name="Device">届ける予約と指名の、届け先の装置。</param>
 /// <param name="Reason">要確認のわけ（<c>unregisteredId</c>、<c>foundAfterLost</c>、<c>idMismatch</c>）。</param>
-internal sealed record StationItemStateView(string Kind, string? Device, string? Reason)
+internal sealed record StationItemStateView(string Kind, string? DeviceSerialNumber, string? Reason)
 {
     public static StationItemStateView From(StationItemState state) => state switch
     {

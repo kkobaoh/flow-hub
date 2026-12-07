@@ -4,13 +4,13 @@ import { DEFAULT_HISTORY_CATEGORIES, historyText, parseHistoryPage, readHistoryC
 const wire = {
   hasMore: true,
   entries: [
-    { at: '2026-11-18T09:00:00.0000000+00:00', category: 'designation', kind: 'designated', operator: 'alice', device: 'AA0001' },
+    { at: '2026-11-18T09:00:00.0000000+00:00', category: 'designation', kind: 'designated', operator: 'alice', deviceSerialNumber: 'AA0001' },
     {
       at: '2026-11-18T08:00:00.0000000+00:00',
       category: 'location',
       kind: 'moved',
       from: { kind: 'agv', transport: 12 },
-      to: { kind: 'handover', device: 'AA0001', stocker: 1, slot: 2 },
+      to: { kind: 'handover', deviceSerialNumber: 'AA0001', stocker: 1, slot: 2 },
     },
     { at: '2026-11-18T07:00:00.0000000+00:00', category: 'condition', kind: 'conditionChanged', condition: 'used', fromCondition: 'new' },
   ],
@@ -41,7 +41,7 @@ class MemoryStorage implements Storage {
 describe('プレートの置き場所', () => {
   it('置き場所のプレートの上にあったことを読み、文にする', () => {
     const page = parseHistoryPage({
-      entries: [{ at: '2026-12-04T00:00:00Z', category: 'location', kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', device: 'DD0001', place: 2 } }],
+      entries: [{ at: '2026-12-04T00:00:00Z', category: 'location', kind: 'moved', from: { kind: 'agv', transport: 3 }, to: { kind: 'plate', deviceSerialNumber: 'DD0001', place: 2 } }],
       hasMore: false,
     });
 

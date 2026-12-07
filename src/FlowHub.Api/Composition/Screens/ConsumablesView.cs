@@ -126,7 +126,7 @@ internal sealed record ConsumableSnapshot(
 /// </summary>
 /// <param name="Kind"><c>station</c>、<c>slot</c>（ストッカーのスロット）、<c>plate</c>（置き場所のプレートの上）、<c>processing</c>（加工部）、<c>handover</c>（受け渡し部）、<c>agv</c>（AGV の中）、<c>unknown</c>（所在不明）。</param>
 /// <param name="Agv">積んでいる AGV。わからなければ null。</param>
-internal sealed record LocationView(string Kind, string? Station, string? Device, int? Stocker, int? Slot, string? Agv)
+internal sealed record LocationView(string Kind, string? Station, string? DeviceSerialNumber, int? Stocker, int? Slot, string? Agv)
 {
     /// <summary>プレートの置き場所の番号（置き場所のプレートの上にあるときだけ）。</summary>
     public int? Place { get; init; }
@@ -157,11 +157,11 @@ internal sealed record LocationView(string Kind, string? Station, string? Device
 /// <param name="Assigned">その搬送に AGV を割り当て済みか。</param>
 /// <param name="From">その搬送の搬送元の名前。</param>
 /// <param name="To">その搬送の搬送先の名前。</param>
-internal sealed record ReservationView(string Kind, string? Device, long? Transport, bool Assigned, string? From, string? To);
+internal sealed record ReservationView(string Kind, string? DeviceSerialNumber, long? Transport, bool Assigned, string? From, string? To);
 
 /// <summary>指名。</summary>
 /// <param name="Assigned">届ける搬送に AGV を割り当て済みか（割り当てたあとは、取り消せない）。</param>
-internal sealed record DesignationView(string Device, bool Assigned);
+internal sealed record DesignationView(string DeviceSerialNumber, bool Assigned);
 
 /// <summary>要確認のわけを、画面へ送る文字にする。</summary>
 internal static class CheckReasonText

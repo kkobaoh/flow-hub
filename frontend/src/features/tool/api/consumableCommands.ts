@@ -74,7 +74,7 @@ function locationBody(location: ConsumableLocation): Record<string, unknown> {
     case 'station':
       return { kind: 'station', station: location.station };
     case 'slot':
-      return { kind: 'slot', device: location.device, stocker: location.stocker, slot: location.slot };
+      return { kind: 'slot', deviceSerialNumber: location.device, stocker: location.stocker, slot: location.slot };
     default:
       throw new Error(`手入力で選べる所在は、ステーションか、ストッカーのスロットです: ${JSON.stringify(location)}`);
   }
@@ -96,7 +96,7 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
         body: { variety: command.variety, condition: conditionText(command.condition) },
       };
     case 'designate':
-      return { path: `/consumables/${encodeURIComponent(command.consumable)}/designate`, body: { device: command.device } };
+      return { path: `/consumables/${encodeURIComponent(command.consumable)}/designate`, body: { deviceSerialNumber: command.device } };
     case 'cancelDesignation':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/cancel-designation`, body: {} };
     case 'register':
