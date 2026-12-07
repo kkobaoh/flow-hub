@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Dispatching.Infrastructure.Migrations
 {
     [DbContext(typeof(DispatchingDbContext))]
-    [Migration("20261118103517_InitialDispatching")]
+    [Migration("20261207161615_InitialDispatching")]
     partial class InitialDispatching
     {
         /// <inheritdoc />

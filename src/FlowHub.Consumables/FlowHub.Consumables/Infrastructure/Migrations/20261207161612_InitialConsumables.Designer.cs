@@ -11,8 +11,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Consumables.Infrastructure.Migrations
 {
     [DbContext(typeof(ConsumablesDbContext))]
-    [Migration("20261204060711_StationSelection")]
-    partial class StationSelection
+    [Migration("20261207161612_InitialConsumables")]
+    partial class InitialConsumables
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -59,10 +59,71 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("consumable_history", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ConsumableRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("ArrivalOrder")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ArrivedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ArrivedUnregistered")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Check")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DesignatedTo")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("DiscardRequestedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OriginStationSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("ShippingRequested")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("consumables", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ConsumablesSettingRow", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer");
+
+                    b.Property<string>("PlateCarrier")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("StationSelection")
                         .IsRequired()
@@ -98,7 +159,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceSlotRankRow", b =>
                 {
-                    b.Property<string>("DeviceId")
+                    b.Property<string>("DeviceSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -111,14 +172,14 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int>("Rank")
                         .HasColumnType("integer");
 
-                    b.HasKey("DeviceId", "StockerNumber", "SlotNumber");
+                    b.HasKey("DeviceSerialNumber", "StockerNumber", "SlotNumber");
 
                     b.ToTable("device_slot_ranks", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.DeviceStockerRow", b =>
                 {
-                    b.Property<string>("DeviceId")
+                    b.Property<string>("DeviceSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -128,9 +189,43 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int>("SlotCount")
                         .HasColumnType("integer");
 
-                    b.HasKey("DeviceId", "StockerNumber");
+                    b.HasKey("DeviceSerialNumber", "StockerNumber");
 
                     b.ToTable("device_stockers", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlateRow", b =>
+                {
+                    b.Property<string>("StationSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PlateTypeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("StationSerialNumber", "PlateTypeId");
+
+                    b.HasIndex("PlateTypeId");
+
+                    b.ToTable("empty_plates", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlatesReportNumberRow", b =>
+                {
+                    b.Property<string>("StationSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("Last")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("StationSerialNumber");
+
+                    b.ToTable("empty_plates_report_numbers", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.ExpectedArrivalRow", b =>
@@ -182,9 +277,59 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("kind_settings", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.OutstandingReplenishmentRow", b =>
+                {
+                    b.Property<string>("VarietyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.HasKey("VarietyId");
+
+                    b.ToTable("outstanding_replenishments", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlacedPlateRow", b =>
+                {
+                    b.Property<string>("DeviceSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PlateTypeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("DeviceSerialNumber", "Place");
+
+                    b.ToTable("placed_plates", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateNeededSinceRow", b =>
+                {
+                    b.Property<string>("DeviceSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SinceUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("DeviceSerialNumber", "Place");
+
+                    b.ToTable("plate_needed_since", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceCountRow", b =>
                 {
-                    b.Property<string>("DeviceId")
+                    b.Property<string>("DeviceSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -198,7 +343,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int>("Count")
                         .HasColumnType("integer");
 
-                    b.HasKey("DeviceId", "Place", "VarietyId");
+                    b.HasKey("DeviceSerialNumber", "Place", "VarietyId");
 
                     b.HasIndex("VarietyId");
 
@@ -207,7 +352,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceSettingRow", b =>
                 {
-                    b.Property<string>("DeviceId")
+                    b.Property<string>("DeviceSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -217,9 +362,95 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int?>("Priority")
                         .HasColumnType("integer");
 
-                    b.HasKey("DeviceId", "Place");
+                    b.HasKey("DeviceSerialNumber", "Place");
 
                     b.ToTable("plate_place_settings", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateRecoveryRow", b =>
+                {
+                    b.Property<string>("DeviceSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("DecidedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("DeviceSerialNumber", "Place");
+
+                    b.ToTable("plate_recoveries", "consumables");
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateRequestRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Contents")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Designated")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeviceSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Made")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("NeededByUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PlateTypeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("RequestedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("StationSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("TransportId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("UnansweredNoticed")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceSerialNumber");
+
+                    b.HasIndex("StationSerialNumber");
+
+                    b.ToTable("plate_requests", "consumables");
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateTypeRow", b =>
@@ -247,9 +478,20 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("process_types", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.RefusedStationRow", b =>
+                {
+                    b.Property<string>("StationSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("StationSerialNumber");
+
+                    b.ToTable("refused_stations", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StationKindRow", b =>
                 {
-                    b.Property<string>("StationId")
+                    b.Property<string>("StationSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -257,7 +499,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.HasKey("StationId", "KindId");
+                    b.HasKey("StationSerialNumber", "KindId");
 
                     b.ToTable("station_kinds", "consumables");
                 });
@@ -280,7 +522,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.StockerSettingRow", b =>
                 {
-                    b.Property<string>("DeviceId")
+                    b.Property<string>("DeviceSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -294,7 +536,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.Property<int?>("Priority")
                         .HasColumnType("integer");
 
-                    b.HasKey("DeviceId", "VarietyId");
+                    b.HasKey("DeviceSerialNumber", "VarietyId");
 
                     b.HasIndex("VarietyId");
 
@@ -323,7 +565,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("DeviceSerialNumber")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -332,7 +574,31 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("DeviceSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlateRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.PlateTypeRow", null)
+                        .WithMany()
+                        .HasForeignKey("PlateTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.EmptyPlatesReportNumberRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationSerialNumber")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -360,6 +626,24 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlacedPlateRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateNeededSinceRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceCountRow", b =>
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.VarietyRow", null)
@@ -370,7 +654,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
                     b.HasOne("FlowHub.Consumables.Infrastructure.PlatePlaceSettingRow", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId", "Place")
+                        .HasForeignKey("DeviceSerialNumber", "Place")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -379,7 +663,40 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("DeviceSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateRecoveryRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.PlacedPlateRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSerialNumber", "Place")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateRequestRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.RefusedStationRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
+                        .WithMany()
+                        .HasForeignKey("StationSerialNumber")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -388,7 +705,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.StationRow", null)
                         .WithMany()
-                        .HasForeignKey("StationId")
+                        .HasForeignKey("StationSerialNumber")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -397,7 +714,7 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("DeviceSerialNumber")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

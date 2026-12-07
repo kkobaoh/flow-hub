@@ -77,14 +77,14 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
 
             modelBuilder.Entity("FlowHub.Traffic.Infrastructure.CommandNumberRow", b =>
                 {
-                    b.Property<string>("AgvId")
+                    b.Property<string>("AgvSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.Property<long>("NextNumber")
                         .HasColumnType("bigint");
 
-                    b.HasKey("AgvId");
+                    b.HasKey("AgvSerialNumber");
 
                     b.ToTable("command_numbers", "traffic");
                 });

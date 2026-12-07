@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Map.Infrastructure.Migrations
 {
     [DbContext(typeof(MapDbContext))]
-    [Migration("20261125234051_AddCarrierHeightSource")]
-    partial class AddCarrierHeightSource
+    [Migration("20261207161621_InitialMap")]
+    partial class InitialMap
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

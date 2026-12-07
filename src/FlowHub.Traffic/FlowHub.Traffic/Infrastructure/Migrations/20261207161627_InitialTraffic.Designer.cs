@@ -11,8 +11,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Traffic.Infrastructure.Migrations
 {
     [DbContext(typeof(TrafficDbContext))]
-    [Migration("20261125065240_AddAgvTypeName")]
-    partial class AddAgvTypeName
+    [Migration("20261207161627_InitialTraffic")]
+    partial class InitialTraffic
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -37,7 +37,6 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.Property<string>("TypeId")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -81,14 +80,14 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
 
             modelBuilder.Entity("FlowHub.Traffic.Infrastructure.CommandNumberRow", b =>
                 {
-                    b.Property<string>("AgvId")
+                    b.Property<string>("AgvSerialNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.Property<long>("NextNumber")
                         .HasColumnType("bigint");
 
-                    b.HasKey("AgvId");
+                    b.HasKey("AgvSerialNumber");
 
                     b.ToTable("command_numbers", "traffic");
                 });
@@ -98,8 +97,7 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                     b.HasOne("FlowHub.Traffic.Infrastructure.AgvTypeRow", null)
                         .WithMany()
                         .HasForeignKey("TypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

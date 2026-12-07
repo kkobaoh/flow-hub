@@ -21,6 +21,7 @@ namespace FlowHub.Map.Infrastructure.Migrations
                 {
                     PanelId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     HeightMm = table.Column<int>(type: "integer", nullable: false),
+                    Source = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false, defaultValue: "Measured"),
                     SetAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -47,6 +48,21 @@ namespace FlowHub.Map.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "drafts",
+                schema: "map",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false),
+                    Revision = table.Column<int>(type: "integer", nullable: false),
+                    SavedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    Content = table.Column<string>(type: "text", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_drafts", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "panels",
                 schema: "map",
                 columns: table => new
@@ -55,7 +71,16 @@ namespace FlowHub.Map.Infrastructure.Migrations
                     PanelId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     Order = table.Column<int>(type: "integer", nullable: false),
                     Type = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                    HasChargingPin = table.Column<bool>(type: "boolean", nullable: false)
+                    HasChargingPin = table.Column<bool>(type: "boolean", nullable: false),
+                    CarrierLoweringHeading = table.Column<int>(type: "integer", nullable: true),
+                    Column = table.Column<int>(type: "integer", nullable: false),
+                    Row = table.Column<int>(type: "integer", nullable: false),
+                    CrossOffsetEastMm = table.Column<int>(type: "integer", nullable: false),
+                    CrossOffsetSouthMm = table.Column<int>(type: "integer", nullable: false),
+                    OutlineXMm = table.Column<int>(type: "integer", nullable: true),
+                    OutlineYMm = table.Column<int>(type: "integer", nullable: true),
+                    OutlineWidthMm = table.Column<int>(type: "integer", nullable: true),
+                    OutlineHeightMm = table.Column<int>(type: "integer", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -67,7 +92,8 @@ namespace FlowHub.Map.Infrastructure.Migrations
                 schema: "map",
                 columns: table => new
                 {
-                    Version = table.Column<int>(type: "integer", nullable: false)
+                    Version = table.Column<int>(type: "integer", nullable: false),
+                    PanelSizeMm = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -84,6 +110,10 @@ namespace FlowHub.Map.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "connections",
+                schema: "map");
+
+            migrationBuilder.DropTable(
+                name: "drafts",
                 schema: "map");
 
             migrationBuilder.DropTable(

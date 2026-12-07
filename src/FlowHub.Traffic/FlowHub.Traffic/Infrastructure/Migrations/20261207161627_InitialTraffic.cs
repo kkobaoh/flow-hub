@@ -19,9 +19,11 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     ForwardSpeedMmPerSecond = table.Column<double>(type: "double precision", nullable: false),
                     BackwardSpeedMmPerSecond = table.Column<double>(type: "double precision", nullable: false),
-                    RotationSpeedDegreesPerSecond = table.Column<double>(type: "double precision", nullable: false)
+                    RotationSpeedDegreesPerSecond = table.Column<double>(type: "double precision", nullable: false),
+                    CanTravelSpecialTransfer = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -33,12 +35,12 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                 schema: "traffic",
                 columns: table => new
                 {
-                    AgvId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    AgvSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     NextNumber = table.Column<long>(type: "bigint", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_command_numbers", x => x.AgvId);
+                    table.PrimaryKey("PK_command_numbers", x => x.AgvSerialNumber);
                 });
 
             migrationBuilder.CreateTable(
@@ -47,7 +49,8 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
-                    TypeId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
+                    TypeId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    ControlStatus = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -60,6 +63,13 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_agv_types_Name",
+                schema: "traffic",
+                table: "agv_types",
+                column: "Name",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_agvs_TypeId",
