@@ -107,7 +107,7 @@ const TAB_PERMISSIONS: Readonly<Record<Tab, { readonly add: Permission | null; r
   kind: { add: null, edit: 'kindEdit', delete: null },
   plate: { add: 'plateTypeAdd', edit: 'plateTypeEdit', delete: 'plateTypeDelete' },
   variety: { add: 'varietyAdd', edit: 'varietyEdit', delete: 'varietyDelete' },
-  device: { add: 'deviceAdd', edit: 'deviceEdit', delete: 'deviceDelete' },
+  device: { add: 'equipmentAdd', edit: 'equipmentEdit', delete: 'equipmentDelete' },
   station: { add: 'stationAdd', edit: 'stationEdit', delete: 'stationDelete' },
 };
 

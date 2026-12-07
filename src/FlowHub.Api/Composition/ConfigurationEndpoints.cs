@@ -94,15 +94,15 @@ internal static partial class ConfigurationEndpoints
 
     private static void MapEquipmentEndpoints(IEndpointRouteBuilder commands, ConsumablesService consumables, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger)
     {
-        commands.MapGroup("").RequireScreenCommand("deviceAdd").MapPost("/devices", (DeviceBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand("equipmentAdd").MapPost("/devices", (DeviceBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の追加", body.SerialNumber ?? "", () =>
                 consumables.AddDeviceAsync(ToDevice(body.SerialNumber, body), transferPanels(), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("deviceEdit").MapPost("/devices/{id}/edit", (string id, DeviceBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand("equipmentEdit").MapPost("/devices/{id}/edit", (string id, DeviceBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の変更", id, () =>
                 consumables.UpdateDeviceAsync(ToDevice(id, body), transferPanels(), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("deviceDelete").MapPost("/devices/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand("equipmentDelete").MapPost("/devices/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置の削除", id, () =>
                 consumables.DeleteDeviceAsync(new DeviceSerialNumber(Required(id, "装置")), cancellationToken)));
 
