@@ -15,7 +15,7 @@ public class ParkingPlannerTests
 
     private static AgvDispatch Agv(string id, int? battery = null)
     {
-        var agvId = new AgvId(id);
+        var agvId = new AgvSerialNumber(id);
         var agv = new AgvDispatch(agvId, new CarrierTypeId("CT"), Policy, new AgvCharging(agvId, Policy));
         if (battery is { } percent)
         {
@@ -46,7 +46,7 @@ public class ParkingPlannerTests
     [Fact]
     public void 通路で待機中か走行中のシステムが動かすAGVを待機パネルへ動かす()
     {
-        var agv = Agv("AGV-1");
+        var agv = Agv("AG0001");
 
         Assert.True(ParkingPlanner.ShouldPark(agv, View(agv, "A"), Corridor));
         Assert.True(ParkingPlanner.ShouldPark(agv, View(agv, "S", AgvState.Moving, stopsAt: "B"), Corridor)); // 止まれる最初の位置が通路
@@ -59,7 +59,7 @@ public class ParkingPlannerTests
     [Fact]
     public void 充電ポートへ向かっているAGVは動かさない()
     {
-        var agv = GoingToPort("AGV-1", "P");
+        var agv = GoingToPort("AG0001", "P");
 
         Assert.False(ParkingPlanner.ShouldPark(agv, View(agv, "A", AgvState.Moving), Corridor));
         Assert.False(ParkingPlanner.IsStoppedInCorridor(agv, View(agv, "A", AgvState.EmergencyStopped), Corridor));
@@ -68,7 +68,7 @@ public class ParkingPlannerTests
     [Fact]
     public void 通路で緊急停止中のAGVはその場を行き先にする()
     {
-        var agv = Agv("AGV-1");
+        var agv = Agv("AG0001");
 
         Assert.True(ParkingPlanner.IsStoppedInCorridor(agv, View(agv, "A", AgvState.EmergencyStopped), Corridor));
         Assert.False(ParkingPlanner.IsStoppedInCorridor(agv, View(agv, "A"), Corridor));
@@ -78,8 +78,8 @@ public class ParkingPlannerTests
     [Fact]
     public void AGVがいるところと止まるところと向かっている充電ポートは空いていない()
     {
-        var moving = Agv("AGV-1");
-        var charging = GoingToPort("AGV-2", "P");
+        var moving = Agv("AG0001");
+        var charging = GoingToPort("AG0002", "P");
 
         var taken = ParkingPlanner.TakenBy([(moving, View(moving, "A", AgvState.Moving, stopsAt: "B")), (charging, View(charging, "C"))]);
 
@@ -116,15 +116,15 @@ public class ParkingPlannerTests
     [Fact]
     public void 取り合うときは充電残量が少ないAGVから決めわからなければ最後で同じなら候補に近いAGVから()
     {
-        var low = Agv("AGV-3", battery: 30);
-        var high = Agv("AGV-1", battery: 90);
-        var unknown = Agv("AGV-2");
-        var far = Agv("AGV-4", battery: 90);
-        var costs = new Dictionary<string, TimeSpan?> { ["AGV-1"] = TimeSpan.FromSeconds(5), ["AGV-2"] = TimeSpan.FromSeconds(1), ["AGV-3"] = null, ["AGV-4"] = TimeSpan.FromSeconds(9) };
+        var low = Agv("AG0003", battery: 30);
+        var high = Agv("AG0001", battery: 90);
+        var unknown = Agv("AG0002");
+        var far = Agv("AG0004", battery: 90);
+        var costs = new Dictionary<string, TimeSpan?> { ["AG0001"] = TimeSpan.FromSeconds(5), ["AG0002"] = TimeSpan.FromSeconds(1), ["AG0003"] = null, ["AG0004"] = TimeSpan.FromSeconds(9) };
 
         var ordered = ParkingPlanner.Order([unknown, far, high, low], id => costs[id.Value]);
 
-        Assert.Equal(["AGV-3", "AGV-1", "AGV-4", "AGV-2"], ordered.Select(id => id.Value));
+        Assert.Equal(["AG0003", "AG0001", "AG0004", "AG0002"], ordered.Select(id => id.Value));
     }
 
     // ---- 割り当ての候補 ----
@@ -132,20 +132,20 @@ public class ParkingPlannerTests
     [Fact]
     public void 割り当ての候補は待機中でオートでキャリアを上げていて搬送も充電もないAGVだけを空いているとする()
     {
-        var agv = Agv("AGV-1", battery: 90);
+        var agv = Agv("AG0001", battery: 90);
 
         Assert.True(agv.CandidateFrom(View(agv, "A"))!.IsIdle);
         Assert.False(agv.CandidateFrom(View(agv, "A", AgvState.Moving))!.IsIdle);
         Assert.False(agv.CandidateFrom(View(agv, "A", control: ControlStatus.AssignmentPaused))!.IsIdle);
         Assert.False(agv.CandidateFrom(View(agv, "A", carrierRaised: false))!.IsIdle);
-        Assert.False(GoingToPort("AGV-2", "P").CandidateFrom(View(agv, "A"))!.IsIdle);
-        Assert.False(Agv("AGV-3").CandidateFrom(View(agv, "A"))!.IsIdle); // 充電残量の通知がまだなければ、割り当てない
+        Assert.False(GoingToPort("AG0002", "P").CandidateFrom(View(agv, "A"))!.IsIdle);
+        Assert.False(Agv("AG0003").CandidateFrom(View(agv, "A"))!.IsIdle); // 充電残量の通知がまだなければ、割り当てない
     }
 
     [Fact]
     public void 位置がわからないAGVは候補にせず積んだまま止まっていることは候補に伝える()
     {
-        var agv = Agv("AGV-1", battery: 55);
+        var agv = Agv("AG0001", battery: 55);
         agv.Loaded = true;
         var lost = new AgvView(agv.Id, AgvPosition.Unknown, AgvState.Idle, CarrierRaised: true, CumulativeDistanceMm: 0);
 

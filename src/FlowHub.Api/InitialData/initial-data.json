@@ -44,8 +44,8 @@
     }
   ],
   "agvs": [
-    { "id": "AGV-1", "type": "standard", "carrier": "tool-carrier" },
-    { "id": "AGV-2", "type": "standard", "carrier": "tool-carrier" }
+    { "id": "AG0001", "type": "standard", "carrier": "tool-carrier" },
+    { "id": "AG0002", "type": "standard", "carrier": "tool-carrier" }
   ],
   "consumables": {
     "processTypes": [

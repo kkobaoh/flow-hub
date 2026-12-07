@@ -18,7 +18,7 @@ namespace FlowHub.Traffic.Tests;
 /// </remarks>
 public class ChargingPortReleaseTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CancellationToken None = CancellationToken.None;
 
     private sealed class FixedTimeProvider : TimeProvider

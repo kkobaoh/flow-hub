@@ -17,8 +17,8 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class TrafficPlanningTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Early = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Late = Early.AddMinutes(10);
@@ -79,7 +79,7 @@ public class TrafficPlanningTests
     }
 
     /// <summary>
-    /// 2台を登録し、位置リセットを済ませて待機中にする。AGV-1 は N（180度）、AGV-2 は E（270度）。
+    /// 2台を登録し、位置リセットを済ませて待機中にする。AG0001 は N（180度）、AG0002 は E（270度）。
     /// </summary>
     private static async Task<(TrafficService Service, RecordingPublisher Events)> TwoAgvsAsync(IPathPlanner? planner = null)
     {
@@ -99,7 +99,7 @@ public class TrafficPlanningTests
         return (service, events);
     }
 
-    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvId agv) =>
+    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvSerialNumber agv) =>
         (await service.HandleCommandRequestAsync(agv, 1, None)).OfType<MotionCommand>().SingleOrDefault();
 
     [Fact]
@@ -125,7 +125,7 @@ public class TrafficPlanningTests
     [Fact]
     public async Task 動かす頼みは一台だけ足し必要時刻が早くても今の計画のあとに通し全台を立て直したら必要時刻の順にする()
     {
-        // AGV-2 は緊急停止中なので、計画はあっても区間を渡せない。そこへ、必要時刻の早い AGV-1 の頼みが来る
+        // AG0002 は緊急停止中なので、計画はあっても区間を渡せない。そこへ、必要時刻の早い AG0001 の頼みが来る
         var planner = new RecordingPlanner();
         var (service, _) = await TwoAgvsAsync(planner);
         await service.EmergencyStopAsync(Agv2, None);
@@ -138,9 +138,9 @@ public class TrafficPlanningTests
         var replanned = await MotionOf(service, Agv1);
 
         Assert.Equal(MoveResult.Started, result);
-        Assert.Equal(["AGV-2", "AGV-1"], OrderOf(planner.Requests[0])); // 足した AGV は一番あと
-        Assert.Null(added); // AGV-2 が先に十字路を通るので、AGV-1 は待つ
-        Assert.NotNull(replanned); // 立て直したら、必要時刻の早い AGV-1 が先に十字路を通る
+        Assert.Equal(["AG0002", "AG0001"], OrderOf(planner.Requests[0])); // 足した AGV は一番あと
+        Assert.Null(added); // AG0002 が先に十字路を通るので、AG0001 は待つ
+        Assert.NotNull(replanned); // 立て直したら、必要時刻の早い AG0001 が先に十字路を通る
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class TrafficPlanningTests
 
         await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Early), "transport-1", None);
 
-        Assert.Equal(["AGV-1", "AGV-2"], OrderOf(Assert.Single(planner.Requests)));
+        Assert.Equal(["AG0001", "AG0002"], OrderOf(Assert.Single(planner.Requests)));
     }
 
     [Fact]
@@ -166,13 +166,13 @@ public class TrafficPlanningTests
 
         await service.MoveAgvAsync(Agv1, new PanelId("M"), MoveDeadline.At(Early), "transport-1", None);
 
-        Assert.Equal(["AGV-1", "AGV-2"], OrderOf(Assert.Single(planner.Requests))); // 全台：行き先のない AGV-2 は最後
+        Assert.Equal(["AG0001", "AG0002"], OrderOf(Assert.Single(planner.Requests))); // 全台：行き先のない AG0002 は最後
     }
 
     [Fact]
     public async Task 一台だけ足して塞がれていたら全台を立て直して試す()
     {
-        // AGV-2 が十字路の真ん中 M にいて、どかせない（行き先がない）
+        // AG0002 が十字路の真ん中 M にいて、どかせない（行き先がない）
         var planner = new RecordingPlanner();
         var (service, _) = await TwoAgvsAsync(planner);
         await service.ResetPositionAsync(Agv2, new Pose("M", 270), None);
@@ -185,8 +185,8 @@ public class TrafficPlanningTests
 
         Assert.Equal(MoveResult.Waiting, result);
         Assert.Equal(2, planner.Requests.Count);
-        Assert.Equal(["AGV-2", "AGV-1"], OrderOf(planner.Requests[0])); // 1台だけ足した
-        Assert.Equal(["AGV-1", "AGV-2"], OrderOf(planner.Requests[1])); // 全台を立て直した
+        Assert.Equal(["AG0002", "AG0001"], OrderOf(planner.Requests[0])); // 1台だけ足した
+        Assert.Equal(["AG0001", "AG0002"], OrderOf(planner.Requests[1])); // 全台を立て直した
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class TrafficPlanningTests
 
         await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Early), "transport-2", None);
 
-        Assert.Null(await MotionOf(service, Agv2)); // AGV-1 が先なので、AGV-2 は待つ
+        Assert.Null(await MotionOf(service, Agv2)); // AG0001 が先なので、AG0002 は待つ
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public class TrafficPlanningTests
     [Fact]
     public async Task 動かせないAGVに塞がれていたら待ち位置リセットで空いたら計画を立て直して出発する()
     {
-        // AGV-2 が十字路の真ん中 M にいて、どかせない（行き先がない）
+        // AG0002 が十字路の真ん中 M にいて、どかせない（行き先がない）
         var (service, _) = await TwoAgvsAsync();
         await service.ResetPositionAsync(Agv2, new Pose("M", 270), None);
         await service.HandleCommandRequestAsync(Agv2, 1, None);
@@ -256,9 +256,9 @@ public class TrafficPlanningTests
     [Fact]
     public async Task 必要時刻までの残り時間を計画に渡し入れ替えると遅れるなら順番を入れ替えない()
     {
-        // N2 →(180度) N →(180度) M →(180度) S と、E →(270度) M →(270度) W。AGV-1 は N2 から S へ、AGV-2 は E から W へ。
-        // AGV-1 が先なら、AGV-1 は 4.8秒で着く。入れ替えると 6.4秒になり、4.8秒の必要時刻に遅れるので、入れ替えない。
-        // （残り時間が渡っていなければ、到着時刻の合計が小さい「AGV-2 が先」に入れ替えてしまう）
+        // N2 →(180度) N →(180度) M →(180度) S と、E →(270度) M →(270度) W。AG0001 は N2 から S へ、AG0002 は E から W へ。
+        // AG0001 が先なら、AG0001 は 4.8秒で着く。入れ替えると 6.4秒になり、4.8秒の必要時刻に遅れるので、入れ替えない。
+        // （残り時間が渡っていなければ、到着時刻の合計が小さい「AG0002 が先」に入れ替えてしまう）
         var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
@@ -284,7 +284,7 @@ public class TrafficPlanningTests
         await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Early.AddSeconds(100)), "transport-2", None);
         await service.MapPublishedAsync(None); // 全台を立て直す（1台だけ足したときは、改善しない）
 
-        Assert.Null(await MotionOf(service, Agv2)); // AGV-1 が先なので、AGV-2 は十字路の手前で待つ
+        Assert.Null(await MotionOf(service, Agv2)); // AG0001 が先なので、AG0002 は十字路の手前で待つ
     }
 
     [Fact]

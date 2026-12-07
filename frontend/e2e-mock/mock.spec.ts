@@ -75,9 +75,9 @@ test('AGV のカードに、順番待ちの相手を出す', async ({ page }) =>
   const errors = collectErrors(page);
   await page.goto('/');
 
-  await page.getByRole('button', { name: /AGV-1/ }).first().click();
+  await page.getByRole('button', { name: /AG0001/ }).first().click();
 
-  await expect(page.getByText('順番待ち（AGV-2 が P4 を通るのを待っています）')).toBeVisible();
+  await expect(page.getByText('順番待ち（AG0002 が P4 を通るのを待っています）')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -94,27 +94,27 @@ public class PlanningInputTests
     [Fact]
     public void AGVの並び順が計画の順番になる()
     {
-        var request = new PlanningRequest(Map(), [Agent("AGV-2", "A", "T"), Agent("AGV-1", "B")], Obstacles: [], ImprovementBudget: TimeSpan.FromMilliseconds(200), Horizon: TimeSpan.FromMinutes(10));
+        var request = new PlanningRequest(Map(), [Agent("AG0002", "A", "T"), Agent("AG0001", "B")], Obstacles: [], ImprovementBudget: TimeSpan.FromMilliseconds(200), Horizon: TimeSpan.FromMinutes(10));
 
-        Assert.Equal(["AGV-2", "AGV-1"], request.Agents.Select(a => a.Id));
+        Assert.Equal(["AG0002", "AG0001"], request.Agents.Select(a => a.Id));
     }
 
     [Fact]
     public void 同じAGVが二度出てきたらエラーにする()
     {
         Assert.Throws<ArgumentException>(() =>
-            new PlanningRequest(Map(), [Agent("AGV-1", "A"), Agent("AGV-1", "B")], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
+            new PlanningRequest(Map(), [Agent("AG0001", "A"), Agent("AG0001", "B")], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
     }
 
     [Fact]
     public void AGVの位置やゴールや障害物がマップにないノードならエラーにする()
     {
         Assert.Throws<ArgumentException>(() =>
-            new PlanningRequest(Map(), [Agent("AGV-1", "X")], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
+            new PlanningRequest(Map(), [Agent("AG0001", "X")], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
         Assert.Throws<ArgumentException>(() =>
-            new PlanningRequest(Map(), [Agent("AGV-1", "A", goal: "X")], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
+            new PlanningRequest(Map(), [Agent("AG0001", "A", goal: "X")], Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
         Assert.Throws<ArgumentException>(() =>
-            new PlanningRequest(Map(), [], Obstacles: [new PlanningObstacle("AGV-9", ["X"])], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
+            new PlanningRequest(Map(), [], Obstacles: [new PlanningObstacle("AG0009", ["X"])], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
     }
 
     [Fact]
@@ -129,6 +129,6 @@ public class PlanningInputTests
     [Fact]
     public void 障害物は1つ以上のノードを塞ぐ()
     {
-        Assert.Throws<ArgumentException>(() => new PlanningObstacle("AGV-9", []));
+        Assert.Throws<ArgumentException>(() => new PlanningObstacle("AG0009", []));
     }
 }

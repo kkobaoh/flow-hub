@@ -34,26 +34,26 @@ classDiagram
         出どころ = AGV が測った
     }
 
-    class agv1["AGV-1 : AgvOperation"] {
+    class agv1["AG0001 : AgvOperation"] {
         コントロールステータス = Auto
         位置 = P6, 180度
         状態 = Moving
         キャリア = Raised
         充電残量 = 82%
     }
-    class agv2["AGV-2 : AgvOperation"] {
+    class agv2["AG0002 : AgvOperation"] {
         コントロールステータス = Auto
         位置 = SB, 270度
         状態 = Idle
     }
     class reservation["予約 : PanelReservations"] {
-        P6, D1 = AGV-1
-        SB = AGV-2
+        P6, D1 = AG0001
+        SB = AG0002
     }
 
     class transport7["7 : Transport"] {
         段階 = MovingToDestination
-        割り当てた AGV = AGV-1
+        割り当てた AGV = AG0001
     }
     class request7["7 の要求 : TransportRequest"] {
         要求元 = consumables

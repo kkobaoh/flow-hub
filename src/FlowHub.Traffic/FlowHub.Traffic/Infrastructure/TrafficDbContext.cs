@@ -37,7 +37,7 @@ internal sealed class AgvRow
 /// <summary>AGV ごとの、次に付けるコマンドの番号。</summary>
 internal sealed class CommandNumberRow
 {
-    public string AgvId { get; set; } = string.Empty;
+    public string AgvSerialNumber { get; set; } = string.Empty;
 
     public long NextNumber { get; set; }
 }
@@ -79,8 +79,8 @@ internal sealed class TrafficDbContext(DbContextOptions<TrafficDbContext> option
         modelBuilder.Entity<CommandNumberRow>(entity =>
         {
             entity.ToTable("command_numbers");
-            entity.HasKey(n => n.AgvId);
-            entity.Property(n => n.AgvId).HasMaxLength(100);
+            entity.HasKey(n => n.AgvSerialNumber);
+            entity.Property(n => n.AgvSerialNumber).HasMaxLength(100);
         });
     }
 }

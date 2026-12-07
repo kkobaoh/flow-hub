@@ -30,9 +30,9 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
     }
 
     /// <summary>走らせている AGV の様子（最後に受け取ったコマンドの番号と、まだ終えたと知らせていない動作）。</summary>
-    private sealed class Driven(AgvId id, PanelId goal)
+    private sealed class Driven(AgvSerialNumber id, PanelId goal)
     {
-        public AgvId Id { get; } = id;
+        public AgvSerialNumber Id { get; } = id;
 
         public PanelId Goal { get; } = goal;
 
@@ -55,7 +55,7 @@ public class AgvNotificationTimeTests(ITestOutputHelper output)
         var agvs = new Driven[Agvs];
         for (var index = 0; index < Agvs; index++)
         {
-            var agv = agvs[index] = new Driven(new AgvId($"AGV-{index + 1:D3}"), new PanelId(trips[index].Goal));
+            var agv = agvs[index] = new Driven(new AgvSerialNumber($"AGV-{index + 1:D3}"), new PanelId(trips[index].Goal));
             traffic.RegisterAgv(agv.Id, new MotionProfile(500, 250, 90));
             await traffic.ResetPositionAsync(agv.Id, new Pose(trips[index].Start, 90), None);
             var reset = Assert.Single(await link.TakeCommandsAsync(agv.Id, agv.LastReceived, None));

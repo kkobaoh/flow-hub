@@ -10,7 +10,7 @@ namespace FlowHub.Dispatching.Tests;
 /// </summary>
 public class InterruptedTransportTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly TransferPoint Station = new(new PanelId("S"), "station-1");
     private static readonly TransferPoint Device = new(new PanelId("D"), "device-1");
 

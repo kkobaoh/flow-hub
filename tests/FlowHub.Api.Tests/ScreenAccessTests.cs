@@ -7,7 +7,7 @@ public class ScreenAccessTests
     [Fact]
     public void マップだけを許可された利用者には搬送と在庫のデータを送らない()
     {
-        var agv = new AgvSnapshot("AGV-1", "P1", 0, "idle", "auto", false, 80)
+        var agv = new AgvSnapshot("AG0001", "P1", 0, "idle", "auto", false, 80)
         {
             Transport = new(1, "from", "to", "moving", false),
         };

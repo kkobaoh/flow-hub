@@ -41,7 +41,7 @@ internal sealed partial class FleetCatalog
     public Task<AgvEntryOperationResult> AddAgvAsync(string id, string typeId, string carrier, CancellationToken cancellationToken) =>
         RunAgvAsync(async () =>
         {
-            var agv = ToAgvId(id);
+            var agv = ToAgvSerialNumber(id);
             var (motion, charge) = await TypeOfAsync(typeId, cancellationToken).ConfigureAwait(false);
             var carrierType = ToCarrier(carrier);
             if (_current.Agvs.Any(a => a.Id == agv.Value))
@@ -65,7 +65,7 @@ internal sealed partial class FleetCatalog
     public Task<AgvEntryOperationResult> ChangeAgvAsync(string id, string typeId, string carrier, CancellationToken cancellationToken) =>
         RunAgvAsync(async () =>
         {
-            var agv = ToAgvId(id);
+            var agv = ToAgvSerialNumber(id);
             var (motion, charge) = await TypeOfAsync(typeId, cancellationToken).ConfigureAwait(false);
             var carrierType = ToCarrier(carrier);
             var entry = _current.Agvs.FirstOrDefault(a => a.Id == agv.Value);
@@ -116,7 +116,7 @@ internal sealed partial class FleetCatalog
     public Task<AgvEntryOperationResult> AlignAgvAsync(string id, string? typeId, string? carrier, CancellationToken cancellationToken) =>
         RunAgvAsync(async () =>
         {
-            var agv = ToAgvId(id);
+            var agv = ToAgvSerialNumber(id);
             var entry = _current.Agvs.FirstOrDefault(a => a.Id == agv.Value);
             switch (entry?.Registration)
             {
@@ -160,7 +160,7 @@ internal sealed partial class FleetCatalog
     public Task<AgvEntryOperationResult> DeleteAgvAsync(string id, CancellationToken cancellationToken) =>
         RunAgvAsync(async () =>
         {
-            var agv = ToAgvId(id);
+            var agv = ToAgvSerialNumber(id);
             if (_current.Agvs.All(a => a.Id != agv.Value))
             {
                 return AgvEntryOperationResult.NotFound;
@@ -188,8 +188,8 @@ internal sealed partial class FleetCatalog
             return AgvEntryOperationResult.Deleted;
         }, cancellationToken);
 
-    private static AgvId ToAgvId(string id) =>
-        string.IsNullOrWhiteSpace(id) ? throw new ArgumentException("AGV の番号を入れてください。", nameof(id)) : new AgvId(id.Trim());
+    private static AgvSerialNumber ToAgvSerialNumber(string id) =>
+        string.IsNullOrWhiteSpace(id) ? throw new ArgumentException("AGV の番号を入れてください。", nameof(id)) : new AgvSerialNumber(id.Trim());
 
     private CarrierTypeId ToCarrier(string? carrier) =>
         carrier is not null && carriers().Any(c => c.Value == carrier)
@@ -205,21 +205,21 @@ internal sealed partial class FleetCatalog
     }
 
     /// <summary>両方に登録した AGV を、動かす AGV に入れる（コントロールステータスは DB から読む。新しく入れたものは切り離し）。</summary>
-    private void Run(AgvId agv, AgvTypeSettings motion, DispatchingAgvTypeSettings charge, CarrierTypeId carrier)
+    private void Run(AgvSerialNumber agv, AgvTypeSettings motion, DispatchingAgvTypeSettings charge, CarrierTypeId carrier)
     {
         traffic.RegisterAgv(agv, motion.Motion, motion.CanTravelSpecialTransfer);
         dispatching.RegisterAgv(agv, carrier, charge.GoChargeBelowPercent, charge.ResumeAtPercent);
     }
 
     /// <summary>種類を入れた交通整理を、種類が決まっていない AGV に戻す。</summary>
-    private async Task RevertToUnconfiguredAsync(AgvId agv)
+    private async Task RevertToUnconfiguredAsync(AgvSerialNumber agv)
     {
         await trafficStore.RemoveAgvAsync(agv, CancellationToken.None).ConfigureAwait(false);
         await trafficStore.AddUnconfiguredAgvAsync(agv, CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>配車の DB に書く。書けなければ、交通整理を元に戻して false。</summary>
-    private async Task<bool> TryWriteDispatchingAsync(AgvId agv, Func<Task> write, Func<Task> undo)
+    private async Task<bool> TryWriteDispatchingAsync(AgvSerialNumber agv, Func<Task> write, Func<Task> undo)
     {
         try
         {

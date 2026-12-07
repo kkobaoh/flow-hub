@@ -9,7 +9,7 @@ namespace FlowHub.Dispatching.Tests;
 
 public class TransportTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly TransferPoint Station = new(new PanelId("S"), "station-1");
     private static readonly TransferPoint Device = new(new PanelId("D"), "device-1");
 
@@ -152,7 +152,7 @@ public class TransportTests
     {
         var transport = AssignedTransport();
 
-        Assert.Throws<InvalidOperationException>(() => transport.Assign(new AgvId("AGV-2")));
+        Assert.Throws<InvalidOperationException>(() => transport.Assign(new AgvSerialNumber("AG0002")));
     }
 
     // ---- 段階と合わない知らせ ----

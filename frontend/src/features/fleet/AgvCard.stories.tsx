@@ -6,7 +6,7 @@ import { ManualPanel } from './ManualPanel';
 import { initialRoles } from '../auth/permissions';
 
 const agv: AgvDetail = {
-  id: agvId('AGV-1'),
+  id: agvId('AG0001'),
   label: '1',
   position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
   status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },

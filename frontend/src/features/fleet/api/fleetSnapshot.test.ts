@@ -5,8 +5,8 @@ const wire = {
   version: 2,
   types: [{ id: 'small', name: '小さい', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
   agvs: [
-    { id: 'AGV-1', type: 'small', carrier: 'X', control: 'detached', registration: 'both' },
-    { id: 'AGV-2', type: null, carrier: 'X', control: null, registration: 'dispatchOnly' },
+    { id: 'AG0001', type: 'small', carrier: 'X', control: 'detached', registration: 'both' },
+    { id: 'AG0002', type: null, carrier: 'X', control: null, registration: 'dispatchOnly' },
   ],
   defaults: { chargeAt: 20, resumeAt: 80 },
   carriers: ['X', 'Y'],
@@ -18,8 +18,8 @@ describe('parseFleet', () => {
       version: 2,
       types: wire.types,
       entries: [
-        { id: 'AGV-1', type: 'small', carrier: 'X', control: 'detached', registration: 'both' },
-        { id: 'AGV-2', type: null, carrier: 'X', control: null, registration: 'dispatchOnly' },
+        { id: 'AG0001', type: 'small', carrier: 'X', control: 'detached', registration: 'both' },
+        { id: 'AG0002', type: null, carrier: 'X', control: null, registration: 'dispatchOnly' },
       ],
       defaults: { chargeAt: 20, resumeAt: 80 },
       carriers: ['X', 'Y'],
@@ -27,9 +27,9 @@ describe('parseFleet', () => {
   });
 
   it('自動で登録して種類が未定の AGV も読む', () => {
-    const parsed = parseFleet({ ...wire, agvs: [{ id: 'AGV-9', type: null, carrier: null, control: null, registration: 'unconfigured' }] });
+    const parsed = parseFleet({ ...wire, agvs: [{ id: 'AG0009', type: null, carrier: null, control: null, registration: 'unconfigured' }] });
 
-    expect(parsed.entries).toEqual([{ id: 'AGV-9', type: null, carrier: null, control: null, registration: 'unconfigured' }]);
+    expect(parsed.entries).toEqual([{ id: 'AG0009', type: null, carrier: null, control: null, registration: 'unconfigured' }]);
   });
 
   it.each([
@@ -83,16 +83,16 @@ describe('agvRegistrationRequest', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal('fetch', fetch);
-    const result = await sendAgvRegistrationCommand('', { kind: 'align', id: 'AGV-1', type: null, carrier: 'X' }, 1000);
-    expect(fetch).toHaveBeenLastCalledWith('/agv-registrations/AGV-1/align', expect.objectContaining({
+    const result = await sendAgvRegistrationCommand('', { kind: 'align', id: 'AG0001', type: null, carrier: 'X' }, 1000);
+    expect(fetch).toHaveBeenLastCalledWith('/agv-registrations/AG0001/align', expect.objectContaining({
       headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }),
     }));
     expect(agvRegistrationNotice(result)).toBe('AGV の登録を変更する権限がありません。');
   });
   it('加える・変える・そろえる・消す', () => {
-    expect(agvRegistrationRequest({ kind: 'add', id: 'AGV-5', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations', body: { id: 'AGV-5', type: 'small', carrier: 'X' } });
-    expect(agvRegistrationRequest({ kind: 'change', id: 'AGV-5', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations/AGV-5/edit', body: { type: 'small', carrier: 'X' } });
-    expect(agvRegistrationRequest({ kind: 'align', id: 'AGV-5', type: null, carrier: 'X' })).toEqual({ path: '/agv-registrations/AGV-5/align', body: { type: null, carrier: 'X' } });
+    expect(agvRegistrationRequest({ kind: 'add', id: 'AG0005', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations', body: { id: 'AG0005', type: 'small', carrier: 'X' } });
+    expect(agvRegistrationRequest({ kind: 'change', id: 'AG0005', type: 'small', carrier: 'X' })).toEqual({ path: '/agv-registrations/AG0005/edit', body: { type: 'small', carrier: 'X' } });
+    expect(agvRegistrationRequest({ kind: 'align', id: 'AG0005', type: null, carrier: 'X' })).toEqual({ path: '/agv-registrations/AG0005/align', body: { type: null, carrier: 'X' } });
     expect(agvRegistrationRequest({ kind: 'delete', id: 'AGV 5' })).toEqual({ path: '/agv-registrations/AGV%205/delete', body: {} });
   });
 });

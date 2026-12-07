@@ -38,7 +38,7 @@ internal interface IDispatchingRegistryRepository
     Task<IReadOnlyList<DispatchingAgvRegistration>> LoadAgvRegistrationsAsync(CancellationToken cancellationToken);
 
     /// <summary>AGV の登録。登録されていなければ null。</summary>
-    Task<DispatchingAgvRegistration?> FindAgvAsync(AgvId id, CancellationToken cancellationToken);
+    Task<DispatchingAgvRegistration?> FindAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>AGV を加える。</summary>
     Task AddAgvAsync(DispatchingAgvRegistration registration, CancellationToken cancellationToken);
@@ -47,7 +47,7 @@ internal interface IDispatchingRegistryRepository
     Task UpdateAgvAsync(DispatchingAgvRegistration registration, CancellationToken cancellationToken);
 
     /// <summary>AGV の登録を消す。登録されていなければ、何もしない。</summary>
-    Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken);
+    Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>登録されている AGV を、種類の充電の設定値と一緒に読む（ID の順）。</summary>
     Task<IReadOnlyList<DispatchingAgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken);
@@ -118,14 +118,14 @@ internal sealed class DispatchingRegistry(IDispatchingRegistryRepository reposit
     public Task<IReadOnlyList<DispatchingAgvRegistration>> LoadAgvRegistrationsAsync(CancellationToken cancellationToken) =>
         repository.LoadAgvRegistrationsAsync(cancellationToken);
 
-    public async Task AddAgvAsync(AgvId id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken)
+    public async Task AddAgvAsync(AgvSerialNumber id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(typeId);
         await EnsureAgvTypeAsync(typeId, cancellationToken).ConfigureAwait(false);
         await repository.AddAgvAsync(new DispatchingAgvRegistration(id, typeId, carrier), cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task UpdateAgvAsync(AgvId id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken)
+    public async Task UpdateAgvAsync(AgvSerialNumber id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken)
     {
         await EnsureAgvTypeAsync(typeId, cancellationToken).ConfigureAwait(false);
         if (await repository.FindAgvAsync(id, cancellationToken).ConfigureAwait(false) is null)
@@ -136,9 +136,9 @@ internal sealed class DispatchingRegistry(IDispatchingRegistryRepository reposit
         await repository.UpdateAgvAsync(new DispatchingAgvRegistration(id, typeId, carrier), cancellationToken).ConfigureAwait(false);
     }
 
-    public Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken) => repository.RemoveAgvAsync(id, cancellationToken);
+    public Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken) => repository.RemoveAgvAsync(id, cancellationToken);
 
-    public async Task<IReadOnlyList<AgvId>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<AgvSerialNumber>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken) =>
         [.. (await repository.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.TypeId == typeId).Select(r => r.Id)];
 
     public Task<IReadOnlyList<DispatchingAgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken) =>

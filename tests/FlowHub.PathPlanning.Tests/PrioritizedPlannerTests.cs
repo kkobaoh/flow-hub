@@ -45,9 +45,9 @@ public class PrioritizedPlannerTests
     [Fact]
     public void 一台なら一番早い経路で行き先に着く()
     {
-        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")]);
+        var result = Plan(Line(), [Agent("AG0001", "A", 0, goal: "T")]);
 
-        var plan = PlanOf(result, "AGV-1");
+        var plan = PlanOf(result, "AG0001");
         Assert.Equal(PlanStatus.Planned, plan.Status);
         Assert.Equal(
             [
@@ -55,20 +55,20 @@ public class PrioritizedPlannerTests
                 new TimedAction(new MoveAction(AgentDirection.Forward, "B", "T", 800), Seconds(1.6), Seconds(3.2)),
             ],
             plan.Actions);
-        Assert.Equal(["AGV-1"], result.PassingOrder["B"]);
+        Assert.Equal(["AG0001"], result.PassingOrder["B"]);
     }
 
     [Fact]
     public void ゴールの向きを指定したらその向きで着く()
     {
-        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "B", goalHeading: 90)]);
+        var result = Plan(Line(), [Agent("AG0001", "A", 0, goal: "B", goalHeading: 90)]);
 
         Assert.Equal(
             [
                 new TimedAction(new MoveAction(AgentDirection.Forward, "A", "B", 800), Seconds(0), Seconds(1.6)),
                 new TimedAction(new RotateAction("B", 90), Seconds(1.6), Seconds(2.6)),
             ],
-            PlanOf(result, "AGV-1").Actions);
+            PlanOf(result, "AG0001").Actions);
     }
 
     [Fact]
@@ -76,25 +76,25 @@ public class PrioritizedPlannerTests
     {
         var committed = new AgentAction[] { new MoveAction(AgentDirection.Forward, "A", "B", 800) };
 
-        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T", committed: committed)]);
+        var result = Plan(Line(), [Agent("AG0001", "A", 0, goal: "T", committed: committed)]);
 
         Assert.Equal(
             [
                 new TimedAction(new MoveAction(AgentDirection.Forward, "A", "B", 800), Seconds(0), Seconds(1.6)),
                 new TimedAction(new MoveAction(AgentDirection.Forward, "B", "T", 800), Seconds(1.6), Seconds(3.2)),
             ],
-            PlanOf(result, "AGV-1").Actions);
+            PlanOf(result, "AG0001").Actions);
     }
 
     [Fact]
     public void 行き先のないAGVは動かさずそのパネルに止まり続ける()
     {
-        var result = Plan(Line(), [Agent("AGV-1", "B", 0)]);
+        var result = Plan(Line(), [Agent("AG0001", "B", 0)]);
 
-        var plan = PlanOf(result, "AGV-1");
+        var plan = PlanOf(result, "AG0001");
         Assert.Equal(PlanStatus.Stays, plan.Status);
         Assert.Empty(plan.Actions);
-        Assert.Equal(["AGV-1"], result.PassingOrder["B"]);
+        Assert.Equal(["AG0001"], result.PassingOrder["B"]);
     }
 
     // ---- 複数台 ----
@@ -102,40 +102,40 @@ public class PrioritizedPlannerTests
     [Fact]
     public void 先のAGVが通り過ぎるのを待ってから通り通る順番を返す()
     {
-        // AGV-1 は N→M→S で、M を 0〜3.2秒に使う。AGV-2 は、E で待ってから M に入る
-        var result = Plan(Crossroads(), [Agent("AGV-1", "N", 180, goal: "S"), Agent("AGV-2", "E", 270, goal: "W")]);
+        // AG0001 は N→M→S で、M を 0〜3.2秒に使う。AG0002 は、E で待ってから M に入る
+        var result = Plan(Crossroads(), [Agent("AG0001", "N", 180, goal: "S"), Agent("AG0002", "E", 270, goal: "W")]);
 
         Assert.Equal(
             [
                 new TimedAction(new MoveAction(AgentDirection.Forward, "E", "M", 800), Seconds(3.2), Seconds(4.8)),
                 new TimedAction(new MoveAction(AgentDirection.Forward, "M", "W", 800), Seconds(4.8), Seconds(6.4)),
             ],
-            PlanOf(result, "AGV-2").Actions);
-        Assert.Equal(["AGV-1", "AGV-2"], result.PassingOrder["M"]);
+            PlanOf(result, "AG0002").Actions);
+        Assert.Equal(["AG0001", "AG0002"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 順番は頼みの並び順で決まる()
     {
-        var result = Plan(Crossroads(), [Agent("AGV-2", "E", 270, goal: "W"), Agent("AGV-1", "N", 180, goal: "S")]);
+        var result = Plan(Crossroads(), [Agent("AG0002", "E", 270, goal: "W"), Agent("AG0001", "N", 180, goal: "S")]);
 
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 順番があとのAGVが通り道にいたら繰り上げてどかしてから通る()
     {
-        // A → B → C → D → E の1本道。先の AGV-1（A から D へ）の通り道の B に、あとの AGV-2（B から E へ）がいる
+        // A → B → C → D → E の1本道。先の AG0001（A から D へ）の通り道の B に、あとの AG0002（B から E へ）がいる
         var map = new PlanningMap(
             [Normal("A"), Normal("B"), Normal("C"), Normal("D"), Normal("E")],
             [Edge("A", "B", 0), Edge("B", "C", 0), Edge("C", "D", 0), Edge("D", "E", 0)]);
 
-        var result = Plan(map, [Agent("AGV-1", "A", 0, goal: "D"), Agent("AGV-2", "B", 0, goal: "E")]);
+        var result = Plan(map, [Agent("AG0001", "A", 0, goal: "D"), Agent("AG0002", "B", 0, goal: "E")]);
 
-        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AGV-1").Status);
-        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AGV-2").Status);
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["B"]);
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["D"]);
+        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0001").Status);
+        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0002").Status);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["B"]);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["D"]);
     }
 
     [Fact]
@@ -143,11 +143,11 @@ public class PrioritizedPlannerTests
     {
         var map = new PlanningMap([Normal("A"), Normal("B"), Normal("C")], [Edge("A", "B", 0), Edge("B", "C", 0)]);
 
-        var result = Plan(map, [Agent("AGV-1", "A", 0, goal: "C"), Agent("AGV-2", "C", 180, goal: "A")]);
+        var result = Plan(map, [Agent("AG0001", "A", 0, goal: "C"), Agent("AG0002", "C", 180, goal: "A")]);
 
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-2").Status);
-        Assert.Empty(PlanOf(result, "AGV-1").Actions);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0001").Status);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0002").Status);
+        Assert.Empty(PlanOf(result, "AG0001").Actions);
     }
 
     [Fact]
@@ -158,20 +158,20 @@ public class PrioritizedPlannerTests
             [DeadEnd("D1"), Normal("M"), DeadEnd("ST"), Normal("X")],
             [Edge("M", "D1", 180), Edge("M", "ST", 0), Edge("M", "X", 90)]);
 
-        var result = Plan(map, [Agent("AGV-1", "D1", 180, goal: "ST"), Agent("AGV-2", "ST", 0, goal: "D1")]);
+        var result = Plan(map, [Agent("AG0001", "D1", 180, goal: "ST"), Agent("AG0002", "ST", 0, goal: "D1")]);
 
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
-        Assert.Equal(["AGV-2"], PlanOf(result, "AGV-1").BlockedBy);
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-2").Status);
-        Assert.Equal(["AGV-1"], PlanOf(result, "AGV-2").BlockedBy);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0001").Status);
+        Assert.Equal(["AG0002"], PlanOf(result, "AG0001").BlockedBy);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0002").Status);
+        Assert.Equal(["AG0001"], PlanOf(result, "AG0002").BlockedBy);
     }
 
     [Fact]
     public void 計画できたAGVには塞いでいる相手がない()
     {
-        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")]);
+        var result = Plan(Line(), [Agent("AG0001", "A", 0, goal: "T")]);
 
-        Assert.Empty(PlanOf(result, "AGV-1").BlockedBy);
+        Assert.Empty(PlanOf(result, "AG0001").BlockedBy);
     }
 
     // ---- 計画が立てられないとき ----
@@ -181,28 +181,28 @@ public class PrioritizedPlannerTests
     {
         var map = new PlanningMap([Normal("A"), Normal("B"), Normal("X")], [Edge("A", "B", 0)]);
 
-        var result = Plan(map, [Agent("AGV-1", "A", 0, goal: "X")]);
+        var result = Plan(map, [Agent("AG0001", "A", 0, goal: "X")]);
 
-        Assert.Equal(PlanStatus.NoRoute, PlanOf(result, "AGV-1").Status);
+        Assert.Equal(PlanStatus.NoRoute, PlanOf(result, "AG0001").Status);
     }
 
     [Fact]
     public void 動かせないAGVに塞がれていれば塞がれていて行けないとする()
     {
-        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")], obstacles: [new PlanningObstacle("AGV-9", ["B"])]);
+        var result = Plan(Line(), [Agent("AG0001", "A", 0, goal: "T")], obstacles: [new PlanningObstacle("AG0009", ["B"])]);
 
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
-        Assert.Equal(["AGV-9"], PlanOf(result, "AGV-1").BlockedBy);
-        Assert.Equal(["AGV-9"], result.PassingOrder["B"]);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0001").Status);
+        Assert.Equal(["AG0009"], PlanOf(result, "AG0001").BlockedBy);
+        Assert.Equal(["AG0009"], result.PassingOrder["B"]);
     }
 
     [Fact]
     public void 計画する時間の長さの上限までに着けなければ塞がれていて行けないとする()
     {
-        var result = Plan(Line(), [Agent("AGV-1", "A", 0, goal: "T")], horizon: TimeSpan.FromSeconds(2));
+        var result = Plan(Line(), [Agent("AG0001", "A", 0, goal: "T")], horizon: TimeSpan.FromSeconds(2));
 
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
-        Assert.Empty(PlanOf(result, "AGV-1").BlockedBy);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0001").Status);
+        Assert.Empty(PlanOf(result, "AG0001").BlockedBy);
     }
 
     // ---- 動き方の決まり ----
@@ -211,14 +211,14 @@ public class PrioritizedPlannerTests
     public void 行き止まりのパネルには前進でしか入れない()
     {
         // B（180度向き）から T へは、後退で入れないので、回転してから前進で入る
-        var result = Plan(Line(), [Agent("AGV-1", "B", 180, goal: "T")]);
+        var result = Plan(Line(), [Agent("AG0001", "B", 180, goal: "T")]);
 
         Assert.Equal(
             [
                 new TimedAction(new RotateAction("B", 0), Seconds(0), Seconds(2)),
                 new TimedAction(new MoveAction(AgentDirection.Forward, "B", "T", 800), Seconds(2), Seconds(3.6)),
             ],
-            PlanOf(result, "AGV-1").Actions);
+            PlanOf(result, "AG0001").Actions);
     }
 
     [Fact]
@@ -226,8 +226,8 @@ public class PrioritizedPlannerTests
     {
         var map = new PlanningMap([Normal("A"), Normal("B")], [Edge("A", "B", 0, oneWay: true)]);
 
-        var result = Plan(map, [Agent("AGV-1", "B", 0, goal: "A")]);
+        var result = Plan(map, [Agent("AG0001", "B", 0, goal: "A")]);
 
-        Assert.Equal(PlanStatus.NoRoute, PlanOf(result, "AGV-1").Status);
+        Assert.Equal(PlanStatus.NoRoute, PlanOf(result, "AG0001").Status);
     }
 }

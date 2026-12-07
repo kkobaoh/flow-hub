@@ -14,12 +14,12 @@ namespace FlowHub.Dispatching.Tests;
 /// </summary>
 /// <remarks>
 /// 通常パネル A に、受け渡しパネル S（ステーション）と、特殊消耗品受け渡しパネル X（装置）がつながる。
-/// AGV-1 は走れない種類で搬送元に近く、AGV-2 は走れる種類で遠い。
+/// AG0001 は走れない種類で搬送元に近く、AG0002 は走れる種類で遠い。
 /// </remarks>
 public class DispatchingSpecialTransferTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly CarrierTypeId CarrierX = new("X");
     private static readonly PanelId A = new("A");
     private static readonly PanelId S = new("S");

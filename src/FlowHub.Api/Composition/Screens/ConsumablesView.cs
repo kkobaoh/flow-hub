@@ -54,7 +54,7 @@ internal sealed class ConsumableTransports
     public TransportListing? Containing(ConsumableId id) => _byConsumable.GetValueOrDefault(id);
 
     /// <summary>その搬送を割り当てた AGV。割り当て待ちか、見つからなければ null。</summary>
-    public AgvId? AgvOf(TransportId transport) =>
+    public AgvSerialNumber? AgvOf(TransportId transport) =>
         _byTransport.TryGetValue(transport, out var listing) && listing.Progress is AssignedTo assigned ? assigned.Agv : null;
 }
 

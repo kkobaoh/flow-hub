@@ -41,7 +41,7 @@ describe('locationLabel', () => {
     expect(locationLabel({ kind: 'plate', device: 'CC0001', place: 1 })).toBe('CC0001 の置き場所1');
     expect(locationLabel({ kind: 'processing', device: 'AA0001' })).toBe('AA0001 の加工部');
     expect(locationLabel({ kind: 'handover', device: 'AA0001' })).toBe('AA0001 の受け渡し部');
-    expect(locationLabel({ kind: 'agv', agv: 'AGV-1' })).toBe('AGV-1 の中');
+    expect(locationLabel({ kind: 'agv', agv: 'AG0001' })).toBe('AG0001 の中');
     expect(locationLabel({ kind: 'agv', agv: null })).toBe('AGV の中');
     expect(locationLabel({ kind: 'unknown' })).toBe('所在不明');
   });
@@ -65,7 +65,7 @@ describe('editBlockedReason（記録を直す・消すのを押せない理由�
   });
 
   it('AGV の中、加工部・受け渡し部、AGV を割り当て済みの搬送の予約付き、出庫を頼んだものは、直せない', () => {
-    expect(editBlockedReason(record({ location: { kind: 'agv', agv: 'AGV-1' } }), 保守)).toContain('AGV に積んでいる');
+    expect(editBlockedReason(record({ location: { kind: 'agv', agv: 'AG0001' } }), 保守)).toContain('AGV に積んでいる');
     expect(editBlockedReason(record({ location: { kind: 'processing', device: 'AA0001' } }), 保守)).toContain('加工部');
     expect(editBlockedReason(record({ location: { kind: 'handover', device: 'AA0001' } }), 保守)).toContain('受け渡し部');
     expect(editBlockedReason(record({ reservation: { transport: 12, assigned: true, purpose: '' } }), 保守)).toContain('搬送 #12');

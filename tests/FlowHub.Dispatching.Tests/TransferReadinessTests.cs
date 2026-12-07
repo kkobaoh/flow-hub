@@ -6,7 +6,7 @@ namespace FlowHub.Dispatching.Tests;
 /// <summary>受け渡しの許可を、いま出してよいかの決まりのテスト（plan.md PR-19）。</summary>
 public class TransferReadinessTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
 
     private static AssignedTo At(AssignedTransportStage stage, bool paused = false) => new(Agv, stage, paused);
 

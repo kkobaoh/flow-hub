@@ -9,7 +9,7 @@ namespace FlowHub.Traffic.Domain;
 /// </summary>
 /// <param name="Conflicts">ほかの AGV が予約していて、予約できなかったパネル。予約できたときは空。</param>
 /// <param name="BlockingAgvs">予約できなかったパネルを予約している AGV。</param>
-internal sealed record ReservationResult(IReadOnlyList<PanelId> Conflicts, IReadOnlyList<AgvId> BlockingAgvs)
+internal sealed record ReservationResult(IReadOnlyList<PanelId> Conflicts, IReadOnlyList<AgvSerialNumber> BlockingAgvs)
 {
     public bool Succeeded => Conflicts.Count == 0;
 }
@@ -20,13 +20,13 @@ internal sealed record ReservationResult(IReadOnlyList<PanelId> Conflicts, IRead
 /// </summary>
 internal sealed class PanelReservations
 {
-    private readonly Dictionary<PanelId, AgvId> _owners = [];
+    private readonly Dictionary<PanelId, AgvSerialNumber> _owners = [];
 
     /// <summary>
     /// パネルをまとめて予約する。1枚でもほかの AGV が予約していたら、何も予約しない。
     /// 自分がすでに予約しているパネルは、重ねて予約できる。
     /// </summary>
-    public ReservationResult TryReserve(AgvId agv, IEnumerable<PanelId> panels)
+    public ReservationResult TryReserve(AgvSerialNumber agv, IEnumerable<PanelId> panels)
     {
         ArgumentNullException.ThrowIfNull(panels);
 
@@ -53,7 +53,7 @@ internal sealed class PanelReservations
     /// 自分が予約しているパネルを解放する。予約されていないパネルなら何もしない。
     /// </summary>
     /// <exception cref="InvalidOperationException">ほかの AGV が予約しているパネルを解放しようとしたとき。</exception>
-    public void Release(AgvId agv, PanelId panel)
+    public void Release(AgvSerialNumber agv, PanelId panel)
     {
         if (!_owners.TryGetValue(panel, out var owner))
         {
@@ -71,7 +71,7 @@ internal sealed class PanelReservations
     /// <summary>
     /// AGV が予約しているパネルをすべて解放する。
     /// </summary>
-    public void ReleaseAll(AgvId agv)
+    public void ReleaseAll(AgvSerialNumber agv)
     {
         foreach (var panel in ReservedBy(agv))
         {
@@ -82,11 +82,11 @@ internal sealed class PanelReservations
     /// <summary>
     /// パネルを予約している AGV。予約されていなければ null。
     /// </summary>
-    public AgvId? OwnerOf(PanelId panel) => _owners.TryGetValue(panel, out var owner) ? owner : null;
+    public AgvSerialNumber? OwnerOf(PanelId panel) => _owners.TryGetValue(panel, out var owner) ? owner : null;
 
     /// <summary>
     /// AGV が予約しているパネル。
     /// </summary>
-    public IReadOnlyList<PanelId> ReservedBy(AgvId agv) =>
+    public IReadOnlyList<PanelId> ReservedBy(AgvSerialNumber agv) =>
         _owners.Where(pair => pair.Value == agv).Select(pair => pair.Key).ToArray();
 }

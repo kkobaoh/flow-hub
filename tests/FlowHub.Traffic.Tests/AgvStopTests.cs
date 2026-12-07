@@ -19,8 +19,8 @@ namespace FlowHub.Traffic.Tests;
 /// </remarks>
 public class AgvStopTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
-    private static readonly AgvId Someone = new("SOMEONE");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
+    private static readonly AgvSerialNumber Someone = new("SOMEONE");
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["N", "M", "S", "E", "W"];
 

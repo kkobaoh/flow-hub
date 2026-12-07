@@ -13,7 +13,7 @@ namespace FlowHub.Dispatching.Tests;
 
 public class DispatchingSubscriptionsTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly PanelId A = new("A");
     private static readonly PanelId S = new("S");
     private static readonly PanelId D = new("D");
@@ -27,34 +27,34 @@ public class DispatchingSubscriptionsTests
     {
         public List<string> Calls { get; } = [];
 
-        public AgvView GetAgv(AgvId id) => new(id, AgvPosition.At(new PanelId("A"), new Heading(0)), AgvState.Idle, true, 0);
+        public AgvView GetAgv(AgvSerialNumber id) => new(id, AgvPosition.At(new PanelId("A"), new Heading(0)), AgvState.Idle, true, 0);
 
-        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(1));
+        public MoveEstimate EstimateMoveCost(AgvSerialNumber id, PanelId destination) => MoveEstimate.Of(TimeSpan.FromSeconds(1));
 
-        public bool IsReservedByOther(PanelId panel, AgvId self) => false;
+        public bool IsReservedByOther(PanelId panel, AgvSerialNumber self) => false;
 
-        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
+        public Task<MoveResult> MoveAgvAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
         {
             Calls.Add($"move {destination}");
             return Task.FromResult(MoveResult.Started);
         }
 
-        public Task LowerCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
+        public Task LowerCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
         {
             Calls.Add("lower");
             return Task.CompletedTask;
         }
 
-        public Task RaiseCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
+        public Task RaiseCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
         {
             Calls.Add("raise");
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+        public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
             ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
+        public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
         {
             checkPermission(GetAgv(id).Control);
             return Task.FromResult(true);
@@ -64,11 +64,11 @@ public class DispatchingSubscriptionsTests
         {
         }
 
-        public void SetHasTransport(AgvId id, bool hasTransport)
+        public void SetHasTransport(AgvSerialNumber id, bool hasTransport)
         {
         }
 
-        public Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StopAgvAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());

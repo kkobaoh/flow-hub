@@ -14,7 +14,7 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class AgvViewTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["N", "M", "S"];
 
@@ -100,11 +100,11 @@ public class AgvViewTests
     public async Task 登録したすべてのAGVの様子をIDの順に返す()
     {
         var service = await ReadyAsync();
-        service.RegisterAgv(new AgvId("AGV-0"), new MotionProfile(500, 250, 90));
+        service.RegisterAgv(new AgvSerialNumber("AG0000"), new MotionProfile(500, 250, 90));
 
         var all = service.ListAgvs();
 
-        Assert.Equal(["AGV-0", "AGV-1"], all.Select(a => a.Id.Value));
+        Assert.Equal(["AG0000", "AG0001"], all.Select(a => a.Id.Value));
         Assert.Equal(AgvPosition.Unknown, all[0].Position); // 位置がわからない
         Assert.Equal(AgvState.Unregistered, all[0].State);
         Assert.Equal(AgvPosition.At(new PanelId("N"), new Heading(180)), all[1].Position);

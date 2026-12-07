@@ -98,8 +98,8 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
         for (var i = 0; i < Count; i++)
         {
-            await traffic.AddAgvAsync(new AgvId($"AGV-{i + 1:D3}"), "small", Token);
-            await dispatching.AddAgvAsync(new AgvId($"AGV-{i + 1:D3}"), "small", Carrier, Token);
+            await traffic.AddAgvAsync(new AgvSerialNumber($"AGV-{i + 1:D3}"), "small", Token);
+            await dispatching.AddAgvAsync(new AgvSerialNumber($"AGV-{i + 1:D3}"), "small", Carrier, Token);
         }
 
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
@@ -117,7 +117,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         for (var i = 0; i < Count; i++)
         {
             // オートにして位置リセットを終え、充電残量を知らせる（搬送を割り当てられる AGV にする）
-            var agv = new AgvId($"AGV-{i + 1:D3}");
+            var agv = new AgvSerialNumber($"AGV-{i + 1:D3}");
             await _system.Dispatching.ChangeControlStatusAsync(agv, ControlStatus.Auto, PositionReset.To(Panel(Count * 3 + i), new Heading(90)), Token);
             var link = new AgvLink(_system.Traffic);
             var reset = Assert.Single(await link.TakeCommandsAsync(agv, -1, Token));

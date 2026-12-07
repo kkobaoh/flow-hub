@@ -15,8 +15,8 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class TrafficStopHandlingTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Start = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
@@ -101,7 +101,7 @@ public class TrafficStopHandlingTests
         return store;
     }
 
-    private static async Task ReadyAsync(TrafficService service, AgvId agv, Pose pose)
+    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose)
     {
         service.RegisterAgv(agv, Motion);
         await service.ResetPositionAsync(agv, pose, None);
@@ -110,7 +110,7 @@ public class TrafficStopHandlingTests
     }
 
     /// <summary>
-    /// AGV-2（E）は緊急停止中で、先に W への頼みを受けている（必要時刻が早い）。AGV-1（N）は S へ向かうが、十字路は AGV-2 の番なので待っている。
+    /// AG0002（E）は緊急停止中で、先に W への頼みを受けている（必要時刻が早い）。AG0001（N）は S へ向かうが、十字路は AG0002 の番なので待っている。
     /// </summary>
     private static async Task<(TrafficService Service, ManualTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async()
     {
@@ -124,7 +124,7 @@ public class TrafficStopHandlingTests
         return (service, clock);
     }
 
-    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvId agv, long lastReceived = 1) =>
+    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvSerialNumber agv, long lastReceived = 1) =>
         (await service.HandleCommandRequestAsync(agv, lastReceived, None)).OfType<MotionCommand>().SingleOrDefault();
 
     [Fact]
@@ -228,14 +228,14 @@ public class TrafficStopHandlingTests
     {
         var (service, clock) = await Agv1WaitingBehindStoppedAgv2Async();
         clock.Advance(TimeSpan.FromMinutes(1));
-        await MotionOf(service, Agv1); // AGV-1 が先に十字路を通る（番号 2）
+        await MotionOf(service, Agv1); // AG0001 が先に十字路を通る（番号 2）
         await service.ClearAlarmAsync(Agv2, None); // 番号 3
         await service.HandleCommandRequestAsync(Agv2, 2, None);
         await service.HandleAlarmClearedAsync(Agv2, 3, None);
-        Assert.Null(await MotionOf(service, Agv2, lastReceived: 3)); // AGV-1 が通り過ぎるのを待っている
+        Assert.Null(await MotionOf(service, Agv2, lastReceived: 3)); // AG0001 が通り過ぎるのを待っている
         var changed = service.NextChangeAsync(Agv2);
 
-        // AGV-1 の通知で十字路が空き、AGV-2 に区間を渡す
+        // AG0001 の通知で十字路が空き、AG0002 に区間を渡す
         await service.HandleMoveCompletedAsync(Agv1, 2, MoveDirection.Forward, new PanelId("M"), None);
         await service.HandleMoveCompletedAsync(Agv1, 2, MoveDirection.Forward, new PanelId("S"), None);
 
@@ -248,7 +248,7 @@ public class TrafficStopHandlingTests
     {
         var (service, clock) = await Agv1WaitingBehindStoppedAgv2Async();
         clock.Advance(TimeSpan.FromMinutes(1));
-        await MotionOf(service, Agv1); // AGV-1 が先に十字路を通る（番号 2）
+        await MotionOf(service, Agv1); // AG0001 が先に十字路を通る（番号 2）
 
         await service.ClearAlarmAsync(Agv2, None); // 番号 3
         await service.HandleCommandRequestAsync(Agv2, 2, None);
@@ -266,7 +266,7 @@ public class TrafficStopHandlingTests
     [Fact]
     public async Task 通り道を塞いでいる行き先のない動かせるAGVは待機パネルへどかしてから通す()
     {
-        // N →(180度) M →(180度) S の通路の M に、行き先のない AGV-2 がいる。M の東（90度）に待機パネル P
+        // N →(180度) M →(180度) S の通路の M に、行き先のない AG0002 がいる。M の東（90度）に待機パネル P
         var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
@@ -300,7 +300,7 @@ public class TrafficStopHandlingTests
     [Fact]
     public async Task どかす動きを止めている間は塞いでいるAGVを動かさず戻したらどかす()
     {
-        // N →(180度) M →(180度) S の通路の M に、行き先のない AGV-2 がいる。M の東（90度）に待機パネル P
+        // N →(180度) M →(180度) S の通路の M に、行き先のない AG0002 がいる。M の東（90度）に待機パネル P
         var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(
@@ -333,7 +333,7 @@ public class TrafficStopHandlingTests
     [Fact]
     public async Task 搬送のあるAGVは塞いでいてもどかさず搬送がなくなったらどかす()
     {
-        // N →(180度) M →(180度) S の通路の M に、行き先に着いたばかりの（搬送のある）AGV-2 がいる。M の東（90度）に待機パネル P
+        // N →(180度) M →(180度) S の通路の M に、行き先に着いたばかりの（搬送のある）AG0002 がいる。M の東（90度）に待機パネル P
         var store = InMemoryMap.Create();
         static PanelId P(string id) => new(id);
         store.Publish(MapSnapshot.Create(

@@ -6,13 +6,13 @@ namespace FlowHub.Dispatching.Contracts;
 /// <summary>
 /// 起動するときに配車へ登録する AGV（キャリアの種類と、充電の設定値）。
 /// </summary>
-public sealed record DispatchingAgvConfiguration(AgvId Id, CarrierTypeId Carrier, int GoChargeBelowPercent, int ResumeAtPercent);
+public sealed record DispatchingAgvConfiguration(AgvSerialNumber Id, CarrierTypeId Carrier, int GoChargeBelowPercent, int ResumeAtPercent);
 
 /// <summary>配車が持つ、AGV の種類の設定（充電に向かう値と、割り当てに戻す値）。</summary>
 public sealed record DispatchingAgvTypeSettings(string Id, int GoChargeBelowPercent, int ResumeAtPercent);
 
 /// <summary>配車に登録してある AGV と、使う AGV の種類とキャリアの種類。</summary>
-public sealed record DispatchingAgvRegistration(AgvId Id, string TypeId, CarrierTypeId Carrier);
+public sealed record DispatchingAgvRegistration(AgvSerialNumber Id, string TypeId, CarrierTypeId Carrier);
 
 /// <summary>AGV の種類を変える・消した結果。断ったときは、何も変えていない。</summary>
 public enum AgvTypeChangeResult
@@ -74,17 +74,17 @@ public interface IDispatchingRegistry
 
     /// <summary>AGV を登録する。種類は、先に登録しておく。</summary>
     /// <exception cref="InvalidOperationException">種類が登録されていないとき。</exception>
-    Task AddAgvAsync(AgvId id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken);
+    Task AddAgvAsync(AgvSerialNumber id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken);
 
     /// <summary>AGV の種類とキャリアの種類を変える。</summary>
     /// <exception cref="InvalidOperationException">AGV か種類が登録されていないとき。</exception>
-    Task UpdateAgvAsync(AgvId id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken);
+    Task UpdateAgvAsync(AgvSerialNumber id, string typeId, CarrierTypeId carrier, CancellationToken cancellationToken);
 
     /// <summary>AGV の登録を消す。登録されていなければ、何もしない。</summary>
-    Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken);
+    Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>その種類を使う AGV（ID の順）。</summary>
-    Task<IReadOnlyList<AgvId>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AgvSerialNumber>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken);
 
     /// <summary>登録されている AGV を、種類の充電の設定値と一緒に読む（ID の順）。</summary>
     Task<IReadOnlyList<DispatchingAgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken);

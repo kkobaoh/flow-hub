@@ -12,7 +12,7 @@ namespace FlowHub.Traffic.Tests;
 
 public class TrafficServiceTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly PanelId A = new("A");
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
@@ -245,7 +245,7 @@ public class TrafficServiceTests
     public async Task 経路の予約が取れなければ待つ()
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
-        var other = new AgvId("AGV-2");
+        var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
         await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None); // B を予約している
 
@@ -258,7 +258,7 @@ public class TrafficServiceTests
     public async Task ほかのAGVが予約しているパネルには位置リセットできない()
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
-        var other = new AgvId("AGV-2");
+        var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
 
         Assert.False(await service.ResetPositionAsync(other, new Pose("A", 0), CancellationToken.None));
@@ -268,7 +268,7 @@ public class TrafficServiceTests
     public async Task マップにないパネルには位置リセットできない()
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
-        var other = new AgvId("AGV-2");
+        var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("NOWHERE", 0), CancellationToken.None));
@@ -280,7 +280,7 @@ public class TrafficServiceTests
     {
         // T（受け渡しパネル）には、B から 0度で前進して入る。後退でだけ出て回転できないので、ほかの向きでは動けない（AS-5）
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
-        var other = new AgvId("AGV-2");
+        var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
 
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPositionAsync(other, new Pose("T", 180), CancellationToken.None));
@@ -293,7 +293,7 @@ public class TrafficServiceTests
     public async Task 切り離しから戻すときも行き止まりのパネルには入ってくる向きでだけ置ける()
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
-        var other = new AgvId("AGV-2");
+        var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
         await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None);
         await service.HandleCommandRequestAsync(other, -1, CancellationToken.None);
@@ -358,7 +358,7 @@ public class TrafficServiceTests
     public async Task ほかのAGVがそのパネルを予約しているかを問い合わせられる()
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
-        var other = new AgvId("AGV-2");
+        var other = new AgvSerialNumber("AG0002");
         service.RegisterAgv(other, Motion);
         await service.ResetPositionAsync(other, new Pose("T", 0), CancellationToken.None);
 

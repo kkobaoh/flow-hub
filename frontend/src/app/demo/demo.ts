@@ -24,17 +24,17 @@ import type { DeviceInside, HeldConsumable } from '../../features/tool/devices';
  */
 export const demoAgvs: readonly AgvDetail[] = [
   {
-    id: agvId('AGV-1'), label: '1', position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
+    id: agvId('AG0001'), label: '1', position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
     status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },
     control: 'auto', operation: 'traveling', transport: { label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' }, batteryPercent: 72,
   },
   {
-    id: agvId('AGV-2'), label: '2', position: { kind: 'onMap', panel: panelId('SB2'), heading: heading(90) },
+    id: agvId('AG0002'), label: '2', position: { kind: 'onMap', panel: panelId('SB2'), heading: heading(90) },
     status: { activity: 'idle', charging: 'charging', carrierMoving: false },
     control: 'assignmentPaused', operation: 'idle', transport: null, batteryPercent: 35,
   },
   {
-    id: agvId('AGV-3'), label: '3', position: { kind: 'onMap', panel: panelId('SB'), heading: heading(90) },
+    id: agvId('AG0003'), label: '3', position: { kind: 'onMap', panel: panelId('SB'), heading: heading(90) },
     status: { activity: 'idle', charging: 'notCharging', carrierMoving: false },
     control: 'auto', operation: 'idle', transport: null, batteryPercent: 88,
   },
@@ -44,8 +44,8 @@ export const demoRoutes = [[panelId('P3'), panelId('P4'), panelId('P5'), panelId
 export const demoReserved = [panelId('P3'), panelId('P4')];
 
 export const demoMessages: readonly Message[] = [
-  { id: 'm6', time: '10:42', title: '予約が取れずに止まっている', detail: 'AGV-1 が、パネル P4 へ向かう予約を待っています。', unread: true },
-  { id: 'm5', time: '10:31', title: '行ける充電ポートがない', detail: 'AGV-2 は、充電ポートが空いたら向かいます。', unread: true },
+  { id: 'm6', time: '10:42', title: '予約が取れずに止まっている', detail: 'AG0001 が、パネル P4 へ向かう予約を待っています。', unread: true },
+  { id: 'm5', time: '10:31', title: '行ける充電ポートがない', detail: 'AG0002 は、充電ポートが空いたら向かいます。', unread: true },
   { id: 'm4', time: '10:05', title: '受け渡しの ID が食い違った', detail: 'AA0001 で、搬送 #11 の受け渡しの ID が合いませんでした。', unread: true },
   { id: 'm3', time: '09:12', title: '補充を頼んだ', detail: '[品種A] を 2個、上位システムに頼みました。', unread: false },
 ];
@@ -64,7 +64,7 @@ export const demoConsumables: readonly ConsumableHit[] = [
   { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届けられる', at: { kind: 'equipment', id: equipmentId('ST0001') } },
   { id: 'T-0111', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届ける予約あり（搬送 #14）', at: { kind: 'equipment', id: equipmentId('ST0001') } },
   { id: 'T-0203', variety: '[品種B]', condition: '中古品', where: 'AA0001 のストッカー2・スロット1', status: '回収を頼んだ（廃棄）', at: { kind: 'equipment', id: equipmentId('AA0001') } },
-  { id: 'T-0207', variety: '[品種B]', condition: '新品', where: 'AGV-1 のキャリアの中', status: '届ける途中（搬送 #12、AA0001 へ）', at: { kind: 'agv', id: agvId('AGV-1') } },
+  { id: 'T-0207', variety: '[品種B]', condition: '新品', where: 'AG0001 のキャリアの中', status: '届ける途中（搬送 #12、AA0001 へ）', at: { kind: 'agv', id: agvId('AG0001') } },
   { id: 'X-9001', variety: '不明', condition: '不明', where: 'ST0001', status: '要確認', at: { kind: 'equipment', id: equipmentId('ST0001') } },
 ];
 
@@ -154,7 +154,7 @@ export const demoTransports: readonly Transport[] = [
     to: 'AA0001',
     cargo: '[品種A] 1個、[品種B] 1個',
     neededBy: today('10:02'),
-    agv: agvId('AGV-1'),
+    agv: agvId('AG0001'),
     step: '搬送先へ移動',
     stepNote: '積み込み済み',
   },
@@ -167,7 +167,7 @@ export const demoTransports: readonly Transport[] = [
     to: 'ST0001',
     cargo: '不明な消耗品 1個（ID の食い違い）',
     neededBy: today('09:40'),
-    agv: agvId('AGV-3'),
+    agv: agvId('AG0003'),
     step: '中断',
     stepNote: 'AGV の異常で止まりました',
   },
@@ -313,7 +313,7 @@ export const demoRecords: readonly ConsumableRecord[] = [
   consumable('T-0100', '[品種A]', { kind: 'processing', device: 'AA0001' }, { condition: '中古品' }),
   consumable('T-0110', '[品種A]', { kind: 'station', station: 'ST0001' }),
   consumable('T-0111', '[品種A]', { kind: 'station', station: 'ST0001' }, { reservation: { transport: 14, assigned: false, purpose: 'BB0001 へ届ける' } }),
-  consumable('T-0207', '[品種B]', { kind: 'agv', agv: 'AGV-1' }, { reservation: { transport: 12, assigned: true, purpose: 'AA0001 へ届ける' } }),
+  consumable('T-0207', '[品種B]', { kind: 'agv', agv: 'AG0001' }, { reservation: { transport: 12, assigned: true, purpose: 'AA0001 へ届ける' } }),
   consumable('T-0203', '[品種B]', { kind: 'slot', device: 'AA0001', stocker: 2, slot: 1 }, { condition: '中古品' }),
   consumable('T-0208', '[品種B]', { kind: 'station', station: 'ST0001' }, { nomination: { device: 'AA0001', assigned: false } }),
   consumable('T-0303', '[品種C]', { kind: 'station', station: 'ST0001' }),
@@ -321,10 +321,10 @@ export const demoRecords: readonly ConsumableRecord[] = [
   consumable('X-9001', null, { kind: 'station', station: 'ST0001' }, { needsCheck: true }),
 ];
 
-/** 見本の AGV の登録（AGV-4 は、走行の側にだけ登録されている食い違い）。 */
+/** 見本の AGV の登録（AG0004 は、走行の側にだけ登録されている食い違い）。 */
 export const demoAgvEntries: readonly AgvEntry[] = [
-  ...demoAgvs.map((a): AgvEntry => ({ id: a.id, type: a.id === 'AGV-3' ? 'type-b' : 'type-a', carrier: '[キャリアの種類A]', control: a.control, registration: 'both' })),
-  { id: agvId('AGV-4'), type: 'type-a', carrier: null, control: null, registration: 'trafficOnly' },
+  ...demoAgvs.map((a): AgvEntry => ({ id: a.id, type: a.id === 'AG0003' ? 'type-b' : 'type-a', carrier: '[キャリアの種類A]', control: a.control, registration: 'both' })),
+  { id: agvId('AG0004'), type: 'type-a', carrier: null, control: null, registration: 'trafficOnly' },
 ];
 
 /** 見本の AGV の種類。 */

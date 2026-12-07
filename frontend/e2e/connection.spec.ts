@@ -41,8 +41,8 @@ test('サーバーに登録されている AGV を描く。初期データの AG
   const errors = collectErrors(page);
   await page.goto('/');
 
-  // AGV-2 は、ほかのテストがマップの上へ戻すので、AGV-1 で確かめる
-  const agv = page.locator('[data-agv="AGV-1"]');
+  // AG0002 は、ほかのテストがマップの上へ戻すので、AG0001 で確かめる
+  const agv = page.locator('[data-agv="AG0001"]');
   await expect(agv).toBeVisible();
   await expect(agv).toHaveAttribute('data-unplaced', '');
   await expect(page.locator('[data-unplaced-title]')).toHaveText('位置がわからない AGV');

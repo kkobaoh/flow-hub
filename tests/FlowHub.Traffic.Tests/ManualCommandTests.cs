@@ -19,8 +19,8 @@ namespace FlowHub.Traffic.Tests;
 /// </remarks>
 public class ManualCommandTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
@@ -65,7 +65,7 @@ public class ManualCommandTests
         return store;
     }
 
-    private static async Task ReadyAsync(TrafficService service, AgvId agv, Pose pose, ControlStatus status)
+    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose, ControlStatus status)
     {
         service.RegisterAgv(agv, Motion);
         await service.ResetPositionAsync(agv, pose, None);
@@ -74,7 +74,7 @@ public class ManualCommandTests
         await service.ChangeControlStatusAsync(agv, status, PositionReset.None, None);
     }
 
-    /// <summary>マニュアルの AGV-1 が1台だけ。</summary>
+    /// <summary>マニュアルの AG0001 が1台だけ。</summary>
     private static async Task<(TrafficService Service, RecordingPublisher Events)> OneManualAsync(Pose pose)
     {
         var events = new RecordingPublisher();
@@ -83,7 +83,7 @@ public class ManualCommandTests
         return (service, events);
     }
 
-    /// <summary>マニュアルの AGV-1 と、ステータスを指定した AGV-2。</summary>
+    /// <summary>マニュアルの AG0001 と、ステータスを指定した AG0002。</summary>
     private static async Task<(TrafficService Service, RecordingPublisher Events)> TwoAsync(Pose agv1, Pose agv2, ControlStatus agv2Status)
     {
         var events = new RecordingPublisher();
@@ -93,7 +93,7 @@ public class ManualCommandTests
         return (service, events);
     }
 
-    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvId agv, long lastReceived = 1) =>
+    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvSerialNumber agv, long lastReceived = 1) =>
         (await service.HandleCommandRequestAsync(agv, lastReceived, None)).OfType<MotionCommand>().SingleOrDefault();
 
     // ---- 行き先の指定 ----
@@ -204,14 +204,14 @@ public class ManualCommandTests
     [Fact]
     public async Task マニュアルの行き先は全台の計画で一番先にする()
     {
-        // AGV-2（オート）は先に W への搬送を頼まれている（必要時刻は今）が、緊急停止中でまだ走れない
+        // AG0002（オート）は先に W への搬送を頼まれている（必要時刻は今）が、緊急停止中でまだ走れない
         var (service, _) = await TwoAsync(new Pose("N", 180), new Pose("E", 270), ControlStatus.Auto);
         await service.EmergencyStopAsync(Agv2, None);
         await service.MoveAgvAsync(Agv2, P("W"), MoveDeadline.At(Now), "transport", None);
 
         await service.ManualMoveAsync(Agv1, P("S"), arrival: null, None);
 
-        Assert.NotNull(await MotionOf(service, Agv1)); // 十字路は、マニュアルの AGV-1 が先に通る
+        Assert.NotNull(await MotionOf(service, Agv1)); // 十字路は、マニュアルの AG0001 が先に通る
     }
 
     [Fact]
@@ -222,7 +222,7 @@ public class ManualCommandTests
         var first = await MotionOf(service, Agv1);
         await service.HandleMoveCompletedAsync(Agv1, first!.Number, MoveDirection.Forward, P("M"), None);
 
-        // 回転を終える前に、W に AGV-2 を置いて塞ぐ（W は計画にないので、AGV-2 は M を通らずに W へ位置リセットできる）
+        // 回転を終える前に、W に AG0002 を置いて塞ぐ（W は計画にないので、AG0002 は M を通らずに W へ位置リセットできる）
         await service.ChangeControlStatusAsync(Agv2, ControlStatus.Locked, PositionReset.None, None);
         await service.ResetPositionAsync(Agv2, new Pose("W", 270), None);
         await service.HandleRotationCompletedAsync(Agv1, first.Number, 270, None);
@@ -418,7 +418,7 @@ public class ManualCommandTests
     {
         var (service, events) = await TwoAsync(new Pose("N", 180), new Pose("S", 270), ControlStatus.Locked);
         await service.ManualStepAsync(Agv1, new ManualForward(), None); // N → M
-        await service.ManualStepAsync(Agv1, new ManualForward(), None); // M → S（AGV-2 がいる）
+        await service.ManualStepAsync(Agv1, new ManualForward(), None); // M → S（AG0002 がいる）
         await service.ManualStepAsync(Agv1, new ManualRotate(90), None);
         var first = await MotionOf(service, Agv1);
 
@@ -432,7 +432,7 @@ public class ManualCommandTests
     [Fact]
     public async Task ほかのAGVはマニュアルのAGVがいなくなったパネルを通れるように計画し直す()
     {
-        // マニュアルの AGV-1 が十字路の M にいて、AGV-2（オート）は E から W へ行けずに待っている
+        // マニュアルの AG0001 が十字路の M にいて、AG0002（オート）は E から W へ行けずに待っている
         var (service, _) = await TwoAsync(new Pose("M", 180), new Pose("E", 270), ControlStatus.Auto);
         var waiting = await service.MoveAgvAsync(Agv2, P("W"), MoveDeadline.None, "move", None);
 
@@ -475,7 +475,7 @@ public class ManualCommandTests
     [Fact]
     public async Task マニュアルの1つずつの動作は全台の計画の通る順番には従わず予約だけで守る()
     {
-        // AGV-2（オート）は緊急停止中で、B を通って C へ行く計画（B の通る順番は AGV-2 が先）。B は予約していない
+        // AG0002（オート）は緊急停止中で、B を通って C へ行く計画（B の通る順番は AG0002 が先）。B は予約していない
         var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
         await ReadyAsync(service, Agv1, new Pose("E", 270), ControlStatus.Manual);
         await ReadyAsync(service, Agv2, new Pose("A", 90), ControlStatus.Auto);

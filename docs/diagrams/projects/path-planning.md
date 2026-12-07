@@ -145,7 +145,7 @@ classDiagram
 
 ## オブジェクト
 
-十字路で、AGV-1（N から S へ）と AGV-2（E から W へ）を計画したときです（値は例。AGV-1 が先に十字路の M を通る）。
+十字路で、AG0001（N から S へ）と AG0002（E から W へ）を計画したときです（値は例。AG0001 が先に十字路の M を通る）。
 
 ```mermaid
 classDiagram
@@ -155,29 +155,29 @@ classDiagram
         ImprovementBudget = 200ms
         Horizon = 10分
     }
-    class a1["AGV-1 : PlanningAgent"] {
+    class a1["AG0001 : PlanningAgent"] {
         Pose = N, 180
         Goal = S
         Due = 5分
     }
-    class a2["AGV-2 : PlanningAgent"] {
+    class a2["AG0002 : PlanningAgent"] {
         Pose = E, 270
         Goal = W
         Due = 15分
     }
     class res["結果 : PlanningResult"] {
-        通る順番 M = AGV-1, AGV-2
+        通る順番 M = AG0001, AG0002
     }
-    class p1["AGV-1 の計画 : AgentPlan"] {
+    class p1["AG0001 の計画 : AgentPlan"] {
         Status = Planned
     }
-    class p2["AGV-2 の計画 : AgentPlan"] {
+    class p2["AG0002 の計画 : AgentPlan"] {
         Status = Planned
     }
-    class t1["AGV-1 : TimedAction"] {
+    class t1["AG0001 : TimedAction"] {
         前進 N → M（0〜1.6秒）
     }
-    class t2["AGV-2 : TimedAction"] {
+    class t2["AG0002 : TimedAction"] {
         前進 E → M（3.2〜4.8秒）
     }
 

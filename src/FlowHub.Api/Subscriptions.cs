@@ -138,7 +138,7 @@ internal sealed partial class AgvAutoRegisteredNotifier(ILogger<AgvAutoRegistere
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} から初めて通信があったので、種類を決めないまま登録しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
-    private static partial void Log(ILogger logger, AgvId agv, Guid eventId, string correlationId, Guid? causationId);
+    private static partial void Log(ILogger logger, AgvSerialNumber agv, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>マニュアルで並べた1つずつの動作を、予約が取れずに止めて捨てた。</summary>

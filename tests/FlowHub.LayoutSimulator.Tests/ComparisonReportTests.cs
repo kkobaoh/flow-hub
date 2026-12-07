@@ -21,7 +21,7 @@ public sealed class ComparisonReportTests
             Remaining: 3,
             DeviceStopped: new Dictionary<string, TimeSpan> { ["BB0001"] = TimeSpan.FromMinutes(6), ["AA0001"] = TimeSpan.FromMinutes(12) },
             AgvTime: agvs.ToDictionary(
-                id => new AgvId(id),
+                id => new AgvSerialNumber(id),
                 _ => (IReadOnlyDictionary<AgvActivity, TimeSpan>)new Dictionary<AgvActivity, TimeSpan>
                 {
                     [AgvActivity.Carrying] = TimeSpan.FromMinutes(60),
@@ -36,14 +36,14 @@ public sealed class ComparisonReportTests
     [Fact]
     public void Markdownは案を1行ずつ並べた表と案ごとの細かい数字を出す()
     {
-        var markdown = ComparisonReport.Markdown([Summary("もと／1台", 30, "AGV-1"), Summary("もと／2台", 44, "AGV-1", "AGV-2")]);
+        var markdown = ComparisonReport.Markdown([Summary("もと／1台", 30, "AG0001"), Summary("もと／2台", 44, "AG0001", "AG0002")]);
 
         Assert.Contains("| 案 | AGV | 届いた搬送（件/時） | 必要時刻から届くまで 平均（秒） | 同 最大（秒） | 装置が止まった時間（分） | 運んでいる | 空で走っている | 待機 | 予約待ち | 充電 | そのほか | 待ちの輪 | 逃がした |", markdown, StringComparison.Ordinal);
         Assert.Contains("| もと／1台 | 1 | 15.0 | 95 | 400 | 18.0 | 50.0% | 0.0% | 25.0% | 25.0% | 0.0% | 0.0% | 4 | 3 |", markdown, StringComparison.Ordinal);
         Assert.Contains("| もと／2台 | 2 | 22.0 | 95 | 400 | 18.0 | 50.0% | 0.0% | 25.0% | 25.0% | 0.0% | 0.0% | 4 | 3 |", markdown, StringComparison.Ordinal);
         Assert.Contains("## もと／2台", markdown, StringComparison.Ordinal);
         Assert.Contains("- 装置が止まった時間：AA0001 12.0分（10.0%）、BB0001 6.0分（5.0%）", markdown, StringComparison.Ordinal);
-        Assert.Contains("- AGV-2：運んでいる 50.0%", markdown, StringComparison.Ordinal);
+        Assert.Contains("- AG0002：運んでいる 50.0%", markdown, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class ComparisonReportTests
     [Fact]
     public void CSVは案と項目と対象ごとに1行ずつ出す()
     {
-        var csv = ComparisonReport.Csv([Summary("もと／\"1台\", A", 30, "AGV-1")]);
+        var csv = ComparisonReport.Csv([Summary("もと／\"1台\", A", 30, "AG0001")]);
 
         var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("案,項目,対象,値,単位", lines[0]);
@@ -66,8 +66,8 @@ public sealed class ComparisonReportTests
         Assert.Contains("\"もと／\"\"1台\"\", A\",必要時刻から届くまで（平均）,,95,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",割り当て前の出し直し,,7,回", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",装置が止まった時間,AA0001,720,秒", lines);
-        Assert.Contains("\"もと／\"\"1台\"\", A\",AGV の時間（運んでいる）,AGV-1,3600,秒", lines);
-        Assert.Contains("\"もと／\"\"1台\"\", A\",AGV の時間（充電）,AGV-1,0,秒", lines);
+        Assert.Contains("\"もと／\"\"1台\"\", A\",AGV の時間（運んでいる）,AG0001,3600,秒", lines);
+        Assert.Contains("\"もと／\"\"1台\"\", A\",AGV の時間（充電）,AG0001,0,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",予約待ちの回数,P2,5,回", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",予約待ちの時間,P2,90,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",塞がれて計画が立たない待ちの時間,,80,秒", lines);
@@ -77,7 +77,7 @@ public sealed class ComparisonReportTests
     [Fact]
     public void 失敗した案は数字を出さず失敗したこととわけを出す()
     {
-        IReadOnlyList<RunOutcome> outcomes = [Summary("もと／1台", 30, "AGV-1"), new RunFailed("もと／2台", TimeSpan.FromMinutes(42), "FlowHub.Api：失敗, した")];
+        IReadOnlyList<RunOutcome> outcomes = [Summary("もと／1台", 30, "AG0001"), new RunFailed("もと／2台", TimeSpan.FromMinutes(42), "FlowHub.Api：失敗, した")];
 
         var markdown = ComparisonReport.Markdown(outcomes);
         var csv = ComparisonReport.Csv(outcomes).Split('\n', StringSplitOptions.RemoveEmptyEntries);

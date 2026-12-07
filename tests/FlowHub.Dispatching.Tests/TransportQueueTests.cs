@@ -25,7 +25,7 @@ public class TransportQueueTests
         NeededBy: BaseTime.AddMinutes(neededInMinutes));
 
     private static AgvCandidate IdleAgv(string id) =>
-        new(new AgvId(id), new Pose("A", 0), IsIdle: true, BatteryPercent: 100, RecoveringCharge: false, Policy, CarrierX, CumulativeDistanceMm: 0);
+        new(new AgvSerialNumber(id), new Pose("A", 0), IsIdle: true, BatteryPercent: 100, RecoveringCharge: false, Policy, CarrierX, CumulativeDistanceMm: 0);
 
     private static TimeSpan? AnyCost(AgvCandidate candidate, PanelId source) => TimeSpan.FromSeconds(10);
 
@@ -48,7 +48,7 @@ public class TransportQueueTests
         var later = queue.Add(Request("C-1", 30));
         var sooner = queue.Add(Request("C-2", 10));
 
-        var assigned = queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
+        var assigned = queue.AssignWaiting([IdleAgv("AG0001")], AnyCost);
 
         Assert.Equal([sooner.Id], assigned.Select(a => a.Transport.Id));
         Assert.Equal(TransportStage.Waiting, later.Stage);
@@ -61,7 +61,7 @@ public class TransportQueueTests
         var first = queue.Add(Request("C-1", 10));
         queue.Add(Request("C-2", 10));
 
-        var assigned = queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
+        var assigned = queue.AssignWaiting([IdleAgv("AG0001")], AnyCost);
 
         Assert.Equal([first.Id], assigned.Select(a => a.Transport.Id));
     }
@@ -73,7 +73,7 @@ public class TransportQueueTests
         queue.Add(Request("C-1", 10, TransportPriority.Rank(2)));
         var urgent = queue.Add(Request("C-2", 30, TransportPriority.Rank(1)));
 
-        var assigned = queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
+        var assigned = queue.AssignWaiting([IdleAgv("AG0001")], AnyCost);
 
         Assert.Equal([urgent.Id], assigned.Select(a => a.Transport.Id));
     }
@@ -102,7 +102,7 @@ public class TransportQueueTests
         queue.Add(Request("C-1", 10));
         queue.Add(Request("C-2", 20));
 
-        var assigned = queue.AssignWaiting([IdleAgv("AGV-1"), IdleAgv("AGV-2")], AnyCost);
+        var assigned = queue.AssignWaiting([IdleAgv("AG0001"), IdleAgv("AG0002")], AnyCost);
 
         Assert.Equal(2, assigned.Count);
         Assert.NotEqual(assigned[0].Transport.AssignedAgv, assigned[1].Transport.AssignedAgv);
@@ -115,7 +115,7 @@ public class TransportQueueTests
         queue.Add(Request("C-1", 10) with { Source = new TransferPoint(new PanelId("S2"), "station-2") });
         var asked = new List<PanelId>();
 
-        queue.AssignWaiting([IdleAgv("AGV-1")], (candidate, source) =>
+        queue.AssignWaiting([IdleAgv("AG0001")], (candidate, source) =>
         {
             asked.Add(source);
             return TimeSpan.FromSeconds(10);
@@ -130,9 +130,9 @@ public class TransportQueueTests
         var queue = new TransportQueue();
         var transport = queue.Add(Request("C-1", 10));
 
-        var assigned = queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
+        var assigned = queue.AssignWaiting([IdleAgv("AG0001")], AnyCost);
 
-        Assert.Equal([new MoveAgv(new AgvId("AGV-1"), new PanelId("S"))], assigned.Single().Actions);
+        Assert.Equal([new MoveAgv(new AgvSerialNumber("AG0001"), new PanelId("S"))], assigned.Single().Actions);
         Assert.Equal(TransportStage.MovingToSource, transport.Stage);
     }
 
@@ -155,7 +155,7 @@ public class TransportQueueTests
         var queue = new TransportQueue();
         queue.Add(Request("C-1", 10));
 
-        queue.AssignWaiting([IdleAgv("AGV-1")], AnyCost);
+        queue.AssignWaiting([IdleAgv("AG0001")], AnyCost);
 
         Assert.Empty(queue.Waiting);
     }

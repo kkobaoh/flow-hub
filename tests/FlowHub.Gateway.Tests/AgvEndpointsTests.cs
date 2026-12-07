@@ -26,7 +26,7 @@ namespace FlowHub.Gateway.Tests;
 /// </summary>
 public sealed class AgvEndpointsTests : IAsyncDisposable
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
     private static readonly MotionProfile Motion = new(500, 250, 90);
@@ -42,9 +42,9 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     /// <summary>外との窓口が知らせたことを覚えておく。</summary>
     private sealed class RecordingAlerts : IGatewayAlerts
     {
-        public List<(AgvId Agv, string Body)> Unreadable { get; } = [];
+        public List<(AgvSerialNumber Agv, string Body)> Unreadable { get; } = [];
 
-        public Task UnreadableAgvNotificationAsync(AgvId agv, string body, CancellationToken cancellationToken)
+        public Task UnreadableAgvNotificationAsync(AgvSerialNumber agv, string body, CancellationToken cancellationToken)
         {
             Unreadable.Add((agv, body));
             return Task.CompletedTask;
@@ -71,9 +71,9 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
     private sealed class RecordingRegistrations : IAgvAutoRegistrationStore
     {
-        public List<AgvId> Added { get; } = [];
+        public List<AgvSerialNumber> Added { get; } = [];
 
-        public Task AddUnconfiguredAgvAsync(AgvId id, CancellationToken cancellationToken)
+        public Task AddUnconfiguredAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
         {
             Added.Add(id);
             return Task.CompletedTask;
@@ -131,12 +131,12 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
     private static async Task<JsonNode> CommandsAsync(HttpClient client, long lastReceived)
     {
-        using var response = await client.GetAsync(new Uri($"/agv/AGV-1/commands?lastReceived={lastReceived}", UriKind.Relative), None);
+        using var response = await client.GetAsync(new Uri($"/agv/AG0001/commands?lastReceived={lastReceived}", UriKind.Relative), None);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(None))!["commands"]!;
     }
 
-    private static Task<HttpResponseMessage> NotifyAsync(HttpClient client, string json, string agv = "AGV-1") =>
+    private static Task<HttpResponseMessage> NotifyAsync(HttpClient client, string json, string agv = "AG0001") =>
         client.PostAsync(
             new Uri($"/agv/{agv}/notifications", UriKind.Relative),
             new StringContent(json, Encoding.UTF8, "application/json"),
@@ -277,7 +277,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     {
         var client = await StartAsync();
 
-        using var response = await client.GetAsync(new Uri($"/agv/AGV-1/commands{query}", UriKind.Relative), None);
+        using var response = await client.GetAsync(new Uri($"/agv/AG0001/commands{query}", UriKind.Relative), None);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -308,8 +308,8 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, position.StatusCode); // 位置の GET でも登録する。位置はわからない
         Assert.Equal(HttpStatusCode.NoContent, notification.StatusCode); // 通知は受けて無視する
-        Assert.Equal([new AgvId("AGV-X"), new AgvId("AGV-Y")], _events.Published.OfType<AgvAutoRegistered>().Select(e => e.Agv)); // 知らせるのは1回だけ
-        Assert.Equal([new AgvId("AGV-X"), new AgvId("AGV-Y")], _registrations.Added);
+        Assert.Equal([new AgvSerialNumber("AGV-X"), new AgvSerialNumber("AGV-Y")], _events.Published.OfType<AgvAutoRegistered>().Select(e => e.Agv)); // 知らせるのは1回だけ
+        Assert.Equal([new AgvSerialNumber("AGV-X"), new AgvSerialNumber("AGV-Y")], _registrations.Added);
     }
 
     // ---- 位置を取りに来る ----
@@ -320,7 +320,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         var client = await StartAsync();
         await ReadyAtAsync("B", 180);
 
-        using var response = await client.GetAsync(new Uri("/agv/AGV-1/position", UriKind.Relative), None);
+        using var response = await client.GetAsync(new Uri("/agv/AG0001/position", UriKind.Relative), None);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertJson("""{ "panel": "B", "heading": 180 }""", JsonNode.Parse(await response.Content.ReadAsStringAsync(None)));
@@ -331,7 +331,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     {
         var client = await StartAsync();
 
-        using var response = await client.GetAsync(new Uri("/agv/AGV-1/position", UriKind.Relative), None);
+        using var response = await client.GetAsync(new Uri("/agv/AG0001/position", UriKind.Relative), None);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
@@ -453,6 +453,6 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var alert = Assert.Single(_alerts.Unreadable); // 受け付けず、ログに残して知らせる
-        Assert.Equal((new AgvId("AGV-1"), json), (alert.Agv, alert.Body));
+        Assert.Equal((new AgvSerialNumber("AG0001"), json), (alert.Agv, alert.Body));
     }
 }

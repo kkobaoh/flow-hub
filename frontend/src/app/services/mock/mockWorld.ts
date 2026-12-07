@@ -64,16 +64,16 @@ export function createMockWorld(): MockWorld {
     draft: { revision: 0, savedAt: null, draft: null },
     heights: { D1: { heightMm: 320, source: 'measured', at: at(60 * 24) } },
     agvs: [
-      // 順番待ちの見本（AGV-2 が P4 を通るのを待っている）
-      { ...agv('AGV-1', 'P3', 90, 'idle', 'auto', 72), waiting: { kind: 'turn', agv: 'AGV-2', panel: 'P4' } },
-      agv('AGV-2', 'SB2', 90, 'idle', 'assignmentPaused', 35),
-      agv('AGV-3', null, null, 'unregistered', 'detached', null),
+      // 順番待ちの見本（AG0002 が P4 を通るのを待っている）
+      { ...agv('AG0001', 'P3', 90, 'idle', 'auto', 72), waiting: { kind: 'turn', agv: 'AG0002', panel: 'P4' } },
+      agv('AG0002', 'SB2', 90, 'idle', 'assignmentPaused', 35),
+      agv('AG0003', null, null, 'unregistered', 'detached', null),
     ],
     agvTypes: [{ id: 'standard', name: '標準の AGV', forward: 500, backward: 250, rotation: 90, chargeAt: 20, resumeAt: 80, special: false }],
     agvEntries: [
-      { id: 'AGV-1' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
-      { id: 'AGV-2' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
-      { id: 'AGV-3' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
+      { id: 'AG0001' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
+      { id: 'AG0002' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
+      { id: 'AG0003' as AgvEntry['id'], type: 'standard', carrier: 'tool-carrier', registration: 'both' },
     ],
     chargeDefaults: { chargeAt: 20, resumeAt: 80 },
     processKinds: [{ name: 'drill' }],
@@ -122,7 +122,7 @@ export function createMockWorld(): MockWorld {
         method: 'kanban',
         cargo: [{ variety: 'DR-5', count: 1 }],
         stage: 'transferringAtDestination',
-        agv: 'AGV-2',
+        agv: 'AG0002',
         paused: false,
         notReady: null,
         plate: null,

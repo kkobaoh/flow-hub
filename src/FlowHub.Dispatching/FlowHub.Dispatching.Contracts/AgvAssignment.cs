@@ -38,7 +38,7 @@ public abstract record AssignmentSource;
 public sealed record SourceTransferPoint(PanelId Panel, string Endpoint) : AssignmentSource;
 
 /// <summary>搬送元が、ものを積んだまま止まっている AGV 自身。</summary>
-public sealed record SourceAgv(AgvId Agv) : AssignmentSource;
+public sealed record SourceAgv(AgvSerialNumber Agv) : AssignmentSource;
 
 /// <summary>
 /// AGV に割り当てている搬送（画面に出すため）。
@@ -46,7 +46,7 @@ public sealed record SourceAgv(AgvId Agv) : AssignmentSource;
 /// <param name="DestinationEndpoint">搬送先の受け渡しの相手の参照。配車にとっては中身のわからない値。</param>
 /// <param name="Paused">一時停止しているか（運転状態の停止、AGV の緊急停止など）。</param>
 public sealed record AgvAssignment(
-    AgvId Agv,
+    AgvSerialNumber Agv,
     TransportId Transport,
     AssignmentSource Source,
     PanelId DestinationPanel,
@@ -109,7 +109,7 @@ public sealed record WaitingForAgv : TransportProgress;
 
 /// <summary>AGV に割り当てている。</summary>
 /// <param name="Paused">一時停止しているか（運転状態の停止、AGV の緊急停止など）。</param>
-public sealed record AssignedTo(AgvId Agv, AssignedTransportStage Stage, bool Paused) : TransportProgress;
+public sealed record AssignedTo(AgvSerialNumber Agv, AssignedTransportStage Stage, bool Paused) : TransportProgress;
 
 /// <summary>受け渡しの許可を、いま出してよいか（許可を断った搬送の頼み直しに使う。docs/domain.md「許可を断ったあとの頼み直し」）。</summary>
 public enum TransferReadiness

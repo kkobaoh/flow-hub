@@ -35,7 +35,7 @@ internal static partial class AgvOperationEndpoints
         ArgumentNullException.ThrowIfNull(logger);
 
         var group = endpoints.MapGroup("/agvs/{agvId}").RequirePage("viewMap");
-        Task<IResult> Run(string agvId, string operation, Func<AgvId, Task<string>> action) => RunAsync(traffic, logger, agvId, operation, action);
+        Task<IResult> Run(string agvId, string operation, Func<AgvSerialNumber, Task<string>> action) => RunAsync(traffic, logger, agvId, operation, action);
 
         var emergencyStop = group.MapGroup("/emergency-stop").RequireScreenCommand("emergencyStop");
         emergencyStop.MapPost("", (string agvId, CancellationToken cancellationToken) =>
@@ -133,14 +133,14 @@ internal static partial class AgvOperationEndpoints
     private const string Reserved = "reserved";
     private const string NotAllowed = "notAllowed";
 
-    private static async Task<IResult> RunAsync(TrafficService traffic, ILogger logger, string agvId, string operation, Func<AgvId, Task<string>> action)
+    private static async Task<IResult> RunAsync(TrafficService traffic, ILogger logger, string agvId, string operation, Func<AgvSerialNumber, Task<string>> action)
     {
         if (string.IsNullOrWhiteSpace(agvId) || traffic.ListAgvs().All(a => a.Id.Value != agvId))
         {
             return Results.NotFound();
         }
 
-        var id = new AgvId(agvId);
+        var id = new AgvSerialNumber(agvId);
         try
         {
             return Results.Json(new OperationResponse(await action(id).ConfigureAwait(false)));

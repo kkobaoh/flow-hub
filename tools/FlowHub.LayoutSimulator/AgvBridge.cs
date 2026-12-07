@@ -10,11 +10,11 @@ namespace FlowHub.LayoutSimulator;
 /// コマンドを取り出して AGV に渡し、AGV が出した通知を窓口へ知らせる。
 /// 本物（HTTP の窓口）と同じく、やり取り1つごとに、システムの後始末（イベントを届ける）をする。
 /// </summary>
-internal sealed class AgvBridge(AgvId id, AgvLink link, SimulatedAgv agv, Func<CancellationToken, Task> afterWork)
+internal sealed class AgvBridge(AgvSerialNumber id, AgvLink link, SimulatedAgv agv, Func<CancellationToken, Task> afterWork)
 {
     private long _lastReceived = -1;
 
-    public AgvId Id => id;
+    public AgvSerialNumber Id => id;
 
     /// <summary>次に AGV が知らせることがある時刻（なければ null）。</summary>
     public DateTimeOffset? NextDue => agv.NextDue;

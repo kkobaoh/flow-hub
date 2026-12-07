@@ -6,7 +6,7 @@ public sealed class SimulationRunTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    /// <summary>リポジトリに入っている初期データ（AGV-1、AGV-2。待機パネル SB と、充電ピンのある SB2）。</summary>
+    /// <summary>リポジトリに入っている初期データ（AG0001、AG0002。待機パネル SB と、充電ピンのある SB2）。</summary>
     private static string BundledFile
     {
         get
@@ -25,7 +25,7 @@ public sealed class SimulationRunTests
     {
         Name = "初期データ・2台",
         InitialData = BundledFile,
-        Agvs = [new AgvPlacement("AGV-1", "SB", 270), new AgvPlacement("AGV-2", "SB2", 90)],
+        Agvs = [new AgvPlacement("AG0001", "SB", 270), new AgvPlacement("AG0002", "SB2", 90)],
         WarmUpMinutes = 0,
         MeasureMinutes = minutes,
     };

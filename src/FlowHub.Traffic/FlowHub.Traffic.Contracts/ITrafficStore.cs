@@ -7,7 +7,7 @@ namespace FlowHub.Traffic.Contracts;
 /// 起動するときに交通整理へ登録する AGV（AGV と、その種類の動きの速さ）。
 /// </summary>
 /// <param name="CanTravelSpecialTransfer">その種類が、特殊消耗品受け渡しパネルを走れるか。</param>
-public sealed record AgvConfiguration(AgvId Id, MotionProfile Motion, bool CanTravelSpecialTransfer = false);
+public sealed record AgvConfiguration(AgvSerialNumber Id, MotionProfile Motion, bool CanTravelSpecialTransfer = false);
 
 /// <summary>
 /// 交通整理が持つ、AGV の種類の設定。
@@ -19,7 +19,7 @@ public sealed record AgvTypeSettings(string Id, string Name, MotionProfile Motio
 
 /// <summary>交通整理に登録してある AGV と、使う AGV の種類。</summary>
 /// <param name="Type">使う種類（自動で登録して、まだ決まっていないこともある）。</param>
-public sealed record TrafficAgvRegistration(AgvId Id, AgvTypeChoice Type);
+public sealed record TrafficAgvRegistration(AgvSerialNumber Id, AgvTypeChoice Type);
 
 /// <summary>AGV が使う種類が決まっているか。</summary>
 public abstract record AgvTypeChoice
@@ -103,18 +103,18 @@ public interface ITrafficRegistry
     Task<IReadOnlyList<TrafficAgvRegistration>> LoadAgvRegistrationsAsync(CancellationToken cancellationToken);
 
     /// <summary>その種類を使う AGV（ID の順）。</summary>
-    Task<IReadOnlyList<AgvId>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AgvSerialNumber>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken);
 
     /// <summary>AGV を登録する。種類は、先に登録しておく。コントロールステータスは、切り離しから始める。</summary>
     /// <exception cref="InvalidOperationException">種類が登録されていないとき。</exception>
-    Task AddAgvAsync(AgvId id, string typeId, CancellationToken cancellationToken);
+    Task AddAgvAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken);
 
     /// <summary>AGV の種類を変える（種類が決まっていなかった AGV に入れるときも）。</summary>
     /// <exception cref="InvalidOperationException">AGV か種類が登録されていないとき。</exception>
-    Task SetAgvTypeAsync(AgvId id, string typeId, CancellationToken cancellationToken);
+    Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken);
 
     /// <summary>AGV の登録を消す（コマンドの番号も消す）。登録されていなければ、何もしない。</summary>
-    Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken);
+    Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>登録されている AGV を、種類の動きの速さと一緒に読む（種類が決まっている AGV だけ。ID の順）。</summary>
     Task<IReadOnlyList<AgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken);

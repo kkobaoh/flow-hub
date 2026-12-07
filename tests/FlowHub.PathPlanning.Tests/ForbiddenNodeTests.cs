@@ -37,7 +37,7 @@ public class ForbiddenNodeTests
     [Fact]
     public void 入れないノードがなければ近道を通る()
     {
-        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AGV-1", "A", 0, "B")).Plans);
+        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AG0001", "A", 0, "B")).Plans);
 
         Assert.Equal(["X", "B"], MovesTo(plan));
     }
@@ -45,7 +45,7 @@ public class ForbiddenNodeTests
     [Fact]
     public void 入れないノードは通らずに遠回りする()
     {
-        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AGV-1", "A", 0, "B", forbidden: "X")).Plans);
+        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AG0001", "A", 0, "B", forbidden: "X")).Plans);
 
         Assert.Equal(PlanStatus.Planned, plan.Status);
         Assert.DoesNotContain("X", MovesTo(plan));
@@ -55,7 +55,7 @@ public class ForbiddenNodeTests
     [Fact]
     public void 入れないノードを通らなければ行けないなら経路なし()
     {
-        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AGV-1", "A", 0, "B", forbidden: ["X", "C"])).Plans);
+        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AG0001", "A", 0, "B", forbidden: ["X", "C"])).Plans);
 
         Assert.Equal(PlanStatus.NoRoute, plan.Status);
     }
@@ -63,7 +63,7 @@ public class ForbiddenNodeTests
     [Fact]
     public void 入れないノードへは行けない()
     {
-        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AGV-1", "A", 0, "X", forbidden: "X")).Plans);
+        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AG0001", "A", 0, "X", forbidden: "X")).Plans);
 
         Assert.Equal(PlanStatus.NoRoute, plan.Status);
     }
@@ -71,7 +71,7 @@ public class ForbiddenNodeTests
     [Fact]
     public void 入れないノードにいるAGVもそこから出られる()
     {
-        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AGV-1", "X", 0, "B", forbidden: "X")).Plans);
+        var plan = Assert.Single(Plan(ShortcutAndDetour, Agent("AG0001", "X", 0, "B", forbidden: "X")).Plans);
 
         Assert.Equal(["B"], MovesTo(plan));
     }
@@ -79,12 +79,12 @@ public class ForbiddenNodeTests
     [Fact]
     public void 待機パネルへどかすときも入れないノードは使わない()
     {
-        // N →(180度) M →(180度) S の通路の M に、行き先のない AGV-2。M の東に待機パネル P1（AGV-2 は入れない）、西に P2
+        // N →(180度) M →(180度) S の通路の M に、行き先のない AG0002。M の東に待機パネル P1（AG0002 は入れない）、西に P2
         var map = new PlanningMap(
             [Normal("N"), Normal("M"), Normal("S"), Standby("P1"), Standby("P2")],
             [Edge("N", "M", 180), Edge("M", "S", 180), Edge("M", "P1", 90), Edge("M", "P2", 270)]);
 
-        var result = Plan(map, Agent("AGV-1", "N", 180, "S"), Agent("AGV-2", "M", 90, goal: null, forbidden: "P1"));
+        var result = Plan(map, Agent("AG0001", "N", 180, "S"), Agent("AG0002", "M", 90, goal: null, forbidden: "P1"));
 
         Assert.Equal("P2", MovesTo(result.Plans[1])[^1]);
     }

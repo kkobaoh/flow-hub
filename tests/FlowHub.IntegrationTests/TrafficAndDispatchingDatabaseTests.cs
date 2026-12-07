@@ -14,7 +14,7 @@ namespace FlowHub.IntegrationTests;
 /// </summary>
 public class TrafficAndDispatchingDatabaseTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

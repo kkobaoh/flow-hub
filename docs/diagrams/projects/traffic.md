@@ -169,19 +169,19 @@ classDiagram
 
 ## オブジェクト
 
-AGV-1 が D1 へ向かって区間を1つ走っていて、AGV-2 が順番待ちをしている瞬間です（値は例）。
+AG0001 が D1 へ向かって区間を1つ走っていて、AG0002 が順番待ちをしている瞬間です（値は例）。
 
 ```mermaid
 classDiagram
     direction LR
 
-    class op1["AGV-1 : AgvOperation"] {
+    class op1["AG0001 : AgvOperation"] {
         コントロールステータス = Auto
         充電残量 = 72
         行き先 = D1
         計画の結果 = Planned
     }
-    class tr1["AGV-1 : AgvTravel"] {
+    class tr1["AG0001 : AgvTravel"] {
         位置 = P2, 90
         キャリア = Raised
         状態 = Moving
@@ -192,20 +192,20 @@ classDiagram
     class sec["残りの区間 : TravelSection"] {
         P4 → P5 → D1
     }
-    class op2["AGV-2 : AgvOperation"] {
+    class op2["AG0002 : AgvOperation"] {
         コントロールステータス = Auto
         行き先 = ST
     }
-    class tr2["AGV-2 : AgvTravel"] {
+    class tr2["AG0002 : AgvTravel"] {
         位置 = P5, 270
         状態 = Idle
     }
     class res["予約 : PanelReservations"] {
-        AGV-1 = P2, P3, P4
-        AGV-2 = P5
+        AG0001 = P2, P3, P4
+        AG0002 = P5
     }
-    class view2["AGV-2 の様子 : AgvView"] {
-        待っているわけ = 順番待ち（AGV-1 が P4）
+    class view2["AG0002 の様子 : AgvView"] {
+        待っているわけ = 順番待ち（AG0001 が P4）
     }
 
     op1 *-- tr1

@@ -10,12 +10,12 @@ namespace FlowHub.Traffic.Tests;
 public class AgvOperationTests
 {
     private const long NoneReceived = -1;
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
 
     /// <summary>位置リセット待ち（まだコマンドを受け取っていない）の AGV。</summary>
-    private static AgvOperation Resetting(AgvId id, PanelReservations? reservations = null)
+    private static AgvOperation Resetting(AgvSerialNumber id, PanelReservations? reservations = null)
     {
         var travel = new AgvTravel(id, reservations ?? new PanelReservations());
         travel.ResetPosition(new Pose("T", 0));
@@ -23,7 +23,7 @@ public class AgvOperationTests
     }
 
     /// <summary>位置リセットを終えて、待機中の AGV。</summary>
-    private static AgvOperation Idle(AgvId id, ControlStatus control = ControlStatus.Auto)
+    private static AgvOperation Idle(AgvSerialNumber id, ControlStatus control = ControlStatus.Auto)
     {
         var agv = Resetting(id);
         agv.Travel.OnCommandRequest(NoneReceived);

@@ -81,43 +81,43 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 予約が取れず止まっていることを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new MoveBlocked(EventMetadata.Start("transport:7", Time), new AgvId("AGV-1"), new PanelId("T")));
+        var (log, notice) = await PublishAsync(new MoveBlocked(EventMetadata.Start("transport:7", Time), new AgvSerialNumber("AG0001"), new PanelId("T")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Equal("予約が取れずに止まっています", notice.Title);
-        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("パネル T", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task 行ける充電ポートがないことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new NoChargingPortAvailable(EventMetadata.Start("charge:AGV-1", Time), new AgvId("AGV-1")));
+        var (log, notice) = await PublishAsync(new NoChargingPortAvailable(EventMetadata.Start("charge:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("行ける充電ポートがありません", notice.Title);
-        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task マニュアルで並べた動作を捨てたことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new ManualStepsDropped(EventMetadata.Start("manual:AGV-1", Time), new AgvId("AGV-1")));
+        var (log, notice) = await PublishAsync(new ManualStepsDropped(EventMetadata.Start("manual:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("マニュアルの動作を途中で止めました", notice.Title);
-        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task 停止したときに止める場所がなかったことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new NoParkingSpace(EventMetadata.Start("park:AGV-1", Time), new AgvId("AGV-1")));
+        var (log, notice) = await PublishAsync(new NoParkingSpace(EventMetadata.Start("park:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("止める場所がなく、その場で止めました", notice.Title);
-        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -214,11 +214,11 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 寄り道させたことは選んだわけと一緒に情報としてログに残し画面では知らせない()
     {
-        var (logs, notices) = await PublishAllAsync(new AgvDetoured(EventMetadata.Start("transport:7", Time), new AgvId("AGV-2"), new PanelId("SB"), "必要時刻の遅い順に選びました。"));
+        var (logs, notices) = await PublishAllAsync(new AgvDetoured(EventMetadata.Start("transport:7", Time), new AgvSerialNumber("AG0002"), new PanelId("SB"), "必要時刻の遅い順に選びました。"));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Information, log.Level);
-        Assert.Contains("AGV-2", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0002", log.Message, StringComparison.Ordinal);
         Assert.Contains("SB", log.Message, StringComparison.Ordinal);
         Assert.Contains("必要時刻の遅い順に選びました。", log.Message, StringComparison.Ordinal);
         Assert.Contains("transport:7", log.Message, StringComparison.Ordinal);
@@ -256,13 +256,13 @@ public class WarningSubscriptionsTests
     [InlineData(IgnoredReportReason.Unexpected, "予期しない通知を無視しました")]
     public async Task 意味のわからない通知と予期しない通知は警告としてログに残し画面で知らせる(IgnoredReportReason reason, string title)
     {
-        var (log, notice) = await PublishAsync(new AgvReportIgnored(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1"), AgvReportKind.AlarmCleared, 12, reason));
+        var (log, notice) = await PublishAsync(new AgvReportIgnored(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.AlarmCleared, 12, reason));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Contains("12", log.Message, StringComparison.Ordinal);
         Assert.Equal(title, notice.Title);
-        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("アラームクリアの完了", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("12", notice.Detail, StringComparison.Ordinal);
     }
@@ -273,21 +273,21 @@ public class WarningSubscriptionsTests
     [InlineData(IgnoredReportReason.InError)]
     public async Task 重複と古い通知と異常のときの食い違いはログに残すだけ(IgnoredReportReason reason)
     {
-        var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1"), AgvReportKind.Moved, 12, reason));
+        var (logs, notices) = await PublishAllAsync(new AgvReportIgnored(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), AgvReportKind.Moved, 12, reason));
 
         var log = Assert.Single(logs);
         Assert.Equal(LogLevel.Information, log.Level);
-        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Empty(notices);
     }
 
     [Fact]
     public async Task AGVが異常になったことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvFaulted(EventMetadata.Start("agv:AGV-1", Time), new AgvId("AGV-1")));
+        var (log, notice) = await PublishAsync(new AgvFaulted(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001")));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Equal("AGV が異常になりました", notice.Title);
         Assert.Contains("位置リセット", notice.Detail, StringComparison.Ordinal);
     }
@@ -295,30 +295,30 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 待ちの輪を警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new WaitCycleDetected(EventMetadata.Start("wait-cycle", Time), [new AgvId("AGV-1"), new AgvId("AGV-2")]));
+        var (log, notice) = await PublishAsync(new WaitCycleDetected(EventMetadata.Start("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("AGV-1、AGV-2", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0001、AG0002", log.Message, StringComparison.Ordinal);
         Assert.Equal("AGV が互いを待って動けません", notice.Title);
-        Assert.Contains("AGV-1、AGV-2", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001、AG0002", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task 逃がしたことを理由と一緒にログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new AgvEscaped(EventMetadata.Start("agv:AGV-2", Time), new AgvId("AGV-2"), new PanelId("S1"), "搬送のない AGV を選びました。"));
+        var (log, notice) = await PublishAsync(new AgvEscaped(EventMetadata.Start("agv:AG0002", Time), new AgvSerialNumber("AG0002"), new PanelId("S1"), "搬送のない AGV を選びました。"));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains("搬送のない AGV を選びました。", log.Message, StringComparison.Ordinal);
         Assert.Equal("AGV を待機パネルへ逃がしました", notice.Title);
-        Assert.Contains("AGV-2", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0002", notice.Detail, StringComparison.Ordinal);
         Assert.Contains("S1", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task 逃がせないことをエラーとしてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.Start("wait-cycle", Time), [new AgvId("AGV-1"), new AgvId("AGV-2")]));
+        var (log, notice) = await PublishAsync(new EscapeImpossible(EventMetadata.Start("wait-cycle", Time), [new AgvSerialNumber("AG0001"), new AgvSerialNumber("AG0002")]));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("待ちの輪を解けません", notice.Title);
@@ -462,11 +462,11 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 受け渡しが終わらないことを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new TransferOverdue(EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", new AgvId("AGV-1"), "device:AA0001", TransferSide.Unload, TimeSpan.FromMinutes(5)));
+        var (log, notice) = await PublishAsync(new TransferOverdue(EventMetadata.Start("transport:7", Time), new TransportId(7), "consumables", new AgvSerialNumber("AG0001"), "device:AA0001", TransferSide.Unload, TimeSpan.FromMinutes(5)));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("搬送 #7 の受け渡しが終わりません", notice.Title);
         Assert.Contains("AA0001 での降ろしを始めてから5分たちましたが", notice.Detail, StringComparison.Ordinal);
-        Assert.Contains("AGV-1 はそのまま待ちます", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001 はそのまま待ちます", notice.Detail, StringComparison.Ordinal);
     }
 }

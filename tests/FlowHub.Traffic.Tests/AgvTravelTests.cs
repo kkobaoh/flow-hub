@@ -9,8 +9,8 @@ namespace FlowHub.Traffic.Tests;
 
 public class AgvTravelTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
 
     private const long NoneReceived = -1;
 
@@ -62,7 +62,7 @@ public class AgvTravelTests
 
         public List<IReadOnlyList<PanelId>> Asked { get; } = [];
 
-        public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels)
+        public bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels)
         {
             Asked.Add(panels);
             return IsOpen;

@@ -16,7 +16,7 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
     /// <summary>
     /// AGV が GET してきた。未登録の AGV なら、種類を決めないまま登録する（画面で知らせる）。
     /// </summary>
-    public async Task<AgvLinkContact> ContactAsync(AgvId id, CancellationToken cancellationToken) =>
+    public async Task<AgvLinkContact> ContactAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) switch
         {
             AgvContact.Registered => AgvLinkContact.Registered,
@@ -25,27 +25,27 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
         };
 
     /// <summary>通知を送ってきた AGV の扱い（通知では、未登録の AGV を登録しない）。</summary>
-    public AgvLinkSender Sender(AgvId id) =>
+    public AgvLinkSender Sender(AgvSerialNumber id) =>
         traffic.IsRegistered(id) ? AgvLinkSender.Registered
         : traffic.IsUnconfigured(id) ? AgvLinkSender.Unconfigured
         : AgvLinkSender.Unknown;
 
     /// <summary>その AGV に、次に何か変わったら終わるタスク（渡すコマンドができるのを待つため。取り出す前に用意する）。</summary>
-    public Task NextChangeAsync(AgvId id) => traffic.NextChangeAsync(id);
+    public Task NextChangeAsync(AgvSerialNumber id) => traffic.NextChangeAsync(id);
 
     /// <summary>まだ受け取っていないコマンドを取り出す。</summary>
     /// <param name="lastReceived">AGV が最後に受け取ったコマンドの番号（まだなければ -1）。</param>
-    public async Task<IReadOnlyList<AgvOutgoingCommand>> TakeCommandsAsync(AgvId id, long lastReceived, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<AgvOutgoingCommand>> TakeCommandsAsync(AgvSerialNumber id, long lastReceived, CancellationToken cancellationToken) =>
         [.. (await traffic.HandleCommandRequestAsync(id, lastReceived, cancellationToken).ConfigureAwait(false)).Select(ToPublic)];
 
     /// <summary>AGV に教える今の位置（わかっている位置か、わからないか）。</summary>
-    public async Task<AgvLinkPositionAnswer> PositionAsync(AgvId id, CancellationToken cancellationToken) =>
+    public async Task<AgvLinkPositionAnswer> PositionAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         await traffic.HandlePositionRequestAsync(id, cancellationToken).ConfigureAwait(false) is { } pose
             ? new AgvLinkPositionAnswer.Known(new AgvLinkPosition(new PanelId(pose.NodeId), new Heading(pose.Heading)))
             : AgvLinkPositionAnswer.Unknown;
 
     /// <summary>AGV からの通知を受け付ける。</summary>
-    public Task ReportAsync(AgvId id, AgvReport report, CancellationToken cancellationToken)
+    public Task ReportAsync(AgvSerialNumber id, AgvReport report, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(report);
         return report switch

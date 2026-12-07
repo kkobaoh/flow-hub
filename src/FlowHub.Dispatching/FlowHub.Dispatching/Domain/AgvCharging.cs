@@ -58,12 +58,12 @@ internal sealed record AgvSituation(bool OnChargingPinPanel, bool HasActiveTrans
 /// <summary>
 /// 1台の AGV の充電の判断。充電に向かう値と割り当てに戻す値で、充電に向かわせ、割り当てに戻す。
 /// </summary>
-internal sealed class AgvCharging(AgvId agv, ChargingPolicy policy)
+internal sealed class AgvCharging(AgvSerialNumber agv, ChargingPolicy policy)
 {
     /// <summary>充電に向かう値と割り当てに戻す値（AGV の種類の値を変えたら、置き換える）。</summary>
     private ChargingPolicy _policy = policy;
 
-    public AgvId Agv { get; } = agv;
+    public AgvSerialNumber Agv { get; } = agv;
 
     /// <summary>充電の値を置き換える。次の充電残量の知らせから、新しい値で判断する。</summary>
     public void ChangePolicy(ChargingPolicy policy) => _policy = policy ?? throw new ArgumentNullException(nameof(policy));

@@ -8,9 +8,9 @@ namespace FlowHub.Dispatching.Domain;
 /// <summary>
 /// 登録した AGV ごとの、配車の情報（キャリアの種類、充電の値と様子、割り当てている搬送、ものを積んだまま止まっているか）。
 /// </summary>
-internal sealed class AgvDispatch(AgvId id, CarrierTypeId carrier, ChargingPolicy policy, AgvCharging charging)
+internal sealed class AgvDispatch(AgvSerialNumber id, CarrierTypeId carrier, ChargingPolicy policy, AgvCharging charging)
 {
-    public AgvId Id { get; } = id;
+    public AgvSerialNumber Id { get; } = id;
 
     /// <summary>キャリアの種類（AGV の登録を変えたら、置き換える）。</summary>
     public CarrierTypeId Carrier { get; set; } = carrier;
@@ -164,7 +164,7 @@ internal static class ParkingPlanner
     /// 止める先を決める順。取り合うときは、充電残量が少ない AGV（わからなければ最後）、同じなら空いている候補に近い AGV、同じなら ID の順。
     /// </summary>
     /// <param name="nearestCost">その AGV から、空いている候補のうち一番近いものまでの移動コスト（なければ null）。</param>
-    public static IReadOnlyList<AgvId> Order(IEnumerable<AgvDispatch> parking, Func<AgvId, TimeSpan?> nearestCost) =>
+    public static IReadOnlyList<AgvSerialNumber> Order(IEnumerable<AgvDispatch> parking, Func<AgvSerialNumber, TimeSpan?> nearestCost) =>
         [.. parking
             .OrderBy(agv => agv.Charging.BatteryPercent is null)
             .ThenBy(agv => agv.Charging.BatteryPercent)

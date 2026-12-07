@@ -36,7 +36,7 @@ public sealed class TrafficService(
     private readonly IAgvAutoRegistrationStore _autoRegistrations = autoRegistrations ?? NoAgvAutoRegistrationStore.Instance;
 
     /// <summary>種類が決まっていない AGV（自動で登録したもの）。種類が決まったら、動かす AGV に登録して外す。</summary>
-    private readonly HashSet<AgvId> _unconfigured = [];
+    private readonly HashSet<AgvSerialNumber> _unconfigured = [];
 
     private readonly ICommandNumberStore _commandNumbers = commandNumbers ?? new InMemoryCommandNumberStore();
     private readonly IControlStatusStore _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
@@ -81,13 +81,13 @@ public sealed class TrafficService(
         _gate.Dispose();
     }
     private readonly PanelReservations _reservations = new();
-    private readonly Dictionary<AgvId, AgvEntry> _agvs = [];
+    private readonly Dictionary<AgvSerialNumber, AgvEntry> _agvs = [];
     private readonly IRoutePlanner _planner = routePlanner;
 
     // ---- AGV の登録と参照 ----
 
     /// <summary>種類が決まっていない AGV として覚える（起動したときに、DB から読んで呼ぶ）。</summary>
-    public void MarkUnconfigured(AgvId id)
+    public void MarkUnconfigured(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -107,7 +107,7 @@ public sealed class TrafficService(
     /// 切り離しの AGV を、動かす AGV から外す（AGV の登録を消すとき、種類を変えるとき）。種類が決まっていない AGV も外す。
     /// 切り離しの AGV は、予約も指示も持っていない。
     /// </summary>
-    public AgvUnregisterResult UnregisterAgv(AgvId id)
+    public AgvUnregisterResult UnregisterAgv(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -139,7 +139,7 @@ public sealed class TrafficService(
     /// <summary>
     /// AGV が GET してきた。動かす AGV でも種類が決まっていない AGV でもなければ、種類を決めないまま登録し（保存してから）、知らせる。
     /// </summary>
-    internal async Task<AgvContact> ContactAsync(AgvId id, CancellationToken cancellationToken)
+    internal async Task<AgvContact> ContactAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -184,7 +184,7 @@ public sealed class TrafficService(
     }
 
     /// <summary>種類が決まっていない AGV か（通知を受けて無視するため）。</summary>
-    internal bool IsUnconfigured(AgvId id)
+    internal bool IsUnconfigured(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -201,7 +201,7 @@ public sealed class TrafficService(
     /// AGV の種類の値が変わったので、その AGV の速さと、特殊消耗品受け渡しパネルを走れるかを置き換える。
     /// 次の経路の計算と移動コストの見積もりから効く（もう渡した指示や、立てた計画はそのまま）。
     /// </summary>
-    public void UpdateAgvMotion(AgvId id, MotionProfile motion, bool canTravelSpecialTransfer)
+    public void UpdateAgvMotion(AgvSerialNumber id, MotionProfile motion, bool canTravelSpecialTransfer)
     {
         ArgumentNullException.ThrowIfNull(motion);
         _gate.Wait();
@@ -218,7 +218,7 @@ public sealed class TrafficService(
     }
 
     /// <summary>その AGV の動きの速さ（テストで確かめるため）。</summary>
-    internal MotionProfile MotionOf(AgvId id)
+    internal MotionProfile MotionOf(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -236,7 +236,7 @@ public sealed class TrafficService(
     /// コントロールステータスは、保存場所から読む（再起動しても残す）。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか（AGV の種類ごとの設定。既定は走れない）。</param>
-    public void RegisterAgv(AgvId id, MotionProfile motion, bool canTravelSpecialTransfer = false)
+    public void RegisterAgv(AgvSerialNumber id, MotionProfile motion, bool canTravelSpecialTransfer = false)
     {
         ArgumentNullException.ThrowIfNull(motion);
         _gate.Wait();
@@ -270,7 +270,7 @@ public sealed class TrafficService(
     /// AGV の今の様子。
     /// </summary>
     /// <summary>AGV の行き先（テストで確かめる）。行き先がなければ null。</summary>
-    internal PanelId? DestinationOf(AgvId id)
+    internal PanelId? DestinationOf(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -283,7 +283,7 @@ public sealed class TrafficService(
         }
     }
 
-    public AgvView GetAgv(AgvId id)
+    public AgvView GetAgv(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -316,7 +316,7 @@ public sealed class TrafficService(
     private static AgvPosition PositionOf(Pose? pose) =>
         pose is null ? AgvPosition.Unknown : AgvPosition.At(new PanelId(pose.NodeId), new Heading(pose.Heading));
 
-    private AgvView ViewOf(AgvId id, AgvEntry entry)
+    private AgvView ViewOf(AgvSerialNumber id, AgvEntry entry)
     {
         var travel = entry.Travel;
         return new AgvView(id, PositionOf(travel.Position), entry.State, travel.Carrier == CarrierState.Raised, travel.CumulativeDistanceMm, entry.Control)
@@ -339,7 +339,7 @@ public sealed class TrafficService(
     /// <summary>
     /// AGV の今の位置から、パネルまでの移動コスト（所要時間）。経路が見つからなければ null。予約は考えない。
     /// </summary>
-    public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination)
+    public MoveEstimate EstimateMoveCost(AgvSerialNumber id, PanelId destination)
     {
         _gate.Wait();
         try
@@ -362,7 +362,7 @@ public sealed class TrafficService(
     /// <summary>
     /// ほかの AGV がそのパネルを予約しているか（充電ポートが使われているかの判断などに使う）。
     /// </summary>
-    public bool IsReservedByOther(PanelId panel, AgvId self)
+    public bool IsReservedByOther(PanelId panel, AgvSerialNumber self)
     {
         _gate.Wait();
         try
@@ -390,7 +390,7 @@ public sealed class TrafficService(
     /// AGV に搬送があるかを覚える。搬送のある AGV は、通り道を塞いでいても待機パネルへどかさない。変わったら、全台の経路を計画し直す。
     /// </summary>
     /// <exception cref="InvalidOperationException">登録されていない AGV のとき。</exception>
-    public void SetHasTransport(AgvId id, bool hasTransport)
+    public void SetHasTransport(AgvSerialNumber id, bool hasTransport)
     {
         ArgumentNullException.ThrowIfNull(id);
         _gate.Wait();
@@ -452,7 +452,7 @@ public sealed class TrafficService(
     /// </summary>
     /// <exception cref="InvalidOperationException">切り離し中のとき（切り離しから切り替える操作で、位置を指定する）。</exception>
     /// <exception cref="ArgumentException">位置のパネルが、今のマップにないとき。</exception>
-    public Task<bool> ResetPositionAsync(AgvId id, Pose position, CancellationToken cancellationToken) =>
+    public Task<bool> ResetPositionAsync(AgvSerialNumber id, Pose position, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             RefuseWhenDetached(entry);
@@ -467,10 +467,10 @@ public sealed class TrafficService(
     /// オートと割り当て停止へは、いつでも切り替えられる。マニュアルとロックへは、待機中か緊急停止中のときだけで、行き先と残りの経路を捨てる。
     /// 切り離しへは、ロック中のときだけで、予約を外す。切り離しからは、位置を指定してもらい、位置リセットの完了の通知を受けたら切り替わる。
     /// </remarks>
-    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+    public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
         ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
 
-    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken) =>
+    public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             ArgumentNullException.ThrowIfNull(position);
@@ -560,7 +560,7 @@ public sealed class TrafficService(
     /// </summary>
     /// <param name="neededBy">搬送の必要時刻（計画の順番に使う）。搬送のない移動は null。</param>
     /// <param name="correlationId">一連の流れの ID（例：搬送 ID）。このあとのイベントに付ける。</param>
-    public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken) =>
+    public Task<MoveResult> MoveAgvAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(id, correlationId, entry =>
         {
             ArgumentNullException.ThrowIfNull(neededBy);
@@ -597,7 +597,7 @@ public sealed class TrafficService(
     /// 止まったパネル以外の予約を外して、全台の経路を計画し直す。着いたことは知らせない。
     /// </summary>
     /// <exception cref="InvalidOperationException">システムが動かす AGV（オートか割り当て停止）でないとき。</exception>
-    public Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken) =>
+    public Task StopAgvAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(id, correlationId, entry =>
         {
             RefuseUnlessSystemControlled(entry);
@@ -611,7 +611,7 @@ public sealed class TrafficService(
     /// <summary>
     /// キャリアを下げる。高さはマップの設定から読む（設定されていなければ、AGV に測定させる）。
     /// </summary>
-    public Task LowerCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken) =>
+    public Task LowerCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(id, correlationId, entry =>
         {
             RefuseUnlessSystemControlled(entry);
@@ -629,7 +629,7 @@ public sealed class TrafficService(
     /// <summary>
     /// キャリアを上げる。
     /// </summary>
-    public Task RaiseCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken) =>
+    public Task RaiseCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(id, correlationId, entry =>
         {
             RefuseUnlessSystemControlled(entry);
@@ -640,7 +640,7 @@ public sealed class TrafficService(
     /// <summary>
     /// 緊急停止する。切り離し中のほかは、どのステータスでも受け付ける。
     /// </summary>
-    public Task EmergencyStopAsync(AgvId id, CancellationToken cancellationToken) =>
+    public Task EmergencyStopAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             RefuseWhenDetached(entry);
@@ -651,7 +651,7 @@ public sealed class TrafficService(
     /// <summary>
     /// アラームクリアする。完了の通知を受けたら <see cref="AgvResumed"/> で知らせる。ロック中と切り離し中は受け付けない。
     /// </summary>
-    public Task ClearAlarmAsync(AgvId id, CancellationToken cancellationToken) =>
+    public Task ClearAlarmAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             if (entry.Control is ControlStatus.Locked or ControlStatus.Detached)
@@ -711,7 +711,7 @@ public sealed class TrafficService(
     /// </param>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。待機中でない（走っている途中、緊急停止中など）とき。キャリアが上がっていないとき。</exception>
     /// <exception cref="ArgumentOutOfRangeException">特殊消耗品受け渡しパネルでないのに、着いたときの向きが 0・90・180・270度のどれでもないとき。</exception>
-    public Task<ManualMoveResult> ManualMoveAsync(AgvId id, PanelId destination, Heading? arrival, CancellationToken cancellationToken) =>
+    public Task<ManualMoveResult> ManualMoveAsync(AgvSerialNumber id, PanelId destination, Heading? arrival, CancellationToken cancellationToken) =>
         RunAsync(id, $"manual:{id}", entry =>
         {
             RequireManual(entry);
@@ -771,7 +771,7 @@ public sealed class TrafficService(
     /// <see cref="ManualStepsDropped"/> で知らせる）。全台の計画の通る順番には従わず、予約だけで守る。
     /// </summary>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。行き先へ走っている途中や、緊急停止中などのとき。キャリアが上がっていないとき。</exception>
-    public Task<ManualStepResult> ManualStepAsync(AgvId id, ManualStep step, CancellationToken cancellationToken) =>
+    public Task<ManualStepResult> ManualStepAsync(AgvSerialNumber id, ManualStep step, CancellationToken cancellationToken) =>
         RunAsync(id, $"manual:{id}", entry =>
         {
             ArgumentNullException.ThrowIfNull(step);
@@ -801,7 +801,7 @@ public sealed class TrafficService(
 
     /// <summary>マニュアルで、キャリアを下げる。高さはマップの設定から読む（設定されていなければ、AGV に測定させる）。</summary>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。</exception>
-    public Task ManualLowerCarrierAsync(AgvId id, CancellationToken cancellationToken) =>
+    public Task ManualLowerCarrierAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, $"manual:{id}", entry =>
         {
             RequireManual(entry);
@@ -811,7 +811,7 @@ public sealed class TrafficService(
 
     /// <summary>マニュアルで、キャリアを上げる。</summary>
     /// <exception cref="InvalidOperationException">マニュアルでないとき。</exception>
-    public Task ManualRaiseCarrierAsync(AgvId id, CancellationToken cancellationToken) =>
+    public Task ManualRaiseCarrierAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, $"manual:{id}", entry =>
         {
             RequireManual(entry);
@@ -830,7 +830,7 @@ public sealed class TrafficService(
     // ---- AGV からのリクエストと通知（AGV との通信の部分から呼ぶ） ----
 
     /// <summary>登録されている AGV か。</summary>
-    internal bool IsRegistered(AgvId id)
+    internal bool IsRegistered(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -847,7 +847,7 @@ public sealed class TrafficService(
     /// 次に状態が変わったときに完了する。コマンドを取りに来た GET が、渡すコマンドができるのを待つのに使う。
     /// 取り逃しのないよう、コマンドを取り出す前に呼んでおく。
     /// </summary>
-    internal Task NextChangeAsync(AgvId id)
+    internal Task NextChangeAsync(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -861,29 +861,29 @@ public sealed class TrafficService(
     }
 
     // コマンドや位置を取り出すだけの処理では、待っている GET を起こさない（起こすと、取りに来るたびに起き続けるため）
-    internal Task<IReadOnlyList<AgvCommand>> HandleCommandRequestAsync(AgvId id, long lastReceived, CancellationToken cancellationToken) =>
+    internal Task<IReadOnlyList<AgvCommand>> HandleCommandRequestAsync(AgvSerialNumber id, long lastReceived, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.IsDetachedForGood ? Array.Empty<AgvCommand>() : entry.Travel.OnCommandRequest(lastReceived), cancellationToken, wakesPollers: false);
 
-    internal Task<Pose?> HandlePositionRequestAsync(AgvId id, CancellationToken cancellationToken) =>
+    internal Task<Pose?> HandlePositionRequestAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnPositionRequest(), cancellationToken, wakesPollers: false);
 
-    internal Task<NotificationOutcome> HandleMotionReceivedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleMotionReceivedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnMotionReceived(number), cancellationToken);
 
     internal Task<NotificationOutcome> HandleMoveCompletedAsync(
-        AgvId id, long number, MoveDirection direction, PanelId arrived, CancellationToken cancellationToken) =>
+        AgvSerialNumber id, long number, MoveDirection direction, PanelId arrived, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.Moved, number, AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived))), cancellationToken);
 
-    internal Task<NotificationOutcome> HandleRotationCompletedAsync(AgvId id, long number, int reportedHeading, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleRotationCompletedAsync(AgvSerialNumber id, long number, int reportedHeading, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.Rotated, number, AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading))), cancellationToken);
 
-    internal Task<NotificationOutcome> HandleCarrierLoweredAsync(AgvId id, long number, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleCarrierLoweredAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken);
 
-    internal Task<NotificationOutcome> HandleCarrierRaisedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleCarrierRaisedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id))), cancellationToken);
 
-    internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvId id, long number, int heightMm, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvSerialNumber id, long number, int heightMm, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             var outcome = entry.Travel.OnCarrierHeightMeasured(number, heightMm);
@@ -895,10 +895,10 @@ public sealed class TrafficService(
             return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
         }, cancellationToken);
 
-    internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id)))), cancellationToken);
 
-    internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvId id, long number, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             var outcome = entry.Travel.OnPositionResetCompleted(number);
@@ -912,10 +912,10 @@ public sealed class TrafficService(
             return Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id))));
         }, cancellationToken);
 
-    internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvId id, AgvErrorKind kind, CancellationToken cancellationToken) =>
+    internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnAgvError(kind), cancellationToken);
 
-    internal Task HandleBatteryChangedAsync(AgvId id, int percent, CancellationToken cancellationToken) =>
+    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             entry.BatteryPercent = percent;
@@ -929,7 +929,7 @@ public sealed class TrafficService(
     /// AGV ごとの処理を1つずつ順に行い、状態の変わり目（止まった、異常になった）と、処理の中で起きたことをイベントで知らせる。
     /// </summary>
     private async Task<T> RunAsync<T>(
-        AgvId id, string? correlationId, Func<AgvEntry, T> action, CancellationToken cancellationToken, bool wakesPollers = true)
+        AgvSerialNumber id, string? correlationId, Func<AgvEntry, T> action, CancellationToken cancellationToken, bool wakesPollers = true)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -986,7 +986,7 @@ public sealed class TrafficService(
     /// <summary>
     /// 処理の前の様子。後始末で、処理の中で変わったもの（予約を外した充電ポート、新しいコマンドができた AGV）を見つけるのに使う。
     /// </summary>
-    private sealed record ChangeStart(HashSet<PanelId> ReservedChargingPorts, IReadOnlyDictionary<AgvId, long> NextNumbers);
+    private sealed record ChangeStart(HashSet<PanelId> ReservedChargingPorts, IReadOnlyDictionary<AgvSerialNumber, long> NextNumbers);
 
     /// <summary>処理を始める前の様子を覚える（ロックの中で呼ぶ）。</summary>
     private ChangeStart BeginChange() =>
@@ -1166,7 +1166,7 @@ public sealed class TrafficService(
         _passingGate.Update(result.PassingOrder);
         foreach (var (entry, plan) in ordered.Zip(result.Plans))
         {
-            entry.SetPlanResult(entry.Destination is null ? null : plan.Status, [.. plan.BlockedBy.Select(id => new AgvId(id))]);
+            entry.SetPlanResult(entry.Destination is null ? null : plan.Status, [.. plan.BlockedBy.Select(id => new AgvSerialNumber(id))]);
             if (entry.ChangeDetour(plan.Detour) && plan.Detour is DetourVia detour)
             {
                 var agv = entry.Travel.Id;
@@ -1469,7 +1469,7 @@ public sealed class TrafficService(
     // ---- デッドロックの保険：待ちの輪 ----
 
     /// <summary>待ちのグラフ（ロックの中で呼ぶ）。</summary>
-    private Dictionary<AgvId, IReadOnlyCollection<AgvId>> WaitGraph() => WaitGraphs.Of(_agvs.Values, _reservations, _passingGate);
+    private Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> WaitGraph() => WaitGraphs.Of(_agvs.Values, _reservations, _passingGate);
 
     /// <summary>
     /// 後始末のたびに、待ちの輪を探す。輪を見つけたら見張りを始め、なくなったら見張りをやめる（ロックの中で呼ぶ）。
@@ -1558,9 +1558,9 @@ public sealed class TrafficService(
     /// 輪の中の1台を、逃がす先までのパネルをすべて予約できる、一番近い空きの待機パネルへ逃がす（ロックの中で呼ぶ）。
     /// 逃がせたら見張りを始めからにし、逃がせなければ最初の1回だけ知らせて、決まった時間ごとに試し直す。
     /// </summary>
-    private void TryEscape(IReadOnlyList<AgvId> cycle)
+    private void TryEscape(IReadOnlyList<AgvSerialNumber> cycle)
     {
-        var routes = new Dictionary<(AgvId, PanelId), IReadOnlyList<TravelSection>>();
+        var routes = new Dictionary<(AgvSerialNumber, PanelId), IReadOnlyList<TravelSection>>();
         var candidates = cycle.Select(id =>
         {
             var entry = Entry(id);
@@ -1646,7 +1646,7 @@ public sealed class TrafficService(
     private MapSnapshot CurrentMap() =>
         mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
-    private AgvEntry Entry(AgvId id) =>
+    private AgvEntry Entry(AgvSerialNumber id) =>
         _agvs.TryGetValue(id, out var entry) ? entry : throw new InvalidOperationException($"{id} は登録されていません。");
 
     /// <summary>

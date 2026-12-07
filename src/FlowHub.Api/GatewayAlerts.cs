@@ -14,7 +14,7 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
     /// <summary>ログに残す中身の長さの上限（長い中身で、ログがあふれないようにする）。</summary>
     private const int MaxLoggedBody = 500;
 
-    public Task UnreadableAgvNotificationAsync(AgvId agv, string body, CancellationToken cancellationToken)
+    public Task UnreadableAgvNotificationAsync(AgvSerialNumber agv, string body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
         var logged = body.Length > MaxLoggedBody ? $"{body[..MaxLoggedBody]}…（{body.Length}文字）" : body;

@@ -16,7 +16,7 @@ namespace FlowHub.Api.Tests;
 /// </summary>
 public class AgvSnapshotTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
 
     private static AgvView View() =>
         new(Agv1, AgvPosition.At(new PanelId("P3"), new Heading(90)), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 0)
@@ -51,7 +51,7 @@ public class AgvSnapshotTests
 
         var snapshot = AgvSnapshot.From(View(), assignment, TransferEndpointNames.DisplayName);
 
-        Assert.Equal(new AgvTransportSnapshot(13, "AGV-1", "AA0001", "interrupted", Paused: false), snapshot.Transport);
+        Assert.Equal(new AgvTransportSnapshot(13, "AG0001", "AA0001", "interrupted", Paused: false), snapshot.Transport);
     }
 
     [Fact]
@@ -78,11 +78,11 @@ public class AgvSnapshotTests
     {
         var none = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);
         var blocked = AgvSnapshot.From(View() with { Waiting = AgvWaiting.Blocked }, assignment: null, TransferEndpointNames.DisplayName);
-        var turn = AgvSnapshot.From(View() with { Waiting = AgvWaiting.For(new AgvId("AGV-2"), new PanelId("P5")) }, assignment: null, TransferEndpointNames.DisplayName);
+        var turn = AgvSnapshot.From(View() with { Waiting = AgvWaiting.For(new AgvSerialNumber("AG0002"), new PanelId("P5")) }, assignment: null, TransferEndpointNames.DisplayName);
 
         Assert.Equal(new AgvWaitingSnapshot("none", null, null), none.Waiting);
         Assert.Equal(new AgvWaitingSnapshot("blocked", null, null), blocked.Waiting);
-        Assert.Equal(new AgvWaitingSnapshot("turn", "AGV-2", "P5"), turn.Waiting);
+        Assert.Equal(new AgvWaitingSnapshot("turn", "AG0002", "P5"), turn.Waiting);
         Assert.NotEqual(none, blocked);
         Assert.NotEqual(blocked, turn);
     }

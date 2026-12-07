@@ -31,10 +31,10 @@ internal interface ITrafficRepository : ICommandNumberStore, IControlStatusStore
     Task AddAgvAsync(TrafficAgvRegistration registration, ControlStatus status, CancellationToken cancellationToken);
 
     /// <summary>登録してある AGV の種類を書き換える。</summary>
-    Task SetAgvTypeAsync(AgvId id, string typeId, CancellationToken cancellationToken);
+    Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken);
 
     /// <summary>AGV の登録と、その AGV のコマンドの番号を消す。登録されていなければ、何もしない。</summary>
-    Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken);
+    Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>種類が決まっている AGV を、種類の動きの速さと一緒に読む（ID の順）。</summary>
     Task<IReadOnlyList<AgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken);
@@ -124,10 +124,10 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
     public Task<IReadOnlyList<TrafficAgvRegistration>> LoadAgvRegistrationsAsync(CancellationToken cancellationToken) =>
         repository.LoadAgvRegistrationsAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<AgvId>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<AgvSerialNumber>> AgvsOfTypeAsync(string typeId, CancellationToken cancellationToken) =>
         [.. (await repository.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Where(r => r.Type is AgvTypeChosen chosen && chosen.TypeId == typeId).Select(r => r.Id)];
 
-    public async Task AddAgvAsync(AgvId id, string typeId, CancellationToken cancellationToken)
+    public async Task AddAgvAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(typeId);
         await EnsureAgvTypeAsync(typeId, cancellationToken).ConfigureAwait(false);
@@ -135,7 +135,7 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
     }
 
     /// <summary>種類を決めないまま、切り離しの AGV として登録する（未登録の AGV が初めて GET してきたとき）。もう登録してあれば、何もしない。</summary>
-    public async Task AddUnconfiguredAgvAsync(AgvId id, CancellationToken cancellationToken)
+    public async Task AddUnconfiguredAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         if (await AgvExistsAsync(id, cancellationToken).ConfigureAwait(false))
         {
@@ -145,7 +145,7 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
         await repository.AddAgvAsync(new TrafficAgvRegistration(id, AgvTypeChoice.Undecided), ControlStatus.Detached, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SetAgvTypeAsync(AgvId id, string typeId, CancellationToken cancellationToken)
+    public async Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken)
     {
         await EnsureAgvTypeAsync(typeId, cancellationToken).ConfigureAwait(false);
         if (!await AgvExistsAsync(id, cancellationToken).ConfigureAwait(false))
@@ -156,24 +156,24 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
         await repository.SetAgvTypeAsync(id, typeId, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken) => repository.RemoveAgvAsync(id, cancellationToken);
+    public Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken) => repository.RemoveAgvAsync(id, cancellationToken);
 
     public Task<IReadOnlyList<AgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken) => repository.LoadAgvsAsync(cancellationToken);
 
     // ---- コントロールステータスとコマンドの番号（そのまま残す先に頼む） ----
 
-    public ControlStatus StatusOf(AgvId id) => repository.StatusOf(id);
+    public ControlStatus StatusOf(AgvSerialNumber id) => repository.StatusOf(id);
 
-    public void Save(AgvId id, ControlStatus status) => repository.Save(id, status);
+    public void Save(AgvSerialNumber id, ControlStatus status) => repository.Save(id, status);
 
-    public long NextNumberOf(AgvId id) => repository.NextNumberOf(id);
+    public long NextNumberOf(AgvSerialNumber id) => repository.NextNumberOf(id);
 
-    public void Save(AgvId id, long nextNumber) => repository.Save(id, nextNumber);
+    public void Save(AgvSerialNumber id, long nextNumber) => repository.Save(id, nextNumber);
 
     private async Task<bool> AgvTypeExistsAsync(string typeId, CancellationToken cancellationToken) =>
         (await repository.LoadAgvTypesAsync(cancellationToken).ConfigureAwait(false)).Any(t => t.Id == typeId);
 
-    private async Task<bool> AgvExistsAsync(AgvId id, CancellationToken cancellationToken) =>
+    private async Task<bool> AgvExistsAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         (await repository.LoadAgvRegistrationsAsync(cancellationToken).ConfigureAwait(false)).Any(r => r.Id == id);
 
     private async Task EnsureAgvTypeAsync(string typeId, CancellationToken cancellationToken)

@@ -100,13 +100,13 @@ classDiagram
 
 ## オブジェクト
 
-AGV-1 がコマンド 11 まで受け取っていて、取りに来た GET に、コマンド 12（動作）を返した瞬間です（値は例）。
+AG0001 がコマンド 11 まで受け取っていて、取りに来た GET に、コマンド 12（動作）を返した瞬間です（値は例）。
 
 ```mermaid
 classDiagram
     direction LR
 
-    class get["GET /agv/AGV-1/commands?lastReceived=11"]
+    class get["GET /agv/AG0001/commands?lastReceived=11"]
     class cmd["12 : AgvMotionCommand"] {
         前進 800mm → P3
         前進 800mm → P4
@@ -115,7 +115,7 @@ classDiagram
     class json["応答の JSON"] {
         commands = [ number 12, motion … ]
     }
-    class post["POST /agv/AGV-1/notifications"]
+    class post["POST /agv/AG0001/notifications"]
     class rep["届いた知らせ : AgvMovedReport"] {
         Number = 12
         Direction = Forward

@@ -49,8 +49,8 @@ public sealed class AgvRunnerTests
 
             lock (logs)
             {
-                Assert.Contains(logs, l => l.Contains("AGV-1", StringComparison.Ordinal) && l.Contains("コマンド 7", StringComparison.Ordinal) && l.Contains("positionReset", StringComparison.Ordinal));
-                Assert.Contains(logs, l => l.Contains("AGV-1", StringComparison.Ordinal) && l.Contains("""{"type":"positionResetCompleted","number":7}""", StringComparison.Ordinal));
+                Assert.Contains(logs, l => l.Contains("AG0001", StringComparison.Ordinal) && l.Contains("コマンド 7", StringComparison.Ordinal) && l.Contains("positionReset", StringComparison.Ordinal));
+                Assert.Contains(logs, l => l.Contains("AG0001", StringComparison.Ordinal) && l.Contains("""{"type":"positionResetCompleted","number":7}""", StringComparison.Ordinal));
             }
         }
         finally
@@ -103,7 +103,7 @@ public sealed class AgvRunnerTests
         var server = new FakeServer(position, failFirstNotifications);
         var options = new AgvSimulatorOptions();
         var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var runner = new AgvRunner("AGV-1", server, options, clock, log ?? (_ => { }));
+        var runner = new AgvRunner("AG0001", server, options, clock, log ?? (_ => { }));
         return (server, clock, Task.Run(() => runner.RunAsync(cancel.Token), cancel.Token), cancel);
     }
 

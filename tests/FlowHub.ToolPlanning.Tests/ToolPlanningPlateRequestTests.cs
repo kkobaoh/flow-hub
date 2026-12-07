@@ -211,7 +211,7 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var first = Assert.Single(f.Dispatching.Orders).Id;
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false), None);
 
         Assert.Equal(2, f.Dispatching.Orders.Count);
         Assert.Equal([new ConsumableId("A-1")], f.Planning.DescribeTransports()[f.Dispatching.Orders[1].Id].CargoIds);
@@ -274,7 +274,7 @@ public class ToolPlanningPlateRequestTests
             await beforeCancel(f, loadedBy);
         }
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), loadedBy, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: true), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), loadedBy, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true), None);
         return (f, request, loadedBy);
     }
 
@@ -440,7 +440,7 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
         var first = f.Dispatching.Orders[1].Id;
 
-        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false), None);
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false), None);
 
         Assert.Equal(3, f.Dispatching.Orders.Count);
         Assert.Equal(["placed-plate:1:D1"], f.Dispatching.Orders[2].Order.CargoRefs);

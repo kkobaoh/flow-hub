@@ -87,7 +87,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
     public TransportStage Stage { get; private set; } = TransportStage.Waiting;
 
-    public AgvId? AssignedAgv { get; private set; }
+    public AgvSerialNumber? AssignedAgv { get; private set; }
 
     /// <summary>受け渡しの途中で中断していて、やり直せない（取りやめるだけ）。</summary>
     public bool InterruptedDuringTransfer => Stage == TransportStage.Interrupted && _interruptedDuringTransfer && !_unloaded;
@@ -98,7 +98,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>
     /// AGV を割り当てる。AGV を搬送元へ動かす。
     /// </summary>
-    public IReadOnlyList<TransportAction> Assign(AgvId agv)
+    public IReadOnlyList<TransportAction> Assign(AgvSerialNumber agv)
     {
         if (Stage != TransportStage.Waiting)
         {

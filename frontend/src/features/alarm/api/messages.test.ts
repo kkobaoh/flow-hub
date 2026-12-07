@@ -6,7 +6,7 @@ describe('parseMessages', () => {
     const value = {
       version: 3,
       messages: [
-        { sequence: 2, at: '2026-11-24T01:05:00+00:00', title: '行ける充電ポートがありません', detail: 'AGV-2 は、充電ポートが空いたら向かいます。' },
+        { sequence: 2, at: '2026-11-24T01:05:00+00:00', title: '行ける充電ポートがありません', detail: 'AG0002 は、充電ポートが空いたら向かいます。' },
         { sequence: 1, at: '2026-11-24T01:00:00Z', title: '搬送を中断しました', detail: '' },
       ],
     };

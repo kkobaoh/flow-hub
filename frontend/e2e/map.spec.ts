@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(mapSvg(page)).toBeVisible();
   // サーバーから AGV の様子が届くと、全体の範囲（位置がわからない AGV の列）が変わるので、届いてから始める
-  await expect(page.locator('[data-agv="AGV-1"]')).toBeVisible();
+  await expect(page.locator('[data-agv="AG0001"]')).toBeVisible();
 });
 
 test('ドラッグでマップを動かす', async ({ page }) => {
@@ -66,9 +66,9 @@ test('ホイールとボタンで拡大・縮小し、「表示の位置を戻�
 test('AGV を押すとカードが左から出て、外を押すと閉じる', async ({ page }) => {
   const errors = collectErrors(page);
 
-  await page.locator('[data-agv="AGV-1"]').click();
-  await expect(card(page)).toContainText('AGV-1');
-  await expect(page.locator('[data-agv="AGV-1"]')).toHaveAttribute('data-emphasis', 'selected');
+  await page.locator('[data-agv="AG0001"]').click();
+  await expect(card(page)).toContainText('AG0001');
+  await expect(page.locator('[data-agv="AG0001"]')).toHaveAttribute('data-emphasis', 'selected');
   await expect.poll(async () => (await card(page).boundingBox())?.x).toBe(0);
 
   // カードに重ならない、上の帯の右のほうを押す
@@ -81,11 +81,11 @@ test('一覧の行にマウスを乗せるとマップで目立たせ、押す�
   const errors = collectErrors(page);
 
   await page.getByRole('button', { name: '一覧', exact: true }).click();
-  await page.locator('[data-row="AGV-2"]').hover();
-  await expect(page.locator('[data-agv="AGV-2"]')).toHaveAttribute('data-emphasis', 'highlighted');
+  await page.locator('[data-row="AG0002"]').hover();
+  await expect(page.locator('[data-agv="AG0002"]')).toHaveAttribute('data-emphasis', 'highlighted');
 
-  await page.locator('[data-row="AGV-2"]').click();
-  await expect(card(page)).toContainText('AGV-2');
+  await page.locator('[data-row="AG0002"]').click();
+  await expect(card(page)).toContainText('AG0002');
   await expect(card(page).getByRole('button', { name: /一覧に戻る/ })).toBeVisible();
   expect(errors).toEqual([]);
 });

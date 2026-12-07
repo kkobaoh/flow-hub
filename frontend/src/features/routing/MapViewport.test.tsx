@@ -8,7 +8,7 @@ import { sampleEquipment, sampleLayout } from '../../app/demo/sampleLayout';
 // 見本のマップは 6000 x 4000 mm。余白 24px を除いた 1000 x 600 px に収めると、0.15 px/mm
 const size = { width: 1048, height: 648 };
 const agvs: AgvOnMap[] = [
-  { id: agvId('AGV-1'), label: '1', panel: panelId('P3'), heading: heading(90), status: { activity: 'moving', charging: 'notCharging', carrierMoving: false } },
+  { id: agvId('AG0001'), label: '1', panel: panelId('P3'), heading: heading(90), status: { activity: 'moving', charging: 'notCharging', carrierMoving: false } },
 ];
 
 function viewBox(container: HTMLElement): number[] {
@@ -106,7 +106,7 @@ describe('MapViewport', () => {
   it('ドラッグしたあとは、指を離したところの AGV を選ばない', () => {
     const onSelectAgv = vi.fn();
     const { container } = render(<MapViewport layout={sampleLayout} size={size} agvs={agvs} onSelectAgv={onSelectAgv} />);
-    const agv = container.querySelector('[data-agv="AGV-1"]')!;
+    const agv = container.querySelector('[data-agv="AG0001"]')!;
 
     pointer(surface(container), 'pointerdown', { x: 100, y: 100 });
     pointer(surface(container), 'pointermove', { x: 140, y: 100 });
@@ -119,7 +119,7 @@ describe('MapViewport', () => {
   it('少し動かしただけ（4px まで）なら、押したことにして AGV を選ぶ', () => {
     const onSelectAgv = vi.fn();
     const { container } = render(<MapViewport layout={sampleLayout} size={size} agvs={agvs} onSelectAgv={onSelectAgv} />);
-    const agv = container.querySelector('[data-agv="AGV-1"]')!;
+    const agv = container.querySelector('[data-agv="AG0001"]')!;
     const [x0] = viewBox(container);
 
     pointer(surface(container), 'pointerdown', { x: 100, y: 100 });
@@ -127,7 +127,7 @@ describe('MapViewport', () => {
     pointer(surface(container), 'pointerup', { x: 103, y: 101 });
     click(agv);
 
-    expect(onSelectAgv).toHaveBeenCalledWith('AGV-1');
+    expect(onSelectAgv).toHaveBeenCalledWith('AG0001');
     expect(viewBox(container)[0]).toBeCloseTo(x0!);
   });
 

@@ -30,15 +30,15 @@ public class GatewayAlertsTests
         var logger = new RecordingLogger();
         var board = InMemoryNotices.Create(TimeProvider.System);
 
-        await new GatewayAlerts(logger, board).UnreadableAgvNotificationAsync(new AgvId("AGV-1"), """{ "type": "flying" }""", TestContext.Current.CancellationToken);
+        await new GatewayAlerts(logger, board).UnreadableAgvNotificationAsync(new AgvSerialNumber("AG0001"), """{ "type": "flying" }""", TestContext.Current.CancellationToken);
 
         var log = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, log.Level);
-        Assert.Contains("AGV-1", log.Message, StringComparison.Ordinal);
+        Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
         Assert.Contains("flying", log.Message, StringComparison.Ordinal);
         var notice = Assert.Single(board.Recent);
         Assert.Equal("AGV から読めない通知が届きました", notice.Title);
-        Assert.Contains("AGV-1", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("AG0001", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class GatewayAlertsTests
         var logger = new RecordingLogger();
 
         await new GatewayAlerts(logger, InMemoryNotices.Create(TimeProvider.System))
-            .UnreadableAgvNotificationAsync(new AgvId("AGV-1"), new string('x', 2000), TestContext.Current.CancellationToken);
+            .UnreadableAgvNotificationAsync(new AgvSerialNumber("AG0001"), new string('x', 2000), TestContext.Current.CancellationToken);
 
         Assert.True(Assert.Single(logger.Entries).Message.Length < 1000);
     }

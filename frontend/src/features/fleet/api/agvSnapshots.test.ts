@@ -3,7 +3,7 @@ import { sampleLayout } from '../../../app/demo/sampleLayout';
 import { mapOverlays, parseAgvs, toAgvDetails, type AgvWire } from './agvSnapshots';
 
 const wire = (overrides: Partial<AgvWire> = {}): AgvWire => ({
-  id: 'AGV-1',
+  id: 'AG0001',
   panel: 'P3',
   heading: 90,
   state: 'idle',
@@ -20,7 +20,7 @@ const wire = (overrides: Partial<AgvWire> = {}): AgvWire => ({
 
 describe('parseAgvs', () => {
   it('サーバーから届いた AGV の様子を、型にする', () => {
-    const value = { version: 4, agvs: [wire(), wire({ id: 'AGV-2', panel: null, heading: null, state: 'unregistered', batteryPercent: null })] };
+    const value = { version: 4, agvs: [wire(), wire({ id: 'AG0002', panel: null, heading: null, state: 'unregistered', batteryPercent: null })] };
 
     expect(parseAgvs(value)).toEqual(value);
   });
@@ -49,7 +49,7 @@ describe('toAgvDetails', () => {
   it('マップにあるパネルにいれば、マップの上に置く。印の名前は ID そのまま', () => {
     const [agv] = toAgvDetails([wire()], sampleLayout);
 
-    expect(agv).toMatchObject({ id: 'AGV-1', label: 'AGV-1', position: { kind: 'onMap', panel: 'P3', heading: 90 }, control: 'auto', batteryPercent: 72 });
+    expect(agv).toMatchObject({ id: 'AG0001', label: 'AG0001', position: { kind: 'onMap', panel: 'P3', heading: 90 }, control: 'auto', batteryPercent: 72 });
   });
 
   it('待っているわけが届いていなければ、待っていないとする', () => {
@@ -61,18 +61,18 @@ describe('toAgvDetails', () => {
   it('待っているわけを、カードに出す言葉にする', () => {
     const agvs = toAgvDetails(
       [
-        wire({ waiting: { kind: 'turn', agv: 'AGV-2', panel: 'P5' } }),
-        wire({ id: 'AGV-2', waiting: { kind: 'blocked', agv: null, panel: null } }),
-        wire({ id: 'AGV-3' }),
+        wire({ waiting: { kind: 'turn', agv: 'AG0002', panel: 'P5' } }),
+        wire({ id: 'AG0002', waiting: { kind: 'blocked', agv: null, panel: null } }),
+        wire({ id: 'AG0003' }),
       ],
       sampleLayout,
     );
 
-    expect(agvs.map((a) => a.waiting)).toEqual(['順番待ち（AGV-2 が P5 を通るのを待っています）', '塞がれて行けません', null]);
+    expect(agvs.map((a) => a.waiting)).toEqual(['順番待ち（AG0002 が P5 を通るのを待っています）', '塞がれて行けません', null]);
   });
 
   it('マニュアルで今走らせているものを、マニュアルの欄に渡す', () => {
-    const agvs = toAgvDetails([wire({ manual: 'destination' }), wire({ id: 'AGV-2', manual: 'steps' }), wire({ id: 'AGV-3' })], sampleLayout);
+    const agvs = toAgvDetails([wire({ manual: 'destination' }), wire({ id: 'AG0002', manual: 'steps' }), wire({ id: 'AG0003' })], sampleLayout);
 
     expect(agvs.map((a) => a.manualActivity)).toEqual(['destination', 'steps', 'none']);
   });
@@ -129,13 +129,13 @@ describe('toAgvDetails', () => {
 
 describe('mapOverlays（予約しているパネルと走る予定の経路）', () => {
   it('すべての AGV の予約しているパネルを、重ねずに集める（いるパネルも含む）', () => {
-    const overlays = mapOverlays([wire({ reservedPanels: ['P3', 'P4'] }), wire({ id: 'AGV-2', reservedPanels: ['SB', 'P4'] })], sampleLayout);
+    const overlays = mapOverlays([wire({ reservedPanels: ['P3', 'P4'] }), wire({ id: 'AG0002', reservedPanels: ['SB', 'P4'] })], sampleLayout);
 
     expect([...overlays.reservedPanels].sort()).toEqual(['P3', 'P4', 'SB']);
   });
 
   it('走る予定の経路は、AGV ごとに1本にする（走る予定がなければ描かない）', () => {
-    const overlays = mapOverlays([wire({ route: ['P3', 'P4', 'P5'] }), wire({ id: 'AGV-2', route: [] })], sampleLayout);
+    const overlays = mapOverlays([wire({ route: ['P3', 'P4', 'P5'] }), wire({ id: 'AG0002', route: [] })], sampleLayout);
 
     expect(overlays.routes).toEqual([['P3', 'P4', 'P5']]);
   });

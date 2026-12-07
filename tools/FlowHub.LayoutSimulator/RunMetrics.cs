@@ -75,7 +75,7 @@ internal sealed record TransportObservation(TransportId Transport, DateTimeOffse
 
 /// <summary>ある時刻に見た、AGV 1台。</summary>
 /// <param name="Waiting">待っているわけ（予約待ちのときに、どのパネルかを数える）。</param>
-internal sealed record AgvObservation(AgvId Agv, AgvActivity Activity, AgvWaiting Waiting);
+internal sealed record AgvObservation(AgvSerialNumber Agv, AgvActivity Activity, AgvWaiting Waiting);
 
 /// <summary>ある時刻に見た、システムの様子。次に見るまで、この様子が続いたものとして時間を数える。</summary>
 /// <param name="Transports">配車の搬送の一覧にあるもの。</param>
@@ -112,7 +112,7 @@ internal sealed record RunReport(
     int Interrupted,
     int Remaining,
     IReadOnlyDictionary<string, TimeSpan> DeviceStopped,
-    IReadOnlyDictionary<AgvId, IReadOnlyDictionary<AgvActivity, TimeSpan>> AgvTime,
+    IReadOnlyDictionary<AgvSerialNumber, IReadOnlyDictionary<AgvActivity, TimeSpan>> AgvTime,
     IReadOnlyDictionary<PanelId, PanelWait> PanelWaits,
     PanelWait BlockedWait,
     int WaitCycles,
@@ -155,7 +155,7 @@ internal sealed class RunMetrics
     private readonly HashSet<TransportId> _delivered = [];
     private readonly List<TimeSpan> _waits = [];
     private readonly Dictionary<string, TimeSpan> _deviceStopped = [];
-    private readonly Dictionary<AgvId, Dictionary<AgvActivity, TimeSpan>> _agvTime = [];
+    private readonly Dictionary<AgvSerialNumber, Dictionary<AgvActivity, TimeSpan>> _agvTime = [];
     private readonly Dictionary<PanelId, PanelWait> _panelWaits = [];
     private PanelWait _blockedWait = new(0, TimeSpan.Zero);
     private Observation _last = new([], [], []);

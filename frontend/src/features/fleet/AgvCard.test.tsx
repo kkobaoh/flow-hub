@@ -7,7 +7,7 @@ import { AgvCard, type AgvCardProps, type AgvDetail } from './AgvCard';
 import { initialRoles } from '../auth/permissions';
 
 const agv: AgvDetail = {
-  id: agvId('AGV-1'),
+  id: agvId('AG0001'),
   label: '1',
   position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
   status: { activity: 'idle', charging: 'notCharging', carrierMoving: false },
@@ -60,7 +60,7 @@ describe('AgvCard', () => {
     const onClose = vi.fn();
     const { container } = render(<AgvCard {...props({ onClose })} />);
 
-    expect(container.querySelector('h2')?.textContent).toBe('AGV-1');
+    expect(container.querySelector('h2')?.textContent).toBe('AG0001');
     click(container.querySelector('button[aria-label="閉じる"]')!);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -86,8 +86,8 @@ describe('AgvCard', () => {
   });
 
   it('走る途中で待っていれば、待っているわけを出す。待っていなければ欄を出さない', () => {
-    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AGV-2 が P5 を通るのを待っています）' } })} />);
-    expect(container.textContent).toContain('順番待ち（AGV-2 が P5 を通るのを待っています）');
+    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AG0002 が P5 を通るのを待っています）' } })} />);
+    expect(container.textContent).toContain('順番待ち（AG0002 が P5 を通るのを待っています）');
 
     rerender(<AgvCard {...props({ agv: { ...agv, waiting: null } })} />);
     expect(container.textContent).not.toContain('待ち');
@@ -107,7 +107,7 @@ describe('AgvCard', () => {
 
     click(byText(container, '緊急停止'));
 
-    expect(onEmergencyStop).toHaveBeenCalledWith('AGV-1');
+    expect(onEmergencyStop).toHaveBeenCalledWith('AG0001');
   });
 
   it('切り離し中は、どのコマンドも送らない', () => {
@@ -128,7 +128,7 @@ describe('AgvCard', () => {
     expect(container.textContent).toContain('走っているあいだは切り替えられません。');
 
     click(byText(container, '割り当て停止'));
-    expect(onChangeControl).toHaveBeenCalledWith('AGV-1', 'assignmentPaused', null); // オートと割り当て停止の間は、確かめずに送る
+    expect(onChangeControl).toHaveBeenCalledWith('AG0001', 'assignmentPaused', null); // オートと割り当て停止の間は、確かめずに送る
     expect(dialog(container)).toBeNull();
   });
 
@@ -138,10 +138,10 @@ describe('AgvCard', () => {
 
     click(byText(container, 'マニュアル'));
     expect(onChangeControl).not.toHaveBeenCalled();
-    expect(dialog(container)?.textContent).toContain('AGV-1 を「マニュアル」に切り替えますか');
+    expect(dialog(container)?.textContent).toContain('AG0001 を「マニュアル」に切り替えますか');
 
     click(byText(dialog(container)!, 'マニュアルに切り替える'));
-    expect(onChangeControl).toHaveBeenCalledWith('AGV-1', 'manual', null);
+    expect(onChangeControl).toHaveBeenCalledWith('AG0001', 'manual', null);
     expect(dialog(container)).toBeNull();
   });
 
@@ -151,13 +151,13 @@ describe('AgvCard', () => {
 
     click(byText(container, 'オート'));
     const d = dialog(container)!;
-    expect(d.textContent).toContain('AGV-1 を「オート」に戻しますか');
+    expect(d.textContent).toContain('AG0001 を「オート」に戻しますか');
     choose(d.querySelector<HTMLSelectElement>('select[aria-label="パネル"]')!, 'SB');
     expect(byText(d, 'オートに戻す').disabled).toBe(true); // 位置がわからないので、向きも選ぶまで戻せない
     choose(d.querySelector<HTMLSelectElement>('select[aria-label="向き"]')!, '90');
     click(byText(d, 'オートに戻す'));
 
-    expect(onChangeControl).toHaveBeenCalledWith('AGV-1', 'auto', { panel: 'SB', heading: 90 });
+    expect(onChangeControl).toHaveBeenCalledWith('AG0001', 'auto', { panel: 'SB', heading: 90 });
   });
 
   it('アラームクリアは確かめてから送り、位置リセットは位置を選んでから送る（今の位置を最初から選んでおく）', () => {
@@ -168,11 +168,11 @@ describe('AgvCard', () => {
     click(byText(container, 'アラームクリア'));
     expect(dialog(container)?.textContent).toContain('続きを走り出します');
     click(byText(dialog(container)!, 'アラームクリアする'));
-    expect(onAlarmClear).toHaveBeenCalledWith('AGV-1');
+    expect(onAlarmClear).toHaveBeenCalledWith('AG0001');
 
     click(byText(container, '位置リセット'));
     click(byText(dialog(container)!, '位置リセットする'));
-    expect(onPositionReset).toHaveBeenCalledWith('AGV-1', { panel: 'P3', heading: 90 });
+    expect(onPositionReset).toHaveBeenCalledWith('AG0001', { panel: 'P3', heading: 90 });
   });
 
   it('送っている途中は、緊急停止のほかの操作を押せない。緊急停止は押せる', () => {

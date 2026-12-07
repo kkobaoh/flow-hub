@@ -7,9 +7,9 @@ namespace FlowHub.PathPlanning.Tests;
 /// </summary>
 /// <remarks>
 /// 十字路：N2 →(180度) N →(180度) M →(180度) S と、E →(270度) M →(270度) W。
-/// AGV-1 は N2 から S へ（M まで2枚）、AGV-2 は E から W へ（M まで1枚）。800mm 進むのに 1.6秒。
-/// 決めた順番（AGV-1 が先）なら、到着は AGV-1 が 4.8秒、AGV-2 が 8.0秒（合計 12.8秒）。
-/// 入れ替える（AGV-2 が先）と、AGV-2 が 3.2秒、AGV-1 が 6.4秒（合計 9.6秒）。
+/// AG0001 は N2 から S へ（M まで2枚）、AG0002 は E から W へ（M まで1枚）。800mm 進むのに 1.6秒。
+/// 決めた順番（AG0001 が先）なら、到着は AG0001 が 4.8秒、AG0002 が 8.0秒（合計 12.8秒）。
+/// 入れ替える（AG0002 が先）と、AG0002 が 3.2秒、AG0001 が 6.4秒（合計 9.6秒）。
 /// </remarks>
 public class PlanImprovementTests
 {
@@ -37,62 +37,62 @@ public class PlanImprovementTests
     [Fact]
     public void 遅れが増えないなら到着時刻の合計が小さくなるように順番を入れ替える()
     {
-        var result = Plan(Enough, Agent("AGV-1", "N2", 180, "S", dueSeconds: 100), Agent("AGV-2", "E", 270, "W", dueSeconds: 100));
+        var result = Plan(Enough, Agent("AG0001", "N2", 180, "S", dueSeconds: 100), Agent("AG0002", "E", 270, "W", dueSeconds: 100));
 
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 入れ替えると遅れの合計が増えるなら入れ替えない()
     {
-        // AGV-1 は 4.8秒までに必要。入れ替えると 6.4秒になって遅れる
-        var result = Plan(Enough, Agent("AGV-1", "N2", 180, "S", dueSeconds: 4.8), Agent("AGV-2", "E", 270, "W", dueSeconds: 100));
+        // AG0001 は 4.8秒までに必要。入れ替えると 6.4秒になって遅れる
+        var result = Plan(Enough, Agent("AG0001", "N2", 180, "S", dueSeconds: 4.8), Agent("AG0002", "E", 270, "W", dueSeconds: 100));
 
-        Assert.Equal(["AGV-1", "AGV-2"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0001", "AG0002"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 遅れの合計が減るなら必要時刻が早いAGVよりあとに回すこともある()
     {
-        // 決めた順番では、AGV-2 が 8.0秒で着き、5秒の必要時刻に 3秒遅れる。
-        // 入れ替えると、AGV-2 は 3.2秒で間に合い、AGV-1 は 6.4秒で、6秒の必要時刻に 0.4秒遅れる。遅れの合計が減る
-        var result = Plan(Enough, Agent("AGV-1", "N2", 180, "S", dueSeconds: 6), Agent("AGV-2", "E", 270, "W", dueSeconds: 5));
+        // 決めた順番では、AG0002 が 8.0秒で着き、5秒の必要時刻に 3秒遅れる。
+        // 入れ替えると、AG0002 は 3.2秒で間に合い、AG0001 は 6.4秒で、6秒の必要時刻に 0.4秒遅れる。遅れの合計が減る
+        var result = Plan(Enough, Agent("AG0001", "N2", 180, "S", dueSeconds: 6), Agent("AG0002", "E", 270, "W", dueSeconds: 5));
 
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 必要時刻のない移動は到着時刻の合計で比べる()
     {
-        var result = Plan(Enough, Agent("AGV-1", "N2", 180, "S", dueSeconds: null), Agent("AGV-2", "E", 270, "W", dueSeconds: null));
+        var result = Plan(Enough, Agent("AG0001", "N2", 180, "S", dueSeconds: null), Agent("AG0002", "E", 270, "W", dueSeconds: null));
 
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 改善にかける時間が0なら入れ替えない()
     {
-        var result = Plan(TimeSpan.Zero, Agent("AGV-1", "N2", 180, "S", dueSeconds: 100), Agent("AGV-2", "E", 270, "W", dueSeconds: 100));
+        var result = Plan(TimeSpan.Zero, Agent("AG0001", "N2", 180, "S", dueSeconds: 100), Agent("AG0002", "E", 270, "W", dueSeconds: 100));
 
-        Assert.Equal(["AGV-1", "AGV-2"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0001", "AG0002"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 順番を保つ印のあるAGVは入れ替えない()
     {
-        // 入れ替えれば到着時刻の合計が縮むが、AGV-1 は順番を保つ（マニュアルで行き先を指定した AGV など）
-        var keep = Agent("AGV-1", "N2", 180, "S", dueSeconds: 100) with { KeepOrder = true };
+        // 入れ替えれば到着時刻の合計が縮むが、AG0001 は順番を保つ（マニュアルで行き先を指定した AGV など）
+        var keep = Agent("AG0001", "N2", 180, "S", dueSeconds: 100) with { KeepOrder = true };
 
-        var result = Plan(Enough, keep, Agent("AGV-2", "E", 270, "W", dueSeconds: 100));
+        var result = Plan(Enough, keep, Agent("AG0002", "E", 270, "W", dueSeconds: 100));
 
-        Assert.Equal(["AGV-1", "AGV-2"], result.PassingOrder["M"]);
+        Assert.Equal(["AG0001", "AG0002"], result.PassingOrder["M"]);
     }
 
     [Fact]
     public void 入れ替えても結果の並びは頼みの並び順のまま()
     {
-        var result = Plan(Enough, Agent("AGV-1", "N2", 180, "S", dueSeconds: 100), Agent("AGV-2", "E", 270, "W", dueSeconds: 100));
+        var result = Plan(Enough, Agent("AG0001", "N2", 180, "S", dueSeconds: 100), Agent("AG0002", "E", 270, "W", dueSeconds: 100));
 
-        Assert.Equal(["AGV-1", "AGV-2"], result.Plans.Select(p => p.AgentId));
+        Assert.Equal(["AG0001", "AG0002"], result.Plans.Select(p => p.AgentId));
     }
 }

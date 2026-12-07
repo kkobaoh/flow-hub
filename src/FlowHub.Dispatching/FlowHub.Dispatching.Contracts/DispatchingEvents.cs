@@ -26,7 +26,7 @@ public sealed record TransferPermissionRequested(
 /// </summary>
 /// <param name="Endpoint">受け渡しの相手の参照。</param>
 /// <param name="Waited">待った時間（決めた時間）。</param>
-public sealed record TransferOverdue(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, string Endpoint, TransferSide Side, TimeSpan Waited) : IIntegrationEvent;
+public sealed record TransferOverdue(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv, string Endpoint, TransferSide Side, TimeSpan Waited) : IIntegrationEvent;
 
 /// <summary>
 /// 搬送の段階と合わない知らせ（搬送元へ移動している途中に「キャリアが上がった」が届いた、など）が届いた。状態は変えていない（ログに残し、画面で警告する）。
@@ -77,16 +77,16 @@ public enum UnassignableReason
 }
 
 /// <summary>行ける充電ポートがない。空いたら向かわせる。画面で知らせる。</summary>
-public sealed record NoChargingPortAvailable(EventMetadata Metadata, AgvId Agv) : IIntegrationEvent;
+public sealed record NoChargingPortAvailable(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
 
 /// <summary>AGV を動かそうとしたが、予約が取れずに止まっている。画面で警告する。</summary>
-public sealed record MoveBlocked(EventMetadata Metadata, AgvId Agv, PanelId Destination) : IIntegrationEvent;
+public sealed record MoveBlocked(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Destination) : IIntegrationEvent;
 
 /// <summary>システムの運転状態がスタートになった（搬送計画は、不足と回収の判断を1回行う）。</summary>
 public sealed record OperationStarted(EventMetadata Metadata) : IIntegrationEvent;
 
 /// <summary>運転状態を停止にしたとき、AGV を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めた（画面で知らせる）。</summary>
-public sealed record NoParkingSpace(EventMetadata Metadata, AgvId Agv) : IIntegrationEvent;
+public sealed record NoParkingSpace(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
 
 /// <summary>
 /// 割り当てたあとの搬送を取りやめた。要求元は、届ける途中の数から外して判断をやり直す。
@@ -94,4 +94,4 @@ public sealed record NoParkingSpace(EventMetadata Metadata, AgvId Agv) : IIntegr
 /// <param name="Agv">止まった AGV。</param>
 /// <param name="Loaded">AGV がものを積んだまま止まったか（届けるか返すまで、その AGV にほかの搬送は割り当てない）。</param>
 /// <param name="CargoLost">受け渡しの途中で中断した搬送を取りやめたので、その受け渡しの消耗品の所在がわからなくなった（要求元が所在不明にする）。</param>
-public sealed record TransportCanceled(EventMetadata Metadata, TransportId Transport, string Requester, AgvId Agv, bool Loaded, bool CargoLost = false) : IIntegrationEvent;
+public sealed record TransportCanceled(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv, bool Loaded, bool CargoLost = false) : IIntegrationEvent;

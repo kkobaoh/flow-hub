@@ -470,7 +470,7 @@ SB ─ P1 ─ P2 ─ P3 ─ P4 ─ SB2         SB, SB2：待機パネル（SB2 �
 | 構成 | 中身 |
 |---|---|
 | マップ | 通常パネル8枚の環。パネルの間はすべて1000mm、両方向。行き止まりは、ステーションの受け渡し2枚、装置の受け渡し2枚、待機パネル2枚（1枚は充電ピンあり） |
-| AGV | 種類は1つ（前進 500mm/秒、後退 250mm/秒、回転 90度/秒、充電の設定値は既定値）。AGV-1 と AGV-2、キャリアの種類は `tool-carrier` |
+| AGV | 種類は1つ（前進 500mm/秒、後退 250mm/秒、回転 90度/秒、充電の設定値は既定値）。AG0001 と AG0002、キャリアの種類は `tool-carrier` |
 | 消耗品の管理 | ピーラー：加工の種類 `drill`（キャリアに4本）、品種 `DR-5` と `DR-8`。カッター：加工の種類 `cut`、プレートの種類 `cutter-plate`（1枚に4個）、品種 `CT-1`。装置 AA0001、BB0001（ストッカー1つ、スロット10個。BB0001 はプレートの置き場所も2枚）。ストッカーの設定は AA0001 が `DR-5` 3本・`DR-8` 2本、BB0001 が `DR-5` 2本と、置き場所1に `CT-1` 2個。ステーション ST0001（ピーラー）、ST0002（カッター）。プレートを運ぶキャリアの種類は `tool-carrier`。入庫の予定と空のプレートはなし（在庫と空のプレートは、シミュレーターの補充で入る） |
 
 ## シミュレーター（装置・ステーション・上位システム）
@@ -500,7 +500,7 @@ SB ─ P1 ─ P2 ─ P3 ─ P4 ─ SB2         SB, SB2：待機パネル（SB2 �
 本物の AGV のかわりに、**別のプロセス** で、本物と同じく HTTP でシステムにつなぎます（[agv-protocol.md](agv-protocol.md)）。`src/` のプロジェクトは参照しません（通信の仕様だけを知る。アーキテクチャテストで守らせる）。
 
 ```powershell
-dotnet run --project tools/FlowHub.AgvSimulator -- --server http://localhost:5020 --agvs AGV-1,AGV-2 --charge-panels SB2
+dotnet run --project tools/FlowHub.AgvSimulator -- --server http://localhost:5020 --agvs AG0001,AG0002 --charge-panels SB2
 dotnet run --project tools/FlowHub.AgvSimulator -- --config agv-sim.json   # 細かい設定はファイルで（項目は下の表の名前）
 ```
 
@@ -510,7 +510,7 @@ dotnet run --project tools/FlowHub.AgvSimulator -- --config agv-sim.json   # 細
 | 設定（JSON の名前） | 中身 | 既定値 |
 |---|---|---|
 | `server`（`--server`） | つなぐシステムの URL | `http://localhost:5020` |
-| `agvs`（`--agvs`） | 動かす AGV の ID | `AGV-1` |
+| `agvs`（`--agvs`） | 動かす AGV の ID | `AG0001` |
 | `chargePanels`（`--charge-panels`） | 充電ピンのあるパネルの ID（シミュレーターはマップを知らないので渡す） | なし |
 | `speedMmPerSecond` | 走る速さ。前進・後退にかかる時間は、距離をこれで割る | 500 |
 | `rotateSecondsPer90Degrees` | 90度の回転にかかる秒数（近いほうに回った角度に比例） | 2 |

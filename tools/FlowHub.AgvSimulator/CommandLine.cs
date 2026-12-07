@@ -10,7 +10,7 @@ internal static class CommandLine
     public const string Usage = """
         使い方：dotnet run --project tools/FlowHub.AgvSimulator -- [引数]
           --server <URL>                つなぐシステム（既定 http://localhost:5020）
-          --agvs <ID,ID,...>            動かす AGV の ID（既定 AGV-1）
+          --agvs <ID,ID,...>            動かす AGV の ID（既定 AG0001）
           --charge-panels <ID,ID,...>   充電ピンのあるパネルの ID
           --config <ファイル>            設定ファイル（JSON。走る速さ、回転・キャリアの時間、充電残量など）
         """;

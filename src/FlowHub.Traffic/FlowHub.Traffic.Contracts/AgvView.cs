@@ -53,7 +53,7 @@ public enum ManualActivity
 /// <param name="CarrierRaised">キャリアが上がっているか（下がっている間は走れない）。</param>
 /// <param name="CumulativeDistanceMm">累計の走行距離。</param>
 /// <param name="Control">コントロールステータス。</param>
-public sealed record AgvView(AgvId Id, AgvPosition Position, AgvState State, bool CarrierRaised, long CumulativeDistanceMm, ControlStatus Control = ControlStatus.Auto)
+public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState State, bool CarrierRaised, long CumulativeDistanceMm, ControlStatus Control = ControlStatus.Auto)
 {
     /// <summary>
     /// AGV が止まれる最初の位置（渡した区間は取り消せないので、走っていれば、その区間を走り終えたところ）。止まっていれば、今の位置。
@@ -96,7 +96,7 @@ public abstract record AgvWaiting
     public static AgvWaiting Blocked { get; } = new BlockedByOthers();
 
     /// <summary>その AGV が、そのパネルを通る（またはパネルを空ける）のを待っている（全台の計画どおりの順番待ち）。</summary>
-    public static AgvWaiting For(AgvId agv, PanelId panel) => new WaitingForTurn(agv, panel);
+    public static AgvWaiting For(AgvSerialNumber agv, PanelId panel) => new WaitingForTurn(agv, panel);
 }
 
 /// <summary>待っていない。</summary>
@@ -118,7 +118,7 @@ public sealed record BlockedByOthers : AgvWaiting
 /// <summary>その AGV が、そのパネルを通るのを待っている。</summary>
 public sealed record WaitingForTurn : AgvWaiting
 {
-    internal WaitingForTurn(AgvId agv, PanelId panel)
+    internal WaitingForTurn(AgvSerialNumber agv, PanelId panel)
     {
         ArgumentNullException.ThrowIfNull(agv);
         ArgumentNullException.ThrowIfNull(panel);
@@ -127,7 +127,7 @@ public sealed record WaitingForTurn : AgvWaiting
     }
 
     /// <summary>待っている相手。</summary>
-    public AgvId Agv { get; }
+    public AgvSerialNumber Agv { get; }
 
     /// <summary>相手が通るパネル。</summary>
     public PanelId Panel { get; }

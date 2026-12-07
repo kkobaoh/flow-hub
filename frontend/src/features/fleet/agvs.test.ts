@@ -33,34 +33,34 @@ const draft = (overrides: Partial<TypeDraft> = {}): TypeDraft => ({
 
 describe('sortAgvEntries（並べ方）', () => {
   it('登録が食い違っているものを上にし、それぞれの中と残りは番号の順', () => {
-    const list = [entry('AGV-10'), entry('AGV-4', { registration: 'trafficOnly' }), entry('AGV-2')];
+    const list = [entry('AG0010'), entry('AG0004', { registration: 'trafficOnly' }), entry('AG0002')];
 
-    expect(sortAgvEntries(list).map((a) => a.id)).toEqual(['AGV-4', 'AGV-2', 'AGV-10']);
+    expect(sortAgvEntries(list).map((a) => a.id)).toEqual(['AG0004', 'AG0002', 'AG0010']);
   });
 });
 
 describe('agvChangeBlockedReason（AGV を変える・消すのを押せない理由）', () => {
   it('切り離しのときだけ変えたり消したりできる', () => {
-    expect(agvChangeBlockedReason(entry('AGV-1'))).toBeNull();
-    expect(agvChangeBlockedReason(entry('AGV-1', { control: 'auto' }))).toBe('切り離しのときだけ、変えたり消したりできます（いまはオート）。');
+    expect(agvChangeBlockedReason(entry('AG0001'))).toBeNull();
+    expect(agvChangeBlockedReason(entry('AG0001', { control: 'auto' }))).toBe('切り離しのときだけ、変えたり消したりできます（いまはオート）。');
   });
 
 });
 
 describe('agvProblem（AGV を保存できない理由）', () => {
   it('加えるときは、番号・種類・キャリアの種類をすべて入れ、使っている番号は使えない', () => {
-    const ok = { id: 'AGV-5', type: '[種類A]', carrier: '[キャリアA]' };
-    expect(agvProblem({ ...ok, id: '' }, ['AGV-1'])).toBe('AGV の番号を入れてください。');
-    expect(agvProblem({ ...ok, type: '' }, ['AGV-1'])).toBe('AGV の種類を選んでください。');
-    expect(agvProblem({ ...ok, carrier: '' }, ['AGV-1'])).toBe('キャリアの種類を選んでください。');
-    expect(agvProblem({ ...ok, id: 'AGV-1' }, ['AGV-1'])).toBe('AGV-1 は、もう登録してあります。');
-    expect(agvProblem(ok, ['AGV-1'])).toBeNull();
+    const ok = { id: 'AG0005', type: '[種類A]', carrier: '[キャリアA]' };
+    expect(agvProblem({ ...ok, id: '' }, ['AG0001'])).toBe('AGV の番号を入れてください。');
+    expect(agvProblem({ ...ok, type: '' }, ['AG0001'])).toBe('AGV の種類を選んでください。');
+    expect(agvProblem({ ...ok, carrier: '' }, ['AG0001'])).toBe('キャリアの種類を選んでください。');
+    expect(agvProblem({ ...ok, id: 'AG0001' }, ['AG0001'])).toBe('AG0001 は、もう登録してあります。');
+    expect(agvProblem(ok, ['AG0001'])).toBeNull();
   });
 });
 
 describe('sortAgvEntries（種類が未定の AGV）', () => {
   it('種類が未定の AGV も、食い違いと同じく上に並べる', () => {
-    expect(sortAgvEntries([entry('AGV-1'), entry('AGV-9', { type: null, carrier: null, control: null, registration: 'unconfigured' })]).map((e) => e.id)).toEqual(['AGV-9', 'AGV-1']);
+    expect(sortAgvEntries([entry('AG0001'), entry('AG0009', { type: null, carrier: null, control: null, registration: 'unconfigured' })]).map((e) => e.id)).toEqual(['AG0009', 'AG0001']);
   });
 });
 
@@ -104,9 +104,9 @@ describe('typeProblem（AGV の種類を保存できない理由）', () => {
 
 describe('typeDeleteBlockedReason（種類を消すのを押せない理由）', () => {
   it('使う AGV があれば消せない', () => {
-    expect(typeDeleteBlockedReason(typeA, [entry('AGV-2'), entry('AGV-1'), entry('AGV-3', { type: '[種類B]' })])).toBe(
-      'AGV-1、AGV-2 が使っているので、消せません。',
+    expect(typeDeleteBlockedReason(typeA, [entry('AG0002'), entry('AG0001'), entry('AG0003', { type: '[種類B]' })])).toBe(
+      'AG0001、AG0002 が使っているので、消せません。',
     );
-    expect(typeDeleteBlockedReason(typeA, [entry('AGV-3', { type: '[種類B]' })])).toBeNull();
+    expect(typeDeleteBlockedReason(typeA, [entry('AG0003', { type: '[種類B]' })])).toBeNull();
   });
 });

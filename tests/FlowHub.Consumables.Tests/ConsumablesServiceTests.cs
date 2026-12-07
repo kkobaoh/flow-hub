@@ -315,7 +315,7 @@ public class ConsumablesServiceTests
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
 
-        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", new FixedTimeProvider()), Transport1, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false, CargoLost: false), None);
+        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", new FixedTimeProvider()), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: false), None);
 
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
         Assert.Empty(f.Service.RefusedTransfers());
@@ -332,7 +332,7 @@ public class ConsumablesServiceTests
     // ---- 受け渡しの途中で中断した搬送の取りやめ ----
 
     private static TransportCanceled Canceled(TransportId transport, bool cargoLost, string requester = ConsumablesService.Requester) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, requester, new Traffic.Contracts.AgvId("AGV-1"), Loaded: false, cargoLost);
+        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, requester, new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, cargoLost);
 
     [Fact]
     public async Task 受け渡しの途中で取りやめた搬送の消耗品は所在不明にして受け渡しの許可を打ち切る()

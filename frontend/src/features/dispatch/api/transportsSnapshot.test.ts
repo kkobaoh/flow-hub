@@ -13,7 +13,7 @@ const wire = {
     { variety: null, count: 1 },
   ],
   stage: 'movingToDestination',
-  agv: 'AGV-1',
+  agv: 'AG0001',
   paused: false,
   notReady: null,
   plate: null,
@@ -73,17 +73,17 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
   it('割り当て待ちは待ち行列、割り当てたものは走っている、中断したものは中断したにする', () => {
     const [queued, running, suspended] = toTransports([
       data({ id: 1 }),
-      data({ id: 2, stage: 'movingToSource', agv: 'AGV-1' }),
-      data({ id: 3, stage: 'interrupted', agv: 'AGV-2' }),
+      data({ id: 2, stage: 'movingToSource', agv: 'AG0001' }),
+      data({ id: 3, stage: 'interrupted', agv: 'AG0002' }),
     ]);
 
     expect(queued).toMatchObject({ number: 1, status: { stage: 'queued' }, agv: null, step: '割り当て待ち' });
-    expect(running).toMatchObject({ number: 2, status: { stage: 'running' }, agv: 'AGV-1', step: '搬送元へ移動' });
-    expect(suspended).toMatchObject({ number: 3, status: { stage: 'suspended', retry: 'allowed', notReady: null }, agv: 'AGV-2', step: '中断' });
+    expect(running).toMatchObject({ number: 2, status: { stage: 'running' }, agv: 'AG0001', step: '搬送元へ移動' });
+    expect(suspended).toMatchObject({ number: 3, status: { stage: 'suspended', retry: 'allowed', notReady: null }, agv: 'AG0002', step: '中断' });
   });
 
   it('受け渡しの途中で中断したものはやり直せない中断にし、AGV がまだ動かせない理由を持たせる', () => {
-    const [t] = toTransports([data({ stage: 'interruptedDuringTransfer', agv: 'AGV-2', notReady: 'positionReset' })]);
+    const [t] = toTransports([data({ stage: 'interruptedDuringTransfer', agv: 'AG0002', notReady: 'positionReset' })]);
 
     expect(t).toMatchObject({ status: { stage: 'suspended', retry: 'duringTransfer', notReady: 'positionReset' }, step: '中断（受け渡しの途中）' });
   });
@@ -133,7 +133,7 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
   });
 
   it('一時停止中なら、段階の補足に出す', () => {
-    expect(toTransports([data({ stage: 'movingToDestination', agv: 'AGV-1', paused: true })])[0]?.stepNote).toBe('一時停止中');
+    expect(toTransports([data({ stage: 'movingToDestination', agv: 'AG0001', paused: true })])[0]?.stepNote).toBe('一時停止中');
   });
 });
 
@@ -141,7 +141,7 @@ describe('許可を断ったわけ（plan.md RP-3）', () => {
   const data = (refusal: unknown) => ({
     version: 1,
     transports: [
-      { id: 7, source: 'ST0001', destination: 'AA0001', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AGV-1', paused: false, notReady: null, plate: null, refusal },
+      { id: 7, source: 'ST0001', destination: 'AA0001', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AG0001', paused: false, notReady: null, plate: null, refusal },
     ],
   });
 

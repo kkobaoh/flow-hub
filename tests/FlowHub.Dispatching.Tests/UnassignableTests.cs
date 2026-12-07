@@ -12,7 +12,7 @@ public class UnassignableTests
     private static readonly AssignmentRequest Request = new(new PanelId("S"), X);
 
     private static AgvReach Agv(string id, CarrierTypeId carrier, bool controlled = true, bool special = false, ReachToSource reach = ReachToSource.Reachable) =>
-        new(new AgvId(id), carrier, controlled, special, reach);
+        new(new AgvSerialNumber(id), carrier, controlled, special, reach);
 
     [Fact]
     public void キャリアの合うAGVでシステムが動かせるものがいなければ運べない()

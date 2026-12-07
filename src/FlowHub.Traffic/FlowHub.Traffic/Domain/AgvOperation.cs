@@ -62,7 +62,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// 塞がれていて行けない（<see cref="PlanStatus.Blocked"/>）ときの、塞いでいる AGV（全台の計画が返す）。それ以外のときは空。
     /// 待ちのグラフで、この AGV が待っている相手にする。
     /// </summary>
-    public IReadOnlyList<AgvId> BlockedBy { get; private set; } = [];
+    public IReadOnlyList<AgvSerialNumber> BlockedBy { get; private set; } = [];
 
     /// <summary>全台の計画で、待機パネルに寄り道させているか（寄り道を知らせるのは、新しく始まったときだけにするために覚える）。</summary>
     public PlanDetour Detour { get; private set; } = new NoDetour();
@@ -78,7 +78,7 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     }
 
     /// <summary>行き先への計画の結果を設定する。塞いでいる AGV は、塞がれていて行けないときだけ持つ。</summary>
-    public void SetPlanResult(PlanStatus? status, IReadOnlyList<AgvId> blockedBy)
+    public void SetPlanResult(PlanStatus? status, IReadOnlyList<AgvSerialNumber> blockedBy)
     {
         ArgumentNullException.ThrowIfNull(blockedBy);
         PlanStatus = status;

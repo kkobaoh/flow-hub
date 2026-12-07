@@ -13,7 +13,7 @@ namespace FlowHub.Dispatching.Tests;
 
 public class DispatchingServiceTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CarrierTypeId CarrierX = new("X");
     private static readonly PanelId A = new("A");
     private static readonly PanelId S = new("S");
@@ -44,51 +44,51 @@ public class DispatchingServiceTests
     /// <summary>交通整理の偽物。頼まれたことを記録する。</summary>
     private sealed class FakeTraffic : ITrafficService
     {
-        public Dictionary<AgvId, AgvView> Agvs { get; } = [];
+        public Dictionary<AgvSerialNumber, AgvView> Agvs { get; } = [];
 
         public HashSet<PanelId> ReservedByOthers { get; } = [];
 
         public MoveResult NextMoveResult { get; set; } = MoveResult.Started;
 
-        public List<(AgvId Agv, PanelId To, string CorrelationId)> Moves { get; } = [];
+        public List<(AgvSerialNumber Agv, PanelId To, string CorrelationId)> Moves { get; } = [];
 
         /// <summary>動かすときに渡された、搬送の必要時刻（Moves と同じ順）。</summary>
         public List<DateTimeOffset?> NeededBys { get; } = [];
 
-        public List<AgvId> Lowers { get; } = [];
+        public List<AgvSerialNumber> Lowers { get; } = [];
 
-        public List<AgvId> Raises { get; } = [];
+        public List<AgvSerialNumber> Raises { get; } = [];
 
-        public AgvView GetAgv(AgvId id) => Agvs[id];
+        public AgvView GetAgv(AgvSerialNumber id) => Agvs[id];
 
         /// <summary>移動コストを見積もると「行けない」になる行き先（向きのせいで出られない、など）。</summary>
         public HashSet<PanelId> Unreachable { get; } = [];
 
-        public MoveEstimate EstimateMoveCost(AgvId id, PanelId destination) =>
+        public MoveEstimate EstimateMoveCost(AgvSerialNumber id, PanelId destination) =>
             Unreachable.Contains(destination) ? MoveEstimate.Unreachable : MoveEstimate.Of(TimeSpan.FromSeconds(10));
 
-        public bool IsReservedByOther(PanelId panel, AgvId self) => ReservedByOthers.Contains(panel);
+        public bool IsReservedByOther(PanelId panel, AgvSerialNumber self) => ReservedByOthers.Contains(panel);
 
-        public Task<MoveResult> MoveAgvAsync(AgvId id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
+        public Task<MoveResult> MoveAgvAsync(AgvSerialNumber id, PanelId destination, MoveDeadline neededBy, string correlationId, CancellationToken cancellationToken)
         {
             Moves.Add((id, destination, correlationId));
             NeededBys.Add(neededBy is MoveNeededBy deadline ? deadline.Time : null);
             return Task.FromResult(NextMoveResult);
         }
 
-        public Task LowerCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
+        public Task LowerCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
         {
             Lowers.Add(id);
             return Task.CompletedTask;
         }
 
-        public Task RaiseCarrierAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
+        public Task RaiseCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
         {
             Raises.Add(id);
             return Task.CompletedTask;
         }
 
-        public List<(AgvId Agv, ControlStatus Target)> ControlChanges { get; } = [];
+        public List<(AgvSerialNumber Agv, ControlStatus Target)> ControlChanges { get; } = [];
 
         /// <summary>通り道を塞いでいる AGV をどかしてよいかの切り替え（切り替えた順）。</summary>
         public List<bool> EvacuationChanges { get; } = [];
@@ -96,23 +96,23 @@ public class DispatchingServiceTests
         public void SetEvacuationEnabled(bool enabled) => EvacuationChanges.Add(enabled);
 
         /// <summary>搬送があるかの知らせ（知らせた順）。</summary>
-        public List<(AgvId Agv, bool HasTransport)> TransportHolds { get; } = [];
+        public List<(AgvSerialNumber Agv, bool HasTransport)> TransportHolds { get; } = [];
 
-        public void SetHasTransport(AgvId id, bool hasTransport) => TransportHolds.Add((id, hasTransport));
+        public void SetHasTransport(AgvSerialNumber id, bool hasTransport) => TransportHolds.Add((id, hasTransport));
 
         /// <summary>止めた AGV（止めた順）。</summary>
-        public List<AgvId> Stops { get; } = [];
+        public List<AgvSerialNumber> Stops { get; } = [];
 
-        public Task StopAgvAsync(AgvId id, string correlationId, CancellationToken cancellationToken)
+        public Task StopAgvAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
         {
             Stops.Add(id);
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+        public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
             ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
 
-        public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
+        public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken)
         {
             checkPermission(Agvs[id].Control);
             ControlChanges.Add((id, target));
@@ -204,9 +204,9 @@ public class DispatchingServiceTests
         Assert.Equal(AgvRemovalResult.Loaded, service.UnregisterAgv(Agv));
         Assert.True(service.IsLoaded(Agv));
 
-        service.RegisterAgv(new AgvId("AGV-2"), CarrierX, 20, 80);
-        Assert.Equal(AgvRemovalResult.Unregistered, service.UnregisterAgv(new AgvId("AGV-2")));
-        Assert.Equal(AgvRemovalResult.NotFound, service.UnregisterAgv(new AgvId("AGV-2")));
+        service.RegisterAgv(new AgvSerialNumber("AG0002"), CarrierX, 20, 80);
+        Assert.Equal(AgvRemovalResult.Unregistered, service.UnregisterAgv(new AgvSerialNumber("AG0002")));
+        Assert.Equal(AgvRemovalResult.NotFound, service.UnregisterAgv(new AgvSerialNumber("AG0002")));
     }
 
     [Fact]
@@ -765,7 +765,7 @@ public class DispatchingServiceTests
     // ---- 運転状態 ----
 
     /// <summary>停止にしたときに待機パネルへ向かわせた移動を除いた移動。</summary>
-    private static (AgvId Agv, PanelId To, string CorrelationId)[] NonParkingMoves(FakeTraffic traffic) =>
+    private static (AgvSerialNumber Agv, PanelId To, string CorrelationId)[] NonParkingMoves(FakeTraffic traffic) =>
         traffic.Moves.Where(m => !m.CorrelationId.StartsWith("park:", StringComparison.Ordinal)).ToArray();
 
     [Fact]
@@ -1310,8 +1310,8 @@ public class DispatchingServiceTests
     {
         var (service, _, events) = Setup(A);
 
-        await service.RequestTransportAsync(Order(), None); // AGV-1 に割り当てる
-        await service.RequestTransportAsync(Order(), None); // AGV-1 が空くのを待つ
+        await service.RequestTransportAsync(Order(), None); // AG0001 に割り当てる
+        await service.RequestTransportAsync(Order(), None); // AG0001 が空くのを待つ
 
         Assert.Empty(events.Of<TransportUnassignable>());
     }

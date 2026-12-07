@@ -18,7 +18,7 @@ namespace FlowHub.Traffic.Tests;
 /// </remarks>
 public class SpecialTransferMotionTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly CancellationToken None = CancellationToken.None;
 

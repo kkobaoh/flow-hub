@@ -100,8 +100,8 @@ public sealed class InitialDataTests : IDisposable
     {
         var system = await StartAsync(BundledFile);
 
-        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-1")).Control); // 新しく登録した AGV は切り離しから
-        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-2")).Control);
+        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0001")).Control); // 新しく登録した AGV は切り離しから
+        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0002")).Control);
         Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], system.Consumables.Devices);
         Assert.Equal([new StationSerialNumber("ST0001"), new StationSerialNumber("ST0002")], system.Consumables.Stations);
         Assert.Equal(14, (await OpenMapAsync())!.Panels.Count);
@@ -167,8 +167,8 @@ public sealed class InitialDataTests : IDisposable
 
         var system = await StartAsync(path);
 
-        Assert.False(system.Traffic.GetAgv(new AgvId("AGV-1")).CanTravelSpecialTransfer);
-        Assert.True(system.Traffic.GetAgv(new AgvId("AGV-2")).CanTravelSpecialTransfer);
+        Assert.False(system.Traffic.GetAgv(new AgvSerialNumber("AG0001")).CanTravelSpecialTransfer);
+        Assert.True(system.Traffic.GetAgv(new AgvSerialNumber("AG0002")).CanTravelSpecialTransfer);
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed class InitialDataTests : IDisposable
 
         var system = await StartAsync(BundledFile);
 
-        Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(new AgvId("AGV-1"))); // AGV は入れていない
+        Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(new AgvSerialNumber("AG0001"))); // AGV は入れていない
         Assert.Empty(system.Consumables.Devices);
         Assert.Equal(new PanelId("X"), Assert.Single((await OpenMapAsync())!.Panels).Id);
     }
@@ -249,7 +249,7 @@ public sealed class InitialDataTests : IDisposable
         { "ストッカーの設定の品種がない", "consumables.stockerSettings.1.counts.DR-9=1" },
         { "ストッカーの設定の装置がない", "consumables.stockerSettings.1.device=JJ0001" },
         { "入庫の予定の品種がない", "consumables.expectedArrivals+C-1=unknown" },
-        { "AGV の ID が重なる", "agvs.1.id=AGV-1" },
+        { "AGV の ID が重なる", "agvs.1.id=AG0001" },
         { "JSON として読めない", "!" },
     };
 

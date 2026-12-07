@@ -15,13 +15,13 @@ internal static class WaitCycles
     /// 輪がいくつかあるときは、ID の順に辿って最初に見つけた輪にする（同じグラフなら、いつも同じ輪）。
     /// </summary>
     /// <param name="waitsFor">AGV ごとの、待っている相手。</param>
-    public static IReadOnlyList<AgvId> Find(IReadOnlyDictionary<AgvId, IReadOnlyCollection<AgvId>> waitsFor)
+    public static IReadOnlyList<AgvSerialNumber> Find(IReadOnlyDictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> waitsFor)
     {
         ArgumentNullException.ThrowIfNull(waitsFor);
-        var done = new HashSet<AgvId>();
+        var done = new HashSet<AgvSerialNumber>();
         foreach (var start in waitsFor.Keys.OrderBy(id => id.Value, StringComparer.Ordinal))
         {
-            var path = new List<AgvId>();
+            var path = new List<AgvSerialNumber>();
             if (Visit(start, waitsFor, done, path) is { Count: > 0 } cycle)
             {
                 return [.. cycle.OrderBy(id => id.Value, StringComparer.Ordinal)];
@@ -32,7 +32,7 @@ internal static class WaitCycles
     }
 
     /// <summary>深さ優先で辿り、今辿っている道に戻ってきたら、その輪を返す。</summary>
-    private static List<AgvId> Visit(AgvId agv, IReadOnlyDictionary<AgvId, IReadOnlyCollection<AgvId>> waitsFor, HashSet<AgvId> done, List<AgvId> path)
+    private static List<AgvSerialNumber> Visit(AgvSerialNumber agv, IReadOnlyDictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> waitsFor, HashSet<AgvSerialNumber> done, List<AgvSerialNumber> path)
     {
         var index = path.IndexOf(agv);
         if (index >= 0)
@@ -65,14 +65,14 @@ internal sealed record EscapeOption(PanelId Standby, TimeSpan Cost);
 
 /// <summary>待ちの輪の中の AGV と、その AGV を逃がせる待機パネル。</summary>
 /// <param name="NeededBy">搬送の必要時刻。搬送のない移動なら null。</param>
-internal sealed record EscapeCandidate(AgvId Agv, DateTimeOffset? NeededBy, IReadOnlyList<EscapeOption> Options);
+internal sealed record EscapeCandidate(AgvSerialNumber Agv, DateTimeOffset? NeededBy, IReadOnlyList<EscapeOption> Options);
 
 /// <summary>待ちの輪を解くために、逃がすかどうかの判断。</summary>
 internal abstract record EscapeDecision;
 
 /// <summary>この AGV を、この待機パネルへ逃がす。</summary>
 /// <param name="Reason">選んだ理由（ログと画面に出す）。</param>
-internal sealed record Escape(AgvId Agv, PanelId Standby, string Reason) : EscapeDecision;
+internal sealed record Escape(AgvSerialNumber Agv, PanelId Standby, string Reason) : EscapeDecision;
 
 /// <summary>どの AGV も逃がせない（逃がす先までの予約が取れない）。</summary>
 internal sealed record NoEscape : EscapeDecision;
@@ -154,11 +154,11 @@ internal static class WaitGraphs
     /// 塞がれていて計画が立たない AGV は、全台の計画が返した、塞いでいる AGV を待っている（計画で動かせない AGV は入れない）。
     /// </summary>
     /// <param name="gate">パネルごとの通る順番。計画がまだなければ null。</param>
-    public static Dictionary<AgvId, IReadOnlyCollection<AgvId>> Of(IEnumerable<AgvOperation> agvs, PanelReservations reservations, PassingOrderGate? gate)
+    public static Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> Of(IEnumerable<AgvOperation> agvs, PanelReservations reservations, PassingOrderGate? gate)
     {
         ArgumentNullException.ThrowIfNull(agvs);
         ArgumentNullException.ThrowIfNull(reservations);
-        var graph = new Dictionary<AgvId, IReadOnlyCollection<AgvId>>();
+        var graph = new Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>>();
         foreach (var agv in agvs)
         {
             var id = agv.Travel.Id;
@@ -176,7 +176,7 @@ internal static class WaitGraphs
 
             var blockers = panels
                 .Select(panel => reservations.OwnerOf(panel))
-                .OfType<AgvId>()
+                .OfType<AgvSerialNumber>()
                 .Concat(gate?.Ahead(id, panels) ?? [])
                 .Where(other => other != id)
                 .Distinct()

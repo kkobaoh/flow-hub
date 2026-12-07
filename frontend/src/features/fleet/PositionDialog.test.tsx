@@ -11,7 +11,7 @@ const panels = [
 
 function props(overrides: Partial<PositionDialogProps> = {}): PositionDialogProps {
   return {
-    title: 'AGV-1 を位置リセットしますか',
+    title: 'AG0001 を位置リセットしますか',
     confirmLabel: '位置リセットする',
     panels,
     initial: null,

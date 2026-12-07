@@ -237,7 +237,7 @@ internal static partial class InitialDataSeeder
                 throw new ArgumentException($"AGV {a.Id} の種類 {a.Type} がありません。");
             }
 
-            return new AgvSeed(new AgvId(a.Id), a.Type, new CarrierTypeId(a.Carrier));
+            return new AgvSeed(new AgvSerialNumber(a.Id), a.Type, new CarrierTypeId(a.Carrier));
         });
         Unique(agvs.Select(a => a.Id.Value), errors, "AGV");
 
@@ -387,7 +387,7 @@ internal static partial class InitialDataSeeder
 
     private sealed record AgvTypeSeed(string Id, string Name, MotionProfile Motion, int? GoChargeBelowPercent, int? ResumeAtPercent, bool CanTravelSpecialTransfer);
 
-    private sealed record AgvSeed(AgvId Id, string Type, CarrierTypeId Carrier);
+    private sealed record AgvSeed(AgvSerialNumber Id, string Type, CarrierTypeId Carrier);
 
     private sealed record SeedData(MapSnapshot Map, IReadOnlyList<AgvTypeSeed> AgvTypes, IReadOnlyList<AgvSeed> Agvs, ConsumablesConfiguration Consumables);
 

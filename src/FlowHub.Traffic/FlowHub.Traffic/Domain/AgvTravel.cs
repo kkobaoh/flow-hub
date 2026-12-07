@@ -44,7 +44,7 @@ internal sealed record PositionResetResult(ReservationResult Reservation)
 /// </remarks>
 /// <param name="firstNumber">最初に付けるコマンドの番号（再起動したら、保存しておいた続きの番号）。</param>
 /// <param name="turnGate">区間を渡す前に、その区間のパネルが自分の番かを確かめる（全台の計画の通る順番）。省略したら、いつも自分の番とする。</param>
-internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null)
+internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null)
 {
     private readonly ITurnGate _turnGate = turnGate ?? AlwaysMyTurn.Instance;
 
@@ -74,7 +74,7 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
     /// <summary>緊急停止やエラーで取り下げた、アラームクリアのあとに渡し直すキャリアのコマンド。なければ null。</summary>
     private AgvCommand? _carrierToReissue;
 
-    public AgvId Id { get; } = id;
+    public AgvSerialNumber Id { get; } = id;
 
     /// <summary>次に付けるコマンドの番号。</summary>
     public long NextNumber => _nextNumber;
@@ -909,13 +909,13 @@ internal sealed class AgvTravel(AgvId id, PanelReservations reservations, long f
 /// </summary>
 internal interface ITurnGate
 {
-    bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels);
+    bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels);
 }
 
 /// <summary>自分の番かの判断を、関数で決める。</summary>
-internal sealed class DelegateTurnGate(Func<AgvId, IReadOnlyList<PanelId>, bool> isMyTurn) : ITurnGate
+internal sealed class DelegateTurnGate(Func<AgvSerialNumber, IReadOnlyList<PanelId>, bool> isMyTurn) : ITurnGate
 {
-    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => isMyTurn(agv, panels);
+    public bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels) => isMyTurn(agv, panels);
 }
 
 /// <summary>いつも自分の番とする（全台の計画を使わないとき）。</summary>
@@ -923,5 +923,5 @@ internal sealed class AlwaysMyTurn : ITurnGate
 {
     public static readonly AlwaysMyTurn Instance = new();
 
-    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => true;
+    public bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels) => true;
 }

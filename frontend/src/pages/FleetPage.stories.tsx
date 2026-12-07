@@ -33,7 +33,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** AGV-4 は、走行の側にだけ登録されている（登録をそろえる）。 */
+/** AG0004 は、走行の側にだけ登録されている（登録をそろえる）。 */
 export const Default: Story = {};
 
 /** 管理者でないロール。見るだけ。 */

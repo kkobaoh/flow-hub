@@ -20,8 +20,8 @@ namespace FlowHub.Dispatching.Tests;
 /// </remarks>
 public class DispatchingParkingTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly CarrierTypeId CarrierX = new("X");
     private static readonly PanelId A1 = new("A1");
     private static readonly PanelId A2 = new("A2");
@@ -77,7 +77,7 @@ public class DispatchingParkingTests
         return store;
     }
 
-    private static (DispatchingService Service, FakeFleetTraffic Traffic, RecordingPublisher Events) Setup(params AgvId[] agvs)
+    private static (DispatchingService Service, FakeFleetTraffic Traffic, RecordingPublisher Events) Setup(params AgvSerialNumber[] agvs)
     {
         var traffic = new FakeFleetTraffic();
         var events = new RecordingPublisher();
@@ -94,7 +94,7 @@ public class DispatchingParkingTests
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
 
-    private static PanelId[] ParkingOf(FakeFleetTraffic traffic, AgvId agv) =>
+    private static PanelId[] ParkingOf(FakeFleetTraffic traffic, AgvSerialNumber agv) =>
         traffic.Moves.Where(m => m.Agv == agv && m.CorrelationId == $"park:{agv}").Select(m => m.To).ToArray();
 
     [Fact]

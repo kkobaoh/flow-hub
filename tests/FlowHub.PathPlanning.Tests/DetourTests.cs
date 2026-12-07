@@ -55,10 +55,10 @@ public class DetourTests
     [Fact]
     public void 互いの位置を行き先にした2台は必要時刻の遅いほうを一番近い待機パネルに寄り道させて両方行ける()
     {
-        var result = Plan(Cross(), [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)]);
+        var result = Plan(Cross(), [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9)]);
 
-        var agv1 = PlanOf(result, "AGV-1");
-        var agv2 = PlanOf(result, "AGV-2");
+        var agv1 = PlanOf(result, "AG0001");
+        var agv2 = PlanOf(result, "AG0002");
         Assert.Equal(PlanStatus.Planned, agv1.Status);
         Assert.Equal(PlanStatus.Planned, agv2.Status);
         Assert.Equal(["M", "ST"], Visits(agv1));
@@ -68,29 +68,29 @@ public class DetourTests
         Assert.Equal("S1", detour.Standby);
         Assert.Contains("必要時刻", detour.Reason, StringComparison.Ordinal);
         Assert.Contains("S1", detour.Reason, StringComparison.Ordinal);
-        Assert.Equal(["AGV-2", "AGV-1"], result.PassingOrder["ST"]); // AGV-2 が出てから、AGV-1 が入る
-        Assert.Equal(["AGV-1", "AGV-2"], result.PassingOrder["D1"]);
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["ST"]); // AG0002 が出てから、AG0001 が入る
+        Assert.Equal(["AG0001", "AG0002"], result.PassingOrder["D1"]);
     }
 
     [Fact]
     public void 寄り道するのは頼みの並び順によらず必要時刻の遅いほう()
     {
-        var result = Plan(Cross(), [Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9), Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5)]);
+        var result = Plan(Cross(), [Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9), Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5)]);
 
-        Assert.IsType<DetourVia>(PlanOf(result, "AGV-2").Detour);
-        Assert.IsType<NoDetour>(PlanOf(result, "AGV-1").Detour);
+        Assert.IsType<DetourVia>(PlanOf(result, "AG0002").Detour);
+        Assert.IsType<NoDetour>(PlanOf(result, "AG0001").Detour);
     }
 
     [Fact]
     public void 搬送のない移動を搬送より先に寄り道させ同じならIDの順に選ぶ()
     {
-        var noDue = Plan(Cross(), [Mover("AGV-1", "D1", 0, goal: "ST"), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)]);
-        Assert.Contains("搬送のない", Assert.IsType<DetourVia>(PlanOf(noDue, "AGV-1").Detour).Reason, StringComparison.Ordinal);
-        Assert.Equal(PlanStatus.Planned, PlanOf(noDue, "AGV-2").Status);
+        var noDue = Plan(Cross(), [Mover("AG0001", "D1", 0, goal: "ST"), Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9)]);
+        Assert.Contains("搬送のない", Assert.IsType<DetourVia>(PlanOf(noDue, "AG0001").Detour).Reason, StringComparison.Ordinal);
+        Assert.Equal(PlanStatus.Planned, PlanOf(noDue, "AG0002").Status);
 
-        var same = Plan(Cross(), [Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 5), Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5)]);
-        Assert.IsType<DetourVia>(PlanOf(same, "AGV-1").Detour);
-        Assert.IsType<NoDetour>(PlanOf(same, "AGV-2").Detour);
+        var same = Plan(Cross(), [Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 5), Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5)]);
+        Assert.IsType<DetourVia>(PlanOf(same, "AG0001").Detour);
+        Assert.IsType<NoDetour>(PlanOf(same, "AG0002").Detour);
     }
 
     [Fact]
@@ -98,31 +98,31 @@ public class DetourTests
     {
         var result = Plan(
             Cross(),
-            [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)],
-            new PlanningObstacle("AGV-9", ["S1"]));
+            [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9)],
+            new PlanningObstacle("AG0009", ["S1"]));
 
-        Assert.Equal("S2", Assert.IsType<DetourVia>(PlanOf(result, "AGV-2").Detour).Standby);
-        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AGV-1").Status);
+        Assert.Equal("S2", Assert.IsType<DetourVia>(PlanOf(result, "AG0002").Detour).Standby);
+        Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0001").Status);
     }
 
     [Fact]
     public void 空いている待機パネルがなければ寄り道させず塞がれていて行けないままにする()
     {
-        var result = Plan(Cross(withS1: false, withS2: false), [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AGV-2", "ST", 180, goal: "D1", dueMinutes: 9)]);
+        var result = Plan(Cross(withS1: false, withS2: false), [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9)]);
 
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-1").Status);
-        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AGV-2").Status);
-        Assert.Equal(["AGV-2"], PlanOf(result, "AGV-1").BlockedBy);
-        Assert.IsType<NoDetour>(PlanOf(result, "AGV-2").Detour);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0001").Status);
+        Assert.Equal(PlanStatus.Blocked, PlanOf(result, "AG0002").Status);
+        Assert.Equal(["AG0002"], PlanOf(result, "AG0001").BlockedBy);
+        Assert.IsType<NoDetour>(PlanOf(result, "AG0002").Detour);
     }
 
     [Fact]
     public void 動かせないAGVに塞がれているだけなら寄り道させない()
     {
-        // AGV-1 を塞いでいるのは障害物（寄り道しても行けない）。互いを塞いではいない
-        var result = Plan(Cross(), [Mover("AGV-1", "D1", 0, goal: "ST", dueMinutes: 5)], new PlanningObstacle("AGV-9", ["ST"]));
+        // AG0001 を塞いでいるのは障害物（寄り道しても行けない）。互いを塞いではいない
+        var result = Plan(Cross(), [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5)], new PlanningObstacle("AG0009", ["ST"]));
 
-        var plan = PlanOf(result, "AGV-1");
+        var plan = PlanOf(result, "AG0001");
         Assert.Equal(PlanStatus.Blocked, plan.Status);
         Assert.Empty(plan.Actions);
         Assert.IsType<NoDetour>(plan.Detour);
@@ -138,12 +138,12 @@ public class DetourTests
 
         var result = Plan(map,
         [
-            Mover("AGV-1", "A", 0, goal: "B", dueMinutes: 5),
-            Mover("AGV-2", "B", 90, goal: "C", dueMinutes: 6),
-            Mover("AGV-3", "C", 180, goal: "A", dueMinutes: 7),
+            Mover("AG0001", "A", 0, goal: "B", dueMinutes: 5),
+            Mover("AG0002", "B", 90, goal: "C", dueMinutes: 6),
+            Mover("AG0003", "C", 180, goal: "A", dueMinutes: 7),
         ]);
 
         Assert.All(result.Plans, plan => Assert.Equal(PlanStatus.Planned, plan.Status));
-        Assert.IsType<DetourVia>(PlanOf(result, "AGV-3").Detour);
+        Assert.IsType<DetourVia>(PlanOf(result, "AG0003").Detour);
     }
 }

@@ -8,7 +8,7 @@ namespace FlowHub.LayoutSimulator.Tests;
 public sealed class RunMetricsTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    private static readonly AgvId Agv1 = new("AGV-1");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private static readonly TransportId T1 = new(1);
     private static readonly TransportId T2 = new(2);
 
@@ -153,7 +153,7 @@ public sealed class RunMetricsTests
     [Fact]
     public void 予約待ちはパネルごとに回数と時間を数え計画が立たない待ちは別に数える()
     {
-        var waitingP2 = new AgvObservation(Agv1, AgvActivity.WaitingForReservation, AgvWaiting.For(new AgvId("AGV-2"), new PanelId("P2")));
+        var waitingP2 = new AgvObservation(Agv1, AgvActivity.WaitingForReservation, AgvWaiting.For(new AgvSerialNumber("AG0002"), new PanelId("P2")));
         var blocked = new AgvObservation(Agv1, AgvActivity.WaitingForReservation, AgvWaiting.Blocked);
         var moving = new AgvObservation(Agv1, AgvActivity.TravelingEmpty, AgvWaiting.None);
         var metrics = new RunMetrics(Start);
@@ -186,7 +186,7 @@ public sealed class RunMetricsTests
     [Fact]
     public void 止まっているわけを先に見て分ける()
     {
-        var waiting = AgvWaiting.For(new AgvId("AGV-2"), new PanelId("P2"));
+        var waiting = AgvWaiting.For(new AgvSerialNumber("AG0002"), new PanelId("P2"));
 
         // 行き先があるのに進めず止まっていれば、載せていても、充電ピンの上でも、予約待ち
         Assert.Equal(AgvActivity.WaitingForReservation, AgvActivities.Of(View(AgvState.Idle, waiting), onChargingPin: true, loaded: true));

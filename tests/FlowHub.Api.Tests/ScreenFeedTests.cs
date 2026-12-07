@@ -19,7 +19,7 @@ namespace FlowHub.Api.Tests;
 /// </summary>
 public sealed class ScreenFeedTests : IDisposable
 {
-    private static readonly AgvSnapshot Agv1AtP1 = new("AGV-1", "P1", 90, "idle", "auto", CarrierMoving: false, BatteryPercent: 80);
+    private static readonly AgvSnapshot Agv1AtP1 = new("AG0001", "P1", 90, "idle", "auto", CarrierMoving: false, BatteryPercent: 80);
     private static readonly AgvSnapshot Agv1AtP2 = Agv1AtP1 with { Panel = "P2" };
 
     private readonly RecordingBroadcast _broadcast = new();
@@ -121,7 +121,7 @@ public sealed class ScreenFeedTests : IDisposable
         _notices = () => [first];
         Attach();
 
-        var second = new Notice(2, at.AddMinutes(1), "行ける充電ポートがありません", "AGV-2");
+        var second = new Notice(2, at.AddMinutes(1), "行ける充電ポートがありません", "AG0002");
         _notices = () => [second, first];
         await _feed.PublishIfChangedAsync(Token);
         _notices = () => [second, first]; // 同じ知らせを読み直しても送らない
@@ -132,7 +132,7 @@ public sealed class ScreenFeedTests : IDisposable
         var snapshot = Assert.IsType<MessagesSnapshot>(sent.Payload);
         Assert.Equal(2, snapshot.Version);
         Assert.Equal(
-            [new MessageSnapshot(2, at.AddMinutes(1), "行ける充電ポートがありません", "AGV-2"), new MessageSnapshot(1, at, "搬送を中断しました", "搬送 #11")],
+            [new MessageSnapshot(2, at.AddMinutes(1), "行ける充電ポートがありません", "AG0002"), new MessageSnapshot(1, at, "搬送を中断しました", "搬送 #11")],
             snapshot.Messages);
     }
 
@@ -232,7 +232,7 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void 消耗品ごとの記録は入っている搬送の番号と割り当てとAGVを結び付けて画面へ送る形にする()
     {
-        var agv = new AgvId("AGV-1");
+        var agv = new AgvSerialNumber("AG0001");
         var waiting = Listing(3, new WaitingForAgv());
         var running = Listing(4, new AssignedTo(agv, AssignedTransportStage.MovingToDestination, Paused: false));
         var transports = new ConsumableTransports(
@@ -256,7 +256,7 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(
             new ConsumableSnapshot("T-1", "DR-5", "drill", "new", new LocationView("station", "ST0001", null, null, null, null), null, new ReservationView("delivery", "AA0001", 3, false, "ST0001", "AA0001"), new DesignationView("AA0001", false), false),
             atStation);
-        Assert.Equal(new LocationView("agv", null, null, null, null, "AGV-1"), onAgv.Location);
+        Assert.Equal(new LocationView("agv", null, null, null, null, "AG0001"), onAgv.Location);
         Assert.Equal(new ReservationView("delivery", "AA0001", 4, true, "ST0001", "AA0001"), onAgv.Reservation);
         // 入っている搬送が見つからない予約は、番号なしで出す。品種がわからないものは、新品か中古品かも出さない
         Assert.Equal(
@@ -347,11 +347,11 @@ public sealed class ScreenFeedTests : IDisposable
         var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("DR-5")), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);
 
         var waiting = TransportSnapshot.From(Listing(3, new WaitingForAgv()), description, n => n.Split(':')[1]);
-        var running = TransportSnapshot.From(Listing(4, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.MovingToDestination, Paused: true), new SourceAgv(new AgvId("AGV-1"))), null, n => n.Split(':')[1]);
+        var running = TransportSnapshot.From(Listing(4, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.MovingToDestination, Paused: true), new SourceAgv(new AgvSerialNumber("AG0001"))), null, n => n.Split(':')[1]);
 
         Assert.Equal(new TransportSnapshot(3, "ST0001", "AA0001", NeededBy, "delivery", "kanban", [new CargoCountView("DR-5", 1), new CargoCountView(null, 1)], "waiting", null, Paused: false), waiting);
         // 頼んだ側から中身を聞けなかったものは、目的がわからず、運ぶものは数だけ
-        Assert.Equal(new TransportSnapshot(4, "AGV-1", "AA0001", NeededBy, null, null, [new CargoCountView(null, 2)], "movingToDestination", "AGV-1", Paused: true), running);
+        Assert.Equal(new TransportSnapshot(4, "AG0001", "AA0001", NeededBy, null, null, [new CargoCountView(null, 2)], "movingToDestination", "AG0001", Paused: true), running);
         Assert.Null(waiting.Plate);
     }
 
@@ -372,7 +372,7 @@ public sealed class ScreenFeedTests : IDisposable
     public void 受け渡しの許可を断った搬送にはわけと消耗品を付け変われば違う様子とみなす()
     {
         var refusal = new RefusedTransfer(new TransportId(3), new DeviceSerialNumber("AA0001"), TransferRefusalReason.NotEnoughFreeSlots, [new ConsumableId("T-1")]);
-        var listing = Listing(3, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.TransferringAtDestination, Paused: false));
+        var listing = Listing(3, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.TransferringAtDestination, Paused: false));
 
         var refused = TransportSnapshot.From(listing, null, n => n, refusal: refusal);
         var same = TransportSnapshot.From(listing, null, n => n, refusal: refusal with { Consumables = [new ConsumableId("T-1")] });
@@ -392,9 +392,9 @@ public sealed class ScreenFeedTests : IDisposable
     {
         static string? NotReady(string agv) => "positionReset";
 
-        var interrupted = TransportSnapshot.From(Listing(5, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.Interrupted, Paused: false)), null, n => n, NotReady);
-        var duringTransfer = TransportSnapshot.From(Listing(6, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.InterruptedDuringTransfer, Paused: false)), null, n => n, NotReady);
-        var running = TransportSnapshot.From(Listing(7, new AssignedTo(new AgvId("AGV-1"), AssignedTransportStage.MovingToSource, Paused: false)), null, n => n, NotReady);
+        var interrupted = TransportSnapshot.From(Listing(5, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.Interrupted, Paused: false)), null, n => n, NotReady);
+        var duringTransfer = TransportSnapshot.From(Listing(6, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.InterruptedDuringTransfer, Paused: false)), null, n => n, NotReady);
+        var running = TransportSnapshot.From(Listing(7, new AssignedTo(new AgvSerialNumber("AG0001"), AssignedTransportStage.MovingToSource, Paused: false)), null, n => n, NotReady);
 
         Assert.Equal(("interrupted", "positionReset"), (interrupted.Stage, interrupted.NotReady));
         Assert.Equal(("interruptedDuringTransfer", "positionReset"), (duringTransfer.Stage, duringTransfer.NotReady));

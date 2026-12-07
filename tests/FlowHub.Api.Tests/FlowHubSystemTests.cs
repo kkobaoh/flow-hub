@@ -40,9 +40,9 @@ namespace FlowHub.Api.Tests;
 /// </summary>
 public sealed class FlowHubSystemTests : IAsyncDisposable
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
-    private static readonly AgvId Agv3 = new("AGV-3");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
+    private static readonly AgvSerialNumber Agv3 = new("AG0003");
     private static readonly PanelId A = new("A");
     private static readonly PanelId S = new("S");
     private static readonly PanelId D = new("D");
@@ -110,7 +110,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     /// </summary>
     /// <param name="trafficAgvs">交通整理に登録する AGV。</param>
     /// <param name="dispatchingAgvs">配車に登録する AGV。</param>
-    private async Task SeedAsync(AgvId[] trafficAgvs, AgvId[] dispatchingAgvs)
+    private async Task SeedAsync(AgvSerialNumber[] trafficAgvs, AgvSerialNumber[] dispatchingAgvs)
     {
         var options = Database;
         var map = await MapDatabase.OpenAsync(b => Databases.Configure(b, options, MapDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
@@ -415,7 +415,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal("published", (string?)JsonNode.Parse(await savedPublish.Content.ReadAsStringAsync(Token))!["result"]);
         Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [publishDraft with { Enabled = false }], Token));
         var enableStart = new PermissionChange("viewer", "systemStart", true);
-        const string controlPath = "/agvs/AGV-1/control";
+        const string controlPath = "/agvs/AG0001/control";
         const string leaveDetached = """{"status":"assignmentPaused","panel":"A","heading":0}""";
         var basic = new PermissionChange("viewer", "controlBasic", true);
         var advanced = new PermissionChange("viewer", "controlAdvanced", true);
@@ -427,7 +427,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var allowedReturn = await Send(controlPath, leaveDetached, viewerToken);
         Assert.Equal(HttpStatusCode.OK, allowedReturn.StatusCode);
         var resetNumber = (await CommandsAsync(client, -1)).Single()!["number"];
-        using var positioned = await Send("/agv/AGV-1/notifications", $$"""{ "type": "positionResetCompleted", "number": {{resetNumber}} }""", viewerToken);
+        using var positioned = await Send("/agv/AG0001/notifications", $$"""{ "type": "positionResetCompleted", "number": {{resetNumber}} }""", viewerToken);
         positioned.EnsureSuccessStatusCode();
         const string auto = """{"status":"auto"}""";
         using var deniedBasic = await Send(controlPath, auto, viewerToken);
@@ -439,7 +439,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, allowedBasic.StatusCode);
         using var paused = await Send(controlPath, """{"status":"assignmentPaused"}""", viewerToken);
         Assert.Equal(HttpStatusCode.OK, paused.StatusCode);
-        using var deniedEmergencyStop = await Send("/agvs/AGV-1/emergency-stop", "{}", viewerToken);
+        using var deniedEmergencyStop = await Send("/agvs/AG0001/emergency-stop", "{}", viewerToken);
         Assert.Equal(HttpStatusCode.Forbidden, deniedEmergencyStop.StatusCode);
         var manualRequests = new[]
         {
@@ -450,7 +450,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         using var anonymousManual = new HttpClient { BaseAddress = client.BaseAddress };
         foreach (var (permission, operation, body) in manualRequests)
         {
-            var path = $"/agvs/AGV-9/manual/{operation}";
+            var path = $"/agvs/AG0009/manual/{operation}";
             Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymousManual, path, body)).Status);
             var change = new PermissionChange("viewer", permission, true);
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change], Token));
@@ -458,7 +458,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             Assert.Equal(HttpStatusCode.BadRequest, invalidManual.StatusCode);
             foreach (var (required, route, command) in manualRequests)
             {
-                using var response = await Send($"/agvs/AGV-9/manual/{route}", command, viewerToken);
+                using var response = await Send($"/agvs/AG0009/manual/{route}", command, viewerToken);
                 Assert.Equal(required == permission ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden, response.StatusCode);
             }
             Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(adminLogin.Session, [change with { Enabled = false }], Token));
@@ -467,8 +467,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         }
         var recoveryRequests = new[]
         {
-            ("alarmClear", "/agvs/AGV-9/alarm-clear", "{}"),
-            ("positionReset", "/agvs/AGV-9/position-reset", """{"panel":"A","heading":0}"""),
+            ("alarmClear", "/agvs/AG0009/alarm-clear", "{}"),
+            ("positionReset", "/agvs/AG0009/position-reset", """{"panel":"A","heading":0}"""),
         };
         using var anonymousRecovery = new HttpClient { BaseAddress = client.BaseAddress };
         foreach (var (permission, path, body) in recoveryRequests)
@@ -549,7 +549,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedType = await Send(path, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedType.StatusCode);
         }
-        foreach (var path in new[] { "/agv-registrations", "/agv-registrations/AGV-1/edit", "/agv-registrations/AGV-1/align", "/agv-registrations/AGV-1/delete" })
+        foreach (var path in new[] { "/agv-registrations", "/agv-registrations/AG0001/edit", "/agv-registrations/AG0001/align", "/agv-registrations/AG0001/delete" })
         {
             using var deniedRegistration = await Send(path, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedRegistration.StatusCode);
@@ -577,9 +577,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var vehicleActions = new[]
         {
             ("agvAdd", "/agv-registrations", HttpStatusCode.BadRequest),
-            ("agvEdit", "/agv-registrations/AGV-9/edit", HttpStatusCode.BadRequest),
-            ("agvDelete", "/agv-registrations/AGV-9/delete", HttpStatusCode.OK),
-            ("agvAlign", "/agv-registrations/AGV-9/align", HttpStatusCode.OK),
+            ("agvEdit", "/agv-registrations/AG0009/edit", HttpStatusCode.BadRequest),
+            ("agvDelete", "/agv-registrations/AG0009/delete", HttpStatusCode.OK),
+            ("agvAlign", "/agv-registrations/AG0009/align", HttpStatusCode.OK),
         };
         foreach (var permission in new[] { "agvAdd", "agvEdit", "agvDelete", "agvAlign", "processTypeAdd" })
         {
@@ -788,7 +788,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         return await client.SendAsync(request, Token);
     }
 
-    private static async Task<JsonArray> CommandsAsync(HttpClient client, long lastReceived, string agv = "AGV-1")
+    private static async Task<JsonArray> CommandsAsync(HttpClient client, long lastReceived, string agv = "AG0001")
     {
         using var response = await client.GetAsync(new Uri($"/agv/{agv}/commands?lastReceived={lastReceived}", UriKind.Relative), Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -806,13 +806,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(Agv2)); // 登録していない
         Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(Agv3));
         var warnings = _logs.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message).ToArray();
-        Assert.Contains(warnings, m => m.Contains("AGV-2", StringComparison.Ordinal) && m.Contains("配車", StringComparison.Ordinal));
-        Assert.Contains(warnings, m => m.Contains("AGV-3", StringComparison.Ordinal) && m.Contains("交通整理", StringComparison.Ordinal));
+        Assert.Contains(warnings, m => m.Contains("AG0002", StringComparison.Ordinal) && m.Contains("配車", StringComparison.Ordinal));
+        Assert.Contains(warnings, m => m.Contains("AG0003", StringComparison.Ordinal) && m.Contains("交通整理", StringComparison.Ordinal));
 
         var notices = system.Notices.Recent;
         Assert.All(notices, n => Assert.Equal("AGV の登録が食い違っています", n.Title));
-        Assert.Contains(notices, n => n.Detail.Contains("AGV-2", StringComparison.Ordinal) && n.Detail.Contains("走行", StringComparison.Ordinal));
-        Assert.Contains(notices, n => n.Detail.Contains("AGV-3", StringComparison.Ordinal) && n.Detail.Contains("配車", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Detail.Contains("AG0002", StringComparison.Ordinal) && n.Detail.Contains("走行", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Detail.Contains("AG0003", StringComparison.Ordinal) && n.Detail.Contains("配車", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -837,14 +837,14 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var notified = await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
             Token);
 
         // 充電残量の通知が届くまでは、搬送を割り当てない
         Assert.Empty(await CommandsAsync(client, (long)reset["number"]!));
         using var battery = await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent("""{ "type": "battery", "percent": 90 }""", Encoding.UTF8, "application/json"),
             Token);
         var commands = await CommandsAsync(client, (long)reset["number"]!);
@@ -863,13 +863,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         // AGV（シミュレーター）は、起動したら、切り離しのうちに充電残量を知らせる
         using var early = await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent("""{ "type": "battery", "percent": 100 }""", Encoding.UTF8, "application/json"),
             Token);
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var notified = await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
             Token);
         var commands = await CommandsAsync(client, (long)reset["number"]!);
@@ -1137,11 +1137,11 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
-        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/agvs/AGV-1/control", """{"status":"auto"}""")).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/agvs/AGV-1/control", """{"status":"auto","panel":"A","heading":90}""")).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/agvs/AG0001/control", """{"status":"auto"}""")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/agvs/AG0001/control", """{"status":"auto","panel":"A","heading":90}""")).Status);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
-        var (status, result) = await OperateAsync(client, "/agvs/AGV-1/control", """{ "status": "auto", "panel": "A", "heading": 90 }""");
+        var (status, result) = await OperateAsync(client, "/agvs/AG0001/control", """{ "status": "auto", "panel": "A", "heading": 90 }""");
         var commands = await CommandsAsync(client, -1);
 
         Assert.Equal(HttpStatusCode.OK, status);
@@ -1155,17 +1155,17 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        const string stop = "/agvs/AGV-1/emergency-stop";
+        const string stop = "/agvs/AG0001/emergency-stop";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
         Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, stop, "{}")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, stop, "{}")).Status);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
-        var notManual = await OperateAsync(client, "/agvs/AGV-1/manual/move", """{ "destination": "S" }"""); // 切り離し中
-        var noPosition = await OperateAsync(client, "/agvs/AGV-1/control", """{ "status": "auto" }""");
-        var offMap = await OperateAsync(client, "/agvs/AGV-1/control", """{ "status": "auto", "panel": "NOWHERE", "heading": 0 }""");
-        var unknownStatus = await OperateAsync(client, "/agvs/AGV-1/control", """{ "status": "sleep" }""");
-        var unknownAgv = await OperateAsync(client, "/agvs/AGV-9/emergency-stop", "{}");
+        var notManual = await OperateAsync(client, "/agvs/AG0001/manual/move", """{ "destination": "S" }"""); // 切り離し中
+        var noPosition = await OperateAsync(client, "/agvs/AG0001/control", """{ "status": "auto" }""");
+        var offMap = await OperateAsync(client, "/agvs/AG0001/control", """{ "status": "auto", "panel": "NOWHERE", "heading": 0 }""");
+        var unknownStatus = await OperateAsync(client, "/agvs/AG0001/control", """{ "status": "sleep" }""");
+        var unknownAgv = await OperateAsync(client, "/agvs/AG0009/emergency-stop", "{}");
 
         Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), notManual);
         Assert.Equal(HttpStatusCode.BadRequest, noPosition.Status);
@@ -1175,12 +1175,12 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.Conflict, "notAllowed"), await OperateAsync(client, stop, "{}"));
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
-        using var resetCompleted = await client.PostAsync(new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+        using var resetCompleted = await client.PostAsync(new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"), Token);
         resetCompleted.EnsureSuccessStatusCode();
         Assert.Equal((HttpStatusCode.OK, "accepted"), await OperateAsync(client, stop, "{}"));
-        Assert.Equal((HttpStatusCode.OK, "accepted"), await OperateAsync(client, "/agvs/AGV-1/alarm-clear", "{}"));
-        Assert.Equal((HttpStatusCode.OK, "accepted"), await OperateAsync(client, "/agvs/AGV-1/position-reset", """{"panel":"A","heading":90}"""));
+        Assert.Equal((HttpStatusCode.OK, "accepted"), await OperateAsync(client, "/agvs/AG0001/alarm-clear", "{}"));
+        Assert.Equal((HttpStatusCode.OK, "accepted"), await OperateAsync(client, "/agvs/AG0001/position-reset", """{"panel":"A","heading":90}"""));
     }
 
     [Fact]
@@ -1193,12 +1193,12 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using var completed = await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
             Token);
 
-        var already = await OperateAsync(client, "/agvs/AGV-1/manual/move", """{ "destination": "A", "arrival": 0 }""");
-        var turn = await OperateAsync(client, "/agvs/AGV-1/manual/move", """{ "destination": "A", "arrival": 90 }""");
+        var already = await OperateAsync(client, "/agvs/AG0001/manual/move", """{ "destination": "A", "arrival": 0 }""");
+        var turn = await OperateAsync(client, "/agvs/AG0001/manual/move", """{ "destination": "A", "arrival": 90 }""");
 
         Assert.Equal((HttpStatusCode.OK, "alreadyThere"), already);
         Assert.Equal((HttpStatusCode.OK, "accepted"), turn);
@@ -1595,13 +1595,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await system.Dispatching.ChangeControlStatusAsync(Agv1, ControlStatus.AssignmentPaused, PositionReset.To(new PanelId("A"), new Heading(0)), Token);
         var reset = (await CommandsAsync(client, -1)).Single()!;
         using (await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent($$"""{ "type": "positionResetCompleted", "number": {{reset["number"]}} }""", Encoding.UTF8, "application/json"),
             Token))
         {
         }
 
-        // A を P1 に置き換えた版（A にいる AGV-1 は、いるパネルがなくなる）
+        // A を P1 に置き換えた版（A にいる AG0001 は、いるパネルがなくなる）
         var original = (await GetJsonAsync(client, "/map/draft"))["draft"]!.ToJsonString();
         var draft = original.Replace("\"A\"", "\"P1\"", StringComparison.Ordinal);
         var stale = await PostJsonAsync(client, "/map/draft/publish", $$"""{ "revision": 5, "draft": {{draft}} }""");
@@ -1609,7 +1609,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         Assert.Equal("stale", (string)stale["result"]!);
         Assert.Equal("problems", (string)refused["result"]!);
-        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("AGV AGV-1 がいるパネル A", StringComparison.Ordinal));
+        Assert.Contains(refused["problems"]!.AsArray(), p => ((string)p!).Contains("AGV AG0001 がいるパネル A", StringComparison.Ordinal));
         var agv = system.Traffic.GetAgv(Agv1);
         Assert.Equal((ControlStatus.AssignmentPaused, AgvPosition.At(new PanelId("A"), new Heading(0))), (agv.Control, agv.Position)); // 何も変えていない
 
@@ -1733,7 +1733,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     [Fact]
     public async Task AGVの種類を加え変え消し変えた値は動いているAGVに効く()
     {
-        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]); // 種類 small を AGV-1 が使う
+        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]); // 種類 small を AG0001 が使う
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
@@ -1782,29 +1782,29 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedConsumablesAsync(); // キャリアの種類 X
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        const string registration = """{ "id": "AGV-5", "type": "small", "carrier": "X" }""";
+        const string registration = """{ "id": "AG0005", "type": "small", "carrier": "X" }""";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
         Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/agv-registrations", registration)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/agv-registrations", registration)).Status);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await OperateAsync(client, "/agv-types", """{ "id": "large", "name": "大きい", "forward": 800, "backward": 400, "rotation": 90, "special": true }""");
 
-        var added = await OperateAsync(client, "/agv-registrations", """{ "id": "AGV-5", "type": "small", "carrier": "X" }""");
-        var again = await OperateAsync(client, "/agv-registrations", """{ "id": "AGV-5", "type": "small", "carrier": "X" }""");
-        var unknownCarrier = await OperateAsync(client, "/agv-registrations", """{ "id": "AGV-6", "type": "small", "carrier": "Q" }""");
-        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-5")).Control); // 加えた AGV は切り離しから
-        var changed = await OperateAsync(client, "/agv-registrations/AGV-5/edit", """{ "type": "large", "carrier": "X" }""");
-        Assert.True(system.Traffic.GetAgv(new AgvId("AGV-5")).CanTravelSpecialTransfer); // 変えた種類が、動かす AGV に効いた
-        Assert.Equal(new AgvRegistrationView("AGV-5", "large", "X", "both"), RegistrationOf(system, "AGV-5"));
-        var deleted = await OperateAsync(client, "/agv-registrations/AGV-5/delete", "{}");
+        var added = await OperateAsync(client, "/agv-registrations", """{ "id": "AG0005", "type": "small", "carrier": "X" }""");
+        var again = await OperateAsync(client, "/agv-registrations", """{ "id": "AG0005", "type": "small", "carrier": "X" }""");
+        var unknownCarrier = await OperateAsync(client, "/agv-registrations", """{ "id": "AG0006", "type": "small", "carrier": "Q" }""");
+        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0005")).Control); // 加えた AGV は切り離しから
+        var changed = await OperateAsync(client, "/agv-registrations/AG0005/edit", """{ "type": "large", "carrier": "X" }""");
+        Assert.True(system.Traffic.GetAgv(new AgvSerialNumber("AG0005")).CanTravelSpecialTransfer); // 変えた種類が、動かす AGV に効いた
+        Assert.Equal(new AgvRegistrationView("AG0005", "large", "X", "both"), RegistrationOf(system, "AG0005"));
+        var deleted = await OperateAsync(client, "/agv-registrations/AG0005/delete", "{}");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), added);
         Assert.Equal((HttpStatusCode.OK, "idTaken"), again);
         Assert.Equal(HttpStatusCode.BadRequest, unknownCarrier.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), changed);
         Assert.Equal((HttpStatusCode.OK, "deleted"), deleted);
-        Assert.Null(RegistrationOf(system, "AGV-5"));
-        Assert.DoesNotContain(system.Traffic.ListAgvs(), a => a.Id.Value == "AGV-5");
+        Assert.Null(RegistrationOf(system, "AG0005"));
+        Assert.DoesNotContain(system.Traffic.ListAgvs(), a => a.Id.Value == "AG0005");
     }
 
     [Fact]
@@ -1816,35 +1816,35 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         using var agv = new HttpClient { BaseAddress = client.BaseAddress };
-        Assert.Empty(await CommandsAsync(agv, -1, "AGV-9"));
+        Assert.Empty(await CommandsAsync(agv, -1, "AG0009"));
         // 知らせは、リクエストのあとの後始末で届く（応答が返ってから届くことがある）
-        Assert.True(await EventuallyAsync(() => RegistrationOf(system, "AGV-9") is not null));
-        Assert.Equal(new AgvRegistrationView("AGV-9", null, null, "unconfigured"), RegistrationOf(system, "AGV-9"));
-        Assert.Contains(system.Notices.Recent, n => n.Title == "AGV を登録しました" && n.Detail.Contains("AGV-9", StringComparison.Ordinal));
+        Assert.True(await EventuallyAsync(() => RegistrationOf(system, "AG0009") is not null));
+        Assert.Equal(new AgvRegistrationView("AG0009", null, null, "unconfigured"), RegistrationOf(system, "AG0009"));
+        Assert.Contains(system.Notices.Recent, n => n.Title == "AGV を登録しました" && n.Detail.Contains("AG0009", StringComparison.Ordinal));
 
-        var configured = await OperateAsync(client, "/agv-registrations/AGV-9/edit", """{ "type": "small", "carrier": "X" }""");
+        var configured = await OperateAsync(client, "/agv-registrations/AG0009/edit", """{ "type": "small", "carrier": "X" }""");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), configured);
-        Assert.Equal(new AgvRegistrationView("AGV-9", "small", "X", "both"), RegistrationOf(system, "AGV-9"));
-        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-9")).Control);
+        Assert.Equal(new AgvRegistrationView("AG0009", "small", "X", "both"), RegistrationOf(system, "AG0009"));
+        Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0009")).Control);
     }
 
     [Fact]
     public async Task 登録が食い違っているAGVを足りない側に登録してそろえる()
     {
-        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv2]); // AGV-1 は走行だけ、AGV-2 は配車だけ
+        await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv2]); // AG0001 は走行だけ、AG0002 は配車だけ
         await SeedConsumablesAsync();
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
-        var trafficOnly = await OperateAsync(client, "/agv-registrations/AGV-1/align", """{ "carrier": "X" }""");
-        var dispatchOnly = await OperateAsync(client, "/agv-registrations/AGV-2/align", """{ "type": "small" }""");
+        var trafficOnly = await OperateAsync(client, "/agv-registrations/AG0001/align", """{ "carrier": "X" }""");
+        var dispatchOnly = await OperateAsync(client, "/agv-registrations/AG0002/align", """{ "type": "small" }""");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), trafficOnly);
         Assert.Equal((HttpStatusCode.OK, "saved"), dispatchOnly);
-        Assert.Equal("both", RegistrationOf(system, "AGV-1")!.Registration);
-        Assert.Equal("both", RegistrationOf(system, "AGV-2")!.Registration);
+        Assert.Equal("both", RegistrationOf(system, "AG0001")!.Registration);
+        Assert.Equal("both", RegistrationOf(system, "AG0002")!.Registration);
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(Agv1).Control); // そろえた AGV は切り離しから
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(Agv2).Control);
     }
@@ -1946,13 +1946,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
         var first = await agvs.NextAsync();
         using var notified = await client.PostAsync(
-            new Uri("/agv/AGV-1/notifications", UriKind.Relative),
+            new Uri("/agv/AG0001/notifications", UriKind.Relative),
             new StringContent("""{ "type": "battery", "percent": 57 }""", Encoding.UTF8, "application/json"),
             Token);
         var changed = await agvs.NextAsync();
 
         var agv = Assert.Single(first.Agvs);
-        Assert.Equal(new AgvSnapshot("AGV-1", null, null, "unregistered", "detached", false, null), agv); // 新しく登録した AGV は、切り離しで位置がわからない
+        Assert.Equal(new AgvSnapshot("AG0001", null, null, "unregistered", "detached", false, null), agv); // 新しく登録した AGV は、切り離しで位置がわからない
         Assert.True(changed.Version > first.Version);
         Assert.Equal(57, Assert.Single(changed.Agvs).BatteryPercent);
     }

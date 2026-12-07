@@ -16,12 +16,12 @@ namespace FlowHub.Traffic.Tests;
 /// <remarks>
 /// 全台の計画が正しければ輪はできないので、計画の部品を「輪になる計画を返す」代わりに差し替える。
 /// 一本道 P1 →(0度) P2 →(0度) P3 で、P2 の南（90度）に待機パネル S がある。
-/// AGV-1 は P1 から P3 へ、AGV-2 は P3 から P1 へ向かい、それぞれ相手が予約している今いるパネルを待つ。
+/// AG0001 は P1 から P3 へ、AG0002 は P3 から P1 へ向かい、それぞれ相手が予約している今いるパネルを待つ。
 /// </remarks>
 public class WaitCycleWatchTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Start = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
@@ -97,7 +97,7 @@ public class WaitCycleWatchTests
     }
 
     /// <summary>
-    /// 輪になる計画を返す代わり。AGV-1 が P1、AGV-2 が P3 にいるあいだは、AGV-1 は P1→P2→P3、AGV-2 は P3→P2→P1 へ、
+    /// 輪になる計画を返す代わり。AG0001 が P1、AG0002 が P3 にいるあいだは、AG0001 は P1→P2→P3、AG0002 は P3→P2→P1 へ、
     /// それぞれ1つの区間で進む計画にする。どちらかが動いたら（逃がしたあとなど）、本物の計画に任せる。
     /// </summary>
     private sealed class CrossingPlanner : IPathPlanner
@@ -147,7 +147,7 @@ public class WaitCycleWatchTests
         return store;
     }
 
-    private static async Task ReadyAsync(TrafficService service, AgvId agv, Pose pose)
+    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose)
     {
         service.RegisterAgv(agv, Motion);
         await service.ResetPositionAsync(agv, pose, None);
@@ -155,7 +155,7 @@ public class WaitCycleWatchTests
         await service.HandlePositionResetCompletedAsync(agv, 1, None);
     }
 
-    /// <summary>AGV-1（搬送中、必要時刻あり）と AGV-2（搬送なし）が、互いに相手の今いるパネルを待っている。</summary>
+    /// <summary>AG0001（搬送中、必要時刻あり）と AG0002（搬送なし）が、互いに相手の今いるパネルを待っている。</summary>
     private static async Task<(TrafficService Service, ManualTimeProvider Clock, RecordingPublisher Events, CrossingPlanner Planner)> CrossingAsync()
     {
         var clock = new ManualTimeProvider();
@@ -170,7 +170,7 @@ public class WaitCycleWatchTests
         return (service, clock, events, planner);
     }
 
-    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvId agv, long lastReceived) =>
+    private static async Task<MotionCommand?> MotionOf(TrafficService service, AgvSerialNumber agv, long lastReceived) =>
         (await service.HandleCommandRequestAsync(agv, lastReceived, None)).OfType<MotionCommand>().SingleOrDefault();
 
     [Fact]
@@ -210,7 +210,7 @@ public class WaitCycleWatchTests
         clock.Advance(Delay);
         clock.Advance(Delay);
 
-        // AGV-2 は P3 から P2 へ前進し、南へ回って S へ前進する
+        // AG0002 は P3 から P2 へ前進し、南へ回って S へ前進する
         long last = 1;
         while (service.GetAgv(Agv2).Position != AgvPosition.At(new PanelId("S"), new Heading(90)))
         {
@@ -234,7 +234,7 @@ public class WaitCycleWatchTests
         }
 
         Assert.Equal(P("P1"), service.DestinationOf(Agv2));
-        Assert.NotNull(await MotionOf(service, Agv1, 1)); // 輪が解けて、AGV-1 も進める
+        Assert.NotNull(await MotionOf(service, Agv1, 1)); // 輪が解けて、AG0001 も進める
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public class WaitCycleWatchTests
     {
         var (service, clock, events, _) = await CrossingAsync();
 
-        await service.StopAgvAsync(Agv2, "cancel", None); // AGV-2 の行き先をなくす（待たなくなる）
+        await service.StopAgvAsync(Agv2, "cancel", None); // AG0002 の行き先をなくす（待たなくなる）
         clock.Advance(Delay);
 
         Assert.Empty(events.Published.OfType<WaitCycleDetected>());
@@ -270,7 +270,7 @@ public class WaitCycleWatchTests
     public async Task どのAGVも逃がせなければ最初の1回だけ知らせて試し直す()
     {
         var (service, clock, events, _) = await CrossingAsync();
-        await ReadyAsync(service, new AgvId("AGV-3"), new Pose("S", 90)); // 待機パネルがふさがっている
+        await ReadyAsync(service, new AgvSerialNumber("AG0003"), new Pose("S", 90)); // 待機パネルがふさがっている
 
         clock.Advance(Delay);
         clock.Advance(Delay);

@@ -49,7 +49,7 @@ public static class AgvEndpoints
             return Results.BadRequest();
         }
 
-        var id = new AgvId(agvId);
+        var id = new AgvSerialNumber(agvId);
         var deadline = timeProvider.GetUtcNow() + options.CommandWait;
         if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvLinkContact.Unconfigured)
         {
@@ -90,7 +90,7 @@ public static class AgvEndpoints
     /// </summary>
     private static async Task<IResult> GetPositionAsync(IAgvLink traffic, string agvId, CancellationToken cancellationToken)
     {
-        var id = new AgvId(agvId);
+        var id = new AgvSerialNumber(agvId);
         if (await traffic.ContactAsync(id, cancellationToken).ConfigureAwait(false) == AgvLinkContact.Unconfigured)
         {
             return Results.NoContent(); // 種類が決まっていない AGV の位置は、わからない
@@ -109,7 +109,7 @@ public static class AgvEndpoints
     /// </summary>
     private static async Task<IResult> PostNotificationAsync(IAgvLink traffic, IGatewayAlerts alerts, string agvId, HttpRequest request, CancellationToken cancellationToken)
     {
-        var id = new AgvId(agvId);
+        var id = new AgvSerialNumber(agvId);
         switch (traffic.Sender(id))
         {
             case AgvLinkSender.Registered:

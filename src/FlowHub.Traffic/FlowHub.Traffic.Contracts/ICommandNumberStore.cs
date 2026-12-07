@@ -6,8 +6,8 @@ namespace FlowHub.Traffic.Contracts;
 public interface ICommandNumberStore
 {
     /// <summary>次に付ける番号。まだ番号を付けたことがなければ 1。</summary>
-    long NextNumberOf(AgvId id);
+    long NextNumberOf(AgvSerialNumber id);
 
     /// <summary>次に付ける番号を保存する。</summary>
-    void Save(AgvId id, long nextNumber);
+    void Save(AgvSerialNumber id, long nextNumber);
 }

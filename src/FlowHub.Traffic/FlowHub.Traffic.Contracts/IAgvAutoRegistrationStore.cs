@@ -6,7 +6,7 @@ namespace FlowHub.Traffic.Contracts;
 public interface IAgvAutoRegistrationStore
 {
     /// <summary>種類を決めないまま、切り離しの AGV として登録する（もう登録してあれば、何もしない）。</summary>
-    Task AddUnconfiguredAgvAsync(AgvId id, CancellationToken cancellationToken);
+    Task AddUnconfiguredAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 }
 
 /// <summary>AGV を、動かす AGV から外した結果。</summary>

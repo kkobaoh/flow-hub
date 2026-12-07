@@ -9,7 +9,7 @@ namespace FlowHub.Traffic.Tests;
 
 public class AgvCarrierTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private const long NoneReceived = -1;
 
     private static readonly Panel Transfer = new(new PanelId("T"), PanelType.Transfer, HasChargingPin: false);

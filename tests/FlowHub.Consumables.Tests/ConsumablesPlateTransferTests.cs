@@ -162,7 +162,7 @@ public class ConsumablesPlateTransferTests
         await LoadAndUnloadAsync(f, [A1, A2]);
 
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: true, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), None);
 
         Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);
         Assert.Null(f.Service.PlateRequest(f.Request));
@@ -455,7 +455,7 @@ public class ConsumablesPlateTransferTests
         await f.Service.OnTransferPermissionRequestedAsync(RecoveryPermission(recovering, Endpoints.Device(Device), TransferSide.Load), None);
 
         await f.Service.OnTransportCanceledAsync(
-            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), recovering, ConsumablesService.Requester, new AgvId("AGV-1"), Loaded: false, CargoLost: true), None);
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), recovering, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
         f.Service.NotePlateRecoveryCanceled(Device, 1); // 搬送計画が、取りやめを受けて呼ぶ
 
         Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);

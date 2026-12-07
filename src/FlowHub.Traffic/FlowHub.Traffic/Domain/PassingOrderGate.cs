@@ -34,9 +34,9 @@ internal static class PlanningMapFactory
 /// 同じパネルを2回通る AGV も扱える。計画にない AGV（動かせない障害物など）は、通り終えることがないものとする。
 /// </remarks>
 /// <param name="remainingPanelsOf">AGV がこれから使うパネルの並び。わからなければ null。</param>
-internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> remainingPanelsOf) : ITurnGate
+internal sealed class PassingOrderGate(Func<AgvSerialNumber, IReadOnlyList<PanelId>?> remainingPanelsOf) : ITurnGate
 {
-    private Dictionary<PanelId, IReadOnlyList<AgvId>> _order = [];
+    private Dictionary<PanelId, IReadOnlyList<AgvSerialNumber>> _order = [];
 
     /// <summary>計画を立て直したら、通る順番を入れ替える。</summary>
     public void Update(IReadOnlyDictionary<string, IReadOnlyList<string>> passingOrder)
@@ -44,7 +44,7 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
         ArgumentNullException.ThrowIfNull(passingOrder);
         _order = passingOrder.ToDictionary(
             pair => new PanelId(pair.Key),
-            pair => (IReadOnlyList<AgvId>)pair.Value.Select(owner => new AgvId(owner)).ToArray());
+            pair => (IReadOnlyList<AgvSerialNumber>)pair.Value.Select(owner => new AgvSerialNumber(owner)).ToArray());
     }
 
     /// <summary>
@@ -52,7 +52,7 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
     /// その AGV の前の順番の位置は捨てる。
     /// </summary>
     /// <param name="planned">足した計画の、ノードごとの通る順番。足した AGV のぶんだけを使う（ほかの AGV の順番は使わない）。</param>
-    public void Append(AgvId agv, IReadOnlyDictionary<string, IReadOnlyList<string>> planned)
+    public void Append(AgvSerialNumber agv, IReadOnlyDictionary<string, IReadOnlyList<string>> planned)
     {
         ArgumentNullException.ThrowIfNull(planned);
         var order = _order.ToDictionary(pair => pair.Key, pair => pair.Value.Where(owner => owner != agv).ToList());
@@ -74,18 +74,18 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
             queue.AddRange(Enumerable.Repeat(agv, visits));
         }
 
-        _order = order.Where(pair => pair.Value.Count > 0).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<AgvId>)pair.Value.ToArray());
+        _order = order.Where(pair => pair.Value.Count > 0).ToDictionary(pair => pair.Key, pair => (IReadOnlyList<AgvSerialNumber>)pair.Value.ToArray());
     }
 
-    public bool IsMyTurn(AgvId agv, IReadOnlyList<PanelId> panels) => Ahead(agv, panels).Count == 0;
+    public bool IsMyTurn(AgvSerialNumber agv, IReadOnlyList<PanelId> panels) => Ahead(agv, panels).Count == 0;
 
     /// <summary>
     /// そのパネルの並びのうち、自分より先に通る予定で、まだ通り終えていない AGV（待ちのグラフで、待っている相手）。
     /// </summary>
-    public IReadOnlyList<AgvId> Ahead(AgvId agv, IReadOnlyList<PanelId> panels)
+    public IReadOnlyList<AgvSerialNumber> Ahead(AgvSerialNumber agv, IReadOnlyList<PanelId> panels)
     {
         ArgumentNullException.ThrowIfNull(panels);
-        var ahead = new List<AgvId>();
+        var ahead = new List<AgvSerialNumber>();
         foreach (var panel in panels.Distinct())
         {
             if (TurnOf(panel) is { } owner && owner != agv && !ahead.Contains(owner))
@@ -98,7 +98,7 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
     }
 
     /// <summary>そのパネルを、今通ってよい AGV。順番の決まりがないか、みな通り終えていれば null。</summary>
-    private AgvId? TurnOf(PanelId panel)
+    private AgvSerialNumber? TurnOf(PanelId panel)
     {
         if (!_order.TryGetValue(panel, out var queue))
         {
@@ -124,6 +124,6 @@ internal sealed class PassingOrderGate(Func<AgvId, IReadOnlyList<PanelId>?> rema
     }
 
     /// <summary>その AGV が、これからそのパネルを使う回数。わからなければ、通り終えることがないものとする。</summary>
-    private int RemainingVisits(AgvId owner, PanelId panel) =>
+    private int RemainingVisits(AgvSerialNumber owner, PanelId panel) =>
         remainingPanelsOf(owner) is { } panels ? panels.Count(p => p == panel) : int.MaxValue;
 }

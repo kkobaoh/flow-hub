@@ -17,8 +17,8 @@ namespace FlowHub.Dispatching.Tests;
 /// </remarks>
 public class DispatchingChargingPortTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly CarrierTypeId CarrierX = new("X");
     private static readonly PanelId A1 = new("A1");
     private static readonly PanelId A2 = new("A2");
@@ -61,7 +61,7 @@ public class DispatchingChargingPortTests
         return store;
     }
 
-    /// <summary>AGV-1 は A1、AGV-2 は A2 にいる。充電ポートは、どちらもほかの AGV が予約している。</summary>
+    /// <summary>AG0001 は A1、AG0002 は A2 にいる。充電ポートは、どちらもほかの AGV が予約している。</summary>
     private static (DispatchingService Service, FakeFleetTraffic Traffic, RecordingPublisher Events) Setup()
     {
         var traffic = new FakeFleetTraffic();
@@ -77,7 +77,7 @@ public class DispatchingChargingPortTests
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
 
-    private static Task LowBatteryAsync(DispatchingService service, AgvId agv, int percent) =>
+    private static Task LowBatteryAsync(DispatchingService service, AgvSerialNumber agv, int percent) =>
         service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(Meta(), agv, percent), None);
 
     private static Task ReleasedAsync(DispatchingService service, FakeFleetTraffic traffic, PanelId port)
@@ -86,7 +86,7 @@ public class DispatchingChargingPortTests
         return service.OnChargingPortReleasedAsync(new ChargingPortReleased(Meta(), port), None);
     }
 
-    private static PanelId[] ChargingMovesOf(FakeFleetTraffic traffic, AgvId agv) =>
+    private static PanelId[] ChargingMovesOf(FakeFleetTraffic traffic, AgvSerialNumber agv) =>
         traffic.Moves.Where(m => m.Agv == agv && m.CorrelationId == $"charge:{agv}").Select(m => m.To).ToArray();
 
     [Fact]
@@ -112,7 +112,7 @@ public class DispatchingChargingPortTests
         await ReleasedAsync(service, traffic, CP1);
 
         Assert.Equal([CP1], ChargingMovesOf(traffic, Agv2));
-        Assert.Empty(ChargingMovesOf(traffic, Agv1)); // AGV-2 が向かっている CP1 は使っているので、待ったまま
+        Assert.Empty(ChargingMovesOf(traffic, Agv1)); // AG0002 が向かっている CP1 は使っているので、待ったまま
     }
 
     [Fact]

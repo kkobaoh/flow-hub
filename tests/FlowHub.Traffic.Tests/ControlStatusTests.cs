@@ -15,8 +15,8 @@ namespace FlowHub.Traffic.Tests;
 /// </summary>
 public class ControlStatusTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
-    private static readonly AgvId Agv2 = new("AGV-2");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
@@ -49,7 +49,7 @@ public class ControlStatusTests
         return store;
     }
 
-    private static async Task ReadyAsync(TrafficService service, AgvId agv, Pose pose)
+    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose)
     {
         service.RegisterAgv(agv, Motion);
         await service.ResetPositionAsync(agv, pose, None);
@@ -57,7 +57,7 @@ public class ControlStatusTests
         await service.HandlePositionResetCompletedAsync(agv, 1, None);
     }
 
-    /// <summary>AGV-1 は N（180度）、AGV-2 は十字路の真ん中 M（270度）で待機中。</summary>
+    /// <summary>AG0001 は N（180度）、AG0002 は十字路の真ん中 M（270度）で待機中。</summary>
     private static async Task<TrafficService> TwoAgvsAsync()
     {
         var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), new FixedTimeProvider());
@@ -66,7 +66,7 @@ public class ControlStatusTests
         return service;
     }
 
-    private static Task<bool> ChangeAsync(TrafficService service, AgvId agv, ControlStatus status, Pose? position = null) =>
+    private static Task<bool> ChangeAsync(TrafficService service, AgvSerialNumber agv, ControlStatus status, Pose? position = null) =>
         service.ChangeControlStatusAsync(agv, status, position is null ? PositionReset.None : PositionReset.To(new PanelId(position.NodeId), new Heading(position.Heading)), None);
 
     // ---- 切り替えの条件 ----
@@ -86,7 +86,7 @@ public class ControlStatusTests
     public async Task 割り当て停止とオートには走っている間でも切り替えられる()
     {
         var service = await TwoAgvsAsync();
-        await service.MoveAgvAsync(Agv1, new PanelId("M"), MoveDeadline.None, "move", None); // M は AGV-2 がいるが、まずは走らせる
+        await service.MoveAgvAsync(Agv1, new PanelId("M"), MoveDeadline.None, "move", None); // M は AG0002 がいるが、まずは走らせる
 
         await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.None, "move", None);
         await ChangeAsync(service, Agv2, ControlStatus.AssignmentPaused);
@@ -183,7 +183,7 @@ public class ControlStatusTests
         await ChangeAsync(service, Agv2, ControlStatus.Locked);
         await ChangeAsync(service, Agv2, ControlStatus.Detached);
 
-        var accepted = await ChangeAsync(service, Agv2, ControlStatus.Auto, new Pose("N", 180)); // N には AGV-1 がいる
+        var accepted = await ChangeAsync(service, Agv2, ControlStatus.Auto, new Pose("N", 180)); // N には AG0001 がいる
         var commands = await service.HandleCommandRequestAsync(Agv2, 1, None);
 
         Assert.False(accepted);
@@ -268,6 +268,6 @@ public class ControlStatusTests
         var motion = (await service.HandleCommandRequestAsync(Agv1, 1, None)).OfType<MotionCommand>().SingleOrDefault();
 
         Assert.Equal(MoveResult.Waiting, whileLocked);
-        Assert.NotNull(motion); // 切り離したら計画を立て直し、塞がれていた AGV-1 が出発する
+        Assert.NotNull(motion); // 切り離したら計画を立て直し、塞がれていた AG0001 が出発する
     }
 }

@@ -97,7 +97,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     {
         await using var context = createContext();
         var rows = await context.Agvs.ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => new TrafficAgvRegistration(new AgvId(r.Id), r.TypeId is { } typeId ? AgvTypeChoice.Of(typeId) : AgvTypeChoice.Undecided))];
+        return [.. rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => new TrafficAgvRegistration(new AgvSerialNumber(r.Id), r.TypeId is { } typeId ? AgvTypeChoice.Of(typeId) : AgvTypeChoice.Undecided))];
     }
 
     public async Task AddAgvAsync(TrafficAgvRegistration registration, ControlStatus status, CancellationToken cancellationToken)
@@ -108,7 +108,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SetAgvTypeAsync(AgvId id, string typeId, CancellationToken cancellationToken)
+    public async Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken)
     {
         await using var context = createContext();
         var row = await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException($"{id} は DB に登録されていません。");
@@ -116,7 +116,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task RemoveAgvAsync(AgvId id, CancellationToken cancellationToken)
+    public async Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await using var context = createContext();
         if (await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } row)
@@ -142,7 +142,7 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
 
         return rows
             .OrderBy(r => r.Id, StringComparer.Ordinal)
-            .Select(r => new AgvConfiguration(new AgvId(r.Id), new MotionProfile(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
+            .Select(r => new AgvConfiguration(new AgvSerialNumber(r.Id), new MotionProfile(r.ForwardSpeedMmPerSecond, r.BackwardSpeedMmPerSecond, r.RotationSpeedDegreesPerSecond), r.CanTravelSpecialTransfer))
             .ToArray();
     }
 
@@ -158,38 +158,38 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     // ---- コントロールステータス ----
 
     /// <exception cref="InvalidOperationException">DB に登録されていない AGV のとき。</exception>
-    public ControlStatus StatusOf(AgvId id)
+    public ControlStatus StatusOf(AgvSerialNumber id)
     {
         using var context = createContext();
         return FindAgv(context, id).ControlStatus;
     }
 
     /// <exception cref="InvalidOperationException">DB に登録されていない AGV のとき。</exception>
-    public void Save(AgvId id, ControlStatus status)
+    public void Save(AgvSerialNumber id, ControlStatus status)
     {
         using var context = createContext();
         FindAgv(context, id).ControlStatus = status;
         context.SaveChanges();
     }
 
-    private static AgvRow FindAgv(TrafficDbContext context, AgvId id) =>
+    private static AgvRow FindAgv(TrafficDbContext context, AgvSerialNumber id) =>
         context.Agvs.Find(id.Value) ?? throw new InvalidOperationException($"{id} は DB に登録されていません。");
 
     // ---- コマンドの番号 ----
 
-    public long NextNumberOf(AgvId id)
+    public long NextNumberOf(AgvSerialNumber id)
     {
         using var context = createContext();
         return context.CommandNumbers.Find(id.Value)?.NextNumber ?? 1;
     }
 
-    public void Save(AgvId id, long nextNumber)
+    public void Save(AgvSerialNumber id, long nextNumber)
     {
         using var context = createContext();
         var row = context.CommandNumbers.Find(id.Value);
         if (row is null)
         {
-            context.CommandNumbers.Add(new CommandNumberRow { AgvId = id.Value, NextNumber = nextNumber });
+            context.CommandNumbers.Add(new CommandNumberRow { AgvSerialNumber = id.Value, NextNumber = nextNumber });
         }
         else
         {

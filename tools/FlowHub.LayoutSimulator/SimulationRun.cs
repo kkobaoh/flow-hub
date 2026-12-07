@@ -87,7 +87,7 @@ internal static class SimulationRun
             foreach (var placement in scenario.Agvs)
             {
                 // 切り離しの AGV を、決めた場所に置いてオートに戻す（位置リセットのコマンドが AGV に届き、終えると充電残量も知らせる）
-                var id = new AgvId(placement.Id);
+                var id = new AgvSerialNumber(placement.Id);
                 await system.Dispatching.ChangeControlStatusAsync(
                     id, ControlStatus.Auto, PositionReset.To(new PanelId(placement.Panel), new Heading(placement.Heading)), cancellationToken).ConfigureAwait(false);
                 agvs.Add(new AgvBridge(id, link, new SimulatedAgv(motion, clock.GetUtcNow()), system.AfterWorkAsync));
@@ -97,7 +97,7 @@ internal static class SimulationRun
                 ? new DeviceDemand(system.Consumables, demandSettings, new Random(scenario.Seed), system.AfterWorkAsync)
                 : null;
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
-            var placed = scenario.Agvs.Select(a => new AgvId(a.Id)).ToHashSet();
+            var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.Id)).ToHashSet();
             while (true)
             {
                 await SettleAsync(system, agvs, demand, clock, cancellationToken).ConfigureAwait(false);
@@ -165,7 +165,7 @@ internal static class SimulationRun
     }
 
     /// <summary>今の様子を、数えるための形にする。</summary>
-    private static Observation Observe(FlowHubSystem system, DeviceDemand? demand, HashSet<AgvId> placed, string[] chargePanels)
+    private static Observation Observe(FlowHubSystem system, DeviceDemand? demand, HashSet<AgvSerialNumber> placed, string[] chargePanels)
     {
         var listings = system.Dispatching.ListTransports();
         var transports = listings.Select(t => new TransportObservation(t.Transport, t.NeededBy, t.Progress switch

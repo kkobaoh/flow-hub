@@ -16,7 +16,7 @@ public class AgvChargingTests
     private static readonly AgvSituation BusyElsewhere = new(OnChargingPinPanel: false, HasActiveTransport: true);
     private static readonly AgvSituation OnPin = new(OnChargingPinPanel: true, HasActiveTransport: false);
 
-    private static AgvCharging NewCharging() => new(new AgvId("AGV-1"), Policy);
+    private static AgvCharging NewCharging() => new(new AgvSerialNumber("AG0001"), Policy);
 
     [Fact]
     public void 充電の値を変えたら次の充電残量の知らせから新しい値で判断する()

@@ -8,7 +8,7 @@ namespace FlowHub.Dispatching.Domain;
 /// </summary>
 /// <param name="SystemControlled">システムが動かせるか（運転状態がスタートで、オートか割り当て停止）。</param>
 /// <param name="Reach">搬送元へ行けるか（位置がわからなければ、わからない）。</param>
-internal sealed record AgvReach(AgvId Id, CarrierTypeId Carrier, bool SystemControlled, bool CanTravelSpecialTransfer, ReachToSource Reach);
+internal sealed record AgvReach(AgvSerialNumber Id, CarrierTypeId Carrier, bool SystemControlled, bool CanTravelSpecialTransfer, ReachToSource Reach);
 
 /// <summary>AGV の今いるところから、搬送元へ行けるか。</summary>
 internal enum ReachToSource

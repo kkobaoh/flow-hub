@@ -57,7 +57,7 @@ internal sealed record ChargingPolicy
 /// <param name="Loaded">搬送を取りやめて、ものを積んだまま止まっているか（その AGV 自身が搬送元の搬送にだけ割り当てる）。</param>
 /// <param name="CanTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか。</param>
 internal sealed record AgvCandidate(
-    AgvId Id,
+    AgvSerialNumber Id,
     Pose Position,
     bool IsIdle,
     int BatteryPercent,
@@ -91,7 +91,7 @@ internal static class AgvAssigner
     /// </summary>
     /// <param name="costOf">AGV の今の位置から搬送元までの移動コスト。経路が見つからなければ null。</param>
     /// <returns>選んだ AGV。割り当てられる AGV がいなければ null。</returns>
-    public static AgvId? Choose(
+    public static AgvSerialNumber? Choose(
         AssignmentRequest request,
         IEnumerable<AgvCandidate> candidates,
         Func<AgvCandidate, TimeSpan?> costOf)
@@ -113,7 +113,7 @@ internal static class AgvAssigner
             .OrderBy(pair => pair.Cost)
             .ThenBy(pair => pair.Agv.CumulativeDistanceMm)
             .ThenBy(pair => pair.Agv.Id.Value, StringComparer.Ordinal)
-            .Select(pair => (AgvId?)pair.Agv.Id)
+            .Select(pair => (AgvSerialNumber?)pair.Agv.Id)
             .FirstOrDefault();
     }
 }

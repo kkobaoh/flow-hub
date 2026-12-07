@@ -19,10 +19,10 @@ const base = {
 
 const list: Transport[] = [
   { ...base, number: 14, status: { stage: 'queued' }, neededBy: at('10:20'), agv: null, step: '割り当て待ち' },
-  { ...base, number: 12, status: { stage: 'running' }, neededBy: at('10:02'), agv: agvId('AGV-1'), step: '搬送先へ移動' },
-  { ...base, number: 11, status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' }, neededBy: at('09:40'), agv: agvId('AGV-3'), step: '中断' },
-  { ...base, number: 10, status: { stage: 'suspended', retry: 'allowed', notReady: null }, neededBy: at('09:50'), agv: agvId('AGV-2'), step: '中断' },
-  { ...base, number: 9, status: { stage: 'suspended', retry: 'duringTransfer', notReady: null }, neededBy: at('09:55'), agv: agvId('AGV-4'), step: '中断（受け渡しの途中）' },
+  { ...base, number: 12, status: { stage: 'running' }, neededBy: at('10:02'), agv: agvId('AG0001'), step: '搬送先へ移動' },
+  { ...base, number: 11, status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' }, neededBy: at('09:40'), agv: agvId('AG0003'), step: '中断' },
+  { ...base, number: 10, status: { stage: 'suspended', retry: 'allowed', notReady: null }, neededBy: at('09:50'), agv: agvId('AG0002'), step: '中断' },
+  { ...base, number: 9, status: { stage: 'suspended', retry: 'duringTransfer', notReady: null }, neededBy: at('09:55'), agv: agvId('AG0004'), step: '中断（受け渡しの途中）' },
 ];
 
 const rows = (c: HTMLElement) => [...c.querySelectorAll('tbody tr')].map((r) => r.querySelector('td')?.textContent);

@@ -16,7 +16,7 @@ public sealed class NoticeBoardTests
 
         var first = await board.PostAsync("搬送を中断しました", "搬送 #11", NoticeAudience.Administrators, Token);
         clock.Now = T0.AddMinutes(5);
-        await board.PostAsync("予約が取れずに止まっています", "AGV-1", NoticeAudience.Administrators, Token);
+        await board.PostAsync("予約が取れずに止まっています", "AG0001", NoticeAudience.Administrators, Token);
 
         Assert.Equal(1, first.Sequence);
         Assert.Equal(T0, first.At);

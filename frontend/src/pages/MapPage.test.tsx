@@ -11,19 +11,19 @@ import { initialRoles } from '../features/auth/permissions';
 
 const agvs: AgvDetail[] = [
   {
-    id: agvId('AGV-1'), label: '1', position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
+    id: agvId('AG0001'), label: '1', position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
     status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },
     control: 'auto', operation: 'traveling', transport: { label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' }, batteryPercent: 72,
   },
   {
-    id: agvId('AGV-3'), label: '3', position: { kind: 'onMap', panel: panelId('SB'), heading: heading(90) },
+    id: agvId('AG0003'), label: '3', position: { kind: 'onMap', panel: panelId('SB'), heading: heading(90) },
     status: { activity: 'idle', charging: 'notCharging', carrierMoving: false },
     control: 'manual', operation: 'idle', transport: null, batteryPercent: 88,
   },
 ];
 
 const messages: Message[] = [
-  { id: 'm1', time: '10:42', title: '予約が取れずに止まっている', detail: 'AGV-1 が、パネル P4 へ向かう予約を待っています。', unread: true },
+  { id: 'm1', time: '10:42', title: '予約が取れずに止まっている', detail: 'AG0001 が、パネル P4 へ向かう予約を待っています。', unread: true },
 ];
 
 const accepted = () => Promise.resolve('accepted' as const);
@@ -116,25 +116,25 @@ describe('MapPage', () => {
     const { container } = render(<MapPage {...props()} />);
 
     expect(card(container)).toBeNull();
-    click(marker(container, 'AGV-1'));
-    expect(card(container)?.querySelector('h2')?.textContent).toBe('AGV-1');
-    expect(marker(container, 'AGV-1').getAttribute('aria-pressed')).toBe('true');
+    click(marker(container, 'AG0001'));
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('AG0001');
+    expect(marker(container, 'AG0001').getAttribute('aria-pressed')).toBe('true');
 
-    click(marker(container, 'AGV-3'));
-    expect(card(container)?.querySelector('h2')?.textContent).toBe('AGV-3');
+    click(marker(container, 'AG0003'));
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('AG0003');
   });
 
   it('閉じるボタンか、カードの外を押すと、カードを閉じる。カードの中を押しても閉じない', () => {
     const { container } = render(<MapPage {...props()} />);
 
-    click(marker(container, 'AGV-1'));
+    click(marker(container, 'AG0001'));
     click(card(container)!.querySelector('dl')!);
     expect(card(container)).not.toBeNull();
 
     click(container.querySelector('header')!);
     expect(card(container)).toBeNull();
 
-    click(marker(container, 'AGV-1'));
+    click(marker(container, 'AG0001'));
     click(card(container)!.querySelector('button[aria-label="閉じる"]')!);
     expect(card(container)).toBeNull();
   });
@@ -143,16 +143,16 @@ describe('MapPage', () => {
     const onEmergencyStop = vi.fn();
     const { container } = render(<MapPage {...props({ onEmergencyStop })} />);
 
-    click(marker(container, 'AGV-1'));
+    click(marker(container, 'AG0001'));
     click([...card(container)!.querySelectorAll('button')].find((b) => b.textContent === '緊急停止')!);
 
-    expect(onEmergencyStop).toHaveBeenCalledWith('AGV-1');
+    expect(onEmergencyStop).toHaveBeenCalledWith('AG0001');
   });
 
   it('保守のロールで、マニュアルの AGV のカードには、マニュアル操作の欄を出す', () => {
     const { container } = render(<MapPage {...props({ permissions: initialRoles.保守, user: { name: '[ユーザー名]', role: '保守' } })} />);
 
-    click(marker(container, 'AGV-3'));
+    click(marker(container, 'AG0003'));
 
     expect(card(container)?.textContent).toContain('マニュアル操作');
     expect(card(container)?.textContent).toContain('この行き先へ動かす');
@@ -163,7 +163,7 @@ describe('MapPage', () => {
     const viewBox = () => container.querySelector('svg[aria-label="マップ"]')?.getAttribute('viewBox');
     const before = viewBox();
 
-    click(marker(container, 'AGV-3')); // SB（マップの左の端）にいる
+    click(marker(container, 'AG0003')); // SB（マップの左の端）にいる
     expect(viewBox()).not.toBe(before);
 
     click(card(container)!.querySelector('button[aria-label="閉じる"]')!);
@@ -177,8 +177,8 @@ describe('MapPage', () => {
     expect(card(container)?.querySelector('h2')?.textContent).toBe('AA0001');
     expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('aria-pressed')).toBe('true');
 
-    click(marker(container, 'AGV-1'));
-    expect(card(container)?.querySelector('h2')?.textContent).toBe('AGV-1');
+    click(marker(container, 'AG0001'));
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('AG0001');
     expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -216,8 +216,8 @@ describe('MapPage', () => {
     const { container } = render(<MapPage {...props()} />);
 
     click(container.querySelector('button[aria-label="一覧"]')!);
-    click(container.querySelector('[data-row="AGV-1"]')!);
-    expect(card(container)?.querySelector('h2')?.textContent).toBe('AGV-1');
+    click(container.querySelector('[data-row="AG0001"]')!);
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('AG0001');
 
     click(card(container)!.querySelector('button[aria-label="一覧に戻る"]')!);
     expect(card(container)?.querySelector('h2')?.textContent).toBe('一覧');
@@ -226,7 +226,7 @@ describe('MapPage', () => {
   it('マップから選んだカードには、一覧に戻るボタンを出さない', () => {
     const { container } = render(<MapPage {...props()} />);
 
-    click(marker(container, 'AGV-1'));
+    click(marker(container, 'AG0001'));
 
     expect(card(container)!.querySelector('button[aria-label="一覧に戻る"]')).toBeNull();
   });
@@ -235,9 +235,9 @@ describe('MapPage', () => {
     const { container } = render(<MapPage {...props()} />);
     click(container.querySelector('button[aria-label="一覧"]')!);
 
-    hover(container.querySelector('[data-row="AGV-3"]')!, true);
+    hover(container.querySelector('[data-row="AG0003"]')!, true);
 
-    expect(marker(container, 'AGV-3').getAttribute('data-emphasis')).toBe('highlighted');
+    expect(marker(container, 'AG0003').getAttribute('data-emphasis')).toBe('highlighted');
   });
 
   it('消耗品を選ぶと、消耗品のカードを出し、ある場所をマップで目立たせる', () => {

@@ -28,13 +28,13 @@ public sealed class DispatchingService(
     private int _mapPublications;
     private readonly TransportQueue _queue = new();
     private readonly Dictionary<TransportId, Transport> _transports = [];
-    private readonly Dictionary<AgvId, AgvDispatch> _agvs = [];
+    private readonly Dictionary<AgvSerialNumber, AgvDispatch> _agvs = [];
 
     /// <summary>運べる AGV がいないと知らせた、割り当て待ちの搬送と、そのわけ（わけが変わるか、割り当てるまで、もう知らせない）。</summary>
     private readonly Dictionary<TransportId, UnassignableReason> _unassignableNoticed = [];
 
     /// <summary>積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV。</summary>
-    private readonly Dictionary<TransportId, AgvId> _cargoHolders = [];
+    private readonly Dictionary<TransportId, AgvSerialNumber> _cargoHolders = [];
 
     /// <summary>システムの運転状態がスタートか。組み立ては、起動したらまず停止にする。</summary>
     private volatile bool _running = true;
@@ -65,7 +65,7 @@ public sealed class DispatchingService(
     /// <summary>
     /// AGV を登録する。キャリアの種類と充電の設定値は、AGV の種類ごとの設定から渡す。
     /// </summary>
-    public void RegisterAgv(AgvId id, CarrierTypeId carrier, int goChargeBelowPercent, int resumeAtPercent)
+    public void RegisterAgv(AgvSerialNumber id, CarrierTypeId carrier, int goChargeBelowPercent, int resumeAtPercent)
     {
         var policy = new ChargingPolicy(goChargeBelowPercent, resumeAtPercent);
         _gate.Wait();
@@ -85,7 +85,7 @@ public sealed class DispatchingService(
     /// <summary>
     /// AGV を、配車が動かす AGV から外す（AGV の登録を消すとき）。搬送を割り当てているか、取りやめでものを積んだまま止まっていれば、外さない。
     /// </summary>
-    public AgvRemovalResult UnregisterAgv(AgvId id)
+    public AgvRemovalResult UnregisterAgv(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -115,7 +115,7 @@ public sealed class DispatchingService(
     }
 
     /// <summary>取りやめで、ものを積んだまま止まっているか（登録されていなければ false）。</summary>
-    public bool IsLoaded(AgvId id)
+    public bool IsLoaded(AgvSerialNumber id)
     {
         _gate.Wait();
         try
@@ -129,7 +129,7 @@ public sealed class DispatchingService(
     }
 
     /// <summary>AGV のキャリアの種類を置き換える（AGV の登録を変えたとき）。次の割り当てから効く。</summary>
-    public void UpdateCarrier(AgvId id, CarrierTypeId carrier)
+    public void UpdateCarrier(AgvSerialNumber id, CarrierTypeId carrier)
     {
         _gate.Wait();
         try
@@ -145,7 +145,7 @@ public sealed class DispatchingService(
     /// <summary>
     /// AGV の種類の充電の値が変わったので、その AGV の充電の値を置き換える。次の充電残量の知らせから効く。
     /// </summary>
-    public void UpdateChargingPolicy(AgvId id, int goChargeBelowPercent, int resumeAtPercent)
+    public void UpdateChargingPolicy(AgvSerialNumber id, int goChargeBelowPercent, int resumeAtPercent)
     {
         var policy = new ChargingPolicy(goChargeBelowPercent, resumeAtPercent);
         _gate.Wait();
@@ -233,7 +233,7 @@ public sealed class DispatchingService(
     private static AssignmentSource SourceOf(TransportRequest request) =>
         request.FromAgv is { } holder ? new SourceAgv(holder) : new SourceTransferPoint(request.Source.Panel, request.Source.Endpoint);
 
-    private static AgvAssignment AssignmentOf(AgvId agv, Transport transport)
+    private static AgvAssignment AssignmentOf(AgvSerialNumber agv, Transport transport)
     {
         var request = transport.Request;
         var source = SourceOf(request);
@@ -419,11 +419,11 @@ public sealed class DispatchingService(
     /// <param name="position">切り離しから切り替えるときに必須の位置。</param>
     /// <returns>切り替えを受け付けたか。位置のパネルをほかの AGV が予約していたら false。</returns>
     /// <exception cref="InvalidOperationException">搬送を割り当てている AGV を、マニュアル、ロック、切り離しに切り替えようとしたとき。交通整理が切り替えを受け付けないとき。</exception>
-    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
+    public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, CancellationToken cancellationToken) =>
         ChangeControlStatusAsync(id, target, position, _ => { }, cancellationToken);
 
     /// <param name="checkPermission">今のコントロールステータスを見て、切り替えてよいか確かめる（だめなら例外にする）。</param>
-    public Task<bool> ChangeControlStatusAsync(AgvId id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken) =>
+    public Task<bool> ChangeControlStatusAsync(AgvSerialNumber id, ControlStatus target, PositionReset position, Action<ControlStatus> checkPermission, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
             ArgumentNullException.ThrowIfNull(checkPermission);
@@ -449,7 +449,7 @@ public sealed class DispatchingService(
         });
 
     /// <summary>コントロールステータスが変わった。システムで動かせるようになったなら、待っていた充電に向かわせ、割り当てをやり直す。</summary>
-    private async Task AfterControlChangedAsync(AgvId id, CancellationToken cancellationToken)
+    private async Task AfterControlChangedAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         if (!IsSystemControlled(id))
         {
@@ -465,7 +465,7 @@ public sealed class DispatchingService(
     }
 
     /// <summary>システムの判断で動かせる（運転状態がスタートで、AGV がオートか割り当て停止）か。</summary>
-    private bool IsSystemControlled(AgvId id) => _running && traffic.GetAgv(id).Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
+    private bool IsSystemControlled(AgvSerialNumber id) => _running && traffic.GetAgv(id).Control is ControlStatus.Auto or ControlStatus.AssignmentPaused;
 
     // ---- 運転状態 ----
 
@@ -588,8 +588,8 @@ public sealed class DispatchingService(
         var parking = _agvs.Values.Where(agv => ParkingPlanner.ShouldPark(agv, views[agv.Id], corridor)).ToArray();
         var spots = ParkingPlanner.SpotsOf(map);
 
-        bool IsFree(AgvId id, PanelId panel) => !taken.Contains(panel) && !traffic.IsReservedByOther(panel, id);
-        TimeSpan? Cost(AgvId id, PanelId panel) => CostOf(traffic.EstimateMoveCost(id, panel));
+        bool IsFree(AgvSerialNumber id, PanelId panel) => !taken.Contains(panel) && !traffic.IsReservedByOther(panel, id);
+        TimeSpan? Cost(AgvSerialNumber id, PanelId panel) => CostOf(traffic.EstimateMoveCost(id, panel));
 
         var ordered = ParkingPlanner.Order(parking, id => ParkingPlanner.Nearest(spots.All, panel => IsFree(id, panel), panel => Cost(id, panel))?.Cost);
         foreach (var id in ordered)
@@ -722,7 +722,7 @@ public sealed class DispatchingService(
 
     // ---- 内部 ----
 
-    private Task<bool> OnTransportEventAsync(AgvId id, TransportReportKind report, Func<Transport, TransportEventResult> handle, CancellationToken cancellationToken) =>
+    private Task<bool> OnTransportEventAsync(AgvSerialNumber id, TransportReportKind report, Func<Transport, TransportEventResult> handle, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
             if (Agv(id).Active is { } transport)
@@ -863,7 +863,7 @@ public sealed class DispatchingService(
     /// <summary>
     /// 搬送を終えた。充電を待っていたなら充電に向かわせ、割り当てをやり直す。
     /// </summary>
-    private async Task OnTransportFinishedAsync(AgvId id, CancellationToken cancellationToken)
+    private async Task OnTransportFinishedAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         var agv = Agv(id);
         agv.Active = null;
@@ -873,7 +873,7 @@ public sealed class DispatchingService(
         await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が空いた
     }
 
-    private async Task OnChargingDecisionAsync(AgvId id, ChargingDecision decision, CancellationToken cancellationToken)
+    private async Task OnChargingDecisionAsync(AgvSerialNumber id, ChargingDecision decision, CancellationToken cancellationToken)
     {
         switch (decision)
         {
@@ -890,7 +890,7 @@ public sealed class DispatchingService(
     /// 一番近い、空いている充電ポートへ向かわせる。なければ待たせて知らせる。
     /// </summary>
     /// <remarks>マニュアル、ロック、切り離しの AGV は動かさず、探している状態のまま待つ（オートか割り当て停止に戻したら探す）。</remarks>
-    private async Task SeekChargingPortAsync(AgvId id, CancellationToken cancellationToken)
+    private async Task SeekChargingPortAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         if (!IsSystemControlled(id))
         {
@@ -934,7 +934,7 @@ public sealed class DispatchingService(
         var candidates = _agvs.Values.Select(agv => agv.CandidateFrom(traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();
         var specialPanels = CurrentMap().Panels.Where(p => p.Type == PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
         // 求めた移動コスト（向きも含む）は覚えておき、運べない理由の判断にも使う（同じ経路を2度探さない）
-        var estimated = new Dictionary<(AgvId Agv, PanelId Source), TimeSpan?>();
+        var estimated = new Dictionary<(AgvSerialNumber Agv, PanelId Source), TimeSpan?>();
         TimeSpan? Estimate(AgvCandidate candidate, PanelId source)
         {
             if (!estimated.TryGetValue((candidate.Id, source), out var cost))
@@ -965,7 +965,7 @@ public sealed class DispatchingService(
     /// 割り当てで移動コストを求めた AGV と搬送元は、その結果（向きも含む）で行けるかを決める。求めていなければ、マップのつながりだけで決める。
     /// </summary>
     private async Task NoticeUnassignableAsync(
-        HashSet<PanelId> specialPanels, Dictionary<(AgvId Agv, PanelId Source), TimeSpan?> estimated, CancellationToken cancellationToken)
+        HashSet<PanelId> specialPanels, Dictionary<(AgvSerialNumber Agv, PanelId Source), TimeSpan?> estimated, CancellationToken cancellationToken)
     {
         var map = CurrentMap();
         var waiting = _queue.Waiting.Where(t => t.Request.FromAgv is null).ToArray();
@@ -1024,7 +1024,7 @@ public sealed class DispatchingService(
     /// <summary>
     /// 充電の判断に使う AGV の様子（充電ピンのあるパネルにいるか、搬送の途中か）。
     /// </summary>
-    private AgvSituation SituationOf(AgvId id) => Agv(id).SituationOn(traffic.GetAgv(id), CurrentMap());
+    private AgvSituation SituationOf(AgvSerialNumber id) => Agv(id).SituationOn(traffic.GetAgv(id), CurrentMap());
 
     private Task PublishAsync(string correlationId, Func<EventMetadata, IIntegrationEvent> create, CancellationToken cancellationToken) =>
         publisher.PublishAsync(create(EventMetadata.Start(correlationId, timeProvider)), cancellationToken);
@@ -1071,7 +1071,7 @@ public sealed class DispatchingService(
     private MapSnapshot CurrentMap() =>
         mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
-    private AgvDispatch Agv(AgvId id) =>
+    private AgvDispatch Agv(AgvSerialNumber id) =>
         _agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。");
 
     /// <summary>配車の判断に渡す移動コスト（行けなければ、ない）。</summary>

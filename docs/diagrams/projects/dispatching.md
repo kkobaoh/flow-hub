@@ -186,7 +186,7 @@ classDiagram
 
 ## オブジェクト
 
-ST0001 から AA0001 へ届ける搬送 #12 を AGV-1 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
+ST0001 から AA0001 へ届ける搬送 #12 を AG0001 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -194,7 +194,7 @@ classDiagram
 
     class t12["#12 : Transport"] {
         段階 = TransferringAtDestination
-        割り当てた AGV = AGV-1
+        割り当てた AGV = AG0001
     }
     class r12["#12 の頼み : TransportRequest"] {
         要求元 = consumables
@@ -213,11 +213,11 @@ classDiagram
         段階 = Waiting
     }
     class queue["待ち行列 : TransportQueue"]
-    class a1["AGV-1 : AgvDispatch"] {
+    class a1["AG0001 : AgvDispatch"] {
         キャリアの種類 = tool-carrier
         積んでいる = true
     }
-    class c1["AGV-1 : AgvCharging"] {
+    class c1["AG0001 : AgvCharging"] {
         状態 = Normal
         充電残量 = 72
     }

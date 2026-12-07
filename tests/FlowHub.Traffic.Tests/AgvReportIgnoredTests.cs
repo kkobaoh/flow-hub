@@ -17,7 +17,7 @@ namespace FlowHub.Traffic.Tests;
 /// <remarks>一直線：A →(0度) B →(0度) C。AGV は A で 0度を向いていて、C へ向かう。</remarks>
 public class AgvReportIgnoredTests
 {
-    private static readonly AgvId Agv = new("AGV-1");
+    private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["A", "B", "C"];
 

@@ -5,7 +5,7 @@ const idle: AgvStatus = { activity: 'idle', charging: 'notCharging', carrierMovi
 
 describe('agvId', () => {
   it('空でない文字列から作れる', () => {
-    expect(agvId('AGV-1')).toBe('AGV-1');
+    expect(agvId('AG0001')).toBe('AG0001');
   });
 
   it('空の文字列からは作れない', () => {

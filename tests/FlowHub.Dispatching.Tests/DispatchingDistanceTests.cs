@@ -18,7 +18,7 @@ namespace FlowHub.Dispatching.Tests;
 /// </remarks>
 public class DispatchingDistanceTests
 {
-    private static readonly AgvId Agv1 = new("AGV-1");
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private static readonly CarrierTypeId CarrierX = new("X");
     private static readonly CarrierTypeId CarrierY = new("Y");
     private static readonly PanelId A = new("A");

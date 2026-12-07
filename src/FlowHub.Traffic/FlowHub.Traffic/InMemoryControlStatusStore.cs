@@ -7,10 +7,10 @@ namespace FlowHub.Traffic;
 /// </summary>
 public sealed class InMemoryControlStatusStore : IControlStatusStore
 {
-    private readonly Dictionary<AgvId, ControlStatus> _statuses = [];
+    private readonly Dictionary<AgvSerialNumber, ControlStatus> _statuses = [];
     private readonly Lock _lock = new();
 
-    public ControlStatus StatusOf(AgvId id)
+    public ControlStatus StatusOf(AgvSerialNumber id)
     {
         lock (_lock)
         {
@@ -18,7 +18,7 @@ public sealed class InMemoryControlStatusStore : IControlStatusStore
         }
     }
 
-    public void Save(AgvId id, ControlStatus status)
+    public void Save(AgvSerialNumber id, ControlStatus status)
     {
         lock (_lock)
         {

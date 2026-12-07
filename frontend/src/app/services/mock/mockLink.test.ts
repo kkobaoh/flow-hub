@@ -34,7 +34,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onSystemStatus').state).toBe('stopped');
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
-    expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AGV-1', 'AGV-2', 'AGV-3']);
+    expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);
     expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill' }]);
     expect(last('onConfiguration').kinds.find((k) => k.id === 'peeler')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
   });
@@ -62,17 +62,17 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('AGV を加えると切り離しから始まり、種類を消すのは使う AGV があれば断る', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateAgvRegistrations({ kind: 'add', id: 'AGV-9', type: 'standard', carrier: 'tool-carrier' })).toBe('saved');
-    expect(last('onFleet').entries.find((e) => e.id === 'AGV-9')?.control).toBe('detached');
+    expect(await link.operateAgvRegistrations({ kind: 'add', id: 'AG0009', type: 'standard', carrier: 'tool-carrier' })).toBe('saved');
+    expect(last('onFleet').entries.find((e) => e.id === 'AG0009')?.control).toBe('detached');
     expect(await link.operateAgvTypes({ kind: 'delete', id: 'standard' })).toBe('inUse');
   });
 
   it('切り離しから位置を指定して戻すと、そのパネルに出る', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateAgv(agvId('AGV-3'), { kind: 'control', status: 'auto', position: { panel: panelId('P1'), heading: 90 as never } })).toBe('accepted');
+    expect(await link.operateAgv(agvId('AG0003'), { kind: 'control', status: 'auto', position: { panel: panelId('P1'), heading: 90 as never } })).toBe('accepted');
 
-    expect(last('onAgvs').agvs.find((a) => a.id === 'AGV-3')).toMatchObject({ panel: 'P1', control: 'auto', state: 'idle' });
+    expect(last('onAgvs').agvs.find((a) => a.id === 'AG0003')).toMatchObject({ panel: 'P1', control: 'auto', state: 'idle' });
   });
 
   it('キャリアの高さは、受け渡しパネルと特殊消耗品受け渡しパネルに入れられ、ほかのパネルには入れられない', async () => {
@@ -131,9 +131,9 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     const world = createMockWorld();
     const base = world.transports[0]!;
     world.transports = [
-      { ...base, id: 20, stage: 'interrupted', agv: 'AGV-1', notReady: null },
-      { ...base, id: 21, stage: 'interruptedDuringTransfer', agv: 'AGV-2', notReady: null },
-      { ...base, id: 22, stage: 'interrupted', agv: 'AGV-3', notReady: 'positionReset' },
+      { ...base, id: 20, stage: 'interrupted', agv: 'AG0001', notReady: null },
+      { ...base, id: 21, stage: 'interruptedDuringTransfer', agv: 'AG0002', notReady: null },
+      { ...base, id: 22, stage: 'interrupted', agv: 'AG0003', notReady: 'positionReset' },
     ];
     const link = createMockLink(world);
 
