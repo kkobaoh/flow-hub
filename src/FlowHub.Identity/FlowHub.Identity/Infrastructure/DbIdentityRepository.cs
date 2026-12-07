@@ -58,11 +58,6 @@ public static class IdentityDatabase
         var options = Options(configure);
         await using var context = new IdentityDbContext(options);
         await initialize(context, cancellationToken).ConfigureAwait(false);
-        if (context.Database.IsSqlite())
-        {
-            await IdentitySqliteUpgrade.ApplyAsync(context, cancellationToken).ConfigureAwait(false);
-        }
-
         await InitializeRolesAsync(context, cancellationToken).ConfigureAwait(false);
         var adminId = InitialRoles.Administrator.Id;
         var initialTimeout = administratorIdleTimeout ?? InitialRoles.Administrator.IdleTimeout;

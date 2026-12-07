@@ -288,6 +288,8 @@ flowchart TD
 - DB とのやり取りには **EF Core** を使います。本番は **PostgreSQL**、テストとデバッグは **SQLite** で、設定で切り替えます。
   - SQLite にはスキーマがないので、**コンテキストごとに別の DB ファイル** にします。
   - マイグレーションは **PostgreSQL 用だけ** 作ります。SQLite は、今のモデルからテーブルを作ります（`EnsureCreated`）。
+    - **本番の DB に入れるまでは、マイグレーションを、今のモデルから作る最初の1本にまとめ直してかまいません**（当てた DB がなければ、履歴に意味がないため。2026-12-08）。まとめ直したら、ローカルの PostgreSQL の統合テストで確かめます。**本番に入れたあとは、足すだけ** にし、まとめ直しません。
+    - SQLite の開発用の DB は、モデルを変えたら作り直します（前の版の DB を移す処理は書きません）。
     - マイグレーションを作る道具（`dotnet-ef`）は、リポジトリのローカルツールです（初めて使うときは `dotnet tool restore`）。
     - 作り方：`dotnet ef migrations add <名前> --project src/FlowHub.<コンテキスト>/FlowHub.<コンテキスト> --startup-project src/FlowHub.Api --context <コンテキスト>DbContext --output-dir Infrastructure/Migrations`
     - DbContext は、コンテキストの `Infrastructure` に `internal` で置きます。組み立て側には、DB の設定を受け取って開く入り口（例：`MapDatabase.OpenAsync`）だけを公開します。

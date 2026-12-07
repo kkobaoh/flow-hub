@@ -69,18 +69,17 @@ public class RoleDirectoryTests
     }
 
     [Fact]
-    public async Task 既存DBに初期ロールを用意し再起動時に保存済みの設定を上書きしない()
+    public async Task 初めて開いたときに初期ロールを用意し再起動時に保存済みの設定を上書きしない()
     {
         var token = TestContext.Current.CancellationToken;
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
-        using var legacy = connection.CreateCommand();
-        legacy.CommandText = "CREATE TABLE setup_completion (Id INTEGER PRIMARY KEY)";
-        legacy.ExecuteNonQuery();
         void Configure(DbContextOptionsBuilder builder) => builder.UseSqlite(connection)
             .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning));
         Task Open(int hours) => IdentityDatabase.OpenAsync(Configure, (db, ct) => db.Database.EnsureCreatedAsync(ct), TimeSpan.FromHours(hours), token);
+
         await Open(3);
+
         var roles = await IdentityDatabase.OpenRoles(Configure).ListAsync(token);
         Assert.Equal(4, roles.Count);
         var viewer = Assert.Single(roles, r => r.IsDefault);
@@ -93,84 +92,17 @@ public class RoleDirectoryTests
         Assert.Equal(TimeSpan.FromHours(3), admin.IdleTimeout);
         Assert.Contains("userAdmin", admin.Permissions);
         Assert.All(roles.Where(r => !r.Fixed), r => Assert.DoesNotContain("userAdmin", r.Permissions));
-        // 旧形式で作成された独自ロールにも、一度だけ全ページを付与する。
-        legacy.CommandText = """
-            INSERT INTO roles (Id, Name, IsDefault, IdleTimeoutTicks, IdleTimeoutInitialized)
-            VALUES ('night', '夜勤', 0, 288000000000, 1);
-            INSERT INTO role_permissions VALUES ('night', 'operation');
-            INSERT INTO role_permissions VALUES ('night', 'consumableOps');
-            INSERT INTO role_permissions VALUES ('night', 'stockEdit');
-            INSERT INTO role_permissions VALUES ('night', 'manual');
-            INSERT INTO role_permissions VALUES ('night', 'recovery');
-            INSERT INTO role_permissions VALUES ('night', 'configure');
-            PRAGMA user_version = 0;
-            """;
-        legacy.ExecuteNonQuery();
-        await Open(3);
-        var migrated = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions;
-        Assert.Equal(52, migrated.Count);
-        Assert.Contains("stationSelection", migrated);
-        Assert.Contains("mapEdit", migrated);
-        Assert.Contains("mapPublish", migrated);
-        Assert.Contains("mapValidate", migrated);
-        Assert.Contains("carrierHeight", migrated);
-        Assert.Contains("agvTypeAdd", migrated);
-        Assert.Contains("agvTypeEdit", migrated);
-        Assert.Contains("agvTypeDelete", migrated);
-        Assert.DoesNotContain("configure", migrated);
-        Assert.Contains("processTypeAdd", migrated);
-        Assert.DoesNotContain("processTypeEdit", migrated);
-        Assert.Contains("kindEdit", migrated);
-        Assert.Contains("plateTypeAdd", migrated);
-        Assert.Contains("plateTypeEdit", migrated);
-        Assert.Contains("plateTypeDelete", migrated);
-        Assert.Contains("processTypeDelete", migrated);
-        Assert.Contains("varietyAdd", migrated);
-        Assert.Contains("varietyEdit", migrated);
-        Assert.Contains("varietyDelete", migrated);
-        Assert.Contains("deviceAdd", migrated);
-        Assert.Contains("deviceEdit", migrated);
-        Assert.Contains("deviceDelete", migrated);
-        Assert.Contains("stationAdd", migrated);
-        Assert.Contains("stationEdit", migrated);
-        Assert.Contains("stationDelete", migrated);
-        Assert.Contains("arrivalAdd", migrated);
-        Assert.Contains("arrivalRemove", migrated);
-        Assert.Contains("agvAdd", migrated);
-        Assert.Contains("agvEdit", migrated);
-        Assert.Contains("agvDelete", migrated);
-        Assert.Contains("agvAlign", migrated);
-        Assert.Contains("alarmClear", migrated);
-        Assert.Contains("positionReset", migrated);
-        Assert.DoesNotContain("recovery", migrated);
-        Assert.Contains("manualMove", migrated);
-        Assert.Contains("manualStep", migrated);
-        Assert.Contains("manualCarrier", migrated);
-        Assert.DoesNotContain("manual", migrated);
-        Assert.Contains("stockCreate", migrated);
-        Assert.Contains("stockUpdate", migrated);
-        Assert.Contains("stockDelete", migrated);
-        Assert.DoesNotContain("stockEdit", migrated);
-        Assert.Contains("consumableShip", migrated);
-        Assert.Contains("consumableCorrect", migrated);
-        Assert.Contains("designate", migrated);
-        Assert.Contains("cancelDesignation", migrated);
-        Assert.DoesNotContain("consumableOps", migrated);
-        Assert.Contains("systemStart", migrated);
-        Assert.Contains("systemStop", migrated);
-        Assert.DoesNotContain("operation", migrated);
-        var migratedViewer = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.IsDefault);
-        Assert.Equal(viewer.Permissions.Order(StringComparer.Ordinal), migratedViewer.Permissions.Order(StringComparer.Ordinal));
-        legacy.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers'; DELETE FROM role_permissions WHERE RoleId = 'night' AND Permission IN ('agvDelete', 'agvTypeDelete', 'arrivalRemove')";
-        legacy.ExecuteNonQuery();
+
+        // 保存してある設定を変えてから、もう一度開く（管理者のログインしておける時間の最初の値も、別の値で渡す）
+        using var change = connection.CreateCommand();
+        change.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers';";
+        change.ExecuteNonQuery();
         await Open(4);
-        var reopened = Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night");
-        Assert.DoesNotContain("arrivalRemove", reopened.Permissions);
-        Assert.Contains("arrivalAdd", reopened.Permissions);
-        Assert.DoesNotContain("agvTypeDelete", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions);
-        Assert.DoesNotContain("agvDelete", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Id == "night").Permissions);
-        Assert.DoesNotContain("viewUsers", Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.IsDefault).Permissions);
-        Assert.Equal(TimeSpan.FromHours(3), Assert.Single(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Fixed).IdleTimeout);
-        Assert.Contains(await IdentityDatabase.OpenRoles(Configure).ListAsync(token), r => r.Name == "夜間運用");
+
+        var reopened = await IdentityDatabase.OpenRoles(Configure).ListAsync(token);
+        Assert.Equal(4, reopened.Count);
+        Assert.Contains(reopened, r => r.Name == "夜間運用");
+        Assert.DoesNotContain("viewUsers", Assert.Single(reopened, r => r.IsDefault).Permissions);
+        Assert.Equal(TimeSpan.FromHours(3), Assert.Single(reopened, r => r.Fixed).IdleTimeout); // 最初の値を入れるのは1回だけ
     }
 }
