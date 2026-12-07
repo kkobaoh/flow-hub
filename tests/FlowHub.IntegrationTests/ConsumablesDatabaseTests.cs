@@ -85,4 +85,10 @@ public class ConsumablesDatabaseTests
         Assert.True(page.HasMore);
         Assert.Equal(start.AddDays(2), Assert.Single(remaining.Entries).At);
     }
+
+    private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>
+        ConsumablesDatabase.OpenAsync(
+            builder => Databases.Configure(builder, options, ConsumablesDatabase.Schema),
+            (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
+            Token);
 }
