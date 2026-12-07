@@ -1,11 +1,25 @@
 {
-  // 見本：初期データの構成（src/FlowHub.Api/InitialData/initial-data.json）で、AGV 2台
-  "name": "初期データ・AGV 2台",
+  // 見本：初期データの構成（src/FlowHub.Api/InitialData/initial-data.json）で、AGV 1台と2台を比べる
+  "name": "初期データ",
   "initialData": "../../../src/FlowHub.Api/InitialData/initial-data.json",
+
+  // 置く AGV（もとの構成に登録してあるもの）。案の agvCount は、ここに書いた順に、先頭からその台数を置く
   "agvs": [
     { "id": "AGV-1", "panel": "SB", "heading": 270 },
     { "id": "AGV-2", "panel": "SB2", "heading": 90 }
   ],
-  "warmUpMinutes": 0,
-  "measureMinutes": 30
+
+  // ならしの時間（数えない）と、数える時間（分）
+  "warmUpMinutes": 30,
+  "measureMinutes": 240,
+
+  // スロットのある装置が、消耗品1個を使い終わるまでの時間（分）。平均 ± 幅。乱数の種が同じなら、同じ結果になる
+  "demand": { "useMinutes": 10, "spreadMinutes": 2 },
+  "seed": 1,
+
+  // 比べる案。stations を書くと、そのステーションだけを使う（書かなければ、すべて使う）
+  "variants": [
+    { "name": "AGV 1台", "agvCount": 1 },
+    { "name": "AGV 2台", "agvCount": 2 }
+  ]
 }

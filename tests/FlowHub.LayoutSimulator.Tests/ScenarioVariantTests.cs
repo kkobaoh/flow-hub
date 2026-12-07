@@ -106,6 +106,22 @@ public sealed class ScenarioVariantTests : IDisposable
         Assert.Equal(["ST-1"], Assert.IsType<OnlyStations>(run.Stations).Ids);
     }
 
+    [Fact]
+    public void リポジトリに入っている見本のシナリオを読めて案に広げられる()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FlowHub.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        var runs = Scenario.Load(Path.Combine(directory!.FullName, "tools", "FlowHub.LayoutSimulator", "Scenarios", "sample.json")).Expand();
+
+        Assert.Equal(["初期データ／AGV 1台", "初期データ／AGV 2台"], runs.Select(r => r.Name));
+        Assert.Equal([1, 2], runs.Select(r => r.Agvs.Count));
+        Assert.All(runs, run => Assert.NotNull(run.Demand));
+    }
+
     // ---- もとの構成 ----
 
     [Fact]
