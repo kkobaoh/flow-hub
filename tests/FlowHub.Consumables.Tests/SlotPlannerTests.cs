@@ -110,13 +110,13 @@ public class SlotPlannerTests
     public void 受け渡しのあとの所在は積んだらAGVの中で降ろしたら相手で決まる()
     {
         var atDevice = Unloading(Device, A1, Slot(2));
-        var atStation = new PendingTransfer(new TransferEnd.Station(new StationId("S1")), TransferSide.Unload, [A1]);
+        var atStation = new PendingTransfer(new TransferEnd.Station(new StationSerialNumber("S1")), TransferSide.Unload, [A1]);
         var plate = new PendingTransfer(new TransferEnd.PlatePlace(Device, 2), TransferSide.Unload, [A1]) { Plate = new PlateRequestId(1) };
 
         Assert.Equal(new OnAgv(Transport), (atDevice with { Side = TransferSide.Load }).LocationAfter(Transport, A1));
         Assert.Equal(new AtTransferUnit(Device, SlotHint.At(Slot(2))), atDevice.LocationAfter(Transport, A1));
         Assert.Equal(new AtTransferUnit(Device, SlotHint.None), atDevice.LocationAfter(Transport, A2)); // 入れ先を決めていないもの
-        Assert.Equal(new AtStation(new StationId("S1")), atStation.LocationAfter(Transport, A1));
+        Assert.Equal(new AtStation(new StationSerialNumber("S1")), atStation.LocationAfter(Transport, A1));
         Assert.Equal(new OnPlate(Device, 2), plate.LocationAfter(Transport, A1));
     }
 }

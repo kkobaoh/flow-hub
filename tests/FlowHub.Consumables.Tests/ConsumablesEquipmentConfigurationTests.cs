@@ -15,7 +15,7 @@ namespace FlowHub.Consumables.Tests;
 public class ConsumablesEquipmentConfigurationTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly CancellationToken None = CancellationToken.None;
@@ -52,16 +52,16 @@ public class ConsumablesEquipmentConfigurationTests
 
     private sealed class NoStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingPublisher : IEventPublisher
@@ -103,7 +103,7 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
 
-        public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
+        public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
 
         public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
 
@@ -133,9 +133,9 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
 
-        public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
+        public void SaveRefusedStation(StationSerialNumber station) => Calls.Add($"refused {station}");
 
-        public void DeleteRefusedStation(StationId station) => Calls.Add($"refused- {station}");
+        public void DeleteRefusedStation(StationSerialNumber station) => Calls.Add($"refused- {station}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
@@ -145,7 +145,7 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void SaveStation(StationLayout layout) => Calls.Add($"station {layout.Id} {layout.TransferPanel}");
 
-        public void DeleteStation(StationId station) => Calls.Add($"station- {station}");
+        public void DeleteStation(StationSerialNumber station) => Calls.Add($"station- {station}");
     }
 
     private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events);
@@ -312,10 +312,10 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        var result = await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None);
+        var result = await f.Service.AddStationAsync(new StationLayout(new StationSerialNumber("S2"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
-        Assert.Equal([Station, new StationId("S2")], f.Service.Stations);
+        Assert.Equal([Station, new StationSerialNumber("S2")], f.Service.Stations);
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal(new PanelId("PS2"), f.Service.StationEndpoint(Station).Panel);
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteStationAsync(Station, None));
         Assert.Empty(f.Service.Stations);
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddStationAsync(new StationLayout(new StationId("S2"), new PanelId("PS1"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddStationAsync(new StationLayout(new StationSerialNumber("S2"), new PanelId("PS1"), [ConsumableKind.Peeler]), Panels, None));
 
         Assert.Equal(["station S1 PS2", "station- S1", "station S2 PS1"], f.Saved.Calls);
     }
@@ -354,8 +354,8 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateStationAsync(new StationLayout(new StationId("S9"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteStationAsync(new StationId("S9"), None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateStationAsync(new StationLayout(new StationSerialNumber("S9"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteStationAsync(new StationSerialNumber("S9"), None));
     }
 
     // ---- 読む ----

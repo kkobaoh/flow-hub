@@ -118,7 +118,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         capacity: positiveInteger(p.capacity, `プレートの種類 ${id} の1枚に載る個数`),
         usedBy: texts(p.usedBy, `プレートの種類 ${id} を使っている消耗品の種類`),
         emptyPlates: records(p.emptyPlates, `プレートの種類 ${id} の空のプレート`).map((e) => ({
-          station: text(e.station, `プレートの種類 ${id} の空のプレートのステーション`),
+          station: text(e.stationSerialNumber, `プレートの種類 ${id} の空のプレートのステーション`),
           count: count(e.count, `プレートの種類 ${id} の空のプレートの枚数`),
         })),
       };
@@ -171,7 +171,7 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       return { id, panel: text(d.panel, `装置 ${id} の受け渡しパネル`), slots, occupied, busy: flag(d.inUse, `装置 ${id} の、使われているか`), ranks, platePlaces };
     }),
     stations: records(value.stations, 'ステーション').map((s) => {
-      const id = text(s.id, 'ステーションの ID');
+      const id = text(s.serialNumber, 'ステーションのシリアルナンバー');
       return {
         id,
         panel: text(s.panel, `ステーション ${id} の受け渡しパネル`),
@@ -279,7 +279,7 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
     case 'deleteDevice':
       return { path: `/configuration/devices/${segment(command.id)}/delete`, body: {} };
     case 'addStation':
-      return { path: '/configuration/stations', body: { id: command.station.id, panel: command.station.panel, kinds: command.station.kinds } };
+      return { path: '/configuration/stations', body: { serialNumber: command.station.id, panel: command.station.panel, kinds: command.station.kinds } };
     case 'editStation':
       return { path: `/configuration/stations/${segment(command.station.id)}/edit`, body: { panel: command.station.panel, kinds: command.station.kinds } };
     case 'deleteStation':

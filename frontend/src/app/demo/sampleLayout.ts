@@ -31,7 +31,7 @@ export const sampleLayout: MapLayout = {
 /** 見本の装置とステーション（外形は仮の大きさ）。受け渡しパネルの真下（床の下）にある。 */
 export const sampleEquipment: readonly EquipmentOnMap[] = [
   {
-    id: equipmentId('ST-1'), kind: 'station', panel: panelId('ST'),
+    id: equipmentId('ST0001'), kind: 'station', panel: panelId('ST'),
     outlineMm: { x: 1500, y: -750, width: 2000, height: 1650 },
     attentions: [{ kind: 'needsCheck', count: 1 }, { kind: 'replenishWaiting', count: 2 }],
   },

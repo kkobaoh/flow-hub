@@ -35,7 +35,7 @@ public class ConsumablesDatabaseTests
         await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
         await store.AddVarietyAsync(new VarietyId("C"), ConsumableKind.Cutter, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3], PlatePlaces: 2) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
-        await store.AddStationAsync(new StationLayout(new StationId("S1"), new PanelId("S"), [ConsumableKind.Peeler]), Token);
+        await store.AddStationAsync(new StationLayout(new StationSerialNumber("S1"), new PanelId("S"), [ConsumableKind.Peeler]), Token);
         var places = new Dictionary<int, PlatePlaceSetting>
         {
             [2] = new(new Dictionary<VarietyId, int> { [new VarietyId("C")] = 3 }) { Priority = DevicePriority.Rank(2) },
@@ -74,7 +74,7 @@ public class ConsumablesDatabaseTests
         var store = await OpenAsync(options);
         store.Append(
         [
-            new ConsumableHistoryEntry(c1, start, new Moved(new OutsideSystem(), new InSystem(new AtStation(new StationId("S1"))))),
+            new ConsumableHistoryEntry(c1, start, new Moved(new OutsideSystem(), new InSystem(new AtStation(new StationSerialNumber("S1"))))),
             new ConsumableHistoryEntry(c1, start.AddDays(2), new Designated(new OperatorName("alice"), Device)),
         ]);
         var page = (await OpenAsync(options)).Read(c1, skip: 0, take: 1);
@@ -100,7 +100,7 @@ public class ConsumablesDatabaseTests
                     INSERT INTO consumables.process_types ("Id", "CarrierType", "CarrierCapacity")
                     VALUES ('A-empty', 'Y', 1), ('drill', 'X', 3);
                     INSERT INTO consumables.varieties ("Id", "ProcessTypeId") VALUES ('DR-5', 'drill');
-                    INSERT INTO consumables.stations ("Id", "TransferPanel") VALUES ('ST-1', 'S');
+                    INSERT INTO consumables.stations ("Id", "TransferPanel") VALUES ('ST0001', 'S');
                     """, ct);
                 await Databases.InitializeAsync(context, options, ct);
             },
@@ -113,7 +113,7 @@ public class ConsumablesDatabaseTests
             [new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("ピール"), new CarrierCarriage(new CarrierTypeId("X"), 3))],
             configuration.Kinds);
         Assert.Equal([new VarietyConfiguration(new VarietyId("DR-5"), ConsumableKind.Peeler)], configuration.Varieties);
-        Assert.Equal([new StationLayout(new StationId("ST-1"), new PanelId("S"), [ConsumableKind.Peeler])], configuration.Stations);
+        Assert.Equal([new StationLayout(new StationSerialNumber("ST0001"), new PanelId("S"), [ConsumableKind.Peeler])], configuration.Stations);
     }
 
     private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>

@@ -149,7 +149,7 @@ public sealed record DeviceConfigurationView(
 
 /// <summary>画面に出す、ステーションの構成。</summary>
 /// <param name="InUse">使われているか（消耗品・届ける予約・回収の予約・受け渡しの途中がある）。使われていたら、受け渡しパネルを変えられず、消せない。</param>
-public sealed record StationConfigurationView(StationId Station, Map.Contracts.PanelId TransferPanel, bool InUse)
+public sealed record StationConfigurationView(StationSerialNumber Station, Map.Contracts.PanelId TransferPanel, bool InUse)
 {
     /// <summary>扱える消耗品の種類（コードで決めた順）。</summary>
     public IReadOnlyList<ConsumableKind> Kinds { get; init; } = [];

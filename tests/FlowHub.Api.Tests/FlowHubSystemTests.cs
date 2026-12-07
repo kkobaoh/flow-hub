@@ -615,7 +615,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             using var deniedStock = await Send(stockPath, "{}", viewerToken);
             Assert.Equal(HttpStatusCode.Forbidden, deniedStock.StatusCode);
         }
-        const string recordBody = """{"id":"PERM-1","variety":"DR-5","condition":"new","location":{"kind":"station","station":"ST-1"}}""";
+        const string recordBody = """{"id":"PERM-1","variety":"DR-5","condition":"new","location":{"kind":"station","stationSerialNumber":"ST0001"}}""";
         var stockActions = new[]
         {
             ("stockCreate", "/consumables", recordBody),
@@ -887,7 +887,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ["Traffic:Planning:Horizon"] = "00:05:00",
             ["Traffic:AgvEndpoints:CommandWait"] = "00:00:30",
             ["Simulator:DeviceTransferDelay"] = "00:00:12",
-            ["Simulator:ReplenishmentStation"] = "ST-2",
+            ["Simulator:ReplenishmentStation"] = "ST0002",
             ["System:StartOnLaunch"] = "true",
         }).Build();
 
@@ -900,7 +900,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(TimeSpan.FromSeconds(30), settings.AgvEndpoints.CommandWait);
         Assert.Equal(TimeSpan.FromSeconds(12), settings.Simulator.DeviceTransferDelay);
         Assert.Equal(TimeSpan.FromSeconds(10), settings.Simulator.StationTransferDelay);
-        Assert.Equal("ST-2", settings.Simulator.ReplenishmentStation);
+        Assert.Equal("ST0002", settings.Simulator.ReplenishmentStation);
         Assert.True(settings.StartOnLaunch);
         Assert.False(FlowHubSettings.Read(new ConfigurationBuilder().Build(), _directory).StartOnLaunch); // 書かなければ停止から
     }
@@ -991,7 +991,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
         using (var first = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token))
         {
-            first.Consumables.RegisterStation(new StationLayout(new StationId("ST-9"), new PanelId("S"), [ConsumableKind.Peeler]));
+            first.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("ST0009"), new PanelId("S"), [ConsumableKind.Peeler]));
             first.Consumables.RegisterProcessType(new ProcessTypeId("drill-9"));
             first.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
             first.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.Peeler);
@@ -1206,7 +1206,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
 
     // ---- 消耗品の操作（装置とストッカー、ステーションの在庫の画面から） ----
 
-    /// <summary>装置 AA0001（スロット2つ）とステーション ST-1、品種 DR-5 と DR-6 を DB に入れる。</summary>
+    /// <summary>装置 AA0001（スロット2つ）とステーション ST0001、品種 DR-5 と DR-6 を DB に入れる。</summary>
     private async Task SeedConsumablesAsync()
     {
         var options = Database;
@@ -1215,7 +1215,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(CarrierX, 2)), Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-5"), ConsumableKind.Peeler, Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-6"), ConsumableKind.Peeler, Token);
-        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
+        await consumables.AddStationAsync(new StationLayout(new StationSerialNumber("ST0001"), S, [ConsumableKind.Peeler]), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("AA0001"), D, [2]), Token);
     }
 
@@ -1307,7 +1307,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
         system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(new DeviceSerialNumber("AA0001"), new SlotRef(1, 1)));
 
         var requested = await OperateAsync(client, "/consumables/T-1/ship", "{}");
@@ -1327,7 +1327,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        await system.Consumables.ReportReadAtStationAsync(new StationId("ST-1"), new ConsumableId("X-1"), Token); // 登録されていない ID は要確認
+        await system.Consumables.ReportReadAtStationAsync(new StationSerialNumber("ST0001"), new ConsumableId("X-1"), Token); // 登録されていない ID は要確認
 
         var corrected = await OperateAsync(client, "/consumables/X-1/correct", """{ "variety": "DR-5", "condition": "used" }""");
         var again = await OperateAsync(client, "/consumables/X-1/correct", """{ "variety": "DR-5", "condition": "new" }""");
@@ -1349,8 +1349,8 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationId("ST-1")));
-        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(new StationId("ST-1")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
+        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(new StationSerialNumber("ST0001")));
 
         var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "deviceSerialNumber": "AA0001" }""");
         var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "deviceSerialNumber": "AA0001" }""");
@@ -1372,17 +1372,17 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedConsumablesAsync();
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
-        const string body = """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""";
+        const string body = """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "stationSerialNumber": "ST0001" } }""";
         using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
         Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, "/consumables", body)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, "/consumables", body)).Status);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         ConsumableRecord Record() => system.Consumables.ReadConsumables().Single();
 
-        var registered = await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
-        var again = await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
+        var registered = await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "stationSerialNumber": "ST0001" } }""");
+        var again = await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "stationSerialNumber": "ST0001" } }""");
         var unknownPlace = await OperateAsync(client, "/consumables", """{ "id": "T-2", "variety": "DR-5", "condition": "new", "location": { "kind": "moon" } }""");
-        Assert.Equal(new AtStation(new StationId("ST-1")), Record().Location);
+        Assert.Equal(new AtStation(new StationSerialNumber("ST0001")), Record().Location);
 
         var edited = await OperateAsync(client, "/consumables/T-1/edit", """{ "variety": "DR-6", "condition": "used", "location": { "kind": "slot", "deviceSerialNumber": "AA0001", "stocker": 1, "slot": 2 } }""");
         Assert.Equal((ConsumableVariety.Of(new VarietyId("DR-6")), ConsumableCondition.Used, (ConsumableLocation)new InStocker(new DeviceSerialNumber("AA0001"), new SlotRef(1, 2))), (Record().Variety, Record().Condition, Record().Location));
@@ -1418,7 +1418,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "station": "ST-1" } }""");
+        await OperateAsync(client, "/consumables", """{ "id": "T-1", "variety": "DR-5", "condition": "new", "location": { "kind": "station", "stationSerialNumber": "ST0001" } }""");
 
         var addedProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q" }""");
         var sameProcess = await OperateAsync(client, "/configuration/process-types", """{ "id": "Q" }""");
@@ -1497,14 +1497,14 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var badRank = await OperateAsync(client, "/configuration/devices/BB0001/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 5, "rank": 1 }] }""");
         var edited = await OperateAsync(client, "/configuration/devices/BB0001/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 3, "rank": 1 }] }""");
         var ranks = system.Consumables.ReadConfiguration().Devices.Single().SlotRanks;
-        var noKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": [] }""");
-        var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["cutter", "peeler"] }""");
-        var station = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-1", "panel": "S", "kinds": ["peeler"] }""");
-        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "id": "ST-2", "panel": "S", "kinds": ["peeler"] }"""); // 受け渡しパネルが使われている
+        var noKinds = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": [] }""");
+        var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": ["cutter", "peeler"] }""");
+        var station = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": ["peeler"] }""");
+        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0002", "panel": "S", "kinds": ["peeler"] }"""); // 受け渡しパネルが使われている
         var oldest = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "oldest" }""");
         var unknownRule = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "random" }""");
         var deleted = await OperateAsync(client, "/configuration/devices/BB0001/delete", "{}");
-        var gone = await OperateAsync(client, "/configuration/stations/ST-9/delete", "{}");
+        var gone = await OperateAsync(client, "/configuration/stations/ST0009/delete", "{}");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), added);
         Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), notTransfer);
@@ -1524,7 +1524,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         var configuration = system.Consumables.ReadConfiguration();
         Assert.Empty(configuration.Devices);
-        Assert.Equal([new StationConfigurationView(new StationId("ST-1"), S, InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
+        Assert.Equal([new StationConfigurationView(new StationSerialNumber("ST0001"), S, InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
     }
 
     // ---- マップの下書き（マップの編集の画面から） ----
@@ -1665,7 +1665,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     public async Task 運転中と装置の受け渡しパネルがなくなる版は公開しない()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
-        await SeedConsumablesAsync(); // 装置 AA0001 は D、ステーション ST-1 は S
+        await SeedConsumablesAsync(); // 装置 AA0001 は D、ステーション ST0001 は S
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
@@ -1896,7 +1896,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var options = Database;
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
-        await consumables.AddStationAsync(new StationLayout(new StationId("ST-1"), S, [ConsumableKind.Peeler]), Token);
+        await consumables.AddStationAsync(new StationLayout(new StationSerialNumber("ST0001"), S, [ConsumableKind.Peeler]), Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("AA0001"), D, [2]), Token); // D には外形がない
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
@@ -1910,7 +1910,7 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(["A", "S", "D"], first.Panels.Select(p => p.Id));
         Assert.Equal(new PanelView("S", "Transfer", false, null, 0, 0, 0, 0), first.Panels[1]);
         Assert.Equal(2, first.Connections.Count);
-        Assert.Equal([new EquipmentView("ST-1", "station", "S", new OutlineView(-500, -1200, 2000, 1500))], first.Equipment);
+        Assert.Equal([new EquipmentView("ST0001", "station", "S", new OutlineView(-500, -1200, 2000, 1500))], first.Equipment);
     }
 
     [Fact]

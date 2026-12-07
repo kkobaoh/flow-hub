@@ -49,7 +49,7 @@ public enum DeviceReportKind
 /// ステーションからの知らせが、記録と食い違った。所在は知らせを正として更新した（ログに残し、画面で警告する）。
 /// </summary>
 /// <param name="Mismatched">記録と食い違った消耗品（未登録の ID を含む）。</param>
-public sealed record StationReportMismatched(EventMetadata Metadata, StationId Station, StationReportKind Report, IReadOnlyList<ConsumableId> Mismatched) : IIntegrationEvent;
+public sealed record StationReportMismatched(EventMetadata Metadata, StationSerialNumber Station, StationReportKind Report, IReadOnlyList<ConsumableId> Mismatched) : IIntegrationEvent;
 
 /// <summary>記録と食い違うことのある、ステーションからの知らせの種類。</summary>
 public enum StationReportKind
@@ -158,7 +158,7 @@ public sealed record PermissionRefusedAgain : PermissionRetryResult
 }
 
 /// <summary>ステーションに頼んだプレートに、決まった時間（既定は5分）たっても、応答もできた知らせもない（画面で知らせ、ユーザーに任せる）。</summary>
-public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationId Station, DeviceSerialNumber Device, int Place) : IIntegrationEvent;
+public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationSerialNumber Station, DeviceSerialNumber Device, int Place) : IIntegrationEvent;
 
 /// <summary>
 /// 装置から、記録ではプレートのない置き場所についての知らせが来た（記録と食い違っている。画面で知らせる）。
@@ -215,7 +215,7 @@ public abstract record ExternalPartner
 public sealed record DevicePartner(DeviceSerialNumber Device) : ExternalPartner;
 
 /// <summary>ステーション。</summary>
-public sealed record StationPartner(StationId Station) : ExternalPartner;
+public sealed record StationPartner(StationSerialNumber Station) : ExternalPartner;
 
 /// <summary>上位システム。</summary>
 public sealed record UpstreamPartner : ExternalPartner
@@ -286,4 +286,4 @@ public sealed record PlateShortageNoticed(EventMetadata Metadata, DeviceSerialNu
 
 /// <summary>ステーションが知らせてきた、プレートに載せた消耗品が、頼んだ品種や個数と合わない（知らせを正として届ける。画面で知らせる）。</summary>
 /// <param name="Made">載せたと知らせてきた消耗品。</param>
-public sealed record PlateContentsMismatched(EventMetadata Metadata, PlateRequestId Request, StationId Station, IReadOnlyList<ConsumableId> Made) : IIntegrationEvent;
+public sealed record PlateContentsMismatched(EventMetadata Metadata, PlateRequestId Request, StationSerialNumber Station, IReadOnlyList<ConsumableId> Made) : IIntegrationEvent;

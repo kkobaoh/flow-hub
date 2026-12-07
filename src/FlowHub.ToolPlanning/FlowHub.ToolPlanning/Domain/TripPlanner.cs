@@ -52,7 +52,7 @@ internal enum TripKind
 /// <param name="Priority">搬送の優先度（まとめたものの中で一番先のもの）。</param>
 /// <param name="NeededBy">必要時刻（まとめたものの中で一番早い時刻）。</param>
 /// <param name="Station">届けるなら届ける元、回収するなら返す先のステーション。</param>
-internal sealed record Trip(TripKind Kind, DeviceSerialNumber Device, StationId Station, CarrierLoad Load, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
+internal sealed record Trip(TripKind Kind, DeviceSerialNumber Device, StationSerialNumber Station, CarrierLoad Load, IReadOnlyList<ConsumableId> Cargo, TransportPriority Priority, DateTimeOffset NeededBy)
 {
     /// <summary>搬送の方式。指名したものを届けるなら1回きりのカンバン、不整合を回収するなら異常の復旧、ほかはカンバン。</summary>
     public TransportMethod Method { get; init; } = TransportMethod.Kanban;
@@ -99,7 +99,7 @@ internal static class TripPlanner
         Func<VarietyId, IReadOnlyList<StationStock>> stationStock,
         Func<DeviceSerialNumber, VarietyId, IReadOnlyList<StationStock>> designated,
         StationSelectionRule rule,
-        Func<StationId, Shortage, int?> distance)
+        Func<StationSerialNumber, Shortage, int?> distance)
     {
         ArgumentNullException.ThrowIfNull(shortages);
         ArgumentNullException.ThrowIfNull(freeSlots);
@@ -250,8 +250,8 @@ internal static class TripPlanner
 /// </summary>
 internal sealed class StockPool
 {
-    private readonly Dictionary<StationId, Queue<StationStock>> _byStation = [];
-    private readonly Dictionary<StationId, int> _oldest = [];
+    private readonly Dictionary<StationSerialNumber, Queue<StationStock>> _byStation = [];
+    private readonly Dictionary<StationSerialNumber, int> _oldest = [];
 
     /// <param name="stock">届けられる在庫（入庫した順）。</param>
     public StockPool(IReadOnlyList<StationStock> stock)
@@ -275,13 +275,13 @@ internal sealed class StockPool
     public int Count => _byStation.Values.Sum(q => q.Count);
 
     /// <summary>ステーションごとの残っている数。</summary>
-    public IReadOnlyDictionary<StationId, int> Counts => _byStation.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
+    public IReadOnlyDictionary<StationSerialNumber, int> Counts => _byStation.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
 
     /// <summary>ステーションごとの、一番古いものの入庫した順（小さいほど古い）。</summary>
-    public IReadOnlyDictionary<StationId, int> Oldest => _oldest;
+    public IReadOnlyDictionary<StationSerialNumber, int> Oldest => _oldest;
 
     /// <summary>そのステーションから、一番古いものを1つ取る。</summary>
-    public bool TryTake(StationId station, [NotNullWhen(true)] out StationStock? stock)
+    public bool TryTake(StationSerialNumber station, [NotNullWhen(true)] out StationStock? stock)
     {
         if (_byStation.TryGetValue(station, out var queue) && queue.TryDequeue(out var taken))
         {

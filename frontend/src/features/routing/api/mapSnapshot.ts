@@ -82,7 +82,7 @@ function parseEquipment(value: unknown): EquipmentOnMap {
   if (kind !== 'device' && kind !== 'station') {
     throw new TypeError(`知らない装置の種類です（${String(kind)}）。`);
   }
-  const id = text(value.id, '装置かステーションの ID');
+  const id = text(value.serialNumber, '装置かステーションのシリアルナンバー');
   const width = int(value.outline.widthMm, `${id} の外形の幅`);
   const height = int(value.outline.heightMm, `${id} の外形の奥行き`);
   if (width < 1 || height < 1) {

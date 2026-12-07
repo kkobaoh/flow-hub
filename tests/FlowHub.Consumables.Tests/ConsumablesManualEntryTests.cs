@@ -15,7 +15,7 @@ namespace FlowHub.Consumables.Tests;
 public class ConsumablesManualEntryTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly VarietyId VarietyB = new("B");
@@ -58,16 +58,16 @@ public class ConsumablesManualEntryTests
 
     private sealed class NoStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingPublisher : IEventPublisher

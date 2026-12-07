@@ -196,7 +196,7 @@ internal sealed class SlotRankData
 
 internal sealed class StationData
 {
-    public string Id { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
 
     public string TransferPanel { get; set; } = string.Empty;
 

@@ -52,7 +52,7 @@ public class ConsumablesCatalogTests
         Assert.Throws<InvalidOperationException>(() => catalog.RegisterProcessType(Cut));
         Assert.Throws<InvalidOperationException>(() => catalog.RegisterVariety(CutterA, ConsumableKind.Cutter));
         Assert.Throws<InvalidOperationException>(() => catalog.Layout(new DeviceSerialNumber("D9")));
-        Assert.Throws<InvalidOperationException>(() => catalog.Station(new StationId("S9")));
+        Assert.Throws<InvalidOperationException>(() => catalog.Station(new StationSerialNumber("S9")));
         Assert.Throws<InvalidOperationException>(() => catalog.VarietyKind(new VarietyId("X")));
         Assert.Equal(ConsumableKind.Cutter, catalog.VarietyKind(CutterA));
         Assert.Equal(Layout, catalog.Layout(Device));

@@ -329,7 +329,7 @@ export function panelChoices(transferPanels: readonly string[], used: readonly s
 export function stationProblem(draft: StationDraft, existing: readonly string[], original: StationConfig | null, kinds: readonly ConsumableKindConfig[]): string | null {
   const carriages = new Set(draft.kinds.map((id) => kinds.find((k) => k.id === id)?.carriage));
   return (
-    nameProblem(draft.id, 'ステーションの ID ', existing, original?.id ?? null) ??
+    nameProblem(draft.id, 'ステーションのシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
     (draft.kinds.length === 0 ? '扱える消耗品の種類を、1つ以上選んでください。' : null) ??
     (carriages.size > 1 ? '運び方の違う消耗品の種類（プレートで運ぶカッター・砥石と、ピーラー）は、一緒に選べません。' : null) ??

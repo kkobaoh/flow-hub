@@ -12,7 +12,7 @@ const agv: AgvDetail = {
   status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },
   control: 'auto',
   operation: 'traveling',
-  transport: { label: '#12 ST-1 から AA0001 へ', step: '搬送先へ移動' },
+  transport: { label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' },
   batteryPercent: 72,
 };
 

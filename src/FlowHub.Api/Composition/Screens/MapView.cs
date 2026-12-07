@@ -83,7 +83,7 @@ internal sealed record ConnectionView(string From, string To, int DistanceMm, in
 /// <param name="Kind"><c>"device"</c>（装置）か <c>"station"</c>（ステーション）。</param>
 /// <param name="Panel">受け渡しパネル。</param>
 /// <param name="Outline">外形（mm。マップの左上を原点にし、東と南を正にする）。</param>
-internal sealed record EquipmentView(string Id, string Kind, string Panel, OutlineView Outline);
+internal sealed record EquipmentView(string SerialNumber, string Kind, string Panel, OutlineView Outline);
 
 /// <summary>画面へ送る外形。</summary>
 internal sealed record OutlineView(int XMm, int YMm, int WidthMm, int HeightMm)

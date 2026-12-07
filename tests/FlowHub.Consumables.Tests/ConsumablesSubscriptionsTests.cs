@@ -34,22 +34,22 @@ public class ConsumablesSubscriptionsTests
 
     private sealed class RecordingStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public List<TransportId> Grants { get; } = [];
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
         {
             Grants.Add(transport);
             return Task.CompletedTask;
         }
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class NoDevices : IDeviceGateway
@@ -70,7 +70,7 @@ public class ConsumablesSubscriptionsTests
     {
         var stations = new RecordingStations();
         using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
-        service.RegisterStation(new StationLayout(new StationId("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(new StationSerialNumber("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
         var subscriptions = new EventSubscriptions();
         ConsumablesSubscriptions.Register(subscriptions, service);
         var bus = new InProcessEventBus(subscriptions);

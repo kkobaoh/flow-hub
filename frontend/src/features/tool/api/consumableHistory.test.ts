@@ -74,7 +74,7 @@ describe('parseHistoryPage', () => {
 
 describe('historyText', () => {
   it('何が起きたかを文にし、操作した利用者は分けて返す', () => {
-    expect(historyText({ kind: 'moved', from: { kind: 'outside' }, to: { kind: 'station', station: 'ST-1' } })).toEqual({ text: 'システムの外 から ST-1 へ', operator: null });
+    expect(historyText({ kind: 'moved', from: { kind: 'outside' }, to: { kind: 'station', station: 'ST0001' } })).toEqual({ text: 'システムの外 から ST0001 へ', operator: null });
     expect(historyText({ kind: 'moved', from: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 }, to: { kind: 'processing', device: 'AA0001' } }).text).toBe(
       'AA0001 のストッカー1 のスロット2 から AA0001 の加工部 へ',
     );

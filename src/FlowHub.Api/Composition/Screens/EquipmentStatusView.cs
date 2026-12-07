@@ -129,7 +129,7 @@ internal sealed record PlaceCountView(string Variety, int Count);
 /// <param name="Station">頼んだステーション（<c>requested</c> のときだけ）。</param>
 /// <param name="Stage">頼みの段階（<c>requested</c> のときだけ。<see cref="PlateStageText"/>）。</param>
 /// <param name="Consumables">載っている消耗品（<c>placed</c> のときだけ。ほかは空）。</param>
-internal sealed record PlacePlateView(string Kind, long? Request, string? Station, string? Stage, IReadOnlyList<HeldView> Consumables)
+internal sealed record PlacePlateView(string Kind, long? Request, string? StationSerialNumber, string? Stage, IReadOnlyList<HeldView> Consumables)
 {
     public static PlacePlateView None { get; } = new("none", null, null, null, []);
 
@@ -152,7 +152,7 @@ internal sealed record PlacePlateView(string Kind, long? Request, string? Statio
     public PlateRecoveryView? Recovery { get; init; }
 
     public bool Equals(PlacePlateView? other) =>
-        other is not null && Kind == other.Kind && Request == other.Request && Station == other.Station && Stage == other.Stage && Consumables.SequenceEqual(other.Consumables)
+        other is not null && Kind == other.Kind && Request == other.Request && StationSerialNumber == other.StationSerialNumber && Stage == other.Stage && Consumables.SequenceEqual(other.Consumables)
         && PlateType == other.PlateType && Recovery == other.Recovery;
 
     public override int GetHashCode() => HashCode.Combine(Kind, Request);
@@ -249,7 +249,7 @@ internal sealed record RecoveryView(string State, string? Reason)
 }
 
 /// <summary>画面へ送るステーションの様子（中身の意味は <see cref="StationStatus"/>）。</summary>
-internal sealed record StationStatusView(string Id, int NeedsCheck, int ReplenishWaiting, IReadOnlyList<StationLineView> Stock, IReadOnlyList<StationItemView> Items, string Panel)
+internal sealed record StationStatusView(string SerialNumber, int NeedsCheck, int ReplenishWaiting, IReadOnlyList<StationLineView> Stock, IReadOnlyList<StationItemView> Items, string Panel)
 {
     public static StationStatusView From(StationStatus status)
     {
@@ -275,7 +275,7 @@ internal sealed record StationStatusView(string Id, int NeedsCheck, int Replenis
 
     public bool Equals(StationStatusView? other) =>
         other is not null
-        && Id == other.Id
+        && SerialNumber == other.SerialNumber
         && NeedsCheck == other.NeedsCheck
         && ReplenishWaiting == other.ReplenishWaiting
         && Stock.SequenceEqual(other.Stock)
@@ -284,7 +284,7 @@ internal sealed record StationStatusView(string Id, int NeedsCheck, int Replenis
         && EmptyPlates.SequenceEqual(other.EmptyPlates)
         && PlateRequests.SequenceEqual(other.PlateRequests);
 
-    public override int GetHashCode() => HashCode.Combine(Id, NeedsCheck, ReplenishWaiting);
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, NeedsCheck, ReplenishWaiting);
 }
 
 internal sealed record StationLineView(string Variety, int Available, int Reserved, int ReplenishWaiting);

@@ -19,9 +19,9 @@ public class ToolPlanningStationChoiceTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly PanelId DevicePanel = new("D");
-    private static readonly StationId S1 = new("S1");
-    private static readonly StationId S2 = new("S2");
-    private static readonly StationId S3 = new("S3");
+    private static readonly StationSerialNumber S1 = new("S1");
+    private static readonly StationSerialNumber S2 = new("S2");
+    private static readonly StationSerialNumber S3 = new("S3");
     private static readonly PanelId P1 = new("P1");
     private static readonly PanelId P2 = new("P2");
     private static readonly PanelId P3 = new("P3");
@@ -57,7 +57,7 @@ public class ToolPlanningStationChoiceTests
         return new Fixture(new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time), consumables, dispatching);
     }
 
-    private static void At(Fixture f, string id, StationId station) =>
+    private static void At(Fixture f, string id, StationSerialNumber station) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(station));
 
     private static Task<StockerSettingResult> SetAsync(Fixture f, int count) =>

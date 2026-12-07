@@ -23,7 +23,7 @@ const device = {
   handover: [],
 };
 const station = {
-  id: 'ST-1',
+  serialNumber: 'ST0001',
   panel: 'ST',
   needsCheck: 1,
   replenishWaiting: 2,
@@ -50,7 +50,7 @@ describe('parseEquipmentStatus', () => {
       { stocker: 1, slot: 3, consumable: { id: 'X-9', variety: null, condition: null, mismatched: true, discardRequested: false, recovery: { state: 'needed', reason: 'mismatch' } } },
     ]);
     const [st] = parsed.stations;
-    expect(st).toMatchObject({ id: 'ST-1', panel: 'ST', needsCheck: 1, stock: station.stock });
+    expect(st).toMatchObject({ id: 'ST0001', panel: 'ST', needsCheck: 1, stock: station.stock });
     expect(st?.items).toEqual([
       { id: 'T-3', variety: 'DR-5', condition: 'new', arrivedAt: new Date('2026-11-25T09:30:00Z'), state: { kind: 'reserved', device: 'AA0001' } },
       { id: 'X-1', variety: null, condition: null, arrivedAt: new Date('2026-11-25T08:12:00Z'), state: { kind: 'needsCheck', reason: 'unregisteredId' } },
@@ -61,10 +61,10 @@ describe('parseEquipmentStatus', () => {
     const plated = {
       ...device,
       platePlaces: [
-        { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', request: null, station: null, stage: null, consumables: [held], plateType: 'PL', recovery: { state: 'requested', reason: 'allDiscarded', transport: 22, waitingForProcessing: false } } },
-        { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted', consumables: [], plateType: null, recovery: null } },
-        { place: 3, counts: [], priority: null, plate: { kind: 'placed', request: null, station: null, stage: null, consumables: [], plateType: 'PL', recovery: { state: 'decided', reason: 'deviceInstruction', transport: null, waitingForProcessing: true } } },
-        { place: 4, counts: [], priority: null, plate: { kind: 'none', request: null, station: null, stage: null, consumables: [], plateType: null, recovery: null } },
+        { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', request: null, stationSerialNumber: null, stage: null, consumables: [held], plateType: 'PL', recovery: { state: 'requested', reason: 'allDiscarded', transport: 22, waitingForProcessing: false } } },
+        { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, stationSerialNumber: 'ST0002', stage: 'accepted', consumables: [], plateType: null, recovery: null } },
+        { place: 3, counts: [], priority: null, plate: { kind: 'placed', request: null, stationSerialNumber: null, stage: null, consumables: [], plateType: 'PL', recovery: { state: 'decided', reason: 'deviceInstruction', transport: null, waitingForProcessing: true } } },
+        { place: 4, counts: [], priority: null, plate: { kind: 'none', request: null, stationSerialNumber: null, stage: null, consumables: [], plateType: null, recovery: null } },
       ],
     };
     const plateStation = {
@@ -87,7 +87,7 @@ describe('parseEquipmentStatus', () => {
           recovery: { state: 'requested', reason: 'allDiscarded', transport: 22 },
         },
       },
-      { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted' } },
+      { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, station: 'ST0002', stage: 'accepted' } },
       { place: 3, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'decided', reason: 'deviceInstruction', waitingForProcessing: true } } },
       { place: 4, counts: [], priority: null, plate: { kind: 'none' } },
     ]);
@@ -116,7 +116,7 @@ describe('parseEquipmentStatus', () => {
     ['品種が空', { ...snapshot, devices: [{ ...device, setupErrors: [''] }] }],
     ['優先度が 0', { ...snapshot, devices: [{ ...device, stocker: [{ variety: 'DR-5', target: 2, have: 1, priority: 0 }] }] }],
     ['優先度がない', { ...snapshot, devices: [{ ...device, stocker: [{ variety: 'DR-5', target: 2, have: 1 }] }] }],
-    ['ステーションの ID がない', { ...snapshot, stations: [{ ...station, id: '' }] }],
+    ['ステーションのシリアルナンバーがない', { ...snapshot, stations: [{ ...station, serialNumber: '' }] }],
     ['知らない新品・中古品', withHeld({ condition: 'broken' })],
     ['知らない回収の様子', withHeld({ recovery: { state: 'maybe' } })],
     ['回収が要るのにわけがない', withHeld({ recovery: { state: 'needed', reason: null } })],

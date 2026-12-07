@@ -52,7 +52,7 @@ const equipmentStatus: EquipmentStatusSnapshot = {
   devices: [deviceStatus('AA0001'), deviceStatus('BB0001', { panel: 'D2' })],
   stations: [
     {
-      id: 'ST-1',
+      id: 'ST0001',
       panel: 'ST',
       needsCheck: 1,
       replenishWaiting: 0,
@@ -128,7 +128,7 @@ describe('App', () => {
         transports: [
           {
             id: 12,
-            source: 'ST-1',
+            source: 'ST0001',
             destination: 'AA0001',
             neededBy: new Date('2026-11-25T10:00:00Z'),
             purpose: 'delivery',
@@ -144,7 +144,7 @@ describe('App', () => {
       }),
     );
     const row = container.querySelector('tbody tr')!;
-    expect(row.textContent).toContain('ST-1 から AA0001');
+    expect(row.textContent).toContain('ST0001 から AA0001');
     expect(row.textContent).toContain('DR-5 2個');
     expect(row.textContent).toContain('搬送元へ移動');
 
@@ -176,7 +176,7 @@ describe('App', () => {
             variety: 'DR-5',
             processType: 'drill',
             condition: 'new',
-            location: { kind: 'station', station: 'ST-1' },
+            location: { kind: 'station', station: 'ST0001' },
             checkReason: null,
             reservation: null,
             designation: null,
@@ -186,7 +186,7 @@ describe('App', () => {
       });
     });
     const item = container.querySelector('[aria-labelledby="item-title"]')!;
-    expect(item.textContent).toContain('ST-1');
+    expect(item.textContent).toContain('ST0001');
     expect(buttonByText(container, '手入力で登録する').disabled).toBe(false);
 
     const select = item.querySelector<HTMLSelectElement>('select[aria-label="届ける装置"]')!;
@@ -212,7 +212,7 @@ describe('App', () => {
       link.emitConsumables({
         version: 1,
         consumables: [
-          { id: 'T-5', variety: 'DR-5', processType: 'drill', condition: 'new', location: { kind: 'station', station: 'ST-1' }, checkReason: null, reservation: null, designation: null, shipping: false },
+          { id: 'T-5', variety: 'DR-5', processType: 'drill', condition: 'new', location: { kind: 'station', station: 'ST0001' }, checkReason: null, reservation: null, designation: null, shipping: false },
         ],
       });
     });
@@ -578,7 +578,7 @@ describe('App', () => {
           {
             id: 'AGV-1', panel: 'P3', heading: 90, state: 'moving', control: 'auto', carrierMoving: false, batteryPercent: 72,
             reservedPanels: ['P3', 'P4'], route: ['P3', 'P4', 'P5'],
-            transport: { id: 12, from: 'ST-1', to: 'AA0001', stage: 'movingToDestination', paused: false },
+            transport: { id: 12, from: 'ST0001', to: 'AA0001', stage: 'movingToDestination', paused: false },
             manual: 'none',
           },
         ],
@@ -590,7 +590,7 @@ describe('App', () => {
     expect(container.querySelectorAll('[data-route]')).toHaveLength(2); // P3→P4、P4→P5
     click(container.querySelector('[data-agv="AGV-1"]')!);
     const card = container.querySelector('[data-agv-card]');
-    expect(card?.textContent).toContain('#12 ST-1 から AA0001 へ');
+    expect(card?.textContent).toContain('#12 ST0001 から AA0001 へ');
     expect(card?.textContent).toContain('搬送先へ移動');
   });
 

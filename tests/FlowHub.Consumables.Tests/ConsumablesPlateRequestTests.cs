@@ -13,8 +13,8 @@ namespace FlowHub.Consumables.Tests;
 public class ConsumablesPlateRequestTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Near = new("S1");
-    private static readonly StationId Far = new("S2");
+    private static readonly StationSerialNumber Near = new("S1");
+    private static readonly StationSerialNumber Far = new("S2");
     private static readonly ProcessTypeId Cut = new("カット");
     private static readonly PlateTypeId Plate = new("PL");
     private static readonly VarietyId CutterA = new("CA");
@@ -52,23 +52,23 @@ public class ConsumablesPlateRequestTests
     /// <summary>プレートの頼みと取りやめを覚える。Fail にすると、頼む通信が失敗する。</summary>
     private sealed class RecordingStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<(StationId Station, IReadOnlyList<PlateOrder> Orders)> Requests { get; } = [];
+        public List<(StationSerialNumber Station, IReadOnlyList<PlateOrder> Orders)> Requests { get; } = [];
 
         public bool Fail { get; set; }
 
         /// <summary>応答を返さない（時間切れになるまで待たせる）。</summary>
         public bool Hang { get; set; }
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
         {
             Requests.Add((station, orders));
             return Fail ? throw new TimeoutException("ステーションにつながらない")
@@ -81,7 +81,7 @@ public class ConsumablesPlateRequestTests
     {
         public List<(VarietyId Variety, int Quantity)> Replenishments { get; } = [];
 
-        public List<(StationId Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
+        public List<(StationSerialNumber Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
 
         public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
         {
@@ -91,7 +91,7 @@ public class ConsumablesPlateRequestTests
 
         public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken)
+        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken)
         {
             EmptyShort.Add((station, plateType));
             return Task.CompletedTask;
@@ -119,7 +119,7 @@ public class ConsumablesPlateRequestTests
         return new Fixture(service, stations, upstream, events, time);
     }
 
-    private static void Stock(Fixture f, StationId station, VarietyId variety, params string[] ids)
+    private static void Stock(Fixture f, StationSerialNumber station, VarietyId variety, params string[] ids)
     {
         foreach (var id in ids)
         {

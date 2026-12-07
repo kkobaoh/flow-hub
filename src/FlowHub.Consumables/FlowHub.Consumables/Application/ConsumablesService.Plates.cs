@@ -119,12 +119,12 @@ public sealed partial class ConsumablesService
     /// 頼む通信が失敗しても、届いたかわからないので、頼んだものとして扱う（応答がなければ、決まった時間で画面に知らせる）。
     /// </summary>
     /// <returns>頼んだプレートの番号。</returns>
-    public Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateNeed> needs, CancellationToken cancellationToken) =>
         SendingAsync(outbox => RequestPlatesAsync(station, needs, outbox, cancellationToken), cancellationToken);
 
-    /// <inheritdoc cref="RequestPlatesAsync(StationId, IReadOnlyList{PlateNeed}, CancellationToken)"/>
+    /// <inheritdoc cref="RequestPlatesAsync(StationSerialNumber, IReadOnlyList{PlateNeed}, CancellationToken)"/>
     /// <param name="outbox">頼む通信をためる先（呼び出す側が、ロックを外してから送る）。</param>
-    public async Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, OutboundCalls outbox, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateNeed> needs, OutboundCalls outbox, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(needs);
         ArgumentNullException.ThrowIfNull(outbox);
@@ -207,12 +207,12 @@ public sealed partial class ConsumablesService
         {
             if (_plateRequests.Made(request, made) is not PlateRequestChange.Saved { Record: var done } change)
             {
-                return (false, false, (StationId?)null);
+                return (false, false, (StationSerialNumber?)null);
             }
 
             Apply(change);
             var matches = PlateRequestBook.ContentsMatch(done, made.Select(id => _ledger.TryFind(id, out var c) ? c.Variety : null));
-            return (true, !matches, (StationId?)done.Station);
+            return (true, !matches, (StationSerialNumber?)done.Station);
         }, cancellationToken).ConfigureAwait(false);
 
         if (!changed)
@@ -633,7 +633,7 @@ public sealed partial class ConsumablesService
             var priority = _catalog.Settings.TryGetValue(r.Device, out var setting) && setting.Places.TryGetValue(r.Place, out var place)
                 ? place.Priority
                 : DevicePriority.Unranked;
-            var origin = items.Select(c => _ledger.OriginOf(c.Id)).OfType<StationId>().FirstOrDefault() is { } station
+            var origin = items.Select(c => _ledger.OriginOf(c.Id)).OfType<StationSerialNumber>().FirstOrDefault() is { } station
                 ? ConsumableOrigin.From(station)
                 : ConsumableOrigin.Unknown;
 
@@ -700,7 +700,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>ステーションに在庫が増えた。作れないと応答していたら、また頼めるようにして残す（ロックの中で呼ぶ）。</summary>
-    private void NoteStockArrived(StationId station)
+    private void NoteStockArrived(StationSerialNumber station)
     {
         if (_stationPlates.NoteStockArrived(station))
         {

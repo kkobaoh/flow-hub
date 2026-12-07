@@ -15,7 +15,7 @@ namespace FlowHub.Consumables.Tests;
 public class ConsumablesConfigurationTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly ProcessTypeId OtherProcess = new("Q");
     private static readonly VarietyId VarietyA = new("A");
@@ -51,21 +51,21 @@ public class ConsumablesConfigurationTests
 
     private sealed class NoStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingUpstream : IUpstreamGateway
     {
-        public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
 
@@ -123,7 +123,7 @@ public class ConsumablesConfigurationTests
 
         public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
 
-        public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
+        public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
 
         public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
 
@@ -153,9 +153,9 @@ public class ConsumablesConfigurationTests
 
         public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
 
-        public void SaveRefusedStation(StationId station) => Calls.Add($"refused {station}");
+        public void SaveRefusedStation(StationSerialNumber station) => Calls.Add($"refused {station}");
 
-        public void DeleteRefusedStation(StationId station) => Calls.Add($"refused- {station}");
+        public void DeleteRefusedStation(StationSerialNumber station) => Calls.Add($"refused- {station}");
 
         public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
 
@@ -165,7 +165,7 @@ public class ConsumablesConfigurationTests
 
         public void SaveStation(StationLayout layout) => Calls.Add($"station {layout.Id}");
 
-        public void DeleteStation(StationId station) => Calls.Add($"station- {station}");
+        public void DeleteStation(StationSerialNumber station) => Calls.Add($"station- {station}");
     }
 
     private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events, RecordingUpstream Upstream);

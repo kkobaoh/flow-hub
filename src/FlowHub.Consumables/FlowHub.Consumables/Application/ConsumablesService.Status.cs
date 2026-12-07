@@ -128,7 +128,7 @@ public sealed partial class ConsumablesService
         _ => null,
     };
 
-    private StationStatus StationStatusOf(StationId station)
+    private StationStatus StationStatusOf(StationSerialNumber station)
     {
         var here = _ledger.Items.Where(c => c.Location is AtStation s && s.Station == station).ToArray();
         var available = here

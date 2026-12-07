@@ -10,7 +10,7 @@ public class DeviceEvaluatorTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly DeviceLayout Layout = new(Device, new PanelId("D"), [4]);
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
@@ -94,7 +94,7 @@ public class DeviceEvaluatorTests
         Assert.Equal(4, needs.FreeSlots);
     }
 
-    // ---- ストッカーの詰まり（plan.md ST-2） ----
+    // ---- ストッカーの詰まり（plan.md ST0002） ----
 
     private static ConsumableLedger FullOfUsed() => Ledger(
         (A1, new InStocker(Device, Slot(1)), ConsumableCondition.Used),

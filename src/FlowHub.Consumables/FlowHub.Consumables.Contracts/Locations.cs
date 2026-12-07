@@ -47,7 +47,7 @@ public sealed record SlotRef : IComparable<SlotRef>
 public abstract record ConsumableLocation;
 
 /// <summary>ステーションにある（どのスペースかは持たない）。</summary>
-public sealed record AtStation(StationId Station) : ConsumableLocation;
+public sealed record AtStation(StationSerialNumber Station) : ConsumableLocation;
 
 /// <summary>AGV のキャリアに載って搬送されている。</summary>
 public sealed record OnAgv(TransportId Transport) : ConsumableLocation;
@@ -201,7 +201,7 @@ public sealed record StationLayout
     /// <param name="TransferPanel">ステーションの受け渡しパネル。</param>
     /// <param name="Kinds">扱える消耗品の種類（1つ以上。運び方が同じものだけ。重なりは1つにし、コードで決めた順に並べる）。</param>
     /// <exception cref="ArgumentException">扱える消耗品の種類がないか、運び方の違うものが混ざっているとき。</exception>
-    public StationLayout(StationId Id, PanelId TransferPanel, IReadOnlyList<ConsumableKind> Kinds)
+    public StationLayout(StationSerialNumber Id, PanelId TransferPanel, IReadOnlyList<ConsumableKind> Kinds)
     {
         ArgumentNullException.ThrowIfNull(Kinds);
         if (Kinds.Count == 0)
@@ -219,7 +219,7 @@ public sealed record StationLayout
         this.Kinds = [.. ConsumableKind.All.Where(Kinds.Contains)];
     }
 
-    public StationId Id { get; }
+    public StationSerialNumber Id { get; }
 
     public PanelId TransferPanel { get; }
 

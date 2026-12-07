@@ -9,11 +9,11 @@ const wire = {
     { id: 'grindstone', name: '砥石', carriage: 'plate', processType: null, plate: null, carrier: null, capacity: null, hasVarieties: false },
     { id: 'peeler', name: 'ピーラー', carriage: 'carrier', processType: 'drill', plate: null, carrier: 'X', capacity: 2, hasVarieties: true },
   ],
-  plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }],
+  plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ stationSerialNumber: 'ST0002', count: 3 }] }],
   plateCarrier: 'plate-carrier',
   varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
   devices: [{ serialNumber: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
-  stations: [{ id: 'ST-1', panel: 'ST', inUse: false, kinds: ['peeler'] }],
+  stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false, kinds: ['peeler'] }],
   stationSelection: 'oldest',
 };
 
@@ -31,11 +31,11 @@ describe('parseConfiguration', () => {
         { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
         { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'X', capacity: 2 }, hasVarieties: true },
       ],
-      plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }],
+      plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] }],
       plateCarrier: 'plate-carrier',
       varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
       devices: [{ id: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2 }],
-      stations: [{ id: 'ST-1', panel: 'ST', busy: false, kinds: ['peeler'] }],
+      stations: [{ id: 'ST0001', panel: 'ST', busy: false, kinds: ['peeler'] }],
       stationSelection: 'oldest',
     });
   });
@@ -48,7 +48,7 @@ describe('parseConfiguration', () => {
     ['プレート搬送なのにプレートの種類がない', { ...wire, kinds: [{ ...wire.kinds[0], plate: null }] }],
     ['知らない運び方', { ...wire, kinds: [{ ...wire.kinds[0], carriage: 'truck' }] }],
     ['プレートに載る個数が 0', { ...wire, plateTypes: [{ id: 'PL', capacity: 0, usedBy: [], emptyPlates: [] }] }],
-    ['空のプレートの枚数が負', { ...wire, plateTypes: [{ id: 'PL', capacity: 4, usedBy: [], emptyPlates: [{ station: 'ST-2', count: -1 }] }] }],
+    ['空のプレートの枚数が負', { ...wire, plateTypes: [{ id: 'PL', capacity: 4, usedBy: [], emptyPlates: [{ stationSerialNumber: 'ST0002', count: -1 }] }] }],
     ['品種の消耗品の種類がない', { ...wire, varieties: [{ ...wire.varieties[0], kind: undefined }] }],
     ['使われているかがない', { ...wire, varieties: [{ ...wire.varieties[0], inUse: undefined }] }],
     ['入庫の予定が並びでない', { ...wire, varieties: [{ ...wire.varieties[0], expected: 'T-5' }] }],
@@ -58,9 +58,9 @@ describe('parseConfiguration', () => {
     ['ないスロットの順位', { ...wire, devices: [{ ...wire.devices[0], ranks: [{ stocker: 1, slot: 3, rank: 1 }] }] }],
     ['ないストッカーのスロット', { ...wire, devices: [{ ...wire.devices[0], occupied: [{ stocker: 3, slot: 1 }] }] }],
     ['置き場所の枚数が負', { ...wire, devices: [{ ...wire.devices[0], platePlaces: -1 }] }],
-    ['ステーションの使われているかがない', { ...wire, stations: [{ id: 'ST-1', panel: 'ST', kinds: ['peeler'] }] }],
+    ['ステーションの使われているかがない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', kinds: ['peeler'] }] }],
     ['知らない選び方', { ...wire, stationSelection: 'random' }],
-    ['ステーションの扱える種類がない', { ...wire, stations: [{ id: 'ST-1', panel: 'ST', inUse: false }] }],
+    ['ステーションの扱える種類がない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseConfiguration(value)).toThrow();
   });
@@ -116,10 +116,10 @@ describe('configurationRequest（装置とステーション）', () => {
   });
 
   it('ステーションを加える・変える・消す', () => {
-    const station = { id: 'ST-1', panel: 'ST', kinds: ['cutter', 'grindstone'] };
-    expect(configurationRequest({ kind: 'addStation', station })).toEqual({ path: '/configuration/stations', body: { id: 'ST-1', panel: 'ST', kinds: ['cutter', 'grindstone'] } });
-    expect(configurationRequest({ kind: 'editStation', station })).toEqual({ path: '/configuration/stations/ST-1/edit', body: { panel: 'ST', kinds: ['cutter', 'grindstone'] } });
-    expect(configurationRequest({ kind: 'deleteStation', id: 'ST-1' })).toEqual({ path: '/configuration/stations/ST-1/delete', body: {} });
+    const station = { id: 'ST0001', panel: 'ST', kinds: ['cutter', 'grindstone'] };
+    expect(configurationRequest({ kind: 'addStation', station })).toEqual({ path: '/configuration/stations', body: { serialNumber: 'ST0001', panel: 'ST', kinds: ['cutter', 'grindstone'] } });
+    expect(configurationRequest({ kind: 'editStation', station })).toEqual({ path: '/configuration/stations/ST0001/edit', body: { panel: 'ST', kinds: ['cutter', 'grindstone'] } });
+    expect(configurationRequest({ kind: 'deleteStation', id: 'ST0001' })).toEqual({ path: '/configuration/stations/ST0001/delete', body: {} });
     expect(configurationRequest({ kind: 'setStationSelection', rule: 'oldest' })).toEqual({ path: '/configuration/station-selection', body: { rule: 'oldest' } });
   });
 });
@@ -164,7 +164,7 @@ describe('configurationNotice', () => {
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'deleteDevice', id: 'AA0001' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。');
-    expect(configurationNotice({ kind: 'editStation', station: { id: 'ST-1', panel: 'D2', kinds: ['peeler'] } }, 'inUse')).toBe(
+    expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['peeler'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',
     );
     expect(configurationNotice({ kind: 'editDevice', device: { id: 'AA0001', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0 } }, 'exceedsStockerSetting')).toBe(

@@ -12,12 +12,12 @@ const kinds: ConsumableKindConfig[] = [
   { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 3 }, hasVarieties: true },
 ];
 const plateTypes: PlateTypeConfig[] = [
-  { id: '[プレートA]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] },
+  { id: '[プレートA]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] },
   { id: '[プレートB]', capacity: 3, usedBy: [], emptyPlates: [] },
 ];
 const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
 const devices: DeviceConfig[] = [{ id: 'AA0001', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2 }];
-const stations: StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] }];
+const stations: StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
 function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
   const handlers = {
@@ -283,7 +283,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     click(tab(container, 'プレートの種類'));
     expect(container.textContent).toContain('まだ決めていないので、プレートの搬送を頼めません。');
-    expect(row(container, '[プレートA]').textContent).toContain('ST-2：3枚');
+    expect(row(container, '[プレートA]').textContent).toContain('ST0002：3枚');
     change(input(container, 'プレートを運ぶキャリアの種類'), 'plate-carrier');
     await clickAndWait(byText(container, '決める'));
 
@@ -346,7 +346,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     click(tab(container, 'ステーション'));
     click(byText(container, 'ステーションを加える'));
-    change(input(dialog(container), 'ステーションの ID'), 'ST-2');
+    change(input(dialog(container), 'ステーションのシリアルナンバー'), 'ST0002');
     change(select(dialog(container), '受け渡しパネル'), 'D2');
     const kind = (name: string) => [...dialog(container).querySelectorAll('label')].find((l) => l.textContent === name)!.querySelector('input')!;
     expect(dialog(container).textContent).toContain('扱える消耗品の種類を、1つ以上選んでください。');
@@ -357,7 +357,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     click(kind('砥石'));
     await clickAndWait(byText(dialog(container), 'ステーションを保存する'));
 
-    expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST-2', panel: 'D2', kinds: ['cutter', 'grindstone'] });
+    expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST0002', panel: 'D2', kinds: ['cutter', 'grindstone'] });
   });
 
   it('ステーションの選び方を変えると送り、権限がなければ変えられない', async () => {
@@ -382,7 +382,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     click(tab(container, 'ステーション'));
 
-    expect(row(container, 'ST-1').textContent).toContain('ピーラー');
+    expect(row(container, 'ST0001').textContent).toContain('ピーラー');
   });
 
   it('ステーションがあっても、まだ加えられる', () => {

@@ -31,7 +31,7 @@ public class AgvSnapshotTests
         var assignment = new AgvAssignment(
             Agv1,
             new TransportId(12),
-            new SourceTransferPoint(new PanelId("ST"), "station:ST-1"),
+            new SourceTransferPoint(new PanelId("ST"), "station:ST0001"),
             new PanelId("D1"),
             "device:AA0001",
             AssignedTransportStage.MovingToDestination,
@@ -41,7 +41,7 @@ public class AgvSnapshotTests
 
         Assert.Equal(["P3", "P4"], snapshot.ReservedPanels);
         Assert.Equal(["P3", "P4", "D1"], snapshot.Route);
-        Assert.Equal(new AgvTransportSnapshot(12, "ST-1", "AA0001", "movingToDestination", Paused: true), snapshot.Transport);
+        Assert.Equal(new AgvTransportSnapshot(12, "ST0001", "AA0001", "movingToDestination", Paused: true), snapshot.Transport);
     }
 
     [Fact]

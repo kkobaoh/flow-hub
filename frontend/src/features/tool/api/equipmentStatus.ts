@@ -282,7 +282,7 @@ function placePlate(value: unknown, what: string): PlacePlate {
     case 'none':
       return { kind };
     case 'requested':
-      return { kind, request: count(value.request, `${what}の頼みの番号`, 1), station: text(value.station, `${what}のステーション`), stage: oneOf(value.stage, plateStages, `${what}の段階`) };
+      return { kind, request: count(value.request, `${what}の頼みの番号`, 1), station: text(value.stationSerialNumber, `${what}のステーション`), stage: oneOf(value.stage, plateStages, `${what}の段階`) };
     case 'placed':
       return {
         kind,
@@ -372,7 +372,7 @@ function dateOf(value: unknown, what: string): Date {
 }
 
 function parseStation(value: Record<string, unknown>): StationStatus {
-  const id = text(value.id, 'ステーションの ID');
+  const id = text(value.serialNumber, 'ステーションのシリアルナンバー');
   return {
     id,
     panel: text(value.panel, `${id} の受け渡しパネル`),

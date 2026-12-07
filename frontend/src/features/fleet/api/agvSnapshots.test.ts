@@ -39,7 +39,7 @@ describe('parseAgvs', () => {
     ['知らないマニュアルの様子', { version: 1, agvs: [wire({ manual: 'running' as never })] }],
     ['知らない待ち方', { version: 1, agvs: [wire({ waiting: { kind: 'sleeping' } as never })] }],
     ['順番待ちに相手がない', { version: 1, agvs: [wire({ waiting: { kind: 'turn', agv: null, panel: 'P5' } as never })] }],
-    ['知らない搬送の段階', { version: 1, agvs: [wire({ transport: { id: 1, from: 'ST-1', to: 'AA0001', stage: 'flying' as never, paused: false } })] }],
+    ['知らない搬送の段階', { version: 1, agvs: [wire({ transport: { id: 1, from: 'ST0001', to: 'AA0001', stage: 'flying' as never, paused: false } })] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseAgvs(value)).toThrow();
   });
@@ -115,13 +115,13 @@ describe('toAgvDetails', () => {
   });
 
   it('割り当て済みの搬送は、番号と搬送元から搬送先、今の段階にする', () => {
-    const transport = { id: 12, from: 'ST-1', to: 'AA0001', stage: 'movingToDestination', paused: false } as const;
+    const transport = { id: 12, from: 'ST0001', to: 'AA0001', stage: 'movingToDestination', paused: false } as const;
 
-    expect(toAgvDetails([wire({ transport })], sampleLayout)[0]?.transport).toEqual({ label: '#12 ST-1 から AA0001 へ', step: '搬送先へ移動' });
+    expect(toAgvDetails([wire({ transport })], sampleLayout)[0]?.transport).toEqual({ label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' });
   });
 
   it('一時停止している搬送は、段階に一時停止中と添える', () => {
-    const transport = { id: 3, from: 'AA0001', to: 'ST-1', stage: 'transferringAtSource', paused: true } as const;
+    const transport = { id: 3, from: 'AA0001', to: 'ST0001', stage: 'transferringAtSource', paused: true } as const;
 
     expect(toAgvDetails([wire({ transport })], sampleLayout)[0]?.transport?.step).toBe('搬送元で受け渡し中（一時停止中）');
   });

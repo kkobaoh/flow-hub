@@ -4,7 +4,7 @@ import { demoAgvs, demoEquipment } from '../../app/demo/demo';
 import { ListPanel, type ConsumableHit, type ListPanelProps } from './ListPanel';
 
 const hits: ConsumableHit[] = [
-  { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST-1', status: '届けられる', at: { kind: 'equipment', id: 'ST-1' } },
+  { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届けられる', at: { kind: 'equipment', id: 'ST0001' } },
   { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1・スロット1', status: '使える', at: { kind: 'equipment', id: 'AA0001' } },
 ] as ConsumableHit[];
 
@@ -60,7 +60,7 @@ describe('ListPanel', () => {
 
     click(tab(container, 'ステーション'));
     expect(search(container).value).toBe('');
-    expect(rows(container)).toEqual(['ST-1']);
+    expect(rows(container)).toEqual(['ST0001']);
   });
 
   it('消耗品のタブは、ID を入れたときだけ、合うものを ID の順に並べる', () => {

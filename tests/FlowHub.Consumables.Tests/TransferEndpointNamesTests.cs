@@ -13,7 +13,7 @@ public class TransferEndpointNamesTests
     public void 装置とステーションの参照はその番号にする()
     {
         Assert.Equal("AA0001", TransferEndpointNames.DisplayName(Endpoints.Device(new DeviceSerialNumber("AA0001"))));
-        Assert.Equal("ST-1", TransferEndpointNames.DisplayName(Endpoints.Station(new StationId("ST-1"))));
+        Assert.Equal("ST0001", TransferEndpointNames.DisplayName(Endpoints.Station(new StationSerialNumber("ST0001"))));
     }
 
     [Fact]

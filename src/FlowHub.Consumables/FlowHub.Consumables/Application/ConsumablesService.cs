@@ -267,12 +267,12 @@ public sealed partial class ConsumablesService(
     public IReadOnlyList<DeviceSerialNumber> Devices => Locked(() => _catalog.Devices.Keys.ToArray());
 
     /// <summary>登録されているステーション（登録した順）。</summary>
-    public IReadOnlyList<StationId> Stations => Locked(() => _catalog.Stations.Keys.ToArray());
+    public IReadOnlyList<StationSerialNumber> Stations => Locked(() => _catalog.Stations.Keys.ToArray());
 
     public TransferEndpoint DeviceEndpoint(DeviceSerialNumber device) =>
         Locked(() => new TransferEndpoint(Layout(device).TransferPanel, Endpoints.Device(device)));
 
-    public TransferEndpoint StationEndpoint(StationId station) =>
+    public TransferEndpoint StationEndpoint(StationSerialNumber station) =>
         Locked(() => new TransferEndpoint(
             _catalog.Stations.TryGetValue(station, out var layout) ? layout.TransferPanel : throw new InvalidOperationException($"ステーション {station} は登録されていません。"),
             Endpoints.Station(station)));
@@ -299,7 +299,7 @@ public sealed partial class ConsumablesService(
     public PlateCarrier PlateCarrier => Locked(() => _plateCarrier);
 
     /// <summary>その消耗品の種類を扱うステーション（ID の順）。</summary>
-    public IReadOnlyList<StationId> StationsHandling(ConsumableKind kind) => Locked(() =>
+    public IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind) => Locked(() =>
         _catalog.Stations.Values.Where(s => s.Handles(kind)).Select(s => s.Id).OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。ステーションにあるあいだや、記録にないものは、わからない。</summary>
@@ -903,7 +903,7 @@ public sealed partial class ConsumablesService(
     }
 
     /// <summary>ステーションからの知らせが記録と食い違っていたら、知らせる。</summary>
-    private async Task PublishMismatchAsync(StationId station, StationReportKind kind, NotificationReport report, CancellationToken cancellationToken)
+    private async Task PublishMismatchAsync(StationSerialNumber station, StationReportKind kind, NotificationReport report, CancellationToken cancellationToken)
     {
         if (report.Mismatched.Count > 0)
         {

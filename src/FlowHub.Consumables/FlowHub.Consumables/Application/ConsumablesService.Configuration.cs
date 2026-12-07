@@ -1,6 +1,7 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -58,7 +59,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>ステーションの、そのプレートの種類の空のプレートの枚数（知らせがなければ 0）。</summary>
-    public int EmptyPlates(StationId station, PlateTypeId plateType) => Locked(() => _stationPlates.Empty(station, plateType));
+    public int EmptyPlates(StationSerialNumber station, PlateTypeId plateType) => Locked(() => _stationPlates.Empty(station, plateType));
 
     /// <summary>
     /// ステーションが、空のプレートの枚数を知らせてきた（人が足したり抜いたりしたときも）。知らせを正とする。
@@ -69,7 +70,7 @@ public sealed partial class ConsumablesService
     /// <exception cref="ArgumentOutOfRangeException">枚数が負のとき。</exception>
     /// <exception cref="InvalidOperationException">ステーションかプレートの種類が登録されていないとき。</exception>
     public async Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(
-        StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken)
+        StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plateType);
         ArgumentNullException.ThrowIfNull(number);

@@ -94,7 +94,7 @@ function parsePlace(value: unknown): HistoryPlace {
     case 'unknown':
       return { kind };
     case 'station':
-      return { kind, station: text(value.station, 'ステーション') };
+      return { kind, station: text(value.stationSerialNumber, 'ステーション') };
     case 'slot':
       return { kind, device: text(value.deviceSerialNumber, '装置'), stocker: positive(value.stocker, 'ストッカーの番号'), slot: positive(value.slot, 'スロットの番号') };
     case 'plate':

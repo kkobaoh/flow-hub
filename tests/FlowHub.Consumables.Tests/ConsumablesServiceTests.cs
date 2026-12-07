@@ -14,7 +14,7 @@ namespace FlowHub.Consumables.Tests;
 public class ConsumablesServiceTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly ConsumableId C1 = new("C-1");
@@ -78,22 +78,22 @@ public class ConsumablesServiceTests
 
     private sealed class FakeStationGateway : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<(StationId Station, TransportId Transport, TransferSide Side, IReadOnlyList<ConsumableId> Cargo)> Grants { get; } = [];
+        public List<(StationSerialNumber Station, TransportId Transport, TransferSide Side, IReadOnlyList<ConsumableId> Cargo)> Grants { get; } = [];
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
         {
             Grants.Add((station, transport, side, cargo));
             return Task.CompletedTask;
         }
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, FakeDeviceGateway Devices, FakeStationGateway Stations, EventRecorder Events);
@@ -490,7 +490,7 @@ public class ConsumablesServiceTests
     public void 装置とステーションと加工の種類のIDは空にできない()
     {
         Assert.Throws<ArgumentException>(() => new DeviceSerialNumber(" "));
-        Assert.Throws<ArgumentException>(() => new StationId(""));
+        Assert.Throws<ArgumentException>(() => new StationSerialNumber(""));
         Assert.Throws<ArgumentException>(() => new ProcessTypeId(" "));
         Assert.Equal("D1", Device.ToString());
         Assert.Equal("S1", Station.ToString());

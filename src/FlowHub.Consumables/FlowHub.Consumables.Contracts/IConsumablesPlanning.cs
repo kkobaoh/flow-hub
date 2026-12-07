@@ -21,7 +21,7 @@ public interface IConsumablesPlanning
 
     IReadOnlyList<DeviceSerialNumber> Devices { get; }
 
-    IReadOnlyList<StationId> Stations { get; }
+    IReadOnlyList<StationSerialNumber> Stations { get; }
 
     /// <summary>搬送に使うキャリアの種類。</summary>
     IReadOnlyList<CarrierTypeId> CarrierTypes { get; }
@@ -34,7 +34,7 @@ public interface IConsumablesPlanning
 
     TransferEndpoint DeviceEndpoint(DeviceSerialNumber device);
 
-    TransferEndpoint StationEndpoint(StationId station);
+    TransferEndpoint StationEndpoint(StationSerialNumber station);
 
     /// <summary>品種の消耗品の種類。</summary>
     ConsumableKind KindOf(VarietyId variety);
@@ -42,7 +42,7 @@ public interface IConsumablesPlanning
     ConsumableKindSettings SettingsOf(ConsumableKind kind);
 
     /// <summary>その消耗品の種類を扱うステーション。</summary>
-    IReadOnlyList<StationId> StationsHandling(ConsumableKind kind);
+    IReadOnlyList<StationSerialNumber> StationsHandling(ConsumableKind kind);
 
     DevicePriority PriorityOf(DeviceSerialNumber device, VarietyId variety);
 
@@ -98,10 +98,10 @@ public interface IConsumablesPlanning
     Task<ShipmentResult> RequestShipmentAsync(ConsumableId id, OperatorName by, OutboundCalls outbox, CancellationToken cancellationToken);
 
     /// <summary>ステーションに出す消耗品を頼み、返った ID を確かめる（ロックを持ったまま呼ばない。返るまで、決まった時間待つ）。</summary>
-    Task<StationPickResult> PickAtStationAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken);
+    Task<StationPickResult> PickAtStationAsync(StationSerialNumber station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken);
 
     /// <summary>ステーションが返した ID を確かめ直し、届けられる品種のものに届ける予約を付ける。届けられなくなった品種は知らせる。</summary>
-    Task<StationPickResult> ReservePickedAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken);
+    Task<StationPickResult> ReservePickedAsync(StationSerialNumber station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken);
 
     // ---- プレート ----
 
@@ -115,7 +115,7 @@ public interface IConsumablesPlanning
     Task NotifyPlateShortageAsync(PlateNeed need, PlateLack lack, OutboundCalls outbox, CancellationToken cancellationToken);
 
     /// <summary>ステーションにプレートを頼む。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
-    Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationId station, IReadOnlyList<PlateNeed> needs, OutboundCalls outbox, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PlateRequestId>> RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateNeed> needs, OutboundCalls outbox, CancellationToken cancellationToken);
 
     /// <summary>頼んだプレート。なければ（届け終えた、取りやめたなど）false。</summary>
     bool TryGetPlateRequest(PlateRequestId request, [NotNullWhen(true)] out PlateRequestRecord? record);

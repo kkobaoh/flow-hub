@@ -15,8 +15,8 @@ public class ConsumablesStationPickTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly DeviceSerialNumber OtherDevice = new("D2");
-    private static readonly StationId Station = new("S1");
-    private static readonly StationId OtherStation = new("S2");
+    private static readonly StationSerialNumber Station = new("S1");
+    private static readonly StationSerialNumber OtherStation = new("S2");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly VarietyId VarietyA = new("A");
     private static readonly VarietyId VarietyB = new("B");
@@ -57,7 +57,7 @@ public class ConsumablesStationPickTests
     /// <summary>出す消耗品の頼みに、決めておいた ID を返す（Hang なら返さない、Fail なら失敗する）。</summary>
     private sealed class PickingStations : IStationGateway
     {
-        public List<(StationId Station, StationPickOrder Order)> Picks { get; } = [];
+        public List<(StationSerialNumber Station, StationPickOrder Order)> Picks { get; } = [];
 
         public IReadOnlyList<ConsumableId> Answer { get; set; } = [];
 
@@ -65,7 +65,7 @@ public class ConsumablesStationPickTests
 
         public bool Fail { get; set; }
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken)
         {
             Picks.Add((station, order));
             return Fail ? throw new TimeoutException("ステーションにつながらない")
@@ -79,13 +79,13 @@ public class ConsumablesStationPickTests
             return [];
         }
 
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed record Fixture(ConsumablesService Service, PickingStations Stations, EventRecorder Events, ManualTimeProvider Time);

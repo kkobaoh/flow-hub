@@ -57,7 +57,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
 
     private static DeviceSerialNumber Device(int index) => new($"DEV-{index + 1:D3}");
 
-    private static StationId Station(int index) => new($"ST-{index + 1:D3}");
+    private static StationSerialNumber Station(int index) => new($"ST-{index + 1:D3}");
 
     /// <summary>画面へ送るものを、本物と同じく JSON にする（送り先はない）。</summary>
     private sealed class SerializingBroadcast : IScreenBroadcast

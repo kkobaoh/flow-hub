@@ -93,14 +93,14 @@ export function createMockWorld(): MockWorld {
       { id: 'BB0001', panel: 'D2', slots: [4], setting: { 'DR-5': 2 }, ranks: [] },
       { id: 'CC0001', panel: 'SP', slots: [2], setting: {}, ranks: [] },
     ],
-    stations: [{ id: 'ST-1', panel: 'ST', kinds: ['peeler'] }],
+    stations: [{ id: 'ST0001', panel: 'ST', kinds: ['peeler'] }],
     stationSelection: 'nearest',
     consumables,
     arrivedAt: Object.fromEntries(consumables.filter((c) => c.location.kind === 'station').map((c, i) => [c.id, at(120 - i * 10)])),
     transports: [
       {
         id: 12,
-        source: 'ST-1',
+        source: 'ST0001',
         destination: 'AA0001',
         neededBy: at(-30),
         purpose: 'delivery',
@@ -115,7 +115,7 @@ export function createMockWorld(): MockWorld {
       {
         // 受け渡しの許可を断った見本（ストッカーに空きが足りない。「許可を頼み直す」で許可する）
         id: 13,
-        source: 'ST-1',
+        source: 'ST0001',
         destination: 'BB0001',
         neededBy: at(-10),
         purpose: 'delivery',
@@ -150,7 +150,7 @@ export function createMockWorld(): MockWorld {
   }
 
   function station(id: string, variety: string | null): ConsumableData {
-    return { ...base(id, variety), location: { kind: 'station', station: 'ST-1' } };
+    return { ...base(id, variety), location: { kind: 'station', station: 'ST0001' } };
   }
 
   function slot(id: string, variety: string, device: string, stocker: number, slotNumber: number): ConsumableData {

@@ -18,8 +18,8 @@ public sealed class ScenarioVariantTests : IDisposable
               "map": { "panels": [ { "id": "SB", "chargingPin": true }, { "id": "P1" } ] },
               "consumables": {
                 "stations": [
-                  { "id": "ST-1", "transferPanel": "P1", "kinds": ["drill"] },
-                  { "id": "ST-2", "transferPanel": "P2", "kinds": ["drill"] }
+                  { "serialNumber": "ST0001", "transferPanel": "P1", "kinds": ["drill"] },
+                  { "serialNumber": "ST0002", "transferPanel": "P2", "kinds": ["drill"] }
                 ]
               }
             }
@@ -66,17 +66,17 @@ public sealed class ScenarioVariantTests : IDisposable
     [Fact]
     public void ステーションを書いた案はそのステーションだけを使う()
     {
-        var run = Assert.Single(Base(new ScenarioVariant { Name = "ST-2 だけ", Stations = ["ST-2"] }).Expand());
+        var run = Assert.Single(Base(new ScenarioVariant { Name = "ST0002 だけ", Stations = ["ST0002"] }).Expand());
 
-        Assert.Equal(["ST-2"], Assert.IsType<OnlyStations>(run.Stations).Ids);
+        Assert.Equal(["ST0002"], Assert.IsType<OnlyStations>(run.Stations).Ids);
     }
 
     [Fact]
     public void もとの構成にないステーションを書いたら流さない()
     {
-        var error = Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = "ない", Stations = ["ST-9"] }).Expand());
+        var error = Assert.Throws<ArgumentException>(() => Base(new ScenarioVariant { Name = "ない", Stations = ["ST0009"] }).Expand());
 
-        Assert.Contains("ST-9", error.Message, StringComparison.Ordinal);
+        Assert.Contains("ST0009", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -95,15 +95,15 @@ public sealed class ScenarioVariantTests : IDisposable
               "name": "もと",
               "initialData": {{JsonSerializer.Serialize(BaseFile())}},
               "agvs": [ { "id": "AGV-1", "panel": "SB", "heading": 270 }, { "id": "AGV-2", "panel": "SB2", "heading": 90 } ],
-              "variants": [ { "name": "1台・ST-1", "agvCount": 1, "stations": ["ST-1"] } ]
+              "variants": [ { "name": "1台・ST0001", "agvCount": 1, "stations": ["ST0001"] } ]
             }
             """);
 
         var run = Assert.Single(Scenario.Load(path).Expand());
 
-        Assert.Equal("もと／1台・ST-1", run.Name);
+        Assert.Equal("もと／1台・ST0001", run.Name);
         Assert.Single(run.Agvs);
-        Assert.Equal(["ST-1"], Assert.IsType<OnlyStations>(run.Stations).Ids);
+        Assert.Equal(["ST0001"], Assert.IsType<OnlyStations>(run.Stations).Ids);
     }
 
     [Fact]
@@ -127,18 +127,18 @@ public sealed class ScenarioVariantTests : IDisposable
     [Fact]
     public void もとの構成からステーションと充電ピンのあるパネルを読む()
     {
-        Assert.Equal(["ST-1", "ST-2"], BaseConfiguration.StationIds(BaseFile()));
+        Assert.Equal(["ST0001", "ST0002"], BaseConfiguration.StationSerialNumbers(BaseFile()));
         Assert.Equal(["SB"], BaseConfiguration.ChargePanels(BaseFile()));
     }
 
     [Fact]
     public void 使わないステーションを外したもとの構成を作る()
     {
-        var json = BaseConfiguration.WithStations(BaseFile(), new OnlyStations(["ST-2"]));
+        var json = BaseConfiguration.WithStations(BaseFile(), new OnlyStations(["ST0002"]));
 
         var path = Path.Combine(_directory, "filtered.json");
         File.WriteAllText(path, json);
-        Assert.Equal(["ST-2"], BaseConfiguration.StationIds(path));
+        Assert.Equal(["ST0002"], BaseConfiguration.StationSerialNumbers(path));
         Assert.Equal(["SB"], BaseConfiguration.ChargePanels(path)); // ほかは変えない（受け渡しパネルもマップに残る）
     }
 }

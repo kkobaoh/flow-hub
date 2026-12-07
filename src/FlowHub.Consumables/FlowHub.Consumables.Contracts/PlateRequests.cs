@@ -43,12 +43,12 @@ public sealed record PlateNeed(
 
 /// <summary>プレートを作れるステーション（載せるものと空のプレートがそろう）。</summary>
 /// <param name="OldestArrival">載せる品種のうち、一番古いものの入庫した順（小さいほど古い）。</param>
-public sealed record PlateStationCandidate(StationId Station, long OldestArrival);
+public sealed record PlateStationCandidate(StationSerialNumber Station, long OldestArrival);
 
 /// <summary>プレートが作れないわけ（どのステーションでもそろわない）。</summary>
 /// <param name="Varieties">すべてのステーションを合わせても足りない品種と、その数（品種の ID の順）。</param>
 /// <param name="StationsWithoutEmptyPlate">その消耗品の種類を扱うのに、空のプレートが足りないステーション（ID の順）。</param>
-public sealed record PlateLack(IReadOnlyList<PlaceCount> Varieties, IReadOnlyList<StationId> StationsWithoutEmptyPlate)
+public sealed record PlateLack(IReadOnlyList<PlaceCount> Varieties, IReadOnlyList<StationSerialNumber> StationsWithoutEmptyPlate)
 {
     public bool Equals(PlateLack? other) =>
         other is not null && Varieties.SequenceEqual(other.Varieties) && StationsWithoutEmptyPlate.SequenceEqual(other.StationsWithoutEmptyPlate);
@@ -98,7 +98,7 @@ public sealed record PlateRequestRecord(
     PlateRequestId Id,
     DeviceSerialNumber Device,
     int Place,
-    StationId Station,
+    StationSerialNumber Station,
     PlateTypeId PlateType,
     IReadOnlyList<PlaceCount> Contents,
     IReadOnlyList<ConsumableId> Designated,
@@ -218,7 +218,7 @@ public sealed record PlateRecovery(
     DateTimeOffset DecidedAt,
     PlateRecoveryReason Reason,
     ConsumableOrigin Origin,
-    IReadOnlyList<StationId> Handling,
+    IReadOnlyList<StationSerialNumber> Handling,
     IReadOnlyList<ConsumableId> Cargo);
 
 /// <summary>

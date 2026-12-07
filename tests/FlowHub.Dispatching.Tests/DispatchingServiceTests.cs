@@ -1316,7 +1316,7 @@ public class DispatchingServiceTests
         Assert.Empty(events.Of<TransportUnassignable>());
     }
 
-    // ---- 受け渡しが終わらない（plan.md ST-3） ----
+    // ---- 受け渡しが終わらない（plan.md ST0003） ----
 
     [Fact]
     public async Task 受け渡しを始めて決めた時間を過ぎても終わらなければ1回知らせてそのまま待つ()

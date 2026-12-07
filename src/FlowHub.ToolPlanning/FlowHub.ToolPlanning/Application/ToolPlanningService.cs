@@ -253,7 +253,7 @@ public sealed class ToolPlanningService(
         }
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離
-        var supply = new Dictionary<(StationId Station, DeviceSerialNumber Device, ConsumableKind Kind), int?>();
+        var supply = new Dictionary<(StationSerialNumber Station, DeviceSerialNumber Device, ConsumableKind Kind), int?>();
         foreach (var shortage in shortages)
         {
             foreach (var station in consumables.StationsHandling(shortage.Load.Kind))
@@ -333,7 +333,7 @@ public sealed class ToolPlanningService(
         foreach (var recovery in consumables.PlatesToRecover())
         {
             var source = consumables.DeviceEndpoint(recovery.Device);
-            var distance = new Dictionary<StationId, int?>();
+            var distance = new Dictionary<StationSerialNumber, int?>();
             foreach (var candidate in recovery.Handling)
             {
                 distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel), consumables.StationEndpoint(candidate).Panel, carrier, cancellationToken).ConfigureAwait(false);
@@ -499,8 +499,8 @@ public sealed class ToolPlanningService(
         }
 
         var rule = consumables.StationSelection;
-        var plan = new List<(StationId Station, PlateNeed Need)>();
-        var reasons = new Dictionary<(StationId Station, DeviceSerialNumber Device, int Place), string>();
+        var plan = new List<(StationSerialNumber Station, PlateNeed Need)>();
+        var reasons = new Dictionary<(StationSerialNumber Station, DeviceSerialNumber Device, int Place), string>();
         foreach (var need in PlateRequestOrder.Sort(consumables.PlateNeeds()))
         {
             var candidates = consumables.PlateStationCandidates(need);
@@ -1041,7 +1041,7 @@ public sealed class ToolPlanningService(
         ConsumableId consumable, ConsumableKind? kind, DistanceStart from, CarrierTypeId carrier, DistanceCache distances, CancellationToken cancellationToken)
     {
         var handling = kind is not null ? consumables.StationsHandling(kind) : consumables.Stations;
-        var distance = new Dictionary<StationId, int?>();
+        var distance = new Dictionary<StationSerialNumber, int?>();
         foreach (var station in handling)
         {
             distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, carrier, cancellationToken).ConfigureAwait(false);

@@ -35,9 +35,9 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
       path: '/consumables',
       body: { id: 'T-1', variety: 'DR-5', condition: 'new', location: { kind: 'slot', deviceSerialNumber: 'AA0001', stocker: 1, slot: 2 } },
     });
-    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST-1' } } })).toEqual({
+    expect(consumableCommandRequest({ kind: 'edit', record: { ...record, condition: '中古品', location: { kind: 'station', station: 'ST0001' } } })).toEqual({
       path: '/consumables/T-1/edit',
-      body: { variety: 'DR-5', condition: 'used', location: { kind: 'station', station: 'ST-1' } },
+      body: { variety: 'DR-5', condition: 'used', location: { kind: 'station', stationSerialNumber: 'ST0001' } },
     });
     expect(consumableCommandRequest({ kind: 'delete', consumable: 'T-1' })).toEqual({ path: '/consumables/T-1/delete', body: {} });
   });

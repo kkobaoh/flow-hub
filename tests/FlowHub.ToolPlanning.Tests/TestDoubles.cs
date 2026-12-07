@@ -127,15 +127,15 @@ internal sealed class NoDevices : IDeviceGateway
 
 internal sealed class NoStations : IStationGateway
 {
-    public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
-    public List<(StationId Station, PlateOrder Order)> PlateOrders { get; } = [];
+    public List<(StationSerialNumber Station, PlateOrder Order)> PlateOrders { get; } = [];
 
     private IConsumablesPlanning? _records;
 
     /// <summary>出す消耗品を頼まれたもの（頼まれた順）。</summary>
-    public List<(StationId Station, StationPickOrder Order)> Picks { get; } = [];
+    public List<(StationSerialNumber Station, StationPickOrder Order)> Picks { get; } = [];
 
     /// <summary>出す消耗品の頼みに、記録の在庫から先入れ先出しで答えるようにする（つながなければ、何も返さない）。</summary>
     public void PickFrom(IConsumablesPlanning records) => _records = records;
@@ -146,7 +146,7 @@ internal sealed class NoStations : IStationGateway
     /// <summary>設定すると、出す消耗品の頼みに、これが終わるまで答えない。</summary>
     public TaskCompletionSource? Hold { get; set; }
 
-    public async Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken)
     {
         Picks.Add((station, order));
         if (Hold is { } hold)
@@ -157,7 +157,7 @@ internal sealed class NoStations : IStationGateway
         return Pick(station, order);
     }
 
-    private IReadOnlyList<ConsumableId> Pick(StationId station, StationPickOrder order)
+    private IReadOnlyList<ConsumableId> Pick(StationSerialNumber station, StationPickOrder order)
     {
         if (Answer is not null || _records is null)
         {
@@ -177,7 +177,7 @@ internal sealed class NoStations : IStationGateway
         return picked;
     }
 
-    public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+    public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
     {
         PlateOrders.AddRange(orders.Select(o => (station, o)));
         return Task.CompletedTask;
@@ -185,10 +185,10 @@ internal sealed class NoStations : IStationGateway
 
     public List<ConsumableId> Shipments { get; } = [];
 
-    public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
+    public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken)
+    public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken)
     {
         Shipments.Add(consumable);
         return Task.CompletedTask;
@@ -197,9 +197,9 @@ internal sealed class NoStations : IStationGateway
 
 internal sealed class RecordingReplenishment : IUpstreamGateway
 {
-    public List<(StationId Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
+    public List<(StationSerialNumber Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
 
-    public Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken)
+    public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken)
     {
         EmptyShort.Add((station, plateType));
         return Task.CompletedTask;

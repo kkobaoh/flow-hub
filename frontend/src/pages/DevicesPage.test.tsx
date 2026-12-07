@@ -40,12 +40,12 @@ const dev2: DeviceInside = {
       layout: 'plate',
       places: [
         { number: 1, plateType: 'PL', items: [{ id: 'T-0300', variety: '[品種C]', note: '新品', tone: 'normal' }], state: 'プレートがある（まだ使う）', tone: 'ok' },
-        { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+        { number: 2, plateType: null, items: [], state: 'ステーション ST0002 に頼んでいる（作れると応答）', tone: 'quiet' },
       ],
     },
   ],
   handover: [],
-  places: [{ number: 1, counts: [{ variety: '[品種C]', count: 2 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [], priority: null, state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' }],
+  places: [{ number: 1, counts: [{ variety: '[品種C]', count: 2 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [], priority: null, state: 'ステーション ST0002 に頼んでいる（作れると応答）', tone: 'quiet' }],
   setting: [],
 };
 
@@ -102,7 +102,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     const places = [...container.querySelectorAll('[aria-label^="置き場所"]')].map((p) => p.textContent);
 
     expect(container.textContent).toContain('ストッカー（プレートの置き場所 2枚）');
-    expect(places).toEqual(['置き場所1PL[品種C]T-0300新品プレートがある（まだ使う）', '置き場所2ステーション ST-2 に頼んでいる（作れると応答）']);
+    expect(places).toEqual(['置き場所1PL[品種C]T-0300新品プレートがある（まだ使う）', '置き場所2ステーション ST0002 に頼んでいる（作れると応答）']);
     expect(container.textContent).not.toContain('スロット1');
   });
 
@@ -226,7 +226,7 @@ describe('DevicesPage（装置とストッカー）', () => {
     const { container } = setup({ selected: 'BB0001' });
     const rows = [...container.querySelectorAll('[aria-labelledby="place-setting-title"] tbody tr')].map((r) => r.textContent);
 
-    expect(rows).toEqual(['置き場所1[品種C] 2個1プレートがある（まだ使う）', '置き場所2－－ステーション ST-2 に頼んでいる（作れると応答）']);
+    expect(rows).toEqual(['置き場所1[品種C] 2個1プレートがある（まだ使う）', '置き場所2－－ステーション ST0002 に頼んでいる（作れると応答）']);
     expect(container.querySelector('[aria-labelledby="setting-title"]')).toBeNull();
   });
 

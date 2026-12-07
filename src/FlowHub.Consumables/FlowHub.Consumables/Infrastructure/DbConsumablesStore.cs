@@ -267,9 +267,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             Stations: stations
                 .OrderBy(s => s.Id, StringComparer.Ordinal)
                 .Select(s => new StationLayout(
-                    new StationId(s.Id),
+                    new StationSerialNumber(s.Id),
                     new PanelId(s.TransferPanel),
-                    [.. stationKinds.Where(k => k.StationId == s.Id).Select(k => ConsumableKind.FromId(k.KindId))]))
+                    [.. stationKinds.Where(k => k.StationSerialNumber == s.Id).Select(k => ConsumableKind.FromId(k.KindId))]))
                 .ToArray(),
             ProcessTypes: processTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
@@ -316,12 +316,12 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             StationSelection = setting is null ? StationSelectionRule.Nearest : Enum.Parse<StationSelectionRule>(setting.StationSelection),
             PlateCarrier = setting?.PlateCarrier is { } plateCarrier ? PlateCarrier.Of(new CarrierTypeId(plateCarrier)) : PlateCarrier.NotSet,
             EmptyPlates = [.. emptyPlates
-                .OrderBy(e => e.StationId, StringComparer.Ordinal)
+                .OrderBy(e => e.StationSerialNumber, StringComparer.Ordinal)
                 .ThenBy(e => e.PlateTypeId, StringComparer.Ordinal)
-                .Select(e => new EmptyPlatesConfiguration(new StationId(e.StationId), new PlateTypeId(e.PlateTypeId), e.Count))],
+                .Select(e => new EmptyPlatesConfiguration(new StationSerialNumber(e.StationSerialNumber), new PlateTypeId(e.PlateTypeId), e.Count))],
             EmptyPlatesReportNumbers = [.. reportNumbers
-                .OrderBy(n => n.StationId, StringComparer.Ordinal)
-                .Select(n => new EmptyPlatesReportNumberConfiguration(new StationId(n.StationId), n.Last))],
+                .OrderBy(n => n.StationSerialNumber, StringComparer.Ordinal)
+                .Select(n => new EmptyPlatesReportNumberConfiguration(new StationSerialNumber(n.StationSerialNumber), n.Last))],
             PlateRequests = [.. plateRequests.OrderBy(r => r.Id).Select(ToPlateRequest)],
             PlacedPlates = [.. placedPlates
                 .OrderBy(p => p.DeviceSerialNumber, StringComparer.Ordinal)
@@ -336,7 +336,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(n => n.DeviceSerialNumber, StringComparer.Ordinal)
                 .ThenBy(n => n.Place)
                 .Select(n => new PlateNeededSinceConfiguration(new DeviceSerialNumber(n.DeviceSerialNumber), n.Place, new DateTimeOffset(n.SinceUtcTicks, TimeSpan.Zero)))],
-            RefusedStations = [.. refusedStations.Select(r => r.StationId).Order(StringComparer.Ordinal).Select(id => new StationId(id))],
+            RefusedStations = [.. refusedStations.Select(r => r.StationSerialNumber).Order(StringComparer.Ordinal).Select(id => new StationSerialNumber(id))],
             Consumables = [.. consumableRows.OrderBy(c => c.Id, StringComparer.Ordinal).Select(ToStoredConsumable)],
             OutstandingReplenishments = [.. outstandingRows
                 .OrderBy(o => o.VarietyId, StringComparer.Ordinal)
@@ -597,7 +597,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             row.TransferPanel = layout.TransferPanel.Value;
         }
 
-        context.StationKinds.RemoveRange(context.StationKinds.Where(k => k.StationId == layout.Id.Value));
+        context.StationKinds.RemoveRange(context.StationKinds.Where(k => k.StationSerialNumber == layout.Id.Value));
         context.StationKinds.AddRange(KindRows(layout));
         context.SaveChanges();
     }
@@ -631,7 +631,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         context.SaveChanges();
     }
 
-    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
+    public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(plateType);
@@ -640,7 +640,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var row = context.EmptyPlates.Find(station.Value, plateType.Value);
         if (row is null)
         {
-            row = new EmptyPlateRow { StationId = station.Value, PlateTypeId = plateType.Value };
+            row = new EmptyPlateRow { StationSerialNumber = station.Value, PlateTypeId = plateType.Value };
             context.EmptyPlates.Add(row);
         }
 
@@ -653,7 +653,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             case EmptyPlatesReportNumber.Sequence { Value: var value }:
                 if (last is null)
                 {
-                    last = new EmptyPlatesReportNumberRow { StationId = station.Value };
+                    last = new EmptyPlatesReportNumberRow { StationSerialNumber = station.Value };
                     context.EmptyPlatesReportNumbers.Add(last);
                 }
 
@@ -686,7 +686,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
         row.DeviceSerialNumber = request.Device.Value;
         row.Place = request.Place;
-        row.StationId = request.Station.Value;
+        row.StationSerialNumber = request.Station.Value;
         row.PlateTypeId = request.PlateType.Value;
         row.Contents = string.Join('\n', request.Contents.Select(c => $"{c.Variety.Value}={c.Count}"));
         row.Designated = string.Join('\n', request.Designated.Select(id => id.Value));
@@ -759,7 +759,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         row.Check = record.Check.ToString();
         row.ArrivalOrder = record.Arrival is ArrivedAt arrival ? arrival.Order : null;
         row.ArrivedAtUtcTicks = record.Arrival is ArrivedAt arrivedAt ? arrivedAt.At.UtcTicks : null;
-        row.OriginStationId = record.Origin is KnownOrigin origin ? origin.Station.Value : null;
+        row.OriginStationSerialNumber = record.Origin is KnownOrigin origin ? origin.Station.Value : null;
         row.DiscardRequestedBy = record.Discard is DiscardRequested discard ? discard.Device.Value : null;
         row.ShippingRequested = record.ShippingRequested;
         row.DesignatedTo = record.Designation is DeviceTargeted designated ? designated.Device.Value : null;
@@ -816,7 +816,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             Enum.Parse<NeedsCheckReason>(row.Check))
         {
             Arrival = row.ArrivalOrder is { } order && row.ArrivedAtUtcTicks is { } at ? StoredArrival.Of(order, new DateTimeOffset(at, TimeSpan.Zero)) : StoredArrival.None,
-            Origin = row.OriginStationId is { } origin ? ConsumableOrigin.From(new StationId(origin)) : ConsumableOrigin.Unknown,
+            Origin = row.OriginStationSerialNumber is { } origin ? ConsumableOrigin.From(new StationSerialNumber(origin)) : ConsumableOrigin.Unknown,
             Discard = row.DiscardRequestedBy is { } discard ? StoredDiscard.By(new DeviceSerialNumber(discard)) : StoredDiscard.None,
             ShippingRequested = row.ShippingRequested,
             Designation = row.DesignatedTo is { } designated ? DeviceTarget.To(new DeviceSerialNumber(designated)) : DeviceTarget.None,
@@ -876,18 +876,18 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         }
     }
 
-    public void SaveRefusedStation(StationId station)
+    public void SaveRefusedStation(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
         using var context = _createContext();
         if (context.RefusedStations.Find(station.Value) is null)
         {
-            context.RefusedStations.Add(new RefusedStationRow { StationId = station.Value });
+            context.RefusedStations.Add(new RefusedStationRow { StationSerialNumber = station.Value });
             context.SaveChanges();
         }
     }
 
-    public void DeleteRefusedStation(StationId station)
+    public void DeleteRefusedStation(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
         using var context = _createContext();
@@ -906,7 +906,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
             new PlateRequestId(row.Id),
             new DeviceSerialNumber(row.DeviceSerialNumber),
             row.Place,
-            new StationId(row.StationId),
+            new StationSerialNumber(row.StationSerialNumber),
             new PlateTypeId(row.PlateTypeId),
             [.. Lines(row.Contents).Select(line => line.Split('=') is [var variety, var count]
                 ? new PlaceCount(new VarietyId(variety), int.Parse(count, System.Globalization.CultureInfo.InvariantCulture))
@@ -928,9 +928,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
     /// <summary>ステーションが扱える消耗品の種類の行。</summary>
     private static IEnumerable<StationKindRow> KindRows(StationLayout layout) =>
-        layout.Kinds.Select(kind => new StationKindRow { StationId = layout.Id.Value, KindId = kind.Id });
+        layout.Kinds.Select(kind => new StationKindRow { StationSerialNumber = layout.Id.Value, KindId = kind.Id });
 
-    public void DeleteStation(StationId station)
+    public void DeleteStation(StationSerialNumber station)
     {
         using var context = _createContext();
         if (context.Stations.Find(station.Value) is { } row)

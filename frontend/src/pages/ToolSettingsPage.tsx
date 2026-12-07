@@ -814,7 +814,7 @@ function StationDialog({
     setDraft((d) => ({ ...d, kinds: kinds.map((k) => k.id).filter((k) => (k === id ? on : d.kinds.includes(k))) }));
   return (
     <FormDialog title={target === null ? 'ステーションを加える' : `${target.id} を変える`} onCancel={onCancel}>
-      {target === null && <TextField label="ステーションの ID" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      {target === null && <TextField label="ステーションのシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
       <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
         <legend className="mb-1.5 text-sm font-bold">扱える消耗品の種類</legend>

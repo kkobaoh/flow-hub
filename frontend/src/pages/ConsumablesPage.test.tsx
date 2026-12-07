@@ -21,8 +21,8 @@ const base: ConsumableRecord = {
 
 const records: ConsumableRecord[] = [
   base,
-  { ...base, id: 'T-0110', location: { kind: 'station', station: 'ST-1' } },
-  { ...base, id: 'T-0111', location: { kind: 'station', station: 'ST-1' }, nomination: { device: 'BB0001', assigned: false } },
+  { ...base, id: 'T-0110', location: { kind: 'station', station: 'ST0001' } },
+  { ...base, id: 'T-0111', location: { kind: 'station', station: 'ST0001' }, nomination: { device: 'BB0001', assigned: false } },
 ];
 
 function setup(overrides: Partial<ConsumablesPageProps> = {}) {
@@ -39,7 +39,7 @@ function setup(overrides: Partial<ConsumablesPageProps> = {}) {
     <ConsumablesPage
       records={records}
       selected={null}
-      stations={['ST-1']}
+      stations={['ST0001']}
       devices={demoDevices}
       varieties={['[品種A]', '[品種B]']}
       permissions={initialRoles.保守}
@@ -196,7 +196,7 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     click(dialog.querySelector<HTMLInputElement>('input[value="中古品"]')!);
     click(save);
 
-    expect(onEdit).toHaveBeenCalledWith({ id: 'T-0110', variety: '[品種A]', condition: '中古品', location: { kind: 'station', station: 'ST-1' } });
+    expect(onEdit).toHaveBeenCalledWith({ id: 'T-0110', variety: '[品種A]', condition: '中古品', location: { kind: 'station', station: 'ST0001' } });
   });
 
   it('記録を消すのは、確かめる画面で選んだときだけ', () => {
@@ -222,10 +222,10 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     const where = dialog.querySelector<HTMLSelectElement>('select[aria-label="所在"]')!;
     change(where, [...where.options].find((o) => o.text === 'BB0001 のストッカー1・スロット4')?.value ?? '');
     expect(save.disabled).toBe(true);
-    change(where, [...where.options].find((o) => o.text === 'ST-1')!.value);
+    change(where, [...where.options].find((o) => o.text === 'ST0001')!.value);
     click(save);
 
-    expect(onRegister).toHaveBeenCalledWith({ id: 'T-0500', variety: '[品種B]', condition: '新品', location: { kind: 'station', station: 'ST-1' } });
+    expect(onRegister).toHaveBeenCalledWith({ id: 'T-0500', variety: '[品種B]', condition: '新品', location: { kind: 'station', station: 'ST0001' } });
   });
 
   it('保守より下のロールでは、手入力を使えず、理由を出す', () => {

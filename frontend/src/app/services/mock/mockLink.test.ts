@@ -33,7 +33,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(handlers.onConnection).toHaveBeenCalledWith('connected');
     expect(last('onSystemStatus').state).toBe('stopped');
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
-    expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST-1', 'AA0001', 'BB0001', 'CC0001']);
+    expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AGV-1', 'AGV-2', 'AGV-3']);
     expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill' }]);
     expect(last('onConfiguration').kinds.find((k) => k.id === 'peeler')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
@@ -50,7 +50,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
   it('消耗品を手入力で登録すると、記録とステーションの在庫に出る。同じ ID は断る', async () => {
     const { link, last } = connect();
-    const record = { id: 'NEW-1', variety: 'DR-5', condition: '新品' as const, location: { kind: 'station' as const, station: 'ST-1' } };
+    const record = { id: 'NEW-1', variety: 'DR-5', condition: '新品' as const, location: { kind: 'station' as const, station: 'ST0001' } };
 
     expect(await link.operateConsumables({ kind: 'register', record })).toBe('saved');
     expect(await link.operateConsumables({ kind: 'register', record })).toBe('alreadyRegistered');

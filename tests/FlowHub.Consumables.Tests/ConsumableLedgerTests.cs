@@ -10,7 +10,7 @@ public class ConsumableLedgerTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly DeviceSerialNumber Other = new("D2");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");

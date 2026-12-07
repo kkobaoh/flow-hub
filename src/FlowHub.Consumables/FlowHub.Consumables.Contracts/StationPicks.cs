@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Contracts;
 
@@ -65,4 +66,4 @@ public enum StationPickProblem
 /// <param name="Returned">ステーションが返した ID（返ってこなければ空）。</param>
 /// <param name="FirstTime">画面で知らせるか（そのステーションと品種で、うまくいってから初めてのとき）。</param>
 public sealed record StationPickFailed(
-    EventMetadata Metadata, StationId Station, IReadOnlyList<VarietyId> Varieties, StationPickProblem Problem, IReadOnlyList<ConsumableId> Returned, bool FirstTime) : IIntegrationEvent;
+    EventMetadata Metadata, StationSerialNumber Station, IReadOnlyList<VarietyId> Varieties, StationPickProblem Problem, IReadOnlyList<ConsumableId> Returned, bool FirstTime) : IIntegrationEvent;

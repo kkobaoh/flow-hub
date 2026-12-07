@@ -8,8 +8,8 @@ namespace FlowHub.Consumables.Tests;
 public class PlateStockTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId S1 = new("S1");
-    private static readonly StationId S2 = new("S2");
+    private static readonly StationSerialNumber S1 = new("S1");
+    private static readonly StationSerialNumber S2 = new("S2");
     private static readonly PlateTypeId Plate = new("PL");
     private static readonly VarietyId CutterA = new("CA");
     private static readonly ConsumableId A1 = new("A-1");
@@ -24,7 +24,7 @@ public class PlateStockTests
     {
         public PlateMaking Making => new(Ledger, Requests, Plates);
 
-        public void Stock(StationId station, params ConsumableId[] ids)
+        public void Stock(StationSerialNumber station, params ConsumableId[] ids)
         {
             foreach (var id in ids)
             {

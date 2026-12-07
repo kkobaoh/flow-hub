@@ -76,7 +76,7 @@ internal sealed record Scenario
             throw new ArgumentException($"{Name}：案（variants）には名前（name）を入れ、同じ名前を2回書きません。");
         }
 
-        var known = BaseConfiguration.StationIds(InitialData);
+        var known = BaseConfiguration.StationSerialNumbers(InitialData);
         return [.. Variants.Select(variant =>
         {
             if (variant.AgvCount is { } count && (count < 0 || count > Agvs.Count))

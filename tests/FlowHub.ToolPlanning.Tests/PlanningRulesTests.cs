@@ -11,7 +11,7 @@ public class PlanningRulesTests
 {
     private static readonly DeviceSerialNumber D1 = new("D1");
     private static readonly DeviceSerialNumber D2 = new("D2");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly VarietyId DrillB = new("DR-B");
     private static readonly ConsumableId A1 = new("A-1");

@@ -186,7 +186,7 @@ classDiagram
 
 ## オブジェクト
 
-ST-1 から AA0001 へ届ける搬送 #12 を AGV-1 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
+ST0001 から AA0001 へ届ける搬送 #12 を AGV-1 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -204,7 +204,7 @@ classDiagram
         必要時刻 = 10:02
     }
     class src12["搬送元 : TransferPoint"] {
-        ST / station:ST-1
+        ST / station:ST0001
     }
     class dst12["搬送先 : TransferPoint"] {
         D1 / device:AA0001

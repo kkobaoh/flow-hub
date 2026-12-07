@@ -11,7 +11,7 @@ const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
 const base = {
   kind: '届ける',
   method: 'カンバン',
-  from: 'ST-1',
+  from: 'ST0001',
   to: 'AA0001',
   cargo: '[品種A] 1個',
   stepNote: '',

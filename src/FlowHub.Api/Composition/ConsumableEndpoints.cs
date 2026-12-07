@@ -140,7 +140,7 @@ internal static partial class ConsumableEndpoints
     /// <summary>画面から届いた所在（ステーションか、ストッカーのスロット）。ほかは頼みの形の誤り。</summary>
     private static ConsumableLocation ToLocation(LocationBody? body) => body?.Kind switch
     {
-        "station" when !string.IsNullOrWhiteSpace(body.Station) => new AtStation(new StationId(body.Station)),
+        "station" when !string.IsNullOrWhiteSpace(body.StationSerialNumber) => new AtStation(new StationSerialNumber(body.StationSerialNumber)),
         "slot" when !string.IsNullOrWhiteSpace(body.DeviceSerialNumber) && body.Stocker is { } stocker && body.Slot is { } slot => new InStocker(new DeviceSerialNumber(body.DeviceSerialNumber), new SlotRef(stocker, slot)),
         _ => throw new ArgumentException($"所在は、ステーションか、ストッカーのスロットを指定してください（{body?.Kind}）。", nameof(body)),
     };
@@ -231,5 +231,5 @@ internal static partial class ConsumableEndpoints
 
     private sealed record RecordBody(string? Id, string? Variety, string? Condition, LocationBody? Location);
 
-    private sealed record LocationBody(string? Kind, string? Station, string? DeviceSerialNumber, int? Stocker, int? Slot);
+    private sealed record LocationBody(string? Kind, string? StationSerialNumber, string? DeviceSerialNumber, int? Stocker, int? Slot);
 }

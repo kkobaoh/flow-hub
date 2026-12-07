@@ -29,8 +29,8 @@ public class LocationsTests
     [Fact]
     public void 受け渡しの相手の参照を読み取る()
     {
-        Assert.Equal((new DeviceSerialNumber("D1"), (StationId?)null), Endpoints.Parse(Endpoints.Device(new DeviceSerialNumber("D1"))));
-        Assert.Equal(((DeviceSerialNumber?)null, new StationId("S1")), Endpoints.Parse(Endpoints.Station(new StationId("S1"))));
+        Assert.Equal((new DeviceSerialNumber("D1"), (StationSerialNumber?)null), Endpoints.Parse(Endpoints.Device(new DeviceSerialNumber("D1"))));
+        Assert.Equal(((DeviceSerialNumber?)null, new StationSerialNumber("S1")), Endpoints.Parse(Endpoints.Station(new StationSerialNumber("S1"))));
         Assert.Throws<ArgumentException>(() => Endpoints.Parse("unknown:X"));
     }
 }

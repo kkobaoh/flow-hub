@@ -13,7 +13,7 @@ public sealed partial class ConsumablesService
     public TimeSpan PickTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>画面で知らせた、ステーションと品種とわけ（そのステーションと品種でうまくいくまで、もう知らせない）。</summary>
-    private readonly HashSet<(StationId Station, VarietyId Variety, StationPickProblem Problem)> _pickNoticed = [];
+    private readonly HashSet<(StationSerialNumber Station, VarietyId Variety, StationPickProblem Problem)> _pickNoticed = [];
 
     /// <summary>
     /// ステーションに、1往復ぶんの出す消耗品を頼み（ロックを持たずに）、返った ID を品種ごとに確かめる。
@@ -24,7 +24,7 @@ public sealed partial class ConsumablesService
     /// 予約は付けない（付けるのは <see cref="ReservePickedAsync"/>）。使わなかった ID は、ステーションに知らせない。
     /// </summary>
     /// <param name="device">届ける先の装置（その装置へ指名したものは、届けられる）。</param>
-    public async Task<StationPickResult> PickAtStationAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken)
+    public async Task<StationPickResult> PickAtStationAsync(StationSerialNumber station, DeviceSerialNumber device, StationPickOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(device);
@@ -49,7 +49,7 @@ public sealed partial class ConsumablesService
     /// 返ったあとに、ほかの往復が予約を付けたなどで届けられなくなった品種は、この回は届けず、知らせる。
     /// </summary>
     /// <param name="picked">ステーションが返して、確かめた ID。</param>
-    public async Task<StationPickResult> ReservePickedAsync(StationId station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken)
+    public async Task<StationPickResult> ReservePickedAsync(StationSerialNumber station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId> picked, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(station);
         ArgumentNullException.ThrowIfNull(device);
@@ -71,7 +71,7 @@ public sealed partial class ConsumablesService
     /// </summary>
     /// <param name="returned">返った ID（返ってこなければ null）。</param>
     /// <returns>確かめた結果と、届けない品種を画面で知らせるか（そのステーションと品種で、うまくいってから初めてか）。</returns>
-    private (StationPickResult Result, bool FirstTime) CheckPick(StationId station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId>? returned, bool reserve)
+    private (StationPickResult Result, bool FirstTime) CheckPick(StationSerialNumber station, DeviceSerialNumber device, StationPickOrder order, IReadOnlyList<ConsumableId>? returned, bool reserve)
     {
         Station(station);
         Layout(device);
@@ -107,7 +107,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>届けない品種があれば知らせる（ロックの外で）。</summary>
-    private async Task PublishPickFailedAsync(StationId station, StationPickResult result, IReadOnlyList<ConsumableId>? returned, bool firstTime, CancellationToken cancellationToken)
+    private async Task PublishPickFailedAsync(StationSerialNumber station, StationPickResult result, IReadOnlyList<ConsumableId>? returned, bool firstTime, CancellationToken cancellationToken)
     {
         if (result.Refused.Count == 0)
         {
@@ -126,7 +126,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>ステーションに頼む（ロックの外で）。決まった時間で切る。返ってこなければ（つながらない、時間切れ）null。</summary>
-    private async Task<IReadOnlyList<ConsumableId>?> AskPickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ConsumableId>?> AskPickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken)
     {
         using var timeout = new CancellationTokenSource(PickTimeout, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -142,7 +142,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>そのステーションから、その装置へ届けられる消耗品か（ロックの中で呼ぶ）。</summary>
-    private bool CanPick(ConsumableId id, StationId station, DeviceSerialNumber device) =>
+    private bool CanPick(ConsumableId id, StationSerialNumber station, DeviceSerialNumber device) =>
         _ledger.TryFind(id, out var item)
         && item.Location == new AtStation(station)
         && _ledger.IsDeliverable(item)

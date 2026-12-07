@@ -275,7 +275,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var equipment = endpoints
             .Where(e => placements.TryGetValue(e.Panel, out var placement) && placement.Outline is Outline)
             .Select(e => new EquipmentView(e.Id, e.Kind, e.Panel.Value, OutlineView.From((Outline)placements[e.Panel].Outline)))
-            .OrderBy(e => e.Id, StringComparer.Ordinal)
+            .OrderBy(e => e.SerialNumber, StringComparer.Ordinal)
             .ToArray();
         return new ScreenMapState(_map.CurrentVersion, map, equipment);
     }

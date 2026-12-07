@@ -13,7 +13,7 @@ namespace FlowHub.Consumables.Domain;
 internal sealed class ConsumablesCatalog
 {
     private readonly Dictionary<DeviceSerialNumber, DeviceLayout> _devices = [];
-    private readonly Dictionary<StationId, StationLayout> _stations = [];
+    private readonly Dictionary<StationSerialNumber, StationLayout> _stations = [];
     private readonly HashSet<ProcessTypeId> _processTypes = [];
     private readonly Dictionary<PlateTypeId, PlateTypeSettings> _plateTypes = [];
 
@@ -26,7 +26,7 @@ internal sealed class ConsumablesCatalog
 
     public IReadOnlyDictionary<DeviceSerialNumber, DeviceLayout> Devices => _devices;
 
-    public IReadOnlyDictionary<StationId, StationLayout> Stations => _stations;
+    public IReadOnlyDictionary<StationSerialNumber, StationLayout> Stations => _stations;
 
     public IReadOnlySet<ProcessTypeId> ProcessTypes => _processTypes;
 
@@ -46,7 +46,7 @@ internal sealed class ConsumablesCatalog
             : throw new InvalidOperationException($"装置 {device} は登録されていません。");
 
     /// <exception cref="InvalidOperationException">ステーションが登録されていないとき。</exception>
-    public StationLayout Station(StationId station) =>
+    public StationLayout Station(StationSerialNumber station) =>
         _stations.TryGetValue(station, out var layout)
             ? layout
             : throw new InvalidOperationException($"ステーション {station} は登録されていません。");
@@ -130,7 +130,7 @@ internal sealed class ConsumablesCatalog
         _stations[layout.Id] = layout;
     }
 
-    public void RemoveStation(StationId station) => _stations.Remove(station);
+    public void RemoveStation(StationSerialNumber station) => _stations.Remove(station);
 
     public void PutProcessType(ProcessTypeId processType) => _processTypes.Add(processType);
 

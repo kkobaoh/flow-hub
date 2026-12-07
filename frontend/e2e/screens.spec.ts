@@ -121,7 +121,7 @@ test('消耗品の検索：在庫を手入力で登録して開き、消す', as
   await dialog.getByRole('textbox', { name: 'ID' }).fill('E2E-1');
   await dialog.getByRole('combobox', { name: '品種' }).selectOption('DR-5');
   await dialog.getByRole('radio', { name: '中古品' }).check();
-  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST-1' });
+  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST0001' });
   await dialog.getByRole('button', { name: '記録を保存する' }).click();
 
   // 保存の応答のあとに、記録の様子が SignalR で届く。届くまで探し直す
@@ -286,7 +286,7 @@ test('消耗品の構成：装置のストッカーを加えて外し、ステ�
   await expect(device).not.toContainText('ストッカー2');
 
   await page.getByRole('tab', { name: 'ステーション' }).click();
-  await expect(page.getByRole('row', { name: /ST-1/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /ST0001/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ステーションを加える' })).toBeEnabled();
   expect(errors).toEqual([]);
 });

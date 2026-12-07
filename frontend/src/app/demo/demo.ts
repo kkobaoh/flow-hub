@@ -26,7 +26,7 @@ export const demoAgvs: readonly AgvDetail[] = [
   {
     id: agvId('AGV-1'), label: '1', position: { kind: 'onMap', panel: panelId('P3'), heading: heading(90) },
     status: { activity: 'moving', charging: 'notCharging', carrierMoving: false },
-    control: 'auto', operation: 'traveling', transport: { label: '#12 ST-1 から AA0001 へ', step: '搬送先へ移動' }, batteryPercent: 72,
+    control: 'auto', operation: 'traveling', transport: { label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' }, batteryPercent: 72,
   },
   {
     id: agvId('AGV-2'), label: '2', position: { kind: 'onMap', panel: panelId('SB2'), heading: heading(90) },
@@ -53,7 +53,7 @@ export const demoMessages: readonly Message[] = [
 export const demoDestinations: readonly DestinationOption[] = [
   { id: panelId('SB'), label: 'SB（待機パネル）' },
   { id: panelId('SB2'), label: 'SB2（待機パネル・充電ピンあり）' },
-  { id: panelId('ST'), label: 'ST（ST-1 の受け渡しパネル）' },
+  { id: panelId('ST'), label: 'ST（ST0001 の受け渡しパネル）' },
   { id: panelId('D1'), label: 'D1（AA0001 の受け渡しパネル）' },
   { id: panelId('P1'), label: 'P1' },
 ];
@@ -61,11 +61,11 @@ export const demoDestinations: readonly DestinationOption[] = [
 /** 見本の消耗品（一覧の消耗品のタブで探す）。 */
 export const demoConsumables: readonly ConsumableHit[] = [
   { id: 'T-0101', variety: '[品種A]', condition: '新品', where: 'AA0001 のストッカー1・スロット1', status: '使える', at: { kind: 'equipment', id: equipmentId('AA0001') } },
-  { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST-1', status: '届けられる', at: { kind: 'equipment', id: equipmentId('ST-1') } },
-  { id: 'T-0111', variety: '[品種A]', condition: '新品', where: 'ST-1', status: '届ける予約あり（搬送 #14）', at: { kind: 'equipment', id: equipmentId('ST-1') } },
+  { id: 'T-0110', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届けられる', at: { kind: 'equipment', id: equipmentId('ST0001') } },
+  { id: 'T-0111', variety: '[品種A]', condition: '新品', where: 'ST0001', status: '届ける予約あり（搬送 #14）', at: { kind: 'equipment', id: equipmentId('ST0001') } },
   { id: 'T-0203', variety: '[品種B]', condition: '中古品', where: 'AA0001 のストッカー2・スロット1', status: '回収を頼んだ（廃棄）', at: { kind: 'equipment', id: equipmentId('AA0001') } },
   { id: 'T-0207', variety: '[品種B]', condition: '新品', where: 'AGV-1 のキャリアの中', status: '届ける途中（搬送 #12、AA0001 へ）', at: { kind: 'agv', id: agvId('AGV-1') } },
-  { id: 'X-9001', variety: '不明', condition: '不明', where: 'ST-1', status: '要確認', at: { kind: 'equipment', id: equipmentId('ST-1') } },
+  { id: 'X-9001', variety: '不明', condition: '不明', where: 'ST0001', status: '要確認', at: { kind: 'equipment', id: equipmentId('ST0001') } },
 ];
 
 /** 見本の装置とステーション（マップの外形は map/sampleLayout.ts と同じ）。 */
@@ -124,7 +124,7 @@ export const demoTransports: readonly Transport[] = [
     status: { stage: 'queued' },
     kind: '届ける',
     method: 'カンバン',
-    from: 'ST-1',
+    from: 'ST0001',
     to: 'BB0001',
     cargo: '[品種A] 2個',
     neededBy: today('10:20'),
@@ -138,7 +138,7 @@ export const demoTransports: readonly Transport[] = [
     kind: '回収する',
     method: 'カンバン',
     from: 'AA0001',
-    to: 'ST-1',
+    to: 'ST0001',
     cargo: '[品種B] 1個（設定にない品種）',
     neededBy: today('10:35'),
     agv: null,
@@ -150,7 +150,7 @@ export const demoTransports: readonly Transport[] = [
     status: { stage: 'running' },
     kind: '届ける',
     method: 'カンバン',
-    from: 'ST-1',
+    from: 'ST0001',
     to: 'AA0001',
     cargo: '[品種A] 1個、[品種B] 1個',
     neededBy: today('10:02'),
@@ -164,7 +164,7 @@ export const demoTransports: readonly Transport[] = [
     kind: '回収する',
     method: '異常の復旧',
     from: 'AA0001',
-    to: 'ST-1',
+    to: 'ST0001',
     cargo: '不明な消耗品 1個（ID の食い違い）',
     neededBy: today('09:40'),
     agv: agvId('AGV-3'),
@@ -242,12 +242,12 @@ export const demoDevices: readonly DeviceInside[] = [
         layout: 'plate',
         places: [
           { number: 1, plateType: '[カッター用プレート]', items: [held('T-0301', '[品種C]', '新品')], state: 'プレートがある（まだ使う）', tone: 'ok' },
-          { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+          { number: 2, plateType: null, items: [], state: 'ステーション ST0002 に頼んでいる（作れると応答）', tone: 'quiet' },
         ],
       },
     ],
     handover: [held('T-0302', '[品種C]', '新品・受け渡し部にある')],
-    places: [{ number: 1, counts: [{ variety: '[品種C]', count: 1 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [{ variety: '[品種C]', count: 1 }], priority: null, state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' }],
+    places: [{ number: 1, counts: [{ variety: '[品種C]', count: 1 }], priority: 1, state: 'プレートがある（まだ使う）', tone: 'ok' }, { number: 2, counts: [{ variety: '[品種C]', count: 1 }], priority: null, state: 'ステーション ST0002 に頼んでいる（作れると応答）', tone: 'quiet' }],
     setting: [{ variety: '[品種C]', target: 1, have: 1, priority: null, status: 'enough' }],
   },
 ];
@@ -264,7 +264,7 @@ const onDay = (day: number, hhmm: string) => {
 /** 見本のステーションの在庫（数はマップのカード（demoEquipment）とそろえている）。 */
 export const demoStations: readonly StationInventory[] = [
   {
-    id: equipmentId('ST-1'),
+    id: equipmentId('ST0001'),
     panel: panelId('ST'),
     summary: [
       { variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 2 },
@@ -311,14 +311,14 @@ const consumable = (
 export const demoRecords: readonly ConsumableRecord[] = [
   consumable('T-0101', '[品種A]', { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 }),
   consumable('T-0100', '[品種A]', { kind: 'processing', device: 'AA0001' }, { condition: '中古品' }),
-  consumable('T-0110', '[品種A]', { kind: 'station', station: 'ST-1' }),
-  consumable('T-0111', '[品種A]', { kind: 'station', station: 'ST-1' }, { reservation: { transport: 14, assigned: false, purpose: 'BB0001 へ届ける' } }),
+  consumable('T-0110', '[品種A]', { kind: 'station', station: 'ST0001' }),
+  consumable('T-0111', '[品種A]', { kind: 'station', station: 'ST0001' }, { reservation: { transport: 14, assigned: false, purpose: 'BB0001 へ届ける' } }),
   consumable('T-0207', '[品種B]', { kind: 'agv', agv: 'AGV-1' }, { reservation: { transport: 12, assigned: true, purpose: 'AA0001 へ届ける' } }),
   consumable('T-0203', '[品種B]', { kind: 'slot', device: 'AA0001', stocker: 2, slot: 1 }, { condition: '中古品' }),
-  consumable('T-0208', '[品種B]', { kind: 'station', station: 'ST-1' }, { nomination: { device: 'AA0001', assigned: false } }),
-  consumable('T-0303', '[品種C]', { kind: 'station', station: 'ST-1' }),
+  consumable('T-0208', '[品種B]', { kind: 'station', station: 'ST0001' }, { nomination: { device: 'AA0001', assigned: false } }),
+  consumable('T-0303', '[品種C]', { kind: 'station', station: 'ST0001' }),
   consumable('T-0410', '[品種D]', { kind: 'slot', device: 'AA0001', stocker: 2, slot: 2 }),
-  consumable('X-9001', null, { kind: 'station', station: 'ST-1' }, { needsCheck: true }),
+  consumable('X-9001', null, { kind: 'station', station: 'ST0001' }, { needsCheck: true }),
 ];
 
 /** 見本の AGV の登録（AGV-4 は、走行の側にだけ登録されている食い違い）。 */
@@ -340,7 +340,7 @@ export const demoCarriers: readonly string[] = ['[キャリアの種類A]', '[�
 export const demoProcessKinds: readonly ProcessKind[] = [{ name: '[加工の種類A]' }, { name: '[加工の種類B]' }];
 
 /** 見本のプレートの種類。 */
-export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST-2', count: 3 }] }];
+export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] }];
 
 /** 見本の消耗品の種類と、その設定。 */
 export const demoKinds: readonly ConsumableKindConfig[] = [
@@ -366,7 +366,7 @@ export const demoDeviceConfigs: readonly DeviceConfig[] = [
 ];
 
 /** 見本のステーションの構成。 */
-export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST-1', panel: 'ST', busy: true, kinds: ['peeler'] }];
+export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
 /** 見本のロール（最初の4つと、加えたロール）。 */
 export const demoRoles: readonly Role[] = [

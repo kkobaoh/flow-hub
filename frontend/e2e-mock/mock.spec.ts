@@ -54,7 +54,7 @@ test('消耗品を手入力で登録して、検索で開ける', async ({ page 
   await dialog.getByRole('textbox', { name: 'ID' }).fill('MOCK-1');
   await dialog.getByRole('combobox', { name: '品種' }).selectOption('DR-5');
   await dialog.getByRole('radio', { name: '新品' }).check();
-  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST-1' });
+  await dialog.getByRole('combobox', { name: '所在' }).selectOption({ label: 'ST0001' });
   await dialog.getByRole('button', { name: '記録を保存する' }).click();
 
   await page.getByRole('searchbox').fill('MOCK-1');

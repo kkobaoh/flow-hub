@@ -10,7 +10,7 @@ const wire = {
     { id: 'SP', type: 'SpecialTransfer', hasChargingPin: false, carrierLoweringHeading: 45, column: 2, row: 1, crossOffsetEastMm: 120, crossOffsetSouthMm: -40 },
   ],
   connections: [{ from: 'P1', to: 'SP', distanceMm: 1000, heading: 90, oneWay: false }],
-  equipment: [{ id: 'CC0001', kind: 'device', panel: 'SP', outline: { xMm: 1500, yMm: 1900, widthMm: 900, heightMm: 800 } }],
+  equipment: [{ serialNumber: 'CC0001', kind: 'device', panel: 'SP', outline: { xMm: 1500, yMm: 1900, widthMm: 900, heightMm: 800 } }],
 };
 
 describe('parseMap', () => {

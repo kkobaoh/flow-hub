@@ -6,9 +6,9 @@ const wire = {
   variety: 'DR-5',
   processType: 'drill',
   condition: 'new',
-  location: { kind: 'station', station: 'ST-1', deviceSerialNumber: null, stocker: null, slot: null, agv: null },
+  location: { kind: 'station', stationSerialNumber: 'ST0001', deviceSerialNumber: null, stocker: null, slot: null, agv: null },
   checkReason: null,
-  reservation: { kind: 'delivery', deviceSerialNumber: 'AA0001', transport: 3, assigned: false, from: 'ST-1', to: 'AA0001' },
+  reservation: { kind: 'delivery', deviceSerialNumber: 'AA0001', transport: 3, assigned: false, from: 'ST0001', to: 'AA0001' },
   designation: { deviceSerialNumber: 'AA0001', assigned: false },
   shipping: false,
 };
@@ -23,7 +23,7 @@ describe('parseConsumables', () => {
           variety: 'DR-5',
           processType: 'drill',
           condition: 'new',
-          location: { kind: 'station', station: 'ST-1' },
+          location: { kind: 'station', station: 'ST0001' },
           checkReason: null,
           reservation: { kind: 'delivery', device: 'AA0001', transport: 3, assigned: false },
           designation: { device: 'AA0001', assigned: false },
@@ -51,7 +51,7 @@ const data = (more: Partial<ConsumableData>): ConsumableData => ({
   variety: 'DR-5',
   processType: 'drill',
   condition: 'new',
-  location: { kind: 'station', station: 'ST-1' },
+  location: { kind: 'station', station: 'ST0001' },
   checkReason: null,
   reservation: null,
   designation: null,
@@ -66,7 +66,7 @@ describe('toRecord（消耗品の検索の画面に出す形にする）', () =>
       variety: 'DR-5',
       processKind: 'drill',
       condition: '新品',
-      location: { kind: 'station', station: 'ST-1' },
+      location: { kind: 'station', station: 'ST0001' },
       needsCheck: false,
       reservation: { transport: 3, assigned: true, purpose: 'AA0001 へ届ける' },
       nomination: { device: 'AA0001', assigned: true },
@@ -83,12 +83,12 @@ describe('toRecord（消耗品の検索の画面に出す形にする）', () =>
 
 describe('toHit（マップの「消耗品を探す」に出す形にする）', () => {
   it.each([
-    [data({}), { kind: 'equipment', id: 'ST-1' }, 'ST-1', '予約なし'],
+    [data({}), { kind: 'equipment', id: 'ST0001' }, 'ST0001', '予約なし'],
     [data({ location: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 } }), { kind: 'equipment', id: 'AA0001' }, 'AA0001 のストッカー1・スロット2', '予約なし'],
     [data({ location: { kind: 'agv', agv: 'AGV-1' }, reservation: { kind: 'delivery', device: 'AA0001', transport: 3, assigned: true } }), { kind: 'agv', id: 'AGV-1' }, 'AGV-1 の中', '届ける予約あり（搬送 #3、AA0001 へ届ける）'],
     [data({ location: { kind: 'unknown' }, checkReason: 'foundAfterLost' }), null, '所在不明', '要確認'],
-    [data({ shipping: true }), { kind: 'equipment', id: 'ST-1' }, 'ST-1', '出庫を頼んだ'],
-    [data({ designation: { device: 'BB0001', assigned: false } }), { kind: 'equipment', id: 'ST-1' }, 'ST-1', '指名あり（BB0001）'],
+    [data({ shipping: true }), { kind: 'equipment', id: 'ST0001' }, 'ST0001', '出庫を頼んだ'],
+    [data({ designation: { device: 'BB0001', assigned: false } }), { kind: 'equipment', id: 'ST0001' }, 'ST0001', '指名あり（BB0001）'],
   ] as const)('ある場所と、状態の文（%#）', (d, at, where, status) => {
     expect(toHit(d)).toMatchObject({ id: 'T-1', where, status, at });
   });

@@ -44,12 +44,12 @@ describe('MapCanvas の装置とステーション', () => {
       <MapCanvas layout={sampleLayout} equipment={sampleEquipment} onSelectEquipment={onSelectEquipment} onHighlightEquipment={onHighlightEquipment} />,
     );
 
-    click(el(container, 'ST-1'));
+    click(el(container, 'ST0001'));
     pressKey(el(container, 'BB0001'), 'Enter');
     hover(el(container, 'AA0001'), true);
     hover(el(container, 'AA0001'), false);
 
-    expect(onSelectEquipment.mock.calls).toEqual([['ST-1'], ['BB0001']]);
+    expect(onSelectEquipment.mock.calls).toEqual([['ST0001'], ['BB0001']]);
     expect(onHighlightEquipment.mock.calls).toEqual([['AA0001'], [null]]);
   });
 
@@ -59,20 +59,20 @@ describe('MapCanvas の装置とステーション', () => {
         layout={sampleLayout}
         equipment={sampleEquipment}
         selectedEquipment={equipmentId('AA0001')}
-        highlightedEquipment={equipmentId('ST-1')}
+        highlightedEquipment={equipmentId('ST0001')}
       />,
     );
 
     expect(el(container, 'AA0001').getAttribute('data-emphasis')).toBe('selected');
     expect(el(container, 'AA0001').getAttribute('aria-pressed')).toBe('true');
-    expect(el(container, 'ST-1').getAttribute('data-emphasis')).toBe('highlighted');
+    expect(el(container, 'ST0001').getAttribute('data-emphasis')).toBe('highlighted');
   });
 
   it('描く範囲を、外形まで広げる', () => {
     const { container } = render(<MapCanvas layout={sampleLayout} equipment={sampleEquipment} />);
     const [x, y] = (container.querySelector('svg')?.getAttribute('viewBox') ?? '').split(' ').map(Number);
 
-    expect(y).toBeLessThan(0); // ST-1 はマップの北の外まではみ出す
+    expect(y).toBeLessThan(0); // ST0001 はマップの北の外まではみ出す
     expect(x).toBe(0);
   });
 });

@@ -93,7 +93,7 @@ internal sealed class PlateRequestRow
 
     public int Place { get; set; }
 
-    public string StationId { get; set; } = string.Empty;
+    public string StationSerialNumber { get; set; } = string.Empty;
 
     public string PlateTypeId { get; set; } = string.Empty;
 
@@ -135,7 +135,7 @@ internal sealed class PlacedPlateRow
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
 internal sealed class EmptyPlateRow
 {
-    public string StationId { get; set; } = string.Empty;
+    public string StationSerialNumber { get; set; } = string.Empty;
 
     public string PlateTypeId { get; set; } = string.Empty;
 
@@ -162,7 +162,7 @@ internal sealed class ConsumableRow
 
     public long? ArrivedAtUtcTicks { get; set; }
 
-    public string? OriginStationId { get; set; }
+    public string? OriginStationSerialNumber { get; set; }
 
     public string? DiscardRequestedBy { get; set; }
 
@@ -206,13 +206,13 @@ internal sealed class PlateNeededSinceRow
 /// <summary>プレートを作れないと応答したステーション。</summary>
 internal sealed class RefusedStationRow
 {
-    public string StationId { get; set; } = string.Empty;
+    public string StationSerialNumber { get; set; } = string.Empty;
 }
 
 /// <summary>ステーションから最後に受け入れた、空のプレートの知らせの番号。</summary>
 internal sealed class EmptyPlatesReportNumberRow
 {
-    public string StationId { get; set; } = string.Empty;
+    public string StationSerialNumber { get; set; } = string.Empty;
 
     public long Last { get; set; }
 }
@@ -220,7 +220,7 @@ internal sealed class EmptyPlatesReportNumberRow
 /// <summary>ステーションが扱える消耗品の種類。</summary>
 internal sealed class StationKindRow
 {
-    public string StationId { get; set; } = string.Empty;
+    public string StationSerialNumber { get; set; } = string.Empty;
 
     public string KindId { get; set; } = string.Empty;
 }
@@ -415,20 +415,20 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.HasKey(r => r.Id);
             entity.Property(r => r.Id).ValueGeneratedNever();
             entity.Property(r => r.DeviceSerialNumber).HasMaxLength(IdLength);
-            entity.Property(r => r.StationId).HasMaxLength(IdLength);
+            entity.Property(r => r.StationSerialNumber).HasMaxLength(IdLength);
             entity.Property(r => r.PlateTypeId).HasMaxLength(IdLength);
             entity.Property(r => r.Stage).HasMaxLength(IdLength);
             entity.HasOne<DeviceRow>().WithMany().HasForeignKey(r => r.DeviceSerialNumber).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationSerialNumber).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EmptyPlateRow>(entity =>
         {
             entity.ToTable("empty_plates");
-            entity.HasKey(e => new { e.StationId, e.PlateTypeId });
-            entity.Property(e => e.StationId).HasMaxLength(IdLength);
+            entity.HasKey(e => new { e.StationSerialNumber, e.PlateTypeId });
+            entity.Property(e => e.StationSerialNumber).HasMaxLength(IdLength);
             entity.Property(e => e.PlateTypeId).HasMaxLength(IdLength);
-            entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationSerialNumber).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<PlateTypeRow>().WithMany().HasForeignKey(e => e.PlateTypeId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -442,7 +442,7 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.Property(c => c.Kind).HasMaxLength(IdLength);
             entity.Property(c => c.Condition).HasMaxLength(IdLength);
             entity.Property(c => c.Check).HasMaxLength(IdLength);
-            entity.Property(c => c.OriginStationId).HasMaxLength(IdLength);
+            entity.Property(c => c.OriginStationSerialNumber).HasMaxLength(IdLength);
             entity.Property(c => c.DiscardRequestedBy).HasMaxLength(IdLength);
             entity.Property(c => c.DesignatedTo).HasMaxLength(IdLength);
         });
@@ -476,26 +476,26 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
         modelBuilder.Entity<RefusedStationRow>(entity =>
         {
             entity.ToTable("refused_stations");
-            entity.HasKey(r => r.StationId);
-            entity.Property(r => r.StationId).HasMaxLength(IdLength);
-            entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasKey(r => r.StationSerialNumber);
+            entity.Property(r => r.StationSerialNumber).HasMaxLength(IdLength);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(r => r.StationSerialNumber).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EmptyPlatesReportNumberRow>(entity =>
         {
             entity.ToTable("empty_plates_report_numbers");
-            entity.HasKey(e => e.StationId);
-            entity.Property(e => e.StationId).HasMaxLength(IdLength);
-            entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasKey(e => e.StationSerialNumber);
+            entity.Property(e => e.StationSerialNumber).HasMaxLength(IdLength);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(e => e.StationSerialNumber).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<StationKindRow>(entity =>
         {
             entity.ToTable("station_kinds");
-            entity.HasKey(k => new { k.StationId, k.KindId });
-            entity.Property(k => k.StationId).HasMaxLength(IdLength);
+            entity.HasKey(k => new { k.StationSerialNumber, k.KindId });
+            entity.Property(k => k.StationSerialNumber).HasMaxLength(IdLength);
             entity.Property(k => k.KindId).HasMaxLength(IdLength);
-            entity.HasOne<StationRow>().WithMany().HasForeignKey(k => k.StationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<StationRow>().WithMany().HasForeignKey(k => k.StationSerialNumber).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProcessTypeRow>(entity =>

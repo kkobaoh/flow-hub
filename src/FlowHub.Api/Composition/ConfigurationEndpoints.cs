@@ -107,8 +107,8 @@ internal static partial class ConfigurationEndpoints
                 consumables.DeleteDeviceAsync(new DeviceSerialNumber(Required(id, "装置")), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("stationAdd").MapPost("/stations", (StationBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "ステーションの追加", body.Id ?? "", () =>
-                consumables.AddStationAsync(ToStation(body.Id, body), transferPanels(), cancellationToken)));
+            RunAsync(logger, "ステーションの追加", body.SerialNumber ?? "", () =>
+                consumables.AddStationAsync(ToStation(body.SerialNumber, body), transferPanels(), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("stationEdit").MapPost("/stations/{id}/edit", (string id, StationBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ステーションの変更", id, () =>
@@ -120,7 +120,7 @@ internal static partial class ConfigurationEndpoints
 
         commands.MapGroup("").RequireScreenCommand("stationDelete").MapPost("/stations/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ステーションの削除", id, () =>
-                consumables.DeleteStationAsync(new StationId(Required(id, "ステーション")), cancellationToken)));
+                consumables.DeleteStationAsync(new StationSerialNumber(Required(id, "ステーション")), cancellationToken)));
     }
 
     private static DeviceLayout ToDevice(string? id, DeviceBody body) =>
@@ -136,7 +136,7 @@ internal static partial class ConfigurationEndpoints
     /// <summary>画面から届いたステーションの構成にする。扱える消耗品の種類がないか、知らない ID なら頼みの誤り（400）。</summary>
     private static StationLayout ToStation(string? id, StationBody body) =>
         new(
-            new StationId(Required(id, "ステーション")),
+            new StationSerialNumber(Required(id, "ステーション")),
             new PanelId(Required(body.Panel, "受け渡しパネル")),
             [.. (body.Kinds ?? throw new ArgumentException("扱える消耗品の種類を指定してください。", nameof(body))).Select(kind => ConsumableKind.FromId(Required(kind, "消耗品の種類")))]);
 
@@ -230,5 +230,5 @@ internal static partial class ConfigurationEndpoints
     /// <param name="Rule">選び方（<c>nearest</c>：装置から近い順、<c>oldest</c>：古いものから）。</param>
     private sealed record StationSelectionBody(string? Rule);
 
-    private sealed record StationBody(string? Id, string? Panel, IReadOnlyList<string>? Kinds);
+    private sealed record StationBody(string? SerialNumber, string? Panel, IReadOnlyList<string>? Kinds);
 }

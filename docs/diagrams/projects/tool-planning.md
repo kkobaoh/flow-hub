@@ -82,7 +82,7 @@ classDiagram
     class Trip {
         TripKind 届ける／回収する
         DeviceSerialNumber 装置
-        StationId ステーション
+        StationSerialNumber ステーション
         CarrierLoad 運び方と1往復の個数
         ConsumableId[] 運ぶもの
         TransportPriority 優先度
@@ -106,7 +106,7 @@ classDiagram
     class Recovery {
         DeviceSerialNumber 装置
         DeviceRecovery 回収するもの
-        StationId 返す先
+        StationSerialNumber 返す先
     }
     class TripPlanner {
         <<判断：往復のまとめ方と在庫の割り振り>>
@@ -144,7 +144,7 @@ classDiagram
 
 ## オブジェクト
 
-AA0001 で DR-5 が1個足りないと判断して、ST-1 から届ける搬送 #12 を頼んだ瞬間です（値は例）。
+AA0001 で DR-5 が1個足りないと判断して、ST0001 から届ける搬送 #12 を頼んだ瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -159,10 +159,10 @@ classDiagram
     class trip["#12 : Trip"] {
         届ける
         装置 = AA0001
-        ステーション = ST-1
+        ステーション = ST0001
         運ぶもの = T-0101
         方式 = Kanban
-        選んだわけ = 近い順、ST-1 は 3.2m
+        選んだわけ = 近い順、ST0001 は 3.2m
     }
     class load["運び方 : CarrierLoad"] {
         キャリア = tool-carrier

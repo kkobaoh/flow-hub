@@ -86,7 +86,7 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
       device({
         platePlaces: [
           { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', plateType: 'PL', consumables: [held({ id: 'C-1' }), held({ id: 'C-2', condition: 'used', discardRequested: true })], recovery: { state: 'none' } } },
-          { place: 2, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'requested', request: 3, station: 'ST-2', stage: 'accepted' } },
+          { place: 2, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'requested', request: 3, station: 'ST0002', stage: 'accepted' } },
           { place: 3, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'requested', reason: 'allDiscarded', transport: 22 } } },
           { place: 4, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'decided', reason: 'deviceInstruction', waitingForProcessing: true } } },
           { place: 5, counts: [], priority: null, plate: { kind: 'none' } },
@@ -109,7 +109,7 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
           state: 'プレートがある（まだ使う）',
           tone: 'ok',
         },
-        { number: 2, plateType: null, items: [], state: 'ステーション ST-2 に頼んでいる（作れると応答）', tone: 'quiet' },
+        { number: 2, plateType: null, items: [], state: 'ステーション ST0002 に頼んでいる（作れると応答）', tone: 'quiet' },
         { number: 3, plateType: 'PL', items: [], state: 'すべて廃棄。回収する途中（搬送 #22）', tone: 'attention' },
         { number: 4, plateType: 'PL', items: [], state: '装置の指示で回収する。加工部のものが戻るのを待っている', tone: 'attention' },
         { number: 5, plateType: null, items: [], state: '空き', tone: 'quiet' },
@@ -140,7 +140,7 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
 });
 
 const station = (more: Partial<StationStatus> = {}): StationStatus => ({
-  id: 'ST-1',
+  id: 'ST0001',
   panel: 'ST',
   needsCheck: 0,
   replenishWaiting: 0,
@@ -188,7 +188,7 @@ describe('stationInventoryOf（ステーションの在庫の画面に出す、�
       }),
     );
 
-    expect(inventory).toMatchObject({ id: 'ST-1', panel: 'ST', summary: [{ variety: 'DR-5', available: 1, reserved: 1, replenishWaiting: 2 }] });
+    expect(inventory).toMatchObject({ id: 'ST0001', panel: 'ST', summary: [{ variety: 'DR-5', available: 1, reserved: 1, replenishWaiting: 2 }] });
     expect(inventory.items).toEqual([
       { id: 'T-1', variety: 'DR-5', condition: '新品', receivedAt: at, state: { kind: 'available' } },
       { id: 'T-2', variety: 'DR-5', condition: '新品', receivedAt: at, state: { kind: 'reserved', device: 'AA0001' } },

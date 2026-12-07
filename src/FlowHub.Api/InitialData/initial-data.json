@@ -69,8 +69,8 @@
       { "serialNumber": "BB0001", "transferPanel": "D2", "slotsPerStocker": [10], "platePlaces": 2 }
     ],
     "stations": [
-      { "id": "ST-1", "transferPanel": "ST", "kinds": ["peeler"] },
-      { "id": "ST-2", "transferPanel": "ST2", "kinds": ["cutter"] }
+      { "serialNumber": "ST0001", "transferPanel": "ST", "kinds": ["peeler"] },
+      { "serialNumber": "ST0002", "transferPanel": "ST2", "kinds": ["cutter"] }
     ],
     "stockerSettings": [
       { "deviceSerialNumber": "AA0001", "counts": { "DR-5": 3, "DR-8": 2 } },

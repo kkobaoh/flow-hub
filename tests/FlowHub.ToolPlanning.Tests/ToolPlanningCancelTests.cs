@@ -20,7 +20,7 @@ namespace FlowHub.ToolPlanning.Tests;
 public class ToolPlanningCancelTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly CarrierTypeId Carrier = new("X");
     private static readonly VarietyId VarietyA = new("A");

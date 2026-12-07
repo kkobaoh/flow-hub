@@ -137,7 +137,7 @@ internal sealed record PlateTypeConfigurationView(string Id, int Capacity, IRead
 }
 
 /// <summary>ステーションにある空のプレートの枚数。</summary>
-internal sealed record EmptyPlatesView(string Station, int Count);
+internal sealed record EmptyPlatesView(string StationSerialNumber, int Count);
 
 /// <summary>画面へ送る、品種。</summary>
 /// <param name="Expected">入庫の予定の ID（外せる。ID の順）。</param>
@@ -181,15 +181,15 @@ internal sealed record DeviceConfigurationWire(string SerialNumber, string Panel
 /// <summary>画面へ送る、ステーションの構成。</summary>
 /// <param name="Panel">受け渡しパネル。</param>
 /// <param name="InUse">使われているか（使われていたら、受け渡しパネルを変えられず、消せない）。</param>
-internal sealed record StationConfigurationWire(string Id, string Panel, bool InUse)
+internal sealed record StationConfigurationWire(string SerialNumber, string Panel, bool InUse)
 {
     /// <summary>扱える消耗品の種類の ID（コードで決めた順）。</summary>
     public IReadOnlyList<string> Kinds { get; init; } = [];
 
     public bool Equals(StationConfigurationWire? other) =>
-        other is not null && Id == other.Id && Panel == other.Panel && InUse == other.InUse && Kinds.SequenceEqual(other.Kinds);
+        other is not null && SerialNumber == other.SerialNumber && Panel == other.Panel && InUse == other.InUse && Kinds.SequenceEqual(other.Kinds);
 
-    public override int GetHashCode() => HashCode.Combine(Id, Panel, InUse);
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, InUse);
 }
 
 /// <summary>入れるスロットの優先順位（1 が一番先）。</summary>

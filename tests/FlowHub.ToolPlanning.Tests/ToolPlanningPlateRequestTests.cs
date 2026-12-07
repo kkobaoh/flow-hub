@@ -23,8 +23,8 @@ public class ToolPlanningPlateRequestTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly DeviceSerialNumber Other = new("D2");
-    private static readonly StationId S1 = new("S1");
-    private static readonly StationId S2 = new("S2");
+    private static readonly StationSerialNumber S1 = new("S1");
+    private static readonly StationSerialNumber S2 = new("S2");
     private static readonly PanelId P1 = new("P1");
     private static readonly PanelId P2 = new("P2");
     private static readonly PlateTypeId Plate = new("PL");
@@ -73,7 +73,7 @@ public class ToolPlanningPlateRequestTests
         return new Fixture(new ToolPlanningService(consumables, dispatching, publisher ?? new IgnoringPublisher(), time), consumables, dispatching, stations, upstream, time);
     }
 
-    private static void Stock(Fixture f, StationId station, params string[] ids)
+    private static void Stock(Fixture f, StationSerialNumber station, params string[] ids)
     {
         foreach (var id in ids)
         {
@@ -91,7 +91,7 @@ public class ToolPlanningPlateRequestTests
                 p => new PlatePlaceSetting(new Dictionary<VarietyId, int> { [CutterA] = p.Count }) { Priority = p.Rank is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked }),
             None);
 
-    private static (StationId Station, string Device, int Place)[] Orders(Fixture f) =>
+    private static (StationSerialNumber Station, string Device, int Place)[] Orders(Fixture f) =>
         [.. f.Stations.PlateOrders.Select(o => (o.Station, o.Order.Device.Value, o.Order.Place))];
 
     [Fact]

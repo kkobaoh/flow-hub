@@ -59,7 +59,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
+    public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
     }
 
@@ -107,11 +107,11 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void SaveRefusedStation(StationId station)
+    public void SaveRefusedStation(StationSerialNumber station)
     {
     }
 
-    public void DeleteRefusedStation(StationId station)
+    public void DeleteRefusedStation(StationSerialNumber station)
     {
     }
 
@@ -131,7 +131,7 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
-    public void DeleteStation(StationId station)
+    public void DeleteStation(StationSerialNumber station)
     {
     }
 }

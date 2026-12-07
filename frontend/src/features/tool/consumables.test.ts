@@ -22,7 +22,7 @@ function record(overrides: Partial<ConsumableRecord> = {}): ConsumableRecord {
     variety: '[品種A]',
     processKind: '[加工の種類A]',
     condition: '新品',
-    location: { kind: 'station', station: 'ST-1' },
+    location: { kind: 'station', station: 'ST0001' },
     needsCheck: false,
     reservation: null,
     nomination: null,
@@ -36,7 +36,7 @@ const 運用 = initialRoles.運用;
 
 describe('locationLabel', () => {
   it('所在を文にする', () => {
-    expect(locationLabel({ kind: 'station', station: 'ST-1' })).toBe('ST-1');
+    expect(locationLabel({ kind: 'station', station: 'ST0001' })).toBe('ST0001');
     expect(locationLabel({ kind: 'slot', device: 'AA0001', stocker: 1, slot: 2 })).toBe('AA0001 のストッカー1・スロット2');
     expect(locationLabel({ kind: 'plate', device: 'CC0001', place: 1 })).toBe('CC0001 の置き場所1');
     expect(locationLabel({ kind: 'processing', device: 'AA0001' })).toBe('AA0001 の加工部');
@@ -136,17 +136,17 @@ const dev3: DeviceInside = { ...dev1, id: equipmentId('CC0001'), stockers: [{ na
 
 describe('locationOptions（選べる所在）', () => {
   it('ステーションと、装置のストッカーの空きスロット（プレートの置き場所は選べない）', () => {
-    expect(locationOptions(['ST-1'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST-1', 'AA0001 のストッカー1・スロット2']);
+    expect(locationOptions(['ST0001'], [dev3, dev1], null).map(locationLabel)).toEqual(['ST0001', 'AA0001 のストッカー1・スロット2']);
   });
 
   it('直すときは、いまの所在も選べる', () => {
     const current = { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 } as const;
-    expect(locationOptions(['ST-1'], [dev1], current).map(locationLabel)).toContain('AA0001 のストッカー1・スロット1');
+    expect(locationOptions(['ST0001'], [dev1], current).map(locationLabel)).toContain('AA0001 のストッカー1・スロット1');
   });
 });
 
 describe('recordProblem（保存できない理由）', () => {
-  const full = { id: 'T-0500', variety: '[品種A]', condition: '新品', location: 'station:ST-1' } as const;
+  const full = { id: 'T-0500', variety: '[品種A]', condition: '新品', location: 'station:ST0001' } as const;
 
   it('登録は、すべて入れるまで保存できず、登録済みの ID は使えない', () => {
     expect(recordProblem({ ...full, id: ' ' }, { mode: 'register', existingIds: [] })).toBe('ID を入れてください。');
@@ -165,7 +165,7 @@ describe('recordProblem（保存できない理由）', () => {
   });
 
   it('直すときの下書きは、いまの記録を入れ、記録にない項目は未選択', () => {
-    expect(draftOfRecord(record())).toEqual({ id: 'T-0101', variety: '[品種A]', condition: '新品', location: locationKey({ kind: 'station', station: 'ST-1' }) });
+    expect(draftOfRecord(record())).toEqual({ id: 'T-0101', variety: '[品種A]', condition: '新品', location: locationKey({ kind: 'station', station: 'ST0001' }) });
     expect(draftOfRecord(record({ variety: null, condition: null, location: { kind: 'unknown' } }))).toEqual({ id: 'T-0101', variety: '', condition: null, location: '' });
   });
 });

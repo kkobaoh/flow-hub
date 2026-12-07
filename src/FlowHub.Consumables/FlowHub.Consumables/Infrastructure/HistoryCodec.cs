@@ -112,7 +112,7 @@ internal static class HistoryCodec
         DeviceSerialNumber? device = p.Device is { } id ? new DeviceSerialNumber(id) : null;
         return p.Kind switch
         {
-            "station" => new AtStation(new StationId(Required(p.Station))),
+            "station" => new AtStation(new StationSerialNumber(Required(p.Station))),
             "agv" => new OnAgv(new TransportId(Required(p.Transport))),
             "handover" => new AtTransferUnit(Required(device), slot is null ? SlotHint.None : SlotHint.At(slot)),
             "slot" => new InStocker(Required(device), Required(slot)),

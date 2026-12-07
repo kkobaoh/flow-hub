@@ -46,7 +46,7 @@ internal sealed class ConsumableLedger
     private long _nextArrival = 1;
 
     /// <summary>消耗品を出したステーション（回収したものを返す先）。</summary>
-    private readonly Dictionary<ConsumableId, StationId> _origins = [];
+    private readonly Dictionary<ConsumableId, StationSerialNumber> _origins = [];
 
     /// <summary>届ける予約（消耗品 → 届け先の装置）。装置で降ろしたら外す。</summary>
     private readonly Dictionary<ConsumableId, DeviceSerialNumber> _deliveries = [];
@@ -229,7 +229,7 @@ internal sealed class ConsumableLedger
     public DateTimeOffset ArrivedAt(ConsumableId id) => _arrivals[id].At;
 
     /// <summary>消耗品を出したステーション。ステーションにあるあいだや、記録にないもの、覚えていないものは null。</summary>
-    public StationId? OriginOf(ConsumableId id) =>
+    public StationSerialNumber? OriginOf(ConsumableId id) =>
         _items.TryGetValue(id, out var item) && item.Location is not AtStation && _origins.TryGetValue(id, out var station) ? station : null;
 
     // ---- 予約、廃棄リクエスト、出庫の頼み ----

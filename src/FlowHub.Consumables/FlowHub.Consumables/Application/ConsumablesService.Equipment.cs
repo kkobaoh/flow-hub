@@ -182,7 +182,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>ステーションを消す（使われていないときだけ）。</summary>
-    public Task<ConfigurationChangeResult> DeleteStationAsync(StationId station, CancellationToken cancellationToken) =>
+    public Task<ConfigurationChangeResult> DeleteStationAsync(StationSerialNumber station, CancellationToken cancellationToken) =>
         ChangeConfigurationAsync($"station:{station}", () =>
         {
             if (!_catalog.Stations.ContainsKey(station))
@@ -266,11 +266,11 @@ public sealed partial class ConsumablesService
     /// その種類の消耗品が、そのステーションにあるか、届ける・返す予定があるか（扱える種類から外せるか）。
     /// 返す先のステーションは、まだ記録していないので、その種類の回収の予約と、AGV に積んだものがあれば予定があるとみなす。
     /// </summary>
-    private bool IsKindInUseAt(StationId station, ConsumableKind kind) =>
+    private bool IsKindInUseAt(StationSerialNumber station, ConsumableKind kind) =>
         _ledger.Items.Any(c => c.Kind == kind && (c.Location is AtStation at && at.Station == station || c.Location is OnAgv || _ledger.IsReservedForRecovery(c.Id)))
         || _pending.Values.Any(p => p.IsAt(station));
 
-    private bool IsStationInUse(StationId station) =>
+    private bool IsStationInUse(StationSerialNumber station) =>
         _ledger.Items.Any(c => c.Location is AtStation at && at.Station == station || c.Location is OnAgv)
         || _pending.Values.Any(p => p.IsAt(station))
         || _ledger.HasDeliveries

@@ -116,7 +116,7 @@ classDiagram
     class opt["設定 : SimulatorOptions"] {
         装置の受け渡し = 10秒
         補充 = 60秒
-        補充を入れるステーション = ST-1
+        補充を入れるステーション = ST0001
     }
     class plan["予定 : 受け渡しの完了"] {
         搬送 = 12

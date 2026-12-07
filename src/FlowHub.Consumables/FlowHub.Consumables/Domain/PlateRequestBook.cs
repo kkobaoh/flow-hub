@@ -45,7 +45,7 @@ internal sealed class PlateRequestBook
     public bool HasFor(DeviceSerialNumber device, int place) => For(device, place) is not null;
 
     /// <summary>そのステーションに頼んでいるプレート（番号の順）。</summary>
-    public IReadOnlyList<PlateRequestRecord> At(StationId station) => [.. _requests.Values.Where(r => r.Station == station).OrderBy(r => r.Id.Value)];
+    public IReadOnlyList<PlateRequestRecord> At(StationSerialNumber station) => [.. _requests.Values.Where(r => r.Station == station).OrderBy(r => r.Id.Value)];
 
     /// <summary>作れると応答があったか、できたプレートのうち、まだ搬送を頼んでいないもの（番号の順）。</summary>
     public IReadOnlyList<PlateRequestRecord> ToDeliver() =>
@@ -61,20 +61,20 @@ internal sealed class PlateRequestBook
 
     /// <summary>そのステーションに頼んでいて、まだできていないプレートに載せるその品種の数（指名したものを除く）。</summary>
     /// <param name="varietyOf">消耗品の品種（登録されていないか、わからなければ null）。</param>
-    public int PendingCount(StationId station, VarietyId variety, Func<ConsumableId, VarietyId?> varietyOf) =>
+    public int PendingCount(StationSerialNumber station, VarietyId variety, Func<ConsumableId, VarietyId?> varietyOf) =>
         _requests.Values
             .Where(r => r.Station == station && r.Stage != PlateRequestStage.Made)
             .Sum(r => r.Contents.Where(c => c.Variety == variety).Sum(c => c.Count) - r.Designated.Count(id => varietyOf(id) == variety));
 
     /// <summary>そのステーションに頼んでいて、まだできていない、そのプレートの種類のプレートの枚数（空のプレートを使うぶん）。</summary>
-    public int PlatesInMaking(StationId station, PlateTypeId plateType) =>
+    public int PlatesInMaking(StationSerialNumber station, PlateTypeId plateType) =>
         _requests.Values.Count(r => r.Station == station && r.PlateType == plateType && r.Stage != PlateRequestStage.Made);
 
     /// <summary>できたプレートに載っている消耗品か。</summary>
     public bool IsOnMadePlate(ConsumableId id) => _requests.Values.Any(r => r.Stage == PlateRequestStage.Made && r.Made.Contains(id));
 
     /// <summary>プレートを頼む。その置き場所にもう頼んでいれば、頼まない。</summary>
-    public PlateRequestChange Open(PlateNeed need, StationId station, DateTimeOffset now)
+    public PlateRequestChange Open(PlateNeed need, StationSerialNumber station, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(need);
         if (HasFor(need.Device, need.Place))

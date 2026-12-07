@@ -16,7 +16,7 @@ namespace FlowHub.Consumables.Tests;
 public class ConsumablesPlateTransferTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly PlateTypeId Plate = new("PL");
     private static readonly VarietyId CutterA = new("CA");
     private static readonly TransportId Transport = new(10);
@@ -61,24 +61,24 @@ public class ConsumablesPlateTransferTests
 
     private sealed class RecordingStations : IStationGateway
     {
-        public List<(StationId Station, TransportId Transport, TransferSide Side, PlateRequestId Request)> PlateGrants { get; } = [];
+        public List<(StationSerialNumber Station, TransportId Transport, TransferSide Side, PlateRequestId Request)> PlateGrants { get; } = [];
 
         public List<PlateOrder> Orders { get; } = [];
 
-        public Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
+        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
         {
             PlateGrants.Add((station, transport, side, request));
             return Task.CompletedTask;
         }
 
-        public Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
-        public Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
         {
             Orders.AddRange(orders);
             return Task.CompletedTask;

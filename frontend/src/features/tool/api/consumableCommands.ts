@@ -72,7 +72,7 @@ const conditionText = (condition: Condition) => (condition === '新品' ? 'new' 
 function locationBody(location: ConsumableLocation): Record<string, unknown> {
   switch (location.kind) {
     case 'station':
-      return { kind: 'station', station: location.station };
+      return { kind: 'station', stationSerialNumber: location.station };
     case 'slot':
       return { kind: 'slot', deviceSerialNumber: location.device, stocker: location.stocker, slot: location.slot };
     default:

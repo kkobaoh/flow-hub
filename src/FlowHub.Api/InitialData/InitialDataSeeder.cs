@@ -292,8 +292,8 @@ internal static partial class InitialDataSeeder
         {
             var panel = new PanelId(s.TransferPanel);
             return IsTransferPanel(panel)
-                ? new StationLayout(new StationId(s.Id), panel, [.. s.Kinds.Select(ConsumableKind.FromId)])
-                : throw new ArgumentException($"ステーション {s.Id} の受け渡しパネル {s.TransferPanel} が、マップの受け渡しパネルにありません。");
+                ? new StationLayout(new StationSerialNumber(s.SerialNumber), panel, [.. s.Kinds.Select(ConsumableKind.FromId)])
+                : throw new ArgumentException($"ステーション {s.SerialNumber} の受け渡しパネル {s.TransferPanel} が、マップの受け渡しパネルにありません。");
         });
         Unique(stations.Select(s => s.Id.Value), errors, "ステーション");
 

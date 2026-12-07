@@ -103,7 +103,7 @@ public sealed class InitialDataTests : IDisposable
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-1")).Control); // 新しく登録した AGV は切り離しから
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvId("AGV-2")).Control);
         Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], system.Consumables.Devices);
-        Assert.Equal([new StationId("ST-1"), new StationId("ST-2")], system.Consumables.Stations);
+        Assert.Equal([new StationSerialNumber("ST0001"), new StationSerialNumber("ST0002")], system.Consumables.Stations);
         Assert.Equal(14, (await OpenMapAsync())!.Panels.Count);
         Assert.Equal("標準の AGV", Assert.Single(system.Fleet.Current.Types).Name); // 初期データには、種類の名前も書ける
     }
@@ -116,7 +116,7 @@ public sealed class InitialDataTests : IDisposable
         Assert.Equal(PlateCarrier.Of(new CarrierTypeId("tool-carrier")), system.Consumables.PlateCarrier);
         var need = Assert.Single(system.Consumables.PlateNeeds()); // BB0001 の置き場所1にプレートが要る
         Assert.Equal((new DeviceSerialNumber("BB0001"), 1), (need.Device, need.Place));
-        Assert.Equal([new StationId("ST-2")], system.Consumables.StationsHandling(ConsumableKind.Cutter));
+        Assert.Equal([new StationSerialNumber("ST0002")], system.Consumables.StationsHandling(ConsumableKind.Cutter));
     }
 
     [Fact]

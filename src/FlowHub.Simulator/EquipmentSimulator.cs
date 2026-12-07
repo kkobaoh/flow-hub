@@ -12,29 +12,29 @@ namespace FlowHub.Simulator;
 /// </summary>
 public interface ISimulationTarget
 {
-    IReadOnlyList<StationId> Stations { get; }
+    IReadOnlyList<StationSerialNumber> Stations { get; }
 
     /// <summary>その品種の消耗品の種類を扱うステーション。</summary>
-    IReadOnlyList<StationId> StationsHandling(VarietyId variety);
+    IReadOnlyList<StationSerialNumber> StationsHandling(VarietyId variety);
 
     Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
 
     /// <summary>装置が、届いた消耗品を、受け渡し部からストッカーのスロットに入れた。</summary>
     Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
 
-    Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
+    Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
 
     void RegisterExpectedArrival(ConsumableId id, VarietyId variety);
 
-    Task ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken);
+    Task ReportReadAtStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken);
 
     /// <summary>ステーションにある、届けられるその品種の新品（入庫した順）。</summary>
     IReadOnlyList<StationStock> GetStationStock(VarietyId variety);
 
     /// <summary>ステーションの、そのプレートの種類の空のプレートの枚数。</summary>
-    int EmptyPlates(StationId station, PlateTypeId plateType);
+    int EmptyPlates(StationSerialNumber station, PlateTypeId plateType);
 
-    Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken);
+    Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken);
 
     Task ReportPlateAnswerAsync(PlateRequestId request, PlateAnswer answer, CancellationToken cancellationToken);
 
@@ -71,7 +71,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     private Task _stationWork = Task.CompletedTask;
 
     /// <summary>ステーションごとの、次に空のプレートの知らせに付ける番号（まだ知らせていなければ、振り直しの印から始める）。</summary>
-    private readonly Dictionary<StationId, long> _emptyPlateNumbers = [];
+    private readonly Dictionary<StationSerialNumber, long> _emptyPlateNumbers = [];
 
     /// <summary>装置から回収したプレートを運んでいる搬送と、そのプレートの種類（ステーションで降ろしたら、空のプレートが1枚増える）。</summary>
     private readonly Dictionary<TransportId, PlateTypeId> _recoveredPlates = [];
@@ -131,7 +131,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
-    Task IStationGateway.GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+    Task IStationGateway.GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.ToArray();
@@ -152,7 +152,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
-    Task IStationGateway.RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken) =>
+    Task IStationGateway.RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) =>
         Later(options.ShipmentDelay, (target, token) => target.ReportShippedFromStationAsync(station, consumable, token));
 
     Task IUpstreamGateway.RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
@@ -201,7 +201,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// ステーションでのプレートの受け渡し。積むなら、作ったプレートの中身で完了を通知する。降ろすなら（届けずに返したプレート）、
     /// 中身で完了を通知して、空のプレートを1枚増やす。
     /// </summary>
-    Task IStationGateway.GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
+    Task IStationGateway.GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
     {
         if (!Target.TryGetPlateRequest(request, out var record))
         {
@@ -225,7 +225,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// プレートの頼み。応答の待ち時間のあとに、作れるか（在庫と空のプレートがあるか）を応える。作れるなら、作る待ち時間のあとに、
     /// 指名したものと、そのステーションの在庫の入庫した順に載せて「できた」と知らせ、空のプレートを1枚減らす。
     /// </summary>
-    Task IStationGateway.RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
+    Task IStationGateway.RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(orders);
         PlateOrder[] batch = [.. orders];
@@ -251,7 +251,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// <summary>
     /// 出す消耗品の頼み。すぐに、指名したものと、そのステーションの在庫の入庫した順（先入れ先出し）で選んだ ID を返す（除いてほしい ID は選ばない）。足りなければ、あるぶんだけ返す。
     /// </summary>
-    Task<IReadOnlyList<ConsumableId>> IStationGateway.PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken)
+    Task<IReadOnlyList<ConsumableId>> IStationGateway.PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
         var target = Target;
@@ -269,13 +269,13 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     }
 
     /// <summary>空のプレートが足りない知らせ。補充の待ち時間のあとに、人が空のプレートを1枚足したことにする。</summary>
-    Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken) =>
+    Task IUpstreamGateway.NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) =>
         Later(options.ReplenishmentDelay, (target, token) => ChangeEmptyPlatesAsync(target, station, plateType, +1, token));
 
     private ISimulationTarget Target => _target ?? throw new InvalidOperationException("シミュレーターの通知先がつながっていません。");
 
     /// <summary>プレートを作る（載せるものを選び、できたと知らせ、空のプレートを1枚減らす）。もう作れなければ、作れないと知らせ直さず、ログに残す。</summary>
-    private Task MakeAsync(ISimulationTarget target, StationId station, PlateOrder order, CancellationToken cancellationToken) =>
+    private Task MakeAsync(ISimulationTarget target, StationSerialNumber station, PlateOrder order, CancellationToken cancellationToken) =>
         OnStationAsync(async () =>
         {
             if (Pick(target, station, order) is not { } made)
@@ -291,7 +291,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// <summary>
     /// プレートに載せる消耗品を選ぶ。指名したものを先に、残りはそのステーションの在庫の入庫した順。在庫か空のプレートが足りなければ null。
     /// </summary>
-    private static List<ConsumableId>? Pick(ISimulationTarget target, StationId station, PlateOrder order)
+    private static List<ConsumableId>? Pick(ISimulationTarget target, StationSerialNumber station, PlateOrder order)
     {
         if (target.EmptyPlates(station, order.PlateType) < 1)
         {
@@ -321,11 +321,11 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     }
 
     /// <summary>ステーションの空のプレートの枚数を増やすか減らして知らせる。</summary>
-    private Task ChangeEmptyPlatesAsync(ISimulationTarget target, StationId station, PlateTypeId plateType, int delta, CancellationToken cancellationToken) =>
+    private Task ChangeEmptyPlatesAsync(ISimulationTarget target, StationSerialNumber station, PlateTypeId plateType, int delta, CancellationToken cancellationToken) =>
         OnStationAsync(() => ChangeEmptyPlatesCoreAsync(target, station, plateType, delta, cancellationToken));
 
     /// <summary>ステーションの空のプレートの枚数を増やすか減らして知らせる（ステーションの処理の中で呼ぶ）。番号は、最初は振り直しの印、そのあと 1 から。</summary>
-    private async Task ChangeEmptyPlatesCoreAsync(ISimulationTarget target, StationId station, PlateTypeId plateType, int delta, CancellationToken cancellationToken)
+    private async Task ChangeEmptyPlatesCoreAsync(ISimulationTarget target, StationSerialNumber station, PlateTypeId plateType, int delta, CancellationToken cancellationToken)
     {
         var count = Math.Max(0, target.EmptyPlates(station, plateType) + delta);
         EmptyPlatesReportNumber number;
@@ -367,9 +367,9 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     }
 
     /// <summary>補充を入れるステーション。設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目（なければ、すべてのうち一番目）。</summary>
-    private StationId ReplenishmentStation(ISimulationTarget target, VarietyId variety) =>
+    private StationSerialNumber ReplenishmentStation(ISimulationTarget target, VarietyId variety) =>
         options.ReplenishmentStation is { } configured
-            ? new StationId(configured)
+            ? new StationSerialNumber(configured)
             : target.StationsHandling(variety).Concat(target.Stations).OrderBy(s => target.StationsHandling(variety).Contains(s) ? 0 : 1).ThenBy(s => s.Value, StringComparer.Ordinal).First();
 
     /// <summary>待ち時間のあとに通知する。頼んだ側は待たせない。</summary>

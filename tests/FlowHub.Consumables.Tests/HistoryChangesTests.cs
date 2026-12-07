@@ -11,7 +11,7 @@ namespace FlowHub.Consumables.Tests;
 public class HistoryChangesTests
 {
     private static readonly DeviceSerialNumber Dev1 = new("AA0001");
-    private static readonly AtStation Station = new(new StationId("ST-1"));
+    private static readonly AtStation Station = new(new StationSerialNumber("ST0001"));
 
     private static ConsumableState State(ConsumableLocation location, ConsumableCondition condition = ConsumableCondition.New, NeedsCheckReason check = NeedsCheckReason.NotNeeded) =>
         new(location, condition, check);

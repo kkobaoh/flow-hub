@@ -33,7 +33,7 @@ export const Device: Story = {};
 
 /** ステーション。要確認と補充待ちがある。 */
 export const Station: Story = {
-  args: { equipment: byId('ST-1') },
+  args: { equipment: byId('ST0001') },
 };
 
 /** 気をつけることがない装置。 */

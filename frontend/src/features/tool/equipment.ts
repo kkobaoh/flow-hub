@@ -3,12 +3,12 @@ import type { PanelId } from '../routing/model';
 
 declare const equipmentIdBrand: unique symbol;
 
-/** 装置かステーションの ID。空でない文字列。 */
+/** 装置かステーションのシリアルナンバー。空でない文字列。 */
 export type EquipmentId = string & { readonly [equipmentIdBrand]: true };
 
 export function equipmentId(value: string): EquipmentId {
   if (value.trim() === '') {
-    throw new RangeError('装置かステーションの ID が空です。');
+    throw new RangeError('装置かステーションのシリアルナンバーが空です。');
   }
   return value as EquipmentId;
 }

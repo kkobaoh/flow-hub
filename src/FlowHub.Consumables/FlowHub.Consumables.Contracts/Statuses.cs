@@ -76,7 +76,7 @@ public sealed record SlotSummary(int Total, int Free, int Delivering);
 /// <param name="Stock">品種ごとの数（登録してあるすべての品種。ID の順）。</param>
 /// <param name="Items">ステーションにある消耗品（ID の順）。</param>
 /// <param name="TransferPanel">ステーションの受け渡しパネル。</param>
-public sealed record StationStatus(StationId Station, int NeedsCheck, int ReplenishWaiting, IReadOnlyList<StationLine> Stock, IReadOnlyList<StationItem> Items, PanelId TransferPanel)
+public sealed record StationStatus(StationSerialNumber Station, int NeedsCheck, int ReplenishWaiting, IReadOnlyList<StationLine> Stock, IReadOnlyList<StationItem> Items, PanelId TransferPanel)
 {
     /// <summary>プレートの種類ごとの空のプレートの枚数（知らせのあったもの。プレートの種類の ID の順）。</summary>
     public IReadOnlyList<PlateTypeCount> EmptyPlates { get; init; } = [];

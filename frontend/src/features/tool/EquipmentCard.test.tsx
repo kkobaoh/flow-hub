@@ -23,7 +23,7 @@ const device: EquipmentDetail = {
 };
 
 const station: EquipmentDetail = {
-  id: equipmentId('ST-1'),
+  id: equipmentId('ST0001'),
   kind: 'station',
   panel: panelId('ST'),
   outlineMm: { x: 1500, y: -750, width: 2000, height: 1650 },
@@ -103,8 +103,8 @@ describe('EquipmentCard', () => {
     expect(onOpen.mock.calls).toEqual([
       ['devices', 'AA0001'],
       ['devices', 'AA0001'],
-      ['station', 'ST-1'],
-      ['station', 'ST-1'],
+      ['station', 'ST0001'],
+      ['station', 'ST0001'],
     ]);
   });
 

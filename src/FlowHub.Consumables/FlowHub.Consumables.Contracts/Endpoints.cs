@@ -13,13 +13,13 @@ internal static class Endpoints
 
     public static string Device(DeviceSerialNumber id) => DevicePrefix + id.Value;
 
-    public static string Station(StationId id) => StationPrefix + id.Value;
+    public static string Station(StationSerialNumber id) => StationPrefix + id.Value;
 
     /// <summary>
     /// 参照を読み取る。装置なら Device、ステーションなら Station に値が入る。
     /// </summary>
     /// <exception cref="ArgumentException">どちらの書き方でもないとき。</exception>
-    public static (DeviceSerialNumber? Device, StationId? Station) Parse(string endpoint)
+    public static (DeviceSerialNumber? Device, StationSerialNumber? Station) Parse(string endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
 
@@ -30,7 +30,7 @@ internal static class Endpoints
 
         if (endpoint.StartsWith(StationPrefix, StringComparison.Ordinal))
         {
-            return (null, new StationId(endpoint[StationPrefix.Length..]));
+            return (null, new StationSerialNumber(endpoint[StationPrefix.Length..]));
         }
 
         throw new ArgumentException($"受け渡しの相手の参照として読めません：{endpoint}", nameof(endpoint));

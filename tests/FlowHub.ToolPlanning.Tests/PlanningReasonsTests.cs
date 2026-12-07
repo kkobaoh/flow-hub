@@ -9,13 +9,13 @@ namespace FlowHub.ToolPlanning.Tests;
 public class PlanningReasonsTests
 {
     private static readonly DeviceSerialNumber D1 = new("D1");
-    private static readonly StationId S1 = new("S1");
-    private static readonly StationId S2 = new("S2");
+    private static readonly StationSerialNumber S1 = new("S1");
+    private static readonly StationSerialNumber S2 = new("S2");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
     private static readonly CarrierLoad Load = new(ConsumableKind.Peeler, new CarrierCarriage(new CarrierTypeId("CT"), 2));
 
-    private static StationStock Stock(string id, StationId station) => new(new ConsumableId(id), station);
+    private static StationStock Stock(string id, StationSerialNumber station) => new(new ConsumableId(id), station);
 
     [Fact]
     public void 届ける往復には品種ごとに選んだステーションのわけと往復のまとめ方を付ける()
@@ -59,7 +59,7 @@ public class PlanningReasonsTests
     [Fact]
     public void 返す先は出したステーションかそうでなければ一番近いところとそのわけ()
     {
-        int? Distance(StationId station) => station == S1 ? 300 : station == S2 ? 800 : null;
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
 
         Assert.Equal(new StationChoice(S2, "S2 へ（出したステーション。800mm）"), StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1, S2], Distance));
         Assert.Equal(
@@ -70,8 +70,8 @@ public class PlanningReasonsTests
             StationChooser.ReturnTo(ConsumableOrigin.From(S2), [S1], Distance));
         Assert.Equal(
             new StationChoice(S1, "S1 へ（その種類を扱うステーションで一番近い。300mm。出したステーション S3 へは行けない）"),
-            StationChooser.ReturnTo(ConsumableOrigin.From(new StationId("S3")), [S1, new StationId("S3")], Distance));
-        Assert.Null(StationChooser.ReturnTo(ConsumableOrigin.Unknown, [new StationId("S3")], Distance));
+            StationChooser.ReturnTo(ConsumableOrigin.From(new StationSerialNumber("S3")), [S1, new StationSerialNumber("S3")], Distance));
+        Assert.Null(StationChooser.ReturnTo(ConsumableOrigin.Unknown, [new StationSerialNumber("S3")], Distance));
     }
 
     [Fact]

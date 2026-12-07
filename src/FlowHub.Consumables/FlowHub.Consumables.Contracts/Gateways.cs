@@ -35,7 +35,7 @@ public interface IUpstreamGateway
     Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken);
 
     /// <summary>ステーションの、そのプレートの種類の空のプレートが足りないことを知らせる。</summary>
-    Task NotifyEmptyPlatesShortAsync(StationId station, PlateTypeId plateType, CancellationToken cancellationToken);
+    Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -44,24 +44,24 @@ public interface IUpstreamGateway
 public interface IStationGateway
 {
     /// <summary>ステーションに、受け渡しの許可を出す。終わったら、出し入れした消耗品の ID を付けて完了を通知してくる。</summary>
-    Task GrantTransferAsync(StationId station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken);
+    Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken);
 
     /// <summary>
     /// ステーションに、頼んだプレートの受け渡しの許可を出す。積むときは、できる前でも出し、ステーションができてから積んで、載せた消耗品の ID を付けて完了を通知してくる。
     /// </summary>
-    Task GrantPlateTransferAsync(StationId station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken);
+    Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken);
 
     /// <summary>ステーションに、消耗品の出庫を頼む。出たら、出た ID を知らせてくる。</summary>
-    Task RequestShipmentAsync(StationId station, ConsumableId consumable, CancellationToken cancellationToken);
+    Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken);
 
     /// <summary>
     /// ステーションに、プレートを頼む（同じ装置のぶんをまとめて）。ステーションは、作れるかを応答し、できたら載せた消耗品の ID を知らせてくる。
     /// </summary>
-    Task RequestPlatesAsync(StationId station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken);
+    Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken);
 
     /// <summary>
     /// ステーションに、1往復ぶんの出す消耗品を頼む（品種ごとの個数と、指名したもの）。ステーションは、どの消耗品を出すかを決め（先入れ先出し）、
     /// すぐに出す消耗品の ID を返す。返したものを、ステーションが取っておく必要はない（実際に出すのは、ID を付けた受け渡しの許可を受けたとき）。
     /// </summary>
-    Task<IReadOnlyList<ConsumableId>> PickAsync(StationId station, StationPickOrder order, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken);
 }

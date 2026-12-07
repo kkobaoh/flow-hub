@@ -1,5 +1,6 @@
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -36,7 +37,7 @@ public sealed partial class ConsumablesService
     /// <item>記録上ほかの場所にあれば、通知を正としてステーションに置き、予約を解いて食い違いとして返す。</item>
     /// </list>
     /// </remarks>
-    public async Task<NotificationReport> ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken)
+    public async Task<NotificationReport> ReportReadAtStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken)
     {
         var report = await LockedAsync(() =>
         {
@@ -83,7 +84,7 @@ public sealed partial class ConsumablesService
             var kind = VarietyKind(variety);
             if (!_ledger.TryFind(id, out var consumable) || consumable.Location is not AtStation at || !consumable.NeedsCheck)
             {
-                return (StationId?)null;
+                return (StationSerialNumber?)null;
             }
 
             _ledger.Put(consumable with
@@ -150,7 +151,7 @@ public sealed partial class ConsumablesService
     /// ステーションから消耗品が出た（人が任意に出したか、頼んだ出庫）。記録から消し、付いていた予約を解く。
     /// 記録上そのステーションになかったり、未登録だったりしたら、食い違いとして返す。
     /// </summary>
-    public async Task<NotificationReport> ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken)
+    public async Task<NotificationReport> ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken)
     {
         var report = await LockedAsync(() =>
         {
@@ -201,7 +202,7 @@ public sealed partial class ConsumablesService
     }
 
     /// <summary>そのステーションが扱えない種類か（種類がわからなければ、扱えないとはしない）。</summary>
-    private bool Unhandled(StationId station, ConsumableKind? kind) => kind is not null && !Station(station).Handles(kind);
+    private bool Unhandled(StationSerialNumber station, ConsumableKind? kind) => kind is not null && !Station(station).Handles(kind);
 
-    private StationLayout Station(StationId station) => _catalog.Station(station);
+    private StationLayout Station(StationSerialNumber station) => _catalog.Station(station);
 }

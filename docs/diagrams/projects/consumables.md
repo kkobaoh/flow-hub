@@ -129,7 +129,7 @@ classDiagram
         スロットの優先順位
     }
     class StationLayout {
-        StationId Id
+        StationSerialNumber Id
         PanelId 受け渡しパネル
         ConsumableKind[] 扱う種類
     }
@@ -187,7 +187,7 @@ classDiagram
 
 ## オブジェクト
 
-AA0001（スロット6）に DR-5 を3個置く設定で、1個足りず、ST-1 の T-0101 を届ける予約を付けた瞬間です（値は例）。
+AA0001（スロット6）に DR-5 を3個置く設定で、1個足りず、ST0001 の T-0101 を届ける予約を付けた瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -200,14 +200,14 @@ classDiagram
     class set1["AA0001 の設定 : DeviceStockerSetting"] {
         DR-5 = 3個（優先度 1）
     }
-    class st1["ST-1 : StationLayout"] {
+    class st1["ST0001 : StationLayout"] {
         受け渡しパネル = ST
         扱う種類 = ピーラー
     }
     class c1["T-0101 : ConsumableItem"] {
         品種 = DR-5
         新品
-        所在 = AtStation(ST-1)
+        所在 = AtStation(ST0001)
         予約 = AA0001 へ届ける
     }
     class c2["T-0102 : ConsumableItem"] {

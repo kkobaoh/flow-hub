@@ -74,7 +74,7 @@ function location(value: unknown, what: string): ConsumableLocation {
   const kind = oneOf(value.kind, ['station', 'slot', 'plate', 'processing', 'handover', 'agv', 'unknown'] as const, what);
   switch (kind) {
     case 'station':
-      return { kind, station: text(value.station, `${what}のステーション`) };
+      return { kind, station: text(value.stationSerialNumber, `${what}のステーション`) };
     case 'slot':
       return { kind, device: text(value.deviceSerialNumber, `${what}の装置`), stocker: number(value.stocker, `${what}のストッカー`), slot: number(value.slot, `${what}のスロット`) };
     case 'plate':

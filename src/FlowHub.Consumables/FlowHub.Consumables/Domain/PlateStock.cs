@@ -11,21 +11,21 @@ namespace FlowHub.Consumables.Domain;
 internal sealed class StationPlateStock
 {
     /// <summary>ステーションごと、プレートの種類ごとの空のプレートの枚数。</summary>
-    private readonly Dictionary<(StationId Station, PlateTypeId PlateType), int> _empty = [];
+    private readonly Dictionary<(StationSerialNumber Station, PlateTypeId PlateType), int> _empty = [];
 
     /// <summary>作れないと応答したステーション（その在庫か空のプレートが増えるまで、頼まない）。</summary>
-    private readonly HashSet<StationId> _refused = [];
+    private readonly HashSet<StationSerialNumber> _refused = [];
 
     /// <summary>空のプレートが足りないことを、上位システムに知らせたステーションとプレートの種類（空のプレートが増えるまで、もう知らせない）。</summary>
-    private readonly HashSet<(StationId Station, PlateTypeId PlateType)> _shortNoticed = [];
+    private readonly HashSet<(StationSerialNumber Station, PlateTypeId PlateType)> _shortNoticed = [];
 
     /// <summary>ステーションごとの、最後に受け入れた空のプレートの知らせの番号（ないステーションは、何番でも受け入れる）。</summary>
-    private readonly Dictionary<StationId, long> _lastReport = [];
+    private readonly Dictionary<StationSerialNumber, long> _lastReport = [];
 
     /// <summary>
     /// その知らせが、古い（または重なった）ものか。最後に受け入れた番号以下なら古い。振り直しの印は、いつでも受け入れる。
     /// </summary>
-    public bool IsStale(StationId station, EmptyPlatesReportNumber number) => number switch
+    public bool IsStale(StationSerialNumber station, EmptyPlatesReportNumber number) => number switch
     {
         EmptyPlatesReportNumber.Sequence { Value: var value } => _lastReport.TryGetValue(station, out var last) && value <= last,
         EmptyPlatesReportNumber.RestartMark => false,
@@ -33,7 +33,7 @@ internal sealed class StationPlateStock
     };
 
     /// <summary>受け入れた知らせの番号を覚える。振り直しの印なら、覚えていた番号を忘れる（次は何番でも受け入れる）。</summary>
-    private void NoteReport(StationId station, EmptyPlatesReportNumber number)
+    private void NoteReport(StationSerialNumber station, EmptyPlatesReportNumber number)
     {
         switch (number)
         {
@@ -49,13 +49,13 @@ internal sealed class StationPlateStock
     }
 
     /// <summary>起動したときに、残してあった番号を戻す。</summary>
-    public void RestoreReportNumber(StationId station, long last) => _lastReport[station] = last;
+    public void RestoreReportNumber(StationSerialNumber station, long last) => _lastReport[station] = last;
 
     /// <summary>そのステーションの、そのプレートの種類の空のプレートの枚数（知らせがなければ 0）。</summary>
-    public int Empty(StationId station, PlateTypeId plateType) => _empty.GetValueOrDefault((station, plateType));
+    public int Empty(StationSerialNumber station, PlateTypeId plateType) => _empty.GetValueOrDefault((station, plateType));
 
     /// <summary>そのステーションの空のプレート（プレートの種類の ID の順）。</summary>
-    public IReadOnlyList<PlateTypeCount> EmptyAt(StationId station) =>
+    public IReadOnlyList<PlateTypeCount> EmptyAt(StationSerialNumber station) =>
         [.. _empty.Where(e => e.Key.Station == station).OrderBy(e => e.Key.PlateType.Value, StringComparer.Ordinal).Select(e => new PlateTypeCount(e.Key.PlateType, e.Value))];
 
     /// <summary>そのプレートの種類の空のプレート（ステーションの ID の順）。</summary>
@@ -68,7 +68,7 @@ internal sealed class StationPlateStock
     /// </summary>
     /// <returns>作れないと応答したステーションに、また頼めるようになったか。</returns>
     /// <exception cref="InvalidOperationException">古い知らせのとき（先に <see cref="IsStale"/> で確かめる）。</exception>
-    public bool ReportEmpty(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
+    public bool ReportEmpty(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (IsStale(station, number))
@@ -89,7 +89,7 @@ internal sealed class StationPlateStock
     }
 
     /// <summary>起動したときに、残してあった枚数を戻す。</summary>
-    public void Restore(StationId station, PlateTypeId plateType, int count) => _empty[(station, plateType)] = count;
+    public void Restore(StationSerialNumber station, PlateTypeId plateType, int count) => _empty[(station, plateType)] = count;
 
     /// <summary>プレートの種類を消した。その空のプレートの枚数を消す。</summary>
     public void ForgetPlateType(PlateTypeId plateType)
@@ -101,7 +101,7 @@ internal sealed class StationPlateStock
     }
 
     /// <summary>ステーションを消した。その空のプレートの枚数を消す。</summary>
-    public void ForgetStation(StationId station)
+    public void ForgetStation(StationSerialNumber station)
     {
         _lastReport.Remove(station);
         foreach (var key in _empty.Keys.Where(k => k.Station == station).ToArray())
@@ -112,17 +112,17 @@ internal sealed class StationPlateStock
 
     /// <summary>ステーションが、作れないと応答した（起動したときに戻すのも同じ）。在庫か空のプレートが増えるまで、頼まない。</summary>
     /// <returns>新しく覚えたか。</returns>
-    public bool NoteRefused(StationId station) => _refused.Add(station);
+    public bool NoteRefused(StationSerialNumber station) => _refused.Add(station);
 
     /// <summary>ステーションに消耗品が入庫した。在庫が増えたので、また頼める。</summary>
     /// <returns>作れないと応答したステーションに、また頼めるようになったか。</returns>
-    public bool NoteStockArrived(StationId station) => _refused.Remove(station);
+    public bool NoteStockArrived(StationSerialNumber station) => _refused.Remove(station);
 
-    public bool IsRefused(StationId station) => _refused.Contains(station);
+    public bool IsRefused(StationSerialNumber station) => _refused.Contains(station);
 
     /// <summary>空のプレートが足りないことを知らせる。</summary>
     /// <returns>まだ知らせていなかったか（知らせるのは、空のプレートが増えるまでに1回）。</returns>
-    public bool NoteShort(StationId station, PlateTypeId plateType) => _shortNoticed.Add((station, plateType));
+    public bool NoteShort(StationSerialNumber station, PlateTypeId plateType) => _shortNoticed.Add((station, plateType));
 }
 
 /// <summary>
@@ -272,7 +272,7 @@ internal sealed class PlatePlaceBook
 internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requests, StationPlateStock plates)
 {
     /// <summary>そのステーションで、そのプレートを作れるか。指名したものがあれば、それがそのステーションにあるときだけ。</summary>
-    public bool CanMake(StationId station, PlateNeed need)
+    public bool CanMake(StationSerialNumber station, PlateNeed need)
     {
         ArgumentNullException.ThrowIfNull(need);
         if (FreeEmptyPlates(station, need.PlateType) < 1)
@@ -294,7 +294,7 @@ internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requ
 
     /// <summary>そのプレートが、その種類を扱うステーションのどこでも作れないわけ（足りない品種と個数、空のプレートがないステーション）。</summary>
     /// <param name="handling">その種類を扱うステーション（ID の順）。</param>
-    public PlateLack LackOf(PlateNeed need, IReadOnlyList<StationId> handling)
+    public PlateLack LackOf(PlateNeed need, IReadOnlyList<StationSerialNumber> handling)
     {
         ArgumentNullException.ThrowIfNull(need);
         var varieties = need.Contents
@@ -305,22 +305,22 @@ internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requ
     }
 
     /// <summary>そのステーションにある、載せる品種のうち一番古いものの入庫した順（なければ、一番あと）。</summary>
-    public long OldestArrivalAt(StationId station, PlateNeed need)
+    public long OldestArrivalAt(StationSerialNumber station, PlateNeed need)
     {
         ArgumentNullException.ThrowIfNull(need);
         return need.Contents.SelectMany(c => FreeStock(station, c.Variety)).Select(c => ledger.ArrivalOrder(c.Id)).DefaultIfEmpty(long.MaxValue).Min();
     }
 
     /// <summary>そのステーションの、届けられる（予約も指名もしていない、できたプレートに載せていない）その品種の新品。</summary>
-    private ConsumableItem[] FreeStock(StationId station, VarietyId variety) =>
+    private ConsumableItem[] FreeStock(StationSerialNumber station, VarietyId variety) =>
         [.. ledger.Items.Where(c => c.Variety == variety && c.Location == new AtStation(station) && ledger.IsFreeStock(c) && !requests.IsOnMadePlate(c.Id))];
 
     /// <summary>その品種の届けられる新品から、頼んでいてまだできていないプレートに載せるぶんを除いた数。</summary>
-    private int AvailableCount(StationId station, VarietyId variety) =>
+    private int AvailableCount(StationSerialNumber station, VarietyId variety) =>
         FreeStock(station, variety).Length - requests.PendingCount(station, variety, id => ledger.Find(id)?.Variety);
 
     /// <summary>そのステーションの空のプレートのうち、頼んでいてまだできていないプレートに使うぶんを除いた枚数。</summary>
-    private int FreeEmptyPlates(StationId station, PlateTypeId plateType) => plates.Empty(station, plateType) - requests.PlatesInMaking(station, plateType);
+    private int FreeEmptyPlates(StationSerialNumber station, PlateTypeId plateType) => plates.Empty(station, plateType) - requests.PlatesInMaking(station, plateType);
 }
 
 /// <summary>

@@ -1,3 +1,5 @@
+using FlowHub.Equipment.Contracts;
+
 namespace FlowHub.Consumables.Contracts;
 
 /// <summary>
@@ -52,4 +54,4 @@ public enum EmptyPlatesReportResult
 }
 
 /// <summary>ステーションから最後に受け入れた「空のプレートの枚数」の知らせの番号（再起動しても残す）。</summary>
-public sealed record EmptyPlatesReportNumberConfiguration(StationId Station, long Last);
+public sealed record EmptyPlatesReportNumberConfiguration(StationSerialNumber Station, long Last);

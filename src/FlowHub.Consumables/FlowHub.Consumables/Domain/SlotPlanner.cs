@@ -21,7 +21,7 @@ internal abstract record TransferEnd
     public sealed record PlatePlace(DeviceSerialNumber Device, int Place) : TransferEnd;
 
     /// <summary>ステーションとの受け渡し。</summary>
-    public sealed record Station(StationId Id) : TransferEnd;
+    public sealed record Station(StationSerialNumber Id) : TransferEnd;
 }
 
 /// <summary>
@@ -44,7 +44,7 @@ internal sealed record PendingTransfer(TransferEnd End, TransferSide Side, IRead
     };
 
     /// <summary>そのステーションとの受け渡しか。</summary>
-    public bool IsAt(StationId station) => End is TransferEnd.Station s && s.Id == station;
+    public bool IsAt(StationSerialNumber station) => End is TransferEnd.Station s && s.Id == station;
 
     /// <summary>装置との受け渡しか（ストッカーでも、プレートの置き場所でも）。</summary>
     public bool IsAtDevice => End is TransferEnd.Stocker or TransferEnd.PlatePlace;

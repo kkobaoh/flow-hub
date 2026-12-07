@@ -15,7 +15,7 @@ namespace FlowHub.ToolPlanning.Tests;
 public class ToolPlanningServiceTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly ProcessTypeId Process = new("P");
     private static readonly CarrierTypeId Carrier = new("X");
     private static readonly VarietyId VarietyA = new("A");
@@ -799,7 +799,7 @@ public class ToolPlanningServiceTests
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new ManualTimeProvider(T0));
 
-    // ---- ストッカーの詰まり（plan.md ST-2） ----
+    // ---- ストッカーの詰まり（plan.md ST0002） ----
 
     [Fact]
     public async Task 不足があるのに空きがなく空きを作る回収もなければ届けられない品種を添えて1回知らせる()

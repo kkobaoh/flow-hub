@@ -3,7 +3,7 @@ import { parseTransports, toTransports, type TransportData } from './transportsS
 
 const wire = {
   id: 12,
-  source: 'ST-1',
+  source: 'ST0001',
   destination: 'AA0001',
   neededBy: '2026-11-25T10:00:00+00:00',
   purpose: 'delivery',
@@ -46,7 +46,7 @@ describe('parseTransports', () => {
 
 const data = (more: Partial<TransportData>): TransportData => ({
   id: 12,
-  source: 'ST-1',
+  source: 'ST0001',
   destination: 'AA0001',
   neededBy: new Date('2026-11-25T10:00:00Z'),
   purpose: 'delivery',
@@ -97,7 +97,7 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
   it('種類と運ぶものは、頼んだ側から聞いた目的と品種ごとの数で出す', () => {
     const [t] = toTransports([data({ cargo: [{ variety: 'DR-5', count: 2 }, { variety: null, count: 1 }] })]);
 
-    expect(t).toMatchObject({ kind: '届ける', from: 'ST-1', to: 'AA0001', cargo: 'DR-5 2個、不明な消耗品 1個' });
+    expect(t).toMatchObject({ kind: '届ける', from: 'ST0001', to: 'AA0001', cargo: 'DR-5 2個、不明な消耗品 1個' });
   });
 
   it.each([
@@ -141,7 +141,7 @@ describe('許可を断ったわけ（plan.md RP-3）', () => {
   const data = (refusal: unknown) => ({
     version: 1,
     transports: [
-      { id: 7, source: 'ST-1', destination: 'AA0001', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AGV-1', paused: false, notReady: null, plate: null, refusal },
+      { id: 7, source: 'ST0001', destination: 'AA0001', neededBy: '2026-12-05T09:00:00Z', purpose: null, method: null, cargo: [], stage: 'transferringAtDestination', agv: 'AGV-1', paused: false, notReady: null, plate: null, refusal },
     ],
   });
 

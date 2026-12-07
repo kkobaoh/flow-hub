@@ -19,9 +19,9 @@ internal static class BaseConfiguration
 {
     private static readonly JsonDocumentOptions Reading = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    /// <summary>もとの構成のステーションの ID（書いてある順）。</summary>
-    public static IReadOnlyList<string> StationIds(string path) =>
-        [.. Stations(Read(path)).Select(IdOf).OfType<string>()];
+    /// <summary>もとの構成のステーションのシリアルナンバー（書いてある順）。</summary>
+    public static IReadOnlyList<string> StationSerialNumbers(string path) =>
+        [.. Stations(Read(path)).Select(SerialNumberOf).OfType<string>()];
 
     /// <summary>もとの構成のマップで、充電ピンのあるパネル（AGV の動きに渡す）。</summary>
     public static string[] ChargePanels(string path)
@@ -47,7 +47,7 @@ internal static class BaseConfiguration
             case OnlyStations { Ids: var keep }:
                 var root = Read(path);
                 var stations = Stations(root);
-                foreach (var station in stations.Where(s => IdOf(s) is not { } id || !keep.Contains(id, StringComparer.Ordinal)).ToArray())
+                foreach (var station in stations.Where(s => SerialNumberOf(s) is not { } id || !keep.Contains(id, StringComparer.Ordinal)).ToArray())
                 {
                     stations.Remove(station);
                 }
@@ -68,4 +68,8 @@ internal static class BaseConfiguration
 
     private static string? IdOf(JsonNode? node) =>
         node is JsonObject item && item["id"] is JsonValue id && id.TryGetValue<string>(out var value) ? value : null;
+
+    /// <summary>ステーションのシリアルナンバー（初期データの serialNumber）。</summary>
+    private static string? SerialNumberOf(JsonNode? node) =>
+        node is JsonObject item && item["serialNumber"] is JsonValue id && id.TryGetValue<string>(out var value) ? value : null;
 }

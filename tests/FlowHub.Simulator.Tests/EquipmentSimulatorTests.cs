@@ -13,8 +13,8 @@ public class EquipmentSimulatorTests
 {
     private static readonly DateTimeOffset Start = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
     private static readonly DeviceSerialNumber Device = new("AA0001");
-    private static readonly StationId Station1 = new("ST-1");
-    private static readonly StationId Station2 = new("ST-2");
+    private static readonly StationSerialNumber Station1 = new("ST0001");
+    private static readonly StationSerialNumber Station2 = new("ST0002");
     private static readonly VarietyId Variety = new("V");
     private static readonly ConsumableId C1 = new("C-1");
     private static readonly ConsumableId C2 = new("C-2");
@@ -31,17 +31,17 @@ public class EquipmentSimulatorTests
 
         public int FailuresLeft { get; set; }
 
-        public IReadOnlyList<StationId> Stations { get; set; } = [Station2, Station1];
+        public IReadOnlyList<StationSerialNumber> Stations { get; set; } = [Station2, Station1];
 
         /// <summary>品種ごとの、その品種の種類を扱うステーション（書いていなければ、すべてのステーション）。</summary>
-        public Dictionary<VarietyId, IReadOnlyList<StationId>> Handling { get; } = [];
+        public Dictionary<VarietyId, IReadOnlyList<StationSerialNumber>> Handling { get; } = [];
 
-        public IReadOnlyList<StationId> StationsHandling(VarietyId variety) => Handling.GetValueOrDefault(variety, Stations);
+        public IReadOnlyList<StationSerialNumber> StationsHandling(VarietyId variety) => Handling.GetValueOrDefault(variety, Stations);
 
         public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
             Record($"完了 {transport.Value} {string.Join(",", transferred)}");
 
-        public Task ReportShippedFromStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
+        public Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"出庫 {station} {id}");
 
         public Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
@@ -50,14 +50,14 @@ public class EquipmentSimulatorTests
         public void RegisterExpectedArrival(ConsumableId id, VarietyId variety) =>
             Record($"予定 {id} {variety}");
 
-        public Task ReportReadAtStationAsync(StationId station, ConsumableId id, CancellationToken cancellationToken) =>
+        public Task ReportReadAtStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
             Record($"読み取り {station} {id}");
 
         /// <summary>ステーションの、届けられる新品（品種ごと。入庫した順）。</summary>
         public Dictionary<VarietyId, List<StationStock>> Stock { get; } = [];
 
         /// <summary>ステーションの空のプレートの枚数。</summary>
-        public Dictionary<(StationId, PlateTypeId), int> Empty { get; } = [];
+        public Dictionary<(StationSerialNumber, PlateTypeId), int> Empty { get; } = [];
 
         public Dictionary<PlateRequestId, PlateRequestRecord> Requests { get; } = [];
 
@@ -71,7 +71,7 @@ public class EquipmentSimulatorTests
             }
         }
 
-        public int EmptyPlates(StationId station, PlateTypeId plateType)
+        public int EmptyPlates(StationSerialNumber station, PlateTypeId plateType)
         {
             lock (Calls)
             {
@@ -79,7 +79,7 @@ public class EquipmentSimulatorTests
             }
         }
 
-        public async Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken)
+        public async Task<EmptyPlatesReportResult> ReportEmptyPlatesAsync(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number, CancellationToken cancellationToken)
         {
             var label = number is EmptyPlatesReportNumber.Sequence { Value: var value } ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "振り直し";
             await Record($"空のプレート {station} {plateType} {count} #{label}");
@@ -243,7 +243,7 @@ public class EquipmentSimulatorTests
         await simulator.WhenIdleAsync();
 
         Assert.Equal(0, before);
-        Assert.Equal(["出庫 ST-1 C-1"], target.Calls);
+        Assert.Equal(["出庫 ST0001 C-1"], target.Calls);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class EquipmentSimulatorTests
         await simulator.WhenIdleAsync();
 
         Assert.Equal(0, before);
-        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST-1 SIM-V-1", "予定 SIM-V-2 V", "読み取り ST-1 SIM-V-2"], target.Calls);
+        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST0001 SIM-V-1", "予定 SIM-V-2 V", "読み取り ST0001 SIM-V-2"], target.Calls);
     }
 
     [Fact]
@@ -273,20 +273,20 @@ public class EquipmentSimulatorTests
         clock.Advance(TimeSpan.FromSeconds(60));
         await simulator.WhenIdleAsync();
 
-        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST-2 SIM-V-1"], target.Calls);
+        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST0002 SIM-V-1"], target.Calls);
     }
 
     [Fact]
     public async Task 補充で入庫するステーションは設定で指定できる()
     {
-        var (simulator, target, clock, _) = Setup(Options with { ReplenishmentStation = "ST-2" });
+        var (simulator, target, clock, _) = Setup(Options with { ReplenishmentStation = "ST0002" });
         IUpstreamGateway upstream = simulator;
         await upstream.RequestReplenishmentAsync(Variety, 1, Token);
 
         clock.Advance(TimeSpan.FromSeconds(60));
         await simulator.WhenIdleAsync();
 
-        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST-2 SIM-V-1"], target.Calls);
+        Assert.Equal(["予定 SIM-V-1 V", "読み取り ST0002 SIM-V-1"], target.Calls);
     }
 
     [Fact]
@@ -383,7 +383,7 @@ public class EquipmentSimulatorTests
 
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(40));
 
-        Assert.Equal(["応答 3 CanMake", "作った 3 C-1,C-3", "空のプレート ST-1 PL 1 #振り直し"], target.Calls); // ほかのステーションの在庫は使わない
+        Assert.Equal(["応答 3 CanMake", "作った 3 C-1,C-3", "空のプレート ST0001 PL 1 #振り直し"], target.Calls); // ほかのステーションの在庫は使わない
     }
 
     [Fact]
@@ -396,7 +396,7 @@ public class EquipmentSimulatorTests
 
         await stations.RequestPlatesAsync(Station1, [Order(2, C2)], Token);
         await MakePlateAsync(simulator, clock);
-        Assert.Equal(["応答 3 CanMake", "作った 3 C-2,C-1", "空のプレート ST-1 PL 0 #振り直し"], target.Calls);
+        Assert.Equal(["応答 3 CanMake", "作った 3 C-2,C-1", "空のプレート ST0001 PL 0 #振り直し"], target.Calls);
 
         target.Calls.Clear();
         await stations.RequestPlatesAsync(Station1, [Order(1)], Token); // もう在庫も空のプレートもない
@@ -417,7 +417,7 @@ public class EquipmentSimulatorTests
         await stations.RequestPlatesAsync(Station1, [Order(1)], Token);
         await MakePlateAsync(simulator, clock);
 
-        Assert.Equal(["空のプレート ST-1 PL 1 #振り直し", "空のプレート ST-1 PL 0 #1"], target.Calls.Where(c => c.StartsWith("空のプレート", StringComparison.Ordinal)));
+        Assert.Equal(["空のプレート ST0001 PL 1 #振り直し", "空のプレート ST0001 PL 0 #1"], target.Calls.Where(c => c.StartsWith("空のプレート", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -463,7 +463,7 @@ public class EquipmentSimulatorTests
         await stations.GrantTransferAsync(Station1, Transport, TransferSide.Unload, [C1], Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
 
-        Assert.Equal(["完了 7 C-1", "完了 7 C-1", "空のプレート ST-1 PL 4 #振り直し"], target.Calls);
+        Assert.Equal(["完了 7 C-1", "完了 7 C-1", "空のプレート ST0001 PL 4 #振り直し"], target.Calls);
     }
 
     [Fact]
@@ -476,7 +476,7 @@ public class EquipmentSimulatorTests
         await stations.GrantPlateTransferAsync(Station1, Transport, TransferSide.Unload, Request, Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
 
-        Assert.Equal(["完了 7 C-1", "空のプレート ST-1 PL 1 #振り直し"], target.Calls);
+        Assert.Equal(["完了 7 C-1", "空のプレート ST0001 PL 1 #振り直し"], target.Calls);
     }
 
     [Fact]
@@ -488,7 +488,7 @@ public class EquipmentSimulatorTests
         await upstream.NotifyEmptyPlatesShortAsync(Station1, Plate, Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(60));
 
-        Assert.Equal(["空のプレート ST-1 PL 1 #振り直し"], target.Calls);
+        Assert.Equal(["空のプレート ST0001 PL 1 #振り直し"], target.Calls);
     }
 
     [Fact]

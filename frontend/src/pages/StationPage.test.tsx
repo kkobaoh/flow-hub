@@ -10,7 +10,7 @@ import { StationPage, type StationPageProps } from './StationPage';
 const at = new Date('2026-11-20T14:02:00');
 
 const st1: StationInventory = {
-  id: equipmentId('ST-1'),
+  id: equipmentId('ST0001'),
   panel: panelId('ST'),
   summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 2 }],
   items: [
@@ -23,7 +23,7 @@ const st1: StationInventory = {
 };
 
 const st2: StationInventory = {
-  id: equipmentId('ST-2'),
+  id: equipmentId('ST0002'),
   panel: panelId('ST2'),
   summary: [],
   items: [],
@@ -85,7 +85,7 @@ describe('StationPage（ステーションの在庫）', () => {
     click(byText(dialog, '出庫する'));
     await flush();
 
-    expect(onShip).toHaveBeenCalledWith('ST-1', 'T-0110');
+    expect(onShip).toHaveBeenCalledWith('ST0001', 'T-0110');
   });
 
   it('届ける予約が付いているものは、届け先を出し、出庫は送ってサーバーが断ったら理由を出す', async () => {
@@ -97,7 +97,7 @@ describe('StationPage（ステーションの在庫）', () => {
     click(byText(container.querySelector('[role="alertdialog"]')!, '出庫する'));
     await flush();
 
-    expect(onShip).toHaveBeenCalledWith('ST-1', 'T-0111');
+    expect(onShip).toHaveBeenCalledWith('ST0001', 'T-0111');
     expect(container.querySelector('[aria-labelledby="items-title"] [role="alert"]')?.textContent).toBe('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
   });
 
@@ -138,7 +138,7 @@ describe('StationPage（ステーションの在庫）', () => {
     click(save);
     await flush();
 
-    expect(onFix).toHaveBeenCalledWith('ST-1', 'X-9001', { variety: '[品種B]', condition: '中古品' });
+    expect(onFix).toHaveBeenCalledWith('ST0001', 'X-9001', { variety: '[品種B]', condition: '中古品' });
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -151,7 +151,7 @@ describe('StationPage（ステーションの在庫）', () => {
   });
 
   it('プレートを扱うステーションは、空のプレートの枚数と、頼んでいるプレートを出す', () => {
-    const { container } = setup({ stations: [st1, st2], selected: 'ST-2' });
+    const { container } = setup({ stations: [st1, st2], selected: 'ST0002' });
     const empty = [...container.querySelectorAll('[aria-labelledby="empty-plate-title"] tbody tr')].map((r) => r.textContent);
     const requests = [...container.querySelectorAll('[aria-labelledby="plate-request-title"] tbody tr')].map((r) => r.textContent);
 

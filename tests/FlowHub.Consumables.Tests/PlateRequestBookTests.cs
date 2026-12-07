@@ -9,7 +9,7 @@ namespace FlowHub.Consumables.Tests;
 public class PlateRequestBookTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
-    private static readonly StationId Station = new("S1");
+    private static readonly StationSerialNumber Station = new("S1");
     private static readonly PlateTypeId Plate = new("PL");
     private static readonly VarietyId CutterA = new("CA");
     private static readonly ConsumableId A1 = new("A-1");
@@ -176,7 +176,7 @@ public class PlateRequestBookTests
 
         Assert.Equal(2, book.PendingCount(Station, CutterA, VarietyOf));
         Assert.Equal(1, book.PlatesInMaking(Station, Plate));
-        Assert.Equal(0, book.PlatesInMaking(new StationId("S2"), Plate));
+        Assert.Equal(0, book.PlatesInMaking(new StationSerialNumber("S2"), Plate));
     }
 
     [Fact]

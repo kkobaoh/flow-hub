@@ -62,7 +62,7 @@ public interface IConsumablesPersistence
     /// ステーションの空のプレートの枚数を保存する（なければ加え、あれば置き換える）。一緒に、受け入れた知らせの番号を残す
     /// （振り直しの印なら、残していた番号を消す）。
     /// </summary>
-    void SaveEmptyPlates(StationId station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number);
+    void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number);
 
     /// <summary>頼んだプレートを保存する（なければ加え、あれば置き換える）。</summary>
     void SavePlateRequest(PlateRequestRecord request);
@@ -89,13 +89,13 @@ public interface IConsumablesPersistence
     void DeletePlateNeededSince(DeviceSerialNumber device, int place);
 
     /// <summary>ステーションが、プレートを作れないと応答した（もう残っていれば、何もしない）。</summary>
-    void SaveRefusedStation(StationId station);
+    void SaveRefusedStation(StationSerialNumber station);
 
     /// <summary>作れないと応答したステーションに、また頼めるようになった（在庫か空のプレートが増えた）。</summary>
-    void DeleteRefusedStation(StationId station);
+    void DeleteRefusedStation(StationSerialNumber station);
 
     /// <summary>ステーションを消す。</summary>
-    void DeleteStation(StationId station);
+    void DeleteStation(StationSerialNumber station);
 
     /// <summary>消耗品1個の記録を保存する（なければ加え、あれば置き換える）。届ける・回収する予約は残さない。</summary>
     void SaveConsumable(StoredConsumable record);
@@ -197,7 +197,7 @@ public sealed record ConsumablesConfiguration(
     public IReadOnlyList<PlateNeededSinceConfiguration> PlateNeededSince { get; init; } = [];
 
     /// <summary>プレートを作れないと応答したステーション（ID の順）。</summary>
-    public IReadOnlyList<StationId> RefusedStations { get; init; } = [];
+    public IReadOnlyList<StationSerialNumber> RefusedStations { get; init; } = [];
 
     /// <summary>消耗品の記録（ID の順）。</summary>
     public IReadOnlyList<StoredConsumable> Consumables { get; init; } = [];
@@ -207,7 +207,7 @@ public sealed record ConsumablesConfiguration(
 }
 
 /// <summary>ステーションの、あるプレートの種類の空のプレートの枚数。</summary>
-public sealed record EmptyPlatesConfiguration(StationId Station, PlateTypeId PlateType, int Count);
+public sealed record EmptyPlatesConfiguration(StationSerialNumber Station, PlateTypeId PlateType, int Count);
 
 /// <summary>装置の置き場所にあるプレート。</summary>
 public sealed record PlacedPlateConfiguration(DeviceSerialNumber Device, int Place, PlateTypeId PlateType);

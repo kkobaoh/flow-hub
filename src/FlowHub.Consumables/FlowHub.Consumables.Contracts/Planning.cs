@@ -58,7 +58,7 @@ public sealed record LackingVariety(VarietyId Variety, int Count);
 /// <summary>
 /// ステーションにある、届けられる消耗品。
 /// </summary>
-public sealed record StationStock(ConsumableId Consumable, StationId Station);
+public sealed record StationStock(ConsumableId Consumable, StationSerialNumber Station);
 
 /// <summary>
 /// 同じ品種が複数のステーションにあるとき、どのステーションから届けるかの選び方（docs/domain.md「ステーション」）。
@@ -82,19 +82,19 @@ public abstract record ConsumableOrigin
     /// <summary>わからない。</summary>
     public static ConsumableOrigin Unknown { get; } = new UnknownOrigin();
 
-    public static ConsumableOrigin From(StationId station) => new KnownOrigin(station);
+    public static ConsumableOrigin From(StationSerialNumber station) => new KnownOrigin(station);
 }
 
 /// <summary>そのステーションから出した。</summary>
 public sealed record KnownOrigin : ConsumableOrigin
 {
-    internal KnownOrigin(StationId station)
+    internal KnownOrigin(StationSerialNumber station)
     {
         ArgumentNullException.ThrowIfNull(station);
         Station = station;
     }
 
-    public StationId Station { get; }
+    public StationSerialNumber Station { get; }
 }
 
 /// <summary>わからない。</summary>

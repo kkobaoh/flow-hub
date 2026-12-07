@@ -25,7 +25,7 @@ internal static class ScreenAccess
                         equipment.Devices.Select(d => new DeviceStatusView(d.SerialNumber, 0, 0, [], [], [], new(0, 0, 0), [],
                             d.StockerSlots.Where(s => s.Consumable is null).ToArray(), [], d.Panel)).ToArray(),
                     Stations = Can("viewStation") ? equipment.Stations : !Can("viewConsumables") ? [] :
-                        equipment.Stations.Select(s => new StationStatusView(s.Id, 0, 0, [], [], s.Panel)).ToArray(),
+                        equipment.Stations.Select(s => new StationStatusView(s.SerialNumber, 0, 0, [], [], s.Panel)).ToArray(),
                 };
             case ConfigurationSnapshot config when Can("viewConsumableConfig"):
                 return Can("viewConsumables") ? config : config with { Varieties = config.Varieties.Select(v => v with { Stocked = [] }).ToArray() };

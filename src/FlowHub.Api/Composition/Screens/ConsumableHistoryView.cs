@@ -99,7 +99,7 @@ internal sealed record HistoryEntryView(
 /// </summary>
 /// <param name="Kind"><c>outside</c>（システムの外）、<c>station</c>、<c>slot</c>、<c>processing</c>、<c>handover</c>、<c>agv</c>、<c>unknown</c>。</param>
 /// <param name="Stocker">ストッカーの番号（スロット、受け渡し部の入れ先、加工部の元のスロット、所在不明の現物のスロット）。</param>
-internal sealed record HistoryPlaceView(string Kind, string? Station = null, string? DeviceSerialNumber = null, int? Stocker = null, int? Slot = null, long? Transport = null)
+internal sealed record HistoryPlaceView(string Kind, string? StationSerialNumber = null, string? DeviceSerialNumber = null, int? Stocker = null, int? Slot = null, long? Transport = null)
 {
     /// <summary>プレートの置き場所の番号（置き場所のプレートの上にあったときだけ）。</summary>
     public int? Place { get; init; }
@@ -113,7 +113,7 @@ internal sealed record HistoryPlaceView(string Kind, string? Station = null, str
 
     public static HistoryPlaceView Of(ConsumableLocation location) => location switch
     {
-        AtStation at => new("station", Station: at.Station.Value),
+        AtStation at => new("station", StationSerialNumber: at.Station.Value),
         InStocker stocker => new("slot", DeviceSerialNumber: stocker.Device.Value, Stocker: stocker.Slot.Stocker, Slot: stocker.Slot.Slot),
         OnPlate plate => new("plate", DeviceSerialNumber: plate.Device.Value) { Place = plate.Place },
         InProcessing processing => new(

@@ -9,7 +9,7 @@ const meta = {
   args: {
     records: demoRecords,
     selected: 'T-0101',
-    stations: ['ST-1'],
+    stations: ['ST0001'],
     devices: demoDevices,
     varieties: demoVarieties,
     permissions: initialRoles.保守,
@@ -27,7 +27,7 @@ const meta = {
           { at: new Date('2026-11-18T09:12:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'handover', device: 'AA0001' }, to: { kind: 'slot', device: 'AA0001', stocker: 1, slot: 1 } } },
           { at: new Date('2026-11-18T09:10:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'agv', transport: 12 }, to: { kind: 'handover', device: 'AA0001' } } },
           { at: new Date('2026-11-18T09:02:00+09:00'), category: 'designation', change: { kind: 'designated', operator: 'tanaka', device: 'AA0001' } },
-          { at: new Date('2026-11-17T16:40:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'outside' }, to: { kind: 'station', station: 'ST-1' } } },
+          { at: new Date('2026-11-17T16:40:00+09:00'), category: 'location', change: { kind: 'moved', from: { kind: 'outside' }, to: { kind: 'station', station: 'ST0001' } } },
         ],
       }),
     historyStorage: null,

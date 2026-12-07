@@ -8,7 +8,7 @@
 flowchart LR
     SB["SB<br/>待機"] --- P1["P1"] --- P2["P2"] --- P3["P3"] --- P4["P4"] --- SB2["SB2<br/>待機・充電ピン"]
     P1 --- P8["P8"] --- P7["P7"] --- P6["P6"] --- P5["P5"] --- P4
-    P2 --- ST["ST<br/>受け渡し<br/>（ステーション ST-1）"]
+    P2 --- ST["ST<br/>受け渡し<br/>（ステーション ST0001）"]
     P7 --- D2["D2<br/>受け渡し<br/>（装置 BB0001）"]
     P6 --- D1["D1<br/>受け渡し<br/>（装置 AA0001）"]
 ```
@@ -58,7 +58,7 @@ classDiagram
     class request7["7 の要求 : TransportRequest"] {
         要求元 = consumables
         運ぶもの = T-0101, T-0102
-        搬送元 = ST（station:ST-1）
+        搬送元 = ST（station:ST0001）
         搬送先 = D1（device:AA0001）
         キャリアの種類 = tool-carrier
         必要時刻 = 10:30
@@ -77,7 +77,7 @@ classDiagram
         DR-5 = 3
         DR-8 = 2
     }
-    class st1["ST-1 : StationLayout"] {
+    class st1["ST0001 : StationLayout"] {
         受け渡しパネル = ST
         扱う種類 = ピーラー
     }
