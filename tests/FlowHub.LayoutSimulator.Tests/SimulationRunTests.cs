@@ -30,10 +30,13 @@ public sealed class SimulationRunTests
         MeasureMinutes = minutes,
     };
 
+    private static async Task<RunSummary> CompletedAsync(Scenario scenario) =>
+        Assert.IsType<RunSummary>(await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token));
+
     [Fact]
     public async Task 初期データの構成でAGV2台を早送りで流すと搬送が終わる()
     {
-        var summary = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, Token);
+        var summary = await CompletedAsync(TwoAgvs(30));
 
         Assert.Equal(TimeSpan.FromMinutes(30), summary.Simulated);
         Assert.True(summary.Report.Delivered >= 3, $"終えた搬送は {summary.Report.Delivered} 件");
@@ -42,8 +45,8 @@ public sealed class SimulationRunTests
     [Fact]
     public async Task 同じシナリオは何度流しても同じ結果になる()
     {
-        var first = await SimulationRun.RunAsync(TwoAgvs(20), NullLoggerFactory.Instance, Token);
-        var second = await SimulationRun.RunAsync(TwoAgvs(20), NullLoggerFactory.Instance, Token);
+        var first = await CompletedAsync(TwoAgvs(20));
+        var second = await CompletedAsync(TwoAgvs(20));
 
         Assert.Equal(first, second);
     }
@@ -52,9 +55,9 @@ public sealed class SimulationRunTests
     public async Task 装置が消耗品を使うと使い終わったものの回収と次の配達が続く()
     {
         // 需要がなければ、最初に届け終えたところで搬送は止まる。使う動きがあれば、使い終わるたびに回収と配達が起きる
-        var without = await SimulationRun.RunAsync(TwoAgvs(120), NullLoggerFactory.Instance, Token);
-        var with = await SimulationRun.RunAsync(
-            TwoAgvs(120) with { Demand = new DemandSettings { UseMinutes = 10, SpreadMinutes = 2 }, Seed = 7 }, NullLoggerFactory.Instance, Token);
+        var without = await CompletedAsync(TwoAgvs(120));
+        var with = await CompletedAsync(
+            TwoAgvs(120) with { Demand = new DemandSettings { UseMinutes = 10, SpreadMinutes = 2 }, Seed = 7 });
 
         Assert.Equal(0, without.ConsumablesUsed);
         Assert.True(with.ConsumablesUsed >= 10, $"使い終えた消耗品は {with.ConsumablesUsed} 個");
@@ -66,9 +69,9 @@ public sealed class SimulationRunTests
     {
         var scenario = TwoAgvs(90) with { Demand = new DemandSettings { UseMinutes = 8, SpreadMinutes = 4 }, Seed = 3 };
 
-        var first = await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token);
-        var second = await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token);
-        var other = await SimulationRun.RunAsync(scenario with { Seed = 4 }, NullLoggerFactory.Instance, Token);
+        var first = await CompletedAsync(scenario);
+        var second = await CompletedAsync(scenario);
+        var other = await CompletedAsync(scenario with { Seed = 4 });
 
         Assert.Equal(first, second);
         Assert.NotEqual(first, other);
@@ -77,8 +80,8 @@ public sealed class SimulationRunTests
     [Fact]
     public async Task 数える時間のぶんだけAGVの使われ方と搬送の待ち時間を数える()
     {
-        var summary = await SimulationRun.RunAsync(
-            TwoAgvs(60) with { WarmUpMinutes = 30, Demand = new DemandSettings { UseMinutes = 10 } }, NullLoggerFactory.Instance, Token);
+        var summary = await CompletedAsync(
+            TwoAgvs(60) with { WarmUpMinutes = 30, Demand = new DemandSettings { UseMinutes = 10 } });
 
         var report = summary.Report;
         Assert.Equal(TimeSpan.FromMinutes(90), summary.Simulated);
@@ -94,16 +97,30 @@ public sealed class SimulationRunTests
     public async Task 案で使わないステーションを外すとそのステーションからは届かない()
     {
         // 初期データの ST-1（ドリル）を外すと、ドリルを出すステーションがなくなり、装置へ届ける搬送ができない
-        var all = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, Token);
-        var without = await SimulationRun.RunAsync(TwoAgvs(30) with { Stations = new OnlyStations(["ST-2"]) }, NullLoggerFactory.Instance, Token);
+        var all = await CompletedAsync(TwoAgvs(30));
+        var without = await CompletedAsync(TwoAgvs(30) with { Stations = new OnlyStations(["ST-2"]) });
 
         Assert.True(without.Report.Delivered < all.Report.Delivered, $"届いた搬送は {all.Report.Delivered} 件 → {without.Report.Delivered} 件");
     }
 
     [Fact]
+    public async Task システムがエラーのログを出したらその案を止めて数字を出さずわけを返す()
+    {
+        var watch = new ErrorWatch();
+        watch.Record("FlowHub.Api.Composition.FlowHubSystem", "操作のあとの処理に失敗しました。");
+
+        var outcome = await SimulationRun.RunAsync(TwoAgvs(30), NullLoggerFactory.Instance, watch, Token);
+
+        var failed = Assert.IsType<RunFailed>(outcome);
+        Assert.Equal("初期データ・2台", failed.Name);
+        Assert.Equal(TimeSpan.Zero, failed.Simulated);
+        Assert.Contains("操作のあとの処理に失敗しました。", failed.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 置いたAGVがなければ搬送は終わらない()
     {
-        var summary = await SimulationRun.RunAsync(TwoAgvs(10) with { Agvs = [] }, NullLoggerFactory.Instance, Token);
+        var summary = await CompletedAsync(TwoAgvs(10) with { Agvs = [] });
 
         Assert.Equal(0, summary.Report.Delivered);
     }

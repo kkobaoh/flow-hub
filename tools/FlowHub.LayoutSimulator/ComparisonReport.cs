@@ -8,17 +8,23 @@ namespace FlowHub.LayoutSimulator;
 /// </summary>
 internal static class ComparisonReport
 {
-    public static string Markdown(IReadOnlyList<RunSummary> summaries)
+    public static string Markdown(IReadOnlyList<RunOutcome> outcomes)
     {
-        ArgumentNullException.ThrowIfNull(summaries);
+        ArgumentNullException.ThrowIfNull(outcomes);
         var text = new StringBuilder();
         text.Append("# 構成を比べるシミュレーションの結果\n\n");
         text.Append("数字は、ならしの時間を除いた、数える時間のぶんです。AGV の使われ方は、置いた AGV の平均です。\n\n");
         text.Append("| 案 | AGV | 届いた搬送（件/時） | 必要時刻から届くまで 平均（秒） | 同 最大（秒） | 装置が止まった時間（分） | "
             + string.Join(" | ", ReportText.Activities.Select(a => a.Name)) + " | 待ちの輪 | 逃がした |\n");
         text.Append("|---|---|---|---|---|---|" + string.Concat(ReportText.Activities.Select(_ => "---|")) + "---|---|\n");
-        foreach (var summary in summaries)
+        foreach (var outcome in outcomes)
         {
+            if (outcome is not RunSummary summary)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"| {Cell(outcome.Name)} | 失敗（下を見てください） |{string.Concat(Enumerable.Repeat(" |", 6 + ReportText.Activities.Count))}\n");
+                continue;
+            }
+
             var report = summary.Report;
             var agvs = report.AgvTime.Count;
             var whole = report.Measured * agvs;
@@ -29,9 +35,16 @@ internal static class ComparisonReport
             text.Append(CultureInfo.InvariantCulture, $"{F1(TimeSpan.FromTicks(report.DeviceStopped.Values.Sum(t => t.Ticks)).TotalMinutes)} | {string.Join(" | ", shares)} | {report.WaitCycles} | {report.Escapes} |\n");
         }
 
-        foreach (var summary in summaries)
+        foreach (var outcome in outcomes)
         {
-            text.Append(CultureInfo.InvariantCulture, $"\n## {summary.Name}\n\n");
+            text.Append(CultureInfo.InvariantCulture, $"\n## {outcome.Name}\n\n");
+            if (outcome is RunFailed failed)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"- **失敗しました**（流し始めてから {F0(failed.Simulated.TotalMinutes)}分のところ）。数字は出しません。わけ：{failed.Reason}\n");
+                continue;
+            }
+
+            var summary = Completed(outcome);
             text.Append(CultureInfo.InvariantCulture, $"- 流した時間：{F0(summary.Simulated.TotalMinutes)}分（ならしの時間を含む）、使い終えた消耗品 {summary.ConsumablesUsed}個\n");
             foreach (var line in ReportText.Lines(summary.Report))
             {
@@ -42,15 +55,22 @@ internal static class ComparisonReport
         return text.ToString();
     }
 
-    public static string Csv(IReadOnlyList<RunSummary> summaries)
+    public static string Csv(IReadOnlyList<RunOutcome> outcomes)
     {
-        ArgumentNullException.ThrowIfNull(summaries);
+        ArgumentNullException.ThrowIfNull(outcomes);
         var text = new StringBuilder("案,項目,対象,値,単位\n");
-        foreach (var summary in summaries)
+        foreach (var outcome in outcomes)
         {
             void Row(string item, string target, string value, string unit) =>
-                text.Append(CultureInfo.InvariantCulture, $"{Field(summary.Name)},{Field(item)},{Field(target)},{value},{unit}\n");
+                text.Append(CultureInfo.InvariantCulture, $"{Field(outcome.Name)},{Field(item)},{Field(target)},{value},{unit}\n");
 
+            if (outcome is RunFailed failed)
+            {
+                Row("失敗", "", Field(failed.Reason), "");
+                continue;
+            }
+
+            var summary = Completed(outcome);
             var report = summary.Report;
             Row("数えた時間", "", F0(report.Measured.TotalMinutes), "分");
             Row("使い終えた消耗品（ならしの時間を含む）", "", Count(summary.ConsumablesUsed), "個");
@@ -89,6 +109,9 @@ internal static class ComparisonReport
 
         return text.ToString();
     }
+
+    private static RunSummary Completed(RunOutcome outcome) =>
+        outcome as RunSummary ?? throw new InvalidOperationException($"想定していない結果の種類です：{outcome}");
 
     /// <summary>CSV の1つの値。区切りや引用符、改行があれば、引用符で包む。</summary>
     private static string Field(string value) =>

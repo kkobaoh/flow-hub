@@ -14,11 +14,20 @@ using Microsoft.Extensions.Logging;
 
 namespace FlowHub.LayoutSimulator;
 
-/// <summary>流した結果の要約。</summary>
+/// <summary>1つの案を流した結果。最後まで流せた（<see cref="RunSummary"/>）か、途中で失敗してやめた（<see cref="RunFailed"/>）か。</summary>
+/// <param name="Name">案の名前。</param>
+internal abstract record RunOutcome(string Name);
+
+/// <summary>システムがエラーのログを出したので、流すのをやめた。数字は出さない（失敗のあとの数字は、信用できないため）。</summary>
+/// <param name="Simulated">やめたところまでに流した時間（仮の時刻で）。</param>
+/// <param name="Reason">最初に出たエラーのログ。</param>
+internal sealed record RunFailed(string Name, TimeSpan Simulated, string Reason) : RunOutcome(Name);
+
+/// <summary>最後まで流した結果の要約。</summary>
 /// <param name="Simulated">流した時間（仮の時刻で）。</param>
 /// <param name="ConsumablesUsed">装置が使い終えた消耗品の数（ならしの時間も含む）。</param>
 /// <param name="Report">数えた結果（ならしの時間を除く）。</param>
-internal sealed record RunSummary(string Name, TimeSpan Simulated, int ConsumablesUsed, RunReport Report);
+internal sealed record RunSummary(string Name, TimeSpan Simulated, int ConsumablesUsed, RunReport Report) : RunOutcome(Name);
 
 /// <summary>
 /// シナリオを、早送りで流す。本物と同じシステム（配車・交通整理・搬送計画・消耗品の管理）を、仮の時刻で組み立て、
@@ -32,11 +41,17 @@ internal static class SimulationRun
     /// <summary>流し始める仮の時刻（いつも同じにして、結果を再現できるようにする）。</summary>
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    public static async Task<RunSummary> RunAsync(Scenario scenario, ILoggerFactory loggers, CancellationToken cancellationToken)
+    public static Task<RunOutcome> RunAsync(Scenario scenario, ILoggerFactory loggers, CancellationToken cancellationToken) =>
+        RunAsync(scenario, loggers, new ErrorWatch(), cancellationToken);
+
+    /// <param name="watch">システムが出したエラーのログの見張り。エラーのログが出たら、流すのをやめる。</param>
+    public static async Task<RunOutcome> RunAsync(Scenario scenario, ILoggerFactory loggers, ErrorWatch watch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(loggers);
+        ArgumentNullException.ThrowIfNull(watch);
         scenario.Validate();
+        using var watching = new WatchingLoggerFactory(loggers, watch);
 
         var clock = new VirtualClock(Start);
         var directory = Directory.CreateTempSubdirectory("flowhub-layout-simulator-").FullName;
@@ -58,7 +73,7 @@ internal static class SimulationRun
                 InitialDataPath: initialData,
                 StartOnLaunch: true,
                 HasSetupPassword: true); // 画面は使わないが、起動の確かめを通すため
-            using var system = await FlowHubSystem.StartAsync(settings, clock, loggers, cancellationToken).ConfigureAwait(false);
+            using var system = await FlowHubSystem.StartAsync(settings, clock, watching, cancellationToken).ConfigureAwait(false);
 
             var chargePanels = BaseConfiguration.ChargePanels(scenario.InitialData);
             var motion = scenario.Agv with { ChargePanels = chargePanels };
@@ -86,6 +101,11 @@ internal static class SimulationRun
             while (true)
             {
                 await SettleAsync(system, agvs, demand, clock, cancellationToken).ConfigureAwait(false);
+                if (watch.First is LoggedFailure failure)
+                {
+                    return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, failure.Reason);
+                }
+
                 metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels));
 
                 if (clock.GetUtcNow() >= end)

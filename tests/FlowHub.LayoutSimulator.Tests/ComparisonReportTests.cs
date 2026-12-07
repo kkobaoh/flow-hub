@@ -73,4 +73,19 @@ public sealed class ComparisonReportTests
         Assert.Contains("\"もと／\"\"1台\"\", A\",塞がれて計画が立たない待ちの時間,,80,秒", lines);
         Assert.Contains("\"もと／\"\"1台\"\", A\",待ちの輪を逃がした,,3,回", lines);
     }
+
+    [Fact]
+    public void 失敗した案は数字を出さず失敗したこととわけを出す()
+    {
+        IReadOnlyList<RunOutcome> outcomes = [Summary("もと／1台", 30, "AGV-1"), new RunFailed("もと／2台", TimeSpan.FromMinutes(42), "FlowHub.Api：失敗, した")];
+
+        var markdown = ComparisonReport.Markdown(outcomes);
+        var csv = ComparisonReport.Csv(outcomes).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Contains("| もと／1台 | 1 | 15.0 |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| もと／2台 | 失敗（下を見てください） | | | | | | | | | | | | |", markdown, StringComparison.Ordinal);
+        Assert.Contains("- **失敗しました**（流し始めてから 42分のところ）。数字は出しません。わけ：FlowHub.Api：失敗, した", markdown, StringComparison.Ordinal);
+        Assert.Contains("もと／2台,失敗,,\"FlowHub.Api：失敗, した\",", csv);
+        Assert.DoesNotContain(csv, line => line.StartsWith("もと／2台,届いた搬送", StringComparison.Ordinal));
+    }
 }
