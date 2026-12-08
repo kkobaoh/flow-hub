@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- WorkPlanning がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.WorkPlanning）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.WorkPlanning" />
+    <InternalsVisibleTo Include="FlowHub.WorkPlanning.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.Works\FlowHub.Works.Contracts\FlowHub.Works.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.Equipment\FlowHub.Equipment.Contracts\FlowHub.Equipment.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

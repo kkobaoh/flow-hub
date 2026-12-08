@@ -63,6 +63,8 @@ internal static class ContextRules
         // ワークの管理（ワーク、レシピ、装置とローダーのワークの設定）。消耗品の管理と同じ向き（2026-12-07 に置き場所を決定）
         Rule("Works", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),
         Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Equipment", "Dispatching", "Map"),
+        // ワークの搬送計画（運ぶ先と運ぶワークを選び、配車に頼む）。消耗品の搬送計画と同じ向き（2026-12-09）
+        Rule("WorkPlanning", ProjectRole.Context, BuildingBlocks, "Works", "Equipment", "Dispatching", "Map"),
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）

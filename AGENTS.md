@@ -187,7 +187,7 @@ flowchart LR
 | 利用者とロール | `FlowHub.Identity` | ログイン、利用者、ロールとパーミッション、操作がないままログインしておける時間、最初の管理者。画面とサーバーの通信で、ログインとパーミッションを確かめるもとになる | 持つ |
 | 画面のメッセージ | `FlowHub.Notifications` | 画面で知らせるメッセージを残し、新しいほうから決まった件数を出す。何を知らせるか（イベントを文にすること）は組み立て（FlowHub.Api）の購読者が決める | 持つ |
 | ワークの管理 | `FlowHub.Works` | ワーク、所在と進み具合、レシピ、装置のワークの設定（受け取る形と出す形、持てる数）、ローダー、装置とのやり取り（受け入れできる、加工が終わった、加工のリクエスト）。2026-12-07 に置き場所を決定。中身は docs/domain.md「ワーク搬送」。**今は、設定（ワークのサイズ、フレームの種類、装置のワークの設定、ローダー、レシピ）と、ワークの記録（入庫、指定、優先度、仮の ID、取り除いた）まで**（所在の移り変わり、装置とローダーの知らせ、加工のリクエストは、これから。docs/plan.md「ワーク搬送」） | 持つ |
-| （これから作る）ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の優先度と必要時刻の計算、運ぶ先の装置と運ぶワークの選び方 | 持つ |
+| ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の優先度と必要時刻の計算、運ぶ先の装置と運ぶワークの選び方。**今は、運ぶ先と運ぶワークを選ぶ純粋な関数（`WorkTripPlanner`）まで**（配車につなぐのは、これから。docs/plan.md「ワーク搬送」の WK-9c-2） | 持つ |
 
 依存の向き：
 
@@ -204,6 +204,7 @@ flowchart TD
     ToolPlanning["ToolPlanning<br/>消耗品の搬送計画"]
     Consumables["Consumables<br/>消耗品の管理"]
     Works["Works<br/>ワークの管理"]
+    WorkPlanning["WorkPlanning<br/>ワークの搬送計画"]
     Equipment["Equipment<br/>受け渡す相手"]
     Dispatching["Dispatching<br/>配車"]
     Traffic["Traffic<br/>交通整理"]
@@ -226,6 +227,10 @@ flowchart TD
     ToolPlanning --> Consumables
     Consumables --> Equipment
     ToolPlanning --> Equipment
+    WorkPlanning --> Works
+    WorkPlanning --> Equipment
+    WorkPlanning --> Dispatching
+    WorkPlanning --> Map
     Works --> Equipment
     Works --> Dispatching
     Works --> Map

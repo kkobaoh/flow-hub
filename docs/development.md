@@ -652,6 +652,7 @@ src/
   FlowHub.Equipment/     （受け渡す相手：装置、ステーション、ローダーの登録）
   FlowHub.Consumables/
   FlowHub.Works/         （ワークの管理：ワークの設定、レシピ、ワークの記録）
+  FlowHub.WorkPlanning/  （ワークの搬送計画：運ぶ先と運ぶワークの選び方）
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/
@@ -671,6 +672,7 @@ tests/
   FlowHub.Equipment.Tests/
   FlowHub.Consumables.Tests/
   FlowHub.Works.Tests/
+  FlowHub.WorkPlanning.Tests/
   FlowHub.Simulator.Tests/
   FlowHub.Gateway.Tests/
   FlowHub.IntegrationTests/
