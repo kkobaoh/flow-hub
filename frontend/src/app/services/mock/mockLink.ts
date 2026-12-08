@@ -413,6 +413,25 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       }
       world.processKinds = world.processKinds.filter((k) => k.name !== command.name);
       return 'saved';
+    case 'addWorkSize':
+    case 'addFrameType': {
+      const names = command.kind === 'addWorkSize' ? world.workSizes : world.frameTypes;
+      if (names.includes(command.name)) {
+        return 'alreadyRegistered';
+      }
+      names.push(command.name);
+      return 'saved';
+    }
+    case 'deleteWorkSize':
+    case 'deleteFrameType': {
+      const names = command.kind === 'deleteWorkSize' ? world.workSizes : world.frameTypes;
+      const index = names.indexOf(command.name);
+      if (index < 0) {
+        return 'notFound';
+      }
+      names.splice(index, 1);
+      return 'saved';
+    }
     case 'editKind': {
       const kind = world.kinds.find((k) => k.id === command.consumableKind);
       if (kind === undefined || !world.processKinds.some((p) => p.name === command.setup.processKind)) {

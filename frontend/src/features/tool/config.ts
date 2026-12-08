@@ -199,6 +199,11 @@ function nameProblem(name: string, label: string, existing: readonly string[], o
   return null;
 }
 
+/** 名前だけを登録するもの（ワークのサイズ、フレームの種類）を加えられない理由。 */
+export function nameOnlyProblem(name: string, label: string, existing: readonly string[]): string | null {
+  return nameProblem(name, label, existing, null);
+}
+
 /** 加工の種類を加えられない理由。 */
 export function processKindProblem(name: string, existing: readonly string[]): string | null {
   return nameProblem(name, '加工の種類の名前', existing, null);

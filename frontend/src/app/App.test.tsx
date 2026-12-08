@@ -460,6 +460,8 @@ describe('App', () => {
         stations: [],
         stationSelection: 'nearest',
         plateCarrier: null,
+        workSizes: [],
+        frameTypes: [],
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');

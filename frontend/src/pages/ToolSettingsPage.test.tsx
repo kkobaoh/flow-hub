@@ -36,6 +36,10 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onSaveStation: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteStation: vi.fn(() => Promise.resolve<string | null>(null)),
     onSetStationSelection: vi.fn(() => Promise.resolve<string | null>(null)),
+    onAddWorkSize: vi.fn(() => Promise.resolve<string | null>(null)),
+    onDeleteWorkSize: vi.fn(() => Promise.resolve<string | null>(null)),
+    onAddFrameType: vi.fn(() => Promise.resolve<string | null>(null)),
+    onDeleteFrameType: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const view = render(
     <ToolSettingsPage
@@ -47,6 +51,8 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       devices={devices}
       stations={stations}
       stationSelection="nearest"
+      workSizes={['12インチ', '8インチ']}
+      frameTypes={['標準フレーム']}
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -71,6 +77,36 @@ async function clickAndWait(button: Element) {
     await Promise.resolve();
   });
 }
+
+describe('ToolSettingsPage（ワークのサイズとフレームの種類）', () => {
+  it('ワークのサイズは名前だけを入れて加え、同じ名前は保存できず、消すときは確かめる', async () => {
+    const { container, onAddWorkSize, onDeleteWorkSize } = setup();
+    click(tab(container, 'ワークのサイズ'));
+    expect(row(container, '12インチ')).toBeDefined();
+
+    click(byText(container, 'ワークのサイズを加える'));
+    const d = dialog(container);
+    change(input(d, 'ワークのサイズの名前'), '8インチ');
+    expect(d.textContent).toContain('8インチ は、もう登録してあります。');
+    change(input(d, 'ワークのサイズの名前'), '6インチ');
+    await clickAndWait(byText(d, 'ワークのサイズを保存する'));
+    expect(onAddWorkSize).toHaveBeenCalledWith('6インチ');
+
+    click(byText(row(container, '8インチ'), '消す'));
+    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'ワークのサイズを消す'));
+    expect(onDeleteWorkSize).toHaveBeenCalledWith('8インチ');
+  });
+
+  it('フレームの種類を加え消す。追加の権限がなければ加えられない', async () => {
+    const { container, onDeleteFrameType } = setup({ permissions: new Set(['frameTypeDelete']) });
+    click(tab(container, 'フレームの種類'));
+    expect(byText(container, 'フレームの種類を加える').disabled).toBe(true);
+
+    click(byText(row(container, '標準フレーム'), '消す'));
+    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'フレームの種類を消す'));
+    expect(onDeleteFrameType).toHaveBeenCalledWith('標準フレーム');
+  });
+});
 
 describe('ToolSettingsPage（消耗品の構成）', () => {
   it('削除だけを許可したロールは加工の種類を加えられない。加工の種類は変えられないので「変える」を出さない', () => {

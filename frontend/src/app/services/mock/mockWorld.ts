@@ -26,6 +26,9 @@ export interface MockWorld {
   agvEntries: Omit<AgvEntry, 'control'>[];
   chargeDefaults: { chargeAt: number; resumeAt: number };
   processKinds: { name: string }[];
+  /** ワークのサイズとフレームの種類の名前。 */
+  workSizes: string[];
+  frameTypes: string[];
   /** 消耗品の種類（サーバーのコードで決まる3つ）と、その設定。 */
   kinds: { id: string; name: string; carriage: 'plate' | 'carrier'; setup: KindSetup | null }[];
   plateTypes: { id: string; capacity: number }[];
@@ -77,6 +80,8 @@ export function createMockWorld(): MockWorld {
     ],
     chargeDefaults: { chargeAt: 20, resumeAt: 80 },
     processKinds: [{ name: 'drill' }],
+    workSizes: ['12インチ', '8インチ'],
+    frameTypes: ['標準フレーム'],
     kinds: [
       { id: 'cutter', name: 'カッター', carriage: 'plate', setup: null },
       { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null },

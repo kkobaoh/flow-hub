@@ -400,6 +400,12 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onSaveStation={(original, station) => operateConfiguration({ kind: original === null ? 'addStation' : 'editStation', station })}
             onDeleteStation={(id) => operateConfiguration({ kind: 'deleteStation', id })}
             onSetStationSelection={(rule) => operateConfiguration({ kind: 'setStationSelection', rule })}
+            workSizes={server.configuration.snapshot.workSizes}
+            frameTypes={server.configuration.snapshot.frameTypes}
+            onAddWorkSize={(name) => operateConfiguration({ kind: 'addWorkSize', name })}
+            onDeleteWorkSize={(name) => operateConfiguration({ kind: 'deleteWorkSize', name })}
+            onAddFrameType={(name) => operateConfiguration({ kind: 'addFrameType', name })}
+            onDeleteFrameType={(name) => operateConfiguration({ kind: 'deleteFrameType', name })}
           />
         );
       case 'users':

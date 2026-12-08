@@ -15,6 +15,8 @@ const wire = {
   devices: [{ serialNumber: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: '' }],
   stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false, kinds: ['peeler'] }],
   stationSelection: 'oldest',
+  workSizes: ['12インチ', '8インチ'],
+  frameTypes: ['標準フレーム'],
 };
 
 describe('parseConfiguration', () => {
@@ -37,6 +39,8 @@ describe('parseConfiguration', () => {
       devices: [{ id: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: '' }],
       stations: [{ id: 'ST0001', panel: 'ST', busy: false, kinds: ['peeler'] }],
       stationSelection: 'oldest',
+      workSizes: ['12インチ', '8インチ'],
+      frameTypes: ['標準フレーム'],
     });
   });
 
@@ -61,6 +65,8 @@ describe('parseConfiguration', () => {
     ['ステーションの使われているかがない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', kinds: ['peeler'] }] }],
     ['知らない選び方', { ...wire, stationSelection: 'random' }],
     ['ステーションの扱える種類がない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false }] }],
+    ['ワークのサイズが並びでない', { ...wire, workSizes: '12インチ' }],
+    ['フレームの種類が空', { ...wire, frameTypes: [''] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseConfiguration(value)).toThrow();
   });
@@ -103,6 +109,20 @@ describe('configurationRequest', () => {
   it('入庫の予定を加える・外す', () => {
     expect(configurationRequest({ kind: 'addId', variety: 'DR-5', id: 'T-5' })).toEqual({ path: '/configuration/varieties/DR-5/expected-arrivals', body: { consumable: 'T-5' } });
     expect(configurationRequest({ kind: 'removeId', id: 'T/5' })).toEqual({ path: '/configuration/expected-arrivals/T%2F5/delete', body: {} });
+  });
+});
+
+describe('configurationRequest（ワークの設定）', () => {
+  it('ワークのサイズとフレームの種類を加える・消す（名前だけ）', () => {
+    expect(configurationRequest({ kind: 'addWorkSize', name: '12インチ' })).toEqual({ path: '/configuration/work-sizes', body: { id: '12インチ' } });
+    expect(configurationRequest({ kind: 'deleteWorkSize', name: '8 inch' })).toEqual({ path: '/configuration/work-sizes/8%20inch/delete', body: {} });
+    expect(configurationRequest({ kind: 'addFrameType', name: 'FR' })).toEqual({ path: '/configuration/frame-types', body: { id: 'FR' } });
+    expect(configurationRequest({ kind: 'deleteFrameType', name: 'FR' })).toEqual({ path: '/configuration/frame-types/FR/delete', body: {} });
+  });
+
+  it('同じ名前があるとき、見つからないときの知らせ', () => {
+    expect(configurationNotice({ kind: 'addWorkSize', name: '12インチ' }, 'alreadyRegistered')).toBe('その名前のワークのサイズは、もう登録してあります。');
+    expect(configurationNotice({ kind: 'deleteFrameType', name: 'FR' }, 'notFound')).toBe('フレームの種類が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });
 

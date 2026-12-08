@@ -25,6 +25,7 @@ import {
   kindDraftOf,
   kindProblem,
   kindSetupOf,
+  nameOnlyProblem,
   plateTypeDeleteBlockedReason,
   plateTypeProblem,
   type DeviceDraft,
@@ -54,6 +55,10 @@ export interface ToolSettingsPageProps {
   readonly stations: readonly StationConfig[];
   /** 届ける元のステーションの選び方。 */
   readonly stationSelection: StationSelection;
+  /** ワークのサイズの名前（名前の順）。 */
+  readonly workSizes: readonly string[];
+  /** フレームの種類の名前（名前の順）。 */
+  readonly frameTypes: readonly string[];
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -78,9 +83,13 @@ export interface ToolSettingsPageProps {
   readonly onSaveStation: (original: string | null, station: StationDraft) => Promise<string | null>;
   readonly onDeleteStation: (id: string) => Promise<string | null>;
   readonly onSetStationSelection: (rule: StationSelection) => Promise<string | null>;
+  readonly onAddWorkSize: (name: string) => Promise<string | null>;
+  readonly onDeleteWorkSize: (name: string) => Promise<string | null>;
+  readonly onAddFrameType: (name: string) => Promise<string | null>;
+  readonly onDeleteFrameType: (name: string) => Promise<string | null>;
 }
 
-type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station';
+type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'workSize' | 'frameType';
 
 const TABS: readonly (readonly [Tab, string])[] = [
   ['process', '加工の種類'],
@@ -89,10 +98,13 @@ const TABS: readonly (readonly [Tab, string])[] = [
   ['variety', '品種'],
   ['device', '装置'],
   ['station', 'ステーション'],
+  ['workSize', 'ワークのサイズ'],
+  ['frameType', 'フレームの種類'],
 ];
 
 type Dialog =
   | { readonly kind: 'process' }
+  | { readonly kind: 'name'; readonly what: string; readonly existing: readonly string[]; readonly save: (name: string) => Promise<string | null> }
   | { readonly kind: 'consumableKind'; readonly target: ConsumableKindConfig }
   | { readonly kind: 'plate'; readonly target: PlateTypeConfig | null }
   | { readonly kind: 'variety'; readonly target: Variety | null }
@@ -109,6 +121,8 @@ const TAB_PERMISSIONS: Readonly<Record<Tab, { readonly add: Permission | null; r
   variety: { add: 'varietyAdd', edit: 'varietyEdit', delete: 'varietyDelete' },
   device: { add: 'equipmentAdd', edit: 'equipmentEdit', delete: 'equipmentDelete' },
   station: { add: 'stationAdd', edit: 'stationEdit', delete: 'stationDelete' },
+  workSize: { add: 'workSizeAdd', edit: null, delete: 'workSizeDelete' },
+  frameType: { add: 'frameTypeAdd', edit: null, delete: 'frameTypeDelete' },
 };
 
 const NO_PERMISSION = 'このタブで許可されている構成操作はありません。';
@@ -211,6 +225,35 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           ))}
         </Table>
       )}
+
+      {(tab === 'workSize' || tab === 'frameType') &&
+        (() => {
+          const what = tab === 'workSize' ? 'ワークのサイズ' : 'フレームの種類';
+          const names = tab === 'workSize' ? props.workSizes : props.frameTypes;
+          const add = tab === 'workSize' ? props.onAddWorkSize : props.onAddFrameType;
+          const remove = tab === 'workSize' ? props.onDeleteWorkSize : props.onDeleteFrameType;
+          return (
+            <Table
+              note={
+                tab === 'workSize'
+                  ? 'ワークのサイズは、名前だけを登録します。入庫のときに選びます。サイズで、使える装置やローダーは変わりません。'
+                  : 'フレームの種類は、名前だけを登録します。'
+              }
+              addLabel={`${what}を加える`}
+              allowed={canAdd && serverEnabled}
+              onAdd={() => setDialog({ kind: 'name', what, existing: names, save: add })}
+              columns={[what]}
+              notice={noticeLine}
+            >
+              {names.map((name) => (
+                <tr key={name} className="border-b border-disabled-border">
+                  <td className={`${td} font-bold`}>{name}</td>
+                  <td className="px-3 py-1.5">{rowActions(null, null, () => askDelete(what, name, () => void send(() => remove(name))))}</td>
+                </tr>
+              ))}
+            </Table>
+          );
+        })()}
 
       {tab === 'kind' && (
         <Table
@@ -393,6 +436,18 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           onSave={(name) => {
             close();
             void send(() => props.onAddProcessKind(name));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'name' && serverEnabled && canAdd && (
+        <NameDialog
+          what={dialog.what}
+          existing={dialog.existing}
+          onSave={(name) => {
+            const save = dialog.save;
+            close();
+            void send(() => save(name));
           }}
           onCancel={close}
         />
@@ -615,6 +670,28 @@ function ProcessKindDialog({
     <FormDialog title="加工の種類を加える" onCancel={onCancel}>
       <TextField label="加工の種類の名前" value={name} onChange={setName} />
       <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
+    </FormDialog>
+  );
+}
+
+/** 名前だけを登録するものを加える（ワークのサイズ、フレームの種類）。 */
+function NameDialog({
+  what,
+  existing,
+  onSave,
+  onCancel,
+}: {
+  readonly what: string;
+  readonly existing: readonly string[];
+  readonly onSave: (name: string) => void;
+  readonly onCancel: () => void;
+}) {
+  const [name, setName] = useState('');
+  const problem = nameOnlyProblem(name, `${what}の名前`, existing);
+  return (
+    <FormDialog title={`${what}を加える`} onCancel={onCancel}>
+      <TextField label={`${what}の名前`} value={name} onChange={setName} />
+      <FormFooter problem={problem} saveLabel={`${what}を保存する`} onCancel={onCancel} onSave={() => onSave(name.trim())} />
     </FormDialog>
   );
 }

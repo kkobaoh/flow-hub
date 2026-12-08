@@ -33,6 +33,12 @@ const meta = {
     onDeleteStation: () => Promise.resolve(null),
     onSetStationSelection: () => Promise.resolve(null),
     stationSelection: 'nearest',
+    workSizes: ['[サイズA]', '[サイズB]'],
+    frameTypes: ['[フレームA]'],
+    onAddWorkSize: () => Promise.resolve(null),
+    onDeleteWorkSize: () => Promise.resolve(null),
+    onAddFrameType: () => Promise.resolve(null),
+    onDeleteFrameType: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (

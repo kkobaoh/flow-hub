@@ -122,6 +122,8 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
   return {
     version,
     processKinds: world.processKinds.map((k) => ({ ...k })),
+    workSizes: [...world.workSizes].sort(),
+    frameTypes: [...world.frameTypes].sort(),
     kinds: world.kinds.map((k) => ({ ...k, hasVarieties: world.varieties.some((v) => v.kind === k.id) })),
     plateTypes: world.plateTypes.map((p) => ({
       ...p,

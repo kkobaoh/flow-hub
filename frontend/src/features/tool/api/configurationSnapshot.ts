@@ -20,6 +20,10 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly stationSelection: StationSelection;
   /** プレートを運ぶキャリアの種類（まだ決めていなければ null）。 */
   readonly plateCarrier: string | null;
+  /** ワークのサイズ（名前の順）。 */
+  readonly workSizes: readonly string[];
+  /** フレームの種類（名前の順）。 */
+  readonly frameTypes: readonly string[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -184,6 +188,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     }),
     stationSelection: selectionOf(value.stationSelection),
     plateCarrier: value.plateCarrier === null ? null : text(value.plateCarrier, 'プレートを運ぶキャリアの種類'),
+    workSizes: texts(value.workSizes, 'ワークのサイズ'),
+    frameTypes: texts(value.frameTypes, 'フレームの種類'),
   };
 }
 
@@ -205,7 +211,8 @@ export type ConfigurationCommand =
   | { readonly kind: 'deleteDevice'; readonly id: string }
   | { readonly kind: 'addStation' | 'editStation'; readonly station: StationDraft }
   | { readonly kind: 'deleteStation'; readonly id: string }
-  | { readonly kind: 'setStationSelection'; readonly rule: StationSelection };
+  | { readonly kind: 'setStationSelection'; readonly rule: StationSelection }
+  | { readonly kind: 'addWorkSize' | 'deleteWorkSize' | 'addFrameType' | 'deleteFrameType'; readonly name: string };
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
@@ -291,6 +298,14 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: `/configuration/stations/${segment(command.id)}/delete`, body: {} };
     case 'setStationSelection':
       return { path: '/configuration/station-selection', body: { rule: command.rule } };
+    case 'addWorkSize':
+      return { path: '/configuration/work-sizes', body: { id: command.name } };
+    case 'deleteWorkSize':
+      return { path: `/configuration/work-sizes/${segment(command.name)}/delete`, body: {} };
+    case 'addFrameType':
+      return { path: '/configuration/frame-types', body: { id: command.name } };
+    case 'deleteFrameType':
+      return { path: `/configuration/frame-types/${segment(command.name)}/delete`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -385,6 +400,12 @@ function subjectOf(command: ConfigurationCommand): string {
       return 'ステーション';
     case 'setStationSelection':
       return 'ステーションの選び方';
+    case 'addWorkSize':
+    case 'deleteWorkSize':
+      return 'ワークのサイズ';
+    case 'addFrameType':
+    case 'deleteFrameType':
+      return 'フレームの種類';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
