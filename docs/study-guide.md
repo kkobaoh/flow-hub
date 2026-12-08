@@ -62,8 +62,12 @@
   - 「ドメインはやることを返し、Application が実行する」という分け方が、いちばんよく見える部分です。
 - [ ] [Infrastructure](../src/FlowHub.Dispatching/FlowHub.Dispatching/Infrastructure/)
 
-## 第5段：消耗品の管理と搬送計画（約2,800行）
+## 第5段：受け渡す相手、消耗品の管理と搬送計画、ワークの管理（約2,800行。Equipment と Works は別）
 
+- [ ] **Equipment**（約850行。2026-12-08 に数えた目安）
+  - Contracts の [SerialNumber.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/SerialNumber.cs) → [DeviceSerialNumber.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/DeviceSerialNumber.cs)、[StationSerialNumber.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/StationSerialNumber.cs)、[LoaderSerialNumber.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/LoaderSerialNumber.cs) → [DeviceRegistration.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/DeviceRegistration.cs)（装置の種類、使っている相手、窓口）、[StationRegistration.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/StationRegistration.cs)、[LoaderRegistration.cs](../src/FlowHub.Equipment/FlowHub.Equipment.Contracts/LoaderRegistration.cs)
+  - → [Application/EquipmentRegistry.cs](../src/FlowHub.Equipment/FlowHub.Equipment/Application/EquipmentRegistry.cs)（受け渡しパネルが装置・ステーション・ローダーの間で重ならないことを、1つのロックで守る）→ [Infrastructure](../src/FlowHub.Equipment/FlowHub.Equipment/Infrastructure/) → [InMemoryEquipment.cs](../src/FlowHub.Equipment/FlowHub.Equipment/InMemoryEquipment.cs)
+  - 消耗品の管理とワークの管理が、ここを呼びます。先に読んでおくと、次の Consumables の装置・ステーションの編集が追いやすくなります。
 - [ ] **Consumables**
   - Contracts の [ConsumableIds.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/ConsumableIds.cs)、[Locations.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/Locations.cs)、[Gateways.cs](../src/FlowHub.Consumables/FlowHub.Consumables.Contracts/Gateways.cs)
   - → [Domain/StockerEvaluator.cs](../src/FlowHub.Consumables/FlowHub.Consumables/Domain/StockerEvaluator.cs)
@@ -79,6 +83,11 @@
 - [ ] **ToolPlanning**
   - [Domain/TripPlanner.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/TripPlanner.cs) → [StationChooser.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/StationChooser.cs) → [PlanningRules.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/PlanningRules.cs)（必要時刻の覚え、優先度、積んだままのものの行き先）→ [TripBook.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Domain/TripBook.cs)（出した要求の台帳）→ [ToolPlanningService.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Application/ToolPlanningService.cs) → [Subscriptions.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning/Application/Subscriptions.cs)
   - [Contracts/TransportDescriptions.cs](../src/FlowHub.ToolPlanning/FlowHub.ToolPlanning.Contracts/TransportDescriptions.cs) は、配車が知らない「頼んだ搬送の中身」を画面のために出す型です。
+- [ ] **Works**（約1,800行。2026-12-08 に数えた目安）
+  - Contracts の [WorkSettings.cs](../src/FlowHub.Works/FlowHub.Works.Contracts/WorkSettings.cs)（サイズ、フレームの種類、装置とローダーのワークの設定、窓口）→ [Recipes.cs](../src/FlowHub.Works/FlowHub.Works.Contracts/Recipes.cs) → [WorkRecords.cs](../src/FlowHub.Works/FlowHub.Works.Contracts/WorkRecords.cs)（ワークの記録と窓口）→ [WorksEvents.cs](../src/FlowHub.Works/FlowHub.Works.Contracts/WorksEvents.cs)
+  - → Domain の [RecipeRules.cs](../src/FlowHub.Works/FlowHub.Works/Domain/RecipeRules.cs)（レシピの合わないところ）、[WorkDesignations.cs](../src/FlowHub.Works/FlowHub.Works/Domain/WorkDesignations.cs)（指定の形が合うか、仮の ID）
+  - → [Application/WorkSettingsService.cs](../src/FlowHub.Works/FlowHub.Works/Application/WorkSettingsService.cs) と、partial に分けたファイル（[Loaders](../src/FlowHub.Works/FlowHub.Works/Application/WorkSettingsService.Loaders.cs)：先に Equipment へ書き、戻せなければ知らせる。[Recipes](../src/FlowHub.Works/FlowHub.Works/Application/WorkSettingsService.Recipes.cs)）→ [WorkLedger.cs](../src/FlowHub.Works/FlowHub.Works/Application/WorkLedger.cs)（入庫、指定、優先度、仮の ID、取り除いた）
+  - → [Infrastructure](../src/FlowHub.Works/FlowHub.Works/Infrastructure/) → [InMemoryWorks.cs](../src/FlowHub.Works/FlowHub.Works/InMemoryWorks.cs)
 
 ## 第6段：通知・シミュレーター・API の組み立て（約2,300行）
 
