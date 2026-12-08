@@ -3,6 +3,7 @@ import {
   deviceDeleteBlockedReason,
   deviceDraftOf,
   deviceProblem,
+  deviceWorkProblem,
   draftSlotRanks,
   withoutStocker,
   idProblem,
@@ -69,8 +70,8 @@ describe('消すのを押せない理由', () => {
   });
 
   it('装置とステーションは、中に消耗品がなく、かかわる搬送もなければ消せる', () => {
-    expect(deviceDeleteBlockedReason(dev1)).toBe('AA0001 は、中に消耗品があるか、かかわる搬送があるので、消せません。');
-    expect(deviceDeleteBlockedReason(empty)).toBeNull();
+    expect(deviceDeleteBlockedReason(dev1, false)).toBe('AA0001 は、中に消耗品があるか、かかわる搬送があるので、消せません。');
+    expect(deviceDeleteBlockedReason(empty, false)).toBeNull();
     expect(stationDeleteBlockedReason({ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] })).not.toBeNull();
   });
 });
@@ -183,5 +184,21 @@ describe('stationProblem（ステーションを保存できない理由）', ()
       '運び方の違う消耗品の種類（プレートで運ぶカッター・砥石と、ピーラー）は、一緒に選べません。',
     );
     expect(stationProblem({ id: 'ST0002', panel: 'ST', kinds: ['cutter', 'grindstone'] }, [], null, kinds)).toBeNull();
+  });
+});
+
+describe('装置のワークの設定', () => {
+  it('形は2つとも選び、持てる数は1以上の整数でないと保存できない', () => {
+    expect(deviceWorkProblem({ input: '', output: 'bare', capacity: '1' })).toBe('受け取る形を選んでください。');
+    expect(deviceWorkProblem({ input: 'bare', output: '', capacity: '1' })).toBe('出す形を選んでください。');
+    expect(deviceWorkProblem({ input: 'bare', output: 'framed', capacity: '0' })).toBe('持てる数を、1 以上の整数で入れてください。');
+    expect(deviceWorkProblem({ input: 'bare', output: 'framed', capacity: '1.5' })).toBe('持てる数を、1 以上の整数で入れてください。');
+    expect(deviceWorkProblem({ input: 'bare', output: 'framed', capacity: ' 2 ' })).toBeNull();
+  });
+
+  it('ワークの設定のある装置は、装置のタブから消せない', () => {
+    const device = { id: 'DR0001', panel: 'D1', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: 'DR' };
+    expect(deviceDeleteBlockedReason(device, true)).toBe('DR0001 は、ワークの設定があるので、消せません。先に、装置のワークのタブで外してください。');
+    expect(deviceDeleteBlockedReason(device, false)).toBeNull();
   });
 });

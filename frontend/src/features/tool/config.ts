@@ -325,8 +325,52 @@ export function deviceProblem(draft: DeviceDraft, existing: readonly string[], o
   return null;
 }
 
-export function deviceDeleteBlockedReason(device: DeviceConfig): string | null {
-  return device.busy ? `${device.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。` : null;
+/** 装置を消すのを押せない理由。hasWorkSetting は、ワークの設定があるか（あれば、先に装置のワークのタブで外す）。 */
+export function deviceDeleteBlockedReason(device: DeviceConfig, hasWorkSetting: boolean): string | null {
+  if (device.busy) {
+    return `${device.id} は、中に消耗品があるか、かかわる搬送があるので、消せません。`;
+  }
+  return hasWorkSetting ? `${device.id} は、ワークの設定があるので、消せません。先に、装置のワークのタブで外してください。` : null;
+}
+
+/** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
+export type WorkForm = 'framed' | 'bare';
+
+export const WORK_FORMS: readonly (readonly [WorkForm, string])[] = [
+  ['framed', 'フレームに載っている'],
+  ['bare', 'そのまま'],
+];
+
+/** 画面に出す、ワークの形の名前。 */
+export function workFormName(form: WorkForm): string {
+  return WORK_FORMS.find(([f]) => f === form)?.[1] ?? form;
+}
+
+/** 装置のワークの設定。これがある装置が、ワークを扱う装置。 */
+export interface DeviceWorkSetting {
+  readonly device: string;
+  readonly input: WorkForm;
+  readonly output: WorkForm;
+  /** 同時に持てるワークの数（1 以上）。 */
+  readonly capacity: number;
+}
+
+/** 入れている途中の、装置のワークの設定（形は、まだ選んでいなければ空）。 */
+export interface DeviceWorkDraft {
+  readonly input: WorkForm | '';
+  readonly output: WorkForm | '';
+  readonly capacity: string;
+}
+
+/** 装置のワークの設定を保存できない理由（形は既定の値を置かず、必ず選ぶ）。 */
+export function deviceWorkProblem(draft: DeviceWorkDraft): string | null {
+  if (draft.input === '') {
+    return '受け取る形を選んでください。';
+  }
+  if (draft.output === '') {
+    return '出す形を選んでください。';
+  }
+  return /^\d+$/.test(draft.capacity.trim()) && Number(draft.capacity) >= 1 ? null : '持てる数を、1 以上の整数で入れてください。';
 }
 
 export function stationDeleteBlockedReason(station: StationConfig): string | null {

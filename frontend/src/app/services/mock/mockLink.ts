@@ -432,6 +432,29 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       names.splice(index, 1);
       return 'saved';
     }
+    case 'addDeviceWork':
+      if (world.deviceWorkSettings.some((w) => w.device === command.setting.device)) {
+        return 'alreadyRegistered';
+      }
+      if (!world.devices.some((d) => d.id === command.setting.device)) {
+        return 'notFound';
+      }
+      world.deviceWorkSettings = [...world.deviceWorkSettings, command.setting];
+      return 'saved';
+    case 'editDeviceWork': {
+      const device = command.setting.device;
+      if (!world.deviceWorkSettings.some((w) => w.device === device)) {
+        return 'notFound';
+      }
+      world.deviceWorkSettings = [...world.deviceWorkSettings.filter((w) => w.device !== device), command.setting];
+      return 'saved';
+    }
+    case 'deleteDeviceWork':
+      if (!world.deviceWorkSettings.some((w) => w.device === command.device)) {
+        return 'notFound';
+      }
+      world.deviceWorkSettings = world.deviceWorkSettings.filter((w) => w.device !== command.device);
+      return 'saved';
     case 'editKind': {
       const kind = world.kinds.find((k) => k.id === command.consumableKind);
       if (kind === undefined || !world.processKinds.some((p) => p.name === command.setup.processKind)) {
@@ -545,7 +568,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       return 'saved';
     }
     case 'deleteDevice':
-      if (deviceBusy(world, command.id)) {
+      if (deviceBusy(world, command.id) || world.deviceWorkSettings.some((w) => w.device === command.id)) {
         return 'inUse';
       }
       world.devices = world.devices.filter((d) => d.id !== command.id);

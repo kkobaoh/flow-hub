@@ -462,6 +462,7 @@ describe('App', () => {
         plateCarrier: null,
         workSizes: [],
         frameTypes: [],
+        deviceWorkSettings: [],
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');

@@ -39,6 +39,9 @@ const meta = {
     onDeleteWorkSize: () => Promise.resolve(null),
     onAddFrameType: () => Promise.resolve(null),
     onDeleteFrameType: () => Promise.resolve(null),
+    deviceWorkSettings: [],
+    onSaveDeviceWork: () => Promise.resolve(null),
+    onDeleteDeviceWork: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (

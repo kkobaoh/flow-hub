@@ -26,6 +26,12 @@ import {
   kindProblem,
   kindSetupOf,
   nameOnlyProblem,
+  deviceWorkProblem,
+  workFormName,
+  WORK_FORMS,
+  type DeviceWorkDraft,
+  type DeviceWorkSetting,
+  type WorkForm,
   plateTypeDeleteBlockedReason,
   plateTypeProblem,
   type DeviceDraft,
@@ -59,6 +65,8 @@ export interface ToolSettingsPageProps {
   readonly workSizes: readonly string[];
   /** フレームの種類の名前（名前の順）。 */
   readonly frameTypes: readonly string[];
+  /** 装置のワークの設定（これがある装置が、ワークを扱う装置）。 */
+  readonly deviceWorkSettings: readonly DeviceWorkSetting[];
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -87,9 +95,12 @@ export interface ToolSettingsPageProps {
   readonly onDeleteWorkSize: (name: string) => Promise<string | null>;
   readonly onAddFrameType: (name: string) => Promise<string | null>;
   readonly onDeleteFrameType: (name: string) => Promise<string | null>;
+  /** 装置のワークの設定を決める（existing が false）か、変える（true）。 */
+  readonly onSaveDeviceWork: (existing: boolean, setting: DeviceWorkSetting) => Promise<string | null>;
+  readonly onDeleteDeviceWork: (device: string) => Promise<string | null>;
 }
 
-type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'workSize' | 'frameType';
+type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'deviceWork' | 'workSize' | 'frameType';
 
 const TABS: readonly (readonly [Tab, string])[] = [
   ['process', '加工の種類'],
@@ -98,6 +109,7 @@ const TABS: readonly (readonly [Tab, string])[] = [
   ['variety', '品種'],
   ['device', '装置'],
   ['station', 'ステーション'],
+  ['deviceWork', '装置のワーク'],
   ['workSize', 'ワークのサイズ'],
   ['frameType', 'フレームの種類'],
 ];
@@ -105,6 +117,8 @@ const TABS: readonly (readonly [Tab, string])[] = [
 type Dialog =
   | { readonly kind: 'process' }
   | { readonly kind: 'name'; readonly what: string; readonly existing: readonly string[]; readonly save: (name: string) => Promise<string | null> }
+  | { readonly kind: 'deviceWork'; readonly device: string; readonly target: DeviceWorkSetting | null }
+  | { readonly kind: 'removeDeviceWork'; readonly device: string }
   | { readonly kind: 'consumableKind'; readonly target: ConsumableKindConfig }
   | { readonly kind: 'plate'; readonly target: PlateTypeConfig | null }
   | { readonly kind: 'variety'; readonly target: Variety | null }
@@ -121,6 +135,7 @@ const TAB_PERMISSIONS: Readonly<Record<Tab, { readonly add: Permission | null; r
   variety: { add: 'varietyAdd', edit: 'varietyEdit', delete: 'varietyDelete' },
   device: { add: 'equipmentAdd', edit: 'equipmentEdit', delete: 'equipmentDelete' },
   station: { add: 'stationAdd', edit: 'stationEdit', delete: 'stationDelete' },
+  deviceWork: { add: 'deviceWorkSettingAdd', edit: 'deviceWorkSettingEdit', delete: 'deviceWorkSettingDelete' },
   workSize: { add: 'workSizeAdd', edit: null, delete: 'workSizeDelete' },
   frameType: { add: 'frameTypeAdd', edit: null, delete: 'frameTypeDelete' },
 };
@@ -223,6 +238,57 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
               </td>
             </tr>
           ))}
+        </Table>
+      )}
+
+      {tab === 'deviceWork' && (
+        <Table
+          note="ワークを扱う装置だけが、ワークの設定を持ちます。形は、フレームに載っているか、そのままかです。持てる数は、装置にあるワークすべてと、届ける途中のワークを数えます。装置そのものは、装置のタブで加えて消します。"
+          addLabel={null}
+          allowed={false}
+          onAdd={() => undefined}
+          columns={['装置', '受け取る形', '出す形', '持てる数']}
+          notice={noticeLine}
+        >
+          {props.devices.map((d) => {
+            const setting = props.deviceWorkSettings.find((w) => w.device === d.id) ?? null;
+            return (
+              <tr key={d.id} className="border-b border-disabled-border">
+                <td className={`${td} font-bold`}>{d.id}</td>
+                <td className={td}>{setting === null ? '扱わない' : workFormName(setting.input)}</td>
+                <td className={td}>{setting === null ? '－' : workFormName(setting.output)}</td>
+                <td className={`${td} ${num}`}>{setting === null ? '－' : setting.capacity}</td>
+                <td className="px-3 py-1.5">
+                  {setting === null ? (
+                    <RowActions reason={null}>
+                      <button
+                        type="button"
+                        disabled={!serverEnabled || !canAdd}
+                        onClick={() => setDialog({ kind: 'deviceWork', device: d.id, target: null })}
+                        className={plainButton}
+                      >
+                        決める
+                      </button>
+                    </RowActions>
+                  ) : (
+                    rowActions(
+                      null,
+                      () => setDialog({ kind: 'deviceWork', device: d.id, target: setting }),
+                      null,
+                      <button
+                        type="button"
+                        disabled={!serverEnabled || !canDelete}
+                        onClick={() => setDialog({ kind: 'removeDeviceWork', device: d.id })}
+                        className={plainButton}
+                      >
+                        外す
+                      </button>,
+                    )
+                  )}
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       )}
 
@@ -366,7 +432,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
                 <td className={td}>{ranksText(d)}</td>
                 <td className="px-3 py-1.5">
                   {rowActions(
-                    deviceDeleteBlockedReason(d),
+                    deviceDeleteBlockedReason(d, props.deviceWorkSettings.some((w) => w.device === d.id)),
                     () => setDialog({ kind: 'device', target: d }),
                     () => askDelete('装置', d.id, () => void send(() => props.onDeleteDevice(d.id))),
                   )}
@@ -436,6 +502,32 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
           onSave={(name) => {
             close();
             void send(() => props.onAddProcessKind(name));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'deviceWork' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <DeviceWorkDialog
+          device={dialog.device}
+          target={dialog.target}
+          onSave={(setting) => {
+            const existing = dialog.target !== null;
+            close();
+            void send(() => props.onSaveDeviceWork(existing, setting));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'removeDeviceWork' && serverEnabled && canDelete && (
+        <ConfirmDialog
+          title={`${dialog.device} のワークの設定を外しますか？`}
+          body="外すと、この装置はワークを扱わなくなります（レシピに使えなくなります）。"
+          confirmLabel="ワークの設定を外す"
+          tone="danger"
+          onConfirm={() => {
+            const device = dialog.device;
+            close();
+            void send(() => props.onDeleteDeviceWork(device));
           }}
           onCancel={close}
         />
@@ -670,6 +762,41 @@ function ProcessKindDialog({
     <FormDialog title="加工の種類を加える" onCancel={onCancel}>
       <TextField label="加工の種類の名前" value={name} onChange={setName} />
       <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
+    </FormDialog>
+  );
+}
+
+/** 装置のワークの設定を決める・変える。形は既定の値を置かず、必ず選ぶ。持てる数は 1 から始める。 */
+function DeviceWorkDialog({
+  device,
+  target,
+  onSave,
+  onCancel,
+}: {
+  readonly device: string;
+  readonly target: DeviceWorkSetting | null;
+  readonly onSave: (setting: DeviceWorkSetting) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<DeviceWorkDraft>(
+    target === null ? { input: '', output: '', capacity: '1' } : { input: target.input, output: target.output, capacity: String(target.capacity) },
+  );
+  const problem = deviceWorkProblem(draft);
+  return (
+    <FormDialog title={`${device} のワークの設定を${target === null ? '決める' : '変える'}`} onCancel={onCancel}>
+      <Choice label="受け取る形" value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
+      <Choice label="出す形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
+      <TextField label="持てる数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
+      <FormFooter
+        problem={problem}
+        saveLabel="ワークの設定を保存する"
+        onCancel={onCancel}
+        onSave={() => {
+          if (draft.input !== '' && draft.output !== '') {
+            onSave({ device, input: draft.input, output: draft.output, capacity: Number(draft.capacity.trim()) });
+          }
+        }}
+      />
     </FormDialog>
   );
 }

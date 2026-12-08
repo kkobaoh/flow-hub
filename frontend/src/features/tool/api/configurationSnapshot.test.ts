@@ -17,6 +17,7 @@ const wire = {
   stationSelection: 'oldest',
   workSizes: ['12インチ', '8インチ'],
   frameTypes: ['標準フレーム'],
+  deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'framed', capacity: 2 }],
 };
 
 describe('parseConfiguration', () => {
@@ -41,6 +42,7 @@ describe('parseConfiguration', () => {
       stationSelection: 'oldest',
       workSizes: ['12インチ', '8インチ'],
       frameTypes: ['標準フレーム'],
+      deviceWorkSettings: [{ device: 'AA0001', input: 'bare', output: 'framed', capacity: 2 }],
     });
   });
 
@@ -67,6 +69,8 @@ describe('parseConfiguration', () => {
     ['ステーションの扱える種類がない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false }] }],
     ['ワークのサイズが並びでない', { ...wire, workSizes: '12インチ' }],
     ['フレームの種類が空', { ...wire, frameTypes: [''] }],
+    ['装置のワークの形が違う', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'box', output: 'bare', capacity: 1 }] }],
+    ['装置のワークの持てる数が 0', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'bare', capacity: 0 }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseConfiguration(value)).toThrow();
   });
@@ -118,6 +122,20 @@ describe('configurationRequest（ワークの設定）', () => {
     expect(configurationRequest({ kind: 'deleteWorkSize', name: '8 inch' })).toEqual({ path: '/configuration/work-sizes/8%20inch/delete', body: {} });
     expect(configurationRequest({ kind: 'addFrameType', name: 'FR' })).toEqual({ path: '/configuration/frame-types', body: { id: 'FR' } });
     expect(configurationRequest({ kind: 'deleteFrameType', name: 'FR' })).toEqual({ path: '/configuration/frame-types/FR/delete', body: {} });
+  });
+
+  it('装置のワークの設定を決める・変える・外す', () => {
+    const setting = { device: 'AA0001', input: 'bare', output: 'framed', capacity: 2 } as const;
+    expect(configurationRequest({ kind: 'addDeviceWork', setting })).toEqual({
+      path: '/configuration/device-work-settings',
+      body: { serialNumber: 'AA0001', input: 'bare', output: 'framed', capacity: 2 },
+    });
+    expect(configurationRequest({ kind: 'editDeviceWork', setting })).toEqual({
+      path: '/configuration/device-work-settings/AA0001/edit',
+      body: { input: 'bare', output: 'framed', capacity: 2 },
+    });
+    expect(configurationRequest({ kind: 'deleteDeviceWork', device: 'AA0001' })).toEqual({ path: '/configuration/device-work-settings/AA0001/delete', body: {} });
+    expect(configurationNotice({ kind: 'deleteDevice', id: 'AA0001' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。');
   });
 
   it('同じ名前があるとき、見つからないときの知らせ', () => {
@@ -183,7 +201,6 @@ describe('configurationNotice', () => {
     );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
-    expect(configurationNotice({ kind: 'deleteDevice', id: 'AA0001' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるので、消せませんでした。');
     expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['peeler'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',
     );

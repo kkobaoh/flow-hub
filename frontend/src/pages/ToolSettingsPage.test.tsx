@@ -40,6 +40,8 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onDeleteWorkSize: vi.fn(() => Promise.resolve<string | null>(null)),
     onAddFrameType: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteFrameType: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSaveDeviceWork: vi.fn(() => Promise.resolve<string | null>(null)),
+    onDeleteDeviceWork: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const view = render(
     <ToolSettingsPage
@@ -53,6 +55,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       stationSelection="nearest"
       workSizes={['12インチ', '8インチ']}
       frameTypes={['標準フレーム']}
+      deviceWorkSettings={[]}
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -105,6 +108,50 @@ describe('ToolSettingsPage（ワークのサイズとフレームの種類）', 
     click(byText(row(container, '標準フレーム'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'フレームの種類を消す'));
     expect(onDeleteFrameType).toHaveBeenCalledWith('標準フレーム');
+  });
+});
+
+describe('ToolSettingsPage（装置のワーク）', () => {
+  const twoDevices: DeviceConfig[] = [...devices, { id: 'BB0001', panel: 'D2', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: 'BB' }];
+
+  it('登録してある装置を並べ、ワークの設定がない装置は形を選び持てる数を入れて決める', async () => {
+    const { container, onSaveDeviceWork } = setup({ devices: twoDevices });
+    click(tab(container, '装置のワーク'));
+    expect(row(container, 'BB0001').textContent).toContain('扱わない');
+
+    click(byText(row(container, 'BB0001'), '決める'));
+    const d = dialog(container);
+    expect(input(d, '持てる数').value).toBe('1');
+    expect(d.textContent).toContain('受け取る形を選んでください。');
+    change(select(d, '受け取る形'), 'bare');
+    change(select(d, '出す形'), 'framed');
+    change(input(d, '持てる数'), '2');
+    await clickAndWait(byText(d, 'ワークの設定を保存する'));
+
+    expect(onSaveDeviceWork).toHaveBeenCalledWith(false, { device: 'BB0001', input: 'bare', output: 'framed', capacity: 2 });
+  });
+
+  it('ワークの設定がある装置は変えて外せ、装置のタブでは消せない', async () => {
+    const { container, onSaveDeviceWork, onDeleteDeviceWork } = setup({
+      devices: twoDevices,
+      deviceWorkSettings: [{ device: 'BB0001', input: 'framed', output: 'framed', capacity: 3 }],
+    });
+    click(tab(container, '装置のワーク'));
+    const r = row(container, 'BB0001');
+    expect(r.textContent).toContain('フレームに載っている');
+    expect(r.textContent).toContain('3');
+
+    click(byText(r, '変える'));
+    change(input(dialog(container), '持てる数'), '4');
+    await clickAndWait(byText(dialog(container), 'ワークの設定を保存する'));
+    expect(onSaveDeviceWork).toHaveBeenCalledWith(true, { device: 'BB0001', input: 'framed', output: 'framed', capacity: 4 });
+
+    click(byText(row(container, 'BB0001'), '外す'));
+    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'ワークの設定を外す'));
+    expect(onDeleteDeviceWork).toHaveBeenCalledWith('BB0001');
+
+    click(tab(container, '装置'));
+    expect(byText(row(container, 'BB0001'), '消す').disabled).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -24,6 +24,8 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly workSizes: readonly string[];
   /** フレームの種類（名前の順）。 */
   readonly frameTypes: readonly string[];
+  /** 装置のワークの設定（装置のシリアルナンバーの順）。 */
+  readonly deviceWorkSettings: readonly DeviceWorkSetting[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -190,7 +192,23 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
     plateCarrier: value.plateCarrier === null ? null : text(value.plateCarrier, 'プレートを運ぶキャリアの種類'),
     workSizes: texts(value.workSizes, 'ワークのサイズ'),
     frameTypes: texts(value.frameTypes, 'フレームの種類'),
+    deviceWorkSettings: records(value.deviceWorkSettings, '装置のワークの設定').map((w) => {
+      const device = text(w.serialNumber, '装置のワークの設定の装置');
+      return {
+        device,
+        input: workForm(w.input, `装置 ${device} の受け取る形`),
+        output: workForm(w.output, `装置 ${device} の出す形`),
+        capacity: positiveInteger(w.capacity, `装置 ${device} の持てる数`),
+      };
+    }),
   };
+}
+
+function workForm(value: unknown, what: string): 'framed' | 'bare' {
+  if (value !== 'framed' && value !== 'bare') {
+    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
+  }
+  return value;
 }
 
 /** 画面から送る、消耗品の構成の操作。 */
@@ -212,7 +230,9 @@ export type ConfigurationCommand =
   | { readonly kind: 'addStation' | 'editStation'; readonly station: StationDraft }
   | { readonly kind: 'deleteStation'; readonly id: string }
   | { readonly kind: 'setStationSelection'; readonly rule: StationSelection }
-  | { readonly kind: 'addWorkSize' | 'deleteWorkSize' | 'addFrameType' | 'deleteFrameType'; readonly name: string };
+  | { readonly kind: 'addWorkSize' | 'deleteWorkSize' | 'addFrameType' | 'deleteFrameType'; readonly name: string }
+  | { readonly kind: 'addDeviceWork' | 'editDeviceWork'; readonly setting: DeviceWorkSetting }
+  | { readonly kind: 'deleteDeviceWork'; readonly device: string };
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
@@ -306,6 +326,18 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: '/configuration/frame-types', body: { id: command.name } };
     case 'deleteFrameType':
       return { path: `/configuration/frame-types/${segment(command.name)}/delete`, body: {} };
+    case 'addDeviceWork':
+      return {
+        path: '/configuration/device-work-settings',
+        body: { serialNumber: command.setting.device, input: command.setting.input, output: command.setting.output, capacity: command.setting.capacity },
+      };
+    case 'editDeviceWork':
+      return {
+        path: `/configuration/device-work-settings/${segment(command.setting.device)}/edit`,
+        body: { input: command.setting.input, output: command.setting.output, capacity: command.setting.capacity },
+      };
+    case 'deleteDeviceWork':
+      return { path: `/configuration/device-work-settings/${segment(command.device)}/delete`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -341,8 +373,9 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
           return 'その消耗品の種類の品種があるので、加工の種類を変えられませんでした。';
         case 'deletePlateType':
           return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。';
-        case 'editDevice':
         case 'deleteDevice':
+          return 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。';
+        case 'editDevice':
         case 'editStation':
         case 'deleteStation':
           return command.kind === 'editStation'
@@ -406,6 +439,10 @@ function subjectOf(command: ConfigurationCommand): string {
     case 'addFrameType':
     case 'deleteFrameType':
       return 'フレームの種類';
+    case 'addDeviceWork':
+    case 'editDeviceWork':
+    case 'deleteDeviceWork':
+      return '装置のワークの設定';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
