@@ -649,9 +649,9 @@ src/
   FlowHub.Traffic/
   FlowHub.Dispatching/
   FlowHub.ToolPlanning/
-  FlowHub.Equipment/     （受け渡す相手：装置、ステーション、ローダー。今は装置とステーションの登録）
+  FlowHub.Equipment/     （受け渡す相手：装置、ステーション、ローダーの登録）
   FlowHub.Consumables/
-  FlowHub.Works/         （ワークの管理。今はワークのサイズとフレームの種類の設定だけ）
+  FlowHub.Works/         （ワークの管理：ワークの設定、レシピ、ワークの記録）
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/
