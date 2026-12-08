@@ -44,6 +44,8 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onDeleteDeviceWork: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveLoader: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteLoader: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSaveRecipe: vi.fn(() => Promise.resolve<string | null>(null)),
+    onDeleteRecipe: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const view = render(
     <ToolSettingsPage
@@ -59,6 +61,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       frameTypes={['標準フレーム']}
       deviceWorkSettings={[]}
       loaders={[]}
+      recipes={[]}
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -111,6 +114,57 @@ describe('ToolSettingsPage（ワークのサイズとフレームの種類）', 
     click(byText(row(container, '標準フレーム'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'フレームの種類を消す'));
     expect(onDeleteFrameType).toHaveBeenCalledWith('標準フレーム');
+  });
+});
+
+describe('ToolSettingsPage（レシピ）', () => {
+  const workDevices: DeviceConfig[] = [
+    { id: 'FR0001', panel: 'D1', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: 'FR' },
+    { id: 'DC0001', panel: 'D2', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: 'DC' },
+    { id: 'NW0001', panel: 'SP', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: 'NW' },
+  ];
+  const workSettings = [
+    { device: 'FR0001', input: 'bare', output: 'framed', capacity: 1 },
+    { device: 'DC0001', input: 'framed', output: 'framed', capacity: 1 },
+  ] as const;
+
+  it('工程を足して、ワークを扱う装置とデバイスデータの名前を選んで加える。形がつながらなければ、どこが合わないかを出して保存できない', async () => {
+    const { container, onSaveRecipe } = setup({ devices: workDevices, deviceWorkSettings: workSettings });
+    click(tab(container, 'レシピ'));
+    click(byText(container, 'レシピを加える'));
+    const d = dialog(container);
+    expect([...select(d, '工程1 の装置1').options].map((o) => o.value)).toEqual(['', 'DC0001', 'FR0001']);
+
+    change(input(d, 'レシピの名前'), 'R1');
+    change(select(d, '工程1 の装置1'), 'DC0001');
+    change(input(d, '工程1 の装置1 のデバイスデータの名前'), 'cut');
+    click(byText(d, '工程を足す'));
+    change(select(d, '工程2 の装置1'), 'FR0001');
+    change(input(d, '工程2 の装置1 のデバイスデータの名前'), 'frame');
+    expect(d.textContent).toContain('工程2：DC0001 が出す形（フレームに載っている）と、FR0001 が受け取る形（そのまま）が合いません。');
+    expect(byText(d, 'レシピを保存する').disabled).toBe(true);
+
+    change(select(d, '工程1 の装置1'), 'FR0001');
+    change(select(d, '工程2 の装置1'), 'DC0001');
+    await clickAndWait(byText(d, 'レシピを保存する'));
+
+    expect(onSaveRecipe).toHaveBeenCalledWith(false, { id: 'R1', steps: [[{ device: 'FR0001', data: 'cut' }], [{ device: 'DC0001', data: 'frame' }]] });
+  });
+
+  it('レシピを一覧に出し、直して消せる', async () => {
+    const recipes = [{ id: 'R1', steps: [[{ device: 'FR0001', data: 'a' }], [{ device: 'DC0001', data: 'b' }]] }];
+    const { container, onSaveRecipe, onDeleteRecipe } = setup({ devices: workDevices, deviceWorkSettings: workSettings, recipes });
+    click(tab(container, 'レシピ'));
+    expect(row(container, 'R1').textContent).toContain('1. FR0001 → 2. DC0001');
+
+    click(byText(row(container, 'R1'), '変える'));
+    change(input(dialog(container), '工程2 の装置1 のデバイスデータの名前'), 'b2');
+    await clickAndWait(byText(dialog(container), 'レシピを保存する'));
+    expect(onSaveRecipe).toHaveBeenCalledWith(true, { id: 'R1', steps: [[{ device: 'FR0001', data: 'a' }], [{ device: 'DC0001', data: 'b2' }]] });
+
+    click(byText(row(container, 'R1'), '消す'));
+    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'レシピを消す'));
+    expect(onDeleteRecipe).toHaveBeenCalledWith('R1');
   });
 });
 

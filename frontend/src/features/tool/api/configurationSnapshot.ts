@@ -1,6 +1,6 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -28,6 +28,8 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly deviceWorkSettings: readonly DeviceWorkSetting[];
   /** ローダー（シリアルナンバーの順）。 */
   readonly loaders: readonly LoaderConfig[];
+  /** レシピ（名前の順）。 */
+  readonly recipes: readonly RecipeConfig[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -220,6 +222,25 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         },
       };
     }),
+    recipes: records(value.recipes, 'レシピ').map((r) => {
+      const id = text(r.id, 'レシピの名前');
+      if (!Array.isArray(r.steps) || r.steps.length === 0) {
+        throw new TypeError(`レシピ ${id} の工程がありません。`);
+      }
+      return {
+        id,
+        steps: r.steps.map((step: unknown, i: number) => {
+          const devices = records(step, `レシピ ${id} の工程${i + 1}`);
+          if (devices.length === 0) {
+            throw new TypeError(`レシピ ${id} の工程${i + 1} に装置がありません。`);
+          }
+          return devices.map((d) => ({
+            device: text(d.serialNumber, `レシピ ${id} の工程${i + 1} の装置`),
+            data: text(d.deviceData, `レシピ ${id} の工程${i + 1} のデバイスデータの名前`),
+          }));
+        }),
+      };
+    }),
   };
 }
 
@@ -253,7 +274,9 @@ export type ConfigurationCommand =
   | { readonly kind: 'addDeviceWork' | 'editDeviceWork'; readonly setting: DeviceWorkSetting }
   | { readonly kind: 'deleteDeviceWork'; readonly device: string }
   | { readonly kind: 'addLoader' | 'editLoader'; readonly loader: LoaderToSave }
-  | { readonly kind: 'deleteLoader'; readonly id: string };
+  | { readonly kind: 'deleteLoader'; readonly id: string }
+  | { readonly kind: 'addRecipe' | 'editRecipe'; readonly recipe: RecipeConfig }
+  | { readonly kind: 'deleteRecipe'; readonly id: string };
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
@@ -270,6 +293,7 @@ export type ConfigurationResult =
   | 'placesOccupied'
   | 'exceedsStockerSetting'
   | 'kindRequired'
+  | 'recipeInvalid'
   | 'forbidden'
   | 'failed';
 
@@ -283,6 +307,7 @@ const SERVER_RESULTS = [
   'placesOccupied',
   'exceedsStockerSetting',
   'kindRequired',
+  'recipeInvalid',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -371,9 +396,19 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       };
     case 'deleteLoader':
       return { path: `/configuration/loaders/${segment(command.id)}/delete`, body: {} };
+    case 'addRecipe':
+      return { path: '/configuration/recipes', body: { id: command.recipe.id, steps: stepsBody(command.recipe) } };
+    case 'editRecipe':
+      return { path: `/configuration/recipes/${segment(command.recipe.id)}/edit`, body: { steps: stepsBody(command.recipe) } };
+    case 'deleteRecipe':
+      return { path: `/configuration/recipes/${segment(command.id)}/delete`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
+}
+
+function stepsBody(recipe: RecipeConfig) {
+  return recipe.steps.map((step) => step.map((d) => ({ serialNumber: d.device, deviceData: d.data })));
 }
 
 /** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
@@ -408,6 +443,9 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
           return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。';
         case 'deleteDevice':
           return 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。';
+        case 'editDeviceWork':
+        case 'deleteDeviceWork':
+          return 'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした。';
         case 'editDevice':
         case 'editStation':
         case 'deleteStation':
@@ -427,6 +465,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return command.kind === 'editKind' || command.kind === 'editPlateType'
         ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。'
         : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
+    case 'recipeInvalid':
+      return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした。表示を確かめてください。';
     case 'kindRequired':
       return '装置の種類を入れてください。シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えませんでした。';
     case 'failed':
@@ -480,6 +520,10 @@ function subjectOf(command: ConfigurationCommand): string {
     case 'editLoader':
     case 'deleteLoader':
       return 'ローダー';
+    case 'addRecipe':
+    case 'editRecipe':
+    case 'deleteRecipe':
+      return 'レシピ';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

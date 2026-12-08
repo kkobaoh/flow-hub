@@ -45,6 +45,9 @@ const meta = {
     loaders: [],
     onSaveLoader: () => Promise.resolve(null),
     onDeleteLoader: () => Promise.resolve(null),
+    recipes: [],
+    onSaveRecipe: () => Promise.resolve(null),
+    onDeleteRecipe: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (

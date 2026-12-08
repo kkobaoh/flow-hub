@@ -461,6 +461,24 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       }
       world.loaders = world.loaders.filter((l) => l.id !== command.id);
       return 'saved';
+    case 'addRecipe':
+      if (world.recipes.some((r) => r.id === command.recipe.id)) {
+        return 'alreadyRegistered';
+      }
+      world.recipes = [...world.recipes, command.recipe];
+      return 'saved';
+    case 'editRecipe':
+      if (!world.recipes.some((r) => r.id === command.recipe.id)) {
+        return 'notFound';
+      }
+      world.recipes = world.recipes.map((r) => (r.id === command.recipe.id ? command.recipe : r));
+      return 'saved';
+    case 'deleteRecipe':
+      if (!world.recipes.some((r) => r.id === command.id)) {
+        return 'notFound';
+      }
+      world.recipes = world.recipes.filter((r) => r.id !== command.id);
+      return 'saved';
     case 'addDeviceWork':
       if (world.deviceWorkSettings.some((w) => w.device === command.setting.device)) {
         return 'alreadyRegistered';

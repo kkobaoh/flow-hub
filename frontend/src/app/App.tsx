@@ -412,6 +412,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             loaders={server.configuration.snapshot.loaders}
             onSaveLoader={(existing, loader) => operateConfiguration({ kind: existing ? 'editLoader' : 'addLoader', loader })}
             onDeleteLoader={(id) => operateConfiguration({ kind: 'deleteLoader', id })}
+            recipes={server.configuration.snapshot.recipes}
+            onSaveRecipe={(existing, recipe) => operateConfiguration({ kind: existing ? 'editRecipe' : 'addRecipe', recipe })}
+            onDeleteRecipe={(id) => operateConfiguration({ kind: 'deleteRecipe', id })}
           />
         );
       case 'users':

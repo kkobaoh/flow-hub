@@ -28,7 +28,10 @@ import {
   nameOnlyProblem,
   deviceWorkProblem,
   loaderProblem,
+  recipeProblems,
   workFormName,
+  type RecipeConfig,
+  type RecipeStepDevice,
   type LoaderConfig,
   type LoaderDraft,
   type LoaderToSave,
@@ -73,6 +76,8 @@ export interface ToolSettingsPageProps {
   readonly deviceWorkSettings: readonly DeviceWorkSetting[];
   /** ローダー（シリアルナンバーの順）。 */
   readonly loaders: readonly LoaderConfig[];
+  /** レシピ（名前の順）。 */
+  readonly recipes: readonly RecipeConfig[];
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -107,9 +112,12 @@ export interface ToolSettingsPageProps {
   /** ローダーを加える（existing が false）か、変える（true）。 */
   readonly onSaveLoader: (existing: boolean, loader: LoaderToSave) => Promise<string | null>;
   readonly onDeleteLoader: (id: string) => Promise<string | null>;
+  /** レシピを加える（existing が false）か、直す（true）。 */
+  readonly onSaveRecipe: (existing: boolean, recipe: RecipeConfig) => Promise<string | null>;
+  readonly onDeleteRecipe: (id: string) => Promise<string | null>;
 }
 
-type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'deviceWork' | 'loader' | 'workSize' | 'frameType';
+type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'deviceWork' | 'loader' | 'recipe' | 'workSize' | 'frameType';
 
 const TABS: readonly (readonly [Tab, string])[] = [
   ['process', '加工の種類'],
@@ -120,6 +128,7 @@ const TABS: readonly (readonly [Tab, string])[] = [
   ['station', 'ステーション'],
   ['deviceWork', '装置のワーク'],
   ['loader', 'ローダー'],
+  ['recipe', 'レシピ'],
   ['workSize', 'ワークのサイズ'],
   ['frameType', 'フレームの種類'],
 ];
@@ -130,6 +139,7 @@ type Dialog =
   | { readonly kind: 'deviceWork'; readonly device: string; readonly target: DeviceWorkSetting | null }
   | { readonly kind: 'removeDeviceWork'; readonly device: string }
   | { readonly kind: 'loader'; readonly target: LoaderConfig | null }
+  | { readonly kind: 'recipe'; readonly target: RecipeConfig | null }
   | { readonly kind: 'consumableKind'; readonly target: ConsumableKindConfig }
   | { readonly kind: 'plate'; readonly target: PlateTypeConfig | null }
   | { readonly kind: 'variety'; readonly target: Variety | null }
@@ -148,6 +158,7 @@ const TAB_PERMISSIONS: Readonly<Record<Tab, { readonly add: Permission | null; r
   station: { add: 'stationAdd', edit: 'stationEdit', delete: 'stationDelete' },
   deviceWork: { add: 'deviceWorkSettingAdd', edit: 'deviceWorkSettingEdit', delete: 'deviceWorkSettingDelete' },
   loader: { add: 'loaderAdd', edit: 'loaderEdit', delete: 'loaderDelete' },
+  recipe: { add: 'recipeAdd', edit: 'recipeEdit', delete: 'recipeDelete' },
   workSize: { add: 'workSizeAdd', edit: null, delete: 'workSizeDelete' },
   frameType: { add: 'frameTypeAdd', edit: null, delete: 'frameTypeDelete' },
 };
@@ -325,6 +336,31 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
                   null,
                   () => setDialog({ kind: 'loader', target: l }),
                   () => askDelete('ローダー', l.id, () => void send(() => props.onDeleteLoader(l.id))),
+                )}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+
+      {tab === 'recipe' && (
+        <Table
+          note="レシピは、ワークを運ぶ装置の順と、装置ごとのデバイスデータの名前です。工程には、ワークを扱う装置で、装置の種類が同じものだけを並べられます。前の工程の装置が出す形と、次の工程の装置が受け取る形が合わないレシピは保存できません。直しても、加工の途中のワークは入庫したときのレシピのままです。"
+          addLabel="レシピを加える"
+          allowed={canAdd && serverEnabled}
+          onAdd={() => setDialog({ kind: 'recipe', target: null })}
+          columns={['レシピ', '工程']}
+          notice={noticeLine}
+        >
+          {props.recipes.map((r) => (
+            <tr key={r.id} className="border-b border-disabled-border">
+              <td className={`${td} font-bold`}>{r.id}</td>
+              <td className={td}>{r.steps.map((step, i) => `${i + 1}. ${step.map((d) => d.device).join('・')}`).join(' → ')}</td>
+              <td className="px-3 py-1.5">
+                {rowActions(
+                  null,
+                  () => setDialog({ kind: 'recipe', target: r }),
+                  () => askDelete('レシピ', r.id, () => void send(() => props.onDeleteRecipe(r.id))),
                 )}
               </td>
             </tr>
@@ -567,6 +603,20 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
             const existing = dialog.target !== null;
             close();
             void send(() => props.onSaveLoader(existing, loader));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'recipe' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <RecipeDialog
+          target={dialog.target}
+          existing={props.recipes.map((r) => r.id)}
+          devices={props.devices}
+          settings={props.deviceWorkSettings}
+          onSave={(recipe) => {
+            const existing = dialog.target !== null;
+            close();
+            void send(() => props.onSaveRecipe(existing, recipe));
           }}
           onCancel={close}
         />
@@ -815,6 +865,79 @@ function ProcessKindDialog({
     <FormDialog title="加工の種類を加える" onCancel={onCancel}>
       <TextField label="加工の種類の名前" value={name} onChange={setName} />
       <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
+    </FormDialog>
+  );
+}
+
+/** レシピを作る・直す。工程を足して、工程ごとに装置とデバイスデータの名前を並べる。合わないところは、工程ごとに出す。 */
+function RecipeDialog({
+  target,
+  existing,
+  devices,
+  settings,
+  onSave,
+  onCancel,
+}: {
+  readonly target: RecipeConfig | null;
+  readonly existing: readonly string[];
+  readonly devices: readonly DeviceConfig[];
+  readonly settings: readonly DeviceWorkSetting[];
+  readonly onSave: (recipe: RecipeConfig) => void;
+  readonly onCancel: () => void;
+}) {
+  const blank: RecipeStepDevice = { device: '', data: '' };
+  const [id, setId] = useState(target?.id ?? '');
+  const [steps, setSteps] = useState<readonly (readonly RecipeStepDevice[])[]>(target?.steps ?? [[blank]]);
+  const draft = { id: id.trim(), steps: steps.map((step) => step.map((d) => ({ device: d.device, data: d.data.trim() }))) };
+  const problems = recipeProblems(draft, existing, target === null, settings, devices);
+  // 選べるのは、ワークを扱う装置（シリアルナンバーの順）
+  const choices = settings.map((s) => s.device).sort((a, b) => a.localeCompare(b));
+  const setStep = (i: number, next: readonly RecipeStepDevice[]) => setSteps((all) => all.map((s, k) => (k === i ? next : s)));
+  return (
+    <FormDialog title={target === null ? 'レシピを加える' : `${target.id} を直す`} onCancel={onCancel}>
+      {target === null && <TextField label="レシピの名前" value={id} onChange={setId} />}
+      {steps.map((step, i) => (
+        <fieldset key={i} className="flex flex-col gap-2 rounded-md border border-line p-3">
+          <legend className="px-1 text-sm font-bold">工程{i + 1}</legend>
+          {step.map((d, j) => (
+            <div key={j} className="flex flex-wrap items-end gap-2">
+              <Choice
+                label={`工程${i + 1} の装置${j + 1}`}
+                value={d.device}
+                options={choices}
+                onChange={(device) => setStep(i, step.map((x, k) => (k === j ? { ...x, device } : x)))}
+              />
+              <TextField
+                label={`工程${i + 1} の装置${j + 1} のデバイスデータの名前`}
+                value={d.data}
+                onChange={(data) => setStep(i, step.map((x, k) => (k === j ? { ...x, data } : x)))}
+              />
+              <button type="button" className={plainButton} disabled={step.length === 1} onClick={() => setStep(i, step.filter((_, k) => k !== j))}>
+                この装置を外す
+              </button>
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <button type="button" className={plainButton} onClick={() => setStep(i, [...step, blank])}>
+              装置を足す
+            </button>
+            <button type="button" className={plainButton} disabled={steps.length === 1} onClick={() => setSteps((all) => all.filter((_, k) => k !== i))}>
+              この工程を外す
+            </button>
+          </div>
+        </fieldset>
+      ))}
+      <button type="button" className={plainButton} onClick={() => setSteps((all) => [...all, [blank]])}>
+        工程を足す
+      </button>
+      {problems.length > 1 && (
+        <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm font-bold text-attention">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      <FormFooter problem={problems[0] ?? null} saveLabel="レシピを保存する" onCancel={onCancel} onSave={() => onSave(draft)} />
     </FormDialog>
   );
 }

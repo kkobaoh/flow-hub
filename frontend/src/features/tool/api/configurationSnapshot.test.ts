@@ -22,6 +22,7 @@ const wire = {
     { serialNumber: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
     { serialNumber: 'LD0002', panel: 'L2', input: null, output: null, capacity: null },
   ],
+  recipes: [{ id: 'R1', steps: [[{ serialNumber: 'AA0001', deviceData: 'cut-12' }]] }],
 };
 
 describe('parseConfiguration', () => {
@@ -51,6 +52,7 @@ describe('parseConfiguration', () => {
         { id: 'LD0001', panel: 'L1', setting: { input: 'bare', output: 'framed', capacity: 3 } },
         { id: 'LD0002', panel: 'L2', setting: null },
       ],
+      recipes: [{ id: 'R1', steps: [[{ device: 'AA0001', data: 'cut-12' }]] }],
     });
   });
 
@@ -78,6 +80,8 @@ describe('parseConfiguration', () => {
     ['ワークのサイズが並びでない', { ...wire, workSizes: '12インチ' }],
     ['フレームの種類が空', { ...wire, frameTypes: [''] }],
     ['装置のワークの形が違う', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'box', output: 'bare', capacity: 1 }] }],
+    ['レシピの工程が空', { ...wire, recipes: [{ id: 'R1', steps: [[]] }] }],
+    ['レシピのデバイスデータの名前がない', { ...wire, recipes: [{ id: 'R1', steps: [[{ serialNumber: 'AA0001' }]] }] }],
     ['ローダーの形が違う', { ...wire, loaders: [{ serialNumber: 'LD0001', panel: 'L1', input: 'box', output: 'bare', capacity: 1 }] }],
     ['ローダーの受け渡しパネルがない', { ...wire, loaders: [{ serialNumber: 'LD0001', input: 'bare', output: 'bare', capacity: 1 }] }],
     ['装置のワークの持てる数が 0', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'bare', capacity: 0 }] }],
@@ -161,6 +165,28 @@ describe('configurationRequest（ワークの設定）', () => {
     expect(configurationRequest({ kind: 'deleteLoader', id: 'LD0001' })).toEqual({ path: '/configuration/loaders/LD0001/delete', body: {} });
     expect(configurationNotice({ kind: 'addLoader', loader }, 'panelUnavailable')).toBe(
       'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています。表示を確かめてください。',
+    );
+  });
+
+  it('レシピを加える・直す・消す', () => {
+    const recipe = { id: 'R1', steps: [[{ device: 'FR0001', data: 'a' }], [{ device: 'DC0001', data: 'b' }, { device: 'DC0002', data: 'c' }]] };
+    expect(configurationRequest({ kind: 'addRecipe', recipe })).toEqual({
+      path: '/configuration/recipes',
+      body: {
+        id: 'R1',
+        steps: [[{ serialNumber: 'FR0001', deviceData: 'a' }], [{ serialNumber: 'DC0001', deviceData: 'b' }, { serialNumber: 'DC0002', deviceData: 'c' }]],
+      },
+    });
+    expect(configurationRequest({ kind: 'editRecipe', recipe })).toEqual({
+      path: '/configuration/recipes/R1/edit',
+      body: { steps: [[{ serialNumber: 'FR0001', deviceData: 'a' }], [{ serialNumber: 'DC0001', deviceData: 'b' }, { serialNumber: 'DC0002', deviceData: 'c' }]] },
+    });
+    expect(configurationRequest({ kind: 'deleteRecipe', id: 'R1' })).toEqual({ path: '/configuration/recipes/R1/delete', body: {} });
+    expect(configurationNotice({ kind: 'addRecipe', recipe }, 'recipeInvalid')).toBe(
+      'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした。表示を確かめてください。',
+    );
+    expect(configurationNotice({ kind: 'deleteDeviceWork', device: 'FR0001' }, 'inUse')).toBe(
+      'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした。',
     );
   });
 
