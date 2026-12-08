@@ -133,7 +133,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var trafficStore = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         // 装置の登録（Equipment）を先に開く。消耗品の管理は、装置の受け渡しパネルを、ここから読む
-        var deviceRegistry = await EquipmentDatabase.OpenDevicesAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
+        var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, deviceRegistry, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
         if (settings.InitialDataPath is { } initialData)
@@ -150,7 +150,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
-        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry)
+        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry)
         {
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,

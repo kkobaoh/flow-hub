@@ -9,17 +9,20 @@ namespace FlowHub.Equipment;
 /// </summary>
 public static class InMemoryEquipment
 {
-    /// <summary>まだ何も登録していない、DB に残さない装置の登録。</summary>
-    public static IDeviceRegistry CreateDevices() => new DeviceRegistry(new InMemoryDeviceRegistryRepository());
+    /// <summary>まだ何も登録していない、DB に残さない受け渡す相手（装置、ステーション）の登録。</summary>
+    public static IEquipmentRegistry Create() => new EquipmentRegistry(new InMemoryEquipmentRepository());
 
-    /// <summary>何も残さない保存先（登録は、<see cref="DeviceRegistry"/> がメモリに持つ）。</summary>
-    private sealed class InMemoryDeviceRegistryRepository : IDeviceRegistryRepository
+    /// <summary>何も残さない保存先（登録は、<see cref="EquipmentRegistry"/> がメモリに持つ）。</summary>
+    private sealed class InMemoryEquipmentRepository : IEquipmentRepository
     {
-        public Task<IReadOnlyList<DeviceRegistration>> LoadAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<DeviceRegistration>>([]);
+        public Task<EquipmentRegistrations> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(EquipmentRegistrations.Empty);
 
         public Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveAsync(StationRegistration station, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

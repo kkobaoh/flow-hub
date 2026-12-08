@@ -57,7 +57,8 @@ public sealed partial class ConsumablesService(
     TimeProvider timeProvider,
     IConsumablesPersistence? persistence = null,
     IConsumableHistoryStore? history = null,
-    IDeviceRegistry? deviceRegistry = null) : IConsumablesPlanning, IDisposable
+    IDeviceRegistry? deviceRegistry = null,
+    IStationRegistry? stationRegistry = null) : IConsumablesPlanning, IDisposable
 {
     /// <summary>消耗品のこれまでの動きの保存先。省略したら、残さない。</summary>
     /// <summary>受け渡しの許可を断った搬送と、そのときの頼み（頼み直しに使う）と、最後に断ったわけ。許可するか取りやめたら忘れる。メモリーにだけ持つ。</summary>

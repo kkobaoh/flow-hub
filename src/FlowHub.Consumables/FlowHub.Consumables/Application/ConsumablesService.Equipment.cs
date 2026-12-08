@@ -58,7 +58,7 @@ public sealed partial class ConsumablesService
                     return ConfigurationChangeResult.KindRequired;
                 }
 
-                var registered = await deviceRegistry.AddAsync(new DeviceRegistration(layout.Id, layout.TransferPanel, resolved), AvailableForDevices(transferPanels), cancellationToken).ConfigureAwait(false);
+                var registered = await deviceRegistry.AddAsync(new DeviceRegistration(layout.Id, layout.TransferPanel, resolved), transferPanels, cancellationToken).ConfigureAwait(false);
                 if (DeviceRegistrations.Refusal(registered) is { } refusal)
                 {
                     return refusal;
@@ -78,7 +78,7 @@ public sealed partial class ConsumablesService
                     throw;
                 }
 
-                return new RegistrationDiverged(layout.Id, DeviceRegistrationDivergence.AddedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
+                return new DeviceRegistrationLeft(layout.Id, RegistrationDivergence.AddedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
             _catalog.PutDevice(layout);
@@ -151,7 +151,7 @@ public sealed partial class ConsumablesService
                 }
 
                 var next = new DeviceRegistration(layout.Id, layout.TransferPanel, kind is KindGiven { Kind: var given } ? given : current.Kind);
-                var registered = await deviceRegistry.UpdateAsync(next, AvailableForDevices(transferPanels), cancellationToken).ConfigureAwait(false);
+                var registered = await deviceRegistry.UpdateAsync(next, transferPanels, cancellationToken).ConfigureAwait(false);
                 if (DeviceRegistrations.Refusal(registered) is { } refusal)
                 {
                     return refusal;
@@ -174,7 +174,7 @@ public sealed partial class ConsumablesService
                     throw;
                 }
 
-                return new RegistrationDiverged(layout.Id, DeviceRegistrationDivergence.ChangedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
+                return new DeviceRegistrationLeft(layout.Id, RegistrationDivergence.ChangedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
             _catalog.PutDevice(layout);
@@ -215,7 +215,7 @@ public sealed partial class ConsumablesService
                 && await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(device, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {
                 // 消耗品の設定は消えたが、登録から消せなかった（消耗品の設定のない装置として登録に残る。知らせて、人が消し直す）
-                return new RegistrationDiverged(device, DeviceRegistrationDivergence.RemovedSettingsOnly, removeFailure, ConsumablesChanged: true);
+                return new DeviceRegistrationLeft(device, RegistrationDivergence.RemovedSettingsOnly, removeFailure, ConsumablesChanged: true);
             }
 
             return ConfigurationChangeResult.Saved;
@@ -225,7 +225,7 @@ public sealed partial class ConsumablesService
     /// 装置の登録へ書く（取り消し、消すなど、消耗品の設定と揃えるための書き込み）。失敗したら、その例外を返す（成功なら null）。
     /// 書けたかどうかは、ずれとして呼んだ側が知らせる。
     /// </summary>
-    private static async Task<Exception?> UndoRegistrationAsync(Func<Task<DeviceRegistrationResult>> write)
+    private static async Task<Exception?> UndoRegistrationAsync(Func<Task<RegistrationResult>> write)
     {
         try
         {
@@ -238,12 +238,15 @@ public sealed partial class ConsumablesService
         }
     }
 
-    /// <summary>ステーションを加える（何台でも）。</summary>
+    /// <summary>
+    /// ステーションを加える（何台でも）。ステーションの登録（Equipment）につないでいれば、装置と同じく、ロックの中で先に登録へ書き、
+    /// 消耗品の設定を保存できなかったら登録を取り消す（取り消せなければ、ずれを知らせる）。
+    /// </summary>
     public Task<ConfigurationChangeResult> AddStationAsync(StationLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return ChangeConfigurationAsync($"station:{layout.Id}", () =>
+        return ChangeConfigurationAsync($"station:{layout.Id}", async () =>
         {
             if (_catalog.Stations.ContainsKey(layout.Id))
             {
@@ -255,18 +258,41 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.PanelUnavailable;
             }
 
-            _persistence.SaveStation(layout);
+            if (stationRegistry is not null
+                && DeviceRegistrations.Refusal(await stationRegistry.AddAsync(new StationRegistration(layout.Id, layout.TransferPanel), transferPanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
+            {
+                return refusal;
+            }
+
+            try
+            {
+                _persistence.SaveStation(layout);
+            }
+            catch (Exception saveFailure) when (stationRegistry is not null)
+            {
+                var undoFailure = await UndoRegistrationAsync(() => stationRegistry.RemoveAsync(layout.Id, CancellationToken.None)).ConfigureAwait(false);
+                if (undoFailure is null)
+                {
+                    throw;
+                }
+
+                return new StationRegistrationLeft(layout.Id, RegistrationDivergence.AddedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
+            }
+
             _catalog.PutStation(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
 
-    /// <summary>ステーションの受け渡しパネルを変える（使われていないときだけ）。</summary>
+    /// <summary>
+    /// ステーションの受け渡しパネルと扱う消耗品の種類を変える（受け渡しパネルは、使われていないときだけ）。
+    /// 受け渡しパネルを変えるときは、先にステーションの登録（Equipment）を変え、消耗品の設定を保存できなかったら、もとに戻す。
+    /// </summary>
     public Task<ConfigurationChangeResult> UpdateStationAsync(StationLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return ChangeConfigurationAsync($"station:{layout.Id}", () =>
+        return ChangeConfigurationAsync($"station:{layout.Id}", async () =>
         {
             if (!_catalog.Stations.TryGetValue(layout.Id, out var before))
             {
@@ -296,15 +322,40 @@ public sealed partial class ConsumablesService
                 }
             }
 
-            _persistence.SaveStation(layout);
+            var registry = before.TransferPanel != layout.TransferPanel ? stationRegistry : null;
+            if (registry is not null
+                && DeviceRegistrations.Refusal(await registry.UpdateAsync(new StationRegistration(layout.Id, layout.TransferPanel), transferPanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
+            {
+                return refusal;
+            }
+
+            try
+            {
+                _persistence.SaveStation(layout);
+            }
+            catch (Exception saveFailure) when (registry is not null)
+            {
+                var undoFailure = await UndoRegistrationAsync(
+                    () => registry.UpdateAsync(new StationRegistration(before.Id, before.TransferPanel), new HashSet<PanelId> { before.TransferPanel }, CancellationToken.None)).ConfigureAwait(false);
+                if (undoFailure is null)
+                {
+                    throw;
+                }
+
+                return new StationRegistrationLeft(layout.Id, RegistrationDivergence.ChangedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
+            }
+
             _catalog.PutStation(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
 
-    /// <summary>ステーションを消す（使われていないときだけ）。</summary>
+    /// <summary>
+    /// ステーションを消す（使われていないときだけ）。消耗品の設定を先に消し、そのあとステーションの登録（Equipment）から消す
+    /// （登録から消せなければ、消耗品の設定のないステーションとして登録に残り、ずれを知らせる）。
+    /// </summary>
     public Task<ConfigurationChangeResult> DeleteStationAsync(StationSerialNumber station, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"station:{station}", () =>
+        ChangeConfigurationAsync($"station:{station}", async () =>
         {
             if (!_catalog.Stations.ContainsKey(station))
             {
@@ -319,6 +370,12 @@ public sealed partial class ConsumablesService
             _persistence.DeleteStation(station);
             _stationPlates.ForgetStation(station);
             _catalog.RemoveStation(station);
+            if (stationRegistry is not null
+                && await UndoRegistrationAsync(() => stationRegistry.RemoveAsync(station, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
+            {
+                return new StationRegistrationLeft(station, RegistrationDivergence.RemovedSettingsOnly, removeFailure, ConsumablesChanged: true);
+            }
+
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
 
@@ -340,13 +397,6 @@ public sealed partial class ConsumablesService
             .OrderBy(s => s.Id.Value, StringComparer.Ordinal)
             .Select(s => new StationConfigurationView(s.Id, s.TransferPanel, IsStationInUse(s.Id)) { Kinds = s.Kinds })
             .ToArray();
-
-    /// <summary>
-    /// 装置の登録（Equipment）に渡す、装置が使ってよい受け渡しパネル：公開中のマップの受け渡しパネルから、ステーションが使っているものを除く
-    /// （装置どうしの重なりは、登録が確かめる）。
-    /// </summary>
-    private HashSet<PanelId> AvailableForDevices(IReadOnlySet<PanelId> transferPanels) =>
-        [.. transferPanels.Where(panel => _catalog.Stations.Values.All(s => s.TransferPanel != panel))];
 
     /// <summary>公開中のマップの受け渡しパネルで、ほかの装置もステーションも使っていないか。</summary>
     private bool IsPanelAvailable(PanelId panel, IReadOnlySet<PanelId> transferPanels) =>

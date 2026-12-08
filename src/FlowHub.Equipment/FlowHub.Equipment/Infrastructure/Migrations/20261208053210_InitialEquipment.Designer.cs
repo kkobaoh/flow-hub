@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Equipment.Infrastructure.Migrations
 {
     [DbContext(typeof(EquipmentDbContext))]
-    [Migration("20261207232232_InitialEquipment")]
+    [Migration("20261208053210_InitialEquipment")]
     partial class InitialEquipment
     {
         /// <inheritdoc />
@@ -44,6 +44,22 @@ namespace FlowHub.Equipment.Infrastructure.Migrations
                     b.HasKey("SerialNumber");
 
                     b.ToTable("devices", "equipment");
+                });
+
+            modelBuilder.Entity("FlowHub.Equipment.Infrastructure.StationRow", b =>
+                {
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TransferPanel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("SerialNumber");
+
+                    b.ToTable("stations", "equipment");
                 });
 #pragma warning restore 612, 618
         }

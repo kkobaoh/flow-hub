@@ -57,7 +57,7 @@ internal static partial class InitialDataSeeder
         IMapEditor map,
         ITrafficStore traffic,
         IDispatchingRegistry dispatching,
-        IDeviceRegistry devices,
+        IEquipmentRegistry devices,
         IConsumablesStore consumables,
         MapValidationOptions mapValidation,
         ILogger logger,
@@ -72,7 +72,8 @@ internal static partial class InitialDataSeeder
         var empty = map.Current is NoPublishedMap
             && await traffic.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await dispatching.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
-            && devices.List().Count == 0
+            && devices.ListDevices().Count == 0
+            && devices.ListStations().Count == 0
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);
         if (!empty)
         {
@@ -119,14 +120,14 @@ internal static partial class InitialDataSeeder
             await consumables.AddVarietyAsync(variety.Variety, variety.Kind, cancellationToken).ConfigureAwait(false);
         }
 
-        // 装置は、先に装置の登録（Equipment）へ入れ、そのあと消耗品の設定（ストッカー、置き場所）を入れる
-        var devicePanels = configuration.Devices.Select(d => d.TransferPanel).ToHashSet();
+        // 装置とステーションは、先に登録（Equipment）へ入れ、そのあと消耗品の設定を入れる
+        var devicePanels = configuration.Devices.Select(d => d.TransferPanel).Concat(configuration.Stations.Select(s => s.TransferPanel)).ToHashSet();
         foreach (var device in configuration.Devices)
         {
             var registered = await devices.AddAsync(new DeviceRegistration(device.Id, device.TransferPanel, data.DeviceKinds[device.Id]), devicePanels, cancellationToken).ConfigureAwait(false);
-            if (registered != DeviceRegistrationResult.Saved)
+            if (registered != RegistrationResult.Saved)
             {
-                throw new InvalidDataException($"初期データの装置 {device.Id} を、装置の登録に入れられませんでした（{registered}）。受け渡しパネルが、ほかの装置と重なっていないか確かめてください。");
+                throw new InvalidDataException($"初期データの装置 {device.Id} を、装置の登録に入れられませんでした（{registered}）。受け渡しパネルが、ほかの装置やステーションと重なっていないか確かめてください。");
             }
 
             await consumables.AddDeviceAsync(device, cancellationToken).ConfigureAwait(false);
@@ -134,6 +135,12 @@ internal static partial class InitialDataSeeder
 
         foreach (var station in configuration.Stations)
         {
+            var registered = await devices.AddAsync(new StationRegistration(station.Id, station.TransferPanel), devicePanels, cancellationToken).ConfigureAwait(false);
+            if (registered != RegistrationResult.Saved)
+            {
+                throw new InvalidDataException($"初期データのステーション {station.Id} を、ステーションの登録に入れられませんでした（{registered}）。受け渡しパネルが、ほかの装置やステーションと重なっていないか確かめてください。");
+            }
+
             await consumables.AddStationAsync(station, cancellationToken).ConfigureAwait(false);
         }
 

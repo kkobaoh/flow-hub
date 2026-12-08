@@ -20,19 +20,19 @@ public static class ConsumablesDatabase
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
-    /// <param name="devices">
-    /// 装置の登録（Equipment）。装置の受け渡しパネルは、ここから読む（消耗品の管理の DB には持たない）。
-    /// 登録にある装置が、消耗品の管理の装置になる。
+    /// <param name="equipment">
+    /// 受け渡す相手の登録（Equipment）。装置とステーションの受け渡しパネルは、ここから読む（消耗品の管理の DB には持たない）。
+    /// 登録にある装置とステーションが、消耗品の管理の装置とステーションになる。
     /// </param>
     public static async Task<IConsumablesStore> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
-        IDeviceDirectory devices,
+        IEquipmentDirectory equipment,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
-        ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(equipment);
 
         var builder = new DbContextOptionsBuilder<ConsumablesDbContext>();
         configure(builder);
@@ -43,7 +43,7 @@ public static class ConsumablesDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        return new DbConsumablesStore(() => new ConsumablesDbContext(options), devices);
+        return new DbConsumablesStore(() => new ConsumablesDbContext(options), equipment);
     }
 }
 
@@ -54,12 +54,12 @@ public static class ConsumablesDatabase
 internal sealed class DbConsumablesStore : IConsumablesStore
 {
     private readonly Func<ConsumablesDbContext> _createContext;
-    private readonly IDeviceDirectory _deviceDirectory;
+    private readonly IEquipmentDirectory _equipment;
 
-    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext, IDeviceDirectory deviceDirectory)
+    internal DbConsumablesStore(Func<ConsumablesDbContext> createContext, IEquipmentDirectory equipment)
     {
         _createContext = createContext;
-        _deviceDirectory = deviceDirectory;
+        _equipment = equipment;
     }
 
     // ---- これまでの動き ----
@@ -197,7 +197,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(layout);
 
         await using var context = _createContext();
-        context.Stations.Add(new StationRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value });
+        context.Stations.Add(new StationRow { Id = layout.Id.Value });
         context.StationKinds.AddRange(KindRows(layout));
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -234,11 +234,20 @@ internal sealed class DbConsumablesStore : IConsumablesStore
 
         // 装置は、装置の登録（Equipment）にあるもの。受け渡しパネルは登録から、ストッカーと置き場所は、ここの DB から読む。
         // 登録にあって、ここに設定のない装置は、ストッカーも置き場所もない装置（ワークだけの装置など）にする
-        var registered = _deviceDirectory.List();
+        var registered = _equipment.ListDevices();
         var unregistered = devices.Select(d => d.Id).Except(registered.Select(r => r.SerialNumber.Value), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (unregistered.Length > 0)
         {
             throw new InvalidOperationException($"消耗品の設定のある装置（{string.Join("、", unregistered)}）が、装置の登録（Equipment）にありません。");
+        }
+
+        // ステーションも同じ：登録にあるもの。受け渡しパネルは登録から、扱う消耗品の種類は、ここの DB から読む。
+        // 登録にあって、ここに設定のないステーションは、扱う種類のないステーションにする
+        var registeredStations = _equipment.ListStations();
+        var unregisteredStations = stations.Select(s => s.Id).Except(registeredStations.Select(r => r.SerialNumber.Value), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (unregisteredStations.Length > 0)
+        {
+            throw new InvalidOperationException($"消耗品の設定のあるステーション（{string.Join("、", unregisteredStations)}）が、ステーションの登録（Equipment）にありません。");
         }
 
         var platePlaces = devices.ToDictionary(d => d.Id, d => d.PlatePlaces, StringComparer.Ordinal);
@@ -254,12 +263,12 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                     SlotRanks = slotRanks.Where(s => s.DeviceSerialNumber == r.SerialNumber.Value).ToDictionary(s => new SlotRef(s.StockerNumber, s.SlotNumber), s => s.Rank),
                 })
                 .ToArray(),
-            Stations: stations
-                .OrderBy(s => s.Id, StringComparer.Ordinal)
-                .Select(s => new StationLayout(
-                    new StationSerialNumber(s.Id),
-                    new PanelId(s.TransferPanel),
-                    [.. stationKinds.Where(k => k.StationSerialNumber == s.Id).Select(k => ConsumableKind.FromId(k.KindId))]))
+            Stations: registeredStations
+                .OrderBy(r => r.SerialNumber.Value, StringComparer.Ordinal)
+                .Select(r => new StationLayout(
+                    r.SerialNumber,
+                    r.TransferPanel,
+                    [.. stationKinds.Where(k => k.StationSerialNumber == r.SerialNumber.Value).Select(k => ConsumableKind.FromId(k.KindId))]))
                 .ToArray(),
             ProcessTypes: processTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)
@@ -576,14 +585,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         ArgumentNullException.ThrowIfNull(layout);
 
         using var context = _createContext();
-        var row = context.Stations.Find(layout.Id.Value);
-        if (row is null)
+        if (context.Stations.Find(layout.Id.Value) is null)
         {
-            context.Stations.Add(new StationRow { Id = layout.Id.Value, TransferPanel = layout.TransferPanel.Value });
-        }
-        else
-        {
-            row.TransferPanel = layout.TransferPanel.Value;
+            context.Stations.Add(new StationRow { Id = layout.Id.Value });
         }
 
         context.StationKinds.RemoveRange(context.StationKinds.Where(k => k.StationSerialNumber == layout.Id.Value));

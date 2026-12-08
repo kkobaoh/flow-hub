@@ -59,6 +59,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new StockerJammedNotifier(loggerFactory.CreateLogger<StockerJammedNotifier>(), notices));
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new DeviceRegistrationDivergedNotifier(loggerFactory.CreateLogger<DeviceRegistrationDivergedNotifier>(), notices));
+        subscriptions.Subscribe(() => new StationRegistrationDivergedNotifier(loggerFactory.CreateLogger<StationRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationPickFailedNotifier(loggerFactory.CreateLogger<StationPickFailedNotifier>(), notices));
@@ -540,11 +541,11 @@ internal sealed partial class DeviceRegistrationDivergedNotifier(ILogger<DeviceR
         var device = integrationEvent.Device.ToString();
         var text = integrationEvent.Divergence switch
         {
-            DeviceRegistrationDivergence.AddedWithoutSettings =>
+            RegistrationDivergence.AddedWithoutSettings =>
                 $"装置 {device} を加えるときに、消耗品の設定を保存できず、装置の登録も取り消せませんでした。装置 {device} は、消耗品の設定（ストッカー、置き場所）のない装置として残っています。設定し直すか、消してください。",
-            DeviceRegistrationDivergence.ChangedWithoutSettings =>
+            RegistrationDivergence.ChangedWithoutSettings =>
                 $"装置 {device} を変えるときに、消耗品の設定を保存できず、装置の登録（受け渡しパネル、装置の種類）も戻せませんでした。登録だけが変わり、消耗品の設定は前のままです。設定し直してください。",
-            DeviceRegistrationDivergence.RemovedSettingsOnly =>
+            RegistrationDivergence.RemovedSettingsOnly =>
                 $"装置 {device} を消すときに、消耗品の設定は消しましたが、装置の登録から消せませんでした。装置 {device} は、消耗品の設定のない装置として残っています。もう一度消してください。",
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
@@ -554,6 +555,32 @@ internal sealed partial class DeviceRegistrationDivergedNotifier(ILogger<DeviceR
 
     [LoggerMessage(Level = LogLevel.Error, Message = "装置 {Device} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string device, string divergence, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ステーションの登録（Equipment）と消耗品の設定が、ずれたまま残った（ユーザーがステーションを設定し直すか消す）。</summary>
+internal sealed partial class StationRegistrationDivergedNotifier(ILogger<StationRegistrationDivergedNotifier> logger, INoticeBoard notices) : IEventSubscriber<StationRegistrationDiverged>
+{
+    public Task HandleAsync(StationRegistrationDiverged integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var station = integrationEvent.Station.ToString();
+        var text = integrationEvent.Divergence switch
+        {
+            RegistrationDivergence.AddedWithoutSettings =>
+                $"ステーション {station} を加えるときに、消耗品の設定を保存できず、ステーションの登録も取り消せませんでした。ステーション {station} は、扱う消耗品の種類のないステーションとして残っています。設定し直すか、消してください。",
+            RegistrationDivergence.ChangedWithoutSettings =>
+                $"ステーション {station} を変えるときに、消耗品の設定を保存できず、ステーションの登録（受け渡しパネル）も戻せませんでした。登録だけが変わり、消耗品の設定は前のままです。設定し直してください。",
+            RegistrationDivergence.RemovedSettingsOnly =>
+                $"ステーション {station} を消すときに、消耗品の設定は消しましたが、ステーションの登録から消せませんでした。ステーション {station} は、扱う消耗品の種類のないステーションとして残っています。もう一度消してください。",
+            _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
+        };
+        Log(logger, station, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync("ステーションの登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "ステーション {Station} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string station, string divergence, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>消耗品の搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>

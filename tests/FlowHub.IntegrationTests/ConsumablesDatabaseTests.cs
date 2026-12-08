@@ -37,6 +37,7 @@ public class ConsumablesDatabaseTests
         await store.AddVarietyAsync(new VarietyId("C"), ConsumableKind.Cutter, Token);
         await Devices.AddAsync(new DeviceRegistration(Device, new PanelId("D"), new DeviceKind("K")), new HashSet<PanelId> { new("D") }, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3], PlatePlaces: 2) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
+        await Devices.AddAsync(new StationRegistration(new StationSerialNumber("S1"), new PanelId("S")), new HashSet<PanelId> { new("S") }, Token);
         await store.AddStationAsync(new StationLayout(new StationSerialNumber("S1"), new PanelId("S"), [ConsumableKind.Peeler]), Token);
         var places = new Dictionary<int, PlatePlaceSetting>
         {
@@ -89,7 +90,7 @@ public class ConsumablesDatabaseTests
     }
 
     /// <summary>装置の登録（Equipment）。テストの間、同じ登録を使う（装置の受け渡しパネルは、ここから読む）。</summary>
-    private static readonly IDeviceRegistry Devices = InMemoryEquipment.CreateDevices();
+    private static readonly IEquipmentRegistry Devices = InMemoryEquipment.Create();
 
     private static Task<IConsumablesStore> OpenAsync(DatabaseOptions options) =>
         ConsumablesDatabase.OpenAsync(

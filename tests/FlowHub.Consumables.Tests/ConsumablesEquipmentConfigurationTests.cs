@@ -155,7 +155,18 @@ public class ConsumablesEquipmentConfigurationTests
 
         public void DeleteDevice(DeviceSerialNumber device) => Calls.Add($"device- {device}");
 
-        public void SaveStation(StationLayout layout) => Calls.Add($"station {layout.Id} {layout.TransferPanel}");
+        /// <summary>ステーションの保存を、失敗させる。</summary>
+        public bool FailOnStation { get; set; }
+
+        public void SaveStation(StationLayout layout)
+        {
+            if (FailOnStation)
+            {
+                throw new InvalidOperationException("保存できません。");
+            }
+
+            Calls.Add($"station {layout.Id} {layout.TransferPanel}");
+        }
 
         public void DeleteStation(StationSerialNumber station) => Calls.Add($"station- {station}");
     }
@@ -236,7 +247,7 @@ public class ConsumablesEquipmentConfigurationTests
     /// <summary>装置の登録（Equipment）につないだ消耗品の管理。登録には、まだ何もない。ステーション S1（PS1）がある。</summary>
     private static (ConsumablesService Service, IDeviceRegistry Registry, RecordingPersistence Saved) SetupWithRegistry()
     {
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
         var saved = new RecordingPersistence();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new RecordingPublisher(), TimeProvider.System, saved, deviceRegistry: registry);
         service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
@@ -338,14 +349,14 @@ public class ConsumablesEquipmentConfigurationTests
         /// <summary>この回数だけ変えたら、あとの変更を失敗させる。</summary>
         public int UpdatesBeforeFailure { get; set; } = int.MaxValue;
 
-        public IReadOnlyList<DeviceRegistration> List() => inner.List();
+        public IReadOnlyList<DeviceRegistration> ListDevices() => inner.ListDevices();
 
         public DeviceLookup Find(DeviceSerialNumber device) => inner.Find(device);
 
-        public Task<DeviceRegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) =>
+        public Task<RegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) =>
             inner.AddAsync(device, availablePanels, cancellationToken);
 
-        public Task<DeviceRegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+        public Task<RegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
         {
             if (UpdatesBeforeFailure-- <= 0)
             {
@@ -355,13 +366,13 @@ public class ConsumablesEquipmentConfigurationTests
             return inner.UpdateAsync(device, availablePanels, cancellationToken);
         }
 
-        public Task<DeviceRegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
+        public Task<RegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
             FailRemove ? throw new IOException("登録から消せません。") : inner.RemoveAsync(device, cancellationToken);
     }
 
     private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithFailingRegistry()
     {
-        var registry = new FailingRegistry(InMemoryEquipment.CreateDevices());
+        var registry = new FailingRegistry(InMemoryEquipment.Create());
         var saved = new RecordingPersistence();
         var events = new RecordingPublisher();
         var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved, deviceRegistry: registry);
@@ -380,7 +391,7 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Collection(failure.InnerExceptions, e => Assert.IsType<InvalidOperationException>(e), e => Assert.IsType<IOException>(e));
         Assert.IsType<RegisteredDevice>(registry.Find(Dr1));
         var diverged = Assert.Single(events.Published.OfType<DeviceRegistrationDiverged>());
-        Assert.Equal((Dr1, DeviceRegistrationDivergence.AddedWithoutSettings), (diverged.Device, diverged.Divergence));
+        Assert.Equal((Dr1, RegistrationDivergence.AddedWithoutSettings), (diverged.Device, diverged.Divergence));
     }
 
     [Fact]
@@ -394,7 +405,7 @@ public class ConsumablesEquipmentConfigurationTests
         await Assert.ThrowsAsync<AggregateException>(() => service.UpdateDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD2"), [3]), Panels, None));
 
         var diverged = Assert.Single(events.Published.OfType<DeviceRegistrationDiverged>());
-        Assert.Equal((Dr1, DeviceRegistrationDivergence.ChangedWithoutSettings), (diverged.Device, diverged.Divergence));
+        Assert.Equal((Dr1, RegistrationDivergence.ChangedWithoutSettings), (diverged.Device, diverged.Divergence));
     }
 
     [Fact]
@@ -409,8 +420,109 @@ public class ConsumablesEquipmentConfigurationTests
 
         Assert.Empty(service.ReadConfiguration().Devices);
         var diverged = Assert.Single(events.Published.OfType<DeviceRegistrationDiverged>());
-        Assert.Equal((Dr1, DeviceRegistrationDivergence.RemovedSettingsOnly), (diverged.Device, diverged.Divergence));
+        Assert.Equal((Dr1, RegistrationDivergence.RemovedSettingsOnly), (diverged.Device, diverged.Divergence));
         Assert.Single(events.Published.OfType<StockChanged>());
+    }
+
+    // ---- ステーションの登録（Equipment）へ書く ----
+
+    private static readonly StationSerialNumber St1 = new("ST0001");
+
+    /// <summary>ステーションの登録の窓口。決めた呼び出しから、失敗させる（取り消しの失敗を作るため）。</summary>
+    private sealed class FailingStationRegistry(IStationRegistry inner) : IStationRegistry
+    {
+        public bool FailRemove { get; set; }
+
+        /// <summary>この回数だけ変えたら、あとの変更を失敗させる。</summary>
+        public int UpdatesBeforeFailure { get; set; } = int.MaxValue;
+
+        public IReadOnlyList<StationRegistration> ListStations() => inner.ListStations();
+
+        public StationLookup Find(StationSerialNumber station) => inner.Find(station);
+
+        public Task<RegistrationResult> AddAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) =>
+            inner.AddAsync(station, availablePanels, cancellationToken);
+
+        public Task<RegistrationResult> UpdateAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+        {
+            if (UpdatesBeforeFailure-- <= 0)
+            {
+                throw new IOException("登録を変えられません。");
+            }
+
+            return inner.UpdateAsync(station, availablePanels, cancellationToken);
+        }
+
+        public Task<RegistrationResult> RemoveAsync(StationSerialNumber station, CancellationToken cancellationToken) =>
+            FailRemove ? throw new IOException("登録から消せません。") : inner.RemoveAsync(station, cancellationToken);
+    }
+
+    /// <summary>ステーションの登録（Equipment）につないだ消耗品の管理。登録には、まだ何もない。</summary>
+    private static (ConsumablesService Service, FailingStationRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithStationRegistry()
+    {
+        var registry = new FailingStationRegistry(InMemoryEquipment.Create());
+        var saved = new RecordingPersistence();
+        var events = new RecordingPublisher();
+        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved, stationRegistry: registry);
+        return (service, registry, saved, events);
+    }
+
+    private static StationLayout StationAt(string panel) => new(St1, new PanelId(panel), [ConsumableKind.Peeler]);
+
+    [Fact]
+    public async Task ステーションを加える変える消すと登録にも書く()
+    {
+        var (service, registry, _, _) = SetupWithStationRegistry();
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.AddStationAsync(StationAt("PS1"), Panels, None));
+        Assert.Equal(new StationRegistration(St1, new PanelId("PS1")), Assert.IsType<RegisteredStation>(registry.Find(St1)).Registration);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.UpdateStationAsync(StationAt("PS2"), Panels, None));
+        Assert.Equal(new StationRegistration(St1, new PanelId("PS2")), Assert.IsType<RegisteredStation>(registry.Find(St1)).Registration);
+
+        Assert.Equal(ConfigurationChangeResult.Saved, await service.DeleteStationAsync(St1, None));
+        Assert.IsType<UnknownStation>(registry.Find(St1));
+    }
+
+    [Fact]
+    public async Task ステーションの消耗品の設定を保存できなかったら登録を取り消すかもとに戻す()
+    {
+        var (service, registry, saved, _) = SetupWithStationRegistry();
+        saved.FailOnStation = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddStationAsync(StationAt("PS1"), Panels, None));
+        Assert.IsType<UnknownStation>(registry.Find(St1));
+
+        saved.FailOnStation = false;
+        await service.AddStationAsync(StationAt("PS1"), Panels, None);
+        saved.FailOnStation = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateStationAsync(StationAt("PS2"), Panels, None));
+        Assert.Equal(new StationRegistration(St1, new PanelId("PS1")), Assert.IsType<RegisteredStation>(registry.Find(St1)).Registration);
+        Assert.Equal(new PanelId("PS1"), service.ReadConfiguration().Stations.Single().TransferPanel);
+    }
+
+    [Fact]
+    public async Task ステーションの登録を戻せなかったらずれ方を知らせる()
+    {
+        var (service, registry, saved, events) = SetupWithStationRegistry();
+        saved.FailOnStation = true;
+        registry.FailRemove = true;
+        await Assert.ThrowsAsync<AggregateException>(() => service.AddStationAsync(StationAt("PS1"), Panels, None));
+
+        registry.FailRemove = false;
+        await registry.RemoveAsync(St1, None);
+        saved.FailOnStation = false;
+        await service.AddStationAsync(StationAt("PS1"), Panels, None);
+        saved.FailOnStation = true;
+        registry.UpdatesBeforeFailure = 1;
+        await Assert.ThrowsAsync<AggregateException>(() => service.UpdateStationAsync(StationAt("PS2"), Panels, None));
+
+        registry.FailRemove = true;
+        await Assert.ThrowsAsync<IOException>(() => service.DeleteStationAsync(St1, None));
+
+        Assert.Equal(
+            [RegistrationDivergence.AddedWithoutSettings, RegistrationDivergence.ChangedWithoutSettings, RegistrationDivergence.RemovedSettingsOnly],
+            events.Published.OfType<StationRegistrationDiverged>().Select(e => e.Divergence));
+        Assert.All(events.Published.OfType<StationRegistrationDiverged>(), e => Assert.Equal(St1, e.Station));
     }
 
     [Fact]

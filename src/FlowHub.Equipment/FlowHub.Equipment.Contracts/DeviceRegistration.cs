@@ -68,19 +68,19 @@ public sealed record NoDefaultDeviceKind : DeviceKindDefault
 /// <param name="Kind">装置の種類。</param>
 public sealed record DeviceRegistration(DeviceSerialNumber SerialNumber, PanelId TransferPanel, DeviceKind Kind);
 
-/// <summary>装置の登録を、加える・変える・消す頼みの結果。</summary>
-public enum DeviceRegistrationResult
+/// <summary>受け渡す相手（装置、ステーション）の登録を、加える・変える・消す頼みの結果。</summary>
+public enum RegistrationResult
 {
     /// <summary>保存した（消したときも、これを返す）。</summary>
     Saved,
 
-    /// <summary>同じシリアルナンバーの装置が、すでにある。</summary>
+    /// <summary>同じシリアルナンバーの相手が、すでにある。</summary>
     AlreadyRegistered,
 
-    /// <summary>変える・消す相手の装置がない。</summary>
+    /// <summary>変える・消す相手が、登録にない。</summary>
     NotFound,
 
-    /// <summary>受け渡しパネルが、使えるパネルでないか、ほかの装置が使っている。</summary>
+    /// <summary>受け渡しパネルが、使えるパネルでないか、ほかの装置かステーションが使っている。</summary>
     PanelUnavailable,
 }
 
@@ -118,7 +118,7 @@ public sealed record UnknownDevice : DeviceLookup
 public interface IDeviceDirectory
 {
     /// <summary>登録してある装置（シリアルナンバーの順）。</summary>
-    IReadOnlyList<DeviceRegistration> List();
+    IReadOnlyList<DeviceRegistration> ListDevices();
 
     DeviceLookup Find(DeviceSerialNumber device);
 }
@@ -131,16 +131,15 @@ public interface IDeviceRegistry : IDeviceDirectory
 {
     /// <summary>装置を加える。</summary>
     /// <param name="availablePanels">
-    /// 使ってよい受け渡しパネル（公開中のマップの受け渡しパネルから、ステーションなど、装置のほかの相手が使っているものを除いたもの。呼ぶ側が渡す）。
-    /// ほかの装置が使っているかは、ここで確かめる。
+    /// 使ってよい受け渡しパネル（公開中のマップの受け渡しパネル。呼ぶ側が渡す）。ほかの装置とステーションが使っているかは、ここで確かめる。
     /// </param>
-    Task<DeviceRegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
+    Task<RegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
     /// <summary>
     /// 受け渡しパネルと装置の種類を変える。受け渡しパネルは、変えるときだけ確かめる（変えなければ、使えるパネルの一覧になくても、ほかの項目を変えられる）。
     /// </summary>
-    Task<DeviceRegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
+    Task<RegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
     /// <summary>装置を消す。</summary>
-    Task<DeviceRegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
+    Task<RegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
 }

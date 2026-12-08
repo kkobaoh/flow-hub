@@ -1,0 +1,226 @@
+using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
+
+namespace FlowHub.Equipment.Application;
+
+/// <summary>受け渡す相手の登録のまとまり（どちらも、シリアルナンバーの順）。</summary>
+internal sealed record EquipmentRegistrations(IReadOnlyList<DeviceRegistration> Devices, IReadOnlyList<StationRegistration> Stations)
+{
+    public static EquipmentRegistrations Empty { get; } = new([], []);
+
+    /// <summary>
+    /// 受け渡しパネルを使えるか：使えるパネルで、ほかの装置もステーションも使っていない（<paramref name="self"/> 自身は除く）。
+    /// </summary>
+    public bool IsPanelFree(PanelId panel, object self, IReadOnlySet<PanelId> availablePanels) =>
+        availablePanels.Contains(panel)
+        && !Devices.Any(d => !Equals(d.SerialNumber, self) && d.TransferPanel == panel)
+        && !Stations.Any(s => !Equals(s.SerialNumber, self) && s.TransferPanel == panel);
+
+    public EquipmentRegistrations Sorted() => new(
+        [.. Devices.OrderBy(d => d.SerialNumber.Value, StringComparer.Ordinal)],
+        [.. Stations.OrderBy(s => s.SerialNumber.Value, StringComparer.Ordinal)]);
+}
+
+/// <summary>受け渡す相手の登録を残す先。</summary>
+internal interface IEquipmentRepository
+{
+    Task<EquipmentRegistrations> LoadAsync(CancellationToken cancellationToken);
+
+    /// <summary>加えるか、同じシリアルナンバーの登録を書き換える。</summary>
+    Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken);
+
+    Task DeleteAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
+
+    /// <summary>加えるか、同じシリアルナンバーの登録を書き換える。</summary>
+    Task SaveAsync(StationRegistration station, CancellationToken cancellationToken);
+
+    Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// 受け渡す相手（装置、ステーション）の登録。登録はメモリに持ち、変えるたびに先に保存する（保存に失敗したら、メモリは変えない）。
+/// 受け渡しパネルが装置とステーションの間で重ならないことを、1つのロックの中で確かめる。
+/// </summary>
+internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEquipmentRegistry, IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>登録。読む側は、作り直したまとまりを、そのまま読む。</summary>
+    private volatile EquipmentRegistrations _registrations = EquipmentRegistrations.Empty;
+
+    /// <summary>残してある登録を読む（起動のとき）。</summary>
+    public async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _registrations = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public IReadOnlyList<DeviceRegistration> ListDevices() => _registrations.Devices;
+
+    public IReadOnlyList<StationRegistration> ListStations() => _registrations.Stations;
+
+    public DeviceLookup Find(DeviceSerialNumber device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return _registrations.Devices.FirstOrDefault(d => d.SerialNumber == device) is { } found ? new RegisteredDevice(found) : DeviceLookup.Unknown;
+    }
+
+    public StationLookup Find(StationSerialNumber station)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        return _registrations.Stations.FirstOrDefault(s => s.SerialNumber == station) is { } found ? new RegisteredStation(found) : StationLookup.Unknown;
+    }
+
+    public Task<RegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(availablePanels);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Devices.Any(d => d.SerialNumber == device.SerialNumber))
+                {
+                    return (RegistrationResult.AlreadyRegistered, current);
+                }
+
+                if (!current.IsPanelFree(device.TransferPanel, device.SerialNumber, availablePanels))
+                {
+                    return (RegistrationResult.PanelUnavailable, current);
+                }
+
+                await repository.SaveAsync(device, cancellationToken).ConfigureAwait(false);
+                return (RegistrationResult.Saved, current with { Devices = [.. current.Devices, device] });
+            },
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(availablePanels);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Devices.FirstOrDefault(d => d.SerialNumber == device.SerialNumber) is not { } before)
+                {
+                    return (RegistrationResult.NotFound, current);
+                }
+
+                if (before.TransferPanel != device.TransferPanel && !current.IsPanelFree(device.TransferPanel, device.SerialNumber, availablePanels))
+                {
+                    return (RegistrationResult.PanelUnavailable, current);
+                }
+
+                await repository.SaveAsync(device, cancellationToken).ConfigureAwait(false);
+                return (RegistrationResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.SerialNumber != device.SerialNumber), device] });
+            },
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return ChangeAsync(
+            async current =>
+            {
+                if (!current.Devices.Any(d => d.SerialNumber == device))
+                {
+                    return (RegistrationResult.NotFound, current);
+                }
+
+                await repository.DeleteAsync(device, cancellationToken).ConfigureAwait(false);
+                return (RegistrationResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.SerialNumber != device)] });
+            },
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> AddAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        ArgumentNullException.ThrowIfNull(availablePanels);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Stations.Any(s => s.SerialNumber == station.SerialNumber))
+                {
+                    return (RegistrationResult.AlreadyRegistered, current);
+                }
+
+                if (!current.IsPanelFree(station.TransferPanel, station.SerialNumber, availablePanels))
+                {
+                    return (RegistrationResult.PanelUnavailable, current);
+                }
+
+                await repository.SaveAsync(station, cancellationToken).ConfigureAwait(false);
+                return (RegistrationResult.Saved, current with { Stations = [.. current.Stations, station] });
+            },
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> UpdateAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        ArgumentNullException.ThrowIfNull(availablePanels);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Stations.FirstOrDefault(s => s.SerialNumber == station.SerialNumber) is not { } before)
+                {
+                    return (RegistrationResult.NotFound, current);
+                }
+
+                if (before.TransferPanel != station.TransferPanel && !current.IsPanelFree(station.TransferPanel, station.SerialNumber, availablePanels))
+                {
+                    return (RegistrationResult.PanelUnavailable, current);
+                }
+
+                await repository.SaveAsync(station, cancellationToken).ConfigureAwait(false);
+                return (RegistrationResult.Saved, current with { Stations = [.. current.Stations.Where(s => s.SerialNumber != station.SerialNumber), station] });
+            },
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> RemoveAsync(StationSerialNumber station, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        return ChangeAsync(
+            async current =>
+            {
+                if (!current.Stations.Any(s => s.SerialNumber == station))
+                {
+                    return (RegistrationResult.NotFound, current);
+                }
+
+                await repository.DeleteAsync(station, cancellationToken).ConfigureAwait(false);
+                return (RegistrationResult.Saved, current with { Stations = [.. current.Stations.Where(s => s.SerialNumber != station)] });
+            },
+            cancellationToken);
+    }
+
+    public void Dispose() => _gate.Dispose();
+
+    /// <summary>登録を変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
+    private async Task<RegistrationResult> ChangeAsync(
+        Func<EquipmentRegistrations, Task<(RegistrationResult Result, EquipmentRegistrations Next)>> change,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var (result, next) = await change(_registrations).ConfigureAwait(false);
+            _registrations = next.Sorted();
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+}

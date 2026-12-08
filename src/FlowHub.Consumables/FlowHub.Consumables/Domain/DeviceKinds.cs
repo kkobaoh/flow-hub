@@ -36,12 +36,12 @@ internal static class DeviceKinds
 internal static class DeviceRegistrations
 {
     /// <summary>断ったときの結果。保存できていれば null（この中だけで、断っていないことを表す）。</summary>
-    public static ConfigurationChangeResult? Refusal(DeviceRegistrationResult result) => result switch
+    public static ConfigurationChangeResult? Refusal(RegistrationResult result) => result switch
     {
-        DeviceRegistrationResult.Saved => null,
-        DeviceRegistrationResult.AlreadyRegistered => ConfigurationChangeResult.AlreadyRegistered,
-        DeviceRegistrationResult.NotFound => ConfigurationChangeResult.NotFound,
-        DeviceRegistrationResult.PanelUnavailable => ConfigurationChangeResult.PanelUnavailable,
+        RegistrationResult.Saved => null,
+        RegistrationResult.AlreadyRegistered => ConfigurationChangeResult.AlreadyRegistered,
+        RegistrationResult.NotFound => ConfigurationChangeResult.NotFound,
+        RegistrationResult.PanelUnavailable => ConfigurationChangeResult.PanelUnavailable,
         _ => throw new InvalidOperationException($"想定していない装置の登録の結果です：{result}"),
     };
 }

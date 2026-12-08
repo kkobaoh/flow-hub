@@ -42,6 +42,22 @@ namespace FlowHub.Equipment.Infrastructure.Migrations
 
                     b.ToTable("devices", "equipment");
                 });
+
+            modelBuilder.Entity("FlowHub.Equipment.Infrastructure.StationRow", b =>
+                {
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TransferPanel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("SerialNumber");
+
+                    b.ToTable("stations", "equipment");
+                });
 #pragma warning restore 612, 618
         }
     }

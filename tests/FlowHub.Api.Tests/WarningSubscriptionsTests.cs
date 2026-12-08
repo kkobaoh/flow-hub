@@ -138,15 +138,25 @@ public class WarningSubscriptionsTests
     public async Task 装置の登録と消耗品の設定がずれたまま残ったことをずれ方と一緒に画面で知らせる()
     {
         var device = new DeviceSerialNumber("DR0001");
-        var (log, added) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, DeviceRegistrationDivergence.AddedWithoutSettings));
-        var (_, changed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, DeviceRegistrationDivergence.ChangedWithoutSettings));
-        var (_, removed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, DeviceRegistrationDivergence.RemovedSettingsOnly));
+        var (log, added) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, RegistrationDivergence.AddedWithoutSettings));
+        var (_, changed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, RegistrationDivergence.ChangedWithoutSettings));
+        var (_, removed) = await PublishAsync(new DeviceRegistrationDiverged(EventMetadata.Start("device:DR0001", Time), device, RegistrationDivergence.RemovedSettingsOnly));
 
         Assert.Equal(LogLevel.Error, log.Level);
         Assert.Equal("装置の登録と消耗品の設定がずれています", added.Title);
         Assert.Contains("消耗品の設定（ストッカー、置き場所）のない装置として残っています", added.Detail, StringComparison.Ordinal);
         Assert.Contains("登録だけが変わり、消耗品の設定は前のまま", changed.Detail, StringComparison.Ordinal);
         Assert.Contains("もう一度消してください", removed.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ステーションの登録と消耗品の設定がずれたまま残ったことを画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new StationRegistrationDiverged(EventMetadata.Start("station:ST0001", Time), new StationSerialNumber("ST0001"), RegistrationDivergence.RemovedSettingsOnly));
+
+        Assert.Equal(LogLevel.Error, log.Level);
+        Assert.Equal("ステーションの登録と消耗品の設定がずれています", notice.Title);
+        Assert.Contains("ステーション ST0001 を消すとき", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -248,7 +258,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

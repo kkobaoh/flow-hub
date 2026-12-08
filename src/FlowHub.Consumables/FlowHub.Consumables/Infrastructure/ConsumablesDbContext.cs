@@ -68,8 +68,6 @@ internal sealed class DeviceSlotRankRow
 internal sealed class StationRow
 {
     public string Id { get; set; } = string.Empty;
-
-    public string TransferPanel { get; set; } = string.Empty;
 }
 
 /// <summary>消耗品の管理の設定（1行だけ。Id は 1）。</summary>
@@ -387,7 +385,6 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.ToTable("stations");
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).HasMaxLength(IdLength);
-            entity.Property(s => s.TransferPanel).HasMaxLength(IdLength);
         });
 
         modelBuilder.Entity<ConsumablesSettingRow>(entity =>

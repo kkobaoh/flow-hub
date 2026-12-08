@@ -14,11 +14,11 @@ public static class EquipmentDatabase
     public const string Schema = "equipment";
 
     /// <summary>
-    /// DB に残す、装置の登録の窓口を開く。DB を使える状態にしてから、残してある登録を読む。
+    /// DB に残す、受け渡す相手（装置、ステーション）の登録の窓口を開く。DB を使える状態にしてから、残してある登録を読む。
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
-    public static async Task<IDeviceRegistry> OpenDevicesAsync(
+    public static async Task<IEquipmentRegistry> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
         CancellationToken cancellationToken)
@@ -35,20 +35,23 @@ public static class EquipmentDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var registry = new DeviceRegistry(new DbDeviceRegistryRepository(() => new EquipmentDbContext(options)));
+        var registry = new EquipmentRegistry(new DbEquipmentRepository(() => new EquipmentDbContext(options)));
         await registry.LoadAsync(cancellationToken).ConfigureAwait(false);
         return registry;
     }
 }
 
-/// <summary>装置の登録を残す先（DB）。</summary>
-internal sealed class DbDeviceRegistryRepository(Func<EquipmentDbContext> createContext) : IDeviceRegistryRepository
+/// <summary>受け渡す相手の登録を残す先（DB）。</summary>
+internal sealed class DbEquipmentRepository(Func<EquipmentDbContext> createContext) : IEquipmentRepository
 {
-    public async Task<IReadOnlyList<DeviceRegistration>> LoadAsync(CancellationToken cancellationToken)
+    public async Task<EquipmentRegistrations> LoadAsync(CancellationToken cancellationToken)
     {
         await using var context = createContext();
-        var rows = await context.Devices.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(row => new DeviceRegistration(new DeviceSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel), new DeviceKind(row.Kind)))];
+        var devices = await context.Devices.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var stations = await context.Stations.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new EquipmentRegistrations(
+            [.. devices.Select(row => new DeviceRegistration(new DeviceSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel), new DeviceKind(row.Kind)))],
+            [.. stations.Select(row => new StationRegistration(new StationSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel)))]);
     }
 
     public async Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken)
@@ -72,5 +75,27 @@ internal sealed class DbDeviceRegistryRepository(Func<EquipmentDbContext> create
         ArgumentNullException.ThrowIfNull(device);
         await using var context = createContext();
         await context.Devices.Where(row => row.SerialNumber == device.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveAsync(StationRegistration station, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        await using var context = createContext();
+        var row = await context.Stations.FindAsync([station.SerialNumber.Value], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new StationRow { SerialNumber = station.SerialNumber.Value };
+            context.Stations.Add(row);
+        }
+
+        row.TransferPanel = station.TransferPanel.Value;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        await using var context = createContext();
+        await context.Stations.Where(row => row.SerialNumber == station.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 }

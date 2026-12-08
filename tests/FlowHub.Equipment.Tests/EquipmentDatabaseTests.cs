@@ -20,8 +20,8 @@ public sealed class EquipmentDatabaseTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>登録を開く。同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<IDeviceRegistry> OpenAsync() =>
-        EquipmentDatabase.OpenDevicesAsync(
+    private Task<IEquipmentRegistry> OpenAsync() =>
+        EquipmentDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
@@ -37,6 +37,20 @@ public sealed class EquipmentDatabaseTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal([new DeviceRegistration(new DeviceSerialNumber("1号機"), new PanelId("D2"), new DeviceKind("研削"))], reopened.List());
+        Assert.Equal([new DeviceRegistration(new DeviceSerialNumber("1号機"), new PanelId("D2"), new DeviceKind("研削"))], reopened.ListDevices());
+    }
+
+    [Fact]
+    public async Task 加えたステーションと変えた受け渡しパネルは開き直しても残り消したステーションは残らない()
+    {
+        var registry = await OpenAsync();
+        await registry.AddAsync(new StationRegistration(new StationSerialNumber("ST0001"), new PanelId("D1")), Panels, Token);
+        await registry.AddAsync(new StationRegistration(new StationSerialNumber("ST0002"), new PanelId("D2")), Panels, Token);
+        await registry.RemoveAsync(new StationSerialNumber("ST0002"), Token);
+        await registry.UpdateAsync(new StationRegistration(new StationSerialNumber("ST0001"), new PanelId("D2")), Panels, Token);
+
+        var reopened = await OpenAsync();
+
+        Assert.Equal([new StationRegistration(new StationSerialNumber("ST0001"), new PanelId("D2"))], reopened.ListStations());
     }
 }

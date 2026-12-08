@@ -1211,12 +1211,13 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     private async Task SeedConsumablesAsync()
     {
         var options = Database;
-        var devices = await EquipmentDatabase.OpenDevicesAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var devices = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), devices, Token);
         await consumables.AddProcessTypeAsync(new ProcessTypeId("P"), Token);
         await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(CarrierX, 2)), Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-5"), ConsumableKind.Peeler, Token);
         await consumables.AddVarietyAsync(new VarietyId("DR-6"), ConsumableKind.Peeler, Token);
+        await devices.AddAsync(new StationRegistration(new StationSerialNumber("ST0001"), S), new HashSet<PanelId> { S }, Token);
         await consumables.AddStationAsync(new StationLayout(new StationSerialNumber("ST0001"), S, [ConsumableKind.Peeler]), Token);
         await devices.AddAsync(new DeviceRegistration(new DeviceSerialNumber("AA0001"), D, new DeviceKind("AA")), new HashSet<PanelId> { D }, Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("AA0001"), D, [2]), Token);
@@ -1904,8 +1905,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);
         var options = Database;
-        var devices = await EquipmentDatabase.OpenDevicesAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var devices = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), devices, Token);
+        await devices.AddAsync(new StationRegistration(new StationSerialNumber("ST0001"), S), new HashSet<PanelId> { S }, Token);
         await consumables.AddStationAsync(new StationLayout(new StationSerialNumber("ST0001"), S, [ConsumableKind.Peeler]), Token);
         await devices.AddAsync(new DeviceRegistration(new DeviceSerialNumber("AA0001"), D, new DeviceKind("AA")), new HashSet<PanelId> { D }, Token);
         await consumables.AddDeviceAsync(new DeviceLayout(new DeviceSerialNumber("AA0001"), D, [2]), Token); // D には外形がない

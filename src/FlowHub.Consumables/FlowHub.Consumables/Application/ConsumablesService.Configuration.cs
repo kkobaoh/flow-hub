@@ -404,8 +404,7 @@ public sealed partial class ConsumablesService
 
                 return result;
             case RegistrationDiverged diverged:
-                await publisher.PublishAsync(
-                    new DeviceRegistrationDiverged(EventMetadata.Start(correlationId, timeProvider), diverged.Device, diverged.Divergence), CancellationToken.None).ConfigureAwait(false);
+                await PublishDivergedAsync(diverged, EventMetadata.Start(correlationId, timeProvider)).ConfigureAwait(false);
                 if (diverged.ConsumablesChanged)
                 {
                     await PublishStockChangedAsync($"configuration:{correlationId}", CancellationToken.None).ConfigureAwait(false);
@@ -417,4 +416,13 @@ public sealed partial class ConsumablesService
                 throw new InvalidOperationException($"想定していない構成の変更の結果です：{outcome}");
         }
     }
+
+    /// <summary>登録と設定のずれを知らせる。</summary>
+    private Task PublishDivergedAsync(RegistrationDiverged diverged, EventMetadata metadata) =>
+        diverged switch
+        {
+            DeviceRegistrationLeft device => publisher.PublishAsync(new DeviceRegistrationDiverged(metadata, device.Device, device.Divergence), CancellationToken.None),
+            StationRegistrationLeft station => publisher.PublishAsync(new StationRegistrationDiverged(metadata, station.Station, station.Divergence), CancellationToken.None),
+            _ => throw new InvalidOperationException($"想定していない登録のずれです：{diverged}"),
+        };
 }

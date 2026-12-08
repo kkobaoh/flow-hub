@@ -17,12 +17,12 @@ public class DeviceRegistryTests
     [Fact]
     public async Task 加えた装置をシリアルナンバーの順に並べ探せる()
     {
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
 
-        Assert.Equal(DeviceRegistrationResult.Saved, await registry.AddAsync(Device(Dr2, "D2"), Panels, Token));
-        Assert.Equal(DeviceRegistrationResult.Saved, await registry.AddAsync(Device(Dr1, "D1"), Panels, Token));
+        Assert.Equal(RegistrationResult.Saved, await registry.AddAsync(Device(Dr2, "D2"), Panels, Token));
+        Assert.Equal(RegistrationResult.Saved, await registry.AddAsync(Device(Dr1, "D1"), Panels, Token));
 
-        Assert.Equal([Device(Dr1, "D1"), Device(Dr2, "D2")], registry.List());
+        Assert.Equal([Device(Dr1, "D1"), Device(Dr2, "D2")], registry.ListDevices());
         Assert.Equal(Device(Dr1, "D1"), Assert.IsType<RegisteredDevice>(registry.Find(Dr1)).Registration);
         Assert.IsType<UnknownDevice>(registry.Find(new DeviceSerialNumber("DR0009")));
     }
@@ -30,34 +30,34 @@ public class DeviceRegistryTests
     [Fact]
     public async Task 同じシリアルナンバーは2回加えられない()
     {
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
         await registry.AddAsync(Device(Dr1, "D1"), Panels, Token);
 
-        Assert.Equal(DeviceRegistrationResult.AlreadyRegistered, await registry.AddAsync(Device(Dr1, "D2"), Panels, Token));
-        Assert.Equal([Device(Dr1, "D1")], registry.List());
+        Assert.Equal(RegistrationResult.AlreadyRegistered, await registry.AddAsync(Device(Dr1, "D2"), Panels, Token));
+        Assert.Equal([Device(Dr1, "D1")], registry.ListDevices());
     }
 
     [Fact]
     public async Task 使える受け渡しパネルでないかほかの装置が使っているパネルには加えられない()
     {
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
         await registry.AddAsync(Device(Dr1, "D1"), Panels, Token);
 
-        Assert.Equal(DeviceRegistrationResult.PanelUnavailable, await registry.AddAsync(Device(Dr2, "X9"), Panels, Token));
-        Assert.Equal(DeviceRegistrationResult.PanelUnavailable, await registry.AddAsync(Device(Dr2, "D1"), Panels, Token));
-        Assert.Equal([Device(Dr1, "D1")], registry.List());
+        Assert.Equal(RegistrationResult.PanelUnavailable, await registry.AddAsync(Device(Dr2, "X9"), Panels, Token));
+        Assert.Equal(RegistrationResult.PanelUnavailable, await registry.AddAsync(Device(Dr2, "D1"), Panels, Token));
+        Assert.Equal([Device(Dr1, "D1")], registry.ListDevices());
     }
 
     [Fact]
     public async Task 受け渡しパネルと装置の種類を変えられる()
     {
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
         await registry.AddAsync(Device(Dr1, "D1"), Panels, Token);
         await registry.AddAsync(Device(Dr2, "D2"), Panels, Token);
 
-        Assert.Equal(DeviceRegistrationResult.Saved, await registry.UpdateAsync(Device(Dr1, "D3", "GR"), Panels, Token));
-        Assert.Equal(DeviceRegistrationResult.PanelUnavailable, await registry.UpdateAsync(Device(Dr1, "D2", "GR"), Panels, Token));
-        Assert.Equal(DeviceRegistrationResult.NotFound, await registry.UpdateAsync(Device(new DeviceSerialNumber("DR0009"), "D1"), Panels, Token));
+        Assert.Equal(RegistrationResult.Saved, await registry.UpdateAsync(Device(Dr1, "D3", "GR"), Panels, Token));
+        Assert.Equal(RegistrationResult.PanelUnavailable, await registry.UpdateAsync(Device(Dr1, "D2", "GR"), Panels, Token));
+        Assert.Equal(RegistrationResult.NotFound, await registry.UpdateAsync(Device(new DeviceSerialNumber("DR0009"), "D1"), Panels, Token));
 
         Assert.Equal(Device(Dr1, "D3", "GR"), Assert.IsType<RegisteredDevice>(registry.Find(Dr1)).Registration);
     }
@@ -66,20 +66,20 @@ public class DeviceRegistryTests
     public async Task 受け渡しパネルを変えなければ使えるパネルの一覧になくても装置の種類を変えられる()
     {
         // マップを公開し直して、今のパネルが受け渡しパネルでなくなっていても、ほかの項目は変えられる
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
         await registry.AddAsync(Device(Dr1, "D1"), Panels, Token);
 
-        Assert.Equal(DeviceRegistrationResult.Saved, await registry.UpdateAsync(Device(Dr1, "D1", "GR"), new HashSet<PanelId>(), Token));
+        Assert.Equal(RegistrationResult.Saved, await registry.UpdateAsync(Device(Dr1, "D1", "GR"), new HashSet<PanelId>(), Token));
     }
 
     [Fact]
     public async Task 装置を消せ消したパネルはまた使える()
     {
-        var registry = InMemoryEquipment.CreateDevices();
+        var registry = InMemoryEquipment.Create();
         await registry.AddAsync(Device(Dr1, "D1"), Panels, Token);
 
-        Assert.Equal(DeviceRegistrationResult.Saved, await registry.RemoveAsync(Dr1, Token));
-        Assert.Equal(DeviceRegistrationResult.NotFound, await registry.RemoveAsync(Dr1, Token));
-        Assert.Equal(DeviceRegistrationResult.Saved, await registry.AddAsync(Device(Dr2, "D1"), Panels, Token));
+        Assert.Equal(RegistrationResult.Saved, await registry.RemoveAsync(Dr1, Token));
+        Assert.Equal(RegistrationResult.NotFound, await registry.RemoveAsync(Dr1, Token));
+        Assert.Equal(RegistrationResult.Saved, await registry.AddAsync(Device(Dr2, "D1"), Panels, Token));
     }
 }
