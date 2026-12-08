@@ -24,5 +24,9 @@ public static class InMemoryEquipment
         public Task SaveAsync(StationRegistration station, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveAsync(LoaderRegistration loader, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

@@ -49,9 +49,13 @@ internal sealed class DbEquipmentRepository(Func<EquipmentDbContext> createConte
         await using var context = createContext();
         var devices = await context.Devices.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var stations = await context.Stations.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var loaders = await context.Loaders.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         return new EquipmentRegistrations(
             [.. devices.Select(row => new DeviceRegistration(new DeviceSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel), new DeviceKind(row.Kind)))],
-            [.. stations.Select(row => new StationRegistration(new StationSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel)))]);
+            [.. stations.Select(row => new StationRegistration(new StationSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel)))])
+        {
+            Loaders = [.. loaders.Select(row => new LoaderRegistration(new LoaderSerialNumber(row.SerialNumber), new PanelId(row.TransferPanel)))],
+        };
     }
 
     public async Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken)
@@ -97,5 +101,27 @@ internal sealed class DbEquipmentRepository(Func<EquipmentDbContext> createConte
         ArgumentNullException.ThrowIfNull(station);
         await using var context = createContext();
         await context.Stations.Where(row => row.SerialNumber == station.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveAsync(LoaderRegistration loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        await using var context = createContext();
+        var row = await context.Loaders.FindAsync([loader.SerialNumber.Value], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new LoaderRow { SerialNumber = loader.SerialNumber.Value };
+            context.Loaders.Add(row);
+        }
+
+        row.TransferPanel = loader.TransferPanel.Value;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        await using var context = createContext();
+        await context.Loaders.Where(row => row.SerialNumber == loader.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 }

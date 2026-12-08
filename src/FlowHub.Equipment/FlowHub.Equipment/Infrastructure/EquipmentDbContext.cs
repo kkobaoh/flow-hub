@@ -21,6 +21,14 @@ internal sealed class StationRow
     public string TransferPanel { get; set; } = string.Empty;
 }
 
+/// <summary>登録してあるローダー。</summary>
+internal sealed class LoaderRow
+{
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public string TransferPanel { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// 受け渡す相手の DB。スキーマは <see cref="EquipmentDatabase.Schema"/>。
 /// </summary>
@@ -29,6 +37,8 @@ internal sealed class EquipmentDbContext(DbContextOptions<EquipmentDbContext> op
     public DbSet<DeviceRow> Devices => Set<DeviceRow>();
 
     public DbSet<StationRow> Stations => Set<StationRow>();
+
+    public DbSet<LoaderRow> Loaders => Set<LoaderRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -49,6 +59,14 @@ internal sealed class EquipmentDbContext(DbContextOptions<EquipmentDbContext> op
             entity.HasKey(s => s.SerialNumber);
             entity.Property(s => s.SerialNumber).HasMaxLength(100);
             entity.Property(s => s.TransferPanel).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<LoaderRow>(entity =>
+        {
+            entity.ToTable("loaders");
+            entity.HasKey(l => l.SerialNumber);
+            entity.Property(l => l.SerialNumber).HasMaxLength(100);
+            entity.Property(l => l.TransferPanel).HasMaxLength(100);
         });
     }
 }

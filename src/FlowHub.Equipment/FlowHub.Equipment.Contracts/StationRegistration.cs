@@ -62,10 +62,10 @@ public interface IStationRegistry : IStationDirectory
     Task<RegistrationResult> RemoveAsync(StationSerialNumber station, CancellationToken cancellationToken);
 }
 
-/// <summary>受け渡す相手（装置、ステーション）の登録を読む窓口。</summary>
-public interface IEquipmentDirectory : IDeviceDirectory, IStationDirectory;
+/// <summary>受け渡す相手（装置、ステーション、ローダー）の登録を読む窓口。</summary>
+public interface IEquipmentDirectory : IDeviceDirectory, IStationDirectory, ILoaderDirectory;
 
 /// <summary>
-/// 受け渡す相手（装置、ステーション）の登録。受け渡しパネルが、装置とステーションの間で重ならないことを、まとめて守る。
+/// 受け渡す相手（装置、ステーション、ローダー）の登録。受け渡しパネルが、相手の間で重ならないことを、まとめて守る。
 /// </summary>
-public interface IEquipmentRegistry : IEquipmentDirectory, IDeviceRegistry, IStationRegistry;
+public interface IEquipmentRegistry : IEquipmentDirectory, IDeviceRegistry, IStationRegistry, ILoaderRegistry;
