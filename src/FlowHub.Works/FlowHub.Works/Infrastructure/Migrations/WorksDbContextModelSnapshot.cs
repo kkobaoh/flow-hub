@@ -119,6 +119,96 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("recipe_step_devices", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.TemporaryNumberRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Last")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("temporary_numbers", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRecipeStepRow", b =>
+                {
+                    b.Property<string>("WorkId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DeviceData")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("DeviceSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("WorkId", "Step", "Position");
+
+                    b.ToTable("work_recipe_steps", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("CompletedSteps")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("EnteredAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EntryLoader")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Form")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("LocationKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("LocationLoader")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("PriorityRank")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RecipeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Size")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("WaitingSinceUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("works", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkSizeRow", b =>
                 {
                     b.Property<string>("Id")
@@ -135,6 +225,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.HasOne("FlowHub.Works.Infrastructure.RecipeRow", null)
                         .WithMany()
                         .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRecipeStepRow", b =>
+                {
+                    b.HasOne("FlowHub.Works.Infrastructure.WorkRow", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

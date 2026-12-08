@@ -66,6 +66,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ConsumablesService consumables,
         ToolPlanningService toolPlanning,
         IWorkSettings workSettings,
+        IWorkLedger workLedger,
         INoticeBoard notices,
         IMapEditor map,
         MapValidationOptions mapValidation,
@@ -82,6 +83,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Consumables = consumables;
         ToolPlanning = toolPlanning;
         WorkSettings = workSettings;
+        WorkLedger = workLedger;
         Notices = notices;
         _map = map;
         _mapValidation = mapValidation;
@@ -103,6 +105,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>ワークの設定（サイズ、フレームの種類）。</summary>
     public IWorkSettings WorkSettings { get; }
+
+    /// <summary>ワークの記録（入庫と指定）。</summary>
+    public IWorkLedger WorkLedger { get; }
 
     /// <summary>AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。</summary>
     internal FleetCatalog Fleet { get; }
@@ -146,6 +151,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var subscriptions = new EventSubscriptions();
         var events = new InProcessEventBus(subscriptions);
         var workSettings = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, deviceRegistry, events, timeProvider, cancellationToken).ConfigureAwait(false);
+        var workLedger = await WorksDatabase.OpenLedgerAsync(b => Configure(b, WorksDatabase.Schema), workSettings, events, timeProvider, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
         if (settings.InitialDataPath is { } initialData)
         {
@@ -178,7 +184,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, loggerFactory.CreateLogger<MapPublisher>());
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workSettings, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
+        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workSettings, workLedger, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._subscriptions = subscriptions;
 

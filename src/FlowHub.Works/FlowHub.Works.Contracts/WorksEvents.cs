@@ -21,3 +21,9 @@ public enum LoaderDivergence
     /// <summary>消すとき：設定は消えたが、登録から消せなかった（設定のないローダー）。</summary>
     RemovedSettingsOnly,
 }
+
+/// <summary>入庫したワークに、仮の ID を付けた（読めない、同じ ID がある）。画面とログで知らせ、人が本当の ID に直す。</summary>
+public sealed record WorkGivenTemporaryId(EventMetadata Metadata, WorkId Work, LoaderSerialNumber Loader, TemporaryIdReason Reason) : IIntegrationEvent;
+
+/// <summary>ローダーに、置ける数より多いワークが入庫した（知らせを正として受け付けた。食い違いを画面で知らせる）。</summary>
+public sealed record LoaderOverfilled(EventMetadata Metadata, LoaderSerialNumber Loader, int Count, int Capacity) : IIntegrationEvent;

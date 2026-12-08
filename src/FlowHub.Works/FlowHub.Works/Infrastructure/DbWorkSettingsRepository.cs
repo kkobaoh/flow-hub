@@ -51,6 +51,32 @@ public static class WorksDatabase
         await settings.LoadAsync(cancellationToken).ConfigureAwait(false);
         return settings;
     }
+
+    /// <summary>
+    /// DB に残す、ワークの記録の窓口を開く（ワークの設定を開いたあとに呼ぶ。DB は、設定を開いたときに使える状態になっている）。
+    /// </summary>
+    /// <param name="configure">DB の設定（ワークの設定と同じもの）。</param>
+    /// <param name="settings">ワークの設定（ローダー、レシピ、サイズ、装置のワークの設定を読む）。</param>
+    /// <param name="publisher">仮の ID を付けたこと、ローダーに置ける数を超えたことを知らせる。</param>
+    public static async Task<IWorkLedger> OpenLedgerAsync(
+        Action<DbContextOptionsBuilder> configure,
+        IWorkSettings settings,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(publisher);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        var builder = new DbContextOptionsBuilder<WorksDbContext>();
+        configure(builder);
+        var options = builder.Options;
+        var ledger = new WorkLedger(new DbWorkLedgerRepository(() => new WorksDbContext(options)), settings, publisher, timeProvider);
+        await ledger.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return ledger;
+    }
 }
 
 /// <summary>ワークの設定を残す先（DB）。</summary>

@@ -21,6 +21,22 @@ public static class InMemoryWorks
     public static IWorkSettings Create(IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider) =>
         new WorkSettingsService(new InMemoryWorkSettingsRepository(), devices, publisher, timeProvider);
 
+    /// <summary>まだ何も入庫していない、DB に残さないワークの記録。</summary>
+    /// <param name="settings">ワークの設定。</param>
+    /// <param name="publisher">仮の ID を付けたこと、ローダーに置ける数を超えたことを知らせる。</param>
+    public static IWorkLedger CreateLedger(IWorkSettings settings, IEventPublisher publisher, TimeProvider timeProvider) =>
+        new WorkLedger(new InMemoryWorkLedgerRepository(), settings, publisher, timeProvider);
+
+    /// <summary>何も残さない、ワークの記録の保存先。</summary>
+    private sealed class InMemoryWorkLedgerRepository : IWorkLedgerRepository
+    {
+        public Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(WorkLedgerSnapshot.Empty);
+
+        public Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class IgnoringPublisher : IEventPublisher
     {
         public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)

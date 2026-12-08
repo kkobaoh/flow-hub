@@ -62,6 +62,8 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new DeviceRegistrationDivergedNotifier(loggerFactory.CreateLogger<DeviceRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationRegistrationDivergedNotifier(loggerFactory.CreateLogger<StationRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new LoaderRegistrationDivergedNotifier(loggerFactory.CreateLogger<LoaderRegistrationDivergedNotifier>(), notices));
+        subscriptions.Subscribe(() => new WorkGivenTemporaryIdNotifier(loggerFactory.CreateLogger<WorkGivenTemporaryIdNotifier>(), notices));
+        subscriptions.Subscribe(() => new LoaderOverfilledNotifier(loggerFactory.CreateLogger<LoaderOverfilledNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationPickFailedNotifier(loggerFactory.CreateLogger<StationPickFailedNotifier>(), notices));
@@ -609,6 +611,50 @@ internal sealed partial class LoaderRegistrationDivergedNotifier(ILogger<LoaderR
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ローダー {Loader} の登録とワークの設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string loader, string divergence, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>入庫したワークに、仮の ID を付けた（どちらかの記録が間違っているおそれがある。人が本当の ID に直す）。</summary>
+internal sealed partial class WorkGivenTemporaryIdNotifier(ILogger<WorkGivenTemporaryIdNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkGivenTemporaryId>
+{
+    public Task HandleAsync(WorkGivenTemporaryId integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var reason = integrationEvent.Reason switch
+        {
+            IdUnreadable => "ID を読めなかった",
+            IdDuplicated { Read: var read } => $"読んだ ID {read} のワークが、すでにある",
+            _ => throw new InvalidOperationException($"知らない、仮の ID を付けたわけです（{integrationEvent.Reason}）。"),
+        };
+        Log(logger, integrationEvent.Work.Value, integrationEvent.Loader.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ワークに仮の ID を付けました",
+            $"ローダー {integrationEvent.Loader} に入庫したワークは、{reason}ので、仮の ID {integrationEvent.Work} を付けました。ワークを確かめて、本当の ID に直してください。",
+            NoticeAudience.WithPermission("viewTransports"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ローダー {Loader} に入庫したワークに、仮の ID {Work} を付けました（{Reason}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string work, string loader, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ローダーに、置ける数より多いワークが入庫した（知らせを正として受け付けた。食い違いを知らせる）。</summary>
+internal sealed partial class LoaderOverfilledNotifier(ILogger<LoaderOverfilledNotifier> logger, INoticeBoard notices) : IEventSubscriber<LoaderOverfilled>
+{
+    public Task HandleAsync(LoaderOverfilled integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Loader.Value, integrationEvent.Count, integrationEvent.Capacity, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ローダーの置ける数を超えました",
+            $"ローダー {integrationEvent.Loader} に、置ける数（{integrationEvent.Capacity}）より多い {integrationEvent.Count} 個のワークがあります。ローダーの知らせを正として受け付けました。ローダーと設定を確かめてください。",
+            NoticeAudience.WithPermission("viewTransports"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ローダー {Loader} に、置ける数 {Capacity} より多い {Count} 個のワークがあります。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string loader, int count, int capacity, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>消耗品の搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>

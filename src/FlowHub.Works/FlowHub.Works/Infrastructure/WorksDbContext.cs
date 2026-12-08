@@ -79,6 +79,12 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
 
     public DbSet<RecipeStepDeviceRow> RecipeStepDevices => Set<RecipeStepDeviceRow>();
 
+    public DbSet<WorkRow> Works => Set<WorkRow>();
+
+    public DbSet<WorkRecipeStepRow> WorkRecipeSteps => Set<WorkRecipeStepRow>();
+
+    public DbSet<TemporaryNumberRow> TemporaryNumbers => Set<TemporaryNumberRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(WorksDatabase.Schema);
@@ -130,6 +136,37 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(d => d.DeviceSerialNumber).HasMaxLength(100);
             entity.Property(d => d.DeviceData).HasMaxLength(200);
             entity.HasOne<RecipeRow>().WithMany().HasForeignKey(d => d.RecipeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WorkRow>(entity =>
+        {
+            entity.ToTable("works");
+            entity.HasKey(w => w.Id);
+            entity.Property(w => w.Id).HasMaxLength(100);
+            entity.Property(w => w.Form).HasMaxLength(20);
+            entity.Property(w => w.LocationKind).HasMaxLength(20);
+            entity.Property(w => w.LocationLoader).HasMaxLength(100);
+            entity.Property(w => w.EntryLoader).HasMaxLength(100);
+            entity.Property(w => w.RecipeId).HasMaxLength(100);
+            entity.Property(w => w.Size).HasMaxLength(100);
+        });
+
+        // ワークに写したレシピ（レシピの表とは別。レシピを直したり消したりしても、変わらない）
+        modelBuilder.Entity<WorkRecipeStepRow>(entity =>
+        {
+            entity.ToTable("work_recipe_steps");
+            entity.HasKey(s => new { s.WorkId, s.Step, s.Position });
+            entity.Property(s => s.WorkId).HasMaxLength(100);
+            entity.Property(s => s.DeviceSerialNumber).HasMaxLength(100);
+            entity.Property(s => s.DeviceData).HasMaxLength(200);
+            entity.HasOne<WorkRow>().WithMany().HasForeignKey(s => s.WorkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TemporaryNumberRow>(entity =>
+        {
+            entity.ToTable("temporary_numbers");
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Id).ValueGeneratedNever();
         });
     }
 }

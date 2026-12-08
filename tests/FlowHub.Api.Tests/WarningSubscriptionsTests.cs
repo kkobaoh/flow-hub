@@ -171,6 +171,20 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 入庫したワークに仮のIDを付けたことと置ける数を超えたことを画面で知らせる()
+    {
+        var loader = new LoaderSerialNumber("LD0001");
+        var (log, unreadable) = await PublishAsync(new WorkGivenTemporaryId(EventMetadata.Start("work-entry:LD0001", Time), new WorkId("TMP-000001"), loader, TemporaryIdReason.Unreadable));
+        var (_, duplicated) = await PublishAsync(new WorkGivenTemporaryId(EventMetadata.Start("work-entry:LD0001", Time), new WorkId("TMP-000002"), loader, new IdDuplicated(new WorkId("W-1"))));
+        var (_, over) = await PublishAsync(new LoaderOverfilled(EventMetadata.Start("work-entry:LD0001", Time), loader, 3, 2));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("ID を読めなかったので、仮の ID TMP-000001", unreadable.Detail, StringComparison.Ordinal);
+        Assert.Contains("読んだ ID W-1 のワークが、すでにある", duplicated.Detail, StringComparison.Ordinal);
+        Assert.Contains("置ける数（2）より多い 3 個", over.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 消耗品の搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
         ConsumableId[] ids = [new("C-1"), new("C-2")];
@@ -269,7 +283,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

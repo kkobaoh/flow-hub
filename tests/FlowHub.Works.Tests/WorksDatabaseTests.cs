@@ -106,6 +106,30 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ワークの記録と写したレシピと仮のIDの通し番号は開き直しても残る()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        var loader = new LoaderSerialNumber("LD0001");
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut"))])]), Token);
+        await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
+        var ledger = await OpenLedgerAsync(settings);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token);
+        await ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.Rank(2), Token);
+
+        var reopened = await OpenLedgerAsync(await OpenAsync(devices));
+
+        Assert.Equal(ledger.Works(), reopened.Works());
+        Assert.Equal(new WorkId("TMP-000002"), Assert.IsType<WorkEnteredTemporarily>(await reopened.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token)).Work);
+    }
+
+    private Task<IWorkLedger> OpenLedgerAsync(IWorkSettings settings) =>
+        WorksDatabase.OpenLedgerAsync(builder => builder.UseSqlite(_connection), settings, new IgnoringPublisher(), TimeProvider.System, Token);
+
+    [Fact]
     public async Task ワークの設定のある装置が装置の登録になければ起動を止める()
     {
         var settings = await OpenAsync(await DevicesAsync());
