@@ -69,15 +69,16 @@ public sealed partial class ConsumablesService
             {
                 _persistence.SaveDevice(layout);
             }
-            catch
+            catch (Exception saveFailure) when (deviceRegistry is not null)
             {
-                // 消耗品の設定が書けなかった：登録を取り消す（取り消せなければ、登録だけが残る。失敗は、どちらも呼び出した側へ伝わる）
-                if (deviceRegistry is not null)
+                // 消耗品の設定が書けなかった：登録を取り消す。取り消せなければ、登録だけが残る（戻さない。知らせて、人が設定し直すか消す）
+                var undoFailure = await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(layout.Id, CancellationToken.None)).ConfigureAwait(false);
+                if (undoFailure is null)
                 {
-                    await deviceRegistry.RemoveAsync(layout.Id, CancellationToken.None).ConfigureAwait(false);
+                    throw;
                 }
 
-                throw;
+                return new RegistrationDiverged(layout.Id, DeviceRegistrationDivergence.AddedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
             _catalog.PutDevice(layout);
@@ -163,14 +164,17 @@ public sealed partial class ConsumablesService
             {
                 _persistence.SaveDevice(layout);
             }
-            catch
+            catch (Exception saveFailure) when (deviceRegistry is not null && registeredBefore is not null)
             {
-                if (deviceRegistry is not null && registeredBefore is not null)
+                // 登録をもとに戻す。戻せなければ、登録だけが変わったまま残る（知らせて、人が設定し直す）
+                var undoFailure = await UndoRegistrationAsync(
+                    () => deviceRegistry.UpdateAsync(registeredBefore, new HashSet<PanelId> { registeredBefore.TransferPanel }, CancellationToken.None)).ConfigureAwait(false);
+                if (undoFailure is null)
                 {
-                    await deviceRegistry.UpdateAsync(registeredBefore, new HashSet<PanelId> { registeredBefore.TransferPanel }, CancellationToken.None).ConfigureAwait(false);
+                    throw;
                 }
 
-                throw;
+                return new RegistrationDiverged(layout.Id, DeviceRegistrationDivergence.ChangedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
             _catalog.PutDevice(layout);
@@ -207,13 +211,32 @@ public sealed partial class ConsumablesService
             _catalog.RemoveDevice(device);
             _catalog.RemoveSetting(device);
             _setupErrors.Remove(device);
-            if (deviceRegistry is not null)
+            if (deviceRegistry is not null
+                && await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(device, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {
-                await deviceRegistry.RemoveAsync(device, cancellationToken).ConfigureAwait(false);
+                // 消耗品の設定は消えたが、登録から消せなかった（消耗品の設定のない装置として登録に残る。知らせて、人が消し直す）
+                return new RegistrationDiverged(device, DeviceRegistrationDivergence.RemovedSettingsOnly, removeFailure, ConsumablesChanged: true);
             }
 
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
+
+    /// <summary>
+    /// 装置の登録へ書く（取り消し、消すなど、消耗品の設定と揃えるための書き込み）。失敗したら、その例外を返す（成功なら null）。
+    /// 書けたかどうかは、ずれとして呼んだ側が知らせる。
+    /// </summary>
+    private static async Task<Exception?> UndoRegistrationAsync(Func<Task<DeviceRegistrationResult>> write)
+    {
+        try
+        {
+            await write().ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            return failure;
+        }
+    }
 
     /// <summary>ステーションを加える（何台でも）。</summary>
     public Task<ConfigurationChangeResult> AddStationAsync(StationLayout layout, IReadOnlySet<PanelId> transferPanels, CancellationToken cancellationToken)

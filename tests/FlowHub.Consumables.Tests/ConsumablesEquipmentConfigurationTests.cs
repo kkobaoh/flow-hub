@@ -330,6 +330,89 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal(new PanelId("PD1"), service.ReadConfiguration().Devices.Single().TransferPanel);
     }
 
+    /// <summary>装置の登録の窓口。決めた呼び出しから、失敗させる（取り消しの失敗を作るため）。</summary>
+    private sealed class FailingRegistry(IDeviceRegistry inner) : IDeviceRegistry
+    {
+        public bool FailRemove { get; set; }
+
+        /// <summary>この回数だけ変えたら、あとの変更を失敗させる。</summary>
+        public int UpdatesBeforeFailure { get; set; } = int.MaxValue;
+
+        public IReadOnlyList<DeviceRegistration> List() => inner.List();
+
+        public DeviceLookup Find(DeviceSerialNumber device) => inner.Find(device);
+
+        public Task<DeviceRegistrationResult> AddAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) =>
+            inner.AddAsync(device, availablePanels, cancellationToken);
+
+        public Task<DeviceRegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken)
+        {
+            if (UpdatesBeforeFailure-- <= 0)
+            {
+                throw new IOException("登録を変えられません。");
+            }
+
+            return inner.UpdateAsync(device, availablePanels, cancellationToken);
+        }
+
+        public Task<DeviceRegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
+            FailRemove ? throw new IOException("登録から消せません。") : inner.RemoveAsync(device, cancellationToken);
+    }
+
+    private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithFailingRegistry()
+    {
+        var registry = new FailingRegistry(InMemoryEquipment.CreateDevices());
+        var saved = new RecordingPersistence();
+        var events = new RecordingPublisher();
+        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved, deviceRegistry: registry);
+        return (service, registry, saved, events);
+    }
+
+    [Fact]
+    public async Task 加えるときに登録の取り消しにも失敗したら消耗品の設定のない装置として残ったことを知らせる()
+    {
+        var (service, registry, saved, events) = SetupWithFailingRegistry();
+        saved.FailOnDevice = true;
+        registry.FailRemove = true;
+
+        var failure = await Assert.ThrowsAsync<AggregateException>(() => service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None));
+
+        Assert.Collection(failure.InnerExceptions, e => Assert.IsType<InvalidOperationException>(e), e => Assert.IsType<IOException>(e));
+        Assert.IsType<RegisteredDevice>(registry.Find(Dr1));
+        var diverged = Assert.Single(events.Published.OfType<DeviceRegistrationDiverged>());
+        Assert.Equal((Dr1, DeviceRegistrationDivergence.AddedWithoutSettings), (diverged.Device, diverged.Divergence));
+    }
+
+    [Fact]
+    public async Task 変えるときに登録を戻すのにも失敗したら登録だけが変わったことを知らせる()
+    {
+        var (service, registry, saved, events) = SetupWithFailingRegistry();
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
+        saved.FailOnDevice = true;
+        registry.UpdatesBeforeFailure = 1;
+
+        await Assert.ThrowsAsync<AggregateException>(() => service.UpdateDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD2"), [3]), Panels, None));
+
+        var diverged = Assert.Single(events.Published.OfType<DeviceRegistrationDiverged>());
+        Assert.Equal((Dr1, DeviceRegistrationDivergence.ChangedWithoutSettings), (diverged.Device, diverged.Divergence));
+    }
+
+    [Fact]
+    public async Task 消すときに登録から消せなかったら登録だけが残ったことを知らせ在庫の判断もやり直す()
+    {
+        var (service, registry, _, events) = SetupWithFailingRegistry();
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
+        registry.FailRemove = true;
+        events.Published.Clear();
+
+        await Assert.ThrowsAsync<IOException>(() => service.DeleteDeviceAsync(Dr1, None));
+
+        Assert.Empty(service.ReadConfiguration().Devices);
+        var diverged = Assert.Single(events.Published.OfType<DeviceRegistrationDiverged>());
+        Assert.Equal((Dr1, DeviceRegistrationDivergence.RemovedSettingsOnly), (diverged.Device, diverged.Divergence));
+        Assert.Single(events.Published.OfType<StockChanged>());
+    }
+
     [Fact]
     public async Task 使われていない装置は受け渡しパネルとスロットの数を変えられる()
     {

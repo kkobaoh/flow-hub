@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
@@ -370,31 +373,48 @@ public sealed partial class ConsumablesService
     /// <summary>ロックの中で構成を変え、保存したら在庫が変わったことを知らせる（保存はロックの中で、知らせるのはロックの外で）。</summary>
     private Task<ConfigurationChangeResult> ChangeConfigurationAsync(
         string correlationId, Func<ConfigurationChangeResult> change, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync(correlationId, () => Task.FromResult(change()), cancellationToken);
+        ChangeConfigurationAsync(correlationId, () => Task.FromResult<ConfigurationOutcome>(change()), cancellationToken);
 
     /// <summary>
     /// ロックの中で構成を変える。変える途中で、下のコンテキスト（装置の登録）へ書くのを待てる。
     /// ロックを取る順番は、消耗品の管理 → 下のコンテキスト（逆の向きには呼ばれない）。
+    /// 装置の登録と消耗品の設定がずれたまま残ったら、ロックの外で知らせてから、失敗を呼んだ側へ伝える（基本の原則5）。
     /// </summary>
     private async Task<ConfigurationChangeResult> ChangeConfigurationAsync(
-        string correlationId, Func<Task<ConfigurationChangeResult>> change, CancellationToken cancellationToken)
+        string correlationId, Func<Task<ConfigurationOutcome>> change, CancellationToken cancellationToken)
     {
-        ConfigurationChangeResult result;
+        ConfigurationOutcome outcome;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            result = await change().ConfigureAwait(false);
+            outcome = await change().ConfigureAwait(false);
         }
         finally
         {
             ReleaseGate();
         }
 
-        if (result == ConfigurationChangeResult.Saved)
+        switch (outcome)
         {
-            await PublishStockChangedAsync($"configuration:{correlationId}", cancellationToken).ConfigureAwait(false);
-        }
+            case ConfigurationFinished { Result: var result }:
+                if (result == ConfigurationChangeResult.Saved)
+                {
+                    await PublishStockChangedAsync($"configuration:{correlationId}", cancellationToken).ConfigureAwait(false);
+                }
 
-        return result;
+                return result;
+            case RegistrationDiverged diverged:
+                await publisher.PublishAsync(
+                    new DeviceRegistrationDiverged(EventMetadata.Start(correlationId, timeProvider), diverged.Device, diverged.Divergence), CancellationToken.None).ConfigureAwait(false);
+                if (diverged.ConsumablesChanged)
+                {
+                    await PublishStockChangedAsync($"configuration:{correlationId}", CancellationToken.None).ConfigureAwait(false);
+                }
+
+                ExceptionDispatchInfo.Throw(diverged.Failure);
+                throw new UnreachableException();
+            default:
+                throw new InvalidOperationException($"想定していない構成の変更の結果です：{outcome}");
+        }
     }
 }

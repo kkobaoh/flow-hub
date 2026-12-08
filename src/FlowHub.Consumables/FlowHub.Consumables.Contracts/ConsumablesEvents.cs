@@ -231,6 +231,25 @@ public sealed record UpstreamPartner : ExternalPartner
 /// </summary>
 public sealed record ExternalCallFailed(EventMetadata Metadata, ExternalPartner Partner, ExternalCall Call) : IIntegrationEvent;
 
+/// <summary>
+/// 装置の登録（Equipment）と、消耗品の設定がずれたまま残った（消耗品の設定を保存できず、登録を戻すのにも失敗した、など）。
+/// 画面とログで知らせ、ユーザーが装置を設定し直すか消す（docs/domain.md「シリアルナンバー（装置、ステーション、ローダー、AGV）」）。
+/// </summary>
+public sealed record DeviceRegistrationDiverged(EventMetadata Metadata, DeviceSerialNumber Device, DeviceRegistrationDivergence Divergence) : IIntegrationEvent;
+
+/// <summary>装置の登録と、消耗品の設定のずれ方。</summary>
+public enum DeviceRegistrationDivergence
+{
+    /// <summary>装置を加えるとき：登録だけに残った（消耗品の設定のない装置）。</summary>
+    AddedWithoutSettings,
+
+    /// <summary>装置を変えるとき：登録（受け渡しパネル、装置の種類）だけが変わり、消耗品の設定は前のまま。</summary>
+    ChangedWithoutSettings,
+
+    /// <summary>装置を消すとき：消耗品の設定は消えたが、登録から消せなかった（消耗品の設定のない装置）。</summary>
+    RemovedSettingsOnly,
+}
+
 /// <summary>消耗品の搬送を頼めずに、待っているわけ。</summary>
 public enum TransportWaitReason
 {
