@@ -47,6 +47,10 @@
     { "serialNumber": "AG0001", "type": "standard", "carrier": "tool-carrier" },
     { "serialNumber": "AG0002", "type": "standard", "carrier": "tool-carrier" }
   ],
+  "works": {
+    "sizes": ["12インチ", "8インチ"],
+    "frameTypes": ["標準フレーム"]
+  },
   "consumables": {
     "processTypes": [
       { "id": "drill" },

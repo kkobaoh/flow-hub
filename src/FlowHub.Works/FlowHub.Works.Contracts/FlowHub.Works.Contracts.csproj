@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ワークの管理がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.Works）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.Works" />
+    <InternalsVisibleTo Include="FlowHub.Works.Tests" />
+    <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

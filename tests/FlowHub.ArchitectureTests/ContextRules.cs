@@ -60,6 +60,8 @@ internal static class ContextRules
         // 受け渡す相手（装置、ステーション、ローダー）の登録と、受け渡しのやり取り。消耗品の管理とワークの管理が参照する（2026-12-07）
         Rule("Equipment", ProjectRole.Context, BuildingBlocks, "Dispatching", "Map"),
         Rule("Consumables", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),
+        // ワークの管理（ワーク、レシピ、装置とローダーのワークの設定）。消耗品の管理と同じ向き（2026-12-07 に置き場所を決定）
+        Rule("Works", ProjectRole.Context, BuildingBlocks, "Equipment", "Dispatching", "Map"),
         Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Equipment", "Dispatching", "Map"),
 
         // 外の相手とのつなぎ。組み立てだけが参照する

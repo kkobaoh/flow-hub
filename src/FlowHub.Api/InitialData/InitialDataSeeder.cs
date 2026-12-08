@@ -15,6 +15,7 @@ using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.InitialData;
 
@@ -59,6 +60,7 @@ internal static partial class InitialDataSeeder
         IDispatchingRegistry dispatching,
         IEquipmentRegistry devices,
         IConsumablesStore consumables,
+        IWorkSettings works,
         MapValidationOptions mapValidation,
         ILogger logger,
         CancellationToken cancellationToken)
@@ -68,12 +70,15 @@ internal static partial class InitialDataSeeder
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(consumables);
+        ArgumentNullException.ThrowIfNull(works);
 
         var empty = map.Current is NoPublishedMap
             && await traffic.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && await dispatching.IsEmptyAsync(cancellationToken).ConfigureAwait(false)
             && devices.ListDevices().Count == 0
             && devices.ListStations().Count == 0
+            && works.Sizes().Count == 0
+            && works.FrameTypes().Count == 0
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);
         if (!empty)
         {
@@ -157,6 +162,16 @@ internal static partial class InitialDataSeeder
         foreach (var arrival in configuration.ExpectedArrivals)
         {
             consumables.AddExpectedArrival(arrival.Consumable, arrival.Variety);
+        }
+
+        foreach (var size in data.WorkSizes)
+        {
+            await works.AddSizeAsync(size, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var frameType in data.FrameTypes)
+        {
+            await works.AddFrameTypeAsync(frameType, cancellationToken).ConfigureAwait(false);
         }
 
         LogSeeded(logger, path);
@@ -365,6 +380,12 @@ internal static partial class InitialDataSeeder
         });
         Unique(arrivals.Select(a => a.Consumable.Value), errors, "入庫の予定の消耗品");
 
+        // ---- ワークの設定 ----
+        var workSizes = Each(file.Works?.Sizes ?? [], errors, "ワークのサイズ", s => new WorkSizeId(s));
+        Unique(workSizes.Select(s => s.Value), errors, "ワークのサイズ");
+        var frameTypes = Each(file.Works?.FrameTypes ?? [], errors, "フレームの種類", f => new FrameTypeId(f));
+        Unique(frameTypes.Select(f => f.Value), errors, "フレームの種類");
+
         return map is null || errors.Count > 0
             ? null
             : new SeedData(
@@ -379,6 +400,8 @@ internal static partial class InitialDataSeeder
                 })
             {
                 DeviceKinds = deviceKinds.GroupBy(k => k.Serial).ToDictionary(g => g.Key, g => g.First().Kind),
+                WorkSizes = workSizes,
+                FrameTypes = frameTypes,
             };
     }
 
@@ -428,6 +451,12 @@ internal static partial class InitialDataSeeder
     {
         /// <summary>装置ごとの、装置の種類（装置の登録に入れる）。</summary>
         public Dictionary<DeviceSerialNumber, DeviceKind> DeviceKinds { get; init; } = [];
+
+        /// <summary>ワークのサイズ。</summary>
+        public IReadOnlyList<WorkSizeId> WorkSizes { get; init; } = [];
+
+        /// <summary>フレームの種類。</summary>
+        public IReadOnlyList<FrameTypeId> FrameTypes { get; init; } = [];
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "DB が空なので、初期データ {Path} を入れました。")]

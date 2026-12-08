@@ -453,10 +453,11 @@ sequenceDiagram
 ## 初期データ
 
 - 設定（`InitialData:Path`）で **ファイルを指定したときだけ** 入れます。開発用の設定（appsettings.Development.json）にだけ書き、本番の設定には書きません。
-- マップ、交通整理、配車、受け渡す相手（Equipment）、消耗品の管理の **5つの DB がすべて空のときだけ**、まとめて入れます。1つでも中身があれば、何も入れません（複数の DB にまたがる構成が、中途半端に入らないようにするため）。
+- マップ、交通整理、配車、受け渡す相手（Equipment）、消耗品の管理、ワークの管理の **6つの DB がすべて空のときだけ**、まとめて入れます。1つでも中身があれば、何も入れません（複数の DB にまたがる構成が、中途半端に入らないようにするため）。
 - 入れる前に全体を確かめ、**ファイルがない、または中身が正しくないとき** は、何も入れずに、ログに出して **起動しません**。
 - 中身は、動作を確かめやすい小さな構成にします（実際の配置がわかったら合わせます）。
-- 装置（`consumables.devices`）は、`serialNumber`（シリアルナンバー）、`transferPanel`、`slotsPerStocker`、`platePlaces` と、`kind`（装置の種類）を書きます。`kind` を書かなければ、シリアルナンバーの先頭の2文字になります（形が違って読めなければ、書かないと起動しません）。装置は、先に装置の登録（Equipment）へ入れ、そのあと消耗品の設定を入れます。
+- 装置（`consumables.devices`）は、`serialNumber`（シリアルナンバー）、`transferPanel`、`slotsPerStocker`、`platePlaces` と、`kind`（装置の種類）を書きます。`kind` を書かなければ、シリアルナンバーの先頭の2文字になります（形が違って読めなければ、書かないと起動しません）。装置は、先に装置の登録（Equipment）へ入れ、そのあと消耗品の設定を入れます。ステーションも同じです。
+- ワークの設定（`works`）は、`sizes`（ワークのサイズの名前）と `frameTypes`（フレームの種類の名前）を書きます。書かなければ、何も入れません。
 
 ```
               ST0001           ST0002（ステーション）
@@ -648,8 +649,9 @@ src/
   FlowHub.Traffic/
   FlowHub.Dispatching/
   FlowHub.ToolPlanning/
-  FlowHub.Equipment/     （受け渡す相手：装置、ステーション、ローダー。今はシリアルナンバーの型だけ）
+  FlowHub.Equipment/     （受け渡す相手：装置、ステーション、ローダー。今は装置とステーションの登録）
   FlowHub.Consumables/
+  FlowHub.Works/         （ワークの管理。今はワークのサイズとフレームの種類の設定だけ）
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/
@@ -668,6 +670,7 @@ tests/
   FlowHub.ToolPlanning.Tests/
   FlowHub.Equipment.Tests/
   FlowHub.Consumables.Tests/
+  FlowHub.Works.Tests/
   FlowHub.Simulator.Tests/
   FlowHub.Gateway.Tests/
   FlowHub.IntegrationTests/

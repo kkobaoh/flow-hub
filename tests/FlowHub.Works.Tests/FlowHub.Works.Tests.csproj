@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlowHub.Works\FlowHub.Works\FlowHub.Works.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -11,6 +11,7 @@ using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -35,6 +36,8 @@ public sealed class ScreenFeedTests : IDisposable
     private Func<IReadOnlyList<ConsumableSnapshot>> _consumables = () => [];
     private Func<FleetScreenState> _fleet = () => FleetScreenState.Empty;
     private Func<ConsumablesConfigurationView> _configuration = () => new([], [], [], []);
+    private Func<IReadOnlyList<WorkSizeId>> _workSizes = () => [];
+    private Func<IReadOnlyList<FrameTypeId>> _frameTypes = () => [];
 
     public ScreenFeedTests()
     {
@@ -50,7 +53,7 @@ public sealed class ScreenFeedTests : IDisposable
         _logs.Dispose();
     }
 
-    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => _configuration()));
+    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => new ScreenConfiguration(_configuration(), _workSizes(), _frameTypes())));
 
     [Fact]
     public void つなぐ前は様子がない()
@@ -75,7 +78,7 @@ public sealed class ScreenFeedTests : IDisposable
                 new ScreenMessage(ScreenFeed.TransportsMethod, new TransportsSnapshot(1, [])),
                 new ScreenMessage(ScreenFeed.ConsumablesMethod, new ConsumablesSnapshot(1, [])),
                 new ScreenMessage(ScreenFeed.FleetMethod, FleetSnapshot.From(1, FleetScreenState.Empty)),
-                new ScreenMessage(ScreenFeed.ConfigurationMethod, ConfigurationSnapshot.From(1, new([], [], [], []))),
+                new ScreenMessage(ScreenFeed.ConfigurationMethod, ConfigurationSnapshot.From(1, new ConsumablesConfigurationView([], [], [], []))),
             ],
             _feed.Current(),
             MessageComparer.Instance);
@@ -328,10 +331,26 @@ public sealed class ScreenFeedTests : IDisposable
         var device = new DeviceConfigurationView(new DeviceSerialNumber("AA0001"), new PanelId("D1"), [2, 3], [new SlotRef(2, 1)], InUse: true) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } };
         var station = new StationConfigurationView(new StationSerialNumber("ST0001"), new PanelId("ST"), InUse: false) { Kinds = [ConsumableKind.Cutter, ConsumableKind.Grindstone] };
 
-        var snapshot = ConfigurationSnapshot.From(1, new([], [], [device], [station]));
+        var snapshot = ConfigurationSnapshot.From(1, new ConsumablesConfigurationView([], [], [device], [station]));
 
         Assert.Equal([new DeviceConfigurationWire("AA0001", "D1", [2, 3], [new SlotView(2, 1)], true) { Ranks = [new SlotRankView(1, 2, 1)] }], snapshot.Devices);
         Assert.Equal([new StationConfigurationWire("ST0001", "ST", false) { Kinds = ["cutter", "grindstone"] }], snapshot.Stations);
+    }
+
+    [Fact]
+    public async Task ワークのサイズとフレームの種類も構成と一緒に送り変わったら番号を進める()
+    {
+        Attach();
+        _workSizes = () => [new WorkSizeId("12インチ"), new WorkSizeId("8インチ")];
+        _frameTypes = () => [new FrameTypeId("FR")];
+
+        await _feed.PublishIfChangedAsync(Token);
+
+        var sent = Assert.Single(_broadcast.Sent, m => m.Method == ScreenFeed.ConfigurationMethod);
+        var snapshot = Assert.IsType<ConfigurationSnapshot>(sent.Payload);
+        Assert.Equal(2, snapshot.Version);
+        Assert.Equal(["12インチ", "8インチ"], snapshot.WorkSizes);
+        Assert.Equal(["FR"], snapshot.FrameTypes);
     }
 
     // ---- 搬送の一覧 ----

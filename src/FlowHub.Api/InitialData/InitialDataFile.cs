@@ -14,6 +14,17 @@ internal sealed class InitialDataFile
     public List<AgvData> Agvs { get; set; } = [];
 
     public ConsumablesData? Consumables { get; set; }
+
+    /// <summary>ワークの設定（書かなければ、何も入れない）。</summary>
+    public WorksData? Works { get; set; }
+}
+
+/// <summary>ワークの設定（サイズ、フレームの種類の名前）。</summary>
+internal sealed class WorksData
+{
+    public List<string> Sizes { get; set; } = [];
+
+    public List<string> FrameTypes { get; set; } = [];
 }
 
 internal sealed class MapData

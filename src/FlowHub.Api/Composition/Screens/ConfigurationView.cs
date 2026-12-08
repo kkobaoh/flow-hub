@@ -1,8 +1,21 @@
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
+
+/// <summary>画面の構成の画面へ送るもとになる、消耗品の構成とワークの設定（サイズ、フレームの種類）。</summary>
+internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumables, IReadOnlyList<WorkSizeId> WorkSizes, IReadOnlyList<FrameTypeId> FrameTypes)
+{
+    public bool Equals(ScreenConfiguration? other) =>
+        other is not null
+        && Consumables.Equals(other.Consumables)
+        && WorkSizes.SequenceEqual(other.WorkSizes)
+        && FrameTypes.SequenceEqual(other.FrameTypes);
+
+    public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
+}
 
 /// <summary>
 /// 画面へ送る、消耗品の構成（消耗品の構成の画面の、加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号を進める。
@@ -30,6 +43,22 @@ internal sealed record ConfigurationSnapshot(
 
     /// <summary>プレートを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
     public string? PlateCarrier { get; init; }
+
+    /// <summary>ワークのサイズ（名前の順）。</summary>
+    public IReadOnlyList<string> WorkSizes { get; init; } = [];
+
+    /// <summary>フレームの種類（名前の順）。</summary>
+    public IReadOnlyList<string> FrameTypes { get; init; } = [];
+
+    public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return From(version, configuration.Consumables) with
+        {
+            WorkSizes = [.. configuration.WorkSizes.Select(s => s.Value)],
+            FrameTypes = [.. configuration.FrameTypes.Select(f => f.Value)],
+        };
+    }
 
     public static ConfigurationSnapshot From(long version, ConsumablesConfigurationView configuration)
     {
@@ -86,7 +115,9 @@ internal sealed record ConfigurationSnapshot(
         && Devices.SequenceEqual(other.Devices)
         && Stations.SequenceEqual(other.Stations)
         && StationSelection == other.StationSelection
-        && PlateCarrier == other.PlateCarrier;
+        && PlateCarrier == other.PlateCarrier
+        && WorkSizes.SequenceEqual(other.WorkSizes)
+        && FrameTypes.SequenceEqual(other.FrameTypes);
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }

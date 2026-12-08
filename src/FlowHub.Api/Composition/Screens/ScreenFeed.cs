@@ -27,7 +27,7 @@ internal sealed record ScreenSources(
     Func<IReadOnlyList<TransportSnapshot>> Transports,
     Func<IReadOnlyList<ConsumableSnapshot>> Consumables,
     Func<FleetScreenState> Fleet,
-    Func<ConsumablesConfigurationView> Configuration);
+    Func<ScreenConfiguration> Configuration);
 
 /// <summary>画面へ送るもの（受け取る名前と、中身）。</summary>
 internal sealed record ScreenMessage(string Method, object Payload);
@@ -85,7 +85,7 @@ internal sealed partial class ScreenFeed(IScreenBroadcast broadcast, TimeProvide
     private Topic<IReadOnlyList<TransportSnapshot>>? _transports;
     private Topic<IReadOnlyList<ConsumableSnapshot>>? _consumables;
     private Topic<FleetScreenState>? _fleet;
-    private Topic<ConsumablesConfigurationView>? _configuration;
+    private Topic<ScreenConfiguration>? _configuration;
     private long _issuedTickets;
     private long _appliedTicket;
 
@@ -122,7 +122,7 @@ internal sealed partial class ScreenFeed(IScreenBroadcast broadcast, TimeProvide
             _transports = new Topic<IReadOnlyList<TransportSnapshot>>(TransportsMethod, transports, (version, list) => new TransportsSnapshot(version, list), TransportListComparer.Instance);
             _consumables = new Topic<IReadOnlyList<ConsumableSnapshot>>(ConsumablesMethod, consumables, (version, list) => new ConsumablesSnapshot(version, list), ConsumableListComparer.Instance);
             _fleet = new Topic<FleetScreenState>(FleetMethod, fleet, FleetSnapshot.From, EqualityComparer<FleetScreenState>.Default);
-            _configuration = new Topic<ConsumablesConfigurationView>(ConfigurationMethod, configuration, ConfigurationSnapshot.From, EqualityComparer<ConsumablesConfigurationView>.Default);
+            _configuration = new Topic<ScreenConfiguration>(ConfigurationMethod, configuration, ConfigurationSnapshot.From, EqualityComparer<ScreenConfiguration>.Default);
         }
     }
 

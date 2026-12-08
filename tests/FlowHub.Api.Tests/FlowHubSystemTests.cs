@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Equipment.Infrastructure;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -530,6 +531,10 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("stationSelection", "/station-selection"),
             ("arrivalAdd", "/varieties/UNKNOWN/expected-arrivals"),
             ("arrivalRemove", "/expected-arrivals/UNKNOWN/delete"),
+            ("workSizeAdd", "/work-sizes"),
+            ("workSizeDelete", "/work-sizes/UNKNOWN/delete"),
+            ("frameTypeAdd", "/frame-types"),
+            ("frameTypeDelete", "/frame-types/UNKNOWN/delete"),
         };
         foreach (var (permission, route) in configurationActions)
         {
@@ -1410,6 +1415,33 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.False(history.RootElement.GetProperty("hasMore").GetBoolean());
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(new Uri("/consumables/T-1/history?skip=-1", UriKind.Relative), Token)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(new Uri("/consumables/T-1/history", UriKind.Relative), Token)).StatusCode);
+    }
+
+    // ---- ワークの設定（サイズ、フレームの種類） ----
+
+    [Fact]
+    public async Task ワークのサイズとフレームの種類を加え消し同じ名前は断り空の名前は頼みの誤りにする()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var addedSize = await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
+        var sameSize = await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
+        var blankSize = await OperateAsync(client, "/configuration/work-sizes", """{ "id": " " }""");
+        var addedFrame = await OperateAsync(client, "/configuration/frame-types", """{ "id": "FR" }""");
+        var deletedFrame = await OperateAsync(client, "/configuration/frame-types/FR/delete", "{}");
+        var missingFrame = await OperateAsync(client, "/configuration/frame-types/FR/delete", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), addedSize);
+        Assert.Equal((HttpStatusCode.OK, "alreadyRegistered"), sameSize);
+        Assert.Equal(HttpStatusCode.BadRequest, blankSize.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), addedFrame);
+        Assert.Equal((HttpStatusCode.OK, "saved"), deletedFrame);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), missingFrame);
+        Assert.Equal([new WorkSizeId("12インチ")], system.WorkSettings.Sizes());
+        Assert.Empty(system.WorkSettings.FrameTypes());
     }
 
     // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----

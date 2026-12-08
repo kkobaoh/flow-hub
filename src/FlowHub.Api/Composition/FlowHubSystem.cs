@@ -32,6 +32,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
+using FlowHub.Works.Contracts;
+using FlowHub.Works.Infrastructure;
 
 namespace FlowHub.Api.Composition;
 
@@ -63,6 +65,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         DispatchingService dispatching,
         ConsumablesService consumables,
         ToolPlanningService toolPlanning,
+        IWorkSettings workSettings,
         INoticeBoard notices,
         IMapEditor map,
         MapValidationOptions mapValidation,
@@ -78,6 +81,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Dispatching = dispatching;
         Consumables = consumables;
         ToolPlanning = toolPlanning;
+        WorkSettings = workSettings;
         Notices = notices;
         _map = map;
         _mapValidation = mapValidation;
@@ -96,6 +100,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     public ConsumablesService Consumables { get; }
 
     public ToolPlanningService ToolPlanning { get; }
+
+    /// <summary>ワークの設定（サイズ、フレームの種類）。</summary>
+    public IWorkSettings WorkSettings { get; }
 
     /// <summary>AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。</summary>
     internal FleetCatalog Fleet { get; }
@@ -135,10 +142,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 装置の登録（Equipment）を先に開く。消耗品の管理は、装置の受け渡しパネルを、ここから読む
         var deviceRegistry = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var consumablesStore = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, deviceRegistry, cancellationToken).ConfigureAwait(false);
+        var workSettings = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
         if (settings.InitialDataPath is { } initialData)
         {
-            await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, deviceRegistry, consumablesStore, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
+            await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, deviceRegistry, consumablesStore, workSettings, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
         }
 
         var subscriptions = new EventSubscriptions();
@@ -169,7 +177,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, loggerFactory.CreateLogger<MapPublisher>());
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
+        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workSettings, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._subscriptions = subscriptions;
 
@@ -334,7 +342,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(app);
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
-        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, Consumables.ReadConfiguration));
+        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes())));
         _screen = screen;
 
         app.Use(async (context, next) =>
@@ -367,6 +375,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapConsumableEndpoints(Consumables, ToolPlanning, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
+        app.MapWorkSettingsEndpoints(WorkSettings, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
     }
 
     public void Dispose()
