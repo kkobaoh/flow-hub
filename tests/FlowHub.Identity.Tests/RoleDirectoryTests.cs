@@ -85,8 +85,9 @@ public class RoleDirectoryTests
         var viewer = Assert.Single(roles, r => r.IsDefault);
         Assert.Equal("閲覧のみ", viewer.Name);
         Assert.Equal(TimeSpan.FromDays(7), viewer.IdleTimeout);
-        Assert.Equal(9, viewer.Permissions.Count);
+        Assert.Equal(10, viewer.Permissions.Count);
         Assert.Contains("viewUsers", viewer.Permissions);
+        Assert.Contains("viewWorks", viewer.Permissions);
         var admin = Assert.Single(roles, r => r.Fixed);
         Assert.Equal("admin", admin.Id);
         Assert.Equal(TimeSpan.FromHours(3), admin.IdleTimeout);

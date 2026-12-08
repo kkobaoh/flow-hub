@@ -190,6 +190,11 @@ namespace FlowHub.Works.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<int?>("PriorityRank")
                         .HasColumnType("integer");
 

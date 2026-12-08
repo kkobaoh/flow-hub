@@ -1,0 +1,97 @@
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.Api.Composition.Screens;
+
+/// <summary>画面へ送るもとになる、ワークの記録と、指定に使うレシピとサイズ。</summary>
+internal sealed record WorksScreenState(IReadOnlyList<WorkRecord> Works, IReadOnlyList<RecipeId> Recipes, IReadOnlyList<WorkSizeId> Sizes)
+{
+    public static readonly WorksScreenState Empty = new([], [], []);
+
+    public bool Equals(WorksScreenState? other) =>
+        other is not null && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes);
+
+    public override int GetHashCode() => HashCode.Combine(Works.Count, Recipes.Count, Sizes.Count);
+}
+
+/// <summary>画面へ送る、ワークの一覧（「ワーク」の画面）。変わるたびに番号を進める。</summary>
+/// <param name="Recipes">指定に使えるレシピの名前（名前の順）。</param>
+/// <param name="Sizes">指定に使えるサイズ（名前の順）。</param>
+internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works, IReadOnlyList<string> Recipes, IReadOnlyList<string> Sizes)
+{
+    public static WorksSnapshot From(long version, WorksScreenState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return new WorksSnapshot(version, [.. state.Works.Select(WorkWire.From)], [.. state.Recipes.Select(r => r.Value)], [.. state.Sizes.Select(s => s.Value)]);
+    }
+
+    public bool Equals(WorksSnapshot? other) =>
+        other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes);
+
+    public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
+}
+
+/// <summary>ワークの所在（kind は <c>loader</c>。loader は、そのローダー）。</summary>
+internal sealed record WorkLocationWire(string Kind, string? Loader);
+
+/// <summary>
+/// 画面へ送る、ワーク1個。stage は <c>awaiting</c>（指定を待っている）か <c>designated</c>。指定を待っているあいだは、レシピ・サイズ・優先度が null。
+/// 優先度は順位（順位なしは null）。
+/// </summary>
+internal sealed record WorkWire(
+    string Id,
+    bool Temporary,
+    WorkLocationWire Location,
+    string Form,
+    string EntryLoader,
+    string Stage,
+    string? Recipe,
+    string? Size,
+    int? Priority,
+    int CompletedSteps,
+    int TotalSteps,
+    DateTimeOffset EnteredAt,
+    DateTimeOffset WaitingSince)
+{
+    public static WorkWire From(WorkRecord work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var location = work.Location switch
+        {
+            OnLoader { Loader: var loader } => new WorkLocationWire("loader", loader.Value),
+            _ => throw new InvalidOperationException($"知らないワークの所在です（{work.Location}）。"),
+        };
+        var basic = new WorkWire(
+            work.Id.Value,
+            work.Origin == WorkIdOrigin.Temporary,
+            location,
+            WorkSettingsEndpoints.FormText(work.Form),
+            work.EntryLoader.Value,
+            "awaiting",
+            null,
+            null,
+            null,
+            0,
+            0,
+            work.EnteredAt,
+            work.WaitingSince);
+        return work.Stage switch
+        {
+            AwaitingDesignation => basic,
+            WorkDesignated d => basic with
+            {
+                Stage = "designated",
+                Recipe = d.Recipe.Id.Value,
+                Size = d.Size.Value,
+                Priority = d.Priority switch
+                {
+                    RankedPriority { Order: var order } => order,
+                    UnrankedPriority => null,
+                    _ => throw new InvalidOperationException($"知らない優先度です（{d.Priority}）。"),
+                },
+                CompletedSteps = d.CompletedSteps,
+                TotalSteps = d.Recipe.Steps.Count,
+            },
+            _ => throw new InvalidOperationException($"知らないワークの進み具合です（{work.Stage}）。"),
+        };
+    }
+}

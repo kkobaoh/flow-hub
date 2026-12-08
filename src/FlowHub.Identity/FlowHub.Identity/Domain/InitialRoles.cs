@@ -14,6 +14,7 @@ internal enum Permission
     ViewAgvs,
     ViewConsumableConfig,
     ViewUsers,
+    ViewWorks,
     SystemStart,
     SystemStop,
     EmergencyStop,
@@ -24,6 +25,9 @@ internal enum Permission
     ConsumableCorrect,
     Designate,
     CancelDesignation,
+    WorkDesignate,
+    WorkPriority,
+    WorkCorrect,
     ControlAdvanced,
     AlarmClear,
     PositionReset,
@@ -83,11 +87,11 @@ internal static class InitialRoles
     internal sealed record Definition(string Id, string Name, RoleKind Kind, bool IsDefault, TimeSpan IdleTimeout, FrozenSet<Permission> Permissions);
 
     internal static Definition Viewer { get; } = new("viewer", "閲覧のみ", RoleKind.Editable, true,
-        TimeSpan.FromDays(7), Permissions(Permission.ViewMap, Permission.ViewTransports, Permission.ViewDevices, Permission.ViewStation, Permission.ViewConsumables, Permission.ViewMapEdit, Permission.ViewAgvs, Permission.ViewConsumableConfig, Permission.ViewUsers));
+        TimeSpan.FromDays(7), Permissions(Permission.ViewMap, Permission.ViewTransports, Permission.ViewDevices, Permission.ViewStation, Permission.ViewConsumables, Permission.ViewMapEdit, Permission.ViewAgvs, Permission.ViewConsumableConfig, Permission.ViewUsers, Permission.ViewWorks));
 
     internal static Definition Operator { get; } = new("operator", "運用", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Viewer.Permissions, Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
-            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation]));
+            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation, Permission.WorkDesignate, Permission.WorkPriority, Permission.WorkCorrect]));
 
     internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.AlarmClear, Permission.PositionReset,

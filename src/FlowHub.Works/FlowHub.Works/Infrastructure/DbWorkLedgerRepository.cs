@@ -32,6 +32,9 @@ internal sealed class WorkRow
     public int? PriorityRank { get; set; }
 
     public int CompletedSteps { get; set; }
+
+    /// <summary>ID の出どころ（<see cref="WorkIdOrigin"/> の名前）。</summary>
+    public string Origin { get; set; } = nameof(WorkIdOrigin.Read);
 }
 
 /// <summary>ワークに写したレシピの工程の装置。</summary>
@@ -82,7 +85,40 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             context.Works.Add(row);
         }
 
+        Fill(context, row, work);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        await using var context = createContext();
+        await context.WorkRecipeSteps.Where(s => s.WorkId == work.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await context.Works.Where(w => w.Id == work.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        await using var context = createContext();
+        context.WorkRecipeSteps.RemoveRange(context.WorkRecipeSteps.Where(s => s.WorkId == before.Value));
+        if (await context.Works.FindAsync([before.Value], cancellationToken).ConfigureAwait(false) is { } old)
+        {
+            context.Works.Remove(old);
+        }
+
+        var row = new WorkRow { Id = after.Id.Value };
+        context.Works.Add(row);
+        Fill(context, row, after);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>記録の中身を、行と、写したレシピの行に書く。</summary>
+    private static void Fill(WorksDbContext context, WorkRow row, WorkRecord work)
+    {
         row.Form = work.Form.ToString();
+        row.Origin = work.Origin.ToString();
         (row.LocationKind, row.LocationLoader) = work.Location switch
         {
             OnLoader { Loader: var loader } => (OnLoaderKind, loader.Value),
@@ -97,7 +133,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             case AwaitingDesignation:
                 (row.RecipeId, row.Size, row.PriorityRank, row.CompletedSteps) = (null, null, null, 0);
                 break;
-            case Designated designated:
+            case WorkDesignated designated:
                 row.RecipeId = designated.Recipe.Id.Value;
                 row.Size = designated.Size.Value;
                 row.PriorityRank = designated.Priority switch
@@ -119,8 +155,6 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             default:
                 throw new InvalidOperationException($"知らないワークの進み具合です（{work.Stage}）。");
         }
-
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken)
@@ -148,7 +182,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         };
         WorkStage stage = row.RecipeId is null
             ? new AwaitingDesignation()
-            : new Designated(
+            : new WorkDesignated(
                 new Recipe(
                     new RecipeId(row.RecipeId),
                     [.. steps.Where(s => s.WorkId == row.Id).GroupBy(s => s.Step).OrderBy(g => g.Key)
@@ -163,6 +197,9 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             new LoaderSerialNumber(row.EntryLoader),
             new DateTimeOffset(row.EnteredAtUtcTicks, TimeSpan.Zero),
             new DateTimeOffset(row.WaitingSinceUtcTicks, TimeSpan.Zero),
-            stage);
+            stage)
+        {
+            Origin = Enum.Parse<WorkIdOrigin>(row.Origin),
+        };
     }
 }

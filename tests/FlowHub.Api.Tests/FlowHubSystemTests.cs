@@ -1541,6 +1541,41 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Empty(system.WorkSettings.Recipes());
     }
 
+    [Fact]
+    public async Task 入庫したワークに指定し優先度を変え仮のIDを直して取り除ける()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 1 }""");
+        await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut" }]] }""");
+        await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
+        await system.WorkSettings.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("Z")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("Z") }, Token);
+        await system.WorkLedger.ReportEnteredAsync(new LoaderSerialNumber("LD0001"), ReadWorkId.Unreadable, Token);
+
+        var designated = await OperateAsync(client, "/works/TMP-000001/designate", """{ "recipe": "R1", "size": "12インチ", "priority": 2 }""");
+        var again = await OperateAsync(client, "/works/TMP-000001/designate", """{ "recipe": "R1", "size": "12インチ" }""");
+        var badPriority = await OperateAsync(client, "/works/TMP-000001/priority", """{ "priority": 0 }""");
+        var unranked = await OperateAsync(client, "/works/TMP-000001/priority", "{}");
+        var renamed = await OperateAsync(client, "/works/TMP-000001/rename", """{ "id": "W-1" }""");
+        var notTemporary = await OperateAsync(client, "/works/W-1/rename", """{ "id": "W-2" }""");
+        var record = Assert.Single(system.WorkLedger.Works());
+        var removed = await OperateAsync(client, "/works/W-1/remove", "{}");
+        var missing = await OperateAsync(client, "/works/W-1/remove", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "designated"), designated);
+        Assert.Equal((HttpStatusCode.OK, "alreadyDesignated"), again);
+        Assert.Equal(HttpStatusCode.BadRequest, badPriority.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), unranked);
+        Assert.Equal((HttpStatusCode.OK, "saved"), renamed);
+        Assert.Equal((HttpStatusCode.OK, "notTemporary"), notTemporary);
+        Assert.Equal((new WorkId("W-1"), WorkPriority.None), (record.Id, Assert.IsType<WorkDesignated>(record.Stage).Priority));
+        Assert.Equal((HttpStatusCode.OK, "saved"), removed);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), missing);
+    }
+
     // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----
 
     [Fact]

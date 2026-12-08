@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Works.Infrastructure.Migrations
 {
     [DbContext(typeof(WorksDbContext))]
-    [Migration("20261208140751_InitialWorks")]
+    [Migration("20261208144041_InitialWorks")]
     partial class InitialWorks
     {
         /// <inheritdoc />
@@ -192,6 +192,11 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.Property<string>("LocationLoader")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int?>("PriorityRank")
                         .HasColumnType("integer");

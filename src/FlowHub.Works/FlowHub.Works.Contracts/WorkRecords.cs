@@ -113,13 +113,45 @@ public sealed record AwaitingDesignation : WorkStage
 
 /// <summary>指定が済んだ。レシピは入庫のときに写したもの（あとで直しても変わらない）。</summary>
 /// <param name="CompletedSteps">終わった工程の数（0 なら、最初の工程へ運ぶのを待っている）。</param>
-public sealed record Designated(Recipe Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps) : WorkStage;
+public sealed record WorkDesignated(Recipe Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps) : WorkStage;
 
 /// <summary>ワークの記録。</summary>
 /// <param name="Form">今の形（フレームに載っているか）。</param>
 /// <param name="EntryLoader">入庫したローダー（出庫は、ここへ戻す）。</param>
 /// <param name="WaitingSince">今の待ち（指定のあと、運ばれるのを待ち始めた）時刻。</param>
-public sealed record WorkRecord(WorkId Id, WorkForm Form, WorkLocation Location, LoaderSerialNumber EntryLoader, DateTimeOffset EnteredAt, DateTimeOffset WaitingSince, WorkStage Stage);
+public sealed record WorkRecord(WorkId Id, WorkForm Form, WorkLocation Location, LoaderSerialNumber EntryLoader, DateTimeOffset EnteredAt, DateTimeOffset WaitingSince, WorkStage Stage)
+{
+    /// <summary>ID の出どころ（読んだ ID か、仮の ID か）。仮の ID だけ、本当の ID に直せる。</summary>
+    public WorkIdOrigin Origin { get; init; } = WorkIdOrigin.Read;
+}
+
+/// <summary>ワークの ID の出どころ。</summary>
+public enum WorkIdOrigin
+{
+    /// <summary>ローダーが読んだ ID（または、仮の ID から直した ID）。</summary>
+    Read,
+
+    /// <summary>システムが付けた仮の ID。</summary>
+    Temporary,
+}
+
+/// <summary>ワークの記録を変える頼み（優先度、ID、取り除いた）の結果。</summary>
+public enum WorkChangeResult
+{
+    Saved,
+
+    /// <summary>そのワークがない。</summary>
+    NotFound,
+
+    /// <summary>まだ指定を待っている（優先度は、指定のあとで変える）。</summary>
+    NotDesignated,
+
+    /// <summary>直そうとした ID のワークが、すでにある。</summary>
+    AlreadyRegistered,
+
+    /// <summary>仮の ID でないので、直せない。</summary>
+    NotTemporary,
+}
 
 /// <summary>ローダーの「入庫した」を受けた結果。</summary>
 public abstract record WorkEntryResult
@@ -193,4 +225,13 @@ public interface IWorkLedger
 
     /// <summary>入庫したワークに、レシピ・サイズ・優先度を指定する（レシピは写して持つ）。</summary>
     Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken);
+
+    /// <summary>指定が済んだワークの優先度を変える（これから頼む搬送から効く）。</summary>
+    Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken);
+
+    /// <summary>仮の ID を、本当の ID に直す。</summary>
+    Task<WorkChangeResult> ReplaceTemporaryIdAsync(WorkId temporary, WorkId actual, CancellationToken cancellationToken);
+
+    /// <summary>人が取り除いたワークを、記録から外す。</summary>
+    Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken);
 }

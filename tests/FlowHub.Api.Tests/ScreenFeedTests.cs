@@ -38,6 +38,7 @@ public sealed class ScreenFeedTests : IDisposable
     private Func<ConsumablesConfigurationView> _configuration = () => new([], [], [], []);
     private Func<IReadOnlyList<WorkSizeId>> _workSizes = () => [];
     private Func<IReadOnlyList<FrameTypeId>> _frameTypes = () => [];
+    private Func<WorksScreenState> _works = () => WorksScreenState.Empty;
 
     public ScreenFeedTests()
     {
@@ -53,7 +54,7 @@ public sealed class ScreenFeedTests : IDisposable
         _logs.Dispose();
     }
 
-    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => new ScreenConfiguration(_configuration(), _workSizes(), _frameTypes())));
+    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => new ScreenConfiguration(_configuration(), _workSizes(), _frameTypes()), () => _works()));
 
     [Fact]
     public void つなぐ前は様子がない()
@@ -79,6 +80,7 @@ public sealed class ScreenFeedTests : IDisposable
                 new ScreenMessage(ScreenFeed.ConsumablesMethod, new ConsumablesSnapshot(1, [])),
                 new ScreenMessage(ScreenFeed.FleetMethod, FleetSnapshot.From(1, FleetScreenState.Empty)),
                 new ScreenMessage(ScreenFeed.ConfigurationMethod, ConfigurationSnapshot.From(1, new ConsumablesConfigurationView([], [], [], []))),
+                new ScreenMessage(ScreenFeed.WorksMethod, WorksSnapshot.From(1, WorksScreenState.Empty)),
             ],
             _feed.Current(),
             MessageComparer.Instance);
@@ -351,6 +353,29 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(2, snapshot.Version);
         Assert.Equal(["12インチ", "8インチ"], snapshot.WorkSizes);
         Assert.Equal(["FR"], snapshot.FrameTypes);
+    }
+
+    [Fact]
+    public async Task ワークの記録と指定に使うレシピとサイズを送り変わったら番号を進める()
+    {
+        Attach();
+        var entered = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero);
+        var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(new DeviceSerialNumber("DC0001"), new DeviceDataName("d"))])]);
+        _works = () => new WorksScreenState(
+            [
+                new WorkRecord(new WorkId("TMP-000001"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), entered, entered, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.Rank(2), 0)) { Origin = WorkIdOrigin.Temporary },
+            ],
+            [new RecipeId("R1")],
+            [new WorkSizeId("12インチ")]);
+
+        await _feed.PublishIfChangedAsync(Token);
+
+        var snapshot = Assert.IsType<WorksSnapshot>(Assert.Single(_broadcast.Sent, m => m.Method == ScreenFeed.WorksMethod).Payload);
+        Assert.Equal(2, snapshot.Version);
+        var work = Assert.Single(snapshot.Works);
+        Assert.Equal(("TMP-000001", true, "loader", "LD0001", "bare", "designated", "R1", "12インチ", 2, 0, 1), (work.Id, work.Temporary, work.Location.Kind, work.Location.Loader, work.Form, work.Stage, work.Recipe, work.Size, work.Priority, work.CompletedSteps, work.TotalSteps));
+        Assert.Equal(["R1"], snapshot.Recipes);
+        Assert.Equal(["12インチ"], snapshot.Sizes);
     }
 
     // ---- 搬送の一覧 ----

@@ -149,6 +149,7 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(w => w.EntryLoader).HasMaxLength(100);
             entity.Property(w => w.RecipeId).HasMaxLength(100);
             entity.Property(w => w.Size).HasMaxLength(100);
+            entity.Property(w => w.Origin).HasMaxLength(20);
         });
 
         // ワークに写したレシピ（レシピの表とは別。レシピを直したり消したりしても、変わらない）

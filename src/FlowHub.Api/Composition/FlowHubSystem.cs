@@ -349,7 +349,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(app);
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
-        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes() }));
+        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes() },
+            () => new WorksScreenState(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())));
         _screen = screen;
 
         app.Use(async (context, next) =>
@@ -382,6 +383,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapConsumableEndpoints(Consumables, ToolPlanning, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
+        app.MapWorkEndpoints(WorkLedger, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
     }
 

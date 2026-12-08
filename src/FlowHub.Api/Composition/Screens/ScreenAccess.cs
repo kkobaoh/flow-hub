@@ -12,6 +12,7 @@ internal static class ScreenAccess
             case TransportsSnapshot transports when Can("viewTransports"): return transports;
             case ConsumablesSnapshot consumables when Can("viewConsumables"): return consumables;
             case FleetSnapshot fleet when Can("viewAgvs"): return fleet;
+            case WorksSnapshot works when Can("viewWorks"): return works;
             case AgvsSnapshot agvs when Can("viewMap"):
                 return Can("viewTransports") ? agvs : agvs with { Agvs = agvs.Agvs.Select(a => a with { Transport = null }).ToArray() };
             case MapViewSnapshot map when Can("viewMap") || Can("viewMapEdit"): return map;

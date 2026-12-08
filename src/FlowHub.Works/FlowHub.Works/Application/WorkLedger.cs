@@ -23,6 +23,11 @@ internal interface IWorkLedgerRepository
 
     /// <summary>最後に付けた仮の ID の通し番号を残す（再起動しても、続きから付ける）。</summary>
     Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken);
+
+    Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken);
+
+    /// <summary>ワークの ID を変える（古い ID の記録を消し、新しい ID で残す。1つのまとまりで）。</summary>
+    Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -82,7 +87,10 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 next = next with { LastTemporaryNumber = current.LastTemporaryNumber + 1 };
             }
 
-            var work = new WorkRecord(assigned.Id, loaderSetting.Input, new OnLoader(loader), loader, now, now, new AwaitingDesignation());
+            var work = new WorkRecord(assigned.Id, loaderSetting.Input, new OnLoader(loader), loader, now, now, new AwaitingDesignation())
+            {
+                Origin = assigned.Reason is null ? WorkIdOrigin.Read : WorkIdOrigin.Temporary,
+            };
             await repository.SaveWorkAsync(work, cancellationToken).ConfigureAwait(false);
             _ledger = (next with { Works = [.. next.Works, work] }).Sorted();
             onLoader = _ledger.Works.Count(w => w.Location is OnLoader { Loader: var l } && l == loader);
@@ -151,7 +159,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             }
 
             // レシピは写して持つ（Recipe は変えられない型なので、そのまま持てば写しになる）。待ち始めた時刻は、指定した時刻
-            var designated = record with { Stage = new Designated(found, size, priority, 0), WaitingSince = timeProvider.GetUtcNow() };
+            var designated = record with { Stage = new WorkDesignated(found, size, priority, 0), WaitingSince = timeProvider.GetUtcNow() };
             await repository.SaveWorkAsync(designated, cancellationToken).ConfigureAwait(false);
             _ledger = (current with { Works = [.. current.Works.Where(w => w.Id != work), designated] }).Sorted();
             return DesignationResult.Designated;
@@ -162,5 +170,93 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         }
     }
 
+    public Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(priority);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Works.FirstOrDefault(w => w.Id == work) is not { } record)
+                {
+                    return (WorkChangeResult.NotFound, current);
+                }
+
+                if (record.Stage is not WorkDesignated designated)
+                {
+                    return (WorkChangeResult.NotDesignated, current);
+                }
+
+                var changed = record with { Stage = designated with { Priority = priority } };
+                await repository.SaveWorkAsync(changed, cancellationToken).ConfigureAwait(false);
+                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != work), changed] });
+            },
+            cancellationToken);
+    }
+
+    public Task<WorkChangeResult> ReplaceTemporaryIdAsync(WorkId temporary, WorkId actual, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(temporary);
+        ArgumentNullException.ThrowIfNull(actual);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Works.FirstOrDefault(w => w.Id == temporary) is not { } record)
+                {
+                    return (WorkChangeResult.NotFound, current);
+                }
+
+                if (record.Origin != WorkIdOrigin.Temporary)
+                {
+                    return (WorkChangeResult.NotTemporary, current);
+                }
+
+                if (current.Works.Any(w => w.Id == actual))
+                {
+                    return (WorkChangeResult.AlreadyRegistered, current);
+                }
+
+                var renamed = record with { Id = actual, Origin = WorkIdOrigin.Read };
+                await repository.RenameWorkAsync(temporary, renamed, cancellationToken).ConfigureAwait(false);
+                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != temporary), renamed] });
+            },
+            cancellationToken);
+    }
+
+    public Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return ChangeAsync(
+            async current =>
+            {
+                if (!current.Works.Any(w => w.Id == work))
+                {
+                    return (WorkChangeResult.NotFound, current);
+                }
+
+                await repository.DeleteWorkAsync(work, cancellationToken).ConfigureAwait(false);
+                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != work)] });
+            },
+            cancellationToken);
+    }
+
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>記録を変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
+    private async Task<WorkChangeResult> ChangeAsync(
+        Func<WorkLedgerSnapshot, Task<(WorkChangeResult Result, WorkLedgerSnapshot Next)>> change,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var (result, next) = await change(_ledger).ConfigureAwait(false);
+            _ledger = next.Sorted();
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 }

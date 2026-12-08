@@ -119,7 +119,7 @@ public class WorkLedgerTests
         await f.Settings.UpdateRecipeAsync(new Recipe(new RecipeId("R1"), [Step(Fr1)]), Token); // 直しても、写したレシピは変わらない
 
         var work = Assert.Single(f.Ledger.Works());
-        var designated = Assert.IsType<Designated>(work.Stage);
+        var designated = Assert.IsType<WorkDesignated>(work.Stage);
         Assert.Equal(2, designated.Recipe.Steps.Count);
         Assert.Equal((new WorkSizeId("12インチ"), WorkPriority.Rank(2), 0), (designated.Size, designated.Priority, designated.CompletedSteps));
         Assert.Equal(Start.AddMinutes(3), work.WaitingSince);
@@ -140,6 +140,45 @@ public class WorkLedgerTests
         Assert.Equal(DesignationResult.SizeNotFound, await f.Ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R1"), new WorkSizeId("6インチ"), WorkPriority.None, Token));
         Assert.Equal(DesignationResult.WorkNotFound, await f.Ledger.DesignateAsync(new WorkId("W-9"), new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.None, Token));
         Assert.IsType<AwaitingDesignation>(Assert.Single(f.Ledger.Works()).Stage);
+    }
+
+    [Fact]
+    public async Task 指定が済んだワークの優先度を変えられ指定を待っているワークは変えられない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+
+        Assert.Equal(WorkChangeResult.NotDesignated, await f.Ledger.ChangePriorityAsync(new WorkId("W-1"), WorkPriority.Rank(1), Token));
+        await f.Ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.None, Token);
+        Assert.Equal(WorkChangeResult.Saved, await f.Ledger.ChangePriorityAsync(new WorkId("W-1"), WorkPriority.Rank(1), Token));
+        Assert.Equal(WorkPriority.Rank(1), Assert.IsType<WorkDesignated>(Assert.Single(f.Ledger.Works()).Stage).Priority);
+        Assert.Equal(WorkChangeResult.NotFound, await f.Ledger.ChangePriorityAsync(new WorkId("W-9"), WorkPriority.Rank(1), Token));
+    }
+
+    [Fact]
+    public async Task 仮のIDだけを本当のIDに直せほかと同じIDには直せない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+
+        Assert.Equal(WorkChangeResult.NotTemporary, await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("W-1"), new WorkId("W-5"), Token));
+        Assert.Equal(WorkChangeResult.AlreadyRegistered, await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-1"), Token));
+        Assert.Equal(WorkChangeResult.Saved, await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token));
+
+        Assert.Equal(["W-1", "W-2"], f.Ledger.Works().Select(w => w.Id.Value));
+        Assert.All(f.Ledger.Works(), w => Assert.Equal(WorkIdOrigin.Read, w.Origin));
+    }
+
+    [Fact]
+    public async Task 取り除いたワークは記録から外す()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+
+        Assert.Equal(WorkChangeResult.Saved, await f.Ledger.RemoveAsync(new WorkId("W-1"), Token));
+        Assert.Equal(WorkChangeResult.NotFound, await f.Ledger.RemoveAsync(new WorkId("W-1"), Token));
+        Assert.Empty(f.Ledger.Works());
     }
 
     [Fact]

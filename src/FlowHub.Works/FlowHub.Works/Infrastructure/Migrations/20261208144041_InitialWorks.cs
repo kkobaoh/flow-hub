@@ -107,7 +107,8 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     RecipeId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     Size = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     PriorityRank = table.Column<int>(type: "integer", nullable: true),
-                    CompletedSteps = table.Column<int>(type: "integer", nullable: false)
+                    CompletedSteps = table.Column<int>(type: "integer", nullable: false),
+                    Origin = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false)
                 },
                 constraints: table =>
                 {
