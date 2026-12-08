@@ -71,11 +71,11 @@ public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEvent
 
     /// <summary>
     /// ためておいたイベントを、公開した順に、購読者へ登録した順に届ける。
-    /// 失敗したハンドラーがあっても、ほかのハンドラーには届けてから、まとめて失敗を返す。
+    /// 失敗したハンドラーがあっても、ほかのハンドラーには届けてから、まとめて失敗を返す（<see cref="EventDeliveryException"/>。自動ではやり直さない）。
     /// </summary>
     public async Task FlushAsync(CancellationToken cancellationToken)
     {
-        var failures = new List<Exception>();
+        var failures = new List<EventHandlingFailure>();
 
         // 届け終えて手を離したあとに公開されたイベントがあれば、もう一度届ける（ほかに届けている側がいなければ）
         while (!_pending.IsEmpty && Interlocked.CompareExchange(ref _delivering, 1, 0) == 0)
@@ -92,11 +92,11 @@ public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEvent
 
         if (failures.Count > 0)
         {
-            throw new AggregateException("イベントを届けるときに、失敗したハンドラーがあります。", failures);
+            throw new EventDeliveryException(failures);
         }
     }
 
-    private async Task DeliverPendingAsync(List<Exception> failures, CancellationToken cancellationToken)
+    private async Task DeliverPendingAsync(List<EventHandlingFailure> failures, CancellationToken cancellationToken)
     {
         while (_pending.TryDequeue(out var integrationEvent))
         {
@@ -111,7 +111,7 @@ public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEvent
                 if (FailureOf(delivery) is { } failure)
                 {
                     activity?.SetStatus(ActivityStatusCode.Error, failure.Message);
-                    failures.Add(failure);
+                    failures.Add(new EventHandlingFailure(integrationEvent.GetType().Name, handler.Name, integrationEvent.Metadata.CorrelationId, failure));
                 }
             }
         }

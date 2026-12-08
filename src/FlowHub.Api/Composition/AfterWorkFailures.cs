@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks;
 using FlowHub.Notifications.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -26,6 +27,19 @@ internal static partial class AfterWorkFailures
         {
             throw;
         }
+        catch (Exception exception) when (FindDeliveryFailure(exception) is { } delivery)
+        {
+            // イベントを受けた処理の失敗：どの流れの、どの処理かを1つずつ知らせる。自動ではやり直さない（人が確かめて直す。基本の原則2・5）
+            foreach (var failure in delivery.Failures)
+            {
+                LogHandlingFailed(logger, failure.Exception, failure.EventName, failure.HandlerName, failure.CorrelationId);
+                await notices.PostAsync(
+                    "知らせを受けた処理に失敗しました",
+                    $"流れ「{failure.CorrelationId}」で、知らせ（{failure.EventName}）を受けた処理（{failure.HandlerName}）に失敗しました。自動ではやり直しません。搬送の一覧と、消耗品やワークの所在を確かめて、直してください。くわしくはログを見てください。",
+                    NoticeAudience.WithPermission("viewTransports"),
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+        }
         catch (Exception exception)
         {
             LogFailed(logger, exception);
@@ -37,6 +51,18 @@ internal static partial class AfterWorkFailures
         }
     }
 
+    /// <summary>イベントを届けたときの失敗を探す（ほかの失敗とまとめて包まれていても）。なければ null。</summary>
+    private static EventDeliveryException? FindDeliveryFailure(Exception exception) =>
+        exception switch
+        {
+            EventDeliveryException delivery when delivery.Failures.Count > 0 => delivery,
+            AggregateException aggregate => aggregate.InnerExceptions.Select(FindDeliveryFailure).FirstOrDefault(found => found is not null),
+            _ => null,
+        };
+
     [LoggerMessage(Level = LogLevel.Error, Message = "操作のあとの処理（イベントを届ける、画面へ様子を送る）に失敗しました。")]
     private static partial void LogFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "知らせ {EventName} を受けた処理 {HandlerName} に失敗しました。自動ではやり直しません。CorrelationId={CorrelationId}")]
+    private static partial void LogHandlingFailed(ILogger logger, Exception exception, string eventName, string handlerName, string correlationId);
 }

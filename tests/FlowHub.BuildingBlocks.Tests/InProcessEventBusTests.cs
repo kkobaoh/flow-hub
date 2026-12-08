@@ -112,7 +112,7 @@ public class InProcessEventBusTests
         var bus = new InProcessEventBus(subscriptions);
         await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
 
-        await Assert.ThrowsAsync<AggregateException>(() => bus.FlushAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
 
         Assert.Equal(["B"], log);
     }
@@ -127,7 +127,7 @@ public class InProcessEventBusTests
         var bus = new InProcessEventBus(subscriptions);
         await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
 
-        var error = await Assert.ThrowsAsync<AggregateException>(() => bus.FlushAsync(CancellationToken.None));
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
 
         Assert.IsType<TaskCanceledException>(Assert.Single(error.InnerExceptions));
         Assert.Equal(["B"], log);
@@ -141,9 +141,24 @@ public class InProcessEventBusTests
         var bus = new InProcessEventBus(subscriptions);
         await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
 
-        var error = await Assert.ThrowsAsync<AggregateException>(() => bus.FlushAsync(CancellationToken.None));
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
 
         Assert.IsType<InvalidOperationException>(Assert.Single(error.InnerExceptions));
+    }
+
+    [Fact]
+    public async Task 失敗したイベントとハンドラーと流れのIDを一緒に返す()
+    {
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe<SomethingHappened>(() => new Failing());
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
+
+        var failure = Assert.Single(error.Failures);
+        Assert.Equal((nameof(SomethingHappened), nameof(Failing), Metadata().CorrelationId), (failure.EventName, failure.HandlerName, failure.CorrelationId));
+        Assert.IsType<InvalidOperationException>(failure.Exception);
     }
 
     private sealed class Canceling : IEventSubscriber<SomethingHappened>

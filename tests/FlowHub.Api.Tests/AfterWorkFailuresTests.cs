@@ -1,4 +1,5 @@
 using FlowHub.Api.Composition;
+using FlowHub.BuildingBlocks;
 using FlowHub.Notifications;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +22,27 @@ public class AfterWorkFailuresTests
         var notice = Assert.Single(notices.Recent);
         Assert.Equal("操作のあとの処理に失敗しました", notice.Title);
         Assert.Contains(logs.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task イベントを受けた処理が失敗したらどの流れのどの処理かを1つずつ画面で知らせる()
+    {
+        var notices = InMemoryNotices.Create(Time);
+        var logs = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+        var failure = new EventDeliveryException(
+        [
+            new EventHandlingFailure("TransportCompleted", "ConsumablesTransportSubscriber", "transport:3", new InvalidOperationException("保存できない")),
+            new EventHandlingFailure("StockChanged", "ToolPlanningSubscriber", "configuration:device:DR0001", new InvalidOperationException("保存できない")),
+        ]);
+
+        await AfterWorkFailures.RunAsync(_ => throw failure, notices, factory.CreateLogger("test"), CancellationToken.None);
+
+        Assert.Equal(2, notices.Recent.Count);
+        Assert.All(notices.Recent, n => Assert.Equal("知らせを受けた処理に失敗しました", n.Title));
+        Assert.Contains(notices.Recent, n => n.Detail.Contains("transport:3", StringComparison.Ordinal) && n.Detail.Contains("ConsumablesTransportSubscriber", StringComparison.Ordinal));
+        Assert.Contains(notices.Recent, n => n.Detail.Contains("自動ではやり直しません", StringComparison.Ordinal));
+        Assert.Equal(2, logs.Entries.Count(e => e.Level == LogLevel.Error));
     }
 
     [Fact]
