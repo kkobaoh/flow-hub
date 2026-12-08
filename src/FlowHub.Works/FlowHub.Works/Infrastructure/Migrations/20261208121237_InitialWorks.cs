@@ -14,6 +14,21 @@ namespace FlowHub.Works.Infrastructure.Migrations
                 name: "works");
 
             migrationBuilder.CreateTable(
+                name: "device_work_settings",
+                schema: "works",
+                columns: table => new
+                {
+                    DeviceSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Input = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    Output = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    Capacity = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_device_work_settings", x => x.DeviceSerialNumber);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "frame_types",
                 schema: "works",
                 columns: table => new
@@ -41,6 +56,10 @@ namespace FlowHub.Works.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "device_work_settings",
+                schema: "works");
+
             migrationBuilder.DropTable(
                 name: "frame_types",
                 schema: "works");

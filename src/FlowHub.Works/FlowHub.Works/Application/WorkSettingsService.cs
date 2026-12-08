@@ -1,15 +1,17 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Application;
 
-/// <summary>ワークの設定のまとまり（どちらも、名前の順）。</summary>
-internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IReadOnlyList<FrameTypeId> FrameTypes)
+/// <summary>ワークの設定のまとまり（サイズとフレームの種類は名前の順、装置のワークの設定は装置のシリアルナンバーの順）。</summary>
+internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IReadOnlyList<FrameTypeId> FrameTypes, IReadOnlyList<DeviceWorkSetting> Devices)
 {
-    public static WorkSettingsSnapshot Empty { get; } = new([], []);
+    public static WorkSettingsSnapshot Empty { get; } = new([], [], []);
 
     public WorkSettingsSnapshot Sorted() => new(
         [.. Sizes.OrderBy(s => s.Value, StringComparer.Ordinal)],
-        [.. FrameTypes.OrderBy(f => f.Value, StringComparer.Ordinal)]);
+        [.. FrameTypes.OrderBy(f => f.Value, StringComparer.Ordinal)],
+        [.. Devices.OrderBy(d => d.Device.Value, StringComparer.Ordinal)]);
 }
 
 /// <summary>ワークの設定を残す先。</summary>
@@ -24,13 +26,25 @@ internal interface IWorkSettingsRepository
     Task AddFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken);
 
     Task DeleteFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken);
+
+    /// <summary>加えるか、同じ装置の設定を書き換える。</summary>
+    Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken);
+
+    Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// ワークの設定（サイズ、フレームの種類）。設定はメモリに持ち、変えるたびに先に保存する（保存に失敗したら、メモリは変えない）。
+/// ワークの設定（サイズ、フレームの種類、装置のワークの設定）。設定はメモリに持ち、変えるたびに先に保存する（保存に失敗したら、メモリは変えない）。
 /// </summary>
-internal sealed class WorkSettingsService(IWorkSettingsRepository repository) : IWorkSettings, IDisposable
+/// <remarks>
+/// ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」になり、消せなくなる。
+/// ロックを取る順番は、ワークの管理 → Equipment（依存の向きと同じ）。使っている相手は DB に残さないので、起動のたびに付け直す。
+/// </remarks>
+internal sealed class WorkSettingsService(IWorkSettingsRepository repository, IDeviceRegistry devices) : IWorkSettings, IDisposable
 {
+    /// <summary>装置の登録で、装置を使っている相手としての名前。</summary>
+    internal static readonly EquipmentHolder Holder = new("works");
+
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>設定。読む側は、作り直したまとまりを、そのまま読む。</summary>
@@ -42,7 +56,24 @@ internal sealed class WorkSettingsService(IWorkSettingsRepository repository) : 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _settings = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
+            var loaded = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
+
+            // ワークの設定のある装置を、使っている相手として付け直す。装置の登録になければ、起動を止める
+            List<string> missing = [];
+            foreach (var setting in loaded.Devices)
+            {
+                if (await devices.HoldAsync(setting.Device, Holder, cancellationToken).ConfigureAwait(false) == RegistrationResult.NotFound)
+                {
+                    missing.Add(setting.Device.Value);
+                }
+            }
+
+            if (missing.Count > 0)
+            {
+                throw new InvalidOperationException($"ワークの設定のある装置（{string.Join("、", missing)}）が、装置の登録（Equipment）にありません。");
+            }
+
+            _settings = loaded;
         }
         finally
         {
@@ -53,6 +84,8 @@ internal sealed class WorkSettingsService(IWorkSettingsRepository repository) : 
     public IReadOnlyList<WorkSizeId> Sizes() => _settings.Sizes;
 
     public IReadOnlyList<FrameTypeId> FrameTypes() => _settings.FrameTypes;
+
+    public IReadOnlyList<DeviceWorkSetting> DeviceSettings() => _settings.Devices;
 
     public Task<WorkSettingChangeResult> AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken)
     {
@@ -118,6 +151,74 @@ internal sealed class WorkSettingsService(IWorkSettingsRepository repository) : 
 
                 await repository.DeleteFrameTypeAsync(frameType, cancellationToken).ConfigureAwait(false);
                 return (WorkSettingChangeResult.Saved, current with { FrameTypes = [.. current.FrameTypes.Where(f => f != frameType)] });
+            },
+            cancellationToken);
+    }
+
+    public Task<WorkSettingChangeResult> AddDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        return ChangeAsync(
+            async current =>
+            {
+                if (current.Devices.Any(d => d.Device == setting.Device))
+                {
+                    return (WorkSettingChangeResult.AlreadyRegistered, current);
+                }
+
+                // 先に、装置を使っている相手になる（登録にない装置には、決められない）
+                if (await devices.HoldAsync(setting.Device, Holder, cancellationToken).ConfigureAwait(false) == RegistrationResult.NotFound)
+                {
+                    return (WorkSettingChangeResult.NotFound, current);
+                }
+
+                try
+                {
+                    await repository.SaveDeviceSettingAsync(setting, cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // 保存できなかった：使っている相手から外れて、もとに戻す（メモリの中だけなので、外れられる）
+                    await devices.ReleaseAsync(setting.Device, Holder, CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
+
+                return (WorkSettingChangeResult.Saved, current with { Devices = [.. current.Devices, setting] });
+            },
+            cancellationToken);
+    }
+
+    public Task<WorkSettingChangeResult> UpdateDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        return ChangeAsync(
+            async current =>
+            {
+                if (!current.Devices.Any(d => d.Device == setting.Device))
+                {
+                    return (WorkSettingChangeResult.NotFound, current);
+                }
+
+                await repository.SaveDeviceSettingAsync(setting, cancellationToken).ConfigureAwait(false);
+                return (WorkSettingChangeResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.Device != setting.Device), setting] });
+            },
+            cancellationToken);
+    }
+
+    public Task<WorkSettingChangeResult> RemoveDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return ChangeAsync(
+            async current =>
+            {
+                if (!current.Devices.Any(d => d.Device == device))
+                {
+                    return (WorkSettingChangeResult.NotFound, current);
+                }
+
+                await repository.DeleteDeviceSettingAsync(device, cancellationToken).ConfigureAwait(false);
+                await devices.ReleaseAsync(device, Holder, CancellationToken.None).ConfigureAwait(false);
+                return (WorkSettingChangeResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.Device != device)] });
             },
             cancellationToken);
     }

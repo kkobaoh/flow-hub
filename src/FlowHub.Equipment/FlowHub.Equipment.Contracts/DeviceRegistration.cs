@@ -82,6 +82,27 @@ public enum RegistrationResult
 
     /// <summary>受け渡しパネルが、使えるパネルでないか、ほかの装置かステーションが使っている。</summary>
     PanelUnavailable,
+
+    /// <summary>使っている相手（ワークの管理など）がいるので、消せない。</summary>
+    InUse,
+}
+
+/// <summary>
+/// 装置を使っている相手の名前（例：ワークの管理）。使っている相手がいるあいだは、装置を消せない。
+/// 相手が、起動のたびに自分の設定から付け直す（DB には残さない）。
+/// </summary>
+public sealed record EquipmentHolder
+{
+    /// <exception cref="ArgumentException">空か、空白だけのとき。</exception>
+    public EquipmentHolder(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name.Trim();
+    }
+
+    public string Name { get; }
+
+    public override string ToString() => Name;
 }
 
 /// <summary>装置を探した結果。</summary>
@@ -98,12 +119,16 @@ public abstract record DeviceLookup
 /// <summary>登録してある装置。</summary>
 public sealed record RegisteredDevice : DeviceLookup
 {
-    internal RegisteredDevice(DeviceRegistration registration)
+    internal RegisteredDevice(DeviceRegistration registration, IReadOnlySet<EquipmentHolder> holders)
     {
         Registration = registration;
+        Holders = holders;
     }
 
     public DeviceRegistration Registration { get; }
+
+    /// <summary>その装置を使っている相手（いなければ空。いれば、消せない）。</summary>
+    public IReadOnlySet<EquipmentHolder> Holders { get; }
 }
 
 /// <summary>登録していない装置。</summary>
@@ -140,6 +165,12 @@ public interface IDeviceRegistry : IDeviceDirectory
     /// </summary>
     Task<RegistrationResult> UpdateAsync(DeviceRegistration device, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
 
-    /// <summary>装置を消す。</summary>
+    /// <summary>装置を消す。使っている相手がいれば断る（<see cref="RegistrationResult.InUse"/>）。</summary>
     Task<RegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
+
+    /// <summary>装置を使っている相手として加わる（登録にない装置は <see cref="RegistrationResult.NotFound"/>）。何度呼んでもよい。</summary>
+    Task<RegistrationResult> HoldAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken);
+
+    /// <summary>装置を使っている相手から外れる。何度呼んでもよい（いつも <see cref="RegistrationResult.Saved"/>）。</summary>
+    Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken);
 }

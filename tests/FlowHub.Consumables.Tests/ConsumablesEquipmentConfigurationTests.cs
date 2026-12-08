@@ -317,6 +317,20 @@ public class ConsumablesEquipmentConfigurationTests
     }
 
     [Fact]
+    public async Task ほかに使っている相手がいる装置は消すのを断り消耗品の設定も消さない()
+    {
+        var (service, registry, saved) = SetupWithRegistry();
+        await service.AddDeviceAsync(new DeviceLayout(Dr1, new PanelId("PD1"), [2]), Panels, None);
+        await registry.HoldAsync(Dr1, new EquipmentHolder("works"), None);
+
+        Assert.Equal(ConfigurationChangeResult.InUse, await service.DeleteDeviceAsync(Dr1, None));
+
+        Assert.Single(service.ReadConfiguration().Devices);
+        Assert.DoesNotContain($"device- {Dr1}", saved.Calls);
+        Assert.IsType<RegisteredDevice>(registry.Find(Dr1));
+    }
+
+    [Fact]
     public async Task 消耗品の設定を保存できなかったら登録を取り消して失敗を伝える()
     {
         var (service, registry, saved) = SetupWithRegistry();
@@ -368,6 +382,12 @@ public class ConsumablesEquipmentConfigurationTests
 
         public Task<RegistrationResult> RemoveAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
             FailRemove ? throw new IOException("登録から消せません。") : inner.RemoveAsync(device, cancellationToken);
+
+        public Task<RegistrationResult> HoldAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken) =>
+            inner.HoldAsync(device, holder, cancellationToken);
+
+        public Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken) =>
+            inner.ReleaseAsync(device, holder, cancellationToken);
     }
 
     private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithFailingRegistry()

@@ -42,6 +42,7 @@ internal static class DeviceRegistrations
         RegistrationResult.AlreadyRegistered => ConfigurationChangeResult.AlreadyRegistered,
         RegistrationResult.NotFound => ConfigurationChangeResult.NotFound,
         RegistrationResult.PanelUnavailable => ConfigurationChangeResult.PanelUnavailable,
+        RegistrationResult.InUse => ConfigurationChangeResult.InUse,
         _ => throw new InvalidOperationException($"想定していない装置の登録の結果です：{result}"),
     };
 }

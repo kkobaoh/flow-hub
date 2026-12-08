@@ -535,6 +535,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("workSizeDelete", "/work-sizes/UNKNOWN/delete"),
             ("frameTypeAdd", "/frame-types"),
             ("frameTypeDelete", "/frame-types/UNKNOWN/delete"),
+            ("deviceWorkSettingAdd", "/device-work-settings"),
+            ("deviceWorkSettingEdit", "/device-work-settings/UNKNOWN/edit"),
+            ("deviceWorkSettingDelete", "/device-work-settings/UNKNOWN/delete"),
         };
         foreach (var (permission, route) in configurationActions)
         {
@@ -1442,6 +1445,37 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "notFound"), missingFrame);
         Assert.Equal([new WorkSizeId("12インチ")], system.WorkSettings.Sizes());
         Assert.Empty(system.WorkSettings.FrameTypes());
+    }
+
+    [Fact]
+    public async Task 装置のワークの設定を決め変え外し決めた装置は装置のタブから消せない()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var added = await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 2 }""");
+        var again = await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 2 }""");
+        var unknownDevice = await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "ZZ0009", "input": "bare", "output": "bare", "capacity": 1 }""");
+        var badCapacity = await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "bare", "capacity": 0 }""");
+        var badForm = await OperateAsync(client, "/configuration/device-work-settings/AA0001/edit", """{ "input": "box", "output": "bare", "capacity": 1 }""");
+        var edited = await OperateAsync(client, "/configuration/device-work-settings/AA0001/edit", """{ "input": "framed", "output": "framed", "capacity": 3 }""");
+        var deleteDevice = await OperateAsync(client, "/configuration/devices/AA0001/delete", "{}");
+        var editedSetting = system.WorkSettings.DeviceSettings().Single();
+        var removed = await OperateAsync(client, "/configuration/device-work-settings/AA0001/delete", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), added);
+        Assert.Equal((HttpStatusCode.OK, "alreadyRegistered"), again);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), unknownDevice);
+        Assert.Equal(HttpStatusCode.BadRequest, badCapacity.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, badForm.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), edited);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), deleteDevice);
+        Assert.Equal(new DeviceWorkSetting(new DeviceSerialNumber("AA0001"), WorkForm.Framed, WorkForm.Framed, 3), editedSetting);
+        Assert.Equal((HttpStatusCode.OK, "saved"), removed);
+        Assert.Empty(system.WorkSettings.DeviceSettings());
     }
 
     // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----

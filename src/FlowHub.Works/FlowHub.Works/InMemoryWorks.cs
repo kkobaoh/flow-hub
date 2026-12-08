@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Infrastructure;
@@ -10,7 +11,8 @@ namespace FlowHub.Works;
 public static class InMemoryWorks
 {
     /// <summary>まだ何も登録していない、DB に残さないワークの設定。</summary>
-    public static IWorkSettings Create() => new WorkSettingsService(new InMemoryWorkSettingsRepository());
+    /// <param name="devices">装置の登録（ワークの設定のある装置を、使っている相手にする）。</param>
+    public static IWorkSettings Create(IDeviceRegistry devices) => new WorkSettingsService(new InMemoryWorkSettingsRepository(), devices);
 
     /// <summary>何も残さない保存先（設定は、<see cref="WorkSettingsService"/> がメモリに持つ）。</summary>
     private sealed class InMemoryWorkSettingsRepository : IWorkSettingsRepository
@@ -24,5 +26,9 @@ public static class InMemoryWorks
         public Task AddFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

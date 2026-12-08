@@ -6,6 +6,23 @@ namespace FlowHub.Equipment.Application;
 /// <summary>受け渡す相手の登録のまとまり（どちらも、シリアルナンバーの順）。</summary>
 internal sealed record EquipmentRegistrations(IReadOnlyList<DeviceRegistration> Devices, IReadOnlyList<StationRegistration> Stations)
 {
+    /// <summary>装置を使っている相手（DB には残さない。相手が起動のたびに付け直す）。</summary>
+    public IReadOnlyDictionary<DeviceSerialNumber, IReadOnlySet<EquipmentHolder>> Holders { get; init; } = new Dictionary<DeviceSerialNumber, IReadOnlySet<EquipmentHolder>>();
+
+    public IReadOnlySet<EquipmentHolder> HoldersOf(DeviceSerialNumber device) =>
+        Holders.TryGetValue(device, out var holders) ? holders : new HashSet<EquipmentHolder>();
+
+    public EquipmentRegistrations WithHolders(DeviceSerialNumber device, IReadOnlySet<EquipmentHolder> holders)
+    {
+        var next = Holders.Where(pair => pair.Key != device).ToDictionary(pair => pair.Key, pair => pair.Value);
+        if (holders.Count > 0)
+        {
+            next[device] = holders;
+        }
+
+        return this with { Holders = next };
+    }
+
     public static EquipmentRegistrations Empty { get; } = new([], []);
 
     /// <summary>
@@ -16,9 +33,11 @@ internal sealed record EquipmentRegistrations(IReadOnlyList<DeviceRegistration> 
         && !Devices.Any(d => !Equals(d.SerialNumber, self) && d.TransferPanel == panel)
         && !Stations.Any(s => !Equals(s.SerialNumber, self) && s.TransferPanel == panel);
 
-    public EquipmentRegistrations Sorted() => new(
-        [.. Devices.OrderBy(d => d.SerialNumber.Value, StringComparer.Ordinal)],
-        [.. Stations.OrderBy(s => s.SerialNumber.Value, StringComparer.Ordinal)]);
+    public EquipmentRegistrations Sorted() => this with
+    {
+        Devices = [.. Devices.OrderBy(d => d.SerialNumber.Value, StringComparer.Ordinal)],
+        Stations = [.. Stations.OrderBy(s => s.SerialNumber.Value, StringComparer.Ordinal)],
+    };
 }
 
 /// <summary>受け渡す相手の登録を残す先。</summary>
@@ -69,7 +88,8 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
     public DeviceLookup Find(DeviceSerialNumber device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return _registrations.Devices.FirstOrDefault(d => d.SerialNumber == device) is { } found ? new RegisteredDevice(found) : DeviceLookup.Unknown;
+        var current = _registrations;
+        return current.Devices.FirstOrDefault(d => d.SerialNumber == device) is { } found ? new RegisteredDevice(found, current.HoldersOf(device)) : DeviceLookup.Unknown;
     }
 
     public StationLookup Find(StationSerialNumber station)
@@ -135,9 +155,34 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
                     return (RegistrationResult.NotFound, current);
                 }
 
+                if (current.HoldersOf(device).Count > 0)
+                {
+                    return (RegistrationResult.InUse, current);
+                }
+
                 await repository.DeleteAsync(device, cancellationToken).ConfigureAwait(false);
                 return (RegistrationResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.SerialNumber != device)] });
             },
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> HoldAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(holder);
+        return ChangeAsync(
+            current => Task.FromResult(current.Devices.Any(d => d.SerialNumber == device)
+                ? (RegistrationResult.Saved, current.WithHolders(device, new HashSet<EquipmentHolder>(current.HoldersOf(device)) { holder }))
+                : (RegistrationResult.NotFound, current)),
+            cancellationToken);
+    }
+
+    public Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(holder);
+        return ChangeAsync(
+            current => Task.FromResult((RegistrationResult.Saved, current.WithHolders(device, current.HoldersOf(device).Where(h => h != holder).ToHashSet()))),
             cancellationToken);
     }
 

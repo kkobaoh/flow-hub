@@ -14,6 +14,20 @@ internal sealed class FrameTypeRow
     public string Id { get; set; } = string.Empty;
 }
 
+/// <summary>装置のワークの設定。</summary>
+internal sealed class DeviceWorkSettingRow
+{
+    public string DeviceSerialNumber { get; set; } = string.Empty;
+
+    /// <summary>受け取る形（<see cref="Contracts.WorkForm"/> の名前）。</summary>
+    public string Input { get; set; } = string.Empty;
+
+    /// <summary>出す形（<see cref="Contracts.WorkForm"/> の名前）。</summary>
+    public string Output { get; set; } = string.Empty;
+
+    public int Capacity { get; set; }
+}
+
 /// <summary>
 /// ワークの管理の DB。スキーマは <see cref="WorksDatabase.Schema"/>。
 /// </summary>
@@ -22,6 +36,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
     public DbSet<WorkSizeRow> Sizes => Set<WorkSizeRow>();
 
     public DbSet<FrameTypeRow> FrameTypes => Set<FrameTypeRow>();
+
+    public DbSet<DeviceWorkSettingRow> DeviceSettings => Set<DeviceWorkSettingRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +55,15 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.ToTable("frame_types");
             entity.HasKey(f => f.Id);
             entity.Property(f => f.Id).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<DeviceWorkSettingRow>(entity =>
+        {
+            entity.ToTable("device_work_settings");
+            entity.HasKey(d => d.DeviceSerialNumber);
+            entity.Property(d => d.DeviceSerialNumber).HasMaxLength(100);
+            entity.Property(d => d.Input).HasMaxLength(20);
+            entity.Property(d => d.Output).HasMaxLength(20);
         });
     }
 }

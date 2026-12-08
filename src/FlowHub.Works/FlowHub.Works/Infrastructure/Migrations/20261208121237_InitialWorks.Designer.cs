@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Works.Infrastructure.Migrations
 {
     [DbContext(typeof(WorksDbContext))]
-    [Migration("20261208102808_InitialWorks")]
+    [Migration("20261208121237_InitialWorks")]
     partial class InitialWorks
     {
         /// <inheritdoc />
@@ -24,6 +24,30 @@ namespace FlowHub.Works.Infrastructure.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.DeviceWorkSettingRow", b =>
+                {
+                    b.Property<string>("DeviceSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Input")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Output")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("DeviceSerialNumber");
+
+                    b.ToTable("device_work_settings", "works");
+                });
 
             modelBuilder.Entity("FlowHub.Works.Infrastructure.FrameTypeRow", b =>
                 {

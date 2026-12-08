@@ -1,3 +1,4 @@
+using FlowHub.Equipment;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.Works.Tests;
@@ -19,7 +20,7 @@ public class WorkSettingsTests
     [Fact]
     public async Task サイズを加えると名前の順に並び同じ名前は断り消せる()
     {
-        var settings = InMemoryWorks.Create();
+        var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
 
         Assert.Equal(WorkSettingChangeResult.Saved, await settings.AddSizeAsync(new WorkSizeId("8インチ"), Token));
         Assert.Equal(WorkSettingChangeResult.Saved, await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token));
@@ -34,7 +35,7 @@ public class WorkSettingsTests
     [Fact]
     public async Task フレームの種類を加えると名前の順に並び同じ名前は断り消せる()
     {
-        var settings = InMemoryWorks.Create();
+        var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
 
         Assert.Equal(WorkSettingChangeResult.Saved, await settings.AddFrameTypeAsync(new FrameTypeId("FR2"), Token));
         Assert.Equal(WorkSettingChangeResult.Saved, await settings.AddFrameTypeAsync(new FrameTypeId("FR1"), Token));

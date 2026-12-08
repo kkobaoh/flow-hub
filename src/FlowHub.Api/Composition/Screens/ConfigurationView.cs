@@ -8,11 +8,15 @@ namespace FlowHub.Api.Composition.Screens;
 /// <summary>画面の構成の画面へ送るもとになる、消耗品の構成とワークの設定（サイズ、フレームの種類）。</summary>
 internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumables, IReadOnlyList<WorkSizeId> WorkSizes, IReadOnlyList<FrameTypeId> FrameTypes)
 {
+    /// <summary>装置のワークの設定（装置のシリアルナンバーの順）。</summary>
+    public IReadOnlyList<DeviceWorkSetting> DeviceWorkSettings { get; init; } = [];
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
         && WorkSizes.SequenceEqual(other.WorkSizes)
-        && FrameTypes.SequenceEqual(other.FrameTypes);
+        && FrameTypes.SequenceEqual(other.FrameTypes)
+        && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings);
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -50,6 +54,9 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>フレームの種類（名前の順）。</summary>
     public IReadOnlyList<string> FrameTypes { get; init; } = [];
 
+    /// <summary>装置のワークの設定（装置のシリアルナンバーの順）。</summary>
+    public IReadOnlyList<DeviceWorkSettingWire> DeviceWorkSettings { get; init; } = [];
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -57,6 +64,8 @@ internal sealed record ConfigurationSnapshot(
         {
             WorkSizes = [.. configuration.WorkSizes.Select(s => s.Value)],
             FrameTypes = [.. configuration.FrameTypes.Select(f => f.Value)],
+            DeviceWorkSettings = [.. configuration.DeviceWorkSettings.Select(d => new DeviceWorkSettingWire(
+                d.Device.Value, WorkSettingsEndpoints.FormText(d.Input), WorkSettingsEndpoints.FormText(d.Output), d.Capacity))],
         };
     }
 
@@ -117,7 +126,8 @@ internal sealed record ConfigurationSnapshot(
         && StationSelection == other.StationSelection
         && PlateCarrier == other.PlateCarrier
         && WorkSizes.SequenceEqual(other.WorkSizes)
-        && FrameTypes.SequenceEqual(other.FrameTypes);
+        && FrameTypes.SequenceEqual(other.FrameTypes)
+        && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings);
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }
@@ -227,6 +237,9 @@ internal sealed record StationConfigurationWire(string SerialNumber, string Pane
 
     public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, InUse);
 }
+
+/// <summary>画面へ送る、装置のワークの設定。形は <c>framed</c> か <c>bare</c>。</summary>
+internal sealed record DeviceWorkSettingWire(string SerialNumber, string Input, string Output, int Capacity);
 
 /// <summary>入れるスロットの優先順位（1 が一番先）。</summary>
 internal sealed record SlotRankView(int Stocker, int Slot, int Rank);

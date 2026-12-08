@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +14,10 @@ namespace FlowHub.Api.Composition;
 /// 返す形は <c>{ "result": "…" }</c>。<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>。
 /// - サイズ：<c>POST /configuration/work-sizes</c>（<c>{ "id" }</c>）、<c>/configuration/work-sizes/{id}/delete</c>。
 /// - フレームの種類：<c>POST /configuration/frame-types</c>（<c>{ "id" }</c>）、<c>/configuration/frame-types/{id}/delete</c>。
-/// - 名前が空：400（何も変えていない）。
+/// - 装置のワークの設定：<c>POST /configuration/device-work-settings</c>（<c>{ "serialNumber", "input", "output", "capacity" }</c>）、
+///   <c>/configuration/device-work-settings/{serialNumber}/edit</c>（<c>{ "input", "output", "capacity" }</c>）、<c>/configuration/device-work-settings/{serialNumber}/delete</c>。
+///   形は <c>framed</c>（フレームに載っている）か <c>bare</c>（そのまま）。装置が装置の登録にないときも <c>notFound</c>。
+/// - 名前が空、形が違う、持てる数が 1 未満：400（何も変えていない）。
 /// 構成の画面の閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
 internal static partial class WorkSettingsEndpoints
@@ -37,7 +41,37 @@ internal static partial class WorkSettingsEndpoints
 
         commands.MapGroup("").RequireScreenCommand("frameTypeDelete").MapPost("/frame-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "フレームの種類の削除", id, () => works.DeleteFrameTypeAsync(new FrameTypeId(id), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingAdd").MapPost("/device-work-settings", (DeviceWorkBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "装置のワークの設定の追加", body.SerialNumber ?? "", () => works.AddDeviceSettingAsync(ToSetting(body.SerialNumber, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingEdit").MapPost("/device-work-settings/{id}/edit", (string id, DeviceWorkBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "装置のワークの設定の変更", id, () => works.UpdateDeviceSettingAsync(ToSetting(id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingDelete").MapPost("/device-work-settings/{id}/delete", (string id, CancellationToken cancellationToken) =>
+            RunAsync(logger, "装置のワークの設定の削除", id, () => works.RemoveDeviceSettingAsync(new DeviceSerialNumber(id), cancellationToken)));
     }
+
+    /// <summary>画面から届いた装置のワークの設定にする。形が違う、持てる数が 1 未満なら頼みの誤り（400）。</summary>
+    private static DeviceWorkSetting ToSetting(string? id, DeviceWorkBody body) =>
+        new(new DeviceSerialNumber(id ?? ""), ToForm(body.Input, "受け取る形"), ToForm(body.Output, "出す形"), body.Capacity ?? 0);
+
+    private static WorkForm ToForm(string? form, string what) => form switch
+    {
+        "framed" => WorkForm.Framed,
+        "bare" => WorkForm.Bare,
+        _ => throw new ArgumentException($"{what}は framed か bare で指定してください（{form}）。", nameof(form)),
+    };
+
+    /// <summary>画面に出す形の名前。</summary>
+    internal static string FormText(WorkForm form) => form switch
+    {
+        WorkForm.Framed => "framed",
+        WorkForm.Bare => "bare",
+        _ => throw new ArgumentOutOfRangeException(nameof(form), form, "知らないワークの形です。"),
+    };
+
+    private sealed record DeviceWorkBody(string? SerialNumber, string? Input, string? Output, int? Capacity);
 
     private static async Task<IResult> RunAsync(ILogger logger, string operation, string target, Func<Task<WorkSettingChangeResult>> action)
     {

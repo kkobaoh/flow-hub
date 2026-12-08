@@ -207,6 +207,12 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.InUse;
             }
 
+            // ほかのコンテキスト（ワークの管理など）が使っている装置は、消さない（消耗品の設定も消さない）
+            if (deviceRegistry?.Find(device) is RegisteredDevice { Holders.Count: > 0 })
+            {
+                return ConfigurationChangeResult.InUse;
+            }
+
             _persistence.DeleteDevice(device);
             _catalog.RemoveDevice(device);
             _catalog.RemoveSetting(device);

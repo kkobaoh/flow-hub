@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -17,13 +18,18 @@ public static class WorksDatabase
     /// </summary>
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    /// <param name="devices">
+    /// 装置の登録（Equipment）。ワークの設定のある装置を、使っている相手として付け直す（登録になければ、起動を止める）。
+    /// </param>
     public static async Task<IWorkSettings> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
+        IDeviceRegistry devices,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
+        ArgumentNullException.ThrowIfNull(devices);
 
         var builder = new DbContextOptionsBuilder<WorksDbContext>();
         configure(builder);
@@ -34,7 +40,7 @@ public static class WorksDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var settings = new WorkSettingsService(new DbWorkSettingsRepository(() => new WorksDbContext(options)));
+        var settings = new WorkSettingsService(new DbWorkSettingsRepository(() => new WorksDbContext(options)), devices);
         await settings.LoadAsync(cancellationToken).ConfigureAwait(false);
         return settings;
     }
@@ -48,9 +54,15 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         await using var context = createContext();
         var sizes = await context.Sizes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var frameTypes = await context.FrameTypes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var deviceSettings = await context.DeviceSettings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         return new WorkSettingsSnapshot(
             [.. sizes.Select(row => new WorkSizeId(row.Id))],
-            [.. frameTypes.Select(row => new FrameTypeId(row.Id))]);
+            [.. frameTypes.Select(row => new FrameTypeId(row.Id))],
+            [.. deviceSettings.Select(row => new DeviceWorkSetting(
+                new DeviceSerialNumber(row.DeviceSerialNumber),
+                Enum.Parse<WorkForm>(row.Input),
+                Enum.Parse<WorkForm>(row.Output),
+                row.Capacity))]);
     }
 
     public async Task AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken)
@@ -81,5 +93,29 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         ArgumentNullException.ThrowIfNull(frameType);
         await using var context = createContext();
         await context.FrameTypes.Where(row => row.Id == frameType.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        await using var context = createContext();
+        var row = await context.DeviceSettings.FindAsync([setting.Device.Value], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new DeviceWorkSettingRow { DeviceSerialNumber = setting.Device.Value };
+            context.DeviceSettings.Add(row);
+        }
+
+        row.Input = setting.Input.ToString();
+        row.Output = setting.Output.ToString();
+        row.Capacity = setting.Capacity;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        await using var context = createContext();
+        await context.DeviceSettings.Where(row => row.DeviceSerialNumber == device.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 }
