@@ -1,3 +1,4 @@
+import type { WorkCommand, WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
@@ -40,6 +41,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       h.onConsumables({ version, consumables: world.consumables.map((c) => ({ ...c })) });
       h.onFleet(fleetOf(world, version));
       h.onConfiguration(configurationOf(world, version));
+      h.onWorks({ version, works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)), recipes: world.recipes.map((r) => r.id).sort(), sizes: [...world.workSizes].sort() });
     }
   };
 
@@ -133,6 +135,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     operateAgvTypes: (command) => change(() => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateAgvRegistrations: (command) => change(() => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateConfiguration: (command) => change(() => operateConfiguration(world, command), (r) => r === 'saved'),
+    operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated'),
     // 見本では、これまでの動きを記録しない
     loadConsumableHistory: () => Promise.resolve({ entries: [], hasMore: false }),
     loadMapDraft: (): Promise<MapDraftLoad> =>
@@ -387,6 +390,43 @@ function operateAgvRegistrations(world: MockWorld, command: AgvRegistrationComma
       world.agvEntries = world.agvEntries.filter((e) => e.id !== command.id);
       world.agvs = world.agvs.filter((a) => a.id !== command.id);
       return 'deleted';
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
+  }
+}
+
+/** ワークの操作（見本なので、形の確かめはしない）。 */
+function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
+  const work = world.works.find((w) => w.id === command.work);
+  if (work === undefined) {
+    return 'notFound';
+  }
+  const others = world.works.filter((w) => w.id !== command.work);
+  switch (command.kind) {
+    case 'designate':
+      if (work.designation !== null) {
+        return 'alreadyDesignated';
+      }
+      world.works = [...others, { ...work, designation: { recipe: command.recipe, size: command.size, priority: command.priority, completedSteps: 0, totalSteps: world.recipes.find((r) => r.id === command.recipe)?.steps.length ?? 0 } }];
+      return 'designated';
+    case 'priority':
+      if (work.designation === null) {
+        return 'notDesignated';
+      }
+      world.works = [...others, { ...work, designation: { ...work.designation, priority: command.priority } }];
+      return 'saved';
+    case 'rename':
+      if (!work.temporary) {
+        return 'notTemporary';
+      }
+      if (others.some((w) => w.id === command.id)) {
+        return 'alreadyRegistered';
+      }
+      world.works = [...others, { ...work, id: command.id, temporary: false }];
+      return 'saved';
+    case 'remove':
+      world.works = others;
+      return 'saved';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

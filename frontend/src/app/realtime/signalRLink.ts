@@ -9,6 +9,7 @@ import { parseEquipmentStatus } from '../../features/tool/api/equipmentStatus';
 import { parseTransports } from '../../features/dispatch/api/transportsSnapshot';
 import { parseConsumables } from '../../features/tool/api/consumablesSnapshot';
 import { parseConfiguration, sendConfigurationCommand } from '../../features/tool/api/configurationSnapshot';
+import { parseWorks, sendWorkCommand } from '../../features/work/api/worksSnapshot';
 import { loadMapDraft, publishMapDraft, saveCarrierHeight, saveMapDraft, validateMapDraft } from '../../features/routing/api/mapDraft';
 import { parseFleet, sendAgvRegistrationCommand, sendAgvTypeCommand } from '../../features/fleet/api/fleetSnapshot';
 import { sendCancelInterruptedTransport, sendCancelTransport, sendRetryTransferPermission, sendRetryTransport } from '../../features/dispatch/api/transportCommands';
@@ -44,6 +45,9 @@ const FLEET = 'fleet';
 /** 消耗品の構成を受け取る名前（サーバーの ScreenFeed.ConfigurationMethod と同じ）。 */
 const CONFIGURATION = 'configuration';
 
+/** ワークの一覧を受け取る名前（サーバーの ScreenFeed.WorksMethod と同じ）。 */
+const WORKS = 'works';
+
 /**
  * 本物のつながり。SignalR のハブ（/hubs/screen）で様子を受け取り、操作は HTTP の窓口へ送る。
  * 切れたら、間を空けてずっとつなぎ直す。初めてつなぐときに失敗しても、同じように試し続ける。
@@ -63,6 +67,7 @@ export function createSignalRLink(baseUrl = ''): ServerLink {
     operateAgvTypes: (command) => sendAgvTypeCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateAgvRegistrations: (command) => sendAgvRegistrationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     operateConfiguration: (command) => sendConfigurationCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
+    operateWorks: (command) => sendWorkCommand(baseUrl, command, COMMAND_TIMEOUT_MS),
     loadMapDraft: () => loadMapDraft(baseUrl, COMMAND_TIMEOUT_MS),
     saveMapDraft: (revision, draft) => saveMapDraft(baseUrl, revision, draft, COMMAND_TIMEOUT_MS),
     validateMapDraft: (draft) => validateMapDraft(baseUrl, draft, COMMAND_TIMEOUT_MS),
@@ -189,6 +194,15 @@ function connect(baseUrl: string, handlers: ServerHandlers): () => void {
       // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
       console.error('サーバーから届いた消耗品の構成を使えませんでした。', error);
       handlers.onUnreadable('configuration');
+    }
+  });
+  connection.on(WORKS, (value: unknown) => {
+    try {
+      handlers.onWorks(parseWorks(value));
+    } catch (error) {
+      // 形の正しくない様子は使わず、今の様子のままにし、最新ではないことを画面で知らせる
+      console.error('サーバーから届いたワークの一覧を使えませんでした。', error);
+      handlers.onUnreadable('works');
     }
   });
   connection.onreconnecting(() => handlers.onConnection('reconnecting'));

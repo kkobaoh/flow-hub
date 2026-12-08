@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
         '/map/': { target: api },
         '/devices': { target: api },
         '/consumables': { target: api },
+        '/works': { target: api },
       },
     },
   };

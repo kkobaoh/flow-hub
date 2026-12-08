@@ -1,0 +1,212 @@
+import { postSessionOperation } from '../../../shared/api/postCommand';
+import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
+
+/** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
+export type WorkForm = 'framed' | 'bare';
+
+/** 指定が済んだワークの、レシピ・サイズ・優先度と進み具合。 */
+export interface WorkDesignation {
+  readonly recipe: string;
+  readonly size: string;
+  /** 優先度の順位（1 が一番先）。順位なしは null。 */
+  readonly priority: number | null;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+}
+
+/** ワーク1個。designation が null なら、指定を待っている。 */
+export interface WorkView {
+  readonly id: string;
+  /** 仮の ID か（本当の ID に直せる）。 */
+  readonly temporary: boolean;
+  /** 所在のローダー（今は、ローダーの上だけ）。 */
+  readonly loader: string;
+  readonly form: WorkForm;
+  readonly entryLoader: string;
+  readonly designation: WorkDesignation | null;
+  readonly enteredAt: Date;
+  readonly waitingSince: Date;
+}
+
+/** サーバーから届く、ワークの一覧（「ワーク」の画面）。変わるたびに番号が進む。 */
+export interface WorksSnapshot extends Versioned {
+  /** ワーク（ID の順）。 */
+  readonly works: readonly WorkView[];
+  /** 指定に使えるレシピの名前。 */
+  readonly recipes: readonly string[];
+  /** 指定に使えるサイズ。 */
+  readonly sizes: readonly string[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function text(value: unknown, what: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new TypeError(`${what}がありません。`);
+  }
+  return value;
+}
+
+function texts(value: unknown, what: string): readonly string[] {
+  if (!Array.isArray(value)) {
+    throw new TypeError(`${what}の並びが正しくありません。`);
+  }
+  return value.map((v: unknown) => text(v, what));
+}
+
+function count(value: unknown, what: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new TypeError(`${what}が正しくありません。`);
+  }
+  return value;
+}
+
+function time(value: unknown, what: string): Date {
+  const parsed = new Date(text(value, what));
+  if (Number.isNaN(parsed.getTime())) {
+    throw new TypeError(`${what}が読めません。`);
+  }
+  return parsed;
+}
+
+function form(value: unknown, what: string): WorkForm {
+  if (value !== 'framed' && value !== 'bare') {
+    throw new TypeError(`${what}が正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+function workOf(value: unknown): WorkView {
+  if (!isRecord(value)) {
+    throw new TypeError('ワークの形が正しくありません。');
+  }
+  const id = text(value.id, 'ワークの ID');
+  const location = value.location;
+  if (!isRecord(location) || location.kind !== 'loader') {
+    throw new TypeError(`ワーク ${id} の所在が正しくありません。`);
+  }
+  if (typeof value.temporary !== 'boolean') {
+    throw new TypeError(`ワーク ${id} の、仮の ID かどうかがありません。`);
+  }
+  const stage = value.stage;
+  if (stage !== 'awaiting' && stage !== 'designated') {
+    throw new TypeError(`ワーク ${id} の進み具合が正しくありません（${String(stage)}）。`);
+  }
+  const priority = value.priority;
+  if (priority !== null && priority !== undefined && (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 1)) {
+    throw new TypeError(`ワーク ${id} の優先度が正しくありません。`);
+  }
+  return {
+    id,
+    temporary: value.temporary,
+    loader: text(location.loader, `ワーク ${id} の所在のローダー`),
+    form: form(value.form, `ワーク ${id} の形`),
+    entryLoader: text(value.entryLoader, `ワーク ${id} を入庫したローダー`),
+    designation:
+      stage === 'awaiting'
+        ? null
+        : {
+            recipe: text(value.recipe, `ワーク ${id} のレシピ`),
+            size: text(value.size, `ワーク ${id} のサイズ`),
+            priority: typeof priority === 'number' ? priority : null,
+            completedSteps: count(value.completedSteps, `ワーク ${id} の終わった工程の数`),
+            totalSteps: count(value.totalSteps, `ワーク ${id} の工程の数`),
+          },
+    enteredAt: time(value.enteredAt, `ワーク ${id} を入庫した時刻`),
+    waitingSince: time(value.waitingSince, `ワーク ${id} の待ち始めた時刻`),
+  };
+}
+
+/** サーバーから届いた値を検証して、ワークの一覧にする。形が正しくなければ例外にする。 */
+export function parseWorks(value: unknown): WorksSnapshot {
+  if (!isRecord(value) || !Array.isArray(value.works)) {
+    throw new TypeError('ワークの一覧の形が正しくありません。');
+  }
+  return {
+    version: parseVersion(value.version, 'ワークの一覧'),
+    works: value.works.map(workOf),
+    recipes: texts(value.recipes, 'レシピ'),
+    sizes: texts(value.sizes, 'サイズ'),
+  };
+}
+
+/** 画面から送る、ワークの操作。優先度は順位（1 以上）か、順位なしの null。 */
+export type WorkCommand =
+  | { readonly kind: 'designate'; readonly work: string; readonly recipe: string; readonly size: string; readonly priority: number | null }
+  | { readonly kind: 'priority'; readonly work: string; readonly priority: number | null }
+  | { readonly kind: 'rename'; readonly work: string; readonly id: string }
+  | { readonly kind: 'remove'; readonly work: string };
+
+const SERVER_RESULTS = [
+  'designated',
+  'saved',
+  'notFound',
+  'alreadyDesignated',
+  'recipeNotFound',
+  'sizeNotFound',
+  'inputFormMismatch',
+  'outputFormMismatch',
+  'notDesignated',
+  'notTemporary',
+  'alreadyRegistered',
+] as const;
+
+/** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden は権限がない、failed は応答がない。 */
+export type WorkResult = (typeof SERVER_RESULTS)[number] | 'forbidden' | 'failed';
+
+const segment = encodeURIComponent;
+
+export function workRequest(command: WorkCommand): { readonly path: string; readonly body: Record<string, unknown> } {
+  const priority = (p: number | null) => (p === null ? {} : { priority: p });
+  switch (command.kind) {
+    case 'designate':
+      return { path: `/works/${segment(command.work)}/designate`, body: { recipe: command.recipe, size: command.size, ...priority(command.priority) } };
+    case 'priority':
+      return { path: `/works/${segment(command.work)}/priority`, body: priority(command.priority) };
+    case 'rename':
+      return { path: `/works/${segment(command.work)}/rename`, body: { id: command.id } };
+    case 'remove':
+      return { path: `/works/${segment(command.work)}/remove`, body: {} };
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
+  }
+}
+
+/** 操作を送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
+export async function sendWorkCommand(baseUrl: string, command: WorkCommand, timeoutMs: number): Promise<WorkResult> {
+  const { path, body } = workRequest(command);
+  return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
+}
+
+/** 画面に出す、操作の結果の知らせ（受け付けたときは null）。 */
+export function workNotice(result: WorkResult): string | null {
+  switch (result) {
+    case 'designated':
+    case 'saved':
+      return null;
+    case 'notFound':
+      return 'そのワークが見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。';
+    case 'alreadyDesignated':
+      return 'そのワークは、もう指定してあります。優先度は「優先度を変える」で変えてください。';
+    case 'recipeNotFound':
+      return 'そのレシピが見つかりませんでした。消耗品の構成の画面で確かめてください。';
+    case 'sizeNotFound':
+      return 'そのサイズが見つかりませんでした。消耗品の構成の画面で確かめてください。';
+    case 'inputFormMismatch':
+      return 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした。';
+    case 'outputFormMismatch':
+      return 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わないので、指定できませんでした（出庫は入庫したローダーへ戻します）。';
+    case 'notDesignated':
+      return 'そのワークは、まだ指定を待っているので、優先度を変えられません。先に指定してください。';
+    case 'notTemporary':
+      return '仮の ID のワークではないので、ID を直せませんでした。';
+    case 'alreadyRegistered':
+      return 'その ID のワークが、もうあります。';
+    case 'forbidden':
+      return 'ワークを操作する権限がありません。';
+    case 'failed':
+      return '送れませんでした。サーバーから応答がありません。表示を確かめてください。';
+    default:
+      throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
+  }
+}

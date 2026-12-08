@@ -7,6 +7,7 @@ import type { TransportsSnapshot } from '../../features/dispatch/api/transportsS
 import type { ConsumablesSnapshot } from '../../features/tool/api/consumablesSnapshot';
 import type { ConfigurationSnapshot } from '../../features/tool/api/configurationSnapshot';
 import type { FleetSnapshot } from '../../features/fleet/api/fleetSnapshot';
+import type { WorksSnapshot } from '../../features/work/api/worksSnapshot';
 import type { MessagesSnapshot } from '../../features/alarm/api/messages';
 import { receiveStatus, type StatusView } from '../../features/system/systemStatus';
 import { receiveSnapshot, type SnapshotInput, type SnapshotView } from '../../shared/realtime/versioned';
@@ -23,6 +24,7 @@ export interface ServerView {
   readonly consumables: SnapshotView<ConsumablesSnapshot>;
   readonly fleet: SnapshotView<FleetSnapshot>;
   readonly configuration: SnapshotView<ConfigurationSnapshot>;
+  readonly works: SnapshotView<WorksSnapshot>;
   /** 形が正しくなくて使えず、最新ではない様子の種類（使えなかった順）。その種類の正しい様子が届いたら外す。 */
   readonly unreadable: readonly SnapshotKind[];
 }
@@ -44,6 +46,8 @@ const initialFleet: SnapshotView<FleetSnapshot> = { kind: 'waiting' };
 const receiveFleet = (view: SnapshotView<FleetSnapshot>, input: SnapshotInput<FleetSnapshot>) => receiveSnapshot(view, input);
 const initialConfiguration: SnapshotView<ConfigurationSnapshot> = { kind: 'waiting' };
 const receiveConfiguration = (view: SnapshotView<ConfigurationSnapshot>, input: SnapshotInput<ConfigurationSnapshot>) => receiveSnapshot(view, input);
+const initialWorks: SnapshotView<WorksSnapshot> = { kind: 'waiting' };
+const receiveWorks = (view: SnapshotView<WorksSnapshot>, input: SnapshotInput<WorksSnapshot>) => receiveSnapshot(view, input);
 
 /**
  * サーバーとつなぎ、つながりの様子と、届いた様子（運転状態、AGV、メッセージ、マップ）を持つ。部品を消したら切る。
@@ -60,6 +64,7 @@ export function useServer(link: ServerLink | null): ServerView {
   const [consumables, dispatchConsumables] = useReducer(receiveConsumables, initialConsumables);
   const [fleet, dispatchFleet] = useReducer(receiveFleet, initialFleet);
   const [configuration, dispatchConfiguration] = useReducer(receiveConfiguration, initialConfiguration);
+  const [works, dispatchWorks] = useReducer(receiveWorks, initialWorks);
   const [unreadable, setUnreadable] = useState<readonly SnapshotKind[]>([]);
 
   useEffect(() => {
@@ -78,6 +83,7 @@ export function useServer(link: ServerLink | null): ServerView {
             dispatchConsumables({ type: 'disconnected' });
             dispatchFleet({ type: 'disconnected' });
             dispatchConfiguration({ type: 'disconnected' });
+            dispatchWorks({ type: 'disconnected' });
           }
         },
         onSystemStatus: (snapshot) => {
@@ -116,9 +122,13 @@ export function useServer(link: ServerLink | null): ServerView {
           fresh('configuration');
           dispatchConfiguration({ type: 'snapshot', snapshot });
         },
+        onWorks: (snapshot) => {
+          fresh('works');
+          dispatchWorks({ type: 'snapshot', snapshot });
+        },
         onUnreadable: (kind) => setUnreadable((kinds) => (kinds.includes(kind) ? kinds : [...kinds, kind])),
       });
   }, [link]);
 
-  return { connection, status, agvs, messages, map, equipment, transports, consumables, fleet, configuration, unreadable };
+  return { connection, status, agvs, messages, map, equipment, transports, consumables, fleet, configuration, works, unreadable };
 }

@@ -19,6 +19,7 @@ function connect() {
     onConsumables: vi.fn(),
     onFleet: vi.fn(),
     onConfiguration: vi.fn(),
+    onWorks: vi.fn(),
     onUnreadable: vi.fn(),
   } satisfies ServerHandlers;
   link.connect(handlers);

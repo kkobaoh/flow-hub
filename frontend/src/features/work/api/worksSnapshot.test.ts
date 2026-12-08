@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { parseWorks, workNotice, workRequest } from './worksSnapshot';
+
+const wire = {
+  version: 4,
+  works: [
+    {
+      id: 'TMP-000001',
+      temporary: true,
+      location: { kind: 'loader', loader: 'LD0001' },
+      form: 'bare',
+      entryLoader: 'LD0001',
+      stage: 'awaiting',
+      recipe: null,
+      size: null,
+      priority: null,
+      completedSteps: 0,
+      totalSteps: 0,
+      enteredAt: '2026-12-08T09:00:00+00:00',
+      waitingSince: '2026-12-08T09:00:00+00:00',
+    },
+    {
+      id: 'W-1',
+      temporary: false,
+      location: { kind: 'loader', loader: 'LD0001' },
+      form: 'framed',
+      entryLoader: 'LD0001',
+      stage: 'designated',
+      recipe: 'R1',
+      size: '12インチ',
+      priority: 2,
+      completedSteps: 1,
+      totalSteps: 3,
+      enteredAt: '2026-12-08T09:00:00+00:00',
+      waitingSince: '2026-12-08T09:05:00+00:00',
+    },
+  ],
+  recipes: ['R1'],
+  sizes: ['12インチ'],
+};
+
+describe('parseWorks', () => {
+  it('サーバーから届いたワークの一覧を型にする（指定を待っているワークは designation が null）', () => {
+    const parsed = parseWorks(wire);
+    expect(parsed.version).toBe(4);
+    expect(parsed.recipes).toEqual(['R1']);
+    expect(parsed.sizes).toEqual(['12インチ']);
+    expect(parsed.works[0]).toEqual({
+      id: 'TMP-000001',
+      temporary: true,
+      loader: 'LD0001',
+      form: 'bare',
+      entryLoader: 'LD0001',
+      designation: null,
+      enteredAt: new Date('2026-12-08T09:00:00Z'),
+      waitingSince: new Date('2026-12-08T09:00:00Z'),
+    });
+    expect(parsed.works[1]?.designation).toEqual({ recipe: 'R1', size: '12インチ', priority: 2, completedSteps: 1, totalSteps: 3 });
+  });
+
+  it.each([
+    ['番号がない', { ...wire, version: undefined }],
+    ['知らない進み具合', { ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
+    ['知らない所在', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
+    ['指定が済んだのにレシピがない', { ...wire, works: [{ ...wire.works[1], recipe: null }] }],
+    ['時刻が読めない', { ...wire, works: [{ ...wire.works[0], enteredAt: 'きのう' }] }],
+  ])('形が正しくなければ、例外にする（%s）', (_, value) => {
+    expect(() => parseWorks(value)).toThrow();
+  });
+});
+
+describe('workRequest', () => {
+  it('指定、優先度の変更、仮の ID を直す、取り除いたを送る', () => {
+    expect(workRequest({ kind: 'designate', work: 'TMP-1', recipe: 'R1', size: '12インチ', priority: 2 })).toEqual({
+      path: '/works/TMP-1/designate',
+      body: { recipe: 'R1', size: '12インチ', priority: 2 },
+    });
+    expect(workRequest({ kind: 'designate', work: 'W 1', recipe: 'R1', size: '12インチ', priority: null })).toEqual({
+      path: '/works/W%201/designate',
+      body: { recipe: 'R1', size: '12インチ' },
+    });
+    expect(workRequest({ kind: 'priority', work: 'W-1', priority: null })).toEqual({ path: '/works/W-1/priority', body: {} });
+    expect(workRequest({ kind: 'rename', work: 'TMP-1', id: 'W-2' })).toEqual({ path: '/works/TMP-1/rename', body: { id: 'W-2' } });
+    expect(workRequest({ kind: 'remove', work: 'W-1' })).toEqual({ path: '/works/W-1/remove', body: {} });
+  });
+
+  it('断られたときの知らせ（受け付けたら null）', () => {
+    expect(workNotice('designated')).toBeNull();
+    expect(workNotice('saved')).toBeNull();
+    expect(workNotice('inputFormMismatch')).toBe('レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした。');
+    expect(workNotice('outputFormMismatch')).toBe('レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わないので、指定できませんでした（出庫は入庫したローダーへ戻します）。');
+    expect(workNotice('notTemporary')).toBe('仮の ID のワークではないので、ID を直せませんでした。');
+    expect(workNotice('alreadyRegistered')).toBe('その ID のワークが、もうあります。');
+  });
+});

@@ -63,7 +63,7 @@ describe('AppHeader', () => {
     const nav = q(container, '#main-menu');
 
     const items = [...nav.querySelectorAll('[data-screen]')].map((e) => e.getAttribute('data-screen'));
-    expect(items).toEqual(['map', 'transports', 'devices', 'station', 'consumables', 'mapEdit', 'agvs', 'consumableConfig', 'users']);
+    expect(items).toEqual(['map', 'transports', 'devices', 'station', 'consumables', 'works', 'mapEdit', 'agvs', 'consumableConfig', 'users']);
     expect(q(nav, '[aria-current="page"]').getAttribute('data-screen')).toBe('transports');
     const settingHeading = [...nav.querySelectorAll('*')].findIndex((e) => e.textContent === '設定');
     const mapEdit = [...nav.querySelectorAll('*')].findIndex((e) => e.getAttribute('data-screen') === 'mapEdit');

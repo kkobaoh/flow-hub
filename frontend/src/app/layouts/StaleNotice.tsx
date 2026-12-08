@@ -10,6 +10,7 @@ const LABELS: Record<SnapshotKind, string> = {
   consumables: '消耗品',
   fleet: 'AGV の登録',
   configuration: '消耗品の構成',
+  works: 'ワーク',
 };
 
 export interface StaleNoticeProps {

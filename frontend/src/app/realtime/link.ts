@@ -15,6 +15,7 @@ import type { InterruptedTransportResult, PermissionRetryResult, TransportCancel
 import type { ConsumableCommand, ConsumableCommandResult } from '../../features/tool/api/consumableCommands';
 import type { MessagesSnapshot } from '../../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
+import type { WorkCommand, WorkResult, WorksSnapshot } from '../../features/work/api/worksSnapshot';
 
 /**
  * サーバーとのつながりの様子。
@@ -26,7 +27,7 @@ export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
 /** サーバーから届くものを受け取る。 */
 /** サーバーから届く様子の種類。 */
-export type SnapshotKind = 'systemStatus' | 'agvs' | 'messages' | 'map' | 'equipment' | 'transports' | 'consumables' | 'fleet' | 'configuration';
+export type SnapshotKind = 'systemStatus' | 'agvs' | 'messages' | 'map' | 'equipment' | 'transports' | 'consumables' | 'fleet' | 'configuration' | 'works';
 
 export interface ServerHandlers {
   readonly onConnection: (state: ConnectionState) => void;
@@ -39,6 +40,7 @@ export interface ServerHandlers {
   readonly onConsumables: (snapshot: ConsumablesSnapshot) => void;
   readonly onFleet: (snapshot: FleetSnapshot) => void;
   readonly onConfiguration: (snapshot: ConfigurationSnapshot) => void;
+  readonly onWorks: (snapshot: WorksSnapshot) => void;
   /** 届いた様子の形が正しくなくて、使えなかった（前の様子のまま。画面で「最新ではない」と知らせる）。 */
   readonly onUnreadable: (kind: SnapshotKind) => void;
 }
@@ -73,6 +75,8 @@ export interface ServerLink {
   operateAgvRegistrations(command: AgvRegistrationCommand): Promise<AgvRegistrationResult>;
   /** 消耗品の構成（加工の種類、品種、入庫の予定）を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */
   operateConfiguration(command: ConfigurationCommand): Promise<ConfigurationResult>;
+  /** ワークに指定し、優先度を変え、手直しする（応答がなければ、あきらめて failed。やり直さない）。 */
+  operateWorks(command: WorkCommand): Promise<WorkResult>;
   /** マップの下書きを読む（なければ公開中の版の写し。応答がなければ failed。やり直さない）。 */
   loadMapDraft(): Promise<MapDraftLoad | 'failed'>;
   /** マップの下書きを保存する（読んだときの番号を渡す。応答がなければ failed。やり直さない）。 */

@@ -1,0 +1,223 @@
+import { useState } from 'react';
+import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
+import { dateTimeOf } from '../shared/utils/dateTime';
+import type { Permissions } from '../features/auth/permissions';
+import type { WorkCommand, WorkView } from '../features/work/api/worksSnapshot';
+
+export interface WorksPageProps {
+  /** ワーク（ID の順）。 */
+  readonly works: readonly WorkView[];
+  /** 指定に使えるレシピの名前。 */
+  readonly recipes: readonly string[];
+  /** 指定に使えるサイズ。 */
+  readonly sizes: readonly string[];
+  readonly permissions: Permissions;
+  /** サーバーとつながっていない（操作できない）。 */
+  readonly offline: boolean;
+  /** 操作をサーバーへ送る。断られたら、その理由の文を返す（受け付けたら null）。 */
+  readonly onOperate: (command: WorkCommand) => Promise<string | null>;
+}
+
+type Dialog =
+  | { readonly kind: 'designate'; readonly work: WorkView }
+  | { readonly kind: 'priority'; readonly work: WorkView }
+  | { readonly kind: 'rename'; readonly work: WorkView }
+  | { readonly kind: 'remove'; readonly work: WorkView };
+
+const FORM_NAMES = { framed: 'フレームに載っている', bare: 'そのまま' } as const;
+
+/** 優先度の欄を読む。空なら順位なし（null）、1 以上の整数でなければ undefined（保存できない）。 */
+function priorityOf(text: string): number | null | undefined {
+  const t = text.trim();
+  if (t === '') {
+    return null;
+  }
+  return /^\d+$/.test(t) && Number(t) >= 1 ? Number(t) : undefined;
+}
+
+const PRIORITY_PROBLEM = '優先度は、1 以上の整数で入れてください（空なら順位なし）。';
+
+/** ワーク（docs/screens.md の「10 ワーク」）。入庫したワークに指定し、所在と進み具合を見て、手直しする。 */
+export function WorksPage(props: WorksPageProps) {
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const close = () => setDialog(null);
+  const enabled = !props.offline && !sending;
+  const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect') => enabled && props.permissions.has(permission);
+  const send = async (command: WorkCommand) => {
+    setSending(true);
+    setNotice(null);
+    try {
+      setNotice(await props.onOperate(command));
+    } finally {
+      setSending(false);
+    }
+  };
+  const run = (command: WorkCommand) => {
+    close();
+    void send(command);
+  };
+
+  return (
+    <>
+      {props.offline && <p className="m-0 text-sm font-bold">サーバーとつながっていないので、ワークを操作できません。</p>}
+      <section className={section}>
+        <p className={note}>
+          ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
+        </p>
+        {notice !== null && (
+          <p role="alert" className="m-0 text-sm font-bold text-attention">
+            {notice}
+          </p>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[15px]">
+            <thead>
+              <tr>
+                {['ID', '所在', '形', '進み具合', 'レシピ', 'サイズ', '優先度', '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
+                  <th key={c} className={th}>
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {props.works.map((w) => (
+                <tr key={w.id} className="border-b border-disabled-border">
+                  <td className={`${td} font-bold`}>
+                    {w.id}
+                    {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
+                  </td>
+                  <td className={td}>ローダー {w.loader}</td>
+                  <td className={td}>{FORM_NAMES[w.form]}</td>
+                  <td className={td}>{w.designation === null ? '指定を待っている' : `工程 ${w.designation.completedSteps + 1} / 全 ${w.designation.totalSteps}`}</td>
+                  <td className={td}>{w.designation?.recipe ?? '－'}</td>
+                  <td className={td}>{w.designation?.size ?? '－'}</td>
+                  <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>
+                  <td className={td}>{dateTimeOf(w.enteredAt)}</td>
+                  <td className={td}>{dateTimeOf(w.waitingSince)}</td>
+                  <td className="px-3 py-1.5">
+                    <RowActions reason={null}>
+                      {w.designation === null ? (
+                        <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w })} className={plainButton}>
+                          指定する
+                        </button>
+                      ) : (
+                        <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w })} className={plainButton}>
+                          優先度を変える
+                        </button>
+                      )}
+                      {w.temporary && (
+                        <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'rename', work: w })} className={plainButton}>
+                          ID を直す
+                        </button>
+                      )}
+                      <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w })} className={plainButton}>
+                        取り除いた
+                      </button>
+                    </RowActions>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {props.works.length === 0 && <p className={note}>ワークはありません。</p>}
+      </section>
+
+      {dialog?.kind === 'designate' && can('workDesignate') && (
+        <DesignateDialog
+          work={dialog.work}
+          recipes={props.recipes}
+          sizes={props.sizes}
+          onSave={(recipe, size, priority) => run({ kind: 'designate', work: dialog.work.id, recipe, size, priority })}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'priority' && can('workPriority') && (
+        <PriorityDialog work={dialog.work} onSave={(priority) => run({ kind: 'priority', work: dialog.work.id, priority })} onCancel={close} />
+      )}
+      {dialog?.kind === 'rename' && can('workCorrect') && (
+        <RenameDialog
+          work={dialog.work}
+          existing={props.works.map((w) => w.id)}
+          onSave={(id) => run({ kind: 'rename', work: dialog.work.id, id })}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'remove' && can('workCorrect') && (
+        <ConfirmDialog
+          title={`${dialog.work.id} を取り除いたにしますか？`}
+          body="人が取り除いたワークを、このシステムの記録から外します。外した記録は、元に戻せません。"
+          confirmLabel="取り除いたにする"
+          tone="danger"
+          onConfirm={() => run({ kind: 'remove', work: dialog.work.id })}
+          onCancel={close}
+        />
+      )}
+    </>
+  );
+}
+
+function DesignateDialog({
+  work,
+  recipes,
+  sizes,
+  onSave,
+  onCancel,
+}: {
+  readonly work: WorkView;
+  readonly recipes: readonly string[];
+  readonly sizes: readonly string[];
+  readonly onSave: (recipe: string, size: string, priority: number | null) => void;
+  readonly onCancel: () => void;
+}) {
+  const [recipe, setRecipe] = useState('');
+  const [size, setSize] = useState('');
+  const [priority, setPriority] = useState('');
+  const parsed = priorityOf(priority);
+  const problem = recipe === '' ? 'レシピを選んでください。' : size === '' ? 'サイズを選んでください。' : parsed === undefined ? PRIORITY_PROBLEM : null;
+  return (
+    <FormDialog title={`${work.id} に指定する`} onCancel={onCancel}>
+      <Choice label="レシピ" value={recipe} options={recipes} onChange={setRecipe} />
+      <Choice label="サイズ" value={size} options={sizes} onChange={setSize} />
+      <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
+      <FormFooter problem={problem} saveLabel="指定する" onCancel={onCancel} onSave={() => parsed !== undefined && onSave(recipe, size, parsed)} />
+    </FormDialog>
+  );
+}
+
+function PriorityDialog({ work, onSave, onCancel }: { readonly work: WorkView; readonly onSave: (priority: number | null) => void; readonly onCancel: () => void }) {
+  const [priority, setPriority] = useState(work.designation?.priority === null || work.designation === null ? '' : String(work.designation.priority));
+  const parsed = priorityOf(priority);
+  return (
+    <FormDialog title={`${work.id} の優先度を変える`} onCancel={onCancel}>
+      <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
+      <FormFooter problem={parsed === undefined ? PRIORITY_PROBLEM : null} saveLabel="優先度を保存する" onCancel={onCancel} onSave={() => parsed !== undefined && onSave(parsed)} />
+    </FormDialog>
+  );
+}
+
+function RenameDialog({
+  work,
+  existing,
+  onSave,
+  onCancel,
+}: {
+  readonly work: WorkView;
+  readonly existing: readonly string[];
+  readonly onSave: (id: string) => void;
+  readonly onCancel: () => void;
+}) {
+  const [id, setId] = useState('');
+  const t = id.trim();
+  const problem = t === '' ? '本当の ID を入れてください。' : existing.includes(t) ? `${t} のワークが、もうあります。` : null;
+  return (
+    <FormDialog title={`${work.id} の ID を直す`} onCancel={onCancel}>
+      <TextField label="本当の ID" value={id} onChange={setId} />
+      <FormFooter problem={problem} saveLabel="ID を保存する" onCancel={onCancel} onSave={() => onSave(t)} />
+    </FormDialog>
+  );
+}

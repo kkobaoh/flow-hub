@@ -1,3 +1,5 @@
+import { WorksPage } from '../pages/WorksPage';
+import { workNotice } from '../features/work/api/worksSnapshot';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -415,6 +417,19 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             recipes={server.configuration.snapshot.recipes}
             onSaveRecipe={(existing, recipe) => operateConfiguration({ kind: existing ? 'editRecipe' : 'addRecipe', recipe })}
             onDeleteRecipe={(id) => operateConfiguration({ kind: 'deleteRecipe', id })}
+          />
+        );
+      case 'works':
+        return server.works.kind === 'waiting' ? (
+          <Loading what="ワークの一覧" />
+        ) : (
+          <WorksPage
+            works={server.works.snapshot.works}
+            recipes={server.works.snapshot.recipes}
+            sizes={server.works.snapshot.sizes}
+            permissions={permissions}
+            offline={offline}
+            onOperate={async (command) => workNotice(await link.operateWorks(command))}
           />
         );
       case 'users':

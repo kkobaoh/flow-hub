@@ -17,6 +17,7 @@ import type { InterruptedTransportResult, PermissionRetryResult, TransportCancel
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
 import type { MessagesSnapshot } from '../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
+import type { WorkCommand, WorkResult, WorksSnapshot } from '../features/work/api/worksSnapshot';
 
 type Command = 'start' | 'stop';
 
@@ -50,6 +51,11 @@ export interface FakeLink extends ServerLink {
   emitConsumables(snapshot: ConsumablesSnapshot): void;
   emitFleet(snapshot: FleetSnapshot): void;
   emitConfiguration(snapshot: ConfigurationSnapshot): void;
+  emitWorks(snapshot: WorksSnapshot): void;
+  /** ワークへ送られた操作。 */
+  readonly workCommands: readonly WorkCommand[];
+  /** ワークの操作の結果を決める（既定は saved）。 */
+  respondToWorks(result: WorkResult): void;
   /** 形の正しくない様子が届いたことにする。 */
   emitUnreadable(kind: SnapshotKind): void;
   /** 消耗品の構成へ送られた操作。 */
@@ -113,6 +119,7 @@ export function createFakeLink(initial?: {
   readonly consumables?: ConsumablesSnapshot;
   readonly fleet?: FleetSnapshot;
   readonly configuration?: ConfigurationSnapshot;
+  readonly works?: WorksSnapshot;
 }): FakeLink {
   let handlers: ServerHandlers | null = null;
   let result: CommandResult = 'ok';
@@ -156,6 +163,7 @@ export function createFakeLink(initial?: {
   };
 
   const configurationCommands: ConfigurationCommand[] = [];
+  const workCommands: WorkCommand[] = [];
   const savedMapDrafts: { revision: number; draft: MapDraft }[] = [];
   let mapDraftLoad: MapDraftLoad | 'failed' = { revision: 0, savedAt: null, publishedVersion: 1, draft: demoMapDraft, heights: {} };
   const savedCarrierHeights: { panel: string; heightMm: number | null }[] = [];
@@ -165,6 +173,7 @@ export function createFakeLink(initial?: {
   const publishedMapDrafts: { revision: number; draft: MapDraft | null }[] = [];
   let mapPublish: MapPublishOutcome = { result: 'published', version: 2, agvs: [] };
   let configurationResult: ConfigurationResult = 'saved';
+  let workResult: WorkResult = 'saved';
 
   const operateConsumables = (command: ConsumableCommand): Promise<ConsumableCommandResult> => {
     consumableCommands.push(command);
@@ -281,6 +290,18 @@ export function createFakeLink(initial?: {
     respondToConfiguration(next) {
       configurationResult = next;
     },
+    workCommands,
+    respondToWorks(next) {
+      workResult = next;
+    },
+    operateWorks(command) {
+      workCommands.push(command);
+      const answer = workResult;
+      if (!holding) {
+        return Promise.resolve(answer);
+      }
+      return new Promise((resolve) => held.push(() => resolve(answer)));
+    },
     operateConfiguration(command) {
       configurationCommands.push(command);
       const answer = configurationResult;
@@ -327,6 +348,9 @@ export function createFakeLink(initial?: {
         }
         if (initial.configuration) {
           h.onConfiguration(initial.configuration);
+        }
+        if (initial.works) {
+          h.onWorks(initial.works);
         }
       }
       return () => {
@@ -378,6 +402,9 @@ export function createFakeLink(initial?: {
     },
     emitConfiguration(snapshot) {
       handlers?.onConfiguration(snapshot);
+    },
+    emitWorks(snapshot) {
+      handlers?.onWorks(snapshot);
     },
     emitUnreadable(kind) {
       handlers?.onUnreadable(kind);
