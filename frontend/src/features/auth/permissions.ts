@@ -64,6 +64,9 @@ export type Permission =
   | 'deviceWorkSettingAdd'
   | 'deviceWorkSettingEdit'
   | 'deviceWorkSettingDelete'
+  | 'loaderAdd'
+  | 'loaderEdit'
+  | 'loaderDelete'
   | 'userAdmin'; // ユーザーとロールの管理
 
 export type Permissions = ReadonlySet<Permission>;
@@ -71,7 +74,7 @@ export type Permissions = ReadonlySet<Permission>;
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'equipmentAdd', 'equipmentEdit', 'equipmentDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'workSizeAdd', 'workSizeDelete', 'frameTypeAdd', 'frameTypeDelete', 'deviceWorkSettingAdd', 'deviceWorkSettingEdit', 'deviceWorkSettingDelete', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'equipmentAdd', 'equipmentEdit', 'equipmentDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'workSizeAdd', 'workSizeDelete', 'frameTypeAdd', 'frameTypeDelete', 'deviceWorkSettingAdd', 'deviceWorkSettingEdit', 'deviceWorkSettingDelete', 'loaderAdd', 'loaderEdit', 'loaderDelete', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -147,5 +150,8 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['deviceWorkSettingAdd', '装置のワークの設定の追加'],
   ['deviceWorkSettingEdit', '装置のワークの設定の変更'],
   ['deviceWorkSettingDelete', '装置のワークの設定の削除'],
+  ['loaderAdd', 'ローダーの追加'],
+  ['loaderEdit', 'ローダーの変更'],
+  ['loaderDelete', 'ローダーの削除'],
   ['userAdmin', 'ユーザーとロールの管理'],
 ];

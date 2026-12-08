@@ -27,7 +27,11 @@ import {
   kindSetupOf,
   nameOnlyProblem,
   deviceWorkProblem,
+  loaderProblem,
   workFormName,
+  type LoaderConfig,
+  type LoaderDraft,
+  type LoaderToSave,
   WORK_FORMS,
   type DeviceWorkDraft,
   type DeviceWorkSetting,
@@ -67,6 +71,8 @@ export interface ToolSettingsPageProps {
   readonly frameTypes: readonly string[];
   /** 装置のワークの設定（これがある装置が、ワークを扱う装置）。 */
   readonly deviceWorkSettings: readonly DeviceWorkSetting[];
+  /** ローダー（シリアルナンバーの順）。 */
+  readonly loaders: readonly LoaderConfig[];
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -98,9 +104,12 @@ export interface ToolSettingsPageProps {
   /** 装置のワークの設定を決める（existing が false）か、変える（true）。 */
   readonly onSaveDeviceWork: (existing: boolean, setting: DeviceWorkSetting) => Promise<string | null>;
   readonly onDeleteDeviceWork: (device: string) => Promise<string | null>;
+  /** ローダーを加える（existing が false）か、変える（true）。 */
+  readonly onSaveLoader: (existing: boolean, loader: LoaderToSave) => Promise<string | null>;
+  readonly onDeleteLoader: (id: string) => Promise<string | null>;
 }
 
-type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'deviceWork' | 'workSize' | 'frameType';
+type Tab = 'process' | 'kind' | 'plate' | 'variety' | 'device' | 'station' | 'deviceWork' | 'loader' | 'workSize' | 'frameType';
 
 const TABS: readonly (readonly [Tab, string])[] = [
   ['process', '加工の種類'],
@@ -110,6 +119,7 @@ const TABS: readonly (readonly [Tab, string])[] = [
   ['device', '装置'],
   ['station', 'ステーション'],
   ['deviceWork', '装置のワーク'],
+  ['loader', 'ローダー'],
   ['workSize', 'ワークのサイズ'],
   ['frameType', 'フレームの種類'],
 ];
@@ -119,6 +129,7 @@ type Dialog =
   | { readonly kind: 'name'; readonly what: string; readonly existing: readonly string[]; readonly save: (name: string) => Promise<string | null> }
   | { readonly kind: 'deviceWork'; readonly device: string; readonly target: DeviceWorkSetting | null }
   | { readonly kind: 'removeDeviceWork'; readonly device: string }
+  | { readonly kind: 'loader'; readonly target: LoaderConfig | null }
   | { readonly kind: 'consumableKind'; readonly target: ConsumableKindConfig }
   | { readonly kind: 'plate'; readonly target: PlateTypeConfig | null }
   | { readonly kind: 'variety'; readonly target: Variety | null }
@@ -136,6 +147,7 @@ const TAB_PERMISSIONS: Readonly<Record<Tab, { readonly add: Permission | null; r
   device: { add: 'equipmentAdd', edit: 'equipmentEdit', delete: 'equipmentDelete' },
   station: { add: 'stationAdd', edit: 'stationEdit', delete: 'stationDelete' },
   deviceWork: { add: 'deviceWorkSettingAdd', edit: 'deviceWorkSettingEdit', delete: 'deviceWorkSettingDelete' },
+  loader: { add: 'loaderAdd', edit: 'loaderEdit', delete: 'loaderDelete' },
   workSize: { add: 'workSizeAdd', edit: null, delete: 'workSizeDelete' },
   frameType: { add: 'frameTypeAdd', edit: null, delete: 'frameTypeDelete' },
 };
@@ -158,7 +170,7 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
   const allowed = canAdd || canEdit || canDelete || (tab === 'variety' && (canAddId || canRemoveId)) || (tab === 'station' && canSetSelection);
   const blocked = allowed ? null : NO_PERMISSION;
   const close = () => setDialog(null);
-  const usedPanels = [...props.devices.map((d) => d.panel), ...props.stations.map((s) => s.panel)];
+  const usedPanels = [...props.devices.map((d) => d.panel), ...props.stations.map((s) => s.panel), ...props.loaders.map((l) => l.panel)];
   const askDelete = (what: string, name: string, run: () => void) => setDialog({ kind: 'delete', what, name, run });
   // サーバーへ送る。送って結果を待つあいだは押せなくし、断られたら理由を出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
@@ -289,6 +301,34 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
               </tr>
             );
           })}
+        </Table>
+      )}
+
+      {tab === 'loader' && (
+        <Table
+          note="ローダーは、ワークを入出庫する口です。入庫する形・出庫する形は、フレームに載っているか、そのままかです。出庫は、入庫したローダーへ戻します。"
+          addLabel="ローダーを加える"
+          allowed={canAdd && serverEnabled}
+          onAdd={() => setDialog({ kind: 'loader', target: null })}
+          columns={['ローダー', '受け渡しパネル', '入庫する形', '出庫する形', '置ける数']}
+          notice={noticeLine}
+        >
+          {props.loaders.map((l) => (
+            <tr key={l.id} className="border-b border-disabled-border">
+              <td className={`${td} font-bold`}>{l.id}</td>
+              <td className={td}>{l.panel}</td>
+              <td className={td}>{l.setting === null ? '設定がない' : workFormName(l.setting.input)}</td>
+              <td className={td}>{l.setting === null ? '－' : workFormName(l.setting.output)}</td>
+              <td className={`${td} ${num}`}>{l.setting === null ? '－' : l.setting.capacity}</td>
+              <td className="px-3 py-1.5">
+                {rowActions(
+                  null,
+                  () => setDialog({ kind: 'loader', target: l }),
+                  () => askDelete('ローダー', l.id, () => void send(() => props.onDeleteLoader(l.id))),
+                )}
+              </td>
+            </tr>
+          ))}
         </Table>
       )}
 
@@ -514,6 +554,19 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
             const existing = dialog.target !== null;
             close();
             void send(() => props.onSaveDeviceWork(existing, setting));
+          }}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'loader' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+        <LoaderDialog
+          target={dialog.target}
+          existing={props.loaders.map((l) => l.id)}
+          panels={panelChoices(props.transferPanels, usedPanels, dialog.target?.panel ?? null)}
+          onSave={(loader) => {
+            const existing = dialog.target !== null;
+            close();
+            void send(() => props.onSaveLoader(existing, loader));
           }}
           onCancel={close}
         />
@@ -762,6 +815,53 @@ function ProcessKindDialog({
     <FormDialog title="加工の種類を加える" onCancel={onCancel}>
       <TextField label="加工の種類の名前" value={name} onChange={setName} />
       <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
+    </FormDialog>
+  );
+}
+
+/** ローダーを加える・変える。形は既定の値を置かず、必ず選ぶ。置ける数は 1 から始める。シリアルナンバーは変えられない。 */
+function LoaderDialog({
+  target,
+  existing,
+  panels,
+  onSave,
+  onCancel,
+}: {
+  readonly target: LoaderConfig | null;
+  readonly existing: readonly string[];
+  readonly panels: readonly string[];
+  readonly onSave: (loader: LoaderToSave) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<LoaderDraft>(() =>
+    target === null
+      ? { id: '', panel: '', input: '', output: '', capacity: '1' }
+      : {
+          id: target.id,
+          panel: target.panel,
+          input: target.setting?.input ?? '',
+          output: target.setting?.output ?? '',
+          capacity: String(target.setting?.capacity ?? 1),
+        },
+  );
+  const problem = loaderProblem(draft, existing, target === null);
+  return (
+    <FormDialog title={target === null ? 'ローダーを加える' : `${target.id} を変える`} onCancel={onCancel}>
+      {target === null && <TextField label="ローダーのシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <Choice label="入庫する形" value={draft.input} options={WORK_FORMS} onChange={(input) => setDraft((d) => ({ ...d, input: input as WorkForm | '' }))} />
+      <Choice label="出庫する形" value={draft.output} options={WORK_FORMS} onChange={(output) => setDraft((d) => ({ ...d, output: output as WorkForm | '' }))} />
+      <TextField label="置ける数" value={draft.capacity} onChange={(capacity) => setDraft((d) => ({ ...d, capacity }))} />
+      <FormFooter
+        problem={problem}
+        saveLabel="ローダーを保存する"
+        onCancel={onCancel}
+        onSave={() => {
+          if (draft.input !== '' && draft.output !== '') {
+            onSave({ id: draft.id.trim(), panel: draft.panel, input: draft.input, output: draft.output, capacity: Number(draft.capacity.trim()) });
+          }
+        }}
+      />
     </FormDialog>
   );
 }

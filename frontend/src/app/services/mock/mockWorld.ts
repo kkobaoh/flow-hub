@@ -1,5 +1,5 @@
 import { panelId, type MapLayout } from '../../../features/routing/model';
-import type { DeviceWorkSetting, KindSetup } from '../../../features/tool/config';
+import type { DeviceWorkSetting, KindSetup, LoaderConfig } from '../../../features/tool/config';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
 import type { AgvEntry, AgvType } from '../../../features/fleet/agvs';
@@ -31,6 +31,8 @@ export interface MockWorld {
   frameTypes: string[];
   /** 装置のワークの設定。 */
   deviceWorkSettings: DeviceWorkSetting[];
+  /** ローダー。 */
+  loaders: LoaderConfig[];
   /** 消耗品の種類（サーバーのコードで決まる3つ）と、その設定。 */
   kinds: { id: string; name: string; carriage: 'plate' | 'carrier'; setup: KindSetup | null }[];
   plateTypes: { id: string; capacity: number }[];
@@ -85,6 +87,7 @@ export function createMockWorld(): MockWorld {
     workSizes: ['12インチ', '8インチ'],
     frameTypes: ['標準フレーム'],
     deviceWorkSettings: [],
+    loaders: [],
     kinds: [
       { id: 'cutter', name: 'カッター', carriage: 'plate', setup: null },
       { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null },

@@ -18,6 +18,10 @@ const wire = {
   workSizes: ['12インチ', '8インチ'],
   frameTypes: ['標準フレーム'],
   deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'framed', capacity: 2 }],
+  loaders: [
+    { serialNumber: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
+    { serialNumber: 'LD0002', panel: 'L2', input: null, output: null, capacity: null },
+  ],
 };
 
 describe('parseConfiguration', () => {
@@ -43,6 +47,10 @@ describe('parseConfiguration', () => {
       workSizes: ['12インチ', '8インチ'],
       frameTypes: ['標準フレーム'],
       deviceWorkSettings: [{ device: 'AA0001', input: 'bare', output: 'framed', capacity: 2 }],
+      loaders: [
+        { id: 'LD0001', panel: 'L1', setting: { input: 'bare', output: 'framed', capacity: 3 } },
+        { id: 'LD0002', panel: 'L2', setting: null },
+      ],
     });
   });
 
@@ -70,6 +78,8 @@ describe('parseConfiguration', () => {
     ['ワークのサイズが並びでない', { ...wire, workSizes: '12インチ' }],
     ['フレームの種類が空', { ...wire, frameTypes: [''] }],
     ['装置のワークの形が違う', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'box', output: 'bare', capacity: 1 }] }],
+    ['ローダーの形が違う', { ...wire, loaders: [{ serialNumber: 'LD0001', panel: 'L1', input: 'box', output: 'bare', capacity: 1 }] }],
+    ['ローダーの受け渡しパネルがない', { ...wire, loaders: [{ serialNumber: 'LD0001', input: 'bare', output: 'bare', capacity: 1 }] }],
     ['装置のワークの持てる数が 0', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'bare', capacity: 0 }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseConfiguration(value)).toThrow();
@@ -136,6 +146,22 @@ describe('configurationRequest（ワークの設定）', () => {
     });
     expect(configurationRequest({ kind: 'deleteDeviceWork', device: 'AA0001' })).toEqual({ path: '/configuration/device-work-settings/AA0001/delete', body: {} });
     expect(configurationNotice({ kind: 'deleteDevice', id: 'AA0001' }, 'inUse')).toBe('その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。');
+  });
+
+  it('ローダーを加える・変える・消す', () => {
+    const loader = { id: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 } as const;
+    expect(configurationRequest({ kind: 'addLoader', loader })).toEqual({
+      path: '/configuration/loaders',
+      body: { serialNumber: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
+    });
+    expect(configurationRequest({ kind: 'editLoader', loader })).toEqual({
+      path: '/configuration/loaders/LD0001/edit',
+      body: { panel: 'L1', input: 'bare', output: 'framed', capacity: 3 },
+    });
+    expect(configurationRequest({ kind: 'deleteLoader', id: 'LD0001' })).toEqual({ path: '/configuration/loaders/LD0001/delete', body: {} });
+    expect(configurationNotice({ kind: 'addLoader', loader }, 'panelUnavailable')).toBe(
+      'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています。表示を確かめてください。',
+    );
   });
 
   it('同じ名前があるとき、見つからないときの知らせ', () => {

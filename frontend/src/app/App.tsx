@@ -409,6 +409,9 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
             onSaveDeviceWork={(existing, setting) => operateConfiguration({ kind: existing ? 'editDeviceWork' : 'addDeviceWork', setting })}
             onDeleteDeviceWork={(device) => operateConfiguration({ kind: 'deleteDeviceWork', device })}
+            loaders={server.configuration.snapshot.loaders}
+            onSaveLoader={(existing, loader) => operateConfiguration({ kind: existing ? 'editLoader' : 'addLoader', loader })}
+            onDeleteLoader={(id) => operateConfiguration({ kind: 'deleteLoader', id })}
           />
         );
       case 'users':

@@ -362,6 +362,42 @@ export interface DeviceWorkDraft {
   readonly capacity: string;
 }
 
+/** ローダー。setting が null なら、登録だけがあって設定がない（設定し直すか消す）。 */
+export interface LoaderConfig {
+  readonly id: string;
+  readonly panel: string;
+  readonly setting: { readonly input: WorkForm; readonly output: WorkForm; readonly capacity: number } | null;
+}
+
+/** 保存するローダー。 */
+export interface LoaderToSave {
+  readonly id: string;
+  readonly panel: string;
+  readonly input: WorkForm;
+  readonly output: WorkForm;
+  readonly capacity: number;
+}
+
+/** 入れている途中のローダー（形は、まだ選んでいなければ空）。 */
+export interface LoaderDraft {
+  readonly id: string;
+  readonly panel: string;
+  readonly input: WorkForm | '';
+  readonly output: WorkForm | '';
+  readonly capacity: string;
+}
+
+/** ローダーを保存できない理由。加えるときは、シリアルナンバーが空でなく、ほかと重ならないこと。 */
+export function loaderProblem(draft: LoaderDraft, existing: readonly string[], adding: boolean): string | null {
+  return (
+    (adding ? nameProblem(draft.id, 'ローダーのシリアルナンバー', existing, null) : null) ??
+    (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
+    (draft.input === '' ? '入庫する形を選んでください。' : null) ??
+    (draft.output === '' ? '出庫する形を選んでください。' : null) ??
+    (/^\d+$/.test(draft.capacity.trim()) && Number(draft.capacity) >= 1 ? null : '置ける数を、1 以上の整数で入れてください。')
+  );
+}
+
 /** 装置のワークの設定を保存できない理由（形は既定の値を置かず、必ず選ぶ）。 */
 export function deviceWorkProblem(draft: DeviceWorkDraft): string | null {
   if (draft.input === '') {

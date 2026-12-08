@@ -1,6 +1,6 @@
 import { postSessionOperation } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
-import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
+import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
 /** サーバーから届く、消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション）。変わるたびに番号が進む。 */
 export interface ConfigurationSnapshot extends Versioned {
@@ -26,6 +26,8 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly frameTypes: readonly string[];
   /** 装置のワークの設定（装置のシリアルナンバーの順）。 */
   readonly deviceWorkSettings: readonly DeviceWorkSetting[];
+  /** ローダー（シリアルナンバーの順）。 */
+  readonly loaders: readonly LoaderConfig[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -201,6 +203,23 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         capacity: positiveInteger(w.capacity, `装置 ${device} の持てる数`),
       };
     }),
+    loaders: records(value.loaders, 'ローダー').map((l) => {
+      const id = text(l.serialNumber, 'ローダーのシリアルナンバー');
+      const panel = text(l.panel, `ローダー ${id} の受け渡しパネル`);
+      // 形と置ける数がすべて null なら、登録だけがあって設定がない
+      if (l.input === null && l.output === null && l.capacity === null) {
+        return { id, panel, setting: null };
+      }
+      return {
+        id,
+        panel,
+        setting: {
+          input: workForm(l.input, `ローダー ${id} の入庫する形`),
+          output: workForm(l.output, `ローダー ${id} の出庫する形`),
+          capacity: positiveInteger(l.capacity, `ローダー ${id} の置ける数`),
+        },
+      };
+    }),
   };
 }
 
@@ -232,7 +251,9 @@ export type ConfigurationCommand =
   | { readonly kind: 'setStationSelection'; readonly rule: StationSelection }
   | { readonly kind: 'addWorkSize' | 'deleteWorkSize' | 'addFrameType' | 'deleteFrameType'; readonly name: string }
   | { readonly kind: 'addDeviceWork' | 'editDeviceWork'; readonly setting: DeviceWorkSetting }
-  | { readonly kind: 'deleteDeviceWork'; readonly device: string };
+  | { readonly kind: 'deleteDeviceWork'; readonly device: string }
+  | { readonly kind: 'addLoader' | 'editLoader'; readonly loader: LoaderToSave }
+  | { readonly kind: 'deleteLoader'; readonly id: string };
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
@@ -338,6 +359,18 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       };
     case 'deleteDeviceWork':
       return { path: `/configuration/device-work-settings/${segment(command.device)}/delete`, body: {} };
+    case 'addLoader':
+      return {
+        path: '/configuration/loaders',
+        body: { serialNumber: command.loader.id, panel: command.loader.panel, input: command.loader.input, output: command.loader.output, capacity: command.loader.capacity },
+      };
+    case 'editLoader':
+      return {
+        path: `/configuration/loaders/${segment(command.loader.id)}/edit`,
+        body: { panel: command.loader.panel, input: command.loader.input, output: command.loader.output, capacity: command.loader.capacity },
+      };
+    case 'deleteLoader':
+      return { path: `/configuration/loaders/${segment(command.id)}/delete`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -385,7 +418,7 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
           return 'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。';
       }
     case 'panelUnavailable':
-      return 'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションが使っています。表示を確かめてください。';
+      return 'その受け渡しパネルは、公開中のマップにないか、ほかの装置かステーションかローダーが使っています。表示を確かめてください。';
     case 'slotsOccupied':
       return '減らすストッカーかスロットに、消耗品があるか、届ける予定があるので、減らせませんでした。';
     case 'placesOccupied':
@@ -443,6 +476,10 @@ function subjectOf(command: ConfigurationCommand): string {
     case 'editDeviceWork':
     case 'deleteDeviceWork':
       return '装置のワークの設定';
+    case 'addLoader':
+    case 'editLoader':
+    case 'deleteLoader':
+      return 'ローダー';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

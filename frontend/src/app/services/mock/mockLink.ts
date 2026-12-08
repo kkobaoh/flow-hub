@@ -396,7 +396,7 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
   const variety = (name: string) => world.varieties.find((v) => v.name === name);
   const varietyInUse = (name: string) => world.consumables.some((c) => c.variety === name) || world.devices.some((d) => (d.setting[name] ?? 0) > 0);
   const panelFree = (panel: string, self: string) =>
-    hasPanel(world, panel) && ![...world.devices, ...world.stations].some((e) => e.id !== self && e.panel === panel);
+    hasPanel(world, panel) && ![...world.devices, ...world.stations, ...world.loaders].some((e) => e.id !== self && e.panel === panel);
   switch (command.kind) {
     case 'addProcessKind':
       if (world.processKinds.some((k) => k.name === command.name)) {
@@ -432,6 +432,35 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       names.splice(index, 1);
       return 'saved';
     }
+    case 'addLoader': {
+      if (world.loaders.some((l) => l.id === command.loader.id)) {
+        return 'alreadyRegistered';
+      }
+      if (!panelFree(command.loader.panel, command.loader.id)) {
+        return 'panelUnavailable';
+      }
+      const { id, panel, ...setting } = command.loader;
+      world.loaders = [...world.loaders, { id, panel, setting }];
+      return 'saved';
+    }
+    case 'editLoader': {
+      const before = world.loaders.find((l) => l.id === command.loader.id);
+      if (before === undefined) {
+        return 'notFound';
+      }
+      if (before.panel !== command.loader.panel && !panelFree(command.loader.panel, command.loader.id)) {
+        return 'panelUnavailable';
+      }
+      const { id, panel, ...setting } = command.loader;
+      world.loaders = world.loaders.map((l) => (l.id === id ? { id, panel, setting } : l));
+      return 'saved';
+    }
+    case 'deleteLoader':
+      if (!world.loaders.some((l) => l.id === command.id)) {
+        return 'notFound';
+      }
+      world.loaders = world.loaders.filter((l) => l.id !== command.id);
+      return 'saved';
     case 'addDeviceWork':
       if (world.deviceWorkSettings.some((w) => w.device === command.setting.device)) {
         return 'alreadyRegistered';

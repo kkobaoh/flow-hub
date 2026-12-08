@@ -42,6 +42,9 @@ const meta = {
     deviceWorkSettings: [],
     onSaveDeviceWork: () => Promise.resolve(null),
     onDeleteDeviceWork: () => Promise.resolve(null),
+    loaders: [],
+    onSaveLoader: () => Promise.resolve(null),
+    onDeleteLoader: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (

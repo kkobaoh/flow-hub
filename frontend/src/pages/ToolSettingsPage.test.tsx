@@ -42,6 +42,8 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onDeleteFrameType: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveDeviceWork: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteDeviceWork: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSaveLoader: vi.fn(() => Promise.resolve<string | null>(null)),
+    onDeleteLoader: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const view = render(
     <ToolSettingsPage
@@ -56,6 +58,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       workSizes={['12インチ', '8インチ']}
       frameTypes={['標準フレーム']}
       deviceWorkSettings={[]}
+      loaders={[]}
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -108,6 +111,46 @@ describe('ToolSettingsPage（ワークのサイズとフレームの種類）', 
     click(byText(row(container, '標準フレーム'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'フレームの種類を消す'));
     expect(onDeleteFrameType).toHaveBeenCalledWith('標準フレーム');
+  });
+});
+
+describe('ToolSettingsPage（ローダー）', () => {
+  it('ローダーはシリアルナンバーとパネルと形と置ける数を入れて加え、使っているパネルは選べない', async () => {
+    const { container, onSaveLoader } = setup({ loaders: [{ id: 'LD0001', panel: 'D2', setting: { input: 'bare', output: 'framed', capacity: 3 } }] });
+    click(tab(container, 'ローダー'));
+    expect(row(container, 'LD0001').textContent).toContain('そのまま');
+
+    click(byText(container, 'ローダーを加える'));
+    const d = dialog(container);
+    expect([...select(d, '受け渡しパネル').options].map((o) => o.value)).toEqual(['', 'SP']);
+    change(input(d, 'ローダーのシリアルナンバー'), 'LD0001');
+    expect(d.textContent).toContain('LD0001 は、もう登録してあります。');
+    change(input(d, 'ローダーのシリアルナンバー'), 'LD0002');
+    change(select(d, '受け渡しパネル'), 'SP');
+    expect(d.textContent).toContain('入庫する形を選んでください。');
+    change(select(d, '入庫する形'), 'framed');
+    change(select(d, '出庫する形'), 'framed');
+    expect(input(d, '置ける数').value).toBe('1');
+    await clickAndWait(byText(d, 'ローダーを保存する'));
+
+    expect(onSaveLoader).toHaveBeenCalledWith(false, { id: 'LD0002', panel: 'SP', input: 'framed', output: 'framed', capacity: 1 });
+  });
+
+  it('設定がないローダーは「設定がない」と出し、変えるで設定し、消せる', async () => {
+    const { container, onSaveLoader, onDeleteLoader } = setup({ loaders: [{ id: 'LD0009', panel: 'SP', setting: null }] });
+    click(tab(container, 'ローダー'));
+    expect(row(container, 'LD0009').textContent).toContain('設定がない');
+
+    click(byText(row(container, 'LD0009'), '変える'));
+    const d = dialog(container);
+    change(select(d, '入庫する形'), 'bare');
+    change(select(d, '出庫する形'), 'bare');
+    await clickAndWait(byText(d, 'ローダーを保存する'));
+    expect(onSaveLoader).toHaveBeenCalledWith(true, { id: 'LD0009', panel: 'SP', input: 'bare', output: 'bare', capacity: 1 });
+
+    click(byText(row(container, 'LD0009'), '消す'));
+    await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'ローダーを消す'));
+    expect(onDeleteLoader).toHaveBeenCalledWith('LD0009');
   });
 });
 

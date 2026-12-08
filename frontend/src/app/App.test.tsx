@@ -463,6 +463,7 @@ describe('App', () => {
         workSizes: [],
         frameTypes: [],
         deviceWorkSettings: [],
+        loaders: [],
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');
