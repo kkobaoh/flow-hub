@@ -79,6 +79,10 @@ public class LoaderTests
             throw new IOException("保存できません。");
 
         public Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingPublisher : IEventPublisher

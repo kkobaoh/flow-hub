@@ -14,13 +14,17 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>ローダー（シリアルナンバーの順）。</summary>
     public IReadOnlyList<LoaderEntry> Loaders { get; init; } = [];
 
+    /// <summary>レシピ（名前の順）。</summary>
+    public IReadOnlyList<Recipe> Recipes { get; init; } = [];
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
         && WorkSizes.SequenceEqual(other.WorkSizes)
         && FrameTypes.SequenceEqual(other.FrameTypes)
         && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings)
-        && Loaders.SequenceEqual(other.Loaders);
+        && Loaders.SequenceEqual(other.Loaders)
+        && Recipes.SequenceEqual(other.Recipes);
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -64,6 +68,9 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>ローダー（シリアルナンバーの順）。</summary>
     public IReadOnlyList<LoaderWire> Loaders { get; init; } = [];
 
+    /// <summary>レシピ（名前の順）。</summary>
+    public IReadOnlyList<RecipeWire> Recipes { get; init; } = [];
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -74,6 +81,7 @@ internal sealed record ConfigurationSnapshot(
             DeviceWorkSettings = [.. configuration.DeviceWorkSettings.Select(d => new DeviceWorkSettingWire(
                 d.Device.Value, WorkSettingsEndpoints.FormText(d.Input), WorkSettingsEndpoints.FormText(d.Output), d.Capacity))],
             Loaders = [.. configuration.Loaders.Select(LoaderWire.From)],
+            Recipes = [.. configuration.Recipes.Select(RecipeWire.From)],
         };
     }
 
@@ -136,7 +144,8 @@ internal sealed record ConfigurationSnapshot(
         && WorkSizes.SequenceEqual(other.WorkSizes)
         && FrameTypes.SequenceEqual(other.FrameTypes)
         && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings)
-        && Loaders.SequenceEqual(other.Loaders);
+        && Loaders.SequenceEqual(other.Loaders)
+        && Recipes.SequenceEqual(other.Recipes);
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }
@@ -266,6 +275,24 @@ internal sealed record LoaderWire(string SerialNumber, string Panel, string? Inp
         };
     }
 }
+
+/// <summary>画面へ送る、レシピ。工程ごとに、装置とデバイスデータの名前を並べる。</summary>
+internal sealed record RecipeWire(string Id, IReadOnlyList<IReadOnlyList<RecipeDeviceWire>> Steps)
+{
+    public static RecipeWire From(Recipe recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        return new RecipeWire(recipe.Id.Value, [.. recipe.Steps.Select(s => (IReadOnlyList<RecipeDeviceWire>)[.. s.Devices.Select(d => new RecipeDeviceWire(d.Device.Value, d.Data.Value))])]);
+    }
+
+    public bool Equals(RecipeWire? other) =>
+        other is not null && Id == other.Id && Steps.Count == other.Steps.Count && Steps.Zip(other.Steps).All(pair => pair.First.SequenceEqual(pair.Second));
+
+    public override int GetHashCode() => HashCode.Combine(Id, Steps.Count);
+}
+
+/// <summary>工程に指定した装置と、デバイスデータの名前。</summary>
+internal sealed record RecipeDeviceWire(string SerialNumber, string DeviceData);
 
 /// <summary>入れるスロットの優先順位（1 が一番先）。</summary>
 internal sealed record SlotRankView(int Stocker, int Slot, int Rank);

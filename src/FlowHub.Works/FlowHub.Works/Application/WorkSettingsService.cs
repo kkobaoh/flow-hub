@@ -9,6 +9,9 @@ internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IRe
 {
     public static WorkSettingsSnapshot Empty { get; } = new([], [], []);
 
+    /// <summary>レシピ（名前の順）。</summary>
+    public IReadOnlyList<Recipe> Recipes { get; init; } = [];
+
     /// <summary>ローダーのワークの設定（ローダーの登録は Equipment が持つ）。</summary>
     public IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> Loaders { get; init; } = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>();
 
@@ -17,6 +20,7 @@ internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IRe
         Sizes = [.. Sizes.OrderBy(s => s.Value, StringComparer.Ordinal)],
         FrameTypes = [.. FrameTypes.OrderBy(f => f.Value, StringComparer.Ordinal)],
         Devices = [.. Devices.OrderBy(d => d.Device.Value, StringComparer.Ordinal)],
+        Recipes = [.. Recipes.OrderBy(r => r.Id.Value, StringComparer.Ordinal)],
     };
 
     public WorkSettingsSnapshot WithLoader(LoaderSerialNumber loader, LoaderWorkSetting setting) =>
@@ -48,6 +52,11 @@ internal interface IWorkSettingsRepository
     Task SaveLoaderSettingAsync(LoaderSerialNumber loader, LoaderWorkSetting setting, CancellationToken cancellationToken);
 
     Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
+
+    /// <summary>加えるか、同じ名前のレシピを書き換える。</summary>
+    Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken);
+
+    Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -224,6 +233,11 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                     return (WorkSettingChangeResult.NotFound, current);
                 }
 
+                if (BreaksRecipes(setting, current))
+                {
+                    return (WorkSettingChangeResult.InUse, current);
+                }
+
                 await repository.SaveDeviceSettingAsync(setting, cancellationToken).ConfigureAwait(false);
                 return (WorkSettingChangeResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.Device != setting.Device), setting] });
             },
@@ -239,6 +253,11 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                 if (!current.Devices.Any(d => d.Device == device))
                 {
                     return (WorkSettingChangeResult.NotFound, current);
+                }
+
+                if (current.Recipes.Any(r => r.Uses(device)))
+                {
+                    return (WorkSettingChangeResult.InUse, current);
                 }
 
                 await repository.DeleteDeviceSettingAsync(device, cancellationToken).ConfigureAwait(false);

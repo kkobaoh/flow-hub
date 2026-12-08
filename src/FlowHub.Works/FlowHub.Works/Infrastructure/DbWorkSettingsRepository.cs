@@ -63,6 +63,8 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         var frameTypes = await context.FrameTypes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var deviceSettings = await context.DeviceSettings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var loaderSettings = await context.LoaderSettings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var recipes = await context.Recipes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var recipeDevices = await context.RecipeStepDevices.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         return new WorkSettingsSnapshot(
             [.. sizes.Select(row => new WorkSizeId(row.Id))],
             [.. frameTypes.Select(row => new FrameTypeId(row.Id))],
@@ -75,6 +77,13 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
             Loaders = loaderSettings.ToDictionary(
                 row => new LoaderSerialNumber(row.LoaderSerialNumber),
                 row => new LoaderWorkSetting(Enum.Parse<WorkForm>(row.Input), Enum.Parse<WorkForm>(row.Output), row.Capacity)),
+            Recipes = [.. recipes.Select(r => new Recipe(
+                new RecipeId(r.Id),
+                [.. recipeDevices
+                    .Where(d => d.RecipeId == r.Id)
+                    .GroupBy(d => d.Step)
+                    .OrderBy(g => g.Key)
+                    .Select(g => new RecipeStep([.. g.OrderBy(d => d.Position).Select(d => new RecipeStepDevice(new DeviceSerialNumber(d.DeviceSerialNumber), new DeviceDataName(d.DeviceData)))]))]))],
         };
     }
 
@@ -148,6 +157,36 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         row.Output = setting.Output.ToString();
         row.Capacity = setting.Capacity;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        await using var context = createContext();
+        if (await context.Recipes.FindAsync([recipe.Id.Value], cancellationToken).ConfigureAwait(false) is null)
+        {
+            context.Recipes.Add(new RecipeRow { Id = recipe.Id.Value });
+        }
+
+        // 工程は丸ごと入れ替える
+        context.RecipeStepDevices.RemoveRange(context.RecipeStepDevices.Where(d => d.RecipeId == recipe.Id.Value));
+        context.RecipeStepDevices.AddRange(recipe.Steps.SelectMany((step, i) => step.Devices.Select((device, j) => new RecipeStepDeviceRow
+        {
+            RecipeId = recipe.Id.Value,
+            Step = i + 1,
+            Position = j + 1,
+            DeviceSerialNumber = device.Device.Value,
+            DeviceData = device.Data.Value,
+        })));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        await using var context = createContext();
+        await context.RecipeStepDevices.Where(d => d.RecipeId == recipe.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await context.Recipes.Where(r => r.Id == recipe.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)

@@ -40,6 +40,28 @@ internal sealed class LoaderWorkSettingRow
     public int Capacity { get; set; }
 }
 
+/// <summary>レシピ。</summary>
+internal sealed class RecipeRow
+{
+    public string Id { get; set; } = string.Empty;
+}
+
+/// <summary>レシピの工程に指定した装置（工程の番号と、工程の中の並びの順）。</summary>
+internal sealed class RecipeStepDeviceRow
+{
+    public string RecipeId { get; set; } = string.Empty;
+
+    /// <summary>工程の番号（1 から）。</summary>
+    public int Step { get; set; }
+
+    /// <summary>工程の中の並びの順（1 から）。</summary>
+    public int Position { get; set; }
+
+    public string DeviceSerialNumber { get; set; } = string.Empty;
+
+    public string DeviceData { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// ワークの管理の DB。スキーマは <see cref="WorksDatabase.Schema"/>。
 /// </summary>
@@ -52,6 +74,10 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
     public DbSet<DeviceWorkSettingRow> DeviceSettings => Set<DeviceWorkSettingRow>();
 
     public DbSet<LoaderWorkSettingRow> LoaderSettings => Set<LoaderWorkSettingRow>();
+
+    public DbSet<RecipeRow> Recipes => Set<RecipeRow>();
+
+    public DbSet<RecipeStepDeviceRow> RecipeStepDevices => Set<RecipeStepDeviceRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -87,6 +113,23 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(l => l.LoaderSerialNumber).HasMaxLength(100);
             entity.Property(l => l.Input).HasMaxLength(20);
             entity.Property(l => l.Output).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<RecipeRow>(entity =>
+        {
+            entity.ToTable("recipes");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<RecipeStepDeviceRow>(entity =>
+        {
+            entity.ToTable("recipe_step_devices");
+            entity.HasKey(d => new { d.RecipeId, d.Step, d.Position });
+            entity.Property(d => d.RecipeId).HasMaxLength(100);
+            entity.Property(d => d.DeviceSerialNumber).HasMaxLength(100);
+            entity.Property(d => d.DeviceData).HasMaxLength(200);
+            entity.HasOne<RecipeRow>().WithMany().HasForeignKey(d => d.RecipeId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

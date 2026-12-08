@@ -541,6 +541,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("loaderAdd", "/loaders"),
             ("loaderEdit", "/loaders/UNKNOWN/edit"),
             ("loaderDelete", "/loaders/UNKNOWN/delete"),
+            ("recipeAdd", "/recipes"),
+            ("recipeEdit", "/recipes/UNKNOWN/edit"),
+            ("recipeDelete", "/recipes/UNKNOWN/delete"),
         };
         foreach (var (permission, route) in configurationActions)
         {
@@ -1504,6 +1507,38 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(new LoaderWorkSetting(WorkForm.Framed, WorkForm.Framed, 4), Assert.IsType<LoaderConfigured>(editedEntry.Setting).Setting);
         Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
         Assert.Empty(system.WorkSettings.Loaders());
+    }
+
+    [Fact]
+    public async Task レシピを加え直し消し合わないところは工程と装置を返して断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 1 }""");
+
+        var added = await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut-12" }]] }""");
+        var edited = await OperateAsync(client, "/configuration/recipes/R1/edit", """{ "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut-8" }]] }""");
+        using var invalid = await client.PostAsync(
+            new Uri("/configuration/recipes", UriKind.Relative),
+            new StringContent("""{ "id": "R2", "steps": [[{ "serialNumber": "AA0001", "deviceData": "a" }], [{ "serialNumber": "AA0001", "deviceData": "b" }]] }""", System.Text.Encoding.UTF8, "application/json"),
+            Token);
+        using var invalidBody = JsonDocument.Parse(await invalid.Content.ReadAsStringAsync(Token));
+        var emptySteps = await OperateAsync(client, "/configuration/recipes", """{ "id": "R3", "steps": [] }""");
+        var removeSetting = await OperateAsync(client, "/configuration/device-work-settings/AA0001/delete", "{}");
+        var deleted = await OperateAsync(client, "/configuration/recipes/R1/delete", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), added);
+        Assert.Equal((HttpStatusCode.OK, "saved"), edited);
+        Assert.Equal("recipeInvalid", invalidBody.RootElement.GetProperty("result").GetString());
+        var problem = Assert.Single(invalidBody.RootElement.GetProperty("problems").EnumerateArray());
+        Assert.Equal(("formsDisconnected", 2, "AA0001", "AA0001"), (problem.GetProperty("kind").GetString(), problem.GetProperty("step").GetInt32(), problem.GetProperty("serialNumber").GetString(), problem.GetProperty("to").GetString()));
+        Assert.Equal(HttpStatusCode.BadRequest, emptySteps.Status);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), removeSetting);
+        Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
+        Assert.Empty(system.WorkSettings.Recipes());
     }
 
     // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----

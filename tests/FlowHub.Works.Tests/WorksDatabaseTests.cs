@@ -90,6 +90,22 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task レシピは工程と装置の並びのまま開き直しても残り消したレシピは残らない()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Bare, 1), Token);
+        var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut-12"))]), new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut-8"))])]);
+        await settings.AddRecipeAsync(recipe, Token);
+        await settings.AddRecipeAsync(new Recipe(new RecipeId("R2"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("x"))])]), Token);
+        await settings.RemoveRecipeAsync(new RecipeId("R2"), Token);
+
+        var reopened = await OpenAsync(await DevicesAsync());
+
+        Assert.Equal([recipe], reopened.Recipes());
+    }
+
+    [Fact]
     public async Task ワークの設定のある装置が装置の登録になければ起動を止める()
     {
         var settings = await OpenAsync(await DevicesAsync());

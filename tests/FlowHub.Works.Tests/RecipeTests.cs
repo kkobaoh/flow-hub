@@ -1,0 +1,116 @@
+using FlowHub.Equipment;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.Works.Tests;
+
+/// <summary>レシピ（工程の順。工程は、装置とデバイスデータの名前の組を1つ以上）のテスト。</summary>
+public class RecipeTests
+{
+    private static readonly DeviceSerialNumber Fr1 = new("FR0001"); // フレームに載せる装置（そのまま → フレーム）
+    private static readonly DeviceSerialNumber Dc1 = new("DC0001"); // フレームのワークを加工する装置
+    private static readonly DeviceSerialNumber Dc2 = new("DC0002"); // 同じ種類の装置
+    private static readonly DeviceSerialNumber Gr1 = new("GR0001"); // 種類の違う装置（フレーム → フレーム）
+    private static readonly DeviceSerialNumber Br1 = new("BR0001"); // そのままのワークだけを受け取る装置
+    private static readonly DeviceSerialNumber Nw1 = new("NW0001"); // ワークを扱わない装置
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static RecipeStepDevice Use(DeviceSerialNumber device, string data = "D-1") => new(device, new DeviceDataName(data));
+
+    private static RecipeStep Step(params RecipeStepDevice[] devices) => new(devices);
+
+    private static Recipe RecipeOf(string id, params RecipeStep[] steps) => new(new RecipeId(id), steps);
+
+    /// <summary>装置を登録し、ワークの設定を決めたワークの管理。</summary>
+    private static async Task<IWorkSettings> SetupAsync()
+    {
+        var devices = InMemoryEquipment.Create();
+        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("P3"), new("P4"), new("P5"), new("P6") };
+        var i = 0;
+        foreach (var (device, kind) in new[] { (Fr1, "FR"), (Dc1, "DC"), (Dc2, "DC"), (Gr1, "GR"), (Br1, "BR"), (Nw1, "NW") })
+        {
+            await devices.AddAsync(new DeviceRegistration(device, new PanelId($"P{++i}"), new DeviceKind(kind)), panels, Token);
+        }
+
+        var works = InMemoryWorks.Create(devices);
+        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
+        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Dc2, WorkForm.Framed, WorkForm.Framed, 1), Token);
+        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Gr1, WorkForm.Framed, WorkForm.Framed, 1), Token);
+        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Br1, WorkForm.Bare, WorkForm.Bare, 1), Token);
+        return works;
+    }
+
+    [Fact]
+    public void レシピは工程が1つ以上で工程は装置が1つ以上で同じ装置を2回並べない()
+    {
+        Assert.ThrowsAny<ArgumentException>(() => new Recipe(new RecipeId("R"), []));
+        Assert.ThrowsAny<ArgumentException>(() => new RecipeStep([]));
+        Assert.ThrowsAny<ArgumentException>(() => Step(Use(Dc1), Use(Dc1, "D-2")));
+        Assert.ThrowsAny<ArgumentException>(() => new DeviceDataName(" "));
+        Assert.ThrowsAny<ArgumentException>(() => new RecipeId(""));
+        Assert.Equal(RecipeOf("R", Step(Use(Dc1))), RecipeOf("R", Step(Use(Dc1))));
+    }
+
+    [Fact]
+    public async Task 形がつながり同じ種類の装置どうしのレシピは保存でき名前の順に並ぶ()
+    {
+        var works = await SetupAsync();
+
+        var saved = await works.AddRecipeAsync(RecipeOf("R2", Step(Use(Fr1)), Step(Use(Dc1, "cut-12"), Use(Dc2, "cut-12b")), Step(Use(Gr1))), Token);
+        await works.AddRecipeAsync(RecipeOf("R1", Step(Use(Br1))), Token);
+
+        Assert.Equal(RecipeChange.Saved, saved.Change);
+        Assert.Empty(saved.Problems);
+        Assert.Equal(["R1", "R2"], works.Recipes().Select(r => r.Id.Value));
+        Assert.Equal(RecipeChange.AlreadyRegistered, (await works.AddRecipeAsync(RecipeOf("R1", Step(Use(Br1))), Token)).Change);
+    }
+
+    [Fact]
+    public async Task ワークを扱わない装置と種類の違う装置と形のつながらない工程はどこが合わないかを返して断る()
+    {
+        var works = await SetupAsync();
+
+        var result = await works.AddRecipeAsync(RecipeOf("R", Step(Use(Nw1)), Step(Use(Dc1), Use(Gr1)), Step(Use(Br1))), Token);
+
+        Assert.Equal(RecipeChange.Invalid, result.Change);
+        Assert.Equal(
+            [
+                new DeviceNotHandlingWorks(1, Nw1),
+                new DeviceKindsDiffer(2),
+                new FormsDisconnected(3, Dc1, Br1),
+                new FormsDisconnected(3, Gr1, Br1),
+            ],
+            result.Problems);
+        Assert.Empty(works.Recipes());
+    }
+
+    [Fact]
+    public async Task レシピを直して消せ名前のないレシピは見つからない()
+    {
+        var works = await SetupAsync();
+        await works.AddRecipeAsync(RecipeOf("R", Step(Use(Br1))), Token);
+
+        Assert.Equal(RecipeChange.Saved, (await works.UpdateRecipeAsync(RecipeOf("R", Step(Use(Fr1)), Step(Use(Dc1))), Token)).Change);
+        Assert.Equal(RecipeOf("R", Step(Use(Fr1)), Step(Use(Dc1))), works.Recipes().Single());
+        Assert.Equal(RecipeChange.NotFound, (await works.UpdateRecipeAsync(RecipeOf("X", Step(Use(Br1))), Token)).Change);
+        Assert.Equal(RecipeChange.Invalid, (await works.UpdateRecipeAsync(RecipeOf("R", Step(Use(Dc1)), Step(Use(Br1))), Token)).Change);
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.RemoveRecipeAsync(new RecipeId("R"), Token));
+        Assert.Equal(WorkSettingChangeResult.NotFound, await works.RemoveRecipeAsync(new RecipeId("R"), Token));
+    }
+
+    [Fact]
+    public async Task レシピで使っている装置はワークの設定を外せずつながらなくなる形には変えられない()
+    {
+        var works = await SetupAsync();
+        await works.AddRecipeAsync(RecipeOf("R", Step(Use(Fr1)), Step(Use(Dc1))), Token);
+
+        Assert.Equal(WorkSettingChangeResult.InUse, await works.RemoveDeviceSettingAsync(Dc1, Token));
+        Assert.Equal(WorkSettingChangeResult.InUse, await works.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Bare, 3), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.RemoveDeviceSettingAsync(Gr1, Token));
+    }
+}

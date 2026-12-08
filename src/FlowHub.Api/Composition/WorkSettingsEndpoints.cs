@@ -21,7 +21,12 @@ namespace FlowHub.Api.Composition;
 /// - ローダー：<c>POST /configuration/loaders</c>（<c>{ "serialNumber", "panel", "input", "output", "capacity" }</c>）、
 ///   <c>/configuration/loaders/{serialNumber}/edit</c>（<c>{ "panel", "input", "output", "capacity" }</c>）、<c>/configuration/loaders/{serialNumber}/delete</c>。
 ///   受け渡しパネルが使えないときは <c>panelUnavailable</c>。
-/// - 名前が空、形が違う、持てる数が 1 未満：400（何も変えていない）。
+/// - レシピ：<c>POST /configuration/recipes</c>（<c>{ "id", "steps": [[{ "serialNumber", "deviceData" }]] }</c>）、
+///   <c>/configuration/recipes/{id}/edit</c>（<c>{ "steps" }</c>）、<c>/configuration/recipes/{id}/delete</c>。
+///   合わないところがあれば <c>{ "result": "recipeInvalid", "problems": [{ "kind", "step", "serialNumber", "to" }] }</c>
+///   （kind は <c>notHandlingWorks</c>、<c>kindsDiffer</c>、<c>formsDisconnected</c>）。
+/// - 装置のワークの設定は、レシピで使っていて外せない・つながらなくなる形には変えられないとき <c>inUse</c>。
+/// - 名前が空、形が違う、持てる数が 1 未満、工程や装置がない：400（何も変えていない）。
 /// 構成の画面の閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
 internal static partial class WorkSettingsEndpoints
@@ -67,6 +72,63 @@ internal static partial class WorkSettingsEndpoints
 
         commands.MapGroup("").RequireScreenCommand("loaderDelete").MapPost("/loaders/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの削除", id, () => works.RemoveLoaderAsync(new LoaderSerialNumber(id), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("recipeAdd").MapPost("/recipes", (RecipeBody body, CancellationToken cancellationToken) =>
+            RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("recipeEdit").MapPost("/recipes/{id}/edit", (string id, RecipeBody body, CancellationToken cancellationToken) =>
+            RunRecipeAsync(logger, "レシピの変更", id, () => works.UpdateRecipeAsync(ToRecipe(id, body), cancellationToken)));
+
+        commands.MapGroup("").RequireScreenCommand("recipeDelete").MapPost("/recipes/{id}/delete", (string id, CancellationToken cancellationToken) =>
+            RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
+    }
+
+    /// <summary>画面から届いたレシピにする。工程や装置がない、名前が空なら頼みの誤り（400）。</summary>
+    private static Recipe ToRecipe(string? id, RecipeBody body) =>
+        new(
+            new RecipeId(id ?? ""),
+            [.. (body.Steps ?? throw new ArgumentException("工程を指定してください。", nameof(body)))
+                .Select(step => new RecipeStep([.. (step ?? []).Select(d => new RecipeStepDevice(new DeviceSerialNumber(d.SerialNumber ?? ""), new DeviceDataName(d.DeviceData ?? "")))]))]);
+
+    private static async Task<IResult> RunRecipeAsync(ILogger logger, string operation, string target, Func<Task<RecipeSaveResult>> action)
+    {
+        try
+        {
+            var saved = await action().ConfigureAwait(false);
+            var result = saved.Change switch
+            {
+                RecipeChange.Saved => "saved",
+                RecipeChange.AlreadyRegistered => "alreadyRegistered",
+                RecipeChange.NotFound => "notFound",
+                RecipeChange.Invalid => "recipeInvalid",
+                var other => throw new InvalidOperationException($"知らない結果です：{other}"),
+            };
+            LogDone(logger, operation, target, result);
+            return Results.Json(new RecipeResponse(result, [.. saved.Problems.Select(ProblemWire.From)]));
+        }
+        catch (ArgumentException exception)
+        {
+            LogRefused(logger, operation, target, exception.Message);
+            return Results.BadRequest(new OperationResponse("invalid"));
+        }
+    }
+
+    private sealed record RecipeBody(string? Id, IReadOnlyList<IReadOnlyList<RecipeDeviceBody>?>? Steps);
+
+    private sealed record RecipeDeviceBody(string? SerialNumber, string? DeviceData);
+
+    private sealed record RecipeResponse(string Result, IReadOnlyList<ProblemWire> Problems);
+
+    /// <summary>レシピの合わないところ。to は、形がつながらないときの、この工程の装置。</summary>
+    private sealed record ProblemWire(string Kind, int Step, string? SerialNumber, string? To)
+    {
+        public static ProblemWire From(RecipeProblem problem) => problem switch
+        {
+            DeviceNotHandlingWorks p => new ProblemWire("notHandlingWorks", p.Step, p.Device.Value, null),
+            DeviceKindsDiffer p => new ProblemWire("kindsDiffer", p.Step, null, null),
+            FormsDisconnected p => new ProblemWire("formsDisconnected", p.Step, p.From.Value, p.To.Value),
+            _ => throw new InvalidOperationException($"知らない、レシピの合わないところです（{problem}）。"),
+        };
     }
 
     private static LoaderRegistration ToLoader(string? id, LoaderBody body) =>
@@ -108,6 +170,7 @@ internal static partial class WorkSettingsEndpoints
                 WorkSettingChangeResult.AlreadyRegistered => "alreadyRegistered",
                 WorkSettingChangeResult.NotFound => "notFound",
                 WorkSettingChangeResult.PanelUnavailable => "panelUnavailable",
+                WorkSettingChangeResult.InUse => "inUse",
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             };
             LogDone(logger, operation, target, result);

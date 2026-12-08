@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Works.Infrastructure.Migrations
 {
     [DbContext(typeof(WorksDbContext))]
-    [Migration("20261208122721_InitialWorks")]
+    [Migration("20261208123554_InitialWorks")]
     partial class InitialWorks
     {
         /// <inheritdoc />
@@ -84,6 +84,44 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("loader_work_settings", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.RecipeRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("recipes", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.RecipeStepDeviceRow", b =>
+                {
+                    b.Property<string>("RecipeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DeviceData")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("DeviceSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("RecipeId", "Step", "Position");
+
+                    b.ToTable("recipe_step_devices", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkSizeRow", b =>
                 {
                     b.Property<string>("Id")
@@ -93,6 +131,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("work_sizes", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.RecipeStepDeviceRow", b =>
+                {
+                    b.HasOne("FlowHub.Works.Infrastructure.RecipeRow", null)
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

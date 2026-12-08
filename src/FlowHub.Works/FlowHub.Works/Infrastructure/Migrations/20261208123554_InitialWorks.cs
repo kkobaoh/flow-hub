@@ -56,6 +56,18 @@ namespace FlowHub.Works.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "recipes",
+                schema: "works",
+                columns: table => new
+                {
+                    Id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_recipes", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "work_sizes",
                 schema: "works",
                 columns: table => new
@@ -65,6 +77,29 @@ namespace FlowHub.Works.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_work_sizes", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "recipe_step_devices",
+                schema: "works",
+                columns: table => new
+                {
+                    RecipeId = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Step = table.Column<int>(type: "integer", nullable: false),
+                    Position = table.Column<int>(type: "integer", nullable: false),
+                    DeviceSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    DeviceData = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_recipe_step_devices", x => new { x.RecipeId, x.Step, x.Position });
+                    table.ForeignKey(
+                        name: "FK_recipe_step_devices_recipes_RecipeId",
+                        column: x => x.RecipeId,
+                        principalSchema: "works",
+                        principalTable: "recipes",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
                 });
         }
 
@@ -84,7 +119,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                 schema: "works");
 
             migrationBuilder.DropTable(
+                name: "recipe_step_devices",
+                schema: "works");
+
+            migrationBuilder.DropTable(
                 name: "work_sizes",
+                schema: "works");
+
+            migrationBuilder.DropTable(
+                name: "recipes",
                 schema: "works");
         }
     }

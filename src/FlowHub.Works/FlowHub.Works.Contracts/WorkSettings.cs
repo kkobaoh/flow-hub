@@ -161,6 +161,9 @@ public enum WorkSettingChangeResult
 
     /// <summary>受け渡しパネルが、使えるパネルでないか、ほかの装置・ステーション・ローダーが使っている。</summary>
     PanelUnavailable,
+
+    /// <summary>レシピで使っているので、外せない（形を変えると、レシピの形がつながらなくなるときも）。</summary>
+    InUse,
 }
 
 /// <summary>
@@ -205,4 +208,16 @@ public interface IWorkSettings
 
     /// <summary>ローダーを消す。設定を先に消し、そのあと登録から消す。</summary>
     Task<WorkSettingChangeResult> RemoveLoaderAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
+
+    /// <summary>レシピ（名前の順）。</summary>
+    IReadOnlyList<Recipe> Recipes();
+
+    /// <summary>レシピを加える。合わないところがあれば断り、どこが合わないかを返す。</summary>
+    Task<RecipeSaveResult> AddRecipeAsync(Recipe recipe, CancellationToken cancellationToken);
+
+    /// <summary>レシピを直す（名前は変えない）。合わないところがあれば断る。</summary>
+    Task<RecipeSaveResult> UpdateRecipeAsync(Recipe recipe, CancellationToken cancellationToken);
+
+    /// <summary>レシピを消す（いつでも消せる）。</summary>
+    Task<WorkSettingChangeResult> RemoveRecipeAsync(RecipeId recipe, CancellationToken cancellationToken);
 }
