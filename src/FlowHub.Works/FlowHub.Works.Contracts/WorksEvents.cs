@@ -1,0 +1,23 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Equipment.Contracts;
+
+namespace FlowHub.Works.Contracts;
+
+/// <summary>
+/// ローダーの登録（Equipment）と、ワークの設定がずれたまま残った（設定を保存できず、登録を戻すのにも失敗した、など）。
+/// 画面とログで知らせ、ユーザーがローダーを設定し直すか消す。
+/// </summary>
+public sealed record LoaderRegistrationDiverged(EventMetadata Metadata, LoaderSerialNumber Loader, LoaderDivergence Divergence) : IIntegrationEvent;
+
+/// <summary>ローダーの登録と、ワークの設定のずれ方。</summary>
+public enum LoaderDivergence
+{
+    /// <summary>加えるとき：登録だけに残った（設定のないローダー）。</summary>
+    AddedWithoutSettings,
+
+    /// <summary>変えるとき：登録（受け渡しパネル）だけが変わり、設定は前のまま。</summary>
+    ChangedWithoutSettings,
+
+    /// <summary>消すとき：設定は消えたが、登録から消せなかった（設定のないローダー）。</summary>
+    RemovedSettingsOnly,
+}

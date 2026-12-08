@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
@@ -11,8 +12,20 @@ namespace FlowHub.Works;
 public static class InMemoryWorks
 {
     /// <summary>まだ何も登録していない、DB に残さないワークの設定。</summary>
-    /// <param name="devices">装置の登録（ワークの設定のある装置を、使っている相手にする）。</param>
-    public static IWorkSettings Create(IDeviceRegistry devices) => new WorkSettingsService(new InMemoryWorkSettingsRepository(), devices);
+    /// <param name="devices">受け渡す相手の登録（ワークの設定のある装置を、使っている相手にする。ローダーの登録も書く）。</param>
+    /// <remarks>ローダーの登録と設定のずれは、知らせない（DB に残さないので、保存に失敗しない）。</remarks>
+    public static IWorkSettings Create(IEquipmentRegistry devices) => Create(devices, new IgnoringPublisher(), TimeProvider.System);
+
+    /// <param name="devices">受け渡す相手の登録。</param>
+    /// <param name="publisher">ローダーの登録と設定がずれたまま残ったことを知らせる。</param>
+    public static IWorkSettings Create(IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider) =>
+        new WorkSettingsService(new InMemoryWorkSettingsRepository(), devices, publisher, timeProvider);
+
+    private sealed class IgnoringPublisher : IEventPublisher
+    {
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent => Task.CompletedTask;
+    }
 
     /// <summary>何も残さない保存先（設定は、<see cref="WorkSettingsService"/> がメモリに持つ）。</summary>
     private sealed class InMemoryWorkSettingsRepository : IWorkSettingsRepository
@@ -30,5 +43,9 @@ public static class InMemoryWorks
         public Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveLoaderSettingAsync(LoaderSerialNumber loader, LoaderWorkSetting setting, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

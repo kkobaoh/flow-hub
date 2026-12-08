@@ -12,6 +12,7 @@ using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -160,6 +161,16 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task ローダーの登録とワークの設定がずれたまま残ったことを画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new LoaderRegistrationDiverged(EventMetadata.Start("loader:LD0001", Time), new LoaderSerialNumber("LD0001"), LoaderDivergence.AddedWithoutSettings));
+
+        Assert.Equal(LogLevel.Error, log.Level);
+        Assert.Equal("ローダーの登録とワークの設定がずれています", notice.Title);
+        Assert.Contains("ローダー LD0001 は、設定のないローダーとして残っています", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 消耗品の搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
         ConsumableId[] ids = [new("C-1"), new("C-2")];
@@ -258,7 +269,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

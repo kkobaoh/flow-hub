@@ -1,4 +1,5 @@
 using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Works.Contracts;
 
@@ -81,6 +82,71 @@ public sealed record DeviceWorkSetting
     public int Capacity { get; }
 }
 
+/// <summary>
+/// ローダーのワークの設定（入庫する形、出庫する形、置ける数）。ローダーの登録（シリアルナンバー、受け渡しパネル）は Equipment が持つ
+/// （docs/domain.md「ローダーと入出庫」）。
+/// </summary>
+public sealed record LoaderWorkSetting
+{
+    /// <param name="input">入庫する形。</param>
+    /// <param name="output">出庫する形。</param>
+    /// <param name="capacity">置けるワークの数（1 以上）。</param>
+    /// <exception cref="ArgumentOutOfRangeException">形が決めた値でないか、置ける数が 1 未満のとき。</exception>
+    public LoaderWorkSetting(WorkForm input, WorkForm output, int capacity)
+    {
+        if (!Enum.IsDefined(input))
+        {
+            throw new ArgumentOutOfRangeException(nameof(input), input, "知らないワークの形です。");
+        }
+
+        if (!Enum.IsDefined(output))
+        {
+            throw new ArgumentOutOfRangeException(nameof(output), output, "知らないワークの形です。");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        Input = input;
+        Output = output;
+        Capacity = capacity;
+    }
+
+    public WorkForm Input { get; }
+
+    public WorkForm Output { get; }
+
+    public int Capacity { get; }
+}
+
+/// <summary>ローダーのワークの設定が、あるか、ないか。</summary>
+public abstract record LoaderSettingState
+{
+    private protected LoaderSettingState()
+    {
+    }
+}
+
+/// <summary>設定がある。</summary>
+public sealed record LoaderConfigured : LoaderSettingState
+{
+    internal LoaderConfigured(LoaderWorkSetting setting)
+    {
+        Setting = setting;
+    }
+
+    public LoaderWorkSetting Setting { get; }
+}
+
+/// <summary>登録にはあるが、設定がない（登録を戻せなかったときに残る。設定し直すか消してもらう）。</summary>
+public sealed record LoaderNotConfigured : LoaderSettingState
+{
+    internal LoaderNotConfigured()
+    {
+    }
+}
+
+/// <summary>ローダーの一覧の1行（登録と、ワークの設定）。</summary>
+public sealed record LoaderEntry(LoaderRegistration Registration, LoaderSettingState Setting);
+
 /// <summary>ワークの設定を、加える・変える・消す頼みの結果。</summary>
 public enum WorkSettingChangeResult
 {
@@ -92,6 +158,9 @@ public enum WorkSettingChangeResult
 
     /// <summary>変える・消す相手がない。装置のワークの設定では、装置が装置の登録にないときも。</summary>
     NotFound,
+
+    /// <summary>受け渡しパネルが、使えるパネルでないか、ほかの装置・ステーション・ローダーが使っている。</summary>
+    PanelUnavailable,
 }
 
 /// <summary>
@@ -123,4 +192,17 @@ public interface IWorkSettings
 
     /// <summary>装置のワークの設定を外す（その装置は、ワークを扱わなくなり、消せるようになる）。</summary>
     Task<WorkSettingChangeResult> RemoveDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
+
+    /// <summary>ローダー（登録にあるもの。シリアルナンバーの順）と、そのワークの設定。</summary>
+    IReadOnlyList<LoaderEntry> Loaders();
+
+    /// <summary>ローダーを加える。先に Equipment の登録へ書き、設定を保存できなければ登録を取り消す。</summary>
+    /// <param name="availablePanels">使ってよい受け渡しパネル（公開中のマップの受け渡しパネル）。</param>
+    Task<WorkSettingChangeResult> AddLoaderAsync(LoaderRegistration loader, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
+
+    /// <summary>ローダーの受け渡しパネルと設定を変える（設定のないローダーには、設定する）。受け渡しパネルは、変えるときだけ確かめる。</summary>
+    Task<WorkSettingChangeResult> UpdateLoaderAsync(LoaderRegistration loader, LoaderWorkSetting setting, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken);
+
+    /// <summary>ローダーを消す。設定を先に消し、そのあと登録から消す。</summary>
+    Task<WorkSettingChangeResult> RemoveLoaderAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
 }

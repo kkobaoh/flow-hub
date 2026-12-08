@@ -41,6 +41,21 @@ namespace FlowHub.Works.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "loader_work_settings",
+                schema: "works",
+                columns: table => new
+                {
+                    LoaderSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Input = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    Output = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    Capacity = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_loader_work_settings", x => x.LoaderSerialNumber);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "work_sizes",
                 schema: "works",
                 columns: table => new
@@ -62,6 +77,10 @@ namespace FlowHub.Works.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "frame_types",
+                schema: "works");
+
+            migrationBuilder.DropTable(
+                name: "loader_work_settings",
                 schema: "works");
 
             migrationBuilder.DropTable(

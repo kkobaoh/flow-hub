@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
@@ -19,17 +20,23 @@ public static class WorksDatabase
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
     /// <param name="devices">
-    /// 装置の登録（Equipment）。ワークの設定のある装置を、使っている相手として付け直す（登録になければ、起動を止める）。
+    /// 受け渡す相手の登録（Equipment）。ワークの設定のある装置を、使っている相手として付け直す（登録になければ、起動を止める）。
+    /// ローダーの登録も、ここに書く。
     /// </param>
+    /// <param name="publisher">ローダーの登録と設定がずれたまま残ったことを知らせる。</param>
     public static async Task<IWorkSettings> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
-        IDeviceRegistry devices,
+        IEquipmentRegistry devices,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(initialize);
         ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(publisher);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
         var builder = new DbContextOptionsBuilder<WorksDbContext>();
         configure(builder);
@@ -40,7 +47,7 @@ public static class WorksDatabase
             await initialize(context, cancellationToken).ConfigureAwait(false);
         }
 
-        var settings = new WorkSettingsService(new DbWorkSettingsRepository(() => new WorksDbContext(options)), devices);
+        var settings = new WorkSettingsService(new DbWorkSettingsRepository(() => new WorksDbContext(options)), devices, publisher, timeProvider);
         await settings.LoadAsync(cancellationToken).ConfigureAwait(false);
         return settings;
     }
@@ -55,6 +62,7 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         var sizes = await context.Sizes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var frameTypes = await context.FrameTypes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var deviceSettings = await context.DeviceSettings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var loaderSettings = await context.LoaderSettings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         return new WorkSettingsSnapshot(
             [.. sizes.Select(row => new WorkSizeId(row.Id))],
             [.. frameTypes.Select(row => new FrameTypeId(row.Id))],
@@ -62,7 +70,12 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
                 new DeviceSerialNumber(row.DeviceSerialNumber),
                 Enum.Parse<WorkForm>(row.Input),
                 Enum.Parse<WorkForm>(row.Output),
-                row.Capacity))]);
+                row.Capacity))])
+        {
+            Loaders = loaderSettings.ToDictionary(
+                row => new LoaderSerialNumber(row.LoaderSerialNumber),
+                row => new LoaderWorkSetting(Enum.Parse<WorkForm>(row.Input), Enum.Parse<WorkForm>(row.Output), row.Capacity)),
+        };
     }
 
     public async Task AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken)
@@ -117,5 +130,30 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         ArgumentNullException.ThrowIfNull(device);
         await using var context = createContext();
         await context.DeviceSettings.Where(row => row.DeviceSerialNumber == device.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveLoaderSettingAsync(LoaderSerialNumber loader, LoaderWorkSetting setting, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(setting);
+        await using var context = createContext();
+        var row = await context.LoaderSettings.FindAsync([loader.Value], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new LoaderWorkSettingRow { LoaderSerialNumber = loader.Value };
+            context.LoaderSettings.Add(row);
+        }
+
+        row.Input = setting.Input.ToString();
+        row.Output = setting.Output.ToString();
+        row.Capacity = setting.Capacity;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        await using var context = createContext();
+        await context.LoaderSettings.Where(row => row.LoaderSerialNumber == loader.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 }

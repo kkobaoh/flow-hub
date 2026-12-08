@@ -28,6 +28,18 @@ internal sealed class DeviceWorkSettingRow
     public int Capacity { get; set; }
 }
 
+/// <summary>ローダーのワークの設定。</summary>
+internal sealed class LoaderWorkSettingRow
+{
+    public string LoaderSerialNumber { get; set; } = string.Empty;
+
+    public string Input { get; set; } = string.Empty;
+
+    public string Output { get; set; } = string.Empty;
+
+    public int Capacity { get; set; }
+}
+
 /// <summary>
 /// ワークの管理の DB。スキーマは <see cref="WorksDatabase.Schema"/>。
 /// </summary>
@@ -38,6 +50,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
     public DbSet<FrameTypeRow> FrameTypes => Set<FrameTypeRow>();
 
     public DbSet<DeviceWorkSettingRow> DeviceSettings => Set<DeviceWorkSettingRow>();
+
+    public DbSet<LoaderWorkSettingRow> LoaderSettings => Set<LoaderWorkSettingRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -64,6 +78,15 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(d => d.DeviceSerialNumber).HasMaxLength(100);
             entity.Property(d => d.Input).HasMaxLength(20);
             entity.Property(d => d.Output).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<LoaderWorkSettingRow>(entity =>
+        {
+            entity.ToTable("loader_work_settings");
+            entity.HasKey(l => l.LoaderSerialNumber);
+            entity.Property(l => l.LoaderSerialNumber).HasMaxLength(100);
+            entity.Property(l => l.Input).HasMaxLength(20);
+            entity.Property(l => l.Output).HasMaxLength(20);
         });
     }
 }

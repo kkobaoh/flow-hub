@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
@@ -30,12 +31,20 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     /// <summary>設定を開く。同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<IWorkSettings> OpenAsync(IDeviceRegistry devices) =>
+    private Task<IWorkSettings> OpenAsync(IEquipmentRegistry devices) =>
         WorksDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             devices,
+            new IgnoringPublisher(),
+            TimeProvider.System,
             Token);
+
+    private sealed class IgnoringPublisher : IEventPublisher
+    {
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent => Task.CompletedTask;
+    }
 
     [Fact]
     public async Task 加えたサイズとフレームの種類は開き直しても残り消したものは残らない()
@@ -63,6 +72,21 @@ public sealed class WorksDatabaseTests : IDisposable
 
         Assert.Equal([new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 2)], reopened.DeviceSettings());
         Assert.Equal(RegistrationResult.InUse, await devices.RemoveAsync(Dr1, Token));
+    }
+
+    [Fact]
+    public async Task ローダーの設定は開き直しても残り登録になければ起動を止める()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        var loader = new LoaderSerialNumber("LD0001");
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+
+        var reopened = await OpenAsync(devices);
+        Assert.Equal(new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), Assert.IsType<LoaderConfigured>(Assert.Single(reopened.Loaders()).Setting).Setting);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await OpenAsync(await DevicesAsync()));
+        Assert.Contains("LD0001", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

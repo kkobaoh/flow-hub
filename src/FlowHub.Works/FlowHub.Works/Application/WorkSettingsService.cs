@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -8,10 +9,21 @@ internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IRe
 {
     public static WorkSettingsSnapshot Empty { get; } = new([], [], []);
 
-    public WorkSettingsSnapshot Sorted() => new(
-        [.. Sizes.OrderBy(s => s.Value, StringComparer.Ordinal)],
-        [.. FrameTypes.OrderBy(f => f.Value, StringComparer.Ordinal)],
-        [.. Devices.OrderBy(d => d.Device.Value, StringComparer.Ordinal)]);
+    /// <summary>ローダーのワークの設定（ローダーの登録は Equipment が持つ）。</summary>
+    public IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> Loaders { get; init; } = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>();
+
+    public WorkSettingsSnapshot Sorted() => this with
+    {
+        Sizes = [.. Sizes.OrderBy(s => s.Value, StringComparer.Ordinal)],
+        FrameTypes = [.. FrameTypes.OrderBy(f => f.Value, StringComparer.Ordinal)],
+        Devices = [.. Devices.OrderBy(d => d.Device.Value, StringComparer.Ordinal)],
+    };
+
+    public WorkSettingsSnapshot WithLoader(LoaderSerialNumber loader, LoaderWorkSetting setting) =>
+        this with { Loaders = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>(Loaders) { [loader] = setting } };
+
+    public WorkSettingsSnapshot WithoutLoader(LoaderSerialNumber loader) =>
+        this with { Loaders = Loaders.Where(pair => pair.Key != loader).ToDictionary(pair => pair.Key, pair => pair.Value) };
 }
 
 /// <summary>ワークの設定を残す先。</summary>
@@ -31,6 +43,11 @@ internal interface IWorkSettingsRepository
     Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken);
 
     Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
+
+    /// <summary>加えるか、同じローダーの設定を書き換える。</summary>
+    Task SaveLoaderSettingAsync(LoaderSerialNumber loader, LoaderWorkSetting setting, CancellationToken cancellationToken);
+
+    Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -40,7 +57,8 @@ internal interface IWorkSettingsRepository
 /// ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」になり、消せなくなる。
 /// ロックを取る順番は、ワークの管理 → Equipment（依存の向きと同じ）。使っている相手は DB に残さないので、起動のたびに付け直す。
 /// </remarks>
-internal sealed class WorkSettingsService(IWorkSettingsRepository repository, IDeviceRegistry devices) : IWorkSettings, IDisposable
+internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
+    : IWorkSettings, IDisposable
 {
     /// <summary>装置の登録で、装置を使っている相手としての名前。</summary>
     internal static readonly EquipmentHolder Holder = new("works");
@@ -71,6 +89,13 @@ internal sealed class WorkSettingsService(IWorkSettingsRepository repository, ID
             if (missing.Count > 0)
             {
                 throw new InvalidOperationException($"ワークの設定のある装置（{string.Join("、", missing)}）が、装置の登録（Equipment）にありません。");
+            }
+
+            // 設定のあるローダーが登録になければ、起動を止める（登録にあって設定のないローダーは、一覧に「設定がない」と出す）
+            var missingLoaders = loaded.Loaders.Keys.Where(l => devices.Find(l) is not RegisteredLoader).Select(l => l.Value).Order(StringComparer.Ordinal).ToArray();
+            if (missingLoaders.Length > 0)
+            {
+                throw new InvalidOperationException($"ワークの設定のあるローダー（{string.Join("、", missingLoaders)}）が、ローダーの登録（Equipment）にありません。");
             }
 
             _settings = loaded;

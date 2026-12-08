@@ -11,12 +11,16 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>装置のワークの設定（装置のシリアルナンバーの順）。</summary>
     public IReadOnlyList<DeviceWorkSetting> DeviceWorkSettings { get; init; } = [];
 
+    /// <summary>ローダー（シリアルナンバーの順）。</summary>
+    public IReadOnlyList<LoaderEntry> Loaders { get; init; } = [];
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
         && WorkSizes.SequenceEqual(other.WorkSizes)
         && FrameTypes.SequenceEqual(other.FrameTypes)
-        && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings);
+        && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings)
+        && Loaders.SequenceEqual(other.Loaders);
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -57,6 +61,9 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>装置のワークの設定（装置のシリアルナンバーの順）。</summary>
     public IReadOnlyList<DeviceWorkSettingWire> DeviceWorkSettings { get; init; } = [];
 
+    /// <summary>ローダー（シリアルナンバーの順）。</summary>
+    public IReadOnlyList<LoaderWire> Loaders { get; init; } = [];
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -66,6 +73,7 @@ internal sealed record ConfigurationSnapshot(
             FrameTypes = [.. configuration.FrameTypes.Select(f => f.Value)],
             DeviceWorkSettings = [.. configuration.DeviceWorkSettings.Select(d => new DeviceWorkSettingWire(
                 d.Device.Value, WorkSettingsEndpoints.FormText(d.Input), WorkSettingsEndpoints.FormText(d.Output), d.Capacity))],
+            Loaders = [.. configuration.Loaders.Select(LoaderWire.From)],
         };
     }
 
@@ -127,7 +135,8 @@ internal sealed record ConfigurationSnapshot(
         && PlateCarrier == other.PlateCarrier
         && WorkSizes.SequenceEqual(other.WorkSizes)
         && FrameTypes.SequenceEqual(other.FrameTypes)
-        && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings);
+        && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings)
+        && Loaders.SequenceEqual(other.Loaders);
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }
@@ -240,6 +249,23 @@ internal sealed record StationConfigurationWire(string SerialNumber, string Pane
 
 /// <summary>画面へ送る、装置のワークの設定。形は <c>framed</c> か <c>bare</c>。</summary>
 internal sealed record DeviceWorkSettingWire(string SerialNumber, string Input, string Output, int Capacity);
+
+/// <summary>画面へ送る、ローダー。設定がない（登録だけが残った）ときは、形と置ける数が null。</summary>
+internal sealed record LoaderWire(string SerialNumber, string Panel, string? Input, string? Output, int? Capacity)
+{
+    public static LoaderWire From(LoaderEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var serial = entry.Registration.SerialNumber.Value;
+        var panel = entry.Registration.TransferPanel.Value;
+        return entry.Setting switch
+        {
+            LoaderConfigured { Setting: var s } => new LoaderWire(serial, panel, WorkSettingsEndpoints.FormText(s.Input), WorkSettingsEndpoints.FormText(s.Output), s.Capacity),
+            LoaderNotConfigured => new LoaderWire(serial, panel, null, null, null),
+            _ => throw new InvalidOperationException($"知らないローダーの設定の様子です（{entry.Setting}）。"),
+        };
+    }
+}
 
 /// <summary>入れるスロットの優先順位（1 が一番先）。</summary>
 internal sealed record SlotRankView(int Stocker, int Slot, int Rank);

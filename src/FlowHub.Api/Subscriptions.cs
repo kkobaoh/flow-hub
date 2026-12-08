@@ -1,3 +1,4 @@
+using FlowHub.Works.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables;
@@ -60,6 +61,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new ExternalCallFailedNotifier(loggerFactory.CreateLogger<ExternalCallFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new DeviceRegistrationDivergedNotifier(loggerFactory.CreateLogger<DeviceRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationRegistrationDivergedNotifier(loggerFactory.CreateLogger<StationRegistrationDivergedNotifier>(), notices));
+        subscriptions.Subscribe(() => new LoaderRegistrationDivergedNotifier(loggerFactory.CreateLogger<LoaderRegistrationDivergedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateShortageNoticedNotifier(loggerFactory.CreateLogger<PlateShortageNoticedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateContentsMismatchedNotifier(loggerFactory.CreateLogger<PlateContentsMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new StationPickFailedNotifier(loggerFactory.CreateLogger<StationPickFailedNotifier>(), notices));
@@ -581,6 +583,32 @@ internal sealed partial class StationRegistrationDivergedNotifier(ILogger<Statio
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ステーション {Station} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string station, string divergence, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ローダーの登録（Equipment）とワークの設定が、ずれたまま残った（ユーザーがローダーを設定し直すか消す）。</summary>
+internal sealed partial class LoaderRegistrationDivergedNotifier(ILogger<LoaderRegistrationDivergedNotifier> logger, INoticeBoard notices) : IEventSubscriber<LoaderRegistrationDiverged>
+{
+    public Task HandleAsync(LoaderRegistrationDiverged integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var loader = integrationEvent.Loader.ToString();
+        var text = integrationEvent.Divergence switch
+        {
+            LoaderDivergence.AddedWithoutSettings =>
+                $"ローダー {loader} を加えるときに、ワークの設定を保存できず、ローダーの登録も取り消せませんでした。ローダー {loader} は、設定のないローダーとして残っています。設定し直すか、消してください。",
+            LoaderDivergence.ChangedWithoutSettings =>
+                $"ローダー {loader} を変えるときに、ワークの設定を保存できず、ローダーの登録（受け渡しパネル）も戻せませんでした。登録だけが変わり、設定は前のままです。設定し直してください。",
+            LoaderDivergence.RemovedSettingsOnly =>
+                $"ローダー {loader} を消すときに、ワークの設定は消しましたが、ローダーの登録から消せませんでした。ローダー {loader} は、設定のないローダーとして残っています。もう一度消してください。",
+            _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
+        };
+        Log(logger, loader, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync("ローダーの登録とワークの設定がずれています", text, NoticeAudience.WithPermission("viewConsumableConfig"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "ローダー {Loader} の登録とワークの設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string loader, string divergence, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>消耗品の搬送を頼めずに、待っている（待っているわけを知らせる。基本の原則5）。</summary>

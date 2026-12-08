@@ -28,6 +28,19 @@ namespace FlowHub.Equipment.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "loaders",
+                schema: "equipment",
+                columns: table => new
+                {
+                    SerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    TransferPanel = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_loaders", x => x.SerialNumber);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "stations",
                 schema: "equipment",
                 columns: table => new
@@ -46,6 +59,10 @@ namespace FlowHub.Equipment.Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "devices",
+                schema: "equipment");
+
+            migrationBuilder.DropTable(
+                name: "loaders",
                 schema: "equipment");
 
             migrationBuilder.DropTable(

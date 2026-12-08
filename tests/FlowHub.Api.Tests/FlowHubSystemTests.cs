@@ -538,6 +538,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
             ("deviceWorkSettingAdd", "/device-work-settings"),
             ("deviceWorkSettingEdit", "/device-work-settings/UNKNOWN/edit"),
             ("deviceWorkSettingDelete", "/device-work-settings/UNKNOWN/delete"),
+            ("loaderAdd", "/loaders"),
+            ("loaderEdit", "/loaders/UNKNOWN/edit"),
+            ("loaderDelete", "/loaders/UNKNOWN/delete"),
         };
         foreach (var (permission, route) in configurationActions)
         {
@@ -1476,6 +1479,31 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal(new DeviceWorkSetting(new DeviceSerialNumber("AA0001"), WorkForm.Framed, WorkForm.Framed, 3), editedSetting);
         Assert.Equal((HttpStatusCode.OK, "saved"), removed);
         Assert.Empty(system.WorkSettings.DeviceSettings());
+    }
+
+    [Fact]
+    public async Task ローダーを加え変え消しほかと重なるパネルや形の誤りは断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var added = await OperateAsync(client, "/configuration/loaders", """{ "serialNumber": "LD0001", "panel": "S", "input": "bare", "output": "framed", "capacity": 2 }""");
+        var overlap = await OperateAsync(client, "/configuration/loaders", """{ "serialNumber": "LD0002", "panel": "S", "input": "bare", "output": "framed", "capacity": 2 }""");
+        var badForm = await OperateAsync(client, "/configuration/loaders", """{ "serialNumber": "LD0003", "panel": "D", "input": "box", "output": "framed", "capacity": 2 }""");
+        var edited = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "D", "input": "framed", "output": "framed", "capacity": 4 }""");
+        var editedEntry = Assert.Single(system.WorkSettings.Loaders());
+        var deleted = await OperateAsync(client, "/configuration/loaders/LD0001/delete", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), added);
+        Assert.Equal((HttpStatusCode.OK, "panelUnavailable"), overlap);
+        Assert.Equal(HttpStatusCode.BadRequest, badForm.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), edited);
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), D), editedEntry.Registration);
+        Assert.Equal(new LoaderWorkSetting(WorkForm.Framed, WorkForm.Framed, 4), Assert.IsType<LoaderConfigured>(editedEntry.Setting).Setting);
+        Assert.Equal((HttpStatusCode.OK, "saved"), deleted);
+        Assert.Empty(system.WorkSettings.Loaders());
     }
 
     // ---- 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、入庫の予定） ----

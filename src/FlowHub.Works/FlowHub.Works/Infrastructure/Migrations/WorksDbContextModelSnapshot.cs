@@ -57,6 +57,30 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("frame_types", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.LoaderWorkSettingRow", b =>
+                {
+                    b.Property<string>("LoaderSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Input")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Output")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("LoaderSerialNumber");
+
+                    b.ToTable("loader_work_settings", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkSizeRow", b =>
                 {
                     b.Property<string>("Id")

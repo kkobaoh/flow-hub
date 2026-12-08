@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Works.Infrastructure.Migrations
 {
     [DbContext(typeof(WorksDbContext))]
-    [Migration("20261208121237_InitialWorks")]
+    [Migration("20261208122721_InitialWorks")]
     partial class InitialWorks
     {
         /// <inheritdoc />
@@ -58,6 +58,30 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("frame_types", "works");
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.LoaderWorkSettingRow", b =>
+                {
+                    b.Property<string>("LoaderSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Input")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Output")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("LoaderSerialNumber");
+
+                    b.ToTable("loader_work_settings", "works");
                 });
 
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkSizeRow", b =>
