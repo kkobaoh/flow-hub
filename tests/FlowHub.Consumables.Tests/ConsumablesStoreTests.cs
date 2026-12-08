@@ -779,6 +779,25 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 登録にあって消耗品の設定のないステーションは扱う種類なしとして読み設定があるのに登録になければ読めない()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        var bare = new StationSerialNumber("ST0009");
+        await _devices.AddAsync(new StationRegistration(bare, new PanelId("S9")), new HashSet<PanelId> { new("S9") }, Token);
+
+        var stations = (await (await OpenAsync()).LoadAsync(Token)).Stations;
+
+        var loaded = Assert.Single(stations, s => s.Id == bare);
+        Assert.Equal(new PanelId("S9"), loaded.TransferPanel);
+        Assert.Empty(loaded.Kinds);
+
+        await _devices.RemoveAsync(Station, Token);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await (await OpenAsync()).LoadAsync(Token));
+        Assert.Contains(Station.Value, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 消耗品の設定があるのに装置の登録にない装置があれば読めない()
     {
         var store = await OpenAsync();

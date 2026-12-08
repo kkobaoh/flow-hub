@@ -219,6 +219,23 @@ public sealed record StationLayout
         this.Kinds = [.. ConsumableKind.All.Where(Kinds.Contains)];
     }
 
+    private StationLayout(StationSerialNumber id, PanelId transferPanel)
+    {
+        Id = id;
+        TransferPanel = transferPanel;
+        Kinds = [];
+    }
+
+    /// <summary>
+    /// 扱う消耗品の種類のないステーション。ステーションの登録（Equipment）にあって、消耗品の設定のないもの（登録を戻せなかったときに残る）を
+    /// 読むときにだけ使う。画面からは作れない（扱える種類を1つ以上選んでもらう）。
+    /// </summary>
+    public static StationLayout WithoutKinds(StationSerialNumber id, PanelId transferPanel)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return new StationLayout(id, transferPanel);
+    }
+
     public StationSerialNumber Id { get; }
 
     public PanelId TransferPanel { get; }

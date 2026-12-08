@@ -469,6 +469,9 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       if (index < 0) {
         return 'notFound';
       }
+      if (command.kind === 'deleteWorkSize' && world.works.some((w) => w.designation?.size === command.name)) {
+        return 'inUse';
+      }
       names.splice(index, 1);
       return 'saved';
     }

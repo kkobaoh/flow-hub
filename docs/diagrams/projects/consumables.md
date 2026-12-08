@@ -1,10 +1,10 @@
 # 消耗品の管理（FlowHub.Consumables）
 
-消耗品、在庫、所在、これまでの動き、装置・ステーション・消耗品の種類・品種・プレートの種類の構成、ストッカーの設定、不足と回収の判断、受け渡しの許可（入れ先・取り出すスロット）、プレート、段取り替えを受け持ちます。ステーションは、仕様が固まるまで、このコンテキストの中で切り離して差し替えられる形にしています。2026-12-06 時点のコードから描いています。
+消耗品、在庫、所在、これまでの動き、装置・ステーション・消耗品の種類・品種・プレートの種類の構成、ストッカーの設定、不足と回収の判断、受け渡しの許可（入れ先・取り出すスロット）、プレート、段取り替えを受け持ちます。ステーションは、仕様が固まるまで、このコンテキストの中で切り離して差し替えられる形にしています。装置とステーションの登録（シリアルナンバー、受け渡しパネル、装置の種類）は、受け渡す相手（`FlowHub.Equipment`）が持ち、ここは消耗品の設定（ストッカー、プレートの置き場所、扱う種類など）を持ちます。2026-12-08 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Consumables`、公開の型 `FlowHub.Consumables.Contracts`
 - DB：スキーマ `consumables`。届ける・回収する予約はメモリーにだけ持ちます。
-  - 構成：`devices`、`device_stockers`、`device_slot_ranks`、`stations`、`station_kinds`、`process_types`、`kind_settings`、`varieties`、`plate_types`、`stocker_settings`、`plate_place_settings`、`plate_place_counts`、`settings`（ステーションの選び方、プレートを運ぶキャリアの種類）
+  - 構成：`devices`・`stations`（シリアルナンバーだけ。受け渡しパネルと装置の種類は、スキーマ `equipment` から読む）、`device_stockers`、`device_slot_ranks`、`station_kinds`、`process_types`、`kind_settings`、`varieties`、`plate_types`、`stocker_settings`、`plate_place_settings`、`plate_place_counts`、`settings`（ステーションの選び方、プレートを運ぶキャリアの種類）
   - 消耗品：`consumables`、`outstanding_replenishments`（補充待ち）、`expected_arrivals`（入庫の予定）、`consumable_history`（これまでの動き）
   - プレート：`placed_plates`、`plate_requests`、`empty_plates`、`empty_plates_report_numbers`、`plate_recoveries`、`plate_needed_since`、`refused_stations`（作れないと応答したステーション）
 
@@ -25,6 +25,7 @@ flowchart LR
     end
 
     Dispatching["FlowHub.Dispatching.Contracts<br/>（受け渡しの完了、許可を出してよいか）"]
+    Equipment["FlowHub.Equipment.Contracts<br/>（IDeviceRegistry、IStationRegistry、IEquipmentDirectory、<br/>シリアルナンバー、装置の種類）"]
     Map["FlowHub.Map.Contracts"]
     BB["FlowHub.BuildingBlocks"]
     DB[("スキーマ consumables")]
@@ -36,16 +37,19 @@ flowchart LR
     Service -.実装.-> Contracts
     Service --> Domain
     Service --> Dispatching
+    Service -->|"構成を変えるとき、先に登録へ書く"| Equipment
+    Repo -->|"受け渡しパネルを読む"| Equipment
     Service --> Map
     Service --> BB
     Service --> Repo --> DB
     Dispatching -.イベント（受け渡しの許可を頼む、取りやめた）.-> Service
-    Contracts -.イベント（在庫が変わった、食い違い、待っている、詰まり など）.-> ToolPlanning
+    Contracts -.イベント（在庫が変わった、食い違い、待っている、詰まり、登録のずれ など）.-> ToolPlanning
     Contracts -.イベント.-> Api
 ```
 
 - 装置・ステーション・上位システムとのやり取りは、すべてポート（`IDeviceGateway`、`IStationGateway`、`IUpstreamGateway`）を通します。本物の通信ができるまでは、シミュレーターが実装しています。
 - 外への通信は、ロックを外してから送ります。届かなかったときは、頼んだものとして扱い、出し直さずに画面で知らせます（基本の原則3）。
+- 装置・ステーションを加える・変える・消すときは、先に受け渡す相手の登録（`IDeviceRegistry`、`IStationRegistry`）へ書き、そのあと消耗品の設定を保存します。保存に失敗したら登録を戻します。戻すのにも失敗して、登録と消耗品の設定がずれたまま残ったときは、`DeviceRegistrationDiverged`・`StationRegistrationDiverged` を公開し、組み立てがログと画面で知らせます（消すときは、消耗品の設定を消したあと、登録から消せなかったとき）。
 
 ## ユースケース
 
@@ -65,7 +69,7 @@ flowchart LR
         U2(["出庫を頼む・要確認を直す"])
         U3(["届ける消耗品を指名する・取り消す"])
         U4(["在庫を手入力で登録・修正・削除する"])
-        U5(["構成を編集する（装置、ステーション、<br/>種類、品種、プレートの種類）"])
+        U5(["構成を編集する（装置、ステーション、<br/>種類、品種、プレートの種類）。<br/>装置とステーションは、先に受け渡す相手の登録へ書く"])
         U6(["受け渡しの完了・取り込み・廃棄リクエスト・<br/>プレートの置き場所を知らせる"])
         U7(["入庫・空のプレートの枚数・<br/>プレートの応答を知らせる"])
         U8(["入庫の予定（ID と品種）を登録する"])
@@ -76,6 +80,7 @@ flowchart LR
         U13(["断った許可を頼み直す"])
         U14(["補充を頼む"])
         U15(["様子とこれまでの動きを見せる"])
+        U16(["登録と消耗品の設定がずれたまま残ったら知らせる"])
     end
 
     Operator --> U1
@@ -84,6 +89,7 @@ flowchart LR
     Operator --> U13
     Maintainer --> U4
     Admin --> U5
+    U5 -.extend.-> U16
     DeviceA --> U6
     StationA --> U7
     Upstream --> U8
@@ -123,14 +129,14 @@ classDiagram
     }
     class DeviceLayout {
         DeviceSerialNumber Id
-        PanelId 受け渡しパネル
+        PanelId 受け渡しパネル（登録から読む）
         int[] ストッカーごとのスロットの数
         int プレートの置き場所の枚数
         スロットの優先順位
     }
     class StationLayout {
         StationSerialNumber Id
-        PanelId 受け渡しパネル
+        PanelId 受け渡しパネル（登録から読む）
         ConsumableKind[] 扱う種類
     }
     class ConsumableKindSettings {
@@ -184,6 +190,7 @@ classDiagram
 ```
 
 - 判断（不足と回収、入れ先のスロット、プレートを頼む先）は Domain の純粋な関数で行い、外への通信、DB への保存、イベントの公開は `ConsumablesService` が行います。
+- `DeviceSerialNumber`・`StationSerialNumber` と装置の種類（`DeviceKind`）は、`FlowHub.Equipment.Contracts` の型です。
 
 ## オブジェクト
 

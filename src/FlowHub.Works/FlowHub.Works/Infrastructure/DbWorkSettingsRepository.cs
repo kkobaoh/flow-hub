@@ -75,6 +75,7 @@ public static class WorksDatabase
         var options = builder.Options;
         var ledger = new WorkLedger(new DbWorkLedgerRepository(() => new WorksDbContext(options)), settings, publisher, timeProvider);
         await ledger.LoadAsync(cancellationToken).ConfigureAwait(false);
+        ledger.AttachToSettings();
         return ledger;
     }
 }

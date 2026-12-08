@@ -79,6 +79,9 @@ internal static partial class InitialDataSeeder
             && devices.ListStations().Count == 0
             && works.Sizes().Count == 0
             && works.FrameTypes().Count == 0
+            && works.DeviceSettings().Count == 0
+            && works.Loaders().Count == 0
+            && works.Recipes().Count == 0
             && await consumables.IsEmptyAsync(cancellationToken).ConfigureAwait(false);
         if (!empty)
         {

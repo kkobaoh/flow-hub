@@ -66,9 +66,25 @@ internal interface IWorkSettingsRepository
 /// ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」になり、消せなくなる。
 /// ロックを取る順番は、ワークの管理 → Equipment（依存の向きと同じ）。使っている相手は DB に残さないので、起動のたびに付け直す。
 /// </remarks>
-internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
-    : IWorkSettings, IDisposable
+/// <summary>ワークの設定を使っている相手（ワークの記録）が、使っているかを答える口をつなぐ。</summary>
+internal interface IWorkSettingsUsage
 {
+    /// <summary>そのサイズを使っているワークがあるかを答える口をつなぐ（使っているサイズは、消せない）。</summary>
+    void WatchSizeUsage(Func<WorkSizeId, bool> isSizeInUse);
+}
+
+internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
+    : IWorkSettings, IWorkSettingsUsage, IDisposable
+{
+    /// <summary>そのサイズを使っているワークがあるか（ワークの記録がつなぐ。つなぐまでは、使っていないものとする）。</summary>
+    private volatile Func<WorkSizeId, bool> _isSizeInUse = _ => false;
+
+    public void WatchSizeUsage(Func<WorkSizeId, bool> isSizeInUse)
+    {
+        ArgumentNullException.ThrowIfNull(isSizeInUse);
+        _isSizeInUse = isSizeInUse;
+    }
+
     /// <summary>装置の登録で、装置を使っている相手としての名前。</summary>
     internal static readonly EquipmentHolder Holder = new("works");
 
@@ -147,6 +163,12 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                 if (!current.Sizes.Contains(size))
                 {
                     return (WorkSettingChangeResult.NotFound, current);
+                }
+
+                // ワークが使っているサイズは、消さない（ワークの記録は、ロックを取らずに読める写し）
+                if (_isSizeInUse(size))
+                {
+                    return (WorkSettingChangeResult.InUse, current);
                 }
 
                 await repository.DeleteSizeAsync(size, cancellationToken).ConfigureAwait(false);

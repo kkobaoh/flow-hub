@@ -76,7 +76,7 @@ export function WorksPage(props: WorksPageProps) {
           <table className="w-full border-collapse text-[15px]">
             <thead>
               <tr>
-                {['ID', '所在', '形', '進み具合', 'レシピ', 'サイズ', '優先度', '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
+                {['ID', '所在', '形', '入庫したローダー', '進み具合', 'レシピ', 'サイズ', '優先度', '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
                   <th key={c} className={th}>
                     {c}
                   </th>
@@ -92,6 +92,7 @@ export function WorksPage(props: WorksPageProps) {
                   </td>
                   <td className={td}>ローダー {w.loader}</td>
                   <td className={td}>{FORM_NAMES[w.form]}</td>
+                  <td className={td}>{w.entryLoader}</td>
                   <td className={td}>{w.designation === null ? '指定を待っている' : `工程 ${w.designation.completedSteps + 1} / 全 ${w.designation.totalSteps}`}</td>
                   <td className={td}>{w.designation?.recipe ?? '－'}</td>
                   <td className={td}>{w.designation?.size ?? '－'}</td>

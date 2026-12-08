@@ -24,8 +24,12 @@ public static class InMemoryWorks
     /// <summary>まだ何も入庫していない、DB に残さないワークの記録。</summary>
     /// <param name="settings">ワークの設定。</param>
     /// <param name="publisher">仮の ID を付けたこと、ローダーに置ける数を超えたことを知らせる。</param>
-    public static IWorkLedger CreateLedger(IWorkSettings settings, IEventPublisher publisher, TimeProvider timeProvider) =>
-        new WorkLedger(new InMemoryWorkLedgerRepository(), settings, publisher, timeProvider);
+    public static IWorkLedger CreateLedger(IWorkSettings settings, IEventPublisher publisher, TimeProvider timeProvider)
+    {
+        var ledger = new WorkLedger(new InMemoryWorkLedgerRepository(), settings, publisher, timeProvider);
+        ledger.AttachToSettings();
+        return ledger;
+    }
 
     /// <summary>何も残さない、ワークの記録の保存先。</summary>
     private sealed class InMemoryWorkLedgerRepository : IWorkLedgerRepository

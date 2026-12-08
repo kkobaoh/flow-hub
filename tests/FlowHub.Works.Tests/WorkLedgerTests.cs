@@ -171,6 +171,19 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task ワークが使っているサイズは消せずワークを取り除いたら消せる()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await f.Ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.None, Token);
+
+        Assert.Equal(WorkSettingChangeResult.InUse, await f.Settings.DeleteSizeAsync(new WorkSizeId("12インチ"), Token));
+
+        await f.Ledger.RemoveAsync(new WorkId("W-1"), Token);
+        Assert.Equal(WorkSettingChangeResult.Saved, await f.Settings.DeleteSizeAsync(new WorkSizeId("12インチ"), Token));
+    }
+
+    [Fact]
     public async Task 取り除いたワークは記録から外す()
     {
         var f = await SetupAsync();

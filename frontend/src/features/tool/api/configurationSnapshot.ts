@@ -443,6 +443,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
           return 'そのプレートの種類を使っている消耗品の種類があるので、消せませんでした。';
         case 'deleteDevice':
           return 'その装置は、中に消耗品があるか、かかわる搬送があるか、ワークの設定があるので、消せませんでした。';
+        case 'deleteWorkSize':
+          return 'そのサイズは、ワークが使っているので、消せませんでした。';
         case 'editDeviceWork':
         case 'deleteDeviceWork':
           return 'その装置はレシピで使っているので、ワークの設定を外せないか、レシピの形がつながらなくなる形には変えられませんでした。';

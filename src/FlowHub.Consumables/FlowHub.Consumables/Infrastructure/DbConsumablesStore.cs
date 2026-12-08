@@ -265,10 +265,9 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .ToArray(),
             Stations: registeredStations
                 .OrderBy(r => r.SerialNumber.Value, StringComparer.Ordinal)
-                .Select(r => new StationLayout(
-                    r.SerialNumber,
-                    r.TransferPanel,
-                    [.. stationKinds.Where(k => k.StationSerialNumber == r.SerialNumber.Value).Select(k => ConsumableKind.FromId(k.KindId))]))
+                .Select(r => stationKinds.Where(k => k.StationSerialNumber == r.SerialNumber.Value).Select(k => ConsumableKind.FromId(k.KindId)).ToArray() is { Length: > 0 } kindsOfStation
+                    ? new StationLayout(r.SerialNumber, r.TransferPanel, kindsOfStation)
+                    : StationLayout.WithoutKinds(r.SerialNumber, r.TransferPanel))
                 .ToArray(),
             ProcessTypes: processTypes
                 .OrderBy(p => p.Id, StringComparer.Ordinal)

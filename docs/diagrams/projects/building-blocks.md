@@ -1,6 +1,6 @@
 # BuildingBlocks（FlowHub.BuildingBlocks）
 
-コンテキストの間のやり取りに使う、技術的な部品だけを置きます（イベント、購読、公開、イベントのメタデータ、プロセスの中で届ける仕組み）。DDD の「設計の構成要素」とは別の意味で、ドメインの概念（ID の型など）は入れません。2026-12-06 時点のコードから描いています。
+コンテキストの間のやり取りに使う、技術的な部品だけを置きます（イベント、購読、公開、イベントのメタデータ、プロセスの中で届ける仕組み、届けるときの失敗）。DDD の「設計の構成要素」とは別の意味で、ドメインの概念（ID の型など）は入れません。2026-12-08 時点のコードから描いています。
 
 - プロジェクト：`FlowHub.BuildingBlocks`（公開の型は名前空間 `FlowHub.BuildingBlocks.Contracts`）
 - DB：持ちません。どのコンテキストも参照しません。
@@ -10,13 +10,13 @@
 ```mermaid
 flowchart LR
     subgraph users["参照する側"]
-        Contexts["Map、Traffic、Dispatching、Consumables、ToolPlanning<br/>（Routing と PathPlanning は参照しない）"]
-        Api["FlowHub.Api<br/>（InProcessEventBus を作り、購読を登録し、<br/>後始末で届ける）"]
+        Contexts["Map、Traffic、Dispatching、Consumables、ToolPlanning、Works<br/>（Routing と PathPlanning は参照しない）"]
+        Api["FlowHub.Api<br/>（InProcessEventBus を作り、購読を登録し、<br/>後始末で届け、失敗を知らせる）"]
     end
 
     subgraph bb["FlowHub.BuildingBlocks"]
         Contracts["Contracts<br/>IIntegrationEvent、EventMetadata、<br/>IEventSubscriber、IEventPublisher"]
-        Bus["InProcessEventBus、EventSubscriptions"]
+        Bus["InProcessEventBus、EventSubscriptions、<br/>EventDeliveryException、EventHandlingFailure"]
     end
 
     Trace["System.Diagnostics.Activity<br/>（トレース）"]
@@ -28,6 +28,7 @@ flowchart LR
 ```
 
 - 最初は「DB のコミット後に、プロセスの中で届ける」実装です。必要になったら、失われないアウトボックス方式に差し替えます。このため、購読する側は、同じイベントが2回届いても結果が変わらないように作ります。
+- 失敗したハンドラーがあっても、ほかのハンドラーには届けてから、`EventDeliveryException` でまとめて失敗を返します。失敗の1つずつ（`EventHandlingFailure`）は、イベントの種類の名前、ハンドラーの名前、一連の流れの ID、もとの例外を持ちます。自動ではやり直しません。組み立て（`FlowHub.Api` の `AfterWorkFailures`）が、1つずつログと画面で知らせます。
 
 ## ユースケース
 
@@ -40,7 +41,7 @@ flowchart LR
         U1(["イベントを公開する（ためておく）"])
         U2(["購読を明示的に登録する<br/>（コンテキストごとの Subscriptions.cs）"])
         U3(["ためたイベントを、公開した順に、<br/>登録した順の購読者へ届ける"])
-        U4(["失敗した購読者があっても、<br/>ほかへ届けてから、まとめて失敗を返す"])
+        U4(["失敗した購読者があっても、<br/>ほかへ届けてから、まとめて失敗を返す<br/>（EventDeliveryException。やり直さない）"])
         U5(["一連の流れの ID ときっかけの ID を<br/>メタデータに入れる"])
     end
 
@@ -83,10 +84,22 @@ classDiagram
         <<ためて、あとで届ける>>
         FlushAsync()
     }
+    class EventDeliveryException {
+        <<AggregateException>>
+        EventHandlingFailure[] Failures
+    }
+    class EventHandlingFailure {
+        string EventName イベントの種類
+        string HandlerName ハンドラー
+        string CorrelationId 一連の流れの ID
+        Exception Exception
+    }
 
     IIntegrationEvent --> EventMetadata
     InProcessEventBus ..|> IEventPublisher
     InProcessEventBus --> EventSubscriptions
+    InProcessEventBus ..> EventDeliveryException : 失敗をまとめて投げる
+    EventDeliveryException "1" *-- "*" EventHandlingFailure
     EventSubscriptions "1" o-- "*" IEventSubscriber~TEvent~ : イベントの種類ごと
 ```
 

@@ -630,7 +630,7 @@ internal sealed partial class WorkGivenTemporaryIdNotifier(ILogger<WorkGivenTemp
         return notices.PostAsync(
             "ワークに仮の ID を付けました",
             $"ローダー {integrationEvent.Loader} に入庫したワークは、{reason}ので、仮の ID {integrationEvent.Work} を付けました。ワークを確かめて、本当の ID に直してください。",
-            NoticeAudience.WithPermission("viewTransports"),
+            NoticeAudience.WithPermission("viewWorks"),
             cancellationToken);
     }
 
@@ -649,7 +649,7 @@ internal sealed partial class LoaderOverfilledNotifier(ILogger<LoaderOverfilledN
         return notices.PostAsync(
             "ローダーの置ける数を超えました",
             $"ローダー {integrationEvent.Loader} に、置ける数（{integrationEvent.Capacity}）より多い {integrationEvent.Count} 個のワークがあります。ローダーの知らせを正として受け付けました。ローダーと設定を確かめてください。",
-            NoticeAudience.WithPermission("viewTransports"),
+            NoticeAudience.WithPermission("viewWorks"),
             cancellationToken);
     }
 

@@ -47,6 +47,7 @@ describe('WorksPage（ワーク）', () => {
     expect(row(container, 'W-1').textContent).toContain('工程 1 / 全 2');
     expect(row(container, 'W-1').textContent).toContain('順位なし');
     expect(row(container, 'W-1').textContent).toContain('ローダー LD0001');
+    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toContain('入庫したローダー');
   });
 
   it('指定を待っているワークに、レシピとサイズを選び優先度を入れて指定する（レシピとサイズは必ず選ぶ）', async () => {

@@ -162,12 +162,12 @@ public enum WorkSettingChangeResult
     /// <summary>受け渡しパネルが、使えるパネルでないか、ほかの装置・ステーション・ローダーが使っている。</summary>
     PanelUnavailable,
 
-    /// <summary>レシピで使っているので、外せない（形を変えると、レシピの形がつながらなくなるときも）。</summary>
+    /// <summary>使っているので、外せない・消せない（レシピで使っている装置のワークの設定、ワークが使っているサイズ。形を変えると、レシピの形がつながらなくなるときも）。</summary>
     InUse,
 }
 
 /// <summary>
-/// ワークの設定（サイズ、フレームの種類）の窓口。画面で登録する（docs/domain.md「ワークの種類とサイズ」）。
+/// ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ）の窓口。画面で登録する（docs/domain.md「ワーク搬送」）。
 /// </summary>
 public interface IWorkSettings
 {
@@ -179,6 +179,7 @@ public interface IWorkSettings
 
     Task<WorkSettingChangeResult> AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken);
 
+    /// <summary>サイズを消す。ワークが使っているサイズは消せない（<see cref="WorkSettingChangeResult.InUse"/>）。</summary>
     Task<WorkSettingChangeResult> DeleteSizeAsync(WorkSizeId size, CancellationToken cancellationToken);
 
     Task<WorkSettingChangeResult> AddFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken);

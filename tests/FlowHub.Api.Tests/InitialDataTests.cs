@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Infrastructure;
 using System.Text.Json.Nodes;
 using FlowHub.Gateway.Agv;
 using FlowHub.Api.Composition;
@@ -213,6 +214,19 @@ public sealed class InitialDataTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => system.Traffic.GetAgv(new AgvSerialNumber("AG0001"))); // AGV は入れていない
         Assert.Empty(system.Consumables.Devices);
         Assert.Equal(new PanelId("X"), Assert.Single((await OpenMapAsync())!.Panels).Id);
+    }
+
+    [Fact]
+    public async Task ローダーだけが登録してあっても初期データを入れない()
+    {
+        var options = Database;
+        var equipment = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        await equipment.AddAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("L1")), new HashSet<PanelId> { new("L1") }, Token);
+
+        var system = await StartAsync(BundledFile);
+
+        Assert.Empty(system.Consumables.Devices);
+        Assert.Null(await OpenMapAsync());
     }
 
     [Fact]

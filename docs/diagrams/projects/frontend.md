@@ -1,6 +1,6 @@
 # 画面（frontend）
 
-運用・保守・管理者が使う画面です（React + TypeScript、Vite、Tailwind CSS）。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../../screens.md) にあります。2026-12-06 時点のコードから描いています。
+運用・保守・管理者が使う画面です（React + TypeScript、Vite、Tailwind CSS）。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../../screens.md) にあります。2026-12-08 時点のコードから描いています。
 
 - 置き場所：`frontend/`
 - サーバーなしで動かすモック（`npm run dev:mock`）を持ちます。モックは本番のビルドに入りません。
@@ -16,8 +16,8 @@ flowchart LR
         App["app<br/>App、router、screens、layouts（AppHeader、MainLayout、<br/>ConnectionBanner、StaleNotice）"]
         Realtime["app/realtime<br/>ServerLink（ポート）、signalRLink、useServer"]
         Services["app/services<br/>loadServices（本物かモックかを1か所で決める）、mock"]
-        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・<br/>MapEdit・Fleet・ToolSettings・Users・ログイン・初期設定"]
-        Features["features<br/>alarm・auth・dispatch・fleet・routing・<br/>system・tool・user-management"]
+        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings・Users・ログイン・初期設定"]
+        Features["features<br/>alarm・auth・dispatch・fleet・routing・<br/>system・tool・user-management・work"]
         Shared["shared<br/>api（CSRF つきの送り方）、components、realtime、utils"]
     end
 
@@ -26,7 +26,7 @@ flowchart LR
         Hub["/hubs/screen（SignalR）"]
     end
 
-    Vite["Vite の開発用サーバー<br/>（/hubs、/system、/transports … を Api へ渡す）"]
+    Vite["Vite の開発用サーバー<br/>（/hubs、/system、/transports、/works … を Api へ渡す）"]
 
     User --> Main --> App
     App --> Pages --> Features --> Shared
@@ -62,23 +62,30 @@ flowchart LR
         U10(["消耗品の構成を編集する"])
         U11(["ユーザーとロールを管理する"])
         U12(["メッセージを見る"])
+        U13(["ワークの一覧を見る"])
+        U14(["入庫したワークに指定する・優先度を変える・<br/>仮の ID を直す・取り除いたにする"])
+        U15(["ワークの設定を編集する（装置のワーク、ローダー、<br/>レシピ、ワークのサイズ、フレームの種類）"])
     end
 
     Viewer --> U1
     Viewer --> U12
+    Viewer --> U13
     Operator --> U2
     Operator --> U3
     Operator --> U4
     Operator --> U5
     Operator --> U6
+    Operator --> U14
     Maintainer --> U7
     Maintainer --> U8
     Maintainer --> U9
     Admin --> U10
     Admin --> U11
+    Admin --> U15
 ```
 
 - ロールごとのパーミッションは変えられます。押せないボタンには、押せない理由を出します。
+- ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
 
 ## ドメインモデル
 
@@ -90,7 +97,8 @@ classDiagram
         <<interface：ポート>>
         connect(handlers)
         startSystem・stopSystem
-        operateAgv・operateConsumables
+        operateAgv・operateConsumables・
+        operateConfiguration・operateWorks
         cancelTransport・retryTransport・
         retryTransferPermission …
     }
@@ -98,7 +106,7 @@ classDiagram
         onConnection
         onSystemStatus・onAgvs・onMessages・onMap・
         onEquipment・onTransports・onConsumables・
-        onFleet・onConfiguration
+        onFleet・onConfiguration・onWorks
         onUnreadable
     }
     class ServerView {
@@ -120,6 +128,12 @@ classDiagram
         種類と方式・搬送元から搬送先・必要時刻・
         AGV・段階・許可を断ったわけ
     }
+    class WorksSnapshot {
+        <<features/work/api/worksSnapshot>>
+        version 番号
+        WorkView[] ワークの一覧
+        指定に使えるレシピとサイズ
+    }
     class Permissions {
         <<パーミッションの集まり>>
     }
@@ -133,6 +147,7 @@ classDiagram
     ServerView "1" *-- "*" SnapshotView
     SnapshotView ..> AgvDetail : toAgvDetails
     SnapshotView ..> Transport : toTransports
+    SnapshotView ..> WorksSnapshot : parseWorks
 ```
 
 ## オブジェクト

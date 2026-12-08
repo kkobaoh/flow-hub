@@ -192,6 +192,7 @@ describe('configurationRequest（ワークの設定）', () => {
 
   it('同じ名前があるとき、見つからないときの知らせ', () => {
     expect(configurationNotice({ kind: 'addWorkSize', name: '12インチ' }, 'alreadyRegistered')).toBe('その名前のワークのサイズは、もう登録してあります。');
+    expect(configurationNotice({ kind: 'deleteWorkSize', name: '12インチ' }, 'inUse')).toBe('そのサイズは、ワークが使っているので、消せませんでした。');
     expect(configurationNotice({ kind: 'deleteFrameType', name: 'FR' }, 'notFound')).toBe('フレームの種類が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });

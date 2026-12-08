@@ -32,7 +32,9 @@ internal static class ScreenAccess
                 return Can("viewConsumables") ? config : config with { Varieties = config.Varieties.Select(v => v with { Stocked = [] }).ToArray() };
             case ConfigurationSnapshot config when Can("viewMapEdit"):
                 return config with { LocationsOnly = true, ProcessTypes = [], Varieties = [], Devices = config.Devices.Select(d => d with { Slots = [], Occupied = [], InUse = false }).ToArray(),
-                    Stations = config.Stations.Select(s => s with { InUse = false }).ToArray() };
+                    Stations = config.Stations.Select(s => s with { InUse = false }).ToArray(),
+                    WorkSizes = [], FrameTypes = [], DeviceWorkSettings = [], Recipes = [],
+                    Loaders = config.Loaders.Select(l => new LoaderWire(l.SerialNumber, l.Panel, null, null, null)).ToArray() };
             case MessagesSnapshot messages:
                 return messages with { Messages = messages.Messages.Where(m => Can(m.RequiredPermission ?? "userAdmin")).ToArray() };
             default: return null;
