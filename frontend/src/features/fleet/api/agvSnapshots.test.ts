@@ -127,6 +127,7 @@ describe('toAgvDetails', () => {
     const transport = { id: 12, from: 'ST0001', to: 'AA0001', stage: 'movingToDestination', paused: false } as const;
 
     expect(toAgvDetails([wire({ transport })], sampleLayout)[0]?.transport).toEqual({ label: '#12 ST0001 から AA0001 へ', step: '搬送先へ移動' });
+    expect(toAgvDetails([wire({ transport: { ...transport, work: 'W-1' } })], sampleLayout)[0]?.transport?.label).toBe('#12 ワーク W-1 を ST0001 から AA0001 へ');
   });
 
   it('一時停止している搬送は、段階に一時停止中と添える', () => {

@@ -107,9 +107,21 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     ['recovery', '回収する'],
     ['deliveryFromAgv', '届ける（AGV から）'],
     ['returnFromAgv', '返す（AGV から）'],
+    ['work', 'ワーク'],
     [null, '－'],
   ] as const)('目的の言葉（%s）', (purpose, kind) => {
     expect(toTransports([data({ purpose })])[0]?.kind).toBe(kind);
+  });
+
+  it('ワークの搬送は、運ぶものにワークとレシピと次の工程を出す（項目がなければワークの搬送でない）', () => {
+    const parsed = parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', work: { id: 'W-1', recipe: 'R1', completedSteps: 1, totalSteps: 3 } }] }).transports[0]!;
+    const done = { ...parsed, work: { id: 'W-1', recipe: 'R1', completedSteps: 3, totalSteps: 3 } };
+    const awaiting = { ...parsed, work: { id: 'W-2', recipe: null, completedSteps: 0, totalSteps: 0 } };
+
+    expect(toTransports([parsed])[0]).toMatchObject({ kind: 'ワーク', cargo: 'ワーク W-1（レシピ R1、工程 2/3）' });
+    expect(toTransports([done])[0]?.cargo).toBe('ワーク W-1（レシピ R1、全 3 工程が終わった）');
+    expect(toTransports([awaiting])[0]?.cargo).toBe('ワーク W-2');
+    expect(parseTransports({ version: 1, transports: [wire] }).transports[0]?.work).toBeUndefined();
   });
 
   it('プレートの項目がない古いサーバーでも読み、プレートで運ばないものとみなす', () => {

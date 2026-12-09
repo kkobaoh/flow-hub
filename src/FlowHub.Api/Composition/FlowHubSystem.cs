@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
 using FlowHub.WorkPlanning.Application;
+using FlowHub.WorkPlanning.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Infrastructure;
@@ -252,7 +253,8 @@ internal sealed partial class FlowHubSystem : IDisposable
     private IReadOnlyList<AgvSnapshot> ReadAgvs()
     {
         var assignments = Dispatching.ListAssignments().ToDictionary(a => a.Agv);
-        return [.. Traffic.ListAgvs().Select(view => AgvSnapshot.From(view, assignments.GetValueOrDefault(view.Id), TransferEndpointNames.DisplayName))];
+        var workTrips = WorkPlanning?.ActiveTrips() ?? new Dictionary<TransportId, WorkId>();
+        return [.. Traffic.ListAgvs().Select(view => AgvSnapshot.From(view, assignments.GetValueOrDefault(view.Id), TransferEndpointNames.DisplayName, t => workTrips.GetValueOrDefault(t)?.Value))];
     }
 
     /// <summary>
@@ -265,7 +267,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         var refused = Consumables.RefusedTransfers().ToDictionary(r => r.Transport);
         var running = Dispatching.IsRunning;
         var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
-        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running))];
+        var works = WorkLedger.Works().ToDictionary(w => w.Id.Value);
+        return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t)))];
+
+        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの ID）
+        TransportWorkView? WorkOf(TransportListing listing) =>
+            listing.Requester == WorkTransports.Requester && listing.CargoRefs is [var id] ? TransportWorkView.Of(id, works.GetValueOrDefault(id)) : null;
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>

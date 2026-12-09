@@ -19,7 +19,11 @@ internal sealed record AgvsSnapshot(long Version, IReadOnlyList<AgvSnapshot> Agv
 /// <param name="To">搬送先の名前（受け渡しの相手）。</param>
 /// <param name="Stage">段階。<c>movingToSource</c>、<c>loweringAtSource</c>、<c>transferringAtSource</c>、<c>raisingAtSource</c>、<c>movingToDestination</c>、<c>loweringAtDestination</c>、<c>transferringAtDestination</c>、<c>raisingAtDestination</c>、<c>interrupted</c>。</param>
 /// <param name="Paused">一時停止しているか。</param>
-internal sealed record AgvTransportSnapshot(long Id, string From, string To, string Stage, bool Paused);
+internal sealed record AgvTransportSnapshot(long Id, string From, string To, string Stage, bool Paused)
+{
+    /// <summary>ワークの搬送なら、運んでいるワークの ID。ワークの搬送でなければ null。</summary>
+    public string? Work { get; init; }
+}
 
 /// <summary>
 /// 画面へ送る、走る途中で待っているわけ。
@@ -70,7 +74,8 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
     /// <summary>交通整理の AGV の様子と、配車の割り当て済みの搬送を、画面へ送る形にする。</summary>
     /// <param name="assignment">その AGV に割り当てている搬送。なければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする（消耗品の管理が書き方を知っている）。</param>
-    public static AgvSnapshot From(AgvView view, AgvAssignment? assignment, Func<string, string> endpointName)
+    /// <param name="workOf">ワークの搬送なら、運んでいるワークの ID（ワークの搬送でなければ null）。</param>
+    public static AgvSnapshot From(AgvView view, AgvAssignment? assignment, Func<string, string> endpointName, Func<TransportId, string?>? workOf = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(endpointName);
@@ -85,7 +90,7 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
         {
             ReservedPanels = [.. view.ReservedPanels.Select(p => p.Value)],
             Route = [.. view.RoutePanels.Select(p => p.Value)],
-            Transport = assignment is null ? null : TransportOf(assignment, endpointName),
+            Transport = assignment is null ? null : TransportOf(assignment, endpointName) with { Work = workOf?.Invoke(assignment.Transport) },
             Manual = ManualText(view.Manual),
             Waiting = AgvWaitingSnapshot.From(view.Waiting),
         };

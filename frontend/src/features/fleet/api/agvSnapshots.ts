@@ -46,6 +46,8 @@ export interface TransportWire {
   readonly to: string;
   readonly stage: TransportStageWire;
   readonly paused: boolean;
+  /** ワークの搬送なら、運んでいるワークの ID（ワークの搬送でなければ、項目を置かない）。 */
+  readonly work?: string;
 }
 
 /** サーバーから届く、走る途中で待っているわけ（サーバーの AgvWaitingSnapshot と同じ形）。 */
@@ -215,7 +217,10 @@ function parseTransport(value: unknown, id: string): TransportWire | null {
   if (typeof t.paused !== 'boolean') {
     throw new TypeError(`${id} の搬送が、一時停止しているかがわかりません。`);
   }
-  return { id: t.id, from: t.from, to: t.to, stage: t.stage as TransportStageWire, paused: t.paused };
+  if (t.work !== undefined && t.work !== null && (typeof t.work !== 'string' || t.work.trim() === '')) {
+    throw new TypeError(`${id} の搬送のワークが正しくありません。`);
+  }
+  return { id: t.id, from: t.from, to: t.to, stage: t.stage as TransportStageWire, paused: t.paused, ...(typeof t.work === 'string' ? { work: t.work } : {}) };
 }
 
 function transportOf(t: TransportWire | null): AgvTransport | null {
@@ -223,7 +228,8 @@ function transportOf(t: TransportWire | null): AgvTransport | null {
     return null;
   }
   const step = STAGE_LABELS[t.stage];
-  return { label: `#${t.id} ${t.from} から ${t.to} へ`, step: t.paused ? `${step}（一時停止中）` : step };
+  const label = t.work === undefined ? `#${t.id} ${t.from} から ${t.to} へ` : `#${t.id} ワーク ${t.work} を ${t.from} から ${t.to} へ`;
+  return { label, step: t.paused ? `${step}（一時停止中）` : step };
 }
 
 /** サーバーの状態を、画面の動き（標示灯）と状態の言葉にする（docs/screens.md「画面とサーバーの通信」）。 */

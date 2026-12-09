@@ -1,6 +1,7 @@
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.ToolPlanning.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
 
@@ -16,13 +17,26 @@ internal sealed record TransportsSnapshot(long Version, IReadOnlyList<TransportS
     public override int GetHashCode() => HashCode.Combine(Version, Transports.Count);
 }
 
+/// <summary>画面へ送る、搬送で運んでいるワーク。レシピは、指定を待っているワークなら null。</summary>
+/// <param name="CompletedSteps">終わった工程の数。</param>
+/// <param name="TotalSteps">レシピの工程の数（指定を待っているなら 0）。</param>
+internal sealed record TransportWorkView(string Id, string? Recipe, int CompletedSteps, int TotalSteps)
+{
+    /// <summary>ワークの記録から作る。記録になければ（取り除いた、など）、ID だけ。</summary>
+    public static TransportWorkView Of(string id, WorkRecord? record) => record?.Stage switch
+    {
+        WorkDesignated designated => new(id, designated.Recipe.Id.Value, designated.CompletedSteps, designated.Recipe.Steps.Count),
+        _ => new(id, null, 0, 0),
+    };
+}
+
 /// <summary>
 /// 画面へ送る、1つの搬送。
 /// </summary>
 /// <param name="Id">搬送の番号。</param>
 /// <param name="Source">搬送元の名前（受け渡しの相手。ものを積んだまま止まっていた AGV 自身なら、その AGV）。</param>
 /// <param name="Destination">搬送先の名前（受け渡しの相手）。</param>
-/// <param name="Purpose">目的（頼んだ側から聞いたもの）。<c>delivery</c>、<c>recovery</c>、<c>deliveryFromAgv</c>、<c>returnFromAgv</c>。聞けなければ null。</param>
+/// <param name="Purpose">目的（頼んだ側から聞いたもの）。<c>delivery</c>、<c>recovery</c>、<c>deliveryFromAgv</c>、<c>returnFromAgv</c>、ワークの搬送なら <c>work</c>。聞けなければ null。</param>
 /// <param name="Method">搬送の方式（頼んだ側から聞いたもの）。<c>kanban</c>、<c>oneTimeKanban</c>、<c>abnormalRecovery</c>。聞けなければ null。</param>
 /// <param name="Cargo">運ぶものの、品種ごとの数（品種がわからないものは null）。頼んだ側から聞けなければ、品種なしの数だけ。</param>
 /// <param name="Stage">段階。<c>waiting</c>（AGV の割り当て待ち）と、AGV の様子の搬送と同じ段階（<c>movingToSource</c> … <c>interrupted</c>）。</param>
@@ -37,7 +51,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
     /// <param name="notReadyOf">AGV が、まだ動かせない理由（動かせれば null）。中断した搬送のときだけ聞く。</param>
     /// <param name="refusal">受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null。</param>
     /// <param name="running">運転状態がスタートか（許可を頼み直せるかに使う）。</param>
-    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null, RefusedTransfer? refusal = null, bool running = true)
+    /// <param name="work">ワークの搬送なら、運んでいるワーク（目的は <c>work</c>、運ぶものは1個）。ワークの搬送でなければ null。</param>
+    public static TransportSnapshot From(TransportListing listing, TransportDescription? description, Func<string, string> endpointName, Func<string, string?>? notReadyOf = null, RefusedTransfer? refusal = null, bool running = true, TransportWorkView? work = null)
     {
         ArgumentNullException.ThrowIfNull(listing);
         ArgumentNullException.ThrowIfNull(endpointName);
@@ -50,12 +65,13 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         IReadOnlyList<CargoCountView> cargo = description is null
             ? [new CargoCountView(null, listing.CargoRefs.Count)]
             : [.. description.Cargo.Select(c => new CargoCountView((c.Variety as KnownVariety)?.Variety.Value, c.Count))];
+        var purpose = work is not null ? "work" : description is null ? null : PurposeText(description.Purpose);
         return new TransportSnapshot(
             listing.Transport.Value,
             TransportTexts.SourceName(listing.Source, endpointName),
             endpointName(listing.DestinationEndpoint),
             listing.NeededBy,
-            description is null ? null : PurposeText(description.Purpose),
+            purpose,
             description is null ? null : MethodText(description.Method),
             cargo,
             stage,
@@ -65,8 +81,12 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         {
             Plate = description is null ? null : TransportPlateView.From(description.Plate),
             Refusal = refusal is null ? null : TransportRefusalView.From(refusal, TransferReadinessRule.Of(running, listing.Progress)),
+            Work = work,
         };
     }
+
+    /// <summary>ワークの搬送なら、運んでいるワーク。ワークの搬送でなければ null。</summary>
+    public TransportWorkView? Work { get; init; }
 
     /// <summary>受け渡しの許可を断ったまま止まっていれば、そのわけ（画面に「許可を頼み直す」を出す）。なければ null。</summary>
     public TransportRefusalView? Refusal { get; init; }
@@ -88,7 +108,8 @@ internal sealed record TransportSnapshot(long Id, string Source, string Destinat
         && Paused == other.Paused
         && NotReady == other.NotReady
         && Plate == other.Plate
-        && Equals(Refusal, other.Refusal);
+        && Equals(Refusal, other.Refusal)
+        && Work == other.Work;
 
     public override int GetHashCode() => HashCode.Combine(Id, Stage, AgvSerialNumber, Paused);
 

@@ -386,6 +386,22 @@ public sealed class ScreenFeedTests : IDisposable
         new TransportId(id), "consumables", ["T-1", "T-2"], source ?? new SourceTransferPoint(new PanelId("ST"), "station:ST0001"), new PanelId("D1"), "device:AA0001", NeededBy, progress);
 
     [Fact]
+    public void ワークの搬送は目的をワークにし運んでいるワークとレシピと工程を送る()
+    {
+        var device = new DeviceSerialNumber("FR0001");
+        var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("d"))]), new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("e"))])]);
+        var record = new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), NeededBy, NeededBy, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
+
+        var snapshot = TransportSnapshot.From(Listing(5, new WaitingForAgv()), null, n => n, work: TransportWorkView.Of("W-1", record));
+        var removed = TransportWorkView.Of("W-9", null);
+
+        Assert.Equal("work", snapshot.Purpose);
+        Assert.Equal(new TransportWorkView("W-1", "R1", 1, 2), snapshot.Work);
+        Assert.Equal(new TransportWorkView("W-9", null, 0, 0), removed);
+        Assert.Null(TransportSnapshot.From(Listing(6, new WaitingForAgv()), null, n => n).Work);
+    }
+
+    [Fact]
     public void 搬送の一覧は頼んだ側から聞いた中身と受け渡しの相手の名前で画面へ送る形にする()
     {
         var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("DR-5")), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);

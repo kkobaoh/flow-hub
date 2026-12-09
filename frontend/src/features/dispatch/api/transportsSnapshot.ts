@@ -3,8 +3,16 @@ import { STAGE_LABELS, type TransportStageWire } from '../../fleet/api/agvSnapsh
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { SuspensionNotReady, Transport, TransportStatus } from '../transports';
 
-/** 消耗品の搬送の目的（頼んだ側から聞いたもの）。 */
-export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv';
+/** 搬送の目的（頼んだ側から聞いたもの）。ワークの搬送は work。 */
+export type TransportPurpose = 'delivery' | 'recovery' | 'deliveryFromAgv' | 'returnFromAgv' | 'work';
+
+/** 搬送で運んでいるワーク（レシピは、指定を待っているワークなら null）。 */
+export interface TransportWork {
+  readonly id: string;
+  readonly recipe: string | null;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+}
 
 /** 消耗品の搬送の方式（カンバン、1回きりのカンバン、異常の復旧）。 */
 export type TransportMethodWire = 'kanban' | 'oneTimeKanban' | 'abnormalRecovery';
@@ -73,6 +81,8 @@ export interface TransportData {
   readonly plate: TransportPlate | null;
   /** 受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null（項目がなければ、断っていない）。 */
   readonly refusal?: TransferRefusal | null;
+  /** ワークの搬送なら、運んでいるワーク（ワークの搬送でなければ、項目を置かない）。 */
+  readonly work?: TransportWork;
 }
 
 /** プレートごと運ぶ搬送のプレート。 */
@@ -87,7 +97,7 @@ export interface TransportsSnapshot extends Versioned {
   readonly transports: readonly TransportData[];
 }
 
-const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv'];
+const PURPOSES: readonly TransportPurpose[] = ['delivery', 'recovery', 'deliveryFromAgv', 'returnFromAgv', 'work'];
 const METHODS: readonly TransportMethodWire[] = ['kanban', 'oneTimeKanban', 'abnormalRecovery'];
 const STAGES: ReadonlySet<string> = new Set(['waiting', ...Object.keys(STAGE_LABELS)]);
 
@@ -152,12 +162,15 @@ function parseTransport(value: unknown): TransportData {
     paused: value.paused,
     notReady: parseNotReady(value.notReady, what),
     plate: parsePlate(value.plate, what),
+    ...workOf(parseWork(value.work, what)),
     // 断っていなければ、項目を置かない（断っていないことは、項目がないことで表す）
     ...refusalOf(parseRefusal(value.refusal, what)),
   };
 }
 
 const refusalOf = (refusal: TransferRefusal | null) => (refusal === null ? {} : { refusal });
+
+const workOf = (work: TransportWork | null) => (work === null ? {} : { work });
 
 /** 断ったわけの項目がなければ（頼み直しを扱う前のサーバー）、断っていないものとみなす。 */
 function parseRefusal(value: unknown, what: string): TransferRefusal | null {
@@ -173,6 +186,22 @@ function parseRefusal(value: unknown, what: string): TransferRefusal | null {
     throw new TypeError(`${what}許可を頼み直せるかがわかりません（${String(retry)}）。`);
   }
   return { reason: value.reason, consumables: value.consumables.map((id: unknown) => text(id, `${what}断ったわけの消耗品`)), retry: retry as PermissionRetryReadiness };
+}
+
+/** ワークの項目がなければ（ワークを扱う前のサーバー）、ワークの搬送でないものとみなす。 */
+function parseWork(value: unknown, what: string): TransportWork | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value) || typeof value.completedSteps !== 'number' || typeof value.totalSteps !== 'number') {
+    throw new TypeError(`${what}ワークの形が正しくありません。`);
+  }
+  return {
+    id: text(value.id, `${what}ワーク`),
+    recipe: value.recipe === null ? null : text(value.recipe, `${what}ワークのレシピ`),
+    completedSteps: value.completedSteps,
+    totalSteps: value.totalSteps,
+  };
 }
 
 /** プレートの項目がなければ（プレートを扱う前のサーバー）、プレートで運ばないものとみなす。 */
@@ -199,6 +228,7 @@ const KIND_LABELS: Record<TransportPurpose, string> = {
   recovery: '回収する',
   deliveryFromAgv: '届ける（AGV から）',
   returnFromAgv: '返す（AGV から）',
+  work: 'ワーク',
 };
 
 const METHOD_LABELS: Record<TransportMethodWire, string> = {
@@ -222,6 +252,15 @@ function statusOf(stage: TransportListStage, notReady: SuspensionNotReady): Tran
 
 /** 運ぶものの文。目的がわからない（頼んだ側から聞けなかった）ものは、数だけ。 */
 function cargoText(t: TransportData): string {
+  if (t.work !== undefined) {
+    const w = t.work;
+    if (w.recipe === null) {
+      return `ワーク ${w.id}`;
+    }
+    return w.completedSteps >= w.totalSteps
+      ? `ワーク ${w.id}（レシピ ${w.recipe}、全 ${w.totalSteps} 工程が終わった）`
+      : `ワーク ${w.id}（レシピ ${w.recipe}、工程 ${w.completedSteps + 1}/${w.totalSteps}）`;
+  }
   if (t.purpose === null) {
     return `${t.cargo.reduce((sum, c) => sum + c.count, 0)}個`;
   }
