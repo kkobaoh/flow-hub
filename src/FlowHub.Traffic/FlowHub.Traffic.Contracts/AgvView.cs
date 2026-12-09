@@ -72,6 +72,9 @@ public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState 
     /// <summary>最後の充電残量の通知で、AGV が知らせた充電しているか。</summary>
     public AgvChargingReport ChargingReport { get; init; } = AgvChargingReport.NotReported;
 
+    /// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決めたもの）。</summary>
+    public AgvChargingStatus Charging { get; init; } = AgvChargingStatus.Unknown;
+
     /// <summary>予約しているパネル（いるパネルも含む）。</summary>
     public IReadOnlyList<PanelId> ReservedPanels { get; init; } = [];
 
@@ -165,6 +168,22 @@ public enum AgvChargingReport
 
     /// <summary>充電していない。</summary>
     NotCharging,
+}
+
+/// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める。docs/domain.md「充電しているかの見分け方」）。</summary>
+public enum AgvChargingStatus
+{
+    /// <summary>わからない（AGV が充電しているかを知らせていない）。</summary>
+    Unknown,
+
+    /// <summary>充電している。</summary>
+    Charging,
+
+    /// <summary>充電していない（充電ピンのあるパネルに止まっていない、止まってから決まった時間がたっていない、満充電）。</summary>
+    NotCharging,
+
+    /// <summary>充電できていない（充電ピンのあるパネルに止まって決まった時間たっても、充電していない）。</summary>
+    Failed,
 }
 
 /// <summary>最後に AGV から届いた充電残量。</summary>

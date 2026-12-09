@@ -32,6 +32,9 @@ public sealed record ManualStepsDropped(EventMetadata Metadata, AgvSerialNumber 
 /// <summary>充電ポート（充電ピンのあるパネル）にいた AGV が離れて、予約を外した（ほかの AGV が向かえるようになった）。</summary>
 public sealed record ChargingPortReleased(EventMetadata Metadata, PanelId Panel) : IIntegrationEvent;
 
+/// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（画面で知らせる。docs/domain.md「充電しているかの見分け方」）。</summary>
+public sealed record AgvChargingFailed(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Panel) : IIntegrationEvent;
+
 /// <summary>AGV の充電残量が変わった。</summary>
 public sealed record AgvBatteryChanged(EventMetadata Metadata, AgvSerialNumber Agv, int Percent) : IIntegrationEvent;
 

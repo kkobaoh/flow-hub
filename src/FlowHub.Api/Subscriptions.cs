@@ -42,6 +42,7 @@ internal static class ApiSubscriptions
 
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvChargingFailedNotifier(loggerFactory.CreateLogger<AgvChargingFailedNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
         subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
@@ -178,6 +179,24 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はマニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（docs/domain.md「充電しているかの見分け方」）。</summary>
+internal sealed partial class AgvChargingFailedNotifier(ILogger<AgvChargingFailedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvChargingFailed>
+{
+    public Task HandleAsync(AgvChargingFailed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), integrationEvent.Panel.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "充電できていません",
+            $"{integrationEvent.Agv} は、充電ピンのあるパネル {integrationEvent.Panel} に止まっていますが、充電できていません。充電ピンと AGV を確かめてください。",
+            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} は、充電ピンのあるパネル {Panel} に止まっていますが、充電できていません。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, string panel, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>運転状態を停止にしたとき、AGV を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めた。</summary>

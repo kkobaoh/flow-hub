@@ -61,6 +61,20 @@ public class AgvSnapshotTests
     }
 
     [Theory]
+    [InlineData(AgvChargingStatus.Charging, "charging")]
+    [InlineData(AgvChargingStatus.Failed, "failed")]
+    [InlineData(AgvChargingStatus.NotCharging, "unknown")] // 画面では、充電していないのと、わからないのを分けない（どちらも黄）
+    [InlineData(AgvChargingStatus.Unknown, "unknown")]
+    public void 充電しているかを入れ変わったら違う様子とみなす(AgvChargingStatus charging, string expected)
+    {
+        var snapshot = AgvSnapshot.From(View() with { Charging = charging }, assignment: null, TransferEndpointNames.DisplayName);
+        var other = AgvSnapshot.From(View() with { Charging = charging == AgvChargingStatus.Failed ? AgvChargingStatus.Charging : AgvChargingStatus.Failed }, assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.Equal(expected, snapshot.Charging);
+        Assert.NotEqual(snapshot, other);
+    }
+
+    [Theory]
     [InlineData(ManualActivity.None, "none")]
     [InlineData(ManualActivity.Destination, "destination")]
     [InlineData(ManualActivity.Steps, "steps")]

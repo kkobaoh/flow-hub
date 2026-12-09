@@ -18,4 +18,9 @@ public sealed record TrafficPlanningOptions
     /// 待ちの輪が続いたら、知らせて計画を立て直すまでの時間（既定は10秒）。立て直してから、1台を待機パネルへ逃がすまでにも使う。
     /// </summary>
     public TimeSpan WaitCycleDelay { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// 充電ピンのあるパネルに止まってから、充電していなければ「充電できていない」にするまでの時間（既定は30秒。docs/domain.md「充電しているかの見分け方」）。
+    /// </summary>
+    public TimeSpan ChargeStartGrace { get; init; } = TimeSpan.FromSeconds(30);
 }

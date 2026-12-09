@@ -15,6 +15,7 @@ const wire = (overrides: Partial<AgvWire> = {}): AgvWire => ({
   transport: null,
   manual: 'none',
   waiting: { kind: 'none', agv: null, panel: null },
+  charging: 'unknown',
   ...overrides,
 });
 
@@ -47,6 +48,7 @@ describe('parseAgvs', () => {
     ['経路に空のパネル', { version: 1, agvs: [json(wire({ route: ['P3', ''] }))] }],
     ['知らないマニュアルの様子', { version: 1, agvs: [json(wire({ manual: 'running' as never }))] }],
     ['知らない待ち方', { version: 1, agvs: [json(wire({ waiting: { kind: 'sleeping' } as never }))] }],
+    ['知らない充電の様子', { version: 1, agvs: [json(wire({ charging: 'maybe' as never }))] }],
     ['順番待ちに相手がない', { version: 1, agvs: [json(wire({ waiting: { kind: 'turn', agv: null, panel: 'P5' } as never }))] }],
     ['知らない搬送の段階', { version: 1, agvs: [json(wire({ transport: { id: 1, from: 'ST0001', to: 'AA0001', stage: 'flying' as never, paused: false } }))] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
@@ -59,6 +61,22 @@ describe('toAgvDetails', () => {
     const [agv] = toAgvDetails([wire()], sampleLayout);
 
     expect(agv).toMatchObject({ id: 'AG0001', label: 'AG0001', position: { kind: 'onMap', panel: 'P3', heading: 90 }, control: 'auto', batteryPercent: 72 });
+  });
+
+  it.each([
+    ['charging', 'charging'],
+    ['failed', 'notCharging'],
+    ['unknown', 'unknown'],
+  ] as const)('充電しているかを、標示灯の決め方に渡す（%s）', (charging, expected) => {
+    const [agv] = toAgvDetails([wire({ charging })], sampleLayout);
+
+    expect(agv?.status.charging).toBe(expected);
+  });
+
+  it('充電しているかが届いていなければ、わからないとする', () => {
+    const { charging: _, ...old } = json(wire());
+
+    expect(parseAgvs({ version: 1, agvs: [old] }).agvs[0]?.charging).toBe('unknown');
   });
 
   it('待っているわけが届いていなければ、待っていないとする', () => {

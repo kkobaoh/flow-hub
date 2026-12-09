@@ -1,7 +1,7 @@
 import type { AgvDetail, AgvTransport } from '../AgvCard';
 import type { AgvOperation, ControlStatus } from '../controlStatus';
 import type { ManualActivity } from '../manual';
-import { agvId, type Activity, type AgvPosition } from '../agv';
+import { agvId, type Activity, type AgvPosition, type Charging } from '../agv';
 import { heading, panelId, type MapLayout, type PanelId } from '../../routing/model';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
@@ -80,7 +80,12 @@ export interface AgvWire {
   readonly manual: ManualActivity;
   /** 走る途中で待っているわけ（届いていなければ、待っていない）。 */
   readonly waiting?: AgvWaitingWire;
+  /** 充電しているか（届いていなければ、わからない。docs/screens.md「充電しているか」）。 */
+  readonly charging?: AgvChargingWire;
 }
+
+/** 充電しているか。充電している、充電できていない、わからない（充電していないときも）。 */
+export type AgvChargingWire = 'charging' | 'failed' | 'unknown';
 
 /** サーバーから届く、すべての AGV の様子。変わるたびに番号が進む。 */
 export interface AgvsSnapshot extends Versioned {
@@ -91,6 +96,7 @@ const STATES: ReadonlySet<string> = new Set<AgvServerState>(['unregistered', 're
 const STAGES: ReadonlySet<string> = new Set(Object.keys(STAGE_LABELS));
 const CONTROLS: ReadonlySet<string> = new Set<ControlStatus>(['auto', 'assignmentPaused', 'manual', 'locked', 'detached']);
 const MANUALS: ReadonlySet<string> = new Set<ManualActivity>(['none', 'destination', 'steps']);
+const CHARGINGS: ReadonlySet<string> = new Set<AgvChargingWire>(['charging', 'failed', 'unknown']);
 
 /** サーバーから届いた値を検証して、AGV の様子にする。形が正しくなければ例外にする。 */
 export function parseAgvs(value: unknown): AgvsSnapshot {
@@ -132,6 +138,10 @@ function parseAgv(value: unknown): AgvWire {
   if (located && (typeof v.panel !== 'string' || typeof v.heading !== 'number')) {
     throw new TypeError(`${id} の位置の形が正しくありません。`);
   }
+  const charging = v.charging ?? 'unknown';
+  if (typeof charging !== 'string' || !CHARGINGS.has(charging)) {
+    throw new TypeError(`${id} の充電の様子がわかりません（${String(charging)}）。`);
+  }
   const battery = v.batteryPercent ?? null;
   if (battery !== null && (typeof battery !== 'number' || !Number.isInteger(battery) || battery < 0 || battery > 100)) {
     throw new TypeError(`${id} の充電残量が正しくありません（${String(battery)}）。`);
@@ -149,6 +159,7 @@ function parseAgv(value: unknown): AgvWire {
     batteryPercent: battery,
     manual: v.manual as ManualActivity,
     waiting: parseWaiting(v.waiting ?? NOT_WAITING, id),
+    charging: charging as AgvChargingWire,
   };
 }
 
@@ -265,9 +276,11 @@ function positionOf(agv: AgvWire, layout: MapLayout): AgvPosition {
  * サーバーから届いた AGV の様子を、カードと一覧とマップで使う形にする。
  * - 印の名前は、ID そのまま。
  * - 描いているマップにないパネルにいれば、マップの外（offMap）にする。
- * - 充電しているかは、AGV から知らせがないので、わからないにする。
+ * - 充電しているかは、サーバーが決めたもの（充電できていないは、標示灯の紫）。
  * - 割り当て済みの搬送は、番号と搬送元から搬送先（「#12 ST0001 から AA0001 へ」）と、今の段階にする。
  */
+const CHARGING_OF: Readonly<Record<AgvChargingWire, Charging>> = { charging: 'charging', failed: 'notCharging', unknown: 'unknown' };
+
 export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDetail[] {
   return agvs.map((agv) => {
     const { activity, operation } = operationOf(agv.state);
@@ -275,7 +288,7 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       id: agvId(agv.id),
       label: agv.id,
       position: positionOf(agv, layout),
-      status: { activity, charging: 'unknown', carrierMoving: agv.carrierMoving },
+      status: { activity, charging: CHARGING_OF[agv.charging ?? 'unknown'], carrierMoving: agv.carrierMoving },
       control: agv.control,
       operation,
       transport: transportOf(agv.transport),

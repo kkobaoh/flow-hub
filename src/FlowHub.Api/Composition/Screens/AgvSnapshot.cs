@@ -71,6 +71,9 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
     /// <summary>走る途中で待っているわけ。</summary>
     public AgvWaitingSnapshot Waiting { get; init; } = AgvWaitingSnapshot.None;
 
+    /// <summary>充電しているか。<c>charging</c>（充電している）、<c>failed</c>（充電できていない）、<c>unknown</c>（わからないか、充電していない）。</summary>
+    public string Charging { get; init; } = "unknown";
+
     /// <summary>交通整理の AGV の様子と、配車の割り当て済みの搬送を、画面へ送る形にする。</summary>
     /// <param name="assignment">その AGV に割り当てている搬送。なければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする（消耗品の管理が書き方を知っている）。</param>
@@ -93,6 +96,7 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
             Transport = assignment is null ? null : TransportOf(assignment, endpointName) with { Work = workOf?.Invoke(assignment.Transport) },
             Manual = ManualText(view.Manual),
             Waiting = AgvWaitingSnapshot.From(view.Waiting),
+            Charging = ChargingText(view.Charging),
         };
     }
 
@@ -109,9 +113,18 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
         && Route.SequenceEqual(other.Route)
         && Equals(Transport, other.Transport)
         && Manual == other.Manual
-        && Waiting == other.Waiting;
+        && Waiting == other.Waiting
+        && Charging == other.Charging;
 
     public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, Heading, State, Control, CarrierMoving, BatteryPercent, Transport);
+
+    private static string ChargingText(AgvChargingStatus charging) => charging switch
+    {
+        AgvChargingStatus.Charging => "charging",
+        AgvChargingStatus.Failed => "failed",
+        AgvChargingStatus.NotCharging or AgvChargingStatus.Unknown => "unknown",
+        _ => throw new ArgumentOutOfRangeException(nameof(charging), charging, "知らない充電の状態です。"),
+    };
 
     private static AgvTransportSnapshot TransportOf(AgvAssignment assignment, Func<string, string> endpointName) =>
         new(
