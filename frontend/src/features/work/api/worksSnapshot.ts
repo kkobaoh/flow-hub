@@ -86,6 +86,8 @@ export interface WorksSnapshot extends Versioned {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
+  /** 入庫したワークに指定するのはだれか（upstream なら、画面では指定しない）。 */
+  readonly designationSource: 'screen' | 'upstream';
 }
 
 /** 異常のワーク（所在不明、AGV の中、装置の上で要確認）か。所在を直せるのは、このワークだけ。 */
@@ -202,6 +204,12 @@ export function parseWorks(value: unknown): WorksSnapshot {
     sizes: texts(value.sizes, 'サイズ'),
     loaders: texts(value.loaders, 'ローダー'),
     devices: texts(value.devices, '装置'),
+    designationSource:
+      value.designationSource === 'screen' || value.designationSource === 'upstream'
+        ? value.designationSource
+        : (() => {
+            throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value.designationSource)}）。`);
+          })(),
   };
 }
 
@@ -235,6 +243,7 @@ const SERVER_RESULTS = [
   'refused',
   'noReply',
   'notNeedsCheck',
+  'designatedByUpstream',
 ] as const;
 
 /** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden は権限がない、failed は応答がない。 */
@@ -294,6 +303,8 @@ export function workNotice(result: WorkResult): string | null {
       return '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。';
     case 'noReply':
       return '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。';
+    case 'designatedByUpstream':
+      return 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。';
     case 'notNeedsCheck':
       return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした。表示を確かめてください。';
     case 'notFound':

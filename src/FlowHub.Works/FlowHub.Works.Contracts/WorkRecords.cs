@@ -394,6 +394,9 @@ public enum DesignationResult
 
     /// <summary>レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない。</summary>
     OutputFormMismatch,
+
+    /// <summary>この現場では、上位システムが指定する（画面からは指定しない）。</summary>
+    DesignatedByUpstream,
 }
 
 /// <summary>ワークの記録の窓口（入庫と指定。運ぶのは、ワークの搬送計画）。</summary>

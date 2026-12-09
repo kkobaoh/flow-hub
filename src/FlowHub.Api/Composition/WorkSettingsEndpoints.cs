@@ -27,6 +27,7 @@ namespace FlowHub.Api.Composition;
 ///   合わないところがあれば <c>{ "result": "recipeInvalid", "problems": [{ "kind", "step", "serialNumber", "to" }] }</c>
 ///   （kind は <c>notHandlingWorks</c>、<c>kindsDiffer</c>、<c>formsDisconnected</c>）。
 /// - ワークを運ぶキャリアの種類：<c>POST /configuration/work-carriers/{form}</c>（form は <c>framed</c> か <c>bare</c>。<c>{ "carrier" }</c>）。権限は、装置のワークの設定の変更。
+/// - 入庫の指定をするもと：<c>POST /configuration/work-designation-source</c>（<c>{ "source": "screen" | "upstream" }</c>）。権限は、レシピの変更。
 /// - 装置のワークの設定は、レシピで使っていて外せない・つながらなくなる形には変えられないとき <c>inUse</c>。
 /// - 名前が空、形が違う、持てる数が 1 未満、工程や装置がない：400（何も変えていない）。
 /// 構成の画面の閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
@@ -79,6 +80,17 @@ internal static partial class WorkSettingsEndpoints
 
         commands.MapGroup("").RequireScreenCommand("loaderDelete").MapPost("/loaders/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの削除", id, () => works.RemoveLoaderAsync(new LoaderSerialNumber(id), cancellationToken)));
+
+        // 入庫の指定をするもと（画面か上位システムか）は、レシピの変更の権限で決める（2026-12-09 に推奨で決定）
+        commands.MapGroup("").RequireScreenCommand("recipeEdit").MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
+                body.Source switch
+                {
+                    "screen" => DesignationSource.Screen,
+                    "upstream" => DesignationSource.Upstream,
+                    _ => throw new ArgumentException($"入庫の指定をするもとは screen か upstream で指定してください（{body.Source}）。", nameof(body)),
+                },
+                cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("recipeAdd").MapPost("/recipes", (RecipeBody body, CancellationToken cancellationToken) =>
             RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
@@ -194,6 +206,8 @@ internal static partial class WorkSettingsEndpoints
     private sealed record NameBody(string? Id);
 
     private sealed record CarrierBody(string? Carrier);
+
+    private sealed record DesignationSourceBody(string? Source);
 
     private sealed record OperationResponse(string Result);
 

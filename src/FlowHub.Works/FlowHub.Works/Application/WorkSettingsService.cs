@@ -17,6 +17,9 @@ internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IRe
     /// <summary>ローダーのワークの設定（ローダーの登録は Equipment が持つ）。</summary>
     public IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> Loaders { get; init; } = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>();
 
+    /// <summary>入庫したワークに指定するのはだれか（既定は画面）。</summary>
+    public DesignationSource DesignationSource { get; init; } = DesignationSource.Screen;
+
     /// <summary>形ごとの、ワークを運ぶキャリアの種類（決めたものだけ）。</summary>
     public IReadOnlyDictionary<WorkForm, CarrierTypeId> Carriers { get; init; } = new Dictionary<WorkForm, CarrierTypeId>();
 
@@ -65,6 +68,9 @@ internal interface IWorkSettingsRepository
 
     /// <summary>その形のワークを運ぶキャリアの種類を残す（決めてあれば書き換える）。</summary>
     Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken);
+
+    /// <summary>入庫したワークに指定するのはだれかを残す。</summary>
+    Task SaveDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -146,6 +152,24 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public IReadOnlyList<FrameTypeId> FrameTypes() => _settings.FrameTypes;
 
     public IReadOnlyList<DeviceWorkSetting> DeviceSettings() => _settings.Devices;
+
+    DesignationSource IWorkSettings.DesignationSource() => _settings.DesignationSource;
+
+    public Task<WorkSettingChangeResult> SetDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken)
+    {
+        if (!Enum.IsDefined(source))
+        {
+            throw new ArgumentOutOfRangeException(nameof(source), source, "知らない、指定するもとです。");
+        }
+
+        return ChangeAsync(
+            async current =>
+            {
+                await repository.SaveDesignationSourceAsync(source, cancellationToken).ConfigureAwait(false);
+                return (WorkSettingChangeResult.Saved, current with { DesignationSource = source });
+            },
+            cancellationToken);
+    }
 
     public WorkCarrier CarrierFor(WorkForm form)
     {

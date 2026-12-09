@@ -14,9 +14,12 @@ internal sealed record WorksScreenState(IReadOnlyList<WorkRecord> Works, IReadOn
     /// <summary>所在を直すときに選べる装置（ワークを扱うもの。シリアルナンバーの順）。</summary>
     public IReadOnlyList<DeviceSerialNumber> Devices { get; init; } = [];
 
+    /// <summary>入庫したワークに指定するのはだれか（上位システムなら、画面では指定しない）。</summary>
+    public DesignationSource DesignationSource { get; init; } = DesignationSource.Screen;
+
     public bool Equals(WorksScreenState? other) =>
         other is not null && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
-        && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices);
+        && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource;
 
     public override int GetHashCode() => HashCode.Combine(Works.Count, Recipes.Count, Sizes.Count);
 }
@@ -32,6 +35,9 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     /// <summary>所在を直すときに選べる装置。</summary>
     public IReadOnlyList<string> Devices { get; init; } = [];
 
+    /// <summary>入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。</summary>
+    public string DesignationSource { get; init; } = "screen";
+
     public static WorksSnapshot From(long version, WorksScreenState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -39,12 +45,13 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
         {
             Loaders = [.. state.Loaders.Select(l => l.Value)],
             Devices = [.. state.Devices.Select(d => d.Value)],
+            DesignationSource = ConfigurationSnapshot.SourceText(state.DesignationSource),
         };
     }
 
     public bool Equals(WorksSnapshot? other) =>
         other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
-        && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices);
+        && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource;
 
     public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
 }

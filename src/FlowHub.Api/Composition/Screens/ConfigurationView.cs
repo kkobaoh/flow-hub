@@ -23,6 +23,9 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>そのまま搬送するワークを運ぶキャリアの種類。</summary>
     public WorkCarrier BareCarrier { get; init; } = WorkCarrier.NotSet;
 
+    /// <summary>入庫したワークに指定するのはだれか。</summary>
+    public DesignationSource DesignationSource { get; init; } = DesignationSource.Screen;
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
@@ -32,7 +35,8 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
         && Loaders.SequenceEqual(other.Loaders)
         && Recipes.SequenceEqual(other.Recipes)
         && FramedCarrier == other.FramedCarrier
-        && BareCarrier == other.BareCarrier;
+        && BareCarrier == other.BareCarrier
+        && DesignationSource == other.DesignationSource;
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -85,6 +89,9 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>そのまま搬送するワークを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
     public string? BareWorkCarrier { get; init; }
 
+    /// <summary>入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。</summary>
+    public string WorkDesignationSource { get; init; } = "screen";
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -98,8 +105,17 @@ internal sealed record ConfigurationSnapshot(
             Recipes = [.. configuration.Recipes.Select(RecipeWire.From)],
             FramedWorkCarrier = CarrierText(configuration.FramedCarrier),
             BareWorkCarrier = CarrierText(configuration.BareCarrier),
+            WorkDesignationSource = SourceText(configuration.DesignationSource),
         };
     }
+
+    /// <summary>画面へ送る、入庫の指定をするもと。</summary>
+    internal static string SourceText(DesignationSource source) => source switch
+    {
+        DesignationSource.Screen => "screen",
+        DesignationSource.Upstream => "upstream",
+        _ => throw new ArgumentOutOfRangeException(nameof(source), source, "知らない、入庫の指定をするもとです。"),
+    };
 
     private static string? CarrierText(WorkCarrier carrier) => carrier switch
     {
@@ -170,7 +186,8 @@ internal sealed record ConfigurationSnapshot(
         && Loaders.SequenceEqual(other.Loaders)
         && Recipes.SequenceEqual(other.Recipes)
         && FramedWorkCarrier == other.FramedWorkCarrier
-        && BareWorkCarrier == other.BareWorkCarrier;
+        && BareWorkCarrier == other.BareWorkCarrier
+        && WorkDesignationSource == other.WorkDesignationSource;
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }

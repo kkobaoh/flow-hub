@@ -166,6 +166,21 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("work_carriers", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkOptionsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DesignationSource")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("work_options", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRecipeStepRow", b =>
                 {
                     b.Property<string>("WorkId")

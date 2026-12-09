@@ -410,6 +410,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onDeleteFrameType={(name) => operateConfiguration({ kind: 'deleteFrameType', name })}
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
             workCarriers={server.configuration.snapshot.workCarriers}
+            workDesignationSource={server.configuration.snapshot.workDesignationSource}
+            onSetDesignationSource={(source) => operateConfiguration({ kind: 'setDesignationSource', source })}
             onSetWorkCarrier={(form, carrier) => operateConfiguration({ kind: 'setWorkCarrier', form, carrier })}
             onSaveDeviceWork={(existing, setting) => operateConfiguration({ kind: existing ? 'editDeviceWork' : 'addDeviceWork', setting })}
             onDeleteDeviceWork={(device) => operateConfiguration({ kind: 'deleteDeviceWork', device })}
@@ -431,6 +433,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             sizes={server.works.snapshot.sizes}
             loaders={server.works.snapshot.loaders}
             devices={server.works.snapshot.devices}
+            designationSource={server.works.snapshot.designationSource}
             permissions={permissions}
             offline={offline}
             onOperate={async (command) => workNotice(await link.operateWorks(command))}

@@ -148,6 +148,16 @@ public sealed record LoaderNotConfigured : LoaderSettingState
 /// <summary>ローダーの一覧の1行（登録と、ワークの設定）。</summary>
 public sealed record LoaderEntry(LoaderRegistration Registration, LoaderSettingState Setting);
 
+/// <summary>入庫したワークに、レシピ・サイズ・優先度を指定するのはだれか（現場ごとに1つだけ。docs/domain.md「レシピ」）。</summary>
+public enum DesignationSource
+{
+    /// <summary>画面で人が指定する。</summary>
+    Screen,
+
+    /// <summary>上位システムが指定する（画面では指定しない）。</summary>
+    Upstream,
+}
+
 /// <summary>その形のワークを運ぶキャリアの種類。決めていなければ、その形のワークは運ばない（基本の原則2）。</summary>
 public abstract record WorkCarrier
 {
@@ -262,4 +272,11 @@ public interface IWorkSettings
 
     /// <summary>その形のワークを運ぶキャリアの種類を決める（変えるときも）。</summary>
     Task<WorkSettingChangeResult> SetCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken);
+
+    /// <summary>入庫したワークに指定するのはだれか（決めていなければ画面）。</summary>
+    DesignationSource DesignationSource();
+
+    /// <summary>入庫したワークに指定するのはだれかを決める。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">決めた値でないとき。</exception>
+    Task<WorkSettingChangeResult> SetDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken);
 }

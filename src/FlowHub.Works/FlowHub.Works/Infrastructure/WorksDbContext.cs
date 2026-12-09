@@ -40,6 +40,15 @@ internal sealed class LoaderWorkSettingRow
     public int Capacity { get; set; }
 }
 
+/// <summary>ワークの管理の現場の設定（1 行だけ）。</summary>
+internal sealed class WorkOptionsRow
+{
+    public int Id { get; set; }
+
+    /// <summary>入庫したワークに指定するのはだれか（<see cref="Contracts.DesignationSource"/> の名前）。</summary>
+    public string DesignationSource { get; set; } = string.Empty;
+}
+
 /// <summary>形ごとの、ワークを運ぶキャリアの種類（決めた形だけ）。</summary>
 internal sealed class WorkCarrierRow
 {
@@ -88,6 +97,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
 
     public DbSet<WorkCarrierRow> Carriers => Set<WorkCarrierRow>();
 
+    public DbSet<WorkOptionsRow> Options => Set<WorkOptionsRow>();
+
     public DbSet<RecipeStepDeviceRow> RecipeStepDevices => Set<RecipeStepDeviceRow>();
 
     public DbSet<WorkRow> Works => Set<WorkRow>();
@@ -132,6 +143,14 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(l => l.LoaderSerialNumber).HasMaxLength(100);
             entity.Property(l => l.Input).HasMaxLength(20);
             entity.Property(l => l.Output).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<WorkOptionsRow>(entity =>
+        {
+            entity.ToTable("work_options");
+            entity.HasKey(o => o.Id);
+            entity.Property(o => o.Id).ValueGeneratedNever();
+            entity.Property(o => o.DesignationSource).HasMaxLength(20);
         });
 
         modelBuilder.Entity<WorkCarrierRow>(entity =>

@@ -94,6 +94,7 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         var recipes = await context.Recipes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var recipeDevices = await context.RecipeStepDevices.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var carriers = await context.Carriers.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var options = await context.Options.FindAsync([OptionsId], cancellationToken).ConfigureAwait(false);
         return new WorkSettingsSnapshot(
             [.. sizes.Select(row => new WorkSizeId(row.Id))],
             [.. frameTypes.Select(row => new FrameTypeId(row.Id))],
@@ -114,7 +115,24 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
                     .OrderBy(g => g.Key)
                     .Select(g => new RecipeStep([.. g.OrderBy(d => d.Position).Select(d => new RecipeStepDevice(new DeviceSerialNumber(d.DeviceSerialNumber), new DeviceDataName(d.DeviceData)))]))]))],
             Carriers = carriers.ToDictionary(row => Enum.Parse<WorkForm>(row.Form), row => new CarrierTypeId(row.Carrier)),
+            DesignationSource = options is null ? DesignationSource.Screen : Enum.Parse<DesignationSource>(options.DesignationSource),
         };
+    }
+
+    private const int OptionsId = 1;
+
+    public async Task SaveDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var row = await context.Options.FindAsync([OptionsId], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new WorkOptionsRow { Id = OptionsId };
+            context.Options.Add(row);
+        }
+
+        row.DesignationSource = source.ToString();
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken)

@@ -184,6 +184,12 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 return DesignationResult.AlreadyDesignated;
             }
 
+            // 上位システムが指定する現場では、画面からは指定しない（ぶつからないように。docs/domain.md「レシピ」）
+            if (settings.DesignationSource() == DesignationSource.Upstream)
+            {
+                return DesignationResult.DesignatedByUpstream;
+            }
+
             if (settings.Recipes().FirstOrDefault(r => r.Id == recipe) is not { } found)
             {
                 return DesignationResult.RecipeNotFound;

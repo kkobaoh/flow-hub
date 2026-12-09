@@ -153,6 +153,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
     stationSelection: world.stationSelection,
     plateCarrier: world.plateCarrier,
     workCarriers: { ...world.workCarriers },
+    workDesignationSource: world.workDesignationSource,
   };
 }
 

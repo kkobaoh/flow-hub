@@ -39,6 +39,7 @@ const wire = {
   sizes: ['12インチ'],
   loaders: ['LD0001'],
   devices: ['FR0001'],
+  designationSource: 'screen',
 };
 
 describe('parseWorks', () => {
@@ -68,6 +69,7 @@ describe('parseWorks', () => {
   it.each([
     ['番号がない', { ...wire, version: undefined }],
     ['ローダーの並びがない', { ...wire, loaders: undefined }],
+    ['知らない入庫の指定をするもと', { ...wire, designationSource: 'robot' }],
     ['知らない進み具合', { ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
     ['知らない所在', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
     ['AGV の中なのに搬送がない', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],

@@ -50,7 +50,7 @@ import {
   STATION_SELECTIONS,
   type Variety,
 } from '../features/tool/config';
-import type { WorkCarriers } from '../features/tool/api/configurationSnapshot';
+import type { DesignationSource, WorkCarriers } from '../features/tool/api/configurationSnapshot';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, darkButton, field, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { byIdNumber } from '../shared/utils/listing';
@@ -81,6 +81,8 @@ export interface ToolSettingsPageProps {
   readonly recipes: readonly RecipeConfig[];
   /** ワークの形ごとの、運ぶキャリアの種類。 */
   readonly workCarriers: WorkCarriers;
+  /** 入庫したワークに指定するのはだれか。 */
+  readonly workDesignationSource: DesignationSource;
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -97,6 +99,7 @@ export interface ToolSettingsPageProps {
   readonly onDeletePlateType: (id: string) => Promise<string | null>;
   readonly onSetPlateCarrier: (carrier: string) => Promise<string | null>;
   readonly onSetWorkCarrier: (form: 'framed' | 'bare', carrier: string) => Promise<string | null>;
+  readonly onSetDesignationSource: (source: DesignationSource) => Promise<string | null>;
   readonly onSaveVariety: (original: string | null, variety: { readonly name: string; readonly kind: string }) => Promise<string | null>;
   readonly onDeleteVariety: (name: string) => Promise<string | null>;
   readonly onAddId: (variety: string, id: string) => Promise<string | null>;
@@ -365,6 +368,19 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
         </Table>
       )}
 
+      {tab === 'recipe' && (
+        <div className="flex flex-col gap-1.5">
+          <Choice
+            label="入庫したワークに指定するのは"
+            value={props.workDesignationSource === 'upstream' ? '上位システム' : '画面'}
+            options={['画面', '上位システム']}
+            unselected={false}
+            disabled={!serverEnabled || !canEdit}
+            onChange={(source) => void send(() => props.onSetDesignationSource(source === '上位システム' ? 'upstream' : 'screen'))}
+          />
+          <p className="m-0 text-[13px] text-ink-muted">入庫したワークにレシピ・サイズ・優先度を指定するのは、現場ごとに画面か上位システムのどちらか1つです。上位システムにすると、「ワーク」の画面では指定できません。</p>
+        </div>
+      )}
       {tab === 'recipe' && (
         <Table
           note="レシピは、ワークを運ぶ装置の順と、装置ごとのデバイスデータの名前です。工程には、ワークを扱う装置で、装置の種類が同じものだけを並べられます。前の工程の装置が出す形と、次の工程の装置が受け取る形が合わないレシピは保存できません。直しても、加工の途中のワークは入庫したときのレシピのままです。"

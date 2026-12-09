@@ -1464,10 +1464,15 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var framed = await OperateAsync(client, "/configuration/work-carriers/framed", """{ "carrier": "frame-carrier" }""");
         var blank = await OperateAsync(client, "/configuration/work-carriers/bare", """{ "carrier": " " }""");
         var unknownForm = await OperateAsync(client, "/configuration/work-carriers/boxed", """{ "carrier": "x" }""");
+        var upstream = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "upstream" }""");
+        var badSource = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "robot" }""");
 
         Assert.Equal((HttpStatusCode.OK, "saved"), framed);
         Assert.Equal(HttpStatusCode.BadRequest, blank.Status);
         Assert.Equal(HttpStatusCode.BadRequest, unknownForm.Status);
+        Assert.Equal((HttpStatusCode.OK, "saved"), upstream);
+        Assert.Equal(HttpStatusCode.BadRequest, badSource.Status);
+        Assert.Equal(DesignationSource.Upstream, system.WorkSettings.DesignationSource());
         Assert.Equal(WorkCarrier.Of(new CarrierTypeId("frame-carrier")), system.WorkSettings.CarrierFor(WorkForm.Framed));
         Assert.Equal(WorkCarrier.NotSet, system.WorkSettings.CarrierFor(WorkForm.Bare));
         Assert.Contains(new CarrierTypeId("frame-carrier"), FlowHubSystem.CarrierTypes(system.Consumables, system.WorkSettings)); // AGV に付けるキャリアの種類の候補に入る

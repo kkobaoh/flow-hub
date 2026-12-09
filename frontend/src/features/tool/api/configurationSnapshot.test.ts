@@ -25,6 +25,7 @@ const wire = {
   recipes: [{ id: 'R1', steps: [[{ serialNumber: 'AA0001', deviceData: 'cut-12' }]] }],
   framedWorkCarrier: 'frame-carrier',
   bareWorkCarrier: null,
+  workDesignationSource: 'upstream',
 };
 
 describe('parseConfiguration', () => {
@@ -56,6 +57,7 @@ describe('parseConfiguration', () => {
       ],
       recipes: [{ id: 'R1', steps: [[{ device: 'AA0001', data: 'cut-12' }]] }],
       workCarriers: { framed: 'frame-carrier', bare: null },
+      workDesignationSource: 'upstream',
     });
   });
 
@@ -88,6 +90,7 @@ describe('parseConfiguration', () => {
     ['ローダーの形が違う', { ...wire, loaders: [{ serialNumber: 'LD0001', panel: 'L1', input: 'box', output: 'bare', capacity: 1 }] }],
     ['ローダーの受け渡しパネルがない', { ...wire, loaders: [{ serialNumber: 'LD0001', input: 'bare', output: 'bare', capacity: 1 }] }],
     ['ワークを運ぶキャリアの種類がない', { ...wire, bareWorkCarrier: undefined }],
+    ['知らない入庫の指定をするもと', { ...wire, workDesignationSource: 'robot' }],
     ['ワークを運ぶキャリアの種類が空', { ...wire, framedWorkCarrier: '' }],
     ['装置のワークの持てる数が 0', { ...wire, deviceWorkSettings: [{ serialNumber: 'AA0001', input: 'bare', output: 'bare', capacity: 0 }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
@@ -117,6 +120,7 @@ describe('configurationRequest', () => {
     expect(configurationNotice({ kind: 'deleteDevice', id: 'DC0001' }, 'kindConflict')).toContain('レシピでほかの装置と同じ工程に並んでいて');
     expect(configurationRequest({ kind: 'setWorkCarrier', form: 'framed', carrier: 'F' })).toEqual({ path: '/configuration/work-carriers/framed', body: { carrier: 'F' } });
     expect(configurationRequest({ kind: 'setWorkCarrier', form: 'bare', carrier: 'B' })).toEqual({ path: '/configuration/work-carriers/bare', body: { carrier: 'B' } });
+    expect(configurationRequest({ kind: 'setDesignationSource', source: 'upstream' })).toEqual({ path: '/configuration/work-designation-source', body: { source: 'upstream' } });
     expect(configurationNotice({ kind: 'editPlateType', id: 'PL', capacity: 1 }, 'exceedsStockerSetting')).toBe(
       'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。',
     );

@@ -63,6 +63,18 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task 入庫の指定をするもとは開き直しても残る()
+    {
+        var settings = await OpenAsync(await DevicesAsync());
+        Assert.Equal(DesignationSource.Screen, settings.DesignationSource());
+        await settings.SetDesignationSourceAsync(DesignationSource.Upstream, Token);
+
+        var reopened = await OpenAsync(await DevicesAsync());
+
+        Assert.Equal(DesignationSource.Upstream, reopened.DesignationSource());
+    }
+
+    [Fact]
     public async Task ワークを運ぶキャリアの種類は開き直しても残る()
     {
         var settings = await OpenAsync(await DevicesAsync());

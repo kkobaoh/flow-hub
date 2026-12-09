@@ -25,6 +25,8 @@ const meta = {
     onSetPlateCarrier: () => Promise.resolve(null),
     workCarriers: { framed: '[キャリアの種類F]', bare: null },
     onSetWorkCarrier: () => Promise.resolve(null),
+    workDesignationSource: 'screen',
+    onSetDesignationSource: () => Promise.resolve(null),
     onSaveVariety: () => Promise.resolve(null),
     onDeleteVariety: () => Promise.resolve(null),
     onAddId: () => Promise.resolve(null),

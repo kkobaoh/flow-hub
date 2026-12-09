@@ -21,7 +21,7 @@ const designated: WorkView = {
 function setup(overrides: Partial<WorksPageProps> = {}) {
   const onOperate = vi.fn(() => Promise.resolve<string | null>(null));
   const view = render(
-    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
+    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
   );
   return { ...view, onOperate };
 }
@@ -96,6 +96,14 @@ describe('WorksPage（ワーク）', () => {
     click(byText(row(container, 'W-1'), '優先度を変える'));
     await clickAndWait(byText(dialog(container), '優先度を保存する'));
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('そのワークは、もう指定してあります。');
+  });
+});
+
+describe('WorksPage（上位システムが指定する現場）', () => {
+  it('指定するを出さず、上位システムが指定すると書く', () => {
+    const { container } = setup({ designationSource: 'upstream' });
+    expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
+    expect(container.textContent).toContain('上位システムが行います');
   });
 });
 

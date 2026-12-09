@@ -32,7 +32,12 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly recipes: readonly RecipeConfig[];
   /** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null）。 */
   readonly workCarriers: WorkCarriers;
+  /** 入庫したワークに指定するのはだれか（screen：画面、upstream：上位システム）。 */
+  readonly workDesignationSource: DesignationSource;
 }
+
+/** 入庫したワークに指定するのはだれか。 */
+export type DesignationSource = 'screen' | 'upstream';
 
 /** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null。決めていない形のワークは運ばない）。 */
 export interface WorkCarriers {
@@ -249,11 +254,19 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         }),
       };
     }),
+    workDesignationSource: designationSource(value.workDesignationSource),
     workCarriers: {
       framed: value.framedWorkCarrier === null ? null : text(value.framedWorkCarrier, 'フレームに載っているワークを運ぶキャリアの種類'),
       bare: value.bareWorkCarrier === null ? null : text(value.bareWorkCarrier, 'そのまま搬送するワークを運ぶキャリアの種類'),
     },
   };
+}
+
+function designationSource(value: unknown): DesignationSource {
+  if (value !== 'screen' && value !== 'upstream') {
+    throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
+  }
+  return value;
 }
 
 function workForm(value: unknown, what: string): 'framed' | 'bare' {
@@ -271,6 +284,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'deletePlateType'; readonly id: string }
   | { readonly kind: 'setPlateCarrier'; readonly carrier: string }
   | { readonly kind: 'setWorkCarrier'; readonly form: 'framed' | 'bare'; readonly carrier: string }
+  | { readonly kind: 'setDesignationSource'; readonly source: DesignationSource }
   | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
@@ -351,6 +365,8 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: '/configuration/plate-carrier', body: { carrier: command.carrier } };
     case 'setWorkCarrier':
       return { path: `/configuration/work-carriers/${command.form}`, body: { carrier: command.carrier } };
+    case 'setDesignationSource':
+      return { path: '/configuration/work-designation-source', body: { source: command.source } };
     case 'addVariety':
       return { path: '/configuration/varieties', body: { id: command.name, kind: command.consumableKind } };
     case 'editVariety':
@@ -512,6 +528,8 @@ function subjectOf(command: ConfigurationCommand): string {
       return 'プレートを運ぶキャリアの種類';
     case 'setWorkCarrier':
       return 'ワークを運ぶキャリアの種類';
+    case 'setDesignationSource':
+      return '入庫の指定をするもと';
     case 'addVariety':
     case 'editVariety':
     case 'deleteVariety':

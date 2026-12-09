@@ -43,6 +43,7 @@ export interface MockWorld {
   plateTypes: { id: string; capacity: number }[];
   plateCarrier: string | null;
   workCarriers: { framed: string | null; bare: string | null };
+  workDesignationSource: 'screen' | 'upstream';
   varieties: { name: string; kind: string; expected: string[] }[];
   devices: { id: string; panel: string; slots: number[]; setting: Record<string, number>; priorities?: Record<string, number>; ranks: { stocker: number; slot: number; rank: number }[]; platePlaces?: number; kind?: string }[];
   stations: { id: string; panel: string; kinds: string[] }[];
@@ -104,6 +105,7 @@ export function createMockWorld(): MockWorld {
     plateTypes: [],
     plateCarrier: null,
     workCarriers: { framed: null, bare: null },
+    workDesignationSource: 'screen',
     varieties: [
       { name: 'DR-5', kind: 'peeler', expected: ['T-0901', 'T-0902']},
       { name: 'DR-8', kind: 'peeler', expected: []},

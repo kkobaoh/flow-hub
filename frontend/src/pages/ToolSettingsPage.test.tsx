@@ -28,6 +28,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onDeletePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
     onSetPlateCarrier: vi.fn(() => Promise.resolve<string | null>(null)),
     onSetWorkCarrier: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSetDesignationSource: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onAddId: vi.fn(() => Promise.resolve<string | null>(null)),
@@ -64,6 +65,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       loaders={[]}
       recipes={[]}
       workCarriers={{ framed: null, bare: null }}
+      workDesignationSource="screen"
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -470,6 +472,18 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(container, '決める'));
 
     expect(onSetPlateCarrier).toHaveBeenCalledWith('plate-carrier');
+  });
+
+  it('レシピのタブで、入庫したワークに指定するのを上位システムにする', async () => {
+    const { container, onSetDesignationSource } = setup();
+
+    click(tab(container, 'レシピ'));
+    await act(async () => {
+      change(select(container, '入庫したワークに指定するのは'), '上位システム');
+      await Promise.resolve();
+    });
+
+    expect(onSetDesignationSource).toHaveBeenCalledWith('upstream');
   });
 
   it('ワークを運ぶキャリアの種類を、形ごとに決める（決めていない形は、運べないと出す）', async () => {

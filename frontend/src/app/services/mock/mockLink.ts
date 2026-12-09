@@ -48,6 +48,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
         sizes: [...world.workSizes].sort(),
         loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
         devices: world.deviceWorkSettings.map((d) => d.device).sort(),
+        designationSource: world.workDesignationSource,
       });
     }
   };
@@ -414,6 +415,9 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
       if (work.designation !== null) {
         return 'alreadyDesignated';
       }
+      if (world.workDesignationSource === 'upstream') {
+        return 'designatedByUpstream';
+      }
       world.works = [...others, { ...work, designation: { recipe: command.recipe, size: command.size, priority: command.priority, completedSteps: 0, totalSteps: world.recipes.find((r) => r.id === command.recipe)?.steps.length ?? 0 } }];
       return 'designated';
     case 'priority':
@@ -614,6 +618,9 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
       return 'saved';
     case 'setWorkCarrier':
       world.workCarriers[command.form] = command.carrier;
+      return 'saved';
+    case 'setDesignationSource':
+      world.workDesignationSource = command.source;
       return 'saved';
     case 'addVariety':
       if (variety(command.name) !== undefined) {

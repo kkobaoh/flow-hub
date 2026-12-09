@@ -70,6 +70,21 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task 上位システムが指定する現場では画面から指定しない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+        Assert.Equal(DesignationSource.Screen, f.Settings.DesignationSource());
+
+        await f.Settings.SetDesignationSourceAsync(DesignationSource.Upstream, Token);
+        var refused = await f.Ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R2"), new WorkSizeId("12インチ"), WorkPriority.None, Token);
+
+        Assert.Equal(DesignationResult.DesignatedByUpstream, refused);
+        Assert.IsType<AwaitingDesignation>(Assert.Single(f.Ledger.Works()).Stage);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Settings.SetDesignationSourceAsync((DesignationSource)9, Token));
+    }
+
+    [Fact]
     public async Task 読めないときと同じIDがあるときは仮のIDを通し番号で付けて知らせる()
     {
         var f = await SetupAsync();

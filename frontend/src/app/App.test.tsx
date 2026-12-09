@@ -466,6 +466,7 @@ describe('App', () => {
         loaders: [],
         recipes: [],
         workCarriers: { framed: null, bare: null },
+        workDesignationSource: 'screen',
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');

@@ -377,11 +377,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(app);
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
-        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes(), FramedCarrier = WorkSettings.CarrierFor(WorkForm.Framed), BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare) },
+        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes(), FramedCarrier = WorkSettings.CarrierFor(WorkForm.Framed), BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare), DesignationSource = WorkSettings.DesignationSource() },
             () => new WorksScreenState(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())
             {
                 Loaders = [.. WorkSettings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
                 Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
+                DesignationSource = WorkSettings.DesignationSource(),
             }));
         _screen = screen;
 

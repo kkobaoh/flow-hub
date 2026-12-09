@@ -16,6 +16,8 @@ export interface WorksPageProps {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
+  /** 入庫したワークに指定するのはだれか（upstream なら、この画面では指定しない）。 */
+  readonly designationSource: 'screen' | 'upstream';
   readonly permissions: Permissions;
   /** サーバーとつながっていない（操作できない）。 */
   readonly offline: boolean;
@@ -71,6 +73,7 @@ export function WorksPage(props: WorksPageProps) {
       <section className={section}>
         <p className={note}>
           ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
+          {props.designationSource === 'upstream' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
         </p>
         {notice !== null && (
           <p role="alert" className="m-0 text-sm font-bold text-attention">
@@ -107,9 +110,11 @@ export function WorksPage(props: WorksPageProps) {
                   <td className="px-3 py-1.5">
                     <RowActions reason={null}>
                       {w.designation === null ? (
-                        <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w })} className={plainButton}>
-                          指定する
-                        </button>
+                        props.designationSource === 'screen' && (
+                          <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w })} className={plainButton}>
+                            指定する
+                          </button>
+                        )
                       ) : (
                         <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w })} className={plainButton}>
                           優先度を変える
