@@ -33,9 +33,9 @@ public class WorkEquipmentSimulatorTests
             Task.FromResult(TransferReportResult.NotGranted);
     }
 
-    private static async Task<(WorkEquipmentSimulator Simulator, IWorkLedger Ledger)> SetupAsync()
+    private static async Task<(WorkEquipmentSimulator Simulator, IWorkLedger Ledger)> SetupAsync(TimeProvider? clock = null, Func<CancellationToken, Task>? afterNotified = null)
     {
-        var time = TimeProvider.System;
+        var time = clock ?? TimeProvider.System;
         var equipment = InMemoryEquipment.Create();
         var panels = new HashSet<PanelId> { new("L1"), new("L2") };
         var settings = InMemoryWorks.Create(equipment);
@@ -43,7 +43,7 @@ public class WorkEquipmentSimulatorTests
         await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2")), panels, Token);
         var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), time);
         var simulator = new WorkEquipmentSimulator(new SimulatorOptions(), time, NullLogger<WorkEquipmentSimulator>.Instance);
-        simulator.Attach(new NoDesk(), ledger, settings, _ => Task.CompletedTask);
+        simulator.Attach(new NoDesk(), ledger, settings, afterNotified ?? (_ => Task.CompletedTask));
         return (simulator, ledger);
     }
 
@@ -70,6 +70,26 @@ public class WorkEquipmentSimulatorTests
         await simulator.EnterOnceAsync(Token);
 
         Assert.Equal(["SIM-000001", "SIM-000002"], ledger.Works().Select(w => w.Id.Value));
+    }
+
+    [Fact]
+    public async Task 渡した加工の時間のあとに加工が終わったを知らせ時刻を進めたら知らせ終えるまで待てる()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero));
+        var notified = 0;
+        var (simulator, _) = await SetupAsync(clock, _ => { Interlocked.Increment(ref notified); return Task.CompletedTask; });
+        using var _ = simulator;
+        var fr1 = new DeviceSerialNumber("FR0001");
+        simulator.UseTimings(device => device == fr1 ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(1), _ => TimeSpan.FromMinutes(1));
+
+        await simulator.RequestProcessingAsync(fr1, new WorkId("W-1"), new DeviceDataName("D"), Token);
+        clock.Advance(TimeSpan.FromMinutes(4));
+        await simulator.WhenIdleAsync();
+        Assert.Equal(0, notified);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await simulator.WhenIdleAsync(); // 時刻が来た知らせを、終えるまで待つ
+        Assert.Equal(1, notified);
     }
 
     [Fact]

@@ -27,6 +27,17 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     /// <summary>入庫を止める（組み立てを閉じるとき）。</summary>
     private readonly CancellationTokenSource _stopping = new();
 
+    private readonly Lock _lock = new();
+
+    /// <summary>待っている知らせと、知らせる時刻（時刻を手で進めるときに、知らせ終えるまで待つため）。</summary>
+    private readonly Dictionary<Task, DateTimeOffset> _running = [];
+
+    /// <summary>装置ごとの加工の時間（既定は設定の <see cref="SimulatorOptions.WorkProcessingDelay"/>）。</summary>
+    private Func<DeviceSerialNumber, TimeSpan> _processingTime = _ => options.WorkProcessingDelay;
+
+    /// <summary>ローダーごとの、出庫したワークを取り出すまでの時間（既定は設定の <see cref="SimulatorOptions.WorkTakeOutDelay"/>）。</summary>
+    private Func<LoaderSerialNumber, TimeSpan> _takeOutTime = _ => options.WorkTakeOutDelay;
+
     /// <summary>入庫するワークの ID の通し番号（記録にある ID は飛ばす）。</summary>
     private int _nextEntry;
     private Targets? _targets;
@@ -43,6 +54,46 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
         ArgumentNullException.ThrowIfNull(afterNotified);
         _targets = new Targets(transfers, ledger, settings);
         _afterNotified = afterNotified;
+    }
+
+    /// <summary>
+    /// 加工の時間と、取り出すまでの時間を、頼まれるたびに決める関数にする（構成を比べるシミュレーションで、ばらつきを持たせるため）。
+    /// </summary>
+    public void UseTimings(Func<DeviceSerialNumber, TimeSpan> processingTime, Func<LoaderSerialNumber, TimeSpan> takeOutTime)
+    {
+        ArgumentNullException.ThrowIfNull(processingTime);
+        ArgumentNullException.ThrowIfNull(takeOutTime);
+        _processingTime = processingTime;
+        _takeOutTime = takeOutTime;
+    }
+
+    /// <summary>
+    /// 知らせる時刻が来た知らせが、すべて終わるまで待つ。時刻を手で進めるとき（テスト、早送りのシミュレーション）に、進めたあとで呼ぶ。
+    /// </summary>
+    public async Task WhenIdleAsync()
+    {
+        // 知らせの中で次の知らせを足すことがあるので、時刻が来た知らせがなくなるまで繰り返す。まだ時刻が来ていない知らせは待たない
+        while (true)
+        {
+            Task[] due;
+            lock (_lock)
+            {
+                foreach (var done in _running.Keys.Where(task => task.IsCompleted).ToArray())
+                {
+                    _running.Remove(done);
+                }
+
+                var now = timeProvider.GetUtcNow();
+                due = [.. _running.Where(r => r.Value <= now).Select(r => r.Key)];
+            }
+
+            if (due.Length == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(due).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     public void Dispose()
@@ -162,7 +213,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
             if (side == TransferSide.Unload)
             {
                 // 出庫したワークは、人があとで取り出す。取り出したら、次の出庫を受け入れられる
-                await Later(work.Value, options.WorkTakeOutDelay, async (t, ct) =>
+                await Later(work.Value, _takeOutTime(loader), async (t, ct) =>
                 {
                     await t.Ledger.ReportTakenOutAsync(loader, work, ct).ConfigureAwait(false);
                     await t.Ledger.ReportLoaderAcceptingAsync(loader, ct).ConfigureAwait(false);
@@ -172,7 +223,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
 
     public async Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
     {
-        await Later(work.Value, options.WorkProcessingDelay, (targets, token) => targets.Ledger.ReportProcessingFinishedAsync(device, work, token)).ConfigureAwait(false);
+        await Later(work.Value, _processingTime(device), (targets, token) => targets.Ledger.ReportProcessingFinishedAsync(device, work, token)).ConfigureAwait(false);
         return ProcessingAnswer.Accepted;
     }
 
@@ -181,7 +232,11 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     private Task Later(string subject, TimeSpan delay, Func<Targets, CancellationToken, Task> notify)
     {
         var targets = Targets_;
-        _ = RunAsync(subject, delay, targets, notify);
+        lock (_lock)
+        {
+            _running[RunAsync(subject, delay, targets, notify)] = timeProvider.GetUtcNow() + delay;
+        }
+
         return Task.CompletedTask;
     }
 

@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
 using FlowHub.Equipment;
+using FlowHub.Equipment.Contracts;
 using FlowHub.Equipment.Application;
 using FlowHub.WorkPlanning.Application;
 using FlowHub.WorkPlanning.Contracts;
@@ -365,7 +366,16 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// 装置・ステーション・上位システムのシミュレーターが、通知する時刻が来た頼みを通知し終えるまで待つ。
     /// 時刻を手で進めるとき（早送りのシミュレーション）に、進めたあとで呼ぶ。
     /// </summary>
-    public Task WhenSimulatorIdleAsync() => _simulator?.WhenIdleAsync() ?? Task.CompletedTask;
+    public async Task WhenSimulatorIdleAsync()
+    {
+        // 待ち時間はどれも 0 より長いので、待ち終えた知らせが足した次の知らせは、まだ時刻が来ていない（2つを順に待てば足りる）
+        await (_simulator?.WhenIdleAsync() ?? Task.CompletedTask).ConfigureAwait(false);
+        await (_workGateway?.WhenIdleAsync() ?? Task.CompletedTask).ConfigureAwait(false);
+    }
+
+    /// <summary>ワークの装置とローダーの仮の相手の、加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にする（構成を比べるシミュレーション）。</summary>
+    public void UseWorkEquipmentTimings(Func<DeviceSerialNumber, TimeSpan> processingTime, Func<LoaderSerialNumber, TimeSpan> takeOutTime) =>
+        (_workGateway ?? throw new InvalidOperationException("ワークの装置とローダーの仮の相手がありません。")).UseTimings(processingTime, takeOutTime);
 
     public Task AfterWorkAsync(CancellationToken cancellationToken) =>
         AfterWorkFailures.RunAsync(DeliverAndPublishAsync, Notices, _logger, cancellationToken);
