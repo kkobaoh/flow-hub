@@ -167,7 +167,8 @@ POST /agv/{agvSerialNumber}/notifications
 ### 充電残量の通知
 
 ```json
-{ "type": "battery", "percent": 57 }
+{ "type": "battery", "percent": 57, "charging": true }
 ```
 
-- 残量が変わったときに送る。`percent` は 0〜100 の整数。
+- 残量か、充電しているかが変わったときに送る。`percent` は 0〜100 の整数。
+- `charging` は、充電ピンから充電している（電流が流れている）か（2026-12-09 に追加。docs/domain.md「充電しているかの見分け方」）。省略できる（改修前の AGV）。省略したら、システムは充電しているかを「わからない」として扱い、前に届いた値も使わない。
