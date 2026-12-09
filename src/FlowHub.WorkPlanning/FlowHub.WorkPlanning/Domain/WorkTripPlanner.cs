@@ -4,54 +4,11 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.WorkPlanning.Domain;
 
-/// <summary>ワークを運ぶ先（装置か、ローダー）。</summary>
-internal abstract record WorkDestination
-{
-    private protected WorkDestination()
-    {
-    }
-
-    /// <summary>シリアルナンバー（同じ条件のときの並べ順に使う）。</summary>
-    public abstract string SerialNumber { get; }
-
-    public static WorkDestination ToDevice(DeviceSerialNumber device) => new DeviceDestination(device);
-
-    public static WorkDestination ToLoader(LoaderSerialNumber loader) => new LoaderDestination(loader);
-}
-
-/// <summary>装置へ（レシピの次の工程）。</summary>
-internal sealed record DeviceDestination : WorkDestination
-{
-    internal DeviceDestination(DeviceSerialNumber device)
-    {
-        ArgumentNullException.ThrowIfNull(device);
-        Device = device;
-    }
-
-    public DeviceSerialNumber Device { get; }
-
-    public override string SerialNumber => Device.Value;
-}
-
-/// <summary>ローダーへ（出庫。入庫したローダーへ戻す）。</summary>
-internal sealed record LoaderDestination : WorkDestination
-{
-    internal LoaderDestination(LoaderSerialNumber loader)
-    {
-        ArgumentNullException.ThrowIfNull(loader);
-        Loader = loader;
-    }
-
-    public LoaderSerialNumber Loader { get; }
-
-    public override string SerialNumber => Loader.Value;
-}
-
 /// <summary>
 /// 運ぶ先の「受け入れできる」（ローダーでは「出庫を受け入れできる」）の知らせ。知らせ1回で、ワークを1個運ぶ（2026-12-09 に決定）。
 /// </summary>
 /// <param name="Since">知らせを受けた時刻。</param>
-internal sealed record DestinationPull(WorkDestination Destination, DateTimeOffset Since);
+internal sealed record DestinationPull(WorkAcceptor Destination, DateTimeOffset Since);
 
 /// <summary>運ばれるのを待っているワーク（いまいる場所の知らせがそろい、まだ搬送を頼んでいないもの）。</summary>
 internal sealed record WaitingWork
@@ -60,7 +17,7 @@ internal sealed record WaitingWork
     /// <param name="enteredAt">入庫した時刻。</param>
     /// <param name="candidates">運ぶ先の候補（レシピの次の工程の装置、または入庫したローダー）。1つ以上。</param>
     /// <exception cref="ArgumentException">運ぶ先の候補がないか、同じ候補が重なっているとき。</exception>
-    public WaitingWork(WorkId work, WorkPriority priority, DateTimeOffset waitingSince, DateTimeOffset enteredAt, IReadOnlyList<WorkDestination> candidates)
+    public WaitingWork(WorkId work, WorkPriority priority, DateTimeOffset waitingSince, DateTimeOffset enteredAt, IReadOnlyList<WorkAcceptor> candidates)
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(priority);
@@ -90,7 +47,7 @@ internal sealed record WaitingWork
 
     public DateTimeOffset EnteredAt { get; }
 
-    public IReadOnlyList<WorkDestination> Candidates { get; }
+    public IReadOnlyList<WorkAcceptor> Candidates { get; }
 }
 
 /// <summary>頼む搬送（選んだ理由の距離と、知らせた時刻を添える。基本の原則5）。</summary>
@@ -98,7 +55,7 @@ internal sealed record WaitingWork
 /// <param name="PulledAt">運ぶ先が受け入れできると知らせた時刻（選んだ理由）。</param>
 internal sealed record PlannedWorkTrip(
     WorkId Work,
-    WorkDestination Destination,
+    WorkAcceptor Destination,
     TransportPriority Priority,
     DateTimeOffset NeededBy,
     int DistanceMillimeters,
@@ -133,7 +90,7 @@ internal static class WorkTripPlanner
     public static WorkTripPlan Plan(
         IReadOnlyList<WaitingWork> works,
         IReadOnlyList<DestinationPull> pulls,
-        Func<WorkId, WorkDestination, TravelDistance> distance)
+        Func<WorkId, WorkAcceptor, TravelDistance> distance)
     {
         ArgumentNullException.ThrowIfNull(works);
         ArgumentNullException.ThrowIfNull(pulls);
@@ -166,7 +123,7 @@ internal static class WorkTripPlanner
                 .Select(c => (c.Destination, c.Since, Millimeters: ((ReachableDistance)c.Distance).Millimeters))
                 .OrderBy(c => c.Millimeters)
                 .ThenBy(c => c.Since)
-                .ThenBy(c => c.Destination.SerialNumber, StringComparer.Ordinal)
+                .ThenBy(c => SerialNumberOf(c.Destination), StringComparer.Ordinal)
                 .ToList();
             if (reachable.Count == 0)
             {
@@ -187,6 +144,14 @@ internal static class WorkTripPlanner
 
         return new WorkTripPlan(trips, unplanned);
     }
+
+    /// <summary>運ぶ先のシリアルナンバー（同じ条件のときの並べ順）。</summary>
+    public static string SerialNumberOf(WorkAcceptor acceptor) => acceptor switch
+    {
+        DeviceAcceptor { SerialNumber: var device } => device.Value,
+        LoaderAcceptor { SerialNumber: var loader } => loader.Value,
+        _ => throw new ArgumentOutOfRangeException(nameof(acceptor), acceptor, "知らない、受け入れる相手です。"),
+    };
 
     /// <summary>ワークの優先度を、搬送の優先度にする（順位はそのまま、順位なしは順位なし）。</summary>
     public static TransportPriority TransportPriorityOf(WorkPriority priority) => priority switch

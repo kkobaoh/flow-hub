@@ -163,6 +163,7 @@ public enum SignalResult
     NotWorkEquipment,
 }
 
+
 /// <summary>装置の「加工が終わった」を受けた結果。</summary>
 public enum ProcessingFinishedResult
 {
@@ -177,6 +178,9 @@ public enum ProcessingFinishedResult
 
     /// <summary>そのワークは、その装置の上にない。記録は変えない。</summary>
     WorkNotOnDevice,
+
+    /// <summary>その装置に、ワークの設定がない（出す形がわからない）。記録は変えない（基本の原則2）。</summary>
+    DeviceNotHandlingWorks,
 }
 
 /// <summary>ワークの進み具合。</summary>
@@ -207,6 +211,40 @@ public sealed record WorkRecord(WorkId Id, WorkForm Form, WorkLocation Location,
 {
     /// <summary>ID の出どころ（読んだ ID か、仮の ID か）。仮の ID だけ、本当の ID に直せる。</summary>
     public WorkIdOrigin Origin { get; init; } = WorkIdOrigin.Read;
+
+    /// <summary>
+    /// 運ぶ先の候補。運ぶのを待っていなければ空。
+    /// 入庫して指定が済んだワーク（ローダーの上で、まだ工程が終わっていない）は、最初の工程の装置。
+    /// 装置の上で加工が終わったワークは、次の工程の装置（すべての工程が終わったら、入庫したローダー）。
+    /// </summary>
+    public IReadOnlyList<WorkAcceptor> NextAcceptors() => (Stage, Location) switch
+    {
+        (WorkDesignated { CompletedSteps: 0 } designated, OnLoader) => DevicesOf(designated.Recipe.Steps[0]),
+        (WorkDesignated designated, OnDevice { Phase: DeviceWorkPhase.Finished }) => designated.CompletedSteps < designated.Recipe.Steps.Count
+            ? DevicesOf(designated.Recipe.Steps[designated.CompletedSteps])
+            : [WorkAcceptor.Loader(EntryLoader)],
+        _ => [],
+    };
+
+    private static WorkAcceptor[] DevicesOf(RecipeStep step) => [.. step.Devices.Select(d => WorkAcceptor.Device(d.Device))];
+}
+
+/// <summary>運ぶ先の「受け入れできる」の知らせを、ワークのために取っておいたもの（搬送を頼む前に取る。DB に残さない）。</summary>
+public sealed record WorkReservation(WorkId Work, WorkAcceptor Acceptor);
+
+/// <summary>知らせを予約する頼みの結果。</summary>
+public enum ReservationResult
+{
+    Reserved,
+
+    /// <summary>そのワークがないか、運ぶのを待っていない（加工している、もう予約した、など）。</summary>
+    WorkNotWaiting,
+
+    /// <summary>その相手は、そのワークの運ぶ先の候補でない。</summary>
+    NotNextDestination,
+
+    /// <summary>その相手の、まだ使っていない知らせがない（ないか、ほかのワークが予約した）。</summary>
+    AcceptanceNotOpen,
 }
 
 /// <summary>ワークの ID の出どころ。</summary>
@@ -328,6 +366,15 @@ public interface IWorkLedger
     /// <summary>ローダーの「出庫を受け入れできる」を受ける（知らせ1回で1個）。</summary>
     Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
 
-    /// <summary>装置の「加工が終わった」を受ける（加工のリクエストで渡したワークの ID が添えられて届く）。</summary>
+    /// <summary>装置の「加工が終わった」を受ける（加工のリクエストで渡したワークの ID が添えられて届く）。ワークの形は、装置の出す形になる。</summary>
     Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
+
+    /// <summary>予約した知らせ（DB に残さない。再起動したら、知らせはまだ使っていないに戻る）。</summary>
+    IReadOnlyList<WorkReservation> Reservations();
+
+    /// <summary>搬送を頼む前に、運ぶ先の知らせをワークのために予約する（ワークは運ぶ予定になり、ほかのワークはその知らせを使えない）。</summary>
+    Task<ReservationResult> ReserveAsync(WorkId work, WorkAcceptor acceptor, CancellationToken cancellationToken);
+
+    /// <summary>予約を解く（搬送を頼めなかった、割り当て前に取りやめた）。予約がなければ何もしない。</summary>
+    Task ReleaseAsync(WorkId work, CancellationToken cancellationToken);
 }

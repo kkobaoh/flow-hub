@@ -13,6 +13,9 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
     /// <summary>まだ使っていない「受け入れできる」の知らせ（相手ごとに1つまで）。</summary>
     public IReadOnlyList<AcceptanceSignal> Acceptances { get; init; } = [];
 
+    /// <summary>予約した知らせ（ワークごとに1つまで。DB に残さない）。</summary>
+    public IReadOnlyList<WorkReservation> Reservations { get; init; } = [];
+
     public WorkLedgerSnapshot Sorted() => this with { Works = [.. Works.OrderBy(w => w.Id.Value, StringComparer.Ordinal)] };
 }
 
@@ -177,19 +180,22 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             var designated = record with { Stage = new WorkDesignated(found, size, priority, 0), WaitingSince = timeProvider.GetUtcNow() };
             await repository.SaveWorkAsync(designated, cancellationToken).ConfigureAwait(false);
             _ledger = (current with { Works = [.. current.Works.Where(w => w.Id != work), designated] }).Sorted();
-            return DesignationResult.Designated;
         }
         finally
         {
             _gate.Release();
         }
+
+        await PublishWaitingChangedAsync($"work:{work}").ConfigureAwait(false);
+        return DesignationResult.Designated;
     }
 
     public Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(priority);
-        return ChangeAsync(
+        return ChangeAndPublishAsync(
+            $"work:{work}",
             async current =>
             {
                 if (current.Works.FirstOrDefault(w => w.Id == work) is not { } record)
@@ -213,7 +219,8 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     {
         ArgumentNullException.ThrowIfNull(temporary);
         ArgumentNullException.ThrowIfNull(actual);
-        return ChangeAsync(
+        return ChangeAndPublishAsync(
+            $"work:{actual}",
             async current =>
             {
                 if (current.Works.FirstOrDefault(w => w.Id == temporary) is not { } record)
@@ -233,7 +240,13 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
                 var renamed = record with { Id = actual, Origin = WorkIdOrigin.Read };
                 await repository.RenameWorkAsync(temporary, renamed, cancellationToken).ConfigureAwait(false);
-                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != temporary), renamed] });
+
+                // 予約も、新しい ID に付け替える
+                return (WorkChangeResult.Saved, current with
+                {
+                    Works = [.. current.Works.Where(w => w.Id != temporary), renamed],
+                    Reservations = [.. current.Reservations.Select(r => r.Work == temporary ? r with { Work = actual } : r)],
+                });
             },
             cancellationToken);
     }
@@ -241,7 +254,8 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     public Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return ChangeAsync(
+        return ChangeAndPublishAsync(
+            $"work:{work}",
             async current =>
             {
                 if (!current.Works.Any(w => w.Id == work))
@@ -249,8 +263,9 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                     return (WorkChangeResult.NotFound, current);
                 }
 
+                // 予約も解く（取っておいた知らせは、ほかのワークが使える）
                 await repository.DeleteWorkAsync(work, cancellationToken).ConfigureAwait(false);
-                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != work)] });
+                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != work)], Reservations = [.. current.Reservations.Where(r => r.Work != work)] });
             },
             cancellationToken);
     }
@@ -301,20 +316,91 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 throw new InvalidOperationException($"装置 {device} の上のワーク {work} に、レシピの指定がありません。");
             }
 
-            // 工程を1つ進め、待ち始めた時刻を知らせの時刻にする（次の工程へ運ぶのを待つ）
+            // 出す形がわからなければ、推測で決めない（基本の原則2）
+            if (settings.DeviceSettings().FirstOrDefault(d => d.Device == device) is not { } deviceSetting)
+            {
+                return ProcessingFinishedResult.DeviceNotHandlingWorks;
+            }
+
+            // 工程を1つ進め、形を装置の出す形にし、待ち始めた時刻を知らせの時刻にする（次の工程へ運ぶのを待つ）
             var finished = record with
             {
+                Form = deviceSetting.Output,
                 Location = new OnDevice(device, DeviceWorkPhase.Finished),
                 Stage = designated with { CompletedSteps = designated.CompletedSteps + 1 },
                 WaitingSince = timeProvider.GetUtcNow(),
             };
             await repository.SaveWorkAsync(finished, cancellationToken).ConfigureAwait(false);
             _ledger = (current with { Works = [.. current.Works.Where(w => w.Id != work), finished] }).Sorted();
-            return ProcessingFinishedResult.Recorded;
         }
         finally
         {
             _gate.Release();
+        }
+
+        await PublishWaitingChangedAsync($"device:{device}").ConfigureAwait(false);
+        return ProcessingFinishedResult.Recorded;
+    }
+
+    public IReadOnlyList<WorkReservation> Reservations() => _ledger.Reservations;
+
+    public async Task<ReservationResult> ReserveAsync(WorkId work, WorkAcceptor acceptor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(acceptor);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            if (current.Works.FirstOrDefault(w => w.Id == work) is not { } record
+                || record.NextAcceptors().Count == 0
+                || current.Reservations.Any(r => r.Work == work))
+            {
+                return ReservationResult.WorkNotWaiting;
+            }
+
+            if (!record.NextAcceptors().Contains(acceptor))
+            {
+                return ReservationResult.NotNextDestination;
+            }
+
+            if (!current.Acceptances.Any(a => a.Acceptor == acceptor) || current.Reservations.Any(r => r.Acceptor == acceptor))
+            {
+                return ReservationResult.AcceptanceNotOpen;
+            }
+
+            // 予約は DB に残さない（再起動したら、知らせはまだ使っていないに戻る）
+            _ledger = current with { Reservations = [.. current.Reservations, new WorkReservation(work, acceptor)] };
+            return ReservationResult.Reserved;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task ReleaseAsync(WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        bool released;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            released = current.Reservations.Any(r => r.Work == work);
+            if (released)
+            {
+                _ledger = current with { Reservations = [.. current.Reservations.Where(r => r.Work != work)] };
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (released)
+        {
+            await PublishWaitingChangedAsync($"work:{work}").ConfigureAwait(false);
         }
     }
 
@@ -335,12 +421,38 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             var acceptance = new AcceptanceSignal(acceptor, timeProvider.GetUtcNow());
             await repository.SaveAcceptanceAsync(acceptance, cancellationToken).ConfigureAwait(false);
             _ledger = current with { Acceptances = [.. current.Acceptances, acceptance] };
-            return SignalResult.Recorded;
         }
         finally
         {
             _gate.Release();
         }
+
+        await PublishWaitingChangedAsync(acceptor switch
+        {
+            DeviceAcceptor { SerialNumber: var device } => $"device:{device}",
+            LoaderAcceptor { SerialNumber: var loader } => $"loader:{loader}",
+            _ => throw new InvalidOperationException($"知らない、受け入れる相手です（{acceptor}）。"),
+        }).ConfigureAwait(false);
+        return SignalResult.Recorded;
+    }
+
+    /// <summary>運ぶのを待っているワークか知らせが変わったことを、ロックの外で知らせる（保存してから）。</summary>
+    private Task PublishWaitingChangedAsync(string correlation) =>
+        publisher.PublishAsync(new WorkWaitingChanged(EventMetadata.Start(correlation, timeProvider)), CancellationToken.None);
+
+    /// <summary>記録を変え、保存できたら（<see cref="WorkChangeResult.Saved"/>）、ロックの外で知らせる。</summary>
+    private async Task<WorkChangeResult> ChangeAndPublishAsync(
+        string correlation,
+        Func<WorkLedgerSnapshot, Task<(WorkChangeResult Result, WorkLedgerSnapshot Next)>> change,
+        CancellationToken cancellationToken)
+    {
+        var result = await ChangeAsync(change, cancellationToken).ConfigureAwait(false);
+        if (result == WorkChangeResult.Saved)
+        {
+            await PublishWaitingChangedAsync(correlation).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     /// <summary>記録を変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>

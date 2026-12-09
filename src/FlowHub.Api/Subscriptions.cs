@@ -1,3 +1,4 @@
+using FlowHub.WorkPlanning.Contracts;
 using FlowHub.Works.Contracts;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
@@ -70,6 +71,10 @@ internal static class ApiSubscriptions
 
         // 消耗品の搬送計画から（ログだけ）
         subscriptions.Subscribe(() => new PlanningDecidedLogger(loggerFactory.CreateLogger<PlanningDecidedLogger>()));
+
+        // ワークの搬送計画から
+        subscriptions.Subscribe(() => new WorkTransportRequestedLogger(loggerFactory.CreateLogger<WorkTransportRequestedLogger>()));
+        subscriptions.Subscribe(() => new WorkTransportWaitingNotifier(loggerFactory.CreateLogger<WorkTransportWaitingNotifier>(), notices));
     }
 }
 
@@ -795,6 +800,49 @@ internal sealed partial class PlateContentsMismatchedNotifier(ILogger<PlateConte
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} のプレート {Request} の中身が頼んだものと違います：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string request, string station, string ids, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ワークの搬送計画が、ワークの搬送を頼んだ。そう選んだわけをログに残す（画面では知らせない。消耗品と同じ）。</summary>
+internal sealed partial class WorkTransportRequestedLogger(ILogger<WorkTransportRequestedLogger> logger) : IEventSubscriber<WorkTransportRequested>
+{
+    public Task HandleAsync(WorkTransportRequested integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Decision, integrationEvent.Reason, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Decision}。選んだわけ：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string decision, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ワークの搬送を頼めずに待っている（待ち始めたときに1回、わけを知らせる。基本の原則5）。</summary>
+internal sealed partial class WorkTransportWaitingNotifier(ILogger<WorkTransportWaitingNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkTransportWaiting>
+{
+    public Task HandleAsync(WorkTransportWaiting integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var reason = ReasonText(integrationEvent.Reason);
+        Log(logger, integrationEvent.Work.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ワークを運べません",
+            $"ワーク {integrationEvent.Work} を運べずに待っています。{reason}",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    internal static string ReasonText(WorkTransportWaitingReason reason) => reason switch
+    {
+        WorkTransportWaitingReason.CarrierNotSet => "このワークの形を運ぶキャリアの種類を、まだ決めていません。消耗品の構成の「装置のワーク」タブで決めてください。",
+        WorkTransportWaitingReason.DestinationsUnreachable => "受け入れできる運ぶ先へ、どれも行けません。マップを確かめてください。",
+        WorkTransportWaitingReason.PlaceNotRegistered => "ワークのいる場所か運ぶ先が、登録にありません（受け渡しパネルがわかりません）。消耗品の構成の画面を確かめてください。",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、待っているわけです。"),
+    };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ワーク {Work} を運べずに待っています：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string work, string reason, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>搬送計画が、搬送かプレートを頼んだ。そう選んだわけをログに残す（画面では知らせない。2026-12-05 に決定）。</summary>

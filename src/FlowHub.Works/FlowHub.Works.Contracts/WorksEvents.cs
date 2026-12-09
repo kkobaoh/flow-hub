@@ -25,5 +25,11 @@ public enum LoaderDivergence
 /// <summary>入庫したワークに、仮の ID を付けた（読めない、同じ ID がある）。画面とログで知らせ、人が本当の ID に直す。</summary>
 public sealed record WorkGivenTemporaryId(EventMetadata Metadata, WorkId Work, LoaderSerialNumber Loader, TemporaryIdReason Reason) : IIntegrationEvent;
 
+/// <summary>
+/// 運ぶのを待っているワークか、「受け入れできる」の知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、予約を解いた、など）。
+/// ワークの搬送計画が、運ぶ先と運ぶワークを選び直すきっかけにする。
+/// </summary>
+public sealed record WorkWaitingChanged(EventMetadata Metadata) : IIntegrationEvent;
+
 /// <summary>ローダーに、置ける数より多いワークが入庫した（知らせを正として受け付けた。食い違いを画面で知らせる）。</summary>
 public sealed record LoaderOverfilled(EventMetadata Metadata, LoaderSerialNumber Loader, int Count, int Capacity) : IIntegrationEvent;

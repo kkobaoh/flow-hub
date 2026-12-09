@@ -13,10 +13,10 @@ public class WorkTripPlannerTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
 
-    private static readonly WorkDestination Dc1 = WorkDestination.ToDevice(new DeviceSerialNumber("DC0001"));
-    private static readonly WorkDestination Dc2 = WorkDestination.ToDevice(new DeviceSerialNumber("DC0002"));
-    private static readonly WorkDestination Dc3 = WorkDestination.ToDevice(new DeviceSerialNumber("DC0003"));
-    private static readonly WorkDestination Ld1 = WorkDestination.ToLoader(new LoaderSerialNumber("LD0001"));
+    private static readonly WorkAcceptor Dc1 = WorkAcceptor.Device(new DeviceSerialNumber("DC0001"));
+    private static readonly WorkAcceptor Dc2 = WorkAcceptor.Device(new DeviceSerialNumber("DC0002"));
+    private static readonly WorkAcceptor Dc3 = WorkAcceptor.Device(new DeviceSerialNumber("DC0003"));
+    private static readonly WorkAcceptor Ld1 = WorkAcceptor.Loader(new LoaderSerialNumber("LD0001"));
 
     private static DateTimeOffset At(int minutes) => T0.AddMinutes(minutes);
 
@@ -25,13 +25,13 @@ public class WorkTripPlannerTests
         WorkPriority? priority = null,
         int waitingSince = 0,
         int enteredAt = 0,
-        params WorkDestination[] candidates) =>
+        params WorkAcceptor[] candidates) =>
         new(new WorkId(id), priority ?? WorkPriority.None, At(waitingSince), At(enteredAt), candidates.Length == 0 ? [Dc1] : candidates);
 
-    private static DestinationPull Pull(WorkDestination destination, int since = 0) => new(destination, At(since));
+    private static DestinationPull Pull(WorkAcceptor destination, int since = 0) => new(destination, At(since));
 
     /// <summary>どのワークからも、運ぶ先ごとに決めた距離。決めていなければ行けない。</summary>
-    private static Func<WorkId, WorkDestination, TravelDistance> Distances(params (WorkDestination To, int Millimeters)[] distances) =>
+    private static Func<WorkId, WorkAcceptor, TravelDistance> Distances(params (WorkAcceptor To, int Millimeters)[] distances) =>
         (_, to) => distances.Where(d => d.To == to).Select(d => TravelDistance.Of(d.Millimeters)).FirstOrDefault() ?? TravelDistance.Unreachable;
 
     [Fact]

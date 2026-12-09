@@ -28,6 +28,18 @@ public class WorkSignalTests
             where TEvent : IIntegrationEvent => Task.CompletedTask;
     }
 
+    private sealed class RecordingPublisher : IEventPublisher
+    {
+        public List<IIntegrationEvent> Published { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent
+        {
+            Published.Add(integrationEvent);
+            return Task.CompletedTask;
+        }
+    }
+
     /// <summary>保存したものを覚えておく保存先（再起動で戻るかを確かめる）。</summary>
     private sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkLedgerRepository
     {
@@ -66,7 +78,7 @@ public class WorkSignalTests
         }
     }
 
-    private sealed record Fixture(WorkLedger Ledger, RememberingRepository Repository, IWorkSettings Settings, ManualTimeProvider Time);
+    private sealed record Fixture(WorkLedger Ledger, RememberingRepository Repository, IWorkSettings Settings, ManualTimeProvider Time, RecordingPublisher Events);
 
     /// <summary>
     /// ローダー LD0001、装置 FR0001・DC0001（ワークを扱う）と NW0001（扱わない）、レシピ R1（FR0001 → DC0001）。
@@ -92,9 +104,10 @@ public class WorkSignalTests
                 new WorkRecord(new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, designated),
             ],
             0));
-        var ledger = new WorkLedger(repository, settings, new IgnoringPublisher(), time);
+        var events = new RecordingPublisher();
+        var ledger = new WorkLedger(repository, settings, events, time);
         await ledger.LoadAsync(Token);
-        return new Fixture(ledger, repository, settings, time);
+        return new Fixture(ledger, repository, settings, time, events);
     }
 
     private static RecipeStep Step(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName("d"))]);
@@ -204,5 +217,101 @@ public class WorkSignalTests
 
         Assert.Equal(f.Ledger.Acceptances(), restarted.Acceptances());
         Assert.Equal(f.Ledger.Works(), restarted.Works());
+    }
+
+    [Fact]
+    public async Task 加工が終わったらワークの形を装置の出す形にする()
+    {
+        var f = await SetupAsync();
+
+        await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token);
+
+        Assert.Equal(WorkForm.Framed, f.Ledger.Works().Single(w => w.Id == new WorkId("W-1")).Form); // FR0001 は、そのまま → フレーム
+    }
+
+    [Fact]
+    public async Task 運ぶ先の候補は入庫したワークは最初の工程の装置で加工が終わったら次の工程の装置で最後ならローダー()
+    {
+        var f = await SetupAsync();
+        WorkRecord Work(string id) => f.Ledger.Works().Single(w => w.Id == new WorkId(id));
+
+        Assert.Equal([WorkAcceptor.Device(Fr1)], Work("W-2").NextAcceptors());
+        Assert.Empty(Work("W-1").NextAcceptors()); // 加工している
+
+        await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token);
+        Assert.Equal([WorkAcceptor.Device(Dc1)], Work("W-1").NextAcceptors());
+
+        var last = Work("W-1") with { Location = new OnDevice(Dc1, DeviceWorkPhase.Finished), Stage = ((WorkDesignated)Work("W-1").Stage) with { CompletedSteps = 2 } };
+        Assert.Equal([WorkAcceptor.Loader(Ld1)], last.NextAcceptors());
+        var shipped = last with { Location = new OnLoader(Ld1) };
+        Assert.Empty(shipped.NextAcceptors()); // 出庫したあと（取り出されるのを待っている）
+    }
+
+    [Fact]
+    public async Task 知らせを予約するとほかのワークは使えず予約を解くとまた使える()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+
+        Assert.Equal(ReservationResult.Reserved, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal([new WorkReservation(new WorkId("W-2"), WorkAcceptor.Device(Fr1))], f.Ledger.Reservations());
+        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token)); // もう予約した
+
+        await f.Ledger.ReleaseAsync(new WorkId("W-2"), Token);
+        Assert.Empty(f.Ledger.Reservations());
+        Assert.Equal(ReservationResult.Reserved, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token));
+    }
+
+    [Fact]
+    public async Task 知らせのない相手と運ぶ先でない相手と運ぶのを待っていないワークは予約しない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token);
+
+        Assert.Equal(ReservationResult.AcceptanceNotOpen, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal(ReservationResult.NotNextDestination, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Dc1), Token));
+        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(new WorkId("W-1"), WorkAcceptor.Device(Dc1), Token)); // 加工している
+        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(new WorkId("W-9"), WorkAcceptor.Device(Dc1), Token));
+        Assert.Empty(f.Ledger.Reservations());
+    }
+
+    [Fact]
+    public async Task 予約はDBに残さず再起動したら知らせはまだ使っていないに戻る()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token);
+
+        var restarted = new WorkLedger(f.Repository, f.Settings, new IgnoringPublisher(), f.Time);
+        await restarted.LoadAsync(Token);
+
+        Assert.Empty(restarted.Reservations());
+        Assert.Equal(WorkAcceptor.Device(Fr1), Assert.Single(restarted.Acceptances()).Acceptor);
+    }
+
+    [Fact]
+    public async Task 取り除いたワークの予約は解く()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token);
+
+        await f.Ledger.RemoveAsync(new WorkId("W-2"), Token);
+
+        Assert.Empty(f.Ledger.Reservations());
+    }
+
+    [Fact]
+    public async Task 運ぶのを待っているワークか知らせが変わったら知らせる()
+    {
+        var f = await SetupAsync();
+
+        await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token);
+        await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token); // 重なった知らせは、変わっていない
+        await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token);
+        await f.Ledger.ReserveAsync(new WorkId("W-1"), WorkAcceptor.Device(Dc1), Token); // 予約は、頼む側がしたことなので知らせない
+        await f.Ledger.ReleaseAsync(new WorkId("W-1"), Token);
+
+        Assert.Equal(3, f.Events.Published.OfType<WorkWaitingChanged>().Count());
     }
 }

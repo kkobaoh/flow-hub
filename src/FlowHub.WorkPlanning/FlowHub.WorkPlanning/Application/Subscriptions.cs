@@ -1,0 +1,43 @@
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.WorkPlanning.Application;
+
+/// <summary>
+/// ワークの搬送計画が購読するイベントの一覧。購読は、ここにだけ明示的に書く。
+/// </summary>
+public static class WorkPlanningSubscriptions
+{
+    public static void Register(EventSubscriptions subscriptions, WorkPlanningService service)
+    {
+        ArgumentNullException.ThrowIfNull(subscriptions);
+        ArgumentNullException.ThrowIfNull(service);
+
+        // ワークの管理から
+        subscriptions.Subscribe(() => new WorkWaitingChangedSubscriber(service));
+
+        // 配車から
+        subscriptions.Subscribe(() => new WorkOperationStartedSubscriber(service));
+        subscriptions.Subscribe(() => new WorkTransportCanceledSubscriber(service));
+    }
+}
+
+internal sealed class WorkWaitingChangedSubscriber(WorkPlanningService service) : IEventSubscriber<WorkWaitingChanged>
+{
+    public Task HandleAsync(WorkWaitingChanged integrationEvent, CancellationToken cancellationToken) =>
+        service.ReplanAsync(cancellationToken);
+}
+
+internal sealed class WorkOperationStartedSubscriber(WorkPlanningService service) : IEventSubscriber<OperationStarted>
+{
+    public Task HandleAsync(OperationStarted integrationEvent, CancellationToken cancellationToken) =>
+        service.ReplanAsync(cancellationToken);
+}
+
+internal sealed class WorkTransportCanceledSubscriber(WorkPlanningService service) : IEventSubscriber<TransportCanceled>
+{
+    public Task HandleAsync(TransportCanceled integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCanceledAsync(integrationEvent, cancellationToken);
+}

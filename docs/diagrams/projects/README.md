@@ -1,6 +1,6 @@
 # プロジェクトごとの図
 
-プロジェクトごとに、次の4つの図を置きます。2026-12-06 時点のコードから描いています（Equipment と Works は 2026-12-08 時点）。コードや仕様を変えて図と合わなくなったら、図も直します。
+プロジェクトごとに、次の4つの図を置きます。2026-12-06 時点のコードから描いています（Equipment と Works は 2026-12-08 時点、WorkPlanning は 2026-12-09 時点）。コードや仕様を変えて図と合わなくなったら、図も直します。
 
 - **システム構成**：そのプロジェクトの中の層（Contracts、Domain、Application、Infrastructure）と、使う側・使う相手・DB。
 - **ユースケース**：そのプロジェクトを使う人や機械、ほかのプロジェクト（アクター）と、受け持つこと。
@@ -18,6 +18,7 @@
 | `FlowHub.Consumables` | 消耗品の管理（コンテキスト） | [consumables.md](consumables.md) |
 | `FlowHub.ToolPlanning` | 消耗品の搬送計画（コンテキスト） | [tool-planning.md](tool-planning.md) |
 | `FlowHub.Works` | ワークの管理（コンテキスト） | [works.md](works.md) |
+| `FlowHub.WorkPlanning` | ワークの搬送計画（コンテキスト） | [work-planning.md](work-planning.md) |
 | `FlowHub.Identity` | 利用者とロール（コンテキスト） | [identity.md](identity.md) |
 | `FlowHub.Notifications` | 画面のメッセージ（コンテキスト） | [notifications.md](notifications.md) |
 | `FlowHub.BuildingBlocks` | コンテキストの間のやり取りの部品 | [building-blocks.md](building-blocks.md) |

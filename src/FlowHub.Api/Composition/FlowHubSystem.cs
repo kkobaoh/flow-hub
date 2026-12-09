@@ -32,6 +32,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
+using FlowHub.WorkPlanning.Application;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Infrastructure;
 
@@ -109,6 +110,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>ワークの記録（入庫と指定）。</summary>
     public IWorkLedger WorkLedger { get; }
 
+    /// <summary>ワークの搬送計画（組み立てのときに付ける）。</summary>
+    public WorkPlanningService? WorkPlanning { get; private set; }
+
     /// <summary>AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。</summary>
     internal FleetCatalog Fleet { get; }
 
@@ -175,10 +179,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         var lostOnRestart = consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
+        var workPlanning = new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
         ToolPlanningSubscriptions.Register(subscriptions, toolPlanning);
+        WorkPlanningSubscriptions.Register(subscriptions, workPlanning);
         var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => CarrierTypes(consumables, workSettings), loggerFactory.CreateLogger<FleetCatalog>());
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
@@ -187,6 +193,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workSettings, workLedger, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._subscriptions = subscriptions;
+        system.WorkPlanning = workPlanning;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -402,6 +409,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Fleet.Dispose();
         MapPublisher.Dispose();
         ToolPlanning.Dispose();
+        WorkPlanning?.Dispose();
         Consumables.Dispose();
         Dispatching.Dispose();
         Traffic.Dispose();
