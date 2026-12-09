@@ -167,13 +167,14 @@ public sealed class WorkPlanningService(
     }
 
     /// <summary>
-    /// 搬送が取りやめになった。割り当て前（積む前）なら予約を解く（予約を解いたイベントで、選び直す）。
-    /// 積んだあと（ワークは AGV の中）は、ワークの受け渡しを作るとき（作業計画の WK-9e）に扱うので、予約を残す。
+    /// 搬送が取りやめになった。頼んだ搬送の記録を消す（取りやめた搬送に、完了は来ない）。
+    /// 積む前なら予約を解く（予約を解いたイベントで、選び直す）。積んだあと（ワークは AGV の中）は、予約を残す
+    /// （ワークの所在と一緒に、ワークの管理が扱う）。
     /// </summary>
     public async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(canceled);
-        if (canceled.Requester != WorkTransports.Requester || canceled.Loaded)
+        if (canceled.Requester != WorkTransports.Requester)
         {
             return;
         }
@@ -189,7 +190,7 @@ public sealed class WorkPlanningService(
             _gate.Release();
         }
 
-        if (work is not null)
+        if (work is not null && !canceled.Loaded)
         {
             await ledger.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
         }

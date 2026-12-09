@@ -265,7 +265,7 @@ public class WorkPlanningServiceTests
     }
 
     [Fact]
-    public async Task 割り当て前に取りやめた搬送は予約を解き積んだあとの取りやめとほかの要求元の取りやめは予約を残す()
+    public async Task 積む前に取りやめた搬送は予約を解いて記録を消しほかの要求元の取りやめは扱わない()
     {
         var f = await SetupAsync();
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
@@ -275,10 +275,30 @@ public class WorkPlanningServiceTests
         EventMetadata Metadata() => EventMetadata.Start($"transport:{id}", f.Time);
 
         await f.Service.OnTransportCanceledAsync(new TransportCanceled(Metadata(), id, "consumables", agv, Loaded: false), Token);
-        await f.Service.OnTransportCanceledAsync(new TransportCanceled(Metadata(), id, WorkTransports.Requester, agv, Loaded: true), Token);
-        Assert.Single(f.Ledger.Reservations()); // 積んだあと（ワークは AGV の中）は、ワークの受け渡しを作るとき（WK-9e）に扱う
+        Assert.Single(f.Ledger.Reservations());
+        Assert.Equal([id], f.Service.ActiveTrips().Keys);
 
         await f.Service.OnTransportCanceledAsync(new TransportCanceled(Metadata(), id, WorkTransports.Requester, agv, Loaded: false), Token);
         Assert.Empty(f.Ledger.Reservations());
+        Assert.Empty(f.Service.ActiveTrips());
+    }
+
+    [Fact]
+    public async Task 積んだあとに取りやめた搬送は予約を残して記録だけを消しあとでワークを取り除いても取りやめを頼まない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        EventMetadata Metadata() => EventMetadata.Start($"transport:{id}", f.Time);
+
+        await f.Service.OnTransportCanceledAsync(new TransportCanceled(Metadata(), id, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: true), Token);
+
+        Assert.Single(f.Ledger.Reservations()); // ワークは AGV の中。予約は、ワークの管理が所在と一緒に扱う
+        Assert.Empty(f.Service.ActiveTrips()); // 取りやめた搬送に完了は来ないので、ここで消す
+
+        // 所在を直したあとなどに、人がワークを取り除いた：取りやめ済みの搬送に、取りやめを頼まない
+        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new WorkLocationUnknown(WorkLostReason.TransferInterrupted), WorkRemovalCause.RemovedByUser), Token);
+        Assert.Empty(f.Dispatching.Canceled);
     }
 }
