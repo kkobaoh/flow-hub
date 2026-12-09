@@ -47,6 +47,9 @@ internal sealed record Scenario
     /// <summary>需要（スロットのある装置が消耗品を使う時間）。書かなければ、装置は消耗品を使わない。</summary>
     public DemandSettings? Demand { get; init; }
 
+    /// <summary>ワークの動き（入庫の間隔と指定、加工と取り出しの時間）。書かなければ、ワークは入庫しない。</summary>
+    public WorkDemandSettings? Works { get; init; }
+
     /// <summary>乱数の種（使う時間のばらつき）。同じ種なら、同じ結果になる。</summary>
     public int Seed { get; init; } = 1;
 
@@ -147,6 +150,7 @@ internal sealed record Scenario
         }
 
         Demand?.Validate();
+        Works?.Validate();
         Agv.Validate();
     }
 }

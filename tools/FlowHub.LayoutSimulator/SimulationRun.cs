@@ -27,7 +27,11 @@ internal sealed record RunFailed(string Name, TimeSpan Simulated, string Reason)
 /// <param name="Simulated">流した時間（仮の時刻で）。</param>
 /// <param name="ConsumablesUsed">装置が使い終えた消耗品の数（ならしの時間も含む）。</param>
 /// <param name="Report">数えた結果（ならしの時間を除く）。</param>
-internal sealed record RunSummary(string Name, TimeSpan Simulated, int ConsumablesUsed, RunReport Report) : RunOutcome(Name);
+internal sealed record RunSummary(string Name, TimeSpan Simulated, int ConsumablesUsed, RunReport Report) : RunOutcome(Name)
+{
+    /// <summary>入庫したワークの数（ならしの時間も含む）。</summary>
+    public int WorksEntered { get; init; }
+}
 
 /// <summary>
 /// シナリオを、早送りで流す。本物と同じシステム（配車・交通整理・搬送計画・消耗品の管理）を、仮の時刻で組み立て、
@@ -96,11 +100,20 @@ internal static class SimulationRun
             var demand = scenario.Demand is { } demandSettings
                 ? new DeviceDemand(system.Consumables, demandSettings, new Random(scenario.Seed), system.AfterWorkAsync)
                 : null;
+
+            // ワークは、消耗品とは別の乱数（種 + 1）を使う（ワークを足しても、消耗品の使う時間の並びが変わらないように）
+            WorkDemand? works = null;
+            if (scenario.Works is { } workSettings)
+            {
+                var workRandom = new Random(scenario.Seed + 1);
+                system.UseWorkEquipmentTimings(device => workSettings.ProcessingTime(device.Value, workRandom), _ => workSettings.TakeOut.Sample(workRandom));
+                works = new WorkDemand(system.WorkLedger, system.WorkSettings, workSettings, workRandom, system.AfterWorkAsync, clock.GetUtcNow());
+            }
             var end = Start + TimeSpan.FromMinutes(scenario.WarmUpMinutes + scenario.MeasureMinutes);
             var placed = scenario.Agvs.Select(a => new AgvSerialNumber(a.SerialNumber)).ToHashSet();
             while (true)
             {
-                await SettleAsync(system, agvs, demand, clock, cancellationToken).ConfigureAwait(false);
+                await SettleAsync(system, agvs, demand, works, clock, cancellationToken).ConfigureAwait(false);
                 if (watch.First is LoggedFailure failure)
                 {
                     return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, failure.Reason);
@@ -114,7 +127,7 @@ internal static class SimulationRun
                 }
 
                 // 次に何かが起きる時刻（AGV が動作を終える、装置が使い終わる、タイマーの期限）まで飛ばす。何もなければ、終わりまで
-                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Append(demand?.NextDue).Where(due => due is not null).Min() ?? end;
+                var next = agvs.Select(a => a.NextDue).Append(clock.NextDue).Append(demand?.NextDue).Append(works?.NextDue(clock.GetUtcNow())).Where(due => due is not null).Min() ?? end;
                 var target = next < end ? next : end;
                 clock.AdvanceTo(target > clock.GetUtcNow() ? target : clock.GetUtcNow());
                 await system.WhenSimulatorIdleAsync().ConfigureAwait(false); // 待ち時間が明けた通知は、別のスレッドで続くので、終わるのを待つ
@@ -124,7 +137,7 @@ internal static class SimulationRun
                 }
             }
 
-            return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, demand?.Used ?? 0, metrics.Finish(clock.GetUtcNow()));
+            return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, demand?.Used ?? 0, metrics.Finish(clock.GetUtcNow())) { WorksEntered = works?.Entered ?? 0 };
         }
         finally
         {
@@ -142,7 +155,7 @@ internal static class SimulationRun
     }
 
     /// <summary>今の時刻のまま、やり取りが落ち着くまで回す（後始末をし、AGV にコマンドを渡し、すぐ出る通知を知らせ、装置に消耗品を使わせる）。</summary>
-    private static async Task SettleAsync(FlowHubSystem system, List<AgvBridge> agvs, DeviceDemand? demand, VirtualClock clock, CancellationToken cancellationToken)
+    private static async Task SettleAsync(FlowHubSystem system, List<AgvBridge> agvs, DeviceDemand? demand, WorkDemand? works, VirtualClock clock, CancellationToken cancellationToken)
     {
         bool changed;
         do
@@ -159,6 +172,11 @@ internal static class SimulationRun
             if (demand is not null)
             {
                 changed |= await demand.StepAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+            }
+
+            if (works is not null)
+            {
+                changed |= await works.StepAsync(clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
             }
         }
         while (changed);

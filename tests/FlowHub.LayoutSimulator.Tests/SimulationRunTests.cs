@@ -117,6 +117,34 @@ public sealed class SimulationRunTests
         Assert.Contains("操作のあとの処理に失敗しました。", failed.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary>初期データのワークの例（ローダー LD0001、レシピ R-STD：AA0001 → BB0001）を流す。</summary>
+    private static WorkDemandSettings Works() => new()
+    {
+        Entry = new TimeSpread { Minutes = 10, SpreadMinutes = 2 },
+        Designations = [new WorkDesignationSetting { Recipe = "R-STD", Size = "12インチ" }],
+        Processing = new TimeSpread { Minutes = 5, SpreadMinutes = 1 },
+        TakeOut = new TimeSpread { Minutes = 2 },
+    };
+
+    [Fact]
+    public async Task ワークを流すと間隔ごとに入庫して指定しワークの搬送が終わる()
+    {
+        var without = await CompletedAsync(TwoAgvs(120));
+        var with = await CompletedAsync(TwoAgvs(120) with { Works = Works() });
+
+        Assert.Equal(0, without.WorksEntered);
+        Assert.InRange(with.WorksEntered, 8, 14); // 10分 ± 2分ごと（置ける数は 2 なので、詰まれば待つ）
+        Assert.True(with.Report.Delivered > without.Report.Delivered, $"終えた搬送は {without.Report.Delivered} 件 → {with.Report.Delivered} 件");
+    }
+
+    [Fact]
+    public async Task ワークを流しても乱数の種が同じなら同じ結果になる()
+    {
+        var scenario = TwoAgvs(90) with { Works = Works(), Seed = 5 };
+
+        Assert.Equal(await CompletedAsync(scenario), await CompletedAsync(scenario));
+    }
+
     [Fact]
     public async Task 置いたAGVがなければ搬送は終わらない()
     {
