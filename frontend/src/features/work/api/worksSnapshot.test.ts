@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWorks, workNotice, workRequest } from './worksSnapshot';
+import { locationText, parseWorks, progressText, workNotice, workRequest } from './worksSnapshot';
 
 const wire = {
   version: 4,
@@ -22,7 +22,7 @@ const wire = {
     {
       id: 'W-1',
       temporary: false,
-      location: { kind: 'loader', loader: 'LD0001' },
+      location: { kind: 'device', device: 'FR0001', phase: 'finished' },
       form: 'framed',
       entryLoader: 'LD0001',
       stage: 'designated',
@@ -48,13 +48,14 @@ describe('parseWorks', () => {
     expect(parsed.works[0]).toEqual({
       id: 'TMP-000001',
       temporary: true,
-      loader: 'LD0001',
+      location: { kind: 'loader', loader: 'LD0001' },
       form: 'bare',
       entryLoader: 'LD0001',
       designation: null,
       enteredAt: new Date('2026-12-08T09:00:00Z'),
       waitingSince: new Date('2026-12-08T09:00:00Z'),
     });
+    expect(parsed.works[1]?.location).toEqual({ kind: 'device', device: 'FR0001', phase: 'finished' });
     expect(parsed.works[1]?.designation).toEqual({ recipe: 'R1', size: '12インチ', priority: 2, completedSteps: 1, totalSteps: 3 });
   });
 
@@ -62,10 +63,28 @@ describe('parseWorks', () => {
     ['番号がない', { ...wire, version: undefined }],
     ['知らない進み具合', { ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
     ['知らない所在', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
+    ['装置の上の段階がない', { ...wire, works: [{ ...wire.works[0], location: { kind: 'device', device: 'FR0001' } }] }],
     ['指定が済んだのにレシピがない', { ...wire, works: [{ ...wire.works[1], recipe: null }] }],
     ['時刻が読めない', { ...wire, works: [{ ...wire.works[0], enteredAt: 'きのう' }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseWorks(value)).toThrow();
+  });
+});
+
+describe('locationText', () => {
+  it('ローダーの上と、装置の上（加工中、加工が終わった）を文にする', () => {
+    expect(locationText({ kind: 'loader', loader: 'LD0001' })).toBe('ローダー LD0001');
+    expect(locationText({ kind: 'device', device: 'FR0001', phase: 'processing' })).toBe('装置 FR0001（加工中）');
+    expect(locationText({ kind: 'device', device: 'FR0001', phase: 'finished' })).toBe('装置 FR0001（加工が終わった）');
+  });
+});
+
+describe('progressText', () => {
+  it('指定を待っている、次の工程、すべての工程が終わったを文にする', () => {
+    const designation = { recipe: 'R1', size: '12インチ', priority: null, totalSteps: 2 };
+    expect(progressText(null)).toBe('指定を待っている');
+    expect(progressText({ ...designation, completedSteps: 1 })).toBe('工程 2 / 全 2');
+    expect(progressText({ ...designation, completedSteps: 2 })).toBe('全 2 工程が終わった');
   });
 });
 

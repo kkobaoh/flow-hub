@@ -6,11 +6,11 @@ import { initialRoles } from '../features/auth/permissions';
 import type { WorkView } from '../features/work/api/worksSnapshot';
 
 const entered = new Date('2026-12-08T09:00:00Z');
-const awaiting: WorkView = { id: 'TMP-000001', temporary: true, loader: 'LD0001', form: 'bare', entryLoader: 'LD0001', designation: null, enteredAt: entered, waitingSince: entered };
+const awaiting: WorkView = { id: 'TMP-000001', temporary: true, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entryLoader: 'LD0001', designation: null, enteredAt: entered, waitingSince: entered };
 const designated: WorkView = {
   id: 'W-1',
   temporary: false,
-  loader: 'LD0001',
+  location: { kind: 'loader', loader: 'LD0001' },
   form: 'bare',
   entryLoader: 'LD0001',
   designation: { recipe: 'R1', size: '12インチ', priority: null, completedSteps: 0, totalSteps: 2 },

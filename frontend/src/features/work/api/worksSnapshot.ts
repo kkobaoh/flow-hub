@@ -14,13 +14,39 @@ export interface WorkDesignation {
   readonly totalSteps: number;
 }
 
+/** ワークの所在（ローダーの上か、装置の上。装置の上では、加工中か加工が終わったか）。 */
+export type WorkLocation =
+  | { readonly kind: 'loader'; readonly loader: string }
+  | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' };
+
+/** 画面に出す、所在の文。 */
+export function locationText(location: WorkLocation): string {
+  switch (location.kind) {
+    case 'loader':
+      return `ローダー ${location.loader}`;
+    case 'device':
+      return `装置 ${location.device}（${location.phase === 'processing' ? '加工中' : '加工が終わった'}）`;
+    default:
+      throw new Error(`知らない所在です: ${JSON.stringify(location satisfies never)}`);
+  }
+}
+
+/** 画面に出す、進み具合の文（指定を待っている、次の工程、すべての工程が終わった）。 */
+export function progressText(designation: WorkDesignation | null): string {
+  if (designation === null) {
+    return '指定を待っている';
+  }
+  return designation.completedSteps >= designation.totalSteps
+    ? `全 ${designation.totalSteps} 工程が終わった`
+    : `工程 ${designation.completedSteps + 1} / 全 ${designation.totalSteps}`;
+}
+
 /** ワーク1個。designation が null なら、指定を待っている。 */
 export interface WorkView {
   readonly id: string;
   /** 仮の ID か（本当の ID に直せる）。 */
   readonly temporary: boolean;
-  /** 所在のローダー（今は、ローダーの上だけ）。 */
-  readonly loader: string;
+  readonly location: WorkLocation;
   readonly form: WorkForm;
   readonly entryLoader: string;
   readonly designation: WorkDesignation | null;
@@ -76,15 +102,22 @@ function form(value: unknown, what: string): WorkForm {
   return value;
 }
 
+function locationOf(value: unknown, id: string): WorkLocation {
+  if (isRecord(value) && value.kind === 'loader') {
+    return { kind: 'loader', loader: text(value.loader, `ワーク ${id} の所在のローダー`) };
+  }
+  if (isRecord(value) && value.kind === 'device' && (value.phase === 'processing' || value.phase === 'finished')) {
+    return { kind: 'device', device: text(value.device, `ワーク ${id} の所在の装置`), phase: value.phase };
+  }
+  throw new TypeError(`ワーク ${id} の所在が正しくありません。`);
+}
+
 function workOf(value: unknown): WorkView {
   if (!isRecord(value)) {
     throw new TypeError('ワークの形が正しくありません。');
   }
   const id = text(value.id, 'ワークの ID');
-  const location = value.location;
-  if (!isRecord(location) || location.kind !== 'loader') {
-    throw new TypeError(`ワーク ${id} の所在が正しくありません。`);
-  }
+  const location = locationOf(value.location, id);
   if (typeof value.temporary !== 'boolean') {
     throw new TypeError(`ワーク ${id} の、仮の ID かどうかがありません。`);
   }
@@ -99,7 +132,7 @@ function workOf(value: unknown): WorkView {
   return {
     id,
     temporary: value.temporary,
-    loader: text(location.loader, `ワーク ${id} の所在のローダー`),
+    location,
     form: form(value.form, `ワーク ${id} の形`),
     entryLoader: text(value.entryLoader, `ワーク ${id} を入庫したローダー`),
     designation:

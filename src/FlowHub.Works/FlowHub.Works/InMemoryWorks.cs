@@ -43,6 +43,8 @@ public static class InMemoryWorks
         public Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class IgnoringPublisher : IEventPublisher

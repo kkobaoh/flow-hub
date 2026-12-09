@@ -12,11 +12,17 @@ internal sealed class WorkRow
 
     public string Form { get; set; } = string.Empty;
 
-    /// <summary>所在の種類（今は <c>loader</c> だけ）。</summary>
+    /// <summary>所在の種類（<c>loader</c> か <c>device</c>）。</summary>
     public string LocationKind { get; set; } = string.Empty;
 
     /// <summary>所在がローダーなら、そのローダー。</summary>
     public string? LocationLoader { get; set; }
+
+    /// <summary>所在が装置なら、その装置。</summary>
+    public string? LocationDevice { get; set; }
+
+    /// <summary>所在が装置なら、その段階（<see cref="DeviceWorkPhase"/> の名前）。</summary>
+    public string? DevicePhase { get; set; }
 
     public string EntryLoader { get; set; } = string.Empty;
 
@@ -51,6 +57,17 @@ internal sealed class WorkRecipeStepRow
     public string DeviceData { get; set; } = string.Empty;
 }
 
+/// <summary>まだ使っていない「受け入れできる」の知らせ（相手ごとに1行）。</summary>
+internal sealed class AcceptanceRow
+{
+    /// <summary>相手の種類（<c>device</c> か <c>loader</c>）。</summary>
+    public string AcceptorKind { get; set; } = string.Empty;
+
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public long SinceUtcTicks { get; set; }
+}
+
 /// <summary>最後に付けた仮の ID の通し番号（1 行だけ）。</summary>
 internal sealed class TemporaryNumberRow
 {
@@ -64,6 +81,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
 {
     private const int CounterId = 1;
     private const string OnLoaderKind = "loader";
+    private const string OnDeviceKind = "device";
 
     public async Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken)
     {
@@ -71,8 +89,44 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         var works = await context.Works.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var steps = await context.WorkRecipeSteps.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var counter = await context.TemporaryNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
-        return new WorkLedgerSnapshot([.. works.Select(row => ToRecord(row, steps))], counter?.Last ?? 0);
+        var acceptances = await context.Acceptances.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new WorkLedgerSnapshot([.. works.Select(row => ToRecord(row, steps))], counter?.Last ?? 0)
+        {
+            Acceptances = [.. acceptances.OrderBy(a => a.SinceUtcTicks).Select(ToAcceptance)],
+        };
     }
+
+    public async Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(acceptance);
+        await using var context = createContext();
+        var (kind, serial) = KeyOf(acceptance.Acceptor);
+        var row = await context.Acceptances.FindAsync([kind, serial], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new AcceptanceRow { AcceptorKind = kind, SerialNumber = serial };
+            context.Acceptances.Add(row);
+        }
+
+        row.SinceUtcTicks = acceptance.Since.UtcTicks;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static (string Kind, string SerialNumber) KeyOf(WorkAcceptor acceptor) => acceptor switch
+    {
+        DeviceAcceptor { SerialNumber: var device } => (OnDeviceKind, device.Value),
+        LoaderAcceptor { SerialNumber: var loader } => (OnLoaderKind, loader.Value),
+        _ => throw new InvalidOperationException($"知らない、受け入れる相手です（{acceptor}）。"),
+    };
+
+    private static AcceptanceSignal ToAcceptance(AcceptanceRow row) => new(
+        row.AcceptorKind switch
+        {
+            OnDeviceKind => WorkAcceptor.Device(new DeviceSerialNumber(row.SerialNumber)),
+            OnLoaderKind => WorkAcceptor.Loader(new LoaderSerialNumber(row.SerialNumber)),
+            _ => throw new InvalidOperationException($"受け入れる相手の種類 {row.AcceptorKind} を知りません。"),
+        },
+        new DateTimeOffset(row.SinceUtcTicks, TimeSpan.Zero));
 
     public async Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken)
     {
@@ -119,9 +173,10 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
     {
         row.Form = work.Form.ToString();
         row.Origin = work.Origin.ToString();
-        (row.LocationKind, row.LocationLoader) = work.Location switch
+        (row.LocationKind, row.LocationLoader, row.LocationDevice, row.DevicePhase) = work.Location switch
         {
-            OnLoader { Loader: var loader } => (OnLoaderKind, loader.Value),
+            OnLoader { Loader: var loader } => (OnLoaderKind, loader.Value, null, null),
+            OnDevice { Device: var device, Phase: var phase } => (OnDeviceKind, (string?)null, device.Value, phase.ToString()),
             _ => throw new InvalidOperationException($"知らないワークの所在です（{work.Location}）。"),
         };
         row.EntryLoader = work.EntryLoader.Value;
@@ -178,6 +233,9 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         WorkLocation location = row.LocationKind switch
         {
             OnLoaderKind => new OnLoader(new LoaderSerialNumber(row.LocationLoader ?? throw new InvalidOperationException($"ワーク {row.Id} の所在のローダーがありません。"))),
+            OnDeviceKind => new OnDevice(
+                new DeviceSerialNumber(row.LocationDevice ?? throw new InvalidOperationException($"ワーク {row.Id} の所在の装置がありません。")),
+                Enum.Parse<DeviceWorkPhase>(row.DevicePhase ?? throw new InvalidOperationException($"ワーク {row.Id} の装置の上の段階がありません。"))),
             _ => throw new InvalidOperationException($"ワーク {row.Id} の所在の種類 {row.LocationKind} を知りません。"),
         };
         WorkStage stage = row.RecipeId is null

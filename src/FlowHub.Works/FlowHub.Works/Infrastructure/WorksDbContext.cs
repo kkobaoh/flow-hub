@@ -85,6 +85,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
 
     public DbSet<TemporaryNumberRow> TemporaryNumbers => Set<TemporaryNumberRow>();
 
+    public DbSet<AcceptanceRow> Acceptances => Set<AcceptanceRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(WorksDatabase.Schema);
@@ -146,6 +148,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(w => w.Form).HasMaxLength(20);
             entity.Property(w => w.LocationKind).HasMaxLength(20);
             entity.Property(w => w.LocationLoader).HasMaxLength(100);
+            entity.Property(w => w.LocationDevice).HasMaxLength(100);
+            entity.Property(w => w.DevicePhase).HasMaxLength(20);
             entity.Property(w => w.EntryLoader).HasMaxLength(100);
             entity.Property(w => w.RecipeId).HasMaxLength(100);
             entity.Property(w => w.Size).HasMaxLength(100);
@@ -168,6 +172,14 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.ToTable("temporary_numbers");
             entity.HasKey(t => t.Id);
             entity.Property(t => t.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<AcceptanceRow>(entity =>
+        {
+            entity.ToTable("acceptance_signals");
+            entity.HasKey(a => new { a.AcceptorKind, a.SerialNumber });
+            entity.Property(a => a.AcceptorKind).HasMaxLength(20);
+            entity.Property(a => a.SerialNumber).HasMaxLength(100);
         });
     }
 }

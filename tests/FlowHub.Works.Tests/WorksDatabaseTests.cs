@@ -126,6 +126,37 @@ public sealed class WorksDatabaseTests : IDisposable
         Assert.Equal(new WorkId("TMP-000002"), Assert.IsType<WorkEnteredTemporarily>(await reopened.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token)).Work);
     }
 
+    [Fact]
+    public async Task 受け入れできるの知らせと装置の上のワークは開き直しても残る()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        var loader = new LoaderSerialNumber("LD0001");
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        var ledger = await OpenLedgerAsync(settings);
+        await ledger.ReportDeviceAcceptingAsync(Dr1, Token);
+        await ledger.ReportLoaderAcceptingAsync(loader, Token);
+
+        // 装置の上のワーク（届け終えるところは、まだ作っていないので、保存先へ直に書く）
+        var repository = new DbWorkLedgerRepository(() => new WorksDbContext(new DbContextOptionsBuilder<WorksDbContext>().UseSqlite(_connection).Options));
+        var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut"))])]);
+        var onDevice = new WorkRecord(
+            new WorkId("W-1"),
+            WorkForm.Bare,
+            new OnDevice(Dr1, DeviceWorkPhase.Finished),
+            loader,
+            DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddMinutes(1),
+            new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
+        await repository.SaveWorkAsync(onDevice, Token);
+
+        var reopened = await OpenLedgerAsync(await OpenAsync(devices));
+
+        Assert.Equal(ledger.Acceptances(), reopened.Acceptances());
+        Assert.Equal([onDevice], reopened.Works());
+    }
+
     private Task<IWorkLedger> OpenLedgerAsync(IWorkSettings settings) =>
         WorksDatabase.OpenLedgerAsync(builder => builder.UseSqlite(_connection), settings, new IgnoringPublisher(), TimeProvider.System, Token);
 

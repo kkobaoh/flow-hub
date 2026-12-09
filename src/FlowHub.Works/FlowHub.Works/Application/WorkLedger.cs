@@ -5,10 +5,13 @@ using FlowHub.Works.Domain;
 
 namespace FlowHub.Works.Application;
 
-/// <summary>ワークの記録のまとまり（ID の順）と、最後に付けた仮の ID の通し番号。</summary>
+/// <summary>ワークの記録のまとまり（ID の順）と、最後に付けた仮の ID の通し番号、まだ使っていない「受け入れできる」の知らせ。</summary>
 internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int LastTemporaryNumber)
 {
     public static WorkLedgerSnapshot Empty { get; } = new([], 0);
+
+    /// <summary>まだ使っていない「受け入れできる」の知らせ（相手ごとに1つまで）。</summary>
+    public IReadOnlyList<AcceptanceSignal> Acceptances { get; init; } = [];
 
     public WorkLedgerSnapshot Sorted() => this with { Works = [.. Works.OrderBy(w => w.Id.Value, StringComparer.Ordinal)] };
 }
@@ -28,6 +31,9 @@ internal interface IWorkLedgerRepository
 
     /// <summary>ワークの ID を変える（古い ID の記録を消し、新しい ID で残す。1つのまとまりで）。</summary>
     Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken);
+
+    /// <summary>「受け入れできる」の知らせを残す（同じ相手のものは書き換える）。</summary>
+    Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -249,7 +255,93 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             cancellationToken);
     }
 
+    public IReadOnlyList<AcceptanceSignal> Acceptances() => _ledger.Acceptances;
+
+    public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return settings.DeviceSettings().Any(d => d.Device == device)
+            ? RecordAcceptanceAsync(WorkAcceptor.Device(device), cancellationToken)
+            : Task.FromResult(SignalResult.NotWorkEquipment);
+    }
+
+    public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        return settings.Loaders().Any(l => l.Registration.SerialNumber == loader && l.Setting is LoaderConfigured)
+            ? RecordAcceptanceAsync(WorkAcceptor.Loader(loader), cancellationToken)
+            : Task.FromResult(SignalResult.NotWorkEquipment);
+    }
+
+    public async Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(work);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            if (current.Works.FirstOrDefault(w => w.Id == work) is not { } record)
+            {
+                return ProcessingFinishedResult.WorkNotFound;
+            }
+
+            if (record.Location is not OnDevice { Device: var at, Phase: var phase } || at != device)
+            {
+                return ProcessingFinishedResult.WorkNotOnDevice;
+            }
+
+            if (phase == DeviceWorkPhase.Finished)
+            {
+                return ProcessingFinishedResult.AlreadyFinished;
+            }
+
+            if (record.Stage is not WorkDesignated designated)
+            {
+                throw new InvalidOperationException($"装置 {device} の上のワーク {work} に、レシピの指定がありません。");
+            }
+
+            // 工程を1つ進め、待ち始めた時刻を知らせの時刻にする（次の工程へ運ぶのを待つ）
+            var finished = record with
+            {
+                Location = new OnDevice(device, DeviceWorkPhase.Finished),
+                Stage = designated with { CompletedSteps = designated.CompletedSteps + 1 },
+                WaitingSince = timeProvider.GetUtcNow(),
+            };
+            await repository.SaveWorkAsync(finished, cancellationToken).ConfigureAwait(false);
+            _ledger = (current with { Works = [.. current.Works.Where(w => w.Id != work), finished] }).Sorted();
+            return ProcessingFinishedResult.Recorded;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>「受け入れできる」の知らせを覚える。まだ使っていない同じ知らせがあれば、1回とみなす（時刻も変えない）。</summary>
+    private async Task<SignalResult> RecordAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            if (current.Acceptances.Any(a => a.Acceptor == acceptor))
+            {
+                return SignalResult.AlreadyRecorded;
+            }
+
+            var acceptance = new AcceptanceSignal(acceptor, timeProvider.GetUtcNow());
+            await repository.SaveAcceptanceAsync(acceptance, cancellationToken).ConfigureAwait(false);
+            _ledger = current with { Acceptances = [.. current.Acceptances, acceptance] };
+            return SignalResult.Recorded;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <summary>記録を変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
     private async Task<WorkChangeResult> ChangeAsync(

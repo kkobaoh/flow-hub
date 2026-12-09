@@ -95,6 +95,90 @@ public abstract record WorkLocation
 /// <summary>ローダーの上。</summary>
 public sealed record OnLoader(LoaderSerialNumber Loader) : WorkLocation;
 
+/// <summary>装置の上（届け終えたあと、運び出すまで）。</summary>
+public sealed record OnDevice(DeviceSerialNumber Device, DeviceWorkPhase Phase) : WorkLocation;
+
+/// <summary>装置の上のワークの段階。</summary>
+public enum DeviceWorkPhase
+{
+    /// <summary>加工している（届け終えたあと、「加工が終わった」が届くまで）。</summary>
+    Processing,
+
+    /// <summary>加工が終わった（取りに来るのを待っている）。</summary>
+    Finished,
+}
+
+/// <summary>ワークを受け入れる相手（装置か、出庫するローダー）。</summary>
+public abstract record WorkAcceptor
+{
+    private protected WorkAcceptor()
+    {
+    }
+
+    public static WorkAcceptor Device(DeviceSerialNumber device) => new DeviceAcceptor(device);
+
+    public static WorkAcceptor Loader(LoaderSerialNumber loader) => new LoaderAcceptor(loader);
+}
+
+/// <summary>装置（「受け入れできる」）。</summary>
+public sealed record DeviceAcceptor : WorkAcceptor
+{
+    internal DeviceAcceptor(DeviceSerialNumber device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        SerialNumber = device;
+    }
+
+    public DeviceSerialNumber SerialNumber { get; }
+}
+
+/// <summary>ローダー（「出庫を受け入れできる」）。</summary>
+public sealed record LoaderAcceptor : WorkAcceptor
+{
+    internal LoaderAcceptor(LoaderSerialNumber loader)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        SerialNumber = loader;
+    }
+
+    public LoaderSerialNumber SerialNumber { get; }
+}
+
+/// <summary>
+/// まだ使っていない「受け入れできる」の知らせ（知らせ1回で、ワークを1個運ぶ）。相手ごとに1つまで。
+/// </summary>
+/// <param name="Since">知らせを受けた時刻（重なって届いても変えない）。</param>
+public sealed record AcceptanceSignal(WorkAcceptor Acceptor, DateTimeOffset Since);
+
+/// <summary>「受け入れできる」の知らせを受けた結果。</summary>
+public enum SignalResult
+{
+    /// <summary>覚えた。</summary>
+    Recorded,
+
+    /// <summary>まだ使っていない同じ知らせがあるので、1回とみなした（時刻も変えない）。</summary>
+    AlreadyRecorded,
+
+    /// <summary>ワークの設定のない装置か、登録にない・設定のないローダーなので、覚えなかった。</summary>
+    NotWorkEquipment,
+}
+
+/// <summary>装置の「加工が終わった」を受けた結果。</summary>
+public enum ProcessingFinishedResult
+{
+    /// <summary>工程を1つ進め、取りに来るのを待っているとした。</summary>
+    Recorded,
+
+    /// <summary>もう加工が終わったとしてある（重なって届いた）。記録は変えない。</summary>
+    AlreadyFinished,
+
+    /// <summary>そのワークがない。記録は変えない。</summary>
+    WorkNotFound,
+
+    /// <summary>そのワークは、その装置の上にない。記録は変えない。</summary>
+    WorkNotOnDevice,
+}
+
 /// <summary>ワークの進み具合。</summary>
 public abstract record WorkStage
 {
@@ -234,4 +318,16 @@ public interface IWorkLedger
 
     /// <summary>人が取り除いたワークを、記録から外す。</summary>
     Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken);
+
+    /// <summary>まだ使っていない「受け入れできる」の知らせ。</summary>
+    IReadOnlyList<AcceptanceSignal> Acceptances();
+
+    /// <summary>装置の「受け入れできる」を受ける（知らせ1回で1個）。</summary>
+    Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken);
+
+    /// <summary>ローダーの「出庫を受け入れできる」を受ける（知らせ1回で1個）。</summary>
+    Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken);
+
+    /// <summary>装置の「加工が終わった」を受ける（加工のリクエストで渡したワークの ID が添えられて届く）。</summary>
+    Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
 }

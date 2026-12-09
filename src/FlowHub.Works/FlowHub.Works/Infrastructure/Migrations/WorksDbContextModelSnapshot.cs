@@ -22,6 +22,24 @@ namespace FlowHub.Works.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.AcceptanceRow", b =>
+                {
+                    b.Property<string>("AcceptorKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("SinceUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("AcceptorKind", "SerialNumber");
+
+                    b.ToTable("acceptance_signals", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.DeviceWorkSettingRow", b =>
                 {
                     b.Property<string>("DeviceSerialNumber")
@@ -168,6 +186,10 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.Property<int>("CompletedSteps")
                         .HasColumnType("integer");
 
+                    b.Property<string>("DevicePhase")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<long>("EnteredAtUtcTicks")
                         .HasColumnType("bigint");
 
@@ -180,6 +202,10 @@ namespace FlowHub.Works.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("LocationDevice")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("LocationKind")
                         .IsRequired()

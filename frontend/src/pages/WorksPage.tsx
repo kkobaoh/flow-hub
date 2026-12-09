@@ -3,7 +3,7 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
-import type { WorkCommand, WorkView } from '../features/work/api/worksSnapshot';
+import { locationText, progressText, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -90,10 +90,10 @@ export function WorksPage(props: WorksPageProps) {
                     {w.id}
                     {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
                   </td>
-                  <td className={td}>ローダー {w.loader}</td>
+                  <td className={td}>{locationText(w.location)}</td>
                   <td className={td}>{FORM_NAMES[w.form]}</td>
                   <td className={td}>{w.entryLoader}</td>
-                  <td className={td}>{w.designation === null ? '指定を待っている' : `工程 ${w.designation.completedSteps + 1} / 全 ${w.designation.totalSteps}`}</td>
+                  <td className={td}>{progressText(w.designation)}</td>
                   <td className={td}>{w.designation?.recipe ?? '－'}</td>
                   <td className={td}>{w.designation?.size ?? '－'}</td>
                   <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>

@@ -1,4 +1,4 @@
-﻿using FlowHub.Dispatching.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.WorkPlanning.Domain;
 using FlowHub.Works.Contracts;

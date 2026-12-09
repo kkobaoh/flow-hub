@@ -30,8 +30,10 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
 }
 
-/// <summary>ワークの所在（kind は <c>loader</c>。loader は、そのローダー）。</summary>
-internal sealed record WorkLocationWire(string Kind, string? Loader);
+/// <summary>
+/// ワークの所在。kind は <c>loader</c>（loader は、そのローダー）か <c>device</c>（device は、その装置。phase は <c>processing</c> か <c>finished</c>）。
+/// </summary>
+internal sealed record WorkLocationWire(string Kind, string? Loader, string? Device = null, string? Phase = null);
 
 /// <summary>
 /// 画面へ送る、ワーク1個。stage は <c>awaiting</c>（指定を待っている）か <c>designated</c>。指定を待っているあいだは、レシピ・サイズ・優先度が null。
@@ -58,6 +60,12 @@ internal sealed record WorkWire(
         var location = work.Location switch
         {
             OnLoader { Loader: var loader } => new WorkLocationWire("loader", loader.Value),
+            OnDevice { Device: var device, Phase: var phase } => new WorkLocationWire("device", null, device.Value, phase switch
+            {
+                DeviceWorkPhase.Processing => "processing",
+                DeviceWorkPhase.Finished => "finished",
+                _ => throw new InvalidOperationException($"知らない、装置の上の段階です（{phase}）。"),
+            }),
             _ => throw new InvalidOperationException($"知らないワークの所在です（{work.Location}）。"),
         };
         var basic = new WorkWire(
