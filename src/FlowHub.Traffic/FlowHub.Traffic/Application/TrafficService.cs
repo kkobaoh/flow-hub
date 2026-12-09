@@ -945,15 +945,8 @@ public sealed class TrafficService(
 
             var start = BeginChange();
             var before = entry.Travel.Status;
-            var numberBefore = entry.Travel.NextNumber;
             var result = action(entry);
             var after = entry.Travel.Status;
-
-            // 番号を付けたら、再起動しても続きから数えられるように保存する
-            if (entry.Travel.NextNumber != numberBefore)
-            {
-                _commandNumbers.Save(id, entry.Travel.NextNumber);
-            }
 
             if (after == AgvTravelStatus.EmergencyStopped && before != AgvTravelStatus.EmergencyStopped)
             {
@@ -1039,6 +1032,16 @@ public sealed class TrafficService(
         }
 
         WatchWaitCycle();
+
+        // 番号を付けたら、再起動しても続きから数えられるように保存する。頼まれた AGV だけでなく、
+        // 処理の中で番号が進んだ AGV すべて（計画の立て直しや、区間を渡したほかの AGV も）
+        foreach (var (id, entry) in _agvs)
+        {
+            if (!start.NextNumbers.TryGetValue(id, out var before) || entry.Travel.NextNumber != before)
+            {
+                _commandNumbers.Save(id, entry.Travel.NextNumber);
+            }
+        }
 
         // コマンドを待っている要求を起こす。頼まれた AGV は、区間を渡す処理のときに起こす
         // （コマンドや位置を取り出すだけの処理で起こすと、取りに来るたびに起き続けるため）。ほかの AGV は、新しいコマンドができたときに起こす
