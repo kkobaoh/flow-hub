@@ -39,6 +39,8 @@ export default defineConfig({
         ASPNETCORE_URLS: api,
         Database__SqliteDirectory: database,
         Identity__SetupPassword: 'e2e-only-setup-password',
+        // ワークの仮の相手が、すぐ入庫するようにする（works.spec.ts。ローダーの置ける数の 2 個まで）
+        Simulator__WorkEntryInterval: '00:00:02',
       },
     },
     {

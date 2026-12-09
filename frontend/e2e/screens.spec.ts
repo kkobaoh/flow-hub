@@ -6,6 +6,7 @@ const screens: readonly (readonly [string, string])[] = [
   ['devices', '装置とストッカー'],
   ['station', 'ステーションの在庫'],
   ['consumables', '消耗品の検索と手入力'],
+  ['works', 'ワーク'],
   ['mapEdit', 'マップの編集'],
   ['agvs', 'AGV と AGV の種類の登録'],
   ['consumableConfig', '消耗品の構成'],
@@ -269,7 +270,7 @@ test('消耗品の構成：装置のストッカーを加えて外し、ステ�
   const errors = collectErrors(page);
   await page.goto('/#/consumableConfig');
 
-  await page.getByRole('tab', { name: '装置' }).click();
+  await page.getByRole('tab', { name: '装置', exact: true }).click();
   const device = page.getByRole('row', { name: /BB0001/ });
   await expect(device).toContainText('ストッカー1：スロット 10'); // 初期データの装置
   await device.getByRole('button', { name: '変える' }).click();

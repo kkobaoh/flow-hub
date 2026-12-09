@@ -143,7 +143,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     operateAgvTypes: (command) => change(() => operateAgvTypes(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateAgvRegistrations: (command) => change(() => operateAgvRegistrations(world, command), (r) => r === 'saved' || r === 'deleted'),
     operateConfiguration: (command) => change(() => operateConfiguration(world, command), (r) => r === 'saved'),
-    operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated'),
+    operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated' || r === 'corrected' || r === 'accepted'),
     // 見本では、これまでの動きを記録しない
     loadConsumableHistory: () => Promise.resolve({ entries: [], hasMore: false }),
     loadMapDraft: (): Promise<MapDraftLoad> =>

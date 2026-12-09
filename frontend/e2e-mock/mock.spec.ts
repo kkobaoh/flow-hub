@@ -81,6 +81,32 @@ test('AGV のカードに、順番待ちの相手を出す', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test('ワーク：要確認のワークは加工のリクエストを出し直せ、所在不明のワークは所在を直せる', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/#/works');
+
+  const checking = page.getByRole('row', { name: /W-0103/ });
+  await expect(checking).toContainText('装置 BB0001（要確認）');
+  await checking.getByRole('button', { name: '加工のリクエストを出し直す' }).click();
+  await expect(checking).toContainText('装置 BB0001（加工中）');
+  await expect(checking.getByRole('button', { name: '加工のリクエストを出し直す' })).toHaveCount(0);
+
+  const lost = page.getByRole('row', { name: /W-0098/ });
+  await expect(lost).toContainText('所在不明（受け渡しの途中で取りやめた）');
+  await lost.getByRole('button', { name: '所在を直す' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: '所在の種類' }).selectOption('装置の上で加工が終わった');
+  await dialog.getByRole('combobox', { name: '装置' }).selectOption('BB0001');
+  await dialog.getByRole('textbox', { name: '終わった工程の数（全 2）' }).fill('2');
+  await dialog.getByRole('button', { name: '所在を保存する' }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(lost).toContainText('装置 BB0001（加工が終わった）');
+  await expect(lost).toContainText('全 2 工程が終わった');
+  await expect(lost.getByRole('button', { name: '所在を直す' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('許可を断った搬送は、わけを出し、許可を頼み直せる', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/#/transports');

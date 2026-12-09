@@ -40,6 +40,16 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onConfiguration').kinds.find((k) => k.id === 'peeler')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
   });
 
+  it('ワークの加工のリクエストの出し直しと、所在を直したことは、ワークの一覧に出る', async () => {
+    const { link, last } = connect();
+
+    expect(await link.operateWorks({ kind: 'retryProcessing', work: 'W-0103' })).toBe('accepted');
+    expect(last('onWorks').works.find((w) => w.id === 'W-0103')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'processing' });
+
+    expect(await link.operateWorks({ kind: 'location', work: 'W-0098', place: { kind: 'device', device: 'BB0001', phase: 'finished' }, completedSteps: 2 })).toBe('corrected');
+    expect(last('onWorks').works.find((w) => w.id === 'W-0098')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'finished' });
+  });
+
   it('運転のスタートと停止は、番号を進めて様子に出る', async () => {
     const { link, last } = connect();
     const before = last('onSystemStatus').version;
