@@ -24,7 +24,10 @@ public class RecipeTests
     private static Recipe RecipeOf(string id, params RecipeStep[] steps) => new(new RecipeId(id), steps);
 
     /// <summary>装置を登録し、ワークの設定を決めたワークの管理。</summary>
-    private static async Task<IWorkSettings> SetupAsync()
+    private static async Task<IWorkSettings> SetupAsync() => (await SetupWithDevicesAsync()).Works;
+
+    /// <summary>装置を登録し、ワークの設定を決めたワークの管理と、装置の登録。</summary>
+    private static async Task<(IWorkSettings Works, IEquipmentRegistry Devices)> SetupWithDevicesAsync()
     {
         var devices = InMemoryEquipment.Create();
         var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("P3"), new("P4"), new("P5"), new("P6") };
@@ -40,7 +43,28 @@ public class RecipeTests
         await works.AddDeviceSettingAsync(new DeviceWorkSetting(Dc2, WorkForm.Framed, WorkForm.Framed, 1), Token);
         await works.AddDeviceSettingAsync(new DeviceWorkSetting(Gr1, WorkForm.Framed, WorkForm.Framed, 1), Token);
         await works.AddDeviceSettingAsync(new DeviceWorkSetting(Br1, WorkForm.Bare, WorkForm.Bare, 1), Token);
-        return works;
+        return (works, devices);
+    }
+
+    private static DeviceRegistration Registration(IEquipmentRegistry devices, DeviceSerialNumber device) =>
+        ((RegisteredDevice)devices.Find(device)).Registration;
+
+    [Fact]
+    public async Task レシピで同じ工程に並んだ装置の種類を変えてずれるなら断り1台だけの工程の装置は変えられる()
+    {
+        var (works, devices) = await SetupWithDevicesAsync();
+        await works.AddRecipeAsync(RecipeOf("R1", Step(Use(Fr1)), Step(Use(Dc1), Use(Dc2))), Token);
+        var panels = new HashSet<PanelId>();
+
+        var dc1 = Registration(devices, Dc1);
+        var fr1 = Registration(devices, Fr1);
+        Assert.Equal(RegistrationResult.KindConflict, await devices.UpdateAsync(dc1 with { Kind = new DeviceKind("GR") }, panels, Token));
+        Assert.Equal(["レシピ R1 の工程2"], devices.KindConflicts(Dc1, new DeviceKind("GR")));
+        Assert.Equal(RegistrationResult.Saved, await devices.UpdateAsync(fr1 with { Kind = new DeviceKind("FX") }, panels, Token));
+        Assert.Equal(RegistrationResult.Saved, await devices.UpdateAsync(dc1 with { TransferPanel = dc1.TransferPanel }, panels, Token)); // 種類を変えなければ、変えられる
+
+        await works.RemoveRecipeAsync(new RecipeId("R1"), Token);
+        Assert.Equal(RegistrationResult.Saved, await devices.UpdateAsync(dc1 with { Kind = new DeviceKind("GR") }, panels, Token));
     }
 
     [Fact]

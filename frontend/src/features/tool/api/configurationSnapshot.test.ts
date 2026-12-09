@@ -114,6 +114,7 @@ describe('configurationRequest', () => {
     expect(configurationRequest({ kind: 'editPlateType', id: 'PL', capacity: 4 })).toEqual({ path: '/configuration/plate-types/PL/edit', body: { capacity: 4 } });
     expect(configurationRequest({ kind: 'deletePlateType', id: 'PL' })).toEqual({ path: '/configuration/plate-types/PL/delete', body: {} });
     expect(configurationRequest({ kind: 'setPlateCarrier', carrier: 'P' })).toEqual({ path: '/configuration/plate-carrier', body: { carrier: 'P' } });
+    expect(configurationNotice({ kind: 'deleteDevice', id: 'DC0001' }, 'kindConflict')).toContain('レシピでほかの装置と同じ工程に並んでいて');
     expect(configurationRequest({ kind: 'setWorkCarrier', form: 'framed', carrier: 'F' })).toEqual({ path: '/configuration/work-carriers/framed', body: { carrier: 'F' } });
     expect(configurationRequest({ kind: 'setWorkCarrier', form: 'bare', carrier: 'B' })).toEqual({ path: '/configuration/work-carriers/bare', body: { carrier: 'B' } });
     expect(configurationNotice({ kind: 'editPlateType', id: 'PL', capacity: 1 }, 'exceedsStockerSetting')).toBe(

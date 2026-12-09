@@ -184,6 +184,7 @@ internal static partial class ConfigurationEndpoints
         ConfigurationChangeResult.PlacesOccupied => "placesOccupied",
         ConfigurationChangeResult.ExceedsStockerSetting => "exceedsStockerSetting",
         ConfigurationChangeResult.KindRequired => "kindRequired",
+        ConfigurationChangeResult.KindConflict => "kindConflict",
         _ => throw new InvalidOperationException($"知らない消耗品の構成の変更の結果です（{result}）。"),
     };
 

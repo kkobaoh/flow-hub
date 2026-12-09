@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 
 namespace FlowHub.Works.Application;
 
@@ -130,6 +131,8 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                 throw new InvalidOperationException($"ワークの設定のあるローダー（{string.Join("、", missingLoaders)}）が、ローダーの登録（Equipment）にありません。");
             }
 
+            // レシピで同じ工程に並んだ装置の組を、装置の登録に付け直す（DB には残さない）
+            await devices.SetKindGroupsAsync(Holder, RecipeRules.KindGroups(loaded.Recipes), cancellationToken).ConfigureAwait(false);
             _settings = loaded;
         }
         finally

@@ -85,6 +85,20 @@ public enum RegistrationResult
 
     /// <summary>使っている相手（ワークの管理など）がいるので、消せない。</summary>
     InUse,
+
+    /// <summary>装置の種類を変えると、同じ種類でなければならない装置の組（レシピの同じ工程など）で、種類がずれる。</summary>
+    KindConflict,
+}
+
+/// <summary>
+/// 同じ装置の種類でなければならない装置の組（例：レシピの1つの工程に並んだ装置）。使っている相手（ワークの管理）が、起動のたびと変えるたびに知らせる（DB には残さない）。
+/// </summary>
+/// <param name="Label">組の名前（例：レシピ R1 の工程2）。断ったわけに出す。</param>
+public sealed record DeviceKindGroup(string Label, IReadOnlySet<DeviceSerialNumber> Devices)
+{
+    public bool Equals(DeviceKindGroup? other) => other is not null && Label == other.Label && Devices.SetEquals(other.Devices);
+
+    public override int GetHashCode() => HashCode.Combine(Label, Devices.Count);
 }
 
 /// <summary>
@@ -173,4 +187,12 @@ public interface IDeviceRegistry : IDeviceDirectory
 
     /// <summary>装置を使っている相手から外れる。何度呼んでもよい（いつも <see cref="RegistrationResult.Saved"/>）。</summary>
     Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// その相手の、同じ種類でなければならない装置の組を、まるごと置き換える。装置の種類を変えるとき（<see cref="UpdateAsync"/>）、組の中で種類がずれるなら断る。
+    /// </summary>
+    Task SetKindGroupsAsync(EquipmentHolder holder, IReadOnlyList<DeviceKindGroup> groups, CancellationToken cancellationToken);
+
+    /// <summary>装置の種類をそう変えたら、種類がずれる組の名前（ずれなければ空）。断ったわけを出すのに使う。</summary>
+    IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind);
 }

@@ -12,6 +12,18 @@ internal sealed record EquipmentRegistrations(IReadOnlyList<DeviceRegistration> 
     /// <summary>装置を使っている相手（DB には残さない。相手が起動のたびに付け直す）。</summary>
     public IReadOnlyDictionary<DeviceSerialNumber, IReadOnlySet<EquipmentHolder>> Holders { get; init; } = new Dictionary<DeviceSerialNumber, IReadOnlySet<EquipmentHolder>>();
 
+    /// <summary>使っている相手ごとの、同じ種類でなければならない装置の組（DB には残さない）。</summary>
+    public IReadOnlyDictionary<EquipmentHolder, IReadOnlyList<DeviceKindGroup>> KindGroups { get; init; } = new Dictionary<EquipmentHolder, IReadOnlyList<DeviceKindGroup>>();
+
+    /// <summary>その装置の種類をそう変えたら、ほかの装置と種類がずれる組の名前（名前の順）。</summary>
+    public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind) =>
+        [.. KindGroups.Values.SelectMany(g => g)
+            .Where(g => g.Devices.Contains(device)
+                && g.Devices.Any(other => other != device && Devices.FirstOrDefault(d => d.SerialNumber == other) is { } registered && registered.Kind != kind))
+            .Select(g => g.Label)
+            .Distinct()
+            .Order(StringComparer.Ordinal)];
+
     public IReadOnlySet<EquipmentHolder> HoldersOf(DeviceSerialNumber device) =>
         Holders.TryGetValue(device, out var holders) ? holders : new HashSet<EquipmentHolder>();
 
@@ -156,6 +168,12 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
                     return (RegistrationResult.PanelUnavailable, current);
                 }
 
+                // 種類を変えると、同じ種類でなければならない組（レシピの同じ工程など）でずれるなら、断る
+                if (before.Kind != device.Kind && current.KindConflicts(device.SerialNumber, device.Kind).Count > 0)
+                {
+                    return (RegistrationResult.KindConflict, current);
+                }
+
                 await repository.SaveAsync(device, cancellationToken).ConfigureAwait(false);
                 return (RegistrationResult.Saved, current with { Devices = [.. current.Devices.Where(d => d.SerialNumber != device.SerialNumber), device] });
             },
@@ -193,6 +211,26 @@ internal sealed class EquipmentRegistry(IEquipmentRepository repository) : IEqui
                 ? (RegistrationResult.Saved, current.WithHolders(device, new HashSet<EquipmentHolder>(current.HoldersOf(device)) { holder }))
                 : (RegistrationResult.NotFound, current)),
             cancellationToken);
+    }
+
+    public async Task SetKindGroupsAsync(EquipmentHolder holder, IReadOnlyList<DeviceKindGroup> groups, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(holder);
+        ArgumentNullException.ThrowIfNull(groups);
+        DeviceKindGroup[] copied = [.. groups];
+        await ChangeAsync(
+            current => Task.FromResult((RegistrationResult.Saved, current with
+            {
+                KindGroups = new Dictionary<EquipmentHolder, IReadOnlyList<DeviceKindGroup>>(current.KindGroups) { [holder] = copied },
+            })),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(kind);
+        return _registrations.KindConflicts(device, kind);
     }
 
     public Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken)

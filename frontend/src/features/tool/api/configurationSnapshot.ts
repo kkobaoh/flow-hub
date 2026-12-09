@@ -306,6 +306,7 @@ export type ConfigurationResult =
   | 'placesOccupied'
   | 'exceedsStockerSetting'
   | 'kindRequired'
+  | 'kindConflict'
   | 'recipeInvalid'
   | 'forbidden'
   | 'failed';
@@ -320,6 +321,7 @@ const SERVER_RESULTS = [
   'placesOccupied',
   'exceedsStockerSetting',
   'kindRequired',
+  'kindConflict',
   'recipeInvalid',
 ] as const;
 
@@ -486,6 +488,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした。表示を確かめてください。';
     case 'kindRequired':
       return '装置の種類を入れてください。シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えませんでした。';
+    case 'kindConflict':
+      return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした。レシピのタブで確かめてください。';
     case 'failed':
       return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:

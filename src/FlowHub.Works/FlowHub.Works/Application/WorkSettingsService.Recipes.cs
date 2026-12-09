@@ -26,7 +26,7 @@ internal sealed partial class WorkSettingsService
                 }
 
                 await repository.SaveRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
-                return (RecipeSaveResult.Of(RecipeChange.Saved), current with { Recipes = [.. current.Recipes, recipe] });
+                return (RecipeSaveResult.Of(RecipeChange.Saved), await WithKindGroupsAsync(current with { Recipes = [.. current.Recipes, recipe] }, cancellationToken).ConfigureAwait(false));
             },
             cancellationToken);
     }
@@ -48,7 +48,7 @@ internal sealed partial class WorkSettingsService
                 }
 
                 await repository.SaveRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
-                return (RecipeSaveResult.Of(RecipeChange.Saved), current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe.Id), recipe] });
+                return (RecipeSaveResult.Of(RecipeChange.Saved), await WithKindGroupsAsync(current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe.Id), recipe] }, cancellationToken).ConfigureAwait(false));
             },
             cancellationToken);
     }
@@ -66,9 +66,19 @@ internal sealed partial class WorkSettingsService
                 }
 
                 await repository.DeleteRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
-                return (WorkSettingChangeResult.Saved, current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe)] });
+                return (WorkSettingChangeResult.Saved, await WithKindGroupsAsync(current with { Recipes = [.. current.Recipes.Where(r => r.Id != recipe)] }, cancellationToken).ConfigureAwait(false));
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// レシピで同じ工程に並んだ装置の組を、同じ種類でなければならない組として装置の登録（Equipment）に知らせる（ロックの順は、ワークの管理 → Equipment）。
+    /// 種類がずれる変え方は、装置の登録が断る（未決事項 #17。2026-12-09 に決定）。
+    /// </summary>
+    private async Task<WorkSettingsSnapshot> WithKindGroupsAsync(WorkSettingsSnapshot next, CancellationToken cancellationToken)
+    {
+        await devices.SetKindGroupsAsync(Holder, RecipeRules.KindGroups(next.Recipes), cancellationToken).ConfigureAwait(false);
+        return next;
     }
 
     /// <summary>レシピの合わないところ（今の装置のワークの設定と、装置の登録の種類で確かめる）。</summary>

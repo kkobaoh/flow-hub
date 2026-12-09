@@ -388,6 +388,11 @@ public class ConsumablesEquipmentConfigurationTests
 
         public Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken) =>
             inner.ReleaseAsync(device, holder, cancellationToken);
+
+        public Task SetKindGroupsAsync(EquipmentHolder holder, IReadOnlyList<DeviceKindGroup> groups, CancellationToken cancellationToken) =>
+            inner.SetKindGroupsAsync(holder, groups, cancellationToken);
+
+        public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind) => inner.KindConflicts(device, kind);
     }
 
     private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithFailingRegistry()

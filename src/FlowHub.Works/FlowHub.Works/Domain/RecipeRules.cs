@@ -7,6 +7,18 @@ namespace FlowHub.Works.Domain;
 internal static class RecipeRules
 {
     /// <summary>
+    /// 同じ装置の種類でなければならない装置の組：レシピの工程のうち、装置が2台以上並んだもの（名前は「レシピ R1 の工程2」）。
+    /// </summary>
+    public static IReadOnlyList<DeviceKindGroup> KindGroups(IEnumerable<Recipe> recipes)
+    {
+        ArgumentNullException.ThrowIfNull(recipes);
+        return [.. recipes.SelectMany(r => r.Steps
+            .Select((step, i) => (Step: i + 1, Devices: step.Devices.Select(d => d.Device).ToHashSet()))
+            .Where(s => s.Devices.Count >= 2)
+            .Select(s => new DeviceKindGroup($"レシピ {r.Id} の工程{s.Step}", s.Devices)))];
+    }
+
+    /// <summary>
     /// レシピの合わないところを、工程の順に返す（なければ空）。工程ごとに、ワークを扱わない装置、装置の種類のずれ、前の工程との形のつながりの順。
     /// </summary>
     /// <param name="settings">装置のワークの設定（ない装置は、ワークを扱わない）。</param>

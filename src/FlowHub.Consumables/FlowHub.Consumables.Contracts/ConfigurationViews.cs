@@ -38,6 +38,9 @@ public enum ConfigurationChangeResult
     /// 装置の種類を入れていないので、加えられない（シリアルナンバーの形が違って、先頭の2文字を既定の値にできない）。
     /// </summary>
     KindRequired,
+
+    /// <summary>装置の種類を変えると、レシピで同じ工程に並んだ装置と種類がずれるので、変えられない。</summary>
+    KindConflict,
 }
 
 /// <summary>

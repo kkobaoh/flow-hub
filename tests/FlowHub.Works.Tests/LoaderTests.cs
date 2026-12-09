@@ -45,6 +45,10 @@ public class LoaderTests
 
         public Task<RegistrationResult> ReleaseAsync(DeviceSerialNumber device, EquipmentHolder holder, CancellationToken cancellationToken) => inner.ReleaseAsync(device, holder, cancellationToken);
 
+        public Task SetKindGroupsAsync(EquipmentHolder holder, IReadOnlyList<DeviceKindGroup> groups, CancellationToken cancellationToken) => inner.SetKindGroupsAsync(holder, groups, cancellationToken);
+
+        public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind) => inner.KindConflicts(device, kind);
+
         public Task<RegistrationResult> AddAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.AddAsync(station, availablePanels, cancellationToken);
 
         public Task<RegistrationResult> UpdateAsync(StationRegistration station, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.UpdateAsync(station, availablePanels, cancellationToken);
