@@ -42,6 +42,15 @@ public sealed class DispatchingService(
     /// <inheritdoc />
     public bool IsRunning => _running;
 
+    /// <summary>
+    /// 終わった（完了した、取りやめた）搬送を覚えておく件数（既定 1000 件）。遅れて届いた知らせや操作に「もう終わっている」と
+    /// 答えるために覚え、これより古いものは忘れる（忘れた搬送は、再起動のあとと同じく、知らない搬送として扱う）。
+    /// </summary>
+    public int FinishedTransportsKept { get; init; } = 1000;
+
+    /// <summary>終わった搬送（終わった順）。</summary>
+    private readonly Queue<TransportId> _finished = new();
+
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間（既定5分）。</summary>
     public TimeSpan TransferOverdueAfter { get; init; } = TimeSpan.FromMinutes(5);
 
@@ -334,6 +343,7 @@ public sealed class DispatchingService(
             }
 
             _queue.Cancel(id);
+            RememberFinished(id);
             return Task.FromResult(true);
         });
 
@@ -352,6 +362,7 @@ public sealed class DispatchingService(
             if (transport.Stage == TransportStage.Waiting)
             {
                 _queue.Cancel(id);
+                RememberFinished(id);
                 return TransportCancelResult.Canceled;
             }
 
@@ -794,6 +805,7 @@ public sealed class DispatchingService(
                         _cargoHolders.Remove(loadedBy);
                     }
 
+                    RememberFinished(completed.Transport);
                     await PublishAsync(correlationId, m => new TransportCompleted(m, completed.Transport, request.Requester), cancellationToken).ConfigureAwait(false);
                     await OnTransportFinishedAsync(transport.AssignedAgv!, cancellationToken).ConfigureAwait(false);
                     break;
@@ -803,6 +815,7 @@ public sealed class DispatchingService(
                     break;
 
                 case NotifyCanceled canceled:
+                    RememberFinished(canceled.Transport);
                     await PublishAsync(correlationId, m => new TransportCanceled(m, canceled.Transport, request.Requester, canceled.Agv, canceled.Loaded, canceled.CargoLost), cancellationToken).ConfigureAwait(false);
                     Agv(canceled.Agv).Loaded = canceled.Loaded;
                     if (canceled.Loaded && request.LoadedBy is null)
@@ -820,6 +833,18 @@ public sealed class DispatchingService(
                 default:
                     throw new InvalidOperationException($"未知の頼みです：{action.GetType().Name}");
             }
+        }
+    }
+
+    /// <summary>搬送が終わった（ロックの中で呼ぶ）。決めた件数より古い、終わった搬送を忘れる。</summary>
+    private void RememberFinished(TransportId id)
+    {
+        _finished.Enqueue(id);
+        while (_finished.Count > FinishedTransportsKept)
+        {
+            var old = _finished.Dequeue();
+            _transports.Remove(old);
+            _unassignableNoticed.Remove(old);
         }
     }
 

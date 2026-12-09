@@ -158,7 +158,7 @@ public class DispatchingServiceTests
 
     private static EventMetadata Meta() => EventMetadata.Start("test", new FixedTimeProvider());
 
-    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup(PanelId agvAt, TimeProvider? time = null, TimeSpan? transferOverdueAfter = null)
+    private static (DispatchingService Service, FakeTraffic Traffic, RecordingPublisher Events) Setup(PanelId agvAt, TimeProvider? time = null, TimeSpan? transferOverdueAfter = null, int finishedTransportsKept = 1000)
     {
         var traffic = new FakeTraffic();
         traffic.SetAgv(agvAt);
@@ -166,6 +166,7 @@ public class DispatchingServiceTests
         var service = new DispatchingService(traffic, MapStore(), events, time ?? new FixedTimeProvider())
         {
             TransferOverdueAfter = transferOverdueAfter ?? TimeSpan.FromMinutes(5),
+            FinishedTransportsKept = finishedTransportsKept,
         };
         service.RegisterAgv(Agv, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
         service.OnAgvBatteryChangedAsync(new AgvBatteryChanged(EventMetadata.Start("test", TimeProvider.System), Agv, 100), CancellationToken.None).GetAwaiter().GetResult(); // 充電残量がわかっている AGV にする
@@ -225,6 +226,25 @@ public class DispatchingServiceTests
 
         Assert.Single(traffic.Moves);
         Assert.Empty(events.Of<TransportReassigned>());
+    }
+
+    // ---- 終わった搬送の覚え ----
+
+    [Fact]
+    public async Task 終わった搬送は決めた件数まで覚えそれより古いものは忘れる()
+    {
+        var (service, _, _) = Setup(A, finishedTransportsKept: 1);
+        await service.RequestTransportAsync(Order(), None); // AGV を割り当てる
+        var second = await service.RequestTransportAsync(Order(), None); // 待つ
+        var third = await service.RequestTransportAsync(Order(), None); // 待つ
+
+        await service.CancelAsync(second, None);
+        Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(second, None)); // 終わったばかりの搬送は覚えている
+
+        await service.CancelAsync(third, None);
+
+        Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(third, None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CancelAsync(second, None)); // 古いほうは忘れた（知らない搬送と同じ）
     }
 
     // ---- AGV の登録を変える・消す（AGV と AGV の種類の登録の画面） ----
