@@ -18,6 +18,7 @@ using FlowHub.Traffic.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -105,8 +106,42 @@ public sealed class InitialDataTests : IDisposable
         Assert.Equal(ControlStatus.Detached, system.Traffic.GetAgv(new AgvSerialNumber("AG0002")).Control);
         Assert.Equal([new DeviceSerialNumber("AA0001"), new DeviceSerialNumber("BB0001")], system.Consumables.Devices);
         Assert.Equal([new StationSerialNumber("ST0001"), new StationSerialNumber("ST0002")], system.Consumables.Stations);
-        Assert.Equal(14, (await OpenMapAsync())!.Panels.Count);
+        Assert.Equal(15, (await OpenMapAsync())!.Panels.Count);
         Assert.Equal("標準の AGV", Assert.Single(system.Fleet.Current.Types).Name); // 初期データには、種類の名前も書ける
+    }
+
+    [Fact]
+    public async Task 初期データにはワークの例も入れる()
+    {
+        var system = await StartAsync(BundledFile);
+        var works = system.WorkSettings;
+        var aa = new DeviceSerialNumber("AA0001");
+        var bb = new DeviceSerialNumber("BB0001");
+
+        // ローダー LD0001 にそのままで入庫し、AA0001（そのまま → フレーム）、BB0001（フレーム → フレーム）と加工して、フレームで出庫する
+        var loader = Assert.Single(works.Loaders());
+        Assert.Equal(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("LD")), loader.Registration);
+        var loaderSetting = Assert.IsType<LoaderConfigured>(loader.Setting).Setting;
+        Assert.Equal((WorkForm.Bare, WorkForm.Framed, 2), (loaderSetting.Input, loaderSetting.Output, loaderSetting.Capacity));
+        Assert.Equal(
+            [(aa, WorkForm.Bare, WorkForm.Framed, 1), (bb, WorkForm.Framed, WorkForm.Framed, 1)],
+            works.DeviceSettings().OrderBy(d => d.Device.Value, StringComparer.Ordinal).Select(d => (d.Device, d.Input, d.Output, d.Capacity)));
+        var recipe = Assert.Single(works.Recipes());
+        Assert.Equal("R-STD", recipe.Id.Value);
+        Assert.Equal([aa, bb], recipe.Steps.Select(s => Assert.Single(s.Devices).Device));
+
+        // ワークは、消耗品と同じ AGV（tool-carrier）で運ぶ
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("tool-carrier")), works.CarrierFor(WorkForm.Bare));
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("tool-carrier")), works.CarrierFor(WorkForm.Framed));
+        Assert.Equal(15, (await OpenMapAsync())!.Panels.Count); // ローダーの受け渡しパネル LD を足した
+    }
+
+    [Fact]
+    public async Task 初期データのワークの装置が消耗品の装置にないと何も入れずに起動しない()
+    {
+        var path = WriteModified(json => json["works"]!["devices"]![0]!["deviceSerialNumber"] = "ZZ9999");
+
+        await Assert.ThrowsAsync<InitialDataException>(() => StartAsync(path));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
+using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.InitialData;
 
@@ -19,12 +20,61 @@ internal sealed class InitialDataFile
     public WorksData? Works { get; set; }
 }
 
-/// <summary>ワークの設定（サイズ、フレームの種類の名前）。</summary>
+/// <summary>ワークの設定（サイズ、フレームの種類の名前、装置のワークの設定、ローダー、レシピ、形ごとのキャリアの種類）。</summary>
 internal sealed class WorksData
 {
     public List<string> Sizes { get; set; } = [];
 
     public List<string> FrameTypes { get; set; } = [];
+
+    /// <summary>装置のワークの設定（装置は consumables.devices にあるもの）。</summary>
+    public List<DeviceWorkData> Devices { get; set; } = [];
+
+    public List<LoaderData> Loaders { get; set; } = [];
+
+    public List<RecipeData> Recipes { get; set; } = [];
+
+    /// <summary>ワークの形ごとに、運ぶキャリアの種類（書いた形だけ）。</summary>
+    public Dictionary<WorkForm, string> Carriers { get; set; } = [];
+}
+
+internal sealed class DeviceWorkData
+{
+    public string DeviceSerialNumber { get; set; } = string.Empty;
+
+    public WorkForm Input { get; set; }
+
+    public WorkForm Output { get; set; }
+
+    public int Capacity { get; set; }
+}
+
+internal sealed class LoaderData
+{
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public string TransferPanel { get; set; } = string.Empty;
+
+    public WorkForm Input { get; set; }
+
+    public WorkForm Output { get; set; }
+
+    public int Capacity { get; set; }
+}
+
+internal sealed class RecipeData
+{
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>工程ごとに、装置とデバイスデータの名前の組。</summary>
+    public List<List<RecipeStepDeviceData>> Steps { get; set; } = [];
+}
+
+internal sealed class RecipeStepDeviceData
+{
+    public string Device { get; set; } = string.Empty;
+
+    public string Data { get; set; } = string.Empty;
 }
 
 internal sealed class MapData

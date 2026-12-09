@@ -177,8 +177,44 @@ internal static partial class InitialDataSeeder
             await works.AddFrameTypeAsync(frameType, cancellationToken).ConfigureAwait(false);
         }
 
+        foreach (var setting in data.DeviceWorkSettings)
+        {
+            Ensure(await works.AddDeviceSettingAsync(setting, cancellationToken).ConfigureAwait(false), $"装置 {setting.Device} のワークの設定");
+        }
+
+        var transferPanels = data.Map.Panels.Where(p => p.Type is PanelType.Transfer).Select(p => p.Id).ToHashSet();
+        foreach (var (registration, setting) in data.Loaders)
+        {
+            Ensure(
+                await works.AddLoaderAsync(registration, setting, transferPanels, cancellationToken).ConfigureAwait(false),
+                $"ローダー {registration.SerialNumber}（受け渡しパネルが、ほかの装置・ステーション・ローダーと重なっていないか確かめてください）");
+        }
+
+        foreach (var recipe in data.Recipes)
+        {
+            var saved = await works.AddRecipeAsync(recipe, cancellationToken).ConfigureAwait(false);
+            if (saved.Change != RecipeChange.Saved)
+            {
+                throw new InvalidDataException($"初期データのレシピ {recipe.Id} を入れられませんでした（{saved.Change}：{string.Join("、", saved.Problems)}）。工程の装置にワークの設定があり、形がつながるか確かめてください。");
+            }
+        }
+
+        foreach (var (form, carrier) in data.WorkCarriers)
+        {
+            Ensure(await works.SetCarrierAsync(form, carrier, cancellationToken).ConfigureAwait(false), $"{form} のワークを運ぶキャリアの種類");
+        }
+
         LogSeeded(logger, path);
         return true;
+    }
+
+    /// <summary>ワークの設定を入れられなかったら、起動を止める。</summary>
+    private static void Ensure(WorkSettingChangeResult result, string what)
+    {
+        if (result != WorkSettingChangeResult.Saved)
+        {
+            throw new InvalidDataException($"初期データの {what} を入れられませんでした（{result}）。");
+        }
     }
 
     /// <summary>読んで、全体を確かめる。正しくなければ、ログに出して投げる。</summary>
@@ -389,6 +425,34 @@ internal static partial class InitialDataSeeder
         var frameTypes = Each(file.Works?.FrameTypes ?? [], errors, "フレームの種類", f => new FrameTypeId(f));
         Unique(frameTypes.Select(f => f.Value), errors, "フレームの種類");
 
+        // 装置のワークの設定は、消耗品の装置（装置の登録に入れるもの）にだけ書ける
+        var deviceWorkSettings = Each(file.Works?.Devices ?? [], errors, "装置のワークの設定", d =>
+        {
+            var device = new DeviceSerialNumber(d.DeviceSerialNumber);
+            return devices.Any(x => x.Id == device)
+                ? new DeviceWorkSetting(device, d.Input, d.Output, d.Capacity)
+                : throw new ArgumentException($"装置のワークの設定の装置 {d.DeviceSerialNumber} が、consumables.devices にありません。");
+        });
+        Unique(deviceWorkSettings.Select(d => d.Device.Value), errors, "装置のワークの設定の装置");
+
+        var loaders = Each(file.Works?.Loaders ?? [], errors, "ローダー", l =>
+        {
+            var panel = new PanelId(l.TransferPanel);
+            return IsTransferPanel(panel)
+                ? (new LoaderRegistration(new LoaderSerialNumber(l.SerialNumber), panel), new LoaderWorkSetting(l.Input, l.Output, l.Capacity))
+                : throw new ArgumentException($"ローダー {l.SerialNumber} の受け渡しパネル {l.TransferPanel} が、マップの受け渡しパネルにありません。");
+        });
+        Unique(loaders.Select(l => l.Item1.SerialNumber.Value), errors, "ローダー");
+
+        // 工程の装置にワークの設定があるか、形がつながるかは、入れるときにワークの管理が確かめる
+        var recipes = Each(file.Works?.Recipes ?? [], errors, "レシピ", r => new Recipe(
+            new RecipeId(r.Id),
+            [.. r.Steps.Select(step => new RecipeStep([.. step.Select(s => new RecipeStepDevice(new DeviceSerialNumber(s.Device), new DeviceDataName(s.Data)))]))]));
+        Unique(recipes.Select(r => r.Id.Value), errors, "レシピ");
+
+        var workCarriers = Each(file.Works?.Carriers ?? [], errors, "ワークを運ぶキャリアの種類", c =>
+            Enum.IsDefined(c.Key) ? (c.Key, new CarrierTypeId(c.Value)) : throw new ArgumentException($"知らないワークの形です（{c.Key}）。"));
+
         return map is null || errors.Count > 0
             ? null
             : new SeedData(
@@ -405,6 +469,10 @@ internal static partial class InitialDataSeeder
                 DeviceKinds = deviceKinds.GroupBy(k => k.Serial).ToDictionary(g => g.Key, g => g.First().Kind),
                 WorkSizes = workSizes,
                 FrameTypes = frameTypes,
+                DeviceWorkSettings = deviceWorkSettings,
+                Loaders = loaders,
+                Recipes = recipes,
+                WorkCarriers = workCarriers,
             };
     }
 
@@ -460,6 +528,17 @@ internal static partial class InitialDataSeeder
 
         /// <summary>フレームの種類。</summary>
         public IReadOnlyList<FrameTypeId> FrameTypes { get; init; } = [];
+
+        /// <summary>装置のワークの設定。</summary>
+        public IReadOnlyList<DeviceWorkSetting> DeviceWorkSettings { get; init; } = [];
+
+        /// <summary>ローダー（登録とワークの設定）。</summary>
+        public IReadOnlyList<(LoaderRegistration Registration, LoaderWorkSetting Setting)> Loaders { get; init; } = [];
+
+        public IReadOnlyList<Recipe> Recipes { get; init; } = [];
+
+        /// <summary>ワークの形ごとの、運ぶキャリアの種類。</summary>
+        public IReadOnlyList<(WorkForm Form, CarrierTypeId Carrier)> WorkCarriers { get; init; } = [];
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "DB が空なので、初期データ {Path} を入れました。")]
