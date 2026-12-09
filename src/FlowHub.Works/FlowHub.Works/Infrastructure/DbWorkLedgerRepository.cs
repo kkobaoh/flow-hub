@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
@@ -12,7 +13,7 @@ internal sealed class WorkRow
 
     public string Form { get; set; } = string.Empty;
 
-    /// <summary>所在の種類（<c>loader</c> か <c>device</c>）。</summary>
+    /// <summary>所在の種類（<c>loader</c>、<c>device</c>、<c>agv</c>、<c>unknown</c>）。</summary>
     public string LocationKind { get; set; } = string.Empty;
 
     /// <summary>所在がローダーなら、そのローダー。</summary>
@@ -23,6 +24,12 @@ internal sealed class WorkRow
 
     /// <summary>所在が装置なら、その段階（<see cref="DeviceWorkPhase"/> の名前）。</summary>
     public string? DevicePhase { get; set; }
+
+    /// <summary>所在が AGV の中なら、積んだ搬送の番号。</summary>
+    public long? LocationTransport { get; set; }
+
+    /// <summary>所在がわからなければ、そのわけ（<see cref="WorkLostReason"/> の名前）。</summary>
+    public string? LostReason { get; set; }
 
     public string EntryLoader { get; set; } = string.Empty;
 
@@ -82,6 +89,8 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
     private const int CounterId = 1;
     private const string OnLoaderKind = "loader";
     private const string OnDeviceKind = "device";
+    private const string OnAgvKind = "agv";
+    private const string UnknownKind = "unknown";
 
     public async Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken)
     {
@@ -110,6 +119,14 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
 
         row.SinceUtcTicks = acceptance.Since.UtcTicks;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(acceptor);
+        await using var context = createContext();
+        var (kind, serial) = KeyOf(acceptor);
+        await context.Acceptances.Where(a => a.AcceptorKind == kind && a.SerialNumber == serial).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static (string Kind, string SerialNumber) KeyOf(WorkAcceptor acceptor) => acceptor switch
@@ -173,10 +190,12 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
     {
         row.Form = work.Form.ToString();
         row.Origin = work.Origin.ToString();
-        (row.LocationKind, row.LocationLoader, row.LocationDevice, row.DevicePhase) = work.Location switch
+        (row.LocationKind, row.LocationLoader, row.LocationDevice, row.DevicePhase, row.LocationTransport, row.LostReason) = work.Location switch
         {
-            OnLoader { Loader: var loader } => (OnLoaderKind, loader.Value, null, null),
-            OnDevice { Device: var device, Phase: var phase } => (OnDeviceKind, (string?)null, device.Value, phase.ToString()),
+            OnLoader { Loader: var loader } => (OnLoaderKind, loader.Value, null, null, null, null),
+            OnDevice { Device: var device, Phase: var phase } => (OnDeviceKind, (string?)null, device.Value, phase.ToString(), (long?)null, (string?)null),
+            InAgv { LoadedBy: var transport } => (OnAgvKind, null, null, null, transport.Value, null),
+            WorkLocationUnknown { Reason: var reason } => (UnknownKind, null, null, null, null, reason.ToString()),
             _ => throw new InvalidOperationException($"知らないワークの所在です（{work.Location}）。"),
         };
         row.EntryLoader = work.EntryLoader.Value;
@@ -233,6 +252,8 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         WorkLocation location = row.LocationKind switch
         {
             OnLoaderKind => new OnLoader(new LoaderSerialNumber(row.LocationLoader ?? throw new InvalidOperationException($"ワーク {row.Id} の所在のローダーがありません。"))),
+            OnAgvKind => new InAgv(new TransportId(row.LocationTransport ?? throw new InvalidOperationException($"ワーク {row.Id} を積んだ搬送がありません。"))),
+            UnknownKind => new WorkLocationUnknown(Enum.Parse<WorkLostReason>(row.LostReason ?? throw new InvalidOperationException($"ワーク {row.Id} の所在不明のわけがありません。"))),
             OnDeviceKind => new OnDevice(
                 new DeviceSerialNumber(row.LocationDevice ?? throw new InvalidOperationException($"ワーク {row.Id} の所在の装置がありません。")),
                 Enum.Parse<DeviceWorkPhase>(row.DevicePhase ?? throw new InvalidOperationException($"ワーク {row.Id} の装置の上の段階がありません。"))),

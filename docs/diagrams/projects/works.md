@@ -14,8 +14,8 @@ flowchart LR
     Api["FlowHub.Api<br/>（窓口 WorkEndpoints・WorkSettingsEndpoints、<br/>画面へ送る ConfigurationSnapshot・WorksSnapshot、<br/>購読者が知らせを文にする）"]
 
     subgraph works["FlowHub.Works"]
-        Contracts["FlowHub.Works.Contracts<br/>IWorkSettings、IWorkLedger、<br/>設定・レシピ・ワークの記録の型、イベント"]
-        Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録）"]
+        Contracts["FlowHub.Works.Contracts<br/>IWorkSettings、IWorkLedger、IWorkTransfers、<br/>IWorkTransferGateway（ポート）、<br/>設定・レシピ・ワークの記録の型、イベント"]
+        Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録、知らせ、予約）、<br/>WorkTransferService（受け渡し。2026-12-09）"]
         Domain["Domain<br/>RecipeRules、WorkDesignations"]
         Repo["Infrastructure<br/>DbWorkSettingsRepository、DbWorkLedgerRepository、<br/>WorksDatabase"]
     end

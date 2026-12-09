@@ -7,8 +7,8 @@ namespace FlowHub.WorkPlanning.Contracts;
 /// <summary>ワークの搬送計画が頼む搬送の決まりごと。</summary>
 public static class WorkTransports
 {
-    /// <summary>ワークの搬送を頼むときの要求元。この要求元の搬送のイベントだけを扱う。</summary>
-    public const string Requester = "works";
+    /// <summary>ワークの搬送を頼むときの要求元（ワークの管理の決まりと同じ）。この要求元の搬送のイベントだけを扱う。</summary>
+    public const string Requester = WorkTransportRequests.Requester;
 }
 
 /// <summary>

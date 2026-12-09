@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
 using FlowHub.WorkPlanning.Application;
+using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Infrastructure;
 
@@ -113,6 +114,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>ワークの搬送計画（組み立てのときに付ける）。</summary>
     public WorkPlanningService? WorkPlanning { get; private set; }
 
+    /// <summary>ワークの受け渡し（組み立てのときに付ける）。</summary>
+    public WorkTransferService? WorkTransfers { get; private set; }
+
     /// <summary>AGV と AGV の種類の登録（交通整理と配車の両方の DB にまたがる）。</summary>
     internal FleetCatalog Fleet { get; }
 
@@ -180,11 +184,14 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
         var workPlanning = new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider);
+        var workGateway = new WorkTransferSimulator(settings.Simulator.DeviceTransferDelay, timeProvider, loggerFactory.CreateLogger<WorkTransferSimulator>());
+        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, workGateway, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
         ToolPlanningSubscriptions.Register(subscriptions, toolPlanning);
         WorkPlanningSubscriptions.Register(subscriptions, workPlanning);
+        WorksSubscriptions.Register(subscriptions, workTransfers);
         var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => CarrierTypes(consumables, workSettings), loggerFactory.CreateLogger<FleetCatalog>());
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
@@ -194,12 +201,14 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         system._subscriptions = subscriptions;
         system.WorkPlanning = workPlanning;
+        system.WorkTransfers = workTransfers;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
         simulator.Attach(new ConsumablesSimulationTarget(consumables), system.AfterWorkAsync);
+        workGateway.Attach(workTransfers, system.AfterWorkAsync);
         system._simulator = simulator;
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直し）のあとも、後始末をする
@@ -410,6 +419,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         MapPublisher.Dispose();
         ToolPlanning.Dispose();
         WorkPlanning?.Dispose();
+        WorkTransfers?.Dispose();
         Consumables.Dispose();
         Dispatching.Dispose();
         Traffic.Dispose();

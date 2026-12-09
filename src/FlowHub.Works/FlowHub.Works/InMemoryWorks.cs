@@ -32,6 +32,25 @@ public static class InMemoryWorks
         return ledger;
     }
 
+    /// <summary>
+    /// ワークの受け渡しの窓口を作る（出した許可はメモリーにだけ持つ。DB に残すワークの記録にも、DB に残さない記録にも使う）。
+    /// </summary>
+    /// <param name="ledger">ワークの記録（<see cref="CreateLedger"/> か、<see cref="WorksDatabase.OpenLedgerAsync"/> で作ったもの）。</param>
+    /// <param name="gateway">装置とローダーに、受け渡しの許可を出すポート。</param>
+    /// <param name="externalCallTimeout">装置やローダーへ許可を送るときに待つ時間（省けば 10 秒）。</param>
+    /// <exception cref="ArgumentException">ワークの管理が作ったワークの記録でないとき。</exception>
+    public static WorkTransferService CreateTransfers(
+        IWorkLedger ledger, IWorkTransferGateway gateway, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan? externalCallTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(gateway);
+        ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(publisher);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        return ledger is WorkLedger own
+            ? new WorkTransferService(own, gateway, dispatching, publisher, timeProvider) { ExternalCallTimeout = externalCallTimeout ?? TimeSpan.FromSeconds(10) }
+            : throw new ArgumentException("ワークの管理が作ったワークの記録を渡してください。", nameof(ledger));
+    }
+
     /// <summary>何も残さない、ワークの記録の保存先。</summary>
     private sealed class InMemoryWorkLedgerRepository : IWorkLedgerRepository
     {
@@ -46,6 +65,8 @@ public static class InMemoryWorks
         public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class IgnoringPublisher : IEventPublisher

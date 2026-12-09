@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.WorkPlanning.Contracts;
 using FlowHub.Works.Contracts;
 using FlowHub.BuildingBlocks;
@@ -75,6 +76,12 @@ internal static class ApiSubscriptions
         // ワークの搬送計画から
         subscriptions.Subscribe(() => new WorkTransportRequestedLogger(loggerFactory.CreateLogger<WorkTransportRequestedLogger>()));
         subscriptions.Subscribe(() => new WorkTransportWaitingNotifier(loggerFactory.CreateLogger<WorkTransportWaitingNotifier>(), notices));
+
+        // ワークの受け渡しから
+        subscriptions.Subscribe(() => new WorkLostNotifier(loggerFactory.CreateLogger<WorkLostNotifier>(), notices));
+        subscriptions.Subscribe(() => new WorkTransferMismatchedNotifier(loggerFactory.CreateLogger<WorkTransferMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new WorkTransferNotGrantedNotifier(loggerFactory.CreateLogger<WorkTransferNotGrantedNotifier>(), notices));
+        subscriptions.Subscribe(() => new WorkTransferGrantFailedNotifier(loggerFactory.CreateLogger<WorkTransferGrantFailedNotifier>(), notices));
     }
 }
 
@@ -815,6 +822,99 @@ internal sealed partial class WorkTransportRequestedLogger(ILogger<WorkTransport
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Decision}。選んだわけ：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string decision, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ワークの所在がわからなくなった（運ばない。人が確かめて、取り除く。基本の原則2・5）。</summary>
+internal sealed partial class WorkLostNotifier(ILogger<WorkLostNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkLost>
+{
+    public Task HandleAsync(WorkLost integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var reason = ReasonText(integrationEvent.Reason);
+        Log(logger, integrationEvent.Work.Value, reason, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ワークの所在がわからなくなりました",
+            $"ワーク {integrationEvent.Work} の所在がわからなくなったので、運びません（{reason}）。現物を確かめ、ワークの画面で取り除いてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    internal static string ReasonText(WorkLostReason reason) => reason switch
+    {
+        WorkLostReason.IdMismatch => "受け渡しで、約束と違うワークの ID が届きました",
+        WorkLostReason.TransferInterrupted => "受け渡しの途中で、搬送を取りやめました",
+        WorkLostReason.RestartedOnAgv => "AGV の中にあったまま、システムを再起動しました",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "知らない、所在不明のわけです。"),
+    };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ワーク {Work} の所在がわからなくなりました：{Reason}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string work, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>受け渡しの完了で、約束と違うワークの ID が届いた（約束したワークは所在不明にした）。</summary>
+internal sealed partial class WorkTransferMismatchedNotifier(ILogger<WorkTransferMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkTransferMismatched>
+{
+    public Task HandleAsync(WorkTransferMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Expected.Value, integrationEvent.Reported.Value, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "受け渡したワークの ID が約束と違います",
+            $"搬送 #{integrationEvent.Transport} で、ワーク {integrationEvent.Expected} を受け渡すはずが、{integrationEvent.Reported} と知らされました。{integrationEvent.Expected} を所在不明にしました。現物を確かめてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport} で受け渡したワークの ID が約束と違います（約束 {Expected}、知らせ {Reported}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string expected, string reported, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>記録と合わないので、ワークの受け渡しの許可を出さなかった（搬送は受け渡し待ちのまま止まる）。</summary>
+internal sealed partial class WorkTransferNotGrantedNotifier(ILogger<WorkTransferNotGrantedNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkTransferNotGranted>
+{
+    public Task HandleAsync(WorkTransferNotGranted integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var reason = integrationEvent.Reason switch
+        {
+            WorkTransferRefusal.RequestUnreadable => "運ぶものか受け渡しの相手が読めません",
+            WorkTransferRefusal.WorkNotFound => "そのワークの記録がありません",
+            WorkTransferRefusal.WorkNotThere => "そのワークが、記録では受け渡しの相手のところにありません",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Reason, "知らない、許可を出さなかったわけです。"),
+        };
+        var partner = TransferPartnerReference.DisplayName(integrationEvent.Partner);
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Cargo, partner, reason, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ワークの受け渡しの許可を出しませんでした",
+            $"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Cargo}、{partner}）の受け渡しの許可を出しませんでした。{reason}。搬送は受け渡しを待ったまま止まっています。現物を確かめ、搬送を取りやめてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（ワーク {Cargo}、{Partner}）の受け渡しの許可を出しませんでした：{Reason}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string cargo, string partner, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>装置かローダーへ、ワークの受け渡しの許可を送れなかった（送り直さない）。</summary>
+internal sealed partial class WorkTransferGrantFailedNotifier(ILogger<WorkTransferGrantFailedNotifier> logger, INoticeBoard notices) : IEventSubscriber<WorkTransferGrantFailed>
+{
+    public Task HandleAsync(WorkTransferGrantFailed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Work.Value, integrationEvent.Partner, integrationEvent.Error, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ワークの受け渡しの許可を送れませんでした",
+            $"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Work}）の受け渡しの許可を、{integrationEvent.Partner} へ送れませんでした（{integrationEvent.Error}）。届いたかわからないので、送り直しません。{integrationEvent.Partner} を確かめてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（ワーク {Work}）の受け渡しの許可を {Partner} へ送れませんでした：{Error}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string work, string partner, string error, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>ワークの搬送を頼めずに待っている（待ち始めたときに1回、わけを知らせる。基本の原則5）。</summary>

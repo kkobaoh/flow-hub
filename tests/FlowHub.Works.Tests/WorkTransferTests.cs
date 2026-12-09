@@ -1,0 +1,328 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Works.Application;
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.Works.Tests;
+
+/// <summary>
+/// ワークの受け渡しのテスト。許可にはワークの ID と向きを付け、完了で所在を変える（積んだら AGV の中、装置で降ろしたら加工中、ローダーで降ろしたら出庫した）。
+/// 降ろしたら、予約した「受け入れできる」の知らせを使い切る。記録と合わないときは、推測で直さず所在不明にする。
+/// </summary>
+public class WorkTransferTests
+{
+    private static readonly LoaderSerialNumber Ld1 = new("LD0001");
+    private static readonly DeviceSerialNumber Fr1 = new("FR0001"); // そのまま → フレーム
+    private static readonly DeviceSerialNumber Dc1 = new("DC0001"); // フレーム → フレーム
+    private static readonly WorkId W2 = new("W-2"); // ローダーの上（最初の工程 FR0001 へ運ぶ）
+    private static readonly WorkId W3 = new("W-3"); // DC0001 で最後の工程が終わった（ローダーへ出庫する）
+    private static readonly TransportId T1 = new(1);
+    private static readonly TransportId T7 = new(7);
+    private static readonly DateTimeOffset Start = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private sealed class RecordingPublisher : IEventPublisher
+    {
+        public List<IIntegrationEvent> Published { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent
+        {
+            Published.Add(integrationEvent);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>出した許可を覚える。<see cref="Fail"/> なら送れない。</summary>
+    private sealed class FakeGateway : IWorkTransferGateway
+    {
+        public bool Fail { get; set; }
+
+        public List<string> Grants { get; } = [];
+
+        public Task GrantDeviceTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
+            Record($"{device} #{transport} {side} {work}");
+
+        public Task GrantLoaderTransferAsync(LoaderSerialNumber loader, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
+            Record($"{loader} #{transport} {side} {work}");
+
+        private Task Record(string grant)
+        {
+            if (Fail)
+            {
+                throw new IOException("送れません。");
+            }
+
+            Grants.Add(grant);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>受け渡しの完了を受けた搬送を覚える配車。</summary>
+    private sealed class FakeDispatching : IDispatchingService
+    {
+        public List<TransportId> Completed { get; } = [];
+
+        public bool IsRunning => true;
+
+        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
+        {
+            Completed.Add(id);
+            return Task.CompletedTask;
+        }
+
+        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public TransferReadiness TransferReadinessOf(TransportId id) => throw new NotSupportedException();
+
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    /// <summary>保存したものを覚える保存先。</summary>
+    private sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkLedgerRepository
+    {
+        public WorkLedgerSnapshot Saved { get; private set; } = initial;
+
+        public Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(Saved);
+
+        public Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken)
+        {
+            Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != work.Id), work] };
+            return Task.CompletedTask;
+        }
+
+        public Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken)
+        {
+            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] };
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
+        {
+            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptor)] };
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed record Fixture(WorkTransferService Transfers, WorkLedger Ledger, RememberingRepository Repository, FakeGateway Gateway, FakeDispatching Dispatching, RecordingPublisher Events, IWorkSettings Settings);
+
+    /// <summary>
+    /// W-2（ローダー LD0001 の上）は FR0001 の知らせを、W-3（DC0001 で最後の工程が終わった）は LD0001 の「出庫を受け入れできる」を予約してある。
+    /// </summary>
+    private static async Task<Fixture> SetupAsync()
+    {
+        var time = TimeProvider.System;
+        var devices = InMemoryEquipment.Create();
+        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("L1") };
+        await devices.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
+        await devices.AddAsync(new DeviceRegistration(Dc1, new PanelId("P2"), new DeviceKind("DC")), panels, Token);
+        var settings = InMemoryWorks.Create(devices);
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
+        var recipe = new Recipe(new RecipeId("R1"), [Step(Fr1), Step(Dc1)]);
+        WorkDesignated Stage(int completed) => new(recipe, new WorkSizeId("12インチ"), WorkPriority.None, completed);
+        var repository = new RememberingRepository(new WorkLedgerSnapshot(
+            [
+                new WorkRecord(W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, Stage(0)),
+                new WorkRecord(W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, Stage(2)),
+            ],
+            0));
+        var events = new RecordingPublisher();
+        var ledger = new WorkLedger(repository, settings, events, time);
+        await ledger.LoadAsync(Token);
+        await ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await ledger.ReportLoaderAcceptingAsync(Ld1, Token);
+        Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(W2, WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(W3, WorkAcceptor.Loader(Ld1), Token));
+        var gateway = new FakeGateway();
+        var dispatching = new FakeDispatching();
+        var transfers = InMemoryWorks.CreateTransfers(ledger, gateway, dispatching, events, time);
+        return new Fixture(transfers, ledger, repository, gateway, dispatching, events, settings);
+    }
+
+    private static RecipeStep Step(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName("d"))]);
+
+    private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params string[] cargo) =>
+        new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, WorkTransportRequests.Requester, cargo.Length == 0 ? ["W-2"] : cargo, endpoint, side);
+
+    private static TransportCanceled Canceled(TransportId transport, bool loaded, bool cargoLost) =>
+        new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, WorkTransportRequests.Requester, new AgvSerialNumber("AG0001"), loaded, cargoLost);
+
+    private static WorkRecord Work(Fixture f, WorkId id) => f.Ledger.Works().Single(w => w.Id == id);
+
+    [Fact]
+    public async Task 積む許可をワークのIDつきでローダーに出し完了でAGVの中にして配車に伝える()
+    {
+        var f = await SetupAsync();
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        var result = await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        Assert.Equal(["LD0001 #1 Load W-2"], f.Gateway.Grants);
+        Assert.Equal(WorkTransferReportResult.Recorded, result);
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location);
+        Assert.Equal([T1], f.Dispatching.Completed);
+        Assert.Contains(new WorkReservation(W2, WorkAcceptor.Device(Fr1)), f.Ledger.Reservations()); // 届けるまで、予約は残す
+    }
+
+    [Fact]
+    public async Task 装置で降ろしたら加工中にして予約した知らせを使い切る()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "device:FR0001", TransferSide.Unload), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        Assert.Equal("FR0001 #1 Unload W-2", f.Gateway.Grants[^1]);
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.Processing), Work(f, W2).Location);
+        Assert.DoesNotContain(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1));
+        Assert.DoesNotContain(f.Repository.Saved.Acceptances, a => a.Acceptor == WorkAcceptor.Device(Fr1));
+        Assert.DoesNotContain(f.Ledger.Reservations(), r => r.Work == W2);
+    }
+
+    [Fact]
+    public async Task ローダーで降ろしたら出庫したにして出庫を受け入れできるの知らせを使い切る()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T7, "device:DC0001", TransferSide.Load, "W-3"), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T7, W3, Token);
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T7, "loader:LD0001", TransferSide.Unload, "W-3"), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T7, W3, Token);
+
+        var shipped = Work(f, W3);
+        Assert.Equal(new OnLoader(Ld1), shipped.Location);
+        Assert.Empty(shipped.NextAcceptors()); // 出庫した（取り出されるのを待つ）
+        Assert.DoesNotContain(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Loader(Ld1));
+    }
+
+    [Fact]
+    public async Task 記録と合わない許可は出さずわけを知らせる()
+    {
+        var f = await SetupAsync();
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "device:FR0001", TransferSide.Load), Token); // W-2 はローダーの上
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Unload), Token); // W-2 は AGV の中でない
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load, "W-9"), Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load, "W-2", "W-3"), Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "station:ST0001", TransferSide.Load), Token);
+
+        Assert.Empty(f.Gateway.Grants);
+        Assert.Equal(
+            [WorkTransferRefusal.WorkNotThere, WorkTransferRefusal.WorkNotThere, WorkTransferRefusal.WorkNotFound, WorkTransferRefusal.RequestUnreadable, WorkTransferRefusal.RequestUnreadable],
+            f.Events.Published.OfType<WorkTransferNotGranted>().Select(e => e.Reason));
+    }
+
+    [Fact]
+    public async Task ほかの要求元の許可は扱わない()
+    {
+        var f = await SetupAsync();
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load) with { Requester = "consumables" }, Token);
+
+        Assert.Empty(f.Gateway.Grants);
+        Assert.Empty(f.Events.Published.OfType<WorkTransferNotGranted>());
+    }
+
+    [Fact]
+    public async Task 同じ搬送に許可を2回出さず重なった完了は何もしない()
+    {
+        var f = await SetupAsync();
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        var again = await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        var unknown = await f.Transfers.ReportTransferCompletedAsync(T7, W2, Token);
+
+        Assert.Single(f.Gateway.Grants);
+        Assert.Equal(WorkTransferReportResult.AlreadyReported, again);
+        Assert.Equal(WorkTransferReportResult.NotGranted, unknown);
+        Assert.Equal([T1], f.Dispatching.Completed);
+    }
+
+    [Fact]
+    public async Task 約束と違うIDが届いたら約束したワークを所在不明にして予約を解き配車には伝えて知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+
+        var result = await f.Transfers.ReportTransferCompletedAsync(T1, new WorkId("W-X"), Token);
+
+        Assert.Equal(WorkTransferReportResult.IdMismatched, result);
+        Assert.Equal(new WorkLocationUnknown(WorkLostReason.IdMismatch), Work(f, W2).Location);
+        Assert.Empty(Work(f, W2).NextAcceptors()); // 運ばない
+        Assert.DoesNotContain(f.Ledger.Reservations(), r => r.Work == W2);
+        Assert.Contains(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1)); // 知らせは、ほかのワークが使える
+        Assert.Equal([T1], f.Dispatching.Completed);
+        var mismatch = Assert.Single(f.Events.Published.OfType<WorkTransferMismatched>());
+        Assert.Equal((W2, new WorkId("W-X")), (mismatch.Expected, mismatch.Reported));
+    }
+
+    [Fact]
+    public async Task 受け渡しの途中で取りやめたら所在不明にし積んだあとの取りやめはAGVの中のまま()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T7, "device:DC0001", TransferSide.Load, "W-3"), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T7, W3, Token);
+
+        await f.Transfers.OnTransportCanceledAsync(Canceled(T1, loaded: false, cargoLost: true), Token);
+        await f.Transfers.OnTransportCanceledAsync(Canceled(T7, loaded: true, cargoLost: false), Token);
+
+        Assert.Equal(new WorkLocationUnknown(WorkLostReason.TransferInterrupted), Work(f, W2).Location);
+        Assert.Equal(WorkLostReason.TransferInterrupted, Assert.Single(f.Events.Published.OfType<WorkLost>()).Reason);
+        Assert.Equal(new InAgv(T7), Work(f, W3).Location);
+    }
+
+    [Fact]
+    public async Task 許可を送れなかったら知らせて送り直さず届いた完了はそのまま扱う()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Fail = true;
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+
+        Assert.Single(f.Events.Published.OfType<WorkTransferGrantFailed>());
+        Assert.Equal(WorkTransferReportResult.Recorded, await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token));
+    }
+
+    [Fact]
+    public async Task 再起動したらAGVの中にあったワークは所在不明にして知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        var events = new RecordingPublisher();
+
+        var restarted = new WorkLedger(f.Repository, f.Settings, events, TimeProvider.System);
+        await restarted.LoadAsync(Token);
+
+        Assert.Equal(new WorkLocationUnknown(WorkLostReason.RestartedOnAgv), restarted.Works().Single(w => w.Id == W2).Location);
+        Assert.Equal(new WorkLocationUnknown(WorkLostReason.RestartedOnAgv), f.Repository.Saved.Works.Single(w => w.Id == W2).Location);
+        var lost = Assert.Single(events.Published.OfType<WorkLost>());
+        Assert.Equal((W2, WorkLostReason.RestartedOnAgv), (lost.Work, lost.Reason));
+        Assert.Contains(restarted.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1)); // 予約は残らず、知らせはまだ使っていない
+    }
+}

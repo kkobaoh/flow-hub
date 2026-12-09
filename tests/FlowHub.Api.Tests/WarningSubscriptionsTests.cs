@@ -300,6 +300,21 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task ワークの所在不明と受け渡しの食い違いと許可を出さなかったことと送れなかったことを警告として知らせる()
+    {
+        var (_, lost) = await PublishAsync(new WorkLost(EventMetadata.Start("work:W-1", Time), new WorkId("W-1"), WorkLostReason.RestartedOnAgv));
+        var (_, mismatch) = await PublishAsync(new WorkTransferMismatched(EventMetadata.Start("transport:3", Time), new TransportId(3), new WorkId("W-1"), new WorkId("W-X")));
+        var (_, notGranted) = await PublishAsync(new WorkTransferNotGranted(EventMetadata.Start("transport:3", Time), new TransportId(3), "W-1", "device:FR0001", WorkTransferRefusal.WorkNotThere));
+        var (log, failed) = await PublishAsync(new WorkTransferGrantFailed(EventMetadata.Start("transport:3", Time), new TransportId(3), new WorkId("W-1"), "FR0001", "timeout"));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("再起動", lost.Detail, StringComparison.Ordinal);
+        Assert.Contains("W-X", mismatch.Detail, StringComparison.Ordinal);
+        Assert.Contains("FR0001", notGranted.Detail, StringComparison.Ordinal);
+        Assert.Contains("送り直しません", failed.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 警告のイベントを購読する()
     {
         var subscriptions = new EventSubscriptions();
@@ -307,7 +322,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(ManualStepsDropped), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

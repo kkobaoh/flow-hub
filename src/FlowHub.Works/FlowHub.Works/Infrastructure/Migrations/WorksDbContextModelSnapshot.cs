@@ -232,6 +232,13 @@ namespace FlowHub.Works.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<long?>("LocationTransport")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LostReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("Origin")
                         .IsRequired()
                         .HasMaxLength(20)

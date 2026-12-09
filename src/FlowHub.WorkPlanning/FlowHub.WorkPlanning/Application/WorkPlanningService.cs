@@ -195,6 +195,40 @@ public sealed class WorkPlanningService(
         }
     }
 
+    /// <summary>頼んだ搬送が完了した（ワークの所在と、予約した知らせの使い切りは、ワークの受け渡しが記録した）。頼んだ搬送の記録を消す。</summary>
+    public async Task OnTransportCompletedAsync(TransportCompleted completed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(completed);
+        if (completed.Requester != WorkTransports.Requester)
+        {
+            return;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _trips.Remove(completed.Transport);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>頼んだ搬送のうち、まだ完了も取りやめもしていないもの（搬送の番号と、運んでいるワーク）。</summary>
+    public IReadOnlyDictionary<TransportId, WorkId> ActiveTrips()
+    {
+        _gate.Wait();
+        try
+        {
+            return new Dictionary<TransportId, WorkId>(_trips);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static WaitingWork ToWaitingWork(WorkRecord record) => new(
         record.Id,
         record.Stage is WorkDesignated { Priority: var priority } ? priority : throw new InvalidOperationException($"ワーク {record.Id} に、レシピの指定がありません。"),

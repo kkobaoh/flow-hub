@@ -17,7 +17,18 @@ export interface WorkDesignation {
 /** ワークの所在（ローダーの上か、装置の上。装置の上では、加工中か加工が終わったか）。 */
 export type WorkLocation =
   | { readonly kind: 'loader'; readonly loader: string }
-  | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' };
+  | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' }
+  | { readonly kind: 'agv'; readonly transport: number }
+  | { readonly kind: 'unknown'; readonly reason: WorkLostReason };
+
+/** 所在がわからなくなったわけ。 */
+export type WorkLostReason = 'idMismatch' | 'transferInterrupted' | 'restartedOnAgv';
+
+const LOST_REASONS: Readonly<Record<WorkLostReason, string>> = {
+  idMismatch: '受け渡しで違う ID が届いた',
+  transferInterrupted: '受け渡しの途中で取りやめた',
+  restartedOnAgv: 'AGV の中のまま再起動した',
+};
 
 /** 画面に出す、所在の文。 */
 export function locationText(location: WorkLocation): string {
@@ -26,6 +37,10 @@ export function locationText(location: WorkLocation): string {
       return `ローダー ${location.loader}`;
     case 'device':
       return `装置 ${location.device}（${location.phase === 'processing' ? '加工中' : '加工が終わった'}）`;
+    case 'agv':
+      return `AGV の中（搬送 #${location.transport}）`;
+    case 'unknown':
+      return `所在不明（${LOST_REASONS[location.reason]}）`;
     default:
       throw new Error(`知らない所在です: ${JSON.stringify(location satisfies never)}`);
   }
@@ -108,6 +123,12 @@ function locationOf(value: unknown, id: string): WorkLocation {
   }
   if (isRecord(value) && value.kind === 'device' && (value.phase === 'processing' || value.phase === 'finished')) {
     return { kind: 'device', device: text(value.device, `ワーク ${id} の所在の装置`), phase: value.phase };
+  }
+  if (isRecord(value) && value.kind === 'agv' && typeof value.transport === 'number' && Number.isInteger(value.transport) && value.transport >= 1) {
+    return { kind: 'agv', transport: value.transport };
+  }
+  if (isRecord(value) && value.kind === 'unknown' && typeof value.reason === 'string' && value.reason in LOST_REASONS) {
+    return { kind: 'unknown', reason: value.reason as WorkLostReason };
   }
   throw new TypeError(`ワーク ${id} の所在が正しくありません。`);
 }

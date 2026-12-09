@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Works.Contracts;
@@ -97,6 +98,25 @@ public sealed record OnLoader(LoaderSerialNumber Loader) : WorkLocation;
 
 /// <summary>装置の上（届け終えたあと、運び出すまで）。</summary>
 public sealed record OnDevice(DeviceSerialNumber Device, DeviceWorkPhase Phase) : WorkLocation;
+
+/// <summary>AGV の中（その搬送で積んだ。届け終えるまで）。</summary>
+public sealed record InAgv(TransportId LoadedBy) : WorkLocation;
+
+/// <summary>所在がわからない（運ばない。人が確かめて直すか、取り除く。基本の原則2）。</summary>
+public sealed record WorkLocationUnknown(WorkLostReason Reason) : WorkLocation;
+
+/// <summary>所在がわからなくなったわけ。</summary>
+public enum WorkLostReason
+{
+    /// <summary>受け渡しの完了で届いたワークの ID が、約束と違った。</summary>
+    IdMismatch,
+
+    /// <summary>受け渡しの途中で、搬送を取りやめた（どこまで受け渡したかわからない）。</summary>
+    TransferInterrupted,
+
+    /// <summary>AGV の中にあったまま、再起動した（積んだ搬送が残らない）。</summary>
+    RestartedOnAgv,
+}
 
 /// <summary>装置の上のワークの段階。</summary>
 public enum DeviceWorkPhase

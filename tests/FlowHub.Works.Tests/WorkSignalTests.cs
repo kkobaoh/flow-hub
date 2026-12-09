@@ -76,6 +76,12 @@ public class WorkSignalTests
             Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] };
             return Task.CompletedTask;
         }
+
+        public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
+        {
+            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptor)] };
+            return Task.CompletedTask;
+        }
     }
 
     private sealed record Fixture(WorkLedger Ledger, RememberingRepository Repository, IWorkSettings Settings, ManualTimeProvider Time, RecordingPublisher Events);

@@ -227,6 +227,21 @@ public class WorkPlanningServiceTests
     }
 
     [Fact]
+    public async Task 頼んだ搬送が完了したら頼んだ搬送の記録を消しほかの要求元の完了は扱わない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+
+        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("x", f.Time), id, "consumables"), Token);
+        Assert.Equal([id], f.Service.ActiveTrips().Keys);
+
+        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("x", f.Time), id, WorkTransports.Requester), Token);
+        Assert.Empty(f.Service.ActiveTrips());
+    }
+
+    [Fact]
     public async Task 割り当て前に取りやめた搬送は予約を解き積んだあとの取りやめとほかの要求元の取りやめは予約を残す()
     {
         var f = await SetupAsync();

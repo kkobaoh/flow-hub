@@ -56,6 +56,8 @@ describe('parseWorks', () => {
       waitingSince: new Date('2026-12-08T09:00:00Z'),
     });
     expect(parsed.works[1]?.location).toEqual({ kind: 'device', device: 'FR0001', phase: 'finished' });
+    expect(parseWorks({ ...wire, works: [{ ...wire.works[0], location: { kind: 'agv', transport: 7 } }] }).works[0]?.location).toEqual({ kind: 'agv', transport: 7 });
+    expect(parseWorks({ ...wire, works: [{ ...wire.works[0], location: { kind: 'unknown', reason: 'idMismatch' } }] }).works[0]?.location).toEqual({ kind: 'unknown', reason: 'idMismatch' });
     expect(parsed.works[1]?.designation).toEqual({ recipe: 'R1', size: '12インチ', priority: 2, completedSteps: 1, totalSteps: 3 });
   });
 
@@ -63,6 +65,8 @@ describe('parseWorks', () => {
     ['番号がない', { ...wire, version: undefined }],
     ['知らない進み具合', { ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
     ['知らない所在', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
+    ['AGV の中なのに搬送がない', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
+    ['知らない所在不明のわけ', { ...wire, works: [{ ...wire.works[0], location: { kind: 'unknown', reason: 'lost' } }] }],
     ['装置の上の段階がない', { ...wire, works: [{ ...wire.works[0], location: { kind: 'device', device: 'FR0001' } }] }],
     ['指定が済んだのにレシピがない', { ...wire, works: [{ ...wire.works[1], recipe: null }] }],
     ['時刻が読めない', { ...wire, works: [{ ...wire.works[0], enteredAt: 'きのう' }] }],
@@ -76,6 +80,8 @@ describe('locationText', () => {
     expect(locationText({ kind: 'loader', loader: 'LD0001' })).toBe('ローダー LD0001');
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'processing' })).toBe('装置 FR0001（加工中）');
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'finished' })).toBe('装置 FR0001（加工が終わった）');
+    expect(locationText({ kind: 'agv', transport: 7 })).toBe('AGV の中（搬送 #7）');
+    expect(locationText({ kind: 'unknown', reason: 'restartedOnAgv' })).toBe('所在不明（AGV の中のまま再起動した）');
   });
 });
 

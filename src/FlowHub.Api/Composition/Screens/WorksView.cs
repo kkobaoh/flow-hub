@@ -31,9 +31,10 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
 }
 
 /// <summary>
-/// ワークの所在。kind は <c>loader</c>（loader は、そのローダー）か <c>device</c>（device は、その装置。phase は <c>processing</c> か <c>finished</c>）。
+/// ワークの所在。kind は <c>loader</c>（loader は、そのローダー）、<c>device</c>（device は、その装置。phase は <c>processing</c> か <c>finished</c>）、
+/// <c>agv</c>（transport は、積んだ搬送の番号）、<c>unknown</c>（所在不明。reason は <c>idMismatch</c>、<c>transferInterrupted</c>、<c>restartedOnAgv</c>）。
 /// </summary>
-internal sealed record WorkLocationWire(string Kind, string? Loader, string? Device = null, string? Phase = null);
+internal sealed record WorkLocationWire(string Kind, string? Loader, string? Device = null, string? Phase = null, long? Transport = null, string? Reason = null);
 
 /// <summary>
 /// 画面へ送る、ワーク1個。stage は <c>awaiting</c>（指定を待っている）か <c>designated</c>。指定を待っているあいだは、レシピ・サイズ・優先度が null。
@@ -65,6 +66,14 @@ internal sealed record WorkWire(
                 DeviceWorkPhase.Processing => "processing",
                 DeviceWorkPhase.Finished => "finished",
                 _ => throw new InvalidOperationException($"知らない、装置の上の段階です（{phase}）。"),
+            }),
+            InAgv { LoadedBy: var transport } => new WorkLocationWire("agv", null, Transport: transport.Value),
+            WorkLocationUnknown { Reason: var reason } => new WorkLocationWire("unknown", null, Reason: reason switch
+            {
+                WorkLostReason.IdMismatch => "idMismatch",
+                WorkLostReason.TransferInterrupted => "transferInterrupted",
+                WorkLostReason.RestartedOnAgv => "restartedOnAgv",
+                _ => throw new InvalidOperationException($"知らない、所在不明のわけです（{reason}）。"),
             }),
             _ => throw new InvalidOperationException($"知らないワークの所在です（{work.Location}）。"),
         };

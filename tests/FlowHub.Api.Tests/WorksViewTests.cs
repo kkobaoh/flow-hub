@@ -1,4 +1,5 @@
 using FlowHub.Api.Composition.Screens;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -23,4 +24,18 @@ public class WorksViewTests
 
         Assert.Equal(new WorkLocationWire("device", null, "FR0001", expected), wire.Location);
     }
+
+    [Fact]
+    public void AGVの中のワークは積んだ搬送を所在不明のワークはわけを送る()
+    {
+        var device = new DeviceSerialNumber("FR0001");
+        var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("d"))])]);
+        var stage = new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 0);
+        WorkRecord At(WorkLocation location) => new(new WorkId("W-1"), WorkForm.Framed, location, new LoaderSerialNumber("LD0001"), At0, At0, stage);
+
+        Assert.Equal(new WorkLocationWire("agv", null, Transport: 7), WorkWire.From(At(new InAgv(new TransportId(7)))).Location);
+        Assert.Equal(new WorkLocationWire("unknown", null, Reason: "restartedOnAgv"), WorkWire.From(At(new WorkLocationUnknown(WorkLostReason.RestartedOnAgv))).Location);
+    }
+
+    private static readonly DateTimeOffset At0 = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
 }

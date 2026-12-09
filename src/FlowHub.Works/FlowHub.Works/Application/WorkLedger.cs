@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 using FlowHub.Works.Domain;
@@ -37,6 +38,9 @@ internal interface IWorkLedgerRepository
 
     /// <summary>「受け入れできる」の知らせを残す（同じ相手のものは書き換える）。</summary>
     Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken);
+
+    /// <summary>使い切った「受け入れできる」の知らせを消す。</summary>
+    Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -62,14 +66,39 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     /// <summary>残してある記録を読む（起動のとき）。</summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        List<WorkId> lostOnRestart = [];
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _ledger = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
+            var loaded = (await repository.LoadAsync(cancellationToken).ConfigureAwait(false)).Sorted();
+
+            // 積んだ搬送は残らないので、AGV の中にあったワークは所在不明にする（消耗品と同じ。基本の原則2）
+            List<WorkRecord> works = [];
+            foreach (var work in loaded.Works)
+            {
+                if (work.Location is InAgv)
+                {
+                    var lost = work with { Location = new WorkLocationUnknown(WorkLostReason.RestartedOnAgv) };
+                    await repository.SaveWorkAsync(lost, cancellationToken).ConfigureAwait(false);
+                    lostOnRestart.Add(lost.Id);
+                    works.Add(lost);
+                }
+                else
+                {
+                    works.Add(work);
+                }
+            }
+
+            _ledger = loaded with { Works = works };
         }
         finally
         {
             _gate.Release();
+        }
+
+        foreach (var work in lostOnRestart)
+        {
+            await publisher.PublishAsync(new WorkLost(EventMetadata.Start($"work:{work}", timeProvider), work, WorkLostReason.RestartedOnAgv), CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -401,6 +430,89 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         if (released)
         {
             await PublishWaitingChangedAsync($"work:{work}").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>受け渡しの許可を出してよいか（ワークが、受け渡しの相手のところにあるか）を、今の記録で確かめる。</summary>
+    /// <param name="partner">受け渡しの相手（積むときは、ワークのいる装置かローダー）。</param>
+    internal WorkTransferRefusal? CheckTransfer(WorkId work, TransportId transport, TransferSide side, WorkAcceptor partner)
+    {
+        if (_ledger.Works.FirstOrDefault(w => w.Id == work) is not { } record)
+        {
+            return WorkTransferRefusal.WorkNotFound;
+        }
+
+        var there = (side, record.Location, partner) switch
+        {
+            (TransferSide.Load, OnLoader { Loader: var at }, LoaderAcceptor { SerialNumber: var to }) => at == to,
+            (TransferSide.Load, OnDevice { Device: var at, Phase: DeviceWorkPhase.Finished }, DeviceAcceptor { SerialNumber: var to }) => at == to,
+            (TransferSide.Unload, InAgv { LoadedBy: var by }, _) => by == transport,
+            (TransferSide.Load or TransferSide.Unload, _, _) => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(side), side, "知らない受け渡しの向きです。"),
+        };
+        return there ? null : WorkTransferRefusal.WorkNotThere;
+    }
+
+    /// <summary>積んだ：ワークを、その搬送の AGV の中にする。</summary>
+    internal Task LoadedAsync(WorkId work, TransportId transport, CancellationToken cancellationToken) =>
+        MoveAsync(work, _ => new InAgv(transport), consumeAcceptance: false, cancellationToken);
+
+    /// <summary>
+    /// 降ろした：装置なら「装置の上で加工中」、ローダーなら「ローダーの上（出庫した）」にし、予約した知らせを使い切る（消す）。
+    /// </summary>
+    internal Task UnloadedAsync(WorkId work, WorkAcceptor partner, CancellationToken cancellationToken) =>
+        MoveAsync(
+            work,
+            _ => partner switch
+            {
+                DeviceAcceptor { SerialNumber: var device } => new OnDevice(device, DeviceWorkPhase.Processing),
+                LoaderAcceptor { SerialNumber: var loader } => new OnLoader(loader),
+                _ => throw new ArgumentOutOfRangeException(nameof(partner), partner, "知らない受け渡しの相手です。"),
+            },
+            consumeAcceptance: true,
+            cancellationToken);
+
+    /// <summary>所在不明にする（運ばない）。予約は解く（知らせは、ほかのワークが使える）。</summary>
+    internal async Task MarkLostAsync(WorkId work, WorkLostReason reason, CancellationToken cancellationToken)
+    {
+        await MoveAsync(work, _ => new WorkLocationUnknown(reason), consumeAcceptance: false, cancellationToken, releaseReservation: true).ConfigureAwait(false);
+        await PublishWaitingChangedAsync($"work:{work}").ConfigureAwait(false);
+    }
+
+    /// <summary>ワークの所在を変えて保存する。知らせを使い切るときは、予約した知らせを消す。ワークがなければ何もしない。</summary>
+    private async Task MoveAsync(WorkId work, Func<WorkRecord, WorkLocation> to, bool consumeAcceptance, CancellationToken cancellationToken, bool releaseReservation = false)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            if (current.Works.FirstOrDefault(w => w.Id == work) is not { } record)
+            {
+                return;
+            }
+
+            var moved = record with { Location = to(record) };
+            await repository.SaveWorkAsync(moved, cancellationToken).ConfigureAwait(false);
+            var next = current with { Works = [.. current.Works.Where(w => w.Id != work), moved] };
+            if (consumeAcceptance && current.Reservations.FirstOrDefault(r => r.Work == work) is { } reservation)
+            {
+                await repository.DeleteAcceptanceAsync(reservation.Acceptor, cancellationToken).ConfigureAwait(false);
+                next = next with
+                {
+                    Acceptances = [.. next.Acceptances.Where(a => a.Acceptor != reservation.Acceptor)],
+                    Reservations = [.. next.Reservations.Where(r => r.Work != work)],
+                };
+            }
+            else if (releaseReservation)
+            {
+                next = next with { Reservations = [.. next.Reservations.Where(r => r.Work != work)] };
+            }
+
+            _ledger = next.Sorted();
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 

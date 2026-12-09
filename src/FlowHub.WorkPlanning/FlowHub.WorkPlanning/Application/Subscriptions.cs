@@ -21,7 +21,14 @@ public static class WorkPlanningSubscriptions
         // 配車から
         subscriptions.Subscribe(() => new WorkOperationStartedSubscriber(service));
         subscriptions.Subscribe(() => new WorkTransportCanceledSubscriber(service));
+        subscriptions.Subscribe(() => new WorkTransportCompletedSubscriber(service));
     }
+}
+
+internal sealed class WorkTransportCompletedSubscriber(WorkPlanningService service) : IEventSubscriber<TransportCompleted>
+{
+    public Task HandleAsync(TransportCompleted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCompletedAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class WorkWaitingChangedSubscriber(WorkPlanningService service) : IEventSubscriber<WorkWaitingChanged>

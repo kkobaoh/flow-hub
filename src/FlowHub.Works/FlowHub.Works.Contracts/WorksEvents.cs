@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Works.Contracts;
@@ -24,6 +25,33 @@ public enum LoaderDivergence
 
 /// <summary>入庫したワークに、仮の ID を付けた（読めない、同じ ID がある）。画面とログで知らせ、人が本当の ID に直す。</summary>
 public sealed record WorkGivenTemporaryId(EventMetadata Metadata, WorkId Work, LoaderSerialNumber Loader, TemporaryIdReason Reason) : IIntegrationEvent;
+
+/// <summary>ワークの所在がわからなくなった（運ばない。画面で知らせ、人が確かめて直すか取り除く。基本の原則2・5）。</summary>
+public sealed record WorkLost(EventMetadata Metadata, WorkId Work, WorkLostReason Reason) : IIntegrationEvent;
+
+/// <summary>受け渡しの完了で、約束と違うワークの ID が届いた（約束したワークは所在不明にした）。</summary>
+public sealed record WorkTransferMismatched(EventMetadata Metadata, TransportId Transport, WorkId Expected, WorkId Reported) : IIntegrationEvent;
+
+/// <summary>配車から許可を頼まれたが、システムの記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる。人が確かめる）。</summary>
+/// <param name="Cargo">頼まれた運ぶものの参照（読めないこともあるので、文字のまま）。</param>
+/// <param name="Partner">頼まれた受け渡しの相手の参照。</param>
+public sealed record WorkTransferNotGranted(EventMetadata Metadata, TransportId Transport, string Cargo, string Partner, WorkTransferRefusal Reason) : IIntegrationEvent;
+
+/// <summary>ワークの受け渡しの許可を出さなかったわけ。</summary>
+public enum WorkTransferRefusal
+{
+    /// <summary>運ぶものがワーク1個でないか、受け渡しの相手が装置かローダーでない。</summary>
+    RequestUnreadable,
+
+    /// <summary>そのワークがない（取り除いた、など）。</summary>
+    WorkNotFound,
+
+    /// <summary>そのワークが、受け渡しの相手のところ（積むときは装置かローダー、降ろすときはその搬送の AGV の中）にない。</summary>
+    WorkNotThere,
+}
+
+/// <summary>装置かローダーへ、ワークの受け渡しの許可を送れなかった（届いたかわからないので、送り直さない。基本の原則3）。</summary>
+public sealed record WorkTransferGrantFailed(EventMetadata Metadata, TransportId Transport, WorkId Work, string Partner, string Error) : IIntegrationEvent;
 
 /// <summary>
 /// 運ぶのを待っているワークか、「受け入れできる」の知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、予約を解いた、など）。
