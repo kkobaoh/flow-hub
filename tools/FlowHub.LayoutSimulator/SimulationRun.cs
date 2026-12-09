@@ -10,6 +10,7 @@ using FlowHub.Simulator;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Contracts;
+using FlowHub.Works.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace FlowHub.LayoutSimulator;
@@ -119,7 +120,7 @@ internal static class SimulationRun
                     return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, failure.Reason);
                 }
 
-                metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels));
+                metrics.Observe(clock.GetUtcNow(), Observe(system, demand, placed, chargePanels, countsWorks: works is not null));
 
                 if (clock.GetUtcNow() >= end)
                 {
@@ -183,7 +184,7 @@ internal static class SimulationRun
     }
 
     /// <summary>今の様子を、数えるための形にする。</summary>
-    private static Observation Observe(FlowHubSystem system, DeviceDemand? demand, HashSet<AgvSerialNumber> placed, string[] chargePanels)
+    private static Observation Observe(FlowHubSystem system, DeviceDemand? demand, HashSet<AgvSerialNumber> placed, string[] chargePanels, bool countsWorks)
     {
         var listings = system.Dispatching.ListTransports();
         var transports = listings.Select(t => new TransportObservation(t.Transport, t.NeededBy, t.Progress switch
@@ -191,7 +192,10 @@ internal static class SimulationRun
             AssignedTo { Stage: AssignedTransportStage.RaisingAtDestination } => TransportPhase.Unloaded,
             AssignedTo { Stage: AssignedTransportStage.Interrupted or AssignedTransportStage.InterruptedDuringTransfer } => TransportPhase.Interrupted,
             _ => TransportPhase.Underway,
-        })).ToArray();
+        })
+        {
+            Kind = t.Requester == WorkTransportRequests.Requester ? TransportKind.Work : TransportKind.Consumable,
+        }).ToArray();
 
         // ものを載せているのは、搬送元で積み始めてから搬送先で降ろし終えるまでと、取りやめで積んだまま止まっている間
         var carrying = listings
@@ -217,7 +221,29 @@ internal static class SimulationRun
             .Where(device => device.PlatePlaces.Any(place => place.Counts.Count > 0 && place.Plate is not PlacedPlacePlate))
             .Select(device => device.Device.Value);
         var starved = demand?.StarvedDevices().Select(device => device.Value) ?? [];
-        return new Observation(transports, agvs, [.. starved.Concat(noPlate).Distinct(StringComparer.Ordinal)]);
+        var observation = new Observation(transports, agvs, [.. starved.Concat(noPlate).Distinct(StringComparer.Ordinal)]);
+        return countsWorks ? observation with { Works = ObserveWorks(system), IdleWorkDevices = IdleWorkDevices(system) } : observation;
+    }
+
+    /// <summary>記録にあるワークを、数えるための形にする。</summary>
+    private static WorkObservation[] ObserveWorks(FlowHubSystem system) =>
+        [.. system.WorkLedger.Works().Select(work => work switch
+        {
+            { Location: OnDevice { Device: var device, Phase: DeviceWorkPhase.Finished } } => new WorkObservation(work.Id.Value, work.EnteredAt, WorkSpot.FinishedOnDevice, device.Value),
+            { Location: OnDevice { Device: var device } } => new WorkObservation(work.Id.Value, work.EnteredAt, WorkSpot.Other, device.Value),
+            // すべての工程を終えてローダーにいるのは、出庫したワーク（人が取り出すのを待っている）
+            { Location: OnLoader, Stage: WorkDesignated { CompletedSteps: var done, Recipe.Steps.Count: var total } } when done >= total =>
+                new WorkObservation(work.Id.Value, work.EnteredAt, WorkSpot.Shipped, null),
+            _ => new WorkObservation(work.Id.Value, work.EnteredAt, WorkSpot.Other, null),
+        })];
+
+    /// <summary>ワークを待っている装置：ワークを扱う装置で、装置の上にワークがなく、向かっているワーク（予約）もない。</summary>
+    private static string[] IdleWorkDevices(FlowHubSystem system)
+    {
+        var busy = system.WorkLedger.Works().Select(w => w.Location).OfType<OnDevice>().Select(l => l.Device)
+            .Concat(system.WorkLedger.Reservations().Select(r => r.Acceptor).OfType<DeviceAcceptor>().Select(a => a.SerialNumber))
+            .ToHashSet();
+        return [.. system.WorkSettings.DeviceSettings().Select(s => s.Device).Where(device => !busy.Contains(device)).Select(device => device.Value).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>イベントを受けて、数える側へ伝える。</summary>

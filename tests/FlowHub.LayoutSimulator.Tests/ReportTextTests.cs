@@ -52,6 +52,39 @@ public sealed class ReportTextTests
     }
 
     [Fact]
+    public void ワークを流したらワークの数字の文を足す()
+    {
+        var report = new RunReport(
+            TimeSpan.FromHours(2), 30, TimeSpan.FromSeconds(95), TimeSpan.FromSeconds(400), 0, 0, 0, 0,
+            new Dictionary<string, TimeSpan>(),
+            new Dictionary<AgvSerialNumber, IReadOnlyDictionary<AgvActivity, TimeSpan>>(),
+            new Dictionary<PanelId, PanelWait>(),
+            new PanelWait(0, TimeSpan.Zero), 0, 0)
+        {
+            WorksIncluded = true,
+            ByKind = new Dictionary<TransportKind, TransportStats>
+            {
+                [TransportKind.Consumable] = new(20, TimeSpan.FromSeconds(80), TimeSpan.FromSeconds(300)),
+                [TransportKind.Work] = new(10, TimeSpan.FromSeconds(125), TimeSpan.FromSeconds(400)),
+            },
+            WorksShipped = 4,
+            AverageLeadTime = TimeSpan.FromMinutes(42.5),
+            LongestLeadTime = TimeSpan.FromMinutes(61),
+            FinishedWaits = 9,
+            AverageFinishedWait = TimeSpan.FromSeconds(70),
+            LongestFinishedWait = TimeSpan.FromSeconds(200),
+            WorkDeviceIdle = new Dictionary<string, TimeSpan> { ["BB0001"] = TimeSpan.FromMinutes(30), ["AA0001"] = TimeSpan.FromMinutes(12) },
+        };
+
+        var lines = ReportText.Lines(report);
+
+        Assert.Contains("搬送の内訳：消耗品 20件（平均 80秒・最大 300秒）、ワーク 10件（平均 125秒・最大 400秒）", lines);
+        Assert.Contains("ワーク：出庫 4個（1時間あたり 2.0個）、入庫から出庫まで 平均 42.5分・最大 61.0分", lines);
+        Assert.Contains("加工を終えてから運び出されるまで：9回、平均 70秒・最大 200秒", lines);
+        Assert.Contains("装置がワークを待った時間：AA0001 12.0分（10.0%）、BB0001 30.0分（25.0%）", lines);
+    }
+
+    [Fact]
     public void 止まった装置も予約待ちもなければなしと書く()
     {
         var report = new RunReport(

@@ -52,7 +52,7 @@ internal static class LayoutSimulatorProgram
                     continue;
                 }
 
-                Console.WriteLine($"{summary.Name}：{summary.Simulated.TotalMinutes:F0}分ぶんを {watch.Elapsed.TotalSeconds:F1}秒で流し、消耗品を {summary.ConsumablesUsed}個使い終えました。");
+                Console.WriteLine($"{summary.Name}：{summary.Simulated.TotalMinutes:F0}分ぶんを {watch.Elapsed.TotalSeconds:F1}秒で流し、消耗品を {summary.ConsumablesUsed}個使い終えました{(summary.Report.WorksIncluded ? $"（入庫したワーク {summary.WorksEntered}個）" : "")}。");
                 foreach (var line in ReportText.Lines(summary.Report))
                 {
                     Console.WriteLine($"  {line}");

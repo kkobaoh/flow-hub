@@ -28,6 +28,13 @@ internal static class ReportText
                 .OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => $"{p.Key} {F1(p.Value.TotalMinutes)}分（{Percent(p.Value, report.Measured)}）")),
         };
+        if (report.WorksIncluded)
+        {
+            var (consumable, work) = (report.Of(TransportKind.Consumable), report.Of(TransportKind.Work));
+            lines.Insert(2, $"搬送の内訳：消耗品 {Stats(consumable)}、ワーク {Stats(work)}");
+            lines.AddRange(WorkLines(report));
+        }
+
         lines.AddRange(report.AgvTime
             .OrderBy(p => p.Key.Value, StringComparer.Ordinal)
             .Select(p => $"{p.Key}：" + string.Join("、", Activities.Select(a => $"{a.Name} {Percent(p.Value.GetValueOrDefault(a.Activity), report.Measured)}"))));
@@ -39,6 +46,22 @@ internal static class ReportText
         lines.Add($"待ちの輪：立て直し {report.WaitCycles}回、逃がした {report.Escapes}回");
         return lines;
     }
+
+    /// <summary>ワークの数字の文（ワークを流したときだけ出す）。</summary>
+    public static IReadOnlyList<string> WorkLines(RunReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return
+        [
+            $"ワーク：出庫 {report.WorksShipped}個（1時間あたり {F1(report.WorksShippedPerHour)}個）、入庫から出庫まで 平均 {F1(report.AverageLeadTime.TotalMinutes)}分・最大 {F1(report.LongestLeadTime.TotalMinutes)}分",
+            $"加工を終えてから運び出されるまで：{report.FinishedWaits}回、平均 {F0(report.AverageFinishedWait.TotalSeconds)}秒・最大 {F0(report.LongestFinishedWait.TotalSeconds)}秒",
+            "装置がワークを待った時間：" + JoinOrNone(report.WorkDeviceIdle
+                .OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => $"{p.Key} {F1(p.Value.TotalMinutes)}分（{Percent(p.Value, report.Measured)}）")),
+        ];
+    }
+
+    private static string Stats(TransportStats stats) => $"{stats.Delivered}件（平均 {F0(stats.AverageWait.TotalSeconds)}秒・最大 {F0(stats.LongestWait.TotalSeconds)}秒）";
 
     private static string JoinOrNone(IEnumerable<string> items) => string.Join("、", items) is { Length: > 0 } joined ? joined : "なし";
 

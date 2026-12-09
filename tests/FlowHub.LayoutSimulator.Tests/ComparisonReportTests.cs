@@ -74,6 +74,51 @@ public sealed class ComparisonReportTests
         Assert.Contains("\"もと／\"\"1台\"\", A\",待ちの輪を逃がした,,3,回", lines);
     }
 
+    private static RunSummary WithWorks(RunSummary summary) => summary with
+    {
+        WorksEntered = 12,
+        Report = summary.Report with
+        {
+            WorksIncluded = true,
+            ByKind = new Dictionary<TransportKind, TransportStats> { [TransportKind.Work] = new(10, TimeSpan.FromSeconds(125), TimeSpan.FromSeconds(400)) },
+            WorksShipped = 4,
+            AverageLeadTime = TimeSpan.FromMinutes(42.5),
+            LongestLeadTime = TimeSpan.FromMinutes(61),
+            FinishedWaits = 9,
+            AverageFinishedWait = TimeSpan.FromSeconds(70),
+            LongestFinishedWait = TimeSpan.FromSeconds(200),
+            WorkDeviceIdle = new Dictionary<string, TimeSpan> { ["AA0001"] = TimeSpan.FromMinutes(12), ["BB0001"] = TimeSpan.FromMinutes(30) },
+        },
+    };
+
+    [Fact]
+    public void ワークを流した案があればMarkdownの表にワークの列を足しCSVにワークの行を足す()
+    {
+        IReadOnlyList<RunOutcome> outcomes = [WithWorks(Summary("もと／1台", 30, "AG0001")), Summary("ワークなし", 30, "AG0001"), new RunFailed("もと／2台", TimeSpan.FromMinutes(42), "失敗")];
+
+        var markdown = ComparisonReport.Markdown(outcomes);
+        var csv = ComparisonReport.Csv(outcomes).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Contains("| 待ちの輪 | 逃がした | ワークの出庫（個/時） | 入庫から出庫まで 平均（分） | 同 最大（分） | 運び出しを待った 平均（秒） | 装置がワークを待った時間（分） |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| もと／1台 | 1 | 15.0 | 95 | 400 | 18.0 | 50.0% | 0.0% | 25.0% | 25.0% | 0.0% | 0.0% | 4 | 3 | 2.0 | 42.5 | 61.0 | 70 | 42.0 |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| ワークなし | 1 | 15.0 | 95 | 400 | 18.0 | 50.0% | 0.0% | 25.0% | 25.0% | 0.0% | 0.0% | 4 | 3 | － | － | － | － | － |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| もと／2台 | 失敗（下を見てください） | | | | | | | | | | | | | | | | | |", markdown, StringComparison.Ordinal);
+        Assert.Contains("使い終えた消耗品 40個、入庫したワーク 12個", markdown, StringComparison.Ordinal);
+        Assert.Contains("- ワーク：出庫 4個（1時間あたり 2.0個）、入庫から出庫まで 平均 42.5分・最大 61.0分", markdown, StringComparison.Ordinal);
+
+        Assert.Contains("もと／1台,入庫したワーク（ならしの時間を含む）,,12,個", csv);
+        Assert.Contains("もと／1台,届いた搬送（ワーク）,,10,件", csv);
+        Assert.Contains("もと／1台,届いた搬送（消耗品）,,0,件", csv);
+        Assert.Contains("もと／1台,必要時刻から届くまで（ワーク、平均）,,125,秒", csv);
+        Assert.Contains("もと／1台,出庫したワーク,,4,個", csv);
+        Assert.Contains("もと／1台,入庫から出庫まで（平均）,,2550,秒", csv);
+        Assert.Contains("もと／1台,入庫から出庫まで（最大）,,3660,秒", csv);
+        Assert.Contains("もと／1台,加工を終えてから運び出されるまで（回数）,,9,回", csv);
+        Assert.Contains("もと／1台,加工を終えてから運び出されるまで（平均）,,70,秒", csv);
+        Assert.Contains("もと／1台,装置がワークを待った時間,BB0001,1800,秒", csv);
+        Assert.DoesNotContain(csv, line => line.StartsWith("ワークなし,出庫したワーク", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void 失敗した案は数字を出さず失敗したこととわけを出す()
     {

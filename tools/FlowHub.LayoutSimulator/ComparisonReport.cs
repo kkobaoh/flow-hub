@@ -14,14 +14,17 @@ internal static class ComparisonReport
         var text = new StringBuilder();
         text.Append("# 構成を比べるシミュレーションの結果\n\n");
         text.Append("数字は、ならしの時間を除いた、数える時間のぶんです。AGV の使われ方は、置いた AGV の平均です。\n\n");
+        // ワークを流した案が1つでもあれば、ワークの列を足す（流していない案は「－」）
+        var works = outcomes.OfType<RunSummary>().Any(s => s.Report.WorksIncluded);
+        string[] workColumns = works ? ["ワークの出庫（個/時）", "入庫から出庫まで 平均（分）", "同 最大（分）", "運び出しを待った 平均（秒）", "装置がワークを待った時間（分）"] : [];
         text.Append("| 案 | AGV | 届いた搬送（件/時） | 必要時刻から届くまで 平均（秒） | 同 最大（秒） | 装置が止まった時間（分） | "
-            + string.Join(" | ", ReportText.Activities.Select(a => a.Name)) + " | 待ちの輪 | 逃がした |\n");
-        text.Append("|---|---|---|---|---|---|" + string.Concat(ReportText.Activities.Select(_ => "---|")) + "---|---|\n");
+            + string.Join(" | ", ReportText.Activities.Select(a => a.Name)) + " | 待ちの輪 | 逃がした |" + string.Concat(workColumns.Select(c => $" {c} |")) + "\n");
+        text.Append("|---|---|---|---|---|---|" + string.Concat(ReportText.Activities.Select(_ => "---|")) + "---|---|" + string.Concat(workColumns.Select(_ => "---|")) + "\n");
         foreach (var outcome in outcomes)
         {
             if (outcome is not RunSummary summary)
             {
-                text.Append(CultureInfo.InvariantCulture, $"| {Cell(outcome.Name)} | 失敗（下を見てください） |{string.Concat(Enumerable.Repeat(" |", 6 + ReportText.Activities.Count))}\n");
+                text.Append(CultureInfo.InvariantCulture, $"| {Cell(outcome.Name)} | 失敗（下を見てください） |{string.Concat(Enumerable.Repeat(" |", 6 + ReportText.Activities.Count + workColumns.Length))}\n");
                 continue;
             }
 
@@ -32,7 +35,23 @@ internal static class ComparisonReport
                 ? F1(TimeSpan.FromTicks(report.AgvTime.Values.Sum(times => times.GetValueOrDefault(a.Activity).Ticks)) / whole * 100) + "%"
                 : "－");
             text.Append(CultureInfo.InvariantCulture, $"| {Cell(summary.Name)} | {agvs} | {F1(report.DeliveredPerHour)} | {F0(report.AverageWait.TotalSeconds)} | {F0(report.LongestWait.TotalSeconds)} | ");
-            text.Append(CultureInfo.InvariantCulture, $"{F1(TimeSpan.FromTicks(report.DeviceStopped.Values.Sum(t => t.Ticks)).TotalMinutes)} | {string.Join(" | ", shares)} | {report.WaitCycles} | {report.Escapes} |\n");
+            text.Append(CultureInfo.InvariantCulture, $"{F1(TimeSpan.FromTicks(report.DeviceStopped.Values.Sum(t => t.Ticks)).TotalMinutes)} | {string.Join(" | ", shares)} | {report.WaitCycles} | {report.Escapes} |");
+            if (works)
+            {
+                string[] cells = report.WorksIncluded
+                    ?
+                    [
+                        F1(report.WorksShippedPerHour),
+                        F1(report.AverageLeadTime.TotalMinutes),
+                        F1(report.LongestLeadTime.TotalMinutes),
+                        F0(report.AverageFinishedWait.TotalSeconds),
+                        F1(TimeSpan.FromTicks(report.WorkDeviceIdle.Values.Sum(t => t.Ticks)).TotalMinutes),
+                    ]
+                    : [.. workColumns.Select(_ => "－")];
+                text.Append(string.Concat(cells.Select(c => $" {c} |")));
+            }
+
+            text.Append('\n');
         }
 
         foreach (var outcome in outcomes)
@@ -45,7 +64,7 @@ internal static class ComparisonReport
             }
 
             var summary = Completed(outcome);
-            text.Append(CultureInfo.InvariantCulture, $"- 流した時間：{F0(summary.Simulated.TotalMinutes)}分（ならしの時間を含む）、使い終えた消耗品 {summary.ConsumablesUsed}個\n");
+            text.Append(CultureInfo.InvariantCulture, $"- 流した時間：{F0(summary.Simulated.TotalMinutes)}分（ならしの時間を含む）、使い終えた消耗品 {summary.ConsumablesUsed}個{(summary.Report.WorksIncluded ? $"、入庫したワーク {summary.WorksEntered}個" : "")}\n");
             foreach (var line in ReportText.Lines(summary.Report))
             {
                 text.Append(CultureInfo.InvariantCulture, $"- {line}\n");
@@ -105,6 +124,31 @@ internal static class ComparisonReport
             Row("塞がれて計画が立たない待ちの時間", "", Seconds(report.BlockedWait.Time), "秒");
             Row("待ちの輪の立て直し", "", Count(report.WaitCycles), "回");
             Row("待ちの輪を逃がした", "", Count(report.Escapes), "回");
+            if (!report.WorksIncluded)
+            {
+                continue;
+            }
+
+            Row("入庫したワーク（ならしの時間を含む）", "", Count(summary.WorksEntered), "個");
+            foreach (var (kind, name) in new[] { (TransportKind.Consumable, "消耗品"), (TransportKind.Work, "ワーク") })
+            {
+                var stats = report.Of(kind);
+                Row($"届いた搬送（{name}）", "", Count(stats.Delivered), "件");
+                Row($"必要時刻から届くまで（{name}、平均）", "", Seconds(stats.AverageWait), "秒");
+                Row($"必要時刻から届くまで（{name}、最大）", "", Seconds(stats.LongestWait), "秒");
+            }
+
+            Row("出庫したワーク", "", Count(report.WorksShipped), "個");
+            Row("出庫したワーク（1時間あたり）", "", F1(report.WorksShippedPerHour), "個/時");
+            Row("入庫から出庫まで（平均）", "", Seconds(report.AverageLeadTime), "秒");
+            Row("入庫から出庫まで（最大）", "", Seconds(report.LongestLeadTime), "秒");
+            Row("加工を終えてから運び出されるまで（回数）", "", Count(report.FinishedWaits), "回");
+            Row("加工を終えてから運び出されるまで（平均）", "", Seconds(report.AverageFinishedWait), "秒");
+            Row("加工を終えてから運び出されるまで（最大）", "", Seconds(report.LongestFinishedWait), "秒");
+            foreach (var (device, time) in report.WorkDeviceIdle.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                Row("装置がワークを待った時間", device, Seconds(time), "秒");
+            }
         }
 
         return text.ToString();

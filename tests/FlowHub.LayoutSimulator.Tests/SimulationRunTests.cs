@@ -138,6 +138,32 @@ public sealed class SimulationRunTests
     }
 
     [Fact]
+    public async Task ワークを流すとワークの数字を数える()
+    {
+        var summary = await CompletedAsync(TwoAgvs(180) with { Works = Works() });
+
+        var report = summary.Report;
+        Assert.True(report.WorksIncluded);
+        Assert.True(report.WorksShipped >= 5, $"出庫したワークは {report.WorksShipped} 個");
+        // 2工程の加工（5分 ± 1分）と、3回の搬送があるので、入庫から出庫までは 10分より長い
+        Assert.True(report.AverageLeadTime > TimeSpan.FromMinutes(10) && report.AverageLeadTime <= report.LongestLeadTime, $"平均 {report.AverageLeadTime}");
+        Assert.True(report.Of(TransportKind.Work).Delivered >= report.WorksShipped * 3 - 3, $"ワークの搬送は {report.Of(TransportKind.Work).Delivered} 件");
+        Assert.Equal(report.Delivered, report.Of(TransportKind.Work).Delivered + report.Of(TransportKind.Consumable).Delivered);
+        Assert.True(report.FinishedWaits > 0 && report.AverageFinishedWait > TimeSpan.Zero);
+        Assert.Equal(["AA0001", "BB0001"], report.WorkDeviceIdle.Keys.Order(StringComparer.Ordinal));
+        Assert.All(report.WorkDeviceIdle.Values, idle => Assert.InRange(idle, TimeSpan.FromMinutes(1), report.Measured));
+    }
+
+    [Fact]
+    public async Task ワークを流さなければワークの数字は数えない()
+    {
+        var report = (await CompletedAsync(TwoAgvs(30))).Report;
+
+        Assert.False(report.WorksIncluded);
+        Assert.Empty(report.WorkDeviceIdle);
+    }
+
+    [Fact]
     public async Task ワークを流しても乱数の種が同じなら同じ結果になる()
     {
         var scenario = TwoAgvs(90) with { Works = Works(), Seed = 5 };

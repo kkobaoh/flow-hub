@@ -70,8 +70,46 @@ internal enum TransportPhase
     Interrupted,
 }
 
+/// <summary>搬送で運ぶものの種類。</summary>
+internal enum TransportKind
+{
+    /// <summary>消耗品（プレートも含む）。</summary>
+    Consumable,
+
+    /// <summary>ワーク。</summary>
+    Work,
+}
+
 /// <summary>ある時刻に見た、搬送1件。</summary>
-internal sealed record TransportObservation(TransportId Transport, DateTimeOffset NeededBy, TransportPhase Phase);
+internal sealed record TransportObservation(TransportId Transport, DateTimeOffset NeededBy, TransportPhase Phase)
+{
+    /// <summary>運ぶものの種類（要求元で決まる）。</summary>
+    public TransportKind Kind { get; init; } = TransportKind.Consumable;
+}
+
+/// <summary>ワークが、数えるうえでどこにいるか。</summary>
+internal enum WorkSpot
+{
+    /// <summary>下のどれでもない（ローダーで待っている、運んでいる、加工中など）。</summary>
+    Other,
+
+    /// <summary>装置の上で、加工が終わって運び出しを待っている。</summary>
+    FinishedOnDevice,
+
+    /// <summary>すべての工程を終えて、ローダーに出庫した（人が取り出すのを待っている）。</summary>
+    Shipped,
+}
+
+/// <summary>ある時刻に見た、ワーク1個。</summary>
+/// <param name="EnteredAt">入庫した時刻。</param>
+/// <param name="Device">装置の上にいるときの、装置。装置の上でなければ null。</param>
+internal sealed record WorkObservation(string Id, DateTimeOffset EnteredAt, WorkSpot Spot, string? Device);
+
+/// <summary>届いた搬送の数と、必要時刻から届くまでの時間。</summary>
+internal sealed record TransportStats(int Delivered, TimeSpan AverageWait, TimeSpan LongestWait)
+{
+    public static TransportStats None { get; } = new(0, TimeSpan.Zero, TimeSpan.Zero);
+}
 
 /// <summary>ある時刻に見た、AGV 1台。</summary>
 /// <param name="Waiting">待っているわけ（予約待ちのときに、どのパネルかを数える）。</param>
@@ -80,7 +118,14 @@ internal sealed record AgvObservation(AgvSerialNumber Agv, AgvActivity Activity,
 /// <summary>ある時刻に見た、システムの様子。次に見るまで、この様子が続いたものとして時間を数える。</summary>
 /// <param name="Transports">配車の搬送の一覧にあるもの。</param>
 /// <param name="StoppedDevices">消耗品がなくて止まっている装置。</param>
-internal sealed record Observation(IReadOnlyList<TransportObservation> Transports, IReadOnlyList<AgvObservation> Agvs, IReadOnlyList<string> StoppedDevices);
+internal sealed record Observation(IReadOnlyList<TransportObservation> Transports, IReadOnlyList<AgvObservation> Agvs, IReadOnlyList<string> StoppedDevices)
+{
+    /// <summary>記録にあるワーク。</summary>
+    public IReadOnlyList<WorkObservation> Works { get; init; } = [];
+
+    /// <summary>ワークを待っている装置（ワークを扱う装置で、装置の上にワークがなく、向かっているワークもない）。</summary>
+    public IReadOnlyList<string> IdleWorkDevices { get; init; } = [];
+}
 
 /// <summary>予約待ちの回数と時間。</summary>
 internal sealed record PanelWait(int Count, TimeSpan Time);
@@ -121,6 +166,39 @@ internal sealed record RunReport(
     /// <summary>1時間あたりに届いた数。</summary>
     public double DeliveredPerHour => Measured > TimeSpan.Zero ? Delivered / Measured.TotalHours : 0;
 
+    /// <summary>ワークも流して数えたか（シナリオに works があるとき）。ワークの数字は、このときだけ報告に出す。</summary>
+    public bool WorksIncluded { get; init; }
+
+    /// <summary>運ぶものの種類ごとの、届いた搬送の数と、必要時刻から届くまでの時間（届いた搬送のある種類だけ）。</summary>
+    public IReadOnlyDictionary<TransportKind, TransportStats> ByKind { get; init; } = new Dictionary<TransportKind, TransportStats>();
+
+    /// <summary>数える時間の中に出庫した（すべての工程を終えてローダーに戻った）ワークの数。</summary>
+    public int WorksShipped { get; init; }
+
+    /// <summary>入庫から出庫までの平均（出庫したワークがなければ 0）。</summary>
+    public TimeSpan AverageLeadTime { get; init; }
+
+    /// <summary>入庫から出庫までの最大。</summary>
+    public TimeSpan LongestLeadTime { get; init; }
+
+    /// <summary>加工を終えてから運び出されるまでを数えた回数（運び出されたのが、数える時間の中のもの）。</summary>
+    public int FinishedWaits { get; init; }
+
+    /// <summary>加工を終えてから運び出されるまでの平均。</summary>
+    public TimeSpan AverageFinishedWait { get; init; }
+
+    /// <summary>加工を終えてから運び出されるまでの最大。</summary>
+    public TimeSpan LongestFinishedWait { get; init; }
+
+    /// <summary>ワークを扱う装置ごとの、ワークを待った時間。</summary>
+    public IReadOnlyDictionary<string, TimeSpan> WorkDeviceIdle { get; init; } = new Dictionary<string, TimeSpan>();
+
+    /// <summary>1時間あたりに出庫したワークの数。</summary>
+    public double WorksShippedPerHour => Measured > TimeSpan.Zero ? WorksShipped / Measured.TotalHours : 0;
+
+    /// <summary>その種類の搬送の数字（届いた搬送がなければ、0 件）。</summary>
+    public TransportStats Of(TransportKind kind) => ByKind.GetValueOrDefault(kind, TransportStats.None);
+
     /// <summary>中身を、決まった順の文字にする（同じ結果かを比べるため）。</summary>
     public string Describe() => string.Join('\n',
         [
@@ -128,6 +206,9 @@ internal sealed record RunReport(
             .. DeviceStopped.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
             .. AgvTime.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key} {string.Join(' ', p.Value.OrderBy(a => a.Key).Select(a => $"{a.Key}={a.Value}"))}"),
             .. PanelWaits.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
+            .. ByKind.OrderBy(p => p.Key).Select(p => $"{p.Key} {p.Value}"),
+            $"{WorksIncluded} {WorksShipped} {AverageLeadTime} {LongestLeadTime} {FinishedWaits} {AverageFinishedWait} {LongestFinishedWait}",
+            .. WorkDeviceIdle.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key} {p.Value}"),
         ]);
 
     public bool Equals(RunReport? other) => other is not null && Describe() == other.Describe();
@@ -153,7 +234,13 @@ internal sealed class RunMetrics
     private readonly DateTimeOffset _measureFrom;
     private readonly Dictionary<TransportId, Tracked> _underway = [];
     private readonly HashSet<TransportId> _delivered = [];
-    private readonly List<TimeSpan> _waits = [];
+    private readonly List<(TransportKind Kind, TimeSpan Wait)> _waits = [];
+    private readonly HashSet<string> _shipped = [];
+    private bool _worksIncluded;
+    private readonly List<TimeSpan> _leadTimes = [];
+    private readonly Dictionary<string, DateTimeOffset> _finishedSince = [];
+    private readonly List<TimeSpan> _finishedWaits = [];
+    private readonly Dictionary<string, TimeSpan> _workDeviceIdle = [];
     private readonly Dictionary<string, TimeSpan> _deviceStopped = [];
     private readonly Dictionary<AgvSerialNumber, Dictionary<AgvActivity, TimeSpan>> _agvTime = [];
     private readonly Dictionary<PanelId, PanelWait> _panelWaits = [];
@@ -186,12 +273,15 @@ internal sealed class RunMetrics
 
         foreach (var transport in observation.Transports.Where(t => !_delivered.Contains(t.Transport)))
         {
-            _underway[transport.Transport] = new Tracked(transport.NeededBy, transport.Phase);
+            _underway[transport.Transport] = new Tracked(transport.NeededBy, transport.Phase, transport.Kind);
             if (transport.Phase == TransportPhase.Unloaded)
             {
                 Deliver(transport.Transport, now);
             }
         }
+
+        _worksIncluded |= observation.Works.Count > 0 || observation.IdleWorkDevices.Count > 0;
+        ObserveWorks(now, observation.Works);
 
         var before = _last.Agvs.ToDictionary(a => a.Agv, WaitKeyOf);
         foreach (var agv in observation.Agvs)
@@ -203,6 +293,35 @@ internal sealed class RunMetrics
         }
 
         _last = observation;
+    }
+
+    /// <summary>
+    /// ワークの出庫（初めて出庫したのを見た時刻）と、加工を終えてから運び出されるまで（終わったのを見てから、装置の上でなくなったのを見るまで）を数える。
+    /// </summary>
+    private void ObserveWorks(DateTimeOffset now, IReadOnlyList<WorkObservation> works)
+    {
+        foreach (var work in works.Where(w => w.Spot == WorkSpot.Shipped && _shipped.Add(w.Id)))
+        {
+            if (now >= _measureFrom)
+            {
+                _leadTimes.Add(now - work.EnteredAt);
+            }
+        }
+
+        var finished = works.Where(w => w.Spot == WorkSpot.FinishedOnDevice).Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var (id, since) in _finishedSince.Where(p => !finished.Contains(p.Key)).ToArray())
+        {
+            _finishedSince.Remove(id);
+            if (now >= _measureFrom)
+            {
+                _finishedWaits.Add(now - since);
+            }
+        }
+
+        foreach (var id in finished)
+        {
+            _finishedSince.TryAdd(id, now);
+        }
     }
 
     /// <summary>搬送が完了した。降ろし終えたのをまだ見ていなければ、今を届いた時刻にする。</summary>
@@ -233,11 +352,12 @@ internal sealed class RunMetrics
     public RunReport Finish(DateTimeOffset end)
     {
         Accumulate(end);
+        var all = StatsOf([.. _waits.Select(w => w.Wait)]);
         return new RunReport(
             end > _measureFrom ? end - _measureFrom : TimeSpan.Zero,
-            _waits.Count,
-            _waits.Count > 0 ? TimeSpan.FromTicks(_waits.Sum(w => w.Ticks) / _waits.Count) : TimeSpan.Zero,
-            _waits.Count > 0 ? _waits.Max() : TimeSpan.Zero,
+            all.Delivered,
+            all.AverageWait,
+            all.LongestWait,
             _canceled,
             _reissued,
             _underway.Values.Count(t => t.Phase == TransportPhase.Interrupted),
@@ -247,8 +367,25 @@ internal sealed class RunMetrics
             new Dictionary<PanelId, PanelWait>(_panelWaits),
             _blockedWait,
             _waitCycles,
-            _escapes);
+            _escapes)
+        {
+            WorksIncluded = _worksIncluded,
+            ByKind = _waits.GroupBy(w => w.Kind).ToDictionary(g => g.Key, g => StatsOf([.. g.Select(w => w.Wait)])),
+            WorksShipped = _leadTimes.Count,
+            AverageLeadTime = Average(_leadTimes),
+            LongestLeadTime = _leadTimes.Count > 0 ? _leadTimes.Max() : TimeSpan.Zero,
+            FinishedWaits = _finishedWaits.Count,
+            AverageFinishedWait = Average(_finishedWaits),
+            LongestFinishedWait = _finishedWaits.Count > 0 ? _finishedWaits.Max() : TimeSpan.Zero,
+            WorkDeviceIdle = new Dictionary<string, TimeSpan>(_workDeviceIdle),
+        };
     }
+
+    private static TransportStats StatsOf(List<TimeSpan> waits) =>
+        new(waits.Count, Average(waits), waits.Count > 0 ? waits.Max() : TimeSpan.Zero);
+
+    private static TimeSpan Average(List<TimeSpan> times) =>
+        times.Count > 0 ? TimeSpan.FromTicks(times.Sum(t => t.Ticks) / times.Count) : TimeSpan.Zero;
 
     private void Deliver(TransportId transport, DateTimeOffset now)
     {
@@ -260,7 +397,7 @@ internal sealed class RunMetrics
             return;
         }
 
-        _waits.Add(now - tracked.NeededBy);
+        _waits.Add((tracked.Kind, now - tracked.NeededBy));
     }
 
     private void Cancel(TransportId transport, DateTimeOffset now)
@@ -283,6 +420,11 @@ internal sealed class RunMetrics
         foreach (var device in _last.StoppedDevices)
         {
             _deviceStopped[device] = _deviceStopped.GetValueOrDefault(device) + elapsed;
+        }
+
+        foreach (var device in _last.IdleWorkDevices)
+        {
+            _workDeviceIdle[device] = _workDeviceIdle.GetValueOrDefault(device) + elapsed;
         }
 
         foreach (var agv in _last.Agvs)
@@ -332,5 +474,5 @@ internal sealed class RunMetrics
 
     private sealed record BlockedKey : WaitKey;
 
-    private sealed record Tracked(DateTimeOffset NeededBy, TransportPhase Phase);
+    private sealed record Tracked(DateTimeOffset NeededBy, TransportPhase Phase, TransportKind Kind);
 }

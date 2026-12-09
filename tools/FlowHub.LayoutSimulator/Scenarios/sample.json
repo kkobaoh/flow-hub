@@ -15,6 +15,19 @@
 
   // スロットのある装置が、消耗品1個を使い終わるまでの時間（分）。平均 ± 幅。乱数の種が同じなら、同じ結果になる
   "demand": { "useMinutes": 10, "spreadMinutes": 2 },
+
+  // ワークの動き（書かなければ、ワークは入庫しない）。時間はどれも、平均（minutes）± 幅（spreadMinutes）
+  "works": {
+    // ローダーごとの入庫の間隔。置ける数に空きがなければ、空くまで待つ。loaders を書くと、そのローダーにだけ入庫する
+    "entry": { "minutes": 12, "spreadMinutes": 3 },
+    // 入庫したワークに、人の代わりにすぐ指定するもの。複数書くと、weight の割合で選ぶ。priority は書かなければ順位なし
+    "designations": [{ "recipe": "R-STD", "size": "12インチ" }],
+    // 装置の加工の時間。装置ごとに変えるなら processingOverrides
+    "processing": { "minutes": 6, "spreadMinutes": 1 },
+    "processingOverrides": [{ "device": "BB0001", "minutes": 8, "spreadMinutes": 2 }],
+    // ローダーに出庫したワークを、人が取り出すまでの時間
+    "takeOut": { "minutes": 2 }
+  },
   "seed": 1,
 
   // 比べる案。stations を書くと、そのステーションだけを使う（書かなければ、すべて使う）

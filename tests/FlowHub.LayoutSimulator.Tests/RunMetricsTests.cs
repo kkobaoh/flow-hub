@@ -21,6 +21,72 @@ public sealed class RunMetricsTests
 
     private static Observation Seen(AgvObservation agv) => new([], [agv], []);
 
+    // ---- ワーク ----
+
+    private static WorkObservation Work(string id, double enteredMinutes, WorkSpot spot, string? device = null) => new(id, At(enteredMinutes), spot, device);
+
+    private static Observation Works(params WorkObservation[] works) => new([], [], []) { Works = works };
+
+    [Fact]
+    public void 搬送の数字を消耗品とワークに分ける()
+    {
+        var metrics = new RunMetrics(Start);
+        metrics.Observe(At(1), Seen(Transport(T1, 1), Transport(T2, 0) with { Kind = TransportKind.Work }));
+        metrics.Observe(At(4), Seen(Transport(T1, 1, TransportPhase.Unloaded), Transport(T2, 0, TransportPhase.Unloaded) with { Kind = TransportKind.Work }));
+
+        var report = metrics.Finish(At(60));
+
+        Assert.Equal(2, report.Delivered);
+        Assert.Equal(new TransportStats(1, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(3)), report.ByKind[TransportKind.Consumable]);
+        Assert.Equal(new TransportStats(1, TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(4)), report.ByKind[TransportKind.Work]);
+    }
+
+    [Fact]
+    public void 入庫から出庫までの時間は数える時間に出庫したワークだけを数える()
+    {
+        var metrics = new RunMetrics(At(30));
+        metrics.Observe(At(20), Works(Work("W-1", 0, WorkSpot.Shipped))); // ならしの時間に出庫：数えない
+        metrics.Observe(At(40), Works(Work("W-1", 0, WorkSpot.Shipped), Work("W-2", 10, WorkSpot.Shipped))); // 入庫はならしの時間でも数える
+        metrics.Observe(At(50), Works(Work("W-2", 10, WorkSpot.Shipped), Work("W-3", 35, WorkSpot.Shipped)));
+        metrics.Observe(At(55), Works()); // 取り出された
+
+        var report = metrics.Finish(At(90));
+
+        Assert.Equal(2, report.WorksShipped);
+        Assert.Equal(TimeSpan.FromMinutes(22.5), report.AverageLeadTime); // 30分と15分
+        Assert.Equal(TimeSpan.FromMinutes(30), report.LongestLeadTime);
+        Assert.Equal(2, report.WorksShippedPerHour);
+    }
+
+    [Fact]
+    public void 加工を終えてから運び出されるまでの時間を数える()
+    {
+        var metrics = new RunMetrics(Start);
+        metrics.Observe(At(1), Works(Work("W-1", 0, WorkSpot.FinishedOnDevice, "AA0001")));
+        metrics.Observe(At(3), Works(Work("W-1", 0, WorkSpot.FinishedOnDevice, "AA0001"), Work("W-2", 0, WorkSpot.FinishedOnDevice, "BB0001")));
+        metrics.Observe(At(5), Works(Work("W-1", 0, WorkSpot.Other), Work("W-2", 0, WorkSpot.FinishedOnDevice, "BB0001")));
+        metrics.Observe(At(9), Works(Work("W-2", 0, WorkSpot.Other)));
+
+        var report = metrics.Finish(At(60));
+
+        Assert.Equal(2, report.FinishedWaits);
+        Assert.Equal(TimeSpan.FromMinutes(5), report.AverageFinishedWait);
+        Assert.Equal(TimeSpan.FromMinutes(6), report.LongestFinishedWait);
+    }
+
+    [Fact]
+    public void 装置がワークを待った時間を装置ごとに数える()
+    {
+        var metrics = new RunMetrics(At(10));
+        metrics.Observe(At(0), new Observation([], [], []) { IdleWorkDevices = ["AA0001", "BB0001"] });
+        metrics.Observe(At(20), new Observation([], [], []) { IdleWorkDevices = ["BB0001"] });
+
+        var report = metrics.Finish(At(30));
+
+        Assert.Equal(TimeSpan.FromMinutes(10), report.WorkDeviceIdle["AA0001"]); // ならしの時間のぶんは数えない
+        Assert.Equal(TimeSpan.FromMinutes(20), report.WorkDeviceIdle["BB0001"]);
+    }
+
     // ---- 搬送 ----
 
     [Fact]
