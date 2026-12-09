@@ -1,31 +1,35 @@
 # 消耗品の搬送計画（FlowHub.ToolPlanning）
 
-消耗品の搬送を、いつ・何を・どこからどこへ頼むかを決めます。優先度と必要時刻の計算、消耗品の種類でまとめること（1往復）、届ける元のステーションの選び方、返す先、積んだまま止まった AGV のものの行き先、プレートを頼む先と届け先、頼んだ搬送の中身（画面の搬送の一覧のため）を受け持ちます。2026-12-06 時点のコードから描いています。
+消耗品の搬送を、いつ・何を・どこからどこへ頼むかを決めます。優先度と必要時刻の計算、消耗品の種類でまとめること（1往復）、届ける元のステーションの選び方、返す先、積んだまま止まった AGV のものの行き先、プレートを頼む先と届け先、プレートの回収、頼んだ搬送の中身（画面の搬送の一覧のため）を受け持ちます。消耗品そのもの（在庫、所在、予約）は持たず、[消耗品の管理](../FlowHub.Consumables/README.md)に聞きます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.ToolPlanning`、公開の型 `FlowHub.ToolPlanning.Contracts`
 - DB：持ちません。頼んだ搬送の中身はメモリーにだけ持ち、再起動したら判断し直して頼み直します。
+- 参照してよい相手：BuildingBlocks、Consumables、Equipment、Dispatching、Map（どれも Contracts だけ。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）
+- 全体の中での位置は [docs/diagrams/](../../docs/diagrams/README.md)、仕様は [docs/domain.md](../../docs/domain.md)（「搬送の考え方」「搬送の優先度」「必要時刻」「ステーション」「配車」）を見ます。ここには、このプロジェクトの中身だけを書きます。
 
 ## システム構成
 
 ```mermaid
 flowchart LR
-    Api["FlowHub.Api<br/>（出庫・手入力・指名の操作、<br/>画面の搬送の一覧）"]
+    Api["FlowHub.Api<br/>（出庫・手入力・指名の操作、<br/>画面の搬送の一覧、判断の理由をログに出す）"]
 
     subgraph planning["FlowHub.ToolPlanning"]
-        Contracts["FlowHub.ToolPlanning.Contracts<br/>TransportDescription、TransportPurpose、<br/>TransportMethod、PlanningDecided"]
-        Service["Application<br/>ToolPlanningService、Subscriptions"]
-        Domain["Domain<br/>TripPlanner、StationChooser、TripBook、<br/>PlanningRules（NeedClock、TransportPriorities、CarriedPlanner など）"]
+        Contracts["FlowHub.ToolPlanning.Contracts<br/>TransportDescription、TransportPurpose、<br/>TransportMethod、TransportPlate、PlanningDecided"]
+        Service["Application<br/>ToolPlanningService、ToolPlanningSubscriptions"]
+        Domain["Domain<br/>TripPlanner、StationChooser、TripBook、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
     end
 
-    Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning<br/>（不足と回収、在庫、予約、出す ID）"]
-    Dispatching["FlowHub.Dispatching.Contracts<br/>IDispatchingService<br/>（搬送を頼む・取りやめる、距離）"]
-    Map["FlowHub.Map.Contracts"]
+    Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>IDispatchingService<br/>（搬送を頼む・取りやめる、距離、運転状態）"]
+    Equipment["FlowHub.Equipment.Contracts<br/>（シリアルナンバー）"]
+    Map["FlowHub.Map.Contracts<br/>（PanelId）"]
     BB["FlowHub.BuildingBlocks"]
 
     Api --> Service
     Service --> Domain
-    Service --> Consumables
-    Service --> Dispatching
+    Service -->|"聞く、予約する、頼む"| Consumables
+    Service -->|"搬送を頼む・取りやめる"| Dispatching
+    Service --> Equipment
     Service --> Map
     Service --> BB
     Consumables -.イベント（在庫が変わった）.-> Service
@@ -34,7 +38,8 @@ flowchart LR
 ```
 
 - 搬送の要求は、運ぶものに依存しない汎用の形（要求元 `consumables`、運ぶものの参照、優先度、必要時刻）で配車に渡します。配車は運ぶものを知りません。
-- ワークの搬送は、同じ立場の `FlowHub.WorkPlanning` が受け持ちます（[work-planning.md](../FlowHub.WorkPlanning/README.md)）。
+- 外部（ステーション、上位システム）へは、自分では通信しません。消耗品の管理の口（出す ID を頼む、プレートを頼む、補充を頼む、出庫を頼む）を呼びます。受け渡しの許可と完了も、消耗品の管理と受け渡しの窓口（Equipment）の受け持ちです。
+- ワークの搬送は、同じ立場の [FlowHub.WorkPlanning](../FlowHub.WorkPlanning/README.md) が受け持ちます。
 
 ## ユースケース
 
@@ -45,32 +50,50 @@ flowchart LR
     Screen["画面の搬送の一覧"]
 
     subgraph planning["FlowHub.ToolPlanning"]
-        U1(["判断をやり直す<br/>（在庫が変わった、搬送が終わった、スタートした）"])
+        U1(["判断をやり直す<br/>（在庫が変わった、スタートした、<br/>割り当てたあとの搬送を取りやめた）"])
         U2(["不足を届ける搬送を頼む<br/>（届ける元を選び、1往復にまとめ、<br/>ステーションに出す ID を頼んでから）"])
         U3(["回収する搬送を頼む（返す先を選ぶ）"])
         U4(["積んだまま止まった AGV のものを<br/>要る装置へ届ける・ステーションへ返す"])
-        U5(["プレートを頼む・届ける・回収する"])
+        U5(["プレートを頼む・届ける・届け先を決め直す"])
         U6(["要らなくなった搬送を取りやめる"])
         U7(["補充を頼む（足りないとき）"])
         U8(["出庫・手入力・指名の前に、<br/>割り当て前の搬送を取りやめて出し直す"])
         U9(["頼んだ搬送の中身を答える"])
         U10(["判断の理由を公開する"])
+        U11(["装置の置き場所のプレートを回収する搬送を頼む"])
+        U12(["頼めずに待っていること、<br/>ストッカーの詰まりを知らせてもらう"])
+        U13(["完了した搬送を記録から消す"])
     end
 
     Events --> U1
+    Events --> U13
     U1 -.include.-> U2
     U1 -.include.-> U3
     U1 -.include.-> U4
     U1 -.include.-> U5
     U1 -.include.-> U6
+    U1 -.include.-> U11
     U1 -.extend.-> U7
+    U1 -.extend.-> U12
     Operator --> U8
+    U8 -.include.-> U1
     Screen --> U9
     U2 -.include.-> U10
+    U3 -.include.-> U10
+    U5 -.include.-> U10
+    U11 -.include.-> U10
 ```
 
 - 順番は、搬送の優先度（装置ごとの優先度。異常の復旧と取りやめの後始末は一番先）、次に必要時刻で決めます（基本の原則6）。
-- ステーションが ID を返した届ける要求は、判断のやり直しで出し直しません（同じ不足でステーションへ何度も頼まないため。基本の原則3）。
+- ステーションが ID を返した届ける要求は、判断のやり直しで出し直しません（同じ不足でステーションへ何度も頼まないため。基本の原則3）。要らなくなったときだけ取りやめます。
+- システムの運転状態が停止のあいだは、判断をやり直しません（スタートしたらやり直します）。
+- 1回の判断（`ReplanCoreAsync`）は、次の順です。
+  1. 割り当て前の要求を取りやめて予約を解く（届ける要求は残す）。まるごと要らなくなった要求を取りやめる。
+  2. 積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。
+  3. 装置ごとに不足と回収を聞く。詰まりと、返す先へ行けないものを知らせてもらう。
+  4. 回収の往復を組み立てて、すぐ頼む。届ける往復を組み立てて、ステーションに出す ID を頼む列に入れる。足りないぶんは補充を頼む。
+  5. プレート：設定が変わった搬送を取りやめる、できたプレートの届け先を決め直す、プレートを頼む、届ける搬送を頼む、回収する搬送を頼む。
+  6. ロックを外してから、ためた通信を送り、ステーションに出す ID を頼む。返ったらロックを取り直し、返った ID に予約を付けて搬送を頼む。
 
 ## ドメインモデル
 
@@ -78,6 +101,7 @@ flowchart LR
 classDiagram
     class TripBook {
         <<頼んだ搬送の記録>>
+        積んだまま止まっている搬送
     }
     class Trip {
         TripKind 届ける／回収する
@@ -89,9 +113,12 @@ classDiagram
         DateTimeOffset 必要時刻
         TransportMethod 方式
         string 選んだわけ
+        PickCount[] ステーションに出してもらう数
+        ConsumableId[] 指名したもの
     }
     class CarriedTrip {
         <<積んだまま止まった AGV のもの>>
+        TransportId 積んだ搬送
         CarriedDestination 届ける／返す
     }
     class PlateRecoveryTrip {
@@ -101,26 +128,40 @@ classDiagram
         DeviceSerialNumber 装置
         VarietyId 品種
         int 個数
-        優先度と必要時刻
+        優先度と見つけた時刻
     }
     class Recovery {
         DeviceSerialNumber 装置
         DeviceRecovery 回収するもの
-        StationSerialNumber 返す先
+        StationChoice 返す先と選んだわけ
+        優先度と判断した時刻
     }
     class TripPlanner {
         <<判断：往復のまとめ方と在庫の割り振り>>
     }
+    class DeliveryPlan {
+        Trip[] 届ける往復
+        品種ごとの足りない数（補充）
+        行けないステーションにある指名したもの
+    }
     class StationChooser {
-        <<判断：届ける元（近い順／古いものから）と返す先>>
+        <<判断：届ける元と返す先とプレートを頼む先>>
+        選び方は、近い順／古いものから
+    }
+    class CarriedPlanner {
+        <<判断：積んだままのものを届けるか返すか>>
     }
     class NeedClock {
         <<不足と回収を見つけた時刻（必要時刻）>>
+    }
+    class TransportPriorities {
+        <<判断：搬送の優先度>>
     }
     class TransportDescription {
         TransportPurpose 目的
         TransportMethod 方式
         CargoCount[] 品種ごとの数
+        ConsumableId[] 運ぶもの
         TransportPlate プレート
     }
     class TransportMethod {
@@ -136,11 +177,18 @@ classDiagram
     TripPlanner ..> Shortage
     TripPlanner ..> Recovery
     TripPlanner ..> StationChooser
-    TripPlanner ..> Trip : 返す
-    NeedClock ..> Shortage : 必要時刻
+    TripPlanner ..> DeliveryPlan : 返す
+    DeliveryPlan "1" *-- "*" Trip
+    CarriedPlanner ..> Shortage
+    NeedClock ..> Shortage : 見つけた時刻
+    TransportPriorities ..> Shortage : 優先度
     Trip ..> TransportDescription : 画面へ
     TransportDescription --> TransportMethod
 ```
+
+- 判断（往復のまとめ方、ステーションの選び方、積んだままのものの行き先、優先度、並べる順）は Domain の副作用のない関数です。距離や在庫は、引数か関数で受け取ります。
+- 選んだわけ（`Trip.Reason`、`StationChoice.Reason`）は Domain の関数が文で返し、`ToolPlanningService` が `PlanningDecided` で公開します（ログに出すだけ。基本の原則5）。
+- プレートを届ける搬送は、`TripBook` には搬送の番号と頼んだプレートの番号（`PlateRequestId`）だけを持ちます。中身は消耗品の管理の `PlateRequestRecord` です。
 
 ## オブジェクト
 
@@ -153,16 +201,18 @@ classDiagram
     class s1["AA0001 の不足 : Shortage"] {
         品種 = DR-5
         個数 = 1
-        優先度 = Ranked(1)
-        必要時刻 = 10:02
+        優先度 = Rank 1
+        見つけた時刻 = 10:02
     }
     class trip["#12 : Trip"] {
         届ける
         装置 = AA0001
         ステーション = ST0001
-        運ぶもの = T-0101
+        運ぶもの = T-0101（ステーションが選んだ）
+        ステーションに出してもらう数 = DR-5 が 1個
         方式 = Kanban
-        選んだわけ = 近い順、ST0001 は 3.2m
+        必要時刻 = 10:02
+        選んだわけ = 近い順、装置まで 3200mm
     }
     class load["運び方 : CarrierLoad"] {
         キャリア = tool-carrier
@@ -173,6 +223,7 @@ classDiagram
         目的 = Delivery
         方式 = Kanban
         DR-5 = 1個
+        運ぶもの = T-0101
     }
 
     s1 ..> trip : もとにして
@@ -180,3 +231,69 @@ classDiagram
     book *-- trip
     trip ..> desc
 ```
+
+## 主な型と入り口
+
+### Application（`FlowHub.ToolPlanning/Application`）
+
+入り口は `ToolPlanningService`（1,075 行）の1つだけです。
+
+| 入り口 | 呼ぶ人 | すること |
+|---|---|---|
+| `ReplanAsync` | 購読者（`StockChanged`、`OperationStarted`） | 判断をやり直す。停止のあいだは何もしない |
+| `OnTransportCanceledAsync` | 購読者（`TransportCanceled`） | 予約を解き、積んだまま止まった搬送を覚えて、判断をやり直す |
+| `OnTransportCompletedAsync` | 購読者（`TransportCompleted`） | 記録から消す |
+| `RequestShipmentAsync`、`EditManuallyAsync`、`DeleteManuallyAsync`、`CancelDesignationAsync` | 画面（組み立て） | その消耗品が入った要求を、割り当て前なら取りやめてから消耗品の管理を呼び、判断をやり直す。割り当て済みなら断る（`InAssignedTransport`） |
+| `DesignateAsync` | 画面（組み立て） | 指名を記録して、判断をやり直す |
+| `DescribeTransports` | 画面（組み立て） | 頼んだ搬送の中身を、搬送の番号ごとに返す |
+
+- `ToolPlanningSubscriptions`（`Subscriptions.cs`）：購読の登録。要求元が `consumables` でない搬送のイベントは、扱いません。
+- 中に持つ状態：`TripBook`（頼んだ搬送）、`NeedClock`（見つけた時刻）、ステーションに ID を頼んでいる途中の往復（`_pendingPicks`）。
+
+### Domain（`FlowHub.ToolPlanning/Domain`）
+
+| 型 | 受け持ち |
+|---|---|
+| `TripPlanner`（`PlanDeliveries`、`PlanRecoveries`、`TripReason`）、`StockPool` | 不足と回収から、1往復ぶんずつの要求を組み立てる。同じ装置・ステーション・消耗品の種類ごとに、キャリアに入る個数で分ける |
+| `StationChooser`（`SupplyOrder`、`ReturnTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない |
+| `TripBook`、`CarriedTrip`、`PlateRecoveryTrip`、`TripCancellation` | 頼んだ搬送の記録と、取りやめ・完了のときの変わり方 |
+| `NeedClock` | 不足と回収を最初に見つけた時刻。続いているあいだは変えない |
+| `TransportPriorities`、`Carriages`、`CargoCounts` | 優先度の決め方、運び方の読み方、搬送の中身の数え方 |
+| `PlateRequestOrder`、`PlateDestinationOrder` | プレートを頼む順、届け先を選ぶ順 |
+| `CarriedPlanner`、`CarriedDecision` | 積んだまま止まった AGV のものを、届けるか返すか |
+
+`NeedClock` から `CarriedPlanner` までは、`PlanningRules.cs` にあります。
+
+## 公開しているもの（Contracts）
+
+- **画面に出す形**：`TransportDescription`（目的 `TransportPurpose`、方式 `TransportMethod`、品種ごとの数 `CargoCount`、運ぶ消耗品の ID、プレート `TransportPlate`）
+- **イベント**：`PlanningDecided`（何を頼んだかと、そう選んだわけ。組み立てがログに出す）
+- ほかのコンテキストから呼ぶ窓口のインターフェースは、ありません。`ToolPlanningService` を、組み立て（`FlowHub.Api`）だけが使います。
+- **購読するイベント**：消耗品の管理の `StockChanged`、配車の `TransportCompleted`・`OperationStarted`・`TransportCanceled`
+
+## ロックと後始末
+
+- ロックは `ToolPlanningService` の `_gate`（`SemaphoreSlim`）の1つだけです。入り口は `LockedAsync` を通ります（`DescribeTransports` と `OnTransportCompletedAsync` は、記録を読む・消すだけなので、自分でロックを取ります）。
+- ロックの中から、消耗品の管理と配車を呼びます。ロックを取る順番は、搬送計画 → 消耗品の管理 → 配車です（逆の向きには呼ばれません。イベントは、ためてから届くので、ロックの中から公開しても自分には戻りません）。
+- 外部への通信は、ロックの中では `OutboundCalls` にためるだけにして、ロックを外してから送ります。処理が途中で失敗しても、ためた通信は送ります（消耗品の管理は、もう頼んだものとして状態を進めているため）。
+- ステーションに出す ID を頼むのは、ロックを外してからです。頼んでいる途中の往復（`_pendingPicks`）のぶんは、次の判断で在庫と空きから引いて数え、同じ不足に二重に頼みません。返ったらロックを取り直し、消耗品の管理が確かめ直してから予約を付けます。失敗したら、頼んでいる途中の往復を忘れて、次の判断でまた頼みます。
+- `DescribeTransports` は、記録を写してからロックを外し、そのあとで消耗品の管理に品種を聞きます。
+
+## 再起動
+
+- DB を持たないので、頼んだ搬送の記録、見つけた時刻、積んだまま止まっている搬送は、再起動で消えます。
+- 配車の搬送も残らないので、スタートしたとき（`OperationStarted`）に判断し直して頼み直します。不足と回収の必要時刻は、判断し直した時刻になります（プレートの要るようになった時刻は、消耗品の管理が DB に残しています）。
+- AGV の中にあった消耗品は、消耗品の管理が所在不明にします（人の確認を待ちます）。
+
+## テスト
+
+`tests/FlowHub.ToolPlanning.Tests` にあります。
+
+```
+dotnet test --project tests/FlowHub.ToolPlanning.Tests
+```
+
+- Domain の関数（I/O なし）：`PlanningRulesTests`（`TripBook`、`NeedClock`、優先度、数え方、並べる順、`CarriedPlanner`）、`PlanningReasonsTests`（選んだわけの文、`StationChooser`、`TripPlanner`）
+- 窓口：`ToolPlanningServiceTests`（判断のやり直し、届ける・回収する、出す ID、ロック）、`ToolPlanningCancelTests`（取りやめと積んだままのもの）、`ToolPlanningPlateRequestTests`（プレート）、`ToolPlanningStationChoiceTests`（ステーションの選び方）、`ToolPlanningSubscriptionsTests`（購読）
+- 窓口のテストは、本物の `ConsumablesService`（DB なし）と、偽物の配車（`FakeDispatching`）・ステーション（`NoStations`）・上位システム（`RecordingReplenishment`）を組み合わせて流します。偽物は `TestDoubles.cs` にあります。
+- 時刻は `ManualTimeProvider` で進めます。

@@ -1,9 +1,51 @@
 # 利用者とロール（FlowHub.Identity）
 
-ログイン、利用者、ロールとパーミッション、操作がないままログインしておける時間、最初の管理者（初期設定）を受け持ちます。画面とサーバーの通信で、ログインとパーミッションを確かめるもとになります。2026-12-06 時点のコードから描いています。
+ログイン、利用者、ロールとパーミッション、サーバーに残すログイン（セッション）、操作がないままログインしておける時間、最初の管理者（初期設定）を受け持ちます。画面とサーバーの通信で、ログインとパーミッションを確かめるもとになります。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Identity`、公開の型 `FlowHub.Identity.Contracts`
-- DB：スキーマ `identity`（`users`、`roles`、`role_permissions`、`setup_completion`、`setup_login`）
+- DB：スキーマ `identity`（`users`、`roles`、`role_permissions`、`sessions`、`setup_completion`、`setup_login`）
+- 参照：ほかのコンテキストも、BuildingBlocks も参照しません。イベントは公開も購読もしません。パスワードのハッシュには、.NET 公式の `Microsoft.AspNetCore.Identity`（`PasswordHasher`）を使います。
+- 画面の仕様（ロールとパーミッションの表、パスワードとログインの決まり）は [docs/screens.md](../../docs/screens.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
+
+## 主な型と入り口
+
+### 公開しているもの（Contracts と、DB を開く入り口）
+
+| 型 | 場所 | 役割 |
+|---|---|---|
+| `IUserLogins` | `FlowHub.Identity.Contracts/IdentityContracts.cs` | ログイン、パスワードの変更、セッション、利用者の管理、ロールの管理の窓口。 |
+| `IRoleDirectory` | 同上 | ロールの一覧の窓口（`ListAsync`）。 |
+| `IFirstAdministrator` | 同上 | 初期設定の窓口（初期設定のログインの数え方、済んだか、最初の管理者を作る）。 |
+| `UserSession` | 同上 | ログインの Cookie に入れる中身（利用者の ID、資格の印、仮パスワードか）。 |
+| `LoginSessionId` | 同上 | サーバーに残したセッションの番号（32桁の16進数。作るときに確かめます）。 |
+| `CurrentAccount` | 同上 | 今のアカウント（利用者の ID、ロールの名前、パーミッションの名前の一覧）。 |
+| `UserDetails`、`UserLock`、`LastLogin` | 同上 | 利用者の一覧の1行。ロック（`NotLocked` か `LockedUntil`）と、最後のログイン（`NeverLoggedIn` か `LoggedInAt`）は、型で表します。 |
+| `RoleDetails` | 同上 | ロールの一覧の1行（管理者のロールは `Fixed` が true）。 |
+| `RoleSaveTarget`、`PermissionSelection`、`PermissionChange` | 同上 | ロールを保存する先（新しいか、今あるか）、新しいロールに付けるパーミッション、パーミッションの付け外し。 |
+| 結果の型 | 同上、`SetupLoginResult.cs` | 業務上の断りを返す型。`UserLoginResult`、`PasswordChangeResult`、`AddUserResult`、`PasswordResetResult`、`FirstAdministratorResult`（中身を持つので入れ子の型）と、`RoleChangeResult`、`UnlockResult`、`SaveRoleResult`、`SavePermissionsResult`、`DeleteRoleResult`、`DefaultRoleResult`、`SetupLoginResult`（enum）。 |
+| `IdentityDatabase` | `FlowHub.Identity/Infrastructure/DbIdentityRepository.cs` | DB を開く入り口。`OpenAsync`（DB を使える状態にし、初期のロールを入れ、`IFirstAdministrator` を返す）、`OpenUserLogins`、`OpenRoles`、スキーマ名 `Schema`。 |
+
+- ポート（外部とのやり取りの口）とイベントは、ありません。
+- 時刻は、窓口のメソッドの引数（`now`）で受け取ります。このプロジェクトは `TimeProvider` を持たず、組み立てが `TimeProvider` から読んで渡します。
+- 失敗の回数の上限、ロックの時間、パスワードの最短の長さも、引数で受け取ります（値は、組み立ての設定）。
+
+### 中の型（internal）
+
+| 層 | 型 | 役割 |
+|---|---|---|
+| Application | `UserLoginService` | `IUserLogins` の実装。決まりごとを確かめ、保存先を呼びます。 |
+| Application | `FirstAdministratorService`、`RoleDirectoryService`（どちらも `FirstAdministratorService.cs`） | `IFirstAdministrator` と `IRoleDirectory` の実装。 |
+| Application | `IIdentityRepository`、`IIdentityWork` | 保存先の口。1つずつの読み書きと、管理の作業（1つのトランザクション）。 |
+| Application | `StoredUser`、`StoredRole`、`StoredAccount`、`StoredSession`、`StoredSessionExpiry`、`StoredSetupLogin` | 保存先とやり取りする形（`IIdentityRepository.cs`）。 |
+| Domain | `Permission`、`InitialRoles`（`InitialRoles.cs`） | パーミッションの一覧（enum）と、最初の4つのロール（閲覧のみ、運用、保守、管理者）。 |
+| Domain | `PermissionNames`（`UserSessions.cs`） | パーミッションの名前（enum の名前を、先頭を小文字にしたもの。例：`viewTransports`）。付け外しできるのは、`userAdmin` のほかです。 |
+| Domain | `RoleKind`、`RoleRules` | ロールの種類（変えられる、管理者）と、決まり（利用者を管理できるか、デフォルトにできるか、ロールを変えてよいか、ログインしておける時間の読み方）。 |
+| Domain | `SetupLoginState` | 続けて失敗した回数と、ロックが解ける時刻。`Check` が、結果と次の状態を返します（副作用のない計算）。初期設定のログインと、利用者のログインの両方で使います。 |
+| Domain | `UserId` | 利用者の ID（前後の空白を除く。空と `setup` は作れない）。 |
+| Domain | `UserSessions` | 資格の印の作り方（パスワードのハッシュの SHA-256）。 |
+| Domain | `LoginSessions` | セッションの番号の作り方、最後に使った時刻を書き直す間隔（1分）、片付けてよいかの判断。 |
+| Infrastructure | `DbIdentityRepository`、`DbIdentityWork` | 保存先の実装（EF Core）。決まりごとは持ちません。 |
+| Infrastructure | `IdentityDbContext` と行の型（`UserRow`、`RoleRow`、`RolePermissionRow`、`SessionRow`、`SetupLoginRow`、`SetupCompletion`） | DbContext とテーブルの行。 |
 
 ## システム構成
 
@@ -12,32 +54,37 @@ flowchart LR
     Browser["画面（ブラウザー）"]
 
     subgraph api["FlowHub.Api"]
-        Login["UserLoginEndpoints<br/>（ログイン、Cookie、CSRF、利用者とロールの窓口）"]
+        Login["UserLoginEndpoints<br/>（ログイン、Cookie、CSRF、利用者とロールの窓口、<br/>RequirePage と RequireScreenCommand）"]
         Setup["SetupEndpoints<br/>（初期設定のログインと、最初の管理者）"]
-        Access["ScreenAccess<br/>（画面ごとのパーミッション）"]
+        Hub["ScreenHub、ScreenAccess<br/>（画面へ送る様子を、パーミッションで絞る）"]
+        System["FlowHubSystem<br/>（起動のときに IdentityDatabase.OpenAsync）"]
     end
 
     subgraph identity["FlowHub.Identity"]
-        Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、CurrentAccount、結果の型"]
-        Service["Application<br/>UserLoginService、FirstAdministratorService、<br/>RoleDirectoryService"]
-        Domain["Domain<br/>InitialRoles、Permission、RoleRules、<br/>SetupLoginState、UserSessions、UserId"]
-        Repo["Infrastructure<br/>DbIdentityRepository、IdentityDatabase"]
+        Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
+        Service["Application<br/>UserLoginService、FirstAdministratorService、<br/>RoleDirectoryService、IIdentityRepository、IIdentityWork"]
+        Domain["Domain<br/>Permission、InitialRoles、PermissionNames、RoleRules、<br/>SetupLoginState、UserSessions、LoginSessions、UserId"]
+        Repo["Infrastructure<br/>IdentityDatabase（入り口）、<br/>DbIdentityRepository、DbIdentityWork"]
     end
 
     DB[("スキーマ identity")]
 
     Browser -->|"HTTP（Cookie）"| Login
     Browser --> Setup
+    Browser -->|"SignalR"| Hub
     Login --> Contracts
     Setup --> Contracts
-    Access --> Contracts
+    Hub --> Contracts
+    System --> Repo
     Service -.実装.-> Contracts
     Service --> Domain
     Service --> Repo --> DB
 ```
 
 - 参照するのは組み立て（FlowHub.Api）だけです。ほかのコンテキストは、利用者もロールも知りません（操作した利用者の名前は、文字として受け取るだけ）。
-- パスワードは、ハッシュにしてだけ残します。
+- パスワードは、ハッシュにしてだけ残します。仮パスワードは、作ったときに1回だけ返します。
+- パーミッションは、Contracts では名前の文字（`viewTransports` など）で出します。enum の `Permission` は、外に出しません。どの通信にどのパーミッションが要るかは、組み立て（`RequirePage`、`RequireScreenCommand`、`ScreenAccess`）が名前で書きます。
+- Cookie を確かめるたびに、組み立てが `IsCurrentAsync`（資格の印）、`IsSessionActiveAsync`（セッションが残っているか）、`GetIdleTimeoutAsync`（ログインしておける時間）を呼びます。時間を過ぎたかどうかを比べるのは、組み立てです。
 
 ## ユースケース
 
@@ -47,67 +94,92 @@ flowchart LR
     Admin["管理者"]
     First["初期設定をする人"]
     Screen["画面の通信（毎回）"]
+    Composer["組み立て（起動のとき）"]
 
     subgraph identity["FlowHub.Identity"]
         U1(["ログインする<br/>（失敗が続けば、決まった時間ロック）"])
         U2(["自分のパスワードを変える・<br/>仮パスワードから変える"])
         U3(["今のアカウントとパーミッションを読む"])
-        U4(["ログインが今も有効かを確かめる<br/>（パスワードを変えた、ロールが変わった）"])
+        U4(["ログインが今も有効かを確かめる<br/>（パスワードを変えた、仮パスワードを出された）"])
         U5(["利用者を加える・ロールを変える・<br/>仮パスワードを出す・ロックを解く"])
-        U6(["ロールを加える・名前と期限を変える・<br/>パーミッションを選ぶ・消す・デフォルトにする"])
-        U7(["初期設定のパスワードでログインし、<br/>最初の管理者を作る（一度だけ）"])
+        U6(["ロールを加える・名前と時間を変える・<br/>パーミッションを付け外しする・消す・デフォルトにする"])
+        U7(["初期設定のパスワードの失敗を数え、<br/>最初の管理者を作る（一度だけ）"])
+        U8(["セッションを残す・使ったと記す・<br/>ログアウトで消す"])
+        U9(["ログインしたままの時間を過ぎた<br/>セッションを片付ける"])
+        U10(["利用者とロールの一覧を読む"])
+        U11(["DB を使える状態にし、<br/>初期のロールを入れる（まだなければ）"])
     end
 
     User --> U1
     User --> U2
+    User --> U8
     Screen --> U3
     Screen --> U4
+    Screen --> U8
     Admin --> U5
     Admin --> U6
+    Admin --> U10
     First --> U7
+    Composer --> U11
+    U8 -.include.-> U9
 ```
+
+- 管理の操作（U5、U6）は、そのたびに「今も管理者のロールで、セッションが今も使えるか」を確かめます。仮パスワードのままの人は、管理の操作ができません。
+- 仮パスワードを出せるのは、ほかの人にだけです（自分には出せません）。出しても、失敗の回数とロックはそのままです。
+- セッションの片付け（U9）は、だれかがログインして新しいセッションを残すときに、まとめて行います。
 
 ## ドメインモデル
 
 ```mermaid
 classDiagram
     class User {
-        <<利用者>>
-        UserId Id
+        <<利用者（StoredUser）>>
+        string Id
+        string RoleId
         string パスワードのハッシュ
         bool 仮パスワードから変える必要がある
-        最後にログインした日時
+        最後にログインした時刻（まだなら、ない）
         int 続けて失敗した回数
-        ロックが解ける日時
-        資格の印（パスワードを変えたら変わる）
+        ロックが解ける時刻
+        long ロックの世代（ロックのたびに進む）
+        long 版（書き換えるたびに進む）
     }
     class Role {
-        <<ロール>>
+        <<ロール（StoredRole）>>
         string Id
-        string 名前
+        string 名前（重ならない）
         bool デフォルト
-        TimeSpan 操作がないままログインしておける時間
+        操作がないままログインしておける時間
     }
     class Permission {
         <<enumeration：画面の閲覧と操作>>
-        ViewMap・ViewTransports・…・ViewUsers
+        ViewMap・ViewTransports・…・ViewUsers・ViewWorks
         SystemStart・SystemStop・EmergencyStop
-        TransportCancel・StockerSetting・…
-        MapEdit・MapPublish・AgvAdd・…
+        TransportCancel・StockerSetting・WorkDesignate・…
+        MapEdit・MapPublish・AgvAdd・RecipeAdd・…
+        UserAdmin 管理者のロールだけ
     }
     class RoleKind {
         <<enumeration>>
         Editable
         Administrator 変えられない
     }
+    class RoleRules {
+        <<決まり>>
+        CanManageUsers(種類)
+        CanBeDefault(種類)
+        CanReassign(今, 先, ほかに管理者がいるか)
+        TryGetIdleTimeout(分)
+    }
     class InitialRoles {
         <<最初のロール>>
         閲覧のみ・運用・保守・管理者
     }
     class SetupLoginState {
-        <<初期設定のログイン>>
+        <<失敗の数え方>>
         int 続けて失敗した回数
-        ロックが解ける日時
+        ロックが解ける時刻
+        Check(合っているか, 今, 上限, ロックの時間)
     }
     class SetupCompletion {
         <<初期設定を終えた印>>
@@ -118,17 +190,33 @@ classDiagram
         string 資格の印
         bool 仮パスワード
     }
+    class LoginSession {
+        <<サーバーに残すログイン（StoredSession）>>
+        LoginSessionId 番号
+        string 利用者の ID
+        最後に使った時刻（1分ごとに書く）
+    }
 
     User "*" --> "1" Role
     Role "1" *-- "*" Permission
     Role --> RoleKind
+    RoleRules ..> RoleKind
     InitialRoles ..> Role : 最初に作る
-    UserSession ..> User : 確かめる
+    UserSession ..> User : 資格の印で確かめる
+    LoginSession "*" --> "1" User
+    User ..> SetupLoginState : ログインの失敗を数える
 ```
+
+- 資格の印は、パスワードのハッシュから作ります。パスワードを変えるか、仮パスワードを出すと印が変わり、それより前の `UserSession` は使えなくなります。
+- 管理者のロールは、ID が `admin` のロールです（`RoleKind.Administrator`）。名前は変えられず、消せず、デフォルトにできず、パーミッションの付け外しもできません。ログインしておける時間は変えられます。
+- 最後の管理者は、管理者のロールから外せません。
+- デフォルトのロールは1つで、新しい利用者に付けます。デフォルトのロールと、利用者がいるロールは消せません。
+- 失敗の数え方：ロックのあいだは、合っていても断ります。合っていれば、回数を 0 に戻します。外れた回数が上限に届いたら、回数を 0 に戻してロックをかけます。
+- ロックを解くときは、画面で見たロックの世代を渡します。そのあとに新しいロックがかかっていたら、解きません（`LockChanged`）。
 
 ## オブジェクト
 
-運用のロールの operator01 がログインしていて、管理者が初期設定を終えたあとの瞬間です（値は例）。
+運用のロールの operator01 が PC からログインしていて、初期設定は終わっている瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -136,27 +224,33 @@ classDiagram
 
     class op["operator01 : User"] {
         仮パスワードから変える必要 = false
-        最後にログイン = 2026-12-06 08:55
+        最後にログイン = 2026-12-09 08:55
         続けて失敗した回数 = 0
+        ロックの世代 = 1
+        版 = 7
     }
     class admin["first-admin : User"] {
         仮パスワードから変える必要 = false
     }
-    class roleOp["運用 : Role"] {
-        デフォルト = true
+    class roleOp["operator（運用） : Role"] {
+        デフォルト = false
         ログインしておける時間 = 8時間
     }
-    class roleAdmin["管理者 : Role"] {
+    class roleAdmin["admin（管理者） : Role"] {
         種類 = Administrator
     }
     class perms["運用のパーミッション : Permission[]"] {
-        ViewMap、ViewTransports、…
-        SystemStart、SystemStop、EmergencyStop、
-        TransportCancel、StockerSetting、…
+        viewMap、viewTransports、…
+        systemStart、systemStop、emergencyStop、
+        transportCancel、stockerSetting、workDesignate、…
     }
     class session["operator01 のログイン : UserSession"] {
-        資格の印 = 3f9a…
+        資格の印 = 3F9A…
         仮パスワード = false
+    }
+    class login["PC のセッション : LoginSession"] {
+        番号 = 5b0c…（32桁）
+        最後に使った時刻 = 09:41
     }
     class done["初期設定 : SetupCompletion"]
 
@@ -164,4 +258,44 @@ classDiagram
     admin --> roleAdmin
     roleOp *-- perms
     session ..> op
+    login --> op
 ```
+
+## DB のテーブル
+
+スキーマは `identity` です（SQLite では、DB のファイルを分けます）。
+
+| テーブル | 主な列 | 中身 |
+|---|---|---|
+| `users` | `Id`（主キー）、`RoleId`、`PasswordHash`、`MustChangePassword`、`LastLoginTicks`、`Failures`、`LockedUntilTicks`、`LockGeneration`、`Version` | 利用者。`Version` は、同時の書き換えを見つけるための版です。 |
+| `roles` | `Id`（主キー）、`Name`（重ならない）、`IsDefault`、`IdleTimeoutTicks`、`IdleTimeoutInitialized` | ロール。`IdleTimeoutInitialized` は、管理者のロールに最初の時間を入れたかの印です（入れるのは1回だけ）。 |
+| `role_permissions` | `RoleId` と `Permission`（2つで主キー） | ロールが持つパーミッションの名前（1行に1つ）。ロールを消すと、いっしょに消えます。 |
+| `sessions` | `Id`（主キー。32文字）、`UserId`（索引あり）、`LastSeenTicks` | サーバーに残したログイン。 |
+| `setup_login` | `Id`（いつも 1）、`Failures`、`LockedUntilTicks`、`Version` | 初期設定のログインの失敗の数え方（1行だけ）。 |
+| `setup_completion` | `Id`（いつも 1） | 初期設定を終えた印。行があれば済んでいます。 |
+
+- 時刻は、UTC の tick（`long`）で残します。
+- マイグレーションは `FlowHub.Identity/Infrastructure/Migrations` にあります（PostgreSQL 用だけ。SQLite は、今のモデルからテーブルを作ります）。
+- 初期のロールは、`IdentityDatabase.OpenAsync` が、ロールが1つもないときにだけ入れます。もうロールがあれば、保存してある設定（名前、パーミッション）は上書きしません。
+
+## 同時の書き換えと、トランザクション
+
+このプロジェクトは、メモリの中に状態を持ちません（プロセスの中のロックもありません）。状態は DB だけにあり、同時の書き換えは DB で守ります。再起動しても、ログイン、ロック、セッションはそのまま続きます。
+
+- **管理の作業（`IIdentityWork`）**：利用者とロールの管理の操作は、`BeginAdministrationAsync` で始める1つのトランザクションの中で行います。
+  - 始めるときに、管理者のロールの行を書き換えて（同じ値で）ロックし、管理の作業どうしを直列にします。
+  - その中で「管理者か」を確かめてから書き、`CommitAsync` で確定します。確定しないまま閉じたら、書いたものは捨てます。
+- **利用者の版（`Version`）**：利用者を書き換えるときは、読んだときの版のままのときだけ書きます（`TryUpdateUserAsync`）。ほかで書き換わっていたら、読み直して、判断からやり直します。ログインの失敗を同時に数えても、取りこぼしません。
+- **初期設定のログイン**も、同じように版で守ります（`TrySaveSetupLoginAsync`）。
+- **最初の管理者**：利用者と「終えた印」を、同じ保存でいっしょに残します（`TryCompleteSetupAsync`）。印の主キーがいつも 1 なので、同時に2人が作ろうとしても、残るのは1人だけです。
+- **セッション**：1つずつ読み書きします（トランザクションでまとめません）。もうないセッションを消す、使ったと記すのは、何もせずに済ませます。
+- イベントは公開しないので、後始末はありません。
+
+## テスト
+
+- 場所：`tests/FlowHub.Identity.Tests`
+  - DB なし：`UserLoginServiceTests.cs`（メモリーの保存先で、管理の決まりとやり直しを確かめる）、`RoleRulesTests.cs`、`InitialRoleTests.cs`、`UserIdTests.cs`
+  - メモリ上の SQLite：`UserLoginTests.cs`（ログイン、ロック、パスワード）、`LoginSessionTests.cs`（セッション）、`RoleDirectoryTests.cs`（ロール）、`FirstAdministratorTests.cs`、`SetupLoginTests.cs`（初期設定）
+- 流し方：`dotnet test --project tests/FlowHub.Identity.Tests`
+- 時刻は引数で渡すので、時計の偽物は要りません。実時間の待ちは使いません。
+- パーミッションを付け外しして、組み立てを通して確かめるテストは `tests/FlowHub.Api.Tests`（`FlowHubSystemTests.cs`）、PostgreSQL での確かめは `tests/FlowHub.IntegrationTests` です（流し方は [AGENTS.md](../../AGENTS.md) の「ルール」）。

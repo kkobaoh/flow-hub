@@ -1,51 +1,69 @@
 # ワークの管理（FlowHub.Works）
 
-ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダーのワークの設定）、レシピ、ワークの記録（入庫、指定、優先度、仮の ID、取り除いた）を受け持ちます。ワークを運ぶこと（ワークの搬送計画、装置とのやり取り）は、これからです。2026-12-08 時点のコードから描いています。
+ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ、ワークを運ぶキャリアの種類、入庫の指定をだれがするか）と、ワークの記録（入庫、指定、優先度、仮の ID、所在の移り変わりと手直し、取り除いた）を受け持ちます。装置とローダーの知らせ（受け入れできる、加工が終わった、取り出された）を覚え、知らせの予約を持ち、ワークの受け渡し（許可を出す、完了で所在を変える）と、加工のリクエストも行います。どのワークをどこへ運ぶかを選ぶのは、ワークの搬送計画（[FlowHub.WorkPlanning](../FlowHub.WorkPlanning/README.md)）です。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Works`、公開の型 `FlowHub.Works.Contracts`
-- DB：スキーマ `works`
-  - 設定：`work_sizes`、`frame_types`、`device_work_settings`、`loader_work_settings`、`recipes`、`recipe_step_devices`
-  - 記録：`works`、`work_recipe_steps`（指定のときに写したレシピ）、`temporary_numbers`（最後に付けた仮の ID の通し番号）
+- DB：スキーマ `works`（テーブルは、下の「DB のテーブル」）
+- 仕様：[docs/domain.md](../../docs/domain.md) の「ワーク搬送」（ワークの種類とサイズ、ローダーと入出庫、ワークを運ぶキャリア、レシピ、装置とのやり取り（ワーク））
+- 未決事項：[docs/open-issues.md](../../docs/open-issues.md) の「ワーク搬送」（フレームの種類が増えたとき、上位システムがレシピを指定するやり取りの形、置き場の使い方、装置との通信の形）
+- 全体の中での位置（コンテキストの間の依存）：[docs/diagrams/README.md](../../docs/diagrams/README.md) と、リポジトリ直下の AGENTS.md
 
 ## システム構成
 
 ```mermaid
 flowchart LR
-    Api["FlowHub.Api<br/>（窓口 WorkEndpoints・WorkSettingsEndpoints、<br/>画面へ送る ConfigurationSnapshot・WorksSnapshot、<br/>購読者が知らせを文にする）"]
+    Api["FlowHub.Api<br/>（窓口 WorkEndpoints・WorkSettingsEndpoints、<br/>画面へ送る ConfigurationSnapshot・WorksSnapshot、<br/>購読者が知らせを文にする、<br/>装置とローダーの仮の相手 WorkEquipmentSimulator）"]
+    Planning["FlowHub.WorkPlanning<br/>（運ぶ先と運ぶワークを選ぶ。<br/>知らせを予約してから搬送を頼む）"]
 
     subgraph works["FlowHub.Works"]
-        Contracts["FlowHub.Works.Contracts<br/>IWorkSettings、IWorkLedger、IWorkTransfers、<br/>WorkTransferContents・WorkTransferred（受け渡しの中身）、<br/>設定・レシピ・ワークの記録の型、イベント"]
-        Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録、知らせ、予約）、<br/>WorkTransferService（受け渡し。2026-12-09）"]
-        Domain["Domain<br/>RecipeRules、WorkDesignations"]
-        Repo["Infrastructure<br/>DbWorkSettingsRepository、DbWorkLedgerRepository、<br/>WorksDatabase"]
+        Contracts["FlowHub.Works.Contracts<br/>IWorkSettings、IWorkLedger、IWorkTransfers、<br/>IWorkProcessingGateway（ポート）、<br/>WorkTransferContents・WorkTransferred（受け渡しの中身）、<br/>設定・レシピ・ワークの記録の型、イベント"]
+        Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録、知らせ、予約）、<br/>WorkTransferService（受け渡し、加工のリクエスト）、<br/>WorksSubscriptions"]
+        Domain["Domain<br/>RecipeRules、WorkDesignations、WorkCorrections"]
+        Repo["Infrastructure<br/>DbWorkSettingsRepository、DbWorkLedgerRepository、<br/>WorksDatabase（入り口）"]
+        Entry["直下<br/>InMemoryWorks（DB を使わない窓口と、<br/>受け渡しの窓口を作る）"]
     end
 
-    Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentRegistry：装置の登録と種類、<br/>使っている相手、ローダーの登録）"]
+    Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentRegistry：装置とローダーの登録、<br/>使っている相手、同じ種類の組。<br/>ITransferDesk：受け渡しの許可を送る）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>（IDispatchingService：受け渡しの完了を伝える。<br/>TransportId、CarrierTypeId）"]
+    Map["FlowHub.Map.Contracts<br/>（PanelId）"]
     BB["FlowHub.BuildingBlocks"]
     DB[("スキーマ works")]
 
-    Api -->|"IWorkSettings、IWorkLedger"| Contracts
-    Api -->|"WorksDatabase.OpenAsync、<br/>OpenLedgerAsync"| Repo
+    Api -->|"IWorkSettings、IWorkLedger、IWorkTransfers"| Contracts
+    Api -->|"WorksDatabase.OpenAsync、OpenLedgerAsync、<br/>InMemoryWorks.CreateTransfers"| Entry
+    Api -.実装（仮の相手）.-> Contracts
+    Planning -->|"IWorkLedger、IWorkSettings"| Contracts
     Service -.実装.-> Contracts
+    Entry --> Service
+    Entry --> Repo
     Service --> Domain
     Service --> Equipment
+    Service --> Dispatching
+    Service --> Map
     Service --> BB
     Service --> Repo --> DB
-    Contracts -.イベント（仮の ID、置ける数を超えた、<br/>ローダーの登録と設定のずれ）.-> Api
+    Dispatching -.イベント（許可がほしい、取りやめた）.-> Service
+    Equipment -.イベント（受け渡しの完了）.-> Service
+    Contracts -.イベント（待っているワークか知らせが変わった、<br/>ワークを外した）.-> Planning
+    Contracts -.イベント（仮の ID、所在不明、食い違い、<br/>許可を出さなかった、加工のリクエストの失敗 など）.-> Api
 ```
 
-- 使うのは、組み立て（FlowHub.Api）だけです。ローダーの「入庫した」（`ReportEnteredAsync`）は、まだ外からつないでいません。
-- ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」（`works`）になり、消せなくなります。使っている相手は DB に残らないので、起動のたびに付け直します。装置の登録になければ、起動を止めます。
+- 使うのは、組み立て（FlowHub.Api）と、ワークの搬送計画（FlowHub.WorkPlanning）です。ほかのコンテキストは、Contracts だけを見ます。
+- 装置とローダーとの通信の形は未定なので、今は組み立ての仮の相手（`WorkEquipmentSimulator`）が、`IWorkLedger` の「入庫した」「受け入れできる」「加工が終わった」「取り出された」を呼び、`IWorkProcessingGateway` を実装しています。
+- ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」（`works`）になり、消せなくなります。使っている相手と、レシピで同じ工程に並んだ装置の組（同じ種類でなければならない組）は DB に残らないので、起動のたびに付け直します。装置やローダーが登録になければ、起動を止めます。
 - ローダーは、先に Equipment の登録へ書き、ワークの設定を保存できなければ登録を取り消します。取り消せなければ、`LoaderRegistrationDiverged` で知らせます。
-- ロックを取る順番は、ワークの管理 → Equipment です（依存の向きと同じ）。知らせ（イベント）は、ロックの外で出します。
+- 受け渡しの許可は、Equipment の受け渡しの窓口（`ITransferDesk`）から送ります。完了は、Equipment のイベント（`TransferReported`）で届きます。受け渡しの相手の参照（`device:…`、`loader:…`）の読み方は、Equipment の `TransferPartnerReference` にだけあります。
 
 ## ユースケース
 
 ```mermaid
 flowchart LR
     Admin["構成を編集する人（画面）"]
-    Operator["ワークを扱う人（画面。運用から）"]
-    LoaderA["ローダー（知らせ。これから）"]
+    Operator["ワークを扱う人（画面）"]
+    LoaderA["ローダー（知らせ。今は仮の相手）"]
+    DeviceA["装置（知らせ。今は仮の相手）"]
+    PlanningA["ワークの搬送計画"]
+    DispatchA["配車・受け渡す相手（イベント）"]
     ApiA["組み立ての購読者"]
 
     subgraph works["FlowHub.Works"]
@@ -54,26 +72,55 @@ flowchart LR
         U3(["ローダーを加える・変える・消す<br/>（入庫する形、出庫する形、置ける数）"])
         U4(["レシピを加える・直す・消す"])
         U5(["レシピの合わないところを確かめる"])
-        U6(["入庫したワークを記録する<br/>（読めない・同じ ID は仮の ID）"])
-        U7(["レシピ・サイズ・優先度を指定する"])
-        U8(["優先度を変える・仮の ID を直す・<br/>取り除いたワークを外す"])
-        U9(["仮の ID、置ける数を超えた、<br/>登録と設定のずれを知らせる"])
+        U6(["キャリアの種類と、<br/>入庫の指定をだれがするかを決める"])
+        U7(["入庫したワークを記録する<br/>（読めない・同じ ID は仮の ID）"])
+        U8(["レシピ・サイズ・優先度を指定する"])
+        U9(["優先度を変える・仮の ID を直す・<br/>取り除いたワークを外す"])
+        U10(["異常のワークの所在を直す"])
+        U11(["受け入れできるの知らせを覚える<br/>（知らせ1回で1個）"])
+        U12(["加工が終わったを受けて、<br/>工程を1つ進める"])
+        U13(["取り出されたワークを外す"])
+        U14(["知らせを予約する・予約を解く"])
+        U15(["受け渡しの許可を出す<br/>（記録と合うときだけ）"])
+        U16(["完了で所在を変えて、配車に伝える"])
+        U17(["加工をリクエストする・出し直す"])
+        U18(["取りやめで、受け渡しの途中の<br/>ワークを所在不明にする"])
+        U19(["食い違いと異常を知らせる"])
     end
 
     Admin --> U1
     Admin --> U2
     Admin --> U3
     Admin --> U4
+    Admin --> U6
     U4 -.include.-> U5
-    LoaderA --> U6
-    Operator --> U7
+    LoaderA --> U7
+    LoaderA --> U11
+    LoaderA --> U13
+    DeviceA --> U11
+    DeviceA --> U12
     Operator --> U8
-    U6 -.include.-> U9
-    U3 -.include.-> U9
-    ApiA --> U9
+    Operator --> U9
+    Operator --> U10
+    Operator --> U17
+    PlanningA --> U14
+    DispatchA --> U15
+    DispatchA --> U16
+    DispatchA --> U18
+    U16 -.include.-> U17
+    U7 -.include.-> U19
+    U3 -.extend.-> U19
+    U11 -.extend.-> U19
+    U15 -.extend.-> U19
+    U16 -.extend.-> U19
+    U17 -.extend.-> U19
+    ApiA --> U19
 ```
 
-- 画面の操作は、操作ごとのパーミッションで分けます（構成の画面のワークの設定、「ワーク」の画面の指定・優先度・手直し）。
+- 画面の操作は、操作ごとのパーミッションで分けます（構成の画面のワークの設定、「ワーク」の画面の指定・優先度・手直し）。画面の中身は [docs/screens.md](../../docs/screens.md) です。
+- 入庫の指定をするのが上位システムの現場（`DesignationSource.Upstream`）では、画面からの指定を断ります（`DesignatedByUpstream`）。上位システムから指定を受ける口は、まだありません（未決事項）。
+- 直せる所在は、ローダーの上か、装置の上で加工中・加工が終わった、だけです。直せるワークは、異常のワーク（所在不明、AGV の中、装置の上で要確認）だけです。
+- 許可を出さない・送れない、約束と違う ID、加工のリクエストの失敗は、どれも推測で直さず、知らせて人の確認を待ちます（基本の原則2・3・5）。
 
 ## ドメインモデル
 
@@ -85,6 +132,8 @@ classDiagram
         装置のワークの設定
         ローダーのワークの設定
         レシピ
+        形ごとのキャリアの種類
+        DesignationSource 指定するのはだれか
     }
     class DeviceWorkSetting {
         DeviceSerialNumber 装置
@@ -106,6 +155,9 @@ classDiagram
         Framed
         Bare
     }
+    class WorkCarrier {
+        <<WorkCarrierSet か WorkCarrierNotSet>>
+    }
     class Recipe {
         RecipeId 名前
         RecipeStep[] 工程（運ぶ順）
@@ -115,7 +167,7 @@ classDiagram
         DeviceDataName デバイスデータの名前
     }
     class RecipeRules {
-        <<判断：レシピの合わないところ>>
+        <<判断：レシピの合わないところ、同じ種類の組>>
     }
     class RecipeProblem {
         <<DeviceNotHandlingWorks・DeviceKindsDiffer・FormsDisconnected>>
@@ -133,6 +185,16 @@ classDiagram
         LoaderSerialNumber EntryLoader
         入庫した時刻・待ち始めた時刻
         WorkStage 進み具合
+        NextAcceptors() 運ぶ先の候補
+    }
+    class WorkLocation {
+        <<OnLoader・OnDevice・InAgv・WorkLocationUnknown>>
+    }
+    class DeviceWorkPhase {
+        <<enum>>
+        Processing
+        Finished
+        NeedsCheck
     }
     class WorkStage {
         <<AwaitingDesignation か WorkDesignated>>
@@ -143,13 +205,36 @@ classDiagram
         WorkPriority 優先度
         int 終わった工程の数
     }
+    class WorkAcceptor {
+        <<DeviceAcceptor か LoaderAcceptor>>
+    }
+    class AcceptanceSignal {
+        WorkAcceptor 相手
+        DateTimeOffset 知らせを受けた時刻
+    }
+    class WorkReservation {
+        WorkId ワーク
+        WorkAcceptor 相手
+    }
     class WorkDesignations {
         <<判断：形が合うか、仮の ID>>
+    }
+    class WorkCorrections {
+        <<判断：所在を直してよいか、直したあとの形>>
+    }
+    class WorkTransferService {
+        <<窓口：ワークの受け渡し>>
+        許可を出して完了を待っている受け渡し
+        完了を扱った搬送
+    }
+    class IWorkProcessingGateway {
+        <<ポート：加工のリクエスト>>
     }
 
     WorkSettingsService "1" *-- "*" DeviceWorkSetting
     WorkSettingsService "1" *-- "*" LoaderEntry
     WorkSettingsService "1" *-- "*" Recipe
+    WorkSettingsService --> WorkCarrier : 形ごとに
     LoaderEntry --> LoaderWorkSetting
     DeviceWorkSetting --> WorkForm
     Recipe "1" *-- "*" RecipeStepDevice : 工程ごとに1台以上
@@ -157,42 +242,83 @@ classDiagram
     RecipeRules ..> DeviceWorkSetting
     RecipeRules ..> RecipeProblem : 返す
     WorkLedger "1" *-- "*" WorkRecord
+    WorkLedger "1" *-- "*" AcceptanceSignal : 相手ごとに1つまで
+    WorkLedger "1" *-- "*" WorkReservation : ワークごとに1つまで
+    WorkRecord --> WorkLocation
+    WorkLocation --> DeviceWorkPhase : 装置の上のとき
     WorkRecord --> WorkStage
     WorkStage <|-- WorkDesignated
     WorkDesignated --> Recipe
+    AcceptanceSignal --> WorkAcceptor
+    WorkReservation --> WorkAcceptor
     WorkDesignations ..> Recipe
     WorkDesignations ..> DeviceWorkSetting
+    WorkCorrections ..> WorkRecord
     WorkLedger ..> WorkSettingsService : 設定を読む
+    WorkTransferService ..> WorkLedger : 所在を変える
+    WorkTransferService ..> IWorkProcessingGateway : 加工をリクエストする
 ```
 
-- 判断（レシピの合わないところ、指定の形が合うか、仮の ID の作り方）は Domain の純粋な関数で行い、保存、Equipment への書き込み、イベントの公開は Application が行います。
-- 指定のときにレシピを写して持つので、あとでレシピを直しても、指定済みのワークは変わりません。
-- 優先度は `RankedPriority`（1 が一番先）か `UnrankedPriority`（順位なし）で表し、`null` を使いません。
+- 判断のうち、レシピの合わないところ、指定の形が合うか、仮の ID の作り方、所在の手直しは、Domain の純粋な関数です。入庫のときの ID の決め方、予約してよいか、受け渡しの許可を出してよいかは、今は `WorkLedger` の中にあります。保存、Equipment への書き込み、通信、イベントの公開は Application が行います。
+- 指定のときにレシピを写して持つので、あとでレシピを直したり消したりしても、指定済みのワークは変わりません。
+- 優先度は `RankedPriority`（1 が一番先）か `UnrankedPriority`（順位なし）、キャリアの種類は `WorkCarrierSet` か `WorkCarrierNotSet` で表し、`null` を使いません。
+- 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
+- ワークの所在の移り変わり：
+
+```mermaid
+stateDiagram-v2
+    state "ローダーの上" as OnLoader
+    state "AGV の中" as InAgv
+    state "装置の上で加工中" as Processing
+    state "装置の上で加工が終わった" as Finished
+    state "装置の上で要確認" as NeedsCheck
+    state "所在不明" as Unknown
+
+    [*] --> OnLoader : 入庫した
+    OnLoader --> InAgv : 積んだ
+    InAgv --> Processing : 装置で降ろした
+    Processing --> Finished : 加工が終わった
+    Processing --> NeedsCheck : 加工のリクエストを断られた・返事がない
+    NeedsCheck --> Processing : 出し直して、装置が受けた
+    Finished --> InAgv : 積んだ
+    InAgv --> OnLoader : ローダーで降ろした
+    InAgv --> Unknown : 約束と違う ID、受け渡しの途中の取りやめ、再起動
+    OnLoader --> Unknown : 約束と違う ID、受け渡しの途中の取りやめ
+    Finished --> Unknown : 約束と違う ID、受け渡しの途中の取りやめ
+    Unknown --> OnLoader : 人が直す
+    Unknown --> Processing : 人が直す
+    Unknown --> Finished : 人が直す
+    OnLoader --> [*] : 取り出された・取り除いた
+```
+
+- AGV の中と、装置の上で要確認のワークも、人が直せます（図では、所在不明からの矢印だけを描いています）。人が取り除くのは、どの所在からでもできます。
 
 ## オブジェクト
 
-ローダー LD0001 に2個入庫し、1個は指定済み、1個は ID を読めず仮の ID で指定を待っている瞬間です（値は例）。
+ローダー LD0001 に2個入庫し、1個（W-0001）は指定が済んで FR0001 の知らせを予約し、搬送 #3 の AGV が積んで、FR0001 に降ろす許可を出したところ、1個は ID を読めず仮の ID で指定を待っている瞬間です（値は例）。
 
 ```mermaid
 classDiagram
     direction LR
 
     class ld1["LD0001 : LoaderWorkSetting"] {
-        入庫する形 = Framed
+        入庫する形 = Bare
         出庫する形 = Framed
         置ける数 = 10
     }
-    class dev1["AA0001 : DeviceWorkSetting"] {
-        受け取る形 = Framed
+    class dev1["FR0001 : DeviceWorkSetting"] {
+        受け取る形 = Bare
         出す形 = Framed
-        持てる数 = 2
+        持てる数 = 1
     }
     class r1["R-12 : Recipe"] {
-        工程1 = AA0001（data-12A）
+        工程1 = FR0001（data-12A）
+        工程2 = DC0001（data-12B）
     }
     class w1["W-0001 : WorkRecord"] {
         ID = 読んだ ID
-        所在 = OnLoader(LD0001)
+        今の形 = Bare
+        所在 = InAgv（搬送 3）
         進み具合 = WorkDesignated
         サイズ = 12インチ
         優先度 = 1
@@ -203,9 +329,138 @@ classDiagram
         所在 = OnLoader(LD0001)
         進み具合 = AwaitingDesignation
     }
+    class sig["FR0001 : AcceptanceSignal"] {
+        知らせを受けた時刻 = 09:05
+    }
+    class res["予約 : WorkReservation"] {
+        ワーク = W-0001
+        相手 = FR0001
+    }
+    class pend["#3 : 完了を待っている受け渡し"] {
+        ワーク = W-0001
+        向き = Unload
+        相手 = FR0001
+    }
 
     w1 ..> ld1 : EntryLoader
     w2 ..> ld1 : EntryLoader
     w1 ..> r1 : 写したレシピ
     r1 ..> dev1
+    res ..> w1
+    res ..> sig : 取っておく
+    pend ..> w1
 ```
+
+- FR0001 で降ろし終えると、W-0001 は「装置の上で加工中」になり、予約した知らせを使い切り（消し）、FR0001 に加工をリクエストします（デバイスデータの名前は data-12A）。
+
+## 主な型と入り口
+
+| 型 | 場所 | 役割 |
+|---|---|---|
+| `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
+| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う |
+| `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
+| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync` など。`internal`）も持つ |
+| `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける |
+| `WorksSubscriptions` | `Application/Subscriptions.cs` | 購読の登録（配車の `TransferPermissionRequested`・`TransportCanceled`、Equipment の `TransferReported`） |
+| `RecipeRules` | `Domain` | レシピの合わないところ（`Problems`）、同じ種類でなければならない装置の組（`KindGroups`） |
+| `WorkDesignations` | `Domain` | 指定の形が合うか（`FormsFit`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
+| `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`） |
+| `IWorkSettingsRepository`、`IWorkLedgerRepository` | `Application` | 保存先（`internal`）。DB の実装は `Infrastructure`、何も残さない実装は `InMemoryWorks` の中 |
+
+組み立て（`FlowHub.Api` の `FlowHubSystem`）は、`WorksDatabase.OpenAsync` → `OpenLedgerAsync` → `InMemoryWorks.CreateTransfers` の順に作り、`WorksSubscriptions.Register` で購読をつなぎます。
+
+## 公開しているもの（FlowHub.Works.Contracts）
+
+### 窓口とポート
+
+| 名前 | 種類 | 中身 |
+|---|---|---|
+| `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
+| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`） |
+| `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
+| `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
+| `WorkTransportRequests.Requester` | 決まりごと | ワークの搬送の要求元（`works`）。ワークの搬送計画と、受け渡しの窓口が、自分の搬送のイベントだけを扱うのに使う |
+| `WorkTransferContents`、`WorkTransferred` | 受け渡しの中身 | Equipment の受け渡しの窓口に渡す許可の中身と、完了で届く中身（どちらもワークの ID） |
+
+業務上の断りは、結果の型（enum か record）で返します。呼び出し側の誤り（知らない形、直せない所在を渡した、など）は例外です。
+
+### イベント
+
+| イベント | いつ出すか | だれが受けるか |
+|---|---|---|
+| `WorkWaitingChanged` | 運ぶのを待っているワークか知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、ID を直した、所在を直した、予約を解いた、所在不明にした、ワークを外した） | ワークの搬送計画（選び直す） |
+| `WorkRemoved` | ワークを記録から外した（取り出された、人が取り除いた）。外す前の所在を添える | ワークの搬送計画（積む前の搬送を取りやめる） |
+| `WorkGivenTemporaryId` | 入庫したワークに仮の ID を付けた | 組み立て（画面とログ） |
+| `LoaderOverfilled` | 置ける数を超えて入庫した（知らせを正として受け付けた） | 組み立て |
+| `DeviceAcceptanceOverCapacity` | 持てる数の空きがないはずなのに「受け入れできる」が届いた（知らせを正として覚えた） | 組み立て |
+| `TakenOutMismatched` | 「取り出された」が、そのローダーの上にないワークについて届いた（記録は変えない） | 組み立て |
+| `WorkLost` | ワークを所在不明にした（受け渡しの途中の取りやめ、AGV の中のまま再起動）。約束と違う ID のときは、`WorkTransferMismatched` で知らせる | 組み立て |
+| `WorkTransferMismatched` | 完了で、約束と違うワークの ID が届いた（約束したワークは所在不明にした） | 組み立て |
+| `WorkTransferNotGranted` | 記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる） | 組み立て |
+| `WorkTransferGrantFailed` | 許可を送れなかった（送り直さない） | 組み立て |
+| `ProcessingRequestFailed` | 加工のリクエストを断られたか、返事がなかった（ワークを要確認にした） | 組み立て |
+| `LoaderRegistrationDiverged` | ローダーの登録と設定が、ずれたまま残った | 組み立て |
+
+- イベントの `CorrelationId` は、`work:…`、`device:…`、`loader:…`、`transport:…`、`work-entry:…` の形の文字です。
+- 画面で知らせる文は、組み立て（`FlowHub.Api` の `Subscriptions.cs`）の購読者が作ります。
+
+## DB のテーブル（スキーマ works）
+
+| テーブル | 中身 | キー |
+|---|---|---|
+| `work_sizes` | 登録してあるサイズ | 名前 |
+| `frame_types` | 登録してあるフレームの種類 | 名前 |
+| `device_work_settings` | 装置のワークの設定（受け取る形、出す形、持てる数） | 装置のシリアルナンバー |
+| `loader_work_settings` | ローダーのワークの設定（入庫する形、出庫する形、置ける数）。登録は Equipment が持つ | ローダーのシリアルナンバー |
+| `work_carriers` | 形ごとの、ワークを運ぶキャリアの種類（決めた形だけ） | 形 |
+| `work_options` | 現場の設定（入庫の指定をするのはだれか）。1行だけ | 決まった番号 |
+| `recipes`、`recipe_step_devices` | レシピと、工程ごとの装置（工程の番号、工程の中の並び、デバイスデータの名前） | 名前／名前・工程・並び |
+| `works` | ワークの記録（形、所在の種類と中身、入庫したローダー、時刻、レシピの名前、サイズ、優先度の順位、終わった工程の数、ID の出どころ） | ワークの ID |
+| `work_recipe_steps` | ワークに写したレシピ（レシピの表とは別。レシピを直しても変わらない） | ワークの ID・工程・並び |
+| `temporary_numbers` | 最後に付けた仮の ID の通し番号。1行だけ | 決まった番号 |
+| `acceptance_signals` | まだ使っていない「受け入れできる」の知らせ（相手の種類、シリアルナンバー、時刻） | 相手の種類・シリアルナンバー |
+
+- enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
+- 指定を待っているあいだは、`works` のレシピとサイズの列が null です（DB の行の中だけ。メモリでは `AwaitingDesignation`）。
+- DB に残さないもの：知らせの予約、許可を出して完了を待っている受け渡し、完了を扱った搬送、装置を「使っている相手」、同じ種類の組。
+- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。SQLite は、今のモデルからテーブルを作ります。作り方は AGENTS.md の「ルール」を見てください。
+
+## ロックと後始末の作り
+
+- `WorkSettingsService`、`WorkLedger`、`WorkTransferService` は、それぞれ `SemaphoreSlim` を1つ持ち、変える操作を1つずつ順に行います。
+- 設定と記録は、変えられないまとまり（`WorkSettingsSnapshot`、`WorkLedgerSnapshot`）をメモリに持ちます。変えるときは、**先に保存し、保存できたらまとまりを入れ替えます**（保存に失敗したら、メモリは変えません）。読む側（`Works()`、`Recipes()` など）は、ロックを取らずに、入れ替えたまとまりをそのまま読みます。
+- イベントは、保存してから、ロックを外して出します。
+- ロックを取る順番は、受け渡しの窓口（`WorkTransferService`）→ ワークの記録（`WorkLedger`）と、ワークの設定（`WorkSettingsService`）→ Equipment です。ワークの記録は、受け渡しの窓口を呼びません。ワークの記録は、ワークの設定をロックなしで読みます（読んだときの写し）。
+- 装置やローダーへの通信（許可を送る、加工をリクエストする）と、配車への知らせは、受け渡しの窓口のロックを外してから行います。通信には `ExternalCallTimeout`（既定は 10 秒。組み立ての設定で変える）を付けます。時間切れや失敗のときは、送り直さずに知らせます（基本の原則3）。
+- 重なって届いた知らせの扱い：
+  - 「受け入れできる」は、まだ使っていない同じ知らせがあれば1回とみなし、時刻も変えません（`AlreadyRecorded`）。
+  - 「加工が終わった」は、もう終わったとしてあれば何もしません（`AlreadyFinished`）。
+  - 受け渡しの完了は、扱った搬送を覚えておき、2回目は何もしません（`AlreadyReported`）。許可は、同じ搬送に2回出しません。
+- 使っているサイズを消させないために、ワークの記録が、ワークの設定に「そのサイズを使っているか」を答える口をつなぎます（`AttachToSettings`）。
+
+### 再起動したとき
+
+- ワークの設定、ワークの記録、仮の ID の通し番号、まだ使っていない知らせは、DB から戻します。
+- 知らせの予約は残らないので、知らせは「まだ使っていない」に戻り、ワークの搬送計画が選び直します。
+- 積んだ搬送は残らないので、AGV の中にあったワークは所在不明にして知らせます（`WorkLost`。基本の原則2）。
+- 装置を「使っている相手」と、同じ種類の組は、起動のたびに付け直します。
+
+## テスト
+
+- 場所：`tests/FlowHub.Works.Tests`（PostgreSQL を使う統合テストは `tests/FlowHub.IntegrationTests` の `EquipmentAndWorksDatabaseTests`）
+- 流し方：`dotnet test --project tests/FlowHub.Works.Tests`
+
+| ファイル | 確かめていること |
+|---|---|
+| `WorkSettingsTests.cs` | サイズ、フレームの種類、キャリアの種類 |
+| `DeviceWorkSettingTests.cs` | 装置のワークの設定と、使っている相手 |
+| `LoaderTests.cs` | ローダーの登録と設定、ずれたまま残ったときの知らせ |
+| `RecipeTests.cs` | レシピの値の決まり、合わないところ、同じ種類の組 |
+| `WorkLedgerTests.cs` | 入庫、仮の ID、指定、優先度、ID の手直し、取り除いた |
+| `WorkSignalTests.cs` | 受け入れできる、加工が終わった、運ぶ先の候補、予約、再起動 |
+| `WorkTransferTests.cs` | 受け渡しの許可と完了、加工のリクエスト、所在の手直し、取り出された、取りやめ、再起動 |
+| `WorksDatabaseTests.cs` | 開き直しても残ること（SQLite） |
+
+- テストは、DB に残さない窓口（`InMemoryWorks`）と、DB に残さない Equipment（`InMemoryEquipment`）で組み立てます。保存先・配車・受け渡しの窓口・加工のリクエストの偽物は、テストのファイルの中にあります。
+- 時刻は `TimeProvider` を渡します（テストでは、手で進める `ManualTimeProvider`）。

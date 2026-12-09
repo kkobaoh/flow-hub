@@ -30,17 +30,20 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 | --- | --- |
 | `src/app/` | アプリの組み立て、URL のルーティング、共通レイアウト |
 | `src/pages/` | URL に対応する画面の構築 |
-| `src/features/` | 搬送、AGV、地図、消耗品、アラーム、権限、ユーザー管理、運転状態 |
+| `src/features/` | 搬送、AGV、地図、消耗品、ワーク、アラーム、権限、ユーザー管理、運転状態 |
 | `src/shared/` | 業務機能に依存しない UI 部品、ユーティリティー、通信処理 |
 | `src/testing/` | テストのセットアップ、描画ヘルパー、通信の偽物 |
 | `src/styles/` | グローバルスタイル |
-| `e2e/` | Playwright による E2E テスト |
+| `e2e/` | Playwright による E2E テスト（本物の Api とつなぐ） |
+| `e2e-mock/` | Playwright による E2E テスト（通信の部品をモックにする） |
+
+フォルダーごとのくわしい責務は、下の「[フォルダーごとの責務](#フォルダーごとの責務)」にあります。
 
 ## サーバーとのつながり
 
 画面は、サーバー（`src/FlowHub.Api`）と SignalR と HTTP でつながります（決まりは [docs/screens.md](../docs/screens.md) の「画面とサーバーの通信」）。
 
-- 開発のときは、リポジトリの一番上で `dotnet run --project src/FlowHub.Api` を起こしてから、`npm run dev` で画面を開きます。開発用のサーバー（Vite）が、`/hubs`、`/system`、`/transports`、`/agvs`、`/agv-types`、`/agv-registrations`、`/configuration`、`/map/`、`/devices`、`/consumables` を Api（既定は `http://localhost:5020`）へ渡します。つなぐ先は、環境変数 `FLOWHUB_API_URL` で変えられます。
+- 開発のときは、リポジトリの一番上で `dotnet run --project src/FlowHub.Api` を起こしてから、`npm run dev` で画面を開きます。開発用のサーバー（Vite）が、`/identity/`、`/hubs`、`/system`、`/transports`、`/agvs`、`/agv-types`、`/agv-registrations`、`/configuration`、`/map/`、`/devices`、`/consumables`、`/works` を Api（既定は `http://localhost:5020`）へ渡します。つなぐ先は、環境変数 `FLOWHUB_API_URL` で変えられます。
 - Api を起こしていないときは、画面の下に「サーバーとつないでいます」の帯が出て、運転の切り替えは押せません。
 - すべての画面が、サーバーとつないだデータで動きます。見本のデータ（`src/app/demo/`）は、Storybook とテストで使います。
 - アプリの接続は `src/app/realtime/` で組み立てます。業務データの変換や操作の送信は各機能に置きます。テストや Storybook では `src/testing/` の `createFakeLink` を渡して動かします。
@@ -75,10 +78,10 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 ## 図（システム構成、ユースケース、ドメインモデル、オブジェクト）
 
-運用・保守・管理者が使う画面です（React + TypeScript、Vite、Tailwind CSS）。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../docs/screens.md) にあります。2026-12-08 時点のコードから描いています。
+運用・保守・管理者が使う画面の、くわしい説明です。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../docs/screens.md) にあります。2026-12-09 時点のコードから描いています。
 
 - 置き場所：`frontend/`
-- サーバーなしで動かすモック（`npm run dev:mock`）を持ちます。モックは本番のビルドに入りません。
+- 流し方は「[使い方](#使い方)」、サーバーとのつなぎ方は「[サーバーとのつながり](#サーバーとのつながり)」、本物とモックの切り替えは「[通信の部品とモック](#通信の部品とモック)」にあります。ここでは、中の作りを書きます。
 
 ### システム構成
 
@@ -86,34 +89,132 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 flowchart LR
     User["利用者（ブラウザー）"]
 
-    subgraph frontend["frontend"]
-        Main["main.tsx"]
-        App["app<br/>App、router、screens、layouts（AppHeader、MainLayout、<br/>ConnectionBanner、StaleNotice）"]
+    subgraph frontend["frontend/src"]
+        Main["main.tsx<br/>（/setup、/login、業務の画面のどれを開くかを選ぶ）"]
+        Services["app/services<br/>loadServices（本物かモックかを1か所で決める）、<br/>mock（mockLink、mockWorld、mockSnapshots、mockIdentity）"]
+        App["app<br/>App、router、screens、lazyPages、layouts（AppHeader、<br/>MainLayout、ConnectionBanner、StaleNotice）"]
         Realtime["app/realtime<br/>ServerLink（ポート）、signalRLink、useServer"]
-        Services["app/services<br/>loadServices（本物かモックかを1か所で決める）、mock"]
-        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings・Users・ログイン・初期設定"]
+        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings・UserDirectory（Users）・<br/>UserLogin・Setup（FirstAdministrator）"]
         Features["features<br/>alarm・auth・dispatch・fleet・routing・<br/>system・tool・user-management・work"]
-        Shared["shared<br/>api（CSRF つきの送り方）、components、realtime、utils"]
+        Shared["shared<br/>api（CSRF つきの送り方、ログインの見張り）、<br/>components、realtime（番号つきの様子）、utils"]
     end
 
     subgraph server["FlowHub.Api"]
-        Http["HTTP の窓口"]
+        Http["HTTP の窓口<br/>（/system、/transports、/agvs、/works、/identity … ）"]
         Hub["/hubs/screen（SignalR）"]
     end
 
     Vite["Vite の開発用サーバー<br/>（/hubs、/system、/transports、/works … を Api へ渡す）"]
 
-    User --> Main --> App
-    App --> Pages --> Features --> Shared
-    App --> Realtime
-    App --> Services
+    User --> Main
+    Main -->|"部品を組み立てる"| Services
+    Main --> App
+    Services -->|"本物のとき"| Realtime
+    App --> Pages
+    App -->|"様子を持つ、操作を渡す"| Realtime
+    Pages --> Features
+    Realtime -->|"parse と送り方を使う"| Features
+    Features --> Shared
     Realtime -->|"様子を受け取る"| Hub
-    Features -->|"操作を送る"| Http
+    Shared -->|"操作を送る"| Http
     Vite -.開発のとき.-> server
 ```
 
-- 画面の部品は、通信が本物かモックかを知りません（`ServerLink` を `App` の引数で受け取る）。
+- 画面の部品は、通信が本物かモックかを知りません（`ServerLink` を `App` の引数で、`IdentityClient` と `SessionGuard` を `IdentityContext` で受け取る）。
 - 届いた様子は、形を確かめてから使います。使えなければ前の様子のまま出し、上の帯の下に「表示は最新ではありません」と出します。
+- 最初に開くマップの画面と「ワーク」の画面のほかは、開いたときに読み込みます（`app/lazyPages.ts`）。
+
+#### フォルダーごとの責務
+
+フォルダーの一覧は「[ソースの構成](#ソースの構成)」にあります。ここでは、それぞれが何を受け持ち、何を知らないかを書きます。
+
+| フォルダー | 受け持つこと | 知らないこと |
+| --- | --- | --- |
+| `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、様子を画面の引数の形に直し、画面の操作を `ServerLink` へつなぎます。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
+| `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
+| `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts` の「保存できない理由」、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
+| `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`utils/`。 | `features/`（参照しません） |
+| `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
+
+- `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態、`auth` と `user-management`：利用者とロール）。
+- 例外が1つあります。マップの画面（`pages/MapPage.tsx`）は、マップを画面いっぱいに描くので、`MainLayout` を使わず、`app/layouts/AppHeader` を自分で並べます。
+
+#### 様子の受け方
+
+サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 10 個です（`SnapshotKind`）。
+
+| 種類 | 中身 | 読み方（`features/`） | 主に使う画面 |
+| --- | --- | --- | --- |
+| `systemStatus` | 運転状態 | `system/systemStatus.ts` | 上の帯、運転の切り替え |
+| `agvs` | AGV の位置、状態、充電しているか、搬送、待っているわけ | `fleet/api/agvSnapshots.ts` | マップ |
+| `messages` | 画面のメッセージ | `alarm/api/messages.ts` | メッセージの列 |
+| `map` | 公開中のマップと、装置・ステーションの外形 | `routing/api/mapSnapshot.ts` | マップ |
+| `equipment` | 装置とステーションの中 | `tool/api/equipmentStatus.ts` | 装置とストッカー、ステーションの在庫 |
+| `transports` | 搬送の一覧（消耗品とワーク） | `dispatch/api/transportsSnapshot.ts` | 搬送の一覧 |
+| `consumables` | 消耗品ごとの記録 | `tool/api/consumablesSnapshot.ts` | 消耗品の検索と手入力 |
+| `fleet` | AGV と AGV の種類の登録 | `fleet/api/fleetSnapshot.ts` | AGV と AGV の種類の登録 |
+| `configuration` | 消耗品の構成と、ワークの設定 | `tool/api/configurationSnapshot.ts` | 消耗品の構成 |
+| `works` | ワークの一覧と、指定や手直しで選べるもの | `work/api/worksSnapshot.ts` | ワーク |
+
+届いてから画面に出るまでの流れです。
+
+1. `signalRLink.ts` が、ハブ（`/hubs/screen`）から種類の名前ごとに受け取ります。
+2. その種類の `parse…` が、形を確かめて、画面の型にします（日時は `Date` に、言葉は決まった候補だけに）。形が正しくなければ例外にします。
+3. 例外になったら、その様子は使わず、`onUnreadable(種類)` で知らせます。`useServer` が「最新ではない種類」に加え、`StaleNotice` が帯の下に出します。同じ種類の正しい様子が届いたら外します。
+4. 正しければ、`useServer` が `receiveSnapshot`（`shared/realtime/versioned.ts`）で差し替えます。
+   - **番号（`version`）が今のもの以下なら捨てます**（届く順が入れ替わっても、重なって届いても崩れない）。
+   - つながりが切れたら、最後の様子を「古いもの（`stale`）」にして出し続けます。つなぎ直したあとは、番号にかかわらず届いた様子を使います（サーバーが起動し直すと、番号は 1 から始まるため）。
+5. `App.tsx` が、様子を画面の引数の形に直して渡します（`toAgvDetails`、`toTransports`、`deviceInsideOf` など）。まだ一度も届いていない（`waiting`）あいだは、「〜を読み込んでいます」を出します。
+
+- 様子で届かないものが2つあります。マップの下書きと、消耗品のこれまでの動きです。画面を開いたときに HTTP で読みます（`loadMapDraft`、`loadConsumableHistory`）。
+- 本人情報（ユーザー ID、ロール、パーミッション）と、ユーザーとロールの一覧も、様子ではなく `IdentityClient` が HTTP で読みます。
+
+#### 操作の送り方
+
+1. 画面の部品が、引数の関数（`onOperate`、`onCancel` など）を呼びます。
+2. `App.tsx` が、`ServerLink` の操作（`operateWorks`、`operateConfiguration`、`cancelTransport` など）へ、操作の中身（`WorkCommand` などの `kind` つきの型）を渡します。
+3. 本物（`signalRLink.ts`）は、その業務の `send…`（`features/*/api/`）を呼びます。`…Request` が操作を URL と JSON に直し、`shared/api/postCommand.ts` が送ります。
+   - 先に `/identity/user/session` からトークンを読み、`X-FlowHub-CSRF` のヘッダーに付けて POST します。
+   - 待つのは 10 秒まで（`COMMAND_TIMEOUT_MS`）です。**やり直しません**（基本の原則3）。
+4. サーバーの答え（`{ "result": "…" }`）は、決まった言葉だけを受け付けます。知らない言葉や、応答がないときは `failed`、権限がないとき（403）は `forbidden` にします。
+5. `…Notice` が、結果を画面に出す文にします（受け付けたら null）。画面は、文があれば `role="alert"` で出します。
+
+- **表示は、操作の答えでは変えません。** 受け付けたあとにサーバーが送り直す様子で変わります（画面は、サーバーの様子の写しに徹する）。
+- 送っているあいだは、同じ画面の操作を押せなくします（AGV の操作は AGV ごと。緊急停止のほかは）。
+- つながっていない（`offline`）あいだは、操作を押せなくして、理由を出します。
+
+#### モックの作り
+
+本物とモックの切り替え方は「[通信の部品とモック](#通信の部品とモック)」にあります。ここでは、モック（`src/app/services/mock/`）の中を書きます。
+
+| ファイル | 受け持つこと |
+| --- | --- |
+| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本。運転状態、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
+| `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。 |
+| `mockSnapshots.ts` | 世界から、様子を組み立てる関数（`mapOf`、`equipmentOf`、`fleetOf`、`configurationOf`）。 |
+| `mockIdentity.ts` | `IdentityClient` の実装。管理者 `admin01` としてログインしたことにし、ユーザーとロールを画面の中だけで持ちます。 |
+| `mockServices.ts` | 上の部品をまとめて、`AppServices` にします。 |
+
+- モックが送る様子は、**`parse…` を通ったあとの画面の型** です（JSON ではありません）。このため、サーバーの JSON の形と `parse…` の食い違いは、モックでは見つかりません。本物の Api とつなぐ E2E（`e2e/`）と、`parse…` のテストで確かめます。
+- モックは、何を変えてもすべての様子を送り直します。サーバーが「ある操作のあとに、ある種類の様子を送り忘れる」不具合も、モックでは見つかりません。
+- 権限は確かめません（どの操作も `forbidden` を返しません）。
+
+#### テストの場所と流し方
+
+流すコマンドは「[使い方](#使い方)」、書き方の決まりは「[決まりごと](#決まりごと)」にあります。
+
+| 種類 | 場所 | 確かめること |
+| --- | --- | --- |
+| 関数のテスト | 対象の隣の `*.test.ts` | 描かずに試せる判断。`parse…` と `…Request` と `…Notice`、「保存できない理由」、拡大と位置、番号つきの様子の差し替えなど |
+| 部品のテスト | 対象の隣の `*.test.tsx` | 部品を jsdom に描いて押す。画面（`pages/`）は、引数に `vi.fn()` を渡して、呼ばれた操作を確かめます |
+| 組み立てのテスト | `src/app/App.test.tsx`、`useServer.test.tsx` | 偽物のつながり（`createFakeLink`）で様子を送り、画面への出方と、送られた操作を確かめます。画面は、`lazyPages` をすぐ読む形に差し替えます |
+| モックのテスト | `src/app/services/mock/*.test.ts` | モックが操作で世界を変え、様子を送り直すこと |
+| Storybook | 対象の隣の `*.stories.tsx` | 部品の見た目を、見本のデータ（`src/app/demo/`）で1つずつ |
+| E2E（本物） | `e2e/*.spec.ts` | 本物の Api とつないだ流れ。はじめに `setup.spec.ts` が最初の管理者を作ってログインし、ほかのテストはそのログインを使います |
+| E2E（モック） | `e2e-mock/*.spec.ts` | サーバーなしで、画面だけの流れ |
+
+- 偽物は2種類あります。`createFakeLink`（`src/testing/`）は、テストが手で様子を送り、送られた操作を覚えるだけのものです。モック（`createMockLink`）は、操作で世界が変わる、動く見本です。
+- E2E（本物）は、すべてのテストが1つの Api と1つの DB を使います。DB は、流すたびに消してから始めます。テストどうしが同じデータを触らないように書きます（別の ID を使う、ほかのテストが見るものを変えない。わけはテストのコメントにあります）。
 
 ### ユースケース
 
@@ -126,41 +227,65 @@ flowchart LR
 
     subgraph frontend["画面"]
         U1(["全体の様子（マップ）と AGV のカードを見る"])
-        U2(["搬送の一覧を見る・取りやめる・やり直す・<br/>許可を頼み直す"])
-        U3(["装置とストッカーを見る・段取り替えをする"])
-        U4(["ステーションの在庫を見る・出庫する・<br/>要確認を直す"])
-        U5(["消耗品を探す・指名する・手入力する"])
-        U6(["運転状態を切り替える・緊急停止する"])
-        U7(["AGV を操作する（コントロールステータス、<br/>復旧、マニュアル）"])
-        U8(["マップを編集・公開する"])
-        U9(["AGV と種類を登録する"])
-        U10(["消耗品の構成を編集する"])
-        U11(["ユーザーとロールを管理する"])
-        U12(["メッセージを見る"])
-        U13(["ワークの一覧を見る"])
-        U14(["入庫したワークに指定する・優先度を変える・<br/>仮の ID を直す・取り除いたにする"])
-        U15(["ワークの設定を編集する（装置のワーク、ローダー、<br/>レシピ、ワークのサイズ、フレームの種類）"])
+        U2(["搬送の一覧を見る（消耗品とワーク）"])
+        U3(["装置とストッカー、ステーションの在庫、<br/>消耗品の記録を見る"])
+        U4(["ワークの一覧を見る"])
+        U5(["メッセージを見る"])
+        U6(["ログインする・パスワードを変える・ログアウトする"])
+        U7(["運転状態を切り替える・緊急停止する"])
+        U8(["搬送を取りやめる・やり直す・<br/>許可を頼み直す"])
+        U9(["段取り替えをする（ストッカーの設定）"])
+        U10(["消耗品を出庫する・要確認を直す・<br/>指名する・指名を取り消す"])
+        U11(["入庫したワークに指定する・優先度を変える"])
+        U12(["ワークを手直しする（仮の ID を直す、所在を直す、<br/>取り除いた、加工のリクエストを出し直す）"])
+        U13(["AGV をオートと割り当て停止に切り替える"])
+        U14(["AGV を操作する（マニュアル・ロック・切り離し、<br/>アラームクリア、位置リセット、マニュアル操作）"])
+        U15(["在庫を手入力で登録する・直す・消す"])
+        U16(["マップを編集・検証・公開する、<br/>キャリアの高さを入れる"])
+        U17(["AGV と AGV の種類を登録する"])
+        U18(["消耗品の構成を編集する（加工の種類、消耗品の種類、<br/>プレートの種類、品種、装置、ステーション）"])
+        U19(["ワークの設定を編集する（装置のワーク、ローダー、<br/>レシピ、ワークのサイズ、フレームの種類）"])
+        U20(["ユーザーとロールを管理する"])
     end
 
     Viewer --> U1
-    Viewer --> U12
-    Viewer --> U13
-    Operator --> U2
-    Operator --> U3
-    Operator --> U4
-    Operator --> U5
-    Operator --> U6
-    Operator --> U14
-    Maintainer --> U7
-    Maintainer --> U8
-    Maintainer --> U9
-    Admin --> U10
-    Admin --> U11
-    Admin --> U15
+    Viewer --> U2
+    Viewer --> U3
+    Viewer --> U4
+    Viewer --> U5
+    Viewer --> U6
+    Operator --> U7
+    Operator --> U8
+    Operator --> U9
+    Operator --> U10
+    Operator --> U11
+    Operator --> U12
+    Operator --> U13
+    Maintainer --> U14
+    Maintainer --> U15
+    Admin --> U16
+    Admin --> U17
+    Admin --> U18
+    Admin --> U19
+    Admin --> U20
 ```
 
-- ロールごとのパーミッションは変えられます。押せないボタンには、押せない理由を出します。
+- 図は、最初から用意する4つのロールです（`features/auth/permissions.ts` の `initialRoles`）。上のロールは、下のロールができることもできます（運用は閲覧のみの、保守は運用の、管理者は保守のぶんを含む）。閲覧のみも、設定の画面を開いて見ることはできます。
+- ロールごとのパーミッションは変えられます。本物のパーミッションは、サーバーから受け取ります（`initialRoles` は、Storybook とテストの見本）。
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
+- 入庫したワークへの指定を上位システムが行う現場（ワークの設定の `workDesignationSource` が `upstream`）では、画面に「指定する」を出しません。
+- 最初の管理者を作る画面（`/setup`）は、設置先のパスワードで入ります。ロールとは別です。
+
+#### 権限の扱い
+
+- **パーミッションの名前** は、`features/auth/permissions.ts` の `Permission` にまとめています（サーバーが返す名前と同じ言葉）。画面に出す名前（`permissionLabels`）も同じファイルです。
+- **本人情報** は、`useCurrentAccount` が `IdentityClient.loadAccount` で読みます。読み直すのは、画面を移ったとき、つなぎ直したとき、操作が権限不足（403）で断られたときです。
+- **画面を開けるか** は、`app/screens.ts` の `pagePermission`（画面のキー → `view…` のパーミッション）で決めます。メニューには、開ける画面だけを並べます。開けない画面の URL を開いたら、「この画面を閲覧する権限がありません」と、開ける画面のボタンを出します。
+- **操作できるか** は、画面の部品が `permissions.has('…')` で確かめ、できないボタンを押せなくします。消耗品の構成のタブは、タブごとの「加える・変える・消す」のパーミッションを表（`TAB_PERMISSIONS`）で持ちます。
+- 本人情報を読み直しているあいだは、メニューは前のパーミッションで出したまま、操作は押せなくします（前のパーミッションで操作を送らないため）。
+- **最後に確かめるのはサーバー** です。画面のボタンが押せても、サーバーが 403 を返せば、結果は `forbidden` になり、理由の文を出して、本人情報を読み直します。
+- ログインが切れた（401）ら、`SessionGuard` が画面を閉じて、ログインの画面（`/login`）へ移します。
+- ユーザーかパーミッションが変わったら、`App` が業務の画面を作り直します（サーバーともつなぎ直す）。
 
 ### ドメインモデル
 
@@ -168,14 +293,24 @@ flowchart LR
 
 ```mermaid
 classDiagram
+    class AppServices {
+        <<loadServices が組み立てる>>
+        ServerLink link
+        IdentityClient identity
+        SessionGuard session
+    }
     class ServerLink {
         <<interface：ポート>>
         connect(handlers)
         startSystem・stopSystem
         operateAgv・operateConsumables・
-        operateConfiguration・operateWorks
+        operateConfiguration・operateWorks・
+        operateAgvTypes・operateAgvRegistrations
         cancelTransport・retryTransport・
-        retryTransferPermission …
+        cancelInterruptedTransport・retryTransferPermission
+        loadMapDraft・saveMapDraft・validateMapDraft・
+        publishMapDraft・saveCarrierHeight
+        loadConsumableHistory
     }
     class ServerHandlers {
         onConnection
@@ -187,7 +322,7 @@ classDiagram
     class ServerView {
         <<useServer が持つ様子>>
         ConnectionState つながり
-        SnapshotView 種類ごとの様子
+        SnapshotView 種類ごとの様子（10 種類）
         SnapshotKind[] 最新ではない種類
     }
     class SnapshotView {
@@ -195,12 +330,15 @@ classDiagram
         version 番号
     }
     class AgvDetail {
-        AgvSerialNumber・位置・状態・コントロール・
-        搬送・充電残量・待っているわけ
+        AgvId・位置（マップの上・外・わからない）・
+        状態（動き・充電しているか・キャリアの昇降）・
+        コントロールステータス・搬送・充電残量・
+        待っているわけ
     }
     class Transport {
         番号・状態（queued・running・suspended）・
-        種類と方式・搬送元から搬送先・必要時刻・
+        種類（届ける・回収する・ワーク など）と方式・
+        搬送元から搬送先・運ぶもの・必要時刻・
         AGV・段階・許可を断ったわけ
     }
     class WorksSnapshot {
@@ -208,26 +346,60 @@ classDiagram
         version 番号
         WorkView[] ワークの一覧
         指定に使えるレシピとサイズ
+        所在を直すときに選べるローダーと装置
+        designationSource 指定するのはだれか
     }
-    class Permissions {
-        <<パーミッションの集まり>>
+    class WorkView {
+        id・temporary 仮の ID か
+        location 所在（loader・device・agv・unknown）
+        form 形（framed・bare）
+        entryLoader 入庫したローダー
+        designation 指定（レシピ・サイズ・優先度・
+        終わった工程の数。指定を待っていれば null）
+        enteredAt・waitingSince
+    }
+    class WorkCommand {
+        <<kind で分ける>>
+        designate・priority・rename・
+        remove・location・retryProcessing
+    }
+    class ConfigurationSnapshot {
+        加工の種類・消耗品の種類・プレートの種類・
+        品種・装置・ステーション・ステーションの選び方
+        ワークのサイズ・フレームの種類・装置のワーク・
+        ローダー・レシピ・ワークを運ぶキャリア・
+        指定するのはだれか
+    }
+    class Account {
+        userId・roleName
+        Permissions パーミッションの集まり
     }
     class Route {
-        screen 画面
+        screen 画面（ScreenKey）
         target 選んだもの（#/devices/BB0001 など）
     }
 
+    AppServices *-- ServerLink
     ServerLink ..> ServerHandlers : 届いたものを渡す
     ServerHandlers ..> ServerView : useServer
     ServerView "1" *-- "*" SnapshotView
     SnapshotView ..> AgvDetail : toAgvDetails
     SnapshotView ..> Transport : toTransports
     SnapshotView ..> WorksSnapshot : parseWorks
+    SnapshotView ..> ConfigurationSnapshot : parseConfiguration
+    WorksSnapshot "1" *-- "*" WorkView
+    WorkCommand ..> ServerLink : operateWorks
+    Route ..> Account : 開けるかを pagePermission で確かめる
 ```
+
+- 型は2段あります。サーバーの形に近い型（`AgvWire`、`TransportData`、`DeviceStatus` など。`parse…` が返す）と、画面に出す形の型（`AgvDetail`、`Transport`、`DeviceInside` など。`to…` や `…Of` が作る）です。ワークと消耗品の構成は、`parse…` が返す型（`WorkView`、`ConfigurationSnapshot`）を、そのまま画面で使います。
+- AGV の「充電しているか」は、サーバーが決めたものを受け取ります（`charging`・`failed`・`unknown`）。画面では、標示灯の色に使います（充電できていないは紫）。
+- ワークの搬送は、搬送の一覧では種類が「ワーク」で、運ぶものに、ワークの ID・レシピ・工程を出します。AGV のカードの搬送にも、ワークの ID を出します。
+- 操作の結果は、業務ごとの言葉の集まりです（`WorkResult`、`ConfigurationResult` など）。サーバーの言葉に、画面で足す `forbidden`（権限がない）と `failed`（応答がない）を加えたものです。
 
 ### オブジェクト
 
-運用の operator01 が搬送の一覧を開いていて、AGV の様子だけ読めなかった瞬間です（値は例）。
+運用の operator01 が「ワーク」の画面を開いていて、AGV の様子だけ読めなかった瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -238,24 +410,61 @@ classDiagram
         最新ではない = agvs
     }
     class agvs["AGV の様子 : SnapshotView"] {
-        版 = 56（前のまま）
+        kind = live（前の様子のまま）
+        版 = 56
     }
     class transports["搬送の一覧 : SnapshotView"] {
+        kind = live
         版 = 23
     }
-    class t13["#13 : Transport"] {
+    class works["ワークの一覧 : SnapshotView"] {
+        kind = live
+        版 = 8
+        指定するのはだれか = screen
+    }
+    class t14["#14 : Transport"] {
         状態 = running
-        段階 = 搬送先で受け渡し中
-        許可を断ったわけ = 空いているスロットが足りない
+        種類 = ワーク
+        運ぶもの = ワーク W-0104（レシピ R-STD、工程 2/2）
+        段階 = 搬送先へ移動
+    }
+    class w103["W-0103 : WorkView"] {
+        所在 = 装置 BB0001（要確認）
+        形 = フレームに載っている
+        進み具合 = 工程 2 / 全 2
+        優先度 = 1
+    }
+    class w104["W-0104 : WorkView"] {
+        所在 = AGV の中（搬送 #14）
+        進み具合 = 工程 2 / 全 2
+        優先度 = 順位なし
+    }
+    class tmp["TMP-000001 : WorkView"] {
+        仮の ID = はい
+        所在 = ローダー LD0001
+        進み具合 = 指定を待っている
     }
     class route["今の画面 : Route"] {
-        screen = transports
+        screen = works
     }
-    class perms["operator01 : Permissions"] {
-        viewTransports、transportCancel、…
+    class account["operator01 : Account"] {
+        roleName = 運用
+        viewWorks、workDesignate、workPriority、
+        workCorrect、workProcessingRetry、…
     }
 
     view *-- agvs
     view *-- transports
-    transports ..> t13
+    view *-- works
+    transports ..> t14
+    works ..> w103
+    works ..> w104
+    works ..> tmp
+    w104 ..> t14 : 運ばれている
+    route ..> account : viewWorks があるので開ける
 ```
+
+- 帯の下には「AGV の様子を読めなかったので、表示は最新ではありません。読み込み直してください。」と出ます。ワークの画面は、ワークの一覧の様子だけを使うので、そのまま操作できます。
+- W-0103 の行には「優先度を変える」「所在を直す」「加工のリクエストを出し直す」「取り除いた」が出ます（要確認なので、所在を直せる）。
+- W-0104 の行には「優先度を変える」「所在を直す」「取り除いた」が出ます（AGV の中のワークも、異常のワークとして所在を直せる）。
+- TMP-000001 の行には「指定する」「ID を直す」「取り除いた」が出ます。

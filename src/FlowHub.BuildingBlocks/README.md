@@ -1,16 +1,34 @@
 # BuildingBlocks（FlowHub.BuildingBlocks）
 
-コンテキストの間のやり取りに使う、技術的な部品だけを置きます（イベント、購読、公開、イベントのメタデータ、プロセスの中で届ける仕組み、届けるときの失敗）。DDD の「設計の構成要素」とは別の意味で、ドメインの概念（ID の型など）は入れません。2026-12-08 時点のコードから描いています。
+コンテキストの間のやり取りに使う、技術的な部品だけを置きます（イベント、購読、公開、イベントのメタデータ、プロセスの中で届ける仕組み、届けるときの失敗）。DDD の「設計の構成要素」とは別の意味で、ドメインの概念（ID の型など）は入れません。2026-12-09 時点のコードから描いています。
 
-- プロジェクト：`FlowHub.BuildingBlocks`（公開の型は名前空間 `FlowHub.BuildingBlocks.Contracts`）
-- DB：持ちません。どのコンテキストも参照しません。
+- プロジェクト：`FlowHub.BuildingBlocks`（1つだけ。本体と Contracts に分けていません）
+- 名前空間：コンテキストが使うインターフェースは `FlowHub.BuildingBlocks.Contracts`、届ける仕組みは `FlowHub.BuildingBlocks`
+- DB：持ちません。
+- 参照：どのコンテキストも参照しません。NuGet のパッケージも使いません（.NET の標準ライブラリだけ）。
+- 全体の決まり（イベントは最小限、購読は `Subscriptions.cs` に書く、など）は、[AGENTS.md](../../AGENTS.md) の「コンテキストの間のやり取り」にあります。ここには書き写しません。
+
+## 主な型と入り口
+
+| 型 | 場所 | 役割 |
+|---|---|---|
+| `IIntegrationEvent` | `Contracts/Events.cs` | コンテキストの間でやり取りするイベント。`Metadata` を持ちます。イベントそのもの（過去形の名前の `record`）は、公開する側のコンテキストの Contracts に置きます。 |
+| `EventMetadata` | `Contracts/Events.cs` | イベントの ID（`EventId`）、一連の流れの ID（`CorrelationId`）、直接のきっかけの ID（`CausationId`）、起きた時刻（`OccurredAt`）。 |
+| `IEventPublisher` | `Contracts/Events.cs` | イベントを公開する口（`PublishAsync`）。Application の層だけが使います。 |
+| `IEventSubscriber<TEvent>` | `Contracts/Events.cs` | イベントの購読者（`HandleAsync`）。同じイベントが2回届いても、結果が変わらないように作ります。 |
+| `EventSubscriptions` | `InProcessEventBus.cs` | 購読の一覧。`Subscribe` で登録し、`SubscribedEventTypes` で購読しているイベントの種類を読めます。 |
+| `InProcessEventBus` | `InProcessEventBus.cs` | `IEventPublisher` の実装。公開したイベントをためて、`FlushAsync` で届けます。 |
+| `EventDeliveryException`、`EventHandlingFailure` | `EventDeliveryException.cs` | 届けるときの失敗（まとめたものと、1つずつ）。 |
+
+- `EventMetadata` は、2つの作り方だけを使います。流れの始まりは `EventMetadata.Start(correlationId, timeProvider)`、きっかけのあるイベントは `EventMetadata.CausedBy(cause, timeProvider)` です。時刻は、渡した `TimeProvider` から取ります。流れの ID は、空にできません。
+- `EventSubscriptions.Subscribe` には、ハンドラーを作る関数を渡します。ハンドラーは、届けるたびに作ります。
 
 ## システム構成
 
 ```mermaid
 flowchart LR
-    subgraph users["参照する側"]
-        Contexts["Map、Traffic、Dispatching、Consumables、ToolPlanning、Works<br/>（Routing と PathPlanning は参照しない）"]
+    subgraph users["参照してよい側"]
+        Contexts["Map、Traffic、Dispatching、Equipment、<br/>Consumables、ToolPlanning、Works、WorkPlanning<br/>（Routing、PathPlanning、Notifications、Identity は参照しない）"]
         Api["FlowHub.Api<br/>（InProcessEventBus を作り、購読を登録し、<br/>後始末で届け、失敗を知らせる）"]
     end
 
@@ -19,16 +37,21 @@ flowchart LR
         Bus["InProcessEventBus、EventSubscriptions、<br/>EventDeliveryException、EventHandlingFailure"]
     end
 
-    Trace["System.Diagnostics.Activity<br/>（トレース）"]
+    Trace["System.Diagnostics.Activity<br/>（トレース。発生元は FlowHub.Events）"]
 
     Contexts -->|"IEventPublisher で公開、<br/>IEventSubscriber で購読"| Contracts
+    Contexts -->|"Subscriptions.cs で<br/>EventSubscriptions に登録"| Bus
     Api --> Bus
     Bus -.実装.-> Contracts
     Bus --> Trace
 ```
 
 - 最初は「DB のコミット後に、プロセスの中で届ける」実装です。必要になったら、失われないアウトボックス方式に差し替えます。このため、購読する側は、同じイベントが2回届いても結果が変わらないように作ります。
+- プロセスが落ちると、まだ届けていないイベントは失われます。
+- 組み立て（`FlowHub.Api` の `FlowHubSystem`）が、`EventSubscriptions` と `InProcessEventBus` を1つずつ作ります。届けるのは、後始末（`FlowHubSystem.AfterWorkAsync`）の `FlushAsync` だけです。
 - 失敗したハンドラーがあっても、ほかのハンドラーには届けてから、`EventDeliveryException` でまとめて失敗を返します。失敗の1つずつ（`EventHandlingFailure`）は、イベントの種類の名前、ハンドラーの名前、一連の流れの ID、もとの例外を持ちます。自動ではやり直しません。組み立て（`FlowHub.Api` の `AfterWorkFailures`）が、1つずつログと画面で知らせます。
+- どのコンテキストが参照してよいかの決まりのもとは、`tests/FlowHub.ArchitectureTests/ContextRules.cs` です。今、イベントを公開したり購読したりしているのは、Traffic、Dispatching、Equipment、Consumables、ToolPlanning、Works、WorkPlanning と、組み立て（FlowHub.Api）です。
+- 購読を登録する順は、`FlowHubSystem` に書いてあります（Dispatching、Consumables、ToolPlanning、WorkPlanning、Works、Equipment、最後に FlowHub.Api の購読者）。
 
 ## ユースケース
 
@@ -43,13 +66,17 @@ flowchart LR
         U3(["ためたイベントを、公開した順に、<br/>登録した順の購読者へ届ける"])
         U4(["失敗した購読者があっても、<br/>ほかへ届けてから、まとめて失敗を返す<br/>（EventDeliveryException。やり直さない）"])
         U5(["一連の流れの ID ときっかけの ID を<br/>メタデータに入れる"])
+        U6(["届けるたびに、トレースを残す"])
+        U7(["購読しているイベントの種類を一覧する"])
     end
 
     Publisher --> U1
     Publisher --> U5
     Composer --> U2
     Composer --> U3
+    Composer --> U7
     U3 -.include.-> U4
+    U3 -.include.-> U6
 ```
 
 ## ドメインモデル
@@ -65,8 +92,8 @@ classDiagram
         string CorrelationId 一連の流れの ID
         Guid? CausationId 直接のきっかけ
         DateTimeOffset OccurredAt
-        Start(correlationId)$
-        CausedBy(cause)$
+        Start(correlationId, timeProvider)$
+        CausedBy(cause, timeProvider)$
     }
     class IEventPublisher {
         <<interface>>
@@ -82,7 +109,9 @@ classDiagram
     }
     class InProcessEventBus {
         <<ためて、あとで届ける>>
+        PublishAsync(TEvent)
         FlushAsync()
+        ActivitySource$
     }
     class EventDeliveryException {
         <<AggregateException>>
@@ -103,9 +132,12 @@ classDiagram
     EventSubscriptions "1" o-- "*" IEventSubscriber~TEvent~ : イベントの種類ごと
 ```
 
+- `FlushAsync` は `InProcessEventBus` だけのメソッドです（`IEventPublisher` にはありません）。コンテキストは公開するだけで、届けるタイミングは組み立てが決めます。
+- `EventDeliveryException.InnerExceptions` は、ハンドラーが投げた例外そのものです（`Failures` と同じ順）。
+
 ## オブジェクト
 
-搬送 #12 を頼んで、配車が「着いた」を受けて「受け渡しの許可を頼む」を公開し、まだ届けていない瞬間です（値は例）。
+配車が搬送 #12 を取りやめて「取りやめた」（`TransportCanceled`）を公開し、まだ届けていない瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -114,7 +146,7 @@ classDiagram
     class bus["バス : InProcessEventBus"] {
         ためているイベント = 1件
     }
-    class ev["許可を頼む : TransferPermissionRequested"] {
+    class ev["取りやめた : TransportCanceled"] {
         Transport = 12
         Requester = consumables
     }
@@ -125,10 +157,35 @@ classDiagram
         OccurredAt = 10:12:03
     }
     class subs["購読 : EventSubscriptions"] {
-        TransferPermissionRequested = 消耗品の管理
+        TransportCanceled = Equipment、Consumables、ToolPlanning、Works、WorkPlanning の購読者
     }
 
     bus o-- ev
     ev --> meta
     bus --> subs
 ```
+
+- 各コンテキストは、要求元（`Requester`）を見て、自分が頼んだ搬送のイベントだけを処理します。
+
+## 届け方のくわしい決まり
+
+- **順番**：公開した順に、イベントを1つずつ取り出します。1つのイベントは、登録した順の購読者へ、1つずつ届けます（前の購読者が終わってから、次へ）。
+- **ためる場所**：スレッドから同時に公開してもよい待ち行列（`ConcurrentQueue`）です。ロックは使いません。
+- **同時に呼ばれた `FlushAsync`**：届けるのは、一度に1つの `FlushAsync` だけです（`Interlocked.CompareExchange` で「届けている」の印を取ります）。届けている途中に呼ばれた `FlushAsync` は、何もせずに戻ります。そのあいだに公開されたイベントは、届けている側が続けて届けます。
+  - このため、あとから呼んだ `FlushAsync` が戻ったときに、そのイベントがもう届いているとは限りません。失敗も、届けている側の `FlushAsync` に返ります。
+- **届けている途中に公開されたイベント**（ハンドラーが公開したものも）は、同じ `FlushAsync` の中で続けて届けます。
+- **失敗**：ハンドラーの例外と、取り消し（`TaskCanceledException`）を、どちらも失敗として集めます。ハンドラーが同期的に投げた例外も同じです。失敗したイベントは、待ち行列に戻しません（やり直しません）。
+- **購読者のいないイベント**は、何もせずに捨てます。
+- **購読の登録**は、起動のときに済ませます。`EventSubscriptions` は、届けている途中の登録を守る作りではありません。
+
+## トレース
+
+- 届けるたびに、`InProcessEventBus.ActivitySource`（名前は `FlowHub.Events`）で `Activity` を1つ始めます。名前は「イベントの種類 -> ハンドラーの名前」です。
+- タグは `flowhub.event_id`、`flowhub.correlation_id`、`flowhub.causation_id` です。失敗したら、状態を Error にします。
+
+## テスト
+
+- 場所：`tests/FlowHub.BuildingBlocks.Tests`（`InProcessEventBusTests.cs` に、バス、購読の一覧、メタデータのテストがあります）
+- 流し方：`dotnet test --project tests/FlowHub.BuildingBlocks.Tests`
+- DB も実時間の待ちも使いません。同時に呼ばれたときのテストは、`TaskCompletionSource` で順番を決めています。
+- 「購読してよいのは、依存してよい相手のイベントだけ」「公開できるのは Application の層だけ」「誰も購読していないイベントがない」は、`tests/FlowHub.ArchitectureTests` が確かめます。

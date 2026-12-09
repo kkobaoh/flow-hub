@@ -1,87 +1,104 @@
 # マップ（FlowHub.Map）
 
-マップの編集（下書き）、検証、版の管理（スナップショット）、有効な版の公開と、受け渡しパネルのキャリアを下げる高さを受け持ちます。2026-12-06 時点のコードから描いています。
+マップの編集（下書き）、検証、版の管理（スナップショット）、有効な版の公開と、受け渡しパネルのキャリアを下げる高さを受け持ちます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Map`、公開の型 `FlowHub.Map.Contracts`
 - DB：スキーマ `map`（本番は PostgreSQL、テストとデバッグは SQLite の `map.db`）
+- イベント：公開しません。購読もしません（`FlowHub.BuildingBlocks` は参照していますが、今は使っていません）。
+- 仕様：[docs/domain.md](../../docs/domain.md) の「パネルとマップ」「パネルの種類」。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 
 ```mermaid
 flowchart LR
     subgraph callers["使う側"]
-        Api["FlowHub.Api<br/>（MapPublisher、マップの編集の窓口）"]
+        Api["FlowHub.Api<br/>（MapPublisher、マップの編集の窓口、<br/>初期データ、画面のマップ）"]
         Traffic["FlowHub.Traffic"]
         Dispatching["FlowHub.Dispatching"]
-        Consumables["FlowHub.Consumables"]
-        ToolPlanning["FlowHub.ToolPlanning"]
+        Equipment["FlowHub.Equipment"]
+        Consumables["FlowHub.Consumables<br/>FlowHub.ToolPlanning"]
+        Works["FlowHub.Works<br/>FlowHub.WorkPlanning"]
         Gateway["FlowHub.Gateway"]
     end
 
     subgraph map["FlowHub.Map"]
-        Contracts["FlowHub.Map.Contracts<br/>IMapStore、IMapEditor、MapSnapshot、<br/>PanelId、Heading、MapValidator"]
-        Service["Application<br/>MapService"]
+        Contracts["FlowHub.Map.Contracts<br/>IMapStore、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）"]
+        Entry["入り口<br/>MapDatabase.OpenAsync / InMemoryMap.Create"]
+        Service["Application<br/>MapService、IMapRepository（ポート）"]
         Repo["Infrastructure<br/>DbMapRepository / InMemoryMapRepository"]
     end
 
     DB[("スキーマ map<br/>versions、panels、connections、<br/>drafts、carrier_heights")]
-    BB["FlowHub.BuildingBlocks"]
 
     Api -->|"IMapEditor：下書き、公開、手入力の高さ"| Contracts
+    Api -->|"窓口を開く"| Entry
     Traffic -->|"IMapStore：今の版、AGV が測った高さ"| Contracts
     Dispatching -->|"IMapStore：今の版"| Contracts
-    Consumables --> Contracts
-    ToolPlanning --> Contracts
-    Gateway --> Contracts
+    Equipment -->|"PanelId"| Contracts
+    Consumables -->|"PanelId"| Contracts
+    Works -->|"PanelId"| Contracts
+    Gateway -->|"PanelId、Heading"| Contracts
+    Entry --> Service
     Service -.実装.-> Contracts
     Service --> Repo --> DB
-    map --> BB
 ```
 
 - ほかのコンテキストは、公開された版（変更できないスナップショット）だけを読みます。走行中にマップが書き換わって、予約の前提が崩れないようにするためです。
-- どの版で動くか（版の切り替えのタイミング）は、交通整理が受け持ちます。公開してよいか（AGV がいるパネルを消していないか、停止中か）は、組み立て（FlowHub.Api の MapPublisher）が確かめます。
+- どの版で動くか（版の切り替えのタイミング）は、交通整理が受け持ちます。公開してよいか（停止中か、AGV が動いていないか、AGV や装置のいるパネルを消していないか）は、組み立て（FlowHub.Api の `MapPublisher`）が確かめます。マップは、言われた版を残して今の版にするだけです。
+- 検証の最小の距離（`MapValidationOptions`）は、組み立てが設定（`Map:MinimumCrossDistanceMm`）から作って渡します。
 
 ## ユースケース
 
 ```mermaid
 flowchart LR
     Maintainer["保守（画面）"]
+    Composer["組み立て<br/>（MapPublisher、初期データ）"]
     TrafficA["交通整理"]
-    Others["配車・消耗品の管理・<br/>搬送計画・Gateway"]
+    Others["配車・受け渡す相手・<br/>消耗品・ワーク・Gateway"]
 
     subgraph map["FlowHub.Map"]
-        U1(["下書きを読む・保存する・消す<br/>（版の番号で、同時の保存を見分ける）"])
-        U2(["マップを検証する<br/>（パネル、つながり、行き止まり、十字の間隔）"])
+        U1(["下書きを読む・保存する<br/>（番号で、同時の保存を見分ける）"])
+        U2(["下書きを検証してスナップショットにする<br/>（値、パネル、つながり、行き止まり、<br/>行き来できるか、描く情報、十字の間隔）"])
         U3(["版を公開する<br/>（次の番号の版として残し、今の版にする）"])
-        U4(["受け渡しパネルのキャリアの高さを、手入力で決める・消す"])
-        U5(["AGV が測ったキャリアの高さを残す"])
-        U6(["今の版を読む"])
-        U7(["キャリアの高さを読む"])
+        U4(["下書きを消す（公開したあと）"])
+        U5(["受け渡しパネルのキャリアの高さを、<br/>手入力で決める・空にする"])
+        U6(["AGV が測ったキャリアの高さを残す<br/>（新しい日時のものを使う）"])
+        U7(["今の版と版の番号を読む"])
+        U8(["キャリアの高さを読む"])
+        U9(["公開中の版から下書きを作る"])
     end
 
     Maintainer --> U1
-    Maintainer --> U3
-    Maintainer --> U4
-    U3 -.include.-> U2
-    TrafficA --> U5
+    Maintainer --> U5
+    Maintainer --> U2
+    Composer --> U2
+    Composer --> U3
+    Composer --> U4
+    Composer --> U9
     TrafficA --> U6
     TrafficA --> U7
-    Others --> U6
+    TrafficA --> U8
+    Others --> U7
 ```
+
+- 下書きは検証しないで保存します（ラインを引いている途中は、成り立たない形になるため）。検証するのは、画面の「検証」と、公開するときです。どちらも `MapDraft.ToSnapshot` を通ります。
+- 公開の流れ（下書きの番号の照合 → 停止中か → 検証 → `Publish` → `DeleteDraft` → 交通整理へ知らせる）は、組み立ての `MapPublisher` に書いてあります。マップの中にはありません。
 
 ## ドメインモデル
 
 ```mermaid
 classDiagram
     class MapSnapshot {
-        <<公開した版：変更できない>>
-        版の番号
+        <<公開した版：検証済みで変更できない>>
+        EntryHeadingOf(PanelId) Heading
+        AllowsHeadingAt(PanelId, Heading) bool
     }
     class Panel {
         PanelId Id
         PanelType 種類
         bool 充電ピン
         LoweringHeading キャリアを下ろす角度
+        bool IsDeadEnd 行き止まりか
     }
     class Connection {
         PanelId From
@@ -95,6 +112,7 @@ classDiagram
     }
     class MapDrawing {
         int パネルの一辺mm
+        CrossPoint(PanelId) 十字の交点
     }
     class PanelPlacement {
         GridPosition 格子の位置
@@ -109,18 +127,32 @@ classDiagram
         SpecialTransfer 特殊消耗品受け渡し
     }
     class MapDraft {
-        <<下書き：1つだけ。検証しない>>
-        番号
-        保存した日時
+        <<下書き：届いたままの文字と数。検証しない>>
+        int パネルの一辺mm
+        DraftPanel[] パネル
+        DraftConnection[] つながり
+        FromSnapshot(MapSnapshot) MapDraft
+        ToSnapshot(MapValidationOptions) MapSnapshotResult
+    }
+    class MapDraftState {
+        int 番号
+        DraftContent 保存してある下書き（ないこともある）
+    }
+    class MapSnapshotResult {
+        bool IsValid
+        MapValidationError[] 違反
+    }
+    class MapValidator {
+        <<検証：Contracts の internal>>
+        MapValidationOptions 離れ島を許すか、十字の最小の間隔
+    }
+    class CarrierHeightState {
+        <<NoCarrierHeight か CarrierHeightSetting>>
     }
     class CarrierHeightSetting {
         int 高さmm
-        CarrierHeightSource 出どころ（AGV が測った／手入力）
+        CarrierHeightSource 出どころ（Measured／Manual）
         設定した日時
-    }
-    class MapValidator {
-        <<検証>>
-        MapValidationOptions 十字の最小の間隔
     }
     class CurrentMap {
         <<NoPublishedMap か PublishedMap>>
@@ -132,14 +164,21 @@ classDiagram
     MapDrawingState <|-- MapDrawing : Drawn
     MapDrawing "1" *-- "*" PanelPlacement : パネルごと
     Panel --> PanelType
-    MapDraft ..> MapValidator : 公開するとき検証する
-    MapValidator ..> MapSnapshot : 違反がなければ作る
+    MapDraftState "1" *-- "0..1" MapDraft
+    MapDraft ..> MapSnapshotResult : ToSnapshot
+    MapSnapshotResult ..> MapSnapshot : 違反がなければ持つ
+    MapSnapshot ..> MapValidator : 作るときに必ず通る
     CurrentMap ..> MapSnapshot : 公開中なら持つ
+    CarrierHeightState <|-- CarrierHeightSetting
     CarrierHeightSetting ..> Panel : 受け渡しパネルごと
 ```
 
+- `MapSnapshot` は、`MapSnapshot.Create`（検証つき）でしか作れません。違反はすべて集めて `MapSnapshotResult.Errors` で返します（例外にしません）。
+- 行き止まりのパネル（受け渡し、待機）は、つながりが1本だけで、隣は通常パネル、一方通行にできません。特殊消耗品受け渡しパネルは行き止まりではなく、キャリアを下ろす角度が要り、充電ピンは置けません。
+- 一方通行のせいで入れるのに出られない区画は、いつも違反にします。離れ島は、オプション（`RequireConnected`）を指定したときだけ違反にします。
+- 描く情報があるときは、位置のないパネル、同じ格子の重なり、受け渡しパネルでないパネルの外形、十字の交点の間隔（位置から計算した距離と、つながりの距離の両方。ちょうどの値はよい）を確かめます。
 - 公開した版で受け渡しパネルでなくなったパネルの高さは、公開のときに消します（あとで同じ ID の受け渡しパネルを置き直したときに、前の高さを使わないため）。
-- AGV が測った高さと手入力の高さは、新しく設定されたほうを使います。
+- AGV が測った高さは、今の設定より古い日時なら捨てます。手入力の高さは、日時を比べずにすぐ使います。
 
 ## オブジェクト
 
@@ -171,13 +210,20 @@ classDiagram
         向き = 180
         一方通行 = false
     }
+    class pl1["D1 の描き方 : PanelPlacement"] {
+        格子 = 列2、行3
+        十字のずれ = 0、0
+        外形 = 2000 × 1600
+    }
     class h1["D1 の高さ : CarrierHeightSetting"] {
         高さmm = 320
-        出どころ = AGV が測った
+        出どころ = Measured
         設定した日時 = 2026-12-05 09:12
     }
-    class draft["下書き : MapDraft"] {
+    class state["今の下書き : MapDraftState"] {
         番号 = 7
+    }
+    class draft["保存してある下書き : SavedMapDraft"] {
         保存した日時 = 2026-12-06 10:30
     }
 
@@ -188,5 +234,69 @@ classDiagram
     v3 *-- c1
     c1 --> p6 : From
     c1 --> d1 : To
+    pl1 ..> d1
     h1 ..> d1
+    state --> draft
 ```
+
+## 主な型と入り口
+
+| 置き場 | 型 | 役割 |
+|---|---|---|
+| 本体の直下 | `InMemoryMap.Create()` | DB に残さない窓口を作ります（テストと、DB を使わない組み立て）。 |
+| Infrastructure | `MapDatabase.OpenAsync(configure, initialize, token)` | DB に残す窓口を開きます。DB を使える状態にしてから、一番新しい版とキャリアの高さを読みます。スキーマ名は `MapDatabase.Schema`。 |
+| Application | `MapService`（internal） | `IMapEditor` の実装。今の版、版の番号、キャリアの高さを手元に持ちます。 |
+| Application | `IMapRepository`（internal のポート） | 残す先。決まりごとは `MapService` が受け持ち、ここは読み書きだけです。 |
+| Infrastructure | `DbMapRepository`、`InMemoryMapRepository`、`MapDbContext` | 残す先の実装（internal）。 |
+| Contracts | `MapValidator`、`MapDrawingValidator`（internal） | 検証。`MapSnapshot.Create` から呼びます。 |
+
+## 公開しているインターフェース
+
+- **`IMapStore`**（読む側。交通整理、配車など）
+  - `Current`：今の版（`NoPublishedMap` か `PublishedMap`）。`CurrentVersion`：版の番号（まだなら 0）。
+  - `CarrierHeightOf(panel)`：キャリアの高さ（`NoCarrierHeight` か `CarrierHeightSetting`）。
+  - `SetCarrierHeight(panel, heightMm, setAt)`：AGV が測った高さ。公開の前と、受け渡しパネルでないときは例外です。
+- **`IMapEditor`**（編集する側。組み立てだけ。`IMapStore` を含みます）
+  - `Publish(snapshot)`：次の番号の版として残し、今の版にします。
+  - `SetManualCarrierHeight`、`ClearManualCarrierHeight`：結果は `CarrierHeightSaveResult`（`Saved`、`NotTransferPanel`、`NoMap`）。
+  - `ReadDraft()`、`SaveDraft(expectedRevision, draft, savedAt)`、`DeleteDraft()`：下書きは1つだけ。番号が違えば `Stale` で断ります。
+- **値の型**：`PanelId`、`Heading`、`Panel`、`Connection`、`MapSnapshot`、`MapDrawing`、`MapDraft` と下書きの部品、`MapValidationOptions`、`MapValidationError`（`MapValidationErrorCode` は21種類）。
+- 時刻は、呼ぶ側が引数（`setAt`、`savedAt`）で渡します。マップは時計を持ちません。
+- 下書き（`MapDraft`）は、画面との JSON と、DB の `drafts.Content` の JSON に、同じ形のまま使っています。項目の名前を変えると、保存してある下書きが読めなくなります。
+
+## DB のテーブル（スキーマ `map`）
+
+| テーブル | キー | 中身 |
+|---|---|---|
+| `versions` | `Version` | 公開した版（すべて残します）。パネルの一辺（mm）。 |
+| `panels` | `Version` + `PanelId` | 版ごとのパネル。並び順、種類（`PanelType` の名前）、充電ピン、キャリアを下ろす角度、格子の位置、十字のずれ、外形（4つの数。なければ null）。 |
+| `connections` | `Version` + `Order` | 版ごとのつながり。両端のパネル、距離、向き、一方通行。 |
+| `carrier_heights` | `PanelId` | 受け渡しパネルごとの高さ（版とは別）。高さ、出どころ（`CarrierHeightSource` の名前）、設定した時刻（UTC）。 |
+| `drafts` | `Id`（いつも 1） | 下書き。番号、保存した時刻、中身（JSON。消したあとは null）。 |
+
+- DB に残す版は、描く情報を必ず持ちます（ないスナップショットを公開すると例外です）。
+- マイグレーションは PostgreSQL 用だけで、今は `InitialMap` の1本です（`Infrastructure/Migrations`）。SQLite は今のモデルからテーブルを作ります。
+- 開いたときは、一番新しい版だけを読み、もう一度検証します。交点の間隔は、公開したときの設定で確かめてあるので、読み直しでは確かめません（設定を変えても読めるように）。
+
+## ロックと後始末
+
+- `MapService` は、1つの `Lock` で、今の版、番号、キャリアの高さ、下書きの読み書きを守ります。ロックの中で `await` はしません（残す先の呼び出しは同期です）。
+- **残してから、手元を変えます。** 残せなかったら（例外）、手元は変わりません。
+- 公開では、版を残してから、受け渡しパネルでなくなったパネルの高さを1つずつ消します。この2つは1つのトランザクションではありません。途中で落ちたときの残りは、次に開いたとき（`MapService.LoadAsync`）に、今の版の受け渡しパネルでない高さを消して片づけます。
+- ほかのコンテキストのロックは取りません。イベントも出しません。公開を交通整理へ知らせるのは、組み立ての `MapPublisher` です。
+- 再起動のときは、DB から、一番新しい版、キャリアの高さ、下書きを戻します。
+
+## テスト
+
+- 場所：`tests/FlowHub.Map.Tests`
+- 流し方：`dotnet test --project tests/FlowHub.Map.Tests`
+
+| ファイル | 確かめること |
+|---|---|
+| `MapSnapshotTests`、`MapConnectivityTests`、`MapDrawingTests` | 検証の決まり（パネル、つながり、行き止まり、離れ島と一方通行、描く情報、十字の間隔） |
+| `MapDraftValidationTests` | 下書きからスナップショットにするときの値の確かめ |
+| `InMemoryMapTests` | 窓口（公開、版の番号、キャリアの高さ）。DB なし |
+| `MapDatabaseTests`、`MapDraftStoreTests` | DB に残して開き直す（メモリ上の SQLite）。版、高さ、下書き |
+| `HeadingTests`、`PanelIdTests` | 値の型 |
+
+- PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/MapDatabaseTests.cs` にあります（ふだんは流しません。流し方は [AGENTS.md](../../AGENTS.md)）。

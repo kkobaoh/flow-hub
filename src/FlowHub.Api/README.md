@@ -1,9 +1,10 @@
 # 組み立て（FlowHub.Api）
 
-各コンテキストを組み立てて起動し、画面の HTTP の窓口と、画面とつなぐハブ（SignalR）を開くエントリーポイントです。イベントを文にしてログと画面で知らせる購読者、初期データ、設定、画面へ送る様子の形も受け持ちます。業務の判断はしません。2026-12-08 時点のコードから描いています。
+各コンテキストを組み立てて起動し、画面の HTTP の窓口と、画面とつなぐハブ（SignalR）を開くエントリーポイントです。イベントを文にしてログと画面で知らせる購読者、初期データ、設定、画面へ送る様子の形も受け持ちます。業務の判断はしません。2026-12-09 時点のコードから描いています。
 
-- プロジェクト：`FlowHub.Api`（すべてのプロジェクトを参照する）
+- プロジェクト：`FlowHub.Api`（すべてのプロジェクトを参照する。ほかのプロジェクトからは参照されない）
 - DB：持ちません。各コンテキストの DB を、設定（`Database`）で PostgreSQL（スキーマを分ける）か SQLite（コンテキストごとのファイル）にして開きます。
+- コンテキストの間の依存の向きと、全体の構成は、[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」と [docs/diagrams/](../../docs/diagrams/README.md) にあります。ここには、このプロジェクトの中身だけを書きます。
 
 ## システム構成
 
@@ -16,15 +17,16 @@ flowchart TB
         Program["Program.cs"]
         System["FlowHubSystem<br/>（組み立て、後始末、画面へ送る様子を読む）"]
         Endpoints["HTTP の窓口<br/>System・Transport・AgvOperation・AgvRegistration・<br/>Fleet・Consumable・MapDraft・Configuration・<br/>Work・WorkSettings・UserLogin・Setup"]
-        Hub["ScreenHub・ScreenFeed<br/>（様子を SignalR で送る）"]
+        Hub["ScreenHub・ScreenFeed・ScreenAccess<br/>（様子を、パーミッションで絞って SignalR で送る）"]
         Subs["ApiSubscriptions<br/>（イベントを文にして、ログと画面で知らせる）"]
         Settings["FlowHubSettings・TimeoutSetting・<br/>Databases・InitialDataSeeder"]
         Helpers["FleetCatalog・MapPublisher・HistoryPurger・<br/>GatewayAlerts・AfterWorkFailures"]
+        Stand["仮の相手とつなぎ<br/>WorkEquipmentSimulator・TransferGatewayRouter・<br/>ConsumablesSimulationTarget"]
     end
 
-    Contexts["Map・Routing・PathPlanning・Traffic・Dispatching・<br/>Equipment・Consumables・ToolPlanning・Works・<br/>Identity・Notifications・BuildingBlocks"]
-    Gateway["FlowHub.Gateway"]
-    Simulator["FlowHub.Simulator"]
+    Contexts["Map・Routing・PathPlanning・Traffic・Dispatching・<br/>Equipment・Consumables・ToolPlanning・Works・WorkPlanning・<br/>Identity・Notifications・BuildingBlocks"]
+    Gateway["FlowHub.Gateway<br/>（AGV との通信の窓口）"]
+    Simulator["FlowHub.Simulator<br/>（消耗品の装置・ステーション・上位システムの代わり）"]
     DB[("PostgreSQL（スキーマごと）<br/>または SQLite（ファイルごと）")]
     Config["appsettings・環境変数・<br/>initial-data.json"]
 
@@ -40,14 +42,18 @@ flowchart TB
     System --> Subs
     System --> Settings
     System --> Helpers
+    System --> Stand
+    Stand -->|"受け渡しの許可を振り分ける、通知を渡す"| Simulator
+    Stand -->|"完了と知らせを渡す"| Contexts
     Settings --> Config
     Contexts --> DB
 ```
 
 - リクエストを処理したら、後始末（ためたイベントを届けて、画面へ変わった様子を送る）を、すべて `AfterWorkAsync` で行います。画面からの操作（状態を変える頼み）は、結果を先に返してから後始末をします（docs/domain.md「応答時間」）。後始末が失敗したら、ログと画面で知らせます（`AfterWorkFailures`）。イベントを受けた処理（ハンドラー）の失敗（`EventDeliveryException`）は、どの流れの、どのイベントを、どのハンドラーが処理しそこねたかを、1つずつ知らせます。自動ではやり直しません。
-- シミュレーターの通知と、交通整理のタイマーのあとも、同じ後始末を通します。
+- シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、古い記録を消すタイマーのあとも、同じ後始末を通します。
 - 起動のとき、装置の登録（`EquipmentDatabase`）を先に開き、消耗品の管理（`ConsumablesDatabase`）とワークの管理（`WorksDatabase`。設定と、ワークの記録）に渡します。
-- ワークの窓口は、`/works/{id}/designate`・`priority`・`rename`・`remove`（`WorkEndpoints`）と、`/configuration/work-sizes`・`frame-types`・`device-work-settings`・`loaders`・`recipes`（`WorkSettingsEndpoints`）です。
+- 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に `TransferGatewayRouter` を渡し、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`EquipmentSimulator`）へ振り分けます。
+- ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、このプロジェクトの中にあります。FlowHub.Simulator は、ワークの管理を参照しない決まり（`ContextRules.cs`）だからです。
 
 ## ユースケース
 
@@ -57,6 +63,7 @@ flowchart LR
     Browser["画面"]
     EventsA["各コンテキストのイベント"]
     Timer["タイマー"]
+    Contexts["配車・Equipment・ワークの管理"]
 
     subgraph api["FlowHub.Api"]
         U1(["起動する（設定を読む、DB を開く、<br/>初期データを入れる、コンテキストを組み立てる）"])
@@ -68,14 +75,18 @@ flowchart LR
         U7(["マップを公開してよいか確かめる<br/>（停止中、AGV がいるパネルを消さない）"])
         U8(["AGV と種類を、交通整理と配車にそろえて登録する"])
         U9(["古いこれまでの動きを1日に1回消す"])
-        U10(["ワークの操作を受ける（入庫の指定、優先度の変更、<br/>仮の ID を直す、取り除いた）"])
-        U11(["ワークの設定の編集を受ける（サイズ、フレームの種類、<br/>装置のワークの設定、ローダー、レシピ）"])
+        U10(["ワークの操作を受ける（入庫の指定、優先度の変更、<br/>仮の ID を直す、取り除いた、所在の手直し、<br/>加工のリクエストの出し直し）"])
+        U11(["ワークの設定の編集を受ける（サイズ、フレームの種類、<br/>装置のワークの設定、ローダー、レシピ、キャリアの種類）"])
         U12(["後始末の失敗を、ハンドラーごとに<br/>ログと画面で知らせる"])
+        U13(["受け渡しの許可を、中身で<br/>消耗品とワークの仮の相手へ振り分ける"])
+        U14(["ワークの装置とローダーの代わりをする<br/>（受け渡しの完了、受け入れできる、加工が終わった、<br/>取り出された、間隔ごとの入庫）"])
+        U15(["最初の管理者を作る（初期設定）"])
     end
 
     Ops --> U1
     U1 -.include.-> U2
     U1 -.include.-> U3
+    Ops --> U15
     Browser --> U4
     U4 -.include.-> U5
     Browser --> U7
@@ -85,6 +96,9 @@ flowchart LR
     U4 -.include.-> U12
     EventsA --> U6
     Timer --> U9
+    Timer --> U14
+    Contexts --> U13
+    U13 -.include.-> U14
 ```
 
 ## ドメインモデル
@@ -96,11 +110,14 @@ classDiagram
     class FlowHubSystem {
         <<組み立て>>
         Traffic・Dispatching・Consumables・ToolPlanning
-        WorkSettings・WorkLedger
+        WorkSettings・WorkLedger・WorkPlanning・WorkTransfers
         Notices・Events・Fleet・MapPublisher
         StartAsync(settings)$
+        AddScreenServices(services)$
         MapEndpoints(app)
         AfterWorkAsync()
+        Subscribe(createHandler)
+        WhenSimulatorIdleAsync()
     }
     class FlowHubSettings {
         DatabaseOptions DB
@@ -108,19 +125,28 @@ classDiagram
         AgvEndpointOptions AGV の窓口
         SimulatorOptions シミュレーター
         string? 初期データ
+        bool 起動したらスタートにするか
         TimeoutSetting 外部の通信・出す ID・受け渡しの遅れ
         int 残すメッセージの件数
         int これまでの動きを残す日数
     }
     class ScreenFeed {
         <<様子の種類ごとに番号を進めて送る>>
+        Attach(sources)
+        Current()
+        PublishIfChangedAsync()
     }
     class ScreenSources {
         運転状態・AGV・メッセージ・マップ・装置・
         搬送・消耗品・AGV の登録・構成・ワーク
     }
+    class ScreenAccess {
+        <<送る前に、パーミッションで絞る>>
+        Project(message, permissions)$
+    }
     class ApiSubscriptions {
         <<イベント → ログと画面のメッセージ>>
+        Register(subscriptions, loggerFactory, notices, reloadFleet)$
     }
     class FleetCatalog {
         <<AGV と種類を、交通整理と配車にそろえる>>
@@ -128,13 +154,24 @@ classDiagram
     class MapPublisher {
         <<マップを公開してよいかを確かめて公開する>>
     }
+    class TransferGatewayRouter {
+        <<ITransferGateway。中身で振り分ける>>
+    }
+    class WorkEquipmentSimulator {
+        <<ITransferGateway・IWorkProcessingGateway>>
+        ワークの装置とローダーの仮の相手
+    }
+    class ConsumablesSimulationTarget {
+        <<ISimulationTarget>>
+        シミュレーターの通知を消耗品の管理へ渡す
+    }
     class AgvSnapshot {
         位置・状態・コントロールステータス・
         充電残量・予約・経路・搬送・待っているわけ
     }
     class TransportSnapshot {
         番号・搬送元と搬送先・必要時刻・種類と方式・
-        段階・AGV・許可を断ったわけ
+        段階・AGV・許可を断ったわけ・運んでいるワーク
     }
     class WorksSnapshot {
         <<SignalR の works で送る>>
@@ -154,9 +191,13 @@ classDiagram
     FlowHubSystem --> FlowHubSettings
     FlowHubSystem --> ScreenFeed
     ScreenFeed --> ScreenSources
+    ScreenFeed ..> ScreenAccess : ハブが送るときに絞る
     FlowHubSystem --> ApiSubscriptions
     FlowHubSystem --> FleetCatalog
     FlowHubSystem --> MapPublisher
+    FlowHubSystem --> TransferGatewayRouter
+    TransferGatewayRouter --> WorkEquipmentSimulator
+    FlowHubSystem --> ConsumablesSimulationTarget
     ScreenSources ..> AgvSnapshot
     ScreenSources ..> TransportSnapshot
     ScreenSources ..> WorksSnapshot
@@ -176,6 +217,7 @@ classDiagram
     class settings["設定 : FlowHubSettings"] {
         DB = SQLite（data/）
         初期データ = InitialData/initial-data.json
+        起動したらスタート = true
         外部の通信 = 10秒
         出す ID を待つ = 30秒
         受け渡しの遅れ = 5分
@@ -184,6 +226,7 @@ classDiagram
     class feed["画面へ : ScreenFeed"] {
         AGV の様子 = 版 57
         搬送の一覧 = 版 23
+        ワークの一覧 = 版 4
     }
     class conn["つながっている画面 : ScreenConnections"] {
         operator01（運用）
@@ -192,9 +235,159 @@ classDiagram
         残す期間 = 365日
         次に消す = 1日後
     }
+    class router["受け渡しの振り分け : TransferGatewayRouter"]
+    class workSim["ワークの仮の相手 : WorkEquipmentSimulator"] {
+        入庫の間隔 = 2分
+        次の入庫の ID = SIM-000003
+        待っている知らせ = W-0002 の加工が終わった（1分後）
+    }
+    class sim["消耗品の仮の相手 : EquipmentSimulator"]
 
     system --> settings
     system --> feed
     feed --> conn
     system --> purger
+    system --> router
+    router --> workSim : ワークの受け渡し
+    router --> sim : ほかの受け渡し
 ```
+
+## 主な型と入り口
+
+| 置き場 | 型 | 受け持ち |
+|---|---|---|
+| `Program.cs` | （トップレベル） | 設定を読み、`AddScreenServices` → `StartAsync` → `MapEndpoints` の順に呼んで起動する |
+| `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、コンテキストを作る、購読をつなぐ、仮の相手をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
+| `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
+| `Database/` | `Databases`・`DatabaseOptions` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）と、起動するときの準備 |
+| `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
+| `Subscriptions.cs` | `ApiSubscriptions` と購読者 | イベントを文にして、ログと画面のメッセージに残す（下の「購読者」） |
+| `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`）を、ログと画面で知らせる |
+| `Composition/FleetCatalog*.cs` | `FleetCatalog` | AGV と AGV の種類を、交通整理と配車の両方の DB に書く。片方に書けなければ、先に書いた方を元に戻す |
+| `Composition/MapPublisher.cs` | `MapPublisher` | マップの下書きを検証して公開する（停止中で、走っている AGV がなく、装置とステーションの受け渡しパネルと AGV のいるパネルがあるときだけ） |
+| `Composition/HistoryPurger.cs` | `HistoryPurger` | 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す |
+| `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗を、ログと画面で知らせる |
+| `Composition/TransferGatewayRouter.cs` | `TransferGatewayRouter` | 受け渡しの許可を、中身で消耗品とワークの仮の相手へ振り分ける |
+| `Composition/WorkEquipmentSimulator.cs` | `WorkEquipmentSimulator` | ワークを扱う装置とローダーの仮の相手（下の「仮の相手」） |
+| `Composition/ConsumablesSimulationTarget.cs` | `ConsumablesSimulationTarget` | FlowHub.Simulator の通知（`ISimulationTarget`）を、消耗品の管理と受け渡しの窓口へ渡す |
+| `Composition/Screens/` | `ScreenFeed`・`ScreenHub`・`ScreenAccess`・`…Snapshot`・`…View` | 画面へ送る様子（下の「画面へ送る様子」） |
+
+構成を比べるシミュレーション（`tools/FlowHub.LayoutSimulator`）のための入り口も、`FlowHubSystem` にあります。
+
+- `Subscribe`：組み立てたあとに、数字を集める購読を足します。
+- `WhenSimulatorIdleAsync`：時刻を手で進めたあと、仮の相手が通知し終えるまで待ちます。
+- `UseWorkEquipmentTimings`：ワークの加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にします。
+
+## HTTP の窓口
+
+窓口は、`Composition/` の `…Endpoints.cs` にあります。URL と返す言葉（`{ "result": "…" }`）は、それぞれのファイルの先頭のコメントに書いてあります。画面の仕様は [docs/screens.md](../../docs/screens.md) です。
+
+| ファイル | URL の始まり | 受け持ち | 見るためのパーミッション |
+|---|---|---|---|
+| `SystemEndpoints.cs` | `/system` | 運転状態（停止とスタート）を読む、切り替える | `viewMap` |
+| `TransportEndpoints.cs` | `/transports` | 搬送の取りやめ、中断した搬送のやり直しと取りやめ、許可の出し直し | `viewTransports` |
+| `AgvOperationEndpoints.cs` | `/agvs/{id}` | 緊急停止、アラームクリア、位置リセット、コントロールステータス、マニュアルの動作 | `viewMap` |
+| `AgvRegistrationEndpoints.cs` | `/agv-registrations` | AGV の登録を加える・変える・そろえる・消す | `viewAgvs` |
+| `FleetEndpoints.cs` | `/agv-types` | AGV の種類を加える・変える・消す | `viewAgvs` |
+| `ConsumableEndpoints.cs` | `/devices/{id}`・`/consumables` | ストッカーの設定、出庫、手直し、これまでの動き、在庫の手入力、指名 | `viewDevices`・`viewStation`・`viewConsumables` |
+| `ConfigurationEndpoints.cs` | `/configuration` | 消耗品の構成（加工の種類、消耗品の種類、プレートの種類、品種、装置、ステーション、入庫の予定） | `viewConsumableConfig` |
+| `WorkSettingsEndpoints.cs` | `/configuration` | ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ、形ごとのキャリアの種類、入庫の指定をするもと） | `viewConsumableConfig` |
+| `WorkEndpoints.cs` | `/works/{id}` | 入庫の指定、優先度の変更、仮の ID を直す、取り除いた、所在の手直し、加工のリクエストの出し直し | `viewWorks` |
+| `MapDraftEndpoints.cs` | `/map` | マップの下書きを読む・保存する・検証する・公開する、受け渡しパネルのキャリアの高さを入れる | `viewMapEdit` |
+| `UserLoginEndpoints.cs` | `/identity/user` | ログイン、パスワード、利用者、ロールとパーミッション、ログアウト | 利用者とロールは `viewUsers` |
+| `SetupEndpoints.cs` | `/identity/setup` | 初期設定（最初の管理者を作る） | 初期設定のパスワード |
+
+- AGV との通信の窓口（`/agv/{id}/…`）は、[FlowHub.Gateway](../FlowHub.Gateway/README.md) にあります。`MapEndpoints` が、交通整理の入り口（`AgvLink`）と `GatewayAlerts` を渡して開きます。
+- パーミッションの確かめは、`UserLoginEndpoints` の2つの拡張メソッドで付けます。`RequirePage("view…")` は、画面を見るパーミッションを確かめます。`RequireScreenCommand("…")` は、操作ごとのパーミッションと CSRF トークンを確かめます。
+- 断ったときは、何も変えずに、結果の言葉を返します。頼みの形が正しくないとき（名前が空、個数が1未満など）は 400 です。
+- 窓口の道を足したら、Vite の設定（`frontend/vite.config.ts`）と [docs/development.md](../../docs/development.md) の図も直します。
+
+## 画面へ送る様子
+
+画面へは、SignalR のハブ（`/hubs/screen`。`ScreenHub`）で、様子を丸ごと送ります。画面からの操作は、HTTP の窓口を通します。
+
+- `ScreenFeed` は、様子を10種類に分けて持ちます。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works` です。
+- 後始末のたびに、読み元（`ScreenSources`。`FlowHubSystem` の `ReadAgvs` など）を読み直し、変わった種類だけ番号を進めて送ります。画面は、古い番号の様子を捨てます。
+- 送る前に、`ScreenAccess.Project` が、つないでいる利用者のパーミッションで中身を絞ります（例：`viewMap` だけの利用者には、AGV の様子から搬送を外す）。画面がつないだときの最初の様子も、同じ絞り方です。
+- 送る形は `Composition/Screens/` の `…Snapshot`（番号つきの丸ごと）と `…View`・`…Wire`（中の1件）です。コンテキストの公開の形を、画面の言葉（`"idle"`、`"auto"` など）に写します。
+- 送れなかったときは、警告をログに残して続けます。画面は、次に変わったときか、つなぎ直したときに最新の様子を受け取ります。
+
+## 購読者（イベントを文にするもの）
+
+`Subscriptions.cs` の `ApiSubscriptions.Register` に、組み立てが購読するイベントを、1行ずつ明示的に書いてあります（今は 45 個）。
+
+- 1つのイベントに、1つの購読者のクラス（`…Notifier`。`IEventSubscriber<TEvent>`）があります。ログに残し（`EventId`・`CorrelationId`・`CausationId` つき）、画面のメッセージ（`INoticeBoard.PostAsync`）に、題、文、見せる相手（`NoticeAudience.WithPermission("view…")`）を付けて残します。
+- ログだけに残すものは `…Logger` です（`AgvDetouredLogger`、`PlanningDecidedLogger`、`WorkTransportRequestedLogger`。選んだ理由を残す）。
+- `AgvAutoRegisteredNotifier` だけは、知らせたあとに AGV の登録の様子を読み直します（`FleetCatalog.ReloadAsync`）。
+- 購読者は、状態を変えず、別のイベントも出しません。画面へ送るのは、イベントを届け終えたあとの後始末です。
+- イベントを足したら、公開する側のコンテキストの Contracts にイベントを足し、ここに購読者のクラスと `Register` の1行を足し、`tests/FlowHub.Api.Tests/WarningSubscriptionsTests.cs` にテストを足します。
+
+## 仮の相手（本物の通信ができるまで）
+
+装置・ステーション・上位システムとの通信の形は、まだ決まっていません（[docs/open-issues.md](../../docs/open-issues.md)）。それまでは、次の3つで代わりをします。
+
+- 消耗品の装置・ステーション・上位システム：[FlowHub.Simulator](../FlowHub.Simulator/README.md) の `EquipmentSimulator`。通知は `ConsumablesSimulationTarget` が消耗品の管理へ渡します。
+- ワークを扱う装置とローダー：`WorkEquipmentSimulator`。
+  - 受け渡しの許可を受けたら、装置の受け渡しの待ち時間のあとに、完了を知らせます。
+  - 装置からワークを積み終えたら、その装置の「受け入れできる」を知らせます。
+  - 加工のリクエストを受け、加工の待ち時間のあとに「加工が終わった」を知らせます。
+  - ローダーに出庫したワークは、取り出す待ち時間のあとに「取り出された」と「出庫を受け入れできる」を知らせます。
+  - 起動したときは、装置の「受け入れできる」とローダーの「出庫を受け入れできる」を知らせます。
+  - 設定の間隔（`Simulator:WorkEntryInterval`）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせます（ID は `SIM-000001` からの通し番号）。
+- 振り分け：`TransferGatewayRouter`。
+
+本物の通信ができたら、`FlowHubSystem.StartAsync` で渡しているポートの実装（`ITransferGateway`、`IStationGateway`、`IUpstreamGateway`、`IWorkProcessingGateway`）を、Gateway の実装に差し替えます。
+
+## 設定（appsettings の項目）
+
+`FlowHubSettings.Read` が読みます。書いていないものは既定値です。
+
+| 項目 | 中身 | 既定 |
+|---|---|---|
+| `Database:Provider`・`ConnectionString`・`SqliteDirectory` | DB の種類（`PostgreSql` か `Sqlite`）、PostgreSQL の接続文字列、SQLite のフォルダー | `PostgreSql`、なし、`data` |
+| `Traffic:Planning` | 全台の計画のオプション（交通整理の `TrafficPlanningOptions`） | 交通整理の既定 |
+| `Traffic:AgvEndpoints:CommandWait` | AGV がコマンドを取りに来たときに待つ時間 | 25秒 |
+| `Simulator:…` | 仮の相手の待ち時間（[FlowHub.Simulator](../FlowHub.Simulator/README.md) の表） | 表のとおり |
+| `InitialData:Path` | 開発用の初期データのファイル（アプリのフォルダーからの場所） | なし（入れない） |
+| `System:StartOnLaunch` | 起動したらすぐスタートにするか（開発用） | `false`（停止から始める） |
+| `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか | 200 |
+| `Map:MinimumCrossDistanceMm` | マップの検証で、十字の交点の間に求める最小の距離 | Map の既定 |
+| `Consumables:HistoryRetentionDays` | 消耗品のこれまでの動きを残す日数（1以上） | 365 |
+| `External:CallTimeout` | 外部との通信を待つ時間 | 10秒 |
+| `Station:PickTimeout` | ステーションが出す消耗品の ID を返すのを待つ時間 | 30秒 |
+| `Dispatching:TransferOverdueAfter` | 受け渡しが終わらないと知らせるまでの時間 | 5分 |
+| `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
+| `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
+| `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |
+
+- 待つ時間（`External:CallTimeout` など3つ）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面で知らせます（`TimeoutSetting`）。
+- `Identity:` の項目のうち、ロックとパスワードの長さは、`UserLoginEndpoints` と `SetupEndpoints` が窓口を開くときに読みます。
+- 開発用の設定（`appsettings.Development.json`）は、SQLite、初期データ、起動したらスタート、ワークの入庫が2分ごと、です。
+
+## 初期データ
+
+`InitialData/initial-data.json` は、開発用の見本です。中身は、マップ、AGV の種類と AGV、消耗品の構成（`consumables`）、ワークの設定（`works`：サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ、形ごとのキャリアの種類）です。
+
+- `InitialDataSeeder.SeedIfEmptyAsync` が、DB が空のときだけ入れます。
+- 中身が正しくなければ、問題をログに残して、起動を止めます。
+- 見本の中身の説明は、[docs/development.md](../../docs/development.md) にあります。
+
+## テスト
+
+テストは `tests/FlowHub.Api.Tests` にあります。
+
+```
+dotnet test --project tests/FlowHub.Api.Tests
+```
+
+| ファイル | 確かめること |
+|---|---|
+| `FlowHubSystemTests.cs` | 組み立てて起動し、HTTP の窓口とハブを通して確かめる（SQLite のファイルと、本物の HTTP サーバーを使う） |
+| `InitialDataTests.cs` | 初期データの検証と、入れたあとの動き |
+| `WarningSubscriptionsTests.cs` | 購読者がイベントをログと画面のメッセージにすること |
+| `ScreenFeedTests.cs`・`ScreenAccessTests.cs`・`AgvSnapshotTests.cs`・`WorksViewTests.cs` | 画面へ送る様子の番号の進め方、絞り方、形 |
+| `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工 |
+| `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
+
+- 時刻を進めるテストは、`ManualTimeProvider`（テストのプロジェクトにある）を使います。
+- PostgreSQL を使う統合テスト（`tests/FlowHub.IntegrationTests`）と、応答時間を測るテスト（`tests/FlowHub.PerformanceTests`）は、別のプロジェクトです（[AGENTS.md](../../AGENTS.md)）。

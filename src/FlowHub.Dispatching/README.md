@@ -1,55 +1,89 @@
 # 配車（FlowHub.Dispatching）
 
-搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-06 時点のコードから描いています。
+搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Dispatching`、公開の型 `FlowHub.Dispatching.Contracts`
 - DB：スキーマ `dispatching`（`agv_types`、`agvs`、`charging_defaults`）。AGV の種類の充電の値、AGV のキャリアの種類、充電の既定値を残します。搬送と待ち行列はメモリーにだけ持ちます（再起動したら、頼んだ側が判断し直して頼み直す）。
+- 全体の話は、ここには書き写しません。コンテキストの間の依存は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」、仕様は [docs/domain.md](../../docs/domain.md) の「配車」「搬送の流れ」「急ぎの搬送への付け替え」「充電」、全体の図は [docs/diagrams/](../../docs/diagrams/README.md) にあります。
 
 ## システム構成
 
 ```mermaid
 flowchart LR
-    ToolPlanning["FlowHub.ToolPlanning<br/>（消耗品の搬送を頼む・取りやめる）"]
-    Consumables["FlowHub.Consumables<br/>（受け渡しの完了を伝える、<br/>許可を出してよいかを読む）"]
-    Api["FlowHub.Api<br/>（運転状態、搬送の一覧の操作、<br/>AGV の登録、画面への様子）"]
-    Simulator["FlowHub.Simulator"]
+    Planning["FlowHub.ToolPlanning、FlowHub.WorkPlanning<br/>（搬送を頼む・取りやめる、距離の見積もり）"]
+    Holders["FlowHub.Consumables、FlowHub.Works<br/>（受け渡しの完了を伝える、<br/>許可を出してよいかを読む）"]
+    Equipment["FlowHub.Equipment<br/>（取りやめを聞いて、出した許可を忘れる）"]
+    Api["FlowHub.Api<br/>（運転状態、搬送の一覧の操作、<br/>AGV の登録、マップの公開、画面への様子）"]
 
     subgraph dispatching["FlowHub.Dispatching"]
-        Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>TransportOrder、TransportId、TransportPriority、イベント"]
-        Service["Application<br/>DispatchingService、DispatchingRegistry、Subscriptions"]
-        Domain["Domain<br/>Transport、TransportQueue、AgvDispatch、AgvCharging、<br/>AgvAssigner、UrgentReassignment、Unassignable、PathDistance"]
-        Repo["Infrastructure<br/>DbDispatchingRegistryRepository"]
+        Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>TransportOrder、AgvTransportOrder、TransportId、<br/>TransportPriority、TransferReadiness、イベント"]
+        Service["Application<br/>DispatchingService、DispatchingRegistry、<br/>DispatchingSubscriptions"]
+        Domain["Domain<br/>Transport、TransportQueue、AgvDispatch、AgvCharging、<br/>AgvAssigner、UrgentReassignment、Unassignable、<br/>ParkingPlanner、ChargingPortSelector、PathDistance"]
+        Repo["Infrastructure<br/>DispatchingDatabase、DbDispatchingRegistryRepository"]
     end
 
-    Traffic["FlowHub.Traffic.Contracts<br/>（AGV を動かす、AGV の様子）"]
-    Map["FlowHub.Map.Contracts"]
-    BB["FlowHub.BuildingBlocks"]
-    DB[("スキーマ dispatching")]
+    Traffic["FlowHub.Traffic.Contracts<br/>（ITrafficService：AGV を動かす、AGV の様子）"]
+    Map["FlowHub.Map.Contracts<br/>（IMapStore：公開中のマップ）"]
+    BB["FlowHub.BuildingBlocks<br/>（IEventPublisher、IEventSubscriber）"]
+    DB[("スキーマ dispatching<br/>agv_types、agvs、charging_defaults")]
 
-    ToolPlanning -->|"IDispatchingService"| Contracts
-    Consumables --> Contracts
-    Api --> Contracts
-    Simulator --> Contracts
+    Planning -->|"IDispatchingService"| Contracts
+    Holders -->|"IDispatchingService"| Contracts
+    Equipment --> Contracts
+    Api -->|"DispatchingService、IDispatchingRegistry"| Service
     Service -.実装.-> Contracts
     Service --> Domain
     Service --> Traffic
     Service --> Map
     Service --> BB
     Service --> Repo --> DB
-    Traffic -.イベント（着いた、キャリア、止まった、充電残量など）.-> Service
-    Contracts -.イベント（受け渡しの許可、完了、中断、取りやめなど）.-> ToolPlanning
-    Contracts -.イベント.-> Consumables
+    Traffic -.イベント（着いた、キャリア、止まった、異常、充電残量など）.-> Service
+    Contracts -.イベント（受け渡しの許可、完了、中断、取りやめなど）.-> Planning
+    Contracts -.イベント.-> Holders
+    Contracts -.イベント（TransportCanceled）.-> Equipment
     Contracts -.イベント.-> Api
 ```
 
 - 要求には、要求元、運ぶものの参照（中身のわからない ID）、搬送元と搬送先、キャリアの種類、優先度、必要時刻を持たせます。公開するイベントには要求元を入れ、各コンテキストは自分の頼んだ搬送のイベントだけを扱います。
+- ほかのコンテキストは `IDispatchingService` だけを使います。運転状態、AGV の登録、搬送の一覧、中断した搬送の操作は `DispatchingService` の公開メソッドで、組み立て（`FlowHub.Api`）だけが呼びます。
+- 交通整理への頼みは `ITrafficService`、マップは `IMapStore`、時刻とタイマーは `TimeProvider` を、コンストラクターで受け取ります。
+
+### 公開しているもの（Contracts）
+
+| 種類 | 型 | 中身 |
+|---|---|---|
+| 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`）、取りやめる（`CancelTransportAsync`、`CancelAsync`）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
+| 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
+| 頼みの形 | `TransportOrder`、`AgvTransportOrder` | 受け渡しパネルからの搬送と、ものを積んだまま止まった AGV からの搬送 |
+| 値の型 | `TransportId`、`CarrierTypeId`、`TransportPriority`（`First`、`Rank(n)`、`Unranked`）、`TransportPriorityOrder`、`TravelDistance`、`DistanceStart`、`ChargePercent` | 作るときに検証します |
+| 結果 | `TransportCancelResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
+| 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
+
+公開するイベント（`DispatchingEvents.cs`）は、次の12個です。
+
+| イベント | いつ |
+|---|---|
+| `TransferPermissionRequested` | 受け渡しの段階に入った（要求元に、相手へ許可を出してほしい） |
+| `TransferOverdue` | 受け渡しを始めてから決めた時間を過ぎても、完了が届かない（受け渡しごとに1回） |
+| `TransportCompleted` | 搬送が完了した |
+| `TransportCanceled` | 割り当てたあとの搬送を取りやめた（積んだままか、所在がわからなくなったかを持つ） |
+| `TransportInterrupted` | AGV の異常か、経路がなくて中断した |
+| `TransportReassigned` | 急ぎの搬送のために、まだ積んでいない AGV を付け替えた |
+| `TransportUnassignable` | 割り当て待ちの搬送に、運べる AGV がいない（わけが変わるたびに1回） |
+| `TransportReportMismatched` | 搬送の段階と合わない知らせが届いた（状態は変えない） |
+| `MoveBlocked` | 予約が取れずに止まっている |
+| `NoChargingPortAvailable` | 行ける充電ポートがない |
+| `NoParkingSpace` | 停止にしたとき、止める先が空いていなかった |
+| `OperationStarted` | 運転状態がスタートになった |
+
+購読するイベントは、交通整理の9個です（`Application/Subscriptions.cs` に明示）：`AgvArrived`、`CarrierLowered`、`CarrierRaised`、`AgvStopped`、`AgvResumed`、`AgvFaulted`、`AgvPositionResetCompleted`、`AgvBatteryChanged`、`ChargingPortReleased`。
 
 ## ユースケース
 
 ```mermaid
 flowchart LR
-    ToolPlanningA["搬送計画"]
-    ConsumablesA["消耗品の管理"]
+    PlanningA["搬送計画<br/>（消耗品、ワーク）"]
+    HoldersA["消耗品の管理、ワークの管理"]
     Operator["運用（画面）"]
     TrafficA["交通整理（イベント）"]
     Timer["タイマー"]
@@ -68,23 +102,35 @@ flowchart LR
         U11(["運転状態をスタート・停止にする<br/>（停止で待機パネルへ止める）"])
         U12(["受け渡しの許可をいま出してよいかを答える"])
         U13(["経路の距離を見積もる"])
+        U14(["急ぎの搬送へ、まだ積んでいない<br/>AGV を付け替える"])
+        U15(["AGV を登録する・外す、<br/>キャリアと充電の値を変える"])
+        U16(["コントロールステータスを切り替える"])
+        U17(["停止中だけマップを公開させる"])
     end
 
-    ToolPlanningA --> U1
-    ToolPlanningA --> U2
-    ToolPlanningA --> U3
-    ToolPlanningA --> U13
-    ConsumablesA --> U7
-    ConsumablesA --> U12
+    PlanningA --> U1
+    PlanningA --> U2
+    PlanningA --> U3
+    PlanningA --> U13
+    HoldersA --> U7
+    HoldersA --> U12
     Operator --> U3
     Operator --> U9
     Operator --> U11
+    Operator --> U15
+    Operator --> U16
+    Operator --> U17
     TrafficA --> U6
     TrafficA --> U10
     U1 -.include.-> U4
     U4 -.extend.-> U5
+    U4 -.extend.-> U14
     Timer --> U8
 ```
+
+- 割り当てをやり直すきっかけは、搬送を頼まれた、搬送が終わった・取りやめた、AGV が空いた（アラームクリア、位置リセットの完了、コントロールステータスの切り替え）、充電残量がわかった・回復した、スタートにした、です。どれも `AssignWaitingAsync` を通ります。
+- 急ぎの搬送への付け替えは、待機中の AGV で割り当てられなかったときだけ試します。外せるのは、搬送元へ移動の段階で、一時停止中でなく、取りやめを頼まれておらず、まだ一度も外されていない搬送です（`Transport.CanBeReleased`）。外す搬送は、優先度が一番低いもの、同じなら急ぎの搬送元に近い AGV の順に選びます（`UrgentReassignment.Choose`）。
+- 停止中は、割り当て、充電に向かわせること、次のコマンドを出すことをしません。取りやめに要るコマンドだけは出します。
 
 ## ドメインモデル
 
@@ -96,6 +142,14 @@ classDiagram
         TransportStage 段階
         AgvSerialNumber? 割り当てた AGV
         TransportStage? 中断した段階
+        bool 一時停止中
+        bool 外してよい
+        Assign(AGV)
+        Release()
+        RequestCancel()
+        Interrupt()
+        Retry(キャリアが上がっているか)
+        CancelInterrupted()
     }
     class TransportRequest {
         string 要求元
@@ -105,6 +159,7 @@ classDiagram
         CarrierTypeId キャリアの種類
         TransportPriority 優先度
         DateTimeOffset 必要時刻
+        AgvSerialNumber? 搬送元の AGV
         bool 降ろしたあとも積んだまま
         TransportId? 積んだ搬送（AGV から）
     }
@@ -114,7 +169,14 @@ classDiagram
     }
     class TransportQueue {
         <<待ち行列：優先度 → 必要時刻 → 頼まれた順>>
-        割り当てられなければ、急ぎの搬送へ付け替える()
+        Add(頼み)
+        Cancel(番号)
+        AssignWaiting(候補) 割り当てと付け替え
+    }
+    class Assignment {
+        Transport 割り当てた搬送
+        TransportAction[] 頼むこと
+        Transport? 外した搬送
     }
     class TransportStage {
         <<enumeration>>
@@ -132,6 +194,11 @@ classDiagram
         RaisingForRetry
         Canceled
     }
+    class PauseReason {
+        <<enumeration>>
+        AgvStopped
+        OperationStopped
+    }
     class TransportAction {
         <<Transport が返すやること>>
         MoveAgv・LowerCarrier・RaiseCarrier・
@@ -144,6 +211,14 @@ classDiagram
         CarrierTypeId キャリアの種類
         ChargingPolicy 充電の値
         bool 積んでいる
+        CandidateFrom(交通整理の様子)
+    }
+    class AgvCandidate {
+        <<割り当ての候補>>
+        bool 待機中
+        bool 付け替えてよい
+        int 充電残量
+        long 累計の走行距離
     }
     class AgvCharging {
         ChargingState 状態
@@ -162,6 +237,18 @@ classDiagram
     class TransportPriority {
         <<First・Ranked(n)・Unranked>>
     }
+    class AgvAssigner {
+        <<純粋な関数>>
+        Choose(候補) 近い AGV を選ぶ
+    }
+    class UrgentReassignment {
+        <<純粋な関数>>
+        Choose(搬送中の AGV) 付け替える AGV と外す搬送
+    }
+    class Unassignable {
+        <<純粋な関数>>
+        Of(AGV の様子) 運べる AGV がいるか
+    }
     class TransferReadiness {
         <<enumeration>>
         Ready
@@ -172,22 +259,81 @@ classDiagram
     }
 
     TransportQueue "1" o-- "*" Transport : 割り当て待ち
+    TransportQueue ..> Assignment : 返す
+    TransportQueue ..> AgvAssigner : 待機中の AGV から選ぶ
+    TransportQueue ..> UrgentReassignment : 選べなければ付け替える
     Transport "1" *-- "1" TransportRequest
     TransportRequest --> TransferPoint
     TransportRequest --> TransportPriority
     Transport --> TransportStage
+    Transport --> PauseReason : 一時停止の理由
     Transport ..> TransportAction : 状態を進めて返す
     AgvDispatch "1" o-- "0..1" Transport : 割り当てている
     AgvDispatch "1" *-- "1" AgvCharging
+    AgvDispatch ..> AgvCandidate : 作る
+    AgvAssigner ..> AgvCandidate
+    UrgentReassignment ..> AgvCandidate
     AgvCharging --> ChargingState
     Transport ..> TransferReadiness : 許可を出してよいか
 ```
 
-- 判断（割り当て、運べる AGV がいるか、充電ポートの選び方、待機パネルの選び方）は Domain の純粋な関数で行い、交通整理への頼みとイベントは `DispatchingService` が行います。
+- 判断は Domain の純粋な関数で行い、交通整理への頼みとイベントは `DispatchingService` が行います。
+
+| 判断 | どこ |
+|---|---|
+| 搬送の状態遷移と、次に頼むこと | `Transport`（`TransportAction` の一覧を返す） |
+| 待ち行列の順と、割り当て | `TransportQueue.AssignWaiting`、`AgvAssigner.Choose` |
+| 急ぎの搬送への付け替え | `UrgentReassignment.Choose`、`Transport.CanBeReleased`、`AgvCandidate.CanBeReassignedTo` |
+| 運べる AGV がいるか | `Unassignable.Of`（`WaitingFor` を返す） |
+| 充電に向かう・戻す | `AgvCharging`（`ChargingDecision` を返す）、`ChargingPolicy` |
+| 向かう充電ポート | `ChargingPortSelector.Choose` |
+| 停止にしたときに止める先 | `ParkingPlanner` |
+| 一時停止の外し方 | `TransportResumption.Resume` |
+| 経路の距離（目安） | `PathDistance`（マップの版ごとに、つながりを1回だけ組み立てる） |
+
+### ロックと後始末
+
+- `DispatchingService` は、1つの `SemaphoreSlim`（`_gate`）で、処理を1つずつ順に行います。非同期の入り口は `RunAsync` を通り、同期の入り口（`RegisterAgv`、`ListTransports`、`TransferReadinessOf` など）は `_gate.Wait()` で同じロックを取ります。
+- ロックの中から、交通整理（下のコンテキスト）を呼びます。順番は「配車 → 交通整理」です。交通整理は配車を呼びません（イベントで知らせます）。
+- イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEventBus` は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
+- 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外す、交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
+- 割り当てのあとは、いつも `NoticeUnassignableAsync` で、運べる AGV がいない搬送を確かめます。
+- マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。公開の処理そのものは、ロックの外で行います。
+
+### メモリーに持つ状態
+
+| 状態 | 中身 |
+|---|---|
+| `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
+| `_transports` | 頼まれた搬送（番号から引く） |
+| `_agvs` | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか） |
+| `_cargoHolders` | 積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV |
+| `_unassignableNoticed` | 運べる AGV がいないと知らせた搬送と、そのわけ |
+| `_transferTimers` | 受け渡しが終わらないと知らせるタイマー |
+| `_running`、`_mapPublications` | 運転状態と、公開中のマップの数 |
+
+再起動すると、これらはなくなります。AGV の登録（DB）は組み立てが読み直して `RegisterAgv` で渡し、搬送は頼んだ側が頼み直します。
+
+### タイマー
+
+- 受け渡しが終わらないと知らせるタイマーだけです。受け渡しの許可を頼むたびに、`TimeProvider.CreateTimer` で搬送ごとに作り直します（`StartTransferTimer`）。
+- 時間は `TransferOverdueAfter`（既定5分。組み立てが設定から渡す）です。
+- 古いタイマーは番号で見分けます。時間が過ぎたとき、同じ受け渡しの段階のままなら、`TransferOverdue` を1回だけ公開します。
+
+### DB
+
+| テーブル | 中身 |
+|---|---|
+| `agv_types` | AGV の種類と、充電に向かう値・割り当てに戻す値 |
+| `agvs` | AGV と、使う AGV の種類・キャリアの種類 |
+| `charging_defaults` | システム全体の充電の既定値（設定していなければ 20% と 80%） |
+
+- 入り口は `DispatchingDatabase`（`Infrastructure`）です。決まりごと（値の確かめ、既定値で埋める、使っている種類は消さない）は `DispatchingRegistry` が持ち、`DbDispatchingRegistryRepository` は読み書きだけをします。
+- マイグレーションは `Infrastructure/Migrations` にあります（作り方は [AGENTS.md](../../AGENTS.md)）。
 
 ## オブジェクト
 
-ST0001 から AA0001 へ届ける搬送 #12 を AG0001 が運んでいて、搬送 #13 が割り当て待ちの瞬間です（値は例）。
+ST0001 から AA0001 へ届ける搬送 #12 を AG0001 が運んでいます。優先度の高い搬送 #14 が来たので、搬送元へ向かっていた AG0002 を #13 から付け替え、#13 は割り当て待ちに戻した瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -201,7 +347,7 @@ classDiagram
         要求元 = consumables
         運ぶものの参照 = T-0101
         キャリアの種類 = tool-carrier
-        優先度 = Ranked(1)
+        優先度 = Ranked(2)
         必要時刻 = 10:02
     }
     class src12["搬送元 : TransferPoint"] {
@@ -212,13 +358,28 @@ classDiagram
     }
     class t13["#13 : Transport"] {
         段階 = Waiting
+        優先度 = Unranked
+        外されたことがある = true
+    }
+    class t14["#14 : Transport"] {
+        段階 = MovingToSource
+        優先度 = Ranked(1)
+        割り当てた AGV = AG0002
     }
     class queue["待ち行列 : TransportQueue"]
     class a1["AG0001 : AgvDispatch"] {
         キャリアの種類 = tool-carrier
-        積んでいる = true
+        積んでいる = false
     }
     class c1["AG0001 : AgvCharging"] {
+        状態 = PendingAfterTransport
+        充電残量 = 18
+    }
+    class a2["AG0002 : AgvDispatch"] {
+        キャリアの種類 = tool-carrier
+        積んでいる = false
+    }
+    class c2["AG0002 : AgvCharging"] {
         状態 = Normal
         充電残量 = 72
     }
@@ -228,5 +389,33 @@ classDiagram
     r12 --> dst12
     a1 o-- t12
     a1 *-- c1
+    a2 o-- t14
+    a2 *-- c2
     queue o-- t13
 ```
+
+- #13 は一度外されたので、もう外されません。AG0001 は充電に向かう値を下回りましたが、搬送の途中なので、#12 を終えてから充電ポートを探します。
+- 「積んでいる」は、搬送を取りやめて、ものを積んだまま止まっているときだけ true です（搬送の途中で積んでいることは、搬送の段階でわかります）。
+
+## テスト
+
+テストは `tests/FlowHub.Dispatching.Tests` にあります。流し方は、次のとおりです。
+
+```powershell
+dotnet test --project tests/FlowHub.Dispatching.Tests
+```
+
+| ファイル | 確かめること |
+|---|---|
+| `TransportTests`、`InterruptedTransportTests` | 搬送の状態遷移、取りやめ、一時停止、中断したあとのやり直しと取りやめ |
+| `TransportQueueTests`、`AgvAssignerTests`、`UnassignableTests` | 待ち行列の順、割り当て、急ぎの搬送への付け替え、運べる AGV がいるか |
+| `AgvChargingTests`、`ChargingPolicyTests`、`ChargingPortSelectorTests` | 充電の判断と、充電ポートの選び方 |
+| `ParkingPlannerTests`、`TransferReadinessTests` | 止める先の決め方、許可を出してよいかの決まり |
+| `DispatchingServiceTests` | 窓口を通した流れ（交通整理の偽物 `FakeTraffic` と、イベントを記録する偽物を使う） |
+| `DispatchingParkingTests`、`DispatchingChargingPortTests`、`DispatchingSpecialTransferTests`、`DispatchingDistanceTests` | 複数台での停止、充電ポートの取り合い、特殊消耗品受け渡しパネル、距離の見積もり（`FakeFleetTraffic` を使う） |
+| `DispatchingSubscriptionsTests` | 交通整理のイベントの購読 |
+| `DispatchingRegistryTests` | DB に残す登録（メモリ上の SQLite） |
+
+- Domain のテストは、偽物を使わずに型と関数を直接呼びます。
+- 時刻は `TimeProvider` の偽物で渡します。タイマーを進めるテストは `ManualTimeProvider`（テストのプロジェクトにある）を使います。実時間は待ちません。
+- PostgreSQL での確かめは `tests/FlowHub.IntegrationTests`、応答時間は [tests/FlowHub.PerformanceTests](../../tests/FlowHub.PerformanceTests/README.md) です。

@@ -1,59 +1,74 @@
 # シミュレーター（FlowHub.Simulator）
 
-本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装します（コンテキストではありません）。頼まれたら、設定の待ち時間のあとに、いつも頼んだとおりに完了を通知します。AGV のシミュレーターではありません（AGV は本物か、別の道具で動かします）。2026-12-06 時点のコードから描いています。
+本物の通信ができるまで、消耗品の装置・ステーション・上位システムのポートを仮に実装します（コンテキストではありません）。頼まれたら、設定の待ち時間のあとに、いつも頼んだとおりに完了を通知します。AGV のシミュレーターではありません（AGV は本物か、別の道具 `tools/FlowHub.AgvSimulator` で動かします）。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：`FlowHub.Simulator`
 - DB：持ちません（シミュレーターのデータが本番と混ざらないよう、DB の接続先は環境ごとに分けます）。
+- 参照するのは、消耗品の管理・Equipment・配車の Contracts だけです（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。**ワークの管理は参照しません。** ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）の中にあります。
+- 頼みごとの表（何を頼まれたら、何をするか）は、[docs/development.md](../../docs/development.md) の「シミュレーター（装置・ステーション・上位システム）」にもあります。
 
 ## システム構成
 
 ```mermaid
 flowchart LR
+    Desk["FlowHub.Equipment<br/>受け渡しの窓口（TransferDesk）"]
     Consumables["FlowHub.Consumables<br/>（ポートを呼ぶ）"]
 
     subgraph simulator["FlowHub.Simulator"]
-        Sim["EquipmentSimulator<br/>ITransferGateway（Equipment）・IStationGateway・IUpstreamGateway を実装"]
+        Sim["EquipmentSimulator<br/>ITransferGateway（Equipment）・<br/>IStationGateway・IUpstreamGateway（Consumables）を実装"]
         Target["ISimulationTarget<br/>（通知を返す先）"]
         Options["SimulatorOptions<br/>（待ち時間、補充を入れるステーション）"]
     end
 
-    Api["FlowHub.Api<br/>（ConsumablesSimulationTarget で消耗品の管理につなぎ、<br/>通知のあとに後始末を呼ぶ）"]
+    Api["FlowHub.Api<br/>（TransferGatewayRouter で消耗品の受け渡しを振り分け、<br/>ConsumablesSimulationTarget で消耗品の管理につなぎ、<br/>通知のあとに後始末を呼ぶ）"]
     Clock["TimeProvider"]
 
-    Consumables -->|"受け渡しの許可、出庫、補充、<br/>プレート、出す ID を頼む"| Sim
+    Desk -->|"受け渡しの許可<br/>（Api の振り分けを通って届く）"| Sim
+    Consumables -->|"出庫、補充、プレート、<br/>出す ID を頼む"| Sim
     Sim -->|"待ち時間のあと、完了を通知"| Target
     Api -.実装.-> Target
-    Target --> Consumables
+    Target -->|"受け渡しの完了"| Desk
+    Target -->|"ほかの通知"| Consumables
     Sim --> Options
     Sim --> Clock
 ```
 
 - 参照するのは組み立て（FlowHub.Api）だけです。本物の通信ができたら、Gateway の実装に差し替えます（組み立てで設定して差し替える）。
+- 受け渡しの許可は、Equipment の受け渡しの窓口が出します。組み立ての `TransferGatewayRouter` が、ワークの受け渡しでないものを、このシミュレーターへ渡します。
+- 受け渡しの完了は、`ISimulationTarget` を通って、受け渡しの窓口へ返します（窓口が、許可を出した要求元へイベントで届けます）。
 - 時刻は `TimeProvider` から取るので、テストでは時間を進めて動かせます。
 
 ## ユースケース
 
 ```mermaid
 flowchart LR
+    DeskA["受け渡しの窓口（Equipment）"]
     ConsumablesA["消耗品の管理"]
+    Fast["早送りのシミュレーション・テスト"]
 
     subgraph simulator["FlowHub.Simulator"]
-        U1(["装置への受け渡しの許可を受け、<br/>待ち時間のあとに受け渡しの完了を知らせる"])
+        U1(["装置への受け渡しの許可を受け、<br/>待ち時間のあとに受け渡しの完了を知らせる<br/>（降ろしたら、ストッカーに入れたと知らせる）"])
         U2(["ステーションへの受け渡しの許可を受け、<br/>完了を知らせる"])
         U3(["出庫を受け、ステーションから出したと知らせる"])
         U4(["補充を受け、入庫の予定を登録して、<br/>ステーションで読んだと知らせる"])
         U5(["プレートを頼まれ、応答し、作って知らせる。<br/>空のプレートの枚数を知らせる"])
         U6(["装置の置き場所のプレートを使い終えたら、<br/>回収を頼む"])
         U7(["出す消耗品の ID を返す（入庫した順）"])
+        U8(["プレートの受け渡しの許可を受け、<br/>完了を知らせる（装置とステーション）"])
+        U9(["空のプレートが足りない知らせを受け、<br/>空のプレートを1枚足す"])
+        U10(["時刻が来た通知を、通知し終えるまで待つ"])
     end
 
-    ConsumablesA --> U1
-    ConsumablesA --> U2
+    DeskA --> U1
+    DeskA --> U2
+    DeskA --> U8
     ConsumablesA --> U3
     ConsumablesA --> U4
     ConsumablesA --> U5
     ConsumablesA --> U7
-    U5 -.extend.-> U6
+    ConsumablesA --> U9
+    U8 -.extend.-> U6
+    Fast --> U10
 ```
 
 ## ドメインモデル
@@ -65,6 +80,9 @@ classDiagram
         予定した通知（時刻つき）
         品種ごとの通し番号
         ステーションごとの空のプレートの知らせの番号
+        回収したプレートを運んでいる搬送
+        Attach(target, afterNotified)
+        WhenIdleAsync()
     }
     class SimulatorOptions {
         TimeSpan 装置の受け渡し（既定 10秒）
@@ -75,10 +93,14 @@ classDiagram
         TimeSpan プレートの応答（既定 5秒）
         TimeSpan プレートを作る（既定 30秒）
         TimeSpan プレートを使う時間（既定 5分）
+        TimeSpan ワークの加工（既定 60秒）
+        TimeSpan ワークを取り出す（既定 30秒）
+        TimeSpan ワークの入庫の間隔（既定 入庫しない）
     }
     class ISimulationTarget {
         <<interface：通知を返す先>>
         ReportTransferCompletedAsync
+        ReportStoredInStockerAsync
         ReportShippedFromStationAsync
         RegisterExpectedArrival
         ReportReadAtStationAsync
@@ -86,15 +108,23 @@ classDiagram
         ReportPlateAnswerAsync
         ReportPlateMadeAsync
         ReportPlateRecoveryRequestedAsync
+        在庫・空のプレート・頼まれたプレート・品種を読む
     }
     class ITransferGateway {
-        <<interface>>
+        <<interface：Equipment>>
+        GrantTransferAsync
     }
     class IStationGateway {
-        <<interface>>
+        <<interface：Consumables>>
+        RequestShipmentAsync
+        RequestPlatesAsync
+        PickAsync
     }
     class IUpstreamGateway {
-        <<interface>>
+        <<interface：Consumables>>
+        RequestReplenishmentAsync
+        NotifyEmptyPlatesShortAsync
+        NotifySetupErrorAsync
     }
 
     EquipmentSimulator ..|> ITransferGateway
@@ -104,6 +134,8 @@ classDiagram
     EquipmentSimulator --> ISimulationTarget
 ```
 
+- `SimulatorOptions` のワークの3つ（加工、取り出す、入庫の間隔）は、このプロジェクトでは使いません。組み立ての `WorkEquipmentSimulator` が、同じ設定から読みます。
+
 ## オブジェクト
 
 搬送 #12 で AA0001 に許可が出て、10秒後に受け渡しの完了を知らせる予定を持っている瞬間です（値は例）。
@@ -112,6 +144,8 @@ classDiagram
 classDiagram
     direction LR
 
+    class desk["受け渡しの窓口 : TransferDesk"]
+    class router["振り分け : TransferGatewayRouter"]
     class sim["シミュレーター : EquipmentSimulator"]
     class opt["設定 : SimulatorOptions"] {
         装置の受け渡し = 10秒
@@ -120,12 +154,80 @@ classDiagram
     }
     class plan["予定 : 受け渡しの完了"] {
         搬送 = 12
-        出し入れした ID = T-0101
+        相手 = 装置 AA0001（降ろす）
+        中身 = ストッカーの T-0101 → スロット 3
         知らせる時刻 = 10:12:13
     }
     class target["返す先 : ConsumablesSimulationTarget"]
 
+    desk --> router : 許可を出す
+    router --> sim : ワークでない受け渡し
     sim --> opt
     sim *-- plan
     plan ..> target : 時刻が来たら知らせる
+    target ..> desk : 受け渡しの完了
 ```
+
+## 主な型と入り口
+
+| ファイル | 型 | 受け持ち |
+|---|---|---|
+| `EquipmentSimulator.cs` | `EquipmentSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
+| `EquipmentSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
+| `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定 |
+
+入り口は3つです。
+
+- `new EquipmentSimulator(options, timeProvider, logger)`：組み立てが作り、ポートとして消耗品の管理と受け渡しの窓口に渡します。
+- `Attach(target, afterNotified)`：通知を返す先と、通知のあとの後処理（ためたイベントを届ける）をつなぎます。消耗品の管理は、このシミュレーターを受け取って作るので、あとからつなぎます。
+- `WhenIdleAsync()`：通知する時刻が来た頼みが、すべて終わるまで待ちます。時刻を手で進めるとき（テスト、早送りのシミュレーション）に、進めたあとで呼びます。
+
+頼まれたときの動きです。
+
+| ポート | 頼み | すること | 待ち時間 |
+|---|---|---|---|
+| `ITransferGateway` | 装置のストッカーの受け渡しの許可 | 頼んだとおりの完了を知らせる。降ろしたら、続けて、指示されたスロットに入れたと知らせる | 装置の受け渡し |
+| `ITransferGateway` | ステーションの受け渡しの許可 | 完了を知らせる。回収したプレートを降ろしたら、空のプレートを1枚増やす | ステーションの受け渡し |
+| `ITransferGateway` | 装置でのプレートの受け渡しの許可 | 完了を知らせる。降ろしたら、使う時間のあとに回収を指示する。積んだら（回収）、プレートの種類を覚える | 装置の受け渡し、プレートを使う時間 |
+| `ITransferGateway` | ステーションでのプレートの受け渡しの許可 | 作ったプレートの中身で完了を知らせる。降ろしたら（返したプレート）、空のプレートを1枚増やす | ステーションの受け渡し |
+| `IStationGateway` | 出庫 | ステーションから出たと知らせる | 出庫 |
+| `IStationGateway` | プレート | 作れるか（在庫と空のプレートがあるか）を応え、作れるなら作って知らせ、空のプレートを1枚減らす | プレートの応答、プレートを作る |
+| `IStationGateway` | 出す消耗品の ID | すぐに、指名したものと、在庫の入庫した順で選んだ ID を返す（足りなければ、あるぶんだけ） | なし |
+| `IUpstreamGateway` | 補充 | 新しい ID（`SIM-品種-連番`）で入庫の予定を登録し、ステーションで読んだと知らせる | 補充 |
+| `IUpstreamGateway` | 空のプレートが足りない | 人が空のプレートを1枚足したことにして知らせる | 補充 |
+| `IUpstreamGateway` | 段取り替えのエラー | ログに残すだけ | なし |
+
+- 消耗品の受け渡しでない中身（ワークなど）が届いたら、例外にします（振り分けの誤り）。
+- 通知が失敗したら、ログに残して、ほかの頼みは続けます。
+- ステーションの在庫と空のプレートを読んで変える処理は、頼まれた順に1つずつ行います（同じ消耗品を2枚のプレートに載せないため）。
+- 空のプレートの知らせの番号は、最初が振り直しの印で、そのあと 1 から続けます。
+- 補充を入れるステーションは、設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目です。
+
+## 設定（appsettings の項目）
+
+`Simulator` の節を、組み立て（FlowHub.Api の `FlowHubSettings`）が読んで渡します。時間は `"00:00:10"` の形で書きます。待ち時間の既定値は、仮の値です。
+
+| 項目 | 中身 | 既定 |
+|---|---|---|
+| `Simulator:DeviceTransferDelay` | 装置に受け渡しの許可を出してから、完了を通知するまで | 10秒 |
+| `Simulator:StationTransferDelay` | ステーションに受け渡しの許可を出してから、完了を通知するまで | 10秒 |
+| `Simulator:ShipmentDelay` | 出庫を頼んでから、「出た」を通知するまで | 10秒 |
+| `Simulator:ReplenishmentDelay` | 補充を頼んでから、入庫するまで | 60秒 |
+| `Simulator:ReplenishmentStation` | 補充を入庫するステーション | なし（ID の順で一番目） |
+| `Simulator:PlateAnswerDelay` | プレートを頼んでから、作れるかを応えるまで | 5秒 |
+| `Simulator:PlateMakeDelay` | 作れると応えてから、できたと知らせるまで | 30秒 |
+| `Simulator:PlateUseDuration` | 装置にプレートを降ろしてから、回収を指示するまで | 5分 |
+| `Simulator:WorkProcessingDelay` | ワークの加工をリクエストしてから、「加工が終わった」まで（`WorkEquipmentSimulator` が使う） | 60秒 |
+| `Simulator:WorkTakeOutDelay` | ローダーに出庫してから、「取り出した」まで（`WorkEquipmentSimulator` が使う） | 30秒 |
+| `Simulator:WorkEntryInterval` | ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない | 0（入庫しない） |
+
+## テスト
+
+テストは `tests/FlowHub.Simulator.Tests` にあります（`EquipmentSimulatorTests.cs`）。
+
+```
+dotnet test --project tests/FlowHub.Simulator.Tests
+```
+
+- 通知を記録する偽物（`RecordingTarget`。`ISimulationTarget`）につなぎ、`ManualTimeProvider` で時刻を進めてから `WhenIdleAsync` を待って、通知の中身と順番を確かめます。実時間は待ちません。
+- ワークの仮の相手（`WorkEquipmentSimulator`）のテストは、`tests/FlowHub.Api.Tests/WorkEquipmentSimulatorTests.cs` にあります。

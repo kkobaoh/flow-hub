@@ -1,9 +1,15 @@
 # 交通整理（FlowHub.Traffic）
 
-パネルの予約、デッドロックの防止、走行の指示の分割と送信、位置の追跡、緊急停止と復旧、コントロールステータス、AGV の状態（位置、充電残量、エラー）を受け持ちます。2026-12-06 時点のコードから描いています。
+パネルの予約、デッドロックの防止、走行の指示の分割と送信、位置の追跡、緊急停止と復旧、コントロールステータス、AGV の状態（位置、充電残量、充電しているか、エラー）を受け持ちます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Traffic`、公開の型 `FlowHub.Traffic.Contracts`
 - DB：スキーマ `traffic`（`agv_types`、`agvs`、`command_numbers`）。AGV の種類、AGV の登録とコントロールステータス、AGV ごとのコマンドの番号を残します。パネルの予約と走行の段階はメモリーにだけ持ちます。
+- 参照してよい相手：`FlowHub.BuildingBlocks`、マップ、ルーティング、全台の経路の計画（どれも Contracts だけ）。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs` です。
+- 全体の話は、ここには書き写しません。次の文書を読みます。
+  - コンテキストの間の依存、設計の観点：[AGENTS.md](../../AGENTS.md)
+  - 仕様：[docs/domain.md](../../docs/domain.md)（「AGV の走行」「デッドロックの防止」「コントロールステータス」「充電しているかの見分け方」）
+  - AGV との通信の形：[docs/agv-protocol.md](../../docs/agv-protocol.md)
+  - 全体の図：[docs/diagrams/](../../docs/diagrams/README.md)
 
 ## システム構成
 
@@ -12,25 +18,26 @@ flowchart LR
     AGV["AGV（現場）"]
     Gateway["FlowHub.Gateway<br/>（AGV との HTTP の窓口）"]
     Dispatching["FlowHub.Dispatching<br/>（搬送で AGV を動かす、<br/>キャリアの上げ下げ、止める）"]
-    Api["FlowHub.Api<br/>（画面からの AGV の操作、<br/>AGV の登録、画面への様子）"]
+    Api["FlowHub.Api<br/>（画面からの AGV の操作、<br/>AGV の登録、マップの公開、画面への様子）"]
 
     subgraph traffic["FlowHub.Traffic"]
-        Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、AgvView、<br/>AgvSerialNumber、ControlStatus、イベント"]
+        Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、ITrafficStore、<br/>AgvView、AgvSerialNumber、ControlStatus、<br/>AgvOutgoingCommand、AgvReport、イベント"]
         Service["Application<br/>TrafficService、AgvLink、TrafficStore"]
-        Domain["Domain<br/>AgvOperation、AgvTravel、PanelReservations、<br/>PassingOrderGate、WaitCycles、ChargingJudge"]
-        Repo["Infrastructure<br/>DbTrafficRepository"]
+        Domain["Domain<br/>AgvOperation、AgvTravel、TravelSection、<br/>PanelReservations、PassingOrderGate、PlanAddition、<br/>WaitCycles、Escapes、WaitGraphs、ChargingJudge、<br/>ManualStepBuilder、RouteGraphFactory、PlanningMapFactory"]
+        Repo["Infrastructure<br/>TrafficDatabase、DbTrafficRepository、<br/>TrafficDbContext"]
     end
 
     Map["FlowHub.Map.Contracts<br/>（今の版、キャリアの高さ）"]
-    Routing["FlowHub.Routing.Contracts<br/>（1台の経路）"]
-    Planning["FlowHub.PathPlanning.Contracts<br/>（全台の計画）"]
+    Routing["FlowHub.Routing.Contracts<br/>（1台の経路、移動コスト）"]
+    Planning["FlowHub.PathPlanning.Contracts<br/>（全台の計画、通る順番、寄り道）"]
     BB["FlowHub.BuildingBlocks<br/>（イベントの公開）"]
     DB[("スキーマ traffic")]
 
     AGV <-->|"HTTP（ロングポーリング、通知）"| Gateway
     Gateway -->|"IAgvLink"| Contracts
     Dispatching -->|"ITrafficService"| Contracts
-    Api --> Contracts
+    Api -->|"ITrafficStore、AgvView"| Contracts
+    Api -->|"TrafficService を作って呼ぶ"| Service
     Service -.実装.-> Contracts
     Service --> Domain
     Service --> Map
@@ -44,6 +51,103 @@ flowchart LR
 
 - 走らせてよいのは、区間のパネルを **すべて予約できたとき** だけです（基本の原則1）。経路の探索と全台の計画は、効率にだけ関わります。
 - AGV からの知らせは、Gateway が通信の形（JSON）を `AgvReport` に写して渡します。交通整理は、通信の形を知りません。
+- 組み立て（`FlowHub.Api`）は、`TrafficService` を作り、配車には `ITrafficService` として、Gateway には `AgvLink`（`IAgvLink`）として渡します。画面からの操作（緊急停止、マニュアルなど）は、組み立てが `TrafficService` を直接呼びます。
+
+### 主な型
+
+| 層 | 型 | 役割 |
+|---|---|---|
+| Application | `TrafficService` | 交通整理の窓口です。ロック、後始末、タイマー、全台の計画の呼び出し、イベントの公開を受け持ちます。 |
+| Application | `AgvLink` | AGV との窓口（Gateway）の入り口です。内部の型（`AgvCommand`、`TravelCommand`、`Pose`）と公開の形（`AgvOutgoingCommand`、`AgvStep`、`AgvLinkPosition`）の間を写します。 |
+| Application | `TrafficStore`、`ITrafficRepository` | 登録の決まりごと（ID や名前の重なりを断る、使っている種類は消さない、新しい AGV は切り離しから始める）を受け持ちます。読み書きは `ITrafficRepository` に頼みます。 |
+| Domain | `AgvOperation` | AGV 1台の交通整理での扱いです（コントロールステータス、行き先、計画の結果、障害物にするか、逃がしている先、搬送があるか）。 |
+| Domain | `AgvTravel` | 1台の走行です。コマンドの番号付けと受け渡し、位置の追跡、パネルの予約と解放、通知の照合、キャリアの上げ下げ、取り下げを受け持ちます。 |
+| Domain | `TravelSection`、`TravelSectionBuilder` | 区間（AGV にまとめて渡す指示の単位）と、経路を区間に分ける計算です。 |
+| Domain | `PanelReservations` | 全台で共有する、パネルの予約表です。 |
+| Domain | `PassingOrderGate`（`ITurnGate`） | 全台の計画の「パネルごとの通る順番」を守らせます。 |
+| Domain | `PlanAddition` | 動かす頼みの AGV を、計画を立て直さずに1台だけ足せるかの判断です。 |
+| Domain | `WaitGraphs`、`WaitCycles`、`Escapes` | 待ちのグラフを作り、待ちの輪を見つけ、逃がす AGV と待機パネルを選びます（選んだ理由を返します）。 |
+| Domain | `ChargingJudge` | 充電しているかを決める計算です。 |
+| Domain | `ManualStepBuilder` | マニュアルの1つずつの動作を、マップの決まりを確かめて区間にします。 |
+| Domain | `RouteGraphFactory`、`PlanningMapFactory` | マップのスナップショットを、ルーティングと全台の計画の入力の形に変えます。 |
+| Infrastructure | `TrafficDatabase`、`DbTrafficRepository`、`TrafficDbContext` | DB を開く入り口（公開）と、EF Core での読み書き（internal）です。 |
+| 直下 | `InMemoryCommandNumberStore`、`InMemoryControlStatusStore`、`NoAgvAutoRegistrationStore` | DB を使わないとき（テストなど）の、残す先の代わりです。 |
+
+### 公開しているもの（Contracts）
+
+- **窓口のインターフェース**
+  - `ITrafficService`：配車が使います。`GetAgv`、`EstimateMoveCost`、`IsReservedByOther`、`MoveAgvAsync`、`StopAgvAsync`、`LowerCarrierAsync`、`RaiseCarrierAsync`、`SetEvacuationEnabled`、`SetHasTransport`、`ChangeControlStatusAsync`。
+  - `IAgvLink`：Gateway が使います。`ContactAsync`、`Sender`、`NextChangeAsync`、`TakeCommandsAsync`、`PositionAsync`、`ReportAsync`。
+  - `ITrafficStore`：組み立てが使います。`ITrafficRegistry`（AGV の種類と AGV の登録）と、下の3つのポートをまとめたものです。
+- **ポート（残す先）**：`ICommandNumberStore`（次に付けるコマンドの番号）、`IControlStatusStore`（コントロールステータス）、`IAgvAutoRegistrationStore`（種類を決めないままの登録）。
+- **値の型と様子**：`AgvSerialNumber`、`ControlStatus`、`AgvView`（`AgvPosition`、`AgvState`、`BatteryLevel`、`AgvChargingReport`、`AgvChargingStatus`、`AgvWaiting`、`ManualActivity`）、`MoveResult`、`MoveEstimate`、`MoveDeadline`、`PositionReset`、`TrafficPlanningOptions`。
+- **AGV とやり取りする形**：渡すコマンド `AgvOutgoingCommand`（`AgvMotionCommand`、`AgvEmergencyStopCommand`、`AgvAlarmClearCommand`、`AgvPositionResetCommand`、`AgvLowerCarrierCommand`、`AgvRaiseCarrierCommand`）、動作 `AgvStep`、通知 `AgvReport`（受信、移動、回転、キャリア、高さの測定、アラームクリア、位置リセット、エラー、充電残量）。
+- **マニュアルの形**：`ManualStep`（`ManualForward`、`ManualBackward`、`ManualRotate`、`ManualFreeRotate`）、`ManualMoveResult`、`ManualStepResult`。
+- **登録の形**：`AgvTypeSettings`、`AgvConfiguration`、`TrafficAgvRegistration`、`AgvTypeChoice`、`AgvTypeSaveResult`、`AgvTypeDeleteResult`、`AgvUnregisterResult`。
+
+`TrafficService` には、インターフェースにない公開の入り口もあります（組み立てが呼びます）。
+
+- 登録：`RegisterAgv`、`UnregisterAgv`、`MarkUnconfigured`、`UpdateAgvMotion`
+- 画面：`ListAgvs`、`EmergencyStopAsync`、`ClearAlarmAsync`、`ResetPositionAsync`、`ManualMoveAsync`、`ManualStepAsync`、`ManualLowerCarrierAsync`、`ManualRaiseCarrierAsync`
+- そのほか：`MapPublishedAsync`（マップの新しい版を公開したあと）、`AttachAfterBackgroundWork`（タイマーのあとの後始末をつなぐ）
+
+### DB のテーブル（スキーマ `traffic`）
+
+| テーブル | キー | 中身 |
+|---|---|---|
+| `agv_types` | `Id` | AGV の種類。名前（重なりなし）、前進・後退・回転の速さ、特殊消耗品受け渡しパネルを走れるか。 |
+| `agvs` | `Id` | AGV の登録。使う種類（自動で登録して、まだ決まっていなければ null）、コントロールステータス（文字列で残す。新しい AGV は切り離し）。 |
+| `command_numbers` | `AgvSerialNumber` | AGV ごとの、次に付けるコマンドの番号。 |
+
+- DB を開く入り口は `TrafficDatabase.OpenAsync` です。`ITrafficStore` を返します。
+- マイグレーションは `Infrastructure/Migrations`（PostgreSQL 用だけ）にあります。
+- 再起動すると、パネルの予約、走行の段階、行き先、充電残量、搬送があるかは消えます。コマンドの番号とコントロールステータスは、DB から戻します。
+
+### ロックと後始末
+
+- ロックは `TrafficService` の `SemaphoreSlim`（`_gate`）1本です。全台の状態（`_agvs`、`_reservations`、通る順番）を、これで守ります。処理は1つずつ順に行います。
+- AGV 1台への頼みと通知は、`RunAsync` を通します。`RunAsync` は、ロックを取り、処理の前後を比べて、次のことをします。
+  - コマンドの番号が進んでいたら、`ICommandNumberStore` に保存します（頼まれた AGV のぶん）。
+  - 緊急停止中になったら `AgvStopped` を覚え、緊急停止が長引いたかを測るタイマーをかけます。
+  - 異常になったら `AgvFaulted` を覚え、行き先と残りの経路を捨てて、計画を立て直します。
+  - 最後に、後始末（`CompleteChangeAsync`）を呼びます。
+- 後始末は `BeginChange`（処理の前の様子を覚える）と `CompleteChangeAsync` の組です。`CompleteChangeAsync` は、次の順に行います。
+  1. 充電ピンのあるパネルに止まっている時間を確かめます（`WatchCharging`）。
+  2. AGV ごとに覚えたイベントと、全体のイベント（待ちの輪など）を公開します。
+  3. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` で知らせます。
+  4. 待ちの輪を探します（`WatchWaitCycle`）。
+  5. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
+  6. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
+- `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、3つのタイマーです。`SetHasTransport` と `SetEvacuationEnabled` は、計画を立て直して、待っている GET を起こすだけです。
+- イベントは、起きたことを `PendingEvents`（AGV ごと）と `_pendingSystemEvents`（全体）に覚えておき、後始末でまとめて公開します。一連の流れの ID は、配車からの頼みに付いてきたものを使います（なければ `agv:<シリアルナンバー>`）。
+- コマンドを取りに来た GET は、`NextChangeAsync` のタスクで待ちます。コマンドや位置を取り出すだけの処理では、待っている GET を起こしません（取りに来るたびに起き続けるため）。
+- AGV との通信は、ロックの中では行いません。ロックの中では状態を変えて、渡すコマンドを用意するだけです。AGV は、GET で取りに来ます。
+
+### タイマー
+
+どれも `TimeProvider.CreateTimer` で作る、1回きりのタイマーです。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、ロックを取って後始末をし、ロックを外してから、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。
+
+| タイマー | 持ち主 | 時間（既定） | すること |
+|---|---|---|---|
+| 緊急停止が長引いた | AGV ごと | `EmergencyStopReplanDelay`（1分） | その AGV を障害物にして、計画を立て直します。 |
+| 充電が始まらない | AGV ごと | `ChargeStartGrace`（30秒） | 充電ピンのあるパネルに止まり始めたらかけます。たったら確かめて、充電していなければ `AgvChargingFailed` で知らせます。 |
+| 待ちの輪 | 全体で1本 | `WaitCycleDelay`（10秒） | 輪が続いたら、知らせて立て直し、次に1台を逃がし、逃がせなければ試し直します（下の「待ちの輪の見張りの段階」）。 |
+
+### 全台の計画の使い方
+
+- `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、同じなら頼まれた順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
+- `TryAddToPlan`：動かす頼みの AGV を、今の計画を変えずに一番あとに1台だけ足します。足せない（`PlanAddition`）か、足しても行けなければ、`ReplanAll` にします。
+- 計画が「待機パネルへの寄り道」を返したら、新しく始まったときだけ `AgvDetoured` で知らせます（理由つき）。
+- 行き先がなく、搬送もない AGV は、通り道を塞いでいたら待機パネルへどかせます（`IsMovable`）。配車が `SetEvacuationEnabled` と `SetHasTransport` で止められます。
+
+### 待ちの輪の見張りの段階（`WaitCycleStage`）
+
+1. `None`：輪はありません。後始末のたびに探します。
+2. `Watching`：輪を見つけました。決まった時間続いたら、`WaitCycleDetected` で知らせて、計画を立て直します。
+3. `Replanned`：立て直しました。まだ残っていたら、輪の中の1台を待機パネルへ逃がします（`AgvEscaped`。逃がす先までのパネルを先にすべて予約します）。
+4. `Stuck`：どの AGV も逃がせませんでした（`EscapeImpossible`。知らせるのは最初の1回だけ）。決まった時間ごとに、立て直しと逃がすことを試し直します。
+
+運転状態が停止（どかす動きを止めている）のあいだは、逃がしません。
 
 ## ユースケース
 
@@ -52,38 +156,68 @@ flowchart LR
     AGVA["AGV"]
     DispatchingA["配車"]
     Maintainer["保守・運用（画面）"]
+    Setup["組み立て（起動、登録、マップの公開）"]
     Timer["タイマー"]
 
     subgraph traffic["FlowHub.Traffic"]
         U1(["コマンドを取りに来る<br/>（渡すコマンドができたら、すぐ返す）"])
-        U2(["動作の完了・キャリアの上げ下げ・エラー・<br/>充電残量を知らせる"])
+        U2(["動作の完了・キャリアの上げ下げ・エラー・<br/>充電残量と充電しているかを知らせる"])
         U3(["位置を問い合わせる（再起動したとき）"])
-        U4(["行き先へ動かす<br/>（全台の計画に足す、区間ごとに予約して渡す）"])
+        U4(["行き先へ動かす<br/>（計画に1台足すか、全台を立て直す。<br/>区間ごとに予約して渡す）"])
         U5(["キャリアを下げる・上げる"])
-        U6(["止める（緊急停止）"])
+        U6(["止める（行き先の取り下げ、緊急停止）"])
         U7(["コントロールステータスを切り替える"])
         U8(["アラームクリア・位置リセット"])
-        U9(["マニュアルで動かす<br/>（行き先、1つずつの動作）"])
+        U9(["マニュアルで動かす<br/>（行き先、1つずつの動作、キャリア）"])
         U10(["待ちの輪を見張り、<br/>立て直す・待機パネルへ逃がす"])
-        U11(["AGV の様子を読む<br/>（待っているわけを含む）"])
+        U11(["AGV の様子を読む<br/>（待っているわけ、充電しているかを含む）"])
+        U12(["移動コストを見積もる・<br/>パネルの予約を確かめる"])
+        U13(["どかしてよいか・搬送があるかを知らせる"])
+        U14(["AGV と AGV の種類を登録する・外す<br/>（未登録の AGV は種類を決めないまま登録）"])
+        U15(["マップの新しい版で計画し直す"])
+        U16(["長引いた緊急停止を障害物にして立て直す"])
+        U17(["充電が始まらないことを見つけて知らせる"])
     end
 
     AGVA --> U1
     AGVA --> U2
     AGVA --> U3
+    AGVA --> U14
     DispatchingA --> U4
     DispatchingA --> U5
     DispatchingA --> U6
+    DispatchingA --> U7
     DispatchingA --> U11
+    DispatchingA --> U12
+    DispatchingA --> U13
     Maintainer --> U6
     Maintainer --> U7
     Maintainer --> U8
     Maintainer --> U9
     Maintainer --> U11
+    Setup --> U14
+    Setup --> U15
     Timer --> U10
+    Timer --> U16
+    Timer --> U17
 ```
 
-- 知らせたことは、イベント（`AgvArrived`、`CarrierLowered`、`CarrierRaised`、`AgvStopped`、`AgvResumed`、`AgvFaulted`、`AgvPositionResetCompleted`、`AgvBatteryChanged`、`ChargingPortReleased`、`AgvChargingFailed`、`ManualStepsDropped`、`AgvAutoRegistered`、`AgvReportIgnored`、`WaitCycleDetected`、`AgvEscaped`、`AgvDetoured`、`EscapeImpossible`）で、配車と組み立て（画面の知らせ）に届けます。
+- 知らせたことは、イベントで、配車と組み立て（画面の知らせ、ログ）に届けます。
+
+| イベント | いつ |
+|---|---|
+| `AgvArrived` | 頼まれたパネルに着いた（マニュアルの行き先では知らせません）。 |
+| `CarrierLowered`、`CarrierRaised` | キャリアが下がった、上がった。 |
+| `AgvStopped`、`AgvResumed` | 緊急停止中になった、アラームクリアが済んだ。 |
+| `AgvFaulted`、`AgvPositionResetCompleted` | 異常になった（位置リセットが要る）、位置リセットが済んだ。 |
+| `AgvBatteryChanged` | 充電残量の知らせが届いた。 |
+| `ChargingPortReleased` | 充電ピンのあるパネルの予約が外れた。 |
+| `AgvChargingFailed` | 充電ピンのあるパネルに止まって決まった時間たっても、充電していない（なったときに1回）。 |
+| `ManualStepsDropped` | マニュアルで並べた動作を、予約が取れないので捨てた。 |
+| `AgvAutoRegistered` | 未登録の AGV が初めて GET してきたので、種類を決めないまま登録した。 |
+| `AgvReportIgnored` | AGV からの通知を無視した（意味がわからない、予期しない、重複、古い、異常のとき）。 |
+| `WaitCycleDetected`、`AgvEscaped`、`EscapeImpossible` | 待ちの輪が続いた、1台を逃がした、どれも逃がせない。 |
+| `AgvDetoured` | 全台の計画が、待機パネルへの寄り道を決めた（画面では知らせず、理由をログに残します）。 |
 
 ## ドメインモデル
 
@@ -93,23 +227,41 @@ classDiagram
         <<集約：AGV 1台の交通整理での扱い>>
         MotionProfile 速さ
         ControlStatus コントロールステータス
+        ControlStatus? 切り離しから切り替える先
         bool 特殊消耗品受け渡しパネルを走れる
         int? 充電残量
         AgvChargingReport 充電しているかの知らせ
         PanelId? 行き先
+        int? 着いたときの向き
+        DateTimeOffset? 必要時刻
         PlanStatus? 計画の結果
+        AgvSerialNumber[] 塞いでいる AGV
+        PlanDetour 寄り道
         PanelId? 逃がしている先
+        bool 搬送がある
+        bool 緊急停止が長引いている
+    }
+    class AgvEntry {
+        <<Application：技術的なものを足す>>
+        ITimer? 緊急停止のタイマー
+        ITimer? 充電のタイマー
+        DateTimeOffset? 充電ピンに止まり始めた時刻
+        bool 充電できていないを知らせた
+        覚えたイベント
+        待っている GET への知らせ
     }
     class AgvTravel {
         <<走行：区間と指示と位置>>
         AgvSerialNumber Id
         Pose? 位置
         CarrierState キャリア
+        long 次に付けるコマンドの番号
         long 累計の走行距離
         AgvTravelStatus 状態
     }
     class TravelSection {
-        <<区間：回転で区切ったまっすぐの並び>>
+        <<区間：回転と前後の切り替えで区切った並び>>
+        TravelCommand[] 指示
         PanelId[] パネル
         Pose 終わりの姿勢
     }
@@ -126,8 +278,20 @@ classDiagram
     class PassingOrderGate {
         <<パネルごとの通る順番を守らせる>>
     }
+    class PlanAddition {
+        <<1台だけ足せるかの判断>>
+    }
+    class WaitGraphs {
+        <<待ちのグラフと、待っているわけ>>
+    }
     class WaitCycles {
-        <<待ちの輪の見張り>>
+        <<待ちの輪を見つける>>
+    }
+    class Escapes {
+        <<逃がす AGV と待機パネルを選ぶ>>
+    }
+    class ChargingJudge {
+        <<充電しているかを決める>>
     }
     class AgvTravelStatus {
         <<enumeration>>
@@ -138,6 +302,13 @@ classDiagram
         EmergencyStopped
         Error
     }
+    class CarrierState {
+        <<enumeration>>
+        Raised
+        Lowering
+        Lowered
+        Raising
+    }
     class ControlStatus {
         <<enumeration>>
         Auto
@@ -146,32 +317,56 @@ classDiagram
         Locked
         Detached
     }
+    class AgvChargingStatus {
+        <<enumeration>>
+        Unknown
+        Charging
+        NotCharging
+        Failed
+    }
     class AgvView {
         <<公開する様子>>
         AgvPosition 位置
+        AgvPosition 止まれる最初の位置
         AgvState 状態
         BatteryLevel 充電残量
         AgvChargingStatus 充電しているか
         PanelId[] 予約しているパネル
         PanelId[] 走る予定の経路
+        ManualActivity マニュアルで走らせているもの
         AgvWaiting 待っているわけ
     }
 
+    AgvEntry --|> AgvOperation
     AgvOperation "1" *-- "1" AgvTravel
     AgvOperation --> ControlStatus
     AgvTravel --> AgvTravelStatus
+    AgvTravel --> CarrierState
     AgvTravel "1" *-- "*" TravelSection : まだ渡していない区間
-    AgvTravel "1" *-- "0..1" AgvCommand : 渡した区間
-    AgvCommand ..> TravelCommand
+    AgvTravel "1" *-- "*" AgvCommand : 渡すために用意したコマンド
+    TravelSection "1" *-- "*" TravelCommand
+    AgvCommand ..> TravelCommand : 動作コマンドの中身
     AgvTravel ..> PanelReservations : 区間を予約して渡す
     AgvTravel ..> PassingOrderGate : 自分の番か
-    WaitCycles ..> AgvOperation : 待ちのグラフ
+    PlanAddition ..> AgvTravel : 残りの経路を見る
+    WaitGraphs ..> AgvOperation : 待ちのグラフ
+    WaitGraphs ..> PanelReservations
+    WaitGraphs ..> PassingOrderGate
+    WaitCycles ..> WaitGraphs : 輪を探す
+    Escapes ..> WaitCycles : 輪の中から選ぶ
+    ChargingJudge ..> AgvChargingStatus
     AgvOperation ..> AgvView : 様子にする
+    AgvView --> AgvChargingStatus
 ```
+
+- `AgvTravel` の状態（`AgvTravelStatus`）は、位置、異常、緊急停止、位置リセット待ち、区間の有無から決めます（優先はこの順）。
+- 区間は、自分の番（`ITurnGate`）で、区間のパネルを **すべて予約できたとき** だけ渡します（`TryDispatchNext`）。マニュアルの1つずつの動作と、逃がしている AGV は、通る順番を待たず、予約だけで守ります。
+- AGV からの通知の照合の結果は `NotificationOutcome` です。無視したわけ（`IgnoredReportReason`）への読み替えは `ReportJudgement` にあります。
+- 充電しているか（`ChargingJudge`）：AGV が知らせていなければ「わからない」、充電していると知らせたら「充電している」です。充電していないと知らせ、充電ピンのあるパネルに決まった時間以上止まっていて、残量が 100 % 未満なら「充電できていない」、ほかは「充電していない」です。
 
 ## オブジェクト
 
-AG0001 が D1 へ向かって区間を1つ走っていて、AG0002 が順番待ちをしている瞬間です（値は例）。
+AG0001 が D1 へ向かって区間を1つ走っていて、AG0002 が順番待ちをしていて、AG0003 が充電ピンのあるパネル C1 で充電できていない瞬間です（値は例）。
 
 ```mermaid
 classDiagram
@@ -182,11 +377,13 @@ classDiagram
         充電残量 = 72
         行き先 = D1
         計画の結果 = Planned
+        搬送がある = true
     }
     class tr1["AG0001 : AgvTravel"] {
         位置 = P2, 90
         キャリア = Raised
         状態 = Moving
+        次に付けるコマンドの番号 = 13
     }
     class cmd["コマンド12 : MotionCommand"] {
         前進 P3、前進 P4、回転 180
@@ -197,24 +394,84 @@ classDiagram
     class op2["AG0002 : AgvOperation"] {
         コントロールステータス = Auto
         行き先 = ST
+        計画の結果 = Planned
     }
     class tr2["AG0002 : AgvTravel"] {
-        位置 = P5, 270
+        位置 = P6, 0
+        状態 = Moving
+    }
+    class sec2["残りの区間 : TravelSection"] {
+        P6 → P4 → P7
+    }
+    class op3["AG0003 : AgvOperation"] {
+        コントロールステータス = Auto
+        充電残量 = 40
+        充電しているかの知らせ = NotCharging
+    }
+    class tr3["AG0003 : AgvTravel"] {
+        位置 = C1, 0
         状態 = Idle
     }
     class res["予約 : PanelReservations"] {
         AG0001 = P2, P3, P4
-        AG0002 = P5
+        AG0002 = P6
+        AG0003 = C1
+    }
+    class gate["通る順番 : PassingOrderGate"] {
+        P4 = AG0001, AG0002
     }
     class view2["AG0002 の様子 : AgvView"] {
+        状態 = Moving
         待っているわけ = 順番待ち（AG0001 が P4）
+    }
+    class view3["AG0003 の様子 : AgvView"] {
+        状態 = Idle
+        充電しているか = Failed
     }
 
     op1 *-- tr1
     tr1 *-- cmd
     tr1 *-- sec
     op2 *-- tr2
+    tr2 *-- sec2
+    op3 *-- tr3
     tr1 ..> res
     tr2 ..> res
+    tr3 ..> res
+    tr1 ..> gate
+    tr2 ..> gate
     op2 ..> view2
+    op3 ..> view3
 ```
+
+- AG0002 は、まだ渡していない区間があるので、状態は走行中（Moving）です。次の区間のパネル P4 を AG0001 が予約していて、通る順番も AG0001 が先なので、区間を渡してもらえずに待っています。
+- AG0003 は、充電ピンのあるパネルに 30 秒以上止まっていて、充電していないと知らせているので、「充電できていない」です（`AgvChargingFailed` を1回知らせます）。
+
+## テスト
+
+テストは [tests/FlowHub.Traffic.Tests](../../tests/FlowHub.Traffic.Tests) にあります。流し方は、次のとおりです。
+
+```
+dotnet test --project tests/FlowHub.Traffic.Tests
+```
+
+- DB を使うテスト（`TrafficStoreTests`）は、メモリ上の SQLite で流します。PostgreSQL での確かめは、統合テスト（`tests/FlowHub.IntegrationTests`）です。
+- 時刻とタイマーは、テストの中の `TimeProvider`（時刻を手で進めるもの）で動かします。
+- 窓口のテストは、`TrafficFactory.Create` で、本物のルーティングと全台の計画をつないだ `TrafficService` を作ります。全台の計画だけを差し替えるテストもあります。
+
+| ファイル | 確かめること |
+|---|---|
+| `AgvTravelTests`、`AgvCarrierTests` | 1台の走行（番号、受け渡し、通知の照合、取り下げ、位置リセット）と、キャリアの上げ下げ。 |
+| `AgvOperationTests` | だれが動かすか、計画でどう扱うかの決まり。 |
+| `PanelReservationsTests`、`PassingOrderGateTests`、`PlanAdditionTests` | 予約、通る順番、1台だけ足す判断。 |
+| `TravelSectionBuilderTests`、`RouteGraphFactoryTests` | 区間への分け方、ルーティングの入力への変換。 |
+| `WaitCycleTests`、`WaitCycleWatchTests` | 待ちの輪を見つける計算と逃がし方の判断、窓口での見張り（タイマー）。 |
+| `ChargingStatusTests`、`ChargingPortReleaseTests` | 充電しているかの見分け方、充電ポートが空いた知らせ。 |
+| `TrafficServiceTests`、`TrafficPlanningTests`、`TrafficStopHandlingTests`、`AgvStopTests` | 窓口の流れ（動かす、着く、止める）、全台の計画の使い方、緊急停止と異常の扱い。 |
+| `ControlStatusTests`、`ManualCommandTests` | コントロールステータスの切り替え、マニュアルのコマンド。 |
+| `SpecialTransferAccessTests`、`SpecialTransferMotionTests` | 特殊消耗品受け渡しパネルの出入りと回転。 |
+| `AgvViewTests`、`AgvReportIgnoredTests`、`AgvSerialNumberTests` | 公開する様子、無視した通知の知らせ、シリアルナンバー。 |
+| `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
+
+- `AgvLink`（公開の形との間の写し）と、未登録の AGV の登録は、Gateway のテスト（`tests/FlowHub.Gateway.Tests`）で確かめています。
+- 応答時間は、`tests/FlowHub.PerformanceTests`（[README](../../tests/FlowHub.PerformanceTests/README.md)）で測ります。
