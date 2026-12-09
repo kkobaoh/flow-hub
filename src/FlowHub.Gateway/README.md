@@ -4,7 +4,7 @@
 
 - プロジェクト：`FlowHub.Gateway`
 - DB：持ちません。
-- 今の窓口は、AGV だけです（[agv-protocol.md](../../agv-protocol.md)）。装置・ステーション・上位システムとの通信は、仕様が決まるまでシミュレーターが代わりをしています（未決事項「外部機器とのやり取りの方式」）。
+- 今の窓口は、AGV だけです（[agv-protocol.md](../../docs/agv-protocol.md)）。装置・ステーション・上位システムとの通信は、仕様が決まるまでシミュレーターが代わりをしています（未決事項「外部機器とのやり取りの方式」）。
 - 配る DLL（`clients/FlowHub.Client`。DTO を持つ）は、置き場（`clients/`）だけを用意していて、まだ取り込んでいません。今は、AGV の JSON を `AgvMessages` で読み書きしています。
 
 ## システム構成

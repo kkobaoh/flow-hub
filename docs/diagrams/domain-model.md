@@ -1,6 +1,6 @@
 # ドメインモデル図（全体の概要）
 
-コンテキストごとの主な集約と、コンテキストの間のつながりです。2026-12-06 時点のコードから描いています（Equipment と Works は 2026-12-08 時点）。コンテキストの中のくわしい型は、プロジェクトごとのドメインモデル図（[projects/](projects/README.md)）にあります。
+コンテキストごとの主な集約と、コンテキストの間のつながりです。2026-12-06 時点のコードから描いています（Equipment と Works は 2026-12-08 時点）。コンテキストの中のくわしい型は、各プロジェクトの README.md のドメインモデル図にあります（一覧は [README.md](README.md#プロジェクトごとの図)）。
 
 - `<<集約>>` は、1つのロックや1つの保存の単位でまとめて持つものです。
 - コンテキストの間では、ID（`AgvSerialNumber`、`PanelId`、`DeviceSerialNumber`、`TransportId` など）だけで指し合います。相手の内部の型は持ちません。
@@ -165,14 +165,14 @@ classDiagram
 
 | コンテキスト | 図 |
 |---|---|
-| マップ | [projects/map.md](projects/map.md#ドメインモデル) |
-| ルーティング | [projects/routing.md](projects/routing.md#ドメインモデル) |
-| 全台の経路の計画 | [projects/path-planning.md](projects/path-planning.md#ドメインモデル) |
-| 交通整理 | [projects/traffic.md](projects/traffic.md#ドメインモデル) |
-| 配車 | [projects/dispatching.md](projects/dispatching.md#ドメインモデル) |
-| 受け渡す相手 | [projects/equipment.md](projects/equipment.md#ドメインモデル) |
-| 消耗品の管理 | [projects/consumables.md](projects/consumables.md#ドメインモデル) |
-| 消耗品の搬送計画 | [projects/tool-planning.md](projects/tool-planning.md#ドメインモデル) |
-| ワークの管理 | [projects/works.md](projects/works.md#ドメインモデル) |
-| 利用者とロール | [projects/identity.md](projects/identity.md#ドメインモデル) |
-| 画面のメッセージ | [projects/notifications.md](projects/notifications.md#ドメインモデル) |
+| マップ | [src/FlowHub.Map/README.md](../../src/FlowHub.Map/README.md#ドメインモデル) |
+| ルーティング | [src/FlowHub.Routing/README.md](../../src/FlowHub.Routing/README.md#ドメインモデル) |
+| 全台の経路の計画 | [src/FlowHub.PathPlanning/README.md](../../src/FlowHub.PathPlanning/README.md#ドメインモデル) |
+| 交通整理 | [src/FlowHub.Traffic/README.md](../../src/FlowHub.Traffic/README.md#ドメインモデル) |
+| 配車 | [src/FlowHub.Dispatching/README.md](../../src/FlowHub.Dispatching/README.md#ドメインモデル) |
+| 受け渡す相手 | [src/FlowHub.Equipment/README.md](../../src/FlowHub.Equipment/README.md#ドメインモデル) |
+| 消耗品の管理 | [src/FlowHub.Consumables/README.md](../../src/FlowHub.Consumables/README.md#ドメインモデル) |
+| 消耗品の搬送計画 | [src/FlowHub.ToolPlanning/README.md](../../src/FlowHub.ToolPlanning/README.md#ドメインモデル) |
+| ワークの管理 | [src/FlowHub.Works/README.md](../../src/FlowHub.Works/README.md#ドメインモデル) |
+| 利用者とロール | [src/FlowHub.Identity/README.md](../../src/FlowHub.Identity/README.md#ドメインモデル) |
+| 画面のメッセージ | [src/FlowHub.Notifications/README.md](../../src/FlowHub.Notifications/README.md#ドメインモデル) |

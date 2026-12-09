@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 - 搬送の要求は、運ぶものに依存しない汎用の形（要求元 `consumables`、運ぶものの参照、優先度、必要時刻）で配車に渡します。配車は運ぶものを知りません。
-- ワークの搬送は、同じ立場の `FlowHub.WorkPlanning` が受け持ちます（[work-planning.md](work-planning.md)）。
+- ワークの搬送は、同じ立場の `FlowHub.WorkPlanning` が受け持ちます（[work-planning.md](../FlowHub.WorkPlanning/README.md)）。
 
 ## ユースケース
 

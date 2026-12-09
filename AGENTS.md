@@ -19,8 +19,9 @@
 | [docs/agv-protocol.md](docs/agv-protocol.md) | AGV との通信の仕様（URL、JSON の形式） |
 | [docs/screens.md](docs/screens.md) | 画面仕様（画面の一覧、権限、画面ごとの中身） |
 | [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、新しい機能をどこに置くか、ディレクトリ） |
-| [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、ユースケース図、ドメインモデル図、オブジェクト図、システム構成図。プロジェクトごとの4つの図は [docs/diagrams/projects/](docs/diagrams/projects/README.md)） |
+| [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、ユースケース図、ドメインモデル図、オブジェクト図、システム構成図。全体の大枠。プロジェクトの中のくわしい図は、各プロジェクトの README.md） |
 | [docs/study-guide.md](docs/study-guide.md) | 写経の順番（コードを読んで理解するときの、おすすめの順番） |
+| 各プロジェクトの README.md（`src/FlowHub.<名前>/README.md`、`tools/FlowHub.<名前>/README.md`、`frontend/README.md`） | そのプロジェクトのくわしい説明と、4つの図（システム構成、ユースケース、ドメインモデル、オブジェクト）。一覧は [docs/diagrams/README.md](docs/diagrams/README.md#プロジェクトごとの図)。**プロジェクトの中を変えたら、その README の図と説明も直します** |
 | [tests/FlowHub.PerformanceTests/README.md](tests/FlowHub.PerformanceTests/README.md) | 応答時間を測るテストの流し方と、測った結果 |
 
 - 設計の検討や仕様に関わる作業の前に、**docs/domain.md と docs/open-issues.md を読みます**。
