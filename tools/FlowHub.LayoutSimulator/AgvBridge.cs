@@ -91,7 +91,15 @@ internal sealed class AgvBridge(AgvSerialNumber id, AgvLink link, SimulatedAgv a
         { Type: "carrierHeightMeasured", Number: { } number, HeightMm: { } height } => new AgvCarrierHeightMeasuredReport(number, height),
         { Type: "alarmCleared", Number: { } number } => new AgvAlarmClearedReport(number),
         { Type: "positionResetCompleted", Number: { } number } => new AgvPositionResetCompletedReport(number),
-        { Type: "battery", Percent: { } percent } => new AgvBatteryReport(percent),
+        { Type: "battery", Percent: { } percent, Charging: var charging } => new AgvBatteryReport(percent)
+        {
+            Charging = charging switch
+            {
+                true => AgvChargingReport.Charging,
+                false => AgvChargingReport.NotCharging,
+                null => AgvChargingReport.NotReported,
+            },
+        },
         { Type: "error", Kind: "serverRequestedStop" } => new AgvErrorReport(AgvReportedError.ServerRequestedStop),
         { Type: "error", Kind: "batteryDepleted" } => new AgvErrorReport(AgvReportedError.BatteryDepleted),
         _ => throw new InvalidOperationException($"知らない通知です（{notification}）。"),

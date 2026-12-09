@@ -79,7 +79,7 @@ public sealed class AgvWireTests
         var (notification, expected) = type switch
         {
             "moved" => (AgvNotification.Moved(12, MoveDirection.Forward, "B"), """{"type":"moved","number":12,"direction":"forward","panel":"B"}"""),
-            "battery" => (AgvNotification.Battery(57), """{"type":"battery","percent":57}"""),
+            "battery" => (AgvNotification.Battery(57, Charging: true), """{"type":"battery","percent":57,"charging":true}"""),
             "error" => (AgvNotification.Error(AgvErrorKind.ServerRequestedStop), """{"type":"error","kind":"serverRequestedStop"}"""),
             _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };

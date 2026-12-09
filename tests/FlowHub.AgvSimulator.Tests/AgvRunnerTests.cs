@@ -14,13 +14,13 @@ public sealed class AgvRunnerTests
         try
         {
             await server.WaitForAsync(1, clock);
-            Assert.Equal([AgvNotification.Battery(100)], server.Notified);
+            Assert.Equal([AgvNotification.Battery(100, Charging: false)], server.Notified);
 
             server.Push(new CommandBatch([new PositionResetCommand(1, "A", 0), new MotionCommand(2, [new MoveStep(MoveDirection.Forward, 500, "B")])], 2, []));
             await server.WaitForAsync(5, clock);
 
             Assert.Equal(
-                [AgvNotification.Battery(100), AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100), AgvNotification.MotionReceived(2), AgvNotification.Moved(2, MoveDirection.Forward, "B")],
+                [AgvNotification.Battery(100, Charging: false), AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100, Charging: false), AgvNotification.MotionReceived(2), AgvNotification.Moved(2, MoveDirection.Forward, "B")],
                 server.Notified);
             Assert.Equal([-1L, 2L], server.Polled.Take(2));
         }
@@ -88,7 +88,7 @@ public sealed class AgvRunnerTests
             server.Push(new CommandBatch([new PositionResetCommand(1, "A", 0)], 1, []));
             await server.WaitForAsync(3, clock);
 
-            Assert.Equal([AgvNotification.Battery(100), AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100)], server.Notified);
+            Assert.Equal([AgvNotification.Battery(100, Charging: false), AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100, Charging: false)], server.Notified);
         }
         finally
         {

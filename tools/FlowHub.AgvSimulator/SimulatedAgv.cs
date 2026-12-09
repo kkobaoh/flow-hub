@@ -57,6 +57,28 @@ internal sealed class SimulatedAgv
 
     private bool IsCharging => Panel is not null && _chargePanels.Contains(Panel) && Battery < 100;
 
+    /// <summary>今、充電しているか（充電ピンのあるパネルに停車していて、満充電でない）。</summary>
+    private bool ChargingNow => _queue.Count == 0 && _idleSince is not null && IsCharging;
+
+    /// <summary>最後に知らせた、充電しているか。</summary>
+    private bool _reportedCharging;
+
+    /// <summary>今の充電残量と、充電しているかの通知（知らせた値として覚える）。</summary>
+    public AgvNotification BatteryNotification()
+    {
+        _reportedCharging = ChargingNow;
+        return AgvNotification.Battery(Battery, _reportedCharging);
+    }
+
+    /// <summary>充電しているかが、最後に知らせたものから変わっていたら知らせる。</summary>
+    private void ReportChargingChange(List<AgvNotification> output)
+    {
+        if (ChargingNow != _reportedCharging)
+        {
+            output.Add(BatteryNotification());
+        }
+    }
+
     /// <summary>コマンドを受け取る。すぐに出す通知（受信の完了、緊急停止のエラー、待たずに終わるコマンドの完了）を返す。</summary>
     public IReadOnlyList<AgvNotification> Receive(IEnumerable<AgvCommand> commands, DateTimeOffset now)
     {
@@ -106,7 +128,7 @@ internal sealed class SimulatedAgv
                     Enqueue(new Work(TimeSpan.Zero, Complete: () =>
                     {
                         (Panel, Heading) = (reset.Panel, reset.Heading);
-                        return [AgvNotification.PositionResetCompleted(reset.Number), AgvNotification.Battery(Battery)];
+                        return [AgvNotification.PositionResetCompleted(reset.Number), BatteryNotification()];
                     }), now);
                     break;
                 default:
@@ -115,6 +137,7 @@ internal sealed class SimulatedAgv
         }
 
         AdvanceCore(now, output); // 待たずに終わるコマンドは、ここで終える
+        ReportChargingChange(output);
         return output;
     }
 
@@ -132,6 +155,7 @@ internal sealed class SimulatedAgv
     {
         var output = new List<AgvNotification>();
         AdvanceCore(now, output);
+        ReportChargingChange(output);
         return output;
     }
 
@@ -181,7 +205,7 @@ internal sealed class SimulatedAgv
 
         Battery = Math.Min(100, Battery + gained);
         _idleSince = since + (gained * ChargeInterval);
-        output.Add(AgvNotification.Battery(Battery));
+        output.Add(BatteryNotification());
     }
 
     private void Enqueue(Work work, DateTimeOffset now)
@@ -216,7 +240,7 @@ internal sealed class SimulatedAgv
         {
             _drainedMm -= used * _options.DrainMmPerPercent;
             Battery = Math.Max(0, Battery - used);
-            output.Add(AgvNotification.Battery(Battery));
+            output.Add(BatteryNotification());
             if (Battery == 0)
             {
                 _queue.Clear(); // 残りの動作は捨てる（この動作は、終えたときに先頭から外してある）

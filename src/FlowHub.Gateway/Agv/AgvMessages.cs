@@ -102,7 +102,7 @@ internal static class AgvMessages
         return type switch
         {
             "error" => String(json, "kind") is { } kind && ErrorKinds.TryGetValue(kind, out var errorKind) ? new AgvErrorReport(errorKind) : null,
-            "battery" => Int(json, "percent") is { } percent && percent is >= 0 and <= 100 ? new AgvBatteryReport(percent) : null,
+            "battery" => Int(json, "percent") is { } percent && percent is >= 0 and <= 100 && ChargingOf(json) is { } charging ? new AgvBatteryReport(percent) { Charging = charging } : null,
             _ => Long(json, "number") is { } number ? ParseCompletion(json, type, number) : null,
         };
     }
@@ -137,4 +137,14 @@ internal static class AgvMessages
 
     private static int? Int(JsonElement json, string name) =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
+
+    /// <summary>充電残量の通知に添えた、充電しているか（省略できる。真偽でなければ読めない＝null）。</summary>
+    private static AgvChargingReport? ChargingOf(JsonElement json) =>
+        !json.TryGetProperty("charging", out var value) ? AgvChargingReport.NotReported
+        : value.ValueKind switch
+        {
+            JsonValueKind.True => AgvChargingReport.Charging,
+            JsonValueKind.False => AgvChargingReport.NotCharging,
+            _ => null,
+        };
 }

@@ -325,6 +325,7 @@ public sealed class TrafficService(
             CanTravelSpecialTransfer = entry.CanTravelSpecialTransfer,
             CarrierMoving = travel.Carrier is CarrierState.Lowering or CarrierState.Raising,
             Battery = entry.BatteryPercent is { } percent ? BatteryLevel.Of(percent) : BatteryLevel.NotReported,
+            ChargingReport = entry.ChargingReport,
             ReservedPanels = _reservations.ReservedBy(id),
             RoutePanels = RoutePanelsOf(travel),
             Manual = entry.ManualActivity,
@@ -915,10 +916,11 @@ public sealed class TrafficService(
     internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnAgvError(kind), cancellationToken);
 
-    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, CancellationToken cancellationToken) =>
+    internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
         {
             entry.BatteryPercent = percent;
+            entry.ChargingReport = charging;
             entry.PendingEvents.Add(metadata => new AgvBatteryChanged(metadata, id, percent));
             return true;
         }, cancellationToken);

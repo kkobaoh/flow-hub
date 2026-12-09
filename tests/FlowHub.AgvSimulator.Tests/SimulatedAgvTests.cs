@@ -94,7 +94,7 @@ public sealed class SimulatedAgvTests
 
         var reset = agv.Receive([new PositionResetCommand(1, "P", 270)], Start);
 
-        Assert.Equal([AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100)], reset);
+        Assert.Equal([AgvNotification.PositionResetCompleted(1), AgvNotification.Battery(100, Charging: false)], reset);
         Assert.Equal(("P", 270), (agv.Panel, agv.Heading));
     }
 
@@ -125,7 +125,7 @@ public sealed class SimulatedAgvTests
         agv.Receive([Motion(1, Forward(6_000, "B"), Forward(6_000, "C"))], Start);
 
         Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "B")], agv.Advance(Start.AddSeconds(12)));
-        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "C"), AgvNotification.Battery(99)], agv.Advance(Start.AddSeconds(24)));
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "C"), AgvNotification.Battery(99, Charging: false)], agv.Advance(Start.AddSeconds(24)));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class SimulatedAgvTests
         agv.Receive([Motion(1, Forward(10_000, "B"), Forward(500, "C"))], Start);
 
         Assert.Equal(
-            [AgvNotification.Moved(1, MoveDirection.Forward, "B"), AgvNotification.Battery(0), AgvNotification.Error(AgvErrorKind.BatteryDepleted)],
+            [AgvNotification.Moved(1, MoveDirection.Forward, "B"), AgvNotification.Battery(0, Charging: false), AgvNotification.Error(AgvErrorKind.BatteryDepleted)],
             agv.Advance(Start.AddSeconds(100)));
         Assert.Equal("B", agv.Panel);
         Assert.True(agv.Alarm);
@@ -146,11 +146,12 @@ public sealed class SimulatedAgvTests
     {
         var agv = AtPanel("A", 0, Options with { InitialBatteryPercent = 98 });
         agv.Receive([Motion(1, Forward(500, "CHG"))], Start);
-        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "CHG")], agv.Advance(Start.AddSeconds(1)));
+        // 停車したら、充電し始めたことを知らせる（docs/agv-protocol.md「充電残量の通知」）
+        Assert.Equal([AgvNotification.Moved(1, MoveDirection.Forward, "CHG"), AgvNotification.Battery(98, Charging: true)], agv.Advance(Start.AddSeconds(1)));
 
         Assert.Empty(agv.Advance(Start.AddSeconds(10.9)));
-        Assert.Equal([AgvNotification.Battery(99)], agv.Advance(Start.AddSeconds(11)));
-        Assert.Equal([AgvNotification.Battery(100)], agv.Advance(Start.AddSeconds(100)));
+        Assert.Equal([AgvNotification.Battery(99, Charging: true)], agv.Advance(Start.AddSeconds(11)));
+        Assert.Equal([AgvNotification.Battery(100, Charging: false)], agv.Advance(Start.AddSeconds(100))); // 満充電で充電は止まる
         Assert.Empty(agv.Advance(Start.AddSeconds(200)));
         Assert.Null(agv.NextDue);
     }
@@ -160,9 +161,10 @@ public sealed class SimulatedAgvTests
     {
         var agv = AtPanel("CHG", 0, Options with { InitialBatteryPercent = 50 });
         agv.Receive([Motion(1, Rotate(90))], Start);
-        Assert.Equal([AgvNotification.Rotated(1, 90)], agv.Advance(Start.AddSeconds(2)));
+        Assert.Equal([AgvNotification.Rotated(1, 90), AgvNotification.Battery(50, Charging: true)], agv.Advance(Start.AddSeconds(2)));
 
-        agv.Receive([Motion(2, Forward(500, "A"))], Start.AddSeconds(5)); // 停車していた 3秒ぶんは、1% に足りない
+        // 停車していた 3秒ぶんは、1% に足りない。動き始めたら、充電が止まったことを知らせる
+        Assert.Contains(AgvNotification.Battery(50, Charging: false), agv.Receive([Motion(2, Forward(500, "A"))], Start.AddSeconds(5)));
         Assert.Equal([AgvNotification.Moved(2, MoveDirection.Forward, "A")], agv.Advance(Start.AddSeconds(6)));
         Assert.Empty(agv.Advance(Start.AddSeconds(100)));
     }

@@ -77,10 +77,24 @@ public class AgvViewTests
         var service = await ReadyAsync();
         Assert.Equal(BatteryLevel.NotReported, service.GetAgv(Agv).Battery);
 
-        await service.HandleBatteryChangedAsync(Agv, 57, None);
-        await service.HandleBatteryChangedAsync(Agv, 55, None);
+        await service.HandleBatteryChangedAsync(Agv, 57, AgvChargingReport.NotReported, None);
+        await service.HandleBatteryChangedAsync(Agv, 55, AgvChargingReport.NotReported, None);
 
         Assert.Equal(BatteryLevel.Of(55), service.GetAgv(Agv).Battery);
+    }
+
+    [Fact]
+    public async Task 充電しているかは届いた通知のものを持ち添えていなければわからない()
+    {
+        var service = await ReadyAsync();
+        Assert.Equal(AgvChargingReport.NotReported, service.GetAgv(Agv).ChargingReport);
+
+        await service.HandleBatteryChangedAsync(Agv, 57, AgvChargingReport.Charging, None);
+        Assert.Equal(AgvChargingReport.Charging, service.GetAgv(Agv).ChargingReport);
+
+        // 添えていない通知が来たら、前の値は使わない（docs/agv-protocol.md「充電残量の通知」）
+        await service.HandleBatteryChangedAsync(Agv, 58, AgvChargingReport.NotReported, None);
+        Assert.Equal(AgvChargingReport.NotReported, service.GetAgv(Agv).ChargingReport);
     }
 
     [Fact]

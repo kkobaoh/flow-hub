@@ -59,7 +59,7 @@ public sealed class AgvLink(TrafficService traffic) : IAgvLink
             AgvAlarmClearedReport r => traffic.HandleAlarmClearedAsync(id, r.Number, cancellationToken),
             AgvPositionResetCompletedReport r => traffic.HandlePositionResetCompletedAsync(id, r.Number, cancellationToken),
             AgvErrorReport r => traffic.HandleAgvErrorAsync(id, ToDomain(r.Kind), cancellationToken),
-            AgvBatteryReport r => traffic.HandleBatteryChangedAsync(id, r.Percent, cancellationToken),
+            AgvBatteryReport r => traffic.HandleBatteryChangedAsync(id, r.Percent, r.Charging, cancellationToken),
             _ => throw new ArgumentException($"知らない通知です：{report.GetType().Name}", nameof(report)),
         };
     }

@@ -403,6 +403,20 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
         Assert.Equal(57, Assert.Single(_events.Published.OfType<AgvBatteryChanged>()).Percent);
     }
 
+    [Theory]
+    [InlineData("""{ "type": "battery", "percent": 57, "charging": true }""", AgvChargingReport.Charging)]
+    [InlineData("""{ "type": "battery", "percent": 57, "charging": false }""", AgvChargingReport.NotCharging)]
+    [InlineData("""{ "type": "battery", "percent": 57 }""", AgvChargingReport.NotReported)]
+    public async Task 充電残量の通知に添えた充電しているかを交通整理が持つ(string json, AgvChargingReport expected)
+    {
+        var client = await StartAsync();
+
+        using var response = await NotifyAsync(client, json);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(expected, _service.GetAgv(Agv).ChargingReport);
+    }
+
     [Fact]
     public async Task アラームクリアと位置リセットの完了の通知を受ける()
     {
@@ -444,6 +458,7 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [InlineData("""{ "type": "error", "kind": "unknown" }""")]
     [InlineData("""{ "type": "battery", "percent": 101 }""")]
     [InlineData("""{ "type": "battery", "percent": "57" }""")]
+    [InlineData("""{ "type": "battery", "percent": 57, "charging": "yes" }""")]
     public async Task 形式が読めない通知には400を返す(string json)
     {
         var client = await StartAsync();

@@ -35,10 +35,10 @@ public sealed class HttpAgvServerTests
         var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
         var server = Server(handler);
 
-        var result = await server.NotifyAsync(AgvNotification.Battery(57), Token);
+        var result = await server.NotifyAsync(AgvNotification.Battery(57, Charging: false), Token);
 
         Assert.Equal(NotifyResult.Accepted, result);
-        Assert.Equal("""POST http://flowhub.test/agv/AGV%201/notifications {"type":"battery","percent":57}""", handler.Requests.Single());
+        Assert.Equal("""POST http://flowhub.test/agv/AGV%201/notifications {"type":"battery","percent":57,"charging":false}""", handler.Requests.Single());
     }
 
     [Theory]
@@ -48,7 +48,7 @@ public sealed class HttpAgvServerTests
     {
         var server = Server(new StubHandler(_ => new HttpResponseMessage(status)));
 
-        Assert.Equal(NotifyResult.Rejected, await server.NotifyAsync(AgvNotification.Battery(57), Token));
+        Assert.Equal(NotifyResult.Rejected, await server.NotifyAsync(AgvNotification.Battery(57, Charging: false), Token));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class HttpAgvServerTests
     {
         var server = Server(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => server.NotifyAsync(AgvNotification.Battery(57), Token));
+        await Assert.ThrowsAsync<HttpRequestException>(() => server.NotifyAsync(AgvNotification.Battery(57, Charging: false), Token));
     }
 
     [Fact]

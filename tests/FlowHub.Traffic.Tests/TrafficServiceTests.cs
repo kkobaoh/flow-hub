@@ -219,7 +219,7 @@ public class TrafficServiceTests
     {
         var (service, events, _) = await ReadyAt(new Pose("A", 0));
 
-        await service.HandleBatteryChangedAsync(Agv, 42, CancellationToken.None);
+        await service.HandleBatteryChangedAsync(Agv, 42, AgvChargingReport.NotReported, CancellationToken.None);
 
         Assert.Equal(42, Assert.IsType<AgvBatteryChanged>(Assert.Single(events.Published)).Percent);
     }

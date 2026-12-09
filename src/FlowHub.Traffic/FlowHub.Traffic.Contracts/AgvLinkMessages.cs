@@ -105,8 +105,12 @@ public sealed record AgvPositionResetCompletedReport(long Number) : AgvReport;
 /// <summary>エラーで止まった。</summary>
 public sealed record AgvErrorReport(AgvReportedError Kind) : AgvReport;
 
-/// <summary>充電残量（0〜100 %）。</summary>
-public sealed record AgvBatteryReport(int Percent) : AgvReport;
+/// <summary>充電残量（0〜100 %）と、添えてあれば充電しているか。</summary>
+public sealed record AgvBatteryReport(int Percent) : AgvReport
+{
+    /// <summary>充電しているか（AGV が添えていなければ、わからない）。</summary>
+    public AgvChargingReport Charging { get; init; } = AgvChargingReport.NotReported;
+}
 
 /// <summary>進んだ向き。</summary>
 public enum AgvMoveDirection

@@ -39,7 +39,7 @@ internal sealed class AgvRunner(string agvSerialNumber, IAgvServer server, AgvSi
             _agv = agv;
         }
 
-        Publish([AgvNotification.Battery(agv.Battery)]);
+        Publish([agv.BatteryNotification()]);
         await Task.WhenAll(PollAsync(cancellationToken), TickAsync(cancellationToken), SendAsync(cancellationToken)).ConfigureAwait(false);
     }
 
