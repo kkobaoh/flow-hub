@@ -70,6 +70,23 @@ internal sealed record AgvCandidate(
 {
     /// <summary>今、搬送を割り当ててよいか（待機中で、充電残量が足りている）。</summary>
     public bool CanTakeTransport => IsIdle && Policy.AllowsAssignment(BatteryPercent, RecoveringCharge);
+
+    /// <summary>
+    /// 搬送中で、急ぎの搬送へ付け替えてよい状態か（走行中か待機中で、オート。充電に向かっていない。docs/domain.md「急ぎの搬送への付け替え」）。
+    /// 今の搬送が付け替えてよい段階かは、搬送の側で決める。
+    /// </summary>
+    public bool Reassignable { get; init; }
+
+    /// <summary>付け替えたときに、急ぎの搬送を運べるか（付け替えてよい状態で、充電残量が足りていて、キャリアの種類と特殊消耗品受け渡しパネルが合う）。</summary>
+    public bool CanBeReassignedTo(AssignmentRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Reassignable
+            && Policy.AllowsAssignment(BatteryPercent, RecoveringCharge)
+            && !Loaded
+            && Carrier == request.Carrier
+            && (!request.RequiresSpecialTransfer || CanTravelSpecialTransfer);
+    }
 }
 
 /// <summary>

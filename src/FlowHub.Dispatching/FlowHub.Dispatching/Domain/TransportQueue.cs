@@ -1,13 +1,16 @@
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Dispatching.Domain;
 
 /// <summary>
 /// 割り当てた搬送と、そのときに頼むこと。
 /// </summary>
-internal sealed record Assignment(Transport Transport, IReadOnlyList<TransportAction> Actions);
+/// <param name="Released">急ぎの搬送へ付け替えたときに、AGV を外して割り当て待ちに戻した搬送。付け替えでなければ null。</param>
+internal sealed record Assignment(Transport Transport, IReadOnlyList<TransportAction> Actions, Transport? Released = null);
 
 /// <summary>
 /// 割り当て待ちの搬送の待ち行列。優先度の順、同じなら必要時刻が早い順、それも同じなら頼まれた順に並べる。
@@ -43,16 +46,20 @@ internal sealed class TransportQueue
     /// </summary>
     /// <param name="costOf">AGV の今の位置から、搬送元の受け渡しパネルまでの移動コスト。経路が見つからなければ null。</param>
     /// <param name="isSpecialTransfer">特殊消耗品受け渡しパネルか（搬送元か搬送先がそうなら、走れる AGV にだけ割り当てる）。</param>
+    /// <param name="active">搬送中の AGV と、その搬送（急ぎの搬送へ付け替える候補。docs/domain.md「急ぎの搬送への付け替え」）。省略したら付け替えない。</param>
     public IReadOnlyList<Assignment> AssignWaiting(
         IEnumerable<AgvCandidate> candidates,
         Func<AgvCandidate, PanelId, TimeSpan?> costOf,
-        Func<PanelId, bool>? isSpecialTransfer = null)
+        Func<PanelId, bool>? isSpecialTransfer = null,
+        IReadOnlyDictionary<AgvSerialNumber, Transport>? active = null)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(costOf);
 
-        var available = candidates.ToList();
+        var all = candidates.ToList();
+        var available = all.ToList();
         var assignments = new List<Assignment>();
+        var busy = active is null ? [] : all.Where(c => active.ContainsKey(c.Id)).Select(c => (Agv: c, Transport: active[c.Id])).ToList();
 
         foreach (var transport in Waiting)
         {
@@ -74,6 +81,16 @@ internal sealed class TransportQueue
             var request = new AssignmentRequest(source, transport.Request.Carrier, special);
             if (AgvAssigner.Choose(request, available, candidate => costOf(candidate, source)) is not { } agv)
             {
+                // 待機中の AGV で割り当てられなければ、まだ積んでいない AGV を付け替えられるか確かめる
+                if (UrgentReassignment.Choose(transport.Request.Priority, request, busy, candidate => costOf(candidate, source)) is { } chosen)
+                {
+                    chosen.Transport.Release();
+                    busy.Remove(chosen);
+                    assignments.Add(new Assignment(transport, transport.Assign(chosen.Agv.Id), chosen.Transport));
+                    _waiting.Remove(transport);
+                    _waiting.Add(chosen.Transport);
+                }
+
                 continue;
             }
 

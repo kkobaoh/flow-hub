@@ -179,4 +179,103 @@ public class TransportQueueTests
 
         Assert.Throws<InvalidOperationException>(() => queue.Cancel(new TransportId(99)));
     }
+
+    // ---- 急ぎの搬送への付け替え（docs/domain.md「急ぎの搬送への付け替え」） ----
+
+    /// <summary>搬送中で、付け替えてよい状態の AGV（走行中か待機中で、オート）。</summary>
+    private static AgvCandidate BusyAgv(string id, long distanceMm = 0) => IdleAgv(id) with { IsIdle = false, Reassignable = true, CumulativeDistanceMm = distanceMm };
+
+    /// <summary>AGV を割り当てて、搬送元へ移動の段階にした搬送。</summary>
+    private static (TransportQueue Queue, Transport Running) Running(TransportPriority priority, string agv = "AG0001")
+    {
+        var queue = new TransportQueue();
+        var running = queue.Add(Request("C-1", 10, priority));
+        queue.AssignWaiting([IdleAgv(agv)], AnyCost);
+        return (queue, running);
+    }
+
+    private static Dictionary<AgvSerialNumber, Transport> ActiveOf(params Transport[] transports) =>
+        transports.ToDictionary(t => t.AssignedAgv!, t => t);
+
+    [Fact]
+    public void 待機中のAGVがいなければ優先度の高い搬送へ搬送元へ移動中のAGVを付け替え外した搬送を割り当て待ちに戻す()
+    {
+        var (queue, running) = Running(TransportPriority.Rank(3));
+        var urgent = queue.Add(Request("C-2", 60, TransportPriority.Rank(1)));
+
+        var assigned = Assert.Single(queue.AssignWaiting([BusyAgv("AG0001")], AnyCost, active: ActiveOf(running)));
+
+        Assert.Equal((urgent.Id, running.Id), (assigned.Transport.Id, assigned.Released?.Id));
+        Assert.Equal(new AgvSerialNumber("AG0001"), urgent.AssignedAgv);
+        Assert.Equal([new MoveAgv(new AgvSerialNumber("AG0001"), new PanelId("S"))], assigned.Actions);
+        Assert.Equal((TransportStage.Waiting, (AgvSerialNumber?)null), (running.Stage, running.AssignedAgv));
+        Assert.Equal([running.Id], queue.Waiting.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void 同じ優先度なら必要時刻が早くても付け替えない()
+    {
+        var (queue, running) = Running(TransportPriority.Rank(1));
+        queue.Add(Request("C-2", 0, TransportPriority.Rank(1)));
+
+        Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001")], AnyCost, active: ActiveOf(running)));
+        Assert.Equal(TransportStage.MovingToSource, running.Stage);
+    }
+
+    [Fact]
+    public void 一度付け替えられた搬送はもう外さない()
+    {
+        var (queue, running) = Running(TransportPriority.Unranked);
+        var first = queue.Add(Request("C-2", 10, TransportPriority.Rank(2)));
+        queue.AssignWaiting([BusyAgv("AG0001")], AnyCost, active: ActiveOf(running)); // running を外して first へ
+        queue.AssignWaiting([IdleAgv("AG0002")], AnyCost); // 外した running を別の AGV へ
+        queue.Add(Request("C-3", 10, TransportPriority.Rank(1)));
+
+        var assigned = Assert.Single(queue.AssignWaiting([BusyAgv("AG0001"), BusyAgv("AG0002")], AnyCost, active: ActiveOf(first, running)));
+
+        Assert.Equal(first.Id, assigned.Released?.Id); // running（AG0002）は外さず、first（AG0001）を外す
+        Assert.Equal(TransportStage.MovingToSource, running.Stage);
+    }
+
+    [Fact]
+    public void 搬送元に着いたあとと一時停止中の搬送は外さない()
+    {
+        var (queue, arrived) = Running(TransportPriority.Unranked);
+        arrived.OnArrived(new PanelId("S")); // 搬送元でキャリアを下げる段階
+        var paused = queue.Add(Request("C-2", 10));
+        queue.AssignWaiting([IdleAgv("AG0002")], AnyCost);
+        paused.Pause(PauseReason.AgvStopped);
+        queue.Add(Request("C-3", 10, TransportPriority.Rank(1)));
+
+        Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001"), BusyAgv("AG0002")], AnyCost, active: ActiveOf(arrived, paused)));
+    }
+
+    [Fact]
+    public void 付け替えの候補が複数あれば外す搬送の優先度が一番低いAGVを選び同じなら搬送元に近いAGVを選ぶ()
+    {
+        var queue = new TransportQueue();
+        var rank2 = queue.Add(Request("C-1", 10, TransportPriority.Rank(2)));
+        var unrankedFar = queue.Add(Request("C-2", 10));
+        var unrankedNear = queue.Add(Request("C-3", 10));
+        queue.AssignWaiting([IdleAgv("AG0001"), IdleAgv("AG0002"), IdleAgv("AG0003")], AnyCost);
+        var urgent = queue.Add(Request("C-4", 10, TransportPriority.Rank(1)));
+        TimeSpan? Cost(AgvCandidate agv, PanelId source) => agv.Id == unrankedNear.AssignedAgv ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(10);
+
+        var assigned = Assert.Single(queue.AssignWaiting(
+            [BusyAgv(rank2.AssignedAgv!.Value), BusyAgv(unrankedFar.AssignedAgv!.Value), BusyAgv(unrankedNear.AssignedAgv!.Value)],
+            Cost,
+            active: ActiveOf(rank2, unrankedFar, unrankedNear)));
+
+        Assert.Equal((urgent.Id, unrankedNear.Id), (assigned.Transport.Id, assigned.Released?.Id));
+    }
+
+    [Fact]
+    public void 付け替えてよい状態でないAGVやキャリアの種類が合わないAGVは付け替えない()
+    {
+        var (queue, running) = Running(TransportPriority.Unranked);
+        queue.Add(Request("C-2", 10, TransportPriority.Rank(1)));
+
+        Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001") with { Reassignable = false }], AnyCost, active: ActiveOf(running)));
+        Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001") with { Carrier = new CarrierTypeId("Y") }], AnyCost, active: ActiveOf(running)));
+    }
 }

@@ -57,6 +57,15 @@ public sealed record TransportCompleted(EventMetadata Metadata, TransportId Tran
 public sealed record TransportInterrupted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
 
 /// <summary>
+/// 優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain.md「急ぎの搬送への付け替え」。ログに理由を残し、画面で知らせる）。
+/// 外した搬送は割り当て待ちに戻した。頼んだ側には知らせない（搬送は続いていて、割り当てが変わっただけ）。
+/// </summary>
+/// <param name="Agv">付け替えた AGV。</param>
+/// <param name="Released">AGV を外して、割り当て待ちに戻した搬送。</param>
+/// <param name="Transport">AGV を割り当てた、優先度の高い搬送。</param>
+public sealed record TransportReassigned(EventMetadata Metadata, AgvSerialNumber Agv, TransportId Released, TransportId Transport) : IIntegrationEvent;
+
+/// <summary>
 /// 割り当て待ちの搬送に、運べる AGV がいない（待ちはじめに1回、画面で知らせる。わけが変わったら、また知らせる。基本の原則5。2026-12-05 に決定）。
 /// AGV が空くのを待っているだけのときは、知らせない。
 /// </summary>

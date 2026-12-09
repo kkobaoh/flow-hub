@@ -81,6 +81,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>受け渡しの途中（許可を頼んで、完了の通知がまだ）に中断した。やり直せない。</summary>
     private bool _interruptedDuringTransfer;
 
+    /// <summary>急ぎの搬送のために、AGV を外されたことがある（もう外さない）。</summary>
+    private bool _released;
+
     public TransportId Id { get; } = id;
 
     public TransportRequest Request { get; } = request;
@@ -113,6 +116,30 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         }
 
         return MoveTo(TransportStage.MovingToSource).Actions;
+    }
+
+    /// <summary>
+    /// 急ぎの搬送のために、AGV を外してよいか（docs/domain.md「急ぎの搬送への付け替え」）：搬送元へ移動の段階で、一時停止中でなく、
+    /// AGV 自身が搬送元でなく、取りやめを頼まれておらず、まだ一度も外されていない。
+    /// </summary>
+    public bool CanBeReleased =>
+        Stage == TransportStage.MovingToSource && !IsPaused && Request.FromAgv is null && !_cancelRequested && !_released;
+
+    /// <summary>
+    /// 急ぎの搬送のために AGV を外し、割り当て待ちに戻す（AGV には何も頼まない。AGV は、急ぎの搬送の割り当てで行き先が変わる）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">外してよい状態でないとき。</exception>
+    public void Release()
+    {
+        if (!CanBeReleased)
+        {
+            throw new InvalidOperationException($"搬送 {Id} は、AGV を外せる状態ではありません（今の段階：{Stage}）。");
+        }
+
+        Stage = TransportStage.Waiting;
+        AssignedAgv = null;
+        _commandDeferred = false;
+        _released = true;
     }
 
     /// <summary>AGV がパネルに着いた（交通整理から）。</summary>

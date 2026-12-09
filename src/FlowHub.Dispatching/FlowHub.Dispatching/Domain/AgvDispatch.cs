@@ -56,7 +56,15 @@ internal sealed class AgvDispatch(AgvSerialNumber id, CarrierTypeId carrier, Cha
             Carrier,
             view.CumulativeDistanceMm,
             Loaded,
-            view.CanTravelSpecialTransfer);
+            view.CanTravelSpecialTransfer)
+        {
+            // 急ぎの搬送へ付け替えてよい状態（docs/domain.md「急ぎの搬送への付け替え」。今の搬送の段階は、搬送の側で確かめる）
+            Reassignable = Active is not null
+                && view.State is AgvState.Moving or AgvState.Idle
+                && view.Control == ControlStatus.Auto
+                && Charging.State == ChargingState.Normal
+                && Charging.BatteryPercent is not null,
+        };
     }
 
     /// <summary>充電の判断に使う AGV の様子（充電ピンのあるパネルにいるか、搬送の途中か）。</summary>

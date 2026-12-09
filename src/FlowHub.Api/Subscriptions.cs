@@ -39,6 +39,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
+        subscriptions.Subscribe(() => new TransportReassignedNotifier(loggerFactory.CreateLogger<TransportReassignedNotifier>(), notices));
 
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));
@@ -179,6 +180,25 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はマニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain.md「急ぎの搬送への付け替え」。選んだ理由をログに残す。基本の原則5）。</summary>
+internal sealed partial class TransportReassignedNotifier(ILogger<TransportReassignedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReassigned>
+{
+    public Task HandleAsync(TransportReassigned integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var (agv, released, transport) = (integrationEvent.Agv.ToString(), integrationEvent.Released.Value, integrationEvent.Transport.Value);
+        Log(logger, agv, released, transport, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV を急ぎの搬送へ付け替えました",
+            $"{agv} を、搬送 #{released} から優先度の高い搬送 #{transport} へ付け替えました。#{released} は割り当て待ちに戻しました。",
+            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} を、搬送 #{Released} から優先度の高い搬送 #{Transport} へ付け替えました（空いている AGV がなく、#{Released} はまだ積んでいなかったため）。#{Released} は割り当て待ちに戻しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, long released, long transport, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（docs/domain.md「充電しているかの見分け方」）。</summary>

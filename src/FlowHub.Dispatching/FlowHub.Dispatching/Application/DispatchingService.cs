@@ -946,13 +946,21 @@ public sealed class DispatchingService(
             return cost;
         }
 
-        var assignments = _queue.AssignWaiting(candidates, Estimate, specialPanels.Contains);
+        var active = _agvs.Values.Where(agv => agv.Active is not null).ToDictionary(agv => agv.Id, agv => agv.Active!);
+        var assignments = _queue.AssignWaiting(candidates, Estimate, specialPanels.Contains, active);
 
         foreach (var assignment in assignments)
         {
             Agv(assignment.Transport.AssignedAgv!).Active = assignment.Transport;
             // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
             traffic.SetHasTransport(assignment.Transport.AssignedAgv!, true);
+            if (assignment.Released is { } released)
+            {
+                var agv = assignment.Transport.AssignedAgv!;
+                var to = assignment.Transport.Id;
+                await PublishAsync(to.ToString(), m => new TransportReassigned(m, agv, released.Id, to), cancellationToken).ConfigureAwait(false);
+            }
+
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
         }
 
