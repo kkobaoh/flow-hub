@@ -9,6 +9,7 @@ AGENTS.md から、ふだんは読まなくてよい、調べるときに見る�
 | パッケージ | 用途 | ライセンス |
 |---|---|---|
 | xunit.v3 | テスト | Apache-2.0 |
+| Microsoft.Extensions.TimeProvider.Testing | テストの時計（`FakeTimeProvider`。時刻とタイマーを手で進める。.NET 公式。テストのプロジェクトだけが使う。2026-12-10 に追加） | MIT |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 本番の DB（PostgreSQL）とのやり取り（EF Core） | PostgreSQL |
 | Npgsql | PostgreSQL のドライバー（上の部品が使う） | PostgreSQL |
 | @microsoft/signalr（npm） | 画面のリアルタイム更新（SignalR のブラウザ側のクライアント。Microsoft 公式） | MIT |
