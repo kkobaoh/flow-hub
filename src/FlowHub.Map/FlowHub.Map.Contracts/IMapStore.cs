@@ -14,6 +14,12 @@ public interface IMapStore
     /// <summary>今の版の番号（公開した順に 1 から）。まだ公開していなければ 0。</summary>
     int CurrentVersion { get; }
 
+    /// <summary>
+    /// 今の版が、今の検証の決まりに合わないところ（起動のときに読み直した版が、あとから足した決まりに合わないとき）。
+    /// 空でなければ、直して公開し直すまで、運転をスタートさせない（docs/domain.md「マップの版」）。公開した版は、いつも空。
+    /// </summary>
+    IReadOnlyList<MapValidationError> CurrentProblems { get; }
+
     /// <summary>受け渡しパネルのキャリアを下げる高さの設定（高さ、出どころ、日時。設定されていないこともある）。</summary>
     CarrierHeightState CarrierHeightOf(PanelId panel);
 

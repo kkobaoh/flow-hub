@@ -228,6 +228,41 @@ public class DispatchingServiceTests
         Assert.Empty(events.Of<TransportReassigned>());
     }
 
+    // ---- 今の決まりに合わないマップ ----
+
+    /// <summary>今の版が、今の検証の決まりに合わないところを持つマップ置き場（起動のときに読み直した、前の版）。</summary>
+    private sealed class OutdatedMapStore(IMapStore inner) : IMapStore
+    {
+        public IReadOnlyList<MapValidationError> CurrentProblems { get; set; } = [new MapValidationError(default, "待機パネル B に、つながりが2本あります。")];
+
+        public CurrentMap Current => inner.Current;
+
+        public int CurrentVersion => inner.CurrentVersion;
+
+        public CarrierHeightState CarrierHeightOf(PanelId panel) => inner.CarrierHeightOf(panel);
+
+        public void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => inner.SetCarrierHeight(panel, heightMm, setAt);
+    }
+
+    [Fact]
+    public async Task 今の版が今の検証の決まりに合わないあいだは運転をスタートさせず直して公開し直したらスタートできる()
+    {
+        var traffic = new FakeTraffic();
+        traffic.SetAgv(A);
+        var map = new OutdatedMapStore(MapStore());
+        var events = new RecordingPublisher();
+        using var service = new DispatchingService(traffic, map, events, new FixedTimeProvider());
+        await service.StopAsync(None);
+
+        Assert.Equal(OperationStartResult.MapNeedsRepublish, await service.StartAsync(None));
+        Assert.False(service.IsRunning);
+        Assert.Empty(events.Of<OperationStarted>());
+
+        map.CurrentProblems = []; // 直して公開し直した
+        Assert.Equal(OperationStartResult.Accepted, await service.StartAsync(None));
+        Assert.True(service.IsRunning);
+    }
+
     // ---- 終わった搬送の覚え ----
 
     [Fact]

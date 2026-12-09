@@ -692,6 +692,17 @@ describe('App', () => {
     expect(link.sent).toEqual(['start']);
   });
 
+  it('マップが今の決まりに合わずスタートを断られたら直して公開し直すよう案内する', async () => {
+    const link = connected();
+    const { container } = render(<App link={link} />);
+    act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
+    link.respondWith('mapNeedsRepublish');
+    click(buttonByText(runSwitch(container), 'スタート'));
+    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    expect(container.textContent).toContain('公開中のマップが、今の決まりに合いません。');
+    expect(container.textContent).toContain('マップの編集で直して、公開し直してからスタートしてください。');
+  });
+
   it('送れなかったら（応答がない・断られた）、メッセージで知らせる', async () => {
     const link = connected();
     link.respondWith('failed');

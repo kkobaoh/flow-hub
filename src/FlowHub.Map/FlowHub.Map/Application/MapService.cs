@@ -14,6 +14,9 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
     private MapSnapshot? _current;
     private int _version;
 
+    /// <summary>今の版が、今の検証の決まりに合わないところ（読み直した版だけ。公開した版は空）。</summary>
+    private IReadOnlyList<MapValidationError> _problems = [];
+
     public CurrentMap Current
     {
         get
@@ -36,6 +39,17 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         }
     }
 
+    public IReadOnlyList<MapValidationError> CurrentProblems
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _problems;
+            }
+        }
+    }
+
     /// <summary>一番新しい版とキャリアの高さを読んで、手元に置く（開いたとき）。</summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
@@ -47,6 +61,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
                 case PublishedVersion published:
                     _current = published.Snapshot;
                     _version = published.Version;
+                    _problems = published.Problems;
                     break;
                 case NoPublishedVersion:
                     break;
@@ -83,6 +98,7 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
             repository.SaveVersion(version, snapshot);
             _current = snapshot;
             _version = version;
+            _problems = []; // 公開する版は、検証を通っている
             foreach (var panel in _heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
             {
                 Change(panel, new CarrierHeightCleared());

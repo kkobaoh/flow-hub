@@ -1,6 +1,14 @@
 import { screenFetch } from './screenSession';
-/** 画面からの操作の結果。応答がない・断られたときは failed（やり直さない）。 */
-export type CommandResult = 'ok' | 'failed' | 'mapPublishing';
+/**
+ * 画面からの操作の結果。応答がない・断られたときは failed（やり直さない）。
+ * スタートは、わけを付けて断られることがある（マップを公開中、公開中のマップが今の検証の決まりに合わない）。
+ */
+export type CommandResult = 'ok' | 'failed' | StartRefusal;
+
+/** スタートを断られたわけ。 */
+export type StartRefusal = 'mapPublishing' | 'mapNeedsRepublish';
+
+const START_REFUSALS: readonly StartRefusal[] = ['mapPublishing', 'mapNeedsRepublish'];
 
 export async function postWithSession(baseUrl: string, path: string, timeoutMs: number, body?: unknown): Promise<Response> {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -32,8 +40,9 @@ export async function postSessionOperation<T extends string>(
 export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
   try {
     const response = await postWithSession(baseUrl, path, timeoutMs);
-    if (path === '/system/start' && response.status === 409 && (await response.json()).result === 'mapPublishing') {
-      return 'mapPublishing';
+    if (path === '/system/start' && response.status === 409) {
+      const result: unknown = (await response.json()).result;
+      return START_REFUSALS.find((refusal) => refusal === result) ?? 'failed';
     }
     return response.ok ? 'ok' : 'failed';
   } catch (error) {

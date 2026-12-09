@@ -180,8 +180,8 @@ classDiagram
 |---|---|---|
 | `notices` | `Sequence`（主キー。DB では採番しない） | 知らせた順の番号 |
 | | `At` | 知らせた時刻 |
-| | `Title`（200文字まで） | 見出し |
-| | `Detail`（1000文字まで） | くわしい中身 |
+| | `Title`（200文字まで。長ければ切り詰めて最後を「…」にする） | 見出し |
+| | `Detail`（1000文字まで。長ければ切り詰めて最後を「…」にする） | くわしい中身 |
 | | `RequiredPermission`（なくてもよい） | 見せるのに要るパーミッションの名前。ないときは、管理者だけ |
 
 - マイグレーションは `FlowHub.Notifications/Infrastructure/Migrations` にあります（PostgreSQL 用だけ。SQLite は、今のモデルからテーブルを作ります）。

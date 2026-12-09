@@ -39,7 +39,11 @@ internal abstract record StoredVersion;
 internal sealed record NoPublishedVersion : StoredVersion;
 
 /// <summary>公開した版。</summary>
-internal sealed record PublishedVersion(int Version, MapSnapshot Snapshot) : StoredVersion;
+internal sealed record PublishedVersion(int Version, MapSnapshot Snapshot) : StoredVersion
+{
+    /// <summary>今の検証の決まりに合わないところ（なければ空）。</summary>
+    public IReadOnlyList<MapValidationError> Problems { get; init; } = [];
+}
 
 /// <summary>キャリアの高さの変え方。</summary>
 internal abstract record CarrierHeightChange;

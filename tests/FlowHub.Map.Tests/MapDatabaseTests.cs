@@ -68,6 +68,28 @@ public sealed class MapDatabaseTests : IDisposable
     // ---- マップの版 ----
 
     [Fact]
+    public async Task 公開済みの版が今の検証の決まりに合わなくても読み込み合わないところを覚え公開し直すと消える()
+    {
+        (await OpenAsync()).Publish(ThreePanels());
+        Assert.Empty((await OpenAsync()).CurrentProblems);
+
+        // あとから検証の決まりが足されたのと同じ形を作る：通路のパネル B（つながり2本）を、行き止まりでなければならない待機パネルにする
+        await using (var context = new MapDbContext(new DbContextOptionsBuilder<MapDbContext>().UseSqlite(_connection).Options))
+        {
+            await context.Panels.Where(p => p.PanelId == "B").ExecuteUpdateAsync(update => update.SetProperty(p => p.Type, nameof(PanelType.Standby)), Token);
+        }
+
+        var store = await OpenAsync(); // 起動はできる
+        var published = Assert.IsType<PublishedMap>(store.Current);
+        Assert.Equal(PanelType.Standby, published.Snapshot.Panels.Single(p => p.Id == B).Type);
+        Assert.NotEmpty(store.CurrentProblems);
+
+        store.Publish(ThreePanels()); // 直して公開し直した
+        Assert.Empty(store.CurrentProblems);
+        Assert.Empty((await OpenAsync()).CurrentProblems);
+    }
+
+    [Fact]
     public async Task まだ公開していなければ今の版はない()
     {
         var store = await OpenAsync();

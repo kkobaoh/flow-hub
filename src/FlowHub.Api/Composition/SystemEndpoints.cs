@@ -25,6 +25,7 @@ internal static class SystemEndpoints
             {
                 OperationStartResult.Accepted => Results.NoContent(),
                 OperationStartResult.MapPublishing => Results.Conflict(new { result = "mapPublishing" }),
+                OperationStartResult.MapNeedsRepublish => Results.Conflict(new { result = "mapNeedsRepublish" }),
                 _ => throw new InvalidOperationException("未対応の運転開始結果です。"),
             };
         });

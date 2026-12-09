@@ -504,6 +504,12 @@ public sealed class DispatchingService(
                 return OperationStartResult.Accepted;
             }
 
+            // 今の版が、今の検証の決まりに合わないあいだは、動かさない（人が直して公開し直すのを待つ。基本の原則2）
+            if (mapStore.CurrentProblems.Count > 0)
+            {
+                return OperationStartResult.MapNeedsRepublish;
+            }
+
             _running = true;
             traffic.SetEvacuationEnabled(true);
             foreach (var transport in _agvs.Values.Select(agv => agv.Active).OfType<Transport>().ToArray())

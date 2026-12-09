@@ -15,7 +15,7 @@ import { fixProblem } from '../features/tool/station';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
 import { latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from '../features/alarm/messageList';
-import type { CommandResult } from '../shared/api/postCommand';
+import type { CommandResult, StartRefusal } from '../shared/api/postCommand';
 import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
@@ -62,6 +62,12 @@ const commandFailed = {
   start: { title: 'スタートできたかわかりません', detail: 'サーバーから応答がなかったか、受け付けられませんでした。表示の運転状態を確かめてください。' },
   stop: { title: '停止できたかわかりません', detail: 'サーバーから応答がなかったか、受け付けられませんでした。表示の運転状態を確かめてください。' },
 } as const;
+
+/** スタートを、わけを付けて断られたときの知らせ（docs/screens.md「運転状態の切り替え」）。 */
+const START_REFUSED: Readonly<Record<StartRefusal, { readonly title: string; readonly detail: string }>> = {
+  mapPublishing: { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' },
+  mapNeedsRepublish: { title: '公開中のマップが、今の決まりに合いません。', detail: 'マップの編集で直して、公開し直してからスタートしてください。' },
+};
 
 
 /** キャリアの種類の候補（いまある加工の種類のもの。重ねず、名前の順）。 */
@@ -234,9 +240,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     if (result !== 'ok') {
       messageCount.current += 1;
       const id = `run-${messageCount.current}`;
-      const notice = result === 'mapPublishing'
-        ? { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' }
-        : commandFailed[kind];
+      const notice = result === 'failed' ? commandFailed[kind] : START_REFUSED[result];
       setLocalMessages((ms) => [...ms, { id, at: new Date(), ...notice, unread: true }]);
     }
   };

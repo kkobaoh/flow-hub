@@ -232,6 +232,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         // ワークを扱う装置とローダーの仮の相手が、起動したときの知らせ（受け入れできる）を出す
         await workGateway.AnnounceReadyAsync(cancellationToken).ConfigureAwait(false);
         workGateway.StartEntries();
+        // 読み直した版が、今の検証の決まりに合わなければ知らせる（合わないあいだ、配車は運転をスタートさせない）
+        await OutdatedMapWarning.WarnAsync(map.CurrentVersion, map.CurrentProblems, notices, logger, cancellationToken).ConfigureAwait(false);
         if (settings.StartOnLaunch)
         {
             await dispatching.StartAsync(cancellationToken).ConfigureAwait(false);

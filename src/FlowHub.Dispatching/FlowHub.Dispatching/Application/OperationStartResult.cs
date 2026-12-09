@@ -7,4 +7,10 @@ public enum OperationStartResult
 {
     Accepted,
     MapPublishing,
+
+    /// <summary>
+    /// 今の版のマップが、今の検証の決まりに合わないので、スタートさせない（起動のときに読み直した版が、あとから足した決まりに合わないとき。
+    /// マップの編集で直して公開し直すまで。docs/domain.md「マップの版」）。
+    /// </summary>
+    MapNeedsRepublish,
 }

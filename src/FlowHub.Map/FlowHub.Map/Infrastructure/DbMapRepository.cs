@@ -156,7 +156,8 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var version = latest.Version;
         var panels = await context.Panels.Where(p => p.Version == version).OrderBy(p => p.Order).ToListAsync(cancellationToken).ConfigureAwait(false);
         var connections = await context.Connections.Where(c => c.Version == version).OrderBy(c => c.Order).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var result = MapSnapshot.Create(
+        // 公開したときに確かめてあるので、今の検証に合わなくても読み込む（合わないところは、一緒に返す）
+        var (snapshot, problems) = MapSnapshot.Restore(
             panels.Select(p => new Panel(new PanelId(p.PanelId), Enum.Parse<PanelType>(p.Type), p.HasChargingPin)
             {
                 CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? LoweringHeading.At(new Heading(heading)) : LoweringHeading.None,
@@ -164,10 +165,7 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
             connections.Select(c => new Connection(new PanelId(c.FromPanelId), new PanelId(c.ToPanelId), c.DistanceMm, new Heading(c.HeadingDegrees), c.OneWay)),
             ReloadOptions,
             new MapDrawing(latest.PanelSizeMm, panels.ToDictionary(p => new PanelId(p.PanelId), ToPlacement)));
-        var snapshot = result.IsValid
-            ? result.Snapshot
-            : throw new InvalidOperationException($"保存してあるマップの版 {version} が、検証を通りません：{string.Join("、", result.Errors.Select(e => e.ToString()))}");
-        return new StoredMap(new PublishedVersion(version, snapshot), heights);
+        return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights);
     }
 
     private static PanelRow ToRow(int version, int order, Panel panel, PanelPlacement placement) => new()
