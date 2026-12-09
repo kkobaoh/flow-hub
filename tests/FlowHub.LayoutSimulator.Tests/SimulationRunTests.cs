@@ -164,6 +164,28 @@ public sealed class SimulationRunTests
     }
 
     [Fact]
+    public async Task 入庫したワークに指定できなければその案を失敗にしてわけを返す()
+    {
+        var scenario = TwoAgvs(60) with { Works = Works() with { Designations = [new WorkDesignationSetting { Recipe = "NO-SUCH", Size = "12インチ" }] } };
+
+        var failed = Assert.IsType<RunFailed>(await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token));
+
+        Assert.Contains("NO-SUCH", failed.Reason, StringComparison.Ordinal);
+        Assert.InRange(failed.Simulated, TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(12)); // 最初の入庫のところ
+    }
+
+    [Fact]
+    public async Task ワークの設定のないローダーへ入庫するシナリオはその案を失敗にしてわけを返す()
+    {
+        var scenario = TwoAgvs(60) with { Works = Works() with { Loaders = ["LD9999"] } };
+
+        var failed = Assert.IsType<RunFailed>(await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token));
+
+        Assert.Contains("LD9999", failed.Reason, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.Zero, failed.Simulated);
+    }
+
+    [Fact]
     public async Task ワークを流しても乱数の種が同じなら同じ結果になる()
     {
         var scenario = TwoAgvs(90) with { Works = Works(), Seed = 5 };

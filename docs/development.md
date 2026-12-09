@@ -592,7 +592,7 @@ flowchart LR
 | ワークの動き（`works`）の項目 | 中身 | 既定値 |
 |---|---|---|
 | `entry` | ローダーごとの入庫の間隔（`minutes` ± `spreadMinutes` で一様）。入庫してから、次の入庫まで。最初の入庫は、流し始めてから間隔が1回たったとき | 10分 |
-| `loaders` | 入庫するローダーのシリアルナンバー。ワークの設定のないローダーを書いたら、エラーにして流さない | ワークの設定のあるローダーすべて |
+| `loaders` | 入庫するローダーのシリアルナンバー。ワークの設定のないローダーを書いたら、その案は失敗にする（報告にわけを出し、ほかの案は続ける） | ワークの設定のあるローダーすべて |
 | `designations` | 入庫したワークに、人の代わりにすぐ指定するもの（`recipe`、`size`、`priority`、`weight`）。複数書くと、`weight` の割合で選ぶ。`priority` を書かなければ順位なし | （1つ以上、必ず書く） |
 | `processing` | 装置の加工の時間（`minutes` ± `spreadMinutes`） | 10分 |
 | `processingOverrides` | 装置ごとの加工の時間（`device`、`minutes`、`spreadMinutes`） | なし |

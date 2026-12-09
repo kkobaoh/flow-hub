@@ -5,13 +5,33 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.LayoutSimulator;
 
 /// <summary>
+/// シナリオが、もとの構成と合わない（流してみて初めてわかる誤り。ワークの設定のないローダー、ないレシピなど）。その案を失敗にする。
+/// </summary>
+internal sealed class ScenarioMismatchException : Exception
+{
+    public ScenarioMismatchException()
+    {
+    }
+
+    public ScenarioMismatchException(string message)
+        : base(message)
+    {
+    }
+
+    public ScenarioMismatchException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
 /// ワークの入庫と指定（ローダーと、人の代わり）。ローダーごとに、入庫の間隔がたったら、置ける数に空きがあれば
 /// 記録にない通し番号の ID で「入庫した」を知らせ、すぐレシピ・サイズ・優先度を指定する（知らせは、本物のローダーと同じ口で送る）。
 /// </summary>
 /// <remarks>
 /// - 最初の入庫は、流し始めてから間隔が1回たったとき。次の入庫までの間隔は、入庫したときに決める。
 /// - 間隔がたっても置ける数に空きがなければ、空くまで待って、空いたらすぐ入庫する（待っている間は、次の間隔を数えない）。
-/// - 指定できなかったら（レシピやサイズがない、形が合わない）、シナリオの誤りなので例外にする。
+/// - 指定できなかったら（レシピやサイズがない、形が合わない）、シナリオの誤りなので <see cref="ScenarioMismatchException"/> にする（その案は失敗になる）。
 /// </remarks>
 internal sealed class WorkDemand
 {
@@ -22,7 +42,7 @@ internal sealed class WorkDemand
     private readonly Dictionary<LoaderSerialNumber, (DateTimeOffset Due, int Capacity)> _loaders = [];
     private int _nextId;
 
-    /// <exception cref="ArgumentException">入庫するローダーに、ワークの設定がないとき。</exception>
+    /// <exception cref="ScenarioMismatchException">入庫するローダーに、ワークの設定がないとき。</exception>
     public WorkDemand(IWorkLedger ledger, IWorkSettings settings, WorkDemandSettings demand, Random random, Func<CancellationToken, Task> afterWork, DateTimeOffset start)
     {
         ArgumentNullException.ThrowIfNull(ledger);
@@ -40,7 +60,7 @@ internal sealed class WorkDemand
         {
             var (loader, capacity) = configured.TryGetValue(name, out var found)
                 ? found
-                : throw new ArgumentException($"works.loaders：ワークの設定のあるローダーではありません（{name}）。");
+                : throw new ScenarioMismatchException($"works.loaders：ワークの設定のあるローダーではありません（{name}）。");
             _loaders[loader] = (start + demand.Entry.Sample(random), capacity);
         }
     }
@@ -79,7 +99,7 @@ internal sealed class WorkDemand
             var result = await _ledger.DesignateAsync(id, new RecipeId(designation.Recipe), new WorkSizeId(designation.Size), priority, cancellationToken).ConfigureAwait(false);
             if (result != DesignationResult.Designated)
             {
-                throw new InvalidOperationException($"入庫したワーク {id} に、レシピ {designation.Recipe}・サイズ {designation.Size} を指定できませんでした（{result}）。シナリオの works.designations と、もとの構成のレシピ・サイズ・ローダーの形を確かめてください。");
+                throw new ScenarioMismatchException($"入庫したワーク {id} に、レシピ {designation.Recipe}・サイズ {designation.Size} を指定できませんでした（{result}）。シナリオの works.designations と、もとの構成のレシピ・サイズ・ローダーの形を確かめてください。");
             }
 
             await _afterWork(cancellationToken).ConfigureAwait(false);

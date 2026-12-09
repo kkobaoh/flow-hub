@@ -140,6 +140,11 @@ internal static class SimulationRun
 
             return new RunSummary(scenario.Name, clock.GetUtcNow() - Start, demand?.Used ?? 0, metrics.Finish(clock.GetUtcNow())) { WorksEntered = works?.Entered ?? 0 };
         }
+        catch (ScenarioMismatchException mismatch)
+        {
+            // シナリオが、もとの構成と合わない：この案を失敗にして、ほかの案は続ける（数字は出さない）
+            return new RunFailed(scenario.Name, clock.GetUtcNow() - Start, mismatch.Message);
+        }
         finally
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
