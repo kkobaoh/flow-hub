@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -14,6 +15,9 @@ internal sealed record WorkSettingsSnapshot(IReadOnlyList<WorkSizeId> Sizes, IRe
 
     /// <summary>ローダーのワークの設定（ローダーの登録は Equipment が持つ）。</summary>
     public IReadOnlyDictionary<LoaderSerialNumber, LoaderWorkSetting> Loaders { get; init; } = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>();
+
+    /// <summary>形ごとの、ワークを運ぶキャリアの種類（決めたものだけ）。</summary>
+    public IReadOnlyDictionary<WorkForm, CarrierTypeId> Carriers { get; init; } = new Dictionary<WorkForm, CarrierTypeId>();
 
     public WorkSettingsSnapshot Sorted() => this with
     {
@@ -57,6 +61,9 @@ internal interface IWorkSettingsRepository
     Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken);
 
     Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken);
+
+    /// <summary>その形のワークを運ぶキャリアの種類を残す（決めてあれば書き換える）。</summary>
+    Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -136,6 +143,33 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public IReadOnlyList<FrameTypeId> FrameTypes() => _settings.FrameTypes;
 
     public IReadOnlyList<DeviceWorkSetting> DeviceSettings() => _settings.Devices;
+
+    public WorkCarrier CarrierFor(WorkForm form)
+    {
+        if (!Enum.IsDefined(form))
+        {
+            throw new ArgumentOutOfRangeException(nameof(form), form, "知らないワークの形です。");
+        }
+
+        return _settings.Carriers.TryGetValue(form, out var carrier) ? WorkCarrier.Of(carrier) : WorkCarrier.NotSet;
+    }
+
+    public Task<WorkSettingChangeResult> SetCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(carrier);
+        if (!Enum.IsDefined(form))
+        {
+            throw new ArgumentOutOfRangeException(nameof(form), form, "知らないワークの形です。");
+        }
+
+        return ChangeAsync(
+            async current =>
+            {
+                await repository.SaveCarrierAsync(form, carrier, cancellationToken).ConfigureAwait(false);
+                return (WorkSettingChangeResult.Saved, current with { Carriers = new Dictionary<WorkForm, CarrierTypeId>(current.Carriers) { [form] = carrier } });
+            },
+            cancellationToken);
+    }
 
     public Task<WorkSettingChangeResult> AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken)
     {

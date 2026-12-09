@@ -1,5 +1,6 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Application;
@@ -83,6 +84,8 @@ public class LoaderTests
         public Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class RecordingPublisher : IEventPublisher

@@ -586,6 +586,9 @@ function operateConfiguration(world: MockWorld, command: ConfigurationCommand): 
     case 'setPlateCarrier':
       world.plateCarrier = command.carrier;
       return 'saved';
+    case 'setWorkCarrier':
+      world.workCarriers[command.form] = command.carrier;
+      return 'saved';
     case 'addVariety':
       if (variety(command.name) !== undefined) {
         return 'alreadyRegistered';

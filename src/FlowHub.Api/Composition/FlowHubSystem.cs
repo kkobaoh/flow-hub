@@ -179,7 +179,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
         ToolPlanningSubscriptions.Register(subscriptions, toolPlanning);
-        var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => consumables.CarrierTypes, loggerFactory.CreateLogger<FleetCatalog>());
+        var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => CarrierTypes(consumables, workSettings), loggerFactory.CreateLogger<FleetCatalog>());
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
@@ -272,8 +272,17 @@ internal sealed partial class FlowHubSystem : IDisposable
         var fleet = Fleet.Current;
         var controls = Traffic.ListAgvs().ToDictionary(a => a.Id.Value, a => AgvSnapshot.ControlText(a.Control));
         var agvs = fleet.Agvs.Select(a => new FleetAgvView(a.SerialNumber, a.Type, a.Carrier, controls.GetValueOrDefault(a.SerialNumber), a.Registration)).ToArray();
-        return new FleetScreenState(fleet, agvs, [.. Consumables.CarrierTypes.Select(c => c.Value)]);
+        return new FleetScreenState(fleet, agvs, [.. CarrierTypes(Consumables, WorkSettings).Select(c => c.Value)]);
     }
+
+    /// <summary>
+    /// AGV に付けるキャリアの種類の候補：消耗品の管理のキャリアの種類（専用 AGV 搬送とプレート）と、ワークの形ごとのキャリアの種類（重ねず、名前の順）。
+    /// </summary>
+    internal static IReadOnlyList<CarrierTypeId> CarrierTypes(IConsumablesPlanning consumables, IWorkSettings works) =>
+        [.. consumables.CarrierTypes
+            .Concat(new[] { WorkForm.Framed, WorkForm.Bare }.Select(works.CarrierFor).OfType<WorkCarrierSet>().Select(c => c.Carrier))
+            .Distinct()
+            .OrderBy(c => c.Value, StringComparer.Ordinal)];
 
     /// <summary>
     /// 画面へ送るマップの様子を読む。公開中の版と、消耗品の管理の装置とステーションを、受け渡しパネルで結び付ける（それぞれ別々に読む）。
@@ -349,7 +358,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(app);
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
-        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes() },
+        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes(), FramedCarrier = WorkSettings.CarrierFor(WorkForm.Framed), BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare) },
             () => new WorksScreenState(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())));
         _screen = screen;
 

@@ -50,6 +50,7 @@ import {
   STATION_SELECTIONS,
   type Variety,
 } from '../features/tool/config';
+import type { WorkCarriers } from '../features/tool/api/configurationSnapshot';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, darkButton, field, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { byIdNumber } from '../shared/utils/listing';
@@ -78,6 +79,8 @@ export interface ToolSettingsPageProps {
   readonly loaders: readonly LoaderConfig[];
   /** レシピ（名前の順）。 */
   readonly recipes: readonly RecipeConfig[];
+  /** ワークの形ごとの、運ぶキャリアの種類。 */
+  readonly workCarriers: WorkCarriers;
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
   readonly permissions: Permissions;
@@ -93,6 +96,7 @@ export interface ToolSettingsPageProps {
   readonly onSavePlateType: (original: string | null, plate: { readonly id: string; readonly capacity: number }) => Promise<string | null>;
   readonly onDeletePlateType: (id: string) => Promise<string | null>;
   readonly onSetPlateCarrier: (carrier: string) => Promise<string | null>;
+  readonly onSetWorkCarrier: (form: 'framed' | 'bare', carrier: string) => Promise<string | null>;
   readonly onSaveVariety: (original: string | null, variety: { readonly name: string; readonly kind: string }) => Promise<string | null>;
   readonly onDeleteVariety: (name: string) => Promise<string | null>;
   readonly onAddId: (variety: string, id: string) => Promise<string | null>;
@@ -265,6 +269,24 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
       )}
 
       {tab === 'deviceWork' && (
+        <div className="flex flex-col gap-2">
+          <CarrierField
+            label="フレームに載っているワークを運ぶキャリアの種類"
+            missing="まだ決めていないので、フレームに載っているワークを運べません。"
+            current={props.workCarriers.framed}
+            disabled={!serverEnabled || !canEdit}
+            onSave={(carrier) => void send(() => props.onSetWorkCarrier('framed', carrier))}
+          />
+          <CarrierField
+            label="そのまま搬送するワークを運ぶキャリアの種類"
+            missing="まだ決めていないので、そのまま搬送するワークを運べません。"
+            current={props.workCarriers.bare}
+            disabled={!serverEnabled || !canEdit}
+            onSave={(carrier) => void send(() => props.onSetWorkCarrier('bare', carrier))}
+          />
+        </div>
+      )}
+      {tab === 'deviceWork' && (
         <Table
           note="ワークを扱う装置だけが、ワークの設定を持ちます。形は、フレームに載っているか、そのままかです。持てる数は、装置にあるワークすべてと、届ける途中のワークを数えます。装置そのものは、装置のタブで加えて消します。"
           addLabel={null}
@@ -423,7 +445,9 @@ export function ToolSettingsPage(props: ToolSettingsPageProps) {
       )}
 
       {tab === 'plate' && (
-        <PlateCarrierField
+        <CarrierField
+          label="プレートを運ぶキャリアの種類"
+          missing="まだ決めていないので、プレートの搬送を頼めません。"
           current={props.plateCarrier}
           disabled={!serverEnabled || !canEdit}
           onSave={(carrier) => void send(() => props.onSetPlateCarrier(carrier))}
@@ -779,19 +803,31 @@ function Table({
   );
 }
 
-/** プレートを運ぶキャリアの種類（1つだけ）。入れて「決める」で保存する。 */
-function PlateCarrierField({ current, disabled, onSave }: { readonly current: string | null; readonly disabled: boolean; readonly onSave: (carrier: string) => void }) {
+/** 運ぶキャリアの種類（1つだけ。プレート、ワークの形ごと）。入れて「決める」で保存する。missing は、まだ決めていないときの知らせ。 */
+function CarrierField({
+  label,
+  missing,
+  current,
+  disabled,
+  onSave,
+}: {
+  readonly label: string;
+  readonly missing: string;
+  readonly current: string | null;
+  readonly disabled: boolean;
+  readonly onSave: (carrier: string) => void;
+}) {
   const [draft, setDraft] = useState(current ?? '');
   const trimmed = draft.trim();
   return (
     <div className="flex flex-wrap items-end gap-2">
       <div className="min-w-0 flex-1">
-        <TextField label="プレートを運ぶキャリアの種類" value={draft} onChange={setDraft} />
+        <TextField label={label} value={draft} onChange={setDraft} />
       </div>
       <button type="button" disabled={disabled || trimmed === '' || trimmed === current} onClick={() => onSave(trimmed)} className={plainButton}>
         決める
       </button>
-      {current === null && <p className="m-0 w-full text-[13px] font-bold text-attention">まだ決めていないので、プレートの搬送を頼めません。</p>}
+      {current === null && <p className="m-0 w-full text-[13px] font-bold text-attention">{missing}</p>}
     </div>
   );
 }

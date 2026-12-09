@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
@@ -92,6 +93,7 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
         var loaderSettings = await context.LoaderSettings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var recipes = await context.Recipes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var recipeDevices = await context.RecipeStepDevices.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var carriers = await context.Carriers.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         return new WorkSettingsSnapshot(
             [.. sizes.Select(row => new WorkSizeId(row.Id))],
             [.. frameTypes.Select(row => new FrameTypeId(row.Id))],
@@ -111,7 +113,23 @@ internal sealed class DbWorkSettingsRepository(Func<WorksDbContext> createContex
                     .GroupBy(d => d.Step)
                     .OrderBy(g => g.Key)
                     .Select(g => new RecipeStep([.. g.OrderBy(d => d.Position).Select(d => new RecipeStepDevice(new DeviceSerialNumber(d.DeviceSerialNumber), new DeviceDataName(d.DeviceData)))]))]))],
+            Carriers = carriers.ToDictionary(row => Enum.Parse<WorkForm>(row.Form), row => new CarrierTypeId(row.Carrier)),
         };
+    }
+
+    public async Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(carrier);
+        await using var context = createContext();
+        var row = await context.Carriers.FindAsync([form.ToString()], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new WorkCarrierRow { Form = form.ToString() };
+            context.Carriers.Add(row);
+        }
+
+        row.Carrier = carrier.Value;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken)

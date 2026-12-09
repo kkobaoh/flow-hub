@@ -30,6 +30,14 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly loaders: readonly LoaderConfig[];
   /** レシピ（名前の順）。 */
   readonly recipes: readonly RecipeConfig[];
+  /** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null）。 */
+  readonly workCarriers: WorkCarriers;
+}
+
+/** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null。決めていない形のワークは運ばない）。 */
+export interface WorkCarriers {
+  readonly framed: string | null;
+  readonly bare: string | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -241,6 +249,10 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
         }),
       };
     }),
+    workCarriers: {
+      framed: value.framedWorkCarrier === null ? null : text(value.framedWorkCarrier, 'フレームに載っているワークを運ぶキャリアの種類'),
+      bare: value.bareWorkCarrier === null ? null : text(value.bareWorkCarrier, 'そのまま搬送するワークを運ぶキャリアの種類'),
+    },
   };
 }
 
@@ -258,6 +270,7 @@ export type ConfigurationCommand =
   | { readonly kind: 'addPlateType' | 'editPlateType'; readonly id: string; readonly capacity: number }
   | { readonly kind: 'deletePlateType'; readonly id: string }
   | { readonly kind: 'setPlateCarrier'; readonly carrier: string }
+  | { readonly kind: 'setWorkCarrier'; readonly form: 'framed' | 'bare'; readonly carrier: string }
   | { readonly kind: 'addVariety' | 'editVariety'; readonly name: string; readonly consumableKind: string }
   | { readonly kind: 'deleteVariety'; readonly name: string }
   | { readonly kind: 'addId'; readonly variety: string; readonly id: string }
@@ -334,6 +347,8 @@ export function configurationRequest(command: ConfigurationCommand): { readonly 
       return { path: `/configuration/plate-types/${segment(command.id)}/delete`, body: {} };
     case 'setPlateCarrier':
       return { path: '/configuration/plate-carrier', body: { carrier: command.carrier } };
+    case 'setWorkCarrier':
+      return { path: `/configuration/work-carriers/${command.form}`, body: { carrier: command.carrier } };
     case 'addVariety':
       return { path: '/configuration/varieties', body: { id: command.name, kind: command.consumableKind } };
     case 'editVariety':
@@ -491,6 +506,8 @@ function subjectOf(command: ConfigurationCommand): string {
       return 'プレートの種類';
     case 'setPlateCarrier':
       return 'プレートを運ぶキャリアの種類';
+    case 'setWorkCarrier':
+      return 'ワークを運ぶキャリアの種類';
     case 'addVariety':
     case 'editVariety':
     case 'deleteVariety':

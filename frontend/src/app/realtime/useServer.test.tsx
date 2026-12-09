@@ -160,11 +160,11 @@ describe('useServer', () => {
   it('消耗品の構成も、番号の古いものは捨て、切れたら古いものにする', () => {
     const link = createFakeLink();
     const { latest } = watch(link);
-    const configuration = { version: 2, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest' as const, plateCarrier: null, workSizes: [], frameTypes: [], deviceWorkSettings: [], loaders: [], recipes: [] };
+    const configuration = { version: 2, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest' as const, plateCarrier: null, workSizes: [], frameTypes: [], deviceWorkSettings: [], loaders: [], recipes: [], workCarriers: { framed: null, bare: null } };
 
     act(() => {
       link.emitConfiguration(configuration);
-      link.emitConfiguration({ version: 1, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest', plateCarrier: null, workSizes: [], frameTypes: [], deviceWorkSettings: [], loaders: [], recipes: [] });
+      link.emitConfiguration({ version: 1, processKinds: [], kinds: [], plateTypes: [], varieties: [], devices: [], stations: [], stationSelection: 'nearest', plateCarrier: null, workSizes: [], frameTypes: [], deviceWorkSettings: [], loaders: [], recipes: [], workCarriers: { framed: null, bare: null } });
     });
     expect(latest().configuration).toEqual({ kind: 'live', snapshot: configuration });
 

@@ -1454,6 +1454,26 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ワークを運ぶキャリアの種類を形ごとに決め空のキャリアと知らない形は頼みの誤りにする()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var framed = await OperateAsync(client, "/configuration/work-carriers/framed", """{ "carrier": "frame-carrier" }""");
+        var blank = await OperateAsync(client, "/configuration/work-carriers/bare", """{ "carrier": " " }""");
+        var unknownForm = await OperateAsync(client, "/configuration/work-carriers/boxed", """{ "carrier": "x" }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), framed);
+        Assert.Equal(HttpStatusCode.BadRequest, blank.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownForm.Status);
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("frame-carrier")), system.WorkSettings.CarrierFor(WorkForm.Framed));
+        Assert.Equal(WorkCarrier.NotSet, system.WorkSettings.CarrierFor(WorkForm.Bare));
+        Assert.Contains(new CarrierTypeId("frame-carrier"), FlowHubSystem.CarrierTypes(system.Consumables, system.WorkSettings)); // AGV に付けるキャリアの種類の候補に入る
+    }
+
+    [Fact]
     public async Task 装置のワークの設定を決め変え外し決めた装置は装置のタブから消せない()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

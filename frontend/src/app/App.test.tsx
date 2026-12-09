@@ -465,6 +465,7 @@ describe('App', () => {
         deviceWorkSettings: [],
         loaders: [],
         recipes: [],
+        workCarriers: { framed: null, bare: null },
       }),
     );
     expect(container.querySelector('tbody')?.textContent).toContain('drill');

@@ -40,6 +40,15 @@ internal sealed class LoaderWorkSettingRow
     public int Capacity { get; set; }
 }
 
+/// <summary>形ごとの、ワークを運ぶキャリアの種類（決めた形だけ）。</summary>
+internal sealed class WorkCarrierRow
+{
+    /// <summary>ワークの形（<see cref="Contracts.WorkForm"/> の名前）。</summary>
+    public string Form { get; set; } = string.Empty;
+
+    public string Carrier { get; set; } = string.Empty;
+}
+
 /// <summary>レシピ。</summary>
 internal sealed class RecipeRow
 {
@@ -76,6 +85,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
     public DbSet<LoaderWorkSettingRow> LoaderSettings => Set<LoaderWorkSettingRow>();
 
     public DbSet<RecipeRow> Recipes => Set<RecipeRow>();
+
+    public DbSet<WorkCarrierRow> Carriers => Set<WorkCarrierRow>();
 
     public DbSet<RecipeStepDeviceRow> RecipeStepDevices => Set<RecipeStepDeviceRow>();
 
@@ -121,6 +132,14 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(l => l.LoaderSerialNumber).HasMaxLength(100);
             entity.Property(l => l.Input).HasMaxLength(20);
             entity.Property(l => l.Output).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<WorkCarrierRow>(entity =>
+        {
+            entity.ToTable("work_carriers");
+            entity.HasKey(c => c.Form);
+            entity.Property(c => c.Form).HasMaxLength(20);
+            entity.Property(c => c.Carrier).HasMaxLength(100);
         });
 
         modelBuilder.Entity<RecipeRow>(entity =>

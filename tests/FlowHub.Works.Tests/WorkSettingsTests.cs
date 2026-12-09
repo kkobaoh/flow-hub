@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
 using FlowHub.Works.Contracts;
 
@@ -15,6 +16,22 @@ public class WorkSettingsTests
         Assert.Equal("FR", new FrameTypeId("FR ").Value);
         Assert.ThrowsAny<ArgumentException>(() => new WorkSizeId(" "));
         Assert.ThrowsAny<ArgumentException>(() => new FrameTypeId(""));
+    }
+
+    [Fact]
+    public async Task ワークを運ぶキャリアの種類は最初は決めておらず形ごとに決めて変えられる()
+    {
+        var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
+        Assert.Equal(WorkCarrier.NotSet, settings.CarrierFor(WorkForm.Framed));
+        Assert.Equal(WorkCarrier.NotSet, settings.CarrierFor(WorkForm.Bare));
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier"), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await settings.SetCarrierAsync(WorkForm.Bare, new CarrierTypeId("bare-carrier"), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier-2"), Token));
+
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("frame-carrier-2")), settings.CarrierFor(WorkForm.Framed));
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("bare-carrier")), settings.CarrierFor(WorkForm.Bare));
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.CarrierFor((WorkForm)99));
     }
 
     [Fact]

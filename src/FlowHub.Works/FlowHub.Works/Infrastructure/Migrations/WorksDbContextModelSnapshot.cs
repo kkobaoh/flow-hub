@@ -150,6 +150,22 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("temporary_numbers", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkCarrierRow", b =>
+                {
+                    b.Property<string>("Form")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Carrier")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Form");
+
+                    b.ToTable("work_carriers", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRecipeStepRow", b =>
                 {
                     b.Property<string>("WorkId")

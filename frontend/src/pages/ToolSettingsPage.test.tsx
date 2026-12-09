@@ -27,6 +27,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onSavePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeletePlateType: vi.fn(() => Promise.resolve<string | null>(null)),
     onSetPlateCarrier: vi.fn(() => Promise.resolve<string | null>(null)),
+    onSetWorkCarrier: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteVariety: vi.fn(() => Promise.resolve<string | null>(null)),
     onAddId: vi.fn(() => Promise.resolve<string | null>(null)),
@@ -62,6 +63,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       deviceWorkSettings={[]}
       loaders={[]}
       recipes={[]}
+      workCarriers={{ framed: null, bare: null }}
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
@@ -468,6 +470,20 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     await clickAndWait(byText(container, '決める'));
 
     expect(onSetPlateCarrier).toHaveBeenCalledWith('plate-carrier');
+  });
+
+  it('ワークを運ぶキャリアの種類を、形ごとに決める（決めていない形は、運べないと出す）', async () => {
+    const { container, onSetWorkCarrier } = setup({ workCarriers: { framed: 'frame-carrier', bare: null } });
+
+    click(tab(container, '装置のワーク'));
+    expect(input(container, 'フレームに載っているワークを運ぶキャリアの種類').value).toBe('frame-carrier');
+    expect(container.textContent).toContain('まだ決めていないので、そのまま搬送するワークを運べません。');
+    expect(container.textContent).not.toContain('まだ決めていないので、フレームに載っているワークを運べません。');
+    change(input(container, 'そのまま搬送するワークを運ぶキャリアの種類'), 'bare-carrier');
+    const decide = [...container.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === '決める');
+    await clickAndWait(decide[1]!);
+
+    expect(onSetWorkCarrier).toHaveBeenCalledWith('bare', 'bare-carrier');
   });
 
   it('装置を消すのを断られたら、表の上に理由を出す', async () => {

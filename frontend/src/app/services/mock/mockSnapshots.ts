@@ -152,6 +152,7 @@ export function configurationOf(world: MockWorld, version: number): Configuratio
     stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id), kinds: [...s.kinds] })),
     stationSelection: world.stationSelection,
     plateCarrier: world.plateCarrier,
+    workCarriers: { ...world.workCarriers },
   };
 }
 

@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Contracts;
@@ -25,6 +26,7 @@ namespace FlowHub.Api.Composition;
 ///   <c>/configuration/recipes/{id}/edit</c>（<c>{ "steps" }</c>）、<c>/configuration/recipes/{id}/delete</c>。
 ///   合わないところがあれば <c>{ "result": "recipeInvalid", "problems": [{ "kind", "step", "serialNumber", "to" }] }</c>
 ///   （kind は <c>notHandlingWorks</c>、<c>kindsDiffer</c>、<c>formsDisconnected</c>）。
+/// - ワークを運ぶキャリアの種類：<c>POST /configuration/work-carriers/{form}</c>（form は <c>framed</c> か <c>bare</c>。<c>{ "carrier" }</c>）。権限は、装置のワークの設定の変更。
 /// - 装置のワークの設定は、レシピで使っていて外せない・つながらなくなる形には変えられないとき <c>inUse</c>。
 /// - 名前が空、形が違う、持てる数が 1 未満、工程や装置がない：400（何も変えていない）。
 /// 構成の画面の閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
@@ -61,6 +63,11 @@ internal static partial class WorkSettingsEndpoints
 
         commands.MapGroup("").RequireScreenCommand("deviceWorkSettingDelete").MapPost("/device-work-settings/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置のワークの設定の削除", id, () => works.RemoveDeviceSettingAsync(new DeviceSerialNumber(id), cancellationToken)));
+
+        // ワークを運ぶキャリアの種類は、装置のワークの設定の変更の権限で決める（プレートを運ぶキャリアの種類と同じ考え方）
+        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingEdit").MapPost("/work-carriers/{form}", (string form, CarrierBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "ワークを運ぶキャリアの種類の設定", form, () =>
+                works.SetCarrierAsync(ToForm(form, "ワークの形"), new CarrierTypeId(string.IsNullOrWhiteSpace(body.Carrier) ? throw new ArgumentException("キャリアの種類を入れてください。", nameof(body)) : body.Carrier.Trim()), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand("loaderAdd").MapPost("/loaders", (LoaderBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの追加", body.SerialNumber ?? "", () =>
@@ -185,6 +192,8 @@ internal static partial class WorkSettingsEndpoints
     }
 
     private sealed record NameBody(string? Id);
+
+    private sealed record CarrierBody(string? Carrier);
 
     private sealed record OperationResponse(string Result);
 

@@ -1,3 +1,4 @@
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 
@@ -147,6 +148,39 @@ public sealed record LoaderNotConfigured : LoaderSettingState
 /// <summary>ローダーの一覧の1行（登録と、ワークの設定）。</summary>
 public sealed record LoaderEntry(LoaderRegistration Registration, LoaderSettingState Setting);
 
+/// <summary>その形のワークを運ぶキャリアの種類。決めていなければ、その形のワークは運ばない（基本の原則2）。</summary>
+public abstract record WorkCarrier
+{
+    private protected WorkCarrier()
+    {
+    }
+
+    /// <summary>まだ決めていない。</summary>
+    public static WorkCarrier NotSet { get; } = new WorkCarrierNotSet();
+
+    public static WorkCarrier Of(CarrierTypeId carrier) => new WorkCarrierSet(carrier);
+}
+
+/// <summary>まだ決めていない。</summary>
+public sealed record WorkCarrierNotSet : WorkCarrier
+{
+    internal WorkCarrierNotSet()
+    {
+    }
+}
+
+/// <summary>決めてある。</summary>
+public sealed record WorkCarrierSet : WorkCarrier
+{
+    internal WorkCarrierSet(CarrierTypeId carrier)
+    {
+        ArgumentNullException.ThrowIfNull(carrier);
+        Carrier = carrier;
+    }
+
+    public CarrierTypeId Carrier { get; }
+}
+
 /// <summary>ワークの設定を、加える・変える・消す頼みの結果。</summary>
 public enum WorkSettingChangeResult
 {
@@ -221,4 +255,11 @@ public interface IWorkSettings
 
     /// <summary>レシピを消す（いつでも消せる）。</summary>
     Task<WorkSettingChangeResult> RemoveRecipeAsync(RecipeId recipe, CancellationToken cancellationToken);
+
+    /// <summary>その形のワークを運ぶキャリアの種類（決めていなければ <see cref="WorkCarrier.NotSet"/>）。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">形が決めた値でないとき。</exception>
+    WorkCarrier CarrierFor(WorkForm form);
+
+    /// <summary>その形のワークを運ぶキャリアの種類を決める（変えるときも）。</summary>
+    Task<WorkSettingChangeResult> SetCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken);
 }

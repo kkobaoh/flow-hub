@@ -17,6 +17,12 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>レシピ（名前の順）。</summary>
     public IReadOnlyList<Recipe> Recipes { get; init; } = [];
 
+    /// <summary>フレームに載っているワークを運ぶキャリアの種類。</summary>
+    public WorkCarrier FramedCarrier { get; init; } = WorkCarrier.NotSet;
+
+    /// <summary>そのまま搬送するワークを運ぶキャリアの種類。</summary>
+    public WorkCarrier BareCarrier { get; init; } = WorkCarrier.NotSet;
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
@@ -24,7 +30,9 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
         && FrameTypes.SequenceEqual(other.FrameTypes)
         && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings)
         && Loaders.SequenceEqual(other.Loaders)
-        && Recipes.SequenceEqual(other.Recipes);
+        && Recipes.SequenceEqual(other.Recipes)
+        && FramedCarrier == other.FramedCarrier
+        && BareCarrier == other.BareCarrier;
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -71,6 +79,12 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>レシピ（名前の順）。</summary>
     public IReadOnlyList<RecipeWire> Recipes { get; init; } = [];
 
+    /// <summary>フレームに載っているワークを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
+    public string? FramedWorkCarrier { get; init; }
+
+    /// <summary>そのまま搬送するワークを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
+    public string? BareWorkCarrier { get; init; }
+
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -82,8 +96,17 @@ internal sealed record ConfigurationSnapshot(
                 d.Device.Value, WorkSettingsEndpoints.FormText(d.Input), WorkSettingsEndpoints.FormText(d.Output), d.Capacity))],
             Loaders = [.. configuration.Loaders.Select(LoaderWire.From)],
             Recipes = [.. configuration.Recipes.Select(RecipeWire.From)],
+            FramedWorkCarrier = CarrierText(configuration.FramedCarrier),
+            BareWorkCarrier = CarrierText(configuration.BareCarrier),
         };
     }
+
+    private static string? CarrierText(WorkCarrier carrier) => carrier switch
+    {
+        WorkCarrierSet set => set.Carrier.Value,
+        WorkCarrierNotSet => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(carrier), carrier, "知らないワークのキャリアの設定です。"),
+    };
 
     public static ConfigurationSnapshot From(long version, ConsumablesConfigurationView configuration)
     {
@@ -145,7 +168,9 @@ internal sealed record ConfigurationSnapshot(
         && FrameTypes.SequenceEqual(other.FrameTypes)
         && DeviceWorkSettings.SequenceEqual(other.DeviceWorkSettings)
         && Loaders.SequenceEqual(other.Loaders)
-        && Recipes.SequenceEqual(other.Recipes);
+        && Recipes.SequenceEqual(other.Recipes)
+        && FramedWorkCarrier == other.FramedWorkCarrier
+        && BareWorkCarrier == other.BareWorkCarrier;
 
     public override int GetHashCode() => HashCode.Combine(Version, ProcessTypes.Count, Varieties.Count);
 }

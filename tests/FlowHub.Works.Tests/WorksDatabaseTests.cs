@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
@@ -59,6 +60,19 @@ public sealed class WorksDatabaseTests : IDisposable
 
         Assert.Equal([new WorkSizeId("12インチ")], reopened.Sizes());
         Assert.Equal([new FrameTypeId("FR")], reopened.FrameTypes());
+    }
+
+    [Fact]
+    public async Task ワークを運ぶキャリアの種類は開き直しても残る()
+    {
+        var settings = await OpenAsync(await DevicesAsync());
+        await settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier"), Token);
+        await settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier-2"), Token);
+
+        var reopened = await OpenAsync(await DevicesAsync());
+
+        Assert.Equal(WorkCarrier.Of(new CarrierTypeId("frame-carrier-2")), reopened.CarrierFor(WorkForm.Framed));
+        Assert.Equal(WorkCarrier.NotSet, reopened.CarrierFor(WorkForm.Bare));
     }
 
     [Fact]
