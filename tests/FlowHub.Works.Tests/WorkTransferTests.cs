@@ -38,12 +38,22 @@ public class WorkTransferTests
         }
     }
 
-    /// <summary>出した許可を覚える。<see cref="Fail"/> なら送れない。</summary>
-    private sealed class FakeGateway : IWorkTransferGateway
+    /// <summary>出した許可と加工のリクエストを覚える。<see cref="Fail"/> なら許可を送れない。加工のリクエストには <see cref="Answer"/> を返す（null なら返事がない）。</summary>
+    private sealed class FakeGateway : IWorkTransferGateway, IWorkProcessingGateway
     {
         public bool Fail { get; set; }
 
         public List<string> Grants { get; } = [];
+
+        public List<string> ProcessingRequests { get; } = [];
+
+        public ProcessingAnswer? Answer { get; set; } = ProcessingAnswer.Accepted;
+
+        public Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
+        {
+            ProcessingRequests.Add($"{device} {work} {deviceData.Value}");
+            return Answer is { } answer ? Task.FromResult(answer) : throw new TimeoutException("返事がありません。");
+        }
 
         public Task GrantDeviceTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
             Record($"{device} #{transport} {side} {work}");
@@ -154,7 +164,7 @@ public class WorkTransferTests
         Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(W3, WorkAcceptor.Loader(Ld1), Token));
         var gateway = new FakeGateway();
         var dispatching = new FakeDispatching();
-        var transfers = InMemoryWorks.CreateTransfers(ledger, gateway, dispatching, events, time);
+        var transfers = InMemoryWorks.CreateTransfers(ledger, gateway, gateway, dispatching, events, time);
         return new Fixture(transfers, ledger, repository, gateway, dispatching, events, settings);
     }
 
@@ -198,6 +208,93 @@ public class WorkTransferTests
         Assert.DoesNotContain(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1));
         Assert.DoesNotContain(f.Repository.Saved.Acceptances, a => a.Acceptor == WorkAcceptor.Device(Fr1));
         Assert.DoesNotContain(f.Ledger.Reservations(), r => r.Work == W2);
+    }
+
+    [Fact]
+    public async Task 装置で降ろし終えたらワークのIDとその工程のデバイスデータの名前で加工をリクエストする()
+    {
+        var f = await SetupAsync();
+        await LoadAndUnloadAtFr1Async(f);
+
+        Assert.Equal(["FR0001 W-2 d"], f.Gateway.ProcessingRequests);
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.Processing), Work(f, W2).Location);
+        Assert.Empty(f.Events.Published.OfType<ProcessingRequestFailed>());
+    }
+
+    [Fact]
+    public async Task 加工のリクエストを断られたら要確認にして知らせ出し直さない()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Answer = ProcessingAnswer.Refused("デバイスデータがありません");
+
+        await LoadAndUnloadAtFr1Async(f);
+
+        Assert.Single(f.Gateway.ProcessingRequests);
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck), Work(f, W2).Location);
+        var failed = Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>());
+        Assert.Equal((ProcessingFailure.Refused, "デバイスデータがありません"), (failed.Failure, failed.Detail));
+        Assert.Empty(Work(f, W2).NextAcceptors()); // 運ばない
+    }
+
+    [Fact]
+    public async Task 加工のリクエストに返事がなければ要確認にして知らせる()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Answer = null;
+
+        await LoadAndUnloadAtFr1Async(f);
+
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck), Work(f, W2).Location);
+        Assert.Equal(ProcessingFailure.NoReply, Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>()).Failure);
+    }
+
+    private static async Task LoadAndUnloadAtFr1Async(Fixture f)
+    {
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "device:FR0001", TransferSide.Unload), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+    }
+
+    [Fact]
+    public async Task ローダーから取り出されたらワークを外して知らせローダーの上にないワークは外さず知らせる()
+    {
+        var f = await SetupAsync();
+
+        var notOnLoader = await f.Ledger.ReportTakenOutAsync(Ld1, W3, Token); // W-3 は DC0001 の上
+        var taken = await f.Ledger.ReportTakenOutAsync(Ld1, W2, Token);
+        var again = await f.Ledger.ReportTakenOutAsync(Ld1, W2, Token);
+
+        Assert.Equal((TakenOutResult.WorkNotOnLoader, TakenOutResult.Removed, TakenOutResult.WorkNotFound), (notOnLoader, taken, again));
+        Assert.DoesNotContain(f.Ledger.Works(), w => w.Id == W2);
+        Assert.DoesNotContain(f.Ledger.Reservations(), r => r.Work == W2); // 予約も解き、知らせはほかのワークが使える
+        var removed = Assert.Single(f.Events.Published.OfType<WorkRemoved>());
+        Assert.Equal((W2, (WorkLocation)new OnLoader(Ld1), WorkRemovalCause.TakenOut), (removed.Work, removed.LastLocation, removed.Cause));
+        Assert.Equal(W3, Assert.Single(f.Events.Published.OfType<TakenOutMismatched>()).Work);
+    }
+
+    [Fact]
+    public async Task 人が取り除いたワークも外す前の所在を添えて知らせる()
+    {
+        var f = await SetupAsync();
+
+        await f.Ledger.RemoveAsync(W3, Token);
+
+        var removed = Assert.Single(f.Events.Published.OfType<WorkRemoved>());
+        Assert.Equal((W3, WorkRemovalCause.RemovedByUser), (removed.Work, removed.Cause));
+    }
+
+    [Fact]
+    public async Task 持てる数の空きがないのに受け入れできるが届いたら覚えて食い違いを知らせる()
+    {
+        var f = await SetupAsync();
+
+        // DC0001（持てる数 1）には W-3 がある
+        Assert.Equal(SignalResult.Recorded, await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token));
+
+        var over = Assert.Single(f.Events.Published.OfType<DeviceAcceptanceOverCapacity>());
+        Assert.Equal((Dc1, 1, 1), (over.Device, over.Held, over.Capacity));
+        Assert.Contains(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Dc1));
     }
 
     [Fact]

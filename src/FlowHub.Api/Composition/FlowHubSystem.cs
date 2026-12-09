@@ -184,8 +184,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
         var workPlanning = new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider);
-        var workGateway = new WorkTransferSimulator(settings.Simulator.DeviceTransferDelay, timeProvider, loggerFactory.CreateLogger<WorkTransferSimulator>());
-        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, workGateway, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
+        var workGateway = new WorkEquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>());
+        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, workGateway, workGateway, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
@@ -208,7 +208,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
         simulator.Attach(new ConsumablesSimulationTarget(consumables), system.AfterWorkAsync);
-        workGateway.Attach(workTransfers, system.AfterWorkAsync);
+        workGateway.Attach(workTransfers, workLedger, workSettings, system.AfterWorkAsync);
         system._simulator = simulator;
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直し）のあとも、後始末をする
@@ -216,6 +216,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
+
+        // ワークを扱う装置とローダーの仮の相手が、起動したときの知らせ（受け入れできる）を出す
+        await workGateway.AnnounceReadyAsync(cancellationToken).ConfigureAwait(false);
         if (settings.StartOnLaunch)
         {
             await dispatching.StartAsync(cancellationToken).ConfigureAwait(false);

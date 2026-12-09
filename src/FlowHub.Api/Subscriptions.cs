@@ -82,6 +82,9 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new WorkTransferMismatchedNotifier(loggerFactory.CreateLogger<WorkTransferMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new WorkTransferNotGrantedNotifier(loggerFactory.CreateLogger<WorkTransferNotGrantedNotifier>(), notices));
         subscriptions.Subscribe(() => new WorkTransferGrantFailedNotifier(loggerFactory.CreateLogger<WorkTransferGrantFailedNotifier>(), notices));
+        subscriptions.Subscribe(() => new ProcessingRequestFailedNotifier(loggerFactory.CreateLogger<ProcessingRequestFailedNotifier>(), notices));
+        subscriptions.Subscribe(() => new DeviceAcceptanceOverCapacityNotifier(loggerFactory.CreateLogger<DeviceAcceptanceOverCapacityNotifier>(), notices));
+        subscriptions.Subscribe(() => new TakenOutMismatchedNotifier(loggerFactory.CreateLogger<TakenOutMismatchedNotifier>(), notices));
     }
 }
 
@@ -822,6 +825,69 @@ internal sealed partial class WorkTransportRequestedLogger(ILogger<WorkTransport
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Decision}。選んだわけ：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string decision, string reason, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>加工のリクエストを断られたか、返事がなかった（ワークを要確認にした。自動で出し直さない）。</summary>
+internal sealed partial class ProcessingRequestFailedNotifier(ILogger<ProcessingRequestFailedNotifier> logger, INoticeBoard notices) : IEventSubscriber<ProcessingRequestFailed>
+{
+    public Task HandleAsync(ProcessingRequestFailed integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var what = integrationEvent.Failure switch
+        {
+            ProcessingFailure.Refused => "断られました",
+            ProcessingFailure.NoReply => "返事がありませんでした（届いたかわかりません）",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Failure, "知らない、加工のリクエストの失敗です。"),
+        };
+        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, what, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "加工のリクエストがうまくいきませんでした",
+            $"装置 {integrationEvent.Device} へのワーク {integrationEvent.Work} の加工のリクエストが{what}（{integrationEvent.Detail}）。ワークを要確認にしました。出し直しません。装置を確かめてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} へのワーク {Work} の加工のリクエストが{What}：{Detail}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, string work, string what, string detail, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>持てる数の空きがないはずなのに、装置の「受け入れできる」が届いた（知らせを正とした。食い違いを知らせる）。</summary>
+internal sealed partial class DeviceAcceptanceOverCapacityNotifier(ILogger<DeviceAcceptanceOverCapacityNotifier> logger, INoticeBoard notices) : IEventSubscriber<DeviceAcceptanceOverCapacity>
+{
+    public Task HandleAsync(DeviceAcceptanceOverCapacity integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Device.Value, integrationEvent.Held, integrationEvent.Capacity, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "装置の持てる数と知らせが食い違っています",
+            $"装置 {integrationEvent.Device} は、ワークを {integrationEvent.Held} 個持っている（届ける途中を含む）はずで、持てる数（{integrationEvent.Capacity}）に空きがありませんが、「受け入れできる」が届きました。装置の知らせを正として運びます。装置と設定を確かめてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} の持てる数 {Capacity} に空きがない（{Held} 個）のに、受け入れできるが届きました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, int held, int capacity, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>ローダーの上にないワークについて、「取り出された」が届いた（記録は変えない）。</summary>
+internal sealed partial class TakenOutMismatchedNotifier(ILogger<TakenOutMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TakenOutMismatched>
+{
+    public Task HandleAsync(TakenOutMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Loader.Value, integrationEvent.Work.Value, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "ローダーにないワークが取り出されました",
+            $"ローダー {integrationEvent.Loader} から、ワーク {integrationEvent.Work} が取り出されたと知らされましたが、記録ではそのローダーの上にありません。記録は変えていません。現物を確かめてください。",
+            NoticeAudience.WithPermission("viewWorks"),
+            cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ローダー {Loader} から、記録ではその上にないワーク {Work} が取り出されました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string loader, string work, Guid eventId, string correlationId, Guid? causationId);
 }
 
 /// <summary>ワークの所在がわからなくなった（運ばない。人が確かめて、取り除く。基本の原則2・5）。</summary>

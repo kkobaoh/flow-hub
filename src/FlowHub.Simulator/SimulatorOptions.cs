@@ -28,4 +28,10 @@ public sealed record SimulatorOptions
 
     /// <summary>装置にプレートを降ろしてから、使い終わってプレートごとの回収を指示するまでの時間（既定は5分）。</summary>
     public TimeSpan PlateUseDuration { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>装置にワークの加工をリクエストしてから、「加工が終わった」を知らせるまでの待ち時間（既定は60秒）。</summary>
+    public TimeSpan WorkProcessingDelay { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>ローダーにワークを出庫してから、人が「取り出した」と知らせるまでの待ち時間（既定は30秒）。</summary>
+    public TimeSpan WorkTakeOutDelay { get; init; } = TimeSpan.FromSeconds(30);
 }

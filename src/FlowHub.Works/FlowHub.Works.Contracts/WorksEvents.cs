@@ -53,6 +53,43 @@ public enum WorkTransferRefusal
 /// <summary>装置かローダーへ、ワークの受け渡しの許可を送れなかった（届いたかわからないので、送り直さない。基本の原則3）。</summary>
 public sealed record WorkTransferGrantFailed(EventMetadata Metadata, TransportId Transport, WorkId Work, string Partner, string Error) : IIntegrationEvent;
 
+/// <summary>ワークを記録から外した（ローダーから取り出された、人が取り除いた）。ワークの搬送計画は、積む前の搬送を取りやめる。</summary>
+/// <param name="LastLocation">外す前の所在（AGV の中なら、積んだあとなので、搬送は取りやめない）。</param>
+public sealed record WorkRemoved(EventMetadata Metadata, WorkId Work, WorkLocation LastLocation, WorkRemovalCause Cause) : IIntegrationEvent;
+
+/// <summary>ワークを記録から外したきっかけ。</summary>
+public enum WorkRemovalCause
+{
+    /// <summary>ローダーの「取り出された」。</summary>
+    TakenOut,
+
+    /// <summary>人が画面で「取り除いた」。</summary>
+    RemovedByUser,
+}
+
+/// <summary>ローダーの「取り出された」が、そのローダーの上にないワークについて届いた（記録は変えない。画面で知らせる）。</summary>
+public sealed record TakenOutMismatched(EventMetadata Metadata, LoaderSerialNumber Loader, WorkId Work) : IIntegrationEvent;
+
+/// <summary>
+/// 装置の「受け入れできる」を、持てる数の空きがないはずなのに受けた（知らせを正として覚えた。食い違いを画面で知らせる。基本の原則4・5）。
+/// </summary>
+/// <param name="Held">装置の上のワークと、届ける途中（予約した）ワークの数。</param>
+public sealed record DeviceAcceptanceOverCapacity(EventMetadata Metadata, DeviceSerialNumber Device, int Held, int Capacity) : IIntegrationEvent;
+
+/// <summary>加工のリクエストを断られたか、返事がなかった（ワークを装置の上で要確認にした。自動で出し直さない）。</summary>
+/// <param name="Detail">装置が返したわけ、または送れなかったわけ。</param>
+public sealed record ProcessingRequestFailed(EventMetadata Metadata, DeviceSerialNumber Device, WorkId Work, ProcessingFailure Failure, string Detail) : IIntegrationEvent;
+
+/// <summary>加工のリクエストがうまくいかなかったわけ。</summary>
+public enum ProcessingFailure
+{
+    /// <summary>装置が断った。</summary>
+    Refused,
+
+    /// <summary>返事がなかった（時間切れ、通信できない）。届いたかわからない。</summary>
+    NoReply,
+}
+
 /// <summary>
 /// 運ぶのを待っているワークか、「受け入れできる」の知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、予約を解いた、など）。
 /// ワークの搬送計画が、運ぶ先と運ぶワークを選び直すきっかけにする。

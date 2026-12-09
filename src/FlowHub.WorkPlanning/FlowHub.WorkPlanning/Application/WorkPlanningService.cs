@@ -215,6 +215,40 @@ public sealed class WorkPlanningService(
         }
     }
 
+    /// <summary>
+    /// ワークが記録から外れた（ローダーから取り出された、人が取り除いた）。そのワークの搬送を頼んでいて、まだ積んでいなければ、取りやめる
+    /// （AGV が受け取りに向かっている途中でも。docs/domain.md「ローダーと入出庫」）。積んだあと（AGV の中）は、取りやめない。
+    /// </summary>
+    public async Task OnWorkRemovedAsync(WorkRemoved removed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        if (removed.LastLocation is InAgv)
+        {
+            return;
+        }
+
+        TransportId? transport;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            transport = _trips.FirstOrDefault(t => t.Value == removed.Work).Key;
+            if (transport is not null)
+            {
+                _trips.Remove(transport);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        // 取りやめは、ロックの外で頼む（取りやめの知らせを受けて、この窓口が呼ばれるため）
+        if (transport is not null)
+        {
+            await dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>頼んだ搬送のうち、まだ完了も取りやめもしていないもの（搬送の番号と、運んでいるワーク）。</summary>
     public IReadOnlyDictionary<TransportId, WorkId> ActiveTrips()
     {

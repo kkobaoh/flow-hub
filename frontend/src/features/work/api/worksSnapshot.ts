@@ -17,9 +17,14 @@ export interface WorkDesignation {
 /** ワークの所在（ローダーの上か、装置の上。装置の上では、加工中か加工が終わったか）。 */
 export type WorkLocation =
   | { readonly kind: 'loader'; readonly loader: string }
-  | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' }
+  | { readonly kind: 'device'; readonly device: string; readonly phase: DevicePhase }
   | { readonly kind: 'agv'; readonly transport: number }
   | { readonly kind: 'unknown'; readonly reason: WorkLostReason };
+
+/** 装置の上のワークの段階（加工中、加工が終わった、要確認）。 */
+export type DevicePhase = 'processing' | 'finished' | 'needsCheck';
+
+const DEVICE_PHASES: Readonly<Record<DevicePhase, string>> = { processing: '加工中', finished: '加工が終わった', needsCheck: '要確認' };
 
 /** 所在がわからなくなったわけ。 */
 export type WorkLostReason = 'idMismatch' | 'transferInterrupted' | 'restartedOnAgv';
@@ -36,7 +41,7 @@ export function locationText(location: WorkLocation): string {
     case 'loader':
       return `ローダー ${location.loader}`;
     case 'device':
-      return `装置 ${location.device}（${location.phase === 'processing' ? '加工中' : '加工が終わった'}）`;
+      return `装置 ${location.device}（${DEVICE_PHASES[location.phase]}）`;
     case 'agv':
       return `AGV の中（搬送 #${location.transport}）`;
     case 'unknown':
@@ -121,8 +126,8 @@ function locationOf(value: unknown, id: string): WorkLocation {
   if (isRecord(value) && value.kind === 'loader') {
     return { kind: 'loader', loader: text(value.loader, `ワーク ${id} の所在のローダー`) };
   }
-  if (isRecord(value) && value.kind === 'device' && (value.phase === 'processing' || value.phase === 'finished')) {
-    return { kind: 'device', device: text(value.device, `ワーク ${id} の所在の装置`), phase: value.phase };
+  if (isRecord(value) && value.kind === 'device' && typeof value.phase === 'string' && value.phase in DEVICE_PHASES) {
+    return { kind: 'device', device: text(value.device, `ワーク ${id} の所在の装置`), phase: value.phase as DevicePhase };
   }
   if (isRecord(value) && value.kind === 'agv' && typeof value.transport === 'number' && Number.isInteger(value.transport) && value.transport >= 1) {
     return { kind: 'agv', transport: value.transport };

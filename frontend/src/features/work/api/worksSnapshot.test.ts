@@ -80,6 +80,7 @@ describe('locationText', () => {
     expect(locationText({ kind: 'loader', loader: 'LD0001' })).toBe('ローダー LD0001');
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'processing' })).toBe('装置 FR0001（加工中）');
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'finished' })).toBe('装置 FR0001（加工が終わった）');
+    expect(locationText({ kind: 'device', device: 'FR0001', phase: 'needsCheck' })).toBe('装置 FR0001（要確認）');
     expect(locationText({ kind: 'agv', transport: 7 })).toBe('AGV の中（搬送 #7）');
     expect(locationText({ kind: 'unknown', reason: 'restartedOnAgv' })).toBe('所在不明（AGV の中のまま再起動した）');
   });

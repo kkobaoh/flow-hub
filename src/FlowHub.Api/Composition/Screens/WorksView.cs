@@ -31,7 +31,7 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
 }
 
 /// <summary>
-/// ワークの所在。kind は <c>loader</c>（loader は、そのローダー）、<c>device</c>（device は、その装置。phase は <c>processing</c> か <c>finished</c>）、
+/// ワークの所在。kind は <c>loader</c>（loader は、そのローダー）、<c>device</c>（device は、その装置。phase は <c>processing</c>、<c>finished</c>、<c>needsCheck</c>）、
 /// <c>agv</c>（transport は、積んだ搬送の番号）、<c>unknown</c>（所在不明。reason は <c>idMismatch</c>、<c>transferInterrupted</c>、<c>restartedOnAgv</c>）。
 /// </summary>
 internal sealed record WorkLocationWire(string Kind, string? Loader, string? Device = null, string? Phase = null, long? Transport = null, string? Reason = null);
@@ -65,6 +65,7 @@ internal sealed record WorkWire(
             {
                 DeviceWorkPhase.Processing => "processing",
                 DeviceWorkPhase.Finished => "finished",
+                DeviceWorkPhase.NeedsCheck => "needsCheck",
                 _ => throw new InvalidOperationException($"知らない、装置の上の段階です（{phase}）。"),
             }),
             InAgv { LoadedBy: var transport } => new WorkLocationWire("agv", null, Transport: transport.Value),

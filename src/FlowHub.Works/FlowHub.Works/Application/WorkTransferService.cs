@@ -17,6 +17,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
 {
     private readonly WorkLedger _ledger;
     private readonly IWorkTransferGateway _gateway;
+    private readonly IWorkProcessingGateway _processing;
     private readonly IDispatchingService _dispatching;
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _timeProvider;
@@ -28,16 +29,17 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>完了を扱った搬送（同じ完了が重なって届いたら、何もしない）。</summary>
     private readonly HashSet<TransportId> _completed = [];
 
-    internal WorkTransferService(WorkLedger ledger, IWorkTransferGateway gateway, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
+    internal WorkTransferService(WorkLedger ledger, IWorkTransferGateway gateway, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
     {
         _ledger = ledger;
         _gateway = gateway;
+        _processing = processing;
         _dispatching = dispatching;
         _publisher = publisher;
         _timeProvider = timeProvider;
     }
 
-    /// <summary>装置やローダーへ許可を送るときに待つ時間（過ぎたら、送れなかったものとして知らせる。送り直さない）。</summary>
+    /// <summary>装置やローダーへ許可や加工のリクエストを送るときに待つ時間（過ぎたら、送れなかった・返事がなかったものとして知らせる。送り直さない）。</summary>
     public TimeSpan ExternalCallTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     private sealed record PendingWorkTransfer(WorkId Work, TransferSide Side, WorkAcceptor Partner);
@@ -139,7 +141,50 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             await PublishAsync(new WorkTransferMismatched(Metadata(transport), transport, pending.Work, transferred)).ConfigureAwait(false);
         }
 
+        // 装置で降ろし終えたら、加工をリクエストする（ロックの外で）
+        if (result == WorkTransferReportResult.Recorded && pending is { Side: TransferSide.Unload, Partner: DeviceAcceptor { SerialNumber: var device } })
+        {
+            await RequestProcessingAsync(device, pending.Work).ConfigureAwait(false);
+        }
+
         return result;
+    }
+
+    /// <summary>
+    /// 装置に加工をリクエストする（ワークの ID と、レシピのその工程のデバイスデータの名前）。断られた・返事がなかったら、ワークを装置の上で要確認にし、
+    /// わけを知らせる。自動で出し直さない（基本の原則3）。
+    /// </summary>
+    private async Task RequestProcessingAsync(DeviceSerialNumber device, WorkId work)
+    {
+        if (_ledger.DeviceDataFor(work, device) is not { } data)
+        {
+            throw new InvalidOperationException($"ワーク {work} の今の工程に、装置 {device} がありません（デバイスデータの名前がわかりません）。");
+        }
+
+        (ProcessingFailure Failure, string Detail)? failure;
+        using (var timeout = new CancellationTokenSource(ExternalCallTimeout, _timeProvider))
+        {
+            try
+            {
+                failure = await _processing.RequestProcessingAsync(device, work, data, timeout.Token).ConfigureAwait(false) switch
+                {
+                    ProcessingAccepted => null,
+                    ProcessingRefused { Reason: var reason } => (ProcessingFailure.Refused, reason),
+                    var answer => throw new InvalidOperationException($"知らない、加工のリクエストの返事です（{answer}）。"),
+                };
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException and not InvalidOperationException)
+            {
+                // 届いたかわからないので、出し直さず要確認にする
+                failure = (ProcessingFailure.NoReply, exception.Message);
+            }
+        }
+
+        if (failure is { } f)
+        {
+            await _ledger.MarkProcessingNeedsCheckAsync(work, device, CancellationToken.None).ConfigureAwait(false);
+            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{work}", _timeProvider), device, work, f.Failure, f.Detail)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

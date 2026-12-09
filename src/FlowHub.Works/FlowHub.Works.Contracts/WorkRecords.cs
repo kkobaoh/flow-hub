@@ -126,6 +126,9 @@ public enum DeviceWorkPhase
 
     /// <summary>加工が終わった（取りに来るのを待っている）。</summary>
     Finished,
+
+    /// <summary>加工のリクエストを断られたか、返事がなかった（要確認。自動で出し直さない。人が確かめる）。</summary>
+    NeedsCheck,
 }
 
 /// <summary>ワークを受け入れる相手（装置か、出庫するローダー）。</summary>
@@ -277,6 +280,19 @@ public enum WorkIdOrigin
     Temporary,
 }
 
+/// <summary>ローダーの「取り出された」を受けた結果。</summary>
+public enum TakenOutResult
+{
+    /// <summary>ワークを記録から外した。</summary>
+    Removed,
+
+    /// <summary>そのワークがない（もう外した、など）。何もしない。</summary>
+    WorkNotFound,
+
+    /// <summary>そのワークは、そのローダーの上にない。記録は変えない（画面で知らせる）。</summary>
+    WorkNotOnLoader,
+}
+
 /// <summary>ワークの記録を変える頼み（優先度、ID、取り除いた）の結果。</summary>
 public enum WorkChangeResult
 {
@@ -376,6 +392,9 @@ public interface IWorkLedger
 
     /// <summary>人が取り除いたワークを、記録から外す。</summary>
     Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken);
+
+    /// <summary>ローダーの「取り出された」を受ける（取り出したワークの ID が添えられて届く）。ワークを記録から外す（システムの外へ出た）。</summary>
+    Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
 
     /// <summary>まだ使っていない「受け入れできる」の知らせ。</summary>
     IReadOnlyList<AcceptanceSignal> Acceptances();

@@ -16,6 +16,48 @@ public interface IWorkTransferGateway
     Task GrantLoaderTransferAsync(LoaderSerialNumber loader, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken);
 }
 
+/// <summary>装置に加工をリクエストするポート（docs/domain.md「装置とのやり取り（ワーク）」）。やり取りの方式は未定（未決事項）。</summary>
+public interface IWorkProcessingGateway
+{
+    /// <summary>装置に、ワークの加工をリクエストする（ワークの ID と、レシピのその工程のデバイスデータの名前を渡す）。装置は、受けるか断るかを返す。</summary>
+    Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken);
+}
+
+/// <summary>加工のリクエストへの装置の返事。</summary>
+public abstract record ProcessingAnswer
+{
+    private protected ProcessingAnswer()
+    {
+    }
+
+    /// <summary>受けた。</summary>
+    public static ProcessingAnswer Accepted { get; } = new ProcessingAccepted();
+
+    /// <summary>断った（その名前のデバイスデータがない、など）。</summary>
+    public static ProcessingAnswer Refused(string reason) => new ProcessingRefused(reason);
+}
+
+/// <summary>受けた。</summary>
+public sealed record ProcessingAccepted : ProcessingAnswer
+{
+    internal ProcessingAccepted()
+    {
+    }
+}
+
+/// <summary>断った。</summary>
+public sealed record ProcessingRefused : ProcessingAnswer
+{
+    internal ProcessingRefused(string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        Reason = reason;
+    }
+
+    /// <summary>装置が返したわけ（空のこともある）。</summary>
+    public string Reason { get; }
+}
+
 /// <summary>ワークの搬送を頼むときの要求元。この要求元の搬送のイベントだけを扱う（ワークの搬送計画と、ワークの受け渡しが使う）。</summary>
 public static class WorkTransportRequests
 {

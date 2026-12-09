@@ -17,12 +17,19 @@ public static class WorkPlanningSubscriptions
 
         // ワークの管理から
         subscriptions.Subscribe(() => new WorkWaitingChangedSubscriber(service));
+        subscriptions.Subscribe(() => new WorkRemovedSubscriber(service));
 
         // 配車から
         subscriptions.Subscribe(() => new WorkOperationStartedSubscriber(service));
         subscriptions.Subscribe(() => new WorkTransportCanceledSubscriber(service));
         subscriptions.Subscribe(() => new WorkTransportCompletedSubscriber(service));
     }
+}
+
+internal sealed class WorkRemovedSubscriber(WorkPlanningService service) : IEventSubscriber<WorkRemoved>
+{
+    public Task HandleAsync(WorkRemoved integrationEvent, CancellationToken cancellationToken) =>
+        service.OnWorkRemovedAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class WorkTransportCompletedSubscriber(WorkPlanningService service) : IEventSubscriber<TransportCompleted>

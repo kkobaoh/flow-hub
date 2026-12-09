@@ -280,23 +280,66 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             cancellationToken);
     }
 
-    public Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken)
+    public async Task<WorkChangeResult> RemoveAsync(WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return ChangeAndPublishAsync(
-            $"work:{work}",
-            async current =>
-            {
-                if (!current.Works.Any(w => w.Id == work))
-                {
-                    return (WorkChangeResult.NotFound, current);
-                }
+        var removed = await RemoveCoreAsync(work, _ => true, cancellationToken).ConfigureAwait(false);
+        if (removed is null)
+        {
+            return WorkChangeResult.NotFound;
+        }
 
-                // 予約も解く（取っておいた知らせは、ほかのワークが使える）
-                await repository.DeleteWorkAsync(work, cancellationToken).ConfigureAwait(false);
-                return (WorkChangeResult.Saved, current with { Works = [.. current.Works.Where(w => w.Id != work)], Reservations = [.. current.Reservations.Where(r => r.Work != work)] });
-            },
-            cancellationToken);
+        await PublishRemovedAsync(removed, WorkRemovalCause.RemovedByUser).ConfigureAwait(false);
+        return WorkChangeResult.Saved;
+    }
+
+    public async Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(work);
+        if (!_ledger.Works.Any(w => w.Id == work))
+        {
+            return TakenOutResult.WorkNotFound;
+        }
+
+        var removed = await RemoveCoreAsync(work, w => w.Location is OnLoader { Loader: var at } && at == loader, cancellationToken).ConfigureAwait(false);
+        if (removed is null)
+        {
+            // ローダーの上にない（AGV が積んだあと、など）。推測で直さず、知らせる（基本の原則2・5）
+            await publisher.PublishAsync(new TakenOutMismatched(EventMetadata.Start($"loader:{loader}", timeProvider), loader, work), CancellationToken.None).ConfigureAwait(false);
+            return _ledger.Works.Any(w => w.Id == work) ? TakenOutResult.WorkNotOnLoader : TakenOutResult.WorkNotFound;
+        }
+
+        await PublishRemovedAsync(removed, WorkRemovalCause.TakenOut).ConfigureAwait(false);
+        return TakenOutResult.Removed;
+    }
+
+    /// <summary>条件に合えば、ワークを記録から外し、予約も解く（取っておいた知らせは、ほかのワークが使える）。外したら、外す前の記録を返す。</summary>
+    private async Task<WorkRecord?> RemoveCoreAsync(WorkId work, Func<WorkRecord, bool> removable, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            if (current.Works.FirstOrDefault(w => w.Id == work) is not { } record || !removable(record))
+            {
+                return null;
+            }
+
+            await repository.DeleteWorkAsync(work, cancellationToken).ConfigureAwait(false);
+            _ledger = current with { Works = [.. current.Works.Where(w => w.Id != work)], Reservations = [.. current.Reservations.Where(r => r.Work != work)] };
+            return record;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task PublishRemovedAsync(WorkRecord removed, WorkRemovalCause cause)
+    {
+        await publisher.PublishAsync(new WorkRemoved(EventMetadata.Start($"work:{removed.Id}", timeProvider), removed.Id, removed.Location, cause), CancellationToken.None).ConfigureAwait(false);
+        await PublishWaitingChangedAsync($"work:{removed.Id}").ConfigureAwait(false);
     }
 
     public IReadOnlyList<AcceptanceSignal> Acceptances() => _ledger.Acceptances;
@@ -304,18 +347,38 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return settings.DeviceSettings().Any(d => d.Device == device)
-            ? RecordAcceptanceAsync(WorkAcceptor.Device(device), cancellationToken)
+        return settings.DeviceSettings().FirstOrDefault(d => d.Device == device) is { } setting
+            ? RecordDeviceAcceptanceAsync(device, setting.Capacity, cancellationToken)
             : Task.FromResult(SignalResult.NotWorkEquipment);
+    }
+
+    /// <summary>
+    /// 装置の「受け入れできる」を覚える。装置の上のワークと届ける途中（予約した）ワークが持てる数以上なら、知らせを正として覚え、食い違いを知らせる（基本の原則4・5）。
+    /// </summary>
+    private async Task<SignalResult> RecordDeviceAcceptanceAsync(DeviceSerialNumber device, int capacity, CancellationToken cancellationToken)
+    {
+        var (result, before) = await RecordAcceptanceAsync(WorkAcceptor.Device(device), cancellationToken).ConfigureAwait(false);
+        var held = before.Works.Count(w => w.Location is OnDevice { Device: var at } && at == device)
+            + before.Reservations.Count(r => r.Acceptor == WorkAcceptor.Device(device));
+        if (result == SignalResult.Recorded && held >= capacity)
+        {
+            await publisher.PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.Start($"device:{device}", timeProvider), device, held, capacity), CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
         return settings.Loaders().Any(l => l.Registration.SerialNumber == loader && l.Setting is LoaderConfigured)
-            ? RecordAcceptanceAsync(WorkAcceptor.Loader(loader), cancellationToken)
+            ? RecordLoaderAcceptanceAsync(loader, cancellationToken)
             : Task.FromResult(SignalResult.NotWorkEquipment);
     }
+
+    private async Task<SignalResult> RecordLoaderAcceptanceAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) =>
+        (await RecordAcceptanceAsync(WorkAcceptor.Loader(loader), cancellationToken).ConfigureAwait(false)).Result;
+
 
     public async Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
     {
@@ -472,6 +535,22 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             consumeAcceptance: true,
             cancellationToken);
 
+    /// <summary>加工のリクエストに使う、そのワークの今の工程のデバイスデータの名前（その装置が今の工程にないか、ワークがなければ null）。</summary>
+    internal DeviceDataName? DeviceDataFor(WorkId work, DeviceSerialNumber device) =>
+        _ledger.Works.FirstOrDefault(w => w.Id == work) is { Stage: WorkDesignated designated } && designated.CompletedSteps < designated.Recipe.Steps.Count
+            ? designated.Recipe.Steps[designated.CompletedSteps].Devices.FirstOrDefault(d => d.Device == device)?.Data
+            : null;
+
+    /// <summary>加工のリクエストを断られたか、返事がなかった：装置の上で加工中のワークを、要確認にする（自動で出し直さない）。</summary>
+    internal Task MarkProcessingNeedsCheckAsync(WorkId work, DeviceSerialNumber device, CancellationToken cancellationToken) =>
+        MoveAsync(
+            work,
+            record => record.Location is OnDevice { Device: var at, Phase: DeviceWorkPhase.Processing } && at == device
+                ? new OnDevice(device, DeviceWorkPhase.NeedsCheck)
+                : record.Location,
+            consumeAcceptance: false,
+            cancellationToken);
+
     /// <summary>所在不明にする（運ばない）。予約は解く（知らせは、ほかのワークが使える）。</summary>
     internal async Task MarkLostAsync(WorkId work, WorkLostReason reason, CancellationToken cancellationToken)
     {
@@ -518,16 +597,17 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
     public void Dispose() => _gate.Dispose();
 
-    /// <summary>「受け入れできる」の知らせを覚える。まだ使っていない同じ知らせがあれば、1回とみなす（時刻も変えない）。</summary>
-    private async Task<SignalResult> RecordAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
+    /// <summary>「受け入れできる」の知らせを覚える。まだ使っていない同じ知らせがあれば、1回とみなす（時刻も変えない）。覚える前の記録（ロックの中で読んだもの）も返す。</summary>
+    private async Task<(SignalResult Result, WorkLedgerSnapshot Before)> RecordAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
     {
+        WorkLedgerSnapshot current;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var current = _ledger;
+            current = _ledger;
             if (current.Acceptances.Any(a => a.Acceptor == acceptor))
             {
-                return SignalResult.AlreadyRecorded;
+                return (SignalResult.AlreadyRecorded, current);
             }
 
             var acceptance = new AcceptanceSignal(acceptor, timeProvider.GetUtcNow());
@@ -545,7 +625,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             LoaderAcceptor { SerialNumber: var loader } => $"loader:{loader}",
             _ => throw new InvalidOperationException($"知らない、受け入れる相手です（{acceptor}）。"),
         }).ConfigureAwait(false);
-        return SignalResult.Recorded;
+        return (SignalResult.Recorded, current);
     }
 
     /// <summary>運ぶのを待っているワークか知らせが変わったことを、ロックの外で知らせる（保存してから）。</summary>

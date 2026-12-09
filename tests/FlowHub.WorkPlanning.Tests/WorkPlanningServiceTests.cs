@@ -78,7 +78,13 @@ public class WorkPlanningServiceTests
 
         public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public List<TransportId> Canceled { get; } = [];
+
+        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken)
+        {
+            Canceled.Add(id);
+            return Task.FromResult(TransportCancelResult.Canceled);
+        }
 
         public TransferReadiness TransferReadinessOf(TransportId id) => throw new NotSupportedException();
 
@@ -224,6 +230,23 @@ public class WorkPlanningServiceTests
         await Assert.ThrowsAsync<IOException>(() => f.Service.ReplanAsync(Token));
 
         Assert.Empty(f.Ledger.Reservations());
+    }
+
+    [Fact]
+    public async Task ワークを取り出したら積む前の搬送を取りやめ積んだあとは取りやめない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        EventMetadata Metadata() => EventMetadata.Start("work:W-1", f.Time);
+
+        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new InAgv(id), WorkRemovalCause.RemovedByUser), Token);
+        Assert.Empty(f.Dispatching.Canceled);
+
+        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new OnLoader(Ld1), WorkRemovalCause.TakenOut), Token);
+        Assert.Equal([id], f.Dispatching.Canceled);
+        Assert.Empty(f.Service.ActiveTrips());
     }
 
     [Fact]
