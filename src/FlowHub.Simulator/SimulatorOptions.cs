@@ -34,4 +34,9 @@ public sealed record SimulatorOptions
 
     /// <summary>ローダーにワークを出庫してから、人が「取り出した」と知らせるまでの待ち時間（既定は30秒）。</summary>
     public TimeSpan WorkTakeOutDelay { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// ローダーにワークを入庫する間隔（間隔ごとに、設定のあるローダーへ、置ける数に空きがあれば1個ずつ「入庫した」を知らせる）。0 以下なら入庫しない（既定）。
+    /// </summary>
+    public TimeSpan WorkEntryInterval { get; init; } = TimeSpan.Zero;
 }

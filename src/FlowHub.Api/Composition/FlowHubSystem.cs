@@ -64,6 +64,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private EventSubscriptions? _subscriptions;
     private EquipmentSimulator? _simulator;
     private TransferDesk? _transferDesk;
+    private WorkEquipmentSimulator? _workGateway;
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -211,6 +212,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         system.WorkPlanning = workPlanning;
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
+        system._workGateway = workGateway;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -228,6 +230,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // ワークを扱う装置とローダーの仮の相手が、起動したときの知らせ（受け入れできる）を出す
         await workGateway.AnnounceReadyAsync(cancellationToken).ConfigureAwait(false);
+        workGateway.StartEntries();
         if (settings.StartOnLaunch)
         {
             await dispatching.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -437,6 +440,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     public void Dispose()
     {
+        _workGateway?.Dispose(); // 入庫の知らせを先に止める
         _historyPurger?.Dispose();
         Fleet.Dispose();
         MapPublisher.Dispose();

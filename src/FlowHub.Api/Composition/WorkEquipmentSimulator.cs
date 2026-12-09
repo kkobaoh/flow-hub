@@ -16,14 +16,19 @@ namespace FlowHub.Api.Composition;
 /// <item>加工のリクエストは受け、加工の待ち時間のあとに「加工が終わった」を知らせる。</item>
 /// <item>ローダーに出庫したワークは、取り出す待ち時間のあとに「取り出された」を知らせ、そのローダーは「出庫を受け入れできる」を知らせる。</item>
 /// <item>起動したときは、ワークを扱う装置が「受け入れできる」、ローダーが「出庫を受け入れできる」を知らせる（重なっても1回とみなされる）。</item>
-/// <item>入庫は、人が画面から行う形がまだないので、知らせない。</item>
+/// <item>設定の間隔（<see cref="SimulatorOptions.WorkEntryInterval"/>）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせる（ID は記録にない通し番号。既定は入庫しない）。</item>
 /// </list>
 /// 知らせたあとは、組み立ての後始末（ためたイベントを届ける）を呼ぶ。知らせに失敗したら、ログに残して続ける。
 /// 消耗品のシミュレーター（FlowHub.Simulator）は、ワークの管理を参照しない決まり（ContextRules）なので、組み立ての中に置く。
 /// </remarks>
 internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<WorkEquipmentSimulator> logger)
-    : ITransferGateway, IWorkProcessingGateway
+    : ITransferGateway, IWorkProcessingGateway, IDisposable
 {
+    /// <summary>入庫を止める（組み立てを閉じるとき）。</summary>
+    private readonly CancellationTokenSource _stopping = new();
+
+    /// <summary>入庫するワークの ID の通し番号（記録にある ID は飛ばす）。</summary>
+    private int _nextEntry;
     private Targets? _targets;
     private Func<CancellationToken, Task> _afterNotified = _ => Task.CompletedTask;
 
@@ -38,6 +43,79 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
         ArgumentNullException.ThrowIfNull(afterNotified);
         _targets = new Targets(transfers, ledger, settings);
         _afterNotified = afterNotified;
+    }
+
+    public void Dispose()
+    {
+        _stopping.Cancel();
+        _stopping.Dispose();
+    }
+
+    /// <summary>設定の間隔ごとの入庫を始める（間隔が 0 以下なら、何もしない）。</summary>
+    public void StartEntries()
+    {
+        if (options.WorkEntryInterval > TimeSpan.Zero)
+        {
+            _ = RunEntriesAsync(_stopping.Token);
+        }
+    }
+
+    /// <summary>
+    /// 1回ぶんの入庫：設定のあるローダーごとに、ローダーの上のワークが置ける数より少なければ、記録にない通し番号の ID で「入庫した」を知らせる。
+    /// </summary>
+    /// <returns>入庫したワークの数。</returns>
+    internal async Task<int> EnterOnceAsync(CancellationToken cancellationToken)
+    {
+        var targets = Targets_;
+        var entered = 0;
+        foreach (var loader in targets.Settings.Loaders())
+        {
+            if (loader.Setting is not LoaderConfigured { Setting.Capacity: var capacity })
+            {
+                continue;
+            }
+
+            var serial = loader.Registration.SerialNumber;
+            var works = targets.Ledger.Works();
+            if (works.Count(w => w.Location is OnLoader { Loader: var at } && at == serial) >= capacity)
+            {
+                continue;
+            }
+
+            WorkId id;
+            do
+            {
+                id = new WorkId(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"SIM-{++_nextEntry:D6}"));
+            }
+            while (works.Any(w => w.Id == id));
+
+            await targets.Ledger.ReportEnteredAsync(serial, ReadWorkId.Of(id), cancellationToken).ConfigureAwait(false);
+            entered++;
+        }
+
+        return entered;
+    }
+
+    private async Task RunEntriesAsync(CancellationToken stopping)
+    {
+        while (!stopping.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(options.WorkEntryInterval, timeProvider, stopping).ConfigureAwait(false);
+                await EnterOnceAsync(stopping).ConfigureAwait(false);
+                await _afterNotified(stopping).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            {
+                return; // 組み立てを閉じた
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                // 入庫の知らせに失敗しても、次の間隔で続ける（ログに残す）
+                LogNotifyFailed(logger, "入庫", failure);
+            }
+        }
     }
 
     /// <summary>起動したときの知らせ（ワークを扱う装置の「受け入れできる」、ローダーの「出庫を受け入れできる」）。</summary>

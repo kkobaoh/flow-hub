@@ -440,6 +440,7 @@ PL-2a〜PL-4a（消耗品の種類と加工の種類、プレートの置き場�
 | WK-10b 入庫の指定の切り替え | 入庫したワークに指定するのはだれか（`DesignationSource`：画面・上位システム）を、ワークの管理の設定に持ち、DB に残す（マイグレーション `WorkOptions`）。上位システムのときは、画面からの指定を断り（`DesignatedByUpstream`）、「ワーク」の画面に「指定する」を出さない。切り替えは、消耗品の構成の「レシピ」タブ（パーミッションはレシピの変更）。未決事項 #14 の一部。**PostgreSQL の統合テストは、まだ流していない** | 済み（PostgreSQL の確かめが残る） |
 | WK-10c 搬送の一覧とマップのワーク | 搬送の一覧に、ワークの搬送を消耗品と混ぜて出し、種類に「ワーク」、運ぶものに「ワーク W-1（レシピ R1、工程 2/3）」と出す（`TransportWorkView`。ワークの記録から作る）。マップの AGV の搬送に、運んでいるワークを出す（「#12 ワーク W-1 を LD0001 から FR0001 へ」。WorkPlanning の `ActiveTrips`）。未決事項 #16 | 済み（2026-12-09） |
 | WK-6 受け渡しのやり取り | 受け渡しの通信の口を Equipment にまとめた（2026-12-09 に決定。案 B）。受け渡しの窓口 `TransferDesk`（`ITransferDesk`）が、許可を搬送と向きの組で覚えてからポート `ITransferGateway` で相手へ送り、完了を受けたら `TransferReported` で要求元へ届ける。許可の中身（`TransferContents`）と完了の中身（`TransferredItems`）は、使う側が継いで決める（消耗品：`StockerTransferContents` など、ワーク：`WorkTransferContents`）。消耗品の `IDeviceGateway` と、`IStationGateway` の受け渡しの許可、ワークの `IWorkTransferGateway` をなくした。組み立てでは、許可を中身で消耗品とワークの仮の相手へ振り分ける（`TransferGatewayRouter`）。シミュレーターは、完了のあとに続けて知らせを出すので、完了のイベントを届け終えてから次を知らせる | 済み（2026-12-09） |
+| WK-11 入庫の口（シミュレーター） | 本物のローダーとつながるまで、ワークの仮の相手（`WorkEquipmentSimulator`）が、設定の間隔（`Simulator:WorkEntryInterval`。既定は 0 で入庫しない）ごとに、設定のあるローダーへ、置ける数に空きがあれば記録にない通し番号の ID で「入庫した」を知らせる。入庫したワークは、画面でレシピを指定すれば運び始める | 済み（2026-12-09） |
 
 ## ワーク搬送の原則のまとめ（2026-12-08）
 
