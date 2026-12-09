@@ -66,11 +66,24 @@ public static class IdentityDatabase
         return new FirstAdministratorService(new DbIdentityRepository(options));
     }
 
-    /// <summary>ロールがまだなければ、初期のロールを入れる。</summary>
+    /// <summary>
+    /// ロールがまだなければ、初期のロールを入れる。もうあれば、管理者のロールに足りないパーミッションを足す
+    /// （管理者のロールは、パーミッションが固定で画面から変えられないので、あとから足したパーミッションをここで付ける。
+    /// ほかのロールは、管理者が画面で決めるので変えない。docs/screens.md「9 ユーザーとロールの管理」）。
+    /// </summary>
     internal static async Task InitializeRolesAsync(IdentityDbContext db, CancellationToken token)
     {
         if (await db.Roles.AnyAsync(token).ConfigureAwait(false))
         {
+            var adminId = InitialRoles.Administrator.Id;
+            var held = await db.Set<RolePermissionRow>().Where(p => p.RoleId == adminId).Select(p => p.Permission).ToListAsync(token).ConfigureAwait(false);
+            var missing = InitialRoles.Administrator.Permissions.Select(PermissionNames.Name).Except(held, StringComparer.Ordinal).ToArray();
+            if (missing.Length > 0 && await db.Roles.AnyAsync(r => r.Id == adminId, token).ConfigureAwait(false))
+            {
+                db.AddRange(missing.Select(permission => new RolePermissionRow { RoleId = adminId, Permission = permission }));
+                await db.SaveChangesAsync(token).ConfigureAwait(false);
+            }
+
             return;
         }
 

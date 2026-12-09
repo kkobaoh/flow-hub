@@ -40,6 +40,34 @@ public class RoleDirectoryTests
     }
 
     [Fact]
+    public async Task あとから足したパーミッションは起動のときに管理者のロールにだけ足す()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
+            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
+        await using (var db = new IdentityDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync(token);
+            await IdentityDatabase.InitializeRolesAsync(db, token);
+
+            // 前の版の DB：このパーミッションが、まだなかった
+            await db.Set<RolePermissionRow>().Where(p => p.Permission == "workProcessingRetry").ExecuteDeleteAsync(token);
+        }
+
+        await using (var db = new IdentityDbContext(options))
+        {
+            await IdentityDatabase.InitializeRolesAsync(db, token);
+            await IdentityDatabase.InitializeRolesAsync(db, token); // 何度起動しても、重ねて足さない
+        }
+
+        await using var read = new IdentityDbContext(options);
+        var holders = await read.Set<RolePermissionRow>().Where(p => p.Permission == "workProcessingRetry").Select(p => p.RoleId).ToListAsync(token);
+        Assert.Equal(["admin"], holders); // ほかのロール（運用、保守）は、管理者が画面で決めるので足さない
+    }
+
+    [Fact]
     public async Task デフォルトの切り替えは既存ユーザーを変えず新規ユーザーだけに反映する()
     {
         var token = TestContext.Current.CancellationToken;
