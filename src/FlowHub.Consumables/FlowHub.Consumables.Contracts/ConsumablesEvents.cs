@@ -261,9 +261,6 @@ public enum TransportWaitReason
     /// <summary>回収するもの、または積んだまま止まった AGV のものを返すステーションに、どこも行けない。</summary>
     ReturnStationUnreachable,
 
-    /// <summary>積んだまま止まった AGV のものを運ぶキャリアの種類が、わからない。</summary>
-    CarrierUnknown,
-
     /// <summary>指名した消耗品が、装置へ行けないステーションにある。</summary>
     DesignatedStationUnreachable,
 }

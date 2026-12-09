@@ -115,10 +115,10 @@ public class DispatchingDistanceTests
         var capable = Setup(canTravelSpecialTransfer: true);
         var notCapable = Setup(canTravelSpecialTransfer: false);
 
-        Assert.Equal(TravelDistance.Of(2000), await capable.EstimateDistanceAsync(DistanceStart.FromPanel(S), E, CarrierX, None));
-        Assert.Equal(TravelDistance.Unreachable, await capable.EstimateDistanceAsync(DistanceStart.FromPanel(S), E, CarrierY, None));
-        Assert.Equal(TravelDistance.Unreachable, await notCapable.EstimateDistanceAsync(DistanceStart.FromPanel(S), E, CarrierX, None));
-        Assert.Equal(TravelDistance.Of(2000), await notCapable.EstimateDistanceAsync(DistanceStart.FromPanel(S), D, CarrierX, None));
+        Assert.Equal(TravelDistance.Of(2000), await capable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierX), E, None));
+        Assert.Equal(TravelDistance.Unreachable, await capable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierY), E, None));
+        Assert.Equal(TravelDistance.Unreachable, await notCapable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierX), E, None));
+        Assert.Equal(TravelDistance.Of(2000), await notCapable.EstimateDistanceAsync(DistanceStart.FromPanel(S, CarrierX), D, None));
     }
 
     [Fact]
@@ -126,6 +126,6 @@ public class DispatchingDistanceTests
     {
         var service = Setup(canTravelSpecialTransfer: false);
 
-        Assert.Equal(TravelDistance.Unreachable, await service.EstimateDistanceAsync(DistanceStart.FromAgvHolding(new TransportId(99)), S, CarrierX, None));
+        Assert.Equal(TravelDistance.Unreachable, await service.EstimateDistanceAsync(DistanceStart.FromAgvHolding(new TransportId(99)), S, None));
     }
 }

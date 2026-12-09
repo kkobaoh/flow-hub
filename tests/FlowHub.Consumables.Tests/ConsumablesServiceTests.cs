@@ -32,7 +32,7 @@ public class ConsumablesServiceTests
 
     private sealed class FakeDispatching : IDispatchingService
     {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
             Task.FromResult(TravelDistance.Unreachable);
 
         public bool IsRunning => true;

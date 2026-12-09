@@ -210,14 +210,12 @@ public class WarningSubscriptionsTests
     {
         ConsumableId[] ids = [new("C-1"), new("C-2")];
         var (log, unreachable) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.ReturnStationUnreachable));
-        var (_, carrier) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.CarrierUnknown));
         var (_, designated) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.DesignatedStationUnreachable));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("消耗品の搬送を頼めずに待っています", unreachable.Title);
         Assert.Contains("C-1、C-2", unreachable.Detail, StringComparison.Ordinal);
         Assert.Contains("どこも行けません", unreachable.Detail, StringComparison.Ordinal);
-        Assert.Contains("キャリアの種類がわからない", carrier.Detail, StringComparison.Ordinal);
         Assert.Contains("指名した消耗品", designated.Detail, StringComparison.Ordinal);
     }
 

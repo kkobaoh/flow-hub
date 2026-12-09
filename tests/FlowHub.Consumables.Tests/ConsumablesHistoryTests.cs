@@ -46,7 +46,7 @@ public class ConsumablesHistoryTests
 
     private sealed class NoDispatching : IDispatchingService
     {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
             Task.FromResult(TravelDistance.Unreachable);
 
         public bool IsRunning => true;

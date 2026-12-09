@@ -237,7 +237,7 @@ public class ConsumableLedgerTests
         Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
         Assert.False(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));
         Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.ReturnStationUnreachable)); // わけが違えば、別に知らせる
-        Assert.False(ledger.NoteWaiting(new ConsumableId("X-9"), TransportWaitReason.CarrierUnknown)); // 記録にない
+        Assert.False(ledger.NoteWaiting(new ConsumableId("X-9"), TransportWaitReason.ReturnStationUnreachable)); // 記録にない
 
         ledger.ReserveForDelivery(A1, Device);
         Assert.True(ledger.NoteWaiting(A1, TransportWaitReason.DesignatedStationUnreachable));

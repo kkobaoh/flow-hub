@@ -214,6 +214,27 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task キャリアの種類を決めていない種類のものを積んだままでもそのAGVで返す先を決める()
+    {
+        // カッターはプレートで運ぶ種類で、キャリアの種類の設定がない。前は「運ぶキャリアがわからない」として、積んだまま待っていた。
+        // 運ぶのは積んでいる AGV なので、キャリアの種類を推し量らずに、返す先を決める（docs/domain.md「画面で知らせること」）
+        var f = Setup();
+        var cutterStation = new StationSerialNumber("S2");
+        var plate = new PlateTypeId("PL");
+        f.Consumables.RegisterStation(new StationLayout(cutterStation, new PanelId("S2"), [ConsumableKind.Cutter]));
+        f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.Cutter);
+        f.Consumables.RegisterConsumable(new ConsumableId("CT-1"), new VarietyId("CT"), ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(Held));
+
+        await CanceledAsync(f, Held, loaded: true);
+
+        var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
+        Assert.Equal((new PanelId("S2"), "station:S2"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal(["CT-1"], CargoOf(order));
+    }
+
+    [Fact]
     public async Task 一部を届けたあとは残りをステーションへ返す()
     {
         var f = Setup();

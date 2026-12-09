@@ -35,6 +35,6 @@ public interface IDispatchingService
     /// パネルへの経路の距離を見積もる（ステーションの選び方の「装置から近い順」に使う）。公開中のマップのつながりの距離の合計で、一方通行は守る。
     /// 特殊消耗品受け渡しパネルは、そのキャリアを付けた AGV のどれかが走れるときだけ通る（積んだまま止まっている AGV からなら、その AGV が走れるとき）。
     /// </summary>
-    /// <param name="carrier">運ぶキャリアの種類。</param>
-    Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken);
+    /// <param name="from">測り始めるところ（パネルからなら、運ぶキャリアの種類も持つ）。</param>
+    Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken);
 }

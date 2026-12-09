@@ -723,7 +723,6 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
         var reason = integrationEvent.Reason switch
         {
             TransportWaitReason.ReturnStationUnreachable => "返すステーションに、どこも行けません。行けるようになるまで、搬送を頼まずに待ちます。",
-            TransportWaitReason.CarrierUnknown => "運ぶキャリアの種類がわからないので、返す先を決められません。積んだまま待ちます。消耗品の記録と構成を確かめてください。",
             TransportWaitReason.DesignatedStationUnreachable => "指名した消耗品が、装置へ行けないステーションにあります。行けるようになるまで、届けずに待ちます。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };

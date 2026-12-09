@@ -230,7 +230,7 @@ public sealed class ToolPlanningService(
             {
                 recovering.Add(item.Consumable);
                 var load = LoadOf(item.Kind);
-                var station = await ReturnStationAsync(item.Consumable, item.Kind, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel), load.Carriage.Carrier, distances, cancellationToken).ConfigureAwait(false);
+                var station = await ReturnStationAsync(item.Consumable, item.Kind, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel, load.Carriage.Carrier), distances, cancellationToken).ConfigureAwait(false);
                 if (station is null)
                 {
                     unreturnable.Add(item.Consumable); // 返す先に行けないので、回収を頼まずに待つ
@@ -259,9 +259,8 @@ public sealed class ToolPlanningService(
             foreach (var station in consumables.StationsHandling(shortage.Load.Kind))
             {
                 supply[(station, shortage.Device, shortage.Load.Kind)] = await distances.GetAsync(
-                    DistanceStart.FromPanel(consumables.StationEndpoint(station).Panel),
+                    DistanceStart.FromPanel(consumables.StationEndpoint(station).Panel, shortage.Load.Carriage.Carrier),
                     consumables.DeviceEndpoint(shortage.Device).Panel,
-                    shortage.Load.Carriage.Carrier,
                     cancellationToken).ConfigureAwait(false);
             }
         }
@@ -336,7 +335,7 @@ public sealed class ToolPlanningService(
             var distance = new Dictionary<StationSerialNumber, int?>();
             foreach (var candidate in recovery.Handling)
             {
-                distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel), consumables.StationEndpoint(candidate).Panel, carrier, cancellationToken).ConfigureAwait(false);
+                distance[candidate] = await distances.GetAsync(DistanceStart.FromPanel(source.Panel, carrier), consumables.StationEndpoint(candidate).Panel, cancellationToken).ConfigureAwait(false);
             }
 
             if (StationChooser.ReturnTo(recovery.Origin, recovery.Handling, candidate => distance.GetValueOrDefault(candidate)) is not { Station: var station } returnTo)
@@ -425,7 +424,7 @@ public sealed class ToolPlanningService(
             PlateDestination? chosen = null;
             foreach (var candidate in PlateDestinationOrder.Sort(consumables.PlateDestinationsFor(plate.Id)))
             {
-                if (await distances.GetAsync(DistanceStart.FromPanel(source.Panel), consumables.DeviceEndpoint(candidate.Device).Panel, carrier, cancellationToken).ConfigureAwait(false) is not null)
+                if (await distances.GetAsync(DistanceStart.FromPanel(source.Panel, carrier), consumables.DeviceEndpoint(candidate.Device).Panel, cancellationToken).ConfigureAwait(false) is not null)
                 {
                     chosen = candidate;
                     break;
@@ -514,7 +513,7 @@ public sealed class ToolPlanningService(
             foreach (var candidate in candidates)
             {
                 var distance = await distances.GetAsync(
-                    DistanceStart.FromPanel(consumables.StationEndpoint(candidate.Station).Panel), consumables.DeviceEndpoint(need.Device).Panel, carrier, cancellationToken).ConfigureAwait(false);
+                    DistanceStart.FromPanel(consumables.StationEndpoint(candidate.Station).Panel, carrier), consumables.DeviceEndpoint(need.Device).Panel, cancellationToken).ConfigureAwait(false);
                 if (distance is { } mm)
                 {
                     reachable.Add((candidate, mm));
@@ -845,21 +844,13 @@ public sealed class ToolPlanningService(
             var decision = CarriedPlanner.Decide(carried, shortages, freeSlots);
             if (decision is CarriedDecision.ReturnAll)
             {
-                // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ
+                // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ。
+                // 運ぶのは積んでいる AGV なので、距離はその AGV で測る（消耗品の種類がわからなくても、キャリアの種類を推し量らない）
                 var kind = consumables.KindsOf([.. carried.Select(c => c.Id)]) is [var known, ..] ? known : null;
-                var carrier = kind is not null ? CarrierOf(kind) : (consumables.CarrierTypes is [var first, ..] ? first : null);
-                if (carrier is null)
-                {
-                    // 運ぶキャリアがわからないので、返す先を決められない（積んだまま待つ）
-                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.CarrierUnknown, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-
                 var station = await ReturnStationAsync(
                     carried.Select(c => c.Id).FirstOrDefault(id => consumables.OriginOf(id) is KnownOrigin) ?? carried[0].Id,
                     kind,
                     DistanceStart.FromAgvHolding(loadedBy),
-                    carrier,
                     new DistanceCache(dispatching),
                     cancellationToken).ConfigureAwait(false);
                 if (station is null)
@@ -908,7 +899,7 @@ public sealed class ToolPlanningService(
         foreach (var destination in PlateDestinationOrder.Sort(consumables.PlateDestinationsFor(plate.Id)))
         {
             var device = consumables.DeviceEndpoint(destination.Device);
-            if (await distances.GetAsync(from, device.Panel, carrier, cancellationToken).ConfigureAwait(false) is null)
+            if (await distances.GetAsync(from, device.Panel, cancellationToken).ConfigureAwait(false) is null)
             {
                 continue; // 行けない装置は、届け先にしない
             }
@@ -919,7 +910,7 @@ public sealed class ToolPlanningService(
         }
 
         var station = consumables.StationEndpoint(plate.Station);
-        if (await distances.GetAsync(from, station.Panel, carrier, cancellationToken).ConfigureAwait(false) is null)
+        if (await distances.GetAsync(from, station.Panel, cancellationToken).ConfigureAwait(false) is null)
         {
             // 行けるようになるまで、積んだまま待つ。待っていることは知らせる
             await consumables.NotifyPlateWaitingAsync(plate.Device, plate.Place, PlateWaitReason.HeldPlateUnreachable, cancellationToken).ConfigureAwait(false);
@@ -1038,13 +1029,13 @@ public sealed class ToolPlanningService(
     /// 回収したものを返すステーション（<see cref="StationChooser.ReturnTo"/>）。消耗品の種類がわからなければ、どのステーションも候補にする。
     /// </summary>
     private async Task<StationChoice?> ReturnStationAsync(
-        ConsumableId consumable, ConsumableKind? kind, DistanceStart from, CarrierTypeId carrier, DistanceCache distances, CancellationToken cancellationToken)
+        ConsumableId consumable, ConsumableKind? kind, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
     {
         var handling = kind is not null ? consumables.StationsHandling(kind) : consumables.Stations;
         var distance = new Dictionary<StationSerialNumber, int?>();
         foreach (var station in handling)
         {
-            distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, carrier, cancellationToken).ConfigureAwait(false);
+            distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
         }
 
         return StationChooser.ReturnTo(consumables.OriginOf(consumable), handling, station => distance.GetValueOrDefault(station));
@@ -1053,20 +1044,20 @@ public sealed class ToolPlanningService(
     /// <summary>1回の判断のあいだ、同じ組の経路の距離を何度も配車に聞かない。</summary>
     private sealed class DistanceCache(IDispatchingService dispatching)
     {
-        private readonly Dictionary<(DistanceStart From, PanelId To, CarrierTypeId Carrier), int?> _known = [];
+        private readonly Dictionary<(DistanceStart From, PanelId To), int?> _known = [];
 
         /// <returns>経路の距離（mm）。行けなければ null。</returns>
-        public async Task<int?> GetAsync(DistanceStart from, PanelId to, CarrierTypeId carrier, CancellationToken cancellationToken)
+        public async Task<int?> GetAsync(DistanceStart from, PanelId to, CancellationToken cancellationToken)
         {
-            if (!_known.TryGetValue((from, to, carrier), out var distance))
+            if (!_known.TryGetValue((from, to), out var distance))
             {
-                distance = await dispatching.EstimateDistanceAsync(from, to, carrier, cancellationToken).ConfigureAwait(false) switch
+                distance = await dispatching.EstimateDistanceAsync(from, to, cancellationToken).ConfigureAwait(false) switch
                 {
                     ReachableDistance reachable => reachable.Millimeters,
                     UnreachableDistance => null,
                     var other => throw new InvalidOperationException($"知らない距離の見積もりです（{other}）。"),
                 };
-                _known[(from, to, carrier)] = distance;
+                _known[(from, to)] = distance;
             }
 
             return distance;

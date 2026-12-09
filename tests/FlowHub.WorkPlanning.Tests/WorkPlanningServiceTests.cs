@@ -56,7 +56,7 @@ public class WorkPlanningServiceTests
 
         public List<(TransportId Id, TransportOrder Order)> Orders { get; } = [];
 
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken)
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
         {
             var distance = DistancesTo.TryGetValue(destination, out var known) ? known : 1000;
             return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);

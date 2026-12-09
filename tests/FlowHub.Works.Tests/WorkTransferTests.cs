@@ -106,7 +106,7 @@ public class WorkTransferTests
 
         public TransferReadiness TransferReadinessOf(TransportId id) => throw new NotSupportedException();
 
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     /// <summary>保存したものを覚える保存先。</summary>

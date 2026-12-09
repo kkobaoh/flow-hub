@@ -28,7 +28,7 @@ public class ConsumablesPlateRequestTests
 
         public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
 
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken) =>
+        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
             Task.FromResult(TravelDistance.Unreachable);
 
         public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();

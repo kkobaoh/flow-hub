@@ -86,7 +86,7 @@ public sealed class WorkPlanningService(
                 foreach (var acceptor in m.Record.NextAcceptors().Where(a => pulls.Any(p => p.Destination == a)))
                 {
                     distances[(id, acceptor)] = PlaceOf(acceptor) is { } to
-                        ? await dispatching.EstimateDistanceAsync(DistanceStart.FromPanel(m.From), to.Panel, m.Carrier, cancellationToken).ConfigureAwait(false)
+                        ? await dispatching.EstimateDistanceAsync(DistanceStart.FromPanel(m.From, m.Carrier), to.Panel, cancellationToken).ConfigureAwait(false)
                         : TravelDistance.Unreachable;
                 }
             }

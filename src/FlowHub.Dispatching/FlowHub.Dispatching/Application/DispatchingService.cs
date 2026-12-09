@@ -1076,11 +1076,10 @@ public sealed class DispatchingService(
     }
 
     /// <inheritdoc />
-    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken)
+    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(destination);
-        ArgumentNullException.ThrowIfNull(carrier);
         return RunAsync(() =>
         {
             if (mapStore.Current is not PublishedMap { Snapshot: var map })
@@ -1090,7 +1089,7 @@ public sealed class DispatchingService(
 
             var (start, canTravelSpecialTransfer) = from switch
             {
-                DistanceFromPanel panel => (panel.Panel, _agvs.Where(pair => pair.Value.Carrier == carrier).Any(pair => traffic.GetAgv(pair.Key).CanTravelSpecialTransfer)),
+                DistanceFromPanel panel => (panel.Panel, _agvs.Where(pair => pair.Value.Carrier == panel.Carrier).Any(pair => traffic.GetAgv(pair.Key).CanTravelSpecialTransfer)),
                 DistanceFromAgvHolding holding when _cargoHolders.TryGetValue(holding.LoadedBy, out var holder)
                     && traffic.GetAgv(holder) is { StopsAt: KnownAgvPosition stopsAt } view => (stopsAt.Panel, view.CanTravelSpecialTransfer),
                 DistanceFromAgvHolding => ((PanelId?)null, false),

@@ -28,7 +28,7 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>積んだまま止まっている AGV がいるパネル（積んだ搬送ごと）。載せていなければ、どこへも 0 で行ける。</summary>
     public Dictionary<TransportId, PanelId> AgvPanels { get; } = [];
 
-    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CarrierTypeId carrier, CancellationToken cancellationToken)
+    public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
     {
         PanelId? start = from switch
         {
