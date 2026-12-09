@@ -8,6 +8,7 @@ using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
+using FlowHub.Works.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace FlowHub.Api.Composition;
@@ -33,6 +34,27 @@ internal enum MapPublishResult
     Invalid,
 }
 
+/// <summary>受け渡す相手（装置、ステーション、ローダー）と、その受け渡しパネル。</summary>
+/// <param name="Kind">画面に出す、相手の種類の名前。</param>
+internal sealed record TransferPartnerPlace(string Kind, string SerialNumber, PanelId Panel);
+
+/// <summary>マップを公開するときの確かめ（副作用のない計算）。</summary>
+internal static class MapPublishRules
+{
+    /// <summary>
+    /// 受け渡す相手の受け渡しパネルが、新しい版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）か。そうでない相手ごとに、問題の文を返す。
+    /// </summary>
+    public static string[] EquipmentProblems(MapSnapshot snapshot, IReadOnlyList<TransferPartnerPlace> partners)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(partners);
+        var transfer = snapshot.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
+        return [.. partners
+            .Where(e => !transfer.Contains(e.Panel))
+            .Select(e => $"{e.Kind} {e.SerialNumber} の受け渡しパネル {e.Panel} が、この版にないか、受け渡しパネルではありません。消耗品の構成で受け渡しパネルを変えるか、{e.Kind}を消してください。")];
+    }
+}
+
 /// <summary>公開した結果と、その中身。</summary>
 /// <param name="Version">公開した版の番号（公開したときだけ）。</param>
 /// <param name="Problems">検証で見つかった問題（<see cref="MapPublishResult.Invalid"/> のとき）。</param>
@@ -44,7 +66,7 @@ internal sealed record MapPublishOutcome(MapPublishResult Result, int Version, I
 /// </summary>
 /// <remarks>
 /// 公開できるのは、運転状態が停止で、走っている AGV がないときだけ。公開したら、すぐにその版に切り替え、下書きを消す。
-/// 装置やステーションの受け渡しパネルがない版と、AGV がいまいるパネルがない版は、検証の問題として断る
+/// 装置・ステーション・ローダーの受け渡しパネルがない版と、AGV がいまいるパネルがない版は、検証の問題として断る
 /// （AGV の現物はそこにいるので、予約を外すと、ほかの AGV が入ってくるおそれがあるため。基本の原則1・2。2026-12-05 に決定）。
 /// 公開は1つずつ行い、配車は公開が終わるまで運転開始要求を断る。
 /// </remarks>
@@ -54,6 +76,7 @@ internal sealed partial class MapPublisher(
     TrafficService traffic,
     DispatchingService dispatching,
     ConsumablesService consumables,
+    IWorkSettings works,
     ILogger<MapPublisher> logger) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -146,15 +169,13 @@ internal sealed partial class MapPublisher(
             .Select(a => $"AGV {a.Id} がいるパネル {((KnownAgvPosition)a.Position).Panel} が、この版にありません。先に AGV をこの版にあるパネルへ動かすか、AGV の登録から外してください。")];
     }
 
-    /// <summary>登録してある装置とステーションの受け渡しパネルが、新しい版の受け渡しパネル（特殊消耗品受け渡しパネルを含む）か。</summary>
+    /// <summary>登録してある装置・ステーション・ローダーの受け渡しパネルが、新しい版の受け渡しパネルか（ローダーは 2026-12-09 に足した）。</summary>
     private string[] EquipmentProblems(MapSnapshot snapshot)
     {
-        var transfer = snapshot.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
-        var devices = consumables.Devices.Select(d => (Kind: "装置", Id: d.Value, consumables.DeviceEndpoint(d).Panel));
-        var stations = consumables.Stations.Select(s => (Kind: "ステーション", Id: s.Value, consumables.StationEndpoint(s).Panel));
-        return [.. devices.Concat(stations)
-            .Where(e => !transfer.Contains(e.Panel))
-            .Select(e => $"{e.Kind} {e.Id} の受け渡しパネル {e.Panel} が、この版にないか、受け渡しパネルではありません。消耗品の構成で受け渡しパネルを変えるか、{e.Kind}を消してください。")];
+        var devices = consumables.Devices.Select(d => new TransferPartnerPlace("装置", d.Value, consumables.DeviceEndpoint(d).Panel));
+        var stations = consumables.Stations.Select(s => new TransferPartnerPlace("ステーション", s.Value, consumables.StationEndpoint(s).Panel));
+        var loaders = works.Loaders().Select(l => new TransferPartnerPlace("ローダー", l.Registration.SerialNumber.Value, l.Registration.TransferPanel));
+        return MapPublishRules.EquipmentProblems(snapshot, [.. devices, .. stations, .. loaders]);
     }
 
     private static MapPublishOutcome Refused(MapPublishResult result) => new(result, 0, [], []);
