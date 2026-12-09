@@ -46,32 +46,13 @@ public class ConsumablesPlateTransferTests
         public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class RecordingDevices : IDeviceGateway
-    {
-        public List<(DeviceSerialNumber Device, TransportId Transport, TransferSide Side, int Place, IReadOnlyList<ConsumableId> Cargo)> PlateGrants { get; } = [];
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
-        {
-            PlateGrants.Add((device, transport, side, place, cargo));
-            return Task.CompletedTask;
-        }
-    }
 
     private sealed class RecordingStations : IStationGateway
     {
-        public List<(StationSerialNumber Station, TransportId Transport, TransferSide Side, PlateRequestId Request)> PlateGrants { get; } = [];
 
         public List<PlateOrder> Orders { get; } = [];
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
-        {
-            PlateGrants.Add((station, transport, side, request));
-            return Task.CompletedTask;
-        }
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -86,12 +67,12 @@ public class ConsumablesPlateTransferTests
 
     }
 
-    private sealed record Fixture(ConsumablesService Service, RecordingDevices Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);
+    private sealed record Fixture(ConsumablesService Service, RecordingTransferDesk Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);
 
     /// <summary>装置 D1（置き場所2枚）の置き場所1に CA を2個。ステーション S1 に A-1 と A-2 と空のプレートがあり、プレートを頼んだところまで進める。</summary>
     private static async Task<Fixture> RequestedAsync()
     {
-        var devices = new RecordingDevices();
+        var devices = new RecordingTransferDesk();
         var stations = new RecordingStations();
         var events = new EventRecorder();
         var service = new ConsumablesService(new NoDispatching(), devices, stations, new IgnoringReplenishment(), events, new ManualTimeProvider(T0));
@@ -130,8 +111,8 @@ public class ConsumablesPlateTransferTests
         await LoadAndUnloadAsync(f, [A1, A2]);
         await f.Service.ReportTransferCompletedAsync(Transport, [A1, A2], None);
 
-        Assert.Equal([(Station, Transport, TransferSide.Load, f.Request)], f.Stations.PlateGrants);
-        var grant = Assert.Single(f.Devices.PlateGrants);
+        Assert.Equal([(Station, Transport, TransferSide.Load, f.Request)], f.Devices.StationPlateGrants);
+        var grant = Assert.Single(f.Devices.DevicePlateGrants);
         Assert.Equal((Device, Transport, TransferSide.Unload, 1), (grant.Device, grant.Transport, grant.Side, grant.Place));
         Assert.Equal([A1, A2], grant.Cargo);
         Assert.Equal(new OnPlate(Device, 1), f.Service.GetConsumable(A1).Location);
@@ -150,7 +131,7 @@ public class ConsumablesPlateTransferTests
         Assert.Equal(PlateRequestStage.Made, f.Service.PlateRequest(f.Request)!.Stage);
         Assert.Equal([A2, A1], f.Service.PlateRequest(f.Request)!.Made);
         Assert.Equal(new OnAgv(Transport), f.Service.GetConsumable(A1).Location);
-        Assert.Equal([A2, A1], Assert.Single(f.Devices.PlateGrants).Cargo);
+        Assert.Equal([A2, A1], Assert.Single(f.Devices.DevicePlateGrants).Cargo);
         Assert.Empty(f.Events.Published.OfType<TransferMismatched>());
     }
 
@@ -474,7 +455,7 @@ public class ConsumablesPlateTransferTests
 
         // 装置で積む
         await f.Service.OnTransferPermissionRequestedAsync(RecoveryPermission(recovering, Endpoints.Device(Device), TransferSide.Load), None);
-        var grant = f.Devices.PlateGrants[^1];
+        var grant = f.Devices.DevicePlateGrants[^1];
         Assert.Equal((Device, recovering, TransferSide.Load, 1), (grant.Device, grant.Transport, grant.Side, grant.Place));
         Assert.Equal([A1, A2], grant.Cargo);
         await f.Service.ReportTransferCompletedAsync(recovering, [A1, A2], None);

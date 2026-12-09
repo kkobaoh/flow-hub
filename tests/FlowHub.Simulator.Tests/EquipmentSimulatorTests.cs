@@ -38,7 +38,7 @@ public class EquipmentSimulatorTests
 
         public IReadOnlyList<StationSerialNumber> StationsHandling(VarietyId variety) => Handling.GetValueOrDefault(variety, Stations);
 
-        public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
+        public Task ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
             Record($"完了 {transport.Value} {string.Join(",", transferred)}");
 
         public Task ReportShippedFromStationAsync(StationSerialNumber station, ConsumableId id, CancellationToken cancellationToken) =>
@@ -188,8 +188,7 @@ public class EquipmentSimulatorTests
     public async Task 装置への受け渡しの許可は装置の待ち時間のあとに頼んだとおりの完了を通知する()
     {
         var (simulator, target, clock, _) = Setup();
-        IDeviceGateway devices = simulator;
-        await devices.GrantTransferAsync(Device, Transport, TransferSide.Unload, [new CargoSlot(C1, new SlotRef(1, 1)), new CargoSlot(C2, new SlotRef(1, 2))], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Device(Device), Transport, TransferSide.Unload, new StockerTransferContents([new CargoSlot(C1, new SlotRef(1, 1)), new CargoSlot(C2, new SlotRef(1, 2))]), Token);
 
         clock.Advance(TimeSpan.FromSeconds(9));
         var before = target.Calls.Count;
@@ -205,8 +204,7 @@ public class EquipmentSimulatorTests
     public async Task 装置から積むときはストッカーに入れた知らせを出さない()
     {
         var (simulator, target, clock, _) = Setup();
-        IDeviceGateway devices = simulator;
-        await devices.GrantTransferAsync(Device, Transport, TransferSide.Load, [new CargoSlot(C1, new SlotRef(1, 1))], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Device(Device), Transport, TransferSide.Load, new StockerTransferContents([new CargoSlot(C1, new SlotRef(1, 1))]), Token);
 
         clock.Advance(TimeSpan.FromSeconds(10));
         await simulator.WhenIdleAsync();
@@ -219,7 +217,7 @@ public class EquipmentSimulatorTests
     {
         var (simulator, target, clock, _) = Setup();
         IStationGateway stations = simulator;
-        await stations.GrantTransferAsync(Station1, Transport, TransferSide.Load, [C1], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Load, new StationTransferContents([C1]), Token);
 
         clock.Advance(TimeSpan.FromSeconds(19));
         var before = target.Calls.Count;
@@ -324,8 +322,7 @@ public class EquipmentSimulatorTests
     public async Task 通知のたびに組み立てが渡した後処理を呼ぶ()
     {
         var (simulator, _, clock, afterNotified) = Setup();
-        IDeviceGateway devices = simulator;
-        await devices.GrantTransferAsync(Device, Transport, TransferSide.Load, [new CargoSlot(C1, new SlotRef(1, 1))], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Device(Device), Transport, TransferSide.Load, new StockerTransferContents([new CargoSlot(C1, new SlotRef(1, 1))]), Token);
 
         clock.Advance(TimeSpan.FromSeconds(10));
         await simulator.WhenIdleAsync();
@@ -427,7 +424,7 @@ public class EquipmentSimulatorTests
         target.Requests[Request] = Record(C1, C2);
         IStationGateway stations = simulator;
 
-        await stations.GrantPlateTransferAsync(Station1, Transport, TransferSide.Load, Request, Token);
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Load, new StationPlateTransferContents(Request), Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
 
         Assert.Equal(["完了 7 C-1,C-2"], target.Calls);
@@ -437,9 +434,8 @@ public class EquipmentSimulatorTests
     public async Task 装置に降ろす許可は中身で完了を知らせ使い終わる時間のあとに回収の指示を出す()
     {
         var (simulator, target, clock, _) = Setup();
-        IDeviceGateway devices = simulator;
 
-        await devices.GrantPlateTransferAsync(Device, Transport, TransferSide.Unload, 1, [C1], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Device(Device), Transport, TransferSide.Unload, new DevicePlateTransferContents(1, [C1]), Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
         Assert.Equal(["完了 7 C-1"], target.Calls);
 
@@ -455,12 +451,11 @@ public class EquipmentSimulatorTests
         var (simulator, target, clock, _) = Setup();
         target.Placed[(Device, 1)] = Plate;
         target.Empty[(Station1, Plate)] = 3;
-        IDeviceGateway devices = simulator;
         IStationGateway stations = simulator;
 
-        await devices.GrantPlateTransferAsync(Device, Transport, TransferSide.Load, 1, [C1], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Device(Device), Transport, TransferSide.Load, new DevicePlateTransferContents(1, [C1]), Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
-        await stations.GrantTransferAsync(Station1, Transport, TransferSide.Unload, [C1], Token);
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Unload, new StationTransferContents([C1]), Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
 
         Assert.Equal(["完了 7 C-1", "完了 7 C-1", "空のプレート ST0001 PL 4 #振り直し"], target.Calls);
@@ -473,7 +468,7 @@ public class EquipmentSimulatorTests
         target.Requests[Request] = Record(C1);
         IStationGateway stations = simulator;
 
-        await stations.GrantPlateTransferAsync(Station1, Transport, TransferSide.Unload, Request, Token);
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Unload, new StationPlateTransferContents(Request), Token);
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
 
         Assert.Equal(["完了 7 C-1", "空のプレート ST0001 PL 1 #振り直し"], target.Calls);

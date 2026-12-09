@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
@@ -39,7 +40,7 @@ public class WorkTransferTests
     }
 
     /// <summary>出した許可と加工のリクエストを覚える。<see cref="Fail"/> なら許可を送れない。加工のリクエストには <see cref="Answer"/> を返す（null なら返事がない）。</summary>
-    private sealed class FakeGateway : IWorkTransferGateway, IWorkProcessingGateway
+    private sealed class FakeGateway : ITransferDesk, IWorkProcessingGateway
     {
         public bool Fail { get; set; }
 
@@ -55,11 +56,20 @@ public class WorkTransferTests
             return Answer is { } answer ? Task.FromResult(answer) : throw new TimeoutException("返事がありません。");
         }
 
-        public Task GrantDeviceTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
-            Record($"{device} #{transport} {side} {work}");
+        public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
+        {
+            Assert.Equal(WorkTransportRequests.Requester, requester);
+            var to = partner switch
+            {
+                DeviceTransferPartner { SerialNumber: var device } => device.Value,
+                LoaderTransferPartner { SerialNumber: var loader } => loader.Value,
+                _ => throw new ArgumentOutOfRangeException(nameof(partner)),
+            };
+            return Record($"{to} #{transport} {side} {((WorkTransferContents)contents).Work}");
+        }
 
-        public Task GrantLoaderTransferAsync(LoaderSerialNumber loader, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
-            Record($"{loader} #{transport} {side} {work}");
+        public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("テストは、完了をワークの受け渡しに直接渡します。");
 
         private Task Record(string grant)
         {
@@ -191,6 +201,27 @@ public class WorkTransferTests
         Assert.Equal(new InAgv(T1), Work(f, W2).Location);
         Assert.Equal([T1], f.Dispatching.Completed);
         Assert.Contains(new WorkReservation(W2, WorkAcceptor.Device(Fr1)), f.Ledger.Reservations()); // 届けるまで、予約は残す
+    }
+
+    [Fact]
+    public async Task 受け渡しの窓口から届いた完了のうちワークの管理が許可を出したものだけを扱う()
+    {
+        var f = await SetupAsync();
+        var subscriptions = new EventSubscriptions();
+        WorksSubscriptions.Register(subscriptions, f.Transfers);
+        var bus = new InProcessEventBus(subscriptions);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        TransferReported Reported(string requester) =>
+            new(EventMetadata.Start("transport:1", TimeProvider.System), T1, requester, TransferPartner.Loader(Ld1), TransferSide.Load, new WorkTransferred(W2));
+
+        await bus.PublishAsync(Reported("consumables"), Token);
+        await bus.FlushAsync(Token);
+        Assert.Equal(new OnLoader(Ld1), Work(f, W2).Location);
+
+        await bus.PublishAsync(Reported(WorkTransportRequests.Requester), Token);
+        await bus.FlushAsync(Token);
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location);
+        Assert.Contains(typeof(TransferReported), subscriptions.SubscribedEventTypes);
     }
 
     [Fact]

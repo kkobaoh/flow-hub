@@ -117,17 +117,9 @@ internal sealed class FakeDispatching : IDispatchingService
     }
 }
 
-internal sealed class NoDevices : IDeviceGateway
-{
-    public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
-        Task.CompletedTask;
-}
 
 internal sealed class NoStations : IStationGateway
 {
-    public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>頼まれたプレート（頼まれた順）。</summary>
     public List<(StationSerialNumber Station, PlateOrder Order)> PlateOrders { get; } = [];
@@ -185,8 +177,6 @@ internal sealed class NoStations : IStationGateway
 
     public List<ConsumableId> Shipments { get; } = [];
 
-    public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-        Task.CompletedTask;
 
     public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken)
     {
@@ -248,4 +238,19 @@ internal sealed class RecordingEvents : IEventPublisher
         Published.Add(integrationEvent);
         return Task.CompletedTask;
     }
+}
+
+/// <summary>消耗品の管理が出した受け渡しの許可を覚える、受け渡しの窓口（Equipment）の代わり。完了は、テストが消耗品の管理に直接渡す。</summary>
+internal sealed class RecordingTransferDesk : ITransferDesk
+{
+    public List<(TransferPartner Partner, TransportId Transport, TransferSide Side, TransferContents Contents)> Grants { get; } = [];
+
+    public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
+    {
+        Grants.Add((partner, transport, side, contents));
+        return Task.CompletedTask;
+    }
+
+    public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("テストは、完了を消耗品の管理に直接渡します。");
 }

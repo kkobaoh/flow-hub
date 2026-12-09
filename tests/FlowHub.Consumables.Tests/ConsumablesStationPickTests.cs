@@ -47,12 +47,6 @@ public class ConsumablesStationPickTests
         public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
 
     /// <summary>出す消耗品の頼みに、決めておいた ID を返す（Hang なら返さない、Fail なら失敗する）。</summary>
     private sealed class PickingStations : IStationGateway
@@ -79,11 +73,9 @@ public class ConsumablesStationPickTests
             return [];
         }
 
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
@@ -96,7 +88,7 @@ public class ConsumablesStationPickTests
         var stations = new PickingStations();
         var events = new EventRecorder();
         var time = new ManualTimeProvider(T0);
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), events, time);
+        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, new IgnoringReplenishment(), events, time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterDevice(new DeviceLayout(OtherDevice, new PanelId("D2"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));

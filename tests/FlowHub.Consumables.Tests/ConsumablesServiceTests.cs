@@ -63,40 +63,21 @@ public class ConsumablesServiceTests
         }
     }
 
-    private sealed class FakeDeviceGateway : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(DeviceSerialNumber Device, TransportId Transport, TransferSide Side, IReadOnlyList<CargoSlot> Cargo)> Grants { get; } = [];
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
-        {
-            Grants.Add((device, transport, side, cargo));
-            return Task.CompletedTask;
-        }
-    }
 
     private sealed class FakeStationGateway : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
         public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<(StationSerialNumber Station, TransportId Transport, TransferSide Side, IReadOnlyList<ConsumableId> Cargo)> Grants { get; } = [];
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
-        {
-            Grants.Add((station, transport, side, cargo));
-            return Task.CompletedTask;
-        }
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, FakeDeviceGateway Devices, FakeStationGateway Stations, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, RecordingTransferDesk Devices, FakeStationGateway Stations, EventRecorder Events);
 
     /// <summary>
     /// 装置 D1（ストッカー2つ、スロット2つずつ）と、ステーション S1。C-1、C-2 はステーションに、C-9 は装置のストッカー1のスロット1にある。
@@ -104,7 +85,7 @@ public class ConsumablesServiceTests
     private static Fixture Setup(IReadOnlyDictionary<SlotRef, int>? slotRanks = null)
     {
         var dispatching = new FakeDispatching();
-        var devices = new FakeDeviceGateway();
+        var devices = new RecordingTransferDesk();
         var stations = new FakeStationGateway();
         var events = new EventRecorder();
         var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), events, new FixedTimeProvider());
@@ -133,7 +114,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Station(Station), TransferSide.Load, C1, C2), None);
 
-        var grant = Assert.Single(f.Stations.Grants);
+        var grant = Assert.Single(f.Devices.StationGrants);
         Assert.Equal((Station, Transport1, TransferSide.Load), (grant.Station, grant.Transport, grant.Side));
         Assert.Equal([C1, C2], grant.Cargo);
     }
@@ -146,7 +127,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, C1, C2), None);
 
-        var grant = Assert.Single(f.Devices.Grants);
+        var grant = Assert.Single(f.Devices.DeviceGrants);
         Assert.Equal([new CargoSlot(C1, new SlotRef(1, 2)), new CargoSlot(C2, new SlotRef(2, 1))], grant.Cargo);
     }
 
@@ -160,7 +141,7 @@ public class ConsumablesServiceTests
 
         Assert.Equal(
             [new CargoSlot(C1, new SlotRef(2, 2)), new CargoSlot(C2, new SlotRef(1, 2)), new CargoSlot(C3, new SlotRef(2, 1))],
-            Assert.Single(f.Devices.Grants).Cargo);
+            Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Theory]
@@ -181,7 +162,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport2, Endpoints.Device(Device), TransferSide.Unload, C2), None);
 
-        Assert.Equal([new CargoSlot(C2, new SlotRef(2, 1))], f.Devices.Grants[^1].Cargo);
+        Assert.Equal([new CargoSlot(C2, new SlotRef(2, 1))], f.Devices.DeviceGrants[^1].Cargo);
     }
 
     [Fact]
@@ -191,7 +172,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C9), None);
 
-        Assert.Equal([new CargoSlot(C9, new SlotRef(1, 1))], Assert.Single(f.Devices.Grants).Cargo);
+        Assert.Equal([new CargoSlot(C9, new SlotRef(1, 1))], Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Fact]
@@ -202,7 +183,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(other, None);
 
-        Assert.Empty(f.Stations.Grants);
+        Assert.Empty(f.Devices.StationGrants);
     }
 
     [Fact]
@@ -218,7 +199,7 @@ public class ConsumablesServiceTests
         // 空いているのは 3 スロット
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, many), None);
 
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         var refused = Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
         Assert.Equal((Transport1, Device, TransferRefusalReason.NotEnoughFreeSlots), (refused.Transport, refused.Device, refused.Reason));
         Assert.Equal(many, refused.Consumables);
@@ -232,7 +213,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, C9, C1), None);
 
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         var refused = Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
         Assert.Equal((Transport1, Device, TransferRefusalReason.NotInStocker), (refused.Transport, refused.Device, refused.Reason));
         Assert.Equal([C1], refused.Consumables);
@@ -246,7 +227,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
 
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         Assert.Equal([unknown], Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>()).Consumables);
     }
 
@@ -266,7 +247,7 @@ public class ConsumablesServiceTests
         var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
 
         Assert.Equal(PermissionRetryResult.Granted, result);
-        Assert.Single(f.Devices.Grants);
+        Assert.Single(f.Devices.DeviceGrants);
         Assert.Empty(f.Service.RefusedTransfers());
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None)); // もう許可した
     }
@@ -284,7 +265,7 @@ public class ConsumablesServiceTests
         Assert.Equal(TransferRefusalReason.NotInStocker, again.Reason);
         Assert.Equal([unknown], again.Consumables);
         Assert.Single(f.Events.Published.OfType<TransferPermissionRefused>());
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         Assert.Single(f.Service.RefusedTransfers());
     }
 
@@ -303,7 +284,7 @@ public class ConsumablesServiceTests
         var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
 
         Assert.Equal(readiness, Assert.IsType<PermissionNotNow>(result).Readiness);
-        Assert.Empty(f.Devices.Grants);
+        Assert.Empty(f.Devices.DeviceGrants);
         Assert.Single(f.Service.RefusedTransfers()); // まだ頼み直せる
     }
 
@@ -406,7 +387,7 @@ public class ConsumablesServiceTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport2, Endpoints.Device(Device), TransferSide.Unload, C1), None);
 
-        Assert.Equal([new CargoSlot(C1, new SlotRef(1, 1))], f.Devices.Grants[^1].Cargo);
+        Assert.Equal([new CargoSlot(C1, new SlotRef(1, 1))], f.Devices.DeviceGrants[^1].Cargo);
     }
 
     [Fact]

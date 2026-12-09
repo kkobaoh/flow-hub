@@ -50,7 +50,7 @@ public sealed record TransferReport(
 /// </remarks>
 public sealed partial class ConsumablesService(
     IDispatchingService dispatching,
-    IDeviceGateway devices,
+    ITransferDesk transfers,
     IStationGateway stations,
     IUpstreamGateway upstream,
     IEventPublisher publisher,
@@ -697,7 +697,7 @@ public sealed partial class ConsumablesService(
                     {
                         case SlotsDecided { Slots: var slots }:
                             _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Stocker(deviceId, slots.ToDictionary(s => s.Consumable, s => s.Slot)), requested.Side, cargo);
-                            outbox.Add(new OutboundCall(new DevicePartner(deviceId), ExternalCall.TransferPermission, ct => devices.GrantTransferAsync(deviceId, requested.Transport, requested.Side, slots, ct)));
+                            outbox.Add(new OutboundCall(new DevicePartner(deviceId), ExternalCall.TransferPermission, ct => transfers.GrantAsync(Requester, TransferPartner.Device(deviceId), requested.Transport, requested.Side, new StockerTransferContents(slots), ct)));
                             break;
                         case SlotsRefused refusal:
                             // 許可を出さない（搬送は受け渡し待ちのまま止まる）
@@ -712,7 +712,7 @@ public sealed partial class ConsumablesService(
                 {
                     var stationId = station!;
                     _pending[requested.Transport] = new PendingTransfer(new TransferEnd.Station(stationId), requested.Side, cargo);
-                    outbox.Add(new OutboundCall(new StationPartner(stationId), ExternalCall.TransferPermission, ct => stations.GrantTransferAsync(stationId, requested.Transport, requested.Side, cargo, ct)));
+                    outbox.Add(new OutboundCall(new StationPartner(stationId), ExternalCall.TransferPermission, ct => transfers.GrantAsync(Requester, TransferPartner.Station(stationId), requested.Transport, requested.Side, new StationTransferContents(cargo), ct)));
                 }
             }
         }

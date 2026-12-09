@@ -42,17 +42,10 @@ public class ConsumablesPlateRequestTests
         public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
 
     /// <summary>プレートの頼みと取りやめを覚える。Fail にすると、頼む通信が失敗する。</summary>
     private sealed class RecordingStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public List<(StationSerialNumber Station, IReadOnlyList<PlateOrder> Orders)> Requests { get; } = [];
 
@@ -61,7 +54,6 @@ public class ConsumablesPlateRequestTests
         /// <summary>応答を返さない（時間切れになるまで待たせる）。</summary>
         public bool Hang { get; set; }
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -107,7 +99,7 @@ public class ConsumablesPlateRequestTests
         var stations = new RecordingStations();
         var upstream = new RecordingUpstream();
         var events = new EventRecorder();
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, upstream, events, time);
+        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, upstream, events, time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         service.RegisterStation(new StationLayout(Near, new PanelId("P1"), [ConsumableKind.Cutter]));
         service.RegisterStation(new StationLayout(Far, new PanelId("P2"), [ConsumableKind.Cutter]));

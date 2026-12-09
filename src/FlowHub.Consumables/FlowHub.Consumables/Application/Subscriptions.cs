@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -18,6 +19,26 @@ public static class ConsumablesSubscriptions
         // 配車から
         subscriptions.Subscribe(() => new TransferPermissionRequestedSubscriber(service));
         subscriptions.Subscribe(() => new TransportCanceledSubscriber(service));
+
+        // 受け渡す相手（Equipment）から
+        subscriptions.Subscribe(() => new TransferReportedSubscriber(service));
+    }
+}
+
+/// <summary>受け渡しの完了が届いた。消耗品の管理が許可を出した受け渡しなら、所在を変えて配車に伝える。</summary>
+internal sealed class TransferReportedSubscriber(ConsumablesService service) : IEventSubscriber<TransferReported>
+{
+    public Task HandleAsync(TransferReported integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        if (integrationEvent.Requester != ConsumablesTransports.Requester)
+        {
+            return Task.CompletedTask; // ほかのコンテキストが許可を出した受け渡し
+        }
+
+        return integrationEvent.Transferred is ConsumablesTransferred { Ids: var ids }
+            ? service.ReportTransferCompletedAsync(integrationEvent.Transport, ids, cancellationToken)
+            : throw new InvalidOperationException($"消耗品の受け渡しの完了に、消耗品でない中身が届きました（{integrationEvent.Transferred}）。");
     }
 }
 

@@ -51,30 +51,15 @@ public class ConsumablesDeviceNotificationsTests
         public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class RecordingDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<IReadOnlyList<CargoSlot>> Grants { get; } = [];
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
-        {
-            Grants.Add(cargo);
-            return Task.CompletedTask;
-        }
-    }
 
     private sealed class NoStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
         public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
@@ -106,14 +91,14 @@ public class ConsumablesDeviceNotificationsTests
         }
     }
 
-    private sealed record Fixture(ConsumablesService Service, RecordingDevices Devices, RecordingUpstream Upstream, RecordingPublisher Publisher);
+    private sealed record Fixture(ConsumablesService Service, RecordingTransferDesk Devices, RecordingUpstream Upstream, RecordingPublisher Publisher);
 
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A は加工の種類 P、品種 QA は加工の種類 Q。
     /// </summary>
     private static Fixture Setup()
     {
-        var devices = new RecordingDevices();
+        var devices = new RecordingTransferDesk();
         var upstream = new RecordingUpstream();
         var publisher = new RecordingPublisher();
         var service = new ConsumablesService(new NoDispatching(), devices, new NoStations(), upstream, publisher, new FixedTimeProvider());
@@ -175,7 +160,7 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, n), None);
 
-        Assert.Equal([new CargoSlot(n, Slot(2))], Assert.Single(f.Devices.Grants));
+        Assert.Equal([new CargoSlot(n, Slot(2))], Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Fact]
@@ -190,7 +175,7 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, n), None);
 
-        Assert.Equal([new CargoSlot(n, Slot(1))], Assert.Single(f.Devices.Grants));
+        Assert.Equal([new CargoSlot(n, Slot(1))], Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Fact]
@@ -377,7 +362,7 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, n), None);
 
         Assert.Equal(2, free);
-        Assert.Equal([new CargoSlot(n, Slot(2))], Assert.Single(f.Devices.Grants));
+        Assert.Equal([new CargoSlot(n, Slot(2))], Assert.Single(f.Devices.DeviceGrants).Cargo);
     }
 
     [Fact]
@@ -476,7 +461,7 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Station(Station), TransferSide.Unload, c5), None);
         await f.Service.ReportTransferCompletedAsync(Transport1, [c5], None);
 
-        Assert.Equal([new CargoSlot(c5, Slot(1))], f.Devices.Grants[0]);
+        Assert.Equal([new CargoSlot(c5, Slot(1))], f.Devices.DeviceGrants[0].Cargo);
         var view = f.Service.GetConsumable(c5);
         Assert.Equal(new AtStation(Station), view.Location);
         Assert.True(view.NeedsCheck);

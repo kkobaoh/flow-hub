@@ -18,7 +18,7 @@ flowchart LR
     Simulator["FlowHub.Simulator<br/>（装置・ステーション・上位システムの代わり）"]
 
     subgraph consumables["FlowHub.Consumables"]
-        Contracts["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning、IDeviceGateway、IStationGateway、<br/>IUpstreamGateway、IConsumablesStore、所在、ID、イベント"]
+        Contracts["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning、IStationGateway、<br/>IUpstreamGateway、IConsumablesStore、所在、ID、イベント"]
         Service["Application<br/>ConsumablesService（構成、ステーション、装置の知らせ、<br/>手入力、指名、プレート、出す ID、様子）、Subscriptions"]
         Domain["Domain<br/>ConsumableLedger、ConsumablesCatalog、DeviceEvaluator、<br/>StockerEvaluator、SlotPlanner、ReplenishmentBook、<br/>PlateRequestBook、PlatePlaceBook、StationPlateStock"]
         Repo["Infrastructure<br/>DbConsumablesStore、HistoryCodec"]
@@ -47,7 +47,7 @@ flowchart LR
     Contracts -.イベント.-> Api
 ```
 
-- 装置・ステーション・上位システムとのやり取りは、すべてポート（`IDeviceGateway`、`IStationGateway`、`IUpstreamGateway`）を通します。本物の通信ができるまでは、シミュレーターが実装しています。
+- 装置・ステーション・上位システムとのやり取りは、すべてポートを通します。受け渡しの許可と完了は Equipment の受け渡しの窓口（`ITransferDesk`）を、ステーションのほかのやり取りは `IStationGateway`、上位システムは `IUpstreamGateway` を通します（2026-12-09）。本物の通信ができるまでは、シミュレーターが実装しています。
 - 外への通信は、ロックを外してから送ります。届かなかったときは、頼んだものとして扱い、出し直さずに画面で知らせます（基本の原則3）。
 - 装置・ステーションを加える・変える・消すときは、先に受け渡す相手の登録（`IDeviceRegistry`、`IStationRegistry`）へ書き、そのあと消耗品の設定を保存します。保存に失敗したら登録を戻します。戻すのにも失敗して、登録と消耗品の設定がずれたまま残ったときは、`DeviceRegistrationDiverged`・`StationRegistrationDiverged` を公開し、組み立てがログと画面で知らせます（消すときは、消耗品の設定を消したあと、登録から消せなかったとき）。
 

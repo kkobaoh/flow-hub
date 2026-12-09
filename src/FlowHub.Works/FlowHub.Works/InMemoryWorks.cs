@@ -36,20 +36,20 @@ public static class InMemoryWorks
     /// ワークの受け渡しの窓口を作る（出した許可はメモリーにだけ持つ。DB に残すワークの記録にも、DB に残さない記録にも使う）。
     /// </summary>
     /// <param name="ledger">ワークの記録（<see cref="CreateLedger"/> か、<see cref="WorksDatabase.OpenLedgerAsync"/> で作ったもの）。</param>
-    /// <param name="gateway">装置とローダーに、受け渡しの許可を出すポート。</param>
+    /// <param name="desk">受け渡しの窓口（Equipment。装置とローダーに許可を出し、完了を届ける）。</param>
     /// <param name="processing">装置に、加工をリクエストするポート。</param>
     /// <param name="externalCallTimeout">装置やローダーへ許可を送るときに待つ時間（省けば 10 秒）。</param>
     /// <exception cref="ArgumentException">ワークの管理が作ったワークの記録でないとき。</exception>
     public static WorkTransferService CreateTransfers(
-        IWorkLedger ledger, IWorkTransferGateway gateway, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan? externalCallTimeout = null)
+        IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan? externalCallTimeout = null)
     {
-        ArgumentNullException.ThrowIfNull(gateway);
+        ArgumentNullException.ThrowIfNull(desk);
         ArgumentNullException.ThrowIfNull(processing);
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(timeProvider);
         return ledger is WorkLedger own
-            ? new WorkTransferService(own, gateway, processing, dispatching, publisher, timeProvider) { ExternalCallTimeout = externalCallTimeout ?? TimeSpan.FromSeconds(10) }
+            ? new WorkTransferService(own, desk, processing, dispatching, publisher, timeProvider) { ExternalCallTimeout = externalCallTimeout ?? TimeSpan.FromSeconds(10) }
             : throw new ArgumentException("ワークの管理が作ったワークの記録を渡してください。", nameof(ledger));
     }
 

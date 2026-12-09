@@ -34,31 +34,17 @@ public class ConsumablesSubscriptionsTests
 
     private sealed class RecordingStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
         public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public List<TransportId> Grants { get; } = [];
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
-        {
-            Grants.Add(transport);
-            return Task.CompletedTask;
-        }
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-    }
 
     private sealed class FixedTimeProvider : TimeProvider
     {
@@ -68,8 +54,8 @@ public class ConsumablesSubscriptionsTests
     [Fact]
     public async Task 配車の搬送の許可の依頼を購読して許可を出す()
     {
-        var stations = new RecordingStations();
-        using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), stations, new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
+        var transfers = new RecordingTransferDesk();
+        using var service = new ConsumablesService(new NoDispatching(), transfers, new RecordingStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider());
         service.RegisterStation(new StationLayout(new StationSerialNumber("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
         var subscriptions = new EventSubscriptions();
         ConsumablesSubscriptions.Register(subscriptions, service);
@@ -81,7 +67,7 @@ public class ConsumablesSubscriptionsTests
             CancellationToken.None);
         await bus.FlushAsync(CancellationToken.None);
 
-        Assert.Equal([new TransportId(1)], stations.Grants);
-        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransportCanceled)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([new TransportId(1)], transfers.StationGrants.Select(g => g.Transport));
+        Assert.Equal([typeof(TransferPermissionRequested), typeof(TransportCanceled), typeof(TransferReported)], subscriptions.SubscribedEventTypes);
     }
 }

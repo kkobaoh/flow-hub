@@ -4,17 +4,13 @@ using FlowHub.Equipment.Contracts;
 namespace FlowHub.Works.Contracts;
 
 /// <summary>
-/// ワークの受け渡しで、装置とローダーとやり取りするポート（docs/domain.md「装置とのやり取り（ワーク）」）。やり取りの方式は未定（未決事項）。
-/// 相手は、許可を受けて受け渡しを終えたら、受け渡したワークの ID を付けて完了を知らせてくる（<see cref="IWorkTransfers.ReportTransferCompletedAsync"/>）。
+/// ワークの受け渡しの許可の中身：受け渡すワークの ID（積むときは装置かローダーの上のワーク、降ろすときは AGV の中のワーク）。
+/// 許可は、Equipment の受け渡しの窓口（<see cref="ITransferDesk"/>）から出す。
 /// </summary>
-public interface IWorkTransferGateway
-{
-    /// <summary>装置に、ワークの受け渡し（キャリアへの出し入れ）の許可を出す。</summary>
-    Task GrantDeviceTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken);
+public sealed record WorkTransferContents(WorkId Work) : TransferContents;
 
-    /// <summary>ローダーに、ワークの受け渡しの許可を出す（積むときは入庫したワーク、降ろすときは出庫するワーク）。</summary>
-    Task GrantLoaderTransferAsync(LoaderSerialNumber loader, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken);
-}
+/// <summary>ワークの受け渡しの完了で、相手が知らせてくる中身：受け渡したワークの ID。</summary>
+public sealed record WorkTransferred(WorkId Work) : TransferredItems;
 
 /// <summary>装置に加工をリクエストするポート（docs/domain.md「装置とのやり取り（ワーク）」）。やり取りの方式は未定（未決事項）。</summary>
 public interface IWorkProcessingGateway

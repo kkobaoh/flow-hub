@@ -22,15 +22,15 @@ namespace FlowHub.Api.Composition;
 /// 消耗品のシミュレーター（FlowHub.Simulator）は、ワークの管理を参照しない決まり（ContextRules）なので、組み立ての中に置く。
 /// </remarks>
 internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<WorkEquipmentSimulator> logger)
-    : IWorkTransferGateway, IWorkProcessingGateway
+    : ITransferGateway, IWorkProcessingGateway
 {
     private Targets? _targets;
     private Func<CancellationToken, Task> _afterNotified = _ => Task.CompletedTask;
 
-    private sealed record Targets(IWorkTransfers Transfers, IWorkLedger Ledger, IWorkSettings Settings);
+    private sealed record Targets(ITransferDesk Transfers, IWorkLedger Ledger, IWorkSettings Settings);
 
     /// <summary>知らせる先と、知らせたあとの後始末をつなぐ（受け渡しの窓口は、この相手を受け取って作るので、あとからつなぐ）。</summary>
-    public void Attach(IWorkTransfers transfers, IWorkLedger ledger, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)
+    public void Attach(ITransferDesk transfers, IWorkLedger ledger, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)
     {
         ArgumentNullException.ThrowIfNull(transfers);
         ArgumentNullException.ThrowIfNull(ledger);
@@ -55,10 +55,20 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
         }
     }
 
-    public Task GrantDeviceTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
+    /// <summary>ワークの受け渡しの許可（Equipment の受け渡しの窓口から）。装置かローダーかで分ける。</summary>
+    /// <exception cref="ArgumentException">ワークの受け渡しでない中身のとき。</exception>
+    public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) => (partner, contents) switch
+    {
+        (DeviceTransferPartner { SerialNumber: var device }, WorkTransferContents { Work: var work }) => GrantDeviceTransferAsync(device, transport, side, work),
+        (LoaderTransferPartner { SerialNumber: var loader }, WorkTransferContents { Work: var work }) => GrantLoaderTransferAsync(loader, transport, side, work),
+        _ => throw new ArgumentException($"ワークのシミュレーターで扱えない受け渡しです（{partner}、{contents}）。", nameof(contents)),
+    };
+
+    private Task GrantDeviceTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, WorkId work) =>
         Later(transport.ToString(), options.DeviceTransferDelay, async (targets, token) =>
         {
-            await targets.Transfers.ReportTransferCompletedAsync(transport, work, token).ConfigureAwait(false);
+            await targets.Transfers.ReportTransferCompletedAsync(transport, side, new WorkTransferred(work), token).ConfigureAwait(false);
+            await _afterNotified(token).ConfigureAwait(false); // 完了のイベントを届け終えてから、続きの知らせを出す
             if (side == TransferSide.Load)
             {
                 // ワークを運び出したので、次のワークを受け入れられる
@@ -66,10 +76,11 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
             }
         });
 
-    public Task GrantLoaderTransferAsync(LoaderSerialNumber loader, TransportId transport, TransferSide side, WorkId work, CancellationToken cancellationToken) =>
+    private Task GrantLoaderTransferAsync(LoaderSerialNumber loader, TransportId transport, TransferSide side, WorkId work) =>
         Later(transport.ToString(), options.DeviceTransferDelay, async (targets, token) =>
         {
-            await targets.Transfers.ReportTransferCompletedAsync(transport, work, token).ConfigureAwait(false);
+            await targets.Transfers.ReportTransferCompletedAsync(transport, side, new WorkTransferred(work), token).ConfigureAwait(false);
+            await _afterNotified(token).ConfigureAwait(false); // 完了のイベントを届け終えてから、続きの知らせを出す
             if (side == TransferSide.Unload)
             {
                 // 出庫したワークは、人があとで取り出す。取り出したら、次の出庫を受け入れられる

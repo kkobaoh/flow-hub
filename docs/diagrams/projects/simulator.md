@@ -12,7 +12,7 @@ flowchart LR
     Consumables["FlowHub.Consumables<br/>（ポートを呼ぶ）"]
 
     subgraph simulator["FlowHub.Simulator"]
-        Sim["EquipmentSimulator<br/>IDeviceGateway・IStationGateway・IUpstreamGateway を実装"]
+        Sim["EquipmentSimulator<br/>ITransferGateway（Equipment）・IStationGateway・IUpstreamGateway を実装"]
         Target["ISimulationTarget<br/>（通知を返す先）"]
         Options["SimulatorOptions<br/>（待ち時間、補充を入れるステーション）"]
     end
@@ -87,7 +87,7 @@ classDiagram
         ReportPlateMadeAsync
         ReportPlateRecoveryRequestedAsync
     }
-    class IDeviceGateway {
+    class ITransferGateway {
         <<interface>>
     }
     class IStationGateway {
@@ -97,7 +97,7 @@ classDiagram
         <<interface>>
     }
 
-    EquipmentSimulator ..|> IDeviceGateway
+    EquipmentSimulator ..|> ITransferGateway
     EquipmentSimulator ..|> IStationGateway
     EquipmentSimulator ..|> IUpstreamGateway
     EquipmentSimulator --> SimulatorOptions

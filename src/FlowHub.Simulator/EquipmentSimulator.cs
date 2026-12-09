@@ -17,7 +17,8 @@ public interface ISimulationTarget
     /// <summary>その品種の消耗品の種類を扱うステーション。</summary>
     IReadOnlyList<StationSerialNumber> StationsHandling(VarietyId variety);
 
-    Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
+    /// <summary>受け渡しを終えた（積んだか降ろしたかと、出し入れした消耗品）。</summary>
+    Task ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken);
 
     /// <summary>装置が、届いた消耗品を、受け渡し部からストッカーのスロットに入れた。</summary>
     Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken);
@@ -60,7 +61,7 @@ public interface ISimulationTarget
 /// 通知を送ったあとは、組み立てが渡した後処理（ためたイベントを届ける）を呼ぶ。通知が失敗したら、ログに残して続ける。
 /// </remarks>
 public sealed partial class EquipmentSimulator(SimulatorOptions options, TimeProvider timeProvider, ILogger<EquipmentSimulator> logger)
-    : IDeviceGateway, IStationGateway, IUpstreamGateway
+    : ITransferGateway, IStationGateway, IUpstreamGateway
 {
     private readonly Lock _lock = new();
     /// <summary>動いている頼みと、通知する時刻。</summary>
@@ -113,13 +114,24 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         }
     }
 
-    Task IDeviceGateway.GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken)
+    /// <summary>受け渡しの許可（Equipment の受け渡しの窓口から）。中身で、装置のストッカー、ステーション、プレートの受け渡しに分ける。</summary>
+    /// <exception cref="ArgumentException">消耗品の受け渡しでない中身のとき。</exception>
+    public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) => (partner, contents) switch
+    {
+        (DeviceTransferPartner { SerialNumber: var device }, StockerTransferContents { Cargo: var cargo }) => GrantStockerTransferAsync(device, transport, side, cargo),
+        (StationTransferPartner { SerialNumber: var station }, StationTransferContents { Cargo: var cargo }) => GrantStationTransferAsync(station, transport, side, cargo),
+        (DeviceTransferPartner { SerialNumber: var device }, DevicePlateTransferContents { Place: var place, Cargo: var cargo }) => GrantDevicePlateTransferAsync(device, transport, side, place, cargo),
+        (StationTransferPartner { SerialNumber: var station }, StationPlateTransferContents { Request: var request }) => GrantStationPlateTransferAsync(station, transport, side, request),
+        _ => throw new ArgumentException($"消耗品のシミュレーターで扱えない受け渡しです（{partner}、{contents}）。", nameof(contents)),
+    };
+
+    private Task GrantStockerTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.Select(c => c.Consumable).ToArray();
         return Later(options.DeviceTransferDelay, async (target, token) =>
         {
-            await target.ReportTransferCompletedAsync(transport, ids, token).ConfigureAwait(false);
+            await target.ReportTransferCompletedAsync(transport, side, ids, token).ConfigureAwait(false);
             if (side == TransferSide.Unload)
             {
                 // 降ろしたものは、すぐに、指示された入れ先のスロットに入れたと知らせる（docs/domain.md「装置から受け取る情報」）
@@ -131,7 +143,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         });
     }
 
-    Task IStationGateway.GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+    private Task GrantStationTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.ToArray();
@@ -143,7 +155,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
         return Later(options.StationTransferDelay, async (target, token) =>
         {
-            await target.ReportTransferCompletedAsync(transport, ids, token).ConfigureAwait(false);
+            await target.ReportTransferCompletedAsync(transport, side, ids, token).ConfigureAwait(false);
             if (recovered is { } plateType)
             {
                 // 回収したプレートから消耗品をおろした。空のプレートは、ステーションが持つ
@@ -174,7 +186,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// 装置でのプレートの受け渡し。頼まれたとおりの完了を通知する。降ろしたら、使い終わる時間のあとにプレートごとの回収を指示する。
     /// 積んだら（回収）、そのプレートの種類を覚えておく（ステーションで降ろしたら、空のプレートが1枚増える）。
     /// </summary>
-    Task IDeviceGateway.GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken)
+    private Task GrantDevicePlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         var ids = cargo.ToArray();
@@ -189,7 +201,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
         return Later(options.DeviceTransferDelay, async (target, token) =>
         {
-            await target.ReportTransferCompletedAsync(transport, ids, token).ConfigureAwait(false);
+            await target.ReportTransferCompletedAsync(transport, side, ids, token).ConfigureAwait(false);
             if (side == TransferSide.Unload)
             {
                 await Later(options.PlateUseDuration, (target, token) => target.ReportPlateRecoveryRequestedAsync(device, place, token)).ConfigureAwait(false);
@@ -201,7 +213,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
     /// ステーションでのプレートの受け渡し。積むなら、作ったプレートの中身で完了を通知する。降ろすなら（届けずに返したプレート）、
     /// 中身で完了を通知して、空のプレートを1枚増やす。
     /// </summary>
-    Task IStationGateway.GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken)
+    private Task GrantStationPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request)
     {
         if (!Target.TryGetPlateRequest(request, out var record))
         {
@@ -213,7 +225,7 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         var plateType = record.PlateType;
         return Later(options.StationTransferDelay, async (target, token) =>
         {
-            await target.ReportTransferCompletedAsync(transport, made, token).ConfigureAwait(false);
+            await target.ReportTransferCompletedAsync(transport, side, made, token).ConfigureAwait(false);
             if (side == TransferSide.Unload)
             {
                 await ChangeEmptyPlatesAsync(target, station, plateType, +1, token).ConfigureAwait(false);

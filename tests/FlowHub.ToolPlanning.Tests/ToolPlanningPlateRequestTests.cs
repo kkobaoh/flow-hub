@@ -53,7 +53,7 @@ public class ToolPlanningPlateRequestTests
         var dispatching = new FakeDispatching();
         var stations = new NoStations();
         var upstream = new RecordingReplenishment();
-        var consumables = new ConsumablesService(dispatching, new NoDevices(), stations, upstream, publisher ?? new IgnoringPublisher(), time);
+        var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, upstream, publisher ?? new IgnoringPublisher(), time);
         stations.PickFrom(consumables);
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         consumables.RegisterDevice(new DeviceLayout(Other, new PanelId("E"), [], PlatePlaces: 1));

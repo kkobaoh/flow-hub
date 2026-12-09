@@ -1,0 +1,112 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Application;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Equipment.Tests;
+
+/// <summary>
+/// 受け渡しの窓口（通信の口）のテスト。許可を覚えてから相手へ送り、完了を受けたら、許可を出した要求元へイベントで届ける。
+/// 1つの搬送には、積むと降ろすの2回の受け渡しがあるので、搬送と向きの組で覚える。
+/// </summary>
+public class TransferDeskTests
+{
+    private static readonly TransportId T1 = new(1);
+    private static readonly TransferPartner Device = TransferPartner.Device(new DeviceSerialNumber("FR0001"));
+    private static readonly TransferPartner Loader = TransferPartner.Loader(new LoaderSerialNumber("LD0001"));
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private sealed record Contents(string Value) : TransferContents;
+
+    private sealed record Items(string Value) : TransferredItems;
+
+    private sealed class RecordingGateway : ITransferGateway
+    {
+        public bool Fail { get; set; }
+
+        public List<(TransferPartner Partner, TransportId Transport, TransferSide Side, TransferContents Contents)> Grants { get; } = [];
+
+        public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
+        {
+            Grants.Add((partner, transport, side, contents));
+            return Fail ? throw new IOException("送れません。") : Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingPublisher : IEventPublisher
+    {
+        public List<IIntegrationEvent> Published { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent
+        {
+            Published.Add(integrationEvent);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static (TransferDesk Desk, RecordingGateway Gateway, RecordingPublisher Events) Setup()
+    {
+        var gateway = new RecordingGateway();
+        var events = new RecordingPublisher();
+        return (InMemoryEquipment.CreateTransferDesk(gateway, events, TimeProvider.System), gateway, events);
+    }
+
+    [Fact]
+    public async Task 許可を相手へ送り完了を許可を出した要求元へ届ける()
+    {
+        var (desk, gateway, events) = Setup();
+
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
+        var result = await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);
+
+        Assert.Equal((Loader, T1, TransferSide.Load, (TransferContents)new Contents("W-1")), Assert.Single(gateway.Grants));
+        Assert.Equal(TransferReportResult.Delivered, result);
+        var reported = Assert.Single(events.Published.OfType<TransferReported>());
+        Assert.Equal((T1, "works", Loader, TransferSide.Load, (TransferredItems)new Items("W-1")), (reported.Transport, reported.Requester, reported.Partner, reported.Side, reported.Transferred));
+    }
+
+    [Fact]
+    public async Task 積むと降ろすは別々に覚え重なった完了は届けず許可していない完了も届けない()
+    {
+        var (desk, _, events) = Setup();
+        await desk.GrantAsync("consumables", Loader, T1, TransferSide.Load, new Contents("x"), Token);
+        await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("x"), Token);
+        await desk.GrantAsync("consumables", Device, T1, TransferSide.Unload, new Contents("x"), Token);
+
+        var again = await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("x"), Token);
+        var unload = await desk.ReportTransferCompletedAsync(T1, TransferSide.Unload, new Items("x"), Token);
+        var notGranted = await desk.ReportTransferCompletedAsync(new TransportId(9), TransferSide.Load, new Items("x"), Token);
+
+        Assert.Equal((TransferReportResult.AlreadyReported, TransferReportResult.Delivered, TransferReportResult.NotGranted), (again, unload, notGranted));
+        Assert.Equal([TransferSide.Load, TransferSide.Unload], events.Published.OfType<TransferReported>().Select(e => e.Side));
+    }
+
+    [Fact]
+    public async Task 送れなかったら例外をそのまま伝え許可は残して完了が届けば届ける()
+    {
+        var (desk, gateway, events) = Setup();
+        gateway.Fail = true;
+
+        await Assert.ThrowsAsync<IOException>(() => desk.GrantAsync("works", Device, T1, TransferSide.Unload, new Contents("W-1"), Token));
+        var result = await desk.ReportTransferCompletedAsync(T1, TransferSide.Unload, new Items("W-1"), Token);
+
+        Assert.Equal(TransferReportResult.Delivered, result);
+        Assert.Single(events.Published.OfType<TransferReported>());
+    }
+
+    [Fact]
+    public async Task 搬送を取りやめたら許可を忘れあとから届いた完了は届けない()
+    {
+        var (desk, _, events) = Setup();
+        await desk.GrantAsync("works", Device, T1, TransferSide.Unload, new Contents("W-1"), Token);
+
+        await desk.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("transport:1", TimeProvider.System), T1, "works", new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), Token);
+        var result = await desk.ReportTransferCompletedAsync(T1, TransferSide.Unload, new Items("W-1"), Token);
+
+        Assert.Equal(TransferReportResult.NotGranted, result);
+        Assert.Empty(events.Published.OfType<TransferReported>());
+    }
+}

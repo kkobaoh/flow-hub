@@ -7,15 +7,21 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Api.Composition;
 
-/// <summary>シミュレーターの通知を、消耗品の管理に渡す。</summary>
-internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables) : ISimulationTarget
+/// <summary>
+/// シミュレーターの通知を、消耗品の管理に渡す。受け渡しの完了は、Equipment の受け渡しの窓口に渡す（窓口が、許可を出した要求元へイベントで届ける）。
+/// 完了のあとに続けて知らせが来る（ストッカーに入れた、など）ので、完了のイベントを届け終えてから返す（本物の通信では、知らせごとに後始末をする）。
+/// </summary>
+internal sealed class ConsumablesSimulationTarget(ConsumablesService consumables, ITransferDesk transfers, Func<CancellationToken, Task> deliverEvents) : ISimulationTarget
 {
     public IReadOnlyList<StationSerialNumber> Stations => consumables.Stations;
 
     public IReadOnlyList<StationSerialNumber> StationsHandling(VarietyId variety) => consumables.StationsHandling(consumables.KindOf(variety));
 
-    public Task ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
-        consumables.ReportTransferCompletedAsync(transport, transferred, cancellationToken);
+    public async Task ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken)
+    {
+        await transfers.ReportTransferCompletedAsync(transport, side, new ConsumablesTransferred(transferred), cancellationToken).ConfigureAwait(false);
+        await deliverEvents(cancellationToken).ConfigureAwait(false);
+    }
 
     public Task ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken) =>
         consumables.ReportStoredInStockerAsync(device, id, slot, cancellationToken);

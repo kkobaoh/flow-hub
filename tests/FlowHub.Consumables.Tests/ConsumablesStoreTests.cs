@@ -60,25 +60,15 @@ public sealed class ConsumablesStoreTests : IDisposable
         public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class NoDevices : IDeviceGateway
-    {
-        public Task GrantPlateTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, int place, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task GrantTransferAsync(DeviceSerialNumber device, TransportId transport, TransferSide side, IReadOnlyList<CargoSlot> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-    }
 
     private sealed class NoStations : IStationGateway
     {
-        public Task GrantPlateTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, PlateRequestId request, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ConsumableId>>([]);
 
         public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task GrantTransferAsync(StationSerialNumber station, TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> cargo, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
 
         public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
     }
@@ -167,7 +157,7 @@ public sealed class ConsumablesStoreTests : IDisposable
     /// <summary>保存してある構成を読み込んだ、消耗品の管理。</summary>
     private ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, IConsumablesStore store)
     {
-        var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), store, deviceRegistry: _devices, stationRegistry: _devices);
+        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), store, deviceRegistry: _devices, stationRegistry: _devices);
         service.LoadConfiguration(configuration);
         return service;
     }
@@ -544,7 +534,7 @@ public sealed class ConsumablesStoreTests : IDisposable
 
         var time = new ManualTimeProvider(requestedAt.AddMinutes(4));
         var events = new EventRecorder();
-        using var service = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), events, time, store, deviceRegistry: _devices, stationRegistry: _devices);
+        using var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), events, time, store, deviceRegistry: _devices, stationRegistry: _devices);
         service.LoadConfiguration(configuration);
         time.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(new PlateRequestId(7), Assert.Single(events.Published.OfType<PlateRequestUnanswered>()).Request);
@@ -659,7 +649,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         }
 
         var reopened = await OpenAsync();
-        using var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices, stationRegistry: _devices);
+        using var restarted = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices, stationRegistry: _devices);
         var lost = restarted.LoadConfiguration(await reopened.LoadAsync(Token));
 
         Assert.Empty(lost);
@@ -683,14 +673,14 @@ public sealed class ConsumablesStoreTests : IDisposable
         }
 
         var reopened = await OpenAsync();
-        using (var restarted = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices, stationRegistry: _devices))
+        using (var restarted = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices, stationRegistry: _devices))
         {
             Assert.Equal([c1], restarted.LoadConfiguration(await reopened.LoadAsync(Token)));
             Assert.Equal(new LostLocation(), restarted.GetConsumable(c1).Location);
         }
 
         var again = await OpenAsync();
-        using var third = new ConsumablesService(new NoDispatching(), new NoDevices(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), again, deviceRegistry: _devices, stationRegistry: _devices);
+        using var third = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), again, deviceRegistry: _devices, stationRegistry: _devices);
         Assert.Empty(third.LoadConfiguration(await again.LoadAsync(Token))); // 所在不明として残っている
         Assert.Equal(new LostLocation(), third.GetConsumable(c1).Location);
     }

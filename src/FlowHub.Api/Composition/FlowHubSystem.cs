@@ -32,6 +32,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Infrastructure;
+using FlowHub.Equipment;
+using FlowHub.Equipment.Application;
 using FlowHub.WorkPlanning.Application;
 using FlowHub.WorkPlanning.Contracts;
 using FlowHub.Works.Application;
@@ -61,6 +63,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private HistoryPurger? _historyPurger;
     private EventSubscriptions? _subscriptions;
     private EquipmentSimulator? _simulator;
+    private TransferDesk? _transferDesk;
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -168,13 +171,17 @@ internal sealed partial class FlowHubSystem : IDisposable
         }
 
         var simulator = new EquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>());
+        var workGateway = new WorkEquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>());
+
+        // 受け渡しの窓口（Equipment）：許可を、中身で消耗品とワークの仮の相手へ振り分けて出し、完了を要求元へ届ける
+        var transferDesk = InMemoryEquipment.CreateTransferDesk(new TransferGatewayRouter(simulator, workGateway), events, timeProvider);
 
         var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
-        var consumables = new ConsumablesService(dispatching, simulator, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry)
+        var consumables = new ConsumablesService(dispatching, transferDesk, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry)
         {
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,
@@ -185,14 +192,14 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
         var workPlanning = new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider);
-        var workGateway = new WorkEquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>());
-        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, workGateway, workGateway, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
+        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, transferDesk, workGateway, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
         ToolPlanningSubscriptions.Register(subscriptions, toolPlanning);
         WorkPlanningSubscriptions.Register(subscriptions, workPlanning);
         WorksSubscriptions.Register(subscriptions, workTransfers);
+        EquipmentSubscriptions.Register(subscriptions, transferDesk);
         var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => CarrierTypes(consumables, workSettings), loggerFactory.CreateLogger<FleetCatalog>());
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
@@ -203,13 +210,14 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._subscriptions = subscriptions;
         system.WorkPlanning = workPlanning;
         system.WorkTransfers = workTransfers;
+        system._transferDesk = transferDesk;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
 
         // シミュレーターの通知も、処理を終えたあとに後始末をする
-        simulator.Attach(new ConsumablesSimulationTarget(consumables), system.AfterWorkAsync);
-        workGateway.Attach(workTransfers, workLedger, workSettings, system.AfterWorkAsync);
+        simulator.Attach(new ConsumablesSimulationTarget(consumables, transferDesk, system.AfterWorkAsync), system.AfterWorkAsync);
+        workGateway.Attach(transferDesk, workLedger, workSettings, system.AfterWorkAsync);
         system._simulator = simulator;
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直し）のあとも、後始末をする
@@ -435,6 +443,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ToolPlanning.Dispose();
         WorkPlanning?.Dispose();
         WorkTransfers?.Dispose();
+        _transferDesk?.Dispose();
         Consumables.Dispose();
         Dispatching.Dispose();
         Traffic.Dispose();

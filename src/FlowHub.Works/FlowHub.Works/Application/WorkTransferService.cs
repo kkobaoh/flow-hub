@@ -16,7 +16,7 @@ namespace FlowHub.Works.Application;
 public sealed class WorkTransferService : IWorkTransfers, IDisposable
 {
     private readonly WorkLedger _ledger;
-    private readonly IWorkTransferGateway _gateway;
+    private readonly ITransferDesk _desk;
     private readonly IWorkProcessingGateway _processing;
     private readonly IDispatchingService _dispatching;
     private readonly IEventPublisher _publisher;
@@ -29,10 +29,10 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>完了を扱った搬送（同じ完了が重なって届いたら、何もしない）。</summary>
     private readonly HashSet<TransportId> _completed = [];
 
-    internal WorkTransferService(WorkLedger ledger, IWorkTransferGateway gateway, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
+    internal WorkTransferService(WorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
     {
         _ledger = ledger;
-        _gateway = gateway;
+        _desk = desk;
         _processing = processing;
         _dispatching = dispatching;
         _publisher = publisher;
@@ -260,12 +260,13 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         using var timeout = new CancellationTokenSource(ExternalCallTimeout, _timeProvider);
         try
         {
-            await (partner switch
+            var to = partner switch
             {
-                DeviceAcceptor { SerialNumber: var device } => _gateway.GrantDeviceTransferAsync(device, transport, side, work, timeout.Token),
-                LoaderAcceptor { SerialNumber: var loader } => _gateway.GrantLoaderTransferAsync(loader, transport, side, work, timeout.Token),
+                DeviceAcceptor { SerialNumber: var device } => TransferPartner.Device(device),
+                LoaderAcceptor { SerialNumber: var loader } => TransferPartner.Loader(loader),
                 _ => throw new InvalidOperationException($"知らない受け渡しの相手です（{partner}）。"),
-            }).ConfigureAwait(false);
+            };
+            await _desk.GrantAsync(WorkTransportRequests.Requester, to, transport, side, new WorkTransferContents(work), timeout.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
