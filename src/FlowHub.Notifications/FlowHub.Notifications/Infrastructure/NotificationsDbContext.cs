@@ -33,8 +33,8 @@ internal sealed class NotificationsDbContext(DbContextOptions<NotificationsDbCon
             entity.ToTable("notices");
             entity.HasKey(n => n.Sequence);
             entity.Property(n => n.Sequence).ValueGeneratedNever();
-            entity.Property(n => n.Title).HasMaxLength(200);
-            entity.Property(n => n.Detail).HasMaxLength(1000);
+            entity.Property(n => n.Title).HasMaxLength(Notice.MaxTitleLength);
+            entity.Property(n => n.Detail).HasMaxLength(Notice.MaxDetailLength);
         });
     }
 }
