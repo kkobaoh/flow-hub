@@ -23,6 +23,7 @@ export type Permission =
   | 'workDesignate'
   | 'workPriority'
   | 'workCorrect'
+  | 'workProcessingRetry'
   | 'controlAdvanced' // コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）
   | 'alarmClear'
   | 'positionReset'
@@ -79,7 +80,7 @@ export type Permission =
 export type Permissions = ReadonlySet<Permission>;
 
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers', 'viewWorks'];
-const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation', 'workDesignate', 'workPriority', 'workCorrect'];
+const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation', 'workDesignate', 'workPriority', 'workCorrect', 'workProcessingRetry'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
 const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'equipmentAdd', 'equipmentEdit', 'equipmentDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'workSizeAdd', 'workSizeDelete', 'frameTypeAdd', 'frameTypeDelete', 'deviceWorkSettingAdd', 'deviceWorkSettingEdit', 'deviceWorkSettingDelete', 'loaderAdd', 'loaderEdit', 'loaderDelete', 'recipeAdd', 'recipeEdit', 'recipeDelete', 'userAdmin'];
 
@@ -115,7 +116,8 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['cancelDesignation', '消耗品の指名取消'],
   ['workDesignate', 'ワークの入庫の指定（レシピ・サイズ・優先度）'],
   ['workPriority', 'ワークの優先度の変更'],
-  ['workCorrect', 'ワークの手直し（仮の ID を直す、取り除いた）'],
+  ['workCorrect', 'ワークの手直し（仮の ID を直す、所在を直す、取り除いた）'],
+  ['workProcessingRetry', '加工のリクエストの出し直し'],
   ['controlAdvanced', 'コントロールステータス：マニュアル・ロック・切り離し（と、切り離しから戻す）'],
   ['alarmClear', 'アラームクリア'],
   ['positionReset', '位置リセット'],

@@ -314,6 +314,59 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         return TakenOutResult.Removed;
     }
 
+    public async Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(location);
+        if (location is not (OnLoader or OnDevice { Phase: DeviceWorkPhase.Processing or DeviceWorkPhase.Finished }))
+        {
+            throw new ArgumentException($"直す所在は、ローダーの上か、装置の上で加工中・加工が終わった、のどれかです（{location}）。", nameof(location));
+        }
+
+        LocationCorrectionResult result;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var current = _ledger;
+            (result, var form) = WorkCorrections.Check(
+                current.Works.FirstOrDefault(w => w.Id == work),
+                location,
+                completedSteps,
+                settings.DeviceSettings().ToDictionary(d => d.Device),
+                settings.Loaders().Where(l => l.Setting is LoaderConfigured).ToDictionary(l => l.Registration.SerialNumber, l => ((LoaderConfigured)l.Setting).Setting));
+            if (result == LocationCorrectionResult.Corrected)
+            {
+                var record = current.Works.Single(w => w.Id == work);
+                var corrected = record with
+                {
+                    Location = location,
+                    Form = form,
+                    Stage = ((WorkDesignated)record.Stage) with { CompletedSteps = completedSteps },
+                    WaitingSince = timeProvider.GetUtcNow(),
+                };
+                await repository.SaveWorkAsync(corrected, cancellationToken).ConfigureAwait(false);
+
+                // 予約は解く（知らせは、ほかのワークが使える）
+                _ledger = (current with
+                {
+                    Works = [.. current.Works.Where(w => w.Id != work), corrected],
+                    Reservations = [.. current.Reservations.Where(r => r.Work != work)],
+                }).Sorted();
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (result == LocationCorrectionResult.Corrected)
+        {
+            await PublishWaitingChangedAsync($"work:{work}").ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
     /// <summary>条件に合えば、ワークを記録から外し、予約も解く（取っておいた知らせは、ほかのワークが使える）。外したら、外す前の記録を返す。</summary>
     private async Task<WorkRecord?> RemoveCoreAsync(WorkId work, Func<WorkRecord, bool> removable, CancellationToken cancellationToken)
     {
@@ -547,6 +600,16 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             work,
             record => record.Location is OnDevice { Device: var at, Phase: DeviceWorkPhase.Processing } && at == device
                 ? new OnDevice(device, DeviceWorkPhase.NeedsCheck)
+                : record.Location,
+            consumeAcceptance: false,
+            cancellationToken);
+
+    /// <summary>加工のリクエストを出し直して、装置が受けた：装置の上で要確認のワークを、加工中にする。</summary>
+    internal Task MarkProcessingAsync(WorkId work, DeviceSerialNumber device, CancellationToken cancellationToken) =>
+        MoveAsync(
+            work,
+            record => record.Location is OnDevice { Device: var at, Phase: DeviceWorkPhase.NeedsCheck } && at == device
+                ? new OnDevice(device, DeviceWorkPhase.Processing)
                 : record.Location,
             consumeAcceptance: false,
             cancellationToken);

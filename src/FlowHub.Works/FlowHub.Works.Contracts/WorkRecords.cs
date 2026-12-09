@@ -280,6 +280,30 @@ public enum WorkIdOrigin
     Temporary,
 }
 
+/// <summary>所在の手直しの結果。</summary>
+public enum LocationCorrectionResult
+{
+    Corrected,
+
+    /// <summary>そのワークがない。</summary>
+    WorkNotFound,
+
+    /// <summary>異常のワーク（所在不明、AGV の中、装置の上で要確認）でない。</summary>
+    NotAbnormal,
+
+    /// <summary>まだ指定を待っている（レシピがない）。</summary>
+    NotDesignated,
+
+    /// <summary>そのローダーか装置に、ワークの設定がない。</summary>
+    PlaceNotConfigured,
+
+    /// <summary>終わった工程の数が、0 からレシピの工程の数の間にない。</summary>
+    StepsOutOfRange,
+
+    /// <summary>所在と終わった工程の数が、レシピと合わない。</summary>
+    DoesNotFitRecipe,
+}
+
 /// <summary>ローダーの「取り出された」を受けた結果。</summary>
 public enum TakenOutResult
 {
@@ -395,6 +419,13 @@ public interface IWorkLedger
 
     /// <summary>ローダーの「取り出された」を受ける（取り出したワークの ID が添えられて届く）。ワークを記録から外す（システムの外へ出た）。</summary>
     Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 異常のワーク（所在不明、AGV の中、装置の上で要確認）の所在と、終わった工程の数を、人が直す（形は所在に合わせる。予約は解き、レシピの続きから運ぶ）。
+    /// </summary>
+    /// <param name="location">ローダーの上（<see cref="OnLoader"/>）か、装置の上で加工中・加工が終わった（<see cref="OnDevice"/>）。</param>
+    /// <exception cref="ArgumentException">ほかの所在（要確認、AGV の中、所在不明）を渡したとき。</exception>
+    Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken);
 
     /// <summary>まだ使っていない「受け入れできる」の知らせ。</summary>
     IReadOnlyList<AcceptanceSignal> Acceptances();

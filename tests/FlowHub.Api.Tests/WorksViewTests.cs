@@ -37,5 +37,16 @@ public class WorksViewTests
         Assert.Equal(new WorkLocationWire("unknown", null, Reason: "restartedOnAgv"), WorkWire.From(At(new WorkLocationUnknown(WorkLostReason.RestartedOnAgv))).Location);
     }
 
+    [Fact]
+    public void 所在を直すときに選べるローダーと装置を送る()
+    {
+        var state = WorksScreenState.Empty with { Loaders = [new LoaderSerialNumber("LD0001")], Devices = [new DeviceSerialNumber("FR0001")] };
+
+        var snapshot = WorksSnapshot.From(1, state);
+
+        Assert.Equal(["LD0001"], snapshot.Loaders);
+        Assert.Equal(["FR0001"], snapshot.Devices);
+    }
+
     private static readonly DateTimeOffset At0 = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
 }

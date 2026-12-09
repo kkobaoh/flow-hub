@@ -21,7 +21,7 @@ const designated: WorkView = {
 function setup(overrides: Partial<WorksPageProps> = {}) {
   const onOperate = vi.fn(() => Promise.resolve<string | null>(null));
   const view = render(
-    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
+    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
   );
   return { ...view, onOperate };
 }
@@ -96,5 +96,36 @@ describe('WorksPage（ワーク）', () => {
     click(byText(row(container, 'W-1'), '優先度を変える'));
     await clickAndWait(byText(dialog(container), '優先度を保存する'));
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('そのワークは、もう指定してあります。');
+  });
+});
+
+describe('WorksPage（異常のワークの手直し）', () => {
+  const lost: WorkView = { ...designated, id: 'W-L', location: { kind: 'unknown', reason: 'idMismatch' } };
+  const needsCheck: WorkView = { ...designated, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } };
+
+  it('異常のワークだけに所在を直すを出し、所在と終わった工程の数を送る', async () => {
+    const { container, onOperate } = setup({ works: [designated, lost] });
+    expect(byText(row(container, 'W-1'), '所在を直す')).toBeUndefined();
+
+    click(byText(row(container, 'W-L'), '所在を直す'));
+    const d = dialog(container);
+    expect(d.textContent).toContain('所在の種類を選んでください。');
+    change(select(d, '所在の種類'), '装置の上で加工が終わった');
+    change(select(d, '装置'), 'FR0001');
+    change(input(d, '終わった工程の数（全 2）'), '3');
+    expect(d.textContent).toContain('0 から 2 までの整数');
+    change(input(d, '終わった工程の数（全 2）'), '1');
+    await clickAndWait(byText(d, '所在を保存する'));
+
+    expect(onOperate).toHaveBeenCalledWith({ kind: 'location', work: 'W-L', place: { kind: 'device', device: 'FR0001', phase: 'finished' }, completedSteps: 1 });
+  });
+
+  it('装置の上で要確認のワークに、加工のリクエストを出し直す（パーミッションがなければ押せない）', async () => {
+    const { container, onOperate } = setup({ works: [needsCheck] });
+    await clickAndWait(byText(row(container, 'W-N'), '加工のリクエストを出し直す'));
+    expect(onOperate).toHaveBeenCalledWith({ kind: 'retryProcessing', work: 'W-N' });
+
+    const viewer = setup({ works: [needsCheck], permissions: initialRoles.閲覧のみ });
+    expect(byText(row(viewer.container, 'W-N'), '加工のリクエストを出し直す').disabled).toBe(true);
   });
 });

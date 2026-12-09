@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
@@ -7,8 +8,15 @@ internal sealed record WorksScreenState(IReadOnlyList<WorkRecord> Works, IReadOn
 {
     public static readonly WorksScreenState Empty = new([], [], []);
 
+    /// <summary>所在を直すときに選べるローダー（設定のあるもの。シリアルナンバーの順）。</summary>
+    public IReadOnlyList<LoaderSerialNumber> Loaders { get; init; } = [];
+
+    /// <summary>所在を直すときに選べる装置（ワークを扱うもの。シリアルナンバーの順）。</summary>
+    public IReadOnlyList<DeviceSerialNumber> Devices { get; init; } = [];
+
     public bool Equals(WorksScreenState? other) =>
-        other is not null && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes);
+        other is not null && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
+        && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices);
 
     public override int GetHashCode() => HashCode.Combine(Works.Count, Recipes.Count, Sizes.Count);
 }
@@ -18,14 +26,25 @@ internal sealed record WorksScreenState(IReadOnlyList<WorkRecord> Works, IReadOn
 /// <param name="Sizes">指定に使えるサイズ（名前の順）。</param>
 internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works, IReadOnlyList<string> Recipes, IReadOnlyList<string> Sizes)
 {
+    /// <summary>所在を直すときに選べるローダー。</summary>
+    public IReadOnlyList<string> Loaders { get; init; } = [];
+
+    /// <summary>所在を直すときに選べる装置。</summary>
+    public IReadOnlyList<string> Devices { get; init; } = [];
+
     public static WorksSnapshot From(long version, WorksScreenState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return new WorksSnapshot(version, [.. state.Works.Select(WorkWire.From)], [.. state.Recipes.Select(r => r.Value)], [.. state.Sizes.Select(s => s.Value)]);
+        return new WorksSnapshot(version, [.. state.Works.Select(WorkWire.From)], [.. state.Recipes.Select(r => r.Value)], [.. state.Sizes.Select(s => s.Value)])
+        {
+            Loaders = [.. state.Loaders.Select(l => l.Value)],
+            Devices = [.. state.Devices.Select(d => d.Value)],
+        };
     }
 
     public bool Equals(WorksSnapshot? other) =>
-        other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes);
+        other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
+        && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices);
 
     public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
 }

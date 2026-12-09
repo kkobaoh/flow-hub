@@ -82,7 +82,21 @@ export interface WorksSnapshot extends Versioned {
   readonly recipes: readonly string[];
   /** 指定に使えるサイズ。 */
   readonly sizes: readonly string[];
+  /** 所在を直すときに選べるローダー（設定のあるもの）。 */
+  readonly loaders: readonly string[];
+  /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
+  readonly devices: readonly string[];
 }
+
+/** 異常のワーク（所在不明、AGV の中、装置の上で要確認）か。所在を直せるのは、このワークだけ。 */
+export function isAbnormal(work: WorkView): boolean {
+  return work.location.kind === 'unknown' || work.location.kind === 'agv' || (work.location.kind === 'device' && work.location.phase === 'needsCheck');
+}
+
+/** 所在を直すときの所在（ローダーの上か、装置の上で加工中・加工が終わった）。 */
+export type CorrectedPlace =
+  | { readonly kind: 'loader'; readonly loader: string }
+  | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -186,6 +200,8 @@ export function parseWorks(value: unknown): WorksSnapshot {
     works: value.works.map(workOf),
     recipes: texts(value.recipes, 'レシピ'),
     sizes: texts(value.sizes, 'サイズ'),
+    loaders: texts(value.loaders, 'ローダー'),
+    devices: texts(value.devices, '装置'),
   };
 }
 
@@ -194,7 +210,9 @@ export type WorkCommand =
   | { readonly kind: 'designate'; readonly work: string; readonly recipe: string; readonly size: string; readonly priority: number | null }
   | { readonly kind: 'priority'; readonly work: string; readonly priority: number | null }
   | { readonly kind: 'rename'; readonly work: string; readonly id: string }
-  | { readonly kind: 'remove'; readonly work: string };
+  | { readonly kind: 'remove'; readonly work: string }
+  | { readonly kind: 'location'; readonly work: string; readonly place: CorrectedPlace; readonly completedSteps: number }
+  | { readonly kind: 'retryProcessing'; readonly work: string };
 
 const SERVER_RESULTS = [
   'designated',
@@ -208,6 +226,15 @@ const SERVER_RESULTS = [
   'notDesignated',
   'notTemporary',
   'alreadyRegistered',
+  'corrected',
+  'notAbnormal',
+  'placeNotConfigured',
+  'stepsOutOfRange',
+  'doesNotFitRecipe',
+  'accepted',
+  'refused',
+  'noReply',
+  'notNeedsCheck',
 ] as const;
 
 /** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden は権限がない、failed は応答がない。 */
@@ -226,6 +253,16 @@ export function workRequest(command: WorkCommand): { readonly path: string; read
       return { path: `/works/${segment(command.work)}/rename`, body: { id: command.id } };
     case 'remove':
       return { path: `/works/${segment(command.work)}/remove`, body: {} };
+    case 'location':
+      return {
+        path: `/works/${segment(command.work)}/location`,
+        body:
+          command.place.kind === 'loader'
+            ? { kind: 'loader', serialNumber: command.place.loader, completedSteps: command.completedSteps }
+            : { kind: 'device', serialNumber: command.place.device, phase: command.place.phase, completedSteps: command.completedSteps },
+      };
+    case 'retryProcessing':
+      return { path: `/works/${segment(command.work)}/retry-processing`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -242,7 +279,23 @@ export function workNotice(result: WorkResult): string | null {
   switch (result) {
     case 'designated':
     case 'saved':
+    case 'corrected':
+    case 'accepted':
       return null;
+    case 'notAbnormal':
+      return 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした。表示を確かめてください。';
+    case 'placeNotConfigured':
+      return 'そのローダーか装置に、ワークの設定がないので、所在を直せませんでした。';
+    case 'stepsOutOfRange':
+      return '終わった工程の数は、0 からレシピの工程の数までで入れてください。';
+    case 'doesNotFitRecipe':
+      return '所在と終わった工程の数が、レシピと合わないので、直せませんでした（加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったとき）。';
+    case 'refused':
+      return '装置が、加工のリクエストを断りました。ワークは要確認のままです。装置を確かめてください。';
+    case 'noReply':
+      return '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。';
+    case 'notNeedsCheck':
+      return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした。表示を確かめてください。';
     case 'notFound':
       return 'そのワークが見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。';
     case 'alreadyDesignated':

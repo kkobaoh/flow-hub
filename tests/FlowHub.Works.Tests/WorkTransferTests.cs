@@ -248,6 +248,93 @@ public class WorkTransferTests
         Assert.Equal(ProcessingFailure.NoReply, Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>()).Failure);
     }
 
+    [Fact]
+    public async Task 要確認のワークに加工のリクエストを出し直し受けたら加工中にする()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Answer = ProcessingAnswer.Refused("なし");
+        await LoadAndUnloadAtFr1Async(f);
+
+        var refusedAgain = await f.Transfers.RetryProcessingAsync(W2, Token);
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck), Work(f, W2).Location);
+        f.Gateway.Answer = null;
+        var noReply = await f.Transfers.RetryProcessingAsync(W2, Token);
+        f.Gateway.Answer = ProcessingAnswer.Accepted;
+        var accepted = await f.Transfers.RetryProcessingAsync(W2, Token);
+
+        Assert.Equal((ProcessingRetryResult.Refused, ProcessingRetryResult.NoReply, ProcessingRetryResult.Accepted), (refusedAgain, noReply, accepted));
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.Processing), Work(f, W2).Location);
+        Assert.Equal(4, f.Gateway.ProcessingRequests.Count);
+        Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>()); // 出し直しの結果は、画面に返す（知らせは重ねない）
+        Assert.Equal(ProcessingRetryResult.NotNeedsCheck, await f.Transfers.RetryProcessingAsync(W2, Token));
+        Assert.Equal(ProcessingRetryResult.WorkNotFound, await f.Transfers.RetryProcessingAsync(new WorkId("W-9"), Token));
+    }
+
+    [Fact]
+    public async Task 加工が始まっていた要確認のワークは加工中に直せる()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Answer = ProcessingAnswer.Refused("なし");
+        await LoadAndUnloadAtFr1Async(f);
+
+        var result = await f.Ledger.CorrectLocationAsync(W2, new OnDevice(Fr1, DeviceWorkPhase.Processing), 0, Token);
+
+        Assert.Equal(LocationCorrectionResult.Corrected, result);
+        Assert.Equal((new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkForm.Bare), (Work(f, W2).Location, Work(f, W2).Form));
+        Assert.Single(f.Gateway.ProcessingRequests); // リクエストは出さない
+    }
+
+    [Fact]
+    public async Task 所在不明のワークを加工が終わったに直すと形を出す形にしレシピの続きから運ぶ()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, new WorkId("W-X"), Token); // 所在不明
+        var before = f.Events.Published.OfType<WorkWaitingChanged>().Count();
+
+        var result = await f.Ledger.CorrectLocationAsync(W2, new OnDevice(Fr1, DeviceWorkPhase.Finished), 1, Token);
+
+        Assert.Equal(LocationCorrectionResult.Corrected, result);
+        var corrected = Work(f, W2);
+        Assert.Equal((new OnDevice(Fr1, DeviceWorkPhase.Finished), WorkForm.Framed, 1), (corrected.Location, corrected.Form, ((WorkDesignated)corrected.Stage).CompletedSteps));
+        Assert.Equal([WorkAcceptor.Device(Dc1)], corrected.NextAcceptors());
+        Assert.Equal(corrected, f.Repository.Saved.Works.Single(w => w.Id == W2));
+        Assert.True(f.Events.Published.OfType<WorkWaitingChanged>().Count() > before);
+    }
+
+    [Fact]
+    public async Task ローダーへ直すのはまだ工程がないかすべて終わったときだけで形はローダーの入庫か出庫する形()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token); // AGV の中
+
+        var middle = await f.Ledger.CorrectLocationAsync(W2, new OnLoader(Ld1), 1, Token);
+        var done = await f.Ledger.CorrectLocationAsync(W2, new OnLoader(Ld1), 2, Token);
+
+        Assert.Equal((LocationCorrectionResult.DoesNotFitRecipe, LocationCorrectionResult.Corrected), (middle, done));
+        Assert.Equal((new OnLoader(Ld1), WorkForm.Framed), (Work(f, W2).Location, Work(f, W2).Form));
+        Assert.Empty(Work(f, W2).NextAcceptors()); // 出庫した
+        Assert.DoesNotContain(f.Ledger.Reservations(), r => r.Work == W2);
+    }
+
+    [Fact]
+    public async Task 異常でないワークとレシピと合わない直し方は断る()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token); // AGV の中
+
+        Assert.Equal(LocationCorrectionResult.NotAbnormal, await f.Ledger.CorrectLocationAsync(W3, new OnLoader(Ld1), 2, Token));
+        Assert.Equal(LocationCorrectionResult.WorkNotFound, await f.Ledger.CorrectLocationAsync(new WorkId("W-9"), new OnLoader(Ld1), 0, Token));
+        Assert.Equal(LocationCorrectionResult.StepsOutOfRange, await f.Ledger.CorrectLocationAsync(W2, new OnLoader(Ld1), 3, Token));
+        Assert.Equal(LocationCorrectionResult.DoesNotFitRecipe, await f.Ledger.CorrectLocationAsync(W2, new OnDevice(Dc1, DeviceWorkPhase.Processing), 0, Token));
+        Assert.Equal(LocationCorrectionResult.DoesNotFitRecipe, await f.Ledger.CorrectLocationAsync(W2, new OnDevice(Fr1, DeviceWorkPhase.Finished), 0, Token));
+        Assert.Equal(LocationCorrectionResult.PlaceNotConfigured, await f.Ledger.CorrectLocationAsync(W2, new OnDevice(new DeviceSerialNumber("ZZ0001"), DeviceWorkPhase.Processing), 0, Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Ledger.CorrectLocationAsync(W2, new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck), 0, Token));
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location);
+    }
+
     private static async Task LoadAndUnloadAtFr1Async(Fixture f)
     {
         await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);

@@ -1582,6 +1582,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         var renamed = await OperateAsync(client, "/works/TMP-000001/rename", """{ "id": "W-1" }""");
         var notTemporary = await OperateAsync(client, "/works/W-1/rename", """{ "id": "W-2" }""");
         var record = Assert.Single(system.WorkLedger.Works());
+        var notAbnormal = await OperateAsync(client, "/works/W-1/location", """{ "kind": "loader", "serialNumber": "LD0001", "completedSteps": 0 }""");
+        var badLocation = await OperateAsync(client, "/works/W-1/location", """{ "kind": "device", "serialNumber": "AA0001", "phase": "needsCheck", "completedSteps": 0 }""");
+        var notNeedsCheck = await OperateAsync(client, "/works/W-1/retry-processing", "{}");
         var removed = await OperateAsync(client, "/works/W-1/remove", "{}");
         var missing = await OperateAsync(client, "/works/W-1/remove", "{}");
 
@@ -1592,6 +1595,9 @@ public sealed class FlowHubSystemTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.OK, "saved"), renamed);
         Assert.Equal((HttpStatusCode.OK, "notTemporary"), notTemporary);
         Assert.Equal((new WorkId("W-1"), WorkPriority.None), (record.Id, Assert.IsType<WorkDesignated>(record.Stage).Priority));
+        Assert.Equal((HttpStatusCode.OK, "notAbnormal"), notAbnormal);
+        Assert.Equal(HttpStatusCode.BadRequest, badLocation.Status);
+        Assert.Equal((HttpStatusCode.OK, "notNeedsCheck"), notNeedsCheck);
         Assert.Equal((HttpStatusCode.OK, "saved"), removed);
         Assert.Equal((HttpStatusCode.OK, "notFound"), missing);
     }

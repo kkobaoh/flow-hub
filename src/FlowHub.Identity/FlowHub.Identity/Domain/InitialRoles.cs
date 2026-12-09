@@ -28,6 +28,7 @@ internal enum Permission
     WorkDesignate,
     WorkPriority,
     WorkCorrect,
+    WorkProcessingRetry,
     ControlAdvanced,
     AlarmClear,
     PositionReset,
@@ -91,7 +92,7 @@ internal static class InitialRoles
 
     internal static Definition Operator { get; } = new("operator", "運用", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Viewer.Permissions, Permission.SystemStart, Permission.SystemStop, Permission.EmergencyStop, Permission.TransportCancel,
-            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation, Permission.WorkDesignate, Permission.WorkPriority, Permission.WorkCorrect]));
+            Permission.ControlBasic, Permission.StockerSetting, Permission.ConsumableShip, Permission.ConsumableCorrect, Permission.Designate, Permission.CancelDesignation, Permission.WorkDesignate, Permission.WorkPriority, Permission.WorkCorrect, Permission.WorkProcessingRetry]));
 
     internal static Definition Maintainer { get; } = new("maintainer", "保守", RoleKind.Editable, false, TimeSpan.FromHours(8),
         Permissions([.. Operator.Permissions, Permission.ControlAdvanced, Permission.AlarmClear, Permission.PositionReset,

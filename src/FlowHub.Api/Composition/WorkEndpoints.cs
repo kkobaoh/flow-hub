@@ -1,3 +1,4 @@
+using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -15,14 +16,18 @@ namespace FlowHub.Api.Composition;
 /// - 優先度の変更：<c>POST /works/{id}/priority</c>（<c>{ "priority" }</c>）。<c>saved</c>、<c>notFound</c>、<c>notDesignated</c>。
 /// - 仮の ID を直す：<c>POST /works/{id}/rename</c>（<c>{ "id" }</c>）。<c>saved</c>、<c>notFound</c>、<c>notTemporary</c>、<c>alreadyRegistered</c>。
 /// - 取り除いた：<c>POST /works/{id}/remove</c>。<c>saved</c>、<c>notFound</c>。
+/// - 所在の手直し：<c>POST /works/{id}/location</c>（<c>{ "kind": "loader" | "device", "serialNumber", "phase": "processing" | "finished", "completedSteps" }</c>。phase は装置のときだけ）。
+///   <c>corrected</c>、<c>notFound</c>、<c>notAbnormal</c>、<c>notDesignated</c>、<c>placeNotConfigured</c>、<c>stepsOutOfRange</c>、<c>doesNotFitRecipe</c>。パーミッションは手直し。
+/// - 加工のリクエストの出し直し：<c>POST /works/{id}/retry-processing</c>。<c>accepted</c>、<c>refused</c>、<c>noReply</c>、<c>notFound</c>、<c>notNeedsCheck</c>。
 /// - 名前が空、優先度が 1 未満：400（何も変えていない）。ワークの閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
 internal static partial class WorkEndpoints
 {
-    public static void MapWorkEndpoints(this IEndpointRouteBuilder endpoints, IWorkLedger ledger, ILogger logger)
+    public static void MapWorkEndpoints(this IEndpointRouteBuilder endpoints, IWorkLedger ledger, IWorkTransfers transfers, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(transfers);
         ArgumentNullException.ThrowIfNull(logger);
 
         var commands = endpoints.MapGroup("/works").RequirePage("viewWorks");
@@ -49,7 +54,41 @@ internal static partial class WorkEndpoints
 
         commands.MapGroup("").RequireScreenCommand("workCorrect").MapPost("/{id}/remove", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークを取り除いた", id, async () => Text(await ledger.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
+
+        commands.MapGroup("").RequireScreenCommand("workCorrect").MapPost("/{id}/location", (string id, LocationBody body, CancellationToken cancellationToken) =>
+            RunAsync(logger, "ワークの所在の手直し", id, async () => await ledger.CorrectLocationAsync(
+                new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken).ConfigureAwait(false) switch
+            {
+                LocationCorrectionResult.Corrected => "corrected",
+                LocationCorrectionResult.WorkNotFound => "notFound",
+                LocationCorrectionResult.NotAbnormal => "notAbnormal",
+                LocationCorrectionResult.NotDesignated => "notDesignated",
+                LocationCorrectionResult.PlaceNotConfigured => "placeNotConfigured",
+                LocationCorrectionResult.StepsOutOfRange => "stepsOutOfRange",
+                LocationCorrectionResult.DoesNotFitRecipe => "doesNotFitRecipe",
+                var other => throw new InvalidOperationException($"知らない結果です：{other}"),
+            }));
+
+        commands.MapGroup("").RequireScreenCommand("workProcessingRetry").MapPost("/{id}/retry-processing", (string id, CancellationToken cancellationToken) =>
+            RunAsync(logger, "加工のリクエストの出し直し", id, async () => await transfers.RetryProcessingAsync(new WorkId(id), cancellationToken).ConfigureAwait(false) switch
+            {
+                ProcessingRetryResult.Accepted => "accepted",
+                ProcessingRetryResult.Refused => "refused",
+                ProcessingRetryResult.NoReply => "noReply",
+                ProcessingRetryResult.WorkNotFound => "notFound",
+                ProcessingRetryResult.NotNeedsCheck => "notNeedsCheck",
+                var other => throw new InvalidOperationException($"知らない結果です：{other}"),
+            }));
     }
+
+    /// <summary>画面から届いた所在にする。種類や段階が違う、シリアルナンバーが空なら頼みの誤り（400）。</summary>
+    private static WorkLocation LocationOf(LocationBody body) => (body.Kind, body.Phase) switch
+    {
+        ("loader", _) => new OnLoader(new LoaderSerialNumber(body.SerialNumber ?? "")),
+        ("device", "processing") => new OnDevice(new DeviceSerialNumber(body.SerialNumber ?? ""), DeviceWorkPhase.Processing),
+        ("device", "finished") => new OnDevice(new DeviceSerialNumber(body.SerialNumber ?? ""), DeviceWorkPhase.Finished),
+        _ => throw new ArgumentException($"所在は loader か、device と processing・finished で指定してください（{body.Kind}、{body.Phase}）。", nameof(body)),
+    };
 
     private static WorkPriority PriorityOf(int? priority) => priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None;
 
@@ -84,6 +123,8 @@ internal static partial class WorkEndpoints
     private sealed record PriorityBody(int? Priority);
 
     private sealed record RenameBody(string? Id);
+
+    private sealed record LocationBody(string? Kind, string? SerialNumber, string? Phase, int? CompletedSteps);
 
     private sealed record OperationResponse(string Result);
 

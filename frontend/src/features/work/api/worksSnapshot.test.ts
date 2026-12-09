@@ -37,6 +37,8 @@ const wire = {
   ],
   recipes: ['R1'],
   sizes: ['12インチ'],
+  loaders: ['LD0001'],
+  devices: ['FR0001'],
 };
 
 describe('parseWorks', () => {
@@ -45,6 +47,8 @@ describe('parseWorks', () => {
     expect(parsed.version).toBe(4);
     expect(parsed.recipes).toEqual(['R1']);
     expect(parsed.sizes).toEqual(['12インチ']);
+    expect(parsed.devices).toEqual(['FR0001']);
+    expect(parsed.loaders).toEqual(['LD0001']);
     expect(parsed.works[0]).toEqual({
       id: 'TMP-000001',
       temporary: true,
@@ -63,6 +67,7 @@ describe('parseWorks', () => {
 
   it.each([
     ['番号がない', { ...wire, version: undefined }],
+    ['ローダーの並びがない', { ...wire, loaders: undefined }],
     ['知らない進み具合', { ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
     ['知らない所在', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
     ['AGV の中なのに搬送がない', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
@@ -92,6 +97,24 @@ describe('progressText', () => {
     expect(progressText(null)).toBe('指定を待っている');
     expect(progressText({ ...designation, completedSteps: 1 })).toBe('工程 2 / 全 2');
     expect(progressText({ ...designation, completedSteps: 2 })).toBe('全 2 工程が終わった');
+  });
+});
+
+describe('workRequest（所在の手直しと加工のリクエストの出し直し）', () => {
+  it('所在の手直しは種類と番号と段階と終わった工程の数を、出し直しは空で送る', () => {
+    expect(workRequest({ kind: 'location', work: 'W-1', place: { kind: 'loader', loader: 'LD0001' }, completedSteps: 0 })).toEqual({
+      path: '/works/W-1/location',
+      body: { kind: 'loader', serialNumber: 'LD0001', completedSteps: 0 },
+    });
+    expect(workRequest({ kind: 'location', work: 'W-1', place: { kind: 'device', device: 'FR0001', phase: 'processing' }, completedSteps: 1 })).toEqual({
+      path: '/works/W-1/location',
+      body: { kind: 'device', serialNumber: 'FR0001', phase: 'processing', completedSteps: 1 },
+    });
+    expect(workRequest({ kind: 'retryProcessing', work: 'W-1' })).toEqual({ path: '/works/W-1/retry-processing', body: {} });
+    expect(workNotice('corrected')).toBeNull();
+    expect(workNotice('accepted')).toBeNull();
+    expect(workNotice('refused')).toContain('要確認のまま');
+    expect(workNotice('doesNotFitRecipe')).toContain('レシピと合わない');
   });
 });
 

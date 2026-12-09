@@ -3,7 +3,7 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
-import { locationText, progressText, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { isAbnormal, locationText, progressText, type CorrectedPlace, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -12,6 +12,10 @@ export interface WorksPageProps {
   readonly recipes: readonly string[];
   /** 指定に使えるサイズ。 */
   readonly sizes: readonly string[];
+  /** 所在を直すときに選べるローダー。 */
+  readonly loaders: readonly string[];
+  /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
+  readonly devices: readonly string[];
   readonly permissions: Permissions;
   /** サーバーとつながっていない（操作できない）。 */
   readonly offline: boolean;
@@ -23,7 +27,8 @@ type Dialog =
   | { readonly kind: 'designate'; readonly work: WorkView }
   | { readonly kind: 'priority'; readonly work: WorkView }
   | { readonly kind: 'rename'; readonly work: WorkView }
-  | { readonly kind: 'remove'; readonly work: WorkView };
+  | { readonly kind: 'remove'; readonly work: WorkView }
+  | { readonly kind: 'location'; readonly work: WorkView };
 
 const FORM_NAMES = { framed: 'フレームに載っている', bare: 'そのまま' } as const;
 
@@ -45,7 +50,7 @@ export function WorksPage(props: WorksPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const close = () => setDialog(null);
   const enabled = !props.offline && !sending;
-  const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect') => enabled && props.permissions.has(permission);
+  const can = (permission: 'workDesignate' | 'workPriority' | 'workCorrect' | 'workProcessingRetry') => enabled && props.permissions.has(permission);
   const send = async (command: WorkCommand) => {
     setSending(true);
     setNotice(null);
@@ -115,6 +120,16 @@ export function WorksPage(props: WorksPageProps) {
                           ID を直す
                         </button>
                       )}
+                      {isAbnormal(w) && (
+                        <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'location', work: w })} className={plainButton}>
+                          所在を直す
+                        </button>
+                      )}
+                      {w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
+                        <button type="button" disabled={!can('workProcessingRetry')} onClick={() => void send({ kind: 'retryProcessing', work: w.id })} className={plainButton}>
+                          加工のリクエストを出し直す
+                        </button>
+                      )}
                       <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w })} className={plainButton}>
                         取り除いた
                       </button>
@@ -145,6 +160,15 @@ export function WorksPage(props: WorksPageProps) {
           work={dialog.work}
           existing={props.works.map((w) => w.id)}
           onSave={(id) => run({ kind: 'rename', work: dialog.work.id, id })}
+          onCancel={close}
+        />
+      )}
+      {dialog?.kind === 'location' && can('workCorrect') && (
+        <LocationDialog
+          work={dialog.work}
+          loaders={props.loaders}
+          devices={props.devices}
+          onSave={(place, completedSteps) => run({ kind: 'location', work: dialog.work.id, place, completedSteps })}
           onCancel={close}
         />
       )}
@@ -197,6 +221,66 @@ function PriorityDialog({ work, onSave, onCancel }: { readonly work: WorkView; r
     <FormDialog title={`${work.id} の優先度を変える`} onCancel={onCancel}>
       <TextField label="優先度（空なら順位なし）" value={priority} onChange={setPriority} />
       <FormFooter problem={parsed === undefined ? PRIORITY_PROBLEM : null} saveLabel="優先度を保存する" onCancel={onCancel} onSave={() => parsed !== undefined && onSave(parsed)} />
+    </FormDialog>
+  );
+}
+
+const PLACE_KINDS = ['ローダーの上', '装置の上で加工中', '装置の上で加工が終わった'] as const;
+
+/**
+ * 異常のワークの所在と、終わった工程の数を直す。レシピと合うかは、サーバーが確かめる
+ * （加工中なら次の工程の装置、加工が終わったなら最後に終えた工程の装置、ローダーなら工程がないか、すべて終わったとき）。
+ */
+function LocationDialog({
+  work,
+  loaders,
+  devices,
+  onSave,
+  onCancel,
+}: {
+  readonly work: WorkView;
+  readonly loaders: readonly string[];
+  readonly devices: readonly string[];
+  readonly onSave: (place: CorrectedPlace, completedSteps: number) => void;
+  readonly onCancel: () => void;
+}) {
+  const total = work.designation?.totalSteps ?? 0;
+  const [kind, setKind] = useState('');
+  const [target, setTarget] = useState('');
+  const [steps, setSteps] = useState(String(work.designation?.completedSteps ?? 0));
+  const onLoader = kind === PLACE_KINDS[0];
+  const completed = /^\d+$/.test(steps.trim()) ? Number(steps.trim()) : undefined;
+  const place: CorrectedPlace | null =
+    kind === '' || target === ''
+      ? null
+      : onLoader
+        ? { kind: 'loader', loader: target }
+        : { kind: 'device', device: target, phase: kind === PLACE_KINDS[1] ? 'processing' : 'finished' };
+  const problem =
+    kind === ''
+      ? '所在の種類を選んでください。'
+      : target === ''
+        ? `${onLoader ? 'ローダー' : '装置'}を選んでください。`
+        : completed === undefined || completed > total
+          ? `終わった工程の数は、0 から ${total} までの整数で入れてください。`
+          : null;
+  return (
+    <FormDialog title={`${work.id} の所在を直す`} onCancel={onCancel}>
+      <p className={note}>
+        現物を確かめて、今ある場所と、終わった工程の数を入れてください。直したら、レシピの続きから運びます。加工が始まっていた要確認のワークは「装置の上で加工中」に直します（加工のリクエストは出しません）。
+      </p>
+      <Choice
+        label="所在の種類"
+        value={kind}
+        options={PLACE_KINDS}
+        onChange={(k) => {
+          setKind(k);
+          setTarget('');
+        }}
+      />
+      {kind !== '' && <Choice label={onLoader ? 'ローダー' : '装置'} value={target} options={onLoader ? loaders : devices} onChange={setTarget} />}
+      <TextField label={`終わった工程の数（全 ${total}）`} value={steps} onChange={setSteps} />
+      <FormFooter problem={problem} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => place !== null && completed !== undefined && onSave(place, completed)} />
     </FormDialog>
   );
 }

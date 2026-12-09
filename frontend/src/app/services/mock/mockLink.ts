@@ -1,4 +1,4 @@
-import type { WorkCommand, WorkResult } from '../../../features/work/api/worksSnapshot';
+import { isAbnormal, type WorkCommand, type WorkResult } from '../../../features/work/api/worksSnapshot';
 import { holdsCarrierHeight } from '../../../features/routing/model';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
@@ -41,7 +41,14 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
       h.onConsumables({ version, consumables: world.consumables.map((c) => ({ ...c })) });
       h.onFleet(fleetOf(world, version));
       h.onConfiguration(configurationOf(world, version));
-      h.onWorks({ version, works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)), recipes: world.recipes.map((r) => r.id).sort(), sizes: [...world.workSizes].sort() });
+      h.onWorks({
+        version,
+        works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)),
+        recipes: world.recipes.map((r) => r.id).sort(),
+        sizes: [...world.workSizes].sort(),
+        loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
+        devices: world.deviceWorkSettings.map((d) => d.device).sort(),
+      });
     }
   };
 
@@ -427,6 +434,25 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
     case 'remove':
       world.works = others;
       return 'saved';
+    case 'location':
+      if (!isAbnormal(work)) {
+        return 'notAbnormal';
+      }
+      world.works = [
+        ...others,
+        {
+          ...work,
+          location: command.place.kind === 'loader' ? { kind: 'loader', loader: command.place.loader } : { kind: 'device', device: command.place.device, phase: command.place.phase },
+          designation: work.designation === null ? null : { ...work.designation, completedSteps: command.completedSteps },
+        },
+      ];
+      return 'corrected';
+    case 'retryProcessing':
+      if (work.location.kind !== 'device' || work.location.phase !== 'needsCheck') {
+        return 'notNeedsCheck';
+      }
+      world.works = [...others, { ...work, location: { ...work.location, phase: 'processing' } }];
+      return 'accepted';
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

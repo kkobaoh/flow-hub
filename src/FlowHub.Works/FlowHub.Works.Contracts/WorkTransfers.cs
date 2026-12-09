@@ -86,4 +86,26 @@ public interface IWorkTransfers
     /// <summary>装置かローダーから、ワークの受け渡しの完了が届いた。</summary>
     /// <param name="transferred">受け渡したワークの ID。</param>
     Task<WorkTransferReportResult> ReportTransferCompletedAsync(TransportId transport, WorkId transferred, CancellationToken cancellationToken);
+
+    /// <summary>装置の上で要確認のワークに、加工のリクエストを出し直す（画面から）。受けたら加工中にする。</summary>
+    Task<ProcessingRetryResult> RetryProcessingAsync(WorkId work, CancellationToken cancellationToken);
+}
+
+/// <summary>加工のリクエストを出し直した結果。</summary>
+public enum ProcessingRetryResult
+{
+    /// <summary>装置が受けた（加工中にした）。</summary>
+    Accepted,
+
+    /// <summary>また断られた（要確認のまま）。</summary>
+    Refused,
+
+    /// <summary>返事がなかった（要確認のまま）。</summary>
+    NoReply,
+
+    /// <summary>そのワークがない。</summary>
+    WorkNotFound,
+
+    /// <summary>装置の上で要確認のワークでない。</summary>
+    NotNeedsCheck,
 }

@@ -429,6 +429,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             works={server.works.snapshot.works}
             recipes={server.works.snapshot.recipes}
             sizes={server.works.snapshot.sizes}
+            loaders={server.works.snapshot.loaders}
+            devices={server.works.snapshot.devices}
             permissions={permissions}
             offline={offline}
             onOperate={async (command) => workNotice(await link.operateWorks(command))}

@@ -378,7 +378,11 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
         screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes(), FramedCarrier = WorkSettings.CarrierFor(WorkForm.Framed), BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare) },
-            () => new WorksScreenState(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())));
+            () => new WorksScreenState(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())
+            {
+                Loaders = [.. WorkSettings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
+                Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
+            }));
         _screen = screen;
 
         app.Use(async (context, next) =>
@@ -411,7 +415,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapConsumableEndpoints(Consumables, ToolPlanning, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
-        app.MapWorkEndpoints(WorkLedger, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"));
+        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
     }
 

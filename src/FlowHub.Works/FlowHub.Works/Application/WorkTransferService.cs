@@ -156,6 +156,44 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// </summary>
     private async Task RequestProcessingAsync(DeviceSerialNumber device, WorkId work)
     {
+        if (await AskProcessingAsync(device, work).ConfigureAwait(false) is { } f)
+        {
+            await _ledger.MarkProcessingNeedsCheckAsync(work, device, CancellationToken.None).ConfigureAwait(false);
+            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{work}", _timeProvider), device, work, f.Failure, f.Detail)).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<ProcessingRetryResult> RetryProcessingAsync(WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        if (_ledger.Works().FirstOrDefault(w => w.Id == work) is not { } record)
+        {
+            return ProcessingRetryResult.WorkNotFound;
+        }
+
+        if (record.Location is not OnDevice { Device: var device, Phase: DeviceWorkPhase.NeedsCheck })
+        {
+            return ProcessingRetryResult.NotNeedsCheck;
+        }
+
+        // 結果は画面に返す（出し直した人が見る）。また断られた・返事がないときは、要確認のまま
+        switch (await AskProcessingAsync(device, work).ConfigureAwait(false))
+        {
+            case null:
+                await _ledger.MarkProcessingAsync(work, device, cancellationToken).ConfigureAwait(false);
+                return ProcessingRetryResult.Accepted;
+            case { Failure: ProcessingFailure.Refused }:
+                return ProcessingRetryResult.Refused;
+            case { Failure: ProcessingFailure.NoReply }:
+                return ProcessingRetryResult.NoReply;
+            default:
+                throw new InvalidOperationException("知らない、加工のリクエストの失敗です。");
+        }
+    }
+
+    /// <summary>加工をリクエストする（ロックの外で）。受けたら null、断られた・返事がないときは、そのわけ。</summary>
+    private async Task<(ProcessingFailure Failure, string Detail)?> AskProcessingAsync(DeviceSerialNumber device, WorkId work)
+    {
         if (_ledger.DeviceDataFor(work, device) is not { } data)
         {
             throw new InvalidOperationException($"ワーク {work} の今の工程に、装置 {device} がありません（デバイスデータの名前がわかりません）。");
@@ -180,11 +218,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             }
         }
 
-        if (failure is { } f)
-        {
-            await _ledger.MarkProcessingNeedsCheckAsync(work, device, CancellationToken.None).ConfigureAwait(false);
-            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{work}", _timeProvider), device, work, f.Failure, f.Detail)).ConfigureAwait(false);
-        }
+        return failure;
     }
 
     /// <summary>
