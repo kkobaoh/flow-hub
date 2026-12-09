@@ -17,7 +17,7 @@ flowchart LR
     subgraph traffic["FlowHub.Traffic"]
         Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、AgvView、<br/>AgvSerialNumber、ControlStatus、イベント"]
         Service["Application<br/>TrafficService、AgvLink、TrafficStore"]
-        Domain["Domain<br/>AgvOperation、AgvTravel、PanelReservations、<br/>PassingOrderGate、WaitCycles"]
+        Domain["Domain<br/>AgvOperation、AgvTravel、PanelReservations、<br/>PassingOrderGate、WaitCycles、ChargingJudge"]
         Repo["Infrastructure<br/>DbTrafficRepository"]
     end
 
@@ -95,6 +95,7 @@ classDiagram
         ControlStatus コントロールステータス
         bool 特殊消耗品受け渡しパネルを走れる
         int? 充電残量
+        AgvChargingReport 充電しているかの知らせ
         PanelId? 行き先
         PlanStatus? 計画の結果
         PanelId? 逃がしている先
@@ -150,6 +151,7 @@ classDiagram
         AgvPosition 位置
         AgvState 状態
         BatteryLevel 充電残量
+        AgvChargingStatus 充電しているか
         PanelId[] 予約しているパネル
         PanelId[] 走る予定の経路
         AgvWaiting 待っているわけ

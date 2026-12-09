@@ -17,7 +17,7 @@ flowchart LR
     subgraph dispatching["FlowHub.Dispatching"]
         Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>TransportOrder、TransportId、TransportPriority、イベント"]
         Service["Application<br/>DispatchingService、DispatchingRegistry、Subscriptions"]
-        Domain["Domain<br/>Transport、TransportQueue、AgvDispatch、AgvCharging、<br/>AgvAssigner、Unassignable、PathDistance"]
+        Domain["Domain<br/>Transport、TransportQueue、AgvDispatch、AgvCharging、<br/>AgvAssigner、UrgentReassignment、Unassignable、PathDistance"]
         Repo["Infrastructure<br/>DbDispatchingRegistryRepository"]
     end
 
@@ -114,6 +114,7 @@ classDiagram
     }
     class TransportQueue {
         <<待ち行列：優先度 → 必要時刻 → 頼まれた順>>
+        割り当てられなければ、急ぎの搬送へ付け替える()
     }
     class TransportStage {
         <<enumeration>>
