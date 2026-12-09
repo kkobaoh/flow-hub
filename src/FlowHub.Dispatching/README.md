@@ -305,7 +305,7 @@ classDiagram
 | 状態 | 中身 |
 |---|---|
 | `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
-| `_transports` | 頼まれた搬送（番号から引く） |
+| `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う |
 | `_agvs` | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか） |
 | `_cargoHolders` | 積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV |
 | `_unassignableNoticed` | 運べる AGV がいないと知らせた搬送と、そのわけ |

@@ -109,4 +109,20 @@ public class TransferDeskTests
         Assert.Equal(TransferReportResult.NotGranted, result);
         Assert.Empty(events.Published.OfType<TransferReported>());
     }
+
+    [Fact]
+    public async Task 届けた完了は決めた件数まで覚えそれより古いものは忘れる()
+    {
+        var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), TimeProvider.System) { ReportedKept = 1 };
+        var t2 = new TransportId(2);
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
+        await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);
+        Assert.Equal(TransferReportResult.AlreadyReported, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token));
+
+        await desk.GrantAsync("works", Loader, t2, TransferSide.Load, new Contents("W-2"), Token);
+        await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("W-2"), Token);
+
+        Assert.Equal(TransferReportResult.AlreadyReported, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("W-2"), Token));
+        Assert.Equal(TransferReportResult.NotGranted, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token)); // 古いほうは忘れた
+    }
 }

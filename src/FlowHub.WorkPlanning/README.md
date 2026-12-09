@@ -72,7 +72,7 @@ flowchart LR
 
 - 「受け入れできる」の知らせ1回で、ワークを1個運びます。停止中は選びません（スタートしたら選びます）。
 - 知らせるわけは、キャリアの種類を決めていない、行ける運ぶ先がない、いる場所か運ぶ先が登録にない、の3つです。受け入れできる運ぶ先がないだけの待ちは、知らせません。わけが変わったら、また知らせます。待たなくなったら忘れます。
-- 積んだあとの取りやめでは、予約を解きません（ワークは AGV の中に残り、人が所在を直すと、ワークの管理が予約を解きます）。
+- 積んだあとの取りやめでは、頼んだ搬送の記録だけを消し、予約は解きません（ワークは AGV の中に残り、人が所在を直すと、ワークの管理が予約を解きます）。
 - ワークが外れたとき、外す前の所在が AGV の中なら、搬送は取りやめません。
 
 ## ドメインモデル
@@ -183,7 +183,7 @@ classDiagram
 
 | 型 | 場所 | 役割 |
 |---|---|---|
-| `WorkPlanningService` | `Application/WorkPlanningService.cs` | 窓口。`ReplanAsync`（選び直して頼む）、`OnTransportCanceledAsync`（割り当て前の取りやめで予約を解く）、`OnTransportCompletedAsync`（頼んだ搬送の記録を消す）、`OnWorkRemovedAsync`（積む前の搬送を取りやめる）、`ActiveTrips`（頼んだ搬送とワーク） |
+| `WorkPlanningService` | `Application/WorkPlanningService.cs` | 窓口。`ReplanAsync`（選び直して頼む）、`OnTransportCanceledAsync`（頼んだ搬送の記録を消す。積む前の取りやめなら予約も解く）、`OnTransportCompletedAsync`（頼んだ搬送の記録を消す）、`OnWorkRemovedAsync`（積む前の搬送を取りやめる）、`ActiveTrips`（頼んだ搬送とワーク） |
 | `WorkPlanningSubscriptions` | `Application/Subscriptions.cs` | 購読の登録 |
 | `WorkTripPlanner` | `Domain/WorkTripPlanner.cs` | 運ぶ先と運ぶワークを選ぶ純粋な関数（`Plan`）。入力は `WaitingWork` と `DestinationPull`、出力は `WorkTripPlan` |
 

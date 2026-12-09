@@ -107,7 +107,6 @@ flowchart LR
 
 - ロックは `TrafficService` の `SemaphoreSlim`（`_gate`）1本です。全台の状態（`_agvs`、`_reservations`、通る順番）を、これで守ります。処理は1つずつ順に行います。
 - AGV 1台への頼みと通知は、`RunAsync` を通します。`RunAsync` は、ロックを取り、処理の前後を比べて、次のことをします。
-  - コマンドの番号が進んでいたら、`ICommandNumberStore` に保存します（頼まれた AGV のぶん）。
   - 緊急停止中になったら `AgvStopped` を覚え、緊急停止が長引いたかを測るタイマーをかけます。
   - 異常になったら `AgvFaulted` を覚え、行き先と残りの経路を捨てて、計画を立て直します。
   - 最後に、後始末（`CompleteChangeAsync`）を呼びます。
@@ -116,8 +115,9 @@ flowchart LR
   2. AGV ごとに覚えたイベントと、全体のイベント（待ちの輪など）を公開します。
   3. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` で知らせます。
   4. 待ちの輪を探します（`WatchWaitCycle`）。
-  5. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
-  6. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
+  5. コマンドの番号を `ICommandNumberStore` に保存します。頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんです（ほかの AGV の処理の後始末で区間を渡したときも、再起動で同じ番号を付けないため）。
+  6. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
+  7. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
 - `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、3つのタイマーです。`SetHasTransport` と `SetEvacuationEnabled` は、計画を立て直して、待っている GET を起こすだけです。
 - イベントは、起きたことを `PendingEvents`（AGV ごと）と `_pendingSystemEvents`（全体）に覚えておき、後始末でまとめて公開します。一連の流れの ID は、配車からの頼みに付いてきたものを使います（なければ `agv:<シリアルナンバー>`）。
 - コマンドを取りに来た GET は、`NextChangeAsync` のタスクで待ちます。コマンドや位置を取り出すだけの処理では、待っている GET を起こしません（取りに来るたびに起き続けるため）。
@@ -472,6 +472,7 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 | `SpecialTransferAccessTests`、`SpecialTransferMotionTests` | 特殊消耗品受け渡しパネルの出入りと回転。 |
 | `AgvViewTests`、`AgvReportIgnoredTests`、`AgvSerialNumberTests` | 公開する様子、無視した通知の知らせ、シリアルナンバー。 |
 | `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
+| `CommandNumberSaveTests` | 処理の中で番号が進んだ AGV すべてのぶん、コマンドの番号を保存すること。 |
 
 - `AgvLink`（公開の形との間の写し）と、未登録の AGV の登録は、Gateway のテスト（`tests/FlowHub.Gateway.Tests`）で確かめています。
 - 応答時間は、`tests/FlowHub.PerformanceTests`（[README](../../tests/FlowHub.PerformanceTests/README.md)）で測ります。

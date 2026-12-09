@@ -25,6 +25,15 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     /// <summary>完了を届けた受け渡し（同じ完了が重なって届いたら、何もしない）。</summary>
     private readonly HashSet<(TransportId Transport, TransferSide Side)> _reported = [];
 
+    /// <summary>完了を届けた受け渡し（届けた順。古いものから忘れるため）。</summary>
+    private readonly Queue<(TransportId Transport, TransferSide Side)> _reportedOrder = new();
+
+    /// <summary>
+    /// 完了を届けた受け渡しを覚えておく件数（既定 1000 件）。これより古いものは忘れる
+    /// （忘れた受け渡しの完了がまた届いたら、許可していない完了と同じに扱う）。
+    /// </summary>
+    internal int ReportedKept { get; init; } = 1000;
+
     internal TransferDesk(ITransferGateway gateway, IEventPublisher publisher, TimeProvider timeProvider)
     {
         _gateway = gateway;
@@ -73,7 +82,16 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
                 return _reported.Contains((transport, side)) ? TransferReportResult.AlreadyReported : TransferReportResult.NotGranted;
             }
 
-            _reported.Add((transport, side));
+            if (_reported.Add((transport, side)))
+            {
+                _reportedOrder.Enqueue((transport, side));
+            }
+
+            // 許可を出し直した受け渡しは、並びに残っていても数に入れない（覚えにあるものだけを数える）
+            while (_reported.Count > ReportedKept && _reportedOrder.TryDequeue(out var old))
+            {
+                _reported.Remove(old);
+            }
         }
         finally
         {

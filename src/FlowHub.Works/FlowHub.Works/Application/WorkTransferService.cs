@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 
 namespace FlowHub.Works.Application;
 
@@ -27,7 +28,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     private readonly Dictionary<TransportId, PendingWorkTransfer> _pending = [];
 
     /// <summary>完了を扱った搬送（同じ完了が重なって届いたら、何もしない）。</summary>
-    private readonly HashSet<TransportId> _completed = [];
+    private readonly CompletedWorkTransfers _completed = new(capacity: 1000);
 
     internal WorkTransferService(WorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
     {
