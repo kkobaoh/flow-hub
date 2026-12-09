@@ -1422,10 +1422,28 @@ public sealed class TrafficService(
     private PanelId? ChargingPinUnder(AgvEntry entry) =>
         entry.Travel.Status == AgvTravelStatus.Idle
         && entry.Travel.Position is { } position
-        && mapStore.Current is PublishedMap { Snapshot: var map }
-        && map.Panels.Any(panel => panel.Id.Value == position.NodeId && panel.HasChargingPin)
+        && HasChargingPin(position.NodeId)
             ? new PanelId(position.NodeId)
             : null;
+
+    /// <summary>充電ピンのあるパネルか（後始末のたびに全台で引くので、充電ピンのあるパネルは、マップの版ごとに1回だけ集める）。</summary>
+    private bool HasChargingPin(string panel)
+    {
+        if (mapStore.Current is not PublishedMap { Snapshot: var map })
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(_chargingPins.Map, map))
+        {
+            _chargingPins = (map, map.Panels.Where(p => p.HasChargingPin).Select(p => p.Id.Value).ToHashSet());
+        }
+
+        return _chargingPins.Panels.Contains(panel);
+    }
+
+    /// <summary>充電ピンのあるパネルを集めたマップの版と、その ID。</summary>
+    private (MapSnapshot? Map, HashSet<string> Panels) _chargingPins = (null, []);
 
     /// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める）。</summary>
     private AgvChargingStatus ChargingOf(AgvEntry entry)
