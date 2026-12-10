@@ -1,4 +1,5 @@
 using FlowHub.Api.Composition.Screens;
+using FlowHub.Identity.Contracts;
 
 namespace FlowHub.Api.Tests;
 
@@ -43,5 +44,219 @@ public class ScreenAccessTests
         var works = new ScreenMessage(ScreenFeed.WorksMethod, WorksSnapshot.From(1, WorksScreenState.Empty));
         Assert.NotNull(ScreenAccess.Project(works, ["viewWorks"]));
         Assert.Null(ScreenAccess.Project(works, ["viewConsumableConfig"]));
+    }
+
+    // ---- 装置とステーションの様子 ----
+
+    private static readonly DeviceStatusView DeviceStatus = new(
+        "AA0001",
+        Shortage: 3,
+        CollectWaiting: 2,
+        MismatchedSlots: [new SlotView(1, 1)],
+        SetupErrors: ["DR-9"],
+        Stocker: [new StockerLineView("DR-5", 2, 1, 1)],
+        Slots: new SlotSummaryView(2, 1, 1),
+        Processing: [Held("C-9")],
+        StockerSlots: [new StockerSlotView(1, 1, Held("C-1")), new StockerSlotView(1, 2, null)],
+        Handover: [Held("C-8")],
+        Panel: "D");
+
+    private static readonly StationStatusView StationStatus = new(
+        "ST0001",
+        NeedsCheck: 1,
+        ReplenishWaiting: 4,
+        Stock: [new StationLineView("DR-5", 3, 1, 4)],
+        Items: [],
+        Panel: "S");
+
+    private static HeldView Held(string id) => new(id, "DR-5", null, false, false, new RecoveryView("none", null));
+
+    private static EquipmentStatusSnapshot ProjectEquipment(params string[] permissions) =>
+        Assert.IsType<EquipmentStatusSnapshot>(ScreenAccess.Project(
+            new(ScreenFeed.EquipmentMethod, new EquipmentStatusSnapshot(1, [DeviceStatus], [StationStatus], ["DR-5"])), permissions));
+
+    [Fact]
+    public void 装置とステーションの様子は消耗品の閲覧だけなら装置の空きスロットと受け渡しパネルだけを送る()
+    {
+        var visible = ProjectEquipment(PermissionName.ViewConsumables);
+
+        var device = Assert.Single(visible.Devices);
+        Assert.Equal(("AA0001", "D"), (device.SerialNumber, device.Panel));
+        Assert.Equal([new StockerSlotView(1, 2, null)], device.StockerSlots); // 空きスロットだけ（入れ先を選ぶため）
+        Assert.Equal((0, 0), (device.Shortage, device.CollectWaiting));
+        Assert.Empty(device.MismatchedSlots);
+        Assert.Empty(device.SetupErrors);
+        Assert.Empty(device.Stocker);
+        Assert.Equal(new SlotSummaryView(0, 0, 0), device.Slots);
+        Assert.Empty(device.Processing);
+        Assert.Empty(device.Handover);
+
+        var station = Assert.Single(visible.Stations);
+        Assert.Equal(("ST0001", "S"), (station.SerialNumber, station.Panel));
+        Assert.Equal((0, 0), (station.NeedsCheck, station.ReplenishWaiting));
+        Assert.Empty(station.Stock);
+        Assert.Empty(station.Items);
+        Assert.Equal(["DR-5"], visible.Varieties);
+    }
+
+    [Fact]
+    public void 装置とステーションの様子は装置の閲覧だけなら装置だけをステーションの閲覧だけならステーションだけをそのまま送る()
+    {
+        var devices = ProjectEquipment(PermissionName.ViewDevices);
+        Assert.Same(DeviceStatus, Assert.Single(devices.Devices));
+        Assert.Empty(devices.Stations);
+
+        var stations = ProjectEquipment(PermissionName.ViewStation);
+        Assert.Empty(stations.Devices);
+        Assert.Same(StationStatus, Assert.Single(stations.Stations));
+    }
+
+    [Fact]
+    public void 装置の閲覧と消耗品の閲覧があれば装置はそのままステーションは受け渡しパネルだけを送る()
+    {
+        var visible = ProjectEquipment(PermissionName.ViewDevices, PermissionName.ViewConsumables);
+
+        Assert.Same(DeviceStatus, Assert.Single(visible.Devices));
+        var station = Assert.Single(visible.Stations);
+        Assert.Equal(("ST0001", "S"), (station.SerialNumber, station.Panel));
+        Assert.Empty(station.Stock);
+    }
+
+    // ---- マップ ----
+
+    private static readonly MapViewSnapshot Map = new(
+        1,
+        MapVersion: 3,
+        PanelSizeMm: 1000,
+        Panels:
+        [
+            new PanelView("A", "Normal", true, null, 0, 1, 10, 20),
+            new PanelView("S", "Transfer", false, null, 0, 0, 30, 40),
+            new PanelView("X", "SpecialTransfer", false, 215, 1, 1, 50, 60),
+        ],
+        Connections: [new ConnectionView("A", "S", 800, 0, false)],
+        Equipment: [new EquipmentView("ST0001", "station", "S", new OutlineView(0, 0, 100, 100))]);
+
+    [Theory]
+    [InlineData(PermissionName.ViewMap)]
+    [InlineData(PermissionName.ViewMapEdit)]
+    public void マップはマップの閲覧かマップの編集の閲覧があればそのまま送る(string permission)
+    {
+        Assert.Same(Map, ScreenAccess.Project(new(ScreenFeed.MapMethod, Map), [permission]));
+    }
+
+    [Fact]
+    public void マップは消耗品の構成の閲覧だけなら受け渡しパネルのIDと種類だけを送る()
+    {
+        var visible = Assert.IsType<MapViewSnapshot>(ScreenAccess.Project(new(ScreenFeed.MapMethod, Map), [PermissionName.ViewConsumableConfig]));
+
+        // 装置とステーションの受け渡しパネルを選ぶのに要るぶんだけ（並びと、つながりと、外形は送らない）
+        Assert.Equal(
+            [new PanelView("S", "Transfer", false, null, 0, 0, 0, 0), new PanelView("X", "SpecialTransfer", false, null, 0, 0, 0, 0)],
+            visible.Panels);
+        Assert.Empty(visible.Connections);
+        Assert.Empty(visible.Equipment);
+        Assert.Equal((3, 1000), (visible.MapVersion, visible.PanelSizeMm));
+    }
+
+    [Fact]
+    public void マップはどの閲覧もなければ送らない()
+    {
+        Assert.Null(ScreenAccess.Project(new(ScreenFeed.MapMethod, Map), [PermissionName.ViewTransports, PermissionName.ViewConsumables]));
+    }
+
+    // ---- 構成 ----
+
+    [Fact]
+    public void 構成は消耗品の閲覧がなければ品種の在庫を送らず消耗品の閲覧があればそのまま送る()
+    {
+        var configuration = new ConfigurationSnapshot(1, ["P"], [], [], [new VarietyView("DR-5", "peeler", ["E-1"], ["C-1"], true)], [], []);
+        var message = new ScreenMessage(ScreenFeed.ConfigurationMethod, configuration);
+
+        var withoutStock = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig]));
+        Assert.Equal([new VarietyView("DR-5", "peeler", ["E-1"], [], true)], withoutStock.Varieties);
+        Assert.False(withoutStock.LocationsOnly);
+        Assert.Equal(["P"], withoutStock.ProcessTypes);
+
+        Assert.Same(configuration, ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig, PermissionName.ViewConsumables]));
+        Assert.Null(ScreenAccess.Project(message, [PermissionName.ViewConsumables]));
+    }
+
+    [Fact]
+    public void 構成はマップの編集の閲覧だけなら装置とステーションの場所だけを送る()
+    {
+        var configuration = new ConfigurationSnapshot(
+            1,
+            ["P"],
+            [],
+            [],
+            [new VarietyView("DR-5", "peeler", [], [], true)],
+            [new DeviceConfigurationWire("AA0001", "D", [2], [new SlotView(1, 1)], true)],
+            [new StationConfigurationWire("ST0001", "S", true)]);
+
+        var locations = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(new(ScreenFeed.ConfigurationMethod, configuration), [PermissionName.ViewMapEdit]));
+
+        Assert.True(locations.LocationsOnly);
+        Assert.Empty(locations.ProcessTypes);
+        Assert.Empty(locations.Varieties);
+        var device = Assert.Single(locations.Devices);
+        Assert.Equal(("AA0001", "D", false), (device.SerialNumber, device.Panel, device.InUse));
+        Assert.Empty(device.Slots);
+        Assert.Empty(device.Occupied);
+        Assert.Equal([new StationConfigurationWire("ST0001", "S", false)], locations.Stations.Select(s => new StationConfigurationWire(s.SerialNumber, s.Panel, s.InUse)));
+    }
+
+    // ---- メッセージ ----
+
+    [Fact]
+    public void メッセージは見てよいものだけに絞り見る権限の決まっていないものは利用者の管理者にだけ送る()
+    {
+        var at = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+        var forMap = new MessageSnapshot(1, at, "マップ", "") { RequiredPermission = PermissionName.ViewMap };
+        var forDevices = new MessageSnapshot(2, at, "装置", "") { RequiredPermission = PermissionName.ViewDevices };
+        var forAdmin = new MessageSnapshot(3, at, "管理", "");
+        var message = new ScreenMessage(ScreenFeed.MessagesMethod, new MessagesSnapshot(7, [forMap, forDevices, forAdmin]));
+
+        MessagesSnapshot Visible(params string[] permissions) => Assert.IsType<MessagesSnapshot>(ScreenAccess.Project(message, permissions));
+
+        Assert.Equal([forMap], Visible(PermissionName.ViewMap).Messages);
+        Assert.Equal([forMap, forDevices], Visible(PermissionName.ViewDevices, PermissionName.ViewMap).Messages); // 届いた順のまま
+        Assert.Equal([forAdmin], Visible(PermissionName.UserAdmin).Messages);
+        Assert.Empty(Visible().Messages); // 見てよいものがなくても、番号を進めるために空で送る
+        Assert.Equal(7, Visible().Version);
+    }
+
+    // ---- 運転状態、搬送、消耗品、AGV ----
+
+    [Fact]
+    public void 運転状態はだれにでも送り搬送と消耗品とAGVの登録はそれぞれの閲覧があるときだけ送る()
+    {
+        var status = new SystemStatusSnapshot(1, "stopped");
+        var transports = new TransportsSnapshot(1, []);
+        var consumables = new ConsumablesSnapshot(1, []);
+        var fleet = new FleetSnapshot(1, [], [], new ChargeDefaultsView(20, 80), []);
+
+        Assert.Same(status, ScreenAccess.Project(new(ScreenFeed.SystemStatusMethod, status), []));
+        Assert.Same(transports, ScreenAccess.Project(new(ScreenFeed.TransportsMethod, transports), [PermissionName.ViewTransports]));
+        Assert.Null(ScreenAccess.Project(new(ScreenFeed.TransportsMethod, transports), [PermissionName.ViewConsumables]));
+        Assert.Same(consumables, ScreenAccess.Project(new(ScreenFeed.ConsumablesMethod, consumables), [PermissionName.ViewConsumables]));
+        Assert.Null(ScreenAccess.Project(new(ScreenFeed.ConsumablesMethod, consumables), [PermissionName.ViewTransports]));
+        Assert.Same(fleet, ScreenAccess.Project(new(ScreenFeed.FleetMethod, fleet), [PermissionName.ViewAgvs]));
+        Assert.Null(ScreenAccess.Project(new(ScreenFeed.FleetMethod, fleet), [PermissionName.ViewMap]));
+    }
+
+    [Fact]
+    public void AGVの様子はマップの閲覧と搬送の閲覧があれば搬送もそのまま送る()
+    {
+        var agvs = new AgvsSnapshot(1, [new AgvSnapshot("AG0001", "P1", 0, "idle", "auto", false, 80) { Transport = new(1, "from", "to", "moving", false) }]);
+
+        Assert.Same(agvs, ScreenAccess.Project(new(ScreenFeed.AgvsMethod, agvs), [PermissionName.ViewMap, PermissionName.ViewTransports]));
+        Assert.Null(ScreenAccess.Project(new(ScreenFeed.AgvsMethod, agvs), [PermissionName.ViewTransports])); // 搬送の閲覧だけでは、AGV の様子は送らない
+    }
+
+    [Fact]
+    public void 知らない中身は送らない()
+    {
+        Assert.Null(ScreenAccess.Project(new("unknown", "中身"), [PermissionName.ViewMap, PermissionName.UserAdmin]));
     }
 }

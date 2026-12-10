@@ -1,5 +1,6 @@
 using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
@@ -97,5 +98,162 @@ public class WorkEquipmentSimulatorTests
     public void 入庫の間隔の既定は入庫しない()
     {
         Assert.Equal(TimeSpan.Zero, new SimulatorOptions().WorkEntryInterval);
+    }
+
+    // ---- 受け渡しの許可と、起動の知らせ ----
+
+    private static readonly DateTimeOffset Start = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DeviceSerialNumber Fr1 = new("FR0001");
+    private static readonly WorkId W1 = new("W-1");
+    private static readonly TransportId Transport = new(7);
+    private static readonly SimulatorOptions Options = new() { DeviceTransferDelay = TimeSpan.FromSeconds(10), WorkTakeOutDelay = TimeSpan.FromSeconds(30) };
+
+    /// <summary>仮の相手が知らせた受け渡しの完了を覚えておく。</summary>
+    private sealed class RecordingDesk : ITransferDesk
+    {
+        public List<(TransportId Transport, TransferSide Side, TransferredItems Transferred)> Completed { get; } = [];
+
+        public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken)
+        {
+            lock (Completed)
+            {
+                Completed.Add((transport, side, transferred));
+            }
+
+            return Task.FromResult(TransferReportResult.Delivered);
+        }
+    }
+
+    /// <summary>
+    /// 手で進める時計で、仮の相手を用意する。ワークを扱う装置 FR0001、設定のあるローダー LD0001、設定のないローダー LD0002。
+    /// 後始末が呼ばれるたびに、そのときの「受け入れできる」の知らせの数を覚える（完了のあとの後始末より、あとに知らせることを確かめるため）。
+    /// </summary>
+    private static async Task<(WorkEquipmentSimulator Simulator, IWorkLedger Ledger, RecordingDesk Desk, FakeTimeProvider Clock, List<int> AcceptancesAtAfterNotified)> SetupTransfersAsync()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var equipment = InMemoryEquipment.Create();
+        var panels = new HashSet<PanelId> { new("L1"), new("L2"), new("D1") };
+        var settings = InMemoryWorks.Create(equipment);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
+        await equipment.AddAsync(new LoaderRegistration(Ld2, new PanelId("L2")), panels, Token);
+        await equipment.AddAsync(new DeviceRegistration(Fr1, new PanelId("D1"), new DeviceKind("FR")), panels, Token);
+        Assert.Equal(WorkSettingChangeResult.Saved, await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+        var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), clock);
+        var desk = new RecordingDesk();
+        var acceptances = new List<int>();
+        var simulator = new WorkEquipmentSimulator(Options, clock, NullLogger<WorkEquipmentSimulator>.Instance);
+        simulator.Attach(desk, ledger, settings, _ =>
+        {
+            lock (acceptances)
+            {
+                acceptances.Add(ledger.Acceptances().Count);
+            }
+
+            return Task.CompletedTask;
+        });
+        return (simulator, ledger, desk, clock, acceptances);
+    }
+
+    private static async Task AdvanceAsync(WorkEquipmentSimulator simulator, FakeTimeProvider clock, TimeSpan by)
+    {
+        clock.Advance(by);
+        await simulator.WhenIdleAsync();
+    }
+
+    [Fact]
+    public async Task 装置で積む許可には受け渡しの待ち時間のあとに完了を知らせ後始末のあとにその装置が受け入れできると知らせる()
+    {
+        var (simulator, ledger, desk, clock, acceptancesAtAfterNotified) = await SetupTransfersAsync();
+        using var _ = simulator;
+
+        await simulator.GrantTransferAsync(TransferPartner.Device(Fr1), Transport, TransferSide.Load, new WorkTransferContents(W1), Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(9));
+        Assert.Empty(desk.Completed);
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
+
+        Assert.Equal([(Transport, TransferSide.Load, new WorkTransferred(W1))], desk.Completed);
+        Assert.Equal([WorkAcceptor.Device(Fr1)], ledger.Acceptances().Select(a => a.Acceptor)); // ワークを運び出したので、次を受け入れられる
+        Assert.Equal([0, 1], acceptancesAtAfterNotified); // 完了のイベントを届け終えてから「受け入れできる」を知らせ、そのあとにも後始末を呼ぶ
+    }
+
+    [Fact]
+    public async Task 装置に降ろす許可には完了だけを知らせ受け入れできるとは知らせない()
+    {
+        var (simulator, ledger, desk, clock, _) = await SetupTransfersAsync();
+        using var disposing = simulator;
+
+        await simulator.GrantTransferAsync(TransferPartner.Device(Fr1), Transport, TransferSide.Unload, new WorkTransferContents(W1), Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
+
+        Assert.Equal([(Transport, TransferSide.Unload, new WorkTransferred(W1))], desk.Completed);
+        Assert.Empty(ledger.Acceptances());
+    }
+
+    [Fact]
+    public async Task ローダーに降ろす許可には完了を知らせ取り出す待ち時間のあとに取り出されたと出庫を受け入れできるを知らせる()
+    {
+        var (simulator, ledger, desk, clock, _) = await SetupTransfersAsync();
+        using var disposing = simulator;
+        await ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token); // 出庫したワークが、ローダーの上にある
+
+        await simulator.GrantTransferAsync(TransferPartner.Loader(Ld1), Transport, TransferSide.Unload, new WorkTransferContents(W1), Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
+        Assert.Equal([(Transport, TransferSide.Unload, new WorkTransferred(W1))], desk.Completed);
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(29));
+        Assert.Single(ledger.Works()); // まだ取り出していない
+        Assert.Empty(ledger.Acceptances());
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
+
+        Assert.Empty(ledger.Works()); // 取り出された
+        Assert.Equal([WorkAcceptor.Loader(Ld1)], ledger.Acceptances().Select(a => a.Acceptor));
+    }
+
+    [Fact]
+    public async Task ローダーから積む許可には完了だけを知らせ取り出されたとは知らせない()
+    {
+        var (simulator, ledger, desk, clock, _) = await SetupTransfersAsync();
+        using var disposing = simulator;
+        await ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token);
+
+        await simulator.GrantTransferAsync(TransferPartner.Loader(Ld1), Transport, TransferSide.Load, new WorkTransferContents(W1), Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(30));
+
+        Assert.Equal([(Transport, TransferSide.Load, new WorkTransferred(W1))], desk.Completed);
+        Assert.Single(ledger.Works());
+        Assert.Empty(ledger.Acceptances());
+    }
+
+    [Fact]
+    public async Task ワークの受け渡しでない中身の許可は呼び出しの誤りにする()
+    {
+        var (simulator, _, desk, clock, _) = await SetupTransfersAsync();
+        using var disposing = simulator;
+
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = simulator.GrantTransferAsync(TransferPartner.Device(Fr1), Transport, TransferSide.Load, new StationTransferContents([new ConsumableId("C-1")]), Token);
+        });
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10));
+
+        Assert.Empty(desk.Completed);
+    }
+
+    [Fact]
+    public async Task 起動の知らせではワークを扱う装置が受け入れできると設定のあるローダーが出庫を受け入れできるを知らせる()
+    {
+        var (simulator, ledger, _, _, _) = await SetupTransfersAsync();
+        using var disposing = simulator;
+
+        await simulator.AnnounceReadyAsync(Token);
+        await simulator.AnnounceReadyAsync(Token); // 重なっても、1回とみなされる
+
+        // 設定のないローダー LD0002 は知らせない
+        Assert.Equal([WorkAcceptor.Device(Fr1), WorkAcceptor.Loader(Ld1)], ledger.Acceptances().Select(a => a.Acceptor));
     }
 }
