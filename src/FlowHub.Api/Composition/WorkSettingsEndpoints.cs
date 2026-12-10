@@ -30,6 +30,8 @@ namespace FlowHub.Api.Composition;
 /// - ワークを運ぶキャリアの種類：<c>POST /configuration/work-carriers/{form}</c>（form は <c>framed</c> か <c>bare</c>。<c>{ "carrier" }</c>）。権限は、装置のワークの設定の変更。
 /// - 入庫の指定をするもと：<c>POST /configuration/work-designation-source</c>（<c>{ "source": "screen" | "upstream" }</c>）。権限は、レシピの変更。
 /// - 装置のワークの設定は、レシピで使っていて外せない・つながらなくなる形には変えられないとき <c>inUse</c>。
+/// - ローダーと装置を使うワーク（いる、戻る予定、行く予定）があって、ローダーを消せない・形を変えられない、装置のワークの設定を外せない・形を変えられないとき <c>usedByWorks</c>
+///   （受け渡しパネルと、置ける数・持てる数は変えられる）。
 /// - 名前が空、形が違う、持てる数が 1 未満、工程や装置がない：400（何も変えていない）。
 /// 構成の画面の閲覧と、操作ごとのパーミッションと CSRF トークンが必要。
 /// </remarks>
@@ -191,6 +193,7 @@ internal static partial class WorkSettingsEndpoints
                 WorkSettingChangeResult.NotFound => "notFound",
                 WorkSettingChangeResult.PanelUnavailable => "panelUnavailable",
                 WorkSettingChangeResult.InUse => "inUse",
+                WorkSettingChangeResult.UsedByWorks => "usedByWorks",
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             };
             LogDone(logger, operation, target, result);

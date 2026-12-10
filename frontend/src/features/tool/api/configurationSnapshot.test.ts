@@ -213,6 +213,23 @@ describe('configurationRequest（ワークの設定）', () => {
     );
   });
 
+  it('ワークが使っているローダーと装置の断りの知らせ', () => {
+    const loader = { id: 'LD0001', panel: 'L1', input: 'bare', output: 'framed', capacity: 3 } as const;
+    const setting = { device: 'FR0001', input: 'bare', output: 'framed', capacity: 1 } as const;
+    expect(configurationNotice({ kind: 'deleteLoader', id: 'LD0001' }, 'usedByWorks')).toBe(
+      'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした。',
+    );
+    expect(configurationNotice({ kind: 'editLoader', loader }, 'usedByWorks')).toBe(
+      'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした。',
+    );
+    expect(configurationNotice({ kind: 'deleteDeviceWork', device: 'FR0001' }, 'usedByWorks')).toBe(
+      'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした。',
+    );
+    expect(configurationNotice({ kind: 'editDeviceWork', setting }, 'usedByWorks')).toBe(
+      'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした。',
+    );
+  });
+
   it('同じ名前があるとき、見つからないときの知らせ', () => {
     expect(configurationNotice({ kind: 'addWorkSize', name: '12インチ' }, 'alreadyRegistered')).toBe('その名前のワークのサイズは、もう登録してあります。');
     expect(configurationNotice({ kind: 'deleteWorkSize', name: '12インチ' }, 'inUse')).toBe('そのサイズは、ワークが使っているので、消せませんでした。');

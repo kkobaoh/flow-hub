@@ -31,12 +31,16 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
     private volatile WorkLedgerSnapshot _ledger = WorkLedgerSnapshot.Empty;
 
-    /// <summary>ワークの設定に、サイズを使っているかを答える口をつなぐ（組み立てのとき。使っているサイズを消させない）。</summary>
+    /// <summary>
+    /// ワークの設定に、サイズと、ローダー・装置を使っているかを答える口をつなぐ（組み立てのとき。使っているサイズを消させず、
+    /// 使っているローダー・装置を消させない、形を変えさせない、ワークの設定を外させない）。
+    /// </summary>
     public void AttachToSettings()
     {
         if (settings is IWorkSettingsUsage usage)
         {
             usage.WatchSizeUsage(size => _ledger.Works.Any(w => w.Stage is WorkDesignated { Size: var used } && used == size));
+            usage.WatchPlaceUsage(place => _ledger.Uses(place));
         }
     }
 

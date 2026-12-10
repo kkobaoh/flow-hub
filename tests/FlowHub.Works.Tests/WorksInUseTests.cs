@@ -1,0 +1,101 @@
+using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Works.Application;
+using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
+
+namespace FlowHub.Works.Tests;
+
+/// <summary>
+/// ワークを使っているローダーと装置の設定のテスト（docs/domain.md「ワークを使っているローダーと装置の設定」）。
+/// そのローダー・装置を使うワーク（いる、戻る予定、行く予定）があるあいだは、消す・形を変える・ワークの設定を外すことを断る。
+/// </summary>
+public class WorksInUseTests
+{
+    private static readonly LoaderSerialNumber Ld1 = WorkSite.Ld1;
+    private static readonly DeviceSerialNumber Fr1 = WorkSite.Fr1; // そのまま → フレーム
+    private static readonly DeviceSerialNumber Dc1 = WorkSite.Dc1; // フレーム → フレーム
+    private static readonly PanelId LoaderPanel = new("L1");
+    private static readonly DateTimeOffset Start = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>いつもの現場に、そのワークを置いたワークの記録を開き、ワークの設定に「使っているか」を答える口をつなぐ。</summary>
+    private static async Task<(WorkSite Site, WorkLedger Ledger)> SetupAsync(params WorkRecord[] works)
+    {
+        var site = await WorkSite.StandardAsync(Token);
+        var (ledger, _) = await site.OpenLedgerAsync(works, new RecordingPublisher(), new FakeTimeProvider(Start), Token);
+        ledger.AttachToSettings();
+        return (site, ledger);
+    }
+
+    private static Task<WorkSettingChangeResult> UpdateLoaderAsync(WorkSite site, LoaderWorkSetting setting, PanelId? panel = null) =>
+        site.Settings.UpdateLoaderAsync(new LoaderRegistration(Ld1, panel ?? LoaderPanel), setting, site.Panels, Token);
+
+    [Fact]
+    public async Task ワークがいるローダーは消せず形も変えられないがパネルと置ける数は変えられワークがいなくなれば消せる()
+    {
+        var (site, ledger) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation()));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveLoaderAsync(Ld1, Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Framed, WorkForm.Framed, 2)));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2)));
+        Assert.Equal(new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Assert.IsType<LoaderConfigured>(Assert.Single(site.Settings.Loaders()).Setting).Setting);
+        Assert.Contains(site.Devices.ListLoaders(), l => l.SerialNumber == Ld1); // 登録も残る
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3)));
+
+        await ledger.RemoveAsync(new WorkId("W-1"), Token);
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveLoaderAsync(Ld1, Token));
+    }
+
+    [Fact]
+    public async Task ワークが戻る予定のローダーは消せない()
+    {
+        // 入庫したローダー LD0001 へ出庫する（いまは DC0001 の上で、最後の工程が終わった）
+        var (site, _) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveLoaderAsync(Ld1, Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2)));
+    }
+
+    [Fact]
+    public async Task ワークが入庫したローダーを消すのを断るので指定は止まらない()
+    {
+        var (site, ledger) = await SetupAsync();
+        await site.Settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
+        await site.Settings.AddRecipeAsync(WorkSite.R1, Token);
+        var entered = Assert.IsType<WorkEntered>(await ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveLoaderAsync(Ld1, Token));
+
+        Assert.Equal(DesignationResult.Designated, await ledger.DesignateAsync(entered.Work, WorkSite.R1.Id, new WorkSizeId("12インチ"), WorkPriority.None, Token));
+    }
+
+    [Fact]
+    public async Task ワークがいる装置と行く予定の装置はワークの設定を外せず形も変えられないが持てる数は変えられる()
+    {
+        // W-1 は FR0001 で加工中（次は DC0001 へ行く予定）
+        var (site, ledger) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Dc1, Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Framed, WorkForm.Framed, 1), Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 2), Token));
+        Assert.Equal([Dc1, Fr1], site.Settings.DeviceSettings().Select(d => d.Device));
+
+        await ledger.RemoveAsync(new WorkId("W-1"), Token);
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));
+    }
+
+    [Fact]
+    public async Task 終えた工程の装置にはワークがいなければ使っていない()
+    {
+        // W-1 は DC0001 で最後の工程を終えた（FR0001 の工程は終わり、もう行かない）
+        var (site, _) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Dc1, Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));
+    }
+}

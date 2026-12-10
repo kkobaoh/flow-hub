@@ -85,6 +85,12 @@ internal interface IWorkSettingsUsage
 {
     /// <summary>そのサイズを使っているワークがあるかを答える口をつなぐ（使っているサイズは、消せない）。</summary>
     void WatchSizeUsage(Func<WorkSizeId, bool> isSizeInUse);
+
+    /// <summary>
+    /// そのローダーか装置を使うワーク（いる、戻る予定、行く予定）があるかを答える口をつなぐ
+    /// （使っているローダーは消せず、形を変えられない。使っている装置は、ワークの設定を外せず、形を変えられない）。
+    /// </summary>
+    void WatchPlaceUsage(Func<WorkAcceptor, bool> isPlaceInUse);
 }
 
 internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
@@ -93,10 +99,19 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     /// <summary>そのサイズを使っているワークがあるか（ワークの記録がつなぐ。つなぐまでは、使っていないものとする）。</summary>
     private volatile Func<WorkSizeId, bool> _isSizeInUse = _ => false;
 
+    /// <summary>そのローダーか装置を使うワークがあるか（ワークの記録がつなぐ。つなぐまでは、使っていないものとする）。</summary>
+    private volatile Func<WorkAcceptor, bool> _isPlaceInUse = _ => false;
+
     public void WatchSizeUsage(Func<WorkSizeId, bool> isSizeInUse)
     {
         ArgumentNullException.ThrowIfNull(isSizeInUse);
         _isSizeInUse = isSizeInUse;
+    }
+
+    public void WatchPlaceUsage(Func<WorkAcceptor, bool> isPlaceInUse)
+    {
+        ArgumentNullException.ThrowIfNull(isPlaceInUse);
+        _isPlaceInUse = isPlaceInUse;
     }
 
     /// <summary>装置の登録で、装置を使っている相手としての名前。</summary>
@@ -311,7 +326,7 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
         return ChangeAsync(
             async current =>
             {
-                if (!current.Devices.Any(d => d.Device == setting.Device))
+                if (current.Devices.FirstOrDefault(d => d.Device == setting.Device) is not { } before)
                 {
                     return (WorkSettingChangeResult.NotFound, current);
                 }
@@ -319,6 +334,12 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                 if (BreaksRecipes(setting, current))
                 {
                     return (WorkSettingChangeResult.InUse, current);
+                }
+
+                // ワークが使っている装置は、形を変えない（持てる数は変えられる。ワークの記録は、ロックを取らずに読める写し）
+                if ((before.Input != setting.Input || before.Output != setting.Output) && _isPlaceInUse(WorkAcceptor.Device(setting.Device)))
+                {
+                    return (WorkSettingChangeResult.UsedByWorks, current);
                 }
 
                 await repository.SaveDeviceSettingAsync(setting, cancellationToken).ConfigureAwait(false);
@@ -341,6 +362,12 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                 if (current.Recipes.Any(r => r.Uses(device)))
                 {
                     return (WorkSettingChangeResult.InUse, current);
+                }
+
+                // ワークが使っている装置は、ワークの設定を外さない（ワークの記録は、ロックを取らずに読める写し）
+                if (_isPlaceInUse(WorkAcceptor.Device(device)))
+                {
+                    return (WorkSettingChangeResult.UsedByWorks, current);
                 }
 
                 await repository.DeleteDeviceSettingAsync(device, cancellationToken).ConfigureAwait(false);

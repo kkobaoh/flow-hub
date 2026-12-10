@@ -79,6 +79,14 @@ internal sealed partial class WorkSettingsService
                     return new LoaderFinished(WorkSettingChangeResult.NotFound, current);
                 }
 
+                // ワークが使っているローダーは、形を変えない（受け渡しパネルと置ける数は変えられる。ワークの記録は、ロックを取らずに読める写し）
+                if (current.Loaders.TryGetValue(loader.SerialNumber, out var beforeSetting)
+                    && (beforeSetting.Input != setting.Input || beforeSetting.Output != setting.Output)
+                    && _isPlaceInUse(WorkAcceptor.Loader(loader.SerialNumber)))
+                {
+                    return new LoaderFinished(WorkSettingChangeResult.UsedByWorks, current);
+                }
+
                 var panelChanged = before.TransferPanel != loader.TransferPanel;
                 if (panelChanged && Refusal(await devices.UpdateAsync(loader, availablePanels, cancellationToken).ConfigureAwait(false)) is { } refusal)
                 {
@@ -116,6 +124,12 @@ internal sealed partial class WorkSettingsService
                 if (devices.Find(loader) is not RegisteredLoader)
                 {
                     return new LoaderFinished(WorkSettingChangeResult.NotFound, current);
+                }
+
+                // ワークが使っているローダーは、消さない（ワークの記録は、ロックを取らずに読める写し）
+                if (_isPlaceInUse(WorkAcceptor.Loader(loader)))
+                {
+                    return new LoaderFinished(WorkSettingChangeResult.UsedByWorks, current);
                 }
 
                 await repository.DeleteLoaderSettingAsync(loader, cancellationToken).ConfigureAwait(false);

@@ -28,6 +28,13 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
     /// <summary>そのワークの記録を外す。</summary>
     public WorkLedgerSnapshot Without(WorkId work) => this with { Works = [.. Works.Where(w => w.Id != work)] };
 
+    /// <summary>その相手（ローダーか装置）を使うワーク（いる、戻る予定、行く予定）があるか（<see cref="AcceptorKind.IsUsedBy"/>）。</summary>
+    public bool Uses(WorkAcceptor place)
+    {
+        var kind = AcceptorKind.Of(place);
+        return Works.Any(w => kind.IsUsedBy(w, Reservations.FirstOrDefault(r => r.Work == w.Id)?.Acceptor));
+    }
+
     /// <summary>そのワークの予約を解く（知らせは、ほかのワークが使える）。</summary>
     public WorkLedgerSnapshot ReleasingReservationOf(WorkId work) => this with { Reservations = [.. Reservations.Where(r => r.Work != work)] };
 }

@@ -40,10 +40,29 @@ internal abstract record AcceptorKind
     /// <summary>受け渡しの許可を出す相手（Equipment の受け渡しの窓口へ渡す形）。</summary>
     public abstract TransferPartner Partner();
 
+    /// <summary>
+    /// そのワークが、この相手を使うか（この相手のところにいる、戻る予定、行く予定）。使うワークがあるあいだは、この相手を消したり、形を変えたり、
+    /// ワークの設定を外したりしない（docs/domain.md「ワークを使っているローダーと装置の設定」）。
+    /// </summary>
+    /// <param name="reserved">そのワークが予約した運ぶ先（なければ null）。</param>
+    public bool IsUsedBy(WorkRecord work, WorkAcceptor? reserved)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return (reserved is not null && Of(reserved) == this) || IsUsedByRecord(work);
+    }
+
+    /// <summary>ワークの記録（所在と、入庫したローダー、写したレシピ）から見て、この相手を使うか。</summary>
+    private protected abstract bool IsUsedByRecord(WorkRecord work);
+
     /// <summary>装置：降ろしたら加工中。積めるのは、加工が終わったワーク。</summary>
     private sealed record DeviceAcceptorKind(DeviceSerialNumber Device) : AcceptorKind
     {
         public override string Correlation => $"device:{Device}";
+
+        /// <summary>この装置の上にいるか、レシピのまだ終わっていない工程に、この装置があるか（行く予定）。</summary>
+        private protected override bool IsUsedByRecord(WorkRecord work) =>
+            (work.Location is OnDevice { Device: var at } && at == Device)
+            || (work.Stage is WorkDesignated designated && designated.Recipe.Steps.Skip(designated.CompletedSteps).Any(step => step.Devices.Any(d => d.Device == Device)));
 
         public override WorkLocation Delivered() => new OnDevice(Device, DeviceWorkPhase.Processing);
 
@@ -56,6 +75,10 @@ internal abstract record AcceptorKind
     private sealed record LoaderAcceptorKind(LoaderSerialNumber Loader) : AcceptorKind
     {
         public override string Correlation => $"loader:{Loader}";
+
+        /// <summary>このローダーの上にいるか、このローダーから入庫した（出庫は入庫したローダーへ戻す。戻る予定）か。</summary>
+        private protected override bool IsUsedByRecord(WorkRecord work) =>
+            (work.Location is OnLoader { Loader: var at } && at == Loader) || work.EntryLoader == Loader;
 
         public override WorkLocation Delivered() => new OnLoader(Loader);
 

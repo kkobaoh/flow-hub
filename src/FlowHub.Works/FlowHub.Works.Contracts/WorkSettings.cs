@@ -208,6 +208,12 @@ public enum WorkSettingChangeResult
 
     /// <summary>使っているので、外せない・消せない（レシピで使っている装置のワークの設定、ワークが使っているサイズ。形を変えると、レシピの形がつながらなくなるときも）。</summary>
     InUse,
+
+    /// <summary>
+    /// そのローダーか装置を使うワーク（いる、戻る予定、行く予定）があるので、消せない・形を変えられない・ワークの設定を外せない
+    /// （docs/domain.md「ワークを使っているローダーと装置の設定」）。
+    /// </summary>
+    UsedByWorks,
 }
 
 /// <summary>

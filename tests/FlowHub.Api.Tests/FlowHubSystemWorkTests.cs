@@ -183,6 +183,37 @@ public sealed class FlowHubSystemWorkTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task ワークを使うローダーと装置は消さず形を変えずワークの設定を外さずわけを返す()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await OperateAsync(client, "/configuration/device-work-settings", """{ "serialNumber": "AA0001", "input": "bare", "output": "framed", "capacity": 1 }""");
+        await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "cut" }]] }""");
+        await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
+        await system.WorkSettings.AddLoaderAsync(new LoaderRegistration(new LoaderSerialNumber("LD0001"), new PanelId("Z")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("Z") }, Token);
+        await system.WorkLedger.ReportEnteredAsync(new LoaderSerialNumber("LD0001"), ReadWorkId.Of(new WorkId("W-1")), Token);
+        await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }""");
+        var recipeDeleted = await OperateAsync(client, "/configuration/recipes/R1/delete", "{}"); // ワークは、写したレシピで AA0001 へ行く予定
+
+        var deleteLoader = await OperateAsync(client, "/configuration/loaders/LD0001/delete", "{}");
+        var editLoader = await OperateAsync(client, "/configuration/loaders/LD0001/edit", """{ "panel": "Z", "input": "framed", "output": "framed", "capacity": 2 }""");
+        var deleteSetting = await OperateAsync(client, "/configuration/device-work-settings/AA0001/delete", "{}");
+        var editSetting = await OperateAsync(client, "/configuration/device-work-settings/AA0001/edit", """{ "input": "framed", "output": "framed", "capacity": 1 }""");
+        var editCapacity = await OperateAsync(client, "/configuration/device-work-settings/AA0001/edit", """{ "input": "bare", "output": "framed", "capacity": 2 }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), recipeDeleted);
+        Assert.Equal((HttpStatusCode.OK, "usedByWorks"), deleteLoader);
+        Assert.Equal((HttpStatusCode.OK, "usedByWorks"), editLoader);
+        Assert.Equal((HttpStatusCode.OK, "usedByWorks"), deleteSetting);
+        Assert.Equal((HttpStatusCode.OK, "usedByWorks"), editSetting);
+        Assert.Equal((HttpStatusCode.OK, "saved"), editCapacity);
+        Assert.Single(system.WorkSettings.Loaders());
+    }
+
+    [Fact]
     public async Task 入庫したワークに指定し優先度を変え仮のIDを直して取り除ける()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

@@ -312,7 +312,7 @@ export type ConfigurationCommand =
 
 /**
  * 操作の結果（サーバーの ConfigurationEndpoints と同じ言葉）。
- * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting：断った（何も変えていない）。
+ * - saved：受け付けた。alreadyRegistered・notFound・inUse・panelUnavailable・slotsOccupied・exceedsStockerSetting・usedByWorks：断った（何も変えていない）。
  * - failed：応答がない、または思わない応答（やり直さない）。
  */
 export type ConfigurationResult =
@@ -327,6 +327,7 @@ export type ConfigurationResult =
   | 'kindRequired'
   | 'kindConflict'
   | 'recipeInvalid'
+  | 'usedByWorks'
   | Rejection
   | 'failed';
 
@@ -342,6 +343,7 @@ const SERVER_RESULTS = [
   'kindRequired',
   'kindConflict',
   'recipeInvalid',
+  'usedByWorks',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -505,6 +507,20 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return command.kind === 'editKind' || command.kind === 'editPlateType'
         ? 'プレートの置き場所の設定の個数の合計が、1枚に載る個数を超えるので、変えられませんでした。先に置き場所の設定を減らしてください。'
         : 'ストッカーの設定の個数の合計より、スロットが少なくなるので、減らせませんでした。先にストッカーの設定を減らしてください。';
+    case 'usedByWorks':
+      // ワークを使っているローダーと装置（いる、戻る予定、行く予定）。言い回しは、サイズの「ワークが使っているので、消せませんでした」に合わせる
+      switch (command.kind) {
+        case 'deleteLoader':
+          return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、消せませんでした。';
+        case 'editLoader':
+          return 'そのローダーは、ワークがいるか、ワークが戻る予定があるので、入庫する形か出庫する形を変えられませんでした。';
+        case 'deleteDeviceWork':
+          return 'その装置は、ワークがいるか、ワークが行く予定があるので、ワークの設定を外せませんでした。';
+        case 'editDeviceWork':
+          return 'その装置は、ワークがいるか、ワークが行く予定があるので、受け取る形か出す形を変えられませんでした。';
+        default:
+          return `その${what}は、ワークが使っているので、変えられませんでした。`;
+      }
     case 'recipeInvalid':
       return 'レシピに合わないところ（ワークを扱わない装置、種類のずれ、形のつながらない工程）があるので、保存できませんでした。表示を確かめてください。';
     case 'kindRequired':
