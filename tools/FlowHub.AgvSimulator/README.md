@@ -29,6 +29,7 @@ flowchart LR
     Clock["TimeProvider"]
     Layout["FlowHub.LayoutSimulator<br/>（SimulatedAgv を、HTTP を通さずに使う）"]
 
+    Program --> Clock
     Dev --> Program
     Program --> CommandLine
     CommandLine --> Options
@@ -250,7 +251,7 @@ classDiagram
 
 | クラス | 責務 |
 |---|---|
-| `Program` | 入り口。引数を読み、AGV ごとに `AgvRunner` を作って並べて動かします。Ctrl+C を、止める合図にします。 |
+| `Program` | 入り口。引数を読み、AGV ごとに `AgvRunner` を作って並べて動かします。Ctrl+C を、止める合図にします。ログの時刻も、AGV の動きと同じ `TimeProvider` から読みます。 |
 | `CommandLine` | 引数を読みます。`--config` の設定ファイルを読んでから、ほかの引数で上書きし、値を確かめます。ファイルを読む関数は外から渡します（テストでファイルを使わないため）。 |
 | `AgvSimulatorOptions` | 設定と既定値。`Validate` で範囲を確かめます。 |
 | `AgvRunner` | 1台を動かします。コマンドを取りに行く、時刻を進めて動作を終える、通知を送る、の3つを並べて行います。 |

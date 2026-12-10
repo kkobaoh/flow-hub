@@ -19,12 +19,14 @@ Console.CancelKeyPress += (_, e) =>
     stop.Cancel();
 };
 
-void Log(string message) => Console.WriteLine($"{DateTimeOffset.Now:HH:mm:ss} {message}");
+// 時刻は、AGV の動きもログも、同じ時計から読む
+var clock = TimeProvider.System;
+void Log(string message) => Console.WriteLine($"{clock.GetLocalNow():HH:mm:ss} {message}");
 
 using var http = new HttpClient { BaseAddress = options.Server, Timeout = Timeout.InfiniteTimeSpan }; // 時間切れは、やり取りごとに HttpAgvServer が決める
 Log($"{options.Server} に、{string.Join("、", options.Agvs)} をつなぎます（Ctrl+C で止める）。");
 var runners = options.Agvs.Select(id =>
-    new AgvRunner(id, new HttpAgvServer(http, id, HttpAgvServer.Timeouts.Default), options, TimeProvider.System, Log).RunAsync(stop.Token));
+    new AgvRunner(id, new HttpAgvServer(http, id, HttpAgvServer.Timeouts.Default), options, clock, Log).RunAsync(stop.Token));
 try
 {
     await Task.WhenAll(runners);
