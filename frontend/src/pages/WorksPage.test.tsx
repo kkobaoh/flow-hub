@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import { WorksPage, type WorksPageProps } from './WorksPage';
 import { initialRoles } from '../features/auth/permissions';
-import type { WorkView } from '../features/work/api/worksSnapshot';
+import { workNotice, type WorkView } from '../features/work/api/worksSnapshot';
 
 const entered = new Date('2026-12-08T09:00:00Z');
 const awaiting: WorkView = { id: 'TMP-000001', temporary: true, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entryLoader: 'LD0001', designation: null, enteredAt: entered, waitingSince: entered };
@@ -103,6 +103,20 @@ describe('WorksPage（ワーク）', () => {
     expect(onOperate).not.toHaveBeenCalled();
   });
 
+  it('ワークがないときは、空の表を出さず、そのことを出す', () => {
+    const { container } = setup({ works: [] });
+    expect(container.querySelector('table')).toBeNull();
+    expect(container.textContent).toContain('ワークはありません。ローダーに入庫すると、ここに出ます。');
+  });
+
+  it('パーミッションがなくて押せない操作は、その理由を出す', () => {
+    const viewer = setup({ permissions: initialRoles.閲覧のみ });
+    expect(viewer.container.textContent).toContain('ワークの操作には、操作権限が必要です（指定、優先度の変更、手直し、加工のリクエストの出し直し）。');
+
+    const operator = setup();
+    expect(operator.container.textContent).not.toContain('操作権限が必要です');
+  });
+
   it('閲覧だけのロールは操作できない', () => {
     const { container } = setup({ permissions: initialRoles.閲覧のみ });
     expect(byText(row(container, 'TMP-000001'), '指定する').disabled).toBe(true);
@@ -153,5 +167,10 @@ describe('WorksPage（異常のワークの手直し）', () => {
 
     const viewer = setup({ works: [needsCheck], permissions: initialRoles.閲覧のみ });
     expect(byText(row(viewer.container, 'W-N'), '加工のリクエストを出し直す').disabled).toBe(true);
+  });
+
+  it('加工のリクエストの出し直しが通ったら、装置が受けたことを出す', () => {
+    expect(workNotice('accepted', 'retryProcessing')).toBe('装置が、加工のリクエストを受けました。加工が始まるのを待ちます。');
+    expect(workNotice('accepted', 'designate')).toBeNull();
   });
 });

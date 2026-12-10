@@ -100,6 +100,17 @@ describe('RunSwitch', () => {
     expect(buttonByText(container, '停止').disabled).toBe(true);
   });
 
+  it('パーミッションがなくて押せないときは、その理由を出す', () => {
+    const both = render(<RunSwitch run="running" disabled={false} canStart={false} canStop={false} onStart={() => {}} onStop={() => {}} />);
+    expect(both.container.textContent).toContain('運転の切り替えには、操作権限が必要です。');
+
+    const stopOnly = render(<RunSwitch run="running" disabled={false} canStart={false} onStart={() => {}} onStop={() => {}} />);
+    expect(stopOnly.container.textContent).toContain('スタートには、操作権限が必要です。');
+
+    const all = render(<RunSwitch run="running" disabled={false} onStart={() => {}} onStop={() => {}} />);
+    expect(all.container.textContent).not.toContain('操作権限が必要です');
+  });
+
   it('確かめる画面を開いているあいだに、ほかの人が先に切り替えたら、確かめる画面を閉じて送らない', () => {
     const onStop = vi.fn();
     const { container, rerender } = render(<RunSwitch run="running" disabled={false} onStart={() => {}} onStop={onStop} />);

@@ -283,13 +283,17 @@ export async function sendWorkCommand(baseUrl: string, command: WorkCommand, tim
   return postSessionOperation(baseUrl, path, timeoutMs, body, SERVER_RESULTS);
 }
 
-/** 画面に出す、操作の結果の知らせ（受け付けたときは null）。 */
-export function workNotice(result: WorkResult): string | null {
+/**
+ * 画面に出す、操作の結果の知らせ（受け付けたときは null）。
+ * 加工のリクエストの出し直しは、装置が受けたことも出す（結果を出す決まり。docs/screens.md「10 ワーク」）。
+ */
+export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): string | null {
   switch (result) {
+    case 'accepted':
+      return kind === 'retryProcessing' ? '装置が、加工のリクエストを受けました。加工が始まるのを待ちます。' : null;
     case 'designated':
     case 'saved':
     case 'corrected':
-    case 'accepted':
       return null;
     case 'notAbnormal':
       return 'そのワークは、所在不明・AGV の中・要確認ではないので、所在を直せませんでした。表示を確かめてください。';

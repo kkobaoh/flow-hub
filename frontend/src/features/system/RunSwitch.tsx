@@ -44,6 +44,15 @@ export function RunSwitch({ run, disabled, canStart = true, canStop = true, onSt
   }
   const texts = asking ? confirmTexts[asking] : null;
   const running = run === 'running';
+  // パーミッションがなくて押せないときは、そのわけを切り替えのそばに出す
+  const permissionNote =
+    !canStart && !canStop
+      ? '運転の切り替えには、操作権限が必要です。'
+      : !canStart
+        ? 'スタートには、操作権限が必要です。'
+        : !canStop
+          ? '停止には、操作権限が必要です。'
+          : null;
 
   return (
     <>
@@ -68,6 +77,7 @@ export function RunSwitch({ run, disabled, canStart = true, canStop = true, onSt
           停止
         </button>
       </div>
+      {permissionNote !== null && <p className="m-0 mt-1 max-w-60 rounded-md bg-paper/90 px-2 py-1 text-right text-xs text-graphite">{permissionNote}</p>}
       {asking && texts && (
         <ConfirmDialog
           title={texts.title}

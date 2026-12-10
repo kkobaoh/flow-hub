@@ -421,7 +421,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             designationSource={server.works.snapshot.designationSource}
             permissions={permissions}
             offline={offline}
-            onOperate={async (command) => workNotice(await link.operateWorks(command))}
+            onOperate={async (command) => workNotice(await link.operateWorks(command), command.kind)}
           />
         );
       case 'users':
