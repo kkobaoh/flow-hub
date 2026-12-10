@@ -1,0 +1,233 @@
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
+
+namespace FlowHub.Consumables.Application;
+
+/// <summary>
+/// 受け渡しの許可と完了。配車から頼まれた許可の中身を決めて窓口（<see cref="ITransferDesk"/>）へ出し、完了の知らせで所在を変えて配車に伝える。
+/// </summary>
+/// <remarks>
+/// 装置のストッカーとの受け渡しはここで決め、プレートの受け渡しは <see cref="PlateLogistics"/>、ステーションとの受け渡しは <see cref="StationDesk"/> に任せる。
+/// ロックの中では許可を決めて通信をためるだけにし、通信はロックを外してから送る。
+/// </remarks>
+internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOutbound outbound, IDispatchingService dispatching, ITransferDesk transfers, StationDesk stationDesk, PlateLogistics plates)
+{
+    /// <summary>
+    /// 配車から、搬送の許可を出してほしいと頼まれた。消耗品の搬送なら、装置やステーションに許可を出す。
+    /// 装置で降ろすときは、空いているうち番号が一番小さいスロットを入れ先に決めて渡す。
+    /// </summary>
+    internal async Task OnTransferPermissionRequestedAsync(TransferPermissionRequested requested, CancellationToken cancellationToken)
+    {
+        if (requested.Requester != ConsumablesTransports.Requester)
+        {
+            return; // ほかのコンテキストが頼んだ搬送
+        }
+
+        // ロックの中では、状態を進めて出す許可を決めるだけにし、通信はロックを外してから行う
+        var outbox = new List<OutboundCall>();
+        var refused = await state.LockedAsync(() => DecidePermission(requested, outbox), cancellationToken).ConfigureAwait(false);
+
+        await outbound.SendAsync(outbox, $"transport:{requested.Transport}", cancellationToken).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            await outbound.PublishAsync(refused, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 許可を断った搬送の、許可を判断し直す（画面から。ユーザーがストッカーを直したあと）。許可できれば装置へ出す。
+    /// また断っても、画面の通知は重ねて出さず、結果で返す（docs/domain.md「許可を断ったあとの頼み直し」）。
+    /// </summary>
+    public async Task<PermissionRetryResult> RetryTransferPermissionAsync(TransportId transport, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        var outbox = new List<OutboundCall>();
+        var result = await state.LockedAsync(() =>
+        {
+            // 配車の状態は、ロックの中で読む（読んでから判断するまでに変わらないように。ロックの順は、消耗品の管理 → 配車）
+            var readiness = state.Refused.ContainsKey(transport) ? dispatching.TransferReadinessOf(transport) : TransferReadiness.NotTransferring;
+            switch (readiness)
+            {
+                case TransferReadiness.NotTransferring:
+                    return PermissionRetryResult.NotRefused;
+                case TransferReadiness.SystemStopped or TransferReadiness.Paused or TransferReadiness.Interrupted:
+                    return PermissionRetryResult.NotNow(readiness); // 停止中・一時停止・中断中は、許可を出さない
+                case TransferReadiness.Ready:
+                    var again = DecidePermission(state.Refused[transport].Requested, outbox);
+                    return again is null ? PermissionRetryResult.Granted : PermissionRetryResult.RefusedAgain(again.Reason, again.Consumables);
+                default:
+                    throw new InvalidOperationException($"知らない受け渡しの状態です：{readiness}");
+            }
+        }, cancellationToken).ConfigureAwait(false);
+
+        await outbound.SendAsync(outbox, $"transport:{transport}", cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>受け渡しの許可を断ったまま、受け渡し待ちの搬送（搬送の番号の順）。</summary>
+    public IReadOnlyList<RefusedTransfer> RefusedTransfers() => state.Locked(() =>
+        state.Refused.Values.Select(r => r.Refusal).OrderBy(r => r.Transport.Value).ToArray());
+
+    /// <summary>
+    /// 受け渡しの許可を決める（ロックの中で呼ぶ）。許可するなら、出す許可を <paramref name="outbox"/> にためる。
+    /// 断ったら、断ったことを覚え（頼み直せるように）、断った知らせを返す。許可したら、断ったことを忘れる。
+    /// </summary>
+    private TransferPermissionRefused? DecidePermission(TransferPermissionRequested requested, List<OutboundCall> outbox)
+    {
+        TransferPermissionRefused? refused = null;
+        {
+            var (device, station) = Endpoints.Parse(requested.Endpoint);
+            if (requested.CargoRefs is [var placedRef] && PlacedPlateCargo.TryParse(placedRef, out var plateDevice, out var platePlace))
+            {
+                plates.GrantPlateRecoveryTransfer(requested, plateDevice, platePlace, outbox);
+            }
+            else if (requested.CargoRefs is [var only] && PlateCargo.TryParse(only, out var plate))
+            {
+                plates.GrantPlateTransfer(requested, plate, outbox);
+            }
+            else
+            {
+                var cargo = requested.CargoRefs.Select(value => new ConsumableId(value)).ToArray();
+                if (device is { } deviceId)
+                {
+                    switch (SlotPlanner.Decide(state.Layout(deviceId), requested.Side, cargo, state.Ledger.Items, state.Pending.Values))
+                    {
+                        case SlotsDecided { Slots: var slots }:
+                            state.Pending[requested.Transport] = new PendingTransfer(new TransferEnd.Stocker(deviceId, slots.ToDictionary(s => s.Consumable, s => s.Slot)), requested.Side, cargo);
+                            outbox.Add(new OutboundCall(new DevicePartner(deviceId), ExternalCall.TransferPermission, ct => transfers.GrantAsync(ConsumablesTransports.Requester, TransferPartner.Device(deviceId), requested.Transport, requested.Side, new StockerTransferContents(slots), ct)));
+                            break;
+                        case SlotsRefused refusal:
+                            // 許可を出さない（搬送は受け渡し待ちのまま止まる）
+                            refused = new TransferPermissionRefused(
+                                EventMetadata.Start($"transport:{requested.Transport}", state.Time), requested.Transport, deviceId, refusal.Reason, refusal.Consumables);
+                            break;
+                        default:
+                            throw new InvalidOperationException("想定していないスロットの決め方の結果です。");
+                    }
+                }
+                else
+                {
+                    stationDesk.GrantTransfer(requested, station!, requested.Side, cargo, plate: null, outbox);
+                }
+            }
+        }
+
+        if (refused is null)
+        {
+            state.Refused.Remove(requested.Transport);
+        }
+        else
+        {
+            state.Refused[requested.Transport] = (requested, new RefusedTransfer(refused.Transport, refused.Device, refused.Reason, refused.Consumables));
+        }
+
+        return refused;
+    }
+
+    /// <summary>
+    /// 配車から、割り当てたあとの搬送を取りやめたと知らされた。受け渡しの途中で中断した搬送を取りやめたなら
+    /// （装置やステーションが、どこまで出し入れしたかわからない）、受け渡しの許可を打ち切り、その消耗品を所在不明にする。
+    /// 消耗品の搬送でなければ扱わない。
+    /// </summary>
+    internal async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(canceled);
+        if (canceled.Requester != ConsumablesTransports.Requester)
+        {
+            return;
+        }
+
+        var abandoned = await state.LockedAsync(() =>
+        {
+            state.Refused.Remove(canceled.Transport); // 取りやめたので、もう頼み直せない
+            if (!canceled.CargoLost || !state.Pending.Remove(canceled.Transport, out var pending))
+            {
+                return false; // 許可を出していない（断った、など）
+            }
+
+            foreach (var id in pending.Expected.Where(state.Ledger.Contains))
+            {
+                state.MarkLost(id);
+            }
+
+            plates.AbandonPlateTransfer(pending);
+            plates.AbandonPlateRecoveryTransfer(pending);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (abandoned)
+        {
+            await outbound.PublishStockChangedAsync($"transport:{canceled.Transport}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 装置やステーションから、受け渡しの完了の通知が来た。通知の ID を正として所在を更新し、配車に伝える。
+    /// </summary>
+    /// <param name="transferred">出し入れした消耗品の ID。</param>
+    public async Task<TransferReport> ReportTransferCompletedAsync(
+        TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transferred);
+
+        var completed = await state.LockedAsync(() =>
+        {
+            if (!state.Pending.Remove(transport, out var pending))
+            {
+                if (state.CompletedTransfers.Contains(transport))
+                {
+                    // 同じ知らせが重なって届いた。もう所在を更新して配車にも伝えてあるので、何もしない
+                    return (TransferReport?)null;
+                }
+
+                throw new InvalidOperationException($"搬送 {transport} には、受け渡しの許可を出していません。");
+            }
+
+            state.CompletedTransfers.Add(transport);
+
+            var unknown = transferred.Where(id => !state.Ledger.Contains(id)).ToArray();
+
+            foreach (var id in transferred.Except(unknown))
+            {
+                var location = pending.LocationAfter(transport, id);
+                state.Put(state.Ledger[id] with { Location = location });
+                state.NoteArrival(id, location);
+                if (pending.IsAtDevice)
+                {
+                    state.Ledger.ForgetAfterDeviceTransfer(pending.Side, id);
+                }
+            }
+
+            // できる前に積んだプレートは、積んだものが中身（食い違いにはしない）
+            var expected = pending.Plate is not null && pending.Side == TransferSide.Load && pending.Expected.Count == 0 ? transferred : pending.Expected;
+            var finished = new TransferReport(
+                Missing: expected.Except(transferred).ToArray(),
+                Unexpected: transferred.Except(unknown).Except(expected).ToArray(),
+                UnknownIds: unknown);
+            plates.CompletePlateTransfer(pending, transferred);
+            plates.CompletePlateRecoveryTransfer(pending);
+            return finished;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (completed is not { } report)
+        {
+            return new TransferReport([], [], []);
+        }
+
+        await dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"transport:{transport}", cancellationToken).ConfigureAwait(false);
+        if (report.HasMismatch)
+        {
+            await outbound.PublishAsync(
+                new TransferMismatched(EventMetadata.Start($"transport:{transport}", state.Time), transport, report.Missing, report.Unexpected, report.UnknownIds),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return report;
+    }
+}

@@ -1,17 +1,23 @@
-using FlowHub.Consumables.Domain;
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
 /// <summary>
-/// 在庫の手入力（消耗品の検索の画面からの、登録・直す・消す）。
-/// 人が記録を現物に合わせるための操作なので、直したら要確認を外し、付いていた予約と指名を解く。
+/// 人が画面から記録を直す操作：在庫の手入力（消耗品の検索の画面からの、登録・直す・消す）と、届ける消耗品の指名。
+/// 手入力は、人が記録を現物に合わせるための操作なので、直したら要確認を外し、付いていた予約と指名を解く。
+/// 指名された消耗品は、その装置の不足を補うときに、先入れ先出しより先に使う。ほかの装置へは届けない。
 /// </summary>
 /// <remarks>
 /// AGV を割り当て済みの搬送の予約が付いているかは、搬送の要求を持つ搬送計画が確かめてから呼ぶ。
 /// 補充の入庫には数えない（補充の入庫は、ステーションが ID を読み取ったときだけ数える）。
 /// </remarks>
-public sealed partial class ConsumablesService
+internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound outbound)
 {
     /// <summary>
     /// 消耗品を手入力で登録する。所在は、ステーションか、装置のストッカーの空いているスロット。
@@ -24,11 +30,11 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(by);
-        var result = await LockedAsync(() =>
+        var result = await state.LockedAsync(() =>
         {
-            var kind = VarietyKind(variety);
+            var kind = state.VarietyKind(variety);
             EnsureManualLocation(location);
-            if (_ledger.Contains(id))
+            if (state.Ledger.Contains(id))
             {
                 return ManualEntryResult.AlreadyRegistered;
             }
@@ -38,14 +44,14 @@ public sealed partial class ConsumablesService
                 return ManualEntryResult.SlotTaken;
             }
 
-            if (_replenishment.CancelExpectation(id))
+            if (state.Replenishment.CancelExpectation(id))
             {
-                _persistence.RemoveExpectedArrival(id);
+                state.Persistence.RemoveExpectedArrival(id);
             }
 
-            _ledger.Put(new ConsumableItem(id, variety, kind, condition, location));
-            Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
-            NoteArrival(id, location);
+            state.Ledger.Put(new ConsumableItem(id, variety, kind, condition, location));
+            state.Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
+            state.NoteArrival(id, location);
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -62,9 +68,9 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(by);
-        var result = await LockedAsync(() =>
+        var result = await state.LockedAsync(() =>
         {
-            var kind = VarietyKind(variety);
+            var kind = state.VarietyKind(variety);
             EnsureManualLocation(location);
             if (EditRefusal(id) is { } refusal)
             {
@@ -76,16 +82,16 @@ public sealed partial class ConsumablesService
                 return ManualEntryResult.SlotTaken;
             }
 
-            var before = _ledger[id];
-            _ledger.Put(before with { Variety = variety, Kind = kind, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded });
-            Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
-            _ledger.ReleaseAll(id);
-            _ledger.ForgetDesignation(id);
-            _replenishment.ForgetArrivedUnregistered(id);
+            var before = state.Ledger[id];
+            state.Ledger.Put(before with { Variety = variety, Kind = kind, Condition = condition, Location = location, Check = NeedsCheckReason.NotNeeded });
+            state.Record(id, [new ManuallyEdited(by, variety, condition, location), .. HistoryChanges.CheckChanges(before.Check, NeedsCheckReason.NotNeeded)]);
+            state.Ledger.ReleaseAll(id);
+            state.Ledger.ForgetDesignation(id);
+            state.Replenishment.ForgetArrivedUnregistered(id);
             if (before.Location != location)
             {
-                _ledger.ForgetArrival(id);
-                NoteArrival(id, location);
+                state.Ledger.ForgetArrival(id);
+                state.NoteArrival(id, location);
             }
 
             return ManualEntryResult.Saved;
@@ -101,19 +107,19 @@ public sealed partial class ConsumablesService
     public async Task<ManualEntryResult> DeleteManuallyAsync(ConsumableId id, OperatorName by, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(by);
-        var result = await LockedAsync(() =>
+        var result = await state.LockedAsync(() =>
         {
             if (EditRefusal(id) is { } refusal)
             {
                 return refusal;
             }
 
-            _ledger.ReleaseAll(id);
-            _ledger.ForgetDesignation(id);
-            _ledger.ForgetArrival(id);
-            _replenishment.ForgetArrivedUnregistered(id);
-            _ledger.Erase(id);
-            Record(id, [new ManuallyDeleted(by)]);
+            state.Ledger.ReleaseAll(id);
+            state.Ledger.ForgetDesignation(id);
+            state.Ledger.ForgetArrival(id);
+            state.Replenishment.ForgetArrivedUnregistered(id);
+            state.Ledger.Erase(id);
+            state.Record(id, [new ManuallyDeleted(by)]);
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -126,12 +132,12 @@ public sealed partial class ConsumablesService
     /// </summary>
     private ManualEntryResult? EditRefusal(ConsumableId id)
     {
-        if (!_ledger.TryFind(id, out var consumable))
+        if (!state.Ledger.TryFind(id, out var consumable))
         {
             return ManualEntryResult.NotFound;
         }
 
-        return consumable.Location is OnAgv or InProcessing or AtTransferUnit || _ledger.IsShipping(id)
+        return consumable.Location is OnAgv or InProcessing or AtTransferUnit || state.Ledger.IsShipping(id)
             ? ManualEntryResult.NotEditable
             : null;
     }
@@ -142,10 +148,10 @@ public sealed partial class ConsumablesService
         switch (location)
         {
             case AtStation at:
-                Station(at.Station);
+                state.Station(at.Station);
                 break;
             case InStocker stocker:
-                EnsureSlot(stocker.Device, stocker.Slot);
+                state.EnsureSlot(stocker.Device, stocker.Slot);
                 break;
             default:
                 throw new ArgumentException($"手入力で選べる所在は、ステーションか、装置のストッカーのスロットです（{location}）。", nameof(location));
@@ -154,8 +160,54 @@ public sealed partial class ConsumablesService
 
     /// <summary>手入力で選んだ所在がスロットで、そのスロットがほかの消耗品でふさがっているか。</summary>
     private bool IsSlotTaken(ConsumableLocation location, ConsumableId? except) =>
-        location is InStocker target && SlotPlanner.IsTaken(target, except, _ledger.Items, _pending.Values);
+        location is InStocker target && SlotPlanner.IsTaken(target, except, state.Ledger.Items, state.Pending.Values);
 
     private Task PublishIfSavedAsync(ManualEntryResult result, ConsumableId id, CancellationToken cancellationToken) =>
-        result == ManualEntryResult.Saved ? PublishStockChangedAsync($"manual:{id}", cancellationToken) : Task.CompletedTask;
+        result == ManualEntryResult.Saved ? outbound.PublishStockChangedAsync($"manual:{id}", cancellationToken) : Task.CompletedTask;
+
+    /// <summary>
+    /// 届ける消耗品を指名する。ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものに限る（登録されていないものも、指名できないものとして断る）。
+    /// </summary>
+    public DesignationResult Designate(DeviceSerialNumber device, ConsumableId id, OperatorName by) =>
+        state.Locked(() =>
+        {
+            ArgumentNullException.ThrowIfNull(by);
+            state.Layout(device);
+            if (!state.Ledger.Designate(id, device))
+            {
+                return DesignationResult.NotDesignatable;
+            }
+
+            state.Record(id, [new Designated(by, device)]);
+            return DesignationResult.Designated;
+        });
+
+    /// <summary>指名を取り消す。割り当て前かどうかは、搬送の要求を持つ搬送計画が確かめてから呼ぶ。</summary>
+    public void CancelDesignation(ConsumableId id, OperatorName by) =>
+        state.Locked(() =>
+        {
+            ArgumentNullException.ThrowIfNull(by);
+            if (state.Ledger.CancelDesignation(id, out var device))
+            {
+                state.Record(id, [new DesignationCanceled(by, device)]);
+            }
+        });
+
+    /// <summary>指名されているか（条件に合わなくなった指名は外れている）。</summary>
+    public bool IsDesignated(ConsumableId id) =>
+        state.Locked(() =>
+        {
+            state.ForgetInvalidDesignations();
+            return state.Ledger.IsDesignated(id);
+        });
+
+    /// <summary>
+    /// その装置へ届けるように指名された、その品種の消耗品のうち、予約していないもの（入庫した順）。
+    /// </summary>
+    public IReadOnlyList<ConsumableId> GetDesignated(DeviceSerialNumber device, VarietyId variety) =>
+        state.Locked(() =>
+        {
+            state.ForgetInvalidDesignations();
+            return state.Ledger.DesignatedFor(device, variety);
+        });
 }

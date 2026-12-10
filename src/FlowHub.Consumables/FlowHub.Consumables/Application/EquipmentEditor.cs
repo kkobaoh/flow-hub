@@ -1,8 +1,10 @@
-using FlowHub.Consumables.Domain;
-using FlowHub.Map;
-using FlowHub.Map.Contracts;
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
@@ -13,8 +15,9 @@ namespace FlowHub.Consumables.Application;
 /// <remarks>
 /// 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）は、呼ぶ側（組み立て）がマップから読んで渡す。
 /// 受け渡しパネルは、変えるときだけ確かめる（変えなければ、マップが変わっていても、ストッカーだけを変えられる）。
+/// 受け渡す相手の登録（Equipment）には、ロックの中で先に書く（ロックを取る順番は、消耗品の管理 → Equipment）。
 /// </remarks>
-public sealed partial class ConsumablesService
+internal sealed class EquipmentEditor(ConsumablesState state, ConfigurationEditor configuration, IDeviceRegistry? deviceRegistry, IStationRegistry? stationRegistry)
 {
     /// <summary>
     /// 装置を加える。ストッカーの設定はまだないので、不足も回収もない装置として判断の対象になる。
@@ -39,14 +42,14 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return ChangeConfigurationAsync($"device:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync($"device:{layout.Id}", async () =>
         {
-            if (_catalog.Devices.ContainsKey(layout.Id))
+            if (state.Catalog.Devices.ContainsKey(layout.Id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            if (!IsPanelAvailable(layout.TransferPanel, transferPanels))
+            if (!state.IsPanelAvailable(layout.TransferPanel, transferPanels))
             {
                 return ConfigurationChangeResult.PanelUnavailable;
             }
@@ -67,7 +70,7 @@ public sealed partial class ConsumablesService
 
             try
             {
-                _persistence.SaveDevice(layout);
+                state.Persistence.SaveDevice(layout);
             }
             catch (Exception saveFailure) when (deviceRegistry is not null)
             {
@@ -81,7 +84,7 @@ public sealed partial class ConsumablesService
                 return new DeviceRegistrationLeft(layout.Id, RegistrationDivergence.AddedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
-            _catalog.PutDevice(layout);
+            state.Catalog.PutDevice(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -105,38 +108,38 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return ChangeConfigurationAsync($"device:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync($"device:{layout.Id}", async () =>
         {
-            if (!_catalog.Devices.TryGetValue(layout.Id, out var before))
+            if (!state.Catalog.Devices.TryGetValue(layout.Id, out var before))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
             if (before.TransferPanel != layout.TransferPanel)
             {
-                if (IsDeviceInUse(layout.Id))
+                if (state.IsDeviceInUse(layout.Id))
                 {
                     return ConfigurationChangeResult.InUse;
                 }
 
-                if (!IsPanelAvailable(layout.TransferPanel, transferPanels))
+                if (!state.IsPanelAvailable(layout.TransferPanel, transferPanels))
                 {
                     return ConfigurationChangeResult.PanelUnavailable;
                 }
             }
 
             var kept = layout.AllSlots.ToHashSet();
-            if (OccupiedSlots(layout.Id).Any(slot => !kept.Contains(slot)))
+            if (state.OccupiedSlots(layout.Id).Any(slot => !kept.Contains(slot)))
             {
                 return ConfigurationChangeResult.SlotsOccupied;
             }
 
-            if (Enumerable.Range(layout.PlatePlaces + 1, Math.Max(0, before.PlatePlaces - layout.PlatePlaces)).Any(place => IsPlaceOccupied(layout.Id, place)))
+            if (Enumerable.Range(layout.PlatePlaces + 1, Math.Max(0, before.PlatePlaces - layout.PlatePlaces)).Any(place => state.IsPlaceOccupied(layout.Id, place)))
             {
                 return ConfigurationChangeResult.PlacesOccupied;
             }
 
-            if (_catalog.Settings.TryGetValue(layout.Id, out var setting) && setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
+            if (state.Catalog.Settings.TryGetValue(layout.Id, out var setting) && setting.Counts.Values.Sum() > layout.SlotsPerStocker.Sum())
             {
                 return ConfigurationChangeResult.ExceedsStockerSetting;
             }
@@ -162,7 +165,7 @@ public sealed partial class ConsumablesService
 
             try
             {
-                _persistence.SaveDevice(layout);
+                state.Persistence.SaveDevice(layout);
             }
             catch (Exception saveFailure) when (deviceRegistry is not null && registeredBefore is not null)
             {
@@ -177,13 +180,13 @@ public sealed partial class ConsumablesService
                 return new DeviceRegistrationLeft(layout.Id, RegistrationDivergence.ChangedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
-            _catalog.PutDevice(layout);
+            state.Catalog.PutDevice(layout);
             if (setting is not null && setting.Places.Keys.Any(place => !layout.HasPlace(place)))
             {
                 // 減った置き場所の設定も消す
                 var trimmed = setting.WithPlacesUpTo(layout.PlatePlaces);
-                _persistence.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places);
-                _catalog.PutSetting(layout.Id, trimmed);
+                state.Persistence.SaveStockerSetting(layout.Id, trimmed.Counts, trimmed.Priorities, trimmed.Places);
+                state.Catalog.PutSetting(layout.Id, trimmed);
             }
 
             return ConfigurationChangeResult.Saved;
@@ -195,14 +198,14 @@ public sealed partial class ConsumablesService
     /// 消耗品の設定を先に消し、そのあと装置の登録（Equipment）から消す（登録から消せなければ、消耗品の設定のない装置として登録に残り、失敗が呼び出した側へ伝わる）。
     /// </summary>
     public Task<ConfigurationChangeResult> DeleteDeviceAsync(DeviceSerialNumber device, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"device:{device}", async () =>
+        configuration.ChangeConfigurationAsync($"device:{device}", async () =>
         {
-            if (!_catalog.Devices.ContainsKey(device))
+            if (!state.Catalog.Devices.ContainsKey(device))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (IsDeviceInUse(device))
+            if (state.IsDeviceInUse(device))
             {
                 return ConfigurationChangeResult.InUse;
             }
@@ -213,10 +216,10 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.InUse;
             }
 
-            _persistence.DeleteDevice(device);
-            _catalog.RemoveDevice(device);
-            _catalog.RemoveSetting(device);
-            _setupErrors.Remove(device);
+            state.Persistence.DeleteDevice(device);
+            state.Catalog.RemoveDevice(device);
+            state.Catalog.RemoveSetting(device);
+            state.SetupErrors.Remove(device);
             if (deviceRegistry is not null
                 && await UndoRegistrationAsync(() => deviceRegistry.RemoveAsync(device, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {
@@ -252,14 +255,14 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return ChangeConfigurationAsync($"station:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync($"station:{layout.Id}", async () =>
         {
-            if (_catalog.Stations.ContainsKey(layout.Id))
+            if (state.Catalog.Stations.ContainsKey(layout.Id))
             {
                 return ConfigurationChangeResult.AlreadyRegistered;
             }
 
-            if (!IsPanelAvailable(layout.TransferPanel, transferPanels))
+            if (!state.IsPanelAvailable(layout.TransferPanel, transferPanels))
             {
                 return ConfigurationChangeResult.PanelUnavailable;
             }
@@ -272,7 +275,7 @@ public sealed partial class ConsumablesService
 
             try
             {
-                _persistence.SaveStation(layout);
+                state.Persistence.SaveStation(layout);
             }
             catch (Exception saveFailure) when (stationRegistry is not null)
             {
@@ -285,7 +288,7 @@ public sealed partial class ConsumablesService
                 return new StationRegistrationLeft(layout.Id, RegistrationDivergence.AddedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
-            _catalog.PutStation(layout);
+            state.Catalog.PutStation(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -298,9 +301,9 @@ public sealed partial class ConsumablesService
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(transferPanels);
-        return ChangeConfigurationAsync($"station:{layout.Id}", async () =>
+        return configuration.ChangeConfigurationAsync($"station:{layout.Id}", async () =>
         {
-            if (!_catalog.Stations.TryGetValue(layout.Id, out var before))
+            if (!state.Catalog.Stations.TryGetValue(layout.Id, out var before))
             {
                 return ConfigurationChangeResult.NotFound;
             }
@@ -310,19 +313,19 @@ public sealed partial class ConsumablesService
                 return ConfigurationChangeResult.Saved;
             }
 
-            if (before.Kinds.Except(layout.Kinds).Any(kind => IsKindInUseAt(layout.Id, kind)))
+            if (before.Kinds.Except(layout.Kinds).Any(kind => state.IsKindInUseAt(layout.Id, kind)))
             {
                 return ConfigurationChangeResult.InUse;
             }
 
             if (before.TransferPanel != layout.TransferPanel)
             {
-                if (IsStationInUse(layout.Id))
+                if (state.IsStationInUse(layout.Id))
                 {
                     return ConfigurationChangeResult.InUse;
                 }
 
-                if (!IsPanelAvailable(layout.TransferPanel, transferPanels))
+                if (!state.IsPanelAvailable(layout.TransferPanel, transferPanels))
                 {
                     return ConfigurationChangeResult.PanelUnavailable;
                 }
@@ -337,7 +340,7 @@ public sealed partial class ConsumablesService
 
             try
             {
-                _persistence.SaveStation(layout);
+                state.Persistence.SaveStation(layout);
             }
             catch (Exception saveFailure) when (registry is not null)
             {
@@ -351,7 +354,7 @@ public sealed partial class ConsumablesService
                 return new StationRegistrationLeft(layout.Id, RegistrationDivergence.ChangedWithoutSettings, new AggregateException(saveFailure, undoFailure), ConsumablesChanged: false);
             }
 
-            _catalog.PutStation(layout);
+            state.Catalog.PutStation(layout);
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
     }
@@ -361,21 +364,21 @@ public sealed partial class ConsumablesService
     /// （登録から消せなければ、消耗品の設定のないステーションとして登録に残り、ずれを知らせる）。
     /// </summary>
     public Task<ConfigurationChangeResult> DeleteStationAsync(StationSerialNumber station, CancellationToken cancellationToken) =>
-        ChangeConfigurationAsync($"station:{station}", async () =>
+        configuration.ChangeConfigurationAsync($"station:{station}", async () =>
         {
-            if (!_catalog.Stations.ContainsKey(station))
+            if (!state.Catalog.Stations.ContainsKey(station))
             {
                 return ConfigurationChangeResult.NotFound;
             }
 
-            if (IsStationInUse(station))
+            if (state.IsStationInUse(station))
             {
                 return ConfigurationChangeResult.InUse;
             }
 
-            _persistence.DeleteStation(station);
-            _stationPlates.ForgetStation(station);
-            _catalog.RemoveStation(station);
+            state.Persistence.DeleteStation(station);
+            state.StationPlates.ForgetStation(station);
+            state.Catalog.RemoveStation(station);
             if (stationRegistry is not null
                 && await UndoRegistrationAsync(() => stationRegistry.RemoveAsync(station, cancellationToken)).ConfigureAwait(false) is { } removeFailure)
             {
@@ -384,76 +387,4 @@ public sealed partial class ConsumablesService
 
             return ConfigurationChangeResult.Saved;
         }, cancellationToken);
-
-    /// <summary>画面に出す装置の構成（ロックの中で呼ぶ）。</summary>
-    private DeviceConfigurationView[] DeviceConfigurations() =>
-        _catalog.Devices.Values
-            .OrderBy(d => d.Id.Value, StringComparer.Ordinal)
-            .Select(d => new DeviceConfigurationView(d.Id, d.TransferPanel, d.SlotsPerStocker.ToArray(), OccupiedSlots(d.Id).Order().ToArray(), IsDeviceInUse(d.Id))
-            {
-                SlotRanks = d.SlotRanks,
-                PlatePlaces = d.PlatePlaces,
-                Registration = deviceRegistry?.Find(d.Id) ?? DeviceLookup.Unknown,
-            })
-            .ToArray();
-
-    /// <summary>画面に出すステーションの構成（ロックの中で呼ぶ）。</summary>
-    private StationConfigurationView[] StationConfigurations() =>
-        _catalog.Stations.Values
-            .OrderBy(s => s.Id.Value, StringComparer.Ordinal)
-            .Select(s => new StationConfigurationView(s.Id, s.TransferPanel, IsStationInUse(s.Id)) { Kinds = s.Kinds })
-            .ToArray();
-
-    /// <summary>公開中のマップの受け渡しパネルで、ほかの装置もステーションも使っていないか。</summary>
-    private bool IsPanelAvailable(PanelId panel, IReadOnlySet<PanelId> transferPanels) =>
-        transferPanels.Contains(panel)
-        && _catalog.Devices.Values.All(d => d.TransferPanel != panel)
-        && _catalog.Stations.Values.All(s => s.TransferPanel != panel);
-
-    /// <summary>
-    /// 装置が使われているか：その装置にある消耗品（ストッカー、加工部、受け渡し部、スロットにある所在不明）、
-    /// その装置へ届ける予約と指名、許可を出して完了を待っている受け渡しのどれかがある。
-    /// </summary>
-    private bool IsDeviceInUse(DeviceSerialNumber device)
-    {
-        ForgetInvalidDesignations();
-        return _ledger.Items.Any(c => c.Location switch
-            {
-                InStocker s => s.Device == device,
-                InProcessing p => p.Device == device,
-                AtTransferUnit u => u.Device == device,
-                LostInSlot u => u.Device == device,
-                OnPlate p => p.Device == device,
-                _ => false,
-            })
-            || _platePlaces.HasPlacedAt(device)
-            || _plateRequests.All.Any(r => r.Device == device)
-            || _ledger.HasDeliveryTo(device)
-            || _ledger.HasDesignationTo(device)
-            || _pending.Values.Any(p => p.IsAt(device));
-    }
-
-    /// <summary>
-    /// ステーションが使われているか：そのステーションにある消耗品、許可を出して完了を待っている受け渡し、
-    /// AGV が積んでいる消耗品、届ける予約と回収の予約のどれかがある（ステーションは1台だけなので、届ける・回収する搬送はどれもこのステーションにかかわる）。
-    /// </summary>
-    /// <summary>
-    /// その種類の消耗品が、そのステーションにあるか、届ける・返す予定があるか（扱える種類から外せるか）。
-    /// 返す先のステーションは、まだ記録していないので、その種類の回収の予約と、AGV に積んだものがあれば予定があるとみなす。
-    /// </summary>
-    private bool IsKindInUseAt(StationSerialNumber station, ConsumableKind kind) =>
-        _ledger.Items.Any(c => c.Kind == kind && (c.Location is AtStation at && at.Station == station || c.Location is OnAgv || _ledger.IsReservedForRecovery(c.Id)))
-        || _pending.Values.Any(p => p.IsAt(station));
-
-    private bool IsStationInUse(StationSerialNumber station) =>
-        _ledger.Items.Any(c => c.Location is AtStation at && at.Station == station || c.Location is OnAgv)
-        || _pending.Values.Any(p => p.IsAt(station))
-        || _ledger.HasDeliveries
-        || _ledger.HasRecoveries;
-
-    /// <summary>
-    /// 装置のふさがっているスロット（減らせない）：消耗品があるスロット（所在不明でスロットがわかっているものを含む）、
-    /// 届ける入れ先に決めたスロット、加工中の消耗品の元のスロット。
-    /// </summary>
-    private IReadOnlySet<SlotRef> OccupiedSlots(DeviceSerialNumber device) => SlotPlanner.Occupied(device, _ledger.Items, _pending.Values);
 }

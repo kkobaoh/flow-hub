@@ -1,25 +1,28 @@
+using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Consumables.Domain;
 using FlowHub.Consumables.Contracts;
+using FlowHub.Consumables.Domain;
+using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Map.Contracts;
 
 namespace FlowHub.Consumables.Application;
 
 /// <summary>
-/// 装置からの通知（加工部への取り込み、ストッカーに戻した、照合のエラー、交換の完了、段取り替えのリクエスト）。
+/// 装置からの知らせ（加工部への取り込み、ストッカーに入れた・戻した、プレートに戻した、照合のエラー、交換の完了、廃棄リクエスト、段取り替えのリクエスト）。
 /// 装置が現物を見て知らせてくるので、記録と食い違っても通知を正として所在を更新する。
 /// </summary>
-public sealed partial class ConsumablesService
+internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound outbound, IUpstreamGateway upstream, PlateLogistics plates)
 {
     /// <summary>
     /// 装置が、消耗品を加工部に取り込んだ（照合は装置で済んでいる）。中古品にして、元のスロットを覚える。
     /// </summary>
     public async Task<NotificationReport> ReportTakenIntoProcessingAsync(DeviceSerialNumber device, ConsumableId id, CancellationToken cancellationToken)
     {
-        var report = await LockedAsync(() =>
+        var report = await state.LockedAsync(() =>
         {
-            Layout(device);
-            var consumable = Consumable(id);
+            state.Layout(device);
+            var consumable = state.Consumable(id);
             var home = consumable.Location switch
             {
                 InStocker stocker when stocker.Device == device => ProcessingHome.AtSlot(stocker.Slot),
@@ -27,13 +30,13 @@ public sealed partial class ConsumablesService
                 _ => ProcessingHome.Unknown,
             };
 
-            Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) });
-            _ledger.ReleaseAll(id);
+            state.Put(consumable with { Condition = ConsumableCondition.Used, Location = new InProcessing(device, home) });
+            state.Ledger.ReleaseAll(id);
             return new NotificationReport(home == ProcessingHome.Unknown ? [id] : []);
         }, cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
-        await PublishMismatchAsync(device, DeviceReportKind.TakenIntoProcessing, report, cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishMismatchAsync(device, DeviceReportKind.TakenIntoProcessing, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -45,10 +48,10 @@ public sealed partial class ConsumablesService
     /// <exception cref="InvalidOperationException">装置か消耗品が登録されていないとき。</exception>
     public async Task<NotificationReport> ReportStoredInStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
     {
-        var report = await LockedAsync(() =>
+        var report = await state.LockedAsync(() =>
         {
-            EnsureSlot(device, slot);
-            var consumable = Consumable(id);
+            state.EnsureSlot(device, slot);
+            var consumable = state.Consumable(id);
             var mismatched = new List<ConsumableId>();
             var alreadyThere = consumable.Location is InStocker stocker && stocker.Device == device && stocker.Slot == slot;
             if (!alreadyThere && !(consumable.Location is AtTransferUnit unit && unit.Device == device))
@@ -56,18 +59,18 @@ public sealed partial class ConsumablesService
                 mismatched.Add(id);
             }
 
-            foreach (var other in AtSlot(device, slot).Where(c => c.Id != id).ToArray())
+            foreach (var other in state.AtSlot(device, slot).Where(c => c.Id != id).ToArray())
             {
-                MarkLost(other.Id);
+                state.MarkLost(other.Id);
                 mismatched.Add(other.Id);
             }
 
-            Put(_ledger[id] with { Location = new InStocker(device, slot) });
+            state.Put(state.Ledger[id] with { Location = new InStocker(device, slot) });
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
-        await PublishMismatchAsync(device, DeviceReportKind.StoredInStocker, report, cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishMismatchAsync(device, DeviceReportKind.StoredInStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -77,28 +80,28 @@ public sealed partial class ConsumablesService
     /// </summary>
     public async Task<NotificationReport> ReportReturnedToStockerAsync(DeviceSerialNumber device, ConsumableId id, SlotRef slot, CancellationToken cancellationToken)
     {
-        var report = await LockedAsync(() =>
+        var report = await state.LockedAsync(() =>
         {
-            EnsureSlot(device, slot);
-            var consumable = Consumable(id);
+            state.EnsureSlot(device, slot);
+            var consumable = state.Consumable(id);
             var mismatched = new List<ConsumableId>();
             if (consumable.Location is not InProcessing processing || processing.Device != device)
             {
                 mismatched.Add(id);
             }
 
-            foreach (var other in AtSlot(device, slot).Where(c => c.Id != id).ToArray())
+            foreach (var other in state.AtSlot(device, slot).Where(c => c.Id != id).ToArray())
             {
-                MarkLost(other.Id);
+                state.MarkLost(other.Id);
                 mismatched.Add(other.Id);
             }
 
-            Put(_ledger[id] with { Location = new InStocker(device, slot) });
+            state.Put(state.Ledger[id] with { Location = new InStocker(device, slot) });
             return new NotificationReport(mismatched);
         }, cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
-        await PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishMismatchAsync(device, DeviceReportKind.ReturnedToStocker, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -111,49 +114,49 @@ public sealed partial class ConsumablesService
     /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
     public async Task<NotificationReport> ReportReturnedToPlateAsync(DeviceSerialNumber device, ConsumableId id, int place, CancellationToken cancellationToken)
     {
-        var (report, unrecorded, recorded) = await LockedAsync(() =>
+        var (report, unrecorded, recorded) = await state.LockedAsync(() =>
         {
-            if (!Layout(device).HasPlace(place))
+            if (!state.Layout(device).HasPlace(place))
             {
                 throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
             }
 
-            var consumable = Consumable(id);
+            var consumable = state.Consumable(id);
             var mismatched = new List<ConsumableId>();
             if (consumable.Location is not InProcessing processing || processing.Device != device)
             {
                 mismatched.Add(id);
             }
 
-            var unrecorded = !_platePlaces.IsPlaced(device, place);
+            var unrecorded = !state.PlatePlaces.IsPlaced(device, place);
             if (unrecorded)
             {
-                if (PlateTypeOfSetting(device, place) is not { } plateType)
+                if (state.PlateTypeOfSetting(device, place) is not { } plateType)
                 {
                     // プレートの種類がわからないので、記録は直さない。戻した消耗品は、どこにあるかわからない（人が確かめる）
-                    MarkLost(id);
+                    state.MarkLost(id);
                     mismatched.Add(id);
                     return (new NotificationReport([.. mismatched.Distinct()]), true, false);
                 }
 
                 // 装置の知らせを正として、プレートがあるものとして記録を直す
-                _persistence.SavePlacedPlate(device, place, plateType);
-                _platePlaces.Place(device, place, plateType);
+                state.Persistence.SavePlacedPlate(device, place, plateType);
+                state.PlatePlaces.Place(device, place, plateType);
             }
 
-            Put(_ledger[id] with { Location = new OnPlate(device, place) });
+            state.Put(state.Ledger[id] with { Location = new OnPlate(device, place) });
             return (new NotificationReport(mismatched), unrecorded, unrecorded);
         }, cancellationToken).ConfigureAwait(false);
 
         if (unrecorded)
         {
-            await publisher.PublishAsync(
-                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", timeProvider), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
+            await outbound.PublishAsync(
+                new UnrecordedPlateReported(EventMetadata.Start($"plate:{device}:{place}", state.Time), device, place, recorded, UnrecordedPlateReport.ReturnedToPlate),
                 cancellationToken).ConfigureAwait(false);
         }
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
-        await PublishMismatchAsync(device, DeviceReportKind.ReturnedToPlate, report, cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishMismatchAsync(device, DeviceReportKind.ReturnedToPlate, report, cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -165,9 +168,9 @@ public sealed partial class ConsumablesService
     /// <param name="readId">装置が読み取った ID。未登録なら、品種のわからない消耗品として登録する。</param>
     public async Task ReportIdMismatchAsync(DeviceSerialNumber device, SlotRef slot, ConsumableId readId, CancellationToken cancellationToken)
     {
-        await LockedAsync(() => ReplaceAtSlot(device, slot, readId), cancellationToken).ConfigureAwait(false);
+        await state.LockedAsync(() => ReplaceAtSlot(device, slot, readId), cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -177,9 +180,9 @@ public sealed partial class ConsumablesService
     /// <param name="newId">交換後の消耗品の ID。未登録なら、品種のわからない消耗品として登録する。</param>
     public async Task ReportReplacedAsync(DeviceSerialNumber device, SlotRef slot, ConsumableId newId, CancellationToken cancellationToken)
     {
-        await LockedAsync(() => ReplaceAtSlot(device, slot, newId), cancellationToken).ConfigureAwait(false);
+        await state.LockedAsync(() => ReplaceAtSlot(device, slot, newId), cancellationToken).ConfigureAwait(false);
 
-        await PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -188,20 +191,20 @@ public sealed partial class ConsumablesService
     public async Task ReportSetupRequestedAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
     {
         // エラーを記録してから、ロックを外して上位システムに知らせる（通信に失敗しても、知らせたものとして扱う）
-        var isError = await LockedAsync(() =>
+        var isError = await state.LockedAsync(() =>
         {
-            Layout(device);
-            var included = _catalog.Settings.TryGetValue(device, out var setting) && setting.Includes(variety);
+            state.Layout(device);
+            var included = state.Catalog.Settings.TryGetValue(device, out var setting) && setting.Includes(variety);
             if (included)
             {
-                _setupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする
+                state.SetupErrors.Remove(device); // リクエストが通ったら、前のエラーは片付いたものとする
                 return false;
             }
 
-            if (!_setupErrors.TryGetValue(device, out var errors))
+            if (!state.SetupErrors.TryGetValue(device, out var errors))
             {
                 errors = [];
-                _setupErrors[device] = errors;
+                state.SetupErrors[device] = errors;
             }
 
             errors.Add(variety);
@@ -210,7 +213,7 @@ public sealed partial class ConsumablesService
 
         if (isError)
         {
-            await SendAsync(
+            await outbound.SendAsync(
                 [new OutboundCall(ExternalPartner.Upstream, ExternalCall.SetupError, ct => upstream.NotifySetupErrorAsync(device, variety, ct))],
                 $"device:{device}",
                 cancellationToken).ConfigureAwait(false);
@@ -222,22 +225,22 @@ public sealed partial class ConsumablesService
     /// </summary>
     private void ReplaceAtSlot(DeviceSerialNumber device, SlotRef slot, ConsumableId actual)
     {
-        EnsureSlot(device, slot);
-        var recorded = AtSlot(device, slot).ToArray();
-        var kind = _ledger.TryFind(actual, out var known)
+        state.EnsureSlot(device, slot);
+        var recorded = state.AtSlot(device, slot).ToArray();
+        var kind = state.Ledger.TryFind(actual, out var known)
             ? known.Kind
             : KindForUnknown(device, recorded);
 
         foreach (var lost in recorded.Where(c => c.Id != actual))
         {
-            MarkLost(lost.Id);
+            state.MarkLost(lost.Id);
         }
 
         var location = new LostInSlot(device, slot);
-        Put(known is not null
+        state.Put(known is not null
             ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
             : new ConsumableItem(actual, null, kind, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
-        _ledger.ReleaseAll(actual);
+        state.Ledger.ReleaseAll(actual);
     }
 
     /// <summary>
@@ -251,30 +254,36 @@ public sealed partial class ConsumablesService
             return known;
         }
 
-        var kinds = _catalog.Settings.TryGetValue(device, out var setting)
-            ? setting.Counts.Keys.Select(VarietyKind).Distinct().ToArray()
+        var kinds = state.Catalog.Settings.TryGetValue(device, out var setting)
+            ? setting.Counts.Keys.Select(state.VarietyKind).Distinct().ToArray()
             : [];
         return kinds.Length == 1
             ? kinds[0]
             : throw new InvalidOperationException($"装置 {device} の消耗品の種類が1つに決まらないので、未登録の消耗品をどのキャリアで運ぶか決められません。");
     }
 
-    /// <summary>そのスロットにあると記録されている消耗品（ストッカーにあるものと、現物がスロットにある所在不明のもの）。</summary>
-    private IEnumerable<ConsumableItem> AtSlot(DeviceSerialNumber device, SlotRef slot) =>
-        _ledger.Items.Where(c => c.Location == new InStocker(device, slot) || c.Location == new LostInSlot(device, slot));
-
-    /// <summary>所在不明にし、付いていた予約を解く。</summary>
-    private void MarkLost(ConsumableId id)
+    /// <summary>
+    /// 装置から、中古品の廃棄リクエストが来た。
+    /// </summary>
+    public async Task RequestDiscardAsync(DeviceSerialNumber device, ConsumableId id, CancellationToken cancellationToken)
     {
-        Put(_ledger[id] with { Location = new LostLocation() });
-        _ledger.ReleaseAll(id);
-    }
-
-    private void EnsureSlot(DeviceSerialNumber device, SlotRef slot)
-    {
-        if (!Layout(device).AllSlots.Contains(slot))
+        await state.LockedAsync(() =>
         {
-            throw new ArgumentOutOfRangeException(nameof(slot), slot, $"装置 {device} に、そのスロットはありません。");
-        }
+            switch (state.Consumable(id).Location)
+            {
+                case InStocker stocker when stocker.Device == device:
+                    state.Ledger.RequestDiscard(id, device);
+                    break;
+                case OnPlate plate when plate.Device == device:
+                    state.Ledger.RequestDiscard(id, device);
+                    plates.DecidePlateRecoveryIfAllDiscarded(plate);
+                    break;
+                default:
+                    throw new InvalidOperationException($"消耗品 {id} は装置 {device} のストッカーにありません。");
+            }
+
+        }, cancellationToken).ConfigureAwait(false);
+
+        await outbound.PublishStockChangedAsync($"device:{device}", cancellationToken).ConfigureAwait(false);
     }
 }
