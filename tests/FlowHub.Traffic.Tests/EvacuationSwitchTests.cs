@@ -22,11 +22,11 @@ public class EvacuationSwitchTests
     private static readonly CancellationToken None = CancellationToken.None;
 
     /// <summary>AG0001（N）と AG0002（M）が待機中。全台の経路の計画の頼みを残す。</summary>
-    private static async Task<(TrafficService Service, RecordingPlanner Planner)> BlockedCorridorAsync()
+    private static async Task<(TrafficService Service, RecordingPlanner Planner)> BlockedCorridorAsync(ICommandNumberStore? numbers = null)
     {
         var clock = new FakeTimeProvider(Start);
         var planner = new RecordingPlanner(clock);
-        var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), clock, fleetPlanner: planner);
+        var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), clock, fleetPlanner: planner, commandNumbers: numbers);
         await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
         await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
         return (service, planner);
@@ -68,6 +68,38 @@ public class EvacuationSwitchTests
 
         await changed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.NotNull(await MotionOf(service, Agv2));
+    }
+
+    [Fact]
+    public async Task どかす動きを戻して渡した区間の番号を保存する()
+    {
+        var numbers = new InMemoryCommandNumberStore();
+        var (service, _) = await BlockedCorridorAsync(numbers);
+        using var _1 = service;
+        service.SetEvacuationEnabled(false);
+        await MoveAgv1ToSouthAsync(service);
+
+        service.SetEvacuationEnabled(true);
+
+        var motion = await MotionOf(service, Agv2);
+        Assert.NotNull(motion);
+        Assert.Equal(motion.Number + 1, numbers.NextNumberOf(Agv2)); // 再起動しても、続きから数えられる
+    }
+
+    [Fact]
+    public async Task 搬送がなくなって渡した区間の番号を保存する()
+    {
+        var numbers = new InMemoryCommandNumberStore();
+        var (service, _) = await BlockedCorridorAsync(numbers);
+        using var _1 = service;
+        service.SetHasTransport(Agv2, true);
+        await MoveAgv1ToSouthAsync(service);
+
+        service.SetHasTransport(Agv2, false);
+
+        var motion = await MotionOf(service, Agv2);
+        Assert.NotNull(motion);
+        Assert.Equal(motion.Number + 1, numbers.NextNumberOf(Agv2)); // 再起動しても、続きから数えられる
     }
 
     [Fact]
