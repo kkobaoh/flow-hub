@@ -1,12 +1,9 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
-using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
-using FlowHub.WorkPlanning.Application;
 using FlowHub.WorkPlanning.Contracts;
-using FlowHub.Works;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.WorkPlanning.Tests;
@@ -24,114 +21,17 @@ public class WorkPlanningServiceTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>頼まれた搬送を覚える配車。距離は、載せていなければ 1000 mm、null なら行けない。</summary>
-    private sealed class FakeDispatching : IDispatchingService
-    {
-        private long _nextId = 1;
-
-        public Dictionary<PanelId, int?> DistancesTo { get; } = [];
-
-        public bool IsRunning { get; set; } = true;
-
-        public bool FailRequests { get; set; }
-
-        public List<(TransportId Id, TransportOrder Order)> Orders { get; } = [];
-
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken)
-        {
-            var distance = DistancesTo.TryGetValue(destination, out var known) ? known : 1000;
-            return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
-        }
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
-        {
-            if (FailRequests)
-            {
-                throw new IOException("配車に頼めません。");
-            }
-
-            var id = new TransportId(_nextId++);
-            Orders.Add((id, order));
-            return Task.FromResult(id);
-        }
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public List<TransportId> Canceled { get; } = [];
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken)
-        {
-            Canceled.Add(id);
-            return Task.FromResult(TransportCancelResult.Canceled);
-        }
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed record Fixture(WorkPlanningService Service, IWorkLedger Ledger, IWorkSettings Settings, FakeDispatching Dispatching, RecordingPublisher Events, ManualTimeProvider Time);
-
     /// <summary>
     /// ローダー LD0001（受け渡しパネル L1。そのままで入庫、フレームで出庫）、装置 FR0001（P1）と DC0001（P2）、レシピ R1（FR0001 → DC0001）。
     /// ワーク W-1 を入庫し、R1 を指定した（そのままの形。運ぶ先の候補は FR0001）。キャリアの種類は、そのまま bare-carrier、フレーム frame-carrier。
     /// </summary>
-    private static async Task<Fixture> SetupAsync(bool carriers = true)
-    {
-        var time = new ManualTimeProvider(Start);
-        var equipment = InMemoryEquipment.Create();
-        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("L1") };
-        await equipment.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
-        await equipment.AddAsync(new DeviceRegistration(Dc1, new PanelId("P2"), new DeviceKind("DC")), panels, Token);
-        var settings = InMemoryWorks.Create(equipment);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
-        await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [Step(Fr1), Step(Dc1)]), Token);
-        await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
-        if (carriers)
-        {
-            await settings.SetCarrierAsync(WorkForm.Bare, new CarrierTypeId("bare-carrier"), Token);
-            await settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier"), Token);
-        }
-
-        var events = new RecordingPublisher();
-        var ledger = InMemoryWorks.CreateLedger(settings, events, time);
-        await ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token);
-        await ledger.DesignateAsync(W1, new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.Rank(2), Token);
-        var dispatching = new FakeDispatching();
-        var service = new WorkPlanningService(ledger, settings, equipment, dispatching, events, time);
-        return new Fixture(service, ledger, settings, dispatching, events, time);
-    }
-
-    private static RecipeStep Step(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName("d"))]);
+    private static Task<WorkPlanningSite> SetupAsync(bool carriers = true) => WorkPlanningSite.CreateAsync(Start, carriers, Token);
 
     [Fact]
     public async Task 受け入れできる装置へ知らせを予約してから搬送を頼む()
     {
         var f = await SetupAsync();
-        f.Time.Now = Start.AddMinutes(5);
+        f.Time.SetUtcNow(Start.AddMinutes(5));
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
 
         await f.Service.ReplanAsync(Token);
@@ -300,5 +200,184 @@ public class WorkPlanningServiceTests
         // 所在を直したあとなどに、人がワークを取り除いた：取りやめ済みの搬送に、取りやめを頼まない
         await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new WorkLocationUnknown(WorkLostReason.TransferInterrupted), WorkRemovalCause.RemovedByUser), Token);
         Assert.Empty(f.Dispatching.Canceled);
+    }
+
+    [Fact]
+    public async Task ワークのいる場所が受け渡す相手の登録になければ頼まず1回だけ知らせる()
+    {
+        var f = await SetupAsync();
+        Assert.Equal(RegistrationResult.Saved, await f.Equipment.RemoveAsync(Ld1, Token)); // W-1 のいるローダーが、登録から消えた
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+
+        await f.Service.ReplanAsync(Token);
+        await f.Service.ReplanAsync(Token);
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Empty(f.Ledger.Reservations());
+        var waiting = Assert.Single(f.Events.Published.OfType<WorkTransportWaiting>());
+        Assert.Equal((W1, WorkTransportWaitingReason.PlaceNotRegistered), (waiting.Work, waiting.Reason));
+    }
+
+    [Fact]
+    public async Task 頼めないわけが変わったらまた知らせる()
+    {
+        var f = await SetupAsync(carriers: false);
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        f.Dispatching.DistancesTo[new PanelId("P1")] = null;
+        await f.Service.ReplanAsync(Token);
+
+        await f.Settings.SetCarrierAsync(WorkForm.Bare, new CarrierTypeId("bare-carrier"), Token); // キャリアは決めたが、行けない
+        await f.Service.ReplanAsync(Token);
+        await f.Service.ReplanAsync(Token);
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Equal(
+            [WorkTransportWaitingReason.CarrierNotSet, WorkTransportWaitingReason.DestinationsUnreachable],
+            f.Events.Published.OfType<WorkTransportWaiting>().Select(w => w.Reason));
+    }
+
+    [Fact]
+    public async Task 待たなくなったら知らせたことを忘れまた待ち始めたら知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        f.Dispatching.DistancesTo[new PanelId("P1")] = null;
+        await f.Service.ReplanAsync(Token);
+        Assert.Single(f.Events.Published.OfType<WorkTransportWaiting>());
+
+        // 行けるようになって頼んだ（待たなくなった）あと、積む前に取りやめになり、また行けなくなった
+        f.Dispatching.DistancesTo[new PanelId("P1")] = 1000;
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start($"transport:{id}", f.Time), id, WorkTransports.Requester, new AgvSerialNumber("AG0001"), Loaded: false), Token);
+        f.Dispatching.DistancesTo[new PanelId("P1")] = null;
+        await f.Service.ReplanAsync(Token);
+
+        Assert.Single(f.Dispatching.Orders);
+        Assert.Equal(
+            [WorkTransportWaitingReason.DestinationsUnreachable, WorkTransportWaitingReason.DestinationsUnreachable],
+            f.Events.Published.OfType<WorkTransportWaiting>().Select(w => w.Reason));
+    }
+
+    [Fact]
+    public async Task 選んでいるあいだにワークがなくなり予約を断られたら頼まずに飛ばす()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        f.Dispatching.BeforeEstimate = () => f.Ledger.RemoveAsync(W1, Token); // 距離を見積もっているあいだに、人がワークを取り除いた
+
+        await f.Service.ReplanAsync(Token);
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Empty(f.Ledger.Reservations());
+        Assert.Empty(f.Service.ActiveTrips());
+        Assert.Empty(f.Events.Published.OfType<WorkTransportRequested>());
+        Assert.Contains(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1)); // 知らせは、まだ使っていない
+    }
+
+    [Fact]
+    public async Task 途中の搬送を頼めなかったら先に頼めた搬送は知らせ残りは頼まず頼めなかった予約だけを戻す()
+    {
+        var f = await SetupAsync();
+        var fr2 = new DeviceSerialNumber("FR0002");
+        var fr3 = new DeviceSerialNumber("FR0003");
+        var (w2, w3) = (new WorkId("W-2"), new WorkId("W-3"));
+        await f.AddDeviceAsync(fr2, new PanelId("P3"), WorkForm.Bare, WorkForm.Framed, Token);
+        await f.AddDeviceAsync(fr3, new PanelId("P4"), WorkForm.Bare, WorkForm.Framed, Token);
+        var anyFr = new Recipe(new RecipeId("R3"), [WorkPlanningSite.Step(Fr1, fr2, fr3), WorkPlanningSite.Step(Dc1)]);
+        Assert.Equal(RecipeChange.Saved, (await f.Settings.AddRecipeAsync(anyFr, Token)).Change);
+        await f.EnterAsync(w2, anyFr.Id, WorkPriority.Rank(3), Token);
+        await f.EnterAsync(w3, anyFr.Id, WorkPriority.Rank(4), Token);
+        foreach (var device in new[] { Fr1, fr2, fr3 })
+        {
+            await f.Ledger.ReportDeviceAcceptingAsync(device, Token);
+        }
+
+        // 優先度の順に W-1 → FR0001、W-2 → FR0002、W-3 → FR0003 と選ぶ。2本目から、配車に頼めない
+        f.Dispatching.FailFromRequest = 2;
+
+        await Assert.ThrowsAsync<IOException>(() => f.Service.ReplanAsync(Token));
+
+        Assert.Equal(["W-1"], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
+        Assert.Equal(W1, Assert.Single(f.Events.Published.OfType<WorkTransportRequested>()).Work);
+        Assert.Equal([W1], f.Service.ActiveTrips().Values);
+        Assert.Equal([new WorkReservation(W1, WorkAcceptor.Device(Fr1))], f.Ledger.Reservations());
+    }
+
+    [Fact]
+    public async Task 停止中に選ばなかった搬送をスタートの知らせで選び直す()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        f.Dispatching.IsRunning = false;
+        await f.Service.ReplanAsync(Token);
+        Assert.Empty(f.Dispatching.Orders);
+
+        f.Dispatching.IsRunning = true;
+        await f.PublishAsync(new OperationStarted(EventMetadata.Start("operation", f.Time)), Token);
+
+        Assert.Equal(["W-1"], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
+    }
+
+    [Fact]
+    public async Task 加工が終わったワークを装置の上から次の工程の装置へフレームのキャリアで運ぶ()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var (first, toFr1) = Assert.Single(f.Dispatching.Orders);
+        await f.CarryAsync(first, toFr1, Token);
+        f.Time.Advance(TimeSpan.FromMinutes(10));
+        Assert.Equal(ProcessingFinishedResult.Recorded, await f.Ledger.ReportProcessingFinishedAsync(Fr1, W1, Token));
+        f.Time.Advance(TimeSpan.FromMinutes(5));
+        await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token);
+
+        await f.Service.ReplanAsync(Token);
+
+        var (id, order) = f.Dispatching.Orders[^1];
+        Assert.Equal(2, f.Dispatching.Orders.Count);
+        Assert.Equal(["W-1"], order.CargoRefs);
+        Assert.Equal((new PanelId("P1"), "device:FR0001"), (order.SourcePanel, order.SourceEndpoint));
+        Assert.Equal((new PanelId("P2"), "device:DC0001"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal(new CarrierTypeId("frame-carrier"), order.Carrier); // FR0001 が、フレームに載せて出した
+        Assert.Equal(Start.AddMinutes(10), order.NeededBy); // 加工が終わった時刻（待ち始めた時刻）のほうが早い
+        Assert.Equal([new WorkReservation(W1, WorkAcceptor.Device(Dc1))], f.Ledger.Reservations());
+        Assert.Equal([id], f.Service.ActiveTrips().Keys);
+    }
+
+    [Fact]
+    public async Task 最後の工程が終わったワークを入庫したローダーへ出庫し出庫したあとは運ばない()
+    {
+        var f = await SetupAsync();
+        foreach (var device in new[] { Fr1, Dc1 })
+        {
+            await f.Ledger.ReportDeviceAcceptingAsync(device, Token);
+            await f.Service.ReplanAsync(Token);
+            var (transport, toDevice) = f.Dispatching.Orders[^1];
+            await f.CarryAsync(transport, toDevice, Token);
+            Assert.Equal(ProcessingFinishedResult.Recorded, await f.Ledger.ReportProcessingFinishedAsync(device, W1, Token));
+        }
+
+        await f.Service.ReplanAsync(Token);
+        Assert.Equal(2, f.Dispatching.Orders.Count); // ローダーが「出庫を受け入れできる」と知らせるまで、頼まない
+
+        await f.Ledger.ReportLoaderAcceptingAsync(Ld1, Token);
+        await f.Service.ReplanAsync(Token);
+
+        var (id, order) = f.Dispatching.Orders[^1];
+        Assert.Equal(3, f.Dispatching.Orders.Count);
+        Assert.Equal((new PanelId("P2"), "device:DC0001"), (order.SourcePanel, order.SourceEndpoint));
+        Assert.Equal((new PanelId("L1"), "loader:LD0001"), (order.DestinationPanel, order.DestinationEndpoint));
+        Assert.Equal(new CarrierTypeId("frame-carrier"), order.Carrier);
+        Assert.Equal([new WorkReservation(W1, WorkAcceptor.Loader(Ld1))], f.Ledger.Reservations());
+
+        await f.CarryAsync(id, order, Token);
+        await f.Ledger.ReportLoaderAcceptingAsync(Ld1, Token);
+        await f.Service.ReplanAsync(Token);
+
+        Assert.Equal(new OnLoader(Ld1), Assert.Single(f.Ledger.Works()).Location);
+        Assert.Equal(3, f.Dispatching.Orders.Count); // 出庫したワーク（取り出されるのを待つ）は、もう運ばない
+        Assert.Empty(f.Service.ActiveTrips());
     }
 }

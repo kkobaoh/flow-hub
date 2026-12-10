@@ -1,10 +1,9 @@
-using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment;
-using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;
 
@@ -22,6 +21,9 @@ public class LoaderTests
     private sealed class FailingLoaders(IEquipmentRegistry inner) : IEquipmentRegistry
     {
         public bool FailRemove { get; set; }
+
+        /// <summary>ローダーの受け渡しパネルを、このパネルへ変えようとすると失敗する。</summary>
+        public HashSet<PanelId> FailUpdatesTo { get; } = [];
 
         public IReadOnlyList<DeviceRegistration> ListDevices() => inner.ListDevices();
 
@@ -57,53 +59,11 @@ public class LoaderTests
 
         public Task<RegistrationResult> AddAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.AddAsync(loader, availablePanels, cancellationToken);
 
-        public Task<RegistrationResult> UpdateAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) => inner.UpdateAsync(loader, availablePanels, cancellationToken);
+        public Task<RegistrationResult> UpdateAsync(LoaderRegistration loader, IReadOnlySet<PanelId> availablePanels, CancellationToken cancellationToken) =>
+            FailUpdatesTo.Contains(loader.TransferPanel) ? throw new IOException("登録を変えられません。") : inner.UpdateAsync(loader, availablePanels, cancellationToken);
 
         public Task<RegistrationResult> RemoveAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) =>
             FailRemove ? throw new IOException("登録から消せません。") : inner.RemoveAsync(loader, cancellationToken);
-    }
-
-    /// <summary>何も残っておらず、ローダーの設定を保存しようとすると失敗する保存先。</summary>
-    private sealed class FailingRepository : IWorkSettingsRepository
-    {
-        public Task<WorkSettingsSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(WorkSettingsSnapshot.Empty);
-
-        public Task AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteSizeAsync(WorkSizeId size, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task AddFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveLoaderSettingAsync(LoaderSerialNumber loader, LoaderWorkSetting setting, CancellationToken cancellationToken) =>
-            throw new IOException("保存できません。");
-
-        public Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
     }
 
     [Fact]
@@ -165,7 +125,7 @@ public class LoaderTests
     {
         var devices = new FailingLoaders(InMemoryEquipment.Create());
         var events = new RecordingPublisher();
-        using var works = new WorkSettingsService(new FailingRepository(), devices, events, TimeProvider.System);
+        using var works = new WorkSettingsService(new FailingSettingsRepository { FailLoaderSave = true }, devices, events, new FakeTimeProvider());
         devices.FailRemove = true;
 
         await Assert.ThrowsAsync<AggregateException>(() => works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Setting(), Panels, Token));
@@ -173,5 +133,39 @@ public class LoaderTests
         var diverged = Assert.IsType<LoaderRegistrationDiverged>(Assert.Single(events.Published));
         Assert.Equal((Ld1, LoaderDivergence.AddedWithoutSettings), (diverged.Loader, diverged.Divergence));
         Assert.IsType<LoaderNotConfigured>(Assert.Single(works.Loaders()).Setting);
+    }
+
+    [Fact]
+    public async Task 変えるとき設定を保存できず登録ももとに戻せなかったらずれを知らせる()
+    {
+        var devices = new FailingLoaders(InMemoryEquipment.Create());
+        await devices.AddAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Panels, Token);
+        var events = new RecordingPublisher();
+        using var works = new WorkSettingsService(new FailingSettingsRepository { FailLoaderSave = true }, devices, events, new FakeTimeProvider());
+        devices.FailUpdatesTo.Add(new PanelId("L1")); // もとのパネルへ戻せない
+
+        await Assert.ThrowsAsync<AggregateException>(() => works.UpdateLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L2")), Setting(), Panels, Token));
+
+        var diverged = Assert.IsType<LoaderRegistrationDiverged>(Assert.Single(events.Published));
+        Assert.Equal((Ld1, LoaderDivergence.ChangedWithoutSettings), (diverged.Loader, diverged.Divergence));
+        var entry = Assert.Single(works.Loaders());
+        Assert.Equal(new PanelId("L2"), entry.Registration.TransferPanel); // 登録だけが変わったまま残る
+        Assert.IsType<LoaderNotConfigured>(entry.Setting);
+    }
+
+    [Fact]
+    public async Task 消すとき設定は消えたが登録から消せなかったらずれを知らせる()
+    {
+        var devices = new FailingLoaders(InMemoryEquipment.Create());
+        var events = new RecordingPublisher();
+        using var works = new WorkSettingsService(new FailingSettingsRepository(), devices, events, new FakeTimeProvider());
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), Setting(), Panels, Token));
+        devices.FailRemove = true;
+
+        await Assert.ThrowsAsync<IOException>(() => works.RemoveLoaderAsync(Ld1, Token));
+
+        var diverged = Assert.IsType<LoaderRegistrationDiverged>(Assert.Single(events.Published));
+        Assert.Equal((Ld1, LoaderDivergence.RemovedSettingsOnly), (diverged.Loader, diverged.Divergence));
+        Assert.IsType<LoaderNotConfigured>(Assert.Single(works.Loaders()).Setting); // 設定のないローダーとして、登録に残る
     }
 }

@@ -1,4 +1,3 @@
-using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
@@ -7,6 +6,7 @@ using FlowHub.Works.Contracts;
 using FlowHub.Works.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;
 
@@ -38,14 +38,8 @@ public sealed class WorksDatabaseTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             devices,
             new IgnoringPublisher(),
-            TimeProvider.System,
+            new FakeTimeProvider(),
             Token);
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
 
     [Fact]
     public async Task 加えたサイズとフレームの種類は開き直しても残り消したものは残らない()
@@ -184,7 +178,7 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     private Task<IWorkLedger> OpenLedgerAsync(IWorkSettings settings) =>
-        WorksDatabase.OpenLedgerAsync(builder => builder.UseSqlite(_connection), settings, new IgnoringPublisher(), TimeProvider.System, Token);
+        WorksDatabase.OpenLedgerAsync(builder => builder.UseSqlite(_connection), settings, new IgnoringPublisher(), new FakeTimeProvider(), Token);
 
     [Fact]
     public async Task ワークの設定のある装置が装置の登録になければ起動を止める()

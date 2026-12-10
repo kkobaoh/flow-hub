@@ -1,9 +1,7 @@
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
-using FlowHub.Map.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;
 
@@ -22,69 +20,7 @@ public class WorkSignalTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>保存したものを覚えておく保存先（再起動で戻るかを確かめる）。</summary>
-    private sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkLedgerRepository
-    {
-        public WorkLedgerSnapshot Saved { get; private set; } = initial;
-
-        public Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(Saved);
-
-        public Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != work.Id), work] };
-            return Task.CompletedTask;
-        }
-
-        public Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { LastTemporaryNumber = number };
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != work)] };
-            return Task.CompletedTask;
-        }
-
-        public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != before), after] };
-            return Task.CompletedTask;
-        }
-
-        public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] };
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptor)] };
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed record Fixture(WorkLedger Ledger, RememberingRepository Repository, IWorkSettings Settings, ManualTimeProvider Time, RecordingPublisher Events);
+    private sealed record Fixture(WorkLedger Ledger, RememberingRepository Repository, IWorkSettings Settings, FakeTimeProvider Time, RecordingPublisher Events);
 
     /// <summary>
     /// ローダー LD0001、装置 FR0001・DC0001（ワークを扱う）と NW0001（扱わない）、レシピ R1（FR0001 → DC0001）。
@@ -92,31 +28,19 @@ public class WorkSignalTests
     /// </summary>
     private static async Task<Fixture> SetupAsync()
     {
-        var time = new ManualTimeProvider(Start);
-        var devices = InMemoryEquipment.Create();
-        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("P3"), new("L1") };
-        await devices.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
-        await devices.AddAsync(new DeviceRegistration(Dc1, new PanelId("P2"), new DeviceKind("DC")), panels, Token);
-        await devices.AddAsync(new DeviceRegistration(Nw1, new PanelId("P3"), new DeviceKind("NW")), panels, Token);
-        var settings = InMemoryWorks.Create(devices);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
-        var recipe = new Recipe(new RecipeId("R1"), [Step(Fr1), Step(Dc1)]);
-        var designated = new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 0);
-        var repository = new RememberingRepository(new WorkLedgerSnapshot(
-            [
-                new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, designated),
-                new WorkRecord(new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, designated),
-            ],
-            0));
+        var time = new FakeTimeProvider(Start);
+        var site = await WorkSite.StandardAsync(Token, Nw1);
         var events = new RecordingPublisher();
-        var ledger = new WorkLedger(repository, settings, events, time);
-        await ledger.LoadAsync(Token);
-        return new Fixture(ledger, repository, settings, time, events);
+        var (ledger, repository) = await site.OpenLedgerAsync(
+            [
+                new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
+            ],
+            events,
+            time,
+            Token);
+        return new Fixture(ledger, repository, site.Settings, time, events);
     }
-
-    private static RecipeStep Step(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName("d"))]);
 
     [Fact]
     public async Task 装置の受け入れできるを知らせた時刻と一緒に覚えて残す()
@@ -209,6 +133,20 @@ public class WorkSignalTests
         Assert.Equal(ProcessingFinishedResult.WorkNotOnDevice, await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-2"), Token));
 
         Assert.Equal(before, f.Ledger.Works());
+    }
+
+    [Fact]
+    public async Task 装置のワークの設定がなくなっていたら加工が終わったを記録せず形を推測しない()
+    {
+        var f = await SetupAsync();
+        Assert.Equal(WorkSettingChangeResult.Saved, await f.Settings.RemoveDeviceSettingAsync(Fr1, Token));
+        var before = f.Ledger.Works();
+
+        var result = await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token);
+
+        Assert.Equal(ProcessingFinishedResult.DeviceNotHandlingWorks, result);
+        Assert.Equal(before, f.Ledger.Works());
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.Processing), f.Repository.Saved.Works.Single(w => w.Id == new WorkId("W-1")).Location);
     }
 
     [Fact]

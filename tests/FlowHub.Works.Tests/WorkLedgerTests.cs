@@ -1,35 +1,18 @@
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
-using FlowHub.Map.Contracts;
 using FlowHub.Works.Contracts;
-
+using Microsoft.Extensions.Time.Testing;
+using static FlowHub.Works.Tests.WorkSite;
 
 namespace FlowHub.Works.Tests;
 
 /// <summary>ワークの入庫（ローダーの「入庫した」が先、レシピ・サイズ・優先度の指定があと）とワークの記録のテスト。</summary>
 public class WorkLedgerTests
 {
-    private static readonly LoaderSerialNumber Ld1 = new("LD0001");
-    private static readonly DeviceSerialNumber Fr1 = new("FR0001"); // そのまま → フレーム
-    private static readonly DeviceSerialNumber Dc1 = new("DC0001"); // フレーム → フレーム
     private static readonly DateTimeOffset Start = new(2026, 12, 8, 9, 0, 0, TimeSpan.Zero);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed record Fixture(IWorkLedger Ledger, IWorkSettings Settings, RecordingPublisher Events, ManualTimeProvider Time);
+    private sealed record Fixture(IWorkLedger Ledger, IWorkSettings Settings, RecordingPublisher Events, FakeTimeProvider Time);
 
     /// <summary>
     /// ローダー LD0001（そのままで入庫、フレームで出庫、置ける数 2）、装置 FR0001（そのまま → フレーム）と DC0001（フレーム → フレーム）、
@@ -37,23 +20,14 @@ public class WorkLedgerTests
     /// </summary>
     private static async Task<Fixture> SetupAsync()
     {
-        var time = new ManualTimeProvider(Start);
-        var devices = InMemoryEquipment.Create();
-        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("L1") };
-        await devices.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
-        await devices.AddAsync(new DeviceRegistration(Dc1, new PanelId("P2"), new DeviceKind("DC")), panels, Token);
-        var settings = InMemoryWorks.Create(devices);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
-        await settings.AddRecipeAsync(new Recipe(new RecipeId("R1"), [Step(Fr1), Step(Dc1)]), Token);
-        await settings.AddRecipeAsync(new Recipe(new RecipeId("R2"), [Step(Dc1)]), Token);
-        await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
+        var time = new FakeTimeProvider(Start);
+        var site = await StandardAsync(Token);
+        await site.Settings.AddRecipeAsync(R1, Token);
+        await site.Settings.AddRecipeAsync(new Recipe(new RecipeId("R2"), [Step(Dc1)]), Token);
+        await site.Settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
         var events = new RecordingPublisher();
-        return new Fixture(InMemoryWorks.CreateLedger(settings, events, time), settings, events, time);
+        return new Fixture(InMemoryWorks.CreateLedger(site.Settings, events, time), site.Settings, events, time);
     }
-
-    private static RecipeStep Step(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName("d"))]);
 
     [Fact]
     public async Task 入庫したワークはローダーの入庫する形で指定を待っているとして記録する()

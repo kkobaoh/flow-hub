@@ -1,7 +1,9 @@
 using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
+using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;
 
@@ -16,11 +18,8 @@ public class DeviceWorkSettingTests
     /// <summary>装置 DR0001 と DR0002 を登録した装置の登録と、ワークの設定。</summary>
     private static async Task<(IWorkSettings Works, IEquipmentRegistry Devices)> SetupAsync()
     {
-        var devices = InMemoryEquipment.Create();
-        var panels = new HashSet<PanelId> { new("D1"), new("D2") };
-        await devices.AddAsync(new DeviceRegistration(Dr1, new PanelId("D1"), new DeviceKind("DR")), panels, Token);
-        await devices.AddAsync(new DeviceRegistration(Dr2, new PanelId("D2"), new DeviceKind("DR")), panels, Token);
-        return (InMemoryWorks.Create(devices), devices);
+        var site = await WorkSite.CreateAsync([Dr1, Dr2], [], Token);
+        return (site.Settings, site.Devices);
     }
 
     [Fact]
@@ -49,6 +48,19 @@ public class DeviceWorkSettingTests
         Assert.Equal(WorkSettingChangeResult.NotFound, await works.RemoveDeviceSettingAsync(Dr1, Token));
         Assert.Equal(WorkSettingChangeResult.NotFound, await works.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Bare, 1), Token));
         Assert.Equal(RegistrationResult.Saved, await devices.RemoveAsync(Dr1, Token));
+    }
+
+    [Fact]
+    public async Task ワークの設定を保存できなかったら装置を使っている相手から外れてもとに戻す()
+    {
+        var devices = InMemoryEquipment.Create();
+        await devices.AddAsync(new DeviceRegistration(Dr1, new PanelId("D1"), new DeviceKind("DR")), new HashSet<PanelId> { new("D1") }, Token);
+        using var works = new WorkSettingsService(new FailingSettingsRepository { FailDeviceSave = true }, devices, new IgnoringPublisher(), new FakeTimeProvider());
+
+        await Assert.ThrowsAsync<IOException>(() => works.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+
+        Assert.Empty(works.DeviceSettings());
+        Assert.Equal(RegistrationResult.Saved, await devices.RemoveAsync(Dr1, Token)); // 使っている相手が残っていれば、消せない
     }
 
     [Fact]

@@ -7,6 +7,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;
 
@@ -27,22 +28,15 @@ public class WorkTransferTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>出した許可と加工のリクエストを覚える。<see cref="Fail"/> なら許可を送れない。加工のリクエストには <see cref="Answer"/> を返す（null なら返事がない）。</summary>
+    /// <summary>
+    /// 出した許可と加工のリクエストを覚える。<see cref="Fail"/> なら許可を送れない。加工のリクエストには <see cref="Answer"/> を返す（null なら返事がない）。
+    /// <see cref="Silent"/> なら、相手が返事をしない（呼んだ側が時間切れで取りやめるまで、終わらない）。
+    /// </summary>
     private sealed class FakeGateway : ITransferDesk, IWorkProcessingGateway
     {
         public bool Fail { get; set; }
+
+        public bool Silent { get; set; }
 
         public List<string> Grants { get; } = [];
 
@@ -50,10 +44,15 @@ public class WorkTransferTests
 
         public ProcessingAnswer? Answer { get; set; } = ProcessingAnswer.Accepted;
 
-        public Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
+        public async Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
         {
             ProcessingRequests.Add($"{device} {work} {deviceData.Value}");
-            return Answer is { } answer ? Task.FromResult(answer) : throw new TimeoutException("返事がありません。");
+            if (Silent)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return Answer ?? throw new TimeoutException("返事がありません。");
         }
 
         public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
@@ -65,7 +64,9 @@ public class WorkTransferTests
                 LoaderTransferPartner { SerialNumber: var loader } => loader.Value,
                 _ => throw new ArgumentOutOfRangeException(nameof(partner)),
             };
-            return Record($"{to} #{transport} {side} {((WorkTransferContents)contents).Work}");
+            return Silent
+                ? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)
+                : Record($"{to} #{transport} {side} {((WorkTransferContents)contents).Work}");
         }
 
         public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken) =>
@@ -109,65 +110,24 @@ public class WorkTransferTests
         public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    /// <summary>保存したものを覚える保存先。</summary>
-    private sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkLedgerRepository
-    {
-        public WorkLedgerSnapshot Saved { get; private set; } = initial;
-
-        public Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(Saved);
-
-        public Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != work.Id), work] };
-            return Task.CompletedTask;
-        }
-
-        public Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] };
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
-        {
-            Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptor)] };
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed record Fixture(WorkTransferService Transfers, WorkLedger Ledger, RememberingRepository Repository, FakeGateway Gateway, FakeDispatching Dispatching, RecordingPublisher Events, IWorkSettings Settings);
+    private sealed record Fixture(WorkTransferService Transfers, WorkLedger Ledger, RememberingRepository Repository, FakeGateway Gateway, FakeDispatching Dispatching, RecordingPublisher Events, IWorkSettings Settings, FakeTimeProvider Time);
 
     /// <summary>
     /// W-2（ローダー LD0001 の上）は FR0001 の知らせを、W-3（DC0001 で最後の工程が終わった）は LD0001 の「出庫を受け入れできる」を予約してある。
     /// </summary>
     private static async Task<Fixture> SetupAsync()
     {
-        var time = TimeProvider.System;
-        var devices = InMemoryEquipment.Create();
-        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("L1") };
-        await devices.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
-        await devices.AddAsync(new DeviceRegistration(Dc1, new PanelId("P2"), new DeviceKind("DC")), panels, Token);
-        var settings = InMemoryWorks.Create(devices);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
-        var recipe = new Recipe(new RecipeId("R1"), [Step(Fr1), Step(Dc1)]);
-        WorkDesignated Stage(int completed) => new(recipe, new WorkSizeId("12インチ"), WorkPriority.None, completed);
-        var repository = new RememberingRepository(new WorkLedgerSnapshot(
-            [
-                new WorkRecord(W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, Stage(0)),
-                new WorkRecord(W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, Stage(2)),
-            ],
-            0));
+        var time = new FakeTimeProvider(Start);
+        var site = await WorkSite.StandardAsync(Token);
         var events = new RecordingPublisher();
-        var ledger = new WorkLedger(repository, settings, events, time);
-        await ledger.LoadAsync(Token);
+        var (ledger, repository) = await site.OpenLedgerAsync(
+            [
+                new WorkRecord(W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)),
+            ],
+            events,
+            time,
+            Token);
         await ledger.ReportDeviceAcceptingAsync(Fr1, Token);
         await ledger.ReportLoaderAcceptingAsync(Ld1, Token);
         Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(W2, WorkAcceptor.Device(Fr1), Token));
@@ -175,16 +135,14 @@ public class WorkTransferTests
         var gateway = new FakeGateway();
         var dispatching = new FakeDispatching();
         var transfers = InMemoryWorks.CreateTransfers(ledger, gateway, gateway, dispatching, events, time);
-        return new Fixture(transfers, ledger, repository, gateway, dispatching, events, settings);
+        return new Fixture(transfers, ledger, repository, gateway, dispatching, events, site.Settings, time);
     }
 
-    private static RecipeStep Step(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName("d"))]);
-
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params string[] cargo) =>
-        new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, WorkTransportRequests.Requester, cargo.Length == 0 ? ["W-2"] : cargo, endpoint, side);
+        new(EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)), transport, WorkTransportRequests.Requester, cargo.Length == 0 ? ["W-2"] : cargo, endpoint, side);
 
     private static TransportCanceled Canceled(TransportId transport, bool loaded, bool cargoLost) =>
-        new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, WorkTransportRequests.Requester, new AgvSerialNumber("AG0001"), loaded, cargoLost);
+        new(EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)), transport, WorkTransportRequests.Requester, new AgvSerialNumber("AG0001"), loaded, cargoLost);
 
     private static WorkRecord Work(Fixture f, WorkId id) => f.Ledger.Works().Single(w => w.Id == id);
 
@@ -212,7 +170,7 @@ public class WorkTransferTests
         var bus = new InProcessEventBus(subscriptions);
         await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
         TransferReported Reported(string requester) =>
-            new(EventMetadata.Start("transport:1", TimeProvider.System), T1, requester, TransferPartner.Loader(Ld1), TransferSide.Load, new WorkTransferred(W2));
+            new(EventMetadata.Start("transport:1", f.Time), T1, requester, TransferPartner.Loader(Ld1), TransferSide.Load, new WorkTransferred(W2));
 
         await bus.PublishAsync(Reported("consumables"), Token);
         await bus.FlushAsync(Token);
@@ -524,6 +482,50 @@ public class WorkTransferTests
     }
 
     [Fact]
+    public async Task 許可を送ったまま相手が返事をしなければ待つ時間が過ぎたところで知らせて送り直さない()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Silent = true;
+
+        var granting = f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        f.Time.Advance(f.Transfers.ExternalCallTimeout - TimeSpan.FromSeconds(1));
+        Assert.False(granting.IsCompleted); // まだ待っている
+        Assert.Empty(f.Events.Published.OfType<WorkTransferGrantFailed>());
+
+        f.Time.Advance(TimeSpan.FromSeconds(1));
+        await granting;
+
+        var failed = Assert.Single(f.Events.Published.OfType<WorkTransferGrantFailed>());
+        Assert.Equal((T1, W2), (failed.Transport, failed.Work));
+        f.Gateway.Silent = false;
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        Assert.Empty(f.Gateway.Grants); // 送り直さない
+        Assert.Equal(WorkTransferReportResult.Recorded, await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token)); // 届いた完了は、そのまま扱う
+    }
+
+    [Fact]
+    public async Task 加工のリクエストを出したまま装置が返事をしなければ待つ時間が過ぎたところで要確認にして知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "device:FR0001", TransferSide.Unload), Token);
+        f.Gateway.Silent = true;
+
+        var reporting = f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        f.Time.Advance(f.Transfers.ExternalCallTimeout - TimeSpan.FromSeconds(1));
+        Assert.False(reporting.IsCompleted); // まだ待っている
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.Processing), Work(f, W2).Location);
+
+        f.Time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(WorkTransferReportResult.Recorded, await reporting);
+        Assert.Single(f.Gateway.ProcessingRequests); // 出し直さない
+        Assert.Equal(new OnDevice(Fr1, DeviceWorkPhase.NeedsCheck), Work(f, W2).Location);
+        Assert.Equal(ProcessingFailure.NoReply, Assert.Single(f.Events.Published.OfType<ProcessingRequestFailed>()).Failure);
+    }
+
+    [Fact]
     public async Task 再起動したらAGVの中にあったワークは所在不明にして知らせる()
     {
         var f = await SetupAsync();
@@ -531,7 +533,7 @@ public class WorkTransferTests
         await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
         var events = new RecordingPublisher();
 
-        var restarted = new WorkLedger(f.Repository, f.Settings, events, TimeProvider.System);
+        var restarted = new WorkLedger(f.Repository, f.Settings, events, f.Time);
         await restarted.LoadAsync(Token);
 
         Assert.Equal(new WorkLocationUnknown(WorkLostReason.RestartedOnAgv), restarted.Works().Single(w => w.Id == W2).Location);

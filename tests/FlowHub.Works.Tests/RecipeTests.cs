@@ -1,4 +1,3 @@
-using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Contracts;
@@ -29,21 +28,17 @@ public class RecipeTests
     /// <summary>装置を登録し、ワークの設定を決めたワークの管理と、装置の登録。</summary>
     private static async Task<(IWorkSettings Works, IEquipmentRegistry Devices)> SetupWithDevicesAsync()
     {
-        var devices = InMemoryEquipment.Create();
-        var panels = new HashSet<PanelId> { new("P1"), new("P2"), new("P3"), new("P4"), new("P5"), new("P6") };
-        var i = 0;
-        foreach (var (device, kind) in new[] { (Fr1, "FR"), (Dc1, "DC"), (Dc2, "DC"), (Gr1, "GR"), (Br1, "BR"), (Nw1, "NW") })
-        {
-            await devices.AddAsync(new DeviceRegistration(device, new PanelId($"P{++i}"), new DeviceKind(kind)), panels, Token);
-        }
-
-        var works = InMemoryWorks.Create(devices);
-        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
-        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Dc2, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Gr1, WorkForm.Framed, WorkForm.Framed, 1), Token);
-        await works.AddDeviceSettingAsync(new DeviceWorkSetting(Br1, WorkForm.Bare, WorkForm.Bare, 1), Token);
-        return (works, devices);
+        var site = await WorkSite.CreateAsync(
+            [Fr1, Dc1, Dc2, Gr1, Br1, Nw1],
+            [
+                new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1),
+                new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1),
+                new DeviceWorkSetting(Dc2, WorkForm.Framed, WorkForm.Framed, 1),
+                new DeviceWorkSetting(Gr1, WorkForm.Framed, WorkForm.Framed, 1),
+                new DeviceWorkSetting(Br1, WorkForm.Bare, WorkForm.Bare, 1),
+            ],
+            Token);
+        return (site.Settings, site.Devices);
     }
 
     private static DeviceRegistration Registration(IEquipmentRegistry devices, DeviceSerialNumber device) =>
