@@ -70,9 +70,28 @@ internal sealed class DeviceDemand(ConsumablesService consumables, DemandSetting
         return changed;
     }
 
-    /// <summary>その装置のストッカーにある、取り込める新品（スロットの番号の小さいもの）。様子は、知らせるたびに変わるので読み直す。</summary>
+    /// <summary>その装置のストッカーにある、取り込める新品。様子は、知らせるたびに変わるので読み直す。</summary>
     private (ConsumableId Consumable, SlotRef Slot)? NextNew(DeviceSerialNumber device, VarietyId variety) =>
-        consumables.ReadStatuses().Devices.Single(d => d.Device == device).StockerSlots
+        SlotChoice.NextNew(StockerSlotsOf(device), variety);
+
+    /// <summary>戻すスロット。様子は、知らせるたびに変わるので読み直す。</summary>
+    private SlotRef? ReturnSlot(DeviceSerialNumber device, SlotRef original) =>
+        SlotChoice.ReturnSlot(StockerSlotsOf(device), original);
+
+    private IReadOnlyList<StockerSlot> StockerSlotsOf(DeviceSerialNumber device) =>
+        consumables.ReadStatuses().Devices.Single(d => d.Device == device).StockerSlots;
+
+    private sealed record InUse(ConsumableId Consumable, SlotRef Slot, DateTimeOffset DoneAt);
+}
+
+/// <summary>スロットのある装置の動きが、ストッカーのスロットの中から選ぶ決まり（副作用のない計算）。</summary>
+internal static class SlotChoice
+{
+    /// <summary>
+    /// 取り込める新品：その品種の、照合の合っている新品で、回収や廃棄が決まっていないもの。スロットの番号の小さいもの。なければ null。
+    /// </summary>
+    public static (ConsumableId Consumable, SlotRef Slot)? NextNew(IReadOnlyList<StockerSlot> slots, VarietyId variety) =>
+        slots
             .OrderBy(slot => slot.Slot)
             .Select(slot => slot.Content is OccupiedSlot { Consumable: var held } ? (Held: held, slot.Slot) : ((HeldConsumable Held, SlotRef Slot)?)null)
             .FirstOrDefault(found => found is { Held: { Condition: ConsumableCondition.New, Mismatched: false, DiscardRequested: false, Recovery: NotRecovering } held }
@@ -80,14 +99,9 @@ internal sealed class DeviceDemand(ConsumablesService consumables, DemandSetting
             ? (next.Held.Id, next.Slot)
             : null;
 
-    /// <summary>戻すスロット（元のスロットが空いていればそこ、ふさがっていれば空いているスロット、なければ null）。</summary>
-    private SlotRef? ReturnSlot(DeviceSerialNumber device, SlotRef original)
-    {
-        var slots = consumables.ReadStatuses().Devices.Single(d => d.Device == device).StockerSlots;
-        return slots.Any(slot => slot.Slot == original && slot.Content is EmptySlot)
+    /// <summary>戻すスロット：元のスロットが空いていればそこ、ふさがっていれば空いているスロットの番号の小さいところ、なければ null。</summary>
+    public static SlotRef? ReturnSlot(IReadOnlyList<StockerSlot> slots, SlotRef original) =>
+        slots.Any(slot => slot.Slot == original && slot.Content is EmptySlot)
             ? original
             : slots.Where(slot => slot.Content is EmptySlot).OrderBy(slot => slot.Slot).Select(slot => slot.Slot).FirstOrDefault();
-    }
-
-    private sealed record InUse(ConsumableId Consumable, SlotRef Slot, DateTimeOffset DoneAt);
 }

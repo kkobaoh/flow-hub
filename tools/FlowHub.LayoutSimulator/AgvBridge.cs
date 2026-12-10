@@ -80,7 +80,7 @@ internal sealed class AgvBridge(AgvSerialNumber id, AgvLink link, SimulatedAgv a
     };
 
     /// <summary>AGV の通知（通信の仕様の名前を持つ）を、交通整理の窓口の形にする。</summary>
-    private static AgvReport ToReport(AgvNotification notification) => notification switch
+    internal static AgvReport ToReport(AgvNotification notification) => notification switch
     {
         { Type: "motionReceived", Number: { } number } => new AgvMotionReceivedReport(number),
         { Type: "moved", Number: { } number, Direction: "forward", Panel: { } panel } => new AgvMovedReport(number, AgvMoveDirection.Forward, new PanelId(panel)),

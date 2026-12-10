@@ -13,7 +13,7 @@ internal sealed record DemandOverride
 }
 
 /// <summary>
-/// 需要：スロットのある装置が、消耗品1個を使い終わるまでの時間（分）。平均の前後 <see cref="SpreadMinutes"/> の幅の中で、一様に決める。
+/// 需要：スロットのある装置が、消耗品1個を使い終わるまでの時間（分）。平均の前後 <see cref="SpreadMinutes"/> の幅の中で、一様に決める（<see cref="TimeSpread"/>）。
 /// </summary>
 internal sealed record DemandSettings
 {
@@ -42,13 +42,13 @@ internal sealed record DemandSettings
         ArgumentNullException.ThrowIfNull(random);
         var rule = Overrides.FirstOrDefault(o => (o.Device is null || o.Device == device) && (o.Variety is null || o.Variety == variety));
         var (use, spread) = rule is null ? (UseMinutes, SpreadMinutes) : (rule.UseMinutes, rule.SpreadMinutes);
-        var offset = spread > 0 ? ((random.NextDouble() * 2) - 1) * spread : 0;
-        return TimeSpan.FromMinutes(use + offset);
+        return new TimeSpread { Minutes = use, SpreadMinutes = spread }.Sample(random);
     }
 
+    /// <summary>「平均 ± 幅」の決まりは <see cref="TimeSpread"/> にそろえる（文は、シナリオの項目の名前に合わせて、ここで出す）。</summary>
     private static void Check(double use, double spread, string where)
     {
-        if (!(use > 0) || !(spread >= 0) || !(spread < use))
+        if (!new TimeSpread { Minutes = use, SpreadMinutes = spread }.IsValid)
         {
             throw new ArgumentException($"{where}：使う時間（useMinutes）は正の値、ばらつき（spreadMinutes）は 0 以上で使う時間より小さい値にします（{use}、{spread}）。");
         }

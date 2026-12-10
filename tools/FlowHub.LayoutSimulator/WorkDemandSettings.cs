@@ -9,6 +9,10 @@ internal sealed record TimeSpread
     /// <summary>ばらつきの幅（分）。平均 ± この値。0 以上で、平均より小さい。</summary>
     public double SpreadMinutes { get; init; }
 
+    /// <summary>平均が正の値で、ばらつきが 0 以上・平均より小さい値か（NaN は正しくない）。</summary>
+    public bool IsValid => Minutes > 0 && SpreadMinutes >= 0 && SpreadMinutes < Minutes;
+
+    /// <summary>平均 ± ばらつきの幅の中で、一様に決める（ばらつきがなければ、乱数を使わない）。</summary>
     public TimeSpan Sample(Random random)
     {
         ArgumentNullException.ThrowIfNull(random);
@@ -19,7 +23,7 @@ internal sealed record TimeSpread
     /// <exception cref="ArgumentException">平均が正の値でないか、ばらつきが 0 以上・平均より小さい値でないとき。</exception>
     public void Validate(string where)
     {
-        if (!(Minutes > 0) || !(SpreadMinutes >= 0) || !(SpreadMinutes < Minutes))
+        if (!IsValid)
         {
             throw new ArgumentException($"{where}：時間（minutes）は正の値、ばらつき（spreadMinutes）は 0 以上で時間より小さい値にします（{Minutes}、{SpreadMinutes}）。");
         }

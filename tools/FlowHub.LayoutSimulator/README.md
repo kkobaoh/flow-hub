@@ -148,9 +148,16 @@ classDiagram
         ChooseDesignation（乱数）
     }
     class TimeSpread {
+        <<平均 ± 幅。需要とワークの動きで共通>>
         double Minutes
         double SpreadMinutes
+        IsValid
         Sample（乱数）
+    }
+    class SlotChoice {
+        <<装置の動きの選び方。副作用なし>>
+        NextNew（スロット、品種）
+        ReturnSlot（スロット、元のスロット）
     }
     class SimulationRun {
         <<1つの案を流す>>
@@ -230,6 +237,8 @@ classDiagram
     SimulationRun --> ErrorWatch
     SimulationRun ..> RunOutcome : 返す
     DeviceDemand --> DemandSettings
+    DeviceDemand ..> SlotChoice : 選ぶ
+    DemandSettings ..> TimeSpread : 決め方と確かめ方
     WorkDemand --> WorkDemandSettings
     RunMetrics ..> Observation : 見る
     RunMetrics ..> RunReport : まとめる
@@ -317,12 +326,12 @@ classDiagram
 | `Arguments` | 引数（`--verbose`、`--out`、シナリオのファイル）。 |
 | `Scenario`、`ScenarioVariant` | シナリオを読み（`Load`）、確かめ（`Validate`）、案ごとの「流す1回ぶん」に広げます（`Expand`）。 |
 | `BaseConfiguration` | もとの構成のファイルから、ステーションと、充電ピンのあるパネルを読みます。使わないステーションを外した構成も作ります。 |
-| `DemandSettings` | 消耗品1個を使い終わるまでの時間の決まり（平均 ± 幅。装置と品種ごとの決まり）。 |
-| `WorkDemandSettings`、`TimeSpread` | ワークの動きの決まり（入庫の間隔、指定するもの、加工と取り出しの時間）。 |
+| `DemandSettings` | 消耗品1個を使い終わるまでの時間の決まり（平均 ± 幅。装置と品種ごとの決まり）。決め方と確かめ方は `TimeSpread` を使います。 |
+| `WorkDemandSettings`、`TimeSpread` | ワークの動きの決まり（入庫の間隔、指定するもの、加工と取り出しの時間）。「平均 ± 幅」の決め方（`Sample`）と確かめ方（`IsValid`）は、需要もワークも `TimeSpread` の1か所です。 |
 | `SimulationRun` | 1つの案を流します。システムを組み立て、AGV を置き、時刻を飛ばして落ち着くまで回すのを繰り返し、結果（`RunSummary` か `RunFailed`）を返します。システムの今の様子を `Observation` に写すのも、ここです。 |
 | `VirtualClock` | 仮の時刻。自分では進まず、`AdvanceTo` で進めたぶんだけ進みます。タイマーは、期限の順に（同じ期限なら、期限を決めた順に）、進めた側のスレッドで呼びます。 |
 | `AgvBridge` | 1台の AGV の動き（`SimulatedAgv`）を、交通整理の窓口（`AgvLink`）につなぎます。コマンドと通知の形を、両方の型の間で写します。 |
-| `DeviceDemand` | スロットのある装置が、消耗品を使う動き。新品を取り込み、使う時間がたったら戻して、廃棄リクエストを出します。 |
+| `DeviceDemand` | スロットのある装置が、消耗品を使う動き。新品を取り込み、使う時間がたったら戻して、廃棄リクエストを出します。どの新品を取り込むか、どのスロットへ戻すかは、副作用のない `SlotChoice` が選びます。 |
 | `WorkDemand` | ワークの入庫と指定。ローダーごとに、入庫の間隔がたって、置ける数に空きがあれば、入庫してすぐ指定します。 |
 | `RunMetrics`、`RunReport` | 数字を集めます。見た様子が、次に見るまで続いたものとして時間を足し、ならしの時間のあとだけを数えます。 |
 | `ErrorWatch`、`WatchingLoggerFactory` | システムが出したエラーのログを見張ります。出たら、その案を流すのをやめます。 |
@@ -365,6 +374,8 @@ dotnet test --project tests/FlowHub.LayoutSimulator.Tests
 | `RunMetricsTests` | 数字の数え方。`Observation` を手で作って見せるだけで、システムなしに試します。AGV の使われ方の分け方も、ここです。 |
 | `VirtualClockTests` | 仮の時刻（タイマーを呼ぶ順、繰り返し、待ち、戻せないこと）。 |
 | `ScenarioVariantTests` | 案に広げること、シナリオのファイルを読むこと、もとの構成を読むこと。一時フォルダにファイルを作ります。 |
-| `DemandSettingsTests`、`WorkDemandSettingsTests` | 時間の決まり、指定の選び方、値の確かめ。 |
+| `DemandSettingsTests`、`WorkDemandSettingsTests`、`TimeSpreadTests` | 時間の決まり（平均 ± 幅）、指定の選び方、値の確かめ。 |
+| `SlotChoiceTests` | 装置の動きが選ぶ、取り込む新品と、使い終えたものを戻すスロット。 |
+| `AgvBridgeTests` | AGV の動きが出すすべての種類の通知を、交通整理の窓口の形にできること（通知の種類を足して、写しを直し忘れたら落ちる）。 |
 | `ReportTextTests`、`ComparisonReportTests` | コンソールの文、Markdown、CSV の形。 |
 | `ArgumentsTests`、`ErrorWatchTests` | 引数の読み方、エラーのログの見張り。 |
