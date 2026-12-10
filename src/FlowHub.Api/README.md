@@ -1,6 +1,6 @@
 # 組み立て（FlowHub.Api）
 
-各コンテキストを組み立てて起動し、画面の HTTP の窓口と、画面とつなぐハブ（SignalR）を開くエントリーポイントです。イベントを文にしてログと画面で知らせる購読者、初期データ、設定、画面へ送る様子の形も受け持ちます。業務の判断はしません。2026-12-09 時点のコードから描いています。
+各コンテキストを組み立てて起動し、画面の HTTP の窓口と、画面とつなぐハブ（SignalR）を開くエントリーポイントです。イベントを文にしてログと画面で知らせる購読者、初期データ、設定、画面へ送る様子の形も受け持ちます。業務の判断はしません。2026-12-10 時点のコードから描いています。
 
 - プロジェクト：`FlowHub.Api`（すべてのプロジェクトを参照する。ほかのプロジェクトからは参照されない）
 - DB：持ちません。各コンテキストの DB を、設定（`Database`）で PostgreSQL（スキーマを分ける）か SQLite（コンテキストごとのファイル）にして開きます。
@@ -17,11 +17,11 @@ flowchart TB
         Program["Program.cs"]
         System["FlowHubSystem<br/>（組み立て、後始末、画面へ送る様子を読む）"]
         Endpoints["HTTP の窓口<br/>System・Transport・AgvOperation・AgvRegistration・<br/>Fleet・Consumable・MapDraft・Configuration・<br/>Work・WorkSettings・UserLogin・Setup"]
-        Hub["ScreenHub・ScreenFeed・ScreenAccess<br/>（様子を、パーミッションで絞って SignalR で送る）"]
-        Subs["ApiSubscriptions<br/>（イベントを文にして、ログと画面で知らせる）"]
+        Hub["ScreenHub・ScreenFeed・ScreenTopics・ScreenAccess<br/>（様子の種類の一覧を回し、パーミッションで絞って SignalR で送る）"]
+        Subs["ApiSubscriptions（登録）・Subscribers/（購読者）<br/>（イベントを文にして、ログと画面で知らせる）"]
         Settings["FlowHubSettings・TimeoutSetting・<br/>Databases・InitialDataSeeder"]
         Helpers["FleetCatalog・MapPublisher・HistoryPurger・<br/>GatewayAlerts・AfterWorkFailures"]
-        Stand["仮の相手とつなぎ<br/>WorkEquipmentSimulator・TransferGatewayRouter・<br/>ConsumablesSimulationTarget"]
+        Stand["外の相手の組（IExternalPartners）<br/>今は仮の相手の組 SimulatedPartners：<br/>WorkEquipmentSimulator・TransferGatewayRouter・<br/>ConsumablesSimulationTarget"]
     end
 
     Contexts["Map・Routing・PathPlanning・Traffic・Dispatching・<br/>Equipment・Consumables・ToolPlanning・Works・WorkPlanning・<br/>Identity・Notifications・BuildingBlocks"]
@@ -43,7 +43,7 @@ flowchart TB
     System --> Settings
     System --> Helpers
     System --> Stand
-    Stand -->|"受け渡しの許可を振り分ける、通知を渡す"| Simulator
+    Stand -->|"EquipmentSimulator を持つ。受け渡しの許可を振り分ける、通知を渡す"| Simulator
     Stand -->|"完了と知らせを渡す"| Contexts
     Settings --> Config
     Contexts --> DB
@@ -52,7 +52,8 @@ flowchart TB
 - リクエストを処理したら、後始末（ためたイベントを届けて、画面へ変わった様子を送る）を、すべて `AfterWorkAsync` で行います。画面からの操作（状態を変える頼み）は、結果を先に返してから後始末をします（docs/domain.md「応答時間」）。後始末が失敗したら、ログと画面で知らせます（`AfterWorkFailures`）。イベントを受けた処理（ハンドラー）の失敗（`EventDeliveryException`）は、どの流れの、どのイベントを、どのハンドラーが処理しそこねたかを、1つずつ知らせます。自動ではやり直しません。
 - シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、古い記録を消すタイマーのあとも、同じ後始末を通します。
 - 起動のとき、装置の登録（`EquipmentDatabase`）を先に開き、消耗品の管理（`ConsumablesDatabase`）とワークの管理（`WorksDatabase`。設定と、ワークの記録）に渡します。
-- 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に `TransferGatewayRouter` を渡し、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`EquipmentSimulator`）へ振り分けます。
+- 外の相手（装置・ステーション・上位システム・ワークの装置とローダー）のポートの実装は、組み立てが「外の相手の組」（`IExternalPartners`）からだけ受け取ります（下の「仮の相手」）。
+- 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に組の `Transfers` を渡します。今の組（`SimulatedPartners`）では `TransferGatewayRouter` で、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`EquipmentSimulator`）へ振り分けます。
 - ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、このプロジェクトの中にあります。FlowHub.Simulator は、ワークの管理を参照しない決まり（`ContextRules.cs`）だからです。
 
 ## ユースケース
@@ -113,6 +114,7 @@ classDiagram
         WorkSettings・WorkLedger・WorkPlanning・WorkTransfers
         Notices・Events・Fleet・MapPublisher
         StartAsync(settings)$
+        StartAsync(settings, createPartners)$
         AddScreenServices(services)$
         MapEndpoints(app)
         AfterWorkAsync()
@@ -136,6 +138,15 @@ classDiagram
         Current()
         PublishIfChangedAsync()
     }
+    class ScreenTopics {
+        <<様子の種類の一覧>>
+        From(sources)$
+    }
+    class ScreenTopic~TState~ {
+        <<送る名前・読み元・送る形・比べ方>>
+        Read()
+        Current
+    }
     class ScreenSources {
         運転状態・AGV・メッセージ・マップ・装置・
         搬送・消耗品・AGV の登録・構成・ワーク
@@ -143,6 +154,17 @@ classDiagram
     class ScreenAccess {
         <<送る前に、パーミッションで絞る>>
         Project(message, permissions)$
+    }
+    class IExternalPartners {
+        <<外の相手の組>>
+        Transfers・Stations・Upstream・WorkProcessing
+        Attach(targets)
+        StartAsync()
+        WhenIdleAsync()
+    }
+    class SimulatedPartners {
+        <<仮の相手の組>>
+        UseWorkEquipmentTimings()
     }
     class ApiSubscriptions {
         <<イベント → ログと画面のメッセージ>>
@@ -190,14 +212,19 @@ classDiagram
 
     FlowHubSystem --> FlowHubSettings
     FlowHubSystem --> ScreenFeed
-    ScreenFeed --> ScreenSources
+    ScreenFeed --> ScreenTopics
+    ScreenTopics --> ScreenTopic~TState~
+    ScreenTopics ..> ScreenSources
     ScreenFeed ..> ScreenAccess : ハブが送るときに絞る
     FlowHubSystem --> ApiSubscriptions
     FlowHubSystem --> FleetCatalog
     FlowHubSystem --> MapPublisher
-    FlowHubSystem --> TransferGatewayRouter
+    FlowHubSystem --> IExternalPartners
+    SimulatedPartners ..|> IExternalPartners
+    SimulatedPartners --> TransferGatewayRouter
+    SimulatedPartners --> WorkEquipmentSimulator
+    SimulatedPartners --> ConsumablesSimulationTarget
     TransferGatewayRouter --> WorkEquipmentSimulator
-    FlowHubSystem --> ConsumablesSimulationTarget
     ScreenSources ..> AgvSnapshot
     ScreenSources ..> TransportSnapshot
     ScreenSources ..> WorksSnapshot
@@ -235,6 +262,7 @@ classDiagram
         残す期間 = 365日
         次に消す = 1日後
     }
+    class partners["外の相手の組 : SimulatedPartners"]
     class router["受け渡しの振り分け : TransferGatewayRouter"]
     class workSim["ワークの仮の相手 : WorkEquipmentSimulator"] {
         入庫の間隔 = 2分
@@ -247,7 +275,8 @@ classDiagram
     system --> feed
     feed --> conn
     system --> purger
-    system --> router
+    system --> partners
+    partners --> router
     router --> workSim : ワークの受け渡し
     router --> sim : ほかの受け渡し
 ```
@@ -257,27 +286,30 @@ classDiagram
 | 置き場 | 型 | 受け持ち |
 |---|---|---|
 | `Program.cs` | （トップレベル） | 設定を読み、`AddScreenServices` → `StartAsync` → `MapEndpoints` の順に呼んで起動する |
-| `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、コンテキストを作る、購読をつなぐ、仮の相手をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
+| `Composition/FlowHubSystem.cs` | `FlowHubSystem` | DB を開く、コンテキストを作る、購読をつなぐ、外の相手の組をつなぐ、後始末（`AfterWorkAsync`）、画面へ送る様子を読む（`ReadAgvs` など）、HTTP の窓口を開く |
 | `Composition/FlowHubSettings.cs`・`TimeoutSetting.cs` | `FlowHubSettings`・`TimeoutSetting` | appsettings を読んだ設定。待つ時間の設定は、誤っていたら既定で動かし、書いた値を覚える |
 | `Database/` | `Databases`・`DatabaseOptions` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）と、起動するときの準備 |
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
-| `Subscriptions.cs` | `ApiSubscriptions` と購読者 | イベントを文にして、ログと画面のメッセージに残す（下の「購読者」） |
+| `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
+| `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`） |
 | `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`）を、ログと画面で知らせる |
 | `Composition/FleetCatalog*.cs` | `FleetCatalog` | AGV と AGV の種類を、交通整理と配車の両方の DB に書く。片方に書けなければ、先に書いた方を元に戻す |
 | `Composition/MapPublisher.cs` | `MapPublisher` | マップの下書きを検証して公開する（停止中で、走っている AGV がなく、装置・ステーション・ローダーの受け渡しパネルと AGV のいるパネルがあるときだけ。受け渡しパネルの確かめは、副作用のない `MapPublishRules`） |
 | `Composition/OutdatedMapWarning.cs` | `OutdatedMapWarning` | 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせる |
 | `Composition/HistoryPurger.cs` | `HistoryPurger` | 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す |
 | `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗を、ログと画面で知らせる |
+| `Composition/IExternalPartners.cs` | `IExternalPartners`・`ExternalPartnerTargets` | 外の相手の組（ポートの実装、知らせる先のつなぎ、起動の知らせ、知らせ終えるまで待つ。下の「仮の相手」） |
+| `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`EquipmentSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる） |
 | `Composition/TransferGatewayRouter.cs` | `TransferGatewayRouter` | 受け渡しの許可を、中身で消耗品とワークの仮の相手へ振り分ける |
 | `Composition/WorkEquipmentSimulator.cs` | `WorkEquipmentSimulator` | ワークを扱う装置とローダーの仮の相手（下の「仮の相手」） |
 | `Composition/ConsumablesSimulationTarget.cs` | `ConsumablesSimulationTarget` | FlowHub.Simulator の通知（`ISimulationTarget`）を、消耗品の管理と受け渡しの窓口へ渡す |
-| `Composition/Screens/` | `ScreenFeed`・`ScreenHub`・`ScreenAccess`・`…Snapshot`・`…View` | 画面へ送る様子（下の「画面へ送る様子」） |
+| `Composition/Screens/` | `ScreenFeed`・`ScreenTopics`・`ScreenTopic`・`ScreenHub`・`ScreenAccess`・`…Snapshot`・`…View` | 画面へ送る様子（下の「画面へ送る様子」） |
 
 構成を比べるシミュレーション（`tools/FlowHub.LayoutSimulator`）のための入り口も、`FlowHubSystem` にあります。
 
 - `Subscribe`：組み立てたあとに、数字を集める購読を足します。
-- `WhenSimulatorIdleAsync`：時刻を手で進めたあと、仮の相手が通知し終えるまで待ちます。
-- `UseWorkEquipmentTimings`：ワークの加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にします。
+- `WhenSimulatorIdleAsync`：時刻を手で進めたあと、外の相手の組が通知し終えるまで待ちます。
+- `UseWorkEquipmentTimings`：ワークの加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にします（仮の相手の組のときだけ）。
 
 ## HTTP の窓口
 
@@ -307,7 +339,7 @@ classDiagram
 
 画面へは、SignalR のハブ（`/hubs/screen`。`ScreenHub`）で、様子を丸ごと送ります。画面からの操作は、HTTP の窓口を通します。
 
-- `ScreenFeed` は、様子を10種類に分けて持ちます。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works` です。
+- `ScreenFeed` は、様子を10種類に分けて持ちます。種類の一覧（送る名前、読み元、送る形、比べ方）は `ScreenTopics` の1か所にあり、つなぐとき、読み直すとき、今の様子を返すときは、一覧の順に回します。種類を足すときは、`ScreenTopics` の1行と、`ScreenSources` の読み元を足します。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works` です。
 - 後始末のたびに、読み元（`ScreenSources`。`FlowHubSystem` の `ReadAgvs` など）を読み直し、変わった種類だけ番号を進めて送ります。画面は、古い番号の様子を捨てます。
 - 送る前に、`ScreenAccess.Project` が、つないでいる利用者のパーミッションで中身を絞ります（例：`viewMap` だけの利用者には、AGV の様子から搬送を外す）。画面がつないだときの最初の様子も、同じ絞り方です。
 - 送る形は `Composition/Screens/` の `…Snapshot`（番号つきの丸ごと）と `…View`・`…Wire`（中の1件）です。コンテキストの公開の形を、画面の言葉（`"idle"`、`"auto"` など）に写します。
@@ -315,17 +347,17 @@ classDiagram
 
 ## 購読者（イベントを文にするもの）
 
-`Subscriptions.cs` の `ApiSubscriptions.Register` に、組み立てが購読するイベントを、1行ずつ明示的に書いてあります（今は 45 個）。
+`Subscriptions.cs` の `ApiSubscriptions.Register` に、組み立てが購読するイベントを、1行ずつ明示的に書いてあります（今は 45 個）。登録はここだけです。購読者のクラスは、`Subscribers/` の、イベントを公開するコンテキストごとのファイルにあります（名前空間は `FlowHub.Api` のまま。ログの分類の名前を変えないため）。
 
 - 1つのイベントに、1つの購読者のクラス（`…Notifier`。`IEventSubscriber<TEvent>`）があります。ログに残し（`EventId`・`CorrelationId`・`CausationId` つき）、画面のメッセージ（`INoticeBoard.PostAsync`）に、題、文、見せる相手（`NoticeAudience.WithPermission("view…")`）を付けて残します。
 - ログだけに残すものは `…Logger` です（`AgvDetouredLogger`、`PlanningDecidedLogger`、`WorkTransportRequestedLogger`。選んだ理由を残す）。
 - `AgvAutoRegisteredNotifier` だけは、知らせたあとに AGV の登録の様子を読み直します（`FleetCatalog.ReloadAsync`）。
 - 購読者は、状態を変えず、別のイベントも出しません。画面へ送るのは、イベントを届け終えたあとの後始末です。
-- イベントを足したら、公開する側のコンテキストの Contracts にイベントを足し、ここに購読者のクラスと `Register` の1行を足し、`tests/FlowHub.Api.Tests/WarningSubscriptionsTests.cs` にテストを足します。
+- イベントを足したら、公開する側のコンテキストの Contracts にイベントを足し、`Subscribers/` のそのコンテキストのファイルに購読者のクラスを、`Register` に1行を足し、`tests/FlowHub.Api.Tests/WarningSubscriptionsTests.cs` にテストを足します。
 
 ## 仮の相手（本物の通信ができるまで）
 
-装置・ステーション・上位システムとの通信の形は、まだ決まっていません（[docs/open-issues.md](../../docs/open-issues.md)）。それまでは、次の3つで代わりをします。
+装置・ステーション・上位システムとの通信の形は、まだ決まっていません（[docs/open-issues.md](../../docs/open-issues.md)）。それまでは、仮の相手の組（`SimulatedPartners`）で代わりをします。組の中は、次の3つです。
 
 - 消耗品の装置・ステーション・上位システム：[FlowHub.Simulator](../FlowHub.Simulator/README.md) の `EquipmentSimulator`。通知は `ConsumablesSimulationTarget` が消耗品の管理へ渡します。
 - ワークを扱う装置とローダー：`WorkEquipmentSimulator`。
@@ -337,7 +369,10 @@ classDiagram
   - 設定の間隔（`Simulator:WorkEntryInterval`）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせます（ID は `SIM-000001` からの通し番号）。
 - 振り分け：`TransferGatewayRouter`。
 
-本物の通信ができたら、`FlowHubSystem.StartAsync` で渡しているポートの実装（`ITransferGateway`、`IStationGateway`、`IUpstreamGateway`、`IWorkProcessingGateway`）を、Gateway の実装に差し替えます。
+組み立ては、外の相手を「組」（`IExternalPartners`）としてだけ扱います。組が持つのは、ポートの実装（`Transfers`：`ITransferGateway`、`Stations`：`IStationGateway`、`Upstream`：`IUpstreamGateway`、`WorkProcessing`：`IWorkProcessingGateway`）、知らせる先をつなぐこと（`Attach`）、起動したときの知らせ（`StartAsync`）、知らせ終えるまで待つこと（`WhenIdleAsync`）です。
+
+- 本物の通信ができたら、Gateway の実装で組を作り、`FlowHubSystem.StartAsync(settings, createPartners, …)` に、その組を作る関数を渡します。今の `StartAsync(settings, …)` は、仮の相手の組を作る関数を渡します。
+- 組を選ぶ設定は、まだありません（選べる組が1つしかなく、設定の名前や既定値は振る舞いの仕様なので、本物ができたときに決めます）。
 
 ## 設定（appsettings の項目）
 
@@ -386,8 +421,9 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `FlowHubSystemTests.cs` | 組み立てて起動し、HTTP の窓口とハブを通して確かめる（SQLite のファイルと、本物の HTTP サーバーを使う） |
 | `InitialDataTests.cs` | 初期データの検証と、入れたあとの動き |
 | `WarningSubscriptionsTests.cs` | 購読者がイベントをログと画面のメッセージにすること |
-| `ScreenFeedTests.cs`・`ScreenAccessTests.cs`・`AgvSnapshotTests.cs`・`WorksViewTests.cs` | 画面へ送る様子の番号の進め方、絞り方、形 |
+| `ScreenFeedTests.cs`・`ScreenTopicTests.cs`・`ScreenAccessTests.cs`・`AgvSnapshotTests.cs`・`WorksViewTests.cs` | 画面へ送る様子の番号の進め方、絞り方、形 |
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工 |
+| `SimulatedPartnersTests.cs`・`TransferGatewayRouterTests.cs` | 仮の相手の組の中身と、受け渡しの許可の振り分け |
 | `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
 
 - 時刻を進めるテストは、公式の `FakeTimeProvider`を使います。
