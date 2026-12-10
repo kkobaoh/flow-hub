@@ -69,6 +69,7 @@ public static class PermissionName
     public const string StationSelection = "stationSelection";
     public const string ArrivalAdd = "arrivalAdd";
     public const string ArrivalRemove = "arrivalRemove";
+    public const string ReplenishmentWaitCancel = "replenishmentWaitCancel";
     public const string WorkSizeAdd = "workSizeAdd";
     public const string WorkSizeDelete = "workSizeDelete";
     public const string FrameTypeAdd = "frameTypeAdd";
@@ -149,6 +150,7 @@ public static class PermissionName
         StationSelection,
         ArrivalAdd,
         ArrivalRemove,
+        ReplenishmentWaitCancel,
         WorkSizeAdd,
         WorkSizeDelete,
         FrameTypeAdd,

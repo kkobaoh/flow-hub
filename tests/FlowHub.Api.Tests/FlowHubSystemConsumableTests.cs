@@ -167,6 +167,26 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 補充を頼んでまだ入っていない数を0に戻し待っていなければ断る()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await system.Consumables.RequestReplenishmentAsync(new VarietyId("DR-5"), 2, Token);
+
+        var reset = await OperateAsync(client, "/consumables/replenishments/DR-5/reset", "{}");
+        var again = await OperateAsync(client, "/consumables/replenishments/DR-5/reset", "{}");
+        var unknown = await OperateAsync(client, "/consumables/replenishments/DR-9/reset", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "reset"), reset);
+        Assert.Equal((HttpStatusCode.OK, "notWaiting"), again);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.Status);
+        Assert.Equal(0, system.Consumables.ReadStatuses().Stations.Single().ReplenishWaiting);
+    }
+
+    [Fact]
     public async Task 届ける消耗品を指名して取り消し指名できないものは断る()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);

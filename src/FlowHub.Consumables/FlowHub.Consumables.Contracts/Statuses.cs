@@ -268,6 +268,15 @@ public enum DesignationCancelResult
     InAssignedTransport,
 }
 
+/// <summary>補充を頼んでまだ入庫されていない数を、0 に戻した結果。</summary>
+public enum ReplenishmentResetResult
+{
+    Reset,
+
+    /// <summary>その品種の補充を待っていない（もう 0。ほかの人が戻した、全部入庫したなど。何も変えていない）。</summary>
+    NotWaiting,
+}
+
 /// <summary>要確認の消耗品を直した結果。</summary>
 public enum CorrectionResult
 {

@@ -24,6 +24,7 @@ namespace FlowHub.Api.Composition;
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
 /// - 指名の取り消し（<c>POST /consumables/{id}/cancel-designation</c>）：<c>canceled</c>、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
 /// - 在庫の手入力（<c>POST /consumables</c>（登録）、<c>/consumables/{id}/edit</c>、<c>/consumables/{id}/delete</c>）：<c>saved</c>、<c>alreadyRegistered</c>、<c>notFound</c>、<c>notEditable</c>（AGV の中、加工部・受け渡し部にある、出庫を頼んだもの）、<c>inAssignedTransport</c>、<c>slotTaken</c>。所在は <c>{ "kind": "station", "station": "…" }</c> か <c>{ "kind": "slot", "device": "…", "stocker": 1, "slot": 1 }</c>。
+/// - 補充の待ちを 0 に戻す（<c>POST /consumables/replenishments/{variety}/reset</c>）：<c>reset</c>、<c>notWaiting</c>（その品種の補充を待っていない）。知らない品種は 400。
 /// - これまでの動き（<c>GET /consumables/{id}/history?skip=0</c>）：新しい順に 50 件と、まだ古い記録があるか（<c>{ "entries": [...], "hasMore": true }</c>）。削除した消耗品の記録も読める。
 /// - 断ったときは、何も変えていない。頼みの形が正しくない（知らない品種、負の個数、知らない届け先の装置など）：400。ストッカーの設定の知らない装置：404。
 /// ストッカー設定と消耗品操作では、ログイン・操作権限・CSRF トークンを確認する。
@@ -94,6 +95,19 @@ internal static partial class ConsumableEndpoints
                     CorrectionResult.Corrected => "corrected",
                     CorrectionResult.NotNeedingCheck => "notNeedingCheck",
                     _ => throw new InvalidOperationException($"知らない要確認の修正の結果です（{result}）。"),
+                };
+            }));
+
+        // 補充を頼んでまだ入っていない数を 0 に戻す（ステーションの在庫の画面。頼みが失われたとき）
+        endpoints.MapGroup("/consumables/replenishments/{variety}").RequirePage(PermissionName.ViewStation).RequireScreenCommand(PermissionName.ReplenishmentWaitCancel).MapPost("/reset", (string variety, CancellationToken cancellationToken) =>
+            RunAsync(logger, "補充の待ちの取り消し", variety, async () =>
+            {
+                var result = await consumables.ResetReplenishmentWaitAsync(ToVariety(variety), cancellationToken).ConfigureAwait(false);
+                return result switch
+                {
+                    ReplenishmentResetResult.Reset => "reset",
+                    ReplenishmentResetResult.NotWaiting => "notWaiting",
+                    _ => throw new InvalidOperationException($"知らない補充の待ちの取り消しの結果です（{result}）。"),
                 };
             }));
 

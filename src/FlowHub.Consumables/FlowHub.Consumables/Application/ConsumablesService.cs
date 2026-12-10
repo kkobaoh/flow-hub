@@ -340,6 +340,10 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) =>
         _planning.RequestReplenishmentAsync(variety, quantity, cancellationToken);
 
+    /// <inheritdoc cref="PlanningDesk.ResetReplenishmentWaitAsync"/>
+    public Task<ReplenishmentResetResult> ResetReplenishmentWaitAsync(VarietyId variety, CancellationToken cancellationToken) =>
+        _planning.ResetReplenishmentWaitAsync(variety, cancellationToken);
+
     /// <inheritdoc cref="PlanningDesk.RequestReplenishmentAsync(VarietyId, int, OutboundCalls, CancellationToken)"/>
     public Task RequestReplenishmentAsync(VarietyId variety, int quantity, OutboundCalls outbox, CancellationToken cancellationToken) =>
         _planning.RequestReplenishmentAsync(variety, quantity, outbox, cancellationToken);

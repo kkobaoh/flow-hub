@@ -190,6 +190,30 @@ internal sealed class PlanningDesk(ConsumablesState state, ConsumablesOutbound o
     }
 
     /// <summary>
+    /// 画面から、その品種の補充を頼んでまだ入庫されていない数を 0 に戻す（頼みが失われたとき）。戻したら、判断にかかわる様子が変わったと知らせる
+    /// （搬送計画が判断をやり直し、足りない数をまた頼む。docs/domain.md「届けるときの選び方」）。
+    /// </summary>
+    /// <returns>戻したか。補充を待っていなければ（もう 0）、何も変えずに断る。</returns>
+    /// <exception cref="InvalidOperationException">知らない品種のとき（頼みの誤り）。</exception>
+    public async Task<ReplenishmentResetResult> ResetReplenishmentWaitAsync(VarietyId variety, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(variety);
+        var reset = await state.LockedAsync(() =>
+        {
+            state.VarietyKind(variety); // 知らない品種なら、頼みの誤り
+            return state.Replenishment.ResetOutstanding(variety);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (!reset)
+        {
+            return ReplenishmentResetResult.NotWaiting;
+        }
+
+        await outbound.PublishStockChangedAsync($"replenishment:{variety}", cancellationToken).ConfigureAwait(false);
+        return ReplenishmentResetResult.Reset;
+    }
+
+    /// <summary>
     /// 装置ごとの優先度（docs/domain.md「搬送の優先度」）。ストッカーの設定のその品種の優先度で、設定していないか、設定にない品種なら順位なし。
     /// </summary>
     /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>

@@ -89,6 +89,21 @@ internal sealed class ReplenishmentBook
         _changedVarieties.Add(variety);
     }
 
+    /// <summary>
+    /// その品種の、まだ入庫されていない数を 0 に戻す（画面から。頼みが失われたとき。次の判断で、足りない数をまた頼む）。
+    /// </summary>
+    /// <returns>戻したか（もう 0 なら、何もしない）。</returns>
+    public bool ResetOutstanding(VarietyId variety)
+    {
+        if (!_outstanding.Remove(variety))
+        {
+            return false;
+        }
+
+        _changedVarieties.Add(variety);
+        return true;
+    }
+
     /// <summary>その品種の、頼んでまだ入庫されていない数。</summary>
     public int Outstanding(VarietyId variety) => _outstanding.GetValueOrDefault(variety);
 

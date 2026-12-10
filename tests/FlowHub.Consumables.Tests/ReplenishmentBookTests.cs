@@ -43,6 +43,21 @@ public class ReplenishmentBookTests
     }
 
     [Fact]
+    public void まだ入庫されていない数を0に戻すと次はまた足りない数だけ頼む()
+    {
+        var book = new ReplenishmentBook();
+        book.Request(DrillA, 3);
+        book.TakeChangedOutstanding();
+
+        Assert.True(book.ResetOutstanding(DrillA));
+        Assert.Equal([new OutstandingReplenishment(DrillA, 0)], book.TakeChangedOutstanding());
+        Assert.False(book.ResetOutstanding(DrillA)); // もう待っていない
+        Assert.False(book.ResetOutstanding(DrillB));
+        Assert.Empty(book.TakeChangedOutstanding());
+        Assert.Equal(3, book.Request(DrillA, 3));
+    }
+
+    [Fact]
     public void 入庫の予定は1つのIDに1つで入庫したら予定から外れる()
     {
         var book = new ReplenishmentBook();

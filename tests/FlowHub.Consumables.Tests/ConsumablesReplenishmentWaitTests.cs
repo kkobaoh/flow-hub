@@ -126,6 +126,30 @@ public class ConsumablesReplenishmentWaitTests
     }
 
     [Fact]
+    public async Task 待ちの数を0に戻したら知らせず次はまた足りない数だけ頼み判断のやり直しを知らせる()
+    {
+        var upstream = new RecordingUpstream();
+        var events = new EventRecorder();
+        var time = new FakeTimeProvider(T0);
+        var service = ConsumablesFixture.Create(upstream: upstream, publisher: events, time: time);
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        await service.RequestReplenishmentAsync(VarietyA, 2, None);
+
+        Assert.Equal(ReplenishmentResetResult.Reset, await service.ResetReplenishmentWaitAsync(VarietyA, None));
+        Assert.Equal(ReplenishmentResetResult.NotWaiting, await service.ResetReplenishmentWaitAsync(VarietyA, None));
+        time.Advance(TimeSpan.FromMinutes(120));
+        await service.WhenTimersIdleAsync();
+        await service.RequestReplenishmentAsync(VarietyA, 2, None);
+
+        Assert.Empty(events.Published.OfType<ReplenishmentOverdue>());
+        Assert.Single(events.Published.OfType<StockChanged>()); // 0 に戻したときだけ（判断をやり直して、また頼む）
+        Assert.Equal([(VarietyA, 2), (VarietyA, 2)], upstream.Replenishments);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetReplenishmentWaitAsync(new VarietyId("UNKNOWN"), None));
+    }
+
+    [Fact]
     public async Task 知らせるまでの時間を変えられる()
     {
         var f = Setup(overdueAfter: TimeSpan.FromMinutes(5));
