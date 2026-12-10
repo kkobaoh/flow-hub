@@ -77,4 +77,36 @@ public class CommandNumberSaveTests
         Assert.NotNull(waiting);
         Assert.Equal(waiting.Number + 1, numbers.NextNumberOf(Agv1)); // AG0001 自身の処理はまだ走っていない
     }
+
+    [Fact]
+    public async Task 前回受け取った番号がまだ渡していない番号なら数え直して知らせ数え直した番号を保存する()
+    {
+        var numbers = new InMemoryCommandNumberStore();
+        var events = new RecordingPublisher();
+        using var service = TrafficFactory.Create(TrafficFactory.Crossroads(), events, new FakeTimeProvider(Start), commandNumbers: numbers);
+        service.RegisterAgv(Agv1, TrafficFactory.Motion);
+        await service.ResetPositionAsync(Agv1, new Pose("N", 180), None); // 番号 1
+
+        var commands = await service.HandleCommandRequestAsync(Agv1, 57, None); // AGV は 57 まで受け取っている
+
+        Assert.Equal(58, Assert.Single(commands).Number);
+        var recounted = Assert.Single(events.Published.OfType<AgvCommandNumbersRecounted>());
+        Assert.Equal((Agv1, 1L, 57L), (recounted.Agv, recounted.LastIssued, recounted.LastReceived));
+        Assert.Equal(59, numbers.NextNumberOf(Agv1));
+    }
+
+    [Fact]
+    public async Task AGVの登録を外して登録し直してもコマンドの番号は続きから数える()
+    {
+        var (service, _) = Create();
+        using var _ = service;
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180), control: ControlStatus.Locked); // 番号 1
+        await service.ChangeControlStatusAsync(Agv1, ControlStatus.Detached, PositionReset.None, None);
+        Assert.Equal(AgvUnregisterResult.Unregistered, service.UnregisterAgv(Agv1));
+
+        service.RegisterAgv(Agv1, TrafficFactory.Motion); // 切り離しのまま
+        await service.ChangeControlStatusAsync(Agv1, ControlStatus.Auto, PositionReset.To(P("N"), new Heading(180)), None);
+
+        Assert.Equal(2, Assert.Single(await service.HandleCommandRequestAsync(Agv1, 1, None)).Number);
+    }
 }

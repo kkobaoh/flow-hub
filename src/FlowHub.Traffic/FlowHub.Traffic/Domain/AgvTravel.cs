@@ -35,6 +35,29 @@ internal sealed record PositionResetResult(ReservationResult Reservation)
     public bool Succeeded => Reservation.Succeeded;
 }
 
+/// <summary>AGV がコマンドを取りに来た（GET）ときの結果。</summary>
+/// <param name="Commands">渡すコマンド。なければ空。</param>
+/// <param name="Recount">番号を数え直したか。</param>
+internal sealed record CommandRequest(IReadOnlyList<AgvCommand> Commands, NumberRecount Recount);
+
+/// <summary>GET の「前回受け取った番号」を見て、コマンドの番号を数え直したか。</summary>
+internal abstract record NumberRecount
+{
+    /// <summary>数え直していない。</summary>
+    public static readonly NumberRecount None = new NoNumberRecount();
+}
+
+/// <summary>数え直していない。</summary>
+internal sealed record NoNumberRecount : NumberRecount;
+
+/// <summary>
+/// GET の「前回受け取った番号」が、まだ渡していない番号（今の番号より大きい）だったので、その次から数え直した
+/// （docs/domain.md「コマンドの番号」。DB を戻したときなど）。
+/// </summary>
+/// <param name="LastIssued">数え直す前の今の番号（最後に付けた番号。まだ付けていなければ 0）。</param>
+/// <param name="LastReceived">AGV が知らせてきた、前回受け取った番号。</param>
+internal sealed record NumbersRecounted(long LastIssued, long LastReceived) : NumberRecount;
+
 /// <summary>
 /// 1台の AGV の走行。コマンドの番号付けと受け渡し、位置の追跡、パネルの予約と解放、通知の照合を受け持つ。
 /// </summary>
@@ -391,6 +414,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             _stopped = true; // 異常のときは、異常のまま
         }
 
+        _awaitingAlarmClear = null; // 前のアラームクリアの完了が、あとから届いても、この緊急停止を解かない（予期しない通知として無視する）
         Enqueue(number => new EmergencyStopCommand(number));
     }
 
@@ -410,10 +434,60 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     // ---- AGV からのリクエストと通知 ----
 
     /// <summary>
-    /// AGV がコマンドを取りに来た（GET）。渡すコマンドを返す。なければ空。
+    /// AGV がコマンドを取りに来た（GET）。渡すコマンドを返す。なければ空。番号を数え直したかは、<see cref="HandleCommandRequest"/> で返す。
     /// </summary>
     /// <param name="lastReceived">AGV が前回受信したコマンドの番号。再起動や初めて動かすときは -1。</param>
-    public IReadOnlyList<AgvCommand> OnCommandRequest(long lastReceived)
+    public IReadOnlyList<AgvCommand> OnCommandRequest(long lastReceived) => HandleCommandRequest(lastReceived).Commands;
+
+    /// <summary>
+    /// AGV がコマンドを取りに来た（GET）。渡すコマンドと、番号を数え直したかを返す。
+    /// </summary>
+    /// <param name="lastReceived">AGV が前回受信したコマンドの番号。再起動や初めて動かすときは -1。</param>
+    public CommandRequest HandleCommandRequest(long lastReceived)
+    {
+        // まだ渡していない番号（今の番号より大きい）が載ってきたら、その次から数え直す。数え直さないと、
+        // まだ渡していないコマンドを「受け取った」とみなして捨て続け、だまって止まるため
+        var recount = lastReceived >= _nextNumber ? RecountFrom(lastReceived) : NumberRecount.None;
+        return new CommandRequest(TakeCommands(lastReceived), recount);
+    }
+
+    /// <summary>
+    /// 番号を、AGV が前回受け取った番号の次から数え直す。用意したがまだ一度も渡していないコマンドには、数え直した番号を順に付け直す。
+    /// 一度でも渡したコマンドは、番号を変えずに、受け取ったとみなす（同じコマンドを2回渡さない。基本の原則3）。
+    /// </summary>
+    private NumbersRecounted RecountFrom(long lastReceived)
+    {
+        var recounted = new NumbersRecounted(LastIssued: _nextNumber - 1, LastReceived: lastReceived);
+        _nextNumber = lastReceived + 1;
+        foreach (var item in _outbox.Where(item => !item.HandedOut))
+        {
+            var before = item.Command.Number;
+            var after = _nextNumber++;
+            item.Renumber(after);
+            if (_motionNumbers.Remove(before))
+            {
+                _motionNumbers.Add(after);
+            }
+
+            if (_active is not null && _active.Number == before)
+            {
+                _active = _active with { Number = after };
+            }
+
+            if (_carrierInFlight is not null && _carrierInFlight.Number == before)
+            {
+                _carrierInFlight = item.Command;
+            }
+
+            _awaitingAlarmClear = _awaitingAlarmClear == before ? after : _awaitingAlarmClear;
+            _awaitingPositionReset = _awaitingPositionReset == before ? after : _awaitingPositionReset;
+            _staleBelow = _staleBelow == before ? after : _staleBelow;
+        }
+
+        return recounted;
+    }
+
+    private List<AgvCommand> TakeCommands(long lastReceived)
     {
         if (lastReceived == NoneReceived)
         {
@@ -866,7 +940,10 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// </summary>
     private sealed class Outgoing(AgvCommand command, TravelSection? section)
     {
-        public AgvCommand Command { get; } = command;
+        public AgvCommand Command { get; private set; } = command;
+
+        /// <summary>番号を付け直す（番号を数え直したとき。まだ一度も渡していないコマンドだけ）。</summary>
+        public void Renumber(long number) => Command = Command with { Number = number };
 
         /// <summary>動作コマンドなら、その区間。</summary>
         public TravelSection? Section { get; } = section;

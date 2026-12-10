@@ -42,6 +42,14 @@ public sealed record AgvBatteryChanged(EventMetadata Metadata, AgvSerialNumber A
 public sealed record AgvAutoRegistered(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
 
 /// <summary>
+/// GET の「前回受け取った番号」に、まだ渡していない番号（今の番号より大きい）が載ってきたので、その次から番号を数え直した
+/// （DB を戻したときなど。画面とログで知らせる。docs/domain.md「コマンドの番号」）。まだ受け取られていないコマンドは、数え直した番号で渡す。
+/// </summary>
+/// <param name="LastIssued">数え直す前の今の番号（最後に付けた番号。まだ付けていなければ 0）。</param>
+/// <param name="LastReceived">AGV が知らせてきた、前回受け取った番号。次の番号は、この次から。</param>
+public sealed record AgvCommandNumbersRecounted(EventMetadata Metadata, AgvSerialNumber Agv, long LastIssued, long LastReceived) : IIntegrationEvent;
+
+/// <summary>
 /// AGV からの通知を、受け付けずに無視した。ログに残す（理由が意味のわからない通知か予期しない通知なら、画面でも警告する）。
 /// </summary>
 /// <param name="Report">無視した通知の種類。</param>

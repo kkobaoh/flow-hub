@@ -139,6 +139,27 @@ internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> log
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>
+/// GET の「前回受け取った番号」に、まだ渡していない番号が載ってきたので、その次から番号を数え直した（DB を戻したときなど。docs/domain.md「コマンドの番号」）。
+/// </summary>
+internal sealed partial class AgvCommandNumbersRecountedNotifier(ILogger<AgvCommandNumbersRecountedNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvCommandNumbersRecounted>
+{
+    public Task HandleAsync(AgvCommandNumbersRecounted integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var agv = integrationEvent.Agv.ToString();
+        Log(logger, agv, integrationEvent.LastReceived, integrationEvent.LastIssued, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "コマンドの番号を数え直しました",
+            $"{agv} から、まだ渡していない番号 {integrationEvent.LastReceived} まで受け取ったと届きました（今の番号は {integrationEvent.LastIssued}）。番号を {integrationEvent.LastReceived + 1} から数え直します。DB を戻したときなどに起きます。AGV の動きを確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} から、まだ渡していない番号 {LastReceived} まで受け取ったと届いたので（今の番号は {LastIssued}）、その次から番号を数え直しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, long lastReceived, long lastIssued, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>待ちの輪（AGV が互いを待って動けない）が続いたので、全台の計画を立て直した。</summary>
 internal sealed partial class WaitCycleDetectedNotifier(ILogger<WaitCycleDetectedNotifier> logger, INoticeBoard notices) : IEventSubscriber<WaitCycleDetected>
 {

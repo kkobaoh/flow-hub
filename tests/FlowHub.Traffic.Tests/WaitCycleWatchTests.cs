@@ -268,4 +268,63 @@ public class WaitCycleWatchTests
         Assert.Equal((Agv2, P("S")), (escaped.Agv, escaped.Standby)); // 必要時刻が遅いほう
         Assert.Contains("必要時刻", escaped.Reason, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task 逃がしている途中で取りやめたAGVは逃がす先を忘れ次に動かす頼みで区間を渡す()
+    {
+        var (service, clock, _, _) = await CrossingAsync();
+        clock.Advance(Delay);
+        clock.Advance(Delay); // AG0002 を S へ逃がす
+        var escape = await MotionOf(service, Agv2, 1); // P3 から P2 へ前進し、南へ回る
+        Assert.NotNull(escape);
+        await service.HandleMoveCompletedAsync(Agv2, escape.Number, MoveDirection.Forward, P("P2"), None);
+        await service.HandleRotationCompletedAsync(Agv2, escape.Number, 90, None);
+        await service.SetHasTransportAsync(Agv2, true, None); // 取りやめたあとに、待機パネルへどかされないようにする
+
+        await service.StopAgvAsync(Agv2, "cancel", None); // 逃がす先（S）への残りの区間を取り下げる
+
+        Assert.Equal([P("P2")], service.GetAgv(Agv2).ReservedPanels); // 逃がす経路のぶんの予約も外す
+        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv2, P("S"), MoveDeadline.None, "charge-2b", None));
+        Assert.NotNull(await MotionOf(service, Agv2, escape.Number)); // 障害物のままにせず、実際に区間を渡す
+    }
+
+    [Fact]
+    public async Task 逃がしている途中で位置リセットしたAGVは逃がす先を忘れ次に動かす頼みで区間を渡す()
+    {
+        var (service, clock, _, _) = await CrossingAsync();
+        clock.Advance(Delay);
+        clock.Advance(Delay); // AG0002 を S へ逃がす（区間はまだ取りに来ていない）
+
+        Assert.True(await service.ResetPositionAsync(Agv2, new Pose("P2", 90), None));
+        var reset = (await service.HandleCommandRequestAsync(Agv2, 1, None)).OfType<PositionResetCommand>().Single();
+        await service.HandlePositionResetCompletedAsync(Agv2, reset.Number, None);
+
+        Assert.Equal([P("P2")], service.GetAgv(Agv2).ReservedPanels); // 逃がす経路のぶんの予約も外す
+        Assert.Equal(MoveResult.Started, await service.MoveAgvAsync(Agv2, P("S"), MoveDeadline.None, "charge-2b", None));
+        Assert.NotNull(await MotionOf(service, Agv2, reset.Number)); // 障害物のままにせず、実際に区間を渡す
+    }
+
+    [Fact]
+    public async Task 後始末の中の立て直しで寄り道させたらその回のうちに知らせる()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
+        await service.ReadyAgvAsync(Agv1, new Pose("D1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("ST", 180));
+        await service.SetHasTransportAsync(Agv1, true, None);
+        await service.SetHasTransportAsync(Agv2, true, None);
+        await service.EmergencyStopAsync(Agv1, None); // 番号 2
+        clock.Advance(new TrafficPlanningOptions().EmergencyStopReplanDelay); // 長引いたので、AG0001 は障害物
+        await service.WhenTimersIdleAsync();
+        await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None));
+        await service.ClearAlarmAsync(Agv1, None); // 番号 3
+        await service.HandleCommandRequestAsync(Agv1, 1, None);
+        events.Clear();
+
+        await service.HandleAlarmClearedAsync(Agv1, 3, None); // 再開したので、後始末で計画を立て直し、寄り道で解く
+
+        Assert.Equal(Agv2, Assert.Single(events.Published.OfType<AgvDetoured>()).Agv);
+    }
 }

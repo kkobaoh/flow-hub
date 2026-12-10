@@ -104,7 +104,7 @@ flowchart LR
 |---|---|---|
 | `agv_types` | `Id` | AGV の種類。名前（重なりなし）、前進・後退・回転の速さ、特殊消耗品受け渡しパネルを走れるか。 |
 | `agvs` | `Id` | AGV の登録。使う種類（自動で登録して、まだ決まっていなければ null）、コントロールステータス（文字列で残す。新しい AGV は切り離し）。 |
-| `command_numbers` | `AgvSerialNumber` | AGV ごとの、次に付けるコマンドの番号。 |
+| `command_numbers` | `AgvSerialNumber` | AGV ごとの、次に付けるコマンドの番号。AGV の登録を消しても消しません（登録し直したら続きから数える。2026-12-10 に決定。D3）。 |
 
 - DB を開く入り口は `TrafficDatabase.OpenAsync` です。`ITrafficStore` を返します。
 - マイグレーションは `Infrastructure/Migrations`（PostgreSQL 用だけ）にあります。
@@ -155,10 +155,10 @@ flowchart TD
   - 最後に、後始末（`CompleteChangeAsync`）を呼びます。
 - 後始末は `BeginChange`（処理の前の様子を覚える）と `CompleteChangeAsync` の組です。`CompleteChangeAsync` は、次の順に行います。
   1. 充電ピンのあるパネルに止まっている時間を確かめます（`ChargingWatch.Watch`）。
-  2. AGV ごとに覚えたイベントと、全体のイベント（`WaitCycleWatch.PendingEvents`。待ちの輪など）を公開します。全体のイベントは、すべて公開してから忘れさせます（`ClearEvents`）。
-  3. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します（`FleetPlanning.ReplanAll`、`DispatchAll`）。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` で知らせます。
-  4. 待ちの輪を探します（`WaitCycleWatch.Watch`）。
-  5. コマンドの番号を `ICommandNumberStore` に保存します。頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんです（ほかの AGV の処理の後始末で区間を渡したときも、再起動で同じ番号を付けないため）。
+  2. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します（`FleetPlanning.ReplanAll`、`DispatchAll`）。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` を覚えます。
+  3. 待ちの輪を探します（`WaitCycleWatch.Watch`）。
+  4. コマンドの番号を `ICommandNumberStore` に保存します。頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんです（ほかの AGV の処理の後始末で区間を渡したときも、再起動で同じ番号を付けないため）。
+  5. AGV ごとに覚えたイベントと、全体のイベント（`WaitCycleWatch.PendingEvents`。待ちの輪など）を公開します。全体のイベントは、すべて公開してから忘れさせます（`ClearEvents`）。立て直し（2）で出た知らせ（`AgvDetoured` など）も、この回のうちに公開します（2026-12-11。前は公開のあとに立て直していたので、次の処理まで届かなかった）。
   6. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
   7. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
 - `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、`SetHasTransportAsync`、`SetEvacuationEnabledAsync`、3つのタイマーです。`SetHasTransportAsync` と `SetEvacuationEnabledAsync` は、値が変わったときだけ計画を立て直して後始末を通し、待っている GET をすべて起こします（今と同じ値なら何もしません）。
@@ -196,6 +196,8 @@ flowchart TD
 4. `Stuck`：どの AGV も逃がせませんでした（`EscapeImpossible`。知らせるのは最初の1回だけ）。決まった時間ごとに、立て直しと逃がすことを試し直します。
 
 運転状態が停止（どかす動きを止めている）のあいだは、逃がしません。
+
+逃がしている途中の AGV を取りやめ（`StopAgvAsync`）たり、位置リセットしたりしたら、逃がす先と寄り道を忘れます（`AgvOperation.CancelRoute`、`AgvOperation.ResetPosition`）。逃がす経路のぶんの予約も、今いるパネル（と走っている区間）のほかは外します。忘れないと、障害物のまま残り、次に動かす頼みに「始めた」と答えても走りません（2026-12-11。H4）。
 
 見張りのタイマーの処理（後始末を含む）が失敗して、見張りが止まったとき（失敗した処理が次のタイマーをかけていないか、見張りのタイマーがないとき。タイマーの番号で見分けます）は、`WaitCycleDelay` のあとに確かめ直します（`Recheck`）。輪が続いていれば今の段階のまま見張りを続け、輪が解けていれば見張りをやめます（段階が `None` なら、輪を探すところから始めます）。確かめ直しは `Complete` を返し、後始末で、残っていたイベントも公開します。失敗した処理そのもの（立て直し、逃がすこと）は、その場ではやり直しません。
 
@@ -266,6 +268,7 @@ flowchart LR
 | `ManualStepsDropped` | マニュアルで並べた動作を、予約が取れないので捨てた。 |
 | `AgvAutoRegistered` | 未登録の AGV が初めて GET してきたので、種類を決めないまま登録した。 |
 | `AgvReportIgnored` | AGV からの通知を無視した（意味がわからない、予期しない、重複、古い、異常のとき）。 |
+| `AgvCommandNumbersRecounted` | GET の「前回受け取った番号」に、まだ渡していない番号（今の番号より大きい）が載ってきたので、その次から数え直した（まだ一度も渡していないコマンドは、数え直した番号で渡す）。画面とログで知らせる。 |
 | `WaitCycleDetected`、`AgvEscaped`、`EscapeImpossible` | 待ちの輪が続いた、1台を逃がした、どれも逃がせない。 |
 | `AgvDetoured` | 全台の計画が、待機パネルへの寄り道を決めた（画面では知らせず、理由をログに残します）。 |
 

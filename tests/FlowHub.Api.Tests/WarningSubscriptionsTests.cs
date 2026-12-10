@@ -113,6 +113,18 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task コマンドの番号を数え直したことを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new AgvCommandNumbersRecounted(EventMetadata.Start("agv:AG0001", Time), new AgvSerialNumber("AG0001"), LastIssued: 1, LastReceived: 57));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("AG0001", log.Message, StringComparison.Ordinal);
+        Assert.Contains("57", log.Message, StringComparison.Ordinal);
+        Assert.Equal("コマンドの番号を数え直しました", notice.Title);
+        Assert.Equal("AG0001 から、まだ渡していない番号 57 まで受け取ったと届きました（今の番号は 1）。番号を 58 から数え直します。DB を戻したときなどに起きます。AGV の動きを確かめてください。", notice.Detail);
+    }
+
+    [Fact]
     public async Task 急ぎの搬送へ付け替えたことをログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new TransportReassigned(EventMetadata.Start("15", Time), new AgvSerialNumber("AG0001"), new TransportId(12), new TransportId(15)));
@@ -399,7 +411,7 @@ public class WarningSubscriptionsTests
 
         ApiSubscriptions.Register(subscriptions, factory, InMemoryNotices.Create(Time), _ => Task.CompletedTask);
 
-        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(TransportReassigned), typeof(ManualStepsDropped), typeof(AgvChargingFailed), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(ReplenishmentOverdue), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed), typeof(ProcessingRequestFailed), typeof(DeviceAcceptanceOverCapacity), typeof(TakenOutMismatched)], subscriptions.SubscribedEventTypes);
+        Assert.Equal([typeof(TransportInterrupted), typeof(MoveBlocked), typeof(TransportUnassignable), typeof(TransferOverdue), typeof(NoChargingPortAvailable), typeof(NoParkingSpace), typeof(TransportReportMismatched), typeof(TransportReassigned), typeof(ManualStepsDropped), typeof(AgvChargingFailed), typeof(AgvAutoRegistered), typeof(AgvReportIgnored), typeof(AgvFaulted), typeof(AgvCommandNumbersRecounted), typeof(WaitCycleDetected), typeof(AgvEscaped), typeof(AgvDetoured), typeof(EscapeImpossible), typeof(TransferMismatched), typeof(DeviceReportMismatched), typeof(StationReportMismatched), typeof(TransferPermissionRefused), typeof(PlateRequestUnanswered), typeof(ReplenishmentOverdue), typeof(UnrecordedPlateReported), typeof(PlateTransportWaiting), typeof(ConsumableTransportWaiting), typeof(StockerJammed), typeof(ExternalCallFailed), typeof(DeviceRegistrationDiverged), typeof(StationRegistrationDiverged), typeof(LoaderRegistrationDiverged), typeof(WorkGivenTemporaryId), typeof(LoaderOverfilled), typeof(PlateShortageNoticed), typeof(PlateContentsMismatched), typeof(StationPickFailed), typeof(PlanningDecided), typeof(WorkTransportRequested), typeof(WorkTransportWaiting), typeof(WorkLost), typeof(WorkTransferMismatched), typeof(WorkTransferNotGranted), typeof(WorkTransferGrantFailed), typeof(ProcessingRequestFailed), typeof(DeviceAcceptanceOverCapacity), typeof(TakenOutMismatched)], subscriptions.SubscribedEventTypes);
     }
 
     private static async Task<(IReadOnlyList<LogEntry> Logs, IReadOnlyList<Notice> Notices)> PublishAllAsync(IIntegrationEvent integrationEvent)

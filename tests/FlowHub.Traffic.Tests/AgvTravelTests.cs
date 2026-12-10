@@ -239,6 +239,48 @@ public class AgvTravelTests
     }
 
     [Fact]
+    public void 前回受け取った番号がまだ渡していない番号ならその次から数え直して位置リセットを渡す()
+    {
+        var travel = new AgvTravel(Agv1, new PanelReservations()); // 番号の覚えを消した（DB を戻したなど）
+        travel.ResetPosition(new Pose("A", 0)); // 番号 1
+
+        var request = travel.HandleCommandRequest(57); // AGV は 57 まで受け取っている
+
+        Assert.Equal([new PositionResetCommand(58, new Pose("A", 0))], request.Commands); // 受け取ったとみなして捨てない
+        Assert.Equal(new NumbersRecounted(LastIssued: 1, LastReceived: 57), request.Recount);
+        Assert.Equal(59, travel.NextNumber);
+        Assert.Equal(NotificationOutcome.Accepted, travel.OnPositionResetCompleted(58));
+        Assert.Equal(AgvTravelStatus.Idle, travel.Status);
+    }
+
+    [Fact]
+    public void 前回受け取った番号がまだ渡していない番号なら渡していない動作コマンドも数え直した番号で渡す()
+    {
+        var (travel, _) = IdleAt(new Pose("A", 0));
+        var route = RouteAtoD();
+        travel.SetRoute(route); // 番号 2
+
+        var request = travel.HandleCommandRequest(10);
+
+        Assert.Equal([Motion(11, route[0])], request.Commands);
+        Assert.Equal(new NumbersRecounted(LastIssued: 2, LastReceived: 10), request.Recount);
+        Assert.Equal(NotificationOutcome.Accepted, travel.OnMoveCompleted(11, MoveDirection.Forward, P("B")));
+        Assert.Equal(NotificationOutcome.Rejected, travel.OnMoveCompleted(2, MoveDirection.Forward, P("C"))); // 数え直す前の番号は、送っていない番号
+    }
+
+    [Fact]
+    public void 前回受け取った番号が今の番号までなら数え直さない()
+    {
+        var (travel, _) = MovingAlongRouteAtoD();
+
+        var request = travel.HandleCommandRequest(2);
+
+        Assert.Empty(request.Commands);
+        Assert.Equal(NumberRecount.None, request.Recount);
+        Assert.Equal(3, travel.NextNumber);
+    }
+
+    [Fact]
     public void 位置を取得するリクエストには最後に把握していた位置を返す()
     {
         var (travel, _) = MovingAlongRouteAtoD();
@@ -755,6 +797,20 @@ public class AgvTravelTests
 
         Assert.Equal(NotificationOutcome.IgnoredUnexpected, outcome);
         Assert.Equal(AgvTravelStatus.Moving, travel.Status);
+    }
+
+    [Fact]
+    public void アラームクリアのあとにまた緊急停止したら古いアラームクリアの完了は予期しない通知として無視する()
+    {
+        var (travel, _) = MovingAlongRouteAtoD();
+        travel.EmergencyStop(); // 番号 3
+        travel.ClearAlarm(); // 番号 4
+        travel.EmergencyStop(); // 番号 5
+
+        var outcome = travel.OnAlarmCleared(4);
+
+        Assert.Equal(NotificationOutcome.IgnoredUnexpected, outcome);
+        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status); // 古い完了で、緊急停止を解かない
     }
 
     [Fact]

@@ -35,6 +35,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
         subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvCommandNumbersRecountedNotifier(loggerFactory.CreateLogger<AgvCommandNumbersRecountedNotifier>(), notices));
         subscriptions.Subscribe(() => new WaitCycleDetectedNotifier(loggerFactory.CreateLogger<WaitCycleDetectedNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvEscapedNotifier(loggerFactory.CreateLogger<AgvEscapedNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvDetouredLogger(loggerFactory.CreateLogger<AgvDetouredLogger>()));

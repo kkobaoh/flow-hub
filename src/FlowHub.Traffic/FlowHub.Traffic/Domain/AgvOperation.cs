@@ -168,17 +168,47 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         ArrivalHeading = arrivalHeading;
     }
 
-    /// <summary>行き先と、まだ渡していない残りの経路を捨てる。</summary>
+    /// <summary>行き先と、まだ渡していない残りの経路を捨てる。逃がす先と寄り道も忘れる。</summary>
     public void DropDestination()
     {
         Destination = null;
-        EscapingTo = null;
-        Detour = new NoDetour();
+        ForgetEscapeAndDetour();
         SetPlanResult(null, []);
         if (Travel.RemainingSections.Count > 0)
         {
             Travel.SetRoute([], dispatchNow: false);
         }
+    }
+
+    /// <summary>
+    /// 経路を取りやめる（搬送の取りやめなど）。行き先と、逃がす先と寄り道を忘れ、まだ渡していない区間と動作コマンドを取り下げる
+    /// （予約は、今いるパネルと走っている区間で使うパネルだけを残す。<see cref="AgvTravel.CancelRoute"/>）。
+    /// </summary>
+    public void CancelRoute()
+    {
+        DropDestination();
+        Travel.CancelRoute();
+    }
+
+    /// <summary>
+    /// 位置を上書きする（<see cref="AgvTravel.ResetPosition"/>）。上書きできたら、逃がす先と寄り道も忘れる
+    /// （AGV は内部の指示を捨て、残りの経路と予約も捨てるので、逃がしている途中ではなくなる）。行き先は保つ。
+    /// </summary>
+    public PositionResetResult ResetPosition(Pose position)
+    {
+        var result = Travel.ResetPosition(position);
+        if (result.Succeeded)
+        {
+            ForgetEscapeAndDetour();
+        }
+
+        return result;
+    }
+
+    private void ForgetEscapeAndDetour()
+    {
+        EscapingTo = null;
+        Detour = new NoDetour();
     }
 }
 

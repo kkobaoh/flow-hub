@@ -485,7 +485,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         {
             RefuseWhenDetached(entry);
             RequireOnMap(position);
-            return entry.Travel.ResetPosition(position).Succeeded;
+            return entry.ResetPosition(position).Succeeded;
         }, cancellationToken);
 
     /// <summary>
@@ -557,7 +557,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
         RequireOnMap(position);
 
-        if (!entry.Travel.ResetPosition(position).Succeeded)
+        if (!entry.ResetPosition(position).Succeeded)
         {
             return false;
         }
@@ -629,9 +629,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         RunAsync(id, correlationId, entry =>
         {
             RefuseUnlessSystemControlled(entry);
-            entry.Destination = null;
-            entry.SetPlanResult(null, []);
-            entry.Travel.CancelRoute();
+            entry.CancelRoute(); // 逃がしている途中なら、逃がす先も忘れる（障害物のままにしない）
             _fleet.ReplanAll();
             return true;
         }, cancellationToken);
@@ -890,7 +888,27 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
     // コマンドや位置を取り出すだけの処理では、待っている GET を起こさない（起こすと、取りに来るたびに起き続けるため）
     internal Task<IReadOnlyList<AgvCommand>> HandleCommandRequestAsync(AgvSerialNumber id, long lastReceived, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => entry.IsDetachedForGood ? Array.Empty<AgvCommand>() : entry.Travel.OnCommandRequest(lastReceived), cancellationToken, wakesPollers: false);
+        RunAsync<IReadOnlyList<AgvCommand>>(id, null, entry =>
+        {
+            if (entry.IsDetachedForGood)
+            {
+                return [];
+            }
+
+            var request = entry.Travel.HandleCommandRequest(lastReceived);
+            switch (request.Recount)
+            {
+                case NoNumberRecount:
+                    break;
+                case NumbersRecounted recounted:
+                    entry.PendingEvents.Add(metadata => new AgvCommandNumbersRecounted(metadata, id, recounted.LastIssued, recounted.LastReceived));
+                    break;
+                default:
+                    throw new InvalidOperationException($"想定していない番号の数え直しです：{request.Recount}");
+            }
+
+            return request.Commands;
+        }, cancellationToken, wakesPollers: false);
 
     internal Task<Pose?> HandlePositionRequestAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry => entry.Travel.OnPositionRequest(), cancellationToken, wakesPollers: false);
@@ -1023,24 +1041,6 @@ public sealed class TrafficService : ITrafficService, IDisposable
     private async Task CompleteChangeAsync(ChangeStart start, AgvEntry? actor, bool dispatches, CancellationToken cancellationToken)
     {
         _charging.Watch();
-        foreach (var entry in _agvs.Values)
-        {
-            foreach (var create in entry.PendingEvents)
-            {
-                var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{entry.Travel.Id}", _timeProvider);
-                await _publisher.PublishAsync(create(metadata), cancellationToken).ConfigureAwait(false);
-            }
-
-            entry.PendingEvents.Clear();
-        }
-
-        foreach (var systemEvent in _waitCycles.PendingEvents)
-        {
-            await _publisher.PublishAsync(systemEvent, cancellationToken).ConfigureAwait(false);
-        }
-
-        _waitCycles.ClearEvents();
-
         if (dispatches)
         {
             // マニュアルの1つずつの動作で予約するパネルが変わったら、ほかの AGV はそれを避けて計画し直す。
@@ -1054,12 +1054,15 @@ public sealed class TrafficService : ITrafficService, IDisposable
             _manualStepsChanged = false;
             _escapeFinished = false;
             _fleet.DispatchAll();
-            await DropBlockedManualStepsAsync(cancellationToken).ConfigureAwait(false);
+            DropBlockedManualSteps();
         }
 
         _waitCycles.Watch();
 
         SaveAdvancedNumbers(start);
+
+        // 立て直しで出た知らせ（寄り道など）も、この回のうちに届ける。番号を保存してから公開する
+        await PublishPendingEventsAsync(cancellationToken).ConfigureAwait(false);
 
         // コマンドを待っている要求を起こす。頼まれた AGV は、区間を渡す処理のときに起こす
         // （コマンドや位置を取り出すだけの処理で起こすと、取りに来るたびに起き続けるため）。ほかの AGV は、新しいコマンドができたときに起こす
@@ -1078,6 +1081,28 @@ public sealed class TrafficService : ITrafficService, IDisposable
             var metadata = EventMetadata.Start($"charging-port:{port}", _timeProvider);
             await _publisher.PublishAsync(new ChargingPortReleased(metadata, port), cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>処理の中で起きたこと（AGV ごとの知らせと、待ちの輪の知らせ）を公開して忘れる（ロックの中で呼ぶ）。</summary>
+    private async Task PublishPendingEventsAsync(CancellationToken cancellationToken)
+    {
+        foreach (var entry in _agvs.Values)
+        {
+            foreach (var create in entry.PendingEvents)
+            {
+                var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{entry.Travel.Id}", _timeProvider);
+                await _publisher.PublishAsync(create(metadata), cancellationToken).ConfigureAwait(false);
+            }
+
+            entry.PendingEvents.Clear();
+        }
+
+        foreach (var systemEvent in _waitCycles.PendingEvents)
+        {
+            await _publisher.PublishAsync(systemEvent, cancellationToken).ConfigureAwait(false);
+        }
+
+        _waitCycles.ClearEvents();
     }
 
     /// <summary>
@@ -1155,9 +1180,9 @@ public sealed class TrafficService : ITrafficService, IDisposable
     private HashSet<PanelId> ReservedChargingPorts() => _map.ReservedChargingPorts(_reservations);
 
     /// <summary>
-    /// マニュアルで並べた1つずつの動作を、渡そうとしたのに予約が取れなかった AGV は、そこで止めて残りを捨て、知らせる。
+    /// マニュアルで並べた1つずつの動作を、渡そうとしたのに予約が取れなかった AGV は、そこで止めて残りを捨て、知らせる（後始末で公開する）。
     /// </summary>
-    private async Task DropBlockedManualStepsAsync(CancellationToken cancellationToken)
+    private void DropBlockedManualSteps()
     {
         foreach (var entry in _agvs.Values)
         {
@@ -1168,8 +1193,8 @@ public sealed class TrafficService : ITrafficService, IDisposable
             }
 
             travel.SetRoute([], dispatchNow: false);
-            var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{travel.Id}", _timeProvider);
-            await _publisher.PublishAsync(new ManualStepsDropped(metadata, travel.Id), cancellationToken).ConfigureAwait(false);
+            var agv = travel.Id;
+            entry.PendingEvents.Add(metadata => new ManualStepsDropped(metadata, agv));
         }
     }
 
