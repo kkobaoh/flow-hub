@@ -28,6 +28,28 @@ internal sealed class Occupancy
         list.Add(reservation);
     }
 
+    /// <summary>
+    /// 動作の並びが使うノードの時間帯を予約する。動いている間は、出発したノードと着くノードの両方を使う。
+    /// 最後にいるノードは予約しない（止まり続けるか、仮に塞ぐかは、呼ぶ側が決める）。
+    /// </summary>
+    /// <param name="since">今いるノードを使い始めた時刻。</param>
+    /// <returns>最後にいるノードと、そこを使い始めた時刻。</returns>
+    public (string Node, long Since) ReserveTimeline(string owner, string startNode, long since, IReadOnlyList<TimedStep> steps)
+    {
+        var node = startNode;
+        foreach (var step in steps)
+        {
+            if (step.Action is MoveAction move)
+            {
+                Reserve(node, new Reservation(owner, since, step.End, Provisional: false));
+                node = move.To;
+                since = step.Start;
+            }
+        }
+
+        return (node, since);
+    }
+
     /// <summary>その AGV の、仮の「ずっと塞いでいる」を外す。</summary>
     public void RemoveProvisional(string owner)
     {

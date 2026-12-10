@@ -18,7 +18,7 @@ flowchart LR
     subgraph planning["FlowHub.PathPlanning"]
         Contracts["FlowHub.PathPlanning.Contracts<br/>IPathPlanner、PlanningRequest、PlanningResult"]
         Planner["PrioritizedPlanner<br/>（順番を付けて先の AGV から計画し、<br/>寄り道で輪を解き、決まった時間だけ<br/>順番の入れ替えで改善する）"]
-        Domain["Domain<br/>MotionGraph、Occupancy、SafeIntervalSearch"]
+        Domain["Domain<br/>MotionGraph、Occupancy、SafeIntervalSearch、<br/>Timeline、PlanScore、MutualBlocks"]
     end
 
     Clock["TimeProvider<br/>（改善にかける時間を測る）"]
@@ -150,6 +150,15 @@ classDiagram
     class SafeIntervalSearch {
         <<空いている時間帯をたどる、1台の探索>>
     }
+    class Timeline {
+        <<渡した動作の時刻と、動作のあとの姿勢>>
+    }
+    class PlanScore {
+        <<計画のよさ：計画できなかった数、遅れ、到着時刻>>
+    }
+    class MutualBlocks {
+        <<互いを塞いでいる輪と、寄り道を試す順>>
+    }
 
     PrioritizedPlanner ..|> IPathPlanner
     PlanningRequest --> PlanningMap
@@ -164,6 +173,10 @@ classDiagram
     PrioritizedPlanner ..> MotionGraph
     PrioritizedPlanner ..> Occupancy
     PrioritizedPlanner ..> SafeIntervalSearch
+    PrioritizedPlanner ..> Timeline
+    PrioritizedPlanner ..> PlanScore : 改善と寄り道の採否
+    PrioritizedPlanner ..> MutualBlocks : 寄り道の候補
+    Timeline ..> MotionGraph
     SafeIntervalSearch ..> MotionGraph
     SafeIntervalSearch ..> Occupancy
 ```
@@ -224,9 +237,12 @@ classDiagram
 
 | 置き場 | 型 | 役割 |
 |---|---|---|
-| 本体の直下 | `PrioritizedPlanner(TimeProvider? clock)`（public） | `IPathPlanner` の実装。時計を省略すると、システムの時計を使います。中に、1回の計画（`Run`）、計画のよさ（`Score`）、寄り道の候補（`Detour`）を持ちます。 |
+| 本体の直下 | `PrioritizedPlanner(TimeProvider? clock)`（public） | `IPathPlanner` の実装。時計を省略すると、システムの時計を使います。中に、1回の計画（`Run`）を持ちます。`Run` は段階ごとのメソッドに分けています：障害物を固定する（`ReserveObstacles`）→ すでに渡した動作を固定する（`FixCommitted`）→ 寄り道させる AGV を待機パネルへ動かす（`TrySendAside`）→ 頼みの並び順に計画する（`PlanInOrder`。塞いでいる AGV は繰り上げ、行き先がなければどかす）→ 寄り道させた AGV を行き先へ向かわせる（`TryBringBack`）→ 結果にまとめる（`Collect`）。 |
 | Domain | `MotionGraph`（internal） | 動き方の決まり。進める動作、回転の候補、動作にかかる時間（tick）、マップの上で着けるか。 |
-| Domain | `Occupancy`、`Reservation`（internal） | ノードごとの使う時間帯。空いている時間帯、通る順番、止まり続ける AGV を出します。 |
+| Domain | `Occupancy`、`Reservation`（internal） | ノードごとの使う時間帯。空いている時間帯、通る順番、止まり続ける AGV を出します。動作の並びが使う時間帯の予約（`ReserveTimeline`）もここです。 |
+| Domain | `Timeline`（internal） | すでに渡した動作に時刻を付ける（`Schedule`）、動作のあとの姿勢（`After`）。 |
+| Domain | `PlanScore`（internal） | 計画のよさ（計画できなかった数、遅れの合計、到着時刻の合計）と比べ方。改善と寄り道の採否に使います。 |
+| Domain | `MutualBlocks`、`Detour`（internal） | 互いを塞いでいる輪の中の AGV から、寄り道を試す順に並べる（選んだ理由つき）。 |
 | Domain | `SafeIntervalSearch`（internal） | 1台の、時刻つきの探索。必要ならその場で待って進みます。 |
 | Contracts | `PlanningRequest`、`PlanningMap`、`PlanningAgent`、`PlanningObstacle` など | 入力。作るときに確かめます（ノードの重複、ないノード、同じ AGV が二度、角度、速さ、時間の範囲）。 |
 | Contracts | `PlanningResult`、`AgentPlan`、`TimedAction`、`PlanStatus`、`PlanDetour` | 出力。 |
@@ -260,6 +276,11 @@ classDiagram
 | `ForbiddenNodeTests` | AGV ごとの入れないノード |
 | `TieBreakTests` | 同じ時刻に着く経路の選び方 |
 | `PlanningInputTests` | 入力の型の確かめ |
+| `OccupancyTests` | 空いている時間帯の求め方（重なり、ちょうど接する、仮の予約） |
+| `SafeIntervalSearchTests` | 1台の、時刻つきの探索 |
+| `TimelineTests` | 渡した動作の時刻の付け方、動作のあとの姿勢、動作の並びが使う時間帯の予約（`Timeline`、`Occupancy.ReserveTimeline`） |
+| `PlanScoreTests` | 計画のよさの数え方と比べ方 |
+| `MutualBlocksTests` | 互いを塞いでいる輪の見つけ方と、寄り道を試す AGV の並べ方 |
 
-- どのテストも、`PrioritizedPlanner.Plan` を通して確かめています（`Domain` の型を直に試すテストは、今はありません）。
+- 計画の決まりは `PrioritizedPlanner.Plan` を通して、`Domain` の型は直に確かめています。
 - 応答時間は、`tests/FlowHub.PerformanceTests/FleetPlanningTimeTests.cs` で測ります（ふだんは流しません）。
