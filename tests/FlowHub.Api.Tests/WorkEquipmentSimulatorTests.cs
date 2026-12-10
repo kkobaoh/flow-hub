@@ -8,6 +8,7 @@ using FlowHub.Simulator;
 using FlowHub.Works;
 using FlowHub.Works.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Api.Tests;
 
@@ -75,7 +76,7 @@ public class WorkEquipmentSimulatorTests
     [Fact]
     public async Task 渡した加工の時間のあとに加工が終わったを知らせ時刻を進めたら知らせ終えるまで待てる()
     {
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero));
         var notified = 0;
         var (simulator, _) = await SetupAsync(clock, _ => { Interlocked.Increment(ref notified); return Task.CompletedTask; });
         using var _ = simulator;

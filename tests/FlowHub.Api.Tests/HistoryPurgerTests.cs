@@ -9,6 +9,7 @@ using FlowHub.Notifications.Contracts;
 using FlowHub.Dispatching.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Api.Tests;
 
@@ -91,7 +92,7 @@ public class HistoryPurgerTests
     [Fact]
     public void 起動したときに消しそのあと1日ごとに残す期間より古い記録を消す()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var history = new MemoryHistory();
         history.Append([At(Start.AddDays(-5)), At(Start.AddHours(-36)), At(Start)]);
         var unused = new Unused();
@@ -112,7 +113,7 @@ public class HistoryPurgerTests
     [Fact]
     public async Task 古い記録を消せなかったら管理者に画面で知らせて次の回にまた試す()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var history = new MemoryHistory();
         var unused = new Unused();
         using var consumables = new ConsumablesService(unused, unused, unused, unused, unused, clock, history: history);

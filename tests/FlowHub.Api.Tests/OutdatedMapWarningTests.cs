@@ -3,6 +3,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Api.Tests;
 
@@ -11,7 +12,7 @@ namespace FlowHub.Api.Tests;
 /// </summary>
 public class OutdatedMapWarningTests
 {
-    private static readonly ManualTimeProvider Time = new(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero));
+    private static readonly FakeTimeProvider Time = new(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero));
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

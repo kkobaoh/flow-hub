@@ -19,6 +19,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
+using static FlowHub.Api.Tests.TestWait;
 
 namespace FlowHub.Api.Tests;
 
@@ -354,7 +356,7 @@ public sealed class InitialDataTests : IDisposable
     [Fact]
     public async Task 起動しただけでは不足を判断せず補充も頼まない()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var system = await StartAsync(BundledFile, clock);
 
         clock.Advance(TimeSpan.FromSeconds(60));
@@ -366,7 +368,7 @@ public sealed class InitialDataTests : IDisposable
     [Fact]
     public async Task スタートしたら不足の判断を1回行い足りない品種の補充を頼む()
     {
-        var clock = new ManualTimeProvider(Start);
+        var clock = new FakeTimeProvider(Start);
         var system = await StartAsync(BundledFile, clock, startOnLaunch: true);
 
         clock.Advance(TimeSpan.FromSeconds(60)); // シミュレーターの補充の待ち時間
@@ -387,22 +389,6 @@ public sealed class InitialDataTests : IDisposable
         {
             return null;
         }
-    }
-
-    /// <summary>別のスレッドで進む処理（シミュレーターの通知）を、しばらく待つ。</summary>
-    private static async Task<bool> EventuallyAsync(Func<bool> condition, int attempts = 100)
-    {
-        for (var i = 0; i < attempts; i++)
-        {
-            if (condition())
-            {
-                return true;
-            }
-
-            await Task.Delay(50, Token);
-        }
-
-        return condition();
     }
 
     [Fact]

@@ -2,13 +2,14 @@ using FlowHub.Api.Composition;
 using FlowHub.BuildingBlocks;
 using FlowHub.Notifications;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Api.Tests;
 
 /// <summary>後始末の失敗を、ログと画面で知らせるテスト（plan.md PR-18）。</summary>
 public class AfterWorkFailuresTests
 {
-    private static readonly ManualTimeProvider Time = new(new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.Zero));
+    private static readonly FakeTimeProvider Time = new(new DateTimeOffset(2026, 12, 5, 9, 0, 0, TimeSpan.Zero));
 
     [Fact]
     public async Task 後始末が失敗したらエラーをログに残し画面で知らせて例外は外へ出さない()
