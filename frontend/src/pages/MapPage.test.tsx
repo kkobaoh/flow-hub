@@ -257,6 +257,42 @@ describe('MapPage', () => {
     expect(onOpenConsumable).toHaveBeenCalledWith('T-0101');
   });
 
+  it('選んだ消耗品のカードは、描くたびに今の記録から引き直し、なくなったら「記録にありません」と出す', () => {
+    const { container, rerender } = render(<MapPage {...props()} />);
+    click(container.querySelector('button[aria-label="一覧"]')!);
+    click([...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent === '消耗品')!);
+    change(container.querySelector<HTMLInputElement>('input[type="search"]')!, 'T-0101');
+    click(container.querySelector('[data-row="T-0101"]')!);
+
+    // 動いた（届いた様子が変わった）
+    const moved = demoConsumables.map((c) => (c.id === 'T-0101' ? { ...c, where: 'AG0003 の中', at: { kind: 'agv' as const, id: agvId('AG0003') } } : c));
+    rerender(<MapPage {...props({ searchConsumables: (q) => moved.filter((c) => c.id.includes(q.toUpperCase())) })} />);
+    expect(card(container)?.textContent).toContain('AG0003 の中');
+    expect(marker(container, 'AG0003').getAttribute('data-emphasis')).toBe('highlighted');
+
+    // 消えた（出庫した、消した）
+    rerender(<MapPage {...props({ searchConsumables: () => [] })} />);
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('T-0101');
+    expect(card(container)?.textContent).toContain('T-0101 は、記録にありません。');
+    expect(container.querySelector('[data-equipment="AA0001"]')?.getAttribute('data-emphasis')).not.toBe('highlighted');
+  });
+
+  it('カードを開いている AGV や装置が様子から消えたら、「もう登録されていません」と出す', () => {
+    const { container, rerender } = render(<MapPage {...props()} />);
+    click(marker(container, 'AG0003'));
+
+    rerender(<MapPage {...props({ agvs: agvs.filter((a) => a.id !== 'AG0003') })} />);
+    expect(card(container)?.querySelector('h2')?.textContent).toBe('AG0003');
+    expect(card(container)?.textContent).toContain('AG0003 は、もう登録されていません。');
+
+    rerender(<MapPage {...props()} />);
+    click(container.querySelector('[data-equipment="AA0001"]')!);
+    rerender(<MapPage {...props({ equipment: demoEquipment.filter((e) => e.id !== 'AA0001') })} />);
+    expect(card(container)?.textContent).toContain('AA0001 は、もう登録されていません。');
+    click(card(container)!.querySelector('button[aria-label="閉じる"]')!);
+    expect(card(container)).toBeNull();
+  });
+
   it('「すべて見たことにする」を知らせる', () => {
     const onMarkAllSeen = vi.fn();
     const { container } = render(<MapPage {...props({ onMarkAllSeen })} />);

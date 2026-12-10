@@ -12,6 +12,7 @@ import { placedAgvs, unplacedAgvs } from '../features/fleet/agvPlacement';
 import { AppHeader, type SignedInUser } from '../app/layouts/AppHeader';
 import type { SnapshotKind } from '../app/realtime/link';
 import { ConsumableCard } from '../features/tool/ConsumableCard';
+import { GoneCard } from '../shared/components/GoneCard';
 import type { ControlStatus } from '../features/fleet/controlStatus';
 import { EquipmentCard, type EquipmentDetail } from '../features/tool/EquipmentCard';
 import { ListPanel, type ConsumableHit, type ListItemRef } from '../features/routing/ListPanel';
@@ -102,7 +103,6 @@ export function MapPage(props: MapPageProps) {
   const [drawer, setDrawer] = useState<Drawer>(null);
   // マップの上か一覧の行でマウスを乗せているもの
   const [hovered, setHovered] = useState<ListItemRef | null>(null);
-  const [consumable, setConsumable] = useState<ConsumableHit | null>(null);
   const unreadCount = messages.filter((m) => m.unread).length;
   // null のあいだは、まだ見ていないメッセージがあれば開いておく（スマートフォンでは、たたんでおく）
   const [railChoice, setRailChoice] = useState<boolean | null>(null);
@@ -110,12 +110,13 @@ export function MapPage(props: MapPageProps) {
 
   const agv = drawer?.kind === 'agv' ? (agvs.find((a) => a.id === drawer.id) ?? null) : null;
   const chosenEquipment = drawer?.kind === 'equipment' ? (equipment.find((e) => e.id === drawer.id) ?? null) : null;
-  const chosenConsumable = drawer?.kind === 'consumable' ? consumable : null;
+  // 消耗品は ID だけ持ち、描くたびに今の記録から引き直す（動いたら所在が変わり、消えたら「記録にありません」）
+  const consumableOf = (id: string): ConsumableHit | null => props.searchConsumables(id).find((c) => c.id === id) ?? null;
+  const chosenConsumable = drawer?.kind === 'consumable' ? consumableOf(drawer.id) : null;
   const back = drawer && drawer.kind !== 'list' && drawer.fromList ? () => setDrawer({ kind: 'list' }) : undefined;
 
   // 消耗品は、ある場所（AGV か、装置かステーション）を、マップで目立たせる
-  const located = (ref: ListItemRef | null): ListItemRef | null =>
-    ref?.kind === 'consumable' ? (ref.id === consumable?.id ? consumable.at : null) : ref;
+  const located = (ref: ListItemRef | null): ListItemRef | null => (ref?.kind === 'consumable' ? (consumableOf(ref.id)?.at ?? null) : ref);
   // 所在不明や、積んでいる AGV がわからない消耗品は、マップで示さない
   const place = chosenConsumable?.at ?? null;
   const emphasis = located(hovered) ?? place;
@@ -242,18 +243,10 @@ export function MapPage(props: MapPageProps) {
               searchConsumables={props.searchConsumables}
               isChargingPanel={(panel) => panelOf(layout, panel).hasChargingPin}
               onSelect={(item) => {
-                if (item.kind === 'consumable') {
-                  setConsumable(props.searchConsumables(item.id).find((c) => c.id === item.id) ?? null);
-                }
                 setHovered(null);
                 setDrawer({ ...item, fromList: true });
               }}
-              onHighlight={(item) => {
-                if (item?.kind === 'consumable') {
-                  setConsumable(props.searchConsumables(item.id).find((c) => c.id === item.id) ?? null);
-                }
-                setHovered(item);
-              }}
+              onHighlight={setHovered}
               onClose={close}
             />
           ) : agv ? (
@@ -285,9 +278,12 @@ export function MapPage(props: MapPageProps) {
             />
           ) : chosenEquipment ? (
             <EquipmentCard equipment={chosenEquipment} permissions={permissions} onClose={close} onBack={back} onOpen={props.onOpenEquipment} />
-          ) : chosenConsumable ? (
-            <ConsumableCard consumable={chosenConsumable} onClose={close} onBack={back} onOpen={props.onOpenConsumable} />
-          ) : null}
+          ) : drawer.kind === 'consumable' ? (
+            <ConsumableCard id={drawer.id} consumable={chosenConsumable} onClose={close} onBack={back} onOpen={props.onOpenConsumable} />
+          ) : (
+            // カードを開いているあいだに、様子から消えた AGV か装置（空の枠を残さない）
+            <GoneCard id={drawer.id} onClose={close} onBack={back} />
+          )}
         </div>
       )}
     </div>
