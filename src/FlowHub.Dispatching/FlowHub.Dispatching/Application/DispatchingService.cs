@@ -74,60 +74,19 @@ public sealed class DispatchingService(
     public void RegisterAgv(AgvSerialNumber id, CarrierTypeId carrier, int goChargeBelowPercent, int resumeAtPercent)
     {
         var policy = new ChargingPolicy(goChargeBelowPercent, resumeAtPercent);
-        _gate.Wait();
-        try
-        {
-            _agvs.Register(new AgvDispatch(id, carrier, policy, new AgvCharging(id, policy)));
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        Run(() => _agvs.Register(new AgvDispatch(id, carrier, policy, new AgvCharging(id, policy))));
     }
 
     /// <summary>
     /// AGV を、配車が動かす AGV から外す（AGV の登録を消すとき）。搬送を割り当てているか、取りやめでものを積んだまま止まっていれば、外さない。
     /// </summary>
-    public AgvRemovalResult UnregisterAgv(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return _agvs.Unregister(id);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public AgvRemovalResult UnregisterAgv(AgvSerialNumber id) => Run(() => _agvs.Unregister(id));
 
     /// <summary>取りやめで、ものを積んだまま止まっているか（登録されていなければ false）。</summary>
-    public bool IsLoaded(AgvSerialNumber id)
-    {
-        _gate.Wait();
-        try
-        {
-            return _agvs.TryGet(id, out var agv) && agv.Loaded;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public bool IsLoaded(AgvSerialNumber id) => Run(() => _agvs.TryGet(id, out var agv) && agv.Loaded);
 
     /// <summary>AGV のキャリアの種類を置き換える（AGV の登録を変えたとき）。次の割り当てから効く。</summary>
-    public void UpdateCarrier(AgvSerialNumber id, CarrierTypeId carrier)
-    {
-        _gate.Wait();
-        try
-        {
-            _agvs.Get(id).ChangeCarrier(carrier);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public void UpdateCarrier(AgvSerialNumber id, CarrierTypeId carrier) => Run(() => _agvs.Get(id).ChangeCarrier(carrier));
 
     /// <summary>
     /// AGV の種類の充電の値が変わったので、その AGV の充電の値を置き換える。次の充電残量の知らせから効く。
@@ -135,106 +94,22 @@ public sealed class DispatchingService(
     public void UpdateChargingPolicy(AgvSerialNumber id, int goChargeBelowPercent, int resumeAtPercent)
     {
         var policy = new ChargingPolicy(goChargeBelowPercent, resumeAtPercent);
-        _gate.Wait();
-        try
-        {
-            _agvs.Get(id).ChangePolicy(policy);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        Run(() => _agvs.Get(id).ChangePolicy(policy));
     }
 
     /// <summary>
     /// AGV に割り当てている搬送（中断したものも含む）を、AGV の ID の順に返す（画面に出すため）。
     /// </summary>
-    public IReadOnlyList<AgvAssignment> ListAssignments()
-    {
-        _gate.Wait();
-        try
-        {
-            return [.. _agvs.Assigned
-                .OrderBy(agv => agv.Id.Value, StringComparer.Ordinal)
-                .Select(agv => AssignmentOf(agv.Id, agv.Active!))];
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public IReadOnlyList<AgvAssignment> ListAssignments() => Run(() => DispatchingListings.Assignments(_agvs));
+
+    /// <inheritdoc />
+    public TransferReadiness TransferReadinessOf(TransportId id) => Run(() => DispatchingListings.ReadinessOf(_agvs, id, _running));
 
     /// <summary>
     /// 搬送の一覧（待ち行列にあるものと、AGV に割り当てているもの。中断したものも含む）を、搬送の番号の順に返す（画面に出すため）。
     /// 終わった搬送と、取りやめた搬送は出さない。
     /// </summary>
-    public TransferReadiness TransferReadinessOf(TransportId id)
-    {
-        _gate.Wait();
-        try
-        {
-            if (_agvs.HolderOf(id) is not { Active: { } transport } holder)
-            {
-                return TransferReadiness.NotTransferring;
-            }
-
-            var assignment = AssignmentOf(holder.Id, transport);
-            return TransferReadinessRule.Of(_running, new AssignedTo(assignment.Agv, assignment.Stage, assignment.Paused));
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public IReadOnlyList<TransportListing> ListTransports()
-    {
-        _gate.Wait();
-        try
-        {
-            var assigned = _agvs.Assigned.Select(agv => ListingOf(agv.Active!, AssignmentOf(agv.Id, agv.Active!)));
-            var waiting = _queue.Waiting.Select(transport => ListingOf(transport, null));
-            return [.. assigned.Concat(waiting).OrderBy(listing => listing.Transport.Value)];
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    private static TransportListing ListingOf(Transport transport, AgvAssignment? assignment)
-    {
-        var request = transport.Request;
-        var source = SourceOf(request);
-        TransportProgress progress = assignment is null ? new WaitingForAgv() : new AssignedTo(assignment.Agv, assignment.Stage, assignment.Paused);
-        return new TransportListing(transport.Id, request.Requester, [.. request.CargoRefs], source, request.Destination.Panel, request.Destination.Endpoint, request.NeededBy, progress);
-    }
-
-    /// <summary>搬送元（受け渡しをする場所か、ものを積んだまま止まっている AGV 自身）。</summary>
-    private static AssignmentSource SourceOf(TransportRequest request) =>
-        request.FromAgv is { } holder ? new SourceAgv(holder) : new SourceTransferPoint(request.Source.Panel, request.Source.Endpoint);
-
-    private static AgvAssignment AssignmentOf(AgvSerialNumber agv, Transport transport)
-    {
-        var request = transport.Request;
-        var source = SourceOf(request);
-        var stage = transport.Stage switch
-        {
-            TransportStage.MovingToSource => AssignedTransportStage.MovingToSource,
-            TransportStage.LoweringAtSource => AssignedTransportStage.LoweringAtSource,
-            TransportStage.TransferringAtSource => AssignedTransportStage.TransferringAtSource,
-            TransportStage.RaisingAtSource => AssignedTransportStage.RaisingAtSource,
-            TransportStage.MovingToDestination => AssignedTransportStage.MovingToDestination,
-            TransportStage.LoweringAtDestination => AssignedTransportStage.LoweringAtDestination,
-            TransportStage.TransferringAtDestination => AssignedTransportStage.TransferringAtDestination,
-            TransportStage.RaisingAtDestination => AssignedTransportStage.RaisingAtDestination,
-            TransportStage.Interrupted when transport.InterruptedDuringTransfer => AssignedTransportStage.InterruptedDuringTransfer,
-            TransportStage.Interrupted => AssignedTransportStage.Interrupted,
-            TransportStage.RaisingForRetry => AssignedTransportStage.RaisingForRetry,
-            _ => throw new InvalidOperationException($"搬送 {transport.Id} は割り当て済みの段階ではありません（{transport.Stage}）。"),
-        };
-        return new AgvAssignment(agv, transport.Id, source, request.Destination.Panel, request.Destination.Endpoint, stage, transport.IsPaused);
-    }
+    public IReadOnlyList<TransportListing> ListTransports() => Run(() => DispatchingListings.Transports(_agvs, _queue.Waiting));
 
     /// <summary>
     /// 搬送を頼む。待ち行列に入れ、割り当てられる AGV がいれば割り当てる。
@@ -1037,6 +912,27 @@ public sealed class DispatchingService(
 
     private Task PublishAsync(string correlationId, Func<EventMetadata, IIntegrationEvent> create, CancellationToken cancellationToken) =>
         publisher.PublishAsync(create(EventMetadata.Start(correlationId, timeProvider)), cancellationToken);
+
+    /// <summary>同期の入り口。非同期の入り口（<see cref="RunAsync{T}"/>）と同じロックを取って行う。</summary>
+    private T Run<T>(Func<T> action)
+    {
+        _gate.Wait();
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc cref="Run{T}(Func{T})"/>
+    private void Run(Action action) => Run(() =>
+    {
+        action();
+        return true;
+    });
 
     private async Task<T> RunAsync<T>(Func<Task<T>> action)
     {
