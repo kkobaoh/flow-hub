@@ -29,7 +29,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     private readonly AgvLedger _agvs = new();
 
     /// <summary>運べる AGV がいないと知らせた、割り当て待ちの搬送と、そのわけ（わけが変わるか、割り当てるまで、もう知らせない）。</summary>
-    private readonly Dictionary<TransportId, UnassignableReason> _unassignableNoticed = [];
+    private readonly UnassignableNotices _unassignableNoticed = new();
 
     /// <summary>システムの運転状態がスタートか。組み立ては、起動したらまず停止にする。</summary>
     private volatile bool _running = true;
@@ -686,7 +686,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         {
             var old = _finished.Dequeue();
             _transports.Remove(old);
-            _unassignableNoticed.Remove(old);
+            _unassignableNoticed.Forget(old);
         }
     }
 
@@ -801,10 +801,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     {
         var map = CurrentMap();
         var waiting = _queue.Waiting.Where(t => t.Request.FromAgv is null).ToArray();
-        foreach (var id in _unassignableNoticed.Keys.Where(id => waiting.All(t => t.Id != id)).ToArray())
-        {
-            _unassignableNoticed.Remove(id); // 割り当てたか、取りやめた
-        }
+        _unassignableNoticed.KeepOnly(waiting.Select(t => t.Id)); // ほかは、割り当てたか、取りやめた
 
         if (waiting.Length == 0)
         {
@@ -827,28 +824,14 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
                 agv.Carrier,
                 agv.Controlled,
                 agv.CanTravelSpecialTransfer,
-                agv.Reachable is null ? ReachToSource.PositionUnknown
-                : estimated.TryGetValue((agv.Id, source), out var cost) ? (cost is null ? ReachToSource.NoRoute : ReachToSource.Reachable)
-                : agv.Reachable.Contains(source) ? ReachToSource.Reachable : ReachToSource.NoRoute));
-            switch (Unassignable.Of(request, agvs))
+                Unassignable.ReachOf(agv.Reachable, source, estimated.TryGetValue((agv.Id, source), out var cost) ? cost is not null : null)));
+            var waitingFor = Unassignable.Of(request, agvs);
+            if (_unassignableNoticed.ShouldNotify(transport.Id, waitingFor) && waitingFor is WaitingFor.NoCapableAgv { Reason: var reason })
             {
-                case WaitingFor.NoCapableAgv { Reason: var reason }:
-                    if (_unassignableNoticed.TryGetValue(transport.Id, out var noticed) && noticed == reason)
-                    {
-                        break;
-                    }
-
-                    _unassignableNoticed[transport.Id] = reason;
-                    await PublishAsync(
-                        $"transport:{transport.Id}",
-                        m => new TransportUnassignable(m, transport.Id, transport.Request.Requester, reason, transport.Request.Carrier, source),
-                        cancellationToken).ConfigureAwait(false);
-                    break;
-                case WaitingFor.FreeAgv:
-                    _unassignableNoticed.Remove(transport.Id); // 運べる AGV が戻ったので、また知らせられる
-                    break;
-                default:
-                    throw new InvalidOperationException("知らない待ち方です。");
+                await PublishAsync(
+                    $"transport:{transport.Id}",
+                    m => new TransportUnassignable(m, transport.Id, transport.Request.Requester, reason, transport.Request.Carrier, source),
+                    cancellationToken).ConfigureAwait(false);
             }
         }
     }

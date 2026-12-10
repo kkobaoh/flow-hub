@@ -33,4 +33,52 @@ public class UnassignableTests
         Assert.Equal(WaitingFor.AgvToBeFree, Unassignable.Of(Request, [Agv("A1", X, reach: ReachToSource.NoRoute), Agv("A2", X, reach: ReachToSource.PositionUnknown)]));
         Assert.Equal(WaitingFor.AgvToBeFree, Unassignable.Of(Request, [Agv("A1", X, reach: ReachToSource.NoRoute), Agv("A2", X)]));
     }
+
+    [Fact]
+    public void 搬送元へ行けるかは位置がわからなければわからず割り当てで求めた移動コストがあればそれでなければマップのつながりで決める()
+    {
+        var source = new PanelId("S");
+        var reachable = new HashSet<PanelId> { source };
+        var unreachable = new HashSet<PanelId>();
+
+        Assert.Equal(ReachToSource.PositionUnknown, Unassignable.ReachOf(null, source, estimatedReachable: true));
+        Assert.Equal(ReachToSource.NoRoute, Unassignable.ReachOf(reachable, source, estimatedReachable: false)); // 向きのせいで行けない
+        Assert.Equal(ReachToSource.Reachable, Unassignable.ReachOf(unreachable, source, estimatedReachable: true));
+        Assert.Equal(ReachToSource.Reachable, Unassignable.ReachOf(reachable, source, estimatedReachable: null));
+        Assert.Equal(ReachToSource.NoRoute, Unassignable.ReachOf(unreachable, source, estimatedReachable: null));
+    }
+
+    [Fact]
+    public void 運べないことは待ちはじめに1回だけ知らせわけが変わったらまた知らせる()
+    {
+        var notices = new UnassignableNotices();
+        var id = new TransportId(1);
+        var noAgv = new WaitingFor.NoCapableAgv(UnassignableReason.NoAgvForCarrier);
+        var noRoute = new WaitingFor.NoCapableAgv(UnassignableReason.NoRoute);
+
+        Assert.True(notices.ShouldNotify(id, noAgv));
+        Assert.False(notices.ShouldNotify(id, noAgv));
+        Assert.True(notices.ShouldNotify(id, noRoute));
+    }
+
+    [Fact]
+    public void 運べるAGVが戻るか待ち行列から外れたらまた知らせられる()
+    {
+        var notices = new UnassignableNotices();
+        var first = new TransportId(1);
+        var second = new TransportId(2);
+        var third = new TransportId(3);
+        var noAgv = new WaitingFor.NoCapableAgv(UnassignableReason.NoAgvForCarrier);
+        notices.ShouldNotify(first, noAgv);
+        notices.ShouldNotify(second, noAgv);
+        notices.ShouldNotify(third, noAgv);
+
+        Assert.False(notices.ShouldNotify(first, WaitingFor.AgvToBeFree));
+        notices.KeepOnly([third]); // 2 は割り当てたか、取りやめた
+        notices.Forget(third); // 3 は忘れた
+
+        Assert.True(notices.ShouldNotify(first, noAgv));
+        Assert.True(notices.ShouldNotify(second, noAgv));
+        Assert.True(notices.ShouldNotify(third, noAgv));
+    }
 }

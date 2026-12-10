@@ -1,4 +1,5 @@
-using FlowHub.Dispatching.Contracts;
+﻿using FlowHub.Dispatching.Contracts;
+using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Dispatching.Domain;
@@ -75,4 +76,62 @@ internal static class Unassignable
             ? new WaitingFor.NoCapableAgv(UnassignableReason.NoRoute)
             : WaitingFor.AgvToBeFree;
     }
+
+    /// <summary>
+    /// AGV の今いるところから、搬送元へ行けるか。位置がわからなければ、わからない。
+    /// 割り当てで移動コストを求めていれば、その結果（向きも含む）で決め、求めていなければ、マップのつながりだけで決める。
+    /// </summary>
+    /// <param name="reachable">AGV の止まる位置から行けるパネル（位置がわからなければ null）。</param>
+    /// <param name="estimatedReachable">割り当てで求めた移動コストで行けたか（求めていなければ null）。</param>
+    public static ReachToSource ReachOf(IReadOnlySet<PanelId>? reachable, PanelId source, bool? estimatedReachable) =>
+        reachable is null ? ReachToSource.PositionUnknown
+        : estimatedReachable is { } estimated ? (estimated ? ReachToSource.Reachable : ReachToSource.NoRoute)
+        : reachable.Contains(source) ? ReachToSource.Reachable : ReachToSource.NoRoute;
+}
+
+/// <summary>
+/// 運べる AGV がいないと知らせた、割り当て待ちの搬送と、そのわけ。待ちはじめに1回知らせ、わけが変わったら、また知らせる。
+/// </summary>
+internal sealed class UnassignableNotices
+{
+    private readonly Dictionary<TransportId, UnassignableReason> _noticed = [];
+
+    /// <summary>
+    /// その搬送が待っているものから、いま知らせるかを決める。運べる AGV がいなければ、前に同じわけで知らせていないときだけ知らせる。
+    /// 運べる AGV がいれば知らせず、覚えていたわけを忘れる（また運べなくなったら、知らせる）。
+    /// </summary>
+    public bool ShouldNotify(TransportId transport, WaitingFor waiting)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        switch (waiting)
+        {
+            case WaitingFor.NoCapableAgv { Reason: var reason }:
+                if (_noticed.TryGetValue(transport, out var noticed) && noticed == reason)
+                {
+                    return false;
+                }
+
+                _noticed[transport] = reason;
+                return true;
+            case WaitingFor.FreeAgv:
+                _noticed.Remove(transport);
+                return false;
+            default:
+                throw new InvalidOperationException("知らない待ち方です。");
+        }
+    }
+
+    /// <summary>まだ割り当て待ちの搬送のほかは忘れる（割り当てたか、取りやめた）。</summary>
+    public void KeepOnly(IEnumerable<TransportId> waiting)
+    {
+        ArgumentNullException.ThrowIfNull(waiting);
+        var still = waiting.ToHashSet();
+        foreach (var id in _noticed.Keys.Where(id => !still.Contains(id)).ToArray())
+        {
+            _noticed.Remove(id);
+        }
+    }
+
+    /// <summary>その搬送を忘れる（終わった搬送を忘れるとき）。</summary>
+    public void Forget(TransportId transport) => _noticed.Remove(transport);
 }
