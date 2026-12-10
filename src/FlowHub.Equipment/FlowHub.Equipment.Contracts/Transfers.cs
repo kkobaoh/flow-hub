@@ -88,8 +88,11 @@ public enum TransferReportResult
     /// <summary>許可を出した要求元へ届けた（<see cref="TransferReported"/>）。</summary>
     Delivered,
 
-    /// <summary>同じ完了が重なって届いた。もう届けたので、何もしない。</summary>
-    AlreadyReported,
+    /// <summary>
+    /// 同じ完了がもう一度届いたので、許可を出した要求元へ届け直した（<see cref="TransferReported"/>）。届け先は重なりを捨てるので、済んだものには何も起きない。
+    /// 残せずに戻したものは、はじめから扱われる（2026-12-11 に決定）。
+    /// </summary>
+    Redelivered,
 
     /// <summary>その搬送のその向きには、許可を出していない。</summary>
     NotGranted,
@@ -107,7 +110,10 @@ public interface ITransferDesk
     /// <param name="requester">許可を出した要求元（配車の搬送の要求元と同じ）。完了は、この要求元へ届ける。</param>
     Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken);
 
-    /// <summary>相手から、受け渡しの完了が届いた。許可を出した要求元へ、<see cref="TransferReported"/> で届ける。</summary>
+    /// <summary>
+    /// 相手から、受け渡しの完了が届いた。許可を出した要求元へ、<see cref="TransferReported"/> で届ける。
+    /// 同じ完了がもう一度届いたら、届け直す（<see cref="TransferReportResult.Redelivered"/>。届け先は重なりを捨てる）。
+    /// </summary>
     /// <param name="side">積んだか、降ろしたか（1つの搬送に、積むと降ろすの2回の受け渡しがある）。</param>
     Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken);
 }

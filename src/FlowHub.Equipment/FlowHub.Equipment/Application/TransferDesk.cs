@@ -22,8 +22,10 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
     /// <summary>出した許可と、許可を出した要求元（搬送と向きごと）。</summary>
     private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _granted = [];
 
-    /// <summary>完了を届けた受け渡し（同じ完了が重なって届いたら、何もしない）。</summary>
-    private readonly HashSet<(TransportId Transport, TransferSide Side)> _reported = [];
+    /// <summary>
+    /// 完了を届けた受け渡しと、届けた要求元と相手（同じ完了がもう一度届いたら、届け直す。届け先が重なりを捨てる。2026-12-11 に決定）。
+    /// </summary>
+    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _reported = [];
 
     /// <summary>完了を届けた受け渡し（届けた順。古いものから忘れるため）。</summary>
     private readonly Queue<(TransportId Transport, TransferSide Side)> _reportedOrder = new();
@@ -74,23 +76,31 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(transferred);
         (string Requester, TransferPartner Partner) granted;
+        TransferReportResult result;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_granted.Remove((transport, side), out granted))
+            if (_granted.Remove((transport, side), out granted))
             {
-                return _reported.Contains((transport, side)) ? TransferReportResult.AlreadyReported : TransferReportResult.NotGranted;
-            }
+                result = TransferReportResult.Delivered;
+                if (_reported.TryAdd((transport, side), granted))
+                {
+                    _reportedOrder.Enqueue((transport, side));
+                }
 
-            if (_reported.Add((transport, side)))
-            {
-                _reportedOrder.Enqueue((transport, side));
+                // 許可を出し直した受け渡しは、並びに残っていても数に入れない（覚えにあるものだけを数える）
+                while (_reported.Count > ReportedKept && _reportedOrder.TryDequeue(out var old))
+                {
+                    _reported.Remove(old);
+                }
             }
-
-            // 許可を出し直した受け渡しは、並びに残っていても数に入れない（覚えにあるものだけを数える）
-            while (_reported.Count > ReportedKept && _reportedOrder.TryDequeue(out var old))
+            else if (_reported.TryGetValue((transport, side), out granted))
             {
-                _reported.Remove(old);
+                result = TransferReportResult.Redelivered; // 同じ完了がもう一度届いた。届け先へ届け直す
+            }
+            else
+            {
+                return TransferReportResult.NotGranted;
             }
         }
         finally
@@ -101,7 +111,7 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         await _publisher.PublishAsync(
             new TransferReported(EventMetadata.Start($"transport:{transport}", _timeProvider), transport, granted.Requester, granted.Partner, side, transferred),
             CancellationToken.None).ConfigureAwait(false);
-        return TransferReportResult.Delivered;
+        return result;
     }
 
     /// <summary>搬送を取りやめた。その搬送に出した許可を忘れる（あとから完了が届いても、届けない）。</summary>

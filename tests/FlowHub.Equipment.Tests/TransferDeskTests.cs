@@ -47,7 +47,7 @@ public class TransferDeskTests
     }
 
     [Fact]
-    public async Task 積むと降ろすは別々に覚え重なった完了は届けず許可していない完了も届けない()
+    public async Task 積むと降ろすは別々に覚え重なった完了は届け先へ届け直し許可していない完了は届けない()
     {
         var (desk, _, events) = Setup();
         await desk.GrantAsync("consumables", Loader, T1, TransferSide.Load, new Contents("x"), Token);
@@ -58,8 +58,10 @@ public class TransferDeskTests
         var unload = await desk.ReportTransferCompletedAsync(T1, TransferSide.Unload, new Items("x"), Token);
         var notGranted = await desk.ReportTransferCompletedAsync(new TransportId(9), TransferSide.Load, new Items("x"), Token);
 
-        Assert.Equal((TransferReportResult.AlreadyReported, TransferReportResult.Delivered, TransferReportResult.NotGranted), (again, unload, notGranted));
-        Assert.Equal([TransferSide.Load, TransferSide.Unload], events.Published.OfType<TransferReported>().Select(e => e.Side));
+        Assert.Equal((TransferReportResult.Redelivered, TransferReportResult.Delivered, TransferReportResult.NotGranted), (again, unload, notGranted));
+        Assert.Equal(
+            [(TransferSide.Load, "consumables"), (TransferSide.Load, "consumables"), (TransferSide.Unload, "consumables")],
+            events.Published.OfType<TransferReported>().Select(e => (e.Side, e.Requester))); // 重なった積み込みの完了も、届け先へ届け直す（届け先が重なりを捨てる）
     }
 
     [Fact]
@@ -95,12 +97,12 @@ public class TransferDeskTests
         var t2 = new TransportId(2);
         await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
         await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);
-        Assert.Equal(TransferReportResult.AlreadyReported, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token));
+        Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token));
 
         await desk.GrantAsync("works", Loader, t2, TransferSide.Load, new Contents("W-2"), Token);
         await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("W-2"), Token);
 
-        Assert.Equal(TransferReportResult.AlreadyReported, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("W-2"), Token));
+        Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("W-2"), Token));
         Assert.Equal(TransferReportResult.NotGranted, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token)); // 古いほうは忘れた
     }
 
@@ -121,7 +123,7 @@ public class TransferDeskTests
     }
 
     [Fact]
-    public async Task 同じ完了が同時に2つ届いても届けるのは1回だけ()
+    public async Task 同じ完了が同時に2つ届いたら1回届けてもう1回は届け直す()
     {
         for (var round = 0; round < 50; round++)
         {
@@ -135,8 +137,8 @@ public class TransferDeskTests
                 Task.Run(() => ReportAfter(start, desk), Token));
 
             Assert.Single(results, TransferReportResult.Delivered);
-            Assert.Single(results, TransferReportResult.AlreadyReported);
-            Assert.Single(events.Published.OfType<TransferReported>());
+            Assert.Single(results, TransferReportResult.Redelivered);
+            Assert.Equal(2, events.Published.OfType<TransferReported>().Count()); // 届け先が重なりを捨てる
         }
 
         static Task<TransferReportResult> ReportAfter(Barrier start, TransferDesk desk)

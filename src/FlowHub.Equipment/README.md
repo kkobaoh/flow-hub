@@ -68,7 +68,7 @@ flowchart LR
 | 値の型 | `SerialNumber`、`DeviceSerialNumber`、`StationSerialNumber`、`LoaderSerialNumber`、`DeviceKind`、`EquipmentHolder` | 作るときに検証します（空は断る） |
 | 登録の形 | `DeviceRegistration`、`StationRegistration`、`LoaderRegistration`、`DeviceKindGroup` | |
 | 受け渡しの形 | `TransferPartner`（装置、ステーション、ローダー）、`TransferContents`、`TransferredItems` | 中身の型は、使う側が継いで決めます |
-| 結果 | `RegistrationResult`（`Saved`、`AlreadyRegistered`、`NotFound`、`PanelUnavailable`、`InUse`、`KindConflict`）、`TransferReportResult`（`Delivered`、`AlreadyReported`、`NotGranted`）、`DeviceLookup`・`StationLookup`・`LoaderLookup` | 業務上の断りは、結果の型で返します |
+| 結果 | `RegistrationResult`（`Saved`、`AlreadyRegistered`、`NotFound`、`PanelUnavailable`、`InUse`、`KindConflict`）、`TransferReportResult`（`Delivered`、`Redelivered`、`NotGranted`）、`DeviceLookup`・`StationLookup`・`LoaderLookup` | 業務上の断りは、結果の型で返します |
 | 文字列の約束事 | `TransferPartnerReference` | 配車に渡す「受け渡しの相手」の参照（`device:…`、`station:…`、`loader:…`）の書き方と読み方。ここにだけ置きます |
 
 購読するイベントは、配車の `TransportCanceled` だけです（`Application/Subscriptions.cs` に明示）。
@@ -119,7 +119,7 @@ flowchart LR
 - 画面から装置・ステーションを編集するときは、消耗品の管理を通ります。ローダーは、ワークの管理を通ります。
 - 受け渡しパネルは、変えるときだけ確かめます（変えなければ、使えるパネルの一覧になくても、ほかの項目を変えられます）。
 - 窓口は、許可を覚えてから送ります。送れなかったら、例外をそのまま伝え、覚えた許可は残します（送り直しません）。あとで完了が届けば、そのまま届けます。
-- 同じ完了が重なって届いたら、届けません（`AlreadyReported`）。許可していない完了も、届けません（`NotGranted`）。
+- 同じ完了がもう一度届いたら、許可を出した要求元へ届け直します（`Redelivered`。届け先の消耗品の管理・ワークの管理が、搬送と向きで重なりを捨てるので、済んだものには何も起きません。所在を残せずに戻したものは、はじめから扱われます。2026-12-11 に決定）。届けた完了は 1000 件まで覚えます。許可していない完了は、届けません（`NotGranted`）。
 
 ## ドメインモデル
 
@@ -219,7 +219,7 @@ classDiagram
     class TransferReportResult {
         <<enumeration>>
         Delivered
-        AlreadyReported
+        Redelivered
         NotGranted
     }
     class TransferPartnerReference {

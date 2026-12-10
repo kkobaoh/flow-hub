@@ -25,7 +25,10 @@ public static class ConsumablesSubscriptions
     }
 }
 
-/// <summary>受け渡しの完了が届いた。消耗品の管理が許可を出した受け渡しなら、所在を変えて配車に伝える。</summary>
+/// <summary>
+/// 受け渡しの完了が届いた。消耗品の管理が許可を出した受け渡しなら、所在を変えて配車に伝える。受け渡しの窓口は同じ完了を届け直すので、
+/// 搬送と向きで重なりを捨てる。
+/// </summary>
 internal sealed class TransferReportedSubscriber(ConsumablesService service) : IEventSubscriber<TransferReported>
 {
     public Task HandleAsync(TransferReported integrationEvent, CancellationToken cancellationToken)
@@ -37,7 +40,7 @@ internal sealed class TransferReportedSubscriber(ConsumablesService service) : I
         }
 
         return integrationEvent.Transferred is ConsumablesTransferred { Ids: var ids }
-            ? service.ReportTransferCompletedAsync(integrationEvent.Transport, ids, cancellationToken)
+            ? service.ReportTransferCompletedAsync(integrationEvent.Transport, integrationEvent.Side, ids, cancellationToken)
             : throw new InvalidOperationException($"消耗品の受け渡しの完了に、消耗品でない中身が届きました（{integrationEvent.Transferred}）。");
     }
 }

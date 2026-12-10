@@ -386,9 +386,13 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     public Task AbandonTransferAsync(TransportId transport, CancellationToken cancellationToken) =>
         _transfers.AbandonTransferAsync(transport, cancellationToken);
 
-    /// <inheritdoc cref="TransferPermissions.ReportTransferCompletedAsync"/>
+    /// <inheritdoc cref="TransferPermissions.ReportTransferCompletedAsync(TransportId, IReadOnlyList{ConsumableId}, CancellationToken)"/>
     public Task<TransferReport> ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
         _transfers.ReportTransferCompletedAsync(transport, transferred, cancellationToken);
+
+    /// <inheritdoc cref="TransferPermissions.ReportTransferCompletedAsync(TransportId, TransferSide?, IReadOnlyList{ConsumableId}, CancellationToken)"/>
+    internal Task<TransferReport> ReportTransferCompletedAsync(TransportId transport, TransferSide side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
+        _transfers.ReportTransferCompletedAsync(transport, side, transferred, cancellationToken);
 
     // ---- 装置の知らせ（DeviceReports） ----
 

@@ -83,6 +83,43 @@ public class ConsumablesSubscriptionsTests
     }
 
     [Fact]
+    public async Task 受け渡しの窓口が同じ完了を届け直しても重なりとして捨てる()
+    {
+        var (service, dispatching) = await GrantedAsync();
+        using var disposing = service;
+        var subscriber = new TransferReportedSubscriber(service);
+
+        await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None);
+        await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None); // 届け直し
+
+        Assert.Equal(new OnAgv(Transport1), service.GetConsumable(C1).Location);
+        Assert.Equal([Transport1], dispatching.TransferCompleted); // 配車に伝えるのは1回
+    }
+
+    [Fact]
+    public async Task 積み込みの完了が降ろしの許可のあとに届け直されても降ろしの完了として扱わない()
+    {
+        var (service, dispatching) = await GrantedAsync();
+        using var disposing = service;
+        var subscriber = new TransferReportedSubscriber(service);
+        await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None);
+        await service.OnTransferPermissionRequestedAsync(
+            new TransferPermissionRequested(
+                EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Unload),
+            CancellationToken.None);
+
+        await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None); // 積み込みの完了の届け直し
+
+        Assert.Equal(new OnAgv(Transport1), service.GetConsumable(C1).Location); // まだ降ろしていない
+        Assert.Equal([Transport1], dispatching.TransferCompleted);
+
+        await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])) with { Side = TransferSide.Unload }, CancellationToken.None);
+
+        Assert.Equal(new AtStation(Station), service.GetConsumable(C1).Location);
+        Assert.Equal([Transport1, Transport1], dispatching.TransferCompleted);
+    }
+
+    [Fact]
     public async Task 中断のあとに完了が届いた搬送の取りやめは配車が所在不明と言わなければ所在不明にしない()
     {
         var (service, _) = await GrantedAsync();

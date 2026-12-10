@@ -184,6 +184,30 @@ public class WorkTransferTests
     }
 
     [Fact]
+    public async Task 受け渡しの窓口が同じ完了を届け直しても重なりとして捨て降ろしの許可のあとでも降ろしの完了としない()
+    {
+        var f = await SetupAsync();
+        var subscriptions = new EventSubscriptions();
+        WorksSubscriptions.Register(subscriptions, f.Transfers);
+        var bus = new InProcessEventBus(subscriptions);
+        TransferReported Reported(TransferSide side) =>
+            new(EventMetadata.Start("transport:1", f.Time), T1, WorkTransportRequests.Requester, TransferPartner.Loader(Ld1), side, new WorkTransferred(W2));
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await bus.PublishAsync(Reported(TransferSide.Load), Token);
+        await bus.PublishAsync(Reported(TransferSide.Load), Token); // 届け直し
+        await bus.FlushAsync(Token);
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "device:FR0001", TransferSide.Unload), Token);
+
+        await bus.PublishAsync(Reported(TransferSide.Load), Token); // 降ろしの許可のあとに、積み込みの完了の届け直し
+        await bus.FlushAsync(Token);
+
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location); // まだ降ろしていない
+        Assert.Equal([T1], f.Dispatching.Completed);
+        Assert.Empty(f.Gateway.ProcessingRequests);
+    }
+
+    [Fact]
     public async Task 装置で降ろしたら加工中にして予約した知らせを使い切る()
     {
         var f = await SetupAsync();

@@ -25,7 +25,10 @@ public static class WorksSubscriptions
     }
 }
 
-/// <summary>受け渡しの完了が届いた。ワークの管理が許可を出した受け渡しなら、所在を変えて配車に伝える。</summary>
+/// <summary>
+/// 受け渡しの完了が届いた。ワークの管理が許可を出した受け渡しなら、所在を変えて配車に伝える。受け渡しの窓口は同じ完了を届け直すので、
+/// 搬送と向きで重なりを捨てる。
+/// </summary>
 internal sealed class WorkTransferReportedSubscriber(WorkTransferService transfers) : IEventSubscriber<TransferReported>
 {
     public Task HandleAsync(TransferReported integrationEvent, CancellationToken cancellationToken)
@@ -37,7 +40,7 @@ internal sealed class WorkTransferReportedSubscriber(WorkTransferService transfe
         }
 
         return integrationEvent.Transferred is WorkTransferred { Work: var work }
-            ? transfers.ReportTransferCompletedAsync(integrationEvent.Transport, work, cancellationToken)
+            ? transfers.ReportTransferCompletedAsync(integrationEvent.Transport, integrationEvent.Side, work, cancellationToken)
             : throw new InvalidOperationException($"ワークの受け渡しの完了に、ワークでない中身が届きました（{integrationEvent.Transferred}）。");
     }
 }

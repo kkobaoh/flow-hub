@@ -189,22 +189,31 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
     /// 装置やステーションから、受け渡しの完了の通知が来た。通知の ID を正として所在を更新し、配車に伝える。
     /// </summary>
     /// <param name="transferred">出し入れした消耗品の ID。</param>
+    public Task<TransferReport> ReportTransferCompletedAsync(
+        TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
+        ReportTransferCompletedAsync(transport, side: null, transferred, cancellationToken);
+
+    /// <summary>
+    /// 受け渡しの窓口（Equipment）から、受け渡しの完了が届いた（同じ完了は、届け直されることがある）。向きも見て、重なった知らせを捨てる
+    /// （積み込みの完了が、降ろしの許可を出したあとに届け直されても、降ろしの完了としない）。
+    /// </summary>
+    /// <param name="side">完了した受け渡しの向き。null なら向きを確かめない。</param>
     public async Task<TransferReport> ReportTransferCompletedAsync(
-        TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken)
+        TransportId transport, TransferSide? side, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transferred);
 
         var completed = await state.LockedAsync(() =>
         {
-            if (!state.Pending.TryGetValue(transport, out var pending))
+            if (!state.Pending.TryGetValue(transport, out var pending) || (side is { } reportedSide && pending.Side != reportedSide))
             {
                 if (state.CompletedTransfers.Contains(transport))
                 {
-                    // 同じ知らせが重なって届いた。もう所在を更新して配車にも伝えてあるので、何もしない
+                    // 同じ知らせが重なって届いた（届け直された）。もう所在を更新して配車にも伝えてあるので、何もしない
                     return (TransferReport?)null;
                 }
 
-                throw new InvalidOperationException($"搬送 {transport} には、受け渡しの許可を出していません。");
+                throw new InvalidOperationException($"搬送 {transport} には、{(side is null ? "" : $"{side} の")}受け渡しの許可を出していません。");
             }
 
             var unknown = transferred.Where(id => !state.Ledger.Contains(id)).ToArray();

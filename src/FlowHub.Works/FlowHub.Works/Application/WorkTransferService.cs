@@ -97,7 +97,15 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         }
     }
 
-    public async Task<WorkTransferReportResult> ReportTransferCompletedAsync(TransportId transport, WorkId transferred, CancellationToken cancellationToken)
+    public Task<WorkTransferReportResult> ReportTransferCompletedAsync(TransportId transport, WorkId transferred, CancellationToken cancellationToken) =>
+        ReportTransferCompletedAsync(transport, side: null, transferred, cancellationToken);
+
+    /// <summary>
+    /// 受け渡しの窓口（Equipment）から、受け渡しの完了が届いた（同じ完了は、届け直されることがある）。向きも見て、重なった知らせを捨てる
+    /// （積み込みの完了が、降ろしの許可を出したあとに届け直されても、降ろしの完了としない）。
+    /// </summary>
+    /// <param name="side">完了した受け渡しの向き。null なら向きを確かめない。</param>
+    internal async Task<WorkTransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide? side, WorkId transferred, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(transferred);
@@ -106,7 +114,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_pending.TryGetValue(transport, out var found))
+            if (!_pending.TryGetValue(transport, out var found) || (side is { } reportedSide && found.Side != reportedSide))
             {
                 return _completed.Contains(transport) ? WorkTransferReportResult.AlreadyReported : WorkTransferReportResult.NotGranted;
             }
