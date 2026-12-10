@@ -78,6 +78,12 @@ public interface IConsumablesPlanning
 
     void ReleaseReservations(IReadOnlyList<ConsumableId> ids);
 
+    /// <summary>
+    /// 受け渡しの途中で中断した搬送を取りやめた。その受け渡しの消耗品を所在不明にする（もう済んでいれば、何もしない）。
+    /// 取りやめの知らせを受けた消耗品の管理と搬送計画の、どちらが先に呼んでも同じ結果になる。
+    /// </summary>
+    Task AbandonTransferAsync(TransportId transport, CancellationToken cancellationToken);
+
     /// <summary>補充を頼む。通信は <paramref name="outbox"/> にためる（呼び出す側が、ロックを外してから送る）。</summary>
     Task RequestReplenishmentAsync(VarietyId variety, int quantity, OutboundCalls outbox, CancellationToken cancellationToken);
 

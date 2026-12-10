@@ -388,6 +388,27 @@ public class ToolPlanningPlateRequestTests
     }
 
     [Fact]
+    public async Task 回収するプレートを積む途中で中断して取りやめたら消耗品の管理より先に知らせを受けても回収をもう一度頼まない()
+    {
+        var f = await PlacedAsync();
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        await f.Planning.ReplanAsync(None);
+        var recovery = f.Dispatching.Orders[1].Id;
+        f.Dispatching.AssignAll();
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester, ["placed-plate:1:D1"], "device:D1", TransferSide.Load), None);
+        await bus.FlushAsync(None);
+
+        // 搬送計画が先に受ける（消耗品の管理の購読は、まだ届いていない）
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), recovery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+
+        Assert.Equal(2, f.Dispatching.Orders.Count); // 届けた搬送と、取りやめた回収だけ
+        Assert.Equal(new LostLocation(), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+    }
+
+    [Fact]
     public async Task 回収すると決めたプレートを装置から出したステーションへ運ぶ搬送を頼む()
     {
         var f = await PlacedAsync();

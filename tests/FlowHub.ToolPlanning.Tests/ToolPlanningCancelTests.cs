@@ -111,6 +111,28 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task 受け渡しの途中で中断して取りやめたら消耗品の管理より先に知らせを受けても所在不明にして頼み直さない()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+        f.Dispatching.AssignAll();
+        var first = Assert.Single(f.Dispatching.Orders).Id;
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, ["A-1"], "station:S1", TransferSide.Load), None);
+        await bus.FlushAsync(None);
+
+        // 搬送計画が先に受ける（消耗品の管理の購読は、まだ届いていない）
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), first, ConsumablesService.Requester, Agv, Loaded: false, CargoLost: true), None);
+
+        Assert.Single(f.Dispatching.Orders); // システムからは、また届けに行かない
+        Assert.Equal(new LostLocation(), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
+    }
+
+    [Fact]
     public async Task ほかの要求元の取りやめは扱わない()
     {
         var f = Setup();

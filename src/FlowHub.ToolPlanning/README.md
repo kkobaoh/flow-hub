@@ -250,7 +250,7 @@ classDiagram
 | 入り口 | 呼ぶ人 | すること |
 |---|---|---|
 | `ReplanAsync` | 購読者（`StockChanged`、`OperationStarted`） | 判断をやり直す。停止のあいだは何もしない |
-| `OnTransportCanceledAsync` | 購読者（`TransportCanceled`） | 予約を解き、積んだまま止まった搬送を覚えて、判断をやり直す |
+| `OnTransportCanceledAsync` | 購読者（`TransportCanceled`） | 予約を解き、積んだまま止まった搬送を覚えて、判断をやり直す。受け渡しの途中で中断した搬送（`CargoLost`）なら、判断の前に消耗品の管理の `AbandonTransferAsync` でその受け渡しのものを所在不明にしてもらい、プレートの届け・回収も頼み直さない（消耗品の管理の購読と、どちらが先に届いても同じ結果。システムからは回収に行かない） |
 | `OnTransportCompletedAsync` | 購読者（`TransportCompleted`） | 記録から消す |
 | `RequestShipmentAsync`、`EditManuallyAsync`、`DeleteManuallyAsync`、`CancelDesignationAsync` | 画面（組み立て） | その消耗品が入った要求を、割り当て前なら取りやめてから消耗品の管理を呼び、判断をやり直す。割り当て済みなら断る（`InAssignedTransport`） |
 | `DesignateAsync` | 画面（組み立て） | 指名を記録して、判断をやり直す |

@@ -364,6 +364,10 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     internal Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken) =>
         _transfers.OnTransportCanceledAsync(canceled, cancellationToken);
 
+    /// <inheritdoc cref="TransferPermissions.AbandonTransferAsync"/>
+    public Task AbandonTransferAsync(TransportId transport, CancellationToken cancellationToken) =>
+        _transfers.AbandonTransferAsync(transport, cancellationToken);
+
     /// <inheritdoc cref="TransferPermissions.ReportTransferCompletedAsync"/>
     public Task<TransferReport> ReportTransferCompletedAsync(TransportId transport, IReadOnlyList<ConsumableId> transferred, CancellationToken cancellationToken) =>
         _transfers.ReportTransferCompletedAsync(transport, transferred, cancellationToken);

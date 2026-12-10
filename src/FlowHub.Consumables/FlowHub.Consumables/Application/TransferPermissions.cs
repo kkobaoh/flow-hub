@@ -146,12 +146,27 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
             return;
         }
 
+        await state.LockedAsync(() => state.Refused.Remove(canceled.Transport), cancellationToken).ConfigureAwait(false); // 取りやめたので、もう頼み直せない
+        if (canceled.CargoLost)
+        {
+            await AbandonTransferAsync(canceled.Transport, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 受け渡しの途中で中断した搬送を取りやめた（装置やステーションが、どこまで出し入れしたかわからない）。受け渡しの許可を打ち切り、
+    /// その受け渡しの消耗品を所在不明にする。許可を出していない（断った、もう打ち切った）なら、何もしない。
+    /// 取りやめの知らせを受けた消耗品の管理と搬送計画の、どちらが先に呼んでも同じ結果になる（購読の登録の順に頼らないため）。
+    /// </summary>
+    public async Task AbandonTransferAsync(TransportId transport, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
         var abandoned = await state.LockedAsync(() =>
         {
-            state.Refused.Remove(canceled.Transport); // 取りやめたので、もう頼み直せない
-            if (!canceled.CargoLost || !state.Pending.Remove(canceled.Transport, out var pending))
+            state.Refused.Remove(transport);
+            if (!state.Pending.Remove(transport, out var pending))
             {
-                return false; // 許可を出していない（断った、など）
+                return false; // 許可を出していない（断った、など）か、もう打ち切った
             }
 
             foreach (var id in pending.Expected.Where(state.Ledger.Contains))
@@ -166,7 +181,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
 
         if (abandoned)
         {
-            await outbound.PublishStockChangedAsync($"transport:{canceled.Transport}", cancellationToken).ConfigureAwait(false);
+            await outbound.PublishStockChangedAsync($"transport:{transport}", cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -569,16 +569,25 @@ public sealed class ToolPlanningService(
             var cancellation = _trips.Cancel(canceled.Transport, canceled.Loaded);
             consumables.ReleaseReservations(cancellation.Released);
 
-            // プレートを積む前に取りやめたら、また頼む。積んだあとなら、積んだまま待つ（plan.md PL-3d）
-            if (cancellation.PlateToRedeliver is { } plate)
+            if (canceled.CargoLost)
             {
-                consumables.NotePlateDeliveryCanceled(plate);
+                // 受け渡しの途中で中断した：判断し直す前に、その受け渡しのものを所在不明にしてもらう（消耗品の管理の購読と、どちらが先に届いても同じ結果にするため）。
+                // システムからは、また届けにも回収にも行かない（docs/domain.md「システムからは回収に行かない」。装置の指示か人の確認を待つ）
+                await consumables.AbandonTransferAsync(canceled.Transport, cancellationToken).ConfigureAwait(false);
             }
-
-            // プレートを回収する搬送を、積む前に取りやめたら、また頼む。積んだあとなら、積んだものをステーションへ返す
-            if (cancellation.PlateRecoveryToRetry is { } recovery)
+            else
             {
-                consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
+                // プレートを積む前に取りやめたら、また頼む。積んだあとなら、積んだまま待つ（plan.md PL-3d）
+                if (cancellation.PlateToRedeliver is { } plate)
+                {
+                    consumables.NotePlateDeliveryCanceled(plate);
+                }
+
+                // プレートを回収する搬送を、積む前に取りやめたら、また頼む。積んだあとなら、積んだものをステーションへ返す
+                if (cancellation.PlateRecoveryToRetry is { } recovery)
+                {
+                    consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
+                }
             }
 
             await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
