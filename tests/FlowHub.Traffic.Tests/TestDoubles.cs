@@ -122,3 +122,26 @@ internal sealed class NoDetourPlanner : IPathPlanner
         return new PlanningResult(plans, request.Agents.ToDictionary(agent => agent.Pose.NodeId, agent => (IReadOnlyList<string>)[agent.Id]));
     }
 }
+
+/// <summary>
+/// 種類を決めないままの登録の保存先の代わり。<see cref="Fails"/> のあいだは、保存せずに失敗する（残せなかったときのテスト用）。
+/// </summary>
+internal sealed class SwitchableAutoRegistrationStore : IAgvAutoRegistrationStore
+{
+    /// <summary>保存に失敗させるか。</summary>
+    public bool Fails { get; set; }
+
+    /// <summary>保存できた AGV（保存した順）。</summary>
+    public List<AgvSerialNumber> Added { get; } = [];
+
+    public Task AddUnconfiguredAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
+    {
+        if (Fails)
+        {
+            return Task.FromException(new IOException("保存できません（テストの偽物）。"));
+        }
+
+        Added.Add(id);
+        return Task.CompletedTask;
+    }
+}
