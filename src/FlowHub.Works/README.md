@@ -1,6 +1,6 @@
 # ワークの管理（FlowHub.Works）
 
-ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ、ワークを運ぶキャリアの種類、入庫の指定をだれがするか）と、ワークの記録（入庫、指定、優先度、仮の ID、所在の移り変わりと手直し、取り除いた）を受け持ちます。装置とローダーの知らせ（受け入れできる、加工が終わった、取り出された）を覚え、知らせの予約を持ち、ワークの受け渡し（許可を出す、完了で所在を変える）と、加工のリクエストも行います。どのワークをどこへ運ぶかを選ぶのは、ワークの搬送計画（[FlowHub.WorkPlanning](../FlowHub.WorkPlanning/README.md)）です。2026-12-09 時点のコードから描いています。
+ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ、ワークを運ぶキャリアの種類、入庫の指定をだれがするか）と、ワークの記録（入庫、指定、優先度、仮の ID、所在の移り変わりと手直し、取り除いた）を受け持ちます。装置とローダーの知らせ（受け入れできる、加工が終わった、取り出された）を覚え、知らせの予約を持ち、ワークの受け渡し（許可を出す、完了で所在を変える）と、加工のリクエストも行います。どのワークをどこへ運ぶかを選ぶのは、ワークの搬送計画（[FlowHub.WorkPlanning](../FlowHub.WorkPlanning/README.md)）です。2026-12-10 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Works`、公開の型 `FlowHub.Works.Contracts`
 - DB：スキーマ `works`（テーブルは、下の「DB のテーブル」）
@@ -17,8 +17,8 @@ flowchart LR
 
     subgraph works["FlowHub.Works"]
         Contracts["FlowHub.Works.Contracts<br/>IWorkSettings、IWorkLedger、IWorkTransfers、<br/>IWorkProcessingGateway（ポート）、<br/>WorkTransferContents・WorkTransferred（受け渡しの中身）、<br/>設定・レシピ・ワークの記録の型、イベント"]
-        Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録、知らせ、予約）、<br/>WorkTransferService（受け渡し、加工のリクエスト）、<br/>WorksSubscriptions"]
-        Domain["Domain<br/>RecipeRules、WorkDesignations、WorkCorrections"]
+        Service["Application<br/>WorkSettingsService（設定、ローダー、レシピ）、<br/>WorkLedger（ワークの記録の窓口。ロックと後始末）、<br/>WorkTransferService（受け渡し、加工のリクエスト）、<br/>WorksSubscriptions"]
+        Domain["Domain<br/>RecipeRules、<br/>WorkEntries・WorkDesignations・WorkCorrections・<br/>WorkSignals・WorkMovements（ワークの記録の判断）、<br/>WorkLedgerSnapshot・LedgerDecision（記録と、決めたこと）、<br/>AcceptorKind（受け入れる相手の種類ごとの扱い）"]
         Repo["Infrastructure<br/>DbWorkSettingsRepository、DbWorkLedgerRepository、<br/>WorksDatabase（入り口）"]
         Entry["直下<br/>InMemoryWorks（DB を使わない窓口と、<br/>受け渡しの窓口を作る）"]
     end
@@ -42,6 +42,7 @@ flowchart LR
     Service --> Map
     Service --> BB
     Service --> Repo --> DB
+    Repo --> Domain
     Dispatching -.イベント（許可がほしい、取りやめた）.-> Service
     Equipment -.イベント（受け渡しの完了）.-> Service
     Contracts -.イベント（待っているワークか知らせが変わった、<br/>ワークを外した）.-> Planning
@@ -174,8 +175,28 @@ classDiagram
         int 工程
     }
     class WorkLedger {
-        <<集約：ワークの記録>>
+        <<窓口：ワークの記録。ロックと後始末>>
+        ChangeAsync() 決めて、保存して、入れ替えて、知らせる
+    }
+    class WorkLedgerSnapshot {
+        <<集約：ワークの記録（変えられないまとまり）>>
         最後に付けた仮の ID の通し番号
+    }
+    class LedgerDecision {
+        結果
+        WorkLedgerSnapshot 次の記録
+        LedgerWrite[] 保存すること
+        LedgerNotice[] 知らせること
+    }
+    class rules["判断の関数"] {
+        <<判断：WorkEntries・WorkDesignations・WorkCorrections・WorkSignals・WorkMovements>>
+    }
+    class AcceptorKind {
+        <<受け入れる相手の種類ごとの扱い：装置・ローダー>>
+        Correlation
+        Delivered() 降ろしたあとの所在
+        HoldsToLoad() 積めるか
+        Partner() 受け渡しの相手
     }
     class WorkRecord {
         WorkId Id
@@ -241,9 +262,14 @@ classDiagram
     RecipeRules ..> Recipe
     RecipeRules ..> DeviceWorkSetting
     RecipeRules ..> RecipeProblem : 返す
-    WorkLedger "1" *-- "*" WorkRecord
-    WorkLedger "1" *-- "*" AcceptanceSignal : 相手ごとに1つまで
-    WorkLedger "1" *-- "*" WorkReservation : ワークごとに1つまで
+    WorkLedger --> WorkLedgerSnapshot : 今の記録
+    WorkLedger ..> rules : 判断させる
+    rules ..> LedgerDecision : 返す
+    rules ..> AcceptorKind
+    LedgerDecision --> WorkLedgerSnapshot
+    WorkLedgerSnapshot "1" *-- "*" WorkRecord
+    WorkLedgerSnapshot "1" *-- "*" AcceptanceSignal : 相手ごとに1つまで
+    WorkLedgerSnapshot "1" *-- "*" WorkReservation : ワークごとに1つまで
     WorkRecord --> WorkLocation
     WorkLocation --> DeviceWorkPhase : 装置の上のとき
     WorkRecord --> WorkStage
@@ -256,10 +282,18 @@ classDiagram
     WorkCorrections ..> WorkRecord
     WorkLedger ..> WorkSettingsService : 設定を読む
     WorkTransferService ..> WorkLedger : 所在を変える
+    WorkTransferService ..> AcceptorKind : 許可を出す相手
     WorkTransferService ..> IWorkProcessingGateway : 加工をリクエストする
 ```
 
-- 判断のうち、レシピの合わないところ、指定の形が合うか、仮の ID の作り方、所在の手直しは、Domain の純粋な関数です。入庫のときの ID の決め方、予約してよいか、受け渡しの許可を出してよいかは、今は `WorkLedger` の中にあります。保存、Equipment への書き込み、通信、イベントの公開は Application が行います。
+- ワークの記録の判断は、すべて Domain の純粋な関数です。今の記録（`WorkLedgerSnapshot`）を受け取り、結果・次の記録・保存すること（`LedgerWrite`）・知らせること（`LedgerNotice`）を `LedgerDecision` で返します。
+  - `WorkEntries`：入庫（ID の決め方、仮の ID、置ける数を超えたか）、取り出された、取り除いた、再起動（AGV の中のワークを所在不明に）
+  - `WorkDesignations`：指定（断るわけの順、形が合うか）、優先度、仮の ID を直す、仮の ID の作り方
+  - `WorkCorrections`：所在の手直し（直してよいか、直したあとの形、予約を解く）
+  - `WorkSignals`：受け入れできる（持てる数との食い違い）、加工が終わった、予約してよいか、予約を解く
+  - `WorkMovements`：受け渡しの許可を出してよいか、積んだ・降ろした・要確認・加工中・所在不明、加工のリクエストに使うデバイスデータの名前
+- 受け入れる相手（装置、ローダー）の種類ごとの扱い（降ろしたあとの所在、積めるか、受け渡しの相手、知らせの流れの ID、相手の参照の読み方）は、`AcceptorKind` だけにあります。置き場（未決事項 #14）のように受け入れる相手の種類が増えたら、このファイルに種類を1つ足します（DB に残す形は、`DbWorkLedgerRepository` にも足します）。
+- 保存、Equipment への書き込み、通信、イベントの公開は Application が行います。
 - 指定のときにレシピを写して持つので、あとでレシピを直したり消したりしても、指定済みのワークは変わりません。
 - 優先度は `RankedPriority`（1 が一番先）か `UnrankedPriority`（順位なし）、キャリアの種類は `WorkCarrierSet` か `WorkCarrierNotSet` で表し、`null` を使いません。
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
@@ -360,12 +394,17 @@ classDiagram
 | `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
 | `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う |
 | `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
-| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync` など。`internal`）も持つ |
+| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
 | `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける |
 | `WorksSubscriptions` | `Application/Subscriptions.cs` | 購読の登録（配車の `TransferPermissionRequested`・`TransportCanceled`、Equipment の `TransferReported`） |
 | `RecipeRules` | `Domain` | レシピの合わないところ（`Problems`）、同じ種類でなければならない装置の組（`KindGroups`） |
-| `WorkDesignations` | `Domain` | 指定の形が合うか（`FormsFit`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
-| `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`） |
+| `WorkLedgerSnapshot`、`LedgerDecision`、`LedgerWrite`、`LedgerNotice` | `Domain/WorkLedgerState.cs` | ワークの記録のまとまりと、判断が返す「決めたこと」（結果、次の記録、保存すること、知らせること） |
+| `WorkEntries` | `Domain` | 入庫（`Enter`）、取り出された（`TakeOut`）、取り除いた（`Remove`）、再起動（`Restart`） |
+| `WorkDesignations` | `Domain` | 指定（`Designate`）、指定の形が合うか（`FormsFit`）、優先度（`ChangePriority`）、仮の ID を直す（`ReplaceTemporaryId`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
+| `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`）、手直し（`Correct`） |
+| `WorkSignals` | `Domain` | 受け入れできる（`RecordAcceptance`、`RecordDeviceAcceptance`）、加工が終わった（`FinishProcessing`）、予約（`Reserve`、`Release`） |
+| `WorkMovements` | `Domain` | 受け渡しの許可を出してよいか（`CheckTransfer`）、受け渡しと加工のリクエストで所在を変える（`Loaded`、`Unloaded`、`MarkProcessingNeedsCheck`、`MarkProcessing`、`MarkLost`）、デバイスデータの名前（`DeviceDataFor`） |
+| `AcceptorKind` | `Domain` | 受け入れる相手の種類ごとの扱い。受け入れる相手の種類を足すときは、ここだけを直す |
 | `IWorkSettingsRepository`、`IWorkLedgerRepository` | `Application` | 保存先（`internal`）。DB の実装は `Infrastructure`、何も残さない実装は `InMemoryWorks` の中 |
 
 組み立て（`FlowHub.Api` の `FlowHubSystem`）は、`WorksDatabase.OpenAsync` → `OpenLedgerAsync` → `InMemoryWorks.CreateTransfers` の順に作り、`WorksSubscriptions.Register` で購読をつなぎます。
@@ -430,6 +469,7 @@ classDiagram
 
 - `WorkSettingsService`、`WorkLedger`、`WorkTransferService` は、それぞれ `SemaphoreSlim` を1つ持ち、変える操作を1つずつ順に行います。
 - 設定と記録は、変えられないまとまり（`WorkSettingsSnapshot`、`WorkLedgerSnapshot`）をメモリに持ちます。変えるときは、**先に保存し、保存できたらまとまりを入れ替えます**（保存に失敗したら、メモリは変えません）。読む側（`Works()`、`Recipes()` など）は、ロックを取らずに、入れ替えたまとまりをそのまま読みます。
+- `WorkLedger` でロックを取る入り口は、すべて1つの包み（`ChangeAsync`）を通します。包みは、ロックの中で Domain の関数に決めさせ（`LedgerDecision`）、保存することを決めた順に保存し、記録を入れ替え、ロックを外してから知らせることを決めた順にイベントにして出します。
 - イベントは、保存してから、ロックを外して出します。
 - ロックを取る順番は、受け渡しの窓口（`WorkTransferService`）→ ワークの記録（`WorkLedger`）と、ワークの設定（`WorkSettingsService`）→ Equipment です。ワークの記録は、受け渡しの窓口を呼びません。ワークの記録は、ワークの設定をロックなしで読みます（読んだときの写し）。
 - 装置やローダーへの通信（許可を送る、加工をリクエストする）と、配車への知らせは、受け渡しの窓口のロックを外してから行います。通信には `ExternalCallTimeout`（既定は 10 秒。組み立ての設定で変える）を付けます。時間切れや失敗のときは、送り直さずに知らせます（基本の原則3）。
@@ -459,6 +499,8 @@ classDiagram
 | `RecipeTests.cs` | レシピの値の決まり、合わないところ、同じ種類の組 |
 | `WorkLedgerTests.cs` | 入庫、仮の ID、指定、優先度、ID の手直し、取り除いた |
 | `WorkSignalTests.cs` | 受け入れできる、加工が終わった、運ぶ先の候補、予約、再起動 |
+| `WorkDomainRulesTests.cs` | レシピの合わないところ、指定の形が合うか、所在を直してよいか（純粋な関数を、表で直に呼ぶ） |
+| `WorkLedgerRulesTests.cs` | ワークの記録の判断（入出庫、指定、手直し、知らせと予約、受け渡しで所在を変える）と、受け入れる相手の種類ごとの扱い（純粋な関数を、直に呼ぶ。結果・次の記録・保存すること・知らせること） |
 | `WorkTransferTests.cs` | 受け渡しの許可と完了、加工のリクエスト、所在の手直し、取り出された、取りやめ、再起動 |
 | `WorksDatabaseTests.cs` | 開き直しても残ること（SQLite） |
 

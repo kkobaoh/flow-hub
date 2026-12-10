@@ -1,6 +1,6 @@
 # ワークの搬送計画（FlowHub.WorkPlanning）
 
-ワークの搬送を、どのワークを・どこからどこへ頼むかを決めます。運ぶ先と運ぶワークの選び方、優先度と必要時刻、運ぶキャリアの種類、頼めずに待っているわけの知らせを受け持ちます。ワークの記録、知らせの予約、受け渡し（許可を出す、完了で所在を変える）は、ワークの管理（[FlowHub.Works](../FlowHub.Works/README.md)）が受け持ちます。2026-12-09 時点のコードから描いています。
+ワークの搬送を、どのワークを・どこからどこへ頼むかを決めます。運ぶ先と運ぶワークの選び方、優先度と必要時刻、運ぶキャリアの種類、頼めずに待っているわけの知らせを受け持ちます。ワークの記録、知らせの予約、受け渡し（許可を出す、完了で所在を変える）は、ワークの管理（[FlowHub.Works](../FlowHub.Works/README.md)）が受け持ちます。2026-12-10 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.WorkPlanning`、公開の型 `FlowHub.WorkPlanning.Contracts`
 - DB：持ちません。頼んだ搬送はメモリーにだけ持ちます。知らせの予約はワークの管理が持ち、これも DB に残しません。再起動したら、知らせはまだ使っていないに戻り、選び直して頼み直します。
@@ -16,7 +16,7 @@ flowchart LR
     subgraph planning["FlowHub.WorkPlanning"]
         Contracts["FlowHub.WorkPlanning.Contracts<br/>WorkTransports、WorkTransportRequested、<br/>WorkTransportWaiting"]
         Service["Application<br/>WorkPlanningService、WorkPlanningSubscriptions"]
-        Domain["Domain<br/>WorkTripPlanner"]
+        Domain["Domain<br/>WorkReplanner（選び直しの判断）、<br/>WorkTripPlanner（運ぶ先と運ぶワーク）、<br/>DestinationKind（運ぶ先の種類ごとの扱い）"]
     end
 
     Works["FlowHub.Works.Contracts<br/>IWorkLedger、IWorkSettings<br/>（ワーク、知らせ、予約、キャリアの種類）"]
@@ -27,6 +27,8 @@ flowchart LR
 
     Api --> Service
     Service --> Domain
+    Domain --> Works
+    Domain --> Equipment
     Service --> Works
     Service --> Equipment
     Service --> Dispatching
@@ -84,6 +86,33 @@ classDiagram
         頼んだ搬送と、運んでいるワーク
         待っていることを知らせたワークと、そのわけ
     }
+    class WorkReplanner {
+        <<判断：選び直し>>
+        Prepare() 運べるかの仕分け
+        Decide() 選んだ搬送と待つわけ
+        ToNotice() 前に知らせたかの差分
+    }
+    class ReplanInput {
+        MovableWork[] 運べるワーク
+        DestinationPull[] 予約のない知らせ
+        WaitingReason[] 運べないわけ
+        DistanceQueries() 見積もる距離
+    }
+    class ReplanDecision {
+        PlannedWorkTrip・MovableWork[] 頼む搬送
+        WaitingReason[] 待つわけ
+    }
+    class MovableWork {
+        WorkRecord ワーク
+        CarrierTypeId キャリアの種類
+        TransferPlace いる場所
+    }
+    class DestinationKind {
+        <<運ぶ先の種類ごとの扱い：装置・ローダー>>
+        SerialNumber
+        PlaceIn() 受け渡しパネルと相手の参照
+        At() ワークのいる場所の相手
+    }
     class WorkTripPlanner {
         <<判断：運ぶ先と運ぶワーク>>
     }
@@ -126,8 +155,15 @@ classDiagram
         PlaceNotRegistered
     }
 
-    WorkPlanningService ..> WorkTripPlanner : 選ばせる
-    WorkPlanningService ..> WorkTransportWaitingReason : 知らせる
+    WorkPlanningService ..> WorkReplanner : 判断させる
+    WorkPlanningService ..> DestinationKind : 受け渡しパネルを調べる
+    WorkReplanner ..> ReplanInput : そろえる
+    WorkReplanner ..> ReplanDecision : 返す
+    ReplanInput "1" *-- "*" MovableWork
+    WorkReplanner ..> DestinationKind : いる場所の相手
+    WorkReplanner ..> WorkTripPlanner : 選ばせる
+    WorkReplanner ..> WorkTransportWaitingReason : 待つわけ
+    WorkTripPlanner ..> DestinationKind : 並べ順
     WorkTripPlanner ..> WaitingWork
     WorkTripPlanner ..> DestinationPull
     WorkTripPlanner ..> WorkTripPlan : 返す
@@ -136,6 +172,8 @@ classDiagram
     UnplannedWork --> WorkNotPlannedReason
 ```
 
+- 選び直しの判断は、Domain の純粋な関数です。`WorkReplanner.Prepare` が運べるワークと運べないわけを分けて見積もる距離を決め、`WorkReplanner.Decide` が選んで（`WorkTripPlanner.Plan`）行けないわけを足し、`WorkReplanner.ToNotice` が前に知らせた待つわけとの差分を返します。`WorkPlanningService` は、距離の見積もり、予約、配車への依頼、イベントの公開だけを行います。
+- 運ぶ先（装置、ローダー）の種類ごとの扱い（シリアルナンバー、受け渡しパネル、ワークのいる場所の相手）は、`DestinationKind` だけにあります。置き場（未決事項 #14）のように受け入れる相手の種類が増えたら、このファイルに種類を1つ足します。
 - `WorkTripPlanner.Plan` は、副作用のない計算です。ワークを順（優先度 → 待ち始めた時刻 → 入庫した時刻 → ID）に並べ、先のワークから、受け入れできる候補のうち一番近いもの（同じなら先に知らせたもの、それも同じならシリアルナンバーの順）を選びます。使った知らせは、次のワークには使いません。
 - 距離は、呼び出す側（`WorkPlanningService`）が先に配車に見積もらせて、関数で渡します。行けない運ぶ先は選びません。
 - 必要時刻は、ワークが待ち始めた時刻と、運ぶ先が知らせた時刻の、早いほうです。優先度は、ワークの優先度をそのまま搬送の優先度にします（順位なしは、順位なし）。
@@ -185,17 +223,18 @@ classDiagram
 |---|---|---|
 | `WorkPlanningService` | `Application/WorkPlanningService.cs` | 窓口。`ReplanAsync`（選び直して頼む）、`OnTransportCanceledAsync`（頼んだ搬送の記録を消す。積む前の取りやめなら予約も解く）、`OnTransportCompletedAsync`（頼んだ搬送の記録を消す）、`OnWorkRemovedAsync`（積む前の搬送を取りやめる）、`ActiveTrips`（頼んだ搬送とワーク） |
 | `WorkPlanningSubscriptions` | `Application/Subscriptions.cs` | 購読の登録 |
+| `WorkReplanner` | `Domain/WorkReplanner.cs` | 選び直しの判断の純粋な関数。`Prepare`（運べるかの仕分け、見積もる距離）、`Decide`（選んだ搬送と待つわけ）、`ToNotice`（前に知らせた待つわけとの差分） |
 | `WorkTripPlanner` | `Domain/WorkTripPlanner.cs` | 運ぶ先と運ぶワークを選ぶ純粋な関数（`Plan`）。入力は `WaitingWork` と `DestinationPull`、出力は `WorkTripPlan` |
+| `DestinationKind` | `Domain/DestinationKind.cs` | 運ぶ先の種類ごとの扱い（`Of`、`At`、`SerialNumber`、`PlaceIn`）。受け入れる相手の種類を足すときは、ここだけを直す |
 
 - 組み立て（`FlowHub.Api` の `FlowHubSystem`）が `new WorkPlanningService(ワークの記録, ワークの設定, 受け渡す相手の登録, 配車, イベントの公開, TimeProvider)` で作り、`WorkPlanningSubscriptions.Register` で購読をつなぎます。入り口のクラス（`InMemory…`、`…Database`）はありません。
 - `ReplanAsync` の流れ：
   1. 停止中なら、何もしません。
-  2. ワークの管理から、運ぶのを待っていて予約のないワークと、予約のない知らせを読みます。
-  3. ワークごとに、形からキャリアの種類を、いる場所から受け渡しパネルを調べます。わからなければ、待っているわけにします。
-  4. 受け入れできる運ぶ先にだけ、配車に距離を見積もらせます。
-  5. `WorkTripPlanner.Plan` で選びます。
-  6. 選んだ搬送ごとに、知らせを予約してから、配車に頼みます。予約できなければ（選んだあとに変わった）、飛ばします。頼めなければ、そこでやめ、予約を戻して、例外を伝えます。
-  7. 判断の理由と、新しく待ち始めたわけを、ロックを外してから公開します。
+  2. ワークの管理から、ワーク、予約、知らせを読み、`WorkReplanner.Prepare` で、運ぶのを待っていて予約のないワークを、運べるもの（形からキャリアの種類、いる場所から受け渡しパネルがわかる）と、待っているわけに分けます。知らせは、予約のないものだけを使います。
+  3. 受け入れできる運ぶ先にだけ（`ReplanInput.DistanceQueries`）、配車に距離を見積もらせます。
+  4. `WorkReplanner.Decide` で選び（`WorkTripPlanner.Plan`）、行けないワークを待っているわけに足します。
+  5. 選んだ搬送ごとに、知らせを予約してから、配車に頼みます。予約できなければ（選んだあとに変わった）、飛ばします。頼めなければ、そこでやめ、予約を戻して、例外を伝えます。
+  6. 判断の理由と、新しく待ち始めたわけ（`WorkReplanner.ToNotice`）を、ロックを外してから公開します。
 
 ## 公開しているもの（FlowHub.WorkPlanning.Contracts）
 
@@ -234,6 +273,7 @@ classDiagram
 | ファイル | 確かめていること |
 |---|---|
 | `WorkTripPlannerTests.cs` | 選び方と順番（純粋な関数を、そのまま呼ぶ）、優先度の写し方、呼び出し側の誤り |
+| `WorkReplannerTests.cs` | 選び直しの判断（運べるかの仕分け、見積もる距離、行けないわけ、知らせる差分）と、運ぶ先の種類ごとの扱い（純粋な関数を、そのまま呼ぶ） |
 | `WorkPlanningServiceTests.cs` | 予約してから頼むこと、二重に頼まないこと、停止中、待っているわけの知らせ、頼めなかったときの予約、取りやめ、完了、ワークが外れたとき |
 
 - `WorkPlanningServiceTests` は、ワークの管理と Equipment の DB に残さない本物（`InMemoryWorks`、`InMemoryEquipment`）と、配車の偽物（テストのファイルの中の `FakeDispatching`）で組み立てます。
