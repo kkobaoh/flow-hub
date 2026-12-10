@@ -1146,20 +1146,10 @@ public sealed class TrafficService(
         var participants = new List<AgvEntry>();
         foreach (var entry in _agvs.Values.Where(e => e.Travel.Position is not null && !e.IsDetachedForGood))
         {
-            entry.WasObstacle = false;
-            if (!entry.IsSystemControlled && !entry.IsManualMoving)
+            var role = FleetPlanOrder.RoleOf(entry);
+            entry.WasObstacle = role == PlanningRole.Stopped;
+            if (FleetPlanOrder.IsObstacle(role))
             {
-                // マニュアル（行き先のないもの）、ロック、切り離しから戻る位置リセット待ちは、システムの判断では動かさない
-                obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
-            }
-            else if (entry.EscapingTo is not null)
-            {
-                // 逃がしている AGV は、逃がす先までの予約を押さえて走っているので、ほかの AGV はそれを避けて計画する
-                obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
-            }
-            else if (entry.IsObstacle)
-            {
-                entry.WasObstacle = entry.Travel.Status != AgvTravelStatus.ResettingPosition;
                 obstacles.Add(new PlanningObstacle(entry.Travel.Id.Value, OccupiedPanels(entry)));
             }
             else
@@ -1168,14 +1158,7 @@ public sealed class TrafficService(
             }
         }
 
-        var ordered = participants
-            .OrderBy(e => !e.IsManualMoving)
-            .ThenBy(e => e.Destination is null || e.Travel.Carrier != CarrierState.Raised)
-            .ThenBy(e => e.NeededBy is null)
-            .ThenBy(e => e.NeededBy)
-            .ThenBy(e => e.RequestOrder)
-            .ThenBy(e => e.Travel.Id.Value, StringComparer.Ordinal)
-            .ToArray();
+        var ordered = FleetPlanOrder.Order(participants);
         var request = new PlanningRequest(map, ordered.Select(ToPlanningAgent).ToArray(), obstacles, _planning.ImprovementBudget, _planning.Horizon);
         var result = fleetPlanner.Plan(request);
         _planned = true;
