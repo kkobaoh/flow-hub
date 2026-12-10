@@ -58,10 +58,14 @@ public sealed class TrafficService : ITrafficService, IDisposable
         _map = new TrafficMap(mapStore);
         _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync);
         _fleet = new FleetPlanning(_agvs, _reservations, _map, fleetPlanner, _planning, timeProvider);
+        _charging = new ChargingWatch(_agvs, _map, timeProvider, _planning, _timers);
     }
 
     /// <summary>全台の経路の計画。</summary>
     private readonly FleetPlanning _fleet;
+
+    /// <summary>充電の見張り。</summary>
+    private readonly ChargingWatch _charging;
 
     /// <summary>種類が決まっていない AGV（自動で登録したもの）。種類が決まったら、動かす AGV に登録して外す。</summary>
     private readonly HashSet<AgvSerialNumber> _unconfigured = [];
@@ -335,7 +339,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
             CarrierMoving = travel.Carrier is CarrierState.Lowering or CarrierState.Raising,
             Battery = entry.BatteryPercent is { } percent ? BatteryLevel.Of(percent) : BatteryLevel.NotReported,
             ChargingReport = entry.ChargingReport,
-            Charging = ChargingOf(entry),
+            Charging = _charging.ChargingOf(entry),
             ReservedPanels = _reservations.ReservedBy(id),
             RoutePanels = RoutePanelsOf(travel),
             Manual = entry.ManualActivity,
@@ -1009,7 +1013,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
     /// <param name="dispatches">区間を渡すか（コマンドや位置を取り出すだけの処理では、渡さない）。</param>
     private async Task CompleteChangeAsync(ChangeStart start, AgvEntry? actor, bool dispatches, CancellationToken cancellationToken)
     {
-        WatchCharging();
+        _charging.Watch();
         foreach (var entry in _agvs.Values)
         {
             foreach (var create in entry.PendingEvents)
@@ -1159,63 +1163,6 @@ public sealed class TrafficService : ITrafficService, IDisposable
             await _publisher.PublishAsync(new ManualStepsDropped(metadata, travel.Id), cancellationToken).ConfigureAwait(false);
         }
     }
-
-    /// <summary>
-    /// 充電ピンのあるパネルに止まっている時間を測り、「充電できていない」になったら知らせる（なったときに1回。解けたら、また知らせられる）。
-    /// 止まり始めたら、決まった時間のあとにもう一度確かめるタイマーをかける（ロックの中で呼ぶ）。
-    /// </summary>
-    private void WatchCharging()
-    {
-        var now = _timeProvider.GetUtcNow();
-        foreach (var (id, entry) in _agvs)
-        {
-            if (ChargingPinUnder(entry) is not null)
-            {
-                if (entry.ParkedOnChargingPinSince is null)
-                {
-                    entry.ParkedOnChargingPinSince = now;
-                    entry.ChargeTimer?.Dispose();
-                    entry.ChargeTimer = _timers.Start(_planning.ChargeStartGrace, OnChargeTimer);
-                }
-            }
-            else
-            {
-                entry.ParkedOnChargingPinSince = null;
-                entry.ChargeTimer?.Dispose();
-                entry.ChargeTimer = null;
-            }
-
-            var failed = ChargingOf(entry) == AgvChargingStatus.Failed;
-            if (failed && !entry.ChargeFailedNotified && ChargingPinUnder(entry) is { } panel)
-            {
-                entry.PendingEvents.Add(metadata => new AgvChargingFailed(metadata, id, panel));
-            }
-
-            entry.ChargeFailedNotified = failed;
-        }
-    }
-
-    /// <summary>走らずに止まっている（キャリアの上げ下げ中も含む）、充電ピンのあるパネル。止まっていないか、充電ピンがなければ null。</summary>
-    private PanelId? ChargingPinUnder(AgvEntry entry) =>
-        entry.Travel.Status == AgvTravelStatus.Idle
-        && entry.Travel.Position is { } position
-        && HasChargingPin(position.NodeId)
-            ? new PanelId(position.NodeId)
-            : null;
-
-    /// <summary>充電ピンのあるパネルか。</summary>
-    private bool HasChargingPin(string panel) => _map.HasChargingPin(panel);
-
-    /// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める）。</summary>
-    private AgvChargingStatus ChargingOf(AgvEntry entry)
-    {
-        var parkedFor = ChargingPinUnder(entry) is null ? (TimeSpan?)null
-            : _timeProvider.GetUtcNow() - (entry.ParkedOnChargingPinSince ?? _timeProvider.GetUtcNow());
-        return ChargingJudge.Judge(entry.ChargingReport, entry.BatteryPercent, parkedFor, _planning.ChargeStartGrace);
-    }
-
-    /// <summary>充電ピンのあるパネルに止まって決まった時間がたった（タイマーから、ロックの中で）。確かめ直すだけなので、後始末だけをする。</summary>
-    private static TimerFollowUp OnChargeTimer() => TimerFollowUp.Complete;
 
     /// <summary>
     /// 緊急停止になったら、設定の時間（既定1分）たっても再開しなければ、障害物にして計画を立て直す。
