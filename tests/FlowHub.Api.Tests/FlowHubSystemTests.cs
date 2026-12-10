@@ -290,6 +290,45 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         Assert.Contains("3600 秒たっても", notice.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData("00:02:00", 120)]
+    [InlineData("0", 60)]
+    [InlineData("abc", 60)]
+    public void ステーションが出すIDを返さなかったときに判断し直すまでの時間を設定から読み書いていないか誤りなら1分にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Station:PickRetryAfter"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).StationPickRetry.Timeout);
+    }
+
+    [Fact]
+    public async Task ステーションが出すIDを返さなかったときに判断し直すまでの時間を消耗品の管理に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            StationPickRetry = TimeoutSetting.StationPickRetry("-1"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(1), _system.Consumables.PickRetryAfter);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Station:PickRetryAfter", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("60 秒後に", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ステーションが出すIDを返さなかったときに判断し直すまでの時間を設定どおりに渡す()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            StationPickRetry = TimeoutSetting.StationPickRetry("00:03:00"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(3), _system.Consumables.PickRetryAfter);
+    }
+
     [Fact]
     public async Task 補充が入庫されないまま時間がたったら次の操作を待たずに画面で知らせる()
     {

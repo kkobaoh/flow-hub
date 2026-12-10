@@ -201,9 +201,11 @@ internal sealed partial class FlowHubSystem : IDisposable
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,
             ReplenishmentOverdueAfter = settings.ReplenishmentOverdue.Timeout,
+            PickRetryAfter = settings.StationPickRetry.Timeout,
         };
         await WarnRejectedSettingAsync(settings.ExternalCallTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnRejectedSettingAsync(settings.StationPickTimeout, notices, logger, cancellationToken).ConfigureAwait(false);
+        await WarnRejectedSettingAsync(settings.StationPickRetry, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnRejectedSettingAsync(settings.ReplenishmentOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         var lostOnRestart = consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);

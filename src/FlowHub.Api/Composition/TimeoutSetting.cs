@@ -17,6 +17,9 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間の設定のキー（既定 30秒）。</summary>
     public const string StationPickKey = "Station:PickTimeout";
 
+    /// <summary>ステーションが出す消耗品の ID を返さなかったときに、判断し直すまでの時間の設定のキー（既定 1分）。</summary>
+    public const string StationPickRetryKey = "Station:PickRetryAfter";
+
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間の設定のキー（既定 5分）。</summary>
     public const string TransferOverdueKey = "Dispatching:TransferOverdueAfter";
 
@@ -36,6 +39,10 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting StationPick(string? written) => Parse(StationPickKey, TimeSpan.FromSeconds(30), "ステーションが出す消耗品の ID を返すのを {0} 秒待ちます", written);
+
+    /// <summary>ステーションが出す消耗品の ID を返さなかったときに、判断し直すまでの時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting StationPickRetry(string? written) => Parse(StationPickRetryKey, TimeSpan.FromMinutes(1), "ステーションが出す消耗品の ID を返さなかったら、{0} 秒後に1回だけ判断し直します", written);
 
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>

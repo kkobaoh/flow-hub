@@ -39,6 +39,9 @@ internal sealed record FlowHubSettings(
     /// <summary>ステーションが出す消耗品の ID を返すのを待つ時間。</summary>
     public TimeoutSetting StationPickTimeout { get; init; } = TimeoutSetting.StationPick(null);
 
+    /// <summary>ステーションが出す消耗品の ID を返さなかったときに、判断し直すまでの時間。</summary>
+    public TimeoutSetting StationPickRetry { get; init; } = TimeoutSetting.StationPickRetry(null);
+
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
     public TimeoutSetting TransferOverdue { get; init; } = TimeoutSetting.TransferOverdue(null);
 
@@ -68,6 +71,7 @@ internal sealed record FlowHubSettings(
         {
             ExternalCallTimeout = TimeoutSetting.ExternalCall(configuration[TimeoutSetting.ExternalCallKey]),
             StationPickTimeout = TimeoutSetting.StationPick(configuration[TimeoutSetting.StationPickKey]),
+            StationPickRetry = TimeoutSetting.StationPickRetry(configuration[TimeoutSetting.StationPickRetryKey]),
             TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
             ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue(configuration[TimeoutSetting.ReplenishmentOverdueKey]),
         };
