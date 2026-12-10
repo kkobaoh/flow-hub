@@ -67,7 +67,7 @@ flowchart LR
 | 結果 | `TransportCancelResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
 | 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
 
-公開するイベント（`DispatchingEvents.cs`）は、次の12個です。
+公開するイベント（`DispatchingEvents.cs`）は、次の13個です。
 
 | イベント | いつ |
 |---|---|
@@ -81,6 +81,7 @@ flowchart LR
 | `TransportReportMismatched` | 搬送の段階と合わない知らせが届いた（状態は変えない） |
 | `MoveBlocked` | 予約が取れずに止まっている |
 | `NoChargingPortAvailable` | 行ける充電ポートがない |
+| `LoadedAgvWaitingForCharge` | ものを積んだまま止まった AGV が、充電を先にして、積んだまま充電を待つ（待ちはじめに1回） |
 | `NoParkingSpace` | 停止にしたとき、止める先が空いていなかった |
 | `OperationStarted` | 運転状態がスタートになった |
 
@@ -144,6 +145,7 @@ flowchart LR
 - 中断した搬送に、もう一度「異常」が届いても、何もしません（中断した段階と、受け渡しの途中で中断した覚えを残します）。
 - 受け渡しの途中で中断した搬送に、あとから相手の完了が届いたら、完了を正として受け渡しは済んだと記録し（積んだ、または降ろした）、受け渡しの途中で中断した覚えを解きます（`Transport.OnTransferCompleted`。中断したまま、何も頼みません。段階と合わないとはしません）。やり直せるようになり、取りやめても所在不明（`CargoLost`）にしません（積み込みのあとなら積んだまま止まった、降ろしのあとなら完了）。受け渡しの途中でないところで中断した搬送への完了は、段階と合わない知らせです。
 - AGV 自身が搬送元の搬送は、中断しているものも重なりに数えます（同じ AGV に2つめを受け付けません）。割り当ての前に、その AGV がまだそのものを積んでいるかを確かめ（`AgvLedger.StillHolds`）、積んでいなければ割り当てずに取りやめて、`TransportCanceled`（積んでいない）で知らせます（`TransportQueue.CancelUnheld`）。
+- ものを積んだまま止まった AGV（取りやめで積んだまま、一部だけ降ろして完了）の充電残量が下がったら、届ける・返すより充電を先にします（割り当ての候補は、充電が済むまで空いていないものとするので、AGV 自身が搬送元の搬送も、充電のあとに割り当てます）。充電を始めたとき（`AgvDispatch.StartsChargingWhileLoaded`）に1回、`LoadedAgvWaitingForCharge` で知らせます。
 - 移動の結果（`MoveResult`）は、搬送と充電のそれぞれで1つの `switch` で扱い、知らない値は例外にします。充電ポートへの移動で経路が見つからないときは、行ける充電ポートがないときと同じく、その場で待たせて `NoChargingPortAvailable` で知らせます。
 
 ## ドメインモデル

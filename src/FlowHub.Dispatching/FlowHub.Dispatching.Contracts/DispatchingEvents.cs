@@ -88,6 +88,12 @@ public enum UnassignableReason
 /// <summary>行ける充電ポートがない。空いたら向かわせる。画面で知らせる。</summary>
 public sealed record NoChargingPortAvailable(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
 
+/// <summary>
+/// ものを積んだまま止まった AGV の充電残量が下がったので、届ける・返すより充電を先にした。充電しているあいだ、積んだまま充電を待つ
+/// （待ちはじめに1回、画面で知らせる。基本の原則2・5。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+/// </summary>
+public sealed record LoadedAgvWaitingForCharge(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
+
 /// <summary>AGV を動かそうとしたが、予約が取れずに止まっている。画面で警告する。</summary>
 public sealed record MoveBlocked(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Destination) : IIntegrationEvent;
 

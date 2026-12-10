@@ -781,9 +781,17 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が空いた
     }
 
-    /// <summary>充電の判断に従う。充電ポートを探すなら探させ、回復したなら割り当てをやり直す。</summary>
+    /// <summary>
+    /// 充電の判断に従う。充電ポートを探すなら探させ、回復したなら割り当てをやり直す。
+    /// ものを積んだまま止まった AGV が充電を始めたら、積んだまま充電を待つことを知らせる（待ちはじめに1回）。
+    /// </summary>
     private async Task OnChargingDecisionAsync(AgvSerialNumber id, ChargingDecision decision, CancellationToken cancellationToken)
     {
+        if (Agv(id).StartsChargingWhileLoaded(decision))
+        {
+            await PublishAsync($"charge:{id}", m => new LoadedAgvWaitingForCharge(m, id), cancellationToken).ConfigureAwait(false);
+        }
+
         switch (decision)
         {
             case ChargingDecision.None:

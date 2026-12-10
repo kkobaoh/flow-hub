@@ -115,6 +115,14 @@ internal sealed class AgvDispatch
         };
     }
 
+    /// <summary>
+    /// ものを積んだまま止まっていて、充電を始めたか（届ける・返すより充電を先にした。積んだまま充電を待つことを、待ちはじめに1回知らせる）。
+    /// 充電を始める判断は、充電の状態が通常から変わるときにだけ返るので、1回の充電で1回だけ真になる。
+    /// </summary>
+    /// <param name="decision">充電残量が変わった、搬送を終えたときの充電の判断。</param>
+    public bool StartsChargingWhileLoaded(ChargingDecision decision) =>
+        Loaded && Active is null && decision is ChargingDecision.FindPort or ChargingDecision.ChargeInPlace;
+
     /// <summary>充電の判断に使う AGV の様子（充電ピンのあるパネルにいるか、搬送の途中か）。</summary>
     public AgvSituation SituationOn(AgvView view, MapSnapshot map)
     {

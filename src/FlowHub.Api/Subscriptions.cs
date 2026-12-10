@@ -25,6 +25,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new TransportUnassignableNotifier(loggerFactory.CreateLogger<TransportUnassignableNotifier>(), notices));
         subscriptions.Subscribe(() => new TransferOverdueNotifier(loggerFactory.CreateLogger<TransferOverdueNotifier>(), notices));
         subscriptions.Subscribe(() => new NoChargingPortAvailableNotifier(loggerFactory.CreateLogger<NoChargingPortAvailableNotifier>(), notices));
+        subscriptions.Subscribe(() => new LoadedAgvWaitingForChargeNotifier(loggerFactory.CreateLogger<LoadedAgvWaitingForChargeNotifier>(), notices));
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReassignedNotifier(loggerFactory.CreateLogger<TransportReassignedNotifier>(), notices));

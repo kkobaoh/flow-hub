@@ -62,6 +62,24 @@ internal sealed partial class NoChargingPortAvailableNotifier(ILogger<NoCharging
     private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>ものを積んだまま止まった AGV が、充電を先にして、積んだまま充電を待っている（待ちはじめに1回）。</summary>
+internal sealed partial class LoadedAgvWaitingForChargeNotifier(ILogger<LoadedAgvWaitingForChargeNotifier> logger, INoticeBoard notices) : IEventSubscriber<LoadedAgvWaitingForCharge>
+{
+    public Task HandleAsync(LoadedAgvWaitingForCharge integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "積んだまま充電を待っています",
+            $"{integrationEvent.Agv} は、ものを積んだまま止まっていますが、充電残量が少ないので、先に充電します。充電が済むまで、積んだものは運びません。",
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} は、ものを積んだまま止まっていますが、充電残量が少ないので、先に充電します。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain.md「急ぎの搬送への付け替え」。選んだ理由をログに残す。基本の原則5）。</summary>
 internal sealed partial class TransportReassignedNotifier(ILogger<TransportReassignedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReassigned>
 {
