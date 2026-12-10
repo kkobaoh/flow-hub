@@ -19,7 +19,7 @@ internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, 
     {
         var session = UserLoginEndpoints.ReadTicket(Context.User);
         if (session is null) { Context.Abort(); return; }
-        connections.Active[Context.ConnectionId] = session;
+        connections.Active[Context.ConnectionId] = new ScreenConnection(session, Context);
         foreach (var message in feed.Current())
         {
             var account = await users.GetCurrentAccountAsync(session, Context.ConnectionAborted).ConfigureAwait(false);
@@ -38,18 +38,42 @@ internal sealed class ScreenHub(ScreenFeed feed, ScreenConnections connections, 
     }
 }
 
+/// <summary>つないでいる1つの画面（だれのログインか、と、切るための SignalR のつながり）。</summary>
+internal sealed record ScreenConnection(UserSession Session, HubCallerContext Context);
+
 /// <summary>
-/// SignalR のハブを通して、つないでいるすべての画面へ送る。
+/// つないでいる画面の一覧（つながりの番号から）。
 /// </summary>
 internal sealed class ScreenConnections
 {
-    internal ConcurrentDictionary<string, UserSession> Active { get; } = new();
+    internal ConcurrentDictionary<string, ScreenConnection> Active { get; } = new();
+
+    /// <summary>
+    /// その利用者たちの画面とのつながりを切る（ロールやパーミッションを保存したとき）。画面はつなぎ直して、パーミッションを読み直す
+    /// （docs/screens.md「共通の認可規則」）。
+    /// </summary>
+    internal void Disconnect(IReadOnlySet<string> userIds)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        foreach (var (id, connection) in Active.ToArray())
+        {
+            if (userIds.Contains(connection.Session.UserId))
+            {
+                // 一覧から外してから切る（切ったあとの様子を、もう送らないため）
+                Active.TryRemove(id, out _);
+                connection.Context.Abort();
+            }
+        }
+    }
 }
 
+/// <summary>
+/// SignalR のハブを通して、つないでいるすべての画面へ送る。
+/// </summary>
 internal sealed class HubScreenBroadcast(IHubContext<ScreenHub> hub, ScreenConnections connections, IUserLogins users) : IScreenBroadcast
 {
     public Task SendAsync(string method, object payload, CancellationToken cancellationToken) =>
-        Task.WhenAll(connections.Active.GroupBy(c => c.Value).Select(async group =>
+        Task.WhenAll(connections.Active.GroupBy(c => c.Value.Session).Select(async group =>
         {
             var account = await users.GetCurrentAccountAsync(group.Key, cancellationToken).ConfigureAwait(false);
             if (account is not null && ScreenAccess.Project(new(method, payload), account.Permissions) is { } visible)

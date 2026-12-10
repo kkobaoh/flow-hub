@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
@@ -238,10 +239,12 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応の仮パスワード再発行結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/roles/permissions", async ([Microsoft.AspNetCore.Mvc.FromBody] PermissionChange[] changes, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/roles/permissions", async ([Microsoft.AspNetCore.Mvc.FromBody] PermissionChange[] changes, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.SavePermissionsAsync(ReadTicket(context.User)!, changes, token).ConfigureAwait(false);
+            if (result == SavePermissionsResult.Saved)
+                await DisconnectRolesAsync(store, screens, [.. changes.Select(c => c.RoleId)], clock, token).ConfigureAwait(false);
             return result switch
             {
                 SavePermissionsResult.Saved => Results.NoContent(),
@@ -251,7 +254,7 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応のパーミッション保存結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/roles/save", async (RoleSave request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/roles/save", async (RoleSave request, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.SaveRoleAsync(
@@ -262,6 +265,9 @@ internal static class UserLoginEndpoints
                 request.Permissions is { } permissions ? PermissionSelection.Of(permissions) : PermissionSelection.NotGiven,
                 clock.GetUtcNow(),
                 token).ConfigureAwait(false);
+            // 新しいロールには、まだだれもいない
+            if (result == SaveRoleResult.Saved && request.RoleId is { } saved)
+                await DisconnectRolesAsync(store, screens, [saved], clock, token).ConfigureAwait(false);
             return result switch
             {
                 SaveRoleResult.Saved => Results.NoContent(),
@@ -299,10 +305,12 @@ internal static class UserLoginEndpoints
                 _ => throw new InvalidOperationException("未対応のデフォルトロール変更結果です。"),
             };
         }).RequireAuthorization(Ready);
-        group.MapPost("/users/role", async (RoleChange request, HttpContext context, IAntiforgery csrf, IUserLogins store, CancellationToken token) =>
+        group.MapPost("/users/role", async (RoleChange request, HttpContext context, IAntiforgery csrf, IUserLogins store, ScreenConnections screens, CancellationToken token) =>
         {
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.ChangeRoleAsync(ReadTicket(context.User)!, request.UserId, request.RoleId, token).ConfigureAwait(false);
+            if (result == RoleChangeResult.Changed)
+                screens.Disconnect(new HashSet<string>(StringComparer.Ordinal) { request.UserId });
             return result switch
             {
                 RoleChangeResult.Changed => Results.NoContent(),
@@ -367,6 +375,16 @@ internal static class UserLoginEndpoints
     }
 
     private const string SessionClaim = "session";
+
+    /// <summary>
+    /// 保存したロールを持つ利用者の画面とのつながりを切る（保存したあとに呼ぶ）。画面はつなぎ直して、パーミッションを読み直す
+    /// （古い様子を「今」として出し続けないため。docs/screens.md「共通の認可規則」）。
+    /// </summary>
+    private static async Task DisconnectRolesAsync(IUserLogins store, ScreenConnections screens, IReadOnlyCollection<string> roleIds, TimeProvider clock, CancellationToken token)
+    {
+        var users = await store.ListAsync(clock.GetUtcNow(), token).ConfigureAwait(false);
+        screens.Disconnect(users.Where(u => roleIds.Contains(u.Role)).Select(u => u.Id).ToHashSet(StringComparer.Ordinal));
+    }
 
     private static async Task<IResult> SignInAsync(HttpContext context, UserSession session, IUserLogins store, TimeProvider clock, CancellationToken token)
     {
