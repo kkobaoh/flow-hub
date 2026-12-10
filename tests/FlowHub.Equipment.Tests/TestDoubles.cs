@@ -1,5 +1,6 @@
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Application;
 using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.Equipment.Tests;
@@ -45,4 +46,26 @@ internal sealed class RecordingGateway : ITransferGateway
         Grants.Add((partner, transport, side, contents));
         return Fail ? throw new IOException("送れません。") : Task.CompletedTask;
     }
+}
+
+/// <summary>何も残さない保存先の偽物。<see cref="Fail"/> を立てているあいだは、保存も削除も失敗する。</summary>
+internal sealed class FailingEquipmentRepository : IEquipmentRepository
+{
+    public bool Fail { get; set; }
+
+    public Task<EquipmentRegistrations> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(EquipmentRegistrations.Empty);
+
+    public Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken) => WriteAsync();
+
+    public Task DeleteAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => WriteAsync();
+
+    public Task SaveAsync(StationRegistration station, CancellationToken cancellationToken) => WriteAsync();
+
+    public Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken) => WriteAsync();
+
+    public Task SaveAsync(LoaderRegistration loader, CancellationToken cancellationToken) => WriteAsync();
+
+    public Task DeleteAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => WriteAsync();
+
+    private Task WriteAsync() => Fail ? Task.FromException(new IOException("保存できません。")) : Task.CompletedTask;
 }

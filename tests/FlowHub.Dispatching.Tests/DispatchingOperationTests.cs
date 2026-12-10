@@ -161,4 +161,71 @@ public class DispatchingOperationTests
         Assert.Equal(OperationStartResult.Accepted, await service.StartAsync(None));
         Assert.True(service.IsRunning);
     }
+
+    // ---- 停止中のマップの公開 ----
+
+    [Fact]
+    public async Task 停止中にマップを公開しているあいだはスタートを断る()
+    {
+        var (service, _, events) = await Setup(A);
+        await service.StopAsync(None);
+        var publishing = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publication = service.PublishMapWhileStoppedAsync(() => publishing.Task, "running", None); // 公開の処理が終わるのを待っている
+
+        var result = await service.StartAsync(None);
+
+        Assert.Equal(OperationStartResult.MapPublishing, result);
+        Assert.False(service.IsRunning);
+        Assert.Empty(events.Of<OperationStarted>());
+        publishing.SetResult("published");
+        Assert.Equal("published", await publication);
+    }
+
+    [Fact]
+    public async Task マップの公開が終わればスタートを受ける()
+    {
+        var (service, _, events) = await Setup(A);
+        await service.StopAsync(None);
+        var publishing = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publication = service.PublishMapWhileStoppedAsync(() => publishing.Task, "running", None);
+        publishing.SetResult("published");
+        await publication;
+
+        var result = await service.StartAsync(None);
+
+        Assert.Equal(OperationStartResult.Accepted, result);
+        Assert.True(service.IsRunning);
+        Assert.Single(events.Of<OperationStarted>());
+    }
+
+    [Fact]
+    public async Task マップの公開が失敗で終わってもスタートを受ける()
+    {
+        var (service, _, _) = await Setup(A);
+        await service.StopAsync(None);
+
+        await Assert.ThrowsAsync<IOException>(() => service.PublishMapWhileStoppedAsync<string>(() => throw new IOException("公開できません。"), "running", None));
+
+        Assert.Equal(OperationStartResult.Accepted, await service.StartAsync(None));
+    }
+
+    [Fact]
+    public async Task 運転中はマップの公開を断り公開の処理を呼ばない()
+    {
+        var (service, _, _) = await Setup(A);
+        var called = false;
+
+        var result = await service.PublishMapWhileStoppedAsync(
+            () =>
+            {
+                called = true;
+                return Task.FromResult("published");
+            },
+            "running",
+            None);
+
+        Assert.Equal("running", result);
+        Assert.False(called);
+        Assert.True(service.IsRunning);
+    }
 }

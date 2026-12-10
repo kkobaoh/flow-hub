@@ -103,4 +103,46 @@ public class TransferDeskTests
         Assert.Equal(TransferReportResult.AlreadyReported, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("W-2"), Token));
         Assert.Equal(TransferReportResult.NotGranted, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token)); // 古いほうは忘れた
     }
+
+    [Fact]
+    public async Task 完了のイベントには完了を受けた時刻と搬送の相関IDを入れる()
+    {
+        var time = new FakeTimeProvider(Now);
+        var events = new RecordingPublisher();
+        using var desk = InMemoryEquipment.CreateTransferDesk(new RecordingGateway(), events, time);
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
+        time.Advance(TimeSpan.FromMinutes(3)); // 許可を出してから、完了が届くまで
+
+        await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);
+
+        var reported = Assert.Single(events.Published.OfType<TransferReported>());
+        Assert.Equal(Now.AddMinutes(3), reported.Metadata.OccurredAt);
+        Assert.Equal($"transport:{T1}", reported.Metadata.CorrelationId);
+    }
+
+    [Fact]
+    public async Task 同じ完了が同時に2つ届いても届けるのは1回だけ()
+    {
+        for (var round = 0; round < 50; round++)
+        {
+            var events = new RecordingPublisher();
+            using var desk = InMemoryEquipment.CreateTransferDesk(new RecordingGateway(), events, new FakeTimeProvider(Now));
+            await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
+            using var start = new Barrier(2);
+
+            var results = await Task.WhenAll(
+                Task.Run(() => ReportAfter(start, desk), Token),
+                Task.Run(() => ReportAfter(start, desk), Token));
+
+            Assert.Single(results, TransferReportResult.Delivered);
+            Assert.Single(results, TransferReportResult.AlreadyReported);
+            Assert.Single(events.Published.OfType<TransferReported>());
+        }
+
+        static Task<TransferReportResult> ReportAfter(Barrier start, TransferDesk desk)
+        {
+            start.SignalAndWait(Token); // 2つを、できるだけ同時に始める
+            return desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);
+        }
+    }
 }
