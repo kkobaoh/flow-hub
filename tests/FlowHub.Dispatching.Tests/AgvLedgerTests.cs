@@ -179,4 +179,35 @@ public class AgvLedgerTests
         Assert.True(ledger.TryGetCargoHolder(new TransportId(5), out var holder));
         Assert.Equal(Ag1, holder);
     }
+
+    private static TransportRequest FromAgv(AgvSerialNumber agv, long loadedBy) => new(
+        "ToolPlanning",
+        ["C-1"],
+        new TransferPoint(new PanelId("A"), $"agv:{agv}"),
+        new TransferPoint(new PanelId("D"), "device-1"),
+        new CarrierTypeId("CT"),
+        TransportPriority.Unranked,
+        new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero),
+        FromAgv: agv,
+        LoadedBy: new TransportId(loadedBy));
+
+    [Fact]
+    public void AGV自身が搬送元の頼みはそのものを積んだまま止まっているAGVのときだけまだ積んでいるとする()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag1));
+        ledger.Register(NewAgv(Ag2));
+        ledger.Get(Ag1).Assign(AssignedTransport(5, Ag1), null);
+        ledger.FinishTransport(Ag1, new TransportId(5), stillLoaded: true);
+
+        Assert.True(ledger.StillHolds(FromAgv(Ag1, 5)));
+        Assert.False(ledger.StillHolds(FromAgv(Ag2, 5))); // 積んだのは別の AGV
+        Assert.False(ledger.StillHolds(FromAgv(Ag1, 6))); // 別の搬送で積んだもの
+        Assert.False(ledger.StillHolds(FromAgv(new AgvSerialNumber("AG0009"), 5))); // 登録していない AGV
+
+        ledger.Get(Ag1).Assign(AssignedTransport(7, Ag1), null);
+        ledger.FinishTransport(Ag1, new TransportId(5), stillLoaded: false); // 降ろした（積んでいない）
+
+        Assert.False(ledger.StillHolds(FromAgv(Ag1, 5)));
+    }
 }

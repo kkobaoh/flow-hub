@@ -185,7 +185,8 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
                 throw new InvalidOperationException($"搬送 {order.LoadedBy} で積んだものを、積んだまま止まっている AGV はいません。");
             }
 
-            if (_transports.Values.Any(t => t.Request.FromAgv == holder && t.Stage is not (TransportStage.Completed or TransportStage.Canceled or TransportStage.Interrupted)))
+            // 中断している搬送も、まだその AGV の搬送なので重なりに数える
+            if (_transports.Values.Any(t => t.Request.FromAgv == holder && t.Stage is not (TransportStage.Completed or TransportStage.Canceled)))
             {
                 throw new InvalidOperationException($"{holder} を搬送元にした搬送が、すでにあります。");
             }
@@ -788,6 +789,17 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         if (!_running)
         {
             return; // 停止中は割り当てない（スタートしたら割り当てる）
+        }
+
+        // AGV 自身が搬送元の搬送で、その AGV がもう積んでいなければ、割り当てずに取りやめて知らせる
+        foreach (var unheld in _queue.CancelUnheld(_agvs.StillHolds))
+        {
+            RememberFinished(unheld.Id);
+            var request = unheld.Request;
+            await PublishAsync(
+                $"transport:{unheld.Id}",
+                m => new TransportCanceled(m, unheld.Id, request.Requester, request.FromAgv!, Loaded: false, CargoLost: false),
+                cancellationToken).ConfigureAwait(false);
         }
 
         var candidates = _agvs.All.Select(agv => agv.CandidateFrom(_traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();

@@ -190,6 +190,20 @@ public class DispatchingFromAgvTests
     }
 
     [Fact]
+    public async Task AGV自身が搬送元の搬送が中断しているあいだは同じAGVを搬送元にした2つめを受け付けない()
+    {
+        var (service, traffic, _) = await Setup(A);
+        await CanceledWhileLoaded(service, traffic); // 搬送 1 で積んだ
+        await service.RequestTransportFromAgvAsync(FromAgvOrder(), None); // 搬送 2
+        traffic.SetAgv(D, AgvState.Moving);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None); // 中断
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+    }
+
+    [Fact]
     public async Task AGV自身が搬送元の搬送を積んだまま取りやめたら積んだまま止まった覚えを残す()
     {
         var (service, traffic, _) = await Setup(A);

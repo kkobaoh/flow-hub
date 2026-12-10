@@ -113,6 +113,18 @@ internal sealed class AgvLedger
     /// <summary>積んだまま止まっていたものを降ろしたので、忘れる。</summary>
     public void ForgetCargo(TransportId loadedBy) => _cargoHolders.Remove(loadedBy);
 
+    /// <summary>
+    /// AGV 自身が搬送元の頼みで、その AGV が、まだそのものを積んだまま止まっているか（そのものを積んだ搬送の覚えがその AGV を指し、積んでいる）。
+    /// AGV 自身が搬送元でない頼みは false。
+    /// </summary>
+    public bool StillHolds(TransportRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request is { FromAgv: { } agv, LoadedBy: { } loadedBy }
+            && _cargoHolders.TryGetValue(loadedBy, out var holder) && holder == agv
+            && _agvs.TryGetValue(agv, out var dispatch) && dispatch.Loaded;
+    }
+
     /// <summary>そのものを積んだ搬送から、積んだまま止まっている AGV を探す。</summary>
     public bool TryGetCargoHolder(TransportId loadedBy, [MaybeNullWhen(false)] out AgvSerialNumber holder) =>
         _cargoHolders.TryGetValue(loadedBy, out holder);

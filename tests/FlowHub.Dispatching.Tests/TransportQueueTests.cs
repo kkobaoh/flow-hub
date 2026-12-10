@@ -278,4 +278,19 @@ public class TransportQueueTests
         Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001") with { Reassignable = false }], AnyCost, active: ActiveOf(running)));
         Assert.Empty(queue.AssignWaiting([BusyAgv("AG0001") with { Carrier = new CarrierTypeId("Y") }], AnyCost, active: ActiveOf(running)));
     }
+
+    [Fact]
+    public void AGVがもう積んでいないAGV自身が搬送元の搬送だけを取りやめて待ち行列から外す()
+    {
+        var queue = new TransportQueue();
+        var ordinary = queue.Add(Request("C-1", 10));
+        var held = queue.Add(Request("C-2", 10) with { FromAgv = new AgvSerialNumber("AG0001"), LoadedBy = new TransportId(91) });
+        var unheld = queue.Add(Request("C-3", 10) with { FromAgv = new AgvSerialNumber("AG0002"), LoadedBy = new TransportId(92) });
+
+        var canceled = queue.CancelUnheld(request => request.FromAgv == new AgvSerialNumber("AG0001"));
+
+        Assert.Equal([unheld.Id], canceled.Select(t => t.Id));
+        Assert.Equal(TransportStage.Canceled, unheld.Stage);
+        Assert.Equal([ordinary.Id, held.Id], queue.Waiting.Select(t => t.Id));
+    }
 }

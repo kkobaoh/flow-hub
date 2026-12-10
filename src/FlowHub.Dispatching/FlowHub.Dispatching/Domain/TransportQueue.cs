@@ -103,6 +103,24 @@ internal sealed class TransportQueue
     }
 
     /// <summary>
+    /// AGV 自身が搬送元の、割り当て待ちの搬送のうち、その AGV がもうそのものを積んでいないものを取りやめて、待ち行列から外す
+    /// （積んでいない AGV を、運び出す搬送で走らせないため）。
+    /// </summary>
+    /// <param name="stillHolds">AGV 自身が搬送元の頼みで、その AGV がまだそのものを積んだまま止まっているか。</param>
+    /// <returns>取りやめた搬送（並べた順）。</returns>
+    public IReadOnlyList<Transport> CancelUnheld(Func<TransportRequest, bool> stillHolds)
+    {
+        ArgumentNullException.ThrowIfNull(stillHolds);
+        var unheld = Waiting.Where(t => t.Request.FromAgv is not null && !stillHolds(t.Request)).ToArray();
+        foreach (var transport in unheld)
+        {
+            Cancel(transport.Id);
+        }
+
+        return unheld;
+    }
+
+    /// <summary>
     /// 割り当て前の搬送を取りやめる。
     /// </summary>
     public void Cancel(TransportId id)
