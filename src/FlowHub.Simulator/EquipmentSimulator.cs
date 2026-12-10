@@ -173,7 +173,13 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         var ids = Enumerable.Range(0, quantity).Select(_ => NextId(variety)).ToArray();
         return Later(options.ReplenishmentDelay, async (target, token) =>
         {
-            var station = ReplenishmentStation(target, variety);
+            if (ReplenishmentStation(target, variety) is not { } station)
+            {
+                // 入れる先がない。補充できないことを、わけと一緒に残す（2026-12-10 に決定）
+                LogNoReplenishmentStation(logger, variety.ToString(), ids.Length);
+                return;
+            }
+
             foreach (var id in ids)
             {
                 target.RegisterExpectedArrival(id, variety);
@@ -378,11 +384,14 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
         }
     }
 
-    /// <summary>補充を入れるステーション。設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目（なければ、すべてのうち一番目）。</summary>
-    private StationSerialNumber ReplenishmentStation(ISimulationTarget target, VarietyId variety) =>
+    /// <summary>
+    /// 補充を入れるステーション。設定がなければ、その品種の種類を扱うステーションのうち ID の順で一番目（なければ、すべてのうち一番目）。
+    /// ステーションが1つもなければ null。
+    /// </summary>
+    private StationSerialNumber? ReplenishmentStation(ISimulationTarget target, VarietyId variety) =>
         options.ReplenishmentStation is { } configured
             ? new StationSerialNumber(configured)
-            : target.StationsHandling(variety).Concat(target.Stations).OrderBy(s => target.StationsHandling(variety).Contains(s) ? 0 : 1).ThenBy(s => s.Value, StringComparer.Ordinal).First();
+            : target.StationsHandling(variety).Concat(target.Stations).OrderBy(s => target.StationsHandling(variety).Contains(s) ? 0 : 1).ThenBy(s => s.Value, StringComparer.Ordinal).FirstOrDefault();
 
     /// <summary>待ち時間のあとに通知する。頼んだ側は待たせない。</summary>
     private Task Later(TimeSpan delay, Func<ISimulationTarget, CancellationToken, Task> notify)
@@ -437,6 +446,9 @@ public sealed partial class EquipmentSimulator(SimulatorOptions options, TimePro
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "シミュレーター：ステーション {Station} で、プレート {Request} を作れなくなりました（在庫か空のプレートが足りない）。")]
     private static partial void LogCannotMake(ILogger logger, string request, string station);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "シミュレーター：品種 {Variety} の補充（{Quantity} 個）を入れるステーションがありません。補充できないので、入庫の予定は出しません。")]
+    private static partial void LogNoReplenishmentStation(ILogger logger, string variety, int quantity);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "シミュレーター：通知に失敗しました。")]
     private static partial void LogNotifyFailed(ILogger logger, Exception exception);

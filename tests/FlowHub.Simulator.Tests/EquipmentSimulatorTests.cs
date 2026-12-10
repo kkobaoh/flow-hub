@@ -297,6 +297,24 @@ public class EquipmentSimulatorTests
     }
 
     [Fact]
+    public async Task ステーションが1つもなければ補充できないとわけをログに残し入庫の予定は出さない()
+    {
+        var logger = new RecordingLogger();
+        var (simulator, target, clock, _) = Setup(logger: logger);
+        target.Stations = [];
+        IUpstreamGateway upstream = simulator;
+        await upstream.RequestReplenishmentAsync(Variety, 2, Token);
+
+        clock.Advance(TimeSpan.FromSeconds(60));
+        await simulator.WhenIdleAsync();
+
+        Assert.Empty(target.Calls);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("品種 V の補充（2 個）を入れるステーションがありません", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 補充で入庫するステーションは設定で指定できる()
     {
         var (simulator, target, clock, _) = Setup(Options with { ReplenishmentStation = "ST0002" });
