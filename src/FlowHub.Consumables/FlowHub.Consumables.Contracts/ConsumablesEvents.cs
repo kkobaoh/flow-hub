@@ -269,6 +269,9 @@ public enum TransportWaitReason
     /// 2026-12-10 に推奨で決定）。
     /// </summary>
     NoStationForAllKinds,
+
+    /// <summary>装置から回収する消耗品の種類を扱うステーションがなく、返すステーションを決められない（2026-12-10 に推奨で決定。扱うステーションはあるが行けないときは <see cref="ReturnStationUnreachable"/>）。</summary>
+    NoStationForKind,
 }
 
 /// <summary>

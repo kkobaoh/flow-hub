@@ -214,6 +214,7 @@ public sealed class ToolPlanningService(
         var recoveries = new List<Recovery>();
         var recovering = new List<ConsumableId>();
         var unreturnable = new List<ConsumableId>();
+        var noStation = new List<ConsumableId>();
         var freeSlots = new Dictionary<DeviceSerialNumber, int>();
         var jams = new List<StockerJam>();
         foreach (var device in consumables.Devices)
@@ -230,7 +231,14 @@ public sealed class ToolPlanningService(
             {
                 recovering.Add(item.Consumable);
                 var load = LoadOf(item.Kind);
-                var station = await ReturnStationAsync(item.Consumable, StationsHandlingAll([item.Kind]), DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel, load.Carriage.Carrier), distances, cancellationToken).ConfigureAwait(false);
+                var handling = StationsHandlingAll([item.Kind]);
+                if (handling.Count == 0)
+                {
+                    noStation.Add(item.Consumable); // その種類を扱うステーションがないので、回収を頼まずに待つ（2026-12-10 に推奨で決定）
+                    continue;
+                }
+
+                var station = await ReturnStationAsync(item.Consumable, handling, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel, load.Carriage.Carrier), distances, cancellationToken).ConfigureAwait(false);
                 if (station is null)
                 {
                     unreturnable.Add(item.Consumable); // 返す先に行けないので、回収を頼まずに待つ
@@ -250,6 +258,10 @@ public sealed class ToolPlanningService(
         if (unreturnable.Count > 0)
         {
             await consumables.NotifyTransportWaitingAsync(unreturnable, TransportWaitReason.ReturnStationUnreachable, cancellationToken).ConfigureAwait(false);
+        }
+        if (noStation.Count > 0)
+        {
+            await consumables.NotifyTransportWaitingAsync(noStation, TransportWaitReason.NoStationForKind, cancellationToken).ConfigureAwait(false);
         }
 
         // 届ける元の候補：その種類を扱うステーションから、不足している装置までの経路の距離

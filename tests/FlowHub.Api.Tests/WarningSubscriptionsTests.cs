@@ -220,6 +220,17 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 回収するものの種類を扱うステーションがなくて待っていることを画面で知らせる()
+    {
+        ConsumableId[] ids = [new("C-1")];
+
+        var (_, notice) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:C-1", Time), ids, TransportWaitReason.NoStationForKind));
+
+        Assert.Contains("回収する消耗品の種類を扱うステーションがなく", notice.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("積んだまま", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 積んでいる種類をすべて扱うステーションがなくて待っていることを画面で知らせる()
     {
         ConsumableId[] ids = [new("CT-1"), new("GS-1")];

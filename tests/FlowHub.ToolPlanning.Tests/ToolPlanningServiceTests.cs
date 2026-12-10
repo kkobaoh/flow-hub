@@ -540,6 +540,23 @@ public class ToolPlanningServiceTests
     }
 
     [Fact]
+    public async Task 回収するものの種類を扱うステーションがなければ頼まずに扱うステーションがないと知らせる()
+    {
+        var events = new RecordingEvents();
+        var f = Setup(consumablesPublisher: events);
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Consumables.UpdateStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Cutter]), new HashSet<PanelId> { new("D"), new("S") }, None)); // ピーラーを扱うステーションがない
+        InStocker(f, "Z-1", VarietyZ, 1);
+        await SetAsync(f, (VarietyA, 0));
+
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Dispatching.Orders);
+        var waiting = Assert.Single(events.Published.OfType<ConsumableTransportWaiting>());
+        Assert.Equal([new ConsumableId("Z-1")], waiting.Consumables);
+        Assert.Equal(TransportWaitReason.NoStationForKind, waiting.Reason);
+    }
+
+    [Fact]
     public async Task 回収は設定にない品種を廃棄より先に積む()
     {
         // ID の順なら 0-U が先だが、理由の順で Z-1 を先に積む
