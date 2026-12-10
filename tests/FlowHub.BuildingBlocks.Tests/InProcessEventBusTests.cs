@@ -157,6 +157,28 @@ public class InProcessEventBusTests
         Assert.IsType<InvalidOperationException>(failure.Exception);
     }
 
+    [Fact]
+    public async Task 購読者を作れなかったら失敗として集め残りの購読者とあとのイベントにも届けてからまとめて返す()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe<SomethingHappened>(() => new Failing());
+        subscriptions.Subscribe<SomethingHappened>(() => throw new InvalidOperationException("作れない"));
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "A"));
+        subscriptions.Subscribe(() => new Recorder<OtherHappened>(log, "other"));
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "x"), CancellationToken.None);
+        await bus.PublishAsync(new OtherHappened(Metadata("transport-2")), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(CancellationToken.None));
+
+        Assert.Equal(["A", "other"], log);
+        Assert.Equal(
+            [(nameof(SomethingHappened), nameof(Failing)), (nameof(SomethingHappened), "IEventSubscriber<SomethingHappened>")],
+            error.Failures.Select(failure => (failure.EventName, failure.HandlerName)));
+        Assert.Equal("作れない", error.Failures[1].Exception.Message);
+    }
+
     private sealed class Canceling : IEventSubscriber<SomethingHappened>
     {
         public Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken) =>

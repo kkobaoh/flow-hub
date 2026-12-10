@@ -49,7 +49,7 @@ flowchart LR
 - 最初は「DB のコミット後に、プロセスの中で届ける」実装です。必要になったら、失われないアウトボックス方式に差し替えます。このため、購読する側は、同じイベントが2回届いても結果が変わらないように作ります。
 - プロセスが落ちると、まだ届けていないイベントは失われます。
 - 組み立て（`FlowHub.Api` の `FlowHubSystem`）が、`EventSubscriptions` と `InProcessEventBus` を1つずつ作ります。届けるのは、後始末（`FlowHubSystem.AfterWorkAsync`）の `FlushAsync` だけです。
-- 失敗したハンドラーがあっても、ほかのハンドラーには届けてから、`EventDeliveryException` でまとめて失敗を返します。失敗の1つずつ（`EventHandlingFailure`）は、イベントの種類の名前、ハンドラーの名前、一連の流れの ID、もとの例外を持ちます。自動ではやり直しません。組み立て（`FlowHub.Api` の `AfterWorkFailures`）が、1つずつログと画面で知らせます。
+- 失敗したハンドラーがあっても（ハンドラーを作れなかったときも）、ほかのハンドラーには届けてから、`EventDeliveryException` でまとめて失敗を返します。失敗の1つずつ（`EventHandlingFailure`）は、イベントの種類の名前、ハンドラーの名前、一連の流れの ID、もとの例外を持ちます。自動ではやり直しません。組み立て（`FlowHub.Api` の `AfterWorkFailures`）が、1つずつログと画面で知らせます。
 - どのコンテキストが参照してよいかの決まりのもとは、`tests/FlowHub.ArchitectureTests/ContextRules.cs` です。今、イベントを公開したり購読したりしているのは、Traffic、Dispatching、Equipment、Consumables、ToolPlanning、Works、WorkPlanning と、組み立て（FlowHub.Api）です。
 - 購読を登録する順は、`FlowHubSystem` に書いてあります（Dispatching、Consumables、ToolPlanning、WorkPlanning、Works、Equipment、最後に FlowHub.Api の購読者）。
 
@@ -174,7 +174,7 @@ classDiagram
 - **同時に呼ばれた `FlushAsync`**：届けるのは、一度に1つの `FlushAsync` だけです（`Interlocked.CompareExchange` で「届けている」の印を取ります）。届けている途中に呼ばれた `FlushAsync` は、何もせずに戻ります。そのあいだに公開されたイベントは、届けている側が続けて届けます。
   - このため、あとから呼んだ `FlushAsync` が戻ったときに、そのイベントがもう届いているとは限りません。失敗も、届けている側の `FlushAsync` に返ります。
 - **届けている途中に公開されたイベント**（ハンドラーが公開したものも）は、同じ `FlushAsync` の中で続けて届けます。
-- **失敗**：ハンドラーの例外と、取り消し（`TaskCanceledException`）を、どちらも失敗として集めます。ハンドラーが同期的に投げた例外も同じです。失敗したイベントは、待ち行列に戻しません（やり直しません）。
+- **失敗**：ハンドラーの例外と、取り消し（`TaskCanceledException`）を、どちらも失敗として集めます。ハンドラーが同期的に投げた例外と、ハンドラーを作る関数が投げた例外も同じです（作れなかったときのハンドラーの名前は `IEventSubscriber<イベントの種類>`。2026-12-10 に決定）。失敗したイベントは、待ち行列に戻しません（やり直しません）。
 - **購読者のいないイベント**は、何もせずに捨てます。
 - **購読の登録**は、起動のときに済ませます。`EventSubscriptions` は、届けている途中の登録を守る作りではありません。
 

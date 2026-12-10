@@ -9,7 +9,7 @@ namespace FlowHub.BuildingBlocks;
 /// </summary>
 public sealed class EventSubscriptions
 {
-    private readonly List<(Type EventType, Func<SubscriberEntry> Create)> _handlers = [];
+    private readonly List<Registration> _handlers = [];
 
     /// <summary>
     /// イベントの購読を登録する。届けるときに、そのつどハンドラーを作る。
@@ -19,7 +19,7 @@ public sealed class EventSubscriptions
     {
         ArgumentNullException.ThrowIfNull(createHandler);
 
-        _handlers.Add((typeof(TEvent), () =>
+        _handlers.Add(new Registration(typeof(TEvent), $"IEventSubscriber<{typeof(TEvent).Name}>", () =>
         {
             var handler = createHandler();
             return new SubscriberEntry(
@@ -33,8 +33,12 @@ public sealed class EventSubscriptions
     /// </summary>
     public IReadOnlyList<Type> SubscribedEventTypes => _handlers.Select(entry => entry.EventType).Distinct().ToArray();
 
-    internal IEnumerable<SubscriberEntry> HandlersFor(Type eventType) =>
-        _handlers.Where(entry => entry.EventType == eventType).Select(entry => entry.Create());
+    internal IEnumerable<Registration> HandlersFor(Type eventType) =>
+        _handlers.Where(entry => entry.EventType == eventType);
+
+    /// <summary>購読の登録。届けるときに <see cref="Create"/> でハンドラーを作る。</summary>
+    /// <param name="Name">ハンドラーを作れなかったときに、失敗に添える名前（作れたら、ハンドラーの型の名前を使う）。</param>
+    internal sealed record Registration(Type EventType, string Name, Func<SubscriberEntry> Create);
 
     internal sealed record SubscriberEntry(string Name, Func<IIntegrationEvent, CancellationToken, Task> HandleAsync);
 }
@@ -71,7 +75,7 @@ public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEvent
 
     /// <summary>
     /// ためておいたイベントを、公開した順に、購読者へ登録した順に届ける。
-    /// 失敗したハンドラーがあっても、ほかのハンドラーには届けてから、まとめて失敗を返す（<see cref="EventDeliveryException"/>。自動ではやり直さない）。
+    /// 失敗したハンドラーがあっても（ハンドラーを作れなかったときも）、ほかのハンドラーには届けてから、まとめて失敗を返す（<see cref="EventDeliveryException"/>。自動ではやり直さない）。
     /// </summary>
     public async Task FlushAsync(CancellationToken cancellationToken)
     {
@@ -100,8 +104,20 @@ public sealed class InProcessEventBus(EventSubscriptions subscriptions) : IEvent
     {
         while (_pending.TryDequeue(out var integrationEvent))
         {
-            foreach (var handler in subscriptions.HandlersFor(integrationEvent.GetType()))
+            foreach (var registration in subscriptions.HandlersFor(integrationEvent.GetType()))
             {
+                // 作れなかったら、処理の失敗と同じに集め、残りの購読者には届ける（2026-12-10 に決定）
+                EventSubscriptions.SubscriberEntry handler;
+                try
+                {
+                    handler = registration.Create();
+                }
+                catch (Exception creationFailure) when (creationFailure is not OutOfMemoryException)
+                {
+                    failures.Add(new EventHandlingFailure(integrationEvent.GetType().Name, registration.Name, integrationEvent.Metadata.CorrelationId, creationFailure));
+                    continue;
+                }
+
                 using var activity = StartActivity(integrationEvent, handler.Name);
 
                 // 失敗しても次のハンドラーに届けるため、例外を投げない待ち方で待ち、あとで失敗を調べて集める
