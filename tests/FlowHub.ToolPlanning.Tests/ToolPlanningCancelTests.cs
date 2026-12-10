@@ -189,6 +189,30 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task 積んだままのものを返すステーションへ行けなければ積んだまま待ち待っていることを1回知らせる()
+    {
+        var publisher = new RecordingEvents();
+        var f = Setup(publisher);
+        Carried(f, "A-1", VarietyA);
+        var here = new PanelId("X");
+        f.Dispatching.AgvPanels[Held] = here;
+        f.Dispatching.Distances[(here, new PanelId("S"))] = null;
+
+        await CanceledAsync(f, Held, loaded: true);
+        await f.Planning.ReplanAsync(None); // 2回判断しても、知らせるのは1回
+
+        Assert.Empty(f.Dispatching.FromAgvOrders);
+        var waiting = Assert.Single(publisher.Published.OfType<ConsumableTransportWaiting>());
+        Assert.Equal(TransportWaitReason.ReturnStationUnreachable, waiting.Reason);
+        Assert.Equal([new ConsumableId("A-1")], waiting.Consumables);
+
+        // 行けるようになったら、次の判断で返す
+        f.Dispatching.Distances[(here, new PanelId("S"))] = 300;
+        await f.Planning.ReplanAsync(None);
+        Assert.Equal("station:S1", Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
+    }
+
+    [Fact]
     public async Task どの装置でも要らなければすぐにステーションへ返す()
     {
         var f = Setup();

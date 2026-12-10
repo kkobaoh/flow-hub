@@ -32,4 +32,66 @@ public class ConsumablesSubscriptionsTests
         Assert.Equal([new TransportId(1)], transfers.StationGrants.Select(g => g.Transport));
         Assert.Equal([typeof(TransferPermissionRequested), typeof(TransportCanceled), typeof(TransferReported)], subscriptions.SubscribedEventTypes);
     }
+
+    // ---- 受け渡しの完了（受け渡す相手 Equipment から） ----
+
+    private static readonly StationSerialNumber Station = new("S1");
+    private static readonly ConsumableId C1 = new("C-1");
+    private static readonly TransportId Transport1 = new(1);
+
+    /// <summary>消耗品でない中身（ほかのコンテキストの受け渡しの中身の代わり）。</summary>
+    private sealed record OtherTransferred : TransferredItems;
+
+    /// <summary>ステーション S1 に C-1 があり、搬送 1 でステーションから積み込む許可を出したところまで進める。</summary>
+    private static async Task<(ConsumablesService Service, NoDispatching Dispatching)> GrantedAsync()
+    {
+        var dispatching = new NoDispatching();
+        var service = ConsumablesFixture.Create(dispatching: dispatching, time: new FakeTimeProvider(FixedNow));
+        service.RegisterStation(new StationLayout(Station, new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(new ProcessTypeId("P"));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterConsumable(C1, new VarietyId("A"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        await service.OnTransferPermissionRequestedAsync(
+            new TransferPermissionRequested(
+                EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Load),
+            CancellationToken.None);
+        return (service, dispatching);
+    }
+
+    private static TransferReported Reported(string requester, TransferredItems transferred) =>
+        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, requester, TransferPartner.Station(Station), TransferSide.Load, transferred);
+
+    [Fact]
+    public async Task ほかの要求元が許可を出した受け渡しの完了は扱わず消耗品の管理のものは所在を変えて配車に伝える()
+    {
+        var (service, dispatching) = await GrantedAsync();
+        using var disposing = service;
+        var subscriber = new TransferReportedSubscriber(service);
+
+        // 搬送の番号が同じでも、要求元がほかのコンテキストなら扱わない（中身が消耗品でなくても、失敗にしない）
+        await subscriber.HandleAsync(Reported("works", new OtherTransferred()), CancellationToken.None);
+        await subscriber.HandleAsync(Reported("works", new ConsumablesTransferred([C1])), CancellationToken.None);
+
+        Assert.Equal(new AtStation(Station), service.GetConsumable(C1).Location);
+        Assert.Empty(dispatching.TransferCompleted);
+
+        await subscriber.HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None);
+
+        Assert.Equal(new OnAgv(Transport1), service.GetConsumable(C1).Location);
+        Assert.Equal([Transport1], dispatching.TransferCompleted);
+    }
+
+    [Fact]
+    public async Task 消耗品の受け渡しの完了に消耗品でない中身が届いたら例外にして所在を変えない()
+    {
+        var (service, dispatching) = await GrantedAsync();
+        using var disposing = service;
+        var subscriber = new TransferReportedSubscriber(service);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => subscriber.HandleAsync(Reported(ConsumablesService.Requester, new OtherTransferred()), CancellationToken.None));
+
+        Assert.Equal(new AtStation(Station), service.GetConsumable(C1).Location);
+        Assert.Empty(dispatching.TransferCompleted);
+    }
 }

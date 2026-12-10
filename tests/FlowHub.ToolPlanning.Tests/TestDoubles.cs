@@ -53,8 +53,16 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>取りやめずに残っている要求（頼んだ順）。</summary>
     public IEnumerable<TransportOrder> ActiveOrders => Orders.Where(o => !Cancelled.Contains(o.Id)).Select(o => o.Order);
 
+    /// <summary>設定すると、搬送の頼みを受け付けずに失敗する。</summary>
+    public bool FailRequests { get; set; }
+
     public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken)
     {
+        if (FailRequests)
+        {
+            throw new InvalidOperationException("配車が搬送の頼みを受け付けません。");
+        }
+
         var id = new TransportId(_nextId++);
         Orders.Add((id, order));
         return Task.FromResult(id);

@@ -240,9 +240,9 @@ public class ToolPlanningPlateRequestTests
     /// D1 の置き場所1（CA を1個）のプレートを S2 で積んだあと、搬送を取りやめて、AGV が積んだまま止まったところまで進める。
     /// 取りやめる前に、<paramref name="beforeCancel"/> で設定などを変えられる。
     /// </summary>
-    private static async Task<(ToolPlanningFixture F, PlateRequestId Request, TransportId LoadedBy)> HeldAsync(Func<ToolPlanningFixture, TransportId, Task>? beforeCancel = null)
+    private static async Task<(ToolPlanningFixture F, PlateRequestId Request, TransportId LoadedBy)> HeldAsync(Func<ToolPlanningFixture, TransportId, Task>? beforeCancel = null, IEventPublisher? publisher = null)
     {
-        var (f, request) = await RequestedAsync();
+        var (f, request) = await RequestedAsync(publisher);
         await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
         await f.Planning.ReplanAsync(None);
         var loadedBy = Assert.Single(f.Dispatching.Orders).Id;
@@ -348,6 +348,28 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal("station:S2", Assert.Single(f.Dispatching.FromAgvOrders).Order.DestinationEndpoint);
     }
 
+    [Fact]
+    public async Task 積んだままのプレートが届け先にも出したステーションにも行けなければ待っていることを1回知らせる()
+    {
+        var publisher = new RecordingEvents();
+        var (f, _, _) = await HeldAsync(
+            (fixture, loadedBy) =>
+            {
+                var here = new PanelId("X");
+                fixture.Dispatching.AgvPanels[loadedBy] = here;
+                fixture.Dispatching.Distances[(here, new PanelId("D"))] = null;
+                fixture.Dispatching.Distances[(here, P2)] = null;
+                return Task.CompletedTask;
+            },
+            publisher);
+
+        await f.Planning.ReplanAsync(None); // 2回判断しても、知らせるのは1回
+
+        Assert.Empty(f.Dispatching.FromAgvOrders);
+        var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
+        Assert.Equal((Device, 1, PlateWaitReason.HeldPlateUnreachable), (waiting.Device, waiting.Place, waiting.Reason));
+    }
+
     // ---- プレートを回収する（PL-4a） ----
 
     /// <summary>D1 の置き場所1（優先度1）に、A-1 を載せたプレートを置いたところまで進める（S2 から出した）。</summary>
@@ -427,6 +449,81 @@ public class ToolPlanningPlateRequestTests
 
         Assert.Equal(3, f.Dispatching.Orders.Count);
         Assert.Equal(["placed-plate:1:D1"], f.Dispatching.Orders[2].Order.CargoRefs);
+    }
+
+    [Fact]
+    public async Task 回収するプレートを返すステーションにどこも行けなければ頼まずに待っていることを1回知らせる()
+    {
+        var publisher = new RecordingEvents();
+        var f = await PlacedAsync(publisher);
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
+        f.Dispatching.Distances[(new PanelId("D"), P1)] = null;
+        f.Dispatching.Distances[(new PanelId("D"), P2)] = null;
+
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Single(f.Dispatching.Orders); // 届けた搬送だけ
+        var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
+        Assert.Equal((Device, 1, PlateWaitReason.ReturnStationUnreachable), (waiting.Device, waiting.Place, waiting.Reason));
+    }
+
+    [Fact]
+    public async Task 回収するプレートの種類を扱うステーションがなければ頼まずに返す先が決まらないと1回知らせる()
+    {
+        // 砥石はプレート PG で運ぶ。S1 も S2 も砥石を扱わないので、返す先の候補がない
+        var publisher = new RecordingEvents();
+        var f = await SetupAsync(publisher: publisher);
+        var grindstone = new VarietyId("GA");
+        f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PG"), 5));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, new ProcessTypeId("カット"), new PlateCarriage(new PlateTypeId("PG"))));
+        f.Consumables.RegisterVariety(grindstone, ConsumableKind.Grindstone);
+        await f.Consumables.SetStockerSettingAsync(
+            Other,
+            new Dictionary<VarietyId, int>(),
+            new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting> { [1] = new PlatePlaceSetting(new Dictionary<VarietyId, int> { [grindstone] = 1 }) },
+            None);
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Other, 1, None); // 装置は、置き場所1にプレートがあると言っている
+
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Empty(f.Dispatching.Orders);
+        var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
+        Assert.Equal((Other, 1, PlateWaitReason.ReturnStationUnknown), (waiting.Device, waiting.Place, waiting.Reason));
+    }
+
+    [Fact]
+    public async Task 判断が途中で失敗してもためた通信は送り頼んでいる途中の往復は忘れて次の判断でまた頼む()
+    {
+        // D1 の置き場所1にプレートがある。ピーラー（AGV のキャリアで運ぶ種類）を扱うステーション S3 と、ストッカーのある装置 D3 を足す
+        var f = await PlacedAsync();
+        var peeler = new VarietyId("PA");
+        var peelerStation = new StationSerialNumber("S3");
+        var stockerDevice = new DeviceSerialNumber("D3");
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("カット"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        f.Consumables.RegisterVariety(peeler, ConsumableKind.Peeler);
+        f.Consumables.RegisterStation(new StationLayout(peelerStation, new PanelId("P3"), [ConsumableKind.Peeler]));
+        f.Consumables.RegisterDevice(new DeviceLayout(stockerDevice, new PanelId("F"), SlotsPerStocker: [2]));
+        f.Consumables.RegisterConsumable(new ConsumableId("P-1"), peeler, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(peelerStation));
+        await f.Consumables.SetStockerSettingAsync(stockerDevice, new Dictionary<VarietyId, int> { [peeler] = 1 }, None); // P-1 を届ける往復ができる
+        await SetAsync(f, Other, (1, 1, null)); // D2 の置き場所1のプレートを、S2 に頼むことになる（ためる通信）
+        await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None); // 判断の最後に、回収の搬送を配車に頼む
+        f.Dispatching.FailRequests = true; // 配車が受け付けない
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Planning.ReplanAsync(None));
+
+        Assert.Equal([(S2, "D1", 1), (S2, "D2", 1)], Orders(f)); // ためた通信（プレートの頼み）は送った
+        Assert.Empty(f.Stations.Picks); // 届ける往復は、ステーションに頼んでいない
+
+        f.Dispatching.FailRequests = false;
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(2, f.Stations.PlateOrders.Count); // プレートの頼みは、2回出さない
+        Assert.Single(f.Stations.Picks); // 頼んでいる途中の往復を忘れているので、また頼む
+        Assert.Contains(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["P-1"]));
+        Assert.Contains(f.Dispatching.ActiveOrders, o => o.CargoRefs.SequenceEqual(["placed-plate:1:D1"]));
     }
 
     [Fact]
