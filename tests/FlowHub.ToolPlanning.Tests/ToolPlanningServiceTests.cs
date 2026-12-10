@@ -140,6 +140,27 @@ public class ToolPlanningServiceTests
         Assert.Empty(f.Replenishment.Requests);
     }
 
+    [Fact]
+    public async Task 停止中は出庫の指示と手入力と指名と指名の取り消しでも判断しない()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        AtStation(f, "A-2", VarietyA);
+        AtStation(f, "A-3", VarietyA);
+        InStocker(f, "Z-1", VarietyZ, 1);
+        await SetAsync(f, (VarietyA, 3));
+        f.Dispatching.IsRunning = false;
+        var by = new OperatorName("tester");
+
+        Assert.Equal(DesignationResult.Designated, await f.Planning.DesignateAsync(Device, new ConsumableId("A-1"), by, None));
+        Assert.Equal(DesignationCancelResult.Canceled, await f.Planning.CancelDesignationAsync(new ConsumableId("A-1"), by, None));
+        await f.Planning.EditManuallyAsync(new ConsumableId("Z-1"), VarietyZ, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)), by, None);
+        Assert.Equal(ShipmentResult.Requested, await f.Planning.RequestShipmentAsync(new ConsumableId("A-3"), by, None));
+
+        Assert.Empty(f.Dispatching.Orders);
+        Assert.Empty(f.Replenishment.Requests);
+    }
+
     // ---- 届ける ----
 
     [Fact]

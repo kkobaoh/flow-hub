@@ -86,15 +86,8 @@ public sealed class ToolPlanningService(
     /// <summary>
     /// 不足と回収の判断をやり直し、搬送の要求を出し直す。システムの運転状態が停止の間は、何もしない（スタートしたら判断する）。
     /// </summary>
-    public async Task ReplanAsync(CancellationToken cancellationToken)
-    {
-        if (!dispatching.IsRunning)
-        {
-            return;
-        }
-
+    public async Task ReplanAsync(CancellationToken cancellationToken) =>
         await LockedAsync(work => ReplanCoreAsync(work, cancellationToken), cancellationToken).ConfigureAwait(false);
-    }
 
     /// <summary>
     /// 上位システムから、ステーションの消耗品の出庫を指示された。
@@ -198,9 +191,17 @@ public sealed class ToolPlanningService(
         return true;
     }
 
+    /// <summary>
+    /// 判断をやり直す（ロックの中で呼ぶ）。システムの運転状態が停止の間は、何もしない（どこから呼ばれても、ロックの中で確かめる）。
+    /// </summary>
     /// <param name="work">ロックを外してからすること（外部への通信と、ステーションに出す消耗品を頼む往復）をためる先。</param>
     private async Task ReplanCoreAsync(PlanningWork work, CancellationToken cancellationToken)
     {
+        if (!dispatching.IsRunning)
+        {
+            return;
+        }
+
         await CancelWaitingAsync(cancellationToken).ConfigureAwait(false);
         await CancelUnneededAsync(cancellationToken).ConfigureAwait(false);
 
@@ -580,10 +581,7 @@ public sealed class ToolPlanningService(
                 consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
             }
 
-            if (dispatching.IsRunning)
-            {
-                await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
-            }
+            await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }
 
