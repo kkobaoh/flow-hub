@@ -110,13 +110,13 @@ internal static class AgvMessages
     private static AgvReport? ParseCompletion(JsonElement json, string? type, long number) => type switch
     {
         "motionReceived" => new AgvMotionReceivedReport(number),
-        "moved" => Direction(String(json, "direction")) is { } direction && String(json, "panel") is { Length: > 0 } panel
+        "moved" => Direction(String(json, "direction")) is { } direction && String(json, "panel") is { } panel && !string.IsNullOrWhiteSpace(panel)
             ? new AgvMovedReport(number, direction, new PanelId(panel))
             : null,
         "rotated" => Int(json, "heading") is { } heading && heading is >= 0 and < 360 ? new AgvRotatedReport(number, new Heading(heading)) : null,
         "carrierLowered" => new AgvCarrierLoweredReport(number),
         "carrierRaised" => new AgvCarrierRaisedReport(number),
-        "carrierHeightMeasured" => Int(json, "heightMm") is { } height ? new AgvCarrierHeightMeasuredReport(number, height) : null,
+        "carrierHeightMeasured" => Int(json, "heightMm") is { } height && height > 0 ? new AgvCarrierHeightMeasuredReport(number, height) : null,
         "alarmCleared" => new AgvAlarmClearedReport(number),
         "positionResetCompleted" => new AgvPositionResetCompletedReport(number),
         _ => null,
