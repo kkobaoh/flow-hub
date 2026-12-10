@@ -74,6 +74,26 @@ public class TrafficAndDispatchingDatabaseTests
     }
 
     [Fact]
+    public async Task 交通整理の走行を保存し読み直せAGVの登録を消すと消える()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, TrafficDatabase.Schema, Token);
+
+        var store = await OpenTrafficAsync(options);
+        await store.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        await store.AddAgvAsync(Agv, "small", Token);
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"A\"]}" });
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"B\"]}" });
+
+        var reopened = await OpenTrafficAsync(options);
+        var saved = reopened.TravelOf(Agv);
+        await reopened.RemoveAgvAsync(Agv, Token);
+
+        Assert.Equal("{\"Reserved\":[\"B\"]}", saved);
+        Assert.Null((await OpenTrafficAsync(options)).TravelOf(Agv));
+    }
+
+    [Fact]
     public async Task 配車のAGVの構成と充電の設定値を保存し読み直せる()
     {
         var options = LocalPostgres.Options();

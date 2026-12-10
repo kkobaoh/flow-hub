@@ -44,6 +44,21 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                     b.ToTable("agvs", "traffic");
                 });
 
+            modelBuilder.Entity("FlowHub.Traffic.Infrastructure.AgvTravelRow", b =>
+                {
+                    b.Property<string>("AgvSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("AgvSerialNumber");
+
+                    b.ToTable("agv_travels", "traffic");
+                });
+
             modelBuilder.Entity("FlowHub.Traffic.Infrastructure.AgvTypeRow", b =>
                 {
                     b.Property<string>("Id")

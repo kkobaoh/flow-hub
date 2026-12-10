@@ -42,6 +42,14 @@ internal sealed class CommandNumberRow
     public long NextNumber { get; set; }
 }
 
+/// <summary>AGV ごとの走行（位置、予約、渡した区間）。中身の形は、交通整理の <c>AgvTravelStateJson</c> が決める。</summary>
+internal sealed class AgvTravelRow
+{
+    public string AgvSerialNumber { get; set; } = string.Empty;
+
+    public string State { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// 交通整理のコンテキストの DB。スキーマは <see cref="TrafficDatabase.Schema"/>。
 /// </summary>
@@ -52,6 +60,8 @@ internal sealed class TrafficDbContext(DbContextOptions<TrafficDbContext> option
     public DbSet<AgvRow> Agvs => Set<AgvRow>();
 
     public DbSet<CommandNumberRow> CommandNumbers => Set<CommandNumberRow>();
+
+    public DbSet<AgvTravelRow> AgvTravels => Set<AgvTravelRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -81,6 +91,13 @@ internal sealed class TrafficDbContext(DbContextOptions<TrafficDbContext> option
             entity.ToTable("command_numbers");
             entity.HasKey(n => n.AgvSerialNumber);
             entity.Property(n => n.AgvSerialNumber).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<AgvTravelRow>(entity =>
+        {
+            entity.ToTable("agv_travels");
+            entity.HasKey(t => t.AgvSerialNumber);
+            entity.Property(t => t.AgvSerialNumber).HasMaxLength(100);
         });
     }
 }

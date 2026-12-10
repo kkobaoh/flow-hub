@@ -38,8 +38,9 @@ internal static class TrafficFactory
         TrafficPlanningOptions? planning = null,
         IControlStatusStore? controlStatuses = null,
         IAgvAutoRegistrationStore? autoRegistrations = null,
-        IPathPlanner? fleetPlanner = null) =>
-        new(mapStore, publisher, timeProvider, new RoutePlanner(), fleetPlanner ?? new PrioritizedPlanner(timeProvider), commandNumbers, planning, controlStatuses, autoRegistrations);
+        IPathPlanner? fleetPlanner = null,
+        IAgvTravelStore? travels = null) =>
+        new(mapStore, publisher, timeProvider, new RoutePlanner(), fleetPlanner ?? new PrioritizedPlanner(timeProvider), commandNumbers, planning, controlStatuses, autoRegistrations, travels);
 
     /// <summary>パネルと接続から、公開したマップを作る。</summary>
     public static IMapEditor MapOf(IEnumerable<Panel> panels, IEnumerable<Connection> connections)

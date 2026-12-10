@@ -120,11 +120,18 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     {
         await using var context = createContext();
         // コマンドの番号は消さない（登録し直したら続きから数え、古い指示への通知と見分けるため。docs/domain.md「コマンドの番号」）
+        // 走行は消す（登録し直した AGV は、位置のわからないところから始める）
+        if (await context.AgvTravels.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } travel)
+        {
+            context.AgvTravels.Remove(travel);
+        }
+
         if (await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } row)
         {
             context.Agvs.Remove(row);
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<AgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken)
@@ -189,6 +196,34 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
         else
         {
             row.NextNumber = nextNumber;
+        }
+
+        context.SaveChanges();
+    }
+
+    // ---- 走行（位置、予約、渡した区間） ----
+
+    public string? TravelOf(AgvSerialNumber id)
+    {
+        using var context = createContext();
+        return context.AgvTravels.Find(id.Value)?.State;
+    }
+
+    /// <summary>まとめて1回で残す（予約はほかの AGV と分け合うので、一部だけ残さない）。</summary>
+    public void SaveTravels(IReadOnlyDictionary<AgvSerialNumber, string> travels)
+    {
+        ArgumentNullException.ThrowIfNull(travels);
+        using var context = createContext();
+        foreach (var (id, state) in travels)
+        {
+            if (context.AgvTravels.Find(id.Value) is { } row)
+            {
+                row.State = state;
+            }
+            else
+            {
+                context.AgvTravels.Add(new AgvTravelRow { AgvSerialNumber = id.Value, State = state });
+            }
         }
 
         context.SaveChanges();

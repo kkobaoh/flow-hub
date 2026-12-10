@@ -122,6 +122,62 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         : _active is not null || _remainingSections.Count > 0 ? AgvTravelStatus.Moving
         : AgvTravelStatus.Idle;
 
+    // ---- 再起動しても戻す写し ----
+
+    /// <summary>
+    /// サーバーを再起動しても戻す写し（位置、予約、渡した区間と、その完了の通知を見分けるのに要る覚え）。位置がわからなければ空。
+    /// </summary>
+    public AgvTravelState Snapshot() =>
+        Position is null
+            ? AgvTravelState.Empty
+            : new AgvTravelState(
+                Position,
+                [.. reservations.ReservedBy(Id).OrderBy(panel => panel.Value, StringComparer.Ordinal)],
+                _active is { } active ? new ActiveSectionState(active.Number, active.Section, [.. active.Remaining]) : null,
+                _staleBelow,
+                _lastAccepted is { } last ? new CompletedStep(last.Number, last.Direction, last.Arrived) : null);
+
+    /// <summary>
+    /// 起動したときに、残しておいた写しを戻す（作った直後に1回だけ）。渡した区間は、AGV に渡したものとして持ち（AGV が受け取っていなければ、次に取りに来たときに渡す）、
+    /// 走り切ってよい。予約は、ほかの AGV がもう予約しているパネルのほかを戻す（DB が食い違っていたときに、先に戻した AGV のままにする）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">もう位置がわかっているか、コマンドを用意したあとのとき。</exception>
+    public void Restore(AgvTravelState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (Position is not null || _outbox.Count > 0)
+        {
+            throw new InvalidOperationException($"{Id} はもう動き始めているため、残しておいた走行を戻せません。");
+        }
+
+        if (state.Position is null)
+        {
+            return;
+        }
+
+        Position = state.Position;
+        foreach (var panel in state.Reserved.Prepend(new PanelId(state.Position.NodeId)).Distinct())
+        {
+            reservations.TryReserve(Id, [panel]);
+        }
+
+        _staleBelow = state.StaleBelow;
+        if (state.LastAccepted is { } last)
+        {
+            _lastAccepted = new StepCompletion(last.Number, last.Direction, last.Arrived);
+            _motionNumbers.Add(last.Number);
+            _nextNumber = Math.Max(_nextNumber, last.Number + 1);
+        }
+
+        if (state.Active is { } active)
+        {
+            _motionNumbers.Add(active.Number);
+            _nextNumber = Math.Max(_nextNumber, active.Number + 1);
+            _active = new ActiveMotion(active.Number, active.Section, [.. active.Remaining]);
+            _outbox.Add(new Outgoing(new MotionCommand(active.Number, active.Section.Commands), active.Section) { HandedOut = true });
+        }
+    }
+
     // ---- システムからの操作 ----
 
     /// <summary>

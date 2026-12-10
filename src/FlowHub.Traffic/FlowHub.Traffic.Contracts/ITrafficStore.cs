@@ -121,7 +121,7 @@ public interface ITrafficRegistry
 }
 
 /// <summary>
-/// 交通整理が残すもの。AGV の種類と AGV の登録、AGV ごとの次に付けるコマンドの番号とコントロールステータス。
+/// 交通整理が残すもの。AGV の種類と AGV の登録、AGV ごとの次に付けるコマンドの番号とコントロールステータスと走行（位置、予約、渡した区間）。
 /// 組み立てが、登録の窓口として使い、交通整理の窓口（TrafficService）に残す先として渡す。
 /// </summary>
-public interface ITrafficStore : ITrafficRegistry, ICommandNumberStore, IControlStatusStore, IAgvAutoRegistrationStore;
+public interface ITrafficStore : ITrafficRegistry, ICommandNumberStore, IControlStatusStore, IAgvAutoRegistrationStore, IAgvTravelStore;

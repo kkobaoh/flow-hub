@@ -328,4 +328,51 @@ public sealed class TrafficStoreTests : IDisposable
         Assert.Equal(ControlStatus.Locked, statuses.StatusOf(Agv));
         Assert.Equal(ControlStatus.Auto, new InMemoryControlStatusStore().StatusOf(Agv));
     }
+
+    // ---- 走行（位置、予約、渡した区間） ----
+
+    [Fact]
+    public async Task 走行はまとめて残し再起動しても読める()
+    {
+        var store = await OpenAsync();
+        var other = new AgvSerialNumber("AG0002");
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"a\":1}", [other] = "{\"b\":2}" });
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"a\":3}" });
+
+        var reopened = await OpenAsync();
+
+        Assert.Equal("{\"a\":3}", reopened.TravelOf(Agv));
+        Assert.Equal("{\"b\":2}", reopened.TravelOf(other));
+        Assert.Null(reopened.TravelOf(new AgvSerialNumber("AG0003")));
+    }
+
+    [Fact]
+    public async Task AGVの登録を消すと走行も消す()
+    {
+        var store = await OpenWithAgvAsync();
+        store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{}" });
+
+        await store.RemoveAgvAsync(Agv, Token);
+
+        Assert.Null((await OpenAsync()).TravelOf(Agv));
+    }
+
+    [Fact]
+    public async Task DBに残した走行を再起動のあとに戻す()
+    {
+        var store = await OpenWithAgvAsync();
+        using (var first = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), store, controlStatuses: store, travels: store))
+        {
+            first.RegisterAgv(Agv, Motion);
+            await AttachAsync(first);
+        }
+
+        var reopened = await OpenAsync();
+        using var second = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), reopened, controlStatuses: reopened, travels: reopened);
+        second.RegisterAgv(Agv, Motion);
+
+        var view = second.GetAgv(Agv);
+        Assert.Equal(AgvPosition.At(new PanelId("A"), new Heading(0)), view.Position);
+        Assert.Equal([new PanelId("A")], view.ReservedPanels);
+    }
 }

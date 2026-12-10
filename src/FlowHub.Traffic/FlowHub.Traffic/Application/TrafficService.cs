@@ -22,6 +22,7 @@ namespace FlowHub.Traffic.Application;
 /// <param name="commandNumbers">次に付けるコマンドの番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
 /// <param name="planning">全台の経路の計画の設定。省略したら既定値。</param>
 /// <param name="controlStatuses">コントロールステータスの保存場所。省略したら、メモリーの中にだけ持つ（オートから始める）。</param>
+/// <param name="travels">AGV ごとの走行（位置、予約、渡した区間）の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると消える）。</param>
 public sealed class TrafficService : ITrafficService, IDisposable
 {
     private readonly IMapStore _mapStore;
@@ -31,6 +32,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
     private readonly IAgvAutoRegistrationStore _autoRegistrations;
     private readonly ICommandNumberStore _commandNumbers;
     private readonly IControlStatusStore _controlStatuses;
+    private readonly IAgvTravelStore _travels;
     private readonly TrafficPlanningOptions _planning;
     private readonly TrafficMap _map;
     private readonly TrafficTimers _timers;
@@ -44,7 +46,8 @@ public sealed class TrafficService : ITrafficService, IDisposable
         ICommandNumberStore? commandNumbers = null,
         TrafficPlanningOptions? planning = null,
         IControlStatusStore? controlStatuses = null,
-        IAgvAutoRegistrationStore? autoRegistrations = null)
+        IAgvAutoRegistrationStore? autoRegistrations = null,
+        IAgvTravelStore? travels = null)
     {
         _mapStore = mapStore;
         _publisher = publisher;
@@ -54,6 +57,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         _autoRegistrations = autoRegistrations ?? NoAgvAutoRegistrationStore.Instance;
         _commandNumbers = commandNumbers ?? new InMemoryCommandNumberStore();
         _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
+        _travels = travels ?? new InMemoryAgvTravelStore();
         _planning = planning ?? new TrafficPlanningOptions();
         _map = new TrafficMap(mapStore);
         _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync, AfterBackgroundWorkAsync);
@@ -248,7 +252,8 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
     /// <summary>
     /// AGV を登録する。速さは移動コストの計算に使う（AGV の種類ごとの設定から渡す）。
-    /// コントロールステータスは、保存場所から読む（再起動しても残す）。
+    /// コントロールステータスは、保存場所から読む（再起動しても残す）。走行（位置、予約、渡した区間）を残してあれば、戻す
+    /// （docs/domain.md「外部とのやり取りと、再起動の決まり」。走っている途中だった AGV は、渡した区間を走り切ってよく、その通り道は予約したまま）。
     /// </summary>
     /// <param name="canTravelSpecialTransfer">特殊消耗品受け渡しパネルを走れるか（AGV の種類ごとの設定。既定は走れない）。</param>
     public void RegisterAgv(AgvSerialNumber id, MotionProfile motion, bool canTravelSpecialTransfer = false)
@@ -262,10 +267,17 @@ public sealed class TrafficService : ITrafficService, IDisposable
                 Control = _controlStatuses.StatusOf(id),
                 CanTravelSpecialTransfer = canTravelSpecialTransfer,
             };
-            if (!_agvs.TryAdd(id, entry))
+            if (_agvs.ContainsKey(id))
             {
                 throw new InvalidOperationException($"{id} はすでに登録されています。");
             }
+
+            if (_travels.TravelOf(id) is { } saved)
+            {
+                entry.Travel.Restore(AgvTravelStateJson.Read(saved));
+            }
+
+            _agvs.Add(id, entry);
 
             _unconfigured.Remove(id);
         }
@@ -1034,11 +1046,15 @@ public sealed class TrafficService : ITrafficService, IDisposable
     /// <summary>
     /// 処理の前の様子。後始末で、処理の中で変わったもの（予約を外した充電ポート、新しいコマンドができた AGV）を見つけるのに使う。
     /// </summary>
-    private sealed record ChangeStart(HashSet<PanelId> ReservedChargingPorts, IReadOnlyDictionary<AgvSerialNumber, long> NextNumbers);
+    private sealed record ChangeStart(
+        HashSet<PanelId> ReservedChargingPorts, IReadOnlyDictionary<AgvSerialNumber, long> NextNumbers, IReadOnlyDictionary<AgvSerialNumber, AgvTravelState> Travels);
 
     /// <summary>処理を始める前の様子を覚える（ロックの中で呼ぶ）。</summary>
     private ChangeStart BeginChange() =>
-        new(ReservedChargingPorts(), _agvs.ToDictionary(pair => pair.Key, pair => pair.Value.Travel.NextNumber));
+        new(
+            ReservedChargingPorts(),
+            _agvs.ToDictionary(pair => pair.Key, pair => pair.Value.Travel.NextNumber),
+            _agvs.ToDictionary(pair => pair.Key, pair => pair.Value.Travel.Snapshot()));
 
     /// <summary>
     /// 処理のあとの後始末（ロックの中で呼ぶ）。ロックを取る入り口は、すべてここを通す。
@@ -1068,6 +1084,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         _waitCycles.Watch();
 
         SaveAdvancedNumbers(start);
+        SaveChangedTravels(start);
 
         // 立て直しで出た知らせ（寄り道など）も、この回のうちに届ける。番号を保存してから公開する
         await PublishPendingEventsAsync(cancellationToken).ConfigureAwait(false);
@@ -1125,6 +1142,29 @@ public sealed class TrafficService : ITrafficService, IDisposable
             {
                 _commandNumbers.Save(id, entry.Travel.NextNumber);
             }
+        }
+    }
+
+    /// <summary>
+    /// 走行（位置、予約、渡した区間）が変わった AGV のぶんを、再起動しても戻せるように、まとめて保存する（ロックの中で呼ぶ。番号の保存のあと）。
+    /// 予約はほかの AGV と分け合うので、処理の中で変わった AGV すべてを1回で残す。保存に失敗したら、番号の保存と同じく例外をそのまま投げる
+    /// （覚えたイベントは公開しないまま残り、次の後始末で公開する）。
+    /// </summary>
+    private void SaveChangedTravels(ChangeStart start)
+    {
+        var changed = new Dictionary<AgvSerialNumber, string>();
+        foreach (var (id, entry) in _agvs)
+        {
+            var now = entry.Travel.Snapshot();
+            if (!start.Travels.TryGetValue(id, out var before) || before != now)
+            {
+                changed[id] = AgvTravelStateJson.Write(now);
+            }
+        }
+
+        if (changed.Count > 0)
+        {
+            _travels.SaveTravels(changed);
         }
     }
 

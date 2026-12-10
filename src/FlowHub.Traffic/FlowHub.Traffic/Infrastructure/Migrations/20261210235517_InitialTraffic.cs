@@ -14,6 +14,19 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                 name: "traffic");
 
             migrationBuilder.CreateTable(
+                name: "agv_travels",
+                schema: "traffic",
+                columns: table => new
+                {
+                    AgvSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    State = table.Column<string>(type: "text", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_agv_travels", x => x.AgvSerialNumber);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "agv_types",
                 schema: "traffic",
                 columns: table => new
@@ -81,6 +94,10 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "agv_travels",
+                schema: "traffic");
+
             migrationBuilder.DropTable(
                 name: "agvs",
                 schema: "traffic");

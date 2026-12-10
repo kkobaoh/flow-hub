@@ -7,7 +7,7 @@ namespace FlowHub.Traffic.Application;
 /// 交通整理が残すものを置く先（ポート）。決まりごと（ID や名前の重なり、使っている種類は消さない、種類は先に登録する、
 /// 新しい AGV は切り離しから始める）は <see cref="TrafficStore"/> が受け持ち、ここはそのとおりに読み書きするだけにする。
 /// </summary>
-internal interface ITrafficRepository : ICommandNumberStore, IControlStatusStore
+internal interface ITrafficRepository : ICommandNumberStore, IControlStatusStore, IAgvTravelStore
 {
     /// <summary>AGV の種類も AGV も、まだ何もないか。</summary>
     Task<bool> IsEmptyAsync(CancellationToken cancellationToken);
@@ -33,7 +33,7 @@ internal interface ITrafficRepository : ICommandNumberStore, IControlStatusStore
     /// <summary>登録してある AGV の種類を書き換える。</summary>
     Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken);
 
-    /// <summary>AGV の登録を消す。コマンドの番号は消さない（登録し直したら続きから数える）。登録されていなければ、何もしない。</summary>
+    /// <summary>AGV の登録と走行を消す。コマンドの番号は消さない（登録し直したら続きから数える）。登録されていなければ、何もしない。</summary>
     Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>種類が決まっている AGV を、種類の動きの速さと一緒に読む（ID の順）。</summary>
@@ -169,6 +169,10 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
     public long NextNumberOf(AgvSerialNumber id) => repository.NextNumberOf(id);
 
     public void Save(AgvSerialNumber id, long nextNumber) => repository.Save(id, nextNumber);
+
+    public string? TravelOf(AgvSerialNumber id) => repository.TravelOf(id);
+
+    public void SaveTravels(IReadOnlyDictionary<AgvSerialNumber, string> travels) => repository.SaveTravels(travels);
 
     private async Task<bool> AgvTypeExistsAsync(string typeId, CancellationToken cancellationToken) =>
         (await repository.LoadAgvTypesAsync(cancellationToken).ConfigureAwait(false)).Any(t => t.Id == typeId);

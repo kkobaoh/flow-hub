@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace FlowHub.Traffic.Infrastructure.Migrations
 {
     [DbContext(typeof(TrafficDbContext))]
-    [Migration("20261207161627_InitialTraffic")]
+    [Migration("20261210235517_InitialTraffic")]
     partial class InitialTraffic
     {
         /// <inheritdoc />
@@ -45,6 +45,21 @@ namespace FlowHub.Traffic.Infrastructure.Migrations
                     b.HasIndex("TypeId");
 
                     b.ToTable("agvs", "traffic");
+                });
+
+            modelBuilder.Entity("FlowHub.Traffic.Infrastructure.AgvTravelRow", b =>
+                {
+                    b.Property<string>("AgvSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("AgvSerialNumber");
+
+                    b.ToTable("agv_travels", "traffic");
                 });
 
             modelBuilder.Entity("FlowHub.Traffic.Infrastructure.AgvTypeRow", b =>
