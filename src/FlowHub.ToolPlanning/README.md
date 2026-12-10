@@ -16,7 +16,7 @@ flowchart LR
     subgraph planning["FlowHub.ToolPlanning"]
         Contracts["FlowHub.ToolPlanning.Contracts<br/>TransportDescription、TransportPurpose、<br/>TransportMethod、TransportPlate、PlanningDecided"]
         Service["Application<br/>ToolPlanningService、ToolPlanningSubscriptions"]
-        Domain["Domain<br/>TripPlanner、StationChooser、TripBook、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
+        Domain["Domain<br/>TripPlanner、StationChooser、TripBook、<br/>PlatePlanner、UnneededRequests、<br/>PlanningRules（NeedClock、TransportPriorities、<br/>CarriedPlanner、PlateRequestOrder など）"]
     end
 
     Consumables["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning<br/>（不足と回収、在庫、予約、出す ID、プレート）"]
@@ -151,6 +151,12 @@ classDiagram
     class CarriedPlanner {
         <<判断：積んだままのものを届けるか返すか>>
     }
+    class PlatePlanner {
+        <<判断：プレートの届け先、頼むステーション、回収の返す先、待つわけ>>
+    }
+    class UnneededRequests {
+        <<判断：割り当て済みの要求を取りやめるか>>
+    }
     class NeedClock {
         <<不足と回収を見つけた時刻（必要時刻）>>
     }
@@ -180,13 +186,15 @@ classDiagram
     TripPlanner ..> DeliveryPlan : 返す
     DeliveryPlan "1" *-- "*" Trip
     CarriedPlanner ..> Shortage
+    PlatePlanner ..> StationChooser
+    UnneededRequests ..> Trip : 確かめる
     NeedClock ..> Shortage : 見つけた時刻
     TransportPriorities ..> Shortage : 優先度
     Trip ..> TransportDescription : 画面へ
     TransportDescription --> TransportMethod
 ```
 
-- 判断（往復のまとめ方、ステーションの選び方、積んだままのものの行き先、優先度、並べる順）は Domain の副作用のない関数です。距離や在庫は、引数か関数で受け取ります。
+- 判断（往復のまとめ方、ステーションの選び方、積んだままのものの行き先、プレートの届け先と回収の返す先と待つわけ、割り当て済みの要求を取りやめるか、優先度、並べる順）は Domain の副作用のない関数です。距離や在庫は、引数か関数で受け取ります（距離は `ToolPlanningService` が配車に聞いてから渡します）。
 - 選んだわけ（`Trip.Reason`、`StationChoice.Reason`）は Domain の関数が文で返し、`ToolPlanningService` が `PlanningDecided` で公開します（ログに出すだけ。基本の原則5）。
 - プレートを届ける搬送は、`TripBook` には搬送の番号と頼んだプレートの番号（`PlateRequestId`）だけを持ちます。中身は消耗品の管理の `PlateRequestRecord` です。
 
@@ -261,8 +269,12 @@ classDiagram
 | `TransportPriorities`、`Carriages`、`CargoCounts` | 優先度の決め方、運び方の読み方、搬送の中身の数え方 |
 | `PlateRequestOrder`、`PlateDestinationOrder` | プレートを頼む順、届け先を選ぶ順 |
 | `CarriedPlanner`、`CarriedDecision` | 積んだまま止まった AGV のものを、届けるか返すか |
+| `PlatePlanner`、`HeldPlateDecision`、`PlateRecoveryDecision` | プレートの届け先（頼む順で行ける最初の置き場所）、積んだまま止まったプレートを届けるか返すか待つか、頼むステーション（行けるところから選び方で）、回収するプレートを返すステーションと待つわけ |
+| `UnneededRequests`、`RequestCheck` | 割り当て済みの要求を確かめるか（積み込んだ回収と、降ろし終えた届ける要求は取りやめない）と、その要求のぶんを数えずに判断してまだ要るか |
 
 `NeedClock` から `CarriedPlanner` までは、`PlanningRules.cs` にあります。
+
+- 「まだ要るか」の判断に使う様子は、`ToolPlanningService` が、予約を解く → 判断する → 予約を付け直す、の順に消耗品の管理を3回呼んで作ります（別々のロック。docs/review-2026-12-09.md の指摘のとおり。消耗品の管理の公開の口を変えないと1回にできないので、残しています）。
 
 ## 公開しているもの（Contracts）
 
@@ -293,7 +305,7 @@ classDiagram
 dotnet test --project tests/FlowHub.ToolPlanning.Tests
 ```
 
-- Domain の関数（I/O なし）：`PlanningRulesTests`（`TripBook`、`NeedClock`、優先度、数え方、並べる順、`CarriedPlanner`）、`PlanningReasonsTests`（選んだわけの文、`StationChooser`、`TripPlanner`）
+- Domain の関数（I/O なし）：`PlanningRulesTests`（`TripBook`、`NeedClock`、優先度、数え方、並べる順、`CarriedPlanner`）、`PlanningReasonsTests`（選んだわけの文、`StationChooser`、`TripPlanner`）、`PlatePlannerTests`（`PlatePlanner`）、`UnneededRequestsTests`（`UnneededRequests`）
 - 窓口：`ToolPlanningServiceTests`（判断のやり直し、届ける・回収する、出す ID、ロック）、`ToolPlanningCancelTests`（取りやめと積んだままのもの）、`ToolPlanningPlateRequestTests`（プレート）、`ToolPlanningStationChoiceTests`（ステーションの選び方）、`ToolPlanningSubscriptionsTests`（購読）
 - 窓口のテストは、本物の `ConsumablesService`（DB なし）と、偽物の配車（`FakeDispatching`）・ステーション（`NoStations`）・上位システム（`RecordingReplenishment`）を組み合わせて流します。偽物は `TestDoubles.cs` にあります。
 - 時刻は 公式の `FakeTimeProvider` で進めます。
