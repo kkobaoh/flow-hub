@@ -138,7 +138,7 @@ describe('StationPage（ステーションの在庫）', () => {
     const { container, rerender, onShip, onFix } = setup();
     click(byText([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('T-0110'))!, '出庫する'));
     const page = (o: Partial<StationPageProps>) => (
-      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onFix={onFix} {...o} />
+      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onFix={onFix} onResetReplenishment={async () => null} {...o} />
     );
 
     rerender(page({ offline: true }));
