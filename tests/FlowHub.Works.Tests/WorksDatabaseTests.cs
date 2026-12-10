@@ -3,6 +3,7 @@ using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 using FlowHub.Works.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -169,12 +170,68 @@ public sealed class WorksDatabaseTests : IDisposable
             DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddMinutes(1),
             new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
-        await repository.SaveWorkAsync(onDevice, Token);
+        await repository.SaveAsync([new LedgerWrite.SaveWork(onDevice)], Token);
 
         var reopened = await OpenLedgerAsync(await OpenAsync(devices));
 
         Assert.Equal(ledger.Acceptances(), reopened.Acceptances());
         Assert.Equal([onDevice], reopened.Works());
+    }
+
+    /// <summary>テーブルを作った、ワークの記録の保存先（DB）。</summary>
+    private async Task<DbWorkLedgerRepository> LedgerRepositoryAsync()
+    {
+        WorksDbContext Create() => new(new DbContextOptionsBuilder<WorksDbContext>().UseSqlite(_connection).Options);
+        await using (var context = Create())
+        {
+            await context.Database.EnsureCreatedAsync(Token);
+        }
+
+        return new DbWorkLedgerRepository(Create);
+    }
+
+    private static WorkRecord LoaderWork(string id, int completedSteps = 0) => new(
+        new WorkId(id),
+        WorkForm.Bare,
+        new OnLoader(new LoaderSerialNumber("LD0001")),
+        new LoaderSerialNumber("LD0001"),
+        DateTimeOffset.UnixEpoch,
+        DateTimeOffset.UnixEpoch,
+        new WorkDesignated(
+            new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut"))]), new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut-2"))])]),
+            new WorkSizeId("12インチ"),
+            WorkPriority.None,
+            completedSteps));
+
+    [Fact]
+    public async Task 一つの判断で書くものは一回で残し途中で失敗したらどれも残さない()
+    {
+        var repository = await LedgerRepositoryAsync();
+        var acceptance = new AcceptanceSignal(WorkAcceptor.Device(Dr1), DateTimeOffset.UnixEpoch);
+        await repository.SaveAsync([new LedgerWrite.SaveWork(LoaderWork("W-1")), new LedgerWrite.SaveWork(LoaderWork("W-2")), new LedgerWrite.SaveAcceptance(acceptance)], Token);
+
+        // W-1 を、もうある W-2 へ付け替えようとして失敗する（その前の書き込みも残さない）
+        await Assert.ThrowsAsync<DbUpdateException>(() => repository.SaveAsync(
+            [new LedgerWrite.SaveWork(LoaderWork("W-5")), new LedgerWrite.SaveTemporaryNumber(5), new LedgerWrite.DeleteAcceptance(acceptance.Acceptor), new LedgerWrite.RenameWork(new WorkId("W-1"), LoaderWork("W-2"))],
+            Token));
+
+        var loaded = await repository.LoadAsync(Token);
+        Assert.Equal([LoaderWork("W-1"), LoaderWork("W-2")], loaded.Sorted().Works);
+        Assert.Equal(0, loaded.LastTemporaryNumber);
+        Assert.Equal([acceptance], loaded.Acceptances);
+    }
+
+    [Fact]
+    public async Task 一回で同じワークを二度書いたら後のほうが残り消したものは残らない()
+    {
+        var repository = await LedgerRepositoryAsync();
+        await repository.SaveAsync([new LedgerWrite.SaveWork(LoaderWork("W-1")), new LedgerWrite.SaveWork(LoaderWork("W-2"))], Token);
+
+        await repository.SaveAsync(
+            [new LedgerWrite.SaveWork(LoaderWork("W-1", 1)), new LedgerWrite.SaveWork(LoaderWork("W-1", 2)), new LedgerWrite.DeleteWork(new WorkId("W-2")), new LedgerWrite.RenameWork(new WorkId("W-1"), LoaderWork("W-3", 2))],
+            Token);
+
+        Assert.Equal([LoaderWork("W-3", 2)], (await repository.LoadAsync(Token)).Works);
     }
 
     private Task<IWorkLedger> OpenLedgerAsync(IWorkSettings settings) =>

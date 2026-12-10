@@ -27,46 +27,43 @@ internal sealed class IgnoringPublisher : IEventPublisher
         where TEvent : IIntegrationEvent => Task.CompletedTask;
 }
 
-/// <summary>保存したものを覚えておく、ワークの記録の保存先（再起動で戻るかを確かめる）。</summary>
+/// <summary>
+/// 保存したものを覚えておく、ワークの記録の保存先（再起動で戻るかを確かめる）。1つの判断で書くものを、1回の保存（<see cref="Batches"/> の1つ）として覚える。
+/// <see cref="FailSaves"/> なら、保存に失敗する（何も残さない）。
+/// </summary>
 internal sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkLedgerRepository
 {
     public WorkLedgerSnapshot Saved { get; private set; } = initial;
 
+    /// <summary>保存を頼まれた、1つの判断で書くもの（頼まれた順）。</summary>
+    public List<IReadOnlyList<LedgerWrite>> Batches { get; } = [];
+
+    public bool FailSaves { get; set; }
+
     public Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(Saved);
 
-    public Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken)
+    public Task SaveAsync(IReadOnlyList<LedgerWrite> writes, CancellationToken cancellationToken)
     {
-        Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != work.Id), work] };
-        return Task.CompletedTask;
-    }
+        if (FailSaves)
+        {
+            throw new IOException("保存できません。");
+        }
 
-    public Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken)
-    {
-        Saved = Saved with { LastTemporaryNumber = number };
-        return Task.CompletedTask;
-    }
+        Batches.Add(writes);
+        foreach (var write in writes)
+        {
+            Saved = write switch
+            {
+                LedgerWrite.SaveWork { Work: var work } => Saved with { Works = [.. Saved.Works.Where(w => w.Id != work.Id), work] },
+                LedgerWrite.SaveTemporaryNumber { Number: var number } => Saved with { LastTemporaryNumber = number },
+                LedgerWrite.DeleteWork { Work: var work } => Saved with { Works = [.. Saved.Works.Where(w => w.Id != work)] },
+                LedgerWrite.RenameWork { Before: var before, After: var after } => Saved with { Works = [.. Saved.Works.Where(w => w.Id != before), after] },
+                LedgerWrite.SaveAcceptance { Acceptance: var acceptance } => Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] },
+                LedgerWrite.DeleteAcceptance { Acceptor: var acceptor } => Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptor)] },
+                _ => throw new ArgumentOutOfRangeException(nameof(writes), write, "知らない保存です。"),
+            };
+        }
 
-    public Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken)
-    {
-        Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != work)] };
-        return Task.CompletedTask;
-    }
-
-    public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken)
-    {
-        Saved = Saved with { Works = [.. Saved.Works.Where(w => w.Id != before), after] };
-        return Task.CompletedTask;
-    }
-
-    public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken)
-    {
-        Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] };
-        return Task.CompletedTask;
-    }
-
-    public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
-    {
-        Saved = Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptor)] };
         return Task.CompletedTask;
     }
 }

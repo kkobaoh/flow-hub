@@ -59,17 +59,7 @@ public static class InMemoryWorks
     {
         public Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(WorkLedgerSnapshot.Empty);
 
-        public Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveAsync(IReadOnlyList<LedgerWrite> writes, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class IgnoringPublisher : IEventPublisher

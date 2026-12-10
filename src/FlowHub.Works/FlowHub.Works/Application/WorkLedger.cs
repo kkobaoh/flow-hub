@@ -11,22 +11,10 @@ internal interface IWorkLedgerRepository
 {
     Task<WorkLedgerSnapshot> LoadAsync(CancellationToken cancellationToken);
 
-    /// <summary>加えるか、同じ ID の記録を書き換える。</summary>
-    Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken);
-
-    /// <summary>最後に付けた仮の ID の通し番号を残す（再起動しても、続きから付ける）。</summary>
-    Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken);
-
-    Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken);
-
-    /// <summary>ワークの ID を変える（古い ID の記録を消し、新しい ID で残す。1つのまとまりで）。</summary>
-    Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken);
-
-    /// <summary>「受け入れできる」の知らせを残す（同じ相手のものは書き換える）。</summary>
-    Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken);
-
-    /// <summary>使い切った「受け入れできる」の知らせを消す。</summary>
-    Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken);
+    /// <summary>
+    /// 1つの判断で書くもの（<see cref="LedgerWrite"/>）を、順に、1つのまとまり（1つのトランザクション）で残す。途中で失敗したら、どれも残さない。
+    /// </summary>
+    Task SaveAsync(IReadOnlyList<LedgerWrite> writes, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -205,8 +193,8 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         ChangeAsync((current, _) => Task.FromResult(decide(current)), cancellationToken);
 
     /// <summary>
-    /// 記録を変える、ただ1つの包み。1つずつ順に行い、ロックの中で決めて、決めた順に保存し、すべて保存できたときだけメモリを入れ替える。
-    /// 知らせは、ロックを外してから、決めた順に出す（保存してから）。
+    /// 記録を変える、ただ1つの包み。1つずつ順に行い、ロックの中で決めて、決めたことを1回で（1つのトランザクションで）保存し、
+    /// 保存できたときだけメモリを入れ替える（保存に失敗したら、DB にもメモリにも何も残さない）。知らせは、ロックを外してから、決めた順に出す（保存してから）。
     /// </summary>
     private async Task<TResult> ChangeAsync<TResult>(Func<WorkLedgerSnapshot, CancellationToken, Task<LedgerDecision<TResult>>> decide, CancellationToken cancellationToken)
     {
@@ -215,9 +203,9 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         try
         {
             decision = await decide(_ledger, cancellationToken).ConfigureAwait(false);
-            foreach (var write in decision.Writes)
+            if (decision.Writes.Count > 0)
             {
-                await WriteAsync(write, cancellationToken).ConfigureAwait(false);
+                await repository.SaveAsync(decision.Writes, cancellationToken).ConfigureAwait(false);
             }
 
             _ledger = decision.Next.Sorted();
@@ -234,17 +222,6 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
         return decision.Result;
     }
-
-    private Task WriteAsync(LedgerWrite write, CancellationToken cancellationToken) => write switch
-    {
-        LedgerWrite.SaveWork { Work: var work } => repository.SaveWorkAsync(work, cancellationToken),
-        LedgerWrite.SaveTemporaryNumber { Number: var number } => repository.SaveTemporaryNumberAsync(number, cancellationToken),
-        LedgerWrite.DeleteWork { Work: var work } => repository.DeleteWorkAsync(work, cancellationToken),
-        LedgerWrite.RenameWork { Before: var before, After: var after } => repository.RenameWorkAsync(before, after, cancellationToken),
-        LedgerWrite.SaveAcceptance { Acceptance: var acceptance } => repository.SaveAcceptanceAsync(acceptance, cancellationToken),
-        LedgerWrite.DeleteAcceptance { Acceptor: var acceptor } => repository.DeleteAcceptanceAsync(acceptor, cancellationToken),
-        _ => throw new InvalidOperationException($"知らない、ワークの記録の保存です（{write}）。"),
-    };
 
     /// <summary>知らせをイベントにして出す（ロックの外で）。</summary>
     private async Task PublishNoticeAsync(LedgerNotice notice)

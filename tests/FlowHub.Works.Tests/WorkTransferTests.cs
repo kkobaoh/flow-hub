@@ -7,6 +7,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;
@@ -197,6 +198,19 @@ public class WorkTransferTests
         Assert.DoesNotContain(f.Ledger.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1));
         Assert.DoesNotContain(f.Repository.Saved.Acceptances, a => a.Acceptor == WorkAcceptor.Device(Fr1));
         Assert.DoesNotContain(f.Ledger.Reservations(), r => r.Work == W2);
+    }
+
+    [Fact]
+    public async Task 降ろした所在と使い切った知らせは一回の保存で書く()
+    {
+        var f = await SetupAsync();
+
+        await LoadAndUnloadAtFr1Async(f);
+
+        var batch = Assert.Single(f.Repository.Batches, b => b.OfType<LedgerWrite.DeleteAcceptance>().Any());
+        Assert.Equal(
+            [new LedgerWrite.SaveWork(Work(f, W2)), new LedgerWrite.DeleteAcceptance(WorkAcceptor.Device(Fr1))],
+            batch);
     }
 
     [Fact]
@@ -541,5 +555,22 @@ public class WorkTransferTests
         var lost = Assert.Single(events.Published.OfType<WorkLost>());
         Assert.Equal((W2, WorkLostReason.RestartedOnAgv), (lost.Work, lost.Reason));
         Assert.Contains(restarted.Acceptances(), a => a.Acceptor == WorkAcceptor.Device(Fr1)); // 予約は残らず、知らせはまだ使っていない
+    }
+
+    [Fact]
+    public async Task 再起動でAGVの中にあった複数のワークは一回の保存で所在不明にする()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T7, "device:DC0001", TransferSide.Load, "W-3"), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T7, W3, Token);
+        f.Repository.Batches.Clear();
+
+        var restarted = new WorkLedger(f.Repository, f.Settings, new RecordingPublisher(), f.Time);
+        await restarted.LoadAsync(Token);
+
+        var batch = Assert.Single(f.Repository.Batches);
+        Assert.Equal(["W-2", "W-3"], batch.Cast<LedgerWrite.SaveWork>().Select(w => w.Work.Id.Value).Order(StringComparer.Ordinal));
     }
 }

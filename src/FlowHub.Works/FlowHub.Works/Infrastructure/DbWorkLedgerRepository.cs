@@ -106,10 +106,30 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         };
     }
 
-    public async Task SaveAcceptanceAsync(AcceptanceSignal acceptance, CancellationToken cancellationToken)
+    /// <summary>1つの判断で書くものを、1つの DbContext に順に積み、1回の SaveChanges（1つのトランザクション）で残す。</summary>
+    public async Task SaveAsync(IReadOnlyList<LedgerWrite> writes, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(acceptance);
+        ArgumentNullException.ThrowIfNull(writes);
         await using var context = createContext();
+        foreach (var write in writes)
+        {
+            await (write switch
+            {
+                LedgerWrite.SaveWork { Work: var work } => SaveWorkAsync(context, work, cancellationToken),
+                LedgerWrite.SaveTemporaryNumber { Number: var number } => SaveTemporaryNumberAsync(context, number, cancellationToken),
+                LedgerWrite.DeleteWork { Work: var work } => DeleteWorkAsync(context, work, cancellationToken),
+                LedgerWrite.RenameWork { Before: var before, After: var after } => RenameWorkAsync(context, before, after, cancellationToken),
+                LedgerWrite.SaveAcceptance { Acceptance: var acceptance } => SaveAcceptanceAsync(context, acceptance, cancellationToken),
+                LedgerWrite.DeleteAcceptance { Acceptor: var acceptor } => DeleteAcceptanceAsync(context, acceptor, cancellationToken),
+                _ => throw new InvalidOperationException($"知らない、ワークの記録の保存です（{write}）。"),
+            }).ConfigureAwait(false);
+        }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task SaveAcceptanceAsync(WorksDbContext context, AcceptanceSignal acceptance, CancellationToken cancellationToken)
+    {
         var (kind, serial) = KeyOf(acceptance.Acceptor);
         var row = await context.Acceptances.FindAsync([kind, serial], cancellationToken).ConfigureAwait(false);
         if (row is null)
@@ -119,15 +139,15 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         }
 
         row.SinceUtcTicks = acceptance.Since.UtcTicks;
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task DeleteAcceptanceAsync(WorkAcceptor acceptor, CancellationToken cancellationToken)
+    private static async Task DeleteAcceptanceAsync(WorksDbContext context, WorkAcceptor acceptor, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(acceptor);
-        await using var context = createContext();
         var (kind, serial) = KeyOf(acceptor);
-        await context.Acceptances.Where(a => a.AcceptorKind == kind && a.SerialNumber == serial).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        if (await context.Acceptances.FindAsync([kind, serial], cancellationToken).ConfigureAwait(false) is { } row)
+        {
+            context.Acceptances.Remove(row);
+        }
     }
 
     private static (string Kind, string SerialNumber) KeyOf(WorkAcceptor acceptor) => acceptor switch
@@ -146,10 +166,8 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         },
         new DateTimeOffset(row.SinceUtcTicks, TimeSpan.Zero));
 
-    public async Task SaveWorkAsync(WorkRecord work, CancellationToken cancellationToken)
+    private static async Task SaveWorkAsync(WorksDbContext context, WorkRecord work, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(work);
-        await using var context = createContext();
         var row = await context.Works.FindAsync([work.Id.Value], cancellationToken).ConfigureAwait(false);
         if (row is null)
         {
@@ -157,37 +175,39 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             context.Works.Add(row);
         }
 
-        Fill(context, row, work);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await FillAsync(context, row, work, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task DeleteWorkAsync(WorkId work, CancellationToken cancellationToken)
+    private static async Task DeleteWorkAsync(WorksDbContext context, WorkId work, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(work);
-        await using var context = createContext();
-        await context.WorkRecipeSteps.Where(s => s.WorkId == work.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-        await context.Works.Where(w => w.Id == work.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task RenameWorkAsync(WorkId before, WorkRecord after, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(before);
-        ArgumentNullException.ThrowIfNull(after);
-        await using var context = createContext();
-        context.WorkRecipeSteps.RemoveRange(context.WorkRecipeSteps.Where(s => s.WorkId == before.Value));
-        if (await context.Works.FindAsync([before.Value], cancellationToken).ConfigureAwait(false) is { } old)
+        await RemoveStepsAsync(context, work.Value, cancellationToken).ConfigureAwait(false);
+        if (await context.Works.FindAsync([work.Value], cancellationToken).ConfigureAwait(false) is { } row)
         {
-            context.Works.Remove(old);
+            context.Works.Remove(row);
         }
+    }
 
+    /// <summary>古い ID の記録を消し、新しい ID で加える（新しい ID の記録がもうあれば、保存のときに失敗する）。</summary>
+    private static async Task RenameWorkAsync(WorksDbContext context, WorkId before, WorkRecord after, CancellationToken cancellationToken)
+    {
+        await DeleteWorkAsync(context, before, cancellationToken).ConfigureAwait(false);
         var row = new WorkRow { Id = after.Id.Value };
         context.Works.Add(row);
-        Fill(context, row, after);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await FillAsync(context, row, after, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// そのワークの写したレシピの行を消す。DB にある行と、同じまとまりの中で先に加えた（まだ保存していない）行の両方
+    /// （1回の保存で、同じワークを二度書くときのため）。
+    /// </summary>
+    private static async Task RemoveStepsAsync(WorksDbContext context, string work, CancellationToken cancellationToken)
+    {
+        var saved = await context.WorkRecipeSteps.Where(s => s.WorkId == work).ToListAsync(cancellationToken).ConfigureAwait(false);
+        context.WorkRecipeSteps.RemoveRange([.. saved.Union(context.WorkRecipeSteps.Local.Where(s => s.WorkId == work))]);
     }
 
     /// <summary>記録の中身を、行と、写したレシピの行に書く。</summary>
-    private static void Fill(WorksDbContext context, WorkRow row, WorkRecord work)
+    private static async Task FillAsync(WorksDbContext context, WorkRow row, WorkRecord work, CancellationToken cancellationToken)
     {
         row.Form = work.Form.ToString();
         row.Origin = work.Origin.ToString();
@@ -202,7 +222,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         row.EntryLoader = work.EntryLoader.Value;
         row.EnteredAtUtcTicks = work.EnteredAt.UtcTicks;
         row.WaitingSinceUtcTicks = work.WaitingSince.UtcTicks;
-        context.WorkRecipeSteps.RemoveRange(context.WorkRecipeSteps.Where(s => s.WorkId == work.Id.Value));
+        await RemoveStepsAsync(context, work.Id.Value, cancellationToken).ConfigureAwait(false);
         switch (work.Stage)
         {
             case AwaitingDesignation:
@@ -232,9 +252,8 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         }
     }
 
-    public async Task SaveTemporaryNumberAsync(int number, CancellationToken cancellationToken)
+    private static async Task SaveTemporaryNumberAsync(WorksDbContext context, int number, CancellationToken cancellationToken)
     {
-        await using var context = createContext();
         var row = await context.TemporaryNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
         if (row is null)
         {
@@ -244,8 +263,6 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         {
             row.Last = number;
         }
-
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static WorkRecord ToRecord(WorkRow row, List<WorkRecipeStepRow> steps)
