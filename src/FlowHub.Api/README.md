@@ -329,6 +329,7 @@ classDiagram
 | `WorkSettingsEndpoints.cs` | `/configuration` | ワークの設定（サイズ、フレームの種類、装置のワークの設定、ローダー、レシピ、形ごとのキャリアの種類、入庫の指定をするもと） | `viewConsumableConfig` |
 | `WorkEndpoints.cs` | `/works/{id}` | 入庫の指定、優先度の変更、仮の ID を直す、取り除いた、所在の手直し、加工のリクエストの出し直し | `viewWorks` |
 | `MapDraftEndpoints.cs` | `/map` | マップの下書きを読む・保存する・検証する・公開する、受け渡しパネルのキャリアの高さを入れる | `viewMapEdit` |
+| `MessageEndpoints.cs` | `/messages` | 画面のメッセージを、どこまで見たか（ログインした人ごと）を読む・進める | ログインだけ |
 | `UserLoginEndpoints.cs` | `/identity/user` | ログイン、パスワード、利用者、ロールとパーミッション、ログアウト | 利用者とロールは `viewUsers` |
 | `SetupEndpoints.cs` | `/identity/setup` | 初期設定（最初の管理者を作る） | 初期設定のパスワード |
 
@@ -428,6 +429,7 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `WarningSubscriptionsTests.cs` | 購読者がイベントをログと画面のメッセージにすること |
 | `ScreenFeedTests.cs`・`ScreenTopicTests.cs`・`ScreenAccessTests.cs`・`AgvSnapshotTests.cs`・`WorksViewTests.cs` | 画面へ送る様子の番号の進め方、絞り方、形 |
 | `ScreenPermissionChangeTests.cs` | ロールやパーミッションを保存したら、そのロールの人の画面だけを切る |
+| `MessageSeenEndpointsTests.cs` | どこまで見たかを読み進め、ほかの端末でも同じこと。断る頼み |
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工 |
 | `SimulatedPartnersTests.cs`・`TransferGatewayRouterTests.cs` | 仮の相手の組の中身と、受け渡しの許可の振り分け |
 | `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |

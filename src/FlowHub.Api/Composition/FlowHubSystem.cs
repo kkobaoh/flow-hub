@@ -75,6 +75,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         IWorkSettings workSettings,
         IWorkLedger workLedger,
         INoticeBoard notices,
+        INoticeSeenMarks seenMarks,
         IMapEditor map,
         MapValidationOptions mapValidation,
         MapPublisher mapPublisher,
@@ -92,6 +93,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         WorkSettings = workSettings;
         WorkLedger = workLedger;
         Notices = notices;
+        SeenMarks = seenMarks;
         _map = map;
         _mapValidation = mapValidation;
         MapPublisher = mapPublisher;
@@ -130,6 +132,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>画面で知らせるメッセージの置き場。</summary>
     public INoticeBoard Notices { get; }
+
+    /// <summary>画面のメッセージを、ログインした人ごとにどこまで見たか。</summary>
+    internal INoticeSeenMarks SeenMarks { get; }
 
     /// <summary>
     /// DB を開いて構成を読み、各コンテキストを組み立てる。
@@ -181,6 +186,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var workSettings = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, deviceRegistry, events, timeProvider, cancellationToken).ConfigureAwait(false);
         var workLedger = await WorksDatabase.OpenLedgerAsync(b => Configure(b, WorksDatabase.Schema), workSettings, events, timeProvider, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
+        var seenMarks = NotificationsDatabase.OpenSeenMarks(b => Configure(b, NotificationsDatabase.Schema), notices);
         if (settings.InitialDataPath is { } initialData)
         {
             await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, deviceRegistry, consumablesStore, workSettings, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
@@ -224,7 +230,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, workSettings, loggerFactory.CreateLogger<MapPublisher>());
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workSettings, workLedger, notices, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
+        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._subscriptions = subscriptions;
         system.WorkPlanning = workPlanning;
@@ -460,6 +466,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         UserLoginEndpoints.Map(app, _timeProvider);
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices));
         app.MapSystemEndpoints(Dispatching);
+        app.MapMessageEndpoints(SeenMarks);
         app.MapTransportEndpoints(Dispatching, Consumables);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));

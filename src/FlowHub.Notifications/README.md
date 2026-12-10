@@ -3,7 +3,7 @@
 画面で知らせるメッセージを残し、新しいほうから決まった件数（既定 200件）を出します。何を知らせるか（イベントを文にすること）は、組み立て（FlowHub.Api）の購読者が決めます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Notifications`、公開の型 `FlowHub.Notifications.Contracts`
-- DB：スキーマ `notifications`（`notices`）
+- DB：スキーマ `notifications`（`notices`、`seen_marks`）
 - 参照：ほかのコンテキストも、BuildingBlocks も参照しません。イベントは公開も購読もしません。
 - 画面の仕様は [docs/screens.md](../../docs/screens.md) の「メッセージの列」、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
@@ -14,12 +14,15 @@
 | `INoticeBoard` | `FlowHub.Notifications.Contracts/INoticeBoard.cs` | public | メッセージの置き場の窓口。`PostAsync`（残す）と `Recent`（新しい順に読む）。 |
 | `Notice` | `FlowHub.Notifications.Contracts/Notice.cs` | public | 1つのメッセージ。番号（`Sequence`）、時刻（`At`）、見出し（`Title`）、くわしい中身（`Detail`）、見せる相手（`Audience`）。 |
 | `NoticeAudience`、`AdministratorsAudience`、`PermissionAudience` | `FlowHub.Notifications.Contracts/Notice.cs` | public | だれに見せるか。管理者だけか、そのパーミッションを持つ人か。 |
-| `NotificationsDatabase` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | public | DB に残す置き場を開く入り口（`OpenAsync`）と、スキーマ名（`Schema`）。 |
+| `INoticeSeenMarks`、`SeenAdvanceResult`、`NoticeReader` | `FlowHub.Notifications.Contracts/INoticeSeenMarks.cs` | public | 見る人（利用者の ID）ごとに、どこまで見たか（メッセージの番号）の窓口。`SeenUpToAsync`（読む。まだなければ 0）と `AdvanceAsync`（進める。前より小さければ戻さない。まだ知らせていない番号は `NotYetPosted`）。 |
+| `NotificationsDatabase` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | public | DB に残す置き場を開く入り口（`OpenAsync`）、どこまで見たかを開く入り口（`OpenSeenMarks`）と、スキーマ名（`Schema`）。 |
 | `InMemoryNotices` | `FlowHub.Notifications/InMemoryNotices.cs` | public | DB に残さない置き場を作る入り口（`Create`）と、残す件数の既定値（`DefaultCapacity` = 200）。テストと、DB を使わない組み立てのためです。 |
 | `NoticeBoard` | `FlowHub.Notifications/Application/NoticeBoard.cs` | internal | `INoticeBoard` の実装。番号の付け方と、残す件数の決まりを受け持ちます。 |
 | `INoticeRepository` | `FlowHub.Notifications/Application/NoticeBoard.cs` | internal | 残す先のポート（`LoadRecentAsync`、`AddAsync`）。 |
+| `NoticeSeenMarks`、`ISeenMarkRepository` | `FlowHub.Notifications/Application/NoticeSeenMarks.cs` | internal | `INoticeSeenMarks` の実装（まだ知らせていない番号までは進めない）と、残す先のポート。 |
+| `DbSeenMarkRepository` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | internal | どこまで見たかを DB に残す（前より大きいときだけ書く1つの更新にして、同時に届いても大きいほうを残す）。 |
 | `DbNoticeRepository`、`InMemoryNoticeRepository` | `FlowHub.Notifications/Infrastructure/DbNoticeRepository.cs` | internal | ポートの実装（DB と、何も残さないもの）。 |
-| `NotificationsDbContext`、`NoticeRow` | `FlowHub.Notifications/Infrastructure/NotificationsDbContext.cs` | internal | EF Core の DbContext と、テーブルの行。 |
+| `NotificationsDbContext`、`NoticeRow`、`SeenMarkRow` | `FlowHub.Notifications/Infrastructure/NotificationsDbContext.cs` | internal | EF Core の DbContext と、テーブルの行。 |
 
 - 値の検証：`Notice` は、番号が 1 以上で、見出しが空でないことを、作るときに確かめます。`PermissionAudience` は、パーミッションが空でないことを確かめます。残す件数は 1 以上です。
 - 時刻は、渡した `TimeProvider` から取ります。
@@ -39,13 +42,13 @@ flowchart LR
     end
 
     subgraph notifications["FlowHub.Notifications"]
-        Contracts["FlowHub.Notifications.Contracts<br/>INoticeBoard、Notice、NoticeAudience"]
-        Entry["入り口<br/>NotificationsDatabase.OpenAsync、InMemoryNotices.Create"]
-        Board["Application<br/>NoticeBoard、INoticeRepository"]
-        Repo["Infrastructure<br/>DbNoticeRepository / InMemoryNoticeRepository"]
+        Contracts["FlowHub.Notifications.Contracts<br/>INoticeBoard、Notice、NoticeAudience、<br/>INoticeSeenMarks"]
+        Entry["入り口<br/>NotificationsDatabase.OpenAsync、OpenSeenMarks、<br/>InMemoryNotices.Create"]
+        Board["Application<br/>NoticeBoard、INoticeRepository、<br/>NoticeSeenMarks、ISeenMarkRepository"]
+        Repo["Infrastructure<br/>DbNoticeRepository / InMemoryNoticeRepository、<br/>DbSeenMarkRepository"]
     end
 
-    DB[("スキーマ notifications<br/>notices")]
+    DB[("スキーマ notifications<br/>notices、seen_marks")]
     Browser["画面（メッセージの列）"]
 
     Events --> Subscribers
@@ -87,7 +90,7 @@ flowchart LR
     Screen --> U2
 ```
 
-- 「まだ見ていない／見た」は、ユーザーごとに画面の側で持ちます（このプロジェクトは持ちません）。画面は、どこまで見たかを番号（`Sequence`）で覚えます。
+- 「まだ見ていない／見た」は、見る人（利用者の ID）ごとに、どこまで見たか（番号 `Sequence`）をこのプロジェクトが DB に残します（どの端末でも同じ。再起動しても残る。2026-12-10 に決定）。まだ残していない人は 0 で、残っているものはすべて「まだ見ていない」です。前より小さい番号が届いても戻さず、まだ知らせていない番号までは進めません。利用者もロールも知らず、利用者の ID を文字で受け取るだけです。
 
 ## ドメインモデル
 

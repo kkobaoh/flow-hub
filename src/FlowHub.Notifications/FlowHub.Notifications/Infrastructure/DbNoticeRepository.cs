@@ -42,6 +42,22 @@ public static class NotificationsDatabase
         await board.LoadAsync(cancellationToken).ConfigureAwait(false);
         return board;
     }
+
+    /// <summary>
+    /// どこまで見たかを DB に残す置き場を開く（<see cref="OpenAsync"/> で DB を使える状態にしてから呼ぶ）。
+    /// </summary>
+    /// <param name="configure">DB の設定（<see cref="OpenAsync"/> と同じもの）。</param>
+    /// <param name="board">知らせの置き場（まだ知らせていない番号まで進めないため）。</param>
+    public static INoticeSeenMarks OpenSeenMarks(Action<DbContextOptionsBuilder> configure, INoticeBoard board)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(board);
+
+        var builder = new DbContextOptionsBuilder<NotificationsDbContext>();
+        configure(builder);
+        var options = builder.Options;
+        return new NoticeSeenMarks(new DbSeenMarkRepository(() => new NotificationsDbContext(options)), board);
+    }
 }
 
 /// <summary>知らせを残す先（DB）。</summary>
@@ -76,6 +92,50 @@ internal sealed class DbNoticeRepository(Func<NotificationsDbContext> createCont
         AdministratorsAudience => null,
         _ => throw new ArgumentOutOfRangeException(nameof(audience), audience, "知らない見せる相手です。"),
     };
+}
+
+/// <summary>どこまで見たかを残す先（DB）。</summary>
+internal sealed class DbSeenMarkRepository(Func<NotificationsDbContext> createContext) : ISeenMarkRepository
+{
+    public async Task<long> LoadAsync(NoticeReader reader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        await using var context = createContext();
+        var row = await context.SeenMarks.AsNoTracking().SingleOrDefaultAsync(s => s.Reader == reader.Value, cancellationToken).ConfigureAwait(false);
+        return row?.UpTo ?? 0; // まだ残していなければ、何も見ていない
+    }
+
+    public async Task<long> AdvanceAsync(NoticeReader reader, long upTo, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        await using var context = createContext();
+
+        // 前より大きいときだけ書く（同時に届いても、DB の1つの更新で大きいほうが残る）
+        await context.SeenMarks.Where(s => s.Reader == reader.Value && s.UpTo < upTo)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.UpTo, upTo), cancellationToken).ConfigureAwait(false);
+        if (!await context.SeenMarks.AnyAsync(s => s.Reader == reader.Value, cancellationToken).ConfigureAwait(false))
+        {
+            context.SeenMarks.Add(new SeenMarkRow { Reader = reader.Value, UpTo = upTo });
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateException)
+            {
+                // ほかの頼みが先に行を作ったときだけ、その行を前より大きいときだけ進め直す。行がなければ、ほかの失敗なので投げ直す
+                context.ChangeTracker.Clear();
+                if (!await context.SeenMarks.AnyAsync(s => s.Reader == reader.Value, cancellationToken).ConfigureAwait(false))
+                {
+                    throw;
+                }
+
+                await context.SeenMarks.Where(s => s.Reader == reader.Value && s.UpTo < upTo)
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.UpTo, upTo), cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return await LoadAsync(reader, cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>知らせを残す先（メモリーの中）。DB を使わないときに使う。残す件数は手元で決めるので、ここでは何も持たない。</summary>

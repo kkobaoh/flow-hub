@@ -17,12 +17,24 @@ internal sealed class NoticeRow
     public string Detail { get; set; } = string.Empty;
 }
 
+/// <summary>見る人ごとの、どこまで見たか。</summary>
+internal sealed class SeenMarkRow
+{
+    /// <summary>見る人（利用者の ID）。</summary>
+    public string Reader { get; set; } = string.Empty;
+
+    /// <summary>どこまで見たか（メッセージの番号）。</summary>
+    public long UpTo { get; set; }
+}
+
 /// <summary>
 /// 知らせの DB。スキーマは <see cref="NotificationsDatabase.Schema"/>。
 /// </summary>
 internal sealed class NotificationsDbContext(DbContextOptions<NotificationsDbContext> options) : DbContext(options)
 {
     public DbSet<NoticeRow> Notices => Set<NoticeRow>();
+
+    public DbSet<SeenMarkRow> SeenMarks => Set<SeenMarkRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -35,6 +47,12 @@ internal sealed class NotificationsDbContext(DbContextOptions<NotificationsDbCon
             entity.Property(n => n.Sequence).ValueGeneratedNever();
             entity.Property(n => n.Title).HasMaxLength(Notice.MaxTitleLength);
             entity.Property(n => n.Detail).HasMaxLength(Notice.MaxDetailLength);
+        });
+
+        modelBuilder.Entity<SeenMarkRow>(entity =>
+        {
+            entity.ToTable("seen_marks");
+            entity.HasKey(s => s.Reader);
         });
     }
 }

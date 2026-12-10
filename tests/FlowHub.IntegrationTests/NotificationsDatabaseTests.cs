@@ -42,4 +42,24 @@ public class NotificationsDatabaseTests
         Assert.Equal("中身3", reopened.Recent[0].Detail);
         Assert.Equal(new DateTimeOffset(2026, 11, 24, 9, 0, 0, TimeSpan.Zero), reopened.Recent[0].At);
     }
+
+    [Fact]
+    public async Task どこまで見たかを利用者ごとに残し戻さず読み直せる()
+    {
+        var options = LocalPostgres.Options();
+        await LocalPostgres.DropSchemaAsync(options, NotificationsDatabase.Schema, Token);
+        var board = await OpenAsync(options, capacity: 10);
+        for (var i = 1; i <= 3; i++)
+        {
+            await board.PostAsync($"知らせ{i}", string.Empty, NoticeAudience.Administrators, Token);
+        }
+
+        var seen = NotificationsDatabase.OpenSeenMarks(builder => Databases.Configure(builder, options, NotificationsDatabase.Schema), board);
+        Assert.Equal(new SeenAdvanceResult.Advanced(3), await seen.AdvanceAsync(new NoticeReader("alice"), 3, Token));
+        Assert.Equal(new SeenAdvanceResult.Advanced(3), await seen.AdvanceAsync(new NoticeReader("alice"), 1, Token));
+
+        var reopened = NotificationsDatabase.OpenSeenMarks(builder => Databases.Configure(builder, options, NotificationsDatabase.Schema), await OpenAsync(options, capacity: 10));
+        Assert.Equal(3, await reopened.SeenUpToAsync(new NoticeReader("alice"), Token));
+        Assert.Equal(0, await reopened.SeenUpToAsync(new NoticeReader("bob"), Token));
+    }
 }

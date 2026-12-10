@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
         '/devices': { target: api },
         '/consumables': { target: api },
         '/works': { target: api },
+        '/messages': { target: api },
       },
     },
   };
