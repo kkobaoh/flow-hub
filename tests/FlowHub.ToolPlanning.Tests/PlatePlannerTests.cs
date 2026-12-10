@@ -96,7 +96,7 @@ public class PlatePlannerTests
     {
         var decision = PlatePlanner.DecideRecovery(Recovery(ConsumableOrigin.Unknown), _ => 100);
 
-        Assert.Equal(new PlateRecoveryDecision.Wait(PlateWaitReason.ReturnStationUnknown), decision);
+        Assert.Equal(new PlateRecoveryDecision.Wait(PlateWaitReason.NoStationForKind), decision);
     }
 
     [Fact]

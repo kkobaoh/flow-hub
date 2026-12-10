@@ -225,14 +225,14 @@ public class WarningSubscriptionsTests
         var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.CarrierNotSet));
         var (_, held) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.HeldPlateUnreachable));
         var (_, unreachable) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.ReturnStationUnreachable));
-        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.ReturnStationUnknown));
+        var (_, unknown) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.NoStationForKind));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("プレートの搬送を頼めずに待っています", carrier.Title);
         Assert.Contains("キャリアの種類", carrier.Detail, StringComparison.Ordinal);
         Assert.Contains("積んだまま待ちます", held.Detail, StringComparison.Ordinal);
         Assert.Contains("どこも行けません", unreachable.Detail, StringComparison.Ordinal);
-        Assert.Contains("種類がわからず", unknown.Detail, StringComparison.Ordinal);
+        Assert.Contains("種類を扱うステーションがなく", unknown.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

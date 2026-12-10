@@ -289,8 +289,8 @@ public enum PlateWaitReason
     /// <summary>回収するプレートを返すステーションに、どこも行けない。</summary>
     ReturnStationUnreachable,
 
-    /// <summary>回収するプレートの消耗品の種類がわからず、返すステーションを決められない。</summary>
-    ReturnStationUnknown,
+    /// <summary>回収するプレートの消耗品の種類を扱うステーションがなく、返すステーションを決められない（2026-12-10 に、実際に出る場面に合わせて名前を直した）。</summary>
+    NoStationForKind,
 
     /// <summary>回収するプレートから、加工部に取り込んでいる消耗品がある（すべてプレートに戻るまで、回収を頼まない）。</summary>
     ItemsInProcessing,

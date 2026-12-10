@@ -491,7 +491,7 @@ public class ToolPlanningPlateRequestTests
 
         Assert.Empty(f.Dispatching.Orders);
         var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
-        Assert.Equal((Other, 1, PlateWaitReason.ReturnStationUnknown), (waiting.Device, waiting.Place, waiting.Reason));
+        Assert.Equal((Other, 1, PlateWaitReason.NoStationForKind), (waiting.Device, waiting.Place, waiting.Reason));
     }
 
     [Fact]

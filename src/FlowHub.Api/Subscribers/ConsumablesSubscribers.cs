@@ -293,7 +293,7 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
             PlateWaitReason.CarrierNotSet => "プレートを運ぶキャリアの種類を、まだ決めていません。消耗品の構成の画面で決めてください。",
             PlateWaitReason.HeldPlateUnreachable => "プレートを積んだまま止まった AGV から、届け先の装置にも、出したステーションにも行けません。行けるようになるまで、積んだまま待ちます。",
             PlateWaitReason.ReturnStationUnreachable => "回収するプレートを返すステーションに、どこも行けません。行けるようになるまで、回収を頼まずに待ちます。",
-            PlateWaitReason.ReturnStationUnknown => "回収するプレートの消耗品の種類がわからず、返すステーションを決められません。装置と記録を確かめてください。",
+            PlateWaitReason.NoStationForKind => "回収するプレートの消耗品の種類を扱うステーションがなく、返すステーションを決められません。ステーションの扱う消耗品の種類を確かめてください。",
             PlateWaitReason.ItemsInProcessing => "回収するプレートから、加工部に取り込んでいる消耗品があります。すべてプレートに戻るまで、回収を頼まずに待ちます。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };

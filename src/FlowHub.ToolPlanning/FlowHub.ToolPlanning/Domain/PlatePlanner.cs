@@ -93,6 +93,6 @@ internal static class PlatePlanner
             return new PlateRecoveryDecision.ReturnTo(choice);
         }
 
-        return new PlateRecoveryDecision.Wait(recovery.Handling.Count == 0 ? PlateWaitReason.ReturnStationUnknown : PlateWaitReason.ReturnStationUnreachable);
+        return new PlateRecoveryDecision.Wait(recovery.Handling.Count == 0 ? PlateWaitReason.NoStationForKind : PlateWaitReason.ReturnStationUnreachable);
     }
 }
