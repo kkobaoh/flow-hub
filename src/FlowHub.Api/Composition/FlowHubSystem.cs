@@ -368,11 +368,6 @@ internal sealed partial class FlowHubSystem : IDisposable
         _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() : [];
 
     /// <summary>
-    /// 処理のあとの後始末。たまったイベントを届けてから、画面へ様子を送る（変わっていれば）。
-    /// HTTP のリクエスト、シミュレーターの通知、交通整理のタイマーのあとは、すべてここを通す。
-    /// 失敗したら、ログに残して画面で知らせ、例外は外へ出さない（画面の操作は結果を先に返しているため。基本の原則5）。
-    /// </summary>
-    /// <summary>
     /// 組み立てたあとに、イベントの購読を足す。構成を比べるシミュレーション（tools/FlowHub.LayoutSimulator）が、数字を集めるために使う。
     /// コンテキストの購読は、ここではなく、コンテキストごとの Subscriptions.cs に書く。
     /// </summary>
@@ -393,6 +388,11 @@ internal sealed partial class FlowHubSystem : IDisposable
     public void UseWorkEquipmentTimings(Func<DeviceSerialNumber, TimeSpan> processingTime, Func<LoaderSerialNumber, TimeSpan> takeOutTime) =>
         (_partners as SimulatedPartners ?? throw new InvalidOperationException("ワークの装置とローダーの仮の相手がありません。")).UseWorkEquipmentTimings(processingTime, takeOutTime);
 
+    /// <summary>
+    /// 処理のあとの後始末。たまったイベントを届けてから、画面へ様子を送る（変わっていれば）。
+    /// HTTP のリクエスト、シミュレーターの通知、交通整理と配車のタイマーのあとは、すべてここを通す。
+    /// 失敗したら、ログに残して画面で知らせ、例外は外へ出さない（画面の操作は結果を先に返しているため。基本の原則5）。
+    /// </summary>
     public Task AfterWorkAsync(CancellationToken cancellationToken) =>
         AfterWorkFailures.RunAsync(DeliverAndPublishAsync, Notices, _logger, cancellationToken);
 
@@ -405,10 +405,6 @@ internal sealed partial class FlowHubSystem : IDisposable
         }
     }
 
-    /// <summary>
-    /// HTTP の窓口と、画面とつなぐハブ（<c>/hubs/screen</c>）を開く。リクエストを処理し終えたら、後始末をする。
-    /// </summary>
-    /// <remarks>先に <see cref="AddScreenServices"/> でサービスを登録しておく。</remarks>
     /// <summary>画面からの操作（状態を変える頼み）か。ログインと、画面とのつながり（ハブ）は除く。</summary>
     internal static bool IsScreenOperation(HttpRequest request) =>
         !HttpMethods.IsGet(request.Method)
@@ -416,6 +412,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         && !request.Path.StartsWithSegments("/identity", StringComparison.Ordinal)
         && !request.Path.StartsWithSegments("/hubs", StringComparison.Ordinal);
 
+    /// <summary>
+    /// HTTP の窓口と、画面とつなぐハブ（<c>/hubs/screen</c>）を開く。リクエストを処理し終えたら、後始末をする。
+    /// </summary>
+    /// <remarks>先に <see cref="AddScreenServices"/> でサービスを登録しておく。</remarks>
     public void MapEndpoints(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
