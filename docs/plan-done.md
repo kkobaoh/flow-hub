@@ -499,3 +499,15 @@ PL-2a〜PL-4a（消耗品の種類と加工の種類、プレートの置き場�
 | RV-12 パーミッションの名前の定数 | Identity の Contracts に定数（`PermissionName`）を置き、Api の直書き 149 行を置き換えた。定数がパーミッションの一覧と過不足なく合うことをテストで守る | 済み（2026-12-10） |
 | RV-13 テストの偽物を寄せる | テストプロジェクトごとに、偽物と準備を `TestDoubles.cs` と小道具（`TrafficFactory`、`ConsumablesFixture`、`WorkSite`、`FlowHubSystemTestBase` など）に寄せ、自前の時計を `FakeTimeProvider` に置き換えた。実時間の待ちは、合図を待つ形にした（ロックを持ったまま通信する誤りで止まり続けないよう、合図の待ちには実時間の上限を残す）。`DispatchingServiceTests` と `FlowHubSystemTests` は主題ごとのファイルに分けた | 済み（2026-12-10） |
 | RV-14 残せなかったときのテスト | 保存に失敗したら手元を変えないことのテストと、分岐のテストの抜けを足した（テストは 2037 件から 2269 件）。Gateway のテストは、偽物の交通整理を相手に、通知を写して渡す形を表で確かめる形に置き換えた（本物とつなぐテストは6件を残す）。見つけた不具合：交通整理の `SetHasTransport` と `SetEvacuationEnabled` が、計画を立て直して渡した区間の番号を保存しなかった。テストで再現してから直した | 済み（2026-12-10） |
+| RV-15 交通整理の分割 | `TrafficService` から、全台の計画（`FleetPlanning`）、待ちの輪の見張り（`WaitCycleWatch`）、充電の見張り（`ChargingWatch`）、タイマーの包み（`TrafficTimers`）、今のマップ（`TrafficMap`）を分けた。計画での役と順番を Domain の `FleetPlanOrder` に出した | 済み（2026-12-10） |
+| RV-16 配車の分割 | AGV の台帳（`AgvLedger`）、一覧（`DispatchingListings`）、充電の調整（`ChargingCoordinator`）、タイマー（`TransferOverdueTimers`）、イベントの公開（`DispatchingNotices`）を分けた。`AgvDispatch` の状態をメソッドに閉じた | 済み（2026-12-10） |
+| RV-17 消耗品の管理の分割 | ステーションとのやり取りを `StationDesk` に集め、`ConsumablesService` を状態（`ConsumablesState`）と役割ごとのクラスに分けた | 済み（2026-12-10） |
+| RV-18 消耗品の搬送計画 | プレートの計画（`PlatePlanner`）と取りやめるかの判断（`UnneededRequests`）を Domain に出した | 済み（2026-12-10） |
+| RV-19 ワークの管理の分割 | `WorkLedger` の判断を Domain へ出し、ロックと後始末を `ChangeAsync` 1つにした。受け入れる相手の種類の扱いを `AcceptorKind` に寄せ、`switch` をなくした。`ReplanAsync` の判断を `WorkReplanner` に出した | 済み（2026-12-10） |
+| RV-20 組み立て | 仮の相手を「外の相手の組」（`IExternalPartners`、`SimulatedPartners`）に切り出した（組を選ぶ設定は足していない）。画面へ送る様子を一覧（`ScreenTopics`）で回す。購読者をコンテキストごとのファイルに分けた | 済み（2026-12-10） |
+| RV-21 画面 | 様子の種類を1つの表（`snapshotKinds.ts`）にした。モックはサーバーと同じ形の JSON を作り `parse…` を通す。`ToolSettingsPage` をタブごとの部品に分け、操作を `onOperate(command)` 1つにした | 済み（2026-12-10） |
+| RV-22 そのほか | Equipment の3種類の書き写しを共通にした（`PartnerKind`）。Identity の窓口を役割ごとに分けた。PathPlanning の `Run` を段階ごとに分けた（計画の結果は 5000 通りで前と同じ）。Map の写しを `DraftCopies`・`MapRows` にまとめた。開発の道具の指摘のうち、振る舞いを変えないもの | 済み（2026-12-10） |
+| RV-23 消耗品の受け渡しの完了を残せなかったとき | 所在を完了の前に戻して例外を返す。許可は出したままにし、同じ完了がもう一度届いたら、はじめから扱う（`ConsumablesState.SaveOrRollBack`、`ConsumableLedger.Capture`・`RollBack`） | 済み（2026-12-10） |
+| RV-24 待つわけの名前 | `PlateWaitReason.ReturnStationUnknown` を、実際に出る場面に合わせて `NoStationForKind` にし、説明と画面の文を直した | 済み（2026-12-10） |
+| RV-25 公開とキャリアの高さ | 受け渡しパネルでなくなるパネルの高さを先に消してから版を残す。消せなければ公開しない | 済み（2026-12-10） |
+| RV-26 イベントの配達とシミュレーターの補充 | 購読者を作れなかったときも処理の失敗と同じに集める。シミュレーターは、補充を入れるステーションがなければ、わけを警告のログに残す | 済み（2026-12-10） |
