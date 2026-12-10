@@ -177,7 +177,7 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
 
         var completed = await state.LockedAsync(() =>
         {
-            if (!state.Pending.Remove(transport, out var pending))
+            if (!state.Pending.TryGetValue(transport, out var pending))
             {
                 if (state.CompletedTransfers.Contains(transport))
                 {
@@ -188,20 +188,29 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
                 throw new InvalidOperationException($"搬送 {transport} には、受け渡しの許可を出していません。");
             }
 
-            state.CompletedTransfers.Add(transport);
-
             var unknown = transferred.Where(id => !state.Ledger.Contains(id)).ToArray();
+            var known = transferred.Except(unknown).ToArray();
 
-            foreach (var id in transferred.Except(unknown))
+            // 所在を変えて、その場で DB に残す。残せなければ、所在を戻して例外を返す。許可は出したままなので、
+            // 同じ完了がもう一度届いたら、はじめから扱う（2026-12-10 に決定）
+            state.SaveOrRollBack(known, () =>
             {
-                var location = pending.LocationAfter(transport, id);
-                state.Put(state.Ledger[id] with { Location = location });
-                state.NoteArrival(id, location);
-                if (pending.IsAtDevice)
+                foreach (var id in known)
                 {
-                    state.Ledger.ForgetAfterDeviceTransfer(pending.Side, id);
+                    var location = pending.LocationAfter(transport, id);
+                    state.Put(state.Ledger[id] with { Location = location });
+                    state.NoteArrival(id, location);
+                    if (pending.IsAtDevice)
+                    {
+                        state.Ledger.ForgetAfterDeviceTransfer(pending.Side, id);
+                    }
                 }
-            }
+
+                return known.Length;
+            });
+
+            state.Pending.Remove(transport);
+            state.CompletedTransfers.Add(transport);
 
             // できる前に積んだプレートは、積んだものが中身（食い違いにはしない）
             var expected = pending.Plate is not null && pending.Side == TransferSide.Load && pending.Expected.Count == 0 ? transferred : pending.Expected;

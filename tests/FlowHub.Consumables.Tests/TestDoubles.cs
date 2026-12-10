@@ -208,8 +208,21 @@ internal sealed class RecordingPersistence : IConsumablesPersistence
 
     public void DeletePlacedPlate(DeviceSerialNumber device, int place) => Calls.Add($"placed- {device} {place}");
 
+    /// <summary>保存を失敗させる消耗品（失敗させるあいだ、ここに入れておく）。</summary>
+    public HashSet<ConsumableId> FailOnConsumables { get; } = [];
+
+    /// <summary>保存できた消耗品の記録（保存した順）。</summary>
+    public List<StoredConsumable> SavedConsumables { get; } = [];
+
     public void SaveConsumable(StoredConsumable record)
     {
+        ArgumentNullException.ThrowIfNull(record);
+        if (FailOnConsumables.Contains(record.Id))
+        {
+            throw new InvalidOperationException("保存できません。");
+        }
+
+        SavedConsumables.Add(record);
     }
 
     public void DeleteConsumable(ConsumableId id)

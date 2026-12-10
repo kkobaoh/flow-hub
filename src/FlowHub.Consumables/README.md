@@ -419,6 +419,7 @@ classDiagram
 
 - ロックは `ConsumablesState` の `_gate`（`SemaphoreSlim`）の1つだけです。どの役割も、`ConsumablesState` の `Locked`・`LockedAsync` を通ってロックを取ります（構成を変えるときは、`ConfigurationEditor.ChangeConfigurationAsync` が `LockedAsync` を使います）。
 - ロックを外すところは `ConsumablesState.ReleaseGate` の1か所です。外す前に、ロックの中で変わった消耗品（台帳の `TakeChanged`）と補充待ちを、まとめて保存します。構成とプレートの記録は、変えるその場で保存してから、メモリーに反映します（プレートの頼みは `Apply` の1か所）。
+- 受け渡しの完了だけは、所在を変えたその場で保存します（`ConsumablesState.SaveOrRollBack`）。保存できなければ、台帳の中身を変える前に戻し（`ConsumableLedger.Capture`・`RollBack`）、これまでの動きも書かずに例外を返します。許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱います（2026-12-10 に決定）。
 - 外への通信は、ロックの中では決めるだけにして（`OutboundCall` をためる）、ロックを外してから `SendAsync` で送ります。時間切れは `ExternalCallTimeout` で、`TimeProvider` のタイマーで切ります。
 - イベントは、ロックを外してから公開します。保存が先、イベントがあとです。
 - ロックを取る順番は、搬送計画 → 消耗品の管理 → Equipment・配車です。構成を変えるときだけ、ロックの中で Equipment の登録へ書くのを待ちます。頼み直しのときは、ロックの中で配車の状態（`TransferReadinessOf`）を読みます。

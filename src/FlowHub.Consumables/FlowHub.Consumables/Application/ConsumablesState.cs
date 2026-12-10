@@ -22,6 +22,9 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    /// <summary>DB に残せたら書く、これまでの動き（<see cref="SaveOrRollBack{T}"/> のあいだだけ、ためる）。</summary>
+    private List<ConsumableHistoryEntry>? _deferredHistory;
+
     /// <summary>今の時刻のもと。</summary>
     public TimeProvider Time { get; } = time;
 
@@ -151,26 +154,72 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     {
         try
         {
-            foreach (var id in Ledger.TakeChanged().Concat(Replenishment.TakeChangedConsumables()).Distinct())
-            {
-                if (Ledger.RecordOf(id, Replenishment.IsArrivedUnregistered(id)) is { } record)
-                {
-                    Persistence.SaveConsumable(record);
-                }
-                else
-                {
-                    Persistence.DeleteConsumable(id);
-                }
-            }
-
-            foreach (var outstanding in Replenishment.TakeChangedOutstanding())
-            {
-                Persistence.SaveOutstandingReplenishment(outstanding.Variety, outstanding.Count);
-            }
+            SaveChanged();
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>ロックの中で変わった消耗品と補充待ちを、DB に残す。</summary>
+    private void SaveChanged()
+    {
+        foreach (var id in Ledger.TakeChanged().Concat(Replenishment.TakeChangedConsumables()).Distinct())
+        {
+            if (Ledger.RecordOf(id, Replenishment.IsArrivedUnregistered(id)) is { } record)
+            {
+                Persistence.SaveConsumable(record);
+            }
+            else
+            {
+                Persistence.DeleteConsumable(id);
+            }
+        }
+
+        foreach (var outstanding in Replenishment.TakeChangedOutstanding())
+        {
+            Persistence.SaveOutstandingReplenishment(outstanding.Variety, outstanding.Count);
+        }
+    }
+
+    /// <summary>
+    /// 消耗品の記録を変えて、その場で DB に残す（ロックの中で呼ぶ）。残せなかったら（変える途中で失敗しても）、
+    /// <paramref name="touched"/> の台帳の中身を変える前に戻して、例外をそのまま返す。これまでの動きは、残せたときだけ書く
+    /// （受け渡しの完了を残せなかったとき。docs/domain.md。2026-12-10 に決定）。
+    /// </summary>
+    /// <param name="touched">変えるかもしれない消耗品（戻す範囲）。</param>
+    /// <param name="change">台帳だけを変える処理（ほかの状態や外への通信は変えない）。</param>
+    public T SaveOrRollBack<T>(IEnumerable<ConsumableId> touched, Func<T> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var memento = Ledger.Capture(touched);
+        List<ConsumableHistoryEntry> history = [];
+        _deferredHistory = history;
+        try
+        {
+            T result;
+            try
+            {
+                result = change();
+                SaveChanged();
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                Ledger.RollBack(memento); // 戻した中身は、ロックを外すときに残し直す
+                throw;
+            }
+
+            if (history.Count > 0)
+            {
+                History.Append(history);
+            }
+
+            return result;
+        }
+        finally
+        {
+            _deferredHistory = null;
         }
     }
 
@@ -355,7 +404,16 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     {
         var at = Time.GetUtcNow();
         var entries = changes.Select(change => new ConsumableHistoryEntry(id, at, change)).ToArray();
-        if (entries.Length > 0)
+        if (entries.Length == 0)
+        {
+            return;
+        }
+
+        if (_deferredHistory is { } deferred)
+        {
+            deferred.AddRange(entries);
+        }
+        else
         {
             History.Append(entries);
         }
