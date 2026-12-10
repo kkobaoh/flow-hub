@@ -228,6 +228,12 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
                 return known.Length;
             });
 
+            // ステーションで降ろしたら、在庫が増えたので、また頼める（所在を残せたあとで）
+            foreach (var id in known)
+            {
+                state.NoteStockArrivedAt(pending.LocationAfter(transport, id));
+            }
+
             state.Pending.Remove(transport);
             state.CompletedTransfers.Add(transport);
 

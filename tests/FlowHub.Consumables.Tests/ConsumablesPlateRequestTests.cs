@@ -146,6 +146,83 @@ public class ConsumablesPlateRequestTests
         Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
     }
 
+    /// <summary>S1 に A-1 と空のプレート1枚を置き、置き場所1のプレートを S1 に頼んで、作れないと応答させる（S1 は候補から外れる）。</summary>
+    private static async Task<Fixture> RefusedAtNearAsync()
+    {
+        var f = Setup();
+        Stock(f, Near, CutterA, "A-1");
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
+        await SetAsync(f, (1, CutterA, 1));
+        var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
+        await f.Service.ReportPlateAnswerAsync(id, PlateAnswer.CannotMake, None);
+        Assert.Empty(f.Service.PlateStationCandidates(Need(f, 1)));
+        return f;
+    }
+
+    [Fact]
+    public async Task 作れないと応答したステーションに記録のある消耗品を読み取ったらまた頼める()
+    {
+        var f = await RefusedAtNearAsync();
+        Stock(f, Far, CutterA, "A-9");
+
+        await f.Service.ReportReadAtStationAsync(Near, new ConsumableId("A-9"), None);
+
+        Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
+    }
+
+    [Fact]
+    public async Task 作れないと応答したステーションで要確認の消耗品を直したらまた頼める()
+    {
+        var f = Setup();
+        Stock(f, Near, CutterA, "A-1");
+        await f.Service.ReportReadAtStationAsync(Near, new ConsumableId("U-1"), None); // 未登録の ID として入る（要確認）
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
+        await SetAsync(f, (1, CutterA, 1));
+        var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
+        await f.Service.ReportPlateAnswerAsync(id, PlateAnswer.CannotMake, None);
+        Assert.Empty(f.Service.PlateStationCandidates(Need(f, 1)));
+
+        await f.Service.CorrectAtStationAsync(new ConsumableId("U-1"), CutterA, ConsumableCondition.New, new OperatorName("tester"), None);
+
+        Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
+    }
+
+    [Fact]
+    public async Task 作れないと応答したステーションに手入力で消耗品を登録したらまた頼める()
+    {
+        var f = await RefusedAtNearAsync();
+
+        await f.Service.RegisterManuallyAsync(new ConsumableId("A-9"), CutterA, ConsumableCondition.New, new AtStation(Near), new OperatorName("tester"), None);
+
+        Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
+    }
+
+    [Fact]
+    public async Task 作れないと応答したステーションへ手入力で消耗品を直したらまた頼める()
+    {
+        var f = await RefusedAtNearAsync();
+        Stock(f, Far, CutterA, "A-9");
+
+        await f.Service.EditManuallyAsync(new ConsumableId("A-9"), CutterA, ConsumableCondition.New, new AtStation(Near), new OperatorName("tester"), None);
+
+        Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
+    }
+
+    [Fact]
+    public async Task 作れないと応答したステーションで消耗品を降ろし終えたらまた頼める()
+    {
+        var f = await RefusedAtNearAsync();
+        var transport = new TransportId(50);
+        var carried = new ConsumableId("A-9");
+        f.Service.RegisterConsumable(carried, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(transport));
+        await f.Service.OnTransferPermissionRequestedAsync(
+            new TransferPermissionRequested(EventMetadata.Start("test", f.Time), transport, ConsumablesService.Requester, [carried.Value], Endpoints.Station(Near), TransferSide.Unload), None);
+
+        await f.Service.ReportTransferCompletedAsync(transport, [carried], None);
+
+        Assert.Equal([Near], f.Service.PlateStationCandidates(Need(f, 1)).Select(c => c.Station));
+    }
+
     [Fact]
     public async Task 応答もできた知らせもなく5分たったら1回だけ知らせ作れると応答があれば知らせない()
     {

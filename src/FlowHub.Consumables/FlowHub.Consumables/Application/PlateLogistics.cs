@@ -259,7 +259,7 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             state.PlatePlaces.ClearWaiting(request.Device, request.Place);
 
             // ステーションへ返した：頼みを終える。在庫が増えたので、そのステーションにまた頼める（空のプレートの枚数は、ステーションの知らせを待つ）
-            stationDesk.NoteStockArrived(station);
+            state.NoteStockArrived(station);
             stationDesk.Apply(state.PlateRequests.Close(plate));
             return;
         }

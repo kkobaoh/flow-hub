@@ -72,6 +72,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
                 : NeedsCheckReason.NotNeeded;
             state.Put(consumable with { Location = location, Check = check });
             state.NoteArrival(id, location);
+            state.NoteStockArrived(station); // 在庫が増えたので、また頼める
             state.Ledger.ReleaseAll(id);
             return new NotificationReport(lost ? [] : [id]);
         }, cancellationToken).ConfigureAwait(false);
@@ -111,6 +112,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
                 state.Replenishment.NoteReplenished(variety);
             }
 
+            state.NoteStockArrived(at.Station); // 届けられる在庫が増えたので、また頼める
             return at.Station;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -188,7 +190,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
     /// </summary>
     private void RegisterArrival(ConsumableId id, AtStation location)
     {
-        NoteStockArrived(location.Station); // 在庫が増えたので、また頼める
+        state.NoteStockArrived(location.Station); // 在庫が増えたので、また頼める
         if (state.Replenishment.TakeExpected(id, out var variety))
         {
             state.Persistence.RemoveExpectedArrival(id);
@@ -581,15 +583,6 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             {
                 StartAnswerTimer(request);
             }
-        }
-    }
-
-    /// <summary>ステーションに在庫が増えた。作れないと応答していたら、また頼めるようにして残す（ロックの中で呼ぶ）。</summary>
-    public void NoteStockArrived(StationSerialNumber station)
-    {
-        if (state.StationPlates.NoteStockArrived(station))
-        {
-            state.Persistence.DeleteRefusedStation(station);
         }
     }
 

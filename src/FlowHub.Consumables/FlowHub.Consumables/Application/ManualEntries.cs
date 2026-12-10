@@ -52,6 +52,7 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
             state.Ledger.Put(new ConsumableItem(id, variety, kind, condition, location));
             state.Record(id, [new ManuallyRegistered(by, variety, condition, location)]);
             state.NoteArrival(id, location);
+            state.NoteStockArrivedAt(location); // ステーションに登録したら、在庫が増えたので、また頼める
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 
@@ -94,6 +95,7 @@ internal sealed class ManualEntries(ConsumablesState state, ConsumablesOutbound 
                 state.NoteArrival(id, location);
             }
 
+            state.NoteStockArrivedAt(location); // ステーションのものを直したら（要確認を外した、品種を直した、など）、届けられる在庫が増えうるので、また頼める
             return ManualEntryResult.Saved;
         }, cancellationToken).ConfigureAwait(false);
 

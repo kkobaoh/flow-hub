@@ -379,6 +379,27 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     public void NoteArrival(ConsumableId id, ConsumableLocation location) => Ledger.NoteArrival(id, location, Time.GetUtcNow());
 
     /// <summary>
+    /// ステーションに在庫が増えた（入庫、読み取り、降ろした完了、要確認を直した、手入力）。プレートを作れないと応答していたら、
+    /// また頼めるようにして残す（docs/domain.md「在庫が増えるまで」。ロックの中で呼ぶ）。
+    /// </summary>
+    public void NoteStockArrived(StationSerialNumber station)
+    {
+        if (StationPlates.NoteStockArrived(station))
+        {
+            Persistence.DeleteRefusedStation(station);
+        }
+    }
+
+    /// <summary>その所在がステーションなら、そのステーションに在庫が増えたものとする（<see cref="NoteStockArrived"/>。ロックの中で呼ぶ）。</summary>
+    public void NoteStockArrivedAt(ConsumableLocation location)
+    {
+        if (location is AtStation at)
+        {
+            NoteStockArrived(at.Station);
+        }
+    }
+
+    /// <summary>
     /// 消耗品の様子を置き換え（なければ加え）、変わり方（所在、新品・中古品、入れ先のスロット、要確認）を、これまでの動きに残す。
     /// 手入力のように、何をしたかを別に残すときは使わない。
     /// </summary>
