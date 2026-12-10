@@ -35,7 +35,7 @@ internal sealed class ChargingWatch(
                 {
                     entry.ParkedOnChargingPinSince = now;
                     entry.ChargeTimer?.Dispose();
-                    entry.ChargeTimer = timers.Start(options.ChargeStartGrace, OnChargeTimer);
+                    entry.ChargeTimer = timers.Start($"充電ピンに止まって決まった時間がたったときの確かめ（{id}）", options.ChargeStartGrace, OnChargeTimer);
                 }
             }
             else

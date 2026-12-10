@@ -169,6 +169,9 @@ flowchart TD
 
 どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をし、ロックを外してから、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
 
+- タイマーの処理は、だれも待たずに走ります（投げっぱなし）。処理で起きた例外は、組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理か（`Start` に渡した名前）を添えて渡します。組み立ては、ログと画面で知らせます（イベントを受けた処理の失敗と同じ扱い。自動ではやり直しません）。状態は、処理の中で変えたところまでのままです。口をつないでいなければ、例外はタイマーの処理のタスクに残ります。
+- 走っているタイマーの処理は `TrafficTimers` が覚えていて、`WhenTimersIdleAsync` で、すべて終わるまで待てます（テストや、時刻を手で進めるシミュレーションのため）。
+
 | タイマー | 持ち主 | 時間（既定） | あとにすること | すること |
 |---|---|---|---|---|
 | 緊急停止が長引いた | AGV ごと（`TrafficService`） | `EmergencyStopReplanDelay`（1分） | 立て直したら `CompleteAndDispatch`、もう再開していたら `Nothing` | その AGV を障害物にして、計画を立て直します。 |

@@ -68,7 +68,7 @@ internal sealed class WaitCycleWatch(
     private void StartTimer()
     {
         _timer?.Dispose();
-        _timer = timers.Start(options.WaitCycleDelay, OnTimer);
+        _timer = timers.Start("待ちの輪が続いたときの見張り", options.WaitCycleDelay, OnTimer);
     }
 
     /// <summary>

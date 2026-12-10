@@ -395,6 +395,16 @@ public sealed class TrafficService : ITrafficService, IDisposable
         _afterBackgroundWork = afterBackgroundWork;
     }
 
+    /// <summary>
+    /// タイマーの処理（緊急停止が長引いた、充電ピンに止まって決まった時間がたった、待ちの輪が続いた）で起きた例外を渡す口をつなぐ
+    /// （組み立てが、ログと画面で知らせる処理を渡す。自動ではやり直さない）。
+    /// </summary>
+    /// <param name="onFailure">どの処理か（人が読む名前）と、起きた例外を受け取る。</param>
+    public void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _timers.AttachFailures(onFailure);
+
+    /// <summary>今走っているタイマーの処理が、すべて終わるまで待つ（テストや、時刻を手で進めるシミュレーションのため）。</summary>
+    public Task WhenTimersIdleAsync() => _timers.WhenIdleAsync();
+
     // ---- 配車などからの頼み ----
 
     /// <summary>
@@ -1169,7 +1179,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
     private void StartStopTimer(AgvEntry entry)
     {
         entry.StopTimer?.Dispose();
-        entry.StopTimer = _timers.Start(_planning.EmergencyStopReplanDelay, () => OnStoppedLong(entry));
+        entry.StopTimer = _timers.Start($"緊急停止が長引いたときの計画の立て直し（{entry.Travel.Id}）", _planning.EmergencyStopReplanDelay, () => OnStoppedLong(entry));
     }
 
     /// <summary>

@@ -74,6 +74,15 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         init => _transferTimers.After = value;
     }
 
+    /// <summary>
+    /// タイマーの処理（受け渡しが終わらないかの確かめ）で起きた例外を渡す口をつなぐ（組み立てが、ログと画面で知らせる処理を渡す。自動ではやり直さない）。
+    /// </summary>
+    /// <param name="onFailure">どの処理か（人が読む名前。搬送の一連の流れの ID を含む）と、起きた例外を受け取る。</param>
+    public void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _transferTimers.AttachFailures(onFailure);
+
+    /// <summary>今走っているタイマーの処理が、すべて終わるまで待つ（テストや、時刻を手で進めるシミュレーションのため）。</summary>
+    public Task WhenTimersIdleAsync() => _transferTimers.WhenIdleAsync();
+
     public void Dispose()
     {
         _transferTimers.Dispose();
