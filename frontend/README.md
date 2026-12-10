@@ -78,7 +78,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
 
 ## 図（システム構成、ユースケース、ドメインモデル、オブジェクト）
 
-運用・保守・管理者が使う画面の、くわしい説明です。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../docs/screens.md) にあります。2026-12-09 時点のコードから描いています。
+運用・保守・管理者が使う画面の、くわしい説明です。様子はサーバーから SignalR で受け取り、操作は HTTP の窓口へ送ります。画面の仕様は [screens.md](../docs/screens.md) にあります。2026-12-10 時点のコードから描いています。
 
 - 置き場所：`frontend/`
 - 流し方は「[使い方](#使い方)」、サーバーとのつなぎ方は「[サーバーとのつながり](#サーバーとのつながり)」、本物とモックの切り替えは「[通信の部品とモック](#通信の部品とモック)」にあります。ここでは、中の作りを書きます。
@@ -93,8 +93,8 @@ flowchart LR
         Main["main.tsx<br/>（/setup、/login、業務の画面のどれを開くかを選ぶ）"]
         Services["app/services<br/>loadServices（本物かモックかを1か所で決める）、<br/>mock（mockLink、mockWorld、mockSnapshots、mockIdentity）"]
         App["app<br/>App、router、screens、lazyPages、layouts（AppHeader、<br/>MainLayout、ConnectionBanner、StaleNotice）"]
-        Realtime["app/realtime<br/>ServerLink（ポート）、signalRLink、useServer"]
-        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings・UserDirectory（Users）・<br/>UserLogin・Setup（FirstAdministrator）"]
+        Realtime["app/realtime<br/>ServerLink（ポート）、snapshotKinds（様子の種類の表）、<br/>signalRLink、useServer"]
+        Pages["pages<br/>Map・Dispatch・Devices・Station・Consumables・Works・<br/>MapEdit・Fleet・ToolSettings（tool-settings のタブ）・<br/>UserDirectory（Users）・UserLogin・Setup（FirstAdministrator）"]
         Features["features<br/>alarm・auth・dispatch・fleet・routing・<br/>system・tool・user-management・work"]
         Shared["shared<br/>api（CSRF つきの送り方、ログインの見張り）、<br/>components、realtime（番号つきの様子）、utils"]
     end
@@ -131,7 +131,7 @@ flowchart LR
 | フォルダー | 受け持つこと | 知らないこと |
 | --- | --- | --- |
 | `app/` | 組み立て。`App.tsx` が、本人情報を読み、`useServer` で様子を持ち、様子を画面の引数の形に直し、画面の操作を `ServerLink` へつなぎます。`router.ts` は URL の `#` のあとを画面に直し、`screens.ts` は画面のキー・題・開くためのパーミッションを持ちます。 | 画面の中の見た目と、入力の確かめ |
-| `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
+| `pages/` | 画面1枚ぶんの部品。引数で様子と `permissions` と `offline` を受け取り、操作は `Promise<string \| null>`（断られた理由の文。受け付けたら null）を返す関数で受け取ります。ダイアログを開いているか、送っている途中か、などの画面の中の状態を持ちます。大きな画面は、下のフォルダーに部品を分けます（消耗品の構成は `pages/tool-settings/` にタブごとの部品）。 | 通信（`ServerLink`）。ユーザーとロールの管理だけは、`IdentityContext` のポートを自分で呼びます。 |
 | `features/` | 業務ごとの部品と判断。`api/` に、サーバーの形の読み方（`parse…`）、操作の送り方（`send…`、`…Request`）、結果の文（`…Notice`）を置きます。その外に、描かずに試せる判断の関数（`config.ts` の「保存できない理由」、`agv.ts` の標示灯の色、`viewport.ts` の拡大と位置など）と、業務の部品（`AgvCard`、`MapCanvas`、`MessageRail` など）を置きます。 | `app/` と `pages/`（参照しません） |
 | `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`utils/`。 | `features/`（参照しません） |
 | `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
@@ -142,6 +142,8 @@ flowchart LR
 #### 様子の受け方
 
 サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 10 個です（`SnapshotKind`）。
+
+種類は、`app/realtime/snapshotKinds.ts` の **表（`SNAPSHOT_KINDS`）1つ** にまとめています。種類ごとに、読み方（`parse…`）、画面に出す名前（「最新ではない」の知らせ）、ログに出す名前を持ちます。受け取り（`signalRLink`、モック）、持ち方（`useServer`）、知らせ（`StaleNotice`）、偽物のつながり（`createFakeLink` の `emit…`）は、この表を回します。種類を足すときは、表と `SnapshotTypes` に1行ずつ足し、`ServerView` を使う画面を直します。受け取り口の名前は、種類の名前から決まります（`agvs` なら `onAgvs`。`ServerView` では、運転状態だけ `status` の名前で持ちます）。
 
 | 種類 | 中身 | 読み方（`features/`） | 主に使う画面 |
 | --- | --- | --- | --- |
@@ -158,9 +160,9 @@ flowchart LR
 
 届いてから画面に出るまでの流れです。
 
-1. `signalRLink.ts` が、ハブ（`/hubs/screen`）から種類の名前ごとに受け取ります。
+1. `signalRLink.ts` が、ハブ（`/hubs/screen`）から種類の名前ごとに受け取り、`deliverSnapshot`（`snapshotKinds.ts`）へ渡します。
 2. その種類の `parse…` が、形を確かめて、画面の型にします（日時は `Date` に、言葉は決まった候補だけに）。形が正しくなければ例外にします。
-3. 例外になったら、その様子は使わず、`onUnreadable(種類)` で知らせます。`useServer` が「最新ではない種類」に加え、`StaleNotice` が帯の下に出します。同じ種類の正しい様子が届いたら外します。
+3. 例外になったら、その様子は使わず、ログに残して、`onUnreadable(種類)` で知らせます。`useServer` が「最新ではない種類」に加え、`StaleNotice` が帯の下に出します。同じ種類の正しい様子が届いたら外します。
 4. 正しければ、`useServer` が `receiveSnapshot`（`shared/realtime/versioned.ts`）で差し替えます。
    - **番号（`version`）が今のもの以下なら捨てます**（届く順が入れ替わっても、重なって届いても崩れない）。
    - つながりが切れたら、最後の様子を「古いもの（`stale`）」にして出し続けます。つなぎ直したあとは、番号にかかわらず届いた様子を使います（サーバーが起動し直すと、番号は 1 から始まるため）。
@@ -190,12 +192,13 @@ flowchart LR
 | ファイル | 受け持つこと |
 | --- | --- |
 | `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本。運転状態、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
-| `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。 |
-| `mockSnapshots.ts` | 世界から、様子を組み立てる関数（`mapOf`、`equipmentOf`、`fleetOf`、`configurationOf`）。 |
+| `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。送るときは、本物と同じ `deliverSnapshot` で、種類ごとの `parse…` に通します。 |
+| `mockSnapshots.ts` | 世界から、**サーバーと同じ形の様子の JSON** を作る関数（`snapshotsOf`。項目の名前はサーバーと同じ `serialNumber` など、日時は文字列）。 |
 | `mockIdentity.ts` | `IdentityClient` の実装。管理者 `admin01` としてログインしたことにし、ユーザーとロールを画面の中だけで持ちます。 |
 | `mockServices.ts` | 上の部品をまとめて、`AppServices` にします。 |
 
-- モックが送る様子は、**`parse…` を通ったあとの画面の型** です（JSON ではありません）。このため、サーバーの JSON の形と `parse…` の食い違いは、モックでは見つかりません。本物の Api とつなぐ E2E（`e2e/`）と、`parse…` のテストで確かめます。
+- モックが送る様子は、**サーバーと同じ形の JSON** で、本物と同じく `parse…` を通してから画面へ渡します（文字にして読み直すので、日時などもただの JSON になります）。このため、モックと本物で、様子の読み方はずれません。ただし、JSON の形は `parse…` に合わせて書いているので、サーバーの JSON の形と `parse…` の食い違いは、本物の Api とつなぐ E2E（`e2e/`）と、`parse…` のテストで確かめます。
+- 世界（`mockWorld.ts`）の中は、操作で変えやすいように、画面の型（`AgvWire`、`TransportData`、`WorkView` など）で持ちます。JSON にするのは送るときだけです。
 - モックは、何を変えてもすべての様子を送り直します。サーバーが「ある操作のあとに、ある種類の様子を送り忘れる」不具合も、モックでは見つかりません。
 - 権限は確かめません（どの操作も `forbidden` を返しません）。
 
@@ -208,7 +211,7 @@ flowchart LR
 | 関数のテスト | 対象の隣の `*.test.ts` | 描かずに試せる判断。`parse…` と `…Request` と `…Notice`、「保存できない理由」、拡大と位置、番号つきの様子の差し替えなど |
 | 部品のテスト | 対象の隣の `*.test.tsx` | 部品を jsdom に描いて押す。画面（`pages/`）は、引数に `vi.fn()` を渡して、呼ばれた操作を確かめます |
 | 組み立てのテスト | `src/app/App.test.tsx`、`useServer.test.tsx` | 偽物のつながり（`createFakeLink`）で様子を送り、画面への出方と、送られた操作を確かめます。画面は、`lazyPages` をすぐ読む形に差し替えます |
-| モックのテスト | `src/app/services/mock/*.test.ts` | モックが操作で世界を変え、様子を送り直すこと |
+| モックのテスト | `src/app/services/mock/*.test.ts` | モックが操作で世界を変え、様子を送り直すこと。世界から作った JSON が、どの種類も `parse…` を通ること |
 | Storybook | 対象の隣の `*.stories.tsx` | 部品の見た目を、見本のデータ（`src/app/demo/`）で1つずつ |
 | E2E（本物） | `e2e/*.spec.ts` | 本物の Api とつないだ流れ。はじめに `setup.spec.ts` が最初の管理者を作ってログインし、ほかのテストはそのログインを使います |
 | E2E（モック） | `e2e-mock/*.spec.ts` | サーバーなしで、画面だけの流れ |
@@ -273,6 +276,7 @@ flowchart LR
 - 図は、最初から用意する4つのロールです（`features/auth/permissions.ts` の `initialRoles`）。上のロールは、下のロールができることもできます（運用は閲覧のみの、保守は運用の、管理者は保守のぶんを含む）。閲覧のみも、設定の画面を開いて見ることはできます。
 - ロールごとのパーミッションは変えられます。本物のパーミッションは、サーバーから受け取ります（`initialRoles` は、Storybook とテストの見本）。
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
+- 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
 - 入庫したワークへの指定を上位システムが行う現場（ワークの設定の `workDesignationSource` が `upstream`）では、画面に「指定する」を出しません。
 - 最初の管理者を作る画面（`/setup`）は、設置先のパスワードで入ります。ロールとは別です。
 
@@ -281,7 +285,7 @@ flowchart LR
 - **パーミッションの名前** は、`features/auth/permissions.ts` の `Permission` にまとめています（サーバーが返す名前と同じ言葉）。画面に出す名前（`permissionLabels`）も同じファイルです。
 - **本人情報** は、`useCurrentAccount` が `IdentityClient.loadAccount` で読みます。読み直すのは、画面を移ったとき、つなぎ直したとき、操作が権限不足（403）で断られたときです。
 - **画面を開けるか** は、`app/screens.ts` の `pagePermission`（画面のキー → `view…` のパーミッション）で決めます。メニューには、開ける画面だけを並べます。開けない画面の URL を開いたら、「この画面を閲覧する権限がありません」と、開ける画面のボタンを出します。
-- **操作できるか** は、画面の部品が `permissions.has('…')` で確かめ、できないボタンを押せなくします。消耗品の構成のタブは、タブごとの「加える・変える・消す」のパーミッションを表（`TAB_PERMISSIONS`）で持ちます。
+- **操作できるか** は、画面の部品が `permissions.has('…')` で確かめ、できないボタンを押せなくします。消耗品の構成のタブは、タブごとの「加える・変える・消す」のパーミッションを表（`pages/tool-settings/tabs.ts` の `TAB_PERMISSIONS`）で持ち、`tabActions` で決めます。
 - 本人情報を読み直しているあいだは、メニューは前のパーミッションで出したまま、操作は押せなくします（前のパーミッションで操作を送らないため）。
 - **最後に確かめるのはサーバー** です。画面のボタンが押せても、サーバーが 403 を返せば、結果は `forbidden` になり、理由の文を出して、本人情報を読み直します。
 - ログインが切れた（401）ら、`SessionGuard` が画面を閉じて、ログインの画面（`/login`）へ移します。
