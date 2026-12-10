@@ -268,6 +268,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>一時停止中か（理由が1つでも残っている）。</summary>
     public bool IsPaused => _pauses.Count > 0;
 
+    /// <summary>その理由で一時停止しているか。</summary>
+    public bool IsPausedBy(PauseReason reason) => _pauses.Contains(reason);
+
     /// <summary>
     /// 移動の段階なら、その移動（運転状態を停止にして待機パネルへ動かしたあと、もう一度向かわせるのに使う）。移動の段階でなければ null。
     /// </summary>

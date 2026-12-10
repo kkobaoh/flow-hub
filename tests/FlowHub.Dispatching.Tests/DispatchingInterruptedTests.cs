@@ -39,6 +39,39 @@ public class DispatchingInterruptedTests
     }
 
     [Fact]
+    public async Task 緊急停止のあと異常で中断して位置リセットしたらやり直すと搬送元へ向かう()
+    {
+        var (service, traffic, _) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A); // 位置リセットが済んで待機中（交通整理は緊急停止も解いている）
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+        traffic.Moves.Clear();
+
+        var result = await service.RetryInterruptedAsync(id, None);
+
+        Assert.Equal(InterruptedTransportResult.Resumed, result);
+        Assert.Equal((Agv, S), (traffic.Moves.Single().Agv, traffic.Moves.Single().To));
+    }
+
+    [Fact]
+    public async Task 緊急停止のあと異常で中断してやり直してから位置リセットの完了が届いても搬送元へ向かう()
+    {
+        var (service, traffic, _) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A); // 位置リセットが済んで待機中。配車への知らせは、まだ届いていない
+        traffic.Moves.Clear();
+        await service.RetryInterruptedAsync(id, None);
+
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Equal((Agv, S), (traffic.Moves.Single().Agv, traffic.Moves.Single().To));
+    }
+
+    [Fact]
     public async Task 中断した搬送を取りやめると知らせてAGVを空ける()
     {
         var (service, traffic, events) = await Setup(A);
