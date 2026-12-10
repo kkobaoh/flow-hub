@@ -26,60 +26,6 @@ public class ConsumablesPlatePlaceTests
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("PD1"), new("PD2") };
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingUpstream : IUpstreamGateway
-    {
-        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(DeviceSerialNumber Device, VarietyId Variety)> SetupErrors { get; } = [];
-
-        public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken)
-        {
-            SetupErrors.Add((device, variety));
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     private sealed record Fixture(ConsumablesService Service, RecordingUpstream Upstream);
 
     /// <summary>
@@ -89,7 +35,7 @@ public class ConsumablesPlatePlaceTests
     private static Fixture Setup()
     {
         var upstream = new RecordingUpstream();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), upstream, new IgnoringPublisher(), TimeProvider.System);
+        var service = ConsumablesFixture.Create(upstream: upstream);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), [2], PlatePlaces: 2));
         service.RegisterProcessType(Cut);
         service.RegisterProcessType(Peel);

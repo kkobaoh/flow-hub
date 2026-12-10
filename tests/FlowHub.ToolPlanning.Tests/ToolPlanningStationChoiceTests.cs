@@ -5,6 +5,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -30,15 +31,11 @@ public class ToolPlanningStationChoiceTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ToolPlanningService Planning, ConsumablesService Consumables, FakeDispatching Dispatching);
-
-    private static Fixture Setup()
+    private static ToolPlanningFixture Setup()
     {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var stations = new NoStations();
-        var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, new RecordingReplenishment(), new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
+        var f = ToolPlanningFixture.Create(T0);
+        var consumables = f.Consumables;
+        var dispatching = f.Dispatching;
         consumables.RegisterDevice(new DeviceLayout(Device, DevicePanel, SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Peeler]));
         consumables.RegisterStation(new StationLayout(S2, P2, [ConsumableKind.Peeler]));
@@ -54,21 +51,21 @@ public class ToolPlanningStationChoiceTests
         dispatching.Distances[(DevicePanel, P1)] = 500;
         dispatching.Distances[(DevicePanel, P2)] = 200;
         dispatching.Distances[(DevicePanel, P3)] = 50;
-        return new Fixture(new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time), consumables, dispatching);
+        return f;
     }
 
-    private static void At(Fixture f, string id, StationSerialNumber station) =>
+    private static void At(ToolPlanningFixture f, string id, StationSerialNumber station) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(station));
 
-    private static Task<StockerSettingResult> SetAsync(Fixture f, int count) =>
+    private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, int count) =>
         f.Consumables.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = count }, None);
 
     /// <summary>取りやめずに残っている要求の、搬送元のパネルと荷（頼んだ順）。</summary>
     /// <summary>A を設定から外す（装置にある A は、設定にないので回収する）。</summary>
-    private static Task<StockerSettingResult> DropAAsync(Fixture f) =>
+    private static Task<StockerSettingResult> DropAAsync(ToolPlanningFixture f) =>
         f.Consumables.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyB] = 0 }, None);
 
-    private static (PanelId Source, string Cargo)[] Deliveries(Fixture f) =>
+    private static (PanelId Source, string Cargo)[] Deliveries(ToolPlanningFixture f) =>
         [.. f.Dispatching.ActiveOrders.Select(o => (o.SourcePanel, string.Join(",", o.CargoRefs)))];
 
     [Fact]

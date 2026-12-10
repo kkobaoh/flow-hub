@@ -9,14 +9,6 @@ using FlowHub.Equipment.Contracts;
 
 namespace FlowHub.ToolPlanning.Tests;
 
-/// <summary>時刻を手で進められる。</summary>
-internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
-{
-    public DateTimeOffset Now { get; set; } = now;
-
-    public override DateTimeOffset GetUtcNow() => Now;
-}
-
 /// <summary>
 /// 頼まれた搬送を覚える配車。<see cref="Assigned"/> に入れた搬送は、割り当て済みとして取りやめられない。
 /// </summary>
@@ -138,9 +130,13 @@ internal sealed class NoStations : IStationGateway
     /// <summary>設定すると、出す消耗品の頼みに、これが終わるまで答えない。</summary>
     public TaskCompletionSource? Hold { get; set; }
 
+    /// <summary>出す消耗品の頼みが届いたら終わる。</summary>
+    public TaskCompletionSource PickReceived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public async Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken)
     {
         Picks.Add((station, order));
+        PickReceived.TrySetResult();
         if (Hold is { } hold)
         {
             await hold.Task.ConfigureAwait(false);

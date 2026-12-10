@@ -11,6 +11,7 @@ using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -31,24 +32,13 @@ public class ToolPlanningCancelTests
     private static readonly DateTimeOffset T0 = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(
-        ToolPlanningService Planning,
-        ConsumablesService Consumables,
-        FakeDispatching Dispatching,
-        RecordingReplenishment Replenishment,
-        ManualTimeProvider Time);
-
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A、B、Z は加工の種類 P（キャリアに2つ入る）。
     /// </summary>
-    private static Fixture Setup(IEventPublisher? publisher = null)
+    private static ToolPlanningFixture Setup(IEventPublisher? publisher = null)
     {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var replenishment = new RecordingReplenishment();
-        var stations = new NoStations();
-        var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, replenishment, publisher ?? new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
+        var f = ToolPlanningFixture.Create(T0, consumablesPublisher: publisher);
+        var consumables = f.Consumables;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         consumables.RegisterProcessType(Process);
@@ -56,19 +46,19 @@ public class ToolPlanningCancelTests
         consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
-        return new Fixture(new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time), consumables, dispatching, replenishment, time);
+        return f;
     }
 
-    private static void AtStation(Fixture f, string id, VarietyId variety) =>
+    private static void AtStation(ToolPlanningFixture f, string id, VarietyId variety) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
 
-    private static void Carried(Fixture f, string id, VarietyId variety, ConsumableCondition condition = ConsumableCondition.New) =>
+    private static void Carried(ToolPlanningFixture f, string id, VarietyId variety, ConsumableCondition condition = ConsumableCondition.New) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new OnAgv(Held));
 
-    private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
+    private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
 
-    private static Task CanceledAsync(Fixture f, TransportId transport, bool loaded) =>
+    private static Task CanceledAsync(ToolPlanningFixture f, TransportId transport, bool loaded) =>
         f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), transport, ConsumablesService.Requester, Agv, loaded), None);
 
     private static string[] CargoOf(AgvTransportOrder order) => order.CargoRefs.ToArray();
@@ -137,7 +127,7 @@ public class ToolPlanningCancelTests
         var f = Setup();
         await SetAsync(f, (VarietyA, 1));
         await f.Planning.ReplanAsync(None); // 不足を見つけた時刻は T0
-        f.Time.Now = T0.AddMinutes(5);
+        f.Time.SetUtcNow(T0.AddMinutes(5));
         Carried(f, "A-1", VarietyA);
 
         await CanceledAsync(f, Held, loaded: true);
@@ -184,7 +174,7 @@ public class ToolPlanningCancelTests
         f.Consumables.RegisterDevice(new DeviceLayout(device2, new PanelId("D2"), SlotsPerStocker: [3]));
         await f.Consumables.SetStockerSettingAsync(device2, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         await f.Planning.ReplanAsync(None); // D2 の不足は T0
-        f.Time.Now = T0.AddMinutes(5);
+        f.Time.SetUtcNow(T0.AddMinutes(5));
         await SetAsync(f, (VarietyA, 1));
         await f.Planning.ReplanAsync(None); // D1 の不足は 5分後
         Carried(f, "A-1", VarietyA);
@@ -204,7 +194,7 @@ public class ToolPlanningCancelTests
         var f = Setup();
         Carried(f, "A-1", VarietyA);
         Carried(f, "Z-1", VarietyZ, ConsumableCondition.Used); // 回収の途中で取りやめた中古品
-        f.Time.Now = T0.AddMinutes(3);
+        f.Time.SetUtcNow(T0.AddMinutes(3));
 
         await CanceledAsync(f, Held, loaded: true);
 

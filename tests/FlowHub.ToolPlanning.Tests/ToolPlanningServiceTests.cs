@@ -9,6 +9,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -25,25 +26,13 @@ public class ToolPlanningServiceTests
     private static readonly DateTimeOffset T1 = T0.AddMinutes(5);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(
-        ToolPlanningService Planning,
-        ConsumablesService Consumables,
-        FakeDispatching Dispatching,
-        RecordingReplenishment Replenishment,
-        NoStations Stations,
-        ManualTimeProvider Time);
-
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A、B、Z は加工の種類 P（キャリアの種類 X）。
     /// </summary>
-    private static Fixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null, IEventPublisher? consumablesPublisher = null)
+    private static ToolPlanningFixture Setup(int carrierCapacity = 2, IEventPublisher? publisher = null, IEventPublisher? consumablesPublisher = null)
     {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var replenishment = new RecordingReplenishment();
-        var stations = new NoStations();
-        var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, replenishment, consumablesPublisher ?? new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
+        var f = ToolPlanningFixture.Create(T0, publisher, consumablesPublisher);
+        var consumables = f.Consumables;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         consumables.RegisterProcessType(Process);
@@ -51,21 +40,20 @@ public class ToolPlanningServiceTests
         consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
         consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
-        var planning = new ToolPlanningService(consumables, dispatching, publisher ?? new IgnoringPublisher(), time);
-        return new Fixture(planning, consumables, dispatching, replenishment, stations, time);
+        return f;
     }
 
-    private static void AtStation(Fixture f, string id, VarietyId variety) =>
+    private static void AtStation(ToolPlanningFixture f, string id, VarietyId variety) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
 
-    private static void InStocker(Fixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
+    private static void InStocker(ToolPlanningFixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
         f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
 
-    private static Task<StockerSettingResult> SetAsync(Fixture f, params (VarietyId Variety, int Count)[] counts) =>
+    private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
 
     /// <summary>品種ごとの個数と、装置ごとの優先度（null なら設定しない）でストッカーの設定をする。</summary>
-    private static Task<StockerSettingResult> SetWithPrioritiesAsync(Fixture f, (VarietyId Variety, int Count, int? Rank)[] rows) =>
+    private static Task<StockerSettingResult> SetWithPrioritiesAsync(ToolPlanningFixture f, (VarietyId Variety, int Count, int? Rank)[] rows) =>
         f.Consumables.SetStockerSettingAsync(
             Device,
             rows.ToDictionary(r => r.Variety, r => r.Count),
@@ -73,7 +61,7 @@ public class ToolPlanningServiceTests
             None);
 
     /// <summary>取りやめずに残っている要求の荷（頼んだ順）。例："A-1,A-2"。</summary>
-    private static string[] ActiveCargo(Fixture f) =>
+    private static string[] ActiveCargo(ToolPlanningFixture f) =>
         f.Dispatching.ActiveOrders.Select(o => string.Join(",", o.CargoRefs)).ToArray();
 
     // ---- 頼んだ搬送の中身（画面の搬送の一覧に出す） ----
@@ -194,7 +182,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyB, 1));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         f.Consumables.RegisterExpectedArrival(new ConsumableId("B-1"), VarietyB);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("B-1"), None);
         await SetAsync(f, (VarietyZ, 1), (VarietyA, 1), (VarietyB, 1));
@@ -214,7 +202,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyB, 1));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         f.Consumables.RegisterExpectedArrival(new ConsumableId("B-1"), VarietyB);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("B-1"), None);
         await SetWithPrioritiesAsync(f, [(VarietyZ, 1, 1), (VarietyA, 1, 2), (VarietyB, 1, null)]);
@@ -268,7 +256,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 1));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         f.Consumables.RegisterExpectedArrival(new ConsumableId("A-1"), VarietyA);
         await f.Consumables.ReportReadAtStationAsync(Station, new ConsumableId("A-1"), None);
         AtStation(f, "B-1", VarietyB);
@@ -356,7 +344,7 @@ public class ToolPlanningServiceTests
         f.Consumables.RegisterDevice(new DeviceLayout(other, new PanelId("D2"), SlotsPerStocker: [3]));
         await SetWithPrioritiesAsync(f, [(VarietyA, 1, 2)]); // D1 は優先度2。不足を先に見つける
         await f.Planning.ReplanAsync(None);
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         await f.Consumables.SetStockerSettingAsync(
             other, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority> { [VarietyA] = DevicePriority.Rank(1) }, None);
         AtStation(f, "A-1", VarietyA);
@@ -375,10 +363,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 1));
         f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var replanning = f.Planning.ReplanAsync(None);
-        while (f.Stations.Picks.Count == 0)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
+        await f.Stations.PickReceived.Task.WaitAsync(TestContext.Current.CancellationToken);
 
         f.Consumables.ReserveForDelivery(Device, [new ConsumableId("A-1")]); // 返るまでのあいだに、ほかが予約した
         f.Stations.Answer = [new ConsumableId("A-1")];
@@ -414,7 +399,8 @@ public class ToolPlanningServiceTests
         f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var first = f.Planning.ReplanAsync(None);
-        await f.Planning.ReplanAsync(None).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); // ロックは空いている
+        await f.Stations.PickReceived.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await f.Planning.ReplanAsync(None).WaitAsync(TestContext.Current.CancellationToken); // ロックは空いている
 
         Assert.Single(f.Stations.Picks); // 2回目の判断は、頼んでいる途中のぶんを引いて数える
         f.Stations.Hold.SetResult();
@@ -431,10 +417,10 @@ public class ToolPlanningServiceTests
         f.Replenishment.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var replanning = f.Planning.ReplanAsync(None);
-        await f.Replenishment.Received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await f.Replenishment.Received.Task.WaitAsync(TestContext.Current.CancellationToken);
 
         // 補充の応答を待っているあいだも、搬送計画のロックは空いている
-        await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        f.Planning.DescribeTransports();
         f.Replenishment.Hold.SetResult();
         await replanning;
         Assert.Single(f.Planning.DescribeTransports());
@@ -632,7 +618,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 0));
         await f.Planning.ReplanAsync(None);
 
-        f.Time.Now = T1;
+        f.Time.SetUtcNow(T1);
         await f.Planning.ReplanAsync(None);
 
         Assert.Equal([T0], f.Dispatching.ActiveOrders.Select(o => o.NeededBy));
@@ -797,7 +783,7 @@ public class ToolPlanningServiceTests
 
     // ---- ステーション ----
 
-    private static EventMetadata Meta() => EventMetadata.Start("test", new ManualTimeProvider(T0));
+    private static EventMetadata Meta() => EventMetadata.Start("test", new FakeTimeProvider(T0));
 
     // ---- ストッカーの詰まり（plan.md ST0002） ----
 

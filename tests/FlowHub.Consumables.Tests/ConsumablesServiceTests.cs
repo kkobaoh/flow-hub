@@ -8,6 +8,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -25,70 +26,20 @@ public class ConsumablesServiceTests
     private static readonly TransportId Transport2 = new(2);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
-    }
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed class FakeDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        /// <summary>受け渡しの許可をいま出してよいか（頼み直しのテストで変える）。</summary>
-        public TransferReadiness Readiness { get; set; } = TransferReadiness.Ready;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => Readiness;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public List<TransportId> TransferCompleted { get; } = [];
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
-        {
-            TransferCompleted.Add(id);
-            return Task.CompletedTask;
-        }
-    }
-
-
-    private sealed class FakeStationGateway : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed record Fixture(ConsumablesService Service, FakeDispatching Dispatching, RecordingTransferDesk Devices, FakeStationGateway Stations, EventRecorder Events);
+    private sealed record Fixture(ConsumablesService Service, NoDispatching Dispatching, RecordingTransferDesk Devices, RecordingStations Stations, EventRecorder Events);
 
     /// <summary>
     /// 装置 D1（ストッカー2つ、スロット2つずつ）と、ステーション S1。C-1、C-2 はステーションに、C-9 は装置のストッカー1のスロット1にある。
     /// </summary>
     private static Fixture Setup(IReadOnlyDictionary<SlotRef, int>? slotRanks = null)
     {
-        var dispatching = new FakeDispatching();
+        var dispatching = new NoDispatching();
         var devices = new RecordingTransferDesk();
-        var stations = new FakeStationGateway();
+        var stations = new RecordingStations();
         var events = new EventRecorder();
-        var service = new ConsumablesService(dispatching, devices, stations, new IgnoringReplenishment(), events, new FixedTimeProvider());
+        var service = ConsumablesFixture.Create(dispatching: dispatching, transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = slotRanks ?? new Dictionary<SlotRef, int>() });
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
@@ -102,7 +53,7 @@ public class ConsumablesServiceTests
 
     private static TransferPermissionRequested Permission(
         TransportId transport, string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, ConsumablesService.Requester,
+        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester,
             cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     // ---- 搬送の許可 ----
@@ -296,7 +247,7 @@ public class ConsumablesServiceTests
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
 
-        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", new FixedTimeProvider()), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: false), None);
+        await f.Service.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: false), None);
 
         Assert.Equal(PermissionRetryResult.NotRefused, await f.Service.RetryTransferPermissionAsync(Transport1, None));
         Assert.Empty(f.Service.RefusedTransfers());
@@ -313,7 +264,7 @@ public class ConsumablesServiceTests
     // ---- 受け渡しの途中で中断した搬送の取りやめ ----
 
     private static TransportCanceled Canceled(TransportId transport, bool cargoLost, string requester = ConsumablesService.Requester) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, requester, new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, cargoLost);
+        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), transport, requester, new Traffic.Contracts.AgvSerialNumber("AG0001"), Loaded: false, cargoLost);
 
     [Fact]
     public async Task 受け渡しの途中で取りやめた搬送の消耗品は所在不明にして受け渡しの許可を打ち切る()

@@ -22,145 +22,7 @@ public class ConsumablesConfigurationTests
     private static readonly VarietyId VarietyB = new("B");
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingUpstream : IUpstreamGateway
-    {
-        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
-
-        public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
-        {
-            Requests.Add((variety, quantity));
-            return Task.CompletedTask;
-        }
-
-        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>保存を頼まれたものを、文で残す。</summary>
-    private sealed class RecordingPersistence : IConsumablesPersistence
-    {
-        public List<string> Calls { get; } = [];
-
-        public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) =>
-            Calls.Add($"setting {device} {string.Join(",", counts.OrderBy(p => p.Key.Value, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))}");
-
-        public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable} {variety}");
-
-        public void RemoveExpectedArrival(ConsumableId consumable) => Calls.Add($"arrival- {consumable}");
-
-        public void SaveProcessType(ProcessTypeId processType) => Calls.Add($"process {processType}");
-
-        public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
-
-        public void SaveKind(ConsumableKindSettings settings) => Calls.Add($"kind {settings.Kind} {settings.ProcessType} {settings.Carriage switch
-        {
-            PlateCarriage plate => plate.Plate.Value,
-            CarrierCarriage carrier => $"{carrier.Carrier} {carrier.Capacity}",
-            _ => "?",
-        }}");
-
-        public void SavePlateType(PlateTypeSettings settings) => Calls.Add($"plate {settings.Id} {settings.Capacity}");
-
-        public void DeletePlateType(PlateTypeId plateType) => Calls.Add($"plate- {plateType}");
-
-        public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety} {kind}");
-
-        public void SaveStationSelection(StationSelectionRule rule) => Calls.Add($"selection {rule}");
-
-        public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
-
-        public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
-
-        public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
-
-        public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
-
-        public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
-
-        public void DeletePlacedPlate(DeviceSerialNumber device, int place) => Calls.Add($"placed- {device} {place}");
-
-        public void SaveConsumable(StoredConsumable record)
-        {
-        }
-
-        public void DeleteConsumable(ConsumableId id)
-        {
-        }
-
-        public void SaveOutstandingReplenishment(VarietyId variety, int count)
-        {
-        }
-
-        public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
-
-        public void DeletePlateRecovery(DeviceSerialNumber device, int place) => Calls.Add($"recovery- {device} {place}");
-
-        public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
-
-        public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
-
-        public void SaveRefusedStation(StationSerialNumber station) => Calls.Add($"refused {station}");
-
-        public void DeleteRefusedStation(StationSerialNumber station) => Calls.Add($"refused- {station}");
-
-        public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
-
-        public void SaveDevice(DeviceLayout layout) => Calls.Add($"device {layout.Id}");
-
-        public void DeleteDevice(DeviceSerialNumber device) => Calls.Add($"device- {device}");
-
-        public void SaveStation(StationLayout layout) => Calls.Add($"station {layout.Id}");
-
-        public void DeleteStation(StationSerialNumber station) => Calls.Add($"station- {station}");
-    }
-
-    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events, RecordingUpstream Upstream);
+    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, EventRecorder Events, RecordingUpstream Upstream);
 
     /// <summary>
     /// 装置 D1（スロット4つ）、ステーション S1、加工の種類 P と Q、プレートの種類 PL（4個）。
@@ -169,9 +31,9 @@ public class ConsumablesConfigurationTests
     private static Fixture Setup()
     {
         var saved = new RecordingPersistence();
-        var events = new RecordingPublisher();
+        var events = new EventRecorder();
         var upstream = new RecordingUpstream();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), upstream, events, TimeProvider.System, saved);
+        var service = ConsumablesFixture.Create(upstream: upstream, publisher: events, persistence: saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [4]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
@@ -453,7 +315,7 @@ public class ConsumablesConfigurationTests
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddVarietyAsync(VarietyB, ConsumableKind.Peeler, None));
         await f.Service.RequestReplenishmentAsync(VarietyB, 2, None);
 
-        Assert.Equal([(VarietyB, 2), (VarietyB, 2)], f.Upstream.Requests);
+        Assert.Equal([(VarietyB, 2), (VarietyB, 2)], f.Upstream.Replenishments);
     }
 
     [Fact]

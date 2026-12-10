@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Equipment;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -33,45 +34,7 @@ public sealed class ConsumablesStoreTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
 
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
     private Task<IConsumablesStore> OpenAsync() =>
@@ -157,7 +120,7 @@ public sealed class ConsumablesStoreTests : IDisposable
     /// <summary>保存してある構成を読み込んだ、消耗品の管理。</summary>
     private ConsumablesService ServiceFrom(ConsumablesConfiguration configuration, IConsumablesStore store)
     {
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), store, deviceRegistry: _devices, stationRegistry: _devices);
+        var service = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow), persistence: store, deviceRegistry: _devices, stationRegistry: _devices);
         service.LoadConfiguration(configuration);
         return service;
     }
@@ -532,9 +495,9 @@ public sealed class ConsumablesStoreTests : IDisposable
             configuration.PlateRequests);
         Assert.Equal([new PlacedPlateConfiguration(Device, 1, new PlateTypeId("PL"))], configuration.PlacedPlates);
 
-        var time = new ManualTimeProvider(requestedAt.AddMinutes(4));
+        var time = new FakeTimeProvider(requestedAt.AddMinutes(4));
         var events = new EventRecorder();
-        using var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), events, time, store, deviceRegistry: _devices, stationRegistry: _devices);
+        using var service = ConsumablesFixture.Create(publisher: events, time: time, persistence: store, deviceRegistry: _devices, stationRegistry: _devices);
         service.LoadConfiguration(configuration);
         time.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(new PlateRequestId(7), Assert.Single(events.Published.OfType<PlateRequestUnanswered>()).Request);
@@ -649,7 +612,7 @@ public sealed class ConsumablesStoreTests : IDisposable
         }
 
         var reopened = await OpenAsync();
-        using var restarted = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices, stationRegistry: _devices);
+        using var restarted = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow), persistence: reopened, deviceRegistry: _devices, stationRegistry: _devices);
         var lost = restarted.LoadConfiguration(await reopened.LoadAsync(Token));
 
         Assert.Empty(lost);
@@ -673,14 +636,14 @@ public sealed class ConsumablesStoreTests : IDisposable
         }
 
         var reopened = await OpenAsync();
-        using (var restarted = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), reopened, deviceRegistry: _devices, stationRegistry: _devices))
+        using (var restarted = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow), persistence: reopened, deviceRegistry: _devices, stationRegistry: _devices))
         {
             Assert.Equal([c1], restarted.LoadConfiguration(await reopened.LoadAsync(Token)));
             Assert.Equal(new LostLocation(), restarted.GetConsumable(c1).Location);
         }
 
         var again = await OpenAsync();
-        using var third = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), new FixedTimeProvider(), again, deviceRegistry: _devices, stationRegistry: _devices);
+        using var third = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow), persistence: again, deviceRegistry: _devices, stationRegistry: _devices);
         Assert.Empty(third.LoadConfiguration(await again.LoadAsync(Token))); // 所在不明として残っている
         Assert.Equal(new LostLocation(), third.GetConsumable(c1).Location);
     }

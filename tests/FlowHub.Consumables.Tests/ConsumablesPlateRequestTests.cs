@@ -4,6 +4,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -22,84 +23,16 @@ public class ConsumablesPlateRequestTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    /// <summary>プレートの頼みと取りやめを覚える。Fail にすると、頼む通信が失敗する。</summary>
-    private sealed class RecordingStations : IStationGateway
-    {
-
-        public List<(StationSerialNumber Station, IReadOnlyList<PlateOrder> Orders)> Requests { get; } = [];
-
-        public bool Fail { get; set; }
-
-        /// <summary>応答を返さない（時間切れになるまで待たせる）。</summary>
-        public bool Hang { get; set; }
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
-        {
-            Requests.Add((station, orders));
-            return Fail ? throw new TimeoutException("ステーションにつながらない")
-                : Hang ? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)
-                : Task.CompletedTask;
-        }
-    }
-
-    private sealed class RecordingUpstream : IUpstreamGateway
-    {
-        public List<(VarietyId Variety, int Quantity)> Replenishments { get; } = [];
-
-        public List<(StationSerialNumber Station, PlateTypeId PlateType)> EmptyShort { get; } = [];
-
-        public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
-        {
-            Replenishments.Add((variety, quantity));
-            return Task.CompletedTask;
-        }
-
-        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken)
-        {
-            EmptyShort.Add((station, plateType));
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingUpstream Upstream, EventRecorder Events, ManualTimeProvider Time);
+    private sealed record Fixture(ConsumablesService Service, RecordingStations Stations, RecordingUpstream Upstream, EventRecorder Events, FakeTimeProvider Time);
 
     /// <summary>装置 D1（置き場所2枚）。ステーション S1 と S2 はカッターを扱う。カッターは PL（5個載る）。品種 CA と CB はカッター。</summary>
     private static Fixture Setup()
     {
-        var time = new ManualTimeProvider(T0);
+        var time = new FakeTimeProvider(T0);
         var stations = new RecordingStations();
         var upstream = new RecordingUpstream();
         var events = new EventRecorder();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, upstream, events, time);
+        var service = ConsumablesFixture.Create(stations: stations, upstream: upstream, publisher: events, time: time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         service.RegisterStation(new StationLayout(Near, new PanelId("P1"), [ConsumableKind.Cutter]));
         service.RegisterStation(new StationLayout(Far, new PanelId("P2"), [ConsumableKind.Cutter]));
@@ -181,7 +114,7 @@ public class ConsumablesPlateRequestTests
         Stock(f, Near, CutterA, "A-1");
         await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
-        f.Stations.Fail = true;
+        f.Stations.FailPlates = true;
 
         await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None);
 
@@ -291,7 +224,7 @@ public class ConsumablesPlateRequestTests
         Stock(f, Near, CutterA, "A-1");
         await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
-        f.Stations.Fail = true;
+        f.Stations.FailPlates = true;
 
         var id = Assert.Single(await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None));
 
@@ -325,7 +258,7 @@ public class ConsumablesPlateRequestTests
         Stock(f, Near, CutterA, "A-1");
         await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
         await SetAsync(f, (1, CutterA, 1));
-        f.Stations.Hang = true;
+        f.Stations.HangPlates = true;
 
         var requesting = f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None);
         Assert.False(requesting.IsCompleted); // 応答を待っている

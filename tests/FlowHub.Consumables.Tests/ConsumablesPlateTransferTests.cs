@@ -7,6 +7,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -26,47 +27,6 @@ public class ConsumablesPlateTransferTests
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("D") };
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class RecordingStations : IStationGateway
-    {
-
-        public List<PlateOrder> Orders { get; } = [];
-
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken)
-        {
-            Orders.AddRange(orders);
-            return Task.CompletedTask;
-        }
-
-    }
-
     private sealed record Fixture(ConsumablesService Service, RecordingTransferDesk Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);
 
     /// <summary>装置 D1（置き場所2枚）の置き場所1に CA を2個。ステーション S1 に A-1 と A-2 と空のプレートがあり、プレートを頼んだところまで進める。</summary>
@@ -75,7 +35,7 @@ public class ConsumablesPlateTransferTests
         var devices = new RecordingTransferDesk();
         var stations = new RecordingStations();
         var events = new EventRecorder();
-        var service = new ConsumablesService(new NoDispatching(), devices, stations, new IgnoringReplenishment(), events, new ManualTimeProvider(T0));
+        var service = ConsumablesFixture.Create(transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(T0));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Cutter]));
         service.RegisterProcessType(new ProcessTypeId("カット"));

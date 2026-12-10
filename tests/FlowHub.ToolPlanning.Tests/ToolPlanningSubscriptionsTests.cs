@@ -9,6 +9,7 @@ using FlowHub.Map.Contracts;
 using FlowHub.ToolPlanning.Application;
 using FlowHub.ToolPlanning.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -21,14 +22,10 @@ public class ToolPlanningSubscriptionsTests
     public async Task 在庫が変わったら判断をやり直し搬送の完了を受けたら要求を忘れる()
     {
         // 消耗品の管理が公開する StockChanged を、同じバスで搬送計画が受ける
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
-        var stations = new NoStations();
-        using var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, new RecordingReplenishment(), bus, time);
-        stations.PickFrom(consumables);
-        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
+        using var f = ToolPlanningFixture.Create(T0, consumablesPublisher: bus);
+        var (planning, consumables, dispatching, _, _, time) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
 
         var device = new DeviceSerialNumber("D1");
@@ -61,15 +58,10 @@ public class ToolPlanningSubscriptionsTests
     [Fact]
     public async Task 運転を始めたら判断をやり直す()
     {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
-        var replenishment = new RecordingReplenishment();
-        var stations = new NoStations();
-        using var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, replenishment, new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
-        using var planning = new ToolPlanningService(consumables, dispatching, new IgnoringPublisher(), time);
+        using var f = ToolPlanningFixture.Create(T0);
+        var (planning, consumables, _, replenishment, _, time) = f;
         ToolPlanningSubscriptions.Register(subscriptions, planning);
         var device = new DeviceSerialNumber("D1");
         var variety = new VarietyId("A");

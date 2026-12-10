@@ -9,6 +9,7 @@ using FlowHub.ToolPlanning.Contracts;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.ToolPlanning.Tests;
 
@@ -32,29 +33,11 @@ public class ToolPlanningPlateRequestTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed record Fixture(ToolPlanningService Planning, ConsumablesService Consumables, FakeDispatching Dispatching, NoStations Stations, RecordingReplenishment Upstream, ManualTimeProvider Time);
-
-    /// <summary>消耗品の管理が公開したイベントを残す（待っていることの知らせを確かめる）。</summary>
-    private sealed class RecordingPublisher : IEventPublisher
+    private static async Task<ToolPlanningFixture> SetupAsync(bool plateCarrier = true, IEventPublisher? publisher = null)
     {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    private static async Task<Fixture> SetupAsync(bool plateCarrier = true, IEventPublisher? publisher = null)
-    {
-        var time = new ManualTimeProvider(T0);
-        var dispatching = new FakeDispatching();
-        var stations = new NoStations();
-        var upstream = new RecordingReplenishment();
-        var consumables = new ConsumablesService(dispatching, new RecordingTransferDesk(), stations, upstream, publisher ?? new IgnoringPublisher(), time);
-        stations.PickFrom(consumables);
+        var f = ToolPlanningFixture.Create(T0, publisher, publisher);
+        var consumables = f.Consumables;
+        var dispatching = f.Dispatching;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         consumables.RegisterDevice(new DeviceLayout(Other, new PanelId("E"), [], PlatePlaces: 1));
         consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Cutter]));
@@ -70,10 +53,10 @@ public class ToolPlanningPlateRequestTests
 
         dispatching.Distances[(P1, new PanelId("D"))] = 500;
         dispatching.Distances[(P2, new PanelId("D"))] = 200;
-        return new Fixture(new ToolPlanningService(consumables, dispatching, publisher ?? new IgnoringPublisher(), time), consumables, dispatching, stations, upstream, time);
+        return f;
     }
 
-    private static void Stock(Fixture f, StationSerialNumber station, params string[] ids)
+    private static void Stock(ToolPlanningFixture f, StationSerialNumber station, params string[] ids)
     {
         foreach (var id in ids)
         {
@@ -81,7 +64,7 @@ public class ToolPlanningPlateRequestTests
         }
     }
 
-    private static Task<StockerSettingResult> SetAsync(Fixture f, DeviceSerialNumber device, params (int Place, int Count, int? Rank)[] places) =>
+    private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, DeviceSerialNumber device, params (int Place, int Count, int? Rank)[] places) =>
         f.Consumables.SetStockerSettingAsync(
             device,
             new Dictionary<VarietyId, int>(),
@@ -91,7 +74,7 @@ public class ToolPlanningPlateRequestTests
                 p => new PlatePlaceSetting(new Dictionary<VarietyId, int> { [CutterA] = p.Count }) { Priority = p.Rank is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked }),
             None);
 
-    private static (StationSerialNumber Station, string Device, int Place)[] Orders(Fixture f) =>
+    private static (StationSerialNumber Station, string Device, int Place)[] Orders(ToolPlanningFixture f) =>
         [.. f.Stations.PlateOrders.Select(o => (o.Station, o.Order.Device.Value, o.Order.Place))];
 
     [Fact]
@@ -150,8 +133,8 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
 
         Assert.Empty(f.Stations.PlateOrders);
-        Assert.Equal([(CutterA, 1)], f.Upstream.Requests);
-        Assert.Equal([(S1, Plate), (S2, Plate)], f.Upstream.EmptyShort);
+        Assert.Equal([(CutterA, 1)], f.Replenishment.Requests);
+        Assert.Equal([(S1, Plate), (S2, Plate)], f.Replenishment.EmptyShort);
 
         var stopped = await SetupAsync();
         stopped.Dispatching.IsRunning = false;
@@ -170,13 +153,13 @@ public class ToolPlanningPlateRequestTests
     }
 
     /// <summary>D1 の置き場所1（優先度1）に CA を1個。S2 にだけ在庫と空のプレートがあり、S2 に頼んだところまで進める。</summary>
-    private static async Task<(Fixture F, PlateRequestId Request)> RequestedAsync(IEventPublisher? publisher = null)
+    private static async Task<(ToolPlanningFixture F, PlateRequestId Request)> RequestedAsync(IEventPublisher? publisher = null)
     {
         var f = await SetupAsync(publisher: publisher);
         Stock(f, S2, "A-1", "A-2");
         await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 2, ReportNumbers.Next(), None);
         await SetAsync(f, Device, (1, 1, 1));
-        f.Time.Now = T0.AddMinutes(1);
+        f.Time.SetUtcNow(T0.AddMinutes(1));
         await f.Planning.ReplanAsync(None);
         var request = Assert.Single(f.Stations.PlateOrders).Order.Id;
         return (f, request);
@@ -257,7 +240,7 @@ public class ToolPlanningPlateRequestTests
     /// D1 の置き場所1（CA を1個）のプレートを S2 で積んだあと、搬送を取りやめて、AGV が積んだまま止まったところまで進める。
     /// 取りやめる前に、<paramref name="beforeCancel"/> で設定などを変えられる。
     /// </summary>
-    private static async Task<(Fixture F, PlateRequestId Request, TransportId LoadedBy)> HeldAsync(Func<Fixture, TransportId, Task>? beforeCancel = null)
+    private static async Task<(ToolPlanningFixture F, PlateRequestId Request, TransportId LoadedBy)> HeldAsync(Func<ToolPlanningFixture, TransportId, Task>? beforeCancel = null)
     {
         var (f, request) = await RequestedAsync();
         await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
@@ -279,7 +262,7 @@ public class ToolPlanningPlateRequestTests
     }
 
     /// <summary>配車の「搬送の許可を出してほしい」を消耗品の管理に届け、受け渡しの完了を知らせる。</summary>
-    private static async Task TransferAsync(Fixture f, TransportId transport, PlateRequestId request, string endpoint, TransferSide side)
+    private static async Task TransferAsync(ToolPlanningFixture f, TransportId transport, PlateRequestId request, string endpoint, TransferSide side)
     {
         var subscriptions = new EventSubscriptions();
         var bus = new InProcessEventBus(subscriptions);
@@ -336,7 +319,7 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal([$"plate:{request}"], order.CargoRefs);
         Assert.Equal(TransportPurpose.ReturnFromAgv, f.Planning.DescribeTransports()[id].Purpose);
 
-        f.Time.Now = T0.AddMinutes(30);
+        f.Time.SetUtcNow(T0.AddMinutes(30));
         await TransferAsync(f, id, request, "station:S2", TransferSide.Unload);
 
         Assert.Equal(new AtStation(S2), f.Consumables.GetConsumable(new ConsumableId("A-1")).Location);
@@ -368,7 +351,7 @@ public class ToolPlanningPlateRequestTests
     // ---- プレートを回収する（PL-4a） ----
 
     /// <summary>D1 の置き場所1（優先度1）に、A-1 を載せたプレートを置いたところまで進める（S2 から出した）。</summary>
-    private static async Task<Fixture> PlacedAsync(IEventPublisher? publisher = null)
+    private static async Task<ToolPlanningFixture> PlacedAsync(IEventPublisher? publisher = null)
     {
         var (f, request) = await RequestedAsync(publisher);
         await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
@@ -386,7 +369,7 @@ public class ToolPlanningPlateRequestTests
     public async Task 回収すると決めたプレートを装置から出したステーションへ運ぶ搬送を頼む()
     {
         var f = await PlacedAsync();
-        f.Time.Now = T0.AddMinutes(40);
+        f.Time.SetUtcNow(T0.AddMinutes(40));
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
 
         await f.Planning.ReplanAsync(None);
@@ -407,7 +390,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 加工部に取り込んでいるものがあるプレートの回収は戻るまで頼まず待っていることを1回知らせる()
     {
-        var publisher = new RecordingPublisher();
+        var publisher = new RecordingEvents();
         var f = await PlacedAsync(publisher);
         await f.Consumables.ReportTakenIntoProcessingAsync(Device, new ConsumableId("A-1"), None);
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
@@ -449,7 +432,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task プレートを運ぶキャリアを決めていなければ頼まずに待っていることを1回知らせる()
     {
-        var publisher = new RecordingPublisher();
+        var publisher = new RecordingEvents();
         var f = await SetupAsync(plateCarrier: false, publisher);
         Stock(f, S2, "A-1");
         await f.Consumables.ReportEmptyPlatesAsync(S2, Plate, 1, ReportNumbers.Next(), None);
@@ -510,7 +493,7 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task プレートを頼んだときと回収を頼んだときに選んだわけを公開する()
     {
-        var publisher = new RecordingPublisher();
+        var publisher = new RecordingEvents();
         var f = await PlacedAsync(publisher);
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None);
         f.Dispatching.Distances[(new PanelId("D"), P2)] = 700;

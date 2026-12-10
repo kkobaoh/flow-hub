@@ -7,6 +7,7 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -24,83 +25,18 @@ public class ConsumablesPlanningTests
     private static readonly TransportId Transport1 = new(1);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
-    }
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingReplenishment : IUpstreamGateway
-    {
-        public Task NotifyEmptyPlatesShortAsync(StationSerialNumber station, PlateTypeId plateType, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public List<(VarietyId Variety, int Quantity)> Requests { get; } = [];
-
-        public Task RequestReplenishmentAsync(VarietyId variety, int quantity, CancellationToken cancellationToken)
-        {
-            Requests.Add((variety, quantity));
-            return Task.CompletedTask;
-        }
-
-        public Task NotifySetupErrorAsync(DeviceSerialNumber device, VarietyId variety, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed record Fixture(ConsumablesService Service, RecordingReplenishment Replenishment, RecordingPublisher Publisher);
+    private sealed record Fixture(ConsumablesService Service, RecordingUpstream Replenishment, EventRecorder Publisher);
 
     /// <summary>
     /// 装置 D1（ストッカー1つ、スロット3つ）と、ステーション S1。品種 A、B、Z は加工の種類 P。設定はまだない。
     /// </summary>
     private static Fixture Setup()
     {
-        var replenishment = new RecordingReplenishment();
-        var publisher = new RecordingPublisher();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), replenishment, publisher, new FixedTimeProvider());
+        var replenishment = new RecordingUpstream();
+        var publisher = new EventRecorder();
+        var service = ConsumablesFixture.Create(upstream: replenishment, publisher: publisher, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
@@ -126,7 +62,7 @@ public class ConsumablesPlanningTests
     }
 
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params ConsumableId[] cargo) =>
-        new(EventMetadata.Start("test", new FixedTimeProvider()), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
+        new(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), transport, ConsumablesService.Requester, cargo.Select(c => c.Value).ToArray(), endpoint, side);
 
     // ---- AGV が積んだまま止まっているもの ----
 
@@ -380,7 +316,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
-        Assert.Equal([(VarietyA, 2)], f.Replenishment.Requests);
+        Assert.Equal([(VarietyA, 2)], f.Replenishment.Replenishments);
     }
 
     [Fact]
@@ -394,7 +330,7 @@ public class ConsumablesPlanningTests
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
         await f.Service.RequestReplenishmentAsync(VarietyB, 1, None);
 
-        Assert.Equal([(VarietyA, 2), (VarietyA, 1), (VarietyB, 1)], f.Replenishment.Requests);
+        Assert.Equal([(VarietyA, 2), (VarietyA, 1), (VarietyB, 1)], f.Replenishment.Replenishments);
     }
 
     [Fact]
@@ -407,7 +343,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
-        Assert.Equal([(VarietyA, 2), (VarietyA, 1)], f.Replenishment.Requests);
+        Assert.Equal([(VarietyA, 2), (VarietyA, 1)], f.Replenishment.Replenishments);
     }
 
     [Fact]
@@ -421,7 +357,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
-        Assert.Equal([(VarietyA, 2), (VarietyA, 1)], f.Replenishment.Requests);
+        Assert.Equal([(VarietyA, 2), (VarietyA, 1)], f.Replenishment.Replenishments);
     }
 
     [Fact]
@@ -437,7 +373,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
-        Assert.Equal([(VarietyA, 2)], f.Replenishment.Requests);
+        Assert.Equal([(VarietyA, 2)], f.Replenishment.Replenishments);
     }
 
     [Fact]
@@ -450,7 +386,7 @@ public class ConsumablesPlanningTests
 
         await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
 
-        Assert.Equal([(VarietyA, 2)], f.Replenishment.Requests);
+        Assert.Equal([(VarietyA, 2)], f.Replenishment.Replenishments);
     }
 
     // ---- 変化の知らせ ----

@@ -25,49 +25,10 @@ public class ConsumablesStationKindTests
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("PSC"), new("PSP") };
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>カッターと砥石を扱うステーション SC と、ピーラーを扱うステーション SP。品種 CA はカッター、GA は砥石、PA はピーラー。</summary>
     private static ConsumablesService Setup()
     {
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), TimeProvider.System);
+        var service = ConsumablesFixture.Create();
         service.RegisterStation(new StationLayout(CutterStation, new PanelId("PSC"), [ConsumableKind.Grindstone, ConsumableKind.Cutter]));
         service.RegisterStation(new StationLayout(PeelerStation, new PanelId("PSP"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Cut);

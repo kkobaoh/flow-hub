@@ -24,153 +24,14 @@ public class ConsumablesEquipmentConfigurationTests
     /// <summary>公開中のマップの受け渡しパネル。</summary>
     private static readonly IReadOnlySet<PanelId> Panels = new HashSet<PanelId> { new("PD1"), new("PS1"), new("PD2"), new("PS2") };
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>保存を頼まれたものを、文で残す。</summary>
-    private sealed class RecordingPersistence : IConsumablesPersistence
-    {
-        public List<string> Calls { get; } = [];
-
-        public void SaveStockerSetting(DeviceSerialNumber device, IReadOnlyDictionary<VarietyId, int> counts, IReadOnlyDictionary<VarietyId, DevicePriority> priorities, IReadOnlyDictionary<int, PlatePlaceSetting> places) => Calls.Add($"setting {device}");
-
-        public void AddExpectedArrival(ConsumableId consumable, VarietyId variety) => Calls.Add($"arrival+ {consumable}");
-
-        public void RemoveExpectedArrival(ConsumableId consumable) => Calls.Add($"arrival- {consumable}");
-
-        public void SaveProcessType(ProcessTypeId processType) => Calls.Add($"process {processType}");
-
-        public void DeleteProcessType(ProcessTypeId processType) => Calls.Add($"process- {processType}");
-
-        public void SaveKind(ConsumableKindSettings settings) => Calls.Add($"kind {settings.Kind}");
-
-        public void SavePlateType(PlateTypeSettings settings) => Calls.Add($"plate {settings.Id}");
-
-        public void DeletePlateType(PlateTypeId plateType) => Calls.Add($"plate- {plateType}");
-
-        public void SaveVariety(VarietyId variety, ConsumableKind kind) => Calls.Add($"variety {variety}");
-
-        public void SaveStationSelection(StationSelectionRule rule) => Calls.Add($"selection {rule}");
-
-        public void SavePlateCarrier(CarrierTypeId carrier) => Calls.Add($"plate-carrier {carrier}");
-
-        public void SaveEmptyPlates(StationSerialNumber station, PlateTypeId plateType, int count, EmptyPlatesReportNumber number) => Calls.Add($"empty {station} {plateType} {count}");
-
-        public void SavePlateRequest(PlateRequestRecord request) => Calls.Add($"plate-request {request.Id}");
-
-        public void DeletePlateRequest(PlateRequestId request) => Calls.Add($"plate-request- {request}");
-
-        public void SavePlacedPlate(DeviceSerialNumber device, int place, PlateTypeId plateType) => Calls.Add($"placed {device} {place}");
-
-        public void DeletePlacedPlate(DeviceSerialNumber device, int place) => Calls.Add($"placed- {device} {place}");
-
-        public void SaveConsumable(StoredConsumable record)
-        {
-        }
-
-        public void DeleteConsumable(ConsumableId id)
-        {
-        }
-
-        public void SaveOutstandingReplenishment(VarietyId variety, int count)
-        {
-        }
-
-        public void SavePlateRecovery(DeviceSerialNumber device, int place, DateTimeOffset decidedAt, PlateRecoveryReason reason) => Calls.Add($"recovery {device} {place}");
-
-        public void DeletePlateRecovery(DeviceSerialNumber device, int place) => Calls.Add($"recovery- {device} {place}");
-
-        public void SavePlateNeededSince(DeviceSerialNumber device, int place, DateTimeOffset since) => Calls.Add($"since {device} {place}");
-
-        public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
-
-        public void SaveRefusedStation(StationSerialNumber station) => Calls.Add($"refused {station}");
-
-        public void DeleteRefusedStation(StationSerialNumber station) => Calls.Add($"refused- {station}");
-
-        public void DeleteVariety(VarietyId variety) => Calls.Add($"variety- {variety}");
-
-        /// <summary>装置の保存と削除を、失敗させる。</summary>
-        public bool FailOnDevice { get; set; }
-
-        public void SaveDevice(DeviceLayout layout)
-        {
-            if (FailOnDevice)
-            {
-                throw new InvalidOperationException("保存できません。");
-            }
-
-            Calls.Add($"device {layout.Id} {layout.TransferPanel} {string.Join(",", layout.SlotsPerStocker)}");
-        }
-
-        public void DeleteDevice(DeviceSerialNumber device) => Calls.Add($"device- {device}");
-
-        /// <summary>ステーションの保存を、失敗させる。</summary>
-        public bool FailOnStation { get; set; }
-
-        public void SaveStation(StationLayout layout)
-        {
-            if (FailOnStation)
-            {
-                throw new InvalidOperationException("保存できません。");
-            }
-
-            Calls.Add($"station {layout.Id} {layout.TransferPanel}");
-        }
-
-        public void DeleteStation(StationSerialNumber station) => Calls.Add($"station- {station}");
-    }
-
-    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, RecordingPublisher Events);
+    private sealed record Fixture(ConsumablesService Service, RecordingPersistence Saved, EventRecorder Events);
 
     /// <summary>装置 D1（受け渡しパネル PD1、ストッカー2つ、スロット 2 と 2）、ステーション S1（PS1）。品種 A は加工の種類 P。</summary>
     private static Fixture Setup()
     {
         var saved = new RecordingPersistence();
-        var events = new RecordingPublisher();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved);
+        var events = new EventRecorder();
+        var service = ConsumablesFixture.Create(publisher: events, persistence: saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), SlotsPerStocker: [2, 2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
@@ -241,7 +102,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var registry = InMemoryEquipment.Create();
         var saved = new RecordingPersistence();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new RecordingPublisher(), TimeProvider.System, saved, deviceRegistry: registry);
+        var service = ConsumablesFixture.Create(publisher: new EventRecorder(), persistence: saved, deviceRegistry: registry);
         service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
         return (service, registry, saved);
     }
@@ -387,12 +248,12 @@ public class ConsumablesEquipmentConfigurationTests
         public IReadOnlyList<string> KindConflicts(DeviceSerialNumber device, DeviceKind kind) => inner.KindConflicts(device, kind);
     }
 
-    private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithFailingRegistry()
+    private static (ConsumablesService Service, FailingRegistry Registry, RecordingPersistence Saved, EventRecorder Events) SetupWithFailingRegistry()
     {
         var registry = new FailingRegistry(InMemoryEquipment.Create());
         var saved = new RecordingPersistence();
-        var events = new RecordingPublisher();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved, deviceRegistry: registry);
+        var events = new EventRecorder();
+        var service = ConsumablesFixture.Create(publisher: events, persistence: saved, deviceRegistry: registry);
         return (service, registry, saved, events);
     }
 
@@ -475,12 +336,12 @@ public class ConsumablesEquipmentConfigurationTests
     }
 
     /// <summary>ステーションの登録（Equipment）につないだ消耗品の管理。登録には、まだ何もない。</summary>
-    private static (ConsumablesService Service, FailingStationRegistry Registry, RecordingPersistence Saved, RecordingPublisher Events) SetupWithStationRegistry()
+    private static (ConsumablesService Service, FailingStationRegistry Registry, RecordingPersistence Saved, EventRecorder Events) SetupWithStationRegistry()
     {
         var registry = new FailingStationRegistry(InMemoryEquipment.Create());
         var saved = new RecordingPersistence();
-        var events = new RecordingPublisher();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), events, TimeProvider.System, saved, stationRegistry: registry);
+        var events = new EventRecorder();
+        var service = ConsumablesFixture.Create(publisher: events, persistence: saved, stationRegistry: registry);
         return (service, registry, saved, events);
     }
 

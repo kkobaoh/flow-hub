@@ -6,6 +6,7 @@ using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -22,66 +23,14 @@ public class ConsumablesManualEntryTests
     private static readonly DateTimeOffset T0 = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class ManualTime : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = T0;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed record Fixture(ConsumablesService Service, ManualTime Time, RecordingPublisher Events);
+    private sealed record Fixture(ConsumablesService Service, FakeTimeProvider Time, EventRecorder Events);
 
     /// <summary>装置 D1（ストッカー1つ、スロット2つ）と、ステーション S1。品種 A、B は加工の種類 P。</summary>
     private static Fixture Setup()
     {
-        var time = new ManualTime();
-        var events = new RecordingPublisher();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), events, time);
+        var time = new FakeTimeProvider(T0);
+        var events = new EventRecorder();
+        var service = ConsumablesFixture.Create(publisher: events, time: time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
@@ -107,7 +56,7 @@ public class ConsumablesManualEntryTests
         var f = Setup();
         f.Service.RegisterExpectedArrival(new ConsumableId("T-1"), VarietyB);
         await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
-        f.Time.Now = T0.AddMinutes(5);
+        f.Time.SetUtcNow(T0.AddMinutes(5));
 
         var result = await f.Service.RegisterManuallyAsync(new ConsumableId("T-1"), VarietyA, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
 
@@ -173,7 +122,7 @@ public class ConsumablesManualEntryTests
         var f = Setup();
         f.Service.RegisterConsumable(new ConsumableId("T-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, AtS1);
         f.Service.RegisterConsumable(new ConsumableId("T-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, Slot(1));
-        f.Time.Now = T0.AddMinutes(10);
+        f.Time.SetUtcNow(T0.AddMinutes(10));
 
         await f.Service.EditManuallyAsync(new ConsumableId("T-1"), VarietyB, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);
         await f.Service.EditManuallyAsync(new ConsumableId("T-2"), VarietyA, ConsumableCondition.New, AtS1, new OperatorName("tester"), None);

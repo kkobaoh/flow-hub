@@ -3,6 +3,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
 
@@ -21,13 +22,6 @@ public class ConsumablesHistoryTests
     private static readonly DateTimeOffset Start = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class SettableTimeProvider : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = Start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     /// <summary>メモリーに残す。読むときは新しい順。</summary>
     private sealed class MemoryHistory : IConsumableHistoryStore
     {
@@ -44,40 +38,7 @@ public class ConsumablesHistoryTests
         public void DeleteOlderThan(DateTimeOffset cutoff) => Entries.RemoveAll(e => e.At < cutoff);
     }
 
-    private sealed class NoDispatching : IDispatchingService
-    {
-        public Task<TravelDistance> EstimateDistanceAsync(DistanceStart from, PanelId destination, CancellationToken cancellationToken) =>
-            Task.FromResult(TravelDistance.Unreachable);
-
-        public bool IsRunning => true;
-
-        public TransferReadiness TransferReadinessOf(TransportId id) => TransferReadiness.Ready;
-
-        public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportFromAgvAsync(AgvTransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> CancelTransportAsync(TransportId id, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-
-    private sealed class NoStations : IStationGateway
-    {
-
-        public Task<IReadOnlyList<ConsumableId>> PickAsync(StationSerialNumber station, StationPickOrder order, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ConsumableId>>([]);
-
-        public Task RequestPlatesAsync(StationSerialNumber station, IReadOnlyList<PlateOrder> orders, CancellationToken cancellationToken) => Task.CompletedTask;
-
-
-        public Task RequestShipmentAsync(StationSerialNumber station, ConsumableId consumable, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed record Fixture(ConsumablesService Service, MemoryHistory History, SettableTimeProvider Clock)
+    private sealed record Fixture(ConsumablesService Service, MemoryHistory History, FakeTimeProvider Clock)
     {
         public HistoryChange[] Changes() => [.. History.Entries.Select(e => e.Change)];
     }
@@ -86,8 +47,8 @@ public class ConsumablesHistoryTests
     private static Fixture Setup()
     {
         var history = new MemoryHistory();
-        var clock = new SettableTimeProvider();
-        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new NoStations(), new IgnoringReplenishment(), new IgnoringPublisher(), clock, history: history);
+        var clock = new FakeTimeProvider(Start);
+        var service = ConsumablesFixture.Create(time: clock, history: history);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
         service.RegisterProcessType(Process);
@@ -185,9 +146,9 @@ public class ConsumablesHistoryTests
     {
         var f = Setup();
         f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        f.Clock.Now = Start.AddDays(10);
+        f.Clock.SetUtcNow(Start.AddDays(10));
         f.Service.Designate(Device, C1, Alice);
-        f.Clock.Now = Start.AddDays(400);
+        f.Clock.SetUtcNow(Start.AddDays(400));
 
         var before = f.Service.ReadHistory(C1, skip: 0, take: 1);
         f.Service.PurgeHistory(TimeSpan.FromDays(395));
