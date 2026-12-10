@@ -22,25 +22,45 @@ namespace FlowHub.Traffic.Application;
 /// <param name="commandNumbers">次に付けるコマンドの番号の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると 1 に戻る）。</param>
 /// <param name="planning">全台の経路の計画の設定。省略したら既定値。</param>
 /// <param name="controlStatuses">コントロールステータスの保存場所。省略したら、メモリーの中にだけ持つ（オートから始める）。</param>
-public sealed class TrafficService(
-    IMapStore mapStore,
-    IEventPublisher publisher,
-    TimeProvider timeProvider,
-    IRoutePlanner routePlanner,
-    IPathPlanner fleetPlanner,
-    ICommandNumberStore? commandNumbers = null,
-    TrafficPlanningOptions? planning = null,
-    IControlStatusStore? controlStatuses = null,
-    IAgvAutoRegistrationStore? autoRegistrations = null) : ITrafficService, IDisposable
+public sealed class TrafficService : ITrafficService, IDisposable
 {
-    private readonly IAgvAutoRegistrationStore _autoRegistrations = autoRegistrations ?? NoAgvAutoRegistrationStore.Instance;
+    private readonly IMapStore _mapStore;
+    private readonly IEventPublisher _publisher;
+    private readonly TimeProvider _timeProvider;
+    private readonly IPathPlanner _fleetPlanner;
+    private readonly IAgvAutoRegistrationStore _autoRegistrations;
+    private readonly ICommandNumberStore _commandNumbers;
+    private readonly IControlStatusStore _controlStatuses;
+    private readonly TrafficPlanningOptions _planning;
+    private readonly TrafficMap _map;
+    private readonly TrafficTimers _timers;
+
+    public TrafficService(
+        IMapStore mapStore,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        IRoutePlanner routePlanner,
+        IPathPlanner fleetPlanner,
+        ICommandNumberStore? commandNumbers = null,
+        TrafficPlanningOptions? planning = null,
+        IControlStatusStore? controlStatuses = null,
+        IAgvAutoRegistrationStore? autoRegistrations = null)
+    {
+        _mapStore = mapStore;
+        _publisher = publisher;
+        _timeProvider = timeProvider;
+        _planner = routePlanner;
+        _fleetPlanner = fleetPlanner;
+        _autoRegistrations = autoRegistrations ?? NoAgvAutoRegistrationStore.Instance;
+        _commandNumbers = commandNumbers ?? new InMemoryCommandNumberStore();
+        _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
+        _planning = planning ?? new TrafficPlanningOptions();
+        _map = new TrafficMap(mapStore);
+        _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync);
+    }
 
     /// <summary>種類が決まっていない AGV（自動で登録したもの）。種類が決まったら、動かす AGV に登録して外す。</summary>
     private readonly HashSet<AgvSerialNumber> _unconfigured = [];
-
-    private readonly ICommandNumberStore _commandNumbers = commandNumbers ?? new InMemoryCommandNumberStore();
-    private readonly IControlStatusStore _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
-    private readonly TrafficPlanningOptions _planning = planning ?? new TrafficPlanningOptions();
 
     private PassingOrderGate? _passingGate;
 
@@ -82,7 +102,7 @@ public sealed class TrafficService(
     }
     private readonly PanelReservations _reservations = new();
     private readonly Dictionary<AgvSerialNumber, AgvEntry> _agvs = [];
-    private readonly IRoutePlanner _planner = routePlanner;
+    private readonly IRoutePlanner _planner;
 
     // ---- AGV の登録と参照 ----
 
@@ -179,7 +199,7 @@ public sealed class TrafficService(
             throw;
         }
 
-        await publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.Start($"agv:{id}", timeProvider), id), cancellationToken).ConfigureAwait(false);
+        await _publisher.PublishAsync(new AgvAutoRegistered(EventMetadata.Start($"agv:{id}", _timeProvider), id), cancellationToken).ConfigureAwait(false);
         return AgvContact.Unconfigured;
     }
 
@@ -629,7 +649,7 @@ public sealed class TrafficService(
     {
         var panelId = new PanelId(entry.Travel.Position?.NodeId ?? throw new InvalidOperationException($"{entry.Travel.Id} は位置がわかりません。"));
         var panel = CurrentMap().Panels.Single(p => p.Id == panelId);
-        entry.Travel.LowerCarrier(panel, mapStore.CarrierHeightOf(panelId) is CarrierHeightSetting height ? height.HeightMm : null);
+        entry.Travel.LowerCarrier(panel, _mapStore.CarrierHeightOf(panelId) is CarrierHeightSetting height ? height.HeightMm : null);
     }
 
     /// <summary>
@@ -895,7 +915,7 @@ public sealed class TrafficService(
             var outcome = entry.Travel.OnCarrierHeightMeasured(number, heightMm);
             if (outcome == NotificationOutcome.Accepted)
             {
-                mapStore.SetCarrierHeight(new PanelId(entry.Travel.Position!.NodeId), heightMm, timeProvider.GetUtcNow());
+                _mapStore.SetCarrierHeight(new PanelId(entry.Travel.Position!.NodeId), heightMm, _timeProvider.GetUtcNow());
             }
 
             return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
@@ -1005,8 +1025,8 @@ public sealed class TrafficService(
         {
             foreach (var create in entry.PendingEvents)
             {
-                var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{entry.Travel.Id}", timeProvider);
-                await publisher.PublishAsync(create(metadata), cancellationToken).ConfigureAwait(false);
+                var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{entry.Travel.Id}", _timeProvider);
+                await _publisher.PublishAsync(create(metadata), cancellationToken).ConfigureAwait(false);
             }
 
             entry.PendingEvents.Clear();
@@ -1014,7 +1034,7 @@ public sealed class TrafficService(
 
         foreach (var systemEvent in _pendingSystemEvents)
         {
-            await publisher.PublishAsync(systemEvent, cancellationToken).ConfigureAwait(false);
+            await _publisher.PublishAsync(systemEvent, cancellationToken).ConfigureAwait(false);
         }
 
         _pendingSystemEvents.Clear();
@@ -1053,8 +1073,8 @@ public sealed class TrafficService(
         // 充電ポートの予約を外したら、空いたことを知らせる（充電ポートが空くのを待っている AGV がいるかもしれない）
         foreach (var port in start.ReservedChargingPorts.Except(ReservedChargingPorts()))
         {
-            var metadata = EventMetadata.Start($"charging-port:{port}", timeProvider);
-            await publisher.PublishAsync(new ChargingPortReleased(metadata, port), cancellationToken).ConfigureAwait(false);
+            var metadata = EventMetadata.Start($"charging-port:{port}", _timeProvider);
+            await _publisher.PublishAsync(new ChargingPortReleased(metadata, port), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1160,7 +1180,7 @@ public sealed class TrafficService(
 
         var ordered = FleetPlanOrder.Order(participants);
         var request = new PlanningRequest(map, ordered.Select(ToPlanningAgent).ToArray(), obstacles, _planning.ImprovementBudget, _planning.Horizon);
-        var result = fleetPlanner.Plan(request);
+        var result = _fleetPlanner.Plan(request);
         _planned = true;
 
         // 全台の経路を入れ替えてから、まとめて区間を渡す（途中で渡すと、ほかの AGV の古い経路で順番を判断してしまうため）
@@ -1218,7 +1238,7 @@ public sealed class TrafficService(
         var obstacles = others.Where(e => e.IsFixedInPlan).Select(e => new PlanningObstacle(e.Travel.Id.Value, OccupiedPanels(e))).ToArray();
         var fixedAgents = others.Where(e => !e.IsFixedInPlan).OrderBy(e => e.Travel.Id.Value, StringComparer.Ordinal).Select(ToFixedPlanningAgent);
         var request = new PlanningRequest(PlanningMapFactory.FromMap(CurrentMap()), [.. fixedAgents, agent], obstacles, TimeSpan.Zero, _planning.Horizon);
-        var result = fleetPlanner.Plan(request);
+        var result = _fleetPlanner.Plan(request);
         var plan = result.Plans.Single(p => p.AgentId == agent.Id);
         if (plan.Status != PlanStatus.Planned)
         {
@@ -1265,21 +1285,13 @@ public sealed class TrafficService(
         entry.ArrivalHeading ?? (SpecialPanelHeadings().TryGetValue(destination.Value, out var heading) ? heading : null);
 
     /// <summary>特殊消耗品受け渡しパネルと、そのキャリアを下ろす角度。</summary>
-    private Dictionary<string, int> SpecialPanelHeadings() =>
-        CurrentMap().Panels
-            .Where(panel => panel.Type == PanelType.SpecialTransfer && panel.CarrierLoweringHeading is LoweringHeadingAt)
-            .ToDictionary(panel => panel.Id.Value, panel => ((LoweringHeadingAt)panel.CarrierLoweringHeading).Heading.Degrees);
+    private Dictionary<string, int> SpecialPanelHeadings() => _map.SpecialPanelHeadings();
 
     /// <summary>特殊消耗品受け渡しパネル（走れない AGV が入れないノード）。</summary>
-    private HashSet<string> SpecialTransferPanels() =>
-        CurrentMap().Panels.Where(panel => panel.Type == PanelType.SpecialTransfer).Select(panel => panel.Id.Value).ToHashSet();
+    private HashSet<string> SpecialTransferPanels() => _map.SpecialTransferPanels();
 
     /// <summary>予約されている充電ポート（充電ピンのあるパネル）。</summary>
-    private HashSet<PanelId> ReservedChargingPorts() =>
-        (mapStore.Current is PublishedMap { Snapshot: var map } ? map.Panels : [])
-            .Where(panel => panel.HasChargingPin && _reservations.OwnerOf(panel.Id) is not null)
-            .Select(panel => panel.Id)
-            .ToHashSet();
+    private HashSet<PanelId> ReservedChargingPorts() => _map.ReservedChargingPorts(_reservations);
 
     /// <summary>障害物が塞ぐパネル：予約しているパネル（なければ、今いるパネル）。</summary>
     private string[] OccupiedPanels(AgvEntry entry) =>
@@ -1299,8 +1311,8 @@ public sealed class TrafficService(
             }
 
             travel.SetRoute([], dispatchNow: false);
-            var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{travel.Id}", timeProvider);
-            await publisher.PublishAsync(new ManualStepsDropped(metadata, travel.Id), cancellationToken).ConfigureAwait(false);
+            var metadata = EventMetadata.Start(entry.CorrelationId ?? $"agv:{travel.Id}", _timeProvider);
+            await _publisher.PublishAsync(new ManualStepsDropped(metadata, travel.Id), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1363,7 +1375,7 @@ public sealed class TrafficService(
             committed,
             Movable: IsMovable(entry))
         {
-            Due = goal is AgentGoal && entry.NeededBy is { } neededBy ? DueTime.In(neededBy - timeProvider.GetUtcNow()) : DueTime.None,
+            Due = goal is AgentGoal && entry.NeededBy is { } neededBy ? DueTime.In(neededBy - _timeProvider.GetUtcNow()) : DueTime.None,
             KeepOrder = entry.IsManualMoving, // マニュアルの行き先は、改善でも一番先のまま
             ForbiddenNodes = entry.CanTravelSpecialTransfer ? new HashSet<string>() : SpecialTransferPanels(),
         };
@@ -1386,7 +1398,7 @@ public sealed class TrafficService(
     /// </summary>
     private void WatchCharging()
     {
-        var now = timeProvider.GetUtcNow();
+        var now = _timeProvider.GetUtcNow();
         foreach (var (id, entry) in _agvs)
         {
             if (ChargingPinUnder(entry) is not null)
@@ -1395,7 +1407,7 @@ public sealed class TrafficService(
                 {
                     entry.ParkedOnChargingPinSince = now;
                     entry.ChargeTimer?.Dispose();
-                    entry.ChargeTimer = timeProvider.CreateTimer(_ => _ = OnChargeTimerAsync(), null, _planning.ChargeStartGrace, Timeout.InfiniteTimeSpan);
+                    entry.ChargeTimer = _timers.Start(_planning.ChargeStartGrace, OnChargeTimer);
                 }
             }
             else
@@ -1423,52 +1435,19 @@ public sealed class TrafficService(
             ? new PanelId(position.NodeId)
             : null;
 
-    /// <summary>充電ピンのあるパネルか（後始末のたびに全台で引くので、充電ピンのあるパネルは、マップの版ごとに1回だけ集める）。</summary>
-    private bool HasChargingPin(string panel)
-    {
-        if (mapStore.Current is not PublishedMap { Snapshot: var map })
-        {
-            return false;
-        }
-
-        if (!ReferenceEquals(_chargingPins.Map, map))
-        {
-            _chargingPins = (map, map.Panels.Where(p => p.HasChargingPin).Select(p => p.Id.Value).ToHashSet());
-        }
-
-        return _chargingPins.Panels.Contains(panel);
-    }
-
-    /// <summary>充電ピンのあるパネルを集めたマップの版と、その ID。</summary>
-    private (MapSnapshot? Map, HashSet<string> Panels) _chargingPins = (null, []);
+    /// <summary>充電ピンのあるパネルか。</summary>
+    private bool HasChargingPin(string panel) => _map.HasChargingPin(panel);
 
     /// <summary>充電しているか（AGV の知らせと、充電ピンのあるパネルに止まっている時間から決める）。</summary>
     private AgvChargingStatus ChargingOf(AgvEntry entry)
     {
         var parkedFor = ChargingPinUnder(entry) is null ? (TimeSpan?)null
-            : timeProvider.GetUtcNow() - (entry.ParkedOnChargingPinSince ?? timeProvider.GetUtcNow());
+            : _timeProvider.GetUtcNow() - (entry.ParkedOnChargingPinSince ?? _timeProvider.GetUtcNow());
         return ChargingJudge.Judge(entry.ChargingReport, entry.BatteryPercent, parkedFor, _planning.ChargeStartGrace);
     }
 
-    /// <summary>充電ピンのあるパネルに止まって決まった時間がたった（タイマーから）。確かめて、ほかの入り口と同じ後始末をする。</summary>
-    private async Task OnChargeTimerAsync()
-    {
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            var start = BeginChange();
-            await CompleteChangeAsync(start, actor: null, dispatches: false, CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-
-        if (_afterBackgroundWork is { } afterBackgroundWork)
-        {
-            await afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
-        }
-    }
+    /// <summary>充電ピンのあるパネルに止まって決まった時間がたった（タイマーから、ロックの中で）。確かめ直すだけなので、後始末だけをする。</summary>
+    private static TimerFollowUp OnChargeTimer() => TimerFollowUp.Complete;
 
     /// <summary>
     /// 緊急停止になったら、設定の時間（既定1分）たっても再開しなければ、障害物にして計画を立て直す。
@@ -1476,27 +1455,45 @@ public sealed class TrafficService(
     private void StartStopTimer(AgvEntry entry)
     {
         entry.StopTimer?.Dispose();
-        entry.StopTimer = timeProvider.CreateTimer(_ => _ = OnStoppedLongAsync(entry), null, _planning.EmergencyStopReplanDelay, Timeout.InfiniteTimeSpan);
+        entry.StopTimer = _timers.Start(_planning.EmergencyStopReplanDelay, () => OnStoppedLong(entry));
     }
 
     /// <summary>
-    /// 緊急停止が長引いた（タイマーから）。障害物にして計画を立て直し、ほかの入り口と同じ後始末をする。
-    /// ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。
+    /// 緊急停止が長引いた（タイマーから、ロックの中で）。障害物にして計画を立て直す。もう再開していたら、何もしない。
     /// </summary>
-    private async Task OnStoppedLongAsync(AgvEntry entry)
+    private TimerFollowUp OnStoppedLong(AgvEntry entry)
+    {
+        if (entry.Travel.Status != AgvTravelStatus.EmergencyStopped || entry.StoppedLong)
+        {
+            return TimerFollowUp.Nothing;
+        }
+
+        entry.StoppedLong = true;
+        ReplanAll();
+        return TimerFollowUp.CompleteAndDispatch;
+    }
+
+    /// <summary>
+    /// タイマーの処理を行う（<see cref="TrafficTimers"/> から）。ロックを取り、処理の前の様子を覚えてから処理し、ほかの入り口と同じ後始末をする。
+    /// ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。処理が何もしなかったときは、どちらの後始末もしない。
+    /// </summary>
+    private async Task RunTimerWorkAsync(Func<TimerFollowUp> work)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (entry.Travel.Status != AgvTravelStatus.EmergencyStopped || entry.StoppedLong)
-            {
-                return;
-            }
-
             var start = BeginChange();
-            entry.StoppedLong = true;
-            ReplanAll();
-            await CompleteChangeAsync(start, actor: null, dispatches: true, CancellationToken.None).ConfigureAwait(false);
+            var followUp = work();
+            switch (followUp)
+            {
+                case TimerFollowUp.Nothing:
+                    return;
+                case TimerFollowUp.Complete or TimerFollowUp.CompleteAndDispatch:
+                    await CompleteChangeAsync(start, actor: null, dispatches: followUp == TimerFollowUp.CompleteAndDispatch, CancellationToken.None).ConfigureAwait(false);
+                    break;
+                default:
+                    throw new InvalidOperationException($"想定していないタイマーのあとの処理です：{followUp}");
+            }
         }
         finally
         {
@@ -1585,27 +1582,23 @@ public sealed class TrafficService(
     private void StartWaitCycleTimer()
     {
         _waitCycleTimer?.Dispose();
-        _waitCycleTimer = timeProvider.CreateTimer(_ => _ = OnWaitCycleTimerAsync(), null, _planning.WaitCycleDelay, Timeout.InfiniteTimeSpan);
+        _waitCycleTimer = _timers.Start(_planning.WaitCycleDelay, OnWaitCycleTimer);
     }
 
     /// <summary>
-    /// 待ちの輪が決まった時間続いた（タイマーから）。初めは知らせて計画を立て直し、立て直しても残っていたら1台を待機パネルへ逃がす。
+    /// 待ちの輪が決まった時間続いた（タイマーから、ロックの中で）。初めは知らせて計画を立て直し、立て直しても残っていたら1台を待機パネルへ逃がす。
     /// 逃がせなければ、最初の1回だけ知らせ、決まった時間ごとに立て直しと逃がすことを試し直す。
-    /// ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。
     /// </summary>
-    private async Task OnWaitCycleTimerAsync()
+    private TimerFollowUp OnWaitCycleTimer()
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
         {
-            var start = BeginChange();
             var cycle = WaitCycles.Find(WaitGraph());
             switch (_waitCycleStage)
             {
                 case WaitCycleStage.None:
                     break; // 見張りをやめたあとに、タイマーが来た
                 case WaitCycleStage.Watching when cycle.Count > 0:
-                    _pendingSystemEvents.Add(new WaitCycleDetected(EventMetadata.Start("wait-cycle", timeProvider), cycle));
+                    _pendingSystemEvents.Add(new WaitCycleDetected(EventMetadata.Start("wait-cycle", _timeProvider), cycle));
                     ReplanAll();
                     _waitCycleStage = WaitCycleStage.Replanned;
                     StartWaitCycleTimer();
@@ -1632,16 +1625,7 @@ public sealed class TrafficService(
                     throw new InvalidOperationException($"想定していない見張りの段階です：{_waitCycleStage}");
             }
 
-            await CompleteChangeAsync(start, actor: null, dispatches: true, CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-
-        if (_afterBackgroundWork is { } afterBackgroundWork)
-        {
-            await afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
+            return TimerFollowUp.CompleteAndDispatch;
         }
     }
 
@@ -1688,7 +1672,7 @@ public sealed class TrafficService(
             case NoEscape:
                 if (_waitCycleStage != WaitCycleStage.Stuck)
                 {
-                    _pendingSystemEvents.Add(new EscapeImpossible(EventMetadata.Start("wait-cycle", timeProvider), cycle));
+                    _pendingSystemEvents.Add(new EscapeImpossible(EventMetadata.Start("wait-cycle", _timeProvider), cycle));
                 }
 
                 _waitCycleStage = WaitCycleStage.Stuck;
@@ -1734,47 +1718,10 @@ public sealed class TrafficService(
         return _planner.Plan(new RouteRequest(graph, entry.Travel.Position!, destination.Value, GoalHeadingOf(entry, destination) is { } heading ? GoalHeading.Exactly(heading) : GoalHeading.Any, entry.Motion));
     }
 
-    private MapSnapshot CurrentMap() =>
-        mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
+    private MapSnapshot CurrentMap() => _map.Current;
 
     private AgvEntry Entry(AgvSerialNumber id) =>
         _agvs.TryGetValue(id, out var entry) ? entry : throw new InvalidOperationException($"{id} は登録されていません。");
-
-    /// <summary>
-    /// 登録した AGV ごとの情報。交通整理での扱い（<see cref="AgvOperation"/>）に、技術的なもの（タイマー、公開するイベントの覚え、
-    /// コマンドを待っている通信への知らせ）を足す。
-    /// </summary>
-    private sealed class AgvEntry(AgvTravel travel, MotionProfile motion) : AgvOperation(travel, motion)
-    {
-        /// <summary>緊急停止が長引いたかを測るタイマー。</summary>
-        public ITimer? StopTimer { get; set; }
-
-        /// <summary>充電ピンのあるパネルに止まり始めた時刻（止まっていなければ null）。</summary>
-        public DateTimeOffset? ParkedOnChargingPinSince { get; set; }
-
-        /// <summary>充電ピンのあるパネルに止まって決まった時間がたったかを確かめるタイマー。</summary>
-        public ITimer? ChargeTimer { get; set; }
-
-        /// <summary>「充電できていない」を知らせたか（解けたら false に戻し、また知らせられるようにする）。</summary>
-        public bool ChargeFailedNotified { get; set; }
-
-        /// <summary>処理の中で起きたこと。処理の終わりにイベントとして公開する。</summary>
-        public List<Func<EventMetadata, IIntegrationEvent>> PendingEvents { get; } = [];
-
-        /// <summary>
-        /// 状態が変わった（渡すコマンドができたかもしれない）ことを、コマンドを取りに来て待っている GET に知らせる。
-        /// </summary>
-        public TaskCompletionSource Changed { get; private set; } = NewSignal();
-
-        public void NotifyChanged()
-        {
-            var changed = Changed;
-            Changed = NewSignal();
-            changed.TrySetResult();
-        }
-
-        private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
 }
 
 /// <summary>待ちの輪を見張っている段階。</summary>
