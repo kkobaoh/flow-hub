@@ -1,42 +1,18 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using static FlowHub.LayoutSimulator.Tests.TwoAgvsRuns;
 
 namespace FlowHub.LayoutSimulator.Tests;
 
-public sealed class SimulationRunTests
+public sealed class SimulationRunTests(TwoAgvsRuns shared) : IClassFixture<TwoAgvsRuns>
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    /// <summary>リポジトリに入っている初期データ（AG0001、AG0002。待機パネル SB と、充電ピンのある SB2）。</summary>
-    private static string BundledFile
-    {
-        get
-        {
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FlowHub.slnx")))
-            {
-                directory = directory.Parent;
-            }
-
-            return Path.Combine(directory!.FullName, "src", "FlowHub.Api", "InitialData", "initial-data.json");
-        }
-    }
-
-    private static Scenario TwoAgvs(double minutes) => new()
-    {
-        Name = "初期データ・2台",
-        InitialData = BundledFile,
-        Agvs = [new AgvPlacement("AG0001", "SB", 270), new AgvPlacement("AG0002", "SB2", 90)],
-        WarmUpMinutes = 0,
-        MeasureMinutes = minutes,
-    };
-
-    private static async Task<RunSummary> CompletedAsync(Scenario scenario) =>
-        Assert.IsType<RunSummary>(await SimulationRun.RunAsync(scenario, NullLoggerFactory.Instance, Token));
+    private static Task<RunSummary> CompletedAsync(Scenario scenario) => TwoAgvsRuns.CompletedAsync(scenario, Token);
 
     [Fact]
     public async Task 初期データの構成でAGV2台を早送りで流すと搬送が終わる()
     {
-        var summary = await CompletedAsync(TwoAgvs(30));
+        var summary = await shared.CompletedAsync(30);
 
         Assert.Equal(TimeSpan.FromMinutes(30), summary.Simulated);
         Assert.True(summary.Report.Delivered >= 3, $"終えた搬送は {summary.Report.Delivered} 件");
@@ -55,7 +31,7 @@ public sealed class SimulationRunTests
     public async Task 装置が消耗品を使うと使い終わったものの回収と次の配達が続く()
     {
         // 需要がなければ、最初に届け終えたところで搬送は止まる。使う動きがあれば、使い終わるたびに回収と配達が起きる
-        var without = await CompletedAsync(TwoAgvs(120));
+        var without = await shared.CompletedAsync(120);
         var with = await CompletedAsync(
             TwoAgvs(120) with { Demand = new DemandSettings { UseMinutes = 10, SpreadMinutes = 2 }, Seed = 7 });
 
@@ -97,7 +73,7 @@ public sealed class SimulationRunTests
     public async Task 案で使わないステーションを外すとそのステーションからは届かない()
     {
         // 初期データの ST0001（ドリル）を外すと、ドリルを出すステーションがなくなり、装置へ届ける搬送ができない
-        var all = await CompletedAsync(TwoAgvs(30));
+        var all = await shared.CompletedAsync(30);
         var without = await CompletedAsync(TwoAgvs(30) with { Stations = new OnlyStations(["ST0002"]) });
 
         Assert.True(without.Report.Delivered < all.Report.Delivered, $"届いた搬送は {all.Report.Delivered} 件 → {without.Report.Delivered} 件");
@@ -129,7 +105,7 @@ public sealed class SimulationRunTests
     [Fact]
     public async Task ワークを流すと間隔ごとに入庫して指定しワークの搬送が終わる()
     {
-        var without = await CompletedAsync(TwoAgvs(120));
+        var without = await shared.CompletedAsync(120);
         var with = await CompletedAsync(TwoAgvs(120) with { Works = Works() });
 
         Assert.Equal(0, without.WorksEntered);
@@ -157,7 +133,7 @@ public sealed class SimulationRunTests
     [Fact]
     public async Task ワークを流さなければワークの数字は数えない()
     {
-        var report = (await CompletedAsync(TwoAgvs(30))).Report;
+        var report = (await shared.CompletedAsync(30)).Report;
 
         Assert.False(report.WorksIncluded);
         Assert.Empty(report.WorkDeviceIdle);

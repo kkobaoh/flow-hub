@@ -109,13 +109,7 @@ public sealed class ScenarioVariantTests : IDisposable
     [Fact]
     public void リポジトリに入っている見本のシナリオを読めて案に広げられる()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FlowHub.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        var runs = Scenario.Load(Path.Combine(directory!.FullName, "tools", "FlowHub.LayoutSimulator", "Scenarios", "sample.json")).Expand();
+        var runs = Scenario.Load(RepositoryFiles.SampleScenario).Expand();
 
         Assert.Equal(["初期データ／AGV 1台", "初期データ／AGV 2台"], runs.Select(r => r.Name));
         Assert.Equal([1, 2], runs.Select(r => r.Agvs.Count));
@@ -123,6 +117,31 @@ public sealed class ScenarioVariantTests : IDisposable
     }
 
     // ---- もとの構成 ----
+
+    [Fact]
+    public void リポジトリに入っている初期データからステーションと充電ピンのあるパネルを読める()
+    {
+        // 初期データの形（項目の名前）が変わると、エラーにならずに空で読めてしまうので、ここで気づけるようにする
+        Assert.Equal(["ST0001", "ST0002"], BaseConfiguration.StationSerialNumbers(RepositoryFiles.InitialData));
+        Assert.Equal(["SB2"], BaseConfiguration.ChargePanels(RepositoryFiles.InitialData));
+    }
+
+    [Fact]
+    public void リポジトリに入っている初期データから使わないステーションを外せる()
+    {
+        var json = BaseConfiguration.WithStations(RepositoryFiles.InitialData, new OnlyStations(["ST0002"]));
+        var path = Path.Combine(Path.GetTempPath(), $"flowhub-layout-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, json);
+        try
+        {
+            Assert.Equal(["ST0002"], BaseConfiguration.StationSerialNumbers(path));
+            Assert.Equal(["SB2"], BaseConfiguration.ChargePanels(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 
     [Fact]
     public void もとの構成からステーションと充電ピンのあるパネルを読む()
