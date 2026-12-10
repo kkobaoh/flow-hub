@@ -1,8 +1,10 @@
 using FlowHub.Consumables;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Simulator.Tests;
 
@@ -151,10 +153,30 @@ public class EquipmentSimulatorTests
         PlateUseDuration = TimeSpan.FromSeconds(300),
     };
 
-    private static (EquipmentSimulator Simulator, RecordingTarget Target, ManualTimeProvider Clock, List<string> AfterNotified) Setup(SimulatorOptions? options = null)
+    /// <summary>シミュレーターがログに残したことを覚えておく。</summary>
+    private sealed class RecordingLogger : ILogger<EquipmentSimulator>
     {
-        var clock = new ManualTimeProvider(Start);
-        var simulator = new EquipmentSimulator(options ?? Options, clock, NullLogger<EquipmentSimulator>.Instance);
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            ArgumentNullException.ThrowIfNull(formatter);
+            lock (Entries)
+            {
+                Entries.Add((logLevel, formatter(state, exception)));
+            }
+        }
+    }
+
+    private static (EquipmentSimulator Simulator, RecordingTarget Target, FakeTimeProvider Clock, List<string> AfterNotified) Setup(SimulatorOptions? options = null, ILogger<EquipmentSimulator>? logger = null)
+    {
+        var clock = new FakeTimeProvider(Start);
+        var simulator = new EquipmentSimulator(options ?? Options, clock, logger ?? NullLogger<EquipmentSimulator>.Instance);
         var target = new RecordingTarget();
         var afterNotified = new List<string>();
         simulator.Attach(target, _ =>
@@ -353,14 +375,14 @@ public class EquipmentSimulatorTests
     private static PlateRequestRecord Record(params ConsumableId[] made) =>
         new(Request, Device, 1, Station1, Plate, [new PlaceCount(Variety, made.Length)], [], Start, PlateRequestStage.Made, made, UnansweredNoticed: false);
 
-    private static async Task AdvanceAsync(EquipmentSimulator simulator, ManualTimeProvider clock, TimeSpan by)
+    private static async Task AdvanceAsync(EquipmentSimulator simulator, FakeTimeProvider clock, TimeSpan by)
     {
         clock.Advance(by);
         await simulator.WhenIdleAsync();
     }
 
     /// <summary>応答の待ち時間と、作る待ち時間を順に進める。</summary>
-    private static async Task MakePlateAsync(EquipmentSimulator simulator, ManualTimeProvider clock)
+    private static async Task MakePlateAsync(EquipmentSimulator simulator, FakeTimeProvider clock)
     {
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(5));
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(40));
@@ -428,6 +450,48 @@ public class EquipmentSimulatorTests
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
 
         Assert.Equal(["完了 7 C-1,C-2"], target.Calls);
+    }
+
+    [Fact]
+    public async Task もうないプレートの受け渡しの許可には完了を知らせずログに残す()
+    {
+        var logger = new RecordingLogger();
+        var (simulator, target, clock, afterNotified) = Setup(logger: logger);
+
+        // 頼まれたプレートは、届け終えたか取りやめたかで、もうない
+        await simulator.GrantTransferAsync(TransferPartner.Station(Station1), Transport, TransferSide.Load, new StationPlateTransferContents(Request), Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(20));
+
+        Assert.Empty(target.Calls);
+        Assert.Empty(afterNotified);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("プレート 3 は、もうありません", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 作れると応えたあとに在庫がなくなったら作ったと知らせず空のプレートも減らさずログに残す()
+    {
+        var logger = new RecordingLogger();
+        var (simulator, target, clock, _) = Setup(logger: logger);
+        target.Stock[Variety] = [new StationStock(C1, Station1)];
+        target.Empty[(Station1, Plate)] = 1;
+        IStationGateway stations = simulator;
+
+        await stations.RequestPlatesAsync(Station1, [Order(1)], Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(5));
+        lock (target.Calls)
+        {
+            target.Stock[Variety].Clear(); // 作るまでのあいだに、在庫がなくなった
+        }
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(40));
+
+        Assert.Equal(["応答 3 CanMake"], target.Calls); // 作れないと知らせ直さない
+        Assert.Equal(1, target.EmptyPlates(Station1, Plate));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("プレート 3 を作れなくなりました", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]
