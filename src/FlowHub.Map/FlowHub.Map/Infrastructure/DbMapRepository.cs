@@ -64,17 +64,8 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var drawing = snapshot.Drawing is Drawn { Drawing: var drawn } ? drawn : throw new ArgumentException("描く情報（パネルの位置）のないマップは、DB に残せません。", nameof(snapshot));
         using var context = createContext();
         context.Versions.Add(new MapVersionRow { Version = version, PanelSizeMm = drawing.PanelSizeMm });
-        context.Panels.AddRange(snapshot.Panels.Select((panel, order) => ToRow(version, order, panel, drawing.Placements[panel.Id])));
-        context.Connections.AddRange(snapshot.Connections.Select((connection, order) => new ConnectionRow
-        {
-            Version = version,
-            Order = order,
-            FromPanelId = connection.From.Value,
-            ToPanelId = connection.To.Value,
-            DistanceMm = connection.DistanceMm,
-            HeadingDegrees = connection.Heading.Degrees,
-            OneWay = connection.OneWay,
-        }));
+        context.Panels.AddRange(snapshot.Panels.Select((panel, order) => MapRows.ToRow(version, order, DraftCopies.ToDraft(panel, drawing.Placements[panel.Id]))));
+        context.Connections.AddRange(snapshot.Connections.Select((connection, order) => MapRows.ToRow(version, order, DraftCopies.ToDraft(connection))));
         context.SaveChanges();
     }
 
@@ -157,39 +148,14 @@ internal sealed class DbMapRepository(Func<MapDbContext> createContext) : IMapRe
         var panels = await context.Panels.Where(p => p.Version == version).OrderBy(p => p.Order).ToListAsync(cancellationToken).ConfigureAwait(false);
         var connections = await context.Connections.Where(c => c.Version == version).OrderBy(c => c.Order).ToListAsync(cancellationToken).ConfigureAwait(false);
         // 公開したときに確かめてあるので、今の検証に合わなくても読み込む（合わないところは、一緒に返す）
+        var drafts = panels.Select(MapRows.ToDraft).ToList();
         var (snapshot, problems) = MapSnapshot.Restore(
-            panels.Select(p => new Panel(new PanelId(p.PanelId), Enum.Parse<PanelType>(p.Type), p.HasChargingPin)
-            {
-                CarrierLoweringHeading = p.CarrierLoweringHeading is { } heading ? LoweringHeading.At(new Heading(heading)) : LoweringHeading.None,
-            }),
-            connections.Select(c => new Connection(new PanelId(c.FromPanelId), new PanelId(c.ToPanelId), c.DistanceMm, new Heading(c.HeadingDegrees), c.OneWay)),
+            drafts.Select(DraftCopies.ToPanel),
+            connections.Select(c => DraftCopies.ToConnection(MapRows.ToDraft(c))),
             ReloadOptions,
-            new MapDrawing(latest.PanelSizeMm, panels.ToDictionary(p => new PanelId(p.PanelId), ToPlacement)));
+            new MapDrawing(latest.PanelSizeMm, drafts.ToDictionary(p => new PanelId(p.Id), DraftCopies.ToPlacement)));
         return new StoredMap(new PublishedVersion(version, snapshot) { Problems = problems }, heights);
     }
-
-    private static PanelRow ToRow(int version, int order, Panel panel, PanelPlacement placement) => new()
-    {
-        Version = version,
-        Order = order,
-        PanelId = panel.Id.Value,
-        Type = panel.Type.ToString(),
-        HasChargingPin = panel.HasChargingPin,
-        CarrierLoweringHeading = panel.CarrierLoweringHeading is LoweringHeadingAt lowering ? lowering.Heading.Degrees : null,
-        Column = placement.Position.Column,
-        Row = placement.Position.Row,
-        CrossOffsetEastMm = placement.CrossOffset.EastMm,
-        CrossOffsetSouthMm = placement.CrossOffset.SouthMm,
-        OutlineXMm = (placement.Outline as Outline)?.XMm,
-        OutlineYMm = (placement.Outline as Outline)?.YMm,
-        OutlineWidthMm = (placement.Outline as Outline)?.WidthMm,
-        OutlineHeightMm = (placement.Outline as Outline)?.HeightMm,
-    };
-
-    private static PanelPlacement ToPlacement(PanelRow row) => new(
-        new GridPosition(row.Column, row.Row),
-        new CrossOffset(row.CrossOffsetEastMm, row.CrossOffsetSouthMm),
-        row is { OutlineXMm: { } x, OutlineYMm: { } y, OutlineWidthMm: { } width, OutlineHeightMm: { } height } ? new Outline(x, y, width, height) : PanelOutline.None);
 
     private static MapDraft Deserialize(string content) =>
         JsonSerializer.Deserialize<MapDraft>(content) ?? throw new InvalidOperationException("保存してある下書きを読めません。");

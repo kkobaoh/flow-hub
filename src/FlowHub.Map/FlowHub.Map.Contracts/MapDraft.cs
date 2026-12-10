@@ -20,21 +20,8 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
         var drawing = snapshot.Drawing is Drawn { Drawing: var drawn } ? drawn : throw new ArgumentException("描く情報（パネルの位置）のないマップからは、下書きを作れません。", nameof(snapshot));
         return new MapDraft(
             drawing.PanelSizeMm,
-            [.. snapshot.Panels.Select(p =>
-            {
-                var placement = drawing.Placements[p.Id];
-                return new DraftPanel(
-                    p.Id.Value,
-                    p.Type.ToString(),
-                    p.HasChargingPin,
-                    p.CarrierLoweringHeading is LoweringHeadingAt lowering ? DraftLoweringHeading.Of(lowering.Heading.Degrees) : DraftLoweringHeading.None,
-                    placement.Position.Column,
-                    placement.Position.Row,
-                    placement.CrossOffset.EastMm,
-                    placement.CrossOffset.SouthMm,
-                    placement.Outline is Outline o ? new DraftOutline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : DraftPanelOutline.None);
-            })],
-            [.. snapshot.Connections.Select(c => new DraftConnection(c.From.Value, c.To.Value, c.DistanceMm, c.Heading.Degrees, c.OneWay))]);
+            [.. snapshot.Panels.Select(p => DraftCopies.ToDraft(p, drawing.Placements[p.Id]))],
+            [.. snapshot.Connections.Select(DraftCopies.ToDraft)]);
     }
 
     /// <summary>
@@ -82,17 +69,11 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
                 continue; // 値の型にできないものがあれば、この先は作らない
             }
 
-            var id = new PanelId(draft.Id);
-            panels.Add(new Panel(id, Enum.Parse<PanelType>(draft.Type), draft.HasChargingPin)
-            {
-                CarrierLoweringHeading = draft.CarrierLoweringHeading is DraftLoweringHeadingOf { Degrees: var degrees } ? LoweringHeading.At(new Heading(degrees)) : LoweringHeading.None,
-            });
+            var panel = DraftCopies.ToPanel(draft);
+            panels.Add(panel);
 
             // 同じ ID のパネルは、検証で重複として返す（描く情報は、先のものを使う）
-            placements.TryAdd(id, new PanelPlacement(
-                new GridPosition(draft.Column, draft.Row),
-                new CrossOffset(draft.CrossOffsetEastMm, draft.CrossOffsetSouthMm),
-                draft.Outline is DraftOutline o ? new Outline(o.XMm, o.YMm, o.WidthMm, o.HeightMm) : PanelOutline.None));
+            placements.TryAdd(panel.Id, DraftCopies.ToPlacement(draft));
         }
 
         var connections = new List<Connection>();
@@ -110,7 +91,7 @@ public sealed record MapDraft(int PanelSizeMm, IReadOnlyList<DraftPanel> Panels,
                 continue;
             }
 
-            connections.Add(new Connection(new PanelId(draft.From), new PanelId(draft.To), draft.DistanceMm, new Heading(draft.Heading), draft.OneWay));
+            connections.Add(DraftCopies.ToConnection(draft));
         }
 
         return invalid.Count > 0

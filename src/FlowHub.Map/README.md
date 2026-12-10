@@ -22,10 +22,10 @@ flowchart LR
     end
 
     subgraph map["FlowHub.Map"]
-        Contracts["FlowHub.Map.Contracts<br/>IMapStore、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）"]
+        Contracts["FlowHub.Map.Contracts<br/>IMapStore、IMapEditor、MapSnapshot、MapDraft、<br/>PanelId、Heading、MapValidator（internal）、<br/>DraftCopies（internal。値の型 ⇔ 下書きの形）"]
         Entry["入り口<br/>MapDatabase.OpenAsync / InMemoryMap.Create"]
         Service["Application<br/>MapService、IMapRepository（ポート）"]
-        Repo["Infrastructure<br/>DbMapRepository / InMemoryMapRepository"]
+        Repo["Infrastructure<br/>DbMapRepository / InMemoryMapRepository、<br/>MapRows（下書きの形 ⇔ DB の行）"]
     end
 
     DB[("スキーマ map<br/>versions、panels、connections、<br/>drafts、carrier_heights")]
@@ -142,6 +142,14 @@ classDiagram
         bool IsValid
         MapValidationError[] 違反
     }
+    class DraftCopies {
+        <<写し：Contracts の internal>>
+        ToDraft(Panel, PanelPlacement) DraftPanel
+        ToPanel(DraftPanel) Panel
+        ToPlacement(DraftPanel) PanelPlacement
+        ToDraft(Connection) DraftConnection
+        ToConnection(DraftConnection) Connection
+    }
     class MapValidator {
         <<検証：Contracts の internal>>
         MapValidationOptions 離れ島を許すか、十字の最小の間隔
@@ -166,6 +174,7 @@ classDiagram
     Panel --> PanelType
     MapDraftState "1" *-- "0..1" MapDraft
     MapDraft ..> MapSnapshotResult : ToSnapshot
+    MapDraft ..> DraftCopies : 値の型との写し
     MapSnapshotResult ..> MapSnapshot : 違反がなければ持つ
     MapSnapshot ..> MapValidator : 作るときに必ず通る
     CurrentMap ..> MapSnapshot : 公開中なら持つ
@@ -249,6 +258,10 @@ classDiagram
 | Application | `IMapRepository`（internal のポート） | 残す先。決まりごとは `MapService` が受け持ち、ここは読み書きだけです。 |
 | Infrastructure | `DbMapRepository`、`InMemoryMapRepository`、`MapDbContext` | 残す先の実装（internal）。 |
 | Contracts | `MapValidator`、`MapDrawingValidator`（internal） | 検証。`MapSnapshot.Create` から呼びます。 |
+| Contracts | `DraftCopies`（internal） | パネル・描き方・つながりの、値の型と下書きの形（`DraftPanel`、`DraftConnection`）との写し。`MapDraft.FromSnapshot`・`ToSnapshot` と、DB の読み書きが使います。 |
+| Infrastructure | `MapRows`（internal） | 下書きの形と DB の行（`PanelRow`、`ConnectionRow`）との写し。 |
+
+- 写しは、向きごとに1つの関数にまとめています。値の型 ⇔ 下書きの形は `DraftCopies`、下書きの形 ⇔ DB の行は `MapRows` だけが受け持ち、DB に残した版は「値の型 → 下書きの形 → 行」「行 → 下書きの形 → 値の型」と通します。パネルの項目を足すときは、`Panel`（か `PanelPlacement`）、`DraftPanel`、`PanelRow` と、この2つの型の写しの関数（4つ）を直します。全項目の往復は `MapCopyTests` で確かめます。
 
 ## 公開しているインターフェース
 
