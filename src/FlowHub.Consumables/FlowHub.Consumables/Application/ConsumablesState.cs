@@ -27,6 +27,11 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>補充の待ちの見張り（まだ入庫されていない数が変わったら、ロックを外す前の後始末で知らせる）。</summary>
     public ReplenishmentWatch ReplenishmentWatch => _replenishmentWatch ??= new ReplenishmentWatch(this, outbound);
 
+    private PickRetry? _pickRetry;
+
+    /// <summary>ステーションが出す ID を返さなかった品種の、判断し直し。</summary>
+    public PickRetry PickRetry => _pickRetry ??= new PickRetry(this, outbound);
+
     /// <summary>DB に残せたら書く、これまでの動き（<see cref="SaveOrRollBack{T}"/> のあいだだけ、ためる）。</summary>
     private List<ConsumableHistoryEntry>? _deferredHistory;
 
@@ -39,7 +44,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>消耗品のこれまでの動きの保存先。</summary>
     public IConsumableHistoryStore History { get; } = history;
 
-    /// <summary>タイマー（プレートの応答待ち、補充の待ち）の、時間が過ぎたときの処理を走らせる包み。</summary>
+    /// <summary>タイマー（プレートの応答待ち、補充の待ち、出す ID の判断し直し）の、時間が過ぎたときの処理を走らせる包み。</summary>
     public ConsumablesTimers Timers { get; } = new(time);
 
     /// <summary>構成（加工の種類、プレートの種類、消耗品の種類、品種、装置、ステーション、ストッカーの設定）。互いの決まりは構成が確かめる。</summary>

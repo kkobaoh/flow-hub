@@ -360,11 +360,12 @@ classDiagram
 | `ManualEntries` | 在庫の手入力（登録、直す、消す）と、届ける消耗品の指名 |
 | `PlanningDesk` | 搬送計画への口（構成と消耗品の参照、不足と回収の判断、ステーションの在庫、予約、補充、待っている・詰まりの知らせ） |
 | `ReplenishmentWatch` | 補充の待ちの見張り。まだ入庫されていない数が 0 から増えたら（待ちはじめ）タイマーをかけ、`ReplenishmentOverdueAfter`（既定 60分）たってもまだ残っていれば、品種ごとに1回 `ReplenishmentOverdue` を公開する。0 になったら待ちを終える。変わったことは、ロックを外す前の後始末（`ConsumablesState.SaveChanged`）から受け取る。起動のときに戻した数は、起動した時刻から待ちはじめる（`Restored`。待ちはじめた時刻は DB に残さない） |
-| `ConsumablesTimers` | タイマー（プレートの応答待ち、補充の待ち）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
+| `PickRetry` | ステーションが出す ID を返さなかった（この回は届けないとした）品種の判断し直し。ステーションと品種ごとに、`PickRetryAfter`（既定 1分）のあとに1回だけ `StockChanged` を公開する（搬送計画が判断をやり直す）。それでもだめなら、そのステーションと品種でうまくいくまで、もう判断し直さない（ほかの変化を待つ）。うまくいったら止め、また1回判断し直せるようにする。覚えはメモリーにだけ持つ |
+| `ConsumablesTimers` | タイマー（プレートの応答待ち、補充の待ち、出す ID の判断し直し）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
 
 - `ConsumablesSubscriptions`（`Subscriptions.cs`）：購読の登録。購読するのは、配車の `TransferPermissionRequested`・`TransportCanceled` と、Equipment の `TransferReported` です。
 - `ConfigurationOutcome`：構成を変えた結果（ふつうの結果か、登録とのずれが残ったか）を、ロックの中から後始末へ渡す型です。
-- 設定できる時間：`ExternalCallTimeout`（外への通信。既定 10秒）、`PickTimeout`（ステーションが ID を返すまで。既定 30秒）、`PlateAnswerTimeout`（プレートの応答がないと知らせるまで。既定 5分）、`ReplenishmentOverdueAfter`（補充が入庫されないと知らせるまで。既定 60分）。
+- 設定できる時間：`ExternalCallTimeout`（外への通信。既定 10秒）、`PickTimeout`（ステーションが ID を返すまで。既定 30秒）、`PlateAnswerTimeout`（プレートの応答がないと知らせるまで。既定 5分）、`ReplenishmentOverdueAfter`（補充が入庫されないと知らせるまで。既定 60分）、`PickRetryAfter`（ステーションが出す ID を返さなかったときに、判断し直すまで。既定 1分）。
 
 ### Domain（`FlowHub.Consumables/Domain`）
 

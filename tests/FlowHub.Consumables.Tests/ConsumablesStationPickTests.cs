@@ -135,6 +135,101 @@ public class ConsumablesStationPickTests
         Assert.True(f.Events.Published.OfType<StationPickFailed>().Last().FirstTime);
     }
 
+    private static int StockChangedCount(Fixture f) => f.Events.Published.OfType<StockChanged>().Count();
+
+    private static async Task AdvanceAsync(Fixture f, TimeSpan by)
+    {
+        f.Time.Advance(by);
+        await f.Service.WhenTimersIdleAsync();
+    }
+
+    [Fact]
+    public async Task IDを返さなかったら1分後に1回だけ判断し直しそれでもだめならほかの変化を待つ()
+    {
+        var f = Setup();
+        f.Stations.FailPick = true;
+        var before = StockChangedCount(f);
+
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        await AdvanceAsync(f, TimeSpan.FromSeconds(59));
+        Assert.Equal(before, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromSeconds(1));
+        Assert.Equal(before + 1, StockChangedCount(f)); // 判断し直す
+
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None); // 判断し直しても、まただめ
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+        Assert.Equal(before + 1, StockChangedCount(f)); // もう判断し直さない（ほかの変化を待つ）
+        Assert.Single(f.Events.Published.OfType<StationPickFailed>(), e => e.FirstTime); // 画面で知らせるのは今までどおり1回
+
+        f.Stations.FailPick = false;
+        f.Stations.Answer = [A1];
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None); // うまくいった
+        f.Stations.FailPick = true;
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(1));
+        Assert.Equal(before + 2, StockChangedCount(f)); // うまくいったあとは、また1回判断し直す
+    }
+
+    [Fact]
+    public async Task 空で返ったときや時間切れのときも判断し直し品種ごとに1回だけ()
+    {
+        var f = Setup();
+        var before = StockChangedCount(f);
+        f.Stations.Answer = [];
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        f.Stations.HangPick = true;
+        var picking = f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1), (VarietyB, 1)), None);
+        f.Time.Advance(TimeSpan.FromSeconds(30));
+        await picking;
+
+        await AdvanceAsync(f, TimeSpan.FromSeconds(30)); // 空で返った A から1分
+        Assert.Equal(before + 1, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromSeconds(30)); // 時間切れの B から1分（A はもう待っている）
+        Assert.Equal(before + 2, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+        Assert.Equal(before + 2, StockChangedCount(f));
+    }
+
+    [Fact]
+    public async Task 判断し直す前にうまくいったら判断し直さない()
+    {
+        var f = Setup();
+        var before = StockChangedCount(f);
+        f.Stations.FailPick = true;
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        f.Stations.FailPick = false;
+        f.Stations.Answer = [A1];
+        await f.Service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+
+        Assert.Equal(before, StockChangedCount(f));
+    }
+
+    [Fact]
+    public async Task 判断し直すまでの時間を変えられる()
+    {
+        var stations = new RecordingStations { FailPick = true };
+        var events = new EventRecorder();
+        var time = new FakeTimeProvider(T0);
+        var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, new IgnoringReplenishment(), events, time) { PickRetryAfter = TimeSpan.FromMinutes(5) };
+        var f = new Fixture(service, stations, events, time);
+        service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+
+        await service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(4));
+        Assert.Equal(0, StockChangedCount(f));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(1));
+
+        Assert.Equal(1, StockChangedCount(f));
+        Assert.Equal(TimeSpan.FromMinutes(5), service.PickRetryAfter);
+        Assert.Equal(TimeSpan.FromMinutes(1), ConsumablesFixture.Create().PickRetryAfter);
+    }
+
     [Fact]
     public void 出してもらう個数は1以上()
     {

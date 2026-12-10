@@ -288,6 +288,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             {
                 picked.AddRange(ids);
                 state.PickNoticed.RemoveWhere(n => n.Station == station && n.Variety == count.Variety); // うまくいったので、また知らせられる
+                state.PickRetry.Succeeded(station, count.Variety); // 判断し直さなくてよい。また返さなかったら、1回判断し直す
             }
             else
             {
@@ -302,6 +303,9 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
                 state.Ledger.ReserveForDelivery(id, device);
             }
         }
+
+        // 届けない品種は、決めた時間のあとに1回だけ判断し直す（docs/domain.md「外部とのやり取りと、再起動の決まり」）
+        state.PickRetry.Refused(station, refused);
 
         var problem = returned is null ? StationPickProblem.NoAnswer : StationPickProblem.Undeliverable;
         var first = refused.Select(v => state.PickNoticed.Add((station, v, problem))).ToArray().Any(added => added);

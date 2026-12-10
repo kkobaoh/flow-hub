@@ -124,6 +124,13 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
         init => _state.ReplenishmentWatch.After = value;
     }
 
+    /// <inheritdoc cref="PickRetry.After"/>
+    public TimeSpan PickRetryAfter
+    {
+        get => _state.PickRetry.After;
+        init => _state.PickRetry.After = value;
+    }
+
     public void Dispose() => _state.Dispose();
 
     // ---- タイマー（ConsumablesTimers） ----
