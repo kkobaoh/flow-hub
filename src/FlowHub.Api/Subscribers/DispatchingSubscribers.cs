@@ -143,6 +143,29 @@ internal sealed partial class TransportReportMismatchedNotifier(ILogger<Transpor
     private static partial void Log(ILogger logger, string transport, string requester, string report, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>
+/// 知らない搬送（忘れた搬送など）に、遅れた取りやめや受け渡しの完了が届いたので、捨てた。ログに残すだけで、画面には出さない（2026-12-11 に決定）。
+/// </summary>
+internal sealed partial class UnknownTransportReportedLogger(ILogger<UnknownTransportReportedLogger> logger) : IEventSubscriber<UnknownTransportReported>
+{
+    public Task HandleAsync(UnknownTransportReported integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            UnknownTransportReport.Cancel => "取りやめ",
+            UnknownTransportReport.TransferCompleted => "受け渡しの完了",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Report, "知らない知らせの種類です。"),
+        };
+        Log(logger, integrationEvent.Transport.Value, report, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "知らない搬送 #{Transport}（終わってから忘れた搬送など）に「{Report}」が届いたので、捨てました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, long transport, string report, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>割り当て待ちの搬送に、運べる AGV がいない（待ちはじめに1回）。</summary>
 internal sealed partial class TransportUnassignableNotifier(ILogger<TransportUnassignableNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportUnassignable>
 {

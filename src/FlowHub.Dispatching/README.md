@@ -64,10 +64,10 @@ flowchart LR
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
 | 頼みの形 | `TransportOrder`、`AgvTransportOrder` | 受け渡しパネルからの搬送と、ものを積んだまま止まった AGV からの搬送 |
 | 値の型 | `TransportId`、`CarrierTypeId`、`TransportPriority`（`First`、`Rank(n)`、`Unranked`）、`TransportPriorityOrder`、`TravelDistance`、`DistanceStart`、`ChargePercent` | 作るときに検証します |
-| 結果 | `TransportCancelResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
+| 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
 | 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
 
-公開するイベント（`DispatchingEvents.cs`）は、次の13個です。
+公開するイベント（`DispatchingEvents.cs`）は、次の14個です。
 
 | イベント | いつ |
 |---|---|
@@ -79,6 +79,7 @@ flowchart LR
 | `TransportReassigned` | 急ぎの搬送のために、まだ積んでいない AGV を付け替えた |
 | `TransportUnassignable` | 割り当て待ちの搬送に、運べる AGV がいない（わけが変わるたびに1回） |
 | `TransportReportMismatched` | 搬送の段階と合わない知らせが届いた（状態は変えない） |
+| `UnknownTransportReported` | 知らない搬送（忘れた搬送など）に、遅れた取りやめか受け渡しの完了が届いたので捨てた（組み立てがログに残すだけ。画面には出さない） |
 | `MoveBlocked` | 予約が取れずに止まっている |
 | `NoChargingPortAvailable` | 行ける充電ポートがない |
 | `LoadedAgvWaitingForCharge` | ものを積んだまま止まった AGV が、充電を先にして、積んだまま充電を待つ（待ちはじめに1回） |
@@ -355,7 +356,7 @@ classDiagram
 | 状態 | 中身 |
 |---|---|
 | `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
-| `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う |
+| `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う（遅れた取りやめ `CancelAsync` と受け渡しの完了 `ReportTransferCompletedAsync` は、結果の型の `UnknownTransport` で返し、`UnknownTransportReported` を出して捨てる。2026-12-11 に決定。割り当て前の取りやめ `CancelTransportAsync` と、中断した搬送のやり直し・取りやめは、今までどおり例外） |
 | `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、そのものを積んだ搬送と、積んだまま止まっている AGV（取りやめで積んだまま止まった、一部だけ降ろして完了した）。積んでいない AGV と、外した AGV を指す覚えは残さない |
 | `_unassignableNoticed`（`UnassignableNotices`） | 運べる AGV がいないと知らせた搬送と、そのわけ |
 | `_transferTimers`（`TransferOverdueTimers`） | 受け渡しが終わらないと知らせるタイマー |

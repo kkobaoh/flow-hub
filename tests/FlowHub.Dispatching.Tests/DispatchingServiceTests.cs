@@ -137,9 +137,12 @@ public class DispatchingServiceTests
     [Fact]
     public async Task 知らない搬送の受け渡しの完了は受け付けない()
     {
-        var (service, _, _) = await Setup(A);
+        var (service, _, events) = await Setup(A);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ReportTransferCompletedAsync(new TransportId(99), None));
+        Assert.Equal(TransferCompletionResult.UnknownTransport, await service.ReportTransferCompletedAsync(new TransportId(99), None));
+        var unknown = Assert.Single(events.Of<UnknownTransportReported>()); // ログに残して捨てる（画面には出さない）
+        Assert.Equal((new TransportId(99), UnknownTransportReport.TransferCompleted), (unknown.Transport, unknown.Report));
+        Assert.Empty(events.Of<TransportReportMismatched>());
     }
 
     // ---- 一時停止・中断・警告 ----

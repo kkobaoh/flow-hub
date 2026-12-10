@@ -35,10 +35,10 @@ internal sealed class NoDispatching : IDispatchingService
     /// <summary>受け渡しが済んだと知らされた搬送（知らされた順）。</summary>
     public List<TransportId> TransferCompleted { get; } = [];
 
-    public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
+    public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
     {
         TransferCompleted.Add(id);
-        return Task.CompletedTask;
+        return Task.FromResult(TransferCompletionResult.Accepted);
     }
 }
 

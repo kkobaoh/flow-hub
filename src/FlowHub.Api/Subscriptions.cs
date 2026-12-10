@@ -29,6 +29,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new NoParkingSpaceNotifier(loggerFactory.CreateLogger<NoParkingSpaceNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReportMismatchedNotifier(loggerFactory.CreateLogger<TransportReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransportReassignedNotifier(loggerFactory.CreateLogger<TransportReassignedNotifier>(), notices));
+        subscriptions.Subscribe(() => new UnknownTransportReportedLogger(loggerFactory.CreateLogger<UnknownTransportReportedLogger>()));
 
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));

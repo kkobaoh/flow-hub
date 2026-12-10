@@ -92,10 +92,10 @@ public class WorkTransferTests
 
         public bool IsRunning => true;
 
-        public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
+        public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
         {
             Completed.Add(id);
-            return Task.CompletedTask;
+            return Task.FromResult(TransferCompletionResult.Accepted);
         }
 
         public Task<TransportId> RequestTransportAsync(TransportOrder order, CancellationToken cancellationToken) => throw new NotSupportedException();

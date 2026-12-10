@@ -174,9 +174,11 @@ public class DispatchingCancelTests
     [Fact]
     public async Task 割り当てたあとの取りやめでも知らない搬送は取りやめられない()
     {
-        var (service, _, _) = await Setup(A);
+        var (service, _, events) = await Setup(A);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CancelAsync(new TransportId(99), None));
+        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(new TransportId(99), None));
+        var unknown = Assert.Single(events.Of<UnknownTransportReported>()); // ログに残して捨てる（画面には出さない）
+        Assert.Equal((new TransportId(99), UnknownTransportReport.Cancel), (unknown.Transport, unknown.Report));
     }
 
     [Fact]
@@ -280,6 +282,39 @@ public class DispatchingCancelTests
         await service.CancelAsync(third, None);
 
         Assert.Equal(TransportCancelResult.NotCancelable, await service.CancelAsync(third, None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CancelAsync(second, None)); // 古いほうは忘れた（知らない搬送と同じ）
+        Assert.Equal(TransportCancelResult.UnknownTransport, await service.CancelAsync(second, None)); // 古いほうは忘れた（知らない搬送と同じ）
+    }
+
+    [Fact]
+    public async Task 忘れた搬送への遅れた取りやめと受け渡しの完了は知らない搬送として返しログのために知らせて捨てる()
+    {
+        var (service, traffic, events) = await Setup(A, finishedTransportsKept: 1);
+        var first = await LoadedTransport(service, traffic);
+        await CompleteTransport(service, traffic, first);
+        var second = await service.RequestTransportAsync(Order(), None);
+        await service.CancelAsync(second, None); // first を忘れた
+
+        var cancel = await service.CancelAsync(first, None);
+        var completed = await service.ReportTransferCompletedAsync(first, None);
+
+        Assert.Equal((TransportCancelResult.UnknownTransport, TransferCompletionResult.UnknownTransport), (cancel, completed));
+        Assert.Equal(
+            [(first, UnknownTransportReport.Cancel), (first, UnknownTransportReport.TransferCompleted)],
+            events.Of<UnknownTransportReported>().Select(e => (e.Transport, e.Report)));
+        Assert.Empty(events.Of<TransportReportMismatched>());
+    }
+
+    [Fact]
+    public async Task 受け渡しの完了は段階と合えば受け付け合わなければ段階と合わないと返す()
+    {
+        var (service, traffic, _) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None); // 搬送元へ移動している途中
+
+        Assert.Equal(TransferCompletionResult.Mismatched, await service.ReportTransferCompletedAsync(id, None));
+
+        traffic.SetAgv(S);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+        Assert.Equal(TransferCompletionResult.Accepted, await service.ReportTransferCompletedAsync(id, None));
     }
 }

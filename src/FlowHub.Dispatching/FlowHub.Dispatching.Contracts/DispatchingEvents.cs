@@ -50,6 +50,22 @@ public enum TransportReportKind
     TransferCompleted,
 }
 
+/// <summary>
+/// 知らない搬送（終わってから決めた件数より古くなって忘れた搬送など）に、遅れた取りやめや受け渡しの完了が届いたので、捨てた
+/// （ログに残すだけで、画面には出さない。2026-12-11 に決定）。知らない搬送なので、要求元はわからない。
+/// </summary>
+public sealed record UnknownTransportReported(EventMetadata Metadata, TransportId Transport, UnknownTransportReport Report) : IIntegrationEvent;
+
+/// <summary>知らない搬送に届いたものの種類。</summary>
+public enum UnknownTransportReport
+{
+    /// <summary>取りやめ（<see cref="IDispatchingService.CancelAsync"/>）。</summary>
+    Cancel,
+
+    /// <summary>受け渡しの完了（<see cref="IDispatchingService.ReportTransferCompletedAsync"/>）。</summary>
+    TransferCompleted,
+}
+
 /// <summary>搬送が完了した。</summary>
 public sealed record TransportCompleted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
 

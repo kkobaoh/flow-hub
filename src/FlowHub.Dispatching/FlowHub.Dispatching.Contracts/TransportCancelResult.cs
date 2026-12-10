@@ -16,6 +16,28 @@ public enum TransportCancelResult
 
     /// <summary>中断した、または終えた搬送なので、取りやめられない。</summary>
     NotCancelable,
+
+    /// <summary>
+    /// 知らない搬送（終わってから決めた件数より古くなって忘れた搬送、再起動の前の搬送など）。遅れて届いた取りやめとして、何もせずに捨てる
+    /// （ログに残し、画面には出さない。2026-12-11 に決定）。
+    /// </summary>
+    UnknownTransport,
+}
+
+/// <summary>受け渡しの完了を伝えた結果。</summary>
+public enum TransferCompletionResult
+{
+    /// <summary>受け付けた（搬送を進めた。受け渡しの途中で中断した搬送なら、受け渡しは済んだと記録した）。</summary>
+    Accepted,
+
+    /// <summary>搬送の段階と合わない知らせなので、状態を変えずに知らせた（<see cref="TransportReportMismatched"/>）。</summary>
+    Mismatched,
+
+    /// <summary>
+    /// 知らない搬送（終わってから決めた件数より古くなって忘れた搬送、再起動の前の搬送など）。遅れて届いた知らせとして、何もせずに捨てる
+    /// （ログに残し、画面には出さない。2026-12-11 に決定）。
+    /// </summary>
+    UnknownTransport,
 }
 
 /// <summary>

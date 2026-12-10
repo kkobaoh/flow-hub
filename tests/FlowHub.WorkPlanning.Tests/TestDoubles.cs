@@ -78,10 +78,10 @@ internal sealed class FakeDispatching : IDispatchingService
     /// <summary>受け渡しを終えた搬送（ワークの受け渡しが伝えてくる。運び終える場面で使う）。</summary>
     public List<TransportId> TransfersCompleted { get; } = [];
 
-    public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
+    public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken)
     {
         TransfersCompleted.Add(id);
-        return Task.CompletedTask;
+        return Task.FromResult(TransferCompletionResult.Accepted);
     }
 }
 

@@ -85,7 +85,7 @@ internal sealed class FakeDispatching : IDispatchingService
         return Task.FromResult(true);
     }
 
-    public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) => Task.FromResult(TransferCompletionResult.Accepted);
 
     /// <summary>AGV 自身を搬送元にした頼み（頼んだ順）。</summary>
     public List<(TransportId Id, AgvTransportOrder Order)> FromAgvOrders { get; } = [];

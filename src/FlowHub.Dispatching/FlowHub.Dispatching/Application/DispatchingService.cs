@@ -235,13 +235,15 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// 搬送を取りやめる。割り当て前なら待ち行列から外す。割り当てたあとなら、AGV へのコマンドの単位で取りやめる
     /// （docs/domain.md「搬送の流れ」）。運転状態が停止でも受け付ける。
     /// </summary>
-    /// <exception cref="InvalidOperationException">知らない搬送のとき。</exception>
+    /// <remarks>知らない搬送（忘れた搬送など）なら、遅れて届いた取りやめとして捨てる（<see cref="TransportCancelResult.UnknownTransport"/>）。</remarks>
     public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            var transport = _transports.TryGetValue(id, out var found)
-                ? found
-                : throw new InvalidOperationException($"搬送 {id} はありません。");
+            if (!_transports.TryGetValue(id, out var transport))
+            {
+                await NoticeUnknownTransportAsync(id, UnknownTransportReport.Cancel, cancellationToken).ConfigureAwait(false);
+                return TransportCancelResult.UnknownTransport;
+            }
 
             if (transport.Stage == TransportStage.Waiting)
             {
@@ -295,16 +297,25 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// <summary>
     /// 受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。
     /// </summary>
-    public Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) =>
+    public Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            var transport = _transports.TryGetValue(id, out var found)
-                ? found
-                : throw new InvalidOperationException($"搬送 {id} はありません。");
+            if (!_transports.TryGetValue(id, out var transport))
+            {
+                await NoticeUnknownTransportAsync(id, UnknownTransportReport.TransferCompleted, cancellationToken).ConfigureAwait(false);
+                return TransferCompletionResult.UnknownTransport;
+            }
 
-            await ApplyAsync(transport, TransportReportKind.TransferCompleted, transport.OnTransferCompleted(), cancellationToken).ConfigureAwait(false);
-            return true;
+            var result = transport.OnTransferCompleted();
+            await ApplyAsync(transport, TransportReportKind.TransferCompleted, result, cancellationToken).ConfigureAwait(false);
+            return result.Accepted ? TransferCompletionResult.Accepted : TransferCompletionResult.Mismatched;
         });
+
+    /// <summary>
+    /// 知らない搬送（忘れた搬送など）に、遅れた取りやめや受け渡しの完了が届いたので、捨てる。ログに残すために知らせる（組み立てがログに残し、画面には出さない）。
+    /// </summary>
+    private Task NoticeUnknownTransportAsync(TransportId id, UnknownTransportReport report, CancellationToken cancellationToken) =>
+        PublishAsync($"transport:{id}", m => new UnknownTransportReported(m, id, report), cancellationToken);
 
     /// <summary>
     /// AGV のコントロールステータスを切り替える（交通整理に頼む）。

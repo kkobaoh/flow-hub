@@ -19,6 +19,7 @@ public interface IDispatchingService
 
     /// <summary>
     /// 搬送を取りやめる。割り当てたあとでも、AGV へのコマンドの単位で取りやめ、<see cref="TransportCanceled"/> で知らせる。
+    /// 知らない搬送（忘れた搬送など）なら、<see cref="TransportCancelResult.UnknownTransport"/> を返して捨てる。
     /// </summary>
     Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken);
 
@@ -28,8 +29,10 @@ public interface IDispatchingService
     /// <summary>その搬送に、受け渡しの許可をいま出してよいか（許可を断った搬送の頼み直しに使う）。知らない搬送なら、受け渡しの段階ではない。</summary>
     TransferReadiness TransferReadinessOf(TransportId id);
 
-    /// <summary>受け渡しの相手が、受け渡しを終えた。</summary>
-    Task ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken);
+    /// <summary>
+    /// 受け渡しの相手が、受け渡しを終えた。段階と合わなければ状態を変えずに知らせ、知らない搬送（忘れた搬送など）なら捨てる（結果で返す）。
+    /// </summary>
+    Task<TransferCompletionResult> ReportTransferCompletedAsync(TransportId id, CancellationToken cancellationToken);
 
     /// <summary>
     /// パネルへの経路の距離を見積もる（ステーションの選び方の「装置から近い順」に使う）。公開中のマップのつながりの距離の合計で、一方通行は守る。

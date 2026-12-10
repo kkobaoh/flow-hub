@@ -26,15 +26,10 @@ internal static class TransportEndpoints
         // 搬送を取りやめる（割り当てたあとでも、AGV へのコマンドの単位で取りやめる）
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>
         {
-            try
-            {
-                var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
-                return Results.Json(new { result = ToText(result) });
-            }
-            catch (InvalidOperationException)
-            {
-                return Results.NotFound(); // 知らない搬送
-            }
+            var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
+            return result == TransportCancelResult.UnknownTransport
+                ? Results.NotFound() // 知らない搬送（忘れた搬送など）
+                : Results.Json(new { result = ToText(result) });
         });
 
         // 中断した搬送をやり直す・取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）
@@ -84,6 +79,7 @@ internal static class TransportEndpoints
         TransportCancelResult.Canceled => "canceled",
         TransportCancelResult.Canceling => "canceling",
         TransportCancelResult.Completing => "completing",
-        _ => "notCancelable",
+        TransportCancelResult.NotCancelable => "notCancelable",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない取りやめの結果です。"),
     };
 }
