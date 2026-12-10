@@ -21,7 +21,7 @@ flowchart LR
 
     subgraph equipment["FlowHub.Equipment"]
         Contracts["FlowHub.Equipment.Contracts<br/>IEquipmentRegistry（IDeviceRegistry、IStationRegistry、<br/>ILoaderRegistry）、IEquipmentDirectory、<br/>ITransferDesk、ITransferGateway、TransferReported、<br/>シリアルナンバー、DeviceKind、登録、EquipmentHolder、<br/>DeviceKindGroup、TransferPartner、TransferPartnerReference"]
-        Registry["Application<br/>EquipmentRegistry、EquipmentRegistrations"]
+        Registry["Application<br/>EquipmentRegistry、EquipmentRegistrations、PartnerKind"]
         Desk["Application<br/>TransferDesk、EquipmentSubscriptions"]
         Repo["Infrastructure<br/>DbEquipmentRepository、EquipmentDatabase"]
         InMemory["InMemoryEquipment<br/>（DB に残さない登録と、窓口を作る）"]
@@ -174,6 +174,14 @@ classDiagram
         IsPanelFree(パネル)
         KindConflicts(装置、種類)
     }
+    class PartnerKind {
+        <<種類ごとの違い：装置・ステーション・ローダー>>
+        並びの読み書き
+        シリアルナンバー、受け渡しパネル
+        残し方（保存、削除）
+        ConflictsOnUpdate（装置だけ：種類の組がずれる）
+        InUse（装置だけ：使っている相手がいる）
+    }
     class RegistrationResult {
         <<enumeration>>
         Saved
@@ -240,6 +248,7 @@ classDiagram
     DeviceKindGroup --> DeviceSerialNumber
     EquipmentRegistry ..> RegistrationResult : 返す
     EquipmentRegistry --> IEquipmentRepository
+    EquipmentRegistry "1" *-- "3" PartnerKind : 加える・変える・消すの流れは共通
     TransferDesk --> ITransferGateway : 許可を送る
     TransferDesk ..> TransferReported : 公開する
     TransferDesk ..> TransferReportResult : 返す
@@ -256,6 +265,8 @@ classDiagram
 
 - **登録（`EquipmentRegistry`）**：書き換えは、1つの `SemaphoreSlim` を取る `ChangeAsync` だけを通ります。ロックの中で、今の登録（`EquipmentRegistrations`。変えられないまとまり）から次の登録を作り、DB に保存できたときだけ、まとまりごと入れ替えます。読む側はロックを取らず、入れ替わったまとまりをそのまま読みます。
 - 装置・ステーション・ローダーを1つの集約にしているので、受け渡しパネルの重なりを、1つのロックの中で確かめられます。
+- 加える・変える・消すの流れ（ある・ないの確かめ → 受け渡しパネルの確かめ → 種類ごとの断る決まり → 保存 → 入れ替え）は、3種類で1つの汎用のメソッドにまとめています。種類ごとに違うところ（どの並びか、シリアルナンバーと受け渡しパネルの読み方、保存のしかた、装置だけにある「種類の組がずれる」「使っている相手がいる」の断り）は、`PartnerKind` に持たせます。相手の種類や共通の項目を足すときは、`PartnerKind` を1つ足すか、共通の流れを1か所直します。
+- DB の行（`DeviceRow`、`StationRow`、`LoaderRow`）も、共通の項目（シリアルナンバー、受け渡しパネル）を `IPartnerRow` にそろえ、加える・書き換える・消すを1つずつの汎用のメソッドにしています。
 - **窓口（`TransferDesk`）**：ロックの中では、出した許可（`_granted`）と届けた完了（`_reported`）を書き換えるだけです。届けた完了は、決めた件数（既定 1000 件）まで覚え、古いものから忘れます（忘れた受け渡しの完了がまた届いたら、許可していない完了と同じに扱います）。相手との通信（`ITransferGateway`）と、イベントの公開は、ロックを外してから行います。
 - 窓口の許可は、搬送と向き（積む、降ろす）の組で覚えます。1つの搬送に、積むと降ろすの2回の受け渡しがあるためです。
 - 再起動すると、窓口の許可はなくなります（搬送もメモリーにだけあるので、使う側が起動のときに扱います）。使っている相手と装置の種類の組は、使う側が起動のたびに付け直します。

@@ -58,70 +58,68 @@ internal sealed class DbEquipmentRepository(Func<EquipmentDbContext> createConte
         };
     }
 
-    public async Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken)
+    public Task SaveAsync(DeviceRegistration device, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
-        await using var context = createContext();
-        var row = await context.Devices.FindAsync([device.SerialNumber.Value], cancellationToken).ConfigureAwait(false);
-        if (row is null)
-        {
-            row = new DeviceRow { SerialNumber = device.SerialNumber.Value };
-            context.Devices.Add(row);
-        }
-
-        row.TransferPanel = device.TransferPanel.Value;
-        row.Kind = device.Kind.Value;
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return SaveRowAsync(context => context.Devices, device.SerialNumber.Value, device.TransferPanel, row => row.Kind = device.Kind.Value, cancellationToken);
     }
 
-    public async Task DeleteAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    public Task DeleteAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
-        await using var context = createContext();
-        await context.Devices.Where(row => row.SerialNumber == device.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        return DeleteRowAsync(context => context.Devices, device.Value, cancellationToken);
     }
 
-    public async Task SaveAsync(StationRegistration station, CancellationToken cancellationToken)
+    public Task SaveAsync(StationRegistration station, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(station);
+        return SaveRowAsync(context => context.Stations, station.SerialNumber.Value, station.TransferPanel, _ => { }, cancellationToken);
+    }
+
+    public Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+        return DeleteRowAsync(context => context.Stations, station.Value, cancellationToken);
+    }
+
+    public Task SaveAsync(LoaderRegistration loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        return SaveRowAsync(context => context.Loaders, loader.SerialNumber.Value, loader.TransferPanel, _ => { }, cancellationToken);
+    }
+
+    public Task DeleteAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        return DeleteRowAsync(context => context.Loaders, loader.Value, cancellationToken);
+    }
+
+    /// <summary>
+    /// 受け渡す相手の行を、加えるか書き換える（3種類で共通）。受け渡しパネルを入れ、種類ごとの残りの項目は <paramref name="fill"/> で入れる。
+    /// </summary>
+    private async Task SaveRowAsync<TRow>(
+        Func<EquipmentDbContext, DbSet<TRow>> table, string serialNumber, PanelId transferPanel, Action<TRow> fill, CancellationToken cancellationToken)
+        where TRow : class, IPartnerRow, new()
+    {
         await using var context = createContext();
-        var row = await context.Stations.FindAsync([station.SerialNumber.Value], cancellationToken).ConfigureAwait(false);
+        var rows = table(context);
+        var row = await rows.FindAsync([serialNumber], cancellationToken).ConfigureAwait(false);
         if (row is null)
         {
-            row = new StationRow { SerialNumber = station.SerialNumber.Value };
-            context.Stations.Add(row);
+            row = new TRow { SerialNumber = serialNumber };
+            rows.Add(row);
         }
 
-        row.TransferPanel = station.TransferPanel.Value;
+        row.TransferPanel = transferPanel.Value;
+        fill(row);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task DeleteAsync(StationSerialNumber station, CancellationToken cancellationToken)
+    /// <summary>受け渡す相手の行を消す（3種類で共通。ない行は何もしない）。</summary>
+    private async Task DeleteRowAsync<TRow>(Func<EquipmentDbContext, DbSet<TRow>> table, string serialNumber, CancellationToken cancellationToken)
+        where TRow : class, IPartnerRow
     {
-        ArgumentNullException.ThrowIfNull(station);
         await using var context = createContext();
-        await context.Stations.Where(row => row.SerialNumber == station.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task SaveAsync(LoaderRegistration loader, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(loader);
-        await using var context = createContext();
-        var row = await context.Loaders.FindAsync([loader.SerialNumber.Value], cancellationToken).ConfigureAwait(false);
-        if (row is null)
-        {
-            row = new LoaderRow { SerialNumber = loader.SerialNumber.Value };
-            context.Loaders.Add(row);
-        }
-
-        row.TransferPanel = loader.TransferPanel.Value;
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task DeleteAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(loader);
-        await using var context = createContext();
-        await context.Loaders.Where(row => row.SerialNumber == loader.Value).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await table(context).Where(row => row.SerialNumber == serialNumber).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 }

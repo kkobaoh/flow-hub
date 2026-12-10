@@ -2,8 +2,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Equipment.Infrastructure;
 
+/// <summary>受け渡す相手（装置、ステーション、ローダー）の行に共通の項目。残し方を3種類で共通にするため。</summary>
+internal interface IPartnerRow
+{
+    string SerialNumber { get; set; }
+
+    string TransferPanel { get; set; }
+}
+
 /// <summary>登録してある装置。</summary>
-internal sealed class DeviceRow
+internal sealed class DeviceRow : IPartnerRow
 {
     public string SerialNumber { get; set; } = string.Empty;
 
@@ -14,7 +22,7 @@ internal sealed class DeviceRow
 }
 
 /// <summary>登録してあるステーション。</summary>
-internal sealed class StationRow
+internal sealed class StationRow : IPartnerRow
 {
     public string SerialNumber { get; set; } = string.Empty;
 
@@ -22,7 +30,7 @@ internal sealed class StationRow
 }
 
 /// <summary>登録してあるローダー。</summary>
-internal sealed class LoaderRow
+internal sealed class LoaderRow : IPartnerRow
 {
     public string SerialNumber { get; set; } = string.Empty;
 
