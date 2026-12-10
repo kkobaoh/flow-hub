@@ -9,7 +9,7 @@ namespace FlowHub.Consumables.Application;
 /// まだ入庫されていない数が 0 になったら（全部入庫した、0 に戻した、品種を消した）、待ちを終える。
 /// </summary>
 /// <remarks>
-/// 待ちの覚えはメモリーにだけ持つ。起動したときに戻した、まだ入庫されていない数には、タイマーをかけない（再起動のときの扱いは未決。報告の「確認待ち」）。
+/// 待ちの覚えはメモリーにだけ持つ。起動したときに戻した、まだ入庫されていない数は、起動した時刻から待ちはじめる（<see cref="Restored"/>）。
 /// 待ちの覚えは、消耗品の管理のロックの中でだけ触る（<see cref="Changed"/> はロックを外す前の後始末から、タイマーの処理はロックを取ってから）。
 /// </remarks>
 internal sealed class ReplenishmentWatch(ConsumablesState state, ConsumablesOutbound outbound)
@@ -43,6 +43,12 @@ internal sealed class ReplenishmentWatch(ConsumablesState state, ConsumablesOutb
             }
         }
     }
+
+    /// <summary>
+    /// 起動したときに DB から戻した、まだ入庫されていない数（ロックの中で呼ぶ）。数が残っている品種は、起動した時刻から待ちはじめる
+    /// （待ちはじめた時刻は DB に残していないので、起動した時刻から数え直す。docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定）。
+    /// </summary>
+    public void Restored(IReadOnlyList<OutstandingReplenishment> restored) => Changed(restored);
 
     private void Start(VarietyId variety)
     {

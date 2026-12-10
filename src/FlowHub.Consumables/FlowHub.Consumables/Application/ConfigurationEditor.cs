@@ -133,6 +133,9 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 state.Replenishment.RestoreOutstanding(outstanding.Variety, outstanding.Count);
             }
 
+            // 補充の待ちは、起動した時刻から数え直す（待ちはじめた時刻は残していない。2026-12-11 に決定）
+            state.ReplenishmentWatch.Restored(configuration.OutstandingReplenishments);
+
             // AGV の中にあったものは、積んだ搬送が残らないので、どこにあるか決まらない。所在不明にして、人の確認を待つ（DB にも残す）
             ConsumableId[] lost = [.. configuration.Consumables.Where(r => r.Location is OnAgv).Select(r => r.Id)];
             foreach (var id in lost)
