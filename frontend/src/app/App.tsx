@@ -1,4 +1,3 @@
-import { WorksPage } from '../pages/WorksPage';
 import { workNotice } from '../features/work/api/worksSnapshot';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ConnectionBanner } from './layouts/ConnectionBanner';
@@ -32,7 +31,7 @@ import { configurationNotice, type ConfigurationCommand } from '../features/tool
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
 import { cancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
-import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage } from './lazyPages';
+import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage, WorksPage } from './lazyPages';
 
 const noPermissions: Permissions = new Set();
 

@@ -9,4 +9,5 @@ export const DevicesPage = lazy(() => import('../pages/DevicesPage').then((m) =>
 export const MapEditPage = lazy(() => import('../pages/MapEditPage').then((m) => ({ default: m.MapEditPage })));
 export const StationPage = lazy(() => import('../pages/StationPage').then((m) => ({ default: m.StationPage })));
 export const DispatchPage = lazy(() => import('../pages/DispatchPage').then((m) => ({ default: m.DispatchPage })));
-export const UserDirectoryPage = lazy(() => import('../pages/UserDirectoryPage').then((m) => ({ default: m.UserDirectoryPage })));
+export const WorksPage = lazy(() => import('../pages/WorksPage').then((m) => ({ default: m.WorksPage })));
+export const UserDirectoryPage =lazy(() => import('../pages/UserDirectoryPage').then((m) => ({ default: m.UserDirectoryPage })));

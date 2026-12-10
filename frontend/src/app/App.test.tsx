@@ -18,6 +18,7 @@ vi.mock('./lazyPages', async () => ({
   StationPage: (await import('../pages/StationPage')).StationPage,
   DispatchPage: (await import('../pages/DispatchPage')).DispatchPage,
   UserDirectoryPage: (await import('../pages/UserDirectoryPage')).UserDirectoryPage,
+  WorksPage: (await import('../pages/WorksPage')).WorksPage,
 }));
 
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
