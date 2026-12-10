@@ -308,5 +308,5 @@ dotnet test --project tests/FlowHub.AgvSimulator.Tests
 | `SimulatedAgvTests` | 1台の動き（動作の時間、緊急停止、アラーム、位置リセット、キャリア、充電残量）。時刻を渡すだけで、通信も待ちもなしに試します。 |
 | `AgvWireTests` | JSON の読み書き（コマンドの応答、位置の応答、通知）。 |
 | `HttpAgvServerTests` | URL と状態コードの扱い、時間切れ。HTTP は、仮のハンドラーに差し替えます。 |
-| `AgvRunnerTests` | 起動からの流れ、ログ、送り直しと順番。仮のサーバーと、手で進める時刻（`ManualTimeProvider`）を使います。 |
+| `AgvRunnerTests` | 起動からの流れ、ログ、送り直しと順番。仮のサーバーと、`FakeTimeProvider` を継いだ、タイマーができたら進める時計（`SignalingClock`）を使います。 |
 | `CommandLineTests` | 引数と設定ファイルの読み方、断る引数。 |

@@ -29,10 +29,6 @@
 
 | 小ステップ | やること | 状態 |
 |---|---|---|
-| RV-11 FakeTimeProvider | パッケージを足し、ライブラリの表に載せる | 済み（2026-12-10。置き換えは RV-13） |
-| RV-12 パーミッションの名前の定数 | Identity の Contracts に定数（`PermissionName`）を置き、Api の直書き 149 行を置き換えた。定数がパーミッションの一覧と過不足なく合うことをテストで守る | 済み（2026-12-10） |
-| RV-13 テストの偽物を寄せる | テストプロジェクトごとに、偽物と準備を `TestDoubles.cs` と小道具に寄せ、自前の時計を `FakeTimeProvider` に置き換える（Traffic、Dispatching、Consumables、ToolPlanning、Works、WorkPlanning、Equipment、Identity、Map、PathPlanning、Api、Gateway、Simulator、Notifications、BuildingBlocks、AgvSimulator、LayoutSimulator） | 未着手 |
-| RV-14 残せなかったときのテスト | 保存に失敗したら手元を変えないことのテスト（Map、Equipment、Notifications、Consumables、Traffic）と、レビューで挙げた分岐のテストの抜け | 未着手 |
 | RV-15 交通整理の分割 | `TrafficService` から、全台の計画、待ちの輪の見張り、充電の見張りを協力者に分ける。順番の判断を Domain へ。タイマーの処理を1つの包みに | 未着手 |
 | RV-16 配車の分割 | `DispatchingService` から、AGV の台帳、一覧、充電の調整、タイマーを分ける。`AgvDispatch` の書き換えをメソッドに閉じる | 未着手 |
 | RV-17 消耗品の管理の分割 | ステーションの内向きの処理を1か所に集める（未決事項 #2・#3 の前に）。`ConsumablesService` を、状態の型と役割ごとのクラスに分ける | 未着手 |

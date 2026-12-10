@@ -17,6 +17,9 @@ public class ToolPlanningServiceTests
 {
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationSerialNumber Station = new("S1");
+
+    /// <summary>ロックを持ったまま通信する誤りが入ったとき、止まり続けずに落ちるための上限（実時間）。</summary>
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
     private static readonly ProcessTypeId Process = new("P");
     private static readonly CarrierTypeId Carrier = new("X");
     private static readonly VarietyId VarietyA = new("A");
@@ -363,7 +366,7 @@ public class ToolPlanningServiceTests
         await SetAsync(f, (VarietyA, 1));
         f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var replanning = f.Planning.ReplanAsync(None);
-        await f.Stations.PickReceived.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await f.Stations.PickReceived.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         f.Consumables.ReserveForDelivery(Device, [new ConsumableId("A-1")]); // 返るまでのあいだに、ほかが予約した
         f.Stations.Answer = [new ConsumableId("A-1")];
@@ -399,8 +402,8 @@ public class ToolPlanningServiceTests
         f.Stations.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var first = f.Planning.ReplanAsync(None);
-        await f.Stations.PickReceived.Task.WaitAsync(TestContext.Current.CancellationToken);
-        await f.Planning.ReplanAsync(None).WaitAsync(TestContext.Current.CancellationToken); // ロックは空いている
+        await f.Stations.PickReceived.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        await f.Planning.ReplanAsync(None).WaitAsync(Limit, TestContext.Current.CancellationToken); // ロックは空いている
 
         Assert.Single(f.Stations.Picks); // 2回目の判断は、頼んでいる途中のぶんを引いて数える
         f.Stations.Hold.SetResult();
@@ -417,10 +420,10 @@ public class ToolPlanningServiceTests
         f.Replenishment.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var replanning = f.Planning.ReplanAsync(None);
-        await f.Replenishment.Received.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await f.Replenishment.Received.Task.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         // 補充の応答を待っているあいだも、搬送計画のロックは空いている
-        f.Planning.DescribeTransports();
+        await Task.Run(f.Planning.DescribeTransports, TestContext.Current.CancellationToken).WaitAsync(Limit, TestContext.Current.CancellationToken);
         f.Replenishment.Hold.SetResult();
         await replanning;
         Assert.Single(f.Planning.DescribeTransports());

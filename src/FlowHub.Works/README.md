@@ -463,4 +463,4 @@ classDiagram
 | `WorksDatabaseTests.cs` | 開き直しても残ること（SQLite） |
 
 - テストは、DB に残さない窓口（`InMemoryWorks`）と、DB に残さない Equipment（`InMemoryEquipment`）で組み立てます。保存先・配車・受け渡しの窓口・加工のリクエストの偽物は、テストのファイルの中にあります。
-- 時刻は `TimeProvider` を渡します（テストでは、手で進める `ManualTimeProvider`）。
+- 時刻は `TimeProvider` を渡します（テストでは、公式の `FakeTimeProvider`）。

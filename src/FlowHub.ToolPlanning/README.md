@@ -296,4 +296,4 @@ dotnet test --project tests/FlowHub.ToolPlanning.Tests
 - Domain の関数（I/O なし）：`PlanningRulesTests`（`TripBook`、`NeedClock`、優先度、数え方、並べる順、`CarriedPlanner`）、`PlanningReasonsTests`（選んだわけの文、`StationChooser`、`TripPlanner`）
 - 窓口：`ToolPlanningServiceTests`（判断のやり直し、届ける・回収する、出す ID、ロック）、`ToolPlanningCancelTests`（取りやめと積んだままのもの）、`ToolPlanningPlateRequestTests`（プレート）、`ToolPlanningStationChoiceTests`（ステーションの選び方）、`ToolPlanningSubscriptionsTests`（購読）
 - 窓口のテストは、本物の `ConsumablesService`（DB なし）と、偽物の配車（`FakeDispatching`）・ステーション（`NoStations`）・上位システム（`RecordingReplenishment`）を組み合わせて流します。偽物は `TestDoubles.cs` にあります。
-- 時刻は `ManualTimeProvider` で進めます。
+- 時刻は 公式の `FakeTimeProvider` で進めます。

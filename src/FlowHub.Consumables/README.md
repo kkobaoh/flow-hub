@@ -391,5 +391,5 @@ dotnet test --project tests/FlowHub.Consumables.Tests
 - 値の型と参照：`ConsumableIdsTests`、`LocationsTests`、`TransferEndpointNamesTests`
 - 窓口（偽物のポートと `ConsumablesService`）：`ConsumablesServiceTests`（受け渡し）、`ConsumablesPlanningTests`、`ConsumablesStationTests`、`ConsumablesStationKindTests`、`ConsumablesStationPickTests`、`ConsumablesDeviceNotificationsTests`、`ConsumablesDesignationTests`、`ConsumablesManualEntryTests`、`ConsumablesStatusTests`、`ConsumablesHistoryTests`、`ConsumablesConfigurationTests`、`ConsumablesEquipmentConfigurationTests`、`ConsumablesPlatePlaceTests`、`ConsumablesPlateRequestTests`、`ConsumablesPlateTransferTests`
 - 購読と DB：`ConsumablesSubscriptionsTests`、`ConsumablesStoreTests`
-- 共通の偽物：`TestDoubles.cs`（`EventRecorder`、`IgnoringPublisher`、`IgnoringReplenishment`）、`RecordingTransferDesk.cs`、`ManualTimeProvider.cs`（時刻を進めるとタイマーも動く）
+- 共通の偽物：`TestDoubles.cs`（`EventRecorder`、`IgnoringPublisher`、`IgnoringReplenishment`）、`RecordingTransferDesk.cs`。時刻は公式の `FakeTimeProvider`（進めるとタイマーも動く）。準備は `ConsumablesFixture.cs`
 - マイグレーションやテーブルの作りを変えたときは、PostgreSQL の統合テスト（`tests/FlowHub.IntegrationTests`）も流します。流し方は [AGENTS.md](../../AGENTS.md) にあります。

@@ -229,5 +229,5 @@ classDiagram
 dotnet test --project tests/FlowHub.Simulator.Tests
 ```
 
-- 通知を記録する偽物（`RecordingTarget`。`ISimulationTarget`）につなぎ、`ManualTimeProvider` で時刻を進めてから `WhenIdleAsync` を待って、通知の中身と順番を確かめます。実時間は待ちません。
+- 通知を記録する偽物（`RecordingTarget`。`ISimulationTarget`）につなぎ、公式の `FakeTimeProvider` で時刻を進めてから `WhenIdleAsync` を待って、通知の中身と順番を確かめます。実時間は待ちません。
 - ワークの仮の相手（`WorkEquipmentSimulator`）のテストは、`tests/FlowHub.Api.Tests/WorkEquipmentSimulatorTests.cs` にあります。

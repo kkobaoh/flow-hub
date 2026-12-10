@@ -417,5 +417,5 @@ dotnet test --project tests/FlowHub.Dispatching.Tests
 | `DispatchingRegistryTests` | DB に残す登録（メモリ上の SQLite） |
 
 - Domain のテストは、偽物を使わずに型と関数を直接呼びます。
-- 時刻は `TimeProvider` の偽物で渡します。タイマーを進めるテストは `ManualTimeProvider`（テストのプロジェクトにある）を使います。実時間は待ちません。
+- 時刻は `TimeProvider` の偽物で渡します。タイマーを進めるテストは 公式の `FakeTimeProvider`を使います。実時間は待ちません。
 - PostgreSQL での確かめは `tests/FlowHub.IntegrationTests`、応答時間は [tests/FlowHub.PerformanceTests](../../tests/FlowHub.PerformanceTests/README.md) です。

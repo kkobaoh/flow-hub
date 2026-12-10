@@ -390,5 +390,5 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工 |
 | `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
 
-- 時刻を進めるテストは、`ManualTimeProvider`（テストのプロジェクトにある）を使います。
+- 時刻を進めるテストは、公式の `FakeTimeProvider`を使います。
 - PostgreSQL を使う統合テスト（`tests/FlowHub.IntegrationTests`）と、応答時間を測るテスト（`tests/FlowHub.PerformanceTests`）は、別のプロジェクトです（[AGENTS.md](../../AGENTS.md)）。
