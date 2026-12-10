@@ -528,6 +528,10 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
                     _reservations.ReleaseAll(id);
                     break;
+                case ControlStatus.Auto or ControlStatus.AssignmentPaused:
+                    break; // いつでも切り替えられる
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(target), target, "想定していないコントロールステータスです。");
             }
 
             SetControl(entry, target);
@@ -615,8 +619,10 @@ public sealed class TrafficService : ITrafficService, IDisposable
                     return MoveResult.NoRoute;
                 case PlanStatus.Blocked:
                     return MoveResult.Waiting;
+                case PlanStatus.Planned or PlanStatus.Stays or null:
+                    return MoveResult.Started; // 計画できた。キャリアが下がっている（止まり続ける）か、障害物にしたときも、計画で動かすまで待つ
                 default:
-                    return MoveResult.Started;
+                    throw new InvalidOperationException($"想定していない計画の結果です：{entry.PlanStatus}");
             }
         }, cancellationToken);
 
@@ -787,8 +793,10 @@ public sealed class TrafficService : ITrafficService, IDisposable
                     entry.DropDestination();
                     _fleet.ReplanAll(); // 待たないので、行き先のない AGV として計画し直す
                     return ManualMoveResult.Blocked;
-                default:
+                case PlanStatus.Planned or PlanStatus.Stays or null:
                     return ManualMoveResult.Started;
+                default:
+                    throw new InvalidOperationException($"想定していない計画の結果です：{entry.PlanStatus}");
             }
         }, cancellationToken);
 

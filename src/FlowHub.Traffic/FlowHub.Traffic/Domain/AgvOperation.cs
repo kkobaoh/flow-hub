@@ -126,7 +126,8 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
         AgvTravelStatus.Idle => AgvState.Idle,
         AgvTravelStatus.Moving => AgvState.Moving,
         AgvTravelStatus.EmergencyStopped => AgvState.EmergencyStopped,
-        _ => AgvState.Error,
+        AgvTravelStatus.Error => AgvState.Error,
+        _ => throw new InvalidOperationException($"想定していない走行の状態です：{Travel.Status}"),
     };
 
     // ---- 全台の計画での扱い ----
@@ -139,7 +140,8 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     {
         AgvTravelStatus.ResettingPosition or AgvTravelStatus.Error => true,
         AgvTravelStatus.EmergencyStopped => StoppedLong,
-        _ => false,
+        AgvTravelStatus.Unregistered or AgvTravelStatus.Idle or AgvTravelStatus.Moving => false,
+        _ => throw new InvalidOperationException($"想定していない走行の状態です：{Travel.Status}"),
     };
 
     /// <summary>計画で動かせない（障害物にする）：システムが動かさない、逃がしている、止まっている。</summary>

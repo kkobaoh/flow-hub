@@ -605,7 +605,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             IssueCarrierCommand(n => carrier switch
             {
                 LowerCarrierCommand lower => new LowerCarrierCommand(n, lower.HeightMm),
-                _ => new RaiseCarrierCommand(n),
+                RaiseCarrierCommand => new RaiseCarrierCommand(n),
+                _ => throw new InvalidOperationException($"キャリアのコマンドではありません：{carrier}"),
             });
         }
         else if (_active is null && _remainingSections.Count > 0 && !_error)
@@ -717,7 +718,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             RotateCommand rotate => new Pose(Position.NodeId, rotate.Heading),
             FreeRotateCommand free => new Pose(Position.NodeId, free.Heading),
             RotateSpecialCommand special => new Pose(Position.NodeId, special.Heading),
-            _ => new Pose(completion.Arrived!.Value, Position.Heading),
+            ForwardCommand or BackwardCommand => new Pose(completion.Arrived!.Value, Position.Heading),
+            _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
         };
 
         // 異常のときは予約を保つ。渡した指示（取り消せない）の残りでもう一度通るパネルも保つ。
@@ -924,7 +926,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     {
         ForwardCommand forward => forward.DistanceMm,
         BackwardCommand backward => backward.DistanceMm,
-        _ => 0,
+        RotateCommand or FreeRotateCommand or RotateSpecialCommand => 0,
+        _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
     };
 
     private void ReleaseAllExcept(PanelId keep)
@@ -976,7 +979,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             ForwardCommand forward => Direction == MoveDirection.Forward && Arrived == forward.To,
             BackwardCommand backward => Direction == MoveDirection.Backward && Arrived == backward.To,
             RotateCommand or FreeRotateCommand or RotateSpecialCommand => Direction is null,
-            _ => false,
+            _ => throw new InvalidOperationException($"想定していない走行のコマンドです：{step}"),
         };
     }
 }
