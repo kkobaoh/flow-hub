@@ -63,9 +63,8 @@ internal sealed partial class FlowHubSystem : IDisposable
     private readonly ILogger _logger;
     private HistoryPurger? _historyPurger;
     private EventSubscriptions? _subscriptions;
-    private EquipmentSimulator? _simulator;
+    private IExternalPartners? _partners;
     private TransferDesk? _transferDesk;
-    private WorkEquipmentSimulator? _workGateway;
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -135,10 +134,25 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>
     /// DB を開いて構成を読み、各コンテキストを組み立てる。
     /// </summary>
-    public static async Task<FlowHubSystem> StartAsync(
+    /// <remarks>外の相手は、仮の相手の組（<see cref="SimulatedPartners"/>）にする。</remarks>
+    public static Task<FlowHubSystem> StartAsync(
         FlowHubSettings settings, TimeProvider timeProvider, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(loggerFactory);
+        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory), timeProvider, loggerFactory, cancellationToken);
+    }
+
+    /// <summary>
+    /// DB を開いて構成を読み、各コンテキストを組み立てる。外の相手（装置・ステーション・上位システム・ワークの装置とローダー）は、渡した関数で作った組にする。
+    /// </summary>
+    /// <param name="createPartners">外の相手の組を作る（本物の通信ができたら、本物の組を作る関数に差し替える）。</param>
+    internal static async Task<FlowHubSystem> StartAsync(
+        FlowHubSettings settings, Func<IExternalPartners> createPartners, TimeProvider timeProvider, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(createPartners);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
 
@@ -172,18 +186,17 @@ internal sealed partial class FlowHubSystem : IDisposable
             await InitialDataSeeder.SeedIfEmptyAsync(initialData, map, trafficStore, dispatchingStore, deviceRegistry, consumablesStore, workSettings, settings.MapValidation, logger, cancellationToken).ConfigureAwait(false);
         }
 
-        var simulator = new EquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>());
-        var workGateway = new WorkEquipmentSimulator(settings.Simulator, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>());
+        var partners = createPartners();
 
-        // 受け渡しの窓口（Equipment）：許可を、中身で消耗品とワークの仮の相手へ振り分けて出し、完了を要求元へ届ける
-        var transferDesk = InMemoryEquipment.CreateTransferDesk(new TransferGatewayRouter(simulator, workGateway), events, timeProvider);
+        // 受け渡しの窓口（Equipment）：許可を外の相手へ出し、完了を要求元へ届ける
+        var transferDesk = InMemoryEquipment.CreateTransferDesk(partners.Transfers, events, timeProvider);
 
         var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);
 
-        var consumables = new ConsumablesService(dispatching, transferDesk, simulator, simulator, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry)
+        var consumables = new ConsumablesService(dispatching, transferDesk, partners.Stations, partners.Upstream, events, timeProvider, consumablesStore, consumablesStore, deviceRegistry, deviceRegistry)
         {
             ExternalCallTimeout = settings.ExternalCallTimeout.Timeout,
             PickTimeout = settings.StationPickTimeout.Timeout,
@@ -194,7 +207,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
         var workPlanning = new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider);
-        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, transferDesk, workGateway, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
+        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
@@ -213,15 +226,13 @@ internal sealed partial class FlowHubSystem : IDisposable
         system.WorkPlanning = workPlanning;
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
-        system._workGateway = workGateway;
+        system._partners = partners;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
 
-        // シミュレーターの通知も、処理を終えたあとに後始末をする
-        simulator.Attach(new ConsumablesSimulationTarget(consumables, transferDesk, system.AfterWorkAsync), system.AfterWorkAsync);
-        workGateway.Attach(transferDesk, workLedger, workSettings, system.AfterWorkAsync);
-        system._simulator = simulator;
+        // 外の相手の知らせも、処理を終えたあとに後始末をする
+        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workSettings, system.AfterWorkAsync));
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直し）のあとも、後始末をする
         traffic.AttachAfterBackgroundWork(system.AfterWorkAsync);
@@ -229,9 +240,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
 
-        // ワークを扱う装置とローダーの仮の相手が、起動したときの知らせ（受け入れできる）を出す
-        await workGateway.AnnounceReadyAsync(cancellationToken).ConfigureAwait(false);
-        workGateway.StartEntries();
+        // 外の相手が、起動したときの知らせを出す（仮の相手の組では、ワークを扱う装置とローダーの「受け入れできる」）
+        await partners.StartAsync(cancellationToken).ConfigureAwait(false);
         // 読み直した版が、今の検証の決まりに合わなければ知らせる（合わないあいだ、配車は運転をスタートさせない）
         await OutdatedMapWarning.WarnAsync(map.CurrentVersion, map.CurrentProblems, notices, logger, cancellationToken).ConfigureAwait(false);
         if (settings.StartOnLaunch)
@@ -370,14 +380,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// </summary>
     public async Task WhenSimulatorIdleAsync()
     {
-        // 待ち時間はどれも 0 より長いので、待ち終えた知らせが足した次の知らせは、まだ時刻が来ていない（2つを順に待てば足りる）
-        await (_simulator?.WhenIdleAsync() ?? Task.CompletedTask).ConfigureAwait(false);
-        await (_workGateway?.WhenIdleAsync() ?? Task.CompletedTask).ConfigureAwait(false);
+        await (_partners?.WhenIdleAsync() ?? Task.CompletedTask).ConfigureAwait(false);
     }
 
     /// <summary>ワークの装置とローダーの仮の相手の、加工の時間と取り出すまでの時間を、頼まれるたびに決める関数にする（構成を比べるシミュレーション）。</summary>
     public void UseWorkEquipmentTimings(Func<DeviceSerialNumber, TimeSpan> processingTime, Func<LoaderSerialNumber, TimeSpan> takeOutTime) =>
-        (_workGateway ?? throw new InvalidOperationException("ワークの装置とローダーの仮の相手がありません。")).UseTimings(processingTime, takeOutTime);
+        (_partners as SimulatedPartners ?? throw new InvalidOperationException("ワークの装置とローダーの仮の相手がありません。")).UseWorkEquipmentTimings(processingTime, takeOutTime);
 
     public Task AfterWorkAsync(CancellationToken cancellationToken) =>
         AfterWorkFailures.RunAsync(DeliverAndPublishAsync, Notices, _logger, cancellationToken);
@@ -452,7 +460,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     public void Dispose()
     {
-        _workGateway?.Dispose(); // 入庫の知らせを先に止める
+        _partners?.Dispose(); // 外の相手の知らせ（入庫）を先に止める
         _historyPurger?.Dispose();
         Fleet.Dispose();
         MapPublisher.Dispose();
