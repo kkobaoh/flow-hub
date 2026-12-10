@@ -74,7 +74,8 @@ const note = 'm-0 text-[13px] text-ink-muted';
 
 const MANUAL_OFFLINE = 'サーバーとつながっていないので、在庫の手入力はできません。';
 
-type Dialog = { readonly kind: 'register' } | { readonly kind: 'edit'; readonly record: ConsumableRecord } | { readonly kind: 'delete'; readonly record: ConsumableRecord };
+/** 消すときは ID だけ持ち、描くたびと送るときに今の記録から引き直す。 */
+type Dialog = { readonly kind: 'register' } | { readonly kind: 'edit'; readonly record: ConsumableRecord } | { readonly kind: 'delete'; readonly id: string };
 
 /** 消耗品の検索と手入力（docs/screens.md の「5 消耗品の検索と手入力」）。1個の消耗品の所在と動きを見て、指名し、記録を直す。 */
 export function ConsumablesPage(props: ConsumablesPageProps) {
@@ -96,6 +97,13 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
       setSending(false);
     }
   };
+  const deleting = dialog?.kind === 'delete' ? (records.find((r) => r.id === dialog.id) ?? null) : null;
+  if (dialog?.kind === 'delete' && deleting === null) {
+    // 確かめているあいだに記録から消えた（ほかの人が消した、出庫した）。送らずに閉じて知らせる
+    setDialog(null);
+    setNotice(`${dialog.id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。消しませんでした。`);
+  }
+  const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting, permissions, 'stockDelete') ?? (props.offline ? MANUAL_OFFLINE : null));
 
   const submit = () => {
     const q = query.trim();
@@ -182,20 +190,22 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             {...props}
             manualSending={sending}
             onEditRecord={() => setDialog({ kind: 'edit', record: opened })}
-            onDeleteRecord={() => setDialog({ kind: 'delete', record: opened })}
+            onDeleteRecord={() => setDialog({ kind: 'delete', id: opened.id })}
           />
           <History id={opened.id} revision={JSON.stringify(opened)} onLoad={props.onLoadHistory} storage={props.historyStorage} />
         </>
       )}
 
-      {dialog?.kind === 'delete' && (
+      {deleting !== null && (
         <ConfirmDialog
-          title={`${dialog.record.id} の記録を消しますか？`}
+          title={`${deleting.id} の記録を消しますか？`}
           body="記録から消します。付いている予約や指名も解きます。消した記録は、元に戻せません。"
           confirmLabel="記録を消す"
           tone="danger"
+          blocked={deleteBlocked ?? (sending ? '送って、結果を待っています。' : null)}
           onConfirm={() => {
-            const id = dialog.record.id;
+            if (deleteBlocked !== null || sending) return;
+            const id = deleting.id;
             setDialog(null);
             void send(() => props.onDelete(id));
           }}

@@ -18,7 +18,10 @@ import { RowButtons, Table, useDeleteConfirm, usedPanels, type TabProps } from '
 export function StationTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   const [editing, setEditing] = useState<{ readonly target: StationConfig | null } | null>(null);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (id) => {
+    const s = data.stations.find((x) => x.id === id);
+    return s === undefined ? 'gone' : stationDeleteBlockedReason(s);
+  });
   const { canAdd, canEdit } = context.actions;
   return (
     <>

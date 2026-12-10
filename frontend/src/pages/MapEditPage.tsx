@@ -383,13 +383,16 @@ export function MapEditPage(props: MapEditPageProps) {
         </aside>
       </div>
 
-      {confirming && publishReason === null && (
+      {confirming && (
         <ConfirmDialog
           title={`版${props.draftVersion}を公開しますか？`}
           body="公開すると、すぐにこの版で AGV を動かします。公開した版は、元に戻せません（前の版に戻すときは、前の版を写して直し、もう一度公開します）。"
           confirmLabel={`版${props.draftVersion}を公開する`}
           tone="primary"
+          // 開いたあとに、つながりが切れた・運転を始めた・AGV が走り出したなどで公開できなくなったら、押せなくして理由を出す
+          blocked={publishReason ?? (sending ? '送って、結果を待っています。' : null)}
           onConfirm={() => {
+            if (publishReason !== null || sending) return;
             const sent = draft;
             setConfirming(false);
             void send(sent, () => props.onPublish(allowed ? sent : null));

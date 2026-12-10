@@ -7,7 +7,7 @@ import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
 export function RecipeTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   const [editing, setEditing] = useState<{ readonly target: RecipeConfig | null } | null>(null);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (id) => (data.recipes.some((r) => r.id === id) ? null : 'gone'));
   const { canAdd, canEdit } = context.actions;
   return (
     <>

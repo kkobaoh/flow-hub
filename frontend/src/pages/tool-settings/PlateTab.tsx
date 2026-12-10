@@ -7,7 +7,10 @@ import { CarrierField, num, RowButtons, Table, useDeleteConfirm, type TabProps }
 export function PlateTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   const [editing, setEditing] = useState<{ readonly target: PlateTypeConfig | null } | null>(null);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (id) => {
+    const p = data.plateTypes.find((x) => x.id === id);
+    return p === undefined ? 'gone' : plateTypeDeleteBlockedReason(p, data.kinds);
+  });
   const { canAdd, canEdit } = context.actions;
   return (
     <>

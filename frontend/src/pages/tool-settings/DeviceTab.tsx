@@ -22,7 +22,10 @@ type DeviceToSave = { readonly id: string; readonly panel: string; readonly slot
 export function DeviceTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   const [editing, setEditing] = useState<{ readonly target: DeviceConfig | null } | null>(null);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (id) => {
+    const d = data.devices.find((x) => x.id === id);
+    return d === undefined ? 'gone' : deviceDeleteBlockedReason(d, data.deviceWorkSettings.some((w) => w.device === d.id));
+  });
   const { canAdd, canEdit } = context.actions;
   return (
     <>

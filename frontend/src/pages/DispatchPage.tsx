@@ -59,6 +59,22 @@ const RETRY_PERMISSION_BODY =
 
 const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。';
 
+type PendingAction = 'cancel' | 'retry' | 'retryPermission';
+
+/** 確かめる画面で、今の様子では実行を押せない理由（押せるなら null）。一覧のボタンと同じ決まりで、今の搬送から引き直す。 */
+function pendingBlockedReason(transport: Transport, action: PendingAction, permissions: Permissions, offline: boolean): string | null {
+  switch (action) {
+    case 'cancel':
+      return cancelBlockedReason(transport, permissions, offline);
+    case 'retry':
+      return transport.status.stage === 'suspended' ? retryBlockedReason(transport, permissions, offline) : '中断した搬送ではなくなったので、やり直せません。';
+    case 'retryPermission':
+      return cancelBlockedReason(transport, permissions, offline) ?? transport.refusalBlocked ?? (transport.refusal == null ? '受け渡しの許可を断った搬送ではなくなりました。' : null);
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(action satisfies never)}`);
+  }
+}
+
 const actionButton =
   'min-h-11 rounded-lg px-3.5 text-sm font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
 const cell = 'px-3 py-3.5 align-top';
@@ -66,20 +82,28 @@ const cell = 'px-3 py-3.5 align-top';
 /** 搬送の一覧（docs/screens.md の「2 搬送の一覧」）。待ち行列、走っている搬送、中断した搬送をタブで分けて見る。 */
 export function DispatchPage({ transports, permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission }: DispatchPageProps) {
   const [stage, setStage] = useState<TransportStage>(() => initialTransportTab(transports));
-  // 確かめる画面を出している操作（取りやめるか、中断した搬送のやり直しか）
-  const [pending, setPending] = useState<{ readonly transport: Transport; readonly action: 'cancel' | 'retry' | 'retryPermission' } | null>(null);
+  // 確かめる画面を出している操作（取りやめるか、中断した搬送のやり直しか）。搬送は番号だけ持ち、描くたびと送るときに今の様子から引き直す
+  const [pending, setPending] = useState<{ readonly number: number; readonly action: PendingAction } | null>(null);
   // 送って結果を待っているあいだは、取りやめを押せなくする。結果の知らせは、一覧の上に出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const current = TABS.find((t) => t.stage === stage) ?? TABS[1]!;
   const rows = transportsOf(transports, stage);
   const noPermission = permissionNote(permissions);
+  const target = pending === null ? null : (transports.find((t) => t.number === pending.number) ?? null);
+  if (pending !== null && target === null) {
+    // 確かめているあいだに一覧から消えた（終わった、ほかの画面で取りやめた）。送らずに閉じて知らせる
+    setPending(null);
+    setNotice(`搬送 #${pending.number} は、もう一覧にありません（終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`);
+  }
+  const blocked = pending === null || target === null ? null : pendingBlockedReason(target, pending.action, permissions, offline);
 
   const confirm = async () => {
-    if (pending === null) {
+    if (pending === null || target === null || blocked !== null) {
       return;
     }
-    const { transport, action } = pending;
+    const { action } = pending;
+    const transport = target;
     setPending(null);
     setSending(true);
     setNotice(null);
@@ -197,7 +221,7 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                           <button
                             type="button"
                             disabled={cancelBlocked !== null || t.refusalBlocked != null || sending}
-                            onClick={() => setPending({ transport: t, action: 'retryPermission' })}
+                            onClick={() => setPending({ number: t.number, action: 'retryPermission' })}
                             className={`${actionButton} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`}
                           >
                             許可を頼み直す
@@ -207,7 +231,7 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                           <button
                             type="button"
                             disabled={retryBlocked !== null || sending}
-                            onClick={() => setPending({ transport: t, action: 'retry' })}
+                            onClick={() => setPending({ number: t.number, action: 'retry' })}
                             className={`${actionButton} bg-graphite text-white disabled:bg-disabled-border disabled:text-disabled-text`}
                           >
                             やり直す
@@ -216,7 +240,7 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
                         <button
                           type="button"
                           disabled={cancelBlocked !== null || sending}
-                          onClick={() => setPending({ transport: t, action: 'cancel' })}
+                          onClick={() => setPending({ number: t.number, action: 'cancel' })}
                           className={`${actionButton} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`}
                         >
                           取りやめる
@@ -233,30 +257,34 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
       )}
 
       {pending !== null &&
+        target !== null &&
         (pending.action === 'retryPermission' ? (
           <ConfirmDialog
-            title={`搬送 #${pending.transport.number} の受け渡しの許可を頼み直しますか？`}
+            title={`搬送 #${target.number} の受け渡しの許可を頼み直しますか？`}
             body={RETRY_PERMISSION_BODY}
             confirmLabel="許可を頼み直す"
             tone="primary"
+            blocked={blocked}
             onConfirm={() => void confirm()}
             onCancel={() => setPending(null)}
           />
         ) : pending.action === 'retry' ? (
           <ConfirmDialog
-            title={`搬送 #${pending.transport.number} をやり直しますか？`}
+            title={`搬送 #${target.number} をやり直しますか？`}
             body={RETRY_BODY}
             confirmLabel="やり直す"
             tone="primary"
+            blocked={blocked}
             onConfirm={() => void confirm()}
             onCancel={() => setPending(null)}
           />
         ) : (
           <ConfirmDialog
-            title={`搬送 #${pending.transport.number} を取りやめますか？`}
-            body={CANCEL_BODY[pending.transport.status.stage]}
+            title={`搬送 #${target.number} を取りやめますか？`}
+            body={CANCEL_BODY[target.status.stage]}
             confirmLabel="取りやめる"
             tone="danger"
+            blocked={blocked}
             onConfirm={() => void confirm()}
             onCancel={() => setPending(null)}
           />

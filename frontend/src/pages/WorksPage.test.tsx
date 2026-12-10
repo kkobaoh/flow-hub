@@ -85,6 +85,24 @@ describe('WorksPage（ワーク）', () => {
     expect(onOperate).toHaveBeenCalledWith({ kind: 'remove', work: 'W-1' });
   });
 
+  it('取り除いたにするのを確かめているあいだに、つながりが切れたら押せなくし、ワークがなくなったら閉じて知らせる', () => {
+    const { container, rerender, onOperate } = setup();
+    click(byText(row(container, 'W-1'), '取り除いた'));
+    const page = (o: Partial<WorksPageProps>) => (
+      <WorksPage works={[awaiting, designated]} recipes={[]} sizes={[]} loaders={[]} devices={[]} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...o} />
+    );
+
+    rerender(page({ offline: true }));
+    const confirm = container.querySelector('[role="alertdialog"]')!;
+    expect(byText(confirm, '取り除いたにする').disabled).toBe(true);
+    expect(confirm.textContent).toContain('サーバーとつながっていない');
+
+    rerender(page({ works: [awaiting] }));
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('W-1 は、もう一覧にありません（ほかの画面で変えられたかもしれません）。取り除いたにしませんでした。');
+    expect(onOperate).not.toHaveBeenCalled();
+  });
+
   it('閲覧だけのロールは操作できない', () => {
     const { container } = setup({ permissions: initialRoles.閲覧のみ });
     expect(byText(row(container, 'TMP-000001'), '指定する').disabled).toBe(true);

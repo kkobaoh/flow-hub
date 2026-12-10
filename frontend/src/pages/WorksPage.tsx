@@ -66,6 +66,19 @@ export function WorksPage(props: WorksPageProps) {
     close();
     void send(command);
   };
+  // 取り除いたにするのを確かめているあいだも、ワークは今の様子から引き直す。なくなっていたら閉じて知らせる
+  const removing = dialog?.kind === 'remove' ? (props.works.find((w) => w.id === dialog.work.id) ?? null) : null;
+  if (dialog?.kind === 'remove' && removing === null) {
+    setDialog(null);
+    setNotice(`${dialog.work.id} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。取り除いたにしませんでした。`);
+  }
+  const removeBlocked = !props.permissions.has('workCorrect')
+    ? 'ワークの手直しには操作権限が必要です。'
+    : props.offline
+      ? 'サーバーとつながっていないので、ワークを操作できません。'
+      : sending
+        ? '送って、結果を待っています。'
+        : null;
 
   return (
     <>
@@ -177,13 +190,14 @@ export function WorksPage(props: WorksPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'remove' && can('workCorrect') && (
+      {removing !== null && (
         <ConfirmDialog
-          title={`${dialog.work.id} を取り除いたにしますか？`}
+          title={`${removing.id} を取り除いたにしますか？`}
           body="人が取り除いたワークを、このシステムの記録から外します。外した記録は、元に戻せません。"
           confirmLabel="取り除いたにする"
           tone="danger"
-          onConfirm={() => run({ kind: 'remove', work: dialog.work.id })}
+          blocked={removeBlocked}
+          onConfirm={() => removeBlocked === null && run({ kind: 'remove', work: removing.id })}
           onCancel={close}
         />
       )}

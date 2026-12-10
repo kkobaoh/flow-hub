@@ -3,7 +3,7 @@ import { indicatorLight, lightLabel, type AgvId, type AgvPosition, type AgvStatu
 import type { Heading } from '../routing/model';
 import type { AgvPose } from './api/agvCommands';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
-import { controlOptions, controlStatusLabel, isMaintenanceChange, type AgvOperation, type ControlStatus } from './controlStatus';
+import { controlOptions, controlStatusLabel, isMaintenanceChange, type AgvOperation, type ControlOption, type ControlStatus } from './controlStatus';
 import type { DestinationOption } from './ManualPanel';
 import { PositionDialog } from './PositionDialog';
 import type { ManualActivity } from './manual';
@@ -122,6 +122,23 @@ function knownPose(position: AgvPosition): AgvPose | null {
   return position.kind === 'unknown' ? null : { panel: position.panel, heading: position.heading };
 }
 
+/** 確かめている操作を、今の AGV の様子とパーミッションでも選べるか（ボタンを押せる決まりと同じ）。 */
+function stillAllowed(asking: NonNullable<Asking>, agv: AgvDetail, options: readonly ControlOption[], canClearAlarm: boolean, canResetPosition: boolean): boolean {
+  const detached = agv.control === 'detached';
+  switch (asking.kind) {
+    case 'control':
+      return !detached && (options.find((o) => o.status === asking.status)?.allowed ?? false);
+    case 'leaveDetached':
+      return detached && (options.find((o) => o.status === asking.status)?.allowed ?? false);
+    case 'alarmClear':
+      return canClearAlarm && !detached && agv.control !== 'locked';
+    case 'positionReset':
+      return canResetPosition && !detached;
+    default:
+      throw new Error(`知らない操作です: ${JSON.stringify(asking satisfies never)}`);
+  }
+}
+
 const optionButton =
   'min-h-11 rounded-lg text-sm font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
 const plainButton = `${optionButton} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`;
@@ -160,7 +177,8 @@ export function AgvCard({
   // 押せなくなったら（つながりが切れたなど）、確かめる画面も閉じる
   const canClearAlarm = permissions.has('alarmClear');
   const canResetPosition = permissions.has('positionReset');
-  if (asking !== null && (locked || (asking.kind === 'alarmClear' && !canClearAlarm) || (asking.kind === 'positionReset' && !canResetPosition))) {
+  // 確かめているあいだに、今の様子とパーミッションで選べなくなっても閉じる（開いた時点の写しで送らない）
+  if (asking !== null && (locked || !stillAllowed(asking, agv, options, canClearAlarm, canResetPosition))) {
     setAsking(null);
   }
   const chooseControl = (status: ControlStatus) => {

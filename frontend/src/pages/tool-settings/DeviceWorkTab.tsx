@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { deviceWorkProblem, WORK_FORMS, workFormName, type DeviceWorkDraft, type DeviceWorkSetting, type WorkForm } from '../../features/tool/config';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, plainButton, RowActions, td, TextField } from '../../shared/components/forms';
@@ -13,6 +13,21 @@ export function DeviceWorkTab({ data, context }: TabProps) {
   const { canAdd, canEdit, canDelete } = context.actions;
   const { serverEnabled } = context;
   const close = () => setDialog(null);
+  // 外すのを確かめているあいだも、ワークの設定は今の様子から引き直す。なくなっていたら閉じて知らせる
+  const removing = dialog?.kind === 'remove' && data.deviceWorkSettings.some((w) => w.device === dialog.device);
+  const goneDevice = dialog?.kind === 'remove' && !removing ? dialog.device : null;
+  const { inform } = context;
+  useEffect(() => {
+    if (goneDevice !== null) {
+      setDialog(null);
+      inform?.(`${goneDevice} のワークの設定は、もうありません（ほかの画面で変えられたかもしれません）。外しませんでした。`);
+    }
+  }, [goneDevice, inform]);
+  const removeBlocked = !canDelete
+    ? 'ワークの設定を外すには操作権限が必要です。'
+    : !serverEnabled
+      ? 'サーバーとつながっていないか、送って結果を待っているので、今は外せません。'
+      : null;
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -84,13 +99,15 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'remove' && serverEnabled && canDelete && (
+      {dialog?.kind === 'remove' && removing && (
         <ConfirmDialog
           title={`${dialog.device} のワークの設定を外しますか？`}
           body="外すと、この装置はワークを扱わなくなります（レシピに使えなくなります）。"
           confirmLabel="ワークの設定を外す"
           tone="danger"
+          blocked={removeBlocked}
           onConfirm={() => {
+            if (removeBlocked !== null) return;
             const device = dialog.device;
             close();
             context.operate({ kind: 'deleteDeviceWork', device });

@@ -51,6 +51,21 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     click(byText(container.querySelector('[role="alertdialog"]')!, 'ロールを消す'));
     expect(remove).toHaveBeenCalledExactlyOnceWith('night');
   });
+  it('ロールを消すのを確かめているあいだに、そのロールのユーザーができたら押せなくし、ロールがなくなったら閉じて知らせる', () => {
+    const remove = vi.fn();
+    const { container, rerender } = render(<UsersPage readOnly users={users} roles={roles} onDeleteRole={remove} />);
+    click(tab(container, 'ロール'));
+    click(byText(row(container, '夜勤'), '消す'));
+
+    rerender(<UsersPage readOnly users={[...users, { id: 'n01', role: 'night', lastLogin: null, state: { kind: 'active' } }]} roles={roles} onDeleteRole={remove} />);
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(byText(dialog, 'ロールを消す').disabled).toBe(true);
+
+    rerender(<UsersPage readOnly users={users} roles={roles.filter((r) => r.id !== 'night')} onDeleteRole={remove} />);
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('夜勤 は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。');
+    expect(remove).not.toHaveBeenCalled();
+  });
   it('保存済みの一覧から、選んだロールを新規ユーザーのデフォルトとして指定する', () => {
     const choose = vi.fn();
     const view = render(<UsersPage readOnly users={users} roles={roles} onMakeDefault={choose} />);

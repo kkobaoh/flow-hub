@@ -61,6 +61,34 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     expect(byText(typeRow(container, '[種類A]'), '消す').disabled).toBe(true);
   });
 
+  it('AGV を消す確かめる画面を開いたあとに、切り離しでなくなるかつながりが切れたら、押せなくし、理由を出す', () => {
+    const { container, rerender, ...handlers } = setup();
+    click(byText(agvRow(container, 'AG0002'), '消す'));
+    const confirm = () => container.querySelector('[role="alertdialog"]')!;
+    const page = (o: Partial<FleetPageProps>) => (
+      <FleetPage entries={entries} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} {...o} />
+    );
+
+    rerender(page({ entries: entries.map((e) => (e.id === 'AG0002' ? { ...e, control: 'auto' } : e)) }));
+    expect(byText(confirm(), 'AGV を消す').disabled).toBe(true);
+    rerender(page({ offline: true }));
+    expect(byText(confirm(), 'AGV を消す').disabled).toBe(true);
+    expect(confirm().textContent).toContain('サーバーとつながっていない');
+    rerender(page({}));
+    expect(byText(confirm(), 'AGV を消す').disabled).toBe(false);
+  });
+
+  it('消すのを確かめているあいだに、AGV か種類がなくなったら、閉じて知らせる', () => {
+    const { container, rerender, ...handlers } = setup();
+    click(byText(typeRow(container, '[種類B]'), '消す'));
+
+    rerender(<FleetPage entries={entries} types={types.slice(0, 1)} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />);
+
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.textContent).toContain('[種類B] は、もう種類にありません（ほかの画面で消されたかもしれません）。消しませんでした。');
+    expect(handlers.onDeleteType).not.toHaveBeenCalled();
+  });
+
   it('登録が食い違っている AGV を上にし、番号の順に並べる', () => {
     const { container } = setup();
 

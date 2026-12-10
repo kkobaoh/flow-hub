@@ -38,8 +38,8 @@ const side = 'min-h-11 rounded-md px-4 disabled:cursor-not-allowed disabled:opac
 export function RunSwitch({ run, disabled, canStart = true, canStop = true, onStart, onStop }: RunSwitchProps) {
   const [asking, setAsking] = useState<Asking>(null);
   const locked = disabled || run === 'unknown';
-  // 確かめている途中で押せなくなったら（つながりが切れたなど）、確かめる画面も閉じる
-  if (asking !== null && (locked || (asking === 'start' ? !canStart : !canStop))) {
+  // 確かめている途中で押せなくなったら（つながりが切れた、パーミッションを失った、ほかの人が先に切り替えた）、確かめる画面も閉じる
+  if (asking !== null && (locked || (asking === 'start' ? !canStart || run !== 'stopped' : !canStop || run !== 'running'))) {
     setAsking(null);
   }
   const texts = asking ? confirmTexts[asking] : null;

@@ -6,7 +6,9 @@ import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
 /** 加工の種類のタブ（名前だけを登録する。変えられない）。 */
 export function ProcessTab({ data, context }: TabProps) {
   const [adding, setAdding] = useState(false);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (name) =>
+    data.processKinds.some((k) => k.name === name) ? processKindDeleteBlockedReason(name, data.kinds) : 'gone',
+  );
   const { canAdd } = context.actions;
   return (
     <>

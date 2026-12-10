@@ -89,6 +89,13 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   const fixBlocked = fixBlockedReason(permissions) ?? (offline ? OFFLINE : null);
   const waiting = station.summary.filter((s) => s.replenishWaiting > 0);
   const resetBlocked = replenishmentResetBlockedReason(permissions, offline);
+  // 出庫を確かめているあいだも、消耗品は今の様子から引き直す（開いた時点の写しで送らない）。なくなったら閉じて知らせる
+  const shippingNow = shipping === null ? null : (station.items.find((i) => i.id === shipping.id) ?? null);
+  if (shipping !== null && shippingNow === null) {
+    setShipping(null);
+    setNotice({ area: 'items', text: `${shipping.id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。` });
+  }
+  const shipBlocked = shippingNow === null ? null : (fixBlocked ?? shipBlockedReason(shippingNow, permissions) ?? (sending ? '送って、結果を待っています。' : null));
 
   return (
     <>
@@ -253,14 +260,16 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
         )}
       </section>
 
-      {shipping !== null && (
+      {shippingNow !== null && (
         <ConfirmDialog
-          title={`${shipping.id} を出庫しますか？`}
-          body={shipNote(shipping)}
+          title={`${shippingNow.id} を出庫しますか？`}
+          body={shipNote(shippingNow)}
           confirmLabel="出庫する"
           tone="neutral"
+          blocked={shipBlocked}
           onConfirm={() => {
-            const item = shipping.id;
+            if (shipBlocked !== null) return;
+            const item = shippingNow.id;
             setShipping(null);
             void send('items', () => onShip(station.id, item));
           }}

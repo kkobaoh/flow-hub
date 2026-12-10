@@ -87,6 +87,7 @@ export function ToolSettingsPage({ permissions, offline, onOperate, ...data }: T
       </p>
     ),
     operate: (command) => void send(command),
+    inform: setNotice,
   };
 
   return (

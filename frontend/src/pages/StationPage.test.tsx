@@ -134,6 +134,24 @@ describe('StationPage（ステーションの在庫）', () => {
     expect(onShip).toHaveBeenCalledWith('ST0001', 'T-0110');
   });
 
+  it('出庫を確かめているあいだに、つながりが切れたら押せなくし、消耗品がなくなったら閉じて知らせる', () => {
+    const { container, rerender, onShip, onFix } = setup();
+    click(byText([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('T-0110'))!, '出庫する'));
+    const page = (o: Partial<StationPageProps>) => (
+      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onFix={onFix} {...o} />
+    );
+
+    rerender(page({ offline: true }));
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(byText(dialog, '出庫する').disabled).toBe(true);
+    expect(dialog.textContent).toContain('サーバーとつながっていない');
+
+    rerender(page({ stations: [{ ...st1, items: st1.items.filter((i) => i.id !== 'T-0110') }] }));
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('T-0110 は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。');
+    expect(onShip).not.toHaveBeenCalled();
+  });
+
   it('届ける予約が付いているものは、届け先を出し、出庫は送ってサーバーが断ったら理由を出す', async () => {
     const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
     const { container } = setup({ onShip });

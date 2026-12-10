@@ -66,6 +66,39 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     expect(byText(container, '記録を消す').disabled).toBe(permission !== 'stockDelete');
   });
 
+  it('記録を消す確かめる画面を開いたあとに、つながりが切れるか消せない様子になったら、押せなくし、理由を出す', () => {
+    const { container, rerender, ...handlers } = setup({ selected: base.id });
+    click(byText(container, '記録を消す'));
+    const dialog = () => container.querySelector('[role="alertdialog"]')!;
+    const page = (o: Partial<ConsumablesPageProps>) => (
+      <ConsumablesPage records={records} selected={base.id} stations={['ST0001']} devices={demoDevices} varieties={['[品種A]']} permissions={initialRoles.保守} offline={false} historyStorage={null} {...handlers} {...o} />
+    );
+
+    rerender(page({ offline: true }));
+    expect(byText(dialog(), '記録を消す').disabled).toBe(true);
+    expect(dialog().textContent).toContain('サーバーとつながっていないので、在庫の手入力はできません。');
+
+    rerender(page({ records: [{ ...base, location: { kind: 'agv', agv: 'AG0001' } }, ...records.slice(1)] }));
+    expect(byText(dialog(), '記録を消す').disabled).toBe(true);
+    expect(dialog().textContent).toContain('AGV に積んでいる');
+
+    rerender(page({}));
+    expect(byText(dialog(), '記録を消す').disabled).toBe(false);
+  });
+
+  it('記録を消す確かめる画面を開いたあとに、記録がなくなったら、閉じて知らせる', () => {
+    const { container, rerender, ...handlers } = setup({ selected: base.id });
+    click(byText(container, '記録を消す'));
+
+    rerender(
+      <ConsumablesPage records={records.slice(1)} selected={base.id} stations={['ST0001']} devices={demoDevices} varieties={['[品種A]']} permissions={initialRoles.保守} offline={false} historyStorage={null} {...handlers} />,
+    );
+
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[data-manual-notice]')?.textContent).toBe('T-0101 は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。消しませんでした。');
+    expect(handlers.onDelete).not.toHaveBeenCalled();
+  });
+
   it('ID がぴったり合うものがあれば、すぐに開く', () => {
     const { container, onOpen } = setup();
 

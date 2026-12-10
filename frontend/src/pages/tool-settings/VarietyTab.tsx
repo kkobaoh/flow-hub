@@ -10,7 +10,10 @@ type Dialog = { readonly kind: 'variety'; readonly target: Variety | null } | { 
 /** 品種のタブ（品種と、ID と品種の対応）。 */
 export function VarietyTab({ data, context }: TabProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (name) => {
+    const v = data.varieties.find((x) => x.name === name);
+    return v === undefined ? 'gone' : varietyDeleteBlockedReason(v);
+  });
   const { canAdd, canEdit } = context.actions;
   const canAddId = context.permissions.has('arrivalAdd');
   const canRemoveId = context.permissions.has('arrivalRemove');

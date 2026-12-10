@@ -245,6 +245,32 @@ describe('MapEditPage（マップの編集）', () => {
     expect(byText(container, '版4を公開する').disabled).toBe(true);
   });
 
+  it('公開の確かめる画面を開いたあとに、AGV が走り出すかつながりが切れたら、押せなくし、理由を出す', async () => {
+    const { container, rerender, onPublish, onSaveDraft, onReload, onValidate, onSaveHeight, onDirtyChange } = setup();
+    const rest = { onSaveDraft, onReload, onValidate, onSaveHeight, onDirtyChange };
+    click(byText(container, '確かめる（検証）'));
+    await flush();
+    click(byText(container, '版4を公開する'));
+    const dialog = () => container.querySelector('[role="alertdialog"]')!;
+    const page = (o: Partial<MapEditPageProps>) => (
+      <MapEditPage saved={saved} draftVersion={4} savedAt={new Date('2026-11-21T10:12:00')} publishedVersion={3} equipment={[{ id: 'AA0001', panel: 'D1' }]} heights={{}} running={false} travelingAgvs={[]} permissions={initialRoles.管理者} offline={false} onPublish={onPublish} {...rest} {...o} />
+    );
+
+    rerender(page({ travelingAgvs: ['AG0001'] }));
+    expect(byText(dialog(), '版4を公開する').disabled).toBe(true);
+    expect(dialog().textContent).toContain('AG0001 が走っているので、止まるまで公開できません。');
+
+    rerender(page({ offline: true }));
+    expect(byText(dialog(), '版4を公開する').disabled).toBe(true);
+    expect(dialog().textContent).toContain('サーバーとつながっていない');
+    click(byText(dialog(), '版4を公開する'));
+    expect(onPublish).not.toHaveBeenCalled();
+
+    rerender(page({}));
+    click(byText(dialog(), '版4を公開する'));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+  });
+
   it('運転中は公開できず、理由を出す', async () => {
     const { container } = setup({ running: true });
 

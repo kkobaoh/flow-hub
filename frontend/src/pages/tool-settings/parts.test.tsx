@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { click, render } from '../../testing/render';
-import { RowButtons, useDeleteConfirm, type TabContext } from './parts';
+import { RowButtons, useDeleteConfirm, type DeleteCheck, type TabContext } from './parts';
 
 function context(overrides: Partial<TabContext> = {}): TabContext {
   return {
@@ -43,8 +43,8 @@ describe('RowButtons（表の行の「変える」「消す」）', () => {
   });
 });
 
-function DeleteProbe({ context: c }: { readonly context: TabContext }) {
-  const confirm = useDeleteConfirm(c);
+function DeleteProbe({ context: c, check }: { readonly context: TabContext; readonly check?: (name: string) => DeleteCheck }) {
+  const confirm = useDeleteConfirm(c, check);
   return (
     <>
       <button type="button" onClick={() => confirm.ask('品種', 'DR-5', { kind: 'deleteVariety', name: 'DR-5' })}>
@@ -75,5 +75,39 @@ describe('useDeleteConfirm（消す前に確かめる）', () => {
     click(button(container, '頼む'));
 
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('確かめる画面を開いたあとに、送れなくなるか消せない様子になったら、押せなくし、理由を出す', () => {
+    const c = context();
+    const { container, rerender } = render(<DeleteProbe context={c} />);
+    click(button(container, '頼む'));
+    const dialog = () => container.querySelector('[role="alertdialog"]')!;
+
+    rerender(<DeleteProbe context={{ ...c, serverEnabled: false }} />);
+    expect(button(dialog(), '品種を消す').disabled).toBe(true);
+    expect(dialog().textContent).toContain('サーバーとつながっていない');
+
+    rerender(<DeleteProbe context={{ ...c, actions: { ...c.actions, canDelete: false } }} />);
+    expect(button(dialog(), '品種を消す').disabled).toBe(true);
+    expect(dialog().textContent).toContain('操作権限が必要です');
+
+    rerender(<DeleteProbe context={c} check={() => '消耗品の記録で使っているので、消せません。'} />);
+    expect(button(dialog(), '品種を消す').disabled).toBe(true);
+    expect(dialog().textContent).toContain('消耗品の記録で使っているので、消せません。');
+    click(button(dialog(), '品種を消す'));
+    expect(c.operate).not.toHaveBeenCalled();
+  });
+
+  it('確かめる画面を開いたあとに、消すものがなくなったら、閉じて知らせる', () => {
+    const inform = vi.fn();
+    const c = context({ inform });
+    const { container, rerender } = render(<DeleteProbe context={c} />);
+    click(button(container, '頼む'));
+
+    rerender(<DeleteProbe context={c} check={() => 'gone'} />);
+
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(inform).toHaveBeenCalledWith('DR-5 は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。');
+    expect(c.operate).not.toHaveBeenCalled();
   });
 });

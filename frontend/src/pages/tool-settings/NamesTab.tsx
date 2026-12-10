@@ -27,7 +27,7 @@ export function NamesTab({ data, context, which }: TabProps & { readonly which: 
   const { what, note, names: namesOf, add, remove: removeCommand } = NAMES[which];
   const names = namesOf(data);
   const [adding, setAdding] = useState(false);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (name) => (names.includes(name) ? null : 'gone'));
   const { canAdd } = context.actions;
   return (
     <>

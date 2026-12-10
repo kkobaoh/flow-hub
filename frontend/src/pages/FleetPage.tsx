@@ -77,6 +77,29 @@ export function FleetPage(props: FleetPageProps) {
       setSending(false);
     }
   };
+  // 消すのを確かめているあいだも、AGV と種類は今の様子から引き直す（開いた時点の写しで送らない）。消えていたら閉じて知らせる
+  const deletingAgv = dialog?.kind === 'deleteAgv' ? (entries.find((e) => e.id === dialog.entry.id) ?? null) : null;
+  const deletingType = dialog?.kind === 'deleteType' ? (types.find((t) => t.id === dialog.type.id) ?? null) : null;
+  if (dialog?.kind === 'deleteAgv' && deletingAgv === null) {
+    setDialog(null);
+    setNotice({ about: 'agv', text: `${dialog.entry.id} は、もう登録にありません（ほかの画面で消されたかもしれません）。消しませんでした。` });
+  }
+  if (dialog?.kind === 'deleteType' && deletingType === null) {
+    setDialog(null);
+    setNotice({ about: 'type', text: `${dialog.type.name} は、もう種類にありません（ほかの画面で消されたかもしれません）。消しませんでした。` });
+  }
+  const waiting = sending ? '送って、結果を待っています。' : null;
+  const agvDeleteBlocked =
+    deletingAgv === null
+      ? null
+      : (permissions.has('agvDelete') ? null : 'AGV を消すには操作権限が必要です。') ??
+        agvBlocked ??
+        (deletingAgv.registration === 'trafficOnly' || deletingAgv.registration === 'dispatchOnly' ? null : agvChangeBlockedReason(deletingAgv)) ??
+        waiting;
+  const typeDeleteBlocked =
+    deletingType === null
+      ? null
+      : (permissions.has('agvTypeDelete') ? null : '種類を消すには操作権限が必要です。') ?? typeDeleteBlockedReason(deletingType, entries) ?? typeBlocked ?? waiting;
   const noticeOf = (about: 'agv' | 'type') =>
     notice?.about === about && (
       <p role="alert" className="m-0 text-sm font-bold text-attention">
@@ -239,14 +262,16 @@ export function FleetPage(props: FleetPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'deleteAgv' && (
+      {deletingAgv !== null && (
         <ConfirmDialog
-          title={`${dialog.entry.id} を消しますか？`}
+          title={`${deletingAgv.id} を消しますか？`}
           body="交通整理と配車の両方から、この AGV の登録を消します。消した登録は、元に戻せません。"
           confirmLabel="AGV を消す"
           tone="danger"
+          blocked={agvDeleteBlocked}
           onConfirm={() => {
-            const id = dialog.entry.id;
+            if (agvDeleteBlocked !== null) return;
+            const id = deletingAgv.id;
             close();
             void send('agv', () => props.onDeleteAgv(id));
           }}
@@ -268,14 +293,16 @@ export function FleetPage(props: FleetPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'deleteType' && (
+      {deletingType !== null && (
         <ConfirmDialog
-          title={`${dialog.type.name} を消しますか？`}
+          title={`${deletingType.name} を消しますか？`}
           body="この AGV の種類を消します。消した種類は、元に戻せません。"
           confirmLabel="種類を消す"
           tone="danger"
+          blocked={typeDeleteBlocked}
           onConfirm={() => {
-            const id = dialog.type.id;
+            if (typeDeleteBlocked !== null) return;
+            const id = deletingType.id;
             close();
             void send('type', () => props.onDeleteType(id));
           }}

@@ -89,6 +89,21 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
     if ('readOnly' in props && (dialog?.kind === 'password' || dialog?.kind === 'failed')) props.onIssuedClosed?.();
     setDialog(null);
   };
+  // 確かめているあいだも、ユーザーとロールは今の一覧から引き直す（開いた時点の写しで送らない）。なくなっていたら閉じて知らせる
+  const [notice, setNotice] = useState<string | null>(null);
+  const resetting = dialog?.kind === 'reset' ? (users.find((u) => u.id === dialog.user) ?? null) : null;
+  const deletingRole = dialog?.kind === 'deleteRole' ? (roles.find((r) => r.id === dialog.target.id) ?? null) : null;
+  if (dialog?.kind === 'reset' && resetting === null) {
+    setDialog(null);
+    setNotice(`${dialog.user} は、もう一覧にありません。仮のパスワードにしませんでした。`);
+  }
+  if (dialog?.kind === 'deleteRole' && deletingRole === null) {
+    setDialog(null);
+    setNotice(`${dialog.target.name} は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。`);
+  }
+  const noAdmin = blocked ?? 'ユーザーとロールの変更には管理者ロールが必要です。';
+  const resetBlocked = !resetPassword ? noAdmin : issuing ? '仮のパスワードを作っています。' : null;
+  const deleteRoleBlocked = deletingRole === null ? null : !deleteRole ? noAdmin : roleDeleteBlockedReason(deletingRole, users);
   const defaultRole = roles.find((r) => r.isDefault);
   const showPassword = async (user: string, made: Promise<string>) => {
     setIssuing(true);
@@ -104,6 +119,11 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
   return (
     <>
       {blocked !== null && <p className="m-0 text-sm font-bold">{blocked}</p>}
+      {notice !== null && (
+        <p role="status" className="m-0 text-sm font-bold text-attention">
+          {notice}
+        </p>
+      )}
       <div role="tablist" aria-label="管理するもの" className="flex flex-wrap gap-1 border-b-2 border-line">
         {(
           [
@@ -266,14 +286,16 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
           onCancel={close}
         />
       )}
-      {resetPassword && dialog?.kind === 'reset' && (
+      {resetting !== null && (
         <ConfirmDialog
-          title={`${dialog.user} を仮のパスワードにしますか？`}
+          title={`${resetting.id} を仮のパスワードにしますか？`}
           body="現在のパスワードは使えなくなり、すべての端末で再ログインが必要になります。新しい仮パスワードは一度だけ表示します。ログインの失敗回数とロックは引き継ぎます。"
           confirmLabel="仮のパスワードにする"
           tone="danger"
+          blocked={resetBlocked}
           onConfirm={() => {
-            const user = dialog.user;
+            if (resetBlocked !== null || !resetPassword) return;
+            const user = resetting.id;
             close();
             void showPassword(user, resetPassword(user));
           }}
@@ -309,14 +331,16 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'deleteRole' && (
+      {deletingRole !== null && (
         <ConfirmDialog
-          title={`${dialog.target.name} を消しますか？`}
+          title={`${deletingRole.name} を消しますか？`}
           body="このロールを消します。消したロールは、元に戻せません。"
           confirmLabel="ロールを消す"
           tone="danger"
+          blocked={deleteRoleBlocked}
           onConfirm={() => {
-            deleteRole?.(dialog.target.id);
+            if (deleteRoleBlocked !== null) return;
+            deleteRole?.(deletingRole.id);
             close();
           }}
           onCancel={close}

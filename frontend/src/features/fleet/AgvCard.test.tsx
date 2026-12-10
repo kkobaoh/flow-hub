@@ -175,6 +175,42 @@ describe('AgvCard', () => {
     expect(onPositionReset).toHaveBeenCalledWith('AG0001', { panel: 'P3', heading: 90 });
   });
 
+  it('確かめる画面を開いたあとに、その切り替えのパーミッションを失うか、切り替えられない様子になったら、確かめる画面を閉じる', () => {
+    const onChangeControl = vi.fn();
+    const { container, rerender } = render(<AgvCard {...props({ onChangeControl })} />);
+    click(byText(container, 'マニュアル'));
+
+    rerender(<AgvCard {...props({ onChangeControl, permissions: initialRoles.運用 })} />);
+    expect(dialog(container)).toBeNull();
+
+    rerender(<AgvCard {...props({ onChangeControl })} />);
+    click(byText(container, 'ロック'));
+    rerender(<AgvCard {...props({ onChangeControl, agv: { ...agv, operation: 'traveling' } })} />); // 走り出した
+    expect(dialog(container)).toBeNull();
+    expect(onChangeControl).not.toHaveBeenCalled();
+  });
+
+  it('アラームクリアを確かめているあいだにロックか切り離しになったら、確かめる画面を閉じる', () => {
+    const onAlarmClear = vi.fn();
+    const { container, rerender } = render(<AgvCard {...props({ onAlarmClear })} />);
+    click(byText(container, 'アラームクリア'));
+
+    rerender(<AgvCard {...props({ onAlarmClear, agv: { ...agv, control: 'locked' } })} />);
+
+    expect(dialog(container)).toBeNull();
+    expect(onAlarmClear).not.toHaveBeenCalled();
+  });
+
+  it('切り離しから戻す位置を選んでいるあいだに、ほかの画面で戻されたら、選ぶ画面を閉じる', () => {
+    const detached = { ...agv, control: 'detached', position: { kind: 'unknown' }, operation: 'positionUnknown' } as const;
+    const { container, rerender } = render(<AgvCard {...props({ agv: detached })} />);
+    click(byText(container, 'オート'));
+
+    rerender(<AgvCard {...props({ agv: { ...agv, control: 'auto' } })} />);
+
+    expect(dialog(container)).toBeNull();
+  });
+
   it('送っている途中は、緊急停止のほかの操作を押せない。緊急停止は押せる', () => {
     const { container } = render(<AgvCard {...props({ sending: true })} />);
 

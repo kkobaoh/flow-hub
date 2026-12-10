@@ -100,6 +100,17 @@ describe('RunSwitch', () => {
     expect(buttonByText(container, '停止').disabled).toBe(true);
   });
 
+  it('確かめる画面を開いているあいだに、ほかの人が先に切り替えたら、確かめる画面を閉じて送らない', () => {
+    const onStop = vi.fn();
+    const { container, rerender } = render(<RunSwitch run="running" disabled={false} onStart={() => {}} onStop={onStop} />);
+    click(buttonByText(container, '停止'));
+
+    rerender(<RunSwitch run="stopped" disabled={false} onStart={() => {}} onStop={onStop} />);
+
+    expect(dialog(container)).toBeNull();
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
   it('確かめる画面を開いているあいだに押せなくなったら、確かめる画面を閉じる', () => {
     const onStop = vi.fn();
     const { container, rerender } = render(<RunSwitch run="running" disabled={false} onStart={() => {}} onStop={onStop} />);

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Permissions } from '../../features/auth/permissions';
 import type { ConfigurationCommand, DesignationSource, WorkCarriers } from '../../features/tool/api/configurationSnapshot';
 import type {
@@ -71,6 +71,8 @@ export interface TabContext {
   readonly notice: ReactNode;
   /** 操作をサーバーへ送る（送っているあいだは押せなくし、断られたら理由を知らせに出す）。 */
   readonly operate: (command: ConfigurationCommand) => void;
+  /** 送らずにやめたわけなど、表の上に出す知らせを出す。 */
+  readonly inform?: (text: string) => void;
 }
 
 /** 数を出す欄の字。 */
@@ -167,26 +169,58 @@ export function RowButtons({
 }
 
 /**
- * 消す前に確かめる。ask で確かめる画面を開き（what は消すものの種類、name は名前）、確かめたら command を送る。
- * 消すパーミッションがあって、送れるあいだだけ出す。
+ * 消すものを、今届いている様子から引き直した結果。gone はもうない。文字列は今は消せないわけ。null は消せる。
+ * 確かめる画面を開いたあとに様子が変わっても、開いた時点の写しで送らないために使う。
  */
-export function useDeleteConfirm(context: TabContext): { readonly ask: (what: string, name: string, command: ConfigurationCommand) => void; readonly dialog: ReactNode } {
+export type DeleteCheck = 'gone' | string | null;
+
+/**
+ * 消す前に確かめる。ask で確かめる画面を開き（what は消すものの種類、name は名前）、確かめたら command を送る。
+ * 消すパーミッションがあって、送れるときだけ開く。開いたあとに送れなくなったら、実行を押せなくして理由を出す。
+ * check は、描くたびに今の様子から引き直す（なくなっていたら閉じて知らせる）。
+ */
+export function useDeleteConfirm(
+  context: TabContext,
+  check: (name: string) => DeleteCheck = () => null,
+): { readonly ask: (what: string, name: string, command: ConfigurationCommand) => void; readonly dialog: ReactNode } {
   const [pending, setPending] = useState<{ readonly what: string; readonly name: string; readonly command: ConfigurationCommand } | null>(null);
   const close = () => setPending(null);
-  const dialog = pending !== null && context.actions.canDelete && context.serverEnabled && (
+  const now = pending === null ? null : check(pending.name);
+  const gone = pending !== null && now === 'gone' ? pending.name : null;
+  const { inform } = context;
+  // 知らせは画面（ToolSettingsPage）が持つので、描いたあとに出す（ほかの部品を描いている途中で変えない）
+  useEffect(() => {
+    if (gone !== null) {
+      setPending(null);
+      inform?.(`${gone} は、もうありません（ほかの画面で変えられたかもしれません）。消しませんでした。`);
+    }
+  }, [gone, inform]);
+  const blocked = !context.actions.canDelete
+    ? `${pending?.what ?? ''}を消すには操作権限が必要です。`
+    : !context.serverEnabled
+      ? 'サーバーとつながっていないか、送って結果を待っているので、今は消せません。'
+      : now === 'gone' ? null : now;
+  const dialog = pending !== null && now !== 'gone' && (
     <ConfirmDialog
       title={`${pending.name} を消しますか？`}
       body={`この${pending.what}の登録を消します。消した登録は、元に戻せません。`}
       confirmLabel={`${pending.what}を消す`}
       tone="danger"
+      blocked={blocked}
       onConfirm={() => {
+        if (blocked !== null) return;
         context.operate(pending.command);
         close();
       }}
       onCancel={close}
     />
   );
-  return { ask: (what, name, command) => setPending({ what, name, command }), dialog };
+  return {
+    ask: (what, name, command) => {
+      if (context.actions.canDelete && context.serverEnabled) setPending({ what, name, command });
+    },
+    dialog,
+  };
 }
 
 /** 運ぶキャリアの種類（1つだけ。プレート、ワークの形ごと）。入れて「決める」で保存する。missing は、まだ決めていないときの知らせ。 */

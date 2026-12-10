@@ -7,7 +7,7 @@ import { num, RowButtons, Table, useDeleteConfirm, usedPanels, type TabProps } f
 export function LoaderTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
   const [editing, setEditing] = useState<{ readonly target: LoaderConfig | null } | null>(null);
-  const remove = useDeleteConfirm(context);
+  const remove = useDeleteConfirm(context, (id) => (data.loaders.some((l) => l.id === id) ? null : 'gone'));
   const { canAdd, canEdit } = context.actions;
   return (
     <>

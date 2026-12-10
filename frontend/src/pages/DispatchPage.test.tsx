@@ -203,6 +203,71 @@ describe('DispatchPage（搬送の一覧）', () => {
     expect(button(rowOf(offline.container, 12), '許可を頼み直す').disabled).toBe(true);
   });
 
+  it('確かめる画面を開いたあとに、つながりが切れたかパーミッションを失ったら、実行を押せなくし、理由を出す', () => {
+    const { container, rerender, onCancel } = setup();
+    click(tab(container, '走っている'));
+    click(button(rowOf(container, 12), '取りやめる'));
+    const dialog = () => container.querySelector('[role="alertdialog"]')!;
+    const props = { transports: list, onCancel, onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn() };
+
+    rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline />);
+    expect(button(dialog(), '取りやめる').disabled).toBe(true);
+    expect(dialog().textContent).toContain('サーバーとつながっていないので、送れません。');
+
+    rerender(<DispatchPage {...props} permissions={initialRoles.閲覧のみ} offline={false} />);
+    expect(button(dialog(), '取りやめる').disabled).toBe(true);
+    expect(dialog().textContent).toContain('操作権限が必要です');
+
+    rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline={false} />);
+    expect(button(dialog(), '取りやめる').disabled).toBe(false);
+  });
+
+  it('確かめる画面を開いたあとに搬送が中断したら、送るときに今の様子から引き直し、中断した搬送の取りやめとして送る', async () => {
+    const { container, rerender, onCancel, onCancelInterrupted } = setup();
+    click(tab(container, '走っている'));
+    click(button(rowOf(container, 12), '取りやめる'));
+    const suspended: Transport = { ...list[1]!, status: { stage: 'suspended', retry: 'allowed', notReady: null }, step: '中断' };
+
+    rerender(
+      <DispatchPage transports={[suspended]} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={onCancelInterrupted} onRetryPermission={vi.fn()} />,
+    );
+    await act(async () => {
+      click(button(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
+      await Promise.resolve();
+    });
+
+    expect(onCancelInterrupted).toHaveBeenCalledWith(12);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('確かめる画面を開いたあとに搬送が一覧から消えたら、確かめる画面を閉じて知らせる', () => {
+    const { container, rerender, onCancel } = setup();
+    click(tab(container, '走っている'));
+    click(button(rowOf(container, 12), '取りやめる'));
+
+    rerender(
+      <DispatchPage transports={list.filter((t) => t.number !== 12)} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} />,
+    );
+
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('搬送 #12 は、もう一覧にありません（終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。');
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('確かめる画面を開いたあとに搬送が選べなくなったら（やり直せない段階になった）、実行を押せなくし、理由を出す', () => {
+    const { container, rerender } = setup();
+    click(button(rowOf(container, 10), 'やり直す'));
+    const notReady: Transport = { ...list[3]!, status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' } };
+
+    rerender(
+      <DispatchPage transports={[notReady]} permissions={initialRoles.運用} offline={false} onCancel={vi.fn()} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} />,
+    );
+
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(button(dialog, 'やり直す').disabled).toBe(true);
+    expect(dialog.textContent).toContain('位置リセットのあとに選べます。');
+  });
+
   it('タブに搬送がないときは、そのことを出す', () => {
     const { container } = setup({ transports: [] });
 
