@@ -94,15 +94,18 @@ internal sealed class MapService(IMapRepository repository) : IMapEditor
         ArgumentNullException.ThrowIfNull(snapshot);
         lock (_lock)
         {
+            // 受け渡しパネルでなくなるパネルの高さを、先に消す。消せなければ公開しない（版も番号も変えない）。
+            // 消せたぶんの高さは戻さない（測り直せばよい。2026-12-10 に決定）
+            foreach (var panel in _heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
+            {
+                Change(panel, new CarrierHeightCleared());
+            }
+
             var version = _version + 1;
             repository.SaveVersion(version, snapshot);
             _current = snapshot;
             _version = version;
             _problems = []; // 公開する版は、検証を通っている
-            foreach (var panel in _heights.Keys.Where(panel => !IsTransferPanel(snapshot, panel)).ToArray())
-            {
-                Change(panel, new CarrierHeightCleared());
-            }
         }
     }
 

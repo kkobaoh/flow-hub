@@ -102,6 +102,29 @@ public class MapSaveFailureTests
     }
 
     [Fact]
+    public async Task 受け渡しパネルでなくなるパネルの高さを消せなければ公開せず版も番号も変えない()
+    {
+        var repository = new FailingRepository();
+        var service = new MapService(repository);
+        var first = WithTransfer();
+        service.Publish(first);
+        service.SetCarrierHeight(T, 120, T0);
+
+        repository.FailSaveCarrierHeight = true;
+        Assert.Throws<InvalidOperationException>(() => service.Publish(Single())); // T は受け渡しパネルでなくなる
+
+        Assert.Same(first, Assert.IsType<PublishedMap>(service.Current).Snapshot);
+        Assert.Equal(1, service.CurrentVersion);
+        Assert.Equal([1], await repository.GetPublishedVersionsAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(new CarrierHeightSetting(120, CarrierHeightSource.Measured, T0), service.CarrierHeightOf(T));
+
+        repository.FailSaveCarrierHeight = false;
+        service.Publish(Single());
+        Assert.Equal(2, service.CurrentVersion);
+        Assert.Equal(CarrierHeightState.None, service.CarrierHeightOf(T));
+    }
+
+    [Fact]
     public void AGVが測った高さを残せなかったら手元の高さは前のまま()
     {
         var repository = new FailingRepository();
