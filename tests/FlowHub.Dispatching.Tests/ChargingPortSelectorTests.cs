@@ -50,6 +50,36 @@ public class ChargingPortSelectorTests
         Assert.Equal(Middle, chosen);
     }
 
+    /// <summary>充電残量が充電に向かう値を下回り、行ける充電ポートがなくて待っている AGV。</summary>
+    private static AgvDispatch WaitingAgv(string id, int battery)
+    {
+        var serial = new FlowHub.Traffic.Contracts.AgvSerialNumber(id);
+        var policy = new ChargingPolicy(20, 80);
+        var agv = new AgvDispatch(serial, new CarrierTypeId("CT"), policy, new AgvCharging(serial, policy));
+        agv.Charging.OnBatteryChanged(battery, new AgvSituation(false, false));
+        agv.Charging.WaitForPort();
+        return agv;
+    }
+
+    [Fact]
+    public void 空いた充電ポートを待っているAGVは充電残量が少ない順で同じなら空いたポートに近い順で同じならIDの順に探させる()
+    {
+        var policy = new ChargingPolicy(20, 80);
+        var normal = new AgvDispatch(new("AG0009"), new CarrierTypeId("CT"), policy, new AgvCharging(new("AG0009"), policy));
+        var agvs = new[] { WaitingAgv("AG0004", 15), WaitingAgv("AG0003", 10), normal, WaitingAgv("AG0002", 10), WaitingAgv("AG0001", 10) };
+        var costs = new Dictionary<string, TimeSpan>
+        {
+            ["AG0001"] = TimeSpan.FromSeconds(30),
+            ["AG0002"] = TimeSpan.FromSeconds(20),
+            ["AG0003"] = TimeSpan.FromSeconds(20),
+            ["AG0004"] = TimeSpan.FromSeconds(1),
+        };
+
+        var order = ChargingPortSelector.OrderWaiting(agvs, id => costs[id.Value]);
+
+        Assert.Equal(["AG0002", "AG0003", "AG0001", "AG0004"], order.Select(id => id.Value));
+    }
+
     [Fact]
     public void 行ける充電ポートがなければ選ばない()
     {

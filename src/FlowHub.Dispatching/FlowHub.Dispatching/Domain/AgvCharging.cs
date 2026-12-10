@@ -243,4 +243,23 @@ internal static class ChargingPortSelector
             .Select(pair => (PanelId?)pair.Port)
             .FirstOrDefault();
     }
+
+    /// <summary>
+    /// 充電ポートが空いたときに、行ける充電ポートがなくて待っている AGV に、もう一度探させる順。
+    /// 充電残量が少ない AGV（わからなければ最後）から、同じなら空いた充電ポートに近い AGV から、同じなら ID の順。
+    /// </summary>
+    /// <param name="agvs">登録した AGV（待っていないものは除く）。</param>
+    /// <param name="costToReleasedPort">AGV の今の位置から、空いた充電ポートまでの移動コスト（行けなければ最大）。</param>
+    public static IReadOnlyList<AgvSerialNumber> OrderWaiting(IEnumerable<AgvDispatch> agvs, Func<AgvSerialNumber, TimeSpan> costToReleasedPort)
+    {
+        ArgumentNullException.ThrowIfNull(agvs);
+        ArgumentNullException.ThrowIfNull(costToReleasedPort);
+        return [.. agvs
+            .Where(agv => agv.Charging.State == ChargingState.WaitingForPort)
+            .OrderBy(agv => agv.Charging.BatteryPercent is null)
+            .ThenBy(agv => agv.Charging.BatteryPercent)
+            .ThenBy(agv => costToReleasedPort(agv.Id))
+            .ThenBy(agv => agv.Id.Value, StringComparer.Ordinal)
+            .Select(agv => agv.Id)];
+    }
 }
