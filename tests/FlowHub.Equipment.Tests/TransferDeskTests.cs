@@ -3,6 +3,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Application;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Equipment.Tests;
 
@@ -22,36 +23,13 @@ public class TransferDeskTests
 
     private sealed record Items(string Value) : TransferredItems;
 
-    private sealed class RecordingGateway : ITransferGateway
-    {
-        public bool Fail { get; set; }
-
-        public List<(TransferPartner Partner, TransportId Transport, TransferSide Side, TransferContents Contents)> Grants { get; } = [];
-
-        public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
-        {
-            Grants.Add((partner, transport, side, contents));
-            return Fail ? throw new IOException("送れません。") : Task.CompletedTask;
-        }
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
 
     private static (TransferDesk Desk, RecordingGateway Gateway, RecordingPublisher Events) Setup()
     {
         var gateway = new RecordingGateway();
         var events = new RecordingPublisher();
-        return (InMemoryEquipment.CreateTransferDesk(gateway, events, TimeProvider.System), gateway, events);
+        return (InMemoryEquipment.CreateTransferDesk(gateway, events, new FakeTimeProvider(Now)), gateway, events);
     }
 
     [Fact]
@@ -103,7 +81,7 @@ public class TransferDeskTests
         var (desk, _, events) = Setup();
         await desk.GrantAsync("works", Device, T1, TransferSide.Unload, new Contents("W-1"), Token);
 
-        await desk.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("transport:1", TimeProvider.System), T1, "works", new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), Token);
+        await desk.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("transport:1", new FakeTimeProvider(Now)), T1, "works", new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), Token);
         var result = await desk.ReportTransferCompletedAsync(T1, TransferSide.Unload, new Items("W-1"), Token);
 
         Assert.Equal(TransferReportResult.NotGranted, result);
@@ -113,7 +91,7 @@ public class TransferDeskTests
     [Fact]
     public async Task 届けた完了は決めた件数まで覚えそれより古いものは忘れる()
     {
-        var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), TimeProvider.System) { ReportedKept = 1 };
+        var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 1 };
         var t2 = new TransportId(2);
         await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("W-1"), Token);
         await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("W-1"), Token);

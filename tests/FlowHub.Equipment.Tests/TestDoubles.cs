@@ -1,0 +1,48 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
+
+namespace FlowHub.Equipment.Tests;
+
+/// <summary>公開されたイベントを、公開された順に覚える（同時に公開されても崩れない）。</summary>
+internal sealed class RecordingPublisher : IEventPublisher
+{
+    private readonly Lock _lock = new();
+    private readonly List<IIntegrationEvent> _published = [];
+
+    public IReadOnlyList<IIntegrationEvent> Published
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _published];
+            }
+        }
+    }
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent
+    {
+        lock (_lock)
+        {
+            _published.Add(integrationEvent);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>受け渡しの相手に許可を出すポートの偽物。出した許可を覚える。送れないことにもできる。</summary>
+internal sealed class RecordingGateway : ITransferGateway
+{
+    public bool Fail { get; set; }
+
+    public List<(TransferPartner Partner, TransportId Transport, TransferSide Side, TransferContents Contents)> Grants { get; } = [];
+
+    public Task GrantTransferAsync(TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
+    {
+        Grants.Add((partner, transport, side, contents));
+        return Fail ? throw new IOException("送れません。") : Task.CompletedTask;
+    }
+}

@@ -2,6 +2,7 @@ using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Contracts;
+using Microsoft.Extensions.Time.Testing;
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
@@ -29,13 +30,8 @@ public class DispatchingDistanceTests
     private static readonly PanelId N = new("N");
     private static readonly PanelId M = new("M");
     private static readonly PanelId X = new("X");
+    private static readonly DateTimeOffset Now = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
 
     private static MapSnapshot Snapshot() =>
         MapSnapshot.Create(
@@ -102,8 +98,8 @@ public class DispatchingDistanceTests
     {
         var store = InMemoryMap.Create();
         store.Publish(Snapshot());
-        var traffic = new FakeFleetTraffic();
-        var service = new DispatchingService(traffic, store, new IgnoringPublisher(), TimeProvider.System);
+        var traffic = new FakeTraffic();
+        var service = new DispatchingService(traffic, store, new IgnoringPublisher(), new FakeTimeProvider(Now));
         traffic.Set(Agv1, A, canTravelSpecialTransfer: canTravelSpecialTransfer);
         service.RegisterAgv(Agv1, CarrierX, goChargeBelowPercent: 20, resumeAtPercent: 80);
         return service;

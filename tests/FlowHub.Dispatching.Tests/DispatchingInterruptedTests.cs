@@ -1,0 +1,73 @@
+using FlowHub.Dispatching.Application;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
+using static FlowHub.Dispatching.Tests.DispatchingServiceFixture;
+
+namespace FlowHub.Dispatching.Tests;
+
+/// <summary>配車の窓口のテスト：中断した搬送のやり直しと取りやめ。</summary>
+public class DispatchingInterruptedTests
+{
+    // ---- 中断した搬送のやり直しと取りやめ ----
+
+    [Fact]
+    public async Task 中断した搬送はAGVが動かせるようになるまでやり直せない()
+    {
+        var (service, traffic, _) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A, AgvState.Error);
+
+        Assert.Equal(InterruptedTransportResult.AgvNotReady, await service.RetryInterruptedAsync(id, None));
+        Assert.Equal(InterruptedTransportResult.AgvNotReady, await service.CancelInterruptedAsync(id, None));
+    }
+
+    [Fact]
+    public async Task 位置リセットのあとにやり直すと搬送元へ向かう()
+    {
+        var (service, traffic, _) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A); // 位置リセットが済んで待機中
+        traffic.Moves.Clear();
+
+        var result = await service.RetryInterruptedAsync(id, None);
+
+        Assert.Equal(InterruptedTransportResult.Resumed, result);
+        Assert.Equal((Agv, S), (traffic.Moves.Single().Agv, traffic.Moves.Single().To));
+    }
+
+    [Fact]
+    public async Task 中断した搬送を取りやめると知らせてAGVを空ける()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(A);
+
+        var result = await service.CancelInterruptedAsync(id, None);
+
+        Assert.Equal(InterruptedTransportResult.Canceled, result);
+        var canceled = Assert.Single(events.Of<TransportCanceled>());
+        Assert.Equal((id, false, false), (canceled.Transport, canceled.Loaded, canceled.CargoLost));
+        Assert.Empty(service.ListAssignments());
+    }
+
+    [Fact]
+    public async Task 受け渡しの途中で中断した搬送を取りやめると消耗品の所在がわからなくなったと知らせる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, await service.RetryInterruptedAsync(id, None));
+        await service.CancelInterruptedAsync(id, None);
+
+        Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
+    }
+}
