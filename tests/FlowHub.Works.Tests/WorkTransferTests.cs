@@ -520,6 +520,23 @@ public class WorkTransferTests
     }
 
     [Fact]
+    public async Task 所在不明にしたことは取りやめが重なっても一回だけ搬送の流れで知らせ約束と違うIDでは食い違いだけを知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T7, "device:DC0001", TransferSide.Load, "W-3"), Token);
+
+        await f.Transfers.OnTransportCanceledAsync(Canceled(T1, loaded: false, cargoLost: true), Token);
+        await f.Transfers.OnTransportCanceledAsync(Canceled(T1, loaded: false, cargoLost: true), Token);
+        await f.Transfers.ReportTransferCompletedAsync(T7, new WorkId("W-X"), Token);
+
+        var lost = Assert.Single(f.Events.Published.OfType<WorkLost>());
+        Assert.Equal((W2, WorkLostReason.TransferInterrupted, "transport:1"), (lost.Work, lost.Reason, lost.Metadata.CorrelationId));
+        Assert.Equal(W3, Assert.Single(f.Events.Published.OfType<WorkTransferMismatched>()).Expected);
+        Assert.Equal(new WorkLocationUnknown(WorkLostReason.IdMismatch), Work(f, W3).Location);
+    }
+
+    [Fact]
     public async Task 許可を送れなかったら知らせて送り直さず届いた完了はそのまま扱う()
     {
         var f = await SetupAsync();

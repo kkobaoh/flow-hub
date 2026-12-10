@@ -394,7 +394,7 @@ classDiagram
 | `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
 | `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う |
 | `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
-| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
+| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync`、`InterruptTransferAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
 | `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける |
 | `WorksSubscriptions` | `Application/Subscriptions.cs` | 購読の登録（配車の `TransferPermissionRequested`・`TransportCanceled`、Equipment の `TransferReported`） |
 | `RecipeRules` | `Domain` | レシピの合わないところ（`Problems`）、同じ種類でなければならない装置の組（`KindGroups`） |
@@ -403,7 +403,7 @@ classDiagram
 | `WorkDesignations` | `Domain` | 指定（`Designate`）、指定の形が合うか（`FormsFit`）、優先度（`ChangePriority`）、仮の ID を直す（`ReplaceTemporaryId`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
 | `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`）、手直し（`Correct`） |
 | `WorkSignals` | `Domain` | 受け入れできる（`RecordAcceptance`、`RecordDeviceAcceptance`）、加工が終わった（`FinishProcessing`）、予約（`Reserve`、`Release`） |
-| `WorkMovements` | `Domain` | 受け渡しの許可を出してよいか（`CheckTransfer`）、受け渡しと加工のリクエストで所在を変える（`Loaded`、`Unloaded`、`MarkProcessingNeedsCheck`、`MarkProcessing`、`MarkLost`）、デバイスデータの名前（`DeviceDataFor`） |
+| `WorkMovements` | `Domain` | 受け渡しの許可を出してよいか（`CheckTransfer`）、受け渡しと加工のリクエストで所在を変える（`Loaded`、`Unloaded`、`MarkProcessingNeedsCheck`、`MarkProcessing`、`MarkLost`、受け渡しの途中の取りやめ `InterruptTransfer`）、デバイスデータの名前（`DeviceDataFor`） |
 | `AcceptorKind` | `Domain` | 受け入れる相手の種類ごとの扱い。受け入れる相手の種類を足すときは、ここだけを直す |
 | `IWorkSettingsRepository`、`IWorkLedgerRepository` | `Application` | 保存先（`internal`）。DB の実装は `Infrastructure`、何も残さない実装は `InMemoryWorks` の中 |
 
@@ -434,7 +434,7 @@ classDiagram
 | `LoaderOverfilled` | 置ける数を超えて入庫した（知らせを正として受け付けた） | 組み立て |
 | `DeviceAcceptanceOverCapacity` | 持てる数の空きがないはずなのに「受け入れできる」が届いた（知らせを正として覚えた） | 組み立て |
 | `TakenOutMismatched` | 「取り出された」が、そのローダーの上にないワークについて届いた（記録は変えない） | 組み立て |
-| `WorkLost` | ワークを所在不明にした（受け渡しの途中の取りやめ、AGV の中のまま再起動）。約束と違う ID のときは、`WorkTransferMismatched` で知らせる | 組み立て |
+| `WorkLost` | ワークを所在不明にした（受け渡しの途中の取りやめ、AGV の中のまま再起動）。約束と違う ID のときは、`WorkTransferMismatched` で知らせる。出すのは `WorkLedger` だけ（Domain が返す知らせ `LedgerNotice.Lost` から。受け渡しの途中の取りやめは、搬送の流れの相関 ID） | 組み立て |
 | `WorkTransferMismatched` | 完了で、約束と違うワークの ID が届いた（約束したワークは所在不明にした） | 組み立て |
 | `WorkTransferNotGranted` | 記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる） | 組み立て |
 | `WorkTransferGrantFailed` | 許可を送れなかった（送り直さない） | 組み立て |

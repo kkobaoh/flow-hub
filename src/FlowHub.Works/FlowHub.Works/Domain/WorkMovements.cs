@@ -71,6 +71,18 @@ internal static class WorkMovements
             : moved;
     }
 
+    /// <summary>
+    /// 受け渡しの途中で取りやめた：どこまで受け渡したかわからないので、所在不明にし（<see cref="MarkLost"/>）、所在不明にしたことも、その搬送の流れとして知らせる
+    /// （ワークがなければ、何もせず知らせない）。
+    /// </summary>
+    public static LedgerDecision<bool> InterruptTransfer(WorkLedgerSnapshot current, WorkId work, TransportId transport)
+    {
+        var lost = MarkLost(current, work, WorkLostReason.TransferInterrupted);
+        return lost.Result
+            ? lost with { Notices = [.. lost.Notices, new LedgerNotice.Lost(work, WorkLostReason.TransferInterrupted) { Correlation = $"transport:{transport}" }] }
+            : lost;
+    }
+
     /// <summary>加工のリクエストに使う、そのワークの今の工程のデバイスデータの名前（その装置が今の工程にないか、ワークがなければ null）。</summary>
     public static DeviceDataName? DeviceDataFor(WorkLedgerSnapshot current, WorkId work, DeviceSerialNumber device)
     {

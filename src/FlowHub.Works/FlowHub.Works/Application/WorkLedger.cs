@@ -178,6 +178,10 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     internal Task MarkLostAsync(WorkId work, WorkLostReason reason, CancellationToken cancellationToken) =>
         ChangeAsync(current => WorkMovements.MarkLost(current, work, reason), cancellationToken);
 
+    /// <summary>受け渡しの途中で取りやめた：所在不明にして、所在不明にしたことを知らせる（ワークがなければ、何もしない）。</summary>
+    internal Task InterruptTransferAsync(WorkId work, TransportId transport, CancellationToken cancellationToken) =>
+        ChangeAsync(current => WorkMovements.InterruptTransfer(current, work, transport), cancellationToken);
+
     public void Dispose() => _gate.Dispose();
 
     /// <summary>判断に要る、ワークの設定の写し（ロックを取らずに読む）。</summary>
@@ -255,8 +259,8 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             case LedgerNotice.OverCapacity { Device: var device, Held: var held, Capacity: var capacity }:
                 await PublishAsync(new DeviceAcceptanceOverCapacity(EventMetadata.Start($"device:{device}", timeProvider), device, held, capacity)).ConfigureAwait(false);
                 break;
-            case LedgerNotice.Lost { Work: var work, Reason: var reason }:
-                await PublishAsync(new WorkLost(EventMetadata.Start($"work:{work}", timeProvider), work, reason)).ConfigureAwait(false);
+            case LedgerNotice.Lost { Work: var work, Reason: var reason, Correlation: var correlation }:
+                await PublishAsync(new WorkLost(EventMetadata.Start(correlation, timeProvider), work, reason)).ConfigureAwait(false);
                 break;
             default:
                 throw new InvalidOperationException($"知らない、ワークの記録の知らせです（{notice}）。");

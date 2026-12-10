@@ -84,8 +84,12 @@ internal abstract record LedgerNotice
     /// <summary>持てる数の空きがないはずなのに「受け入れできる」が届いた。</summary>
     internal sealed record OverCapacity(DeviceSerialNumber Device, int Held, int Capacity) : LedgerNotice;
 
-    /// <summary>ワークを所在不明にした。</summary>
-    internal sealed record Lost(WorkId Work, WorkLostReason Reason) : LedgerNotice;
+    /// <summary>ワークを所在不明にした（所在不明にしたことの知らせ <c>WorkLost</c> は、この知らせからだけ出す）。</summary>
+    internal sealed record Lost(WorkId Work, WorkLostReason Reason) : LedgerNotice
+    {
+        /// <summary>一連の流れの ID（ふつうは <c>work:…</c>。受け渡しの途中の取りやめなら <c>transport:…</c>）。</summary>
+        public string Correlation { get; init; } = $"work:{Work}";
+    }
 }
 
 /// <summary>ワークの記録への頼みを決めた結果：頼みへの答え、次の記録、保存すること（順に）、知らせること（順に）。</summary>

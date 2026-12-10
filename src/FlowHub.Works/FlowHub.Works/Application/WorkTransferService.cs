@@ -238,24 +238,18 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             return;
         }
 
-        WorkId? lost = null;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_pending.Remove(canceled.Transport, out var pending) && canceled.CargoLost)
             {
-                await _ledger.MarkLostAsync(pending.Work, WorkLostReason.TransferInterrupted, cancellationToken).ConfigureAwait(false);
-                lost = pending.Work;
+                // 所在不明にしたことの知らせ（WorkLost）は、ワークの記録が出す
+                await _ledger.InterruptTransferAsync(pending.Work, canceled.Transport, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
         {
             _gate.Release();
-        }
-
-        if (lost is not null)
-        {
-            await PublishAsync(new WorkLost(Metadata(canceled.Transport), lost, WorkLostReason.TransferInterrupted)).ConfigureAwait(false);
         }
     }
 
