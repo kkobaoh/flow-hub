@@ -835,19 +835,19 @@ public sealed class ToolPlanningService(
             if (decision is CarriedDecision.ReturnAll)
             {
                 // 返す先の候補は、積んでいるものの種類をすべて扱うステーション（種類のわからないものは、候補を狭めない）。
-                // そのうち、出したステーション。わからなければ、AGV から一番近いところ。
+                // そのうち、積んでいるものをいちばん多く出したステーション。同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近いところ。
                 // 運ぶのは積んでいる AGV なので、距離はその AGV で測る（消耗品の種類がわからなくても、キャリアの種類を推し量らない）
                 var kinds = consumables.KindsOf([.. carried.Select(c => c.Id)]).Distinct().ToArray();
                 var handling = StationsHandlingAll(kinds);
-                if (kinds.Length > 1 && handling.Count == 0)
+                if (kinds.Length > 0 && handling.Count == 0)
                 {
-                    // 混ざった種類をすべて扱うステーションがないので、積んだまま待つ（2026-12-10 に推奨で決定）
+                    // 積んでいる種類（1種類でも）をすべて扱うステーションがないので、積んだまま待つ（2026-12-10 に推奨で決定）
                     await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.NoStationForAllKinds, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
-                var station = await ReturnStationAsync(
-                    carried.Select(c => c.Id).FirstOrDefault(id => consumables.OriginOf(id) is KnownOrigin) ?? carried[0].Id,
+                var station = await CarriedReturnStationAsync(
+                    [.. carried.Select(c => consumables.OriginOf(c.Id))],
                     handling,
                     DistanceStart.FromAgvHolding(loadedBy),
                     new DistanceCache(dispatching),
@@ -1062,6 +1062,19 @@ public sealed class ToolPlanningService(
         }
 
         return StationChooser.ReturnTo(consumables.OriginOf(consumable), handling, station => distance.GetValueOrDefault(station));
+    }
+
+    /// <summary>積んだまま止まった AGV のものを返すステーションを選ぶ（<see cref="StationChooser.ReturnCarriedTo"/>）。</summary>
+    private async Task<StationChoice?> CarriedReturnStationAsync(
+        IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyList<StationSerialNumber> handling, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
+    {
+        var distance = new Dictionary<StationSerialNumber, int?>();
+        foreach (var station in handling)
+        {
+            distance[station] = await distances.GetAsync(from, consumables.StationEndpoint(station).Panel, cancellationToken).ConfigureAwait(false);
+        }
+
+        return StationChooser.ReturnCarriedTo(origins, handling, station => distance.GetValueOrDefault(station));
     }
 
     /// <summary>1回の判断のあいだ、同じ組の経路の距離を何度も配車に聞かない。</summary>

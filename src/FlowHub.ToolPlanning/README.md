@@ -89,7 +89,7 @@ flowchart LR
 - システムの運転状態が停止のあいだは、判断をやり直しません（スタートしたらやり直します）。
 - 1回の判断（`ReplanCoreAsync`）は、次の順です。
   1. 割り当て前の要求を取りやめて予約を解く（届ける要求は残す）。まるごと要らなくなった要求を取りやめる。
-  2. 積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。返すときの候補は、積んでいるものの種類をすべて扱うステーションだけ。種類が混ざっていて、そうしたステーションがなければ、積んだまま待ち、わけ（`TransportWaitReason.NoStationForAllKinds`）を知らせてもらう（2026-12-10）。
+  2. 積んだまま止まった AGV のものの行き先を決める（ステーションの在庫より先に使う）。返すときの候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーションだけ。そのうち、積んでいるものをいちばん多く出したステーションへ返す（同じ数なら AGV から近いほう。出したステーションが候補になければ、AGV から一番近い候補。`StationChooser.ReturnCarriedTo`）。そうしたステーションがなければ（1種類でも）、積んだまま待ち、わけ（`TransportWaitReason.NoStationForAllKinds`）を知らせてもらう。扱うステーションはあるが行けないときは `ReturnStationUnreachable`（2026-12-10）。
   3. 装置ごとに不足と回収を聞く。詰まりと、返す先へ行けないものを知らせてもらう。
   4. 回収の往復を組み立てて、すぐ頼む。届ける往復を組み立てて、ステーションに出す ID を頼む列に入れる。足りないぶんは補充を頼む。
   5. プレート：設定が変わった搬送を取りやめる、できたプレートの届け先を決め直す、プレートを頼む、届ける搬送を頼む、回収する搬送を頼む。
@@ -264,7 +264,7 @@ classDiagram
 | 型 | 受け持ち |
 |---|---|
 | `TripPlanner`（`PlanDeliveries`、`PlanRecoveries`、`TripReason`）、`StockPool` | 不足と回収から、1往復ぶんずつの要求を組み立てる。同じ装置・ステーション・消耗品の種類ごとに、キャリアに入る個数で分ける |
-| `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`） |
+| `StationChooser`（`SupplyOrder`、`HandlingAll`、`ReturnTo`、`ReturnCarriedTo`、`PlateStation` と、わけの文） | 届ける元、返す先、プレートを頼む先を選ぶ。行けないステーションは選ばない。返す先の候補は、返すものの種類をすべて扱うステーション（`HandlingAll`）。積んだまま止まったものは、候補のうちいちばん多く出したステーションへ（`ReturnCarriedTo`） |
 | `TripBook`、`CarriedTrip`、`PlateRecoveryTrip`、`TripCancellation` | 頼んだ搬送の記録と、取りやめ・完了のときの変わり方 |
 | `NeedClock` | 不足と回収を最初に見つけた時刻。続いているあいだは変えない |
 | `TransportPriorities`、`Carriages`、`CargoCounts` | 優先度の決め方、運び方の読み方、搬送の中身の数え方 |

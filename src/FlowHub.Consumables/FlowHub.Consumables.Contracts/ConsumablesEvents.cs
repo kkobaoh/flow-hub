@@ -265,7 +265,7 @@ public enum TransportWaitReason
     DesignatedStationUnreachable,
 
     /// <summary>
-    /// 積んだまま止まった AGV のものに、種類の違うものが混ざっていて、その種類をすべて扱うステーションがない（返す先を決められない。
+    /// 積んだまま止まった AGV のものの種類（1種類でも、種類の違うものが混ざっていても）を、すべて扱うステーションがない（返す先を決められない。
     /// 2026-12-10 に推奨で決定）。
     /// </summary>
     NoStationForAllKinds,

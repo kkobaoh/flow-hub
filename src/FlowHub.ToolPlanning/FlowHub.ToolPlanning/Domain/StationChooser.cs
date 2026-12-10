@@ -117,6 +117,57 @@ internal static class StationChooser
     }
 
     /// <summary>
+    /// 積んだまま止まった AGV のものを返すステーション（docs/domain.md「取りやめ」）。候補は、積んでいるものの種類をすべて扱い、AGV から行けるステーション。
+    /// 候補のうち、積んでいるものをいちばん多く出したステーションを選ぶ。同じ数なら AGV から近いほう（同じなら ID の順）。
+    /// 出したステーションがどれも候補にないか、わからなければ、AGV から一番近い候補。どこへも行けなければ、返さない（null）。
+    /// </summary>
+    /// <param name="origins">積んでいるもの1つずつの、出したステーション。</param>
+    /// <param name="handling">積んでいるものの種類をすべて扱うステーション（<see cref="HandlingAll"/>）。</param>
+    /// <param name="distanceFromAgv">積んだまま止まっている AGV からステーションまでの経路の距離（行けなければ null）。</param>
+    public static StationChoice? ReturnCarriedTo(
+        IReadOnlyCollection<ConsumableOrigin> origins, IReadOnlyCollection<StationSerialNumber> handling, Func<StationSerialNumber, int?> distanceFromAgv)
+    {
+        ArgumentNullException.ThrowIfNull(origins);
+        ArgumentNullException.ThrowIfNull(handling);
+        ArgumentNullException.ThrowIfNull(distanceFromAgv);
+
+        var candidates = handling
+            .Distinct()
+            .Select(station => (Station: station, Distance: distanceFromAgv(station)))
+            .Where(c => c.Distance is not null)
+            .Select(c => (c.Station, Distance: c.Distance!.Value))
+            .ToArray();
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        var issued = origins
+            .OfType<KnownOrigin>()
+            .GroupBy(origin => origin.Station)
+            .ToDictionary(group => group.Key, group => group.Count());
+        var ranked = candidates
+            .Select(c => (c.Station, c.Distance, Issued: issued.GetValueOrDefault(c.Station)))
+            .OrderByDescending(c => c.Issued)
+            .ThenBy(c => c.Distance)
+            .ThenBy(c => c.Station.Value, StringComparer.Ordinal)
+            .ToArray();
+        var chosen = ranked[0];
+        if (chosen.Issued > 0)
+        {
+            var tied = ranked.Count(c => c.Issued == chosen.Issued) > 1 ? "同じ数のステーションのうち AGV から一番近い。" : string.Empty;
+            return new StationChoice(
+                chosen.Station,
+                Text($"{chosen.Station} へ（積んでいる {origins.Count}個のうち {chosen.Issued}個を出したステーションで、候補のうち出した数がいちばん多い。{tied}{chosen.Distance}mm）"));
+        }
+
+        var why = issued.Count == 0
+            ? "出したステーションはわからない"
+            : Text($"出したステーション {string.Join("、", issued.Keys.Select(s => s.Value).Order(StringComparer.Ordinal))} は、積んでいる種類をすべて扱わないか、行けない");
+        return new StationChoice(chosen.Station, Text($"{chosen.Station} へ（積んでいる種類をすべて扱うステーションで一番近い。{chosen.Distance}mm。{why}）"));
+    }
+
+    /// <summary>
     /// プレートを頼むステーション（作れて、行けるステーションの中から）。近い順なら装置に一番近いところ、古いものからなら載せる品種の一番古いものがあるところ。同じなら ID の順。
     /// </summary>
     /// <param name="candidates">作れて行けるステーションと、装置までの経路の距離、載せる品種の一番古いものの入庫した順。</param>

@@ -300,6 +300,64 @@ public class ToolPlanningCancelTests
     }
 
     [Fact]
+    public async Task 積んでいるものが1種類でもその種類を扱うステーションがなければ積んだまま待ち種類をすべて扱うステーションがないと知らせる()
+    {
+        // 前は「返すステーションに、どこも行けない」と知らせていた（FX-8。推奨で決定。2026-12-10）。S1 はピーラーだけを扱う
+        var publisher = new RecordingEvents();
+        var f = Setup(publisher);
+        var plate = new PlateTypeId("PL");
+        f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.Cutter);
+        f.Consumables.RegisterConsumable(new ConsumableId("CT-1"), new VarietyId("CT"), ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(Held));
+
+        await CanceledAsync(f, Held, loaded: true);
+        await f.Planning.ReplanAsync(None); // 2回判断しても、知らせるのは1回
+
+        Assert.Empty(f.Dispatching.FromAgvOrders);
+        var waiting = Assert.Single(publisher.Published.OfType<ConsumableTransportWaiting>());
+        Assert.Equal(TransportWaitReason.NoStationForAllKinds, waiting.Reason);
+        Assert.Equal([new ConsumableId("CT-1")], waiting.Consumables);
+    }
+
+    [Fact]
+    public async Task 積んだまま止まったものを出したステーションが複数あって出した数が同じならAGVから近いほうへ返す()
+    {
+        // 回収の途中で取りやめた AGV に、S2 が出した Z-1 と S1 が出した Z-2 が載っている。AGV からは S1 が近い。
+        // 前は、出したステーションのわかる最初のもの（Z-1）の出した S2 へ返していた（FX-9。推奨で決定。2026-12-10）
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        var f = Setup(bus);
+        ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
+        var s2 = new StationSerialNumber("S2");
+        f.Consumables.RegisterStation(new StationLayout(s2, new PanelId("S2"), [ConsumableKind.Peeler]));
+        f.Dispatching.Distances[(new PanelId("D"), new PanelId("S"))] = null; // 装置からは S1 へ行けないので、回収はどちらも S2 へ返す
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(s2));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-2"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        var tester = new OperatorName("tester");
+        await f.Consumables.EditManuallyAsync(new ConsumableId("Z-1"), VarietyZ, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), tester, None);
+        await f.Consumables.EditManuallyAsync(new ConsumableId("Z-2"), VarietyZ, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)), tester, None);
+        await SetAsync(f, (VarietyA, 0)); // Z は設定にないので回収する
+        await f.Planning.ReplanAsync(None);
+        f.Dispatching.AssignAll();
+        var recovery = Assert.Single(f.Dispatching.Orders);
+        Assert.Equal(["Z-1", "Z-2"], recovery.Order.CargoRefs);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), recovery.Id, ConsumablesService.Requester, ["Z-1", "Z-2"], "device:D1", TransferSide.Load), None);
+        await bus.FlushAsync(None);
+        await f.Consumables.ReportTransferCompletedAsync(recovery.Id, [new ConsumableId("Z-1"), new ConsumableId("Z-2")], None);
+        var here = new PanelId("X");
+        f.Dispatching.AgvPanels[recovery.Id] = here;
+        f.Dispatching.Distances[(here, new PanelId("S"))] = 100;
+        f.Dispatching.Distances[(here, new PanelId("S2"))] = 500;
+
+        await CanceledAsync(f, recovery.Id, loaded: true);
+
+        var back = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
+        Assert.Equal("station:S1", back.DestinationEndpoint);
+        Assert.Equal(["Z-1", "Z-2"], CargoOf(back));
+    }
+
+    [Fact]
     public async Task 一部を届けたあとは残りをステーションへ返す()
     {
         var f = Setup();

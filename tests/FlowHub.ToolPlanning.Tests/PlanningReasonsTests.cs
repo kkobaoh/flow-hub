@@ -75,6 +75,54 @@ public class PlanningReasonsTests
     }
 
     [Fact]
+    public void 積んだまま止まったものは候補のうち積んでいるものをいちばん多く出したステーションへ返す()
+    {
+        // S1 のほうが近いが、3個のうち 2個を出した S2 へ返す（FX-9。推奨で決定。2026-12-10）
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S2, "S2 へ（積んでいる 3個のうち 2個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.From(S2)], [S1, S2], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものを出した数が同じならAGVから近いステーションへ返す()
+    {
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（積んでいる 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。同じ数のステーションのうち AGV から一番近い。300mm）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(S2), ConsumableOrigin.From(S1), ConsumableOrigin.Unknown], [S1, S2], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものは候補にない出したステーションを数えない()
+    {
+        // いちばん多く出した S3 には行けないので、候補のうち出したことのある S2 へ返す（S1 のほうが近くても）
+        var s3 = new StationSerialNumber("S3");
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S2, "S2 へ（積んでいる 3個のうち 1個を出したステーションで、候補のうち出した数がいちばん多い。800mm）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3), ConsumableOrigin.From(s3), ConsumableOrigin.From(S2)], [S1, S2, s3], Distance));
+    }
+
+    [Fact]
+    public void 積んだまま止まったものを出したステーションがどれも候補にないかわからなければAGVから一番近い候補へ返し行けなければ返さない()
+    {
+        var s3 = new StationSerialNumber("S3");
+        int? Distance(StationSerialNumber station) => station == S1 ? 300 : station == S2 ? 800 : null;
+
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（積んでいる種類をすべて扱うステーションで一番近い。300mm。出したステーションはわからない）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.Unknown, ConsumableOrigin.Unknown], [S2, S1], Distance));
+        Assert.Equal(
+            new StationChoice(S1, "S1 へ（積んでいる種類をすべて扱うステーションで一番近い。300mm。出したステーション S2、S3 は、積んでいる種類をすべて扱わないか、行けない）"),
+            StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3), ConsumableOrigin.From(S2), ConsumableOrigin.From(s3)], [S1, s3], Distance));
+        Assert.Null(StationChooser.ReturnCarriedTo([ConsumableOrigin.From(s3)], [s3], Distance));
+    }
+
+    [Fact]
     public void 返す先の候補は渡した種類をすべて扱うステーションだけで種類がわからなければどこも候補にする()
     {
         var s3 = new StationSerialNumber("S3");

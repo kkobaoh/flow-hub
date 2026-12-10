@@ -231,6 +231,17 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 積んでいるものが1種類でも種類をすべて扱うステーションがない文が読める()
+    {
+        // 1種類だけでも同じわけで知らせるので（FX-8）、「種類の違うものが混ざっていて」とは書かない
+        var (_, single) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:CT-1", Time), [new ConsumableId("CT-1")], TransportWaitReason.NoStationForAllKinds));
+
+        Assert.Contains("CT-1", single.Detail, StringComparison.Ordinal);
+        Assert.Contains("種類をすべて扱うステーションがなく", single.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("混ざって", single.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task プレートの搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
         var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.CarrierNotSet));
