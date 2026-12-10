@@ -350,14 +350,17 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
                 ? ConsumableOrigin.From(station)
                 : ConsumableOrigin.Unknown;
 
-            // プレートは消耗品の種類ごとに専用。載っているものの種類か、プレートの種類から、扱うステーションを決める。
-            // 種類がわからなければ、推測で返す先を選ばない（候補なし。返す先が決まらないので、搬送は頼まれない）
+            // プレートは消耗品の種類ごとに専用。載っているものの種類から、扱うステーションを決める。
+            // 載っているものの種類がわからなければ、そのプレートの種類を使う消耗品の種類を、すべて扱うステーションだけを候補にする
+            // （どの種類が載っているか推測しない。推奨で決定。2026-12-10）。
+            // 候補がなければ、推測で返す先を選ばない（候補なし。返す先が決まらないので、搬送は頼まれない）
             // 回収すると決めたプレートは、置いてあるあいだだけ決めておく（積んだら決めたことも消える）
             var plateType = state.PlatePlaces.PlacedType(r.Device, r.Place) ?? throw new InvalidOperationException($"装置 {r.Device} の置き場所 {r.Place} に、回収するプレートがありません。");
-            var kind = items.Select(c => c.Kind).OfType<ConsumableKind>().FirstOrDefault()
-                ?? state.Catalog.Kinds.Values.Where(k => k.Carriage is PlateCarriage carriage && carriage.Plate == plateType).Select(k => k.Kind).FirstOrDefault();
+            ConsumableKind[] kinds = items.Select(c => c.Kind).OfType<ConsumableKind>().FirstOrDefault() is { } known
+                ? [known]
+                : [.. state.Catalog.Kinds.Values.Where(k => k.Carriage is PlateCarriage carriage && carriage.Plate == plateType).Select(k => k.Kind)];
             var handling = state.Catalog.Stations.Values
-                .Where(s => kind is not null && s.Handles(kind))
+                .Where(s => kinds.Length > 0 && kinds.All(s.Handles))
                 .Select(s => s.Id)
                 .OrderBy(id => id.Value, StringComparer.Ordinal)
                 .ToArray();

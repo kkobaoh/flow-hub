@@ -263,6 +263,40 @@ public class ConsumablesPlateTransferTests
         Assert.Equal((Device, 2, true), (reported.Device, reported.Place, reported.Recorded));
     }
 
+    /// <summary>
+    /// 砥石もプレートの種類 PL を使う。S2 を加える（<paramref name="s2Kinds"/> を扱う）。記録にないプレート（載っているものがわからない）の回収を指示されたところまで進める。
+    /// </summary>
+    private static async Task<Fixture> UnknownKindPlateAsync(params ConsumableKind[] s2Kinds)
+    {
+        var f = await PlacedAsync();
+        f.Service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        f.Service.RegisterStation(new StationLayout(new StationSerialNumber("S2"), new PanelId("S2"), s2Kinds));
+        await f.Service.SetStockerSettingAsync(
+            Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }) }, None);
+        await f.Service.ReportPlateRecoveryRequestedAsync(Device, 2, None);
+        return f;
+    }
+
+    [Fact]
+    public async Task 回収するプレートの消耗品の種類がわからなければそのプレートの種類を使う種類をすべて扱うステーションだけを候補にする()
+    {
+        // 前は、プレートの種類を使う消耗品の種類のうち最初のもの（カッター）だけで決め、砥石を扱わない S1 も候補にしていた
+        var f = await UnknownKindPlateAsync(ConsumableKind.Cutter, ConsumableKind.Grindstone);
+
+        var recovery = Assert.Single(f.Service.PlatesToRecover());
+        Assert.Empty(recovery.Cargo);
+        Assert.Equal([new StationSerialNumber("S2")], recovery.Handling);
+    }
+
+    [Fact]
+    public async Task 回収するプレートの種類を使う種類をすべて扱うステーションがなければ候補はない()
+    {
+        var f = await UnknownKindPlateAsync(ConsumableKind.Grindstone);
+
+        Assert.Empty(Assert.Single(f.Service.PlatesToRecover()).Handling); // 返す先が決まらないので、搬送計画は頼まずに待つ（NoStationForKind）
+    }
+
     [Fact]
     public async Task 設定のない置き場所への記録にないプレートの指示は記録を変えずに知らせる()
     {
