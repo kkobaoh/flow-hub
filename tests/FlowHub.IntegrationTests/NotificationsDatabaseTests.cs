@@ -2,6 +2,7 @@ using FlowHub.Api.Database;
 using FlowHub.Notifications;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Notifications.Infrastructure;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.IntegrationTests;
 
@@ -12,17 +13,14 @@ public class NotificationsDatabaseTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    /// <summary>決まった時刻を返す（PostgreSQL の日時の列は UTC しか受け付けないので、UTC 以外の時刻で確かめる）。</summary>
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 24, 18, 0, 0, TimeSpan.FromHours(9));
-    }
+    /// <summary>決まった時刻（PostgreSQL の日時の列は UTC しか受け付けないので、UTC 以外の時刻で確かめる）。</summary>
+    private static readonly DateTimeOffset Now = new(2026, 11, 24, 18, 0, 0, TimeSpan.FromHours(9));
 
     private static Task<INoticeBoard> OpenAsync(DatabaseOptions options, int capacity) =>
         NotificationsDatabase.OpenAsync(
             builder => Databases.Configure(builder, options, NotificationsDatabase.Schema),
             (context, cancellationToken) => Databases.InitializeAsync(context, options, cancellationToken),
-            new FixedTimeProvider(),
+            new FakeTimeProvider(Now),
             capacity,
             Token);
 

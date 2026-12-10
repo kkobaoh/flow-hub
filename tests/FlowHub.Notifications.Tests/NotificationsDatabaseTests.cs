@@ -1,6 +1,7 @@
 using FlowHub.Notifications.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Notifications.Tests;
@@ -25,7 +26,7 @@ public sealed class NotificationsDatabaseTests : IDisposable
         NotificationsDatabase.OpenAsync(
             builder => builder.UseSqlite(_connection),
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
-            new SettableTimeProvider(T0),
+            new FakeTimeProvider(T0),
             capacity,
             Token);
 

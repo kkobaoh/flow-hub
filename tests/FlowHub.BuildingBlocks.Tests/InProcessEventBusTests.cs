@@ -1,4 +1,5 @@
 using FlowHub.BuildingBlocks.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.BuildingBlocks.Tests;
 
@@ -19,15 +20,10 @@ public class InProcessEventBusTests
         }
     }
 
-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
     private static EventMetadata Metadata(string correlationId = "transport-1") =>
-        EventMetadata.Start(correlationId, new FixedTimeProvider(Now));
+        EventMetadata.Start(correlationId, new FakeTimeProvider(Now));
 
     [Fact]
     public async Task 公開したイベントはFlushするまで届けない()
@@ -173,6 +169,51 @@ public class InProcessEventBusTests
             throw new InvalidOperationException("失敗");
     }
 
+    /// <summary>受け取ったイベントを記録し、名前が "1" のイベントなら、届けている途中に次のイベントを公開するハンドラー。</summary>
+    private sealed class Republishing(List<string> log, IEventPublisher publisher) : IEventSubscriber<SomethingHappened>
+    {
+        public async Task HandleAsync(SomethingHappened integrationEvent, CancellationToken cancellationToken)
+        {
+            log.Add(integrationEvent.Name);
+            if (integrationEvent.Name == "1")
+            {
+                await publisher.PublishAsync(new SomethingHappened(Metadata(), "2"), cancellationToken);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ハンドラーが届けている途中に公開したイベントも同じFlushで届ける()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        subscriptions.Subscribe(() => new Republishing(log, bus));
+        await bus.PublishAsync(new SomethingHappened(Metadata(), "1"), TestContext.Current.CancellationToken);
+
+        await bus.FlushAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1", "2"], log);
+    }
+
+    [Fact]
+    public async Task 失敗が複数のイベントにまたがっても全部を集めて返す()
+    {
+        var log = new List<string>();
+        var subscriptions = new EventSubscriptions();
+        subscriptions.Subscribe<SomethingHappened>(() => new Failing());
+        subscriptions.Subscribe(() => new Recorder<SomethingHappened>(log, "B"));
+        var bus = new InProcessEventBus(subscriptions);
+        await bus.PublishAsync(new SomethingHappened(Metadata("transport-1"), "x"), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(new SomethingHappened(Metadata("transport-2"), "y"), TestContext.Current.CancellationToken);
+
+        var error = await Assert.ThrowsAsync<EventDeliveryException>(() => bus.FlushAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(["transport-1", "transport-2"], error.Failures.Select(failure => failure.CorrelationId));
+        Assert.Equal(2, error.InnerExceptions.Count);
+        Assert.Equal(["B", "B"], log);
+    }
+
     [Fact]
     public async Task 届けるたびに流れのIDときっかけのIDを付けたトレースを残す()
     {
@@ -283,7 +324,7 @@ public class InProcessEventBusTests
     [Fact]
     public void 流れの始まりのイベントはきっかけを持たない()
     {
-        var metadata = EventMetadata.Start("transport-1", new FixedTimeProvider(Now));
+        var metadata = EventMetadata.Start("transport-1", new FakeTimeProvider(Now));
 
         Assert.NotEqual(Guid.Empty, metadata.EventId);
         Assert.Equal("transport-1", metadata.CorrelationId);
@@ -294,9 +335,9 @@ public class InProcessEventBusTests
     [Fact]
     public void きっかけのあるイベントは同じ流れのIDときっかけのIDを持つ()
     {
-        var cause = EventMetadata.Start("transport-1", new FixedTimeProvider(Now));
+        var cause = EventMetadata.Start("transport-1", new FakeTimeProvider(Now));
 
-        var metadata = EventMetadata.CausedBy(cause, new FixedTimeProvider(Now.AddSeconds(1)));
+        var metadata = EventMetadata.CausedBy(cause, new FakeTimeProvider(Now.AddSeconds(1)));
 
         Assert.NotEqual(cause.EventId, metadata.EventId);
         Assert.Equal("transport-1", metadata.CorrelationId);
@@ -307,6 +348,6 @@ public class InProcessEventBusTests
     [Fact]
     public void 流れのIDは空にできない()
     {
-        Assert.Throws<ArgumentException>(() => EventMetadata.Start(" ", new FixedTimeProvider(Now)));
+        Assert.Throws<ArgumentException>(() => EventMetadata.Start(" ", new FakeTimeProvider(Now)));
     }
 }

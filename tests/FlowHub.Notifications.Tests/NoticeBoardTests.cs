@@ -1,4 +1,6 @@
+using FlowHub.Notifications.Application;
 using FlowHub.Notifications.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Notifications.Tests;
 
@@ -11,11 +13,11 @@ public sealed class NoticeBoardTests
     [Fact]
     public async Task 知らせに番号を1から順に付け今の時刻を入れて新しい順に出す()
     {
-        var clock = new SettableTimeProvider(T0);
+        var clock = new FakeTimeProvider(T0);
         var board = InMemoryNotices.Create(clock, capacity: 10);
 
         var first = await board.PostAsync("搬送を中断しました", "搬送 #11", NoticeAudience.Administrators, Token);
-        clock.Now = T0.AddMinutes(5);
+        clock.Advance(TimeSpan.FromMinutes(5));
         await board.PostAsync("予約が取れずに止まっています", "AG0001", NoticeAudience.Administrators, Token);
 
         Assert.Equal(1, first.Sequence);
@@ -27,7 +29,7 @@ public sealed class NoticeBoardTests
     [Fact]
     public async Task 残すのは新しいほうから決まった件数まで()
     {
-        var board = InMemoryNotices.Create(new SettableTimeProvider(T0), capacity: 2);
+        var board = InMemoryNotices.Create(new FakeTimeProvider(T0), capacity: 2);
 
         for (var i = 1; i <= 3; i++)
         {
@@ -35,6 +37,44 @@ public sealed class NoticeBoardTests
         }
 
         Assert.Equal(["知らせ3", "知らせ2"], board.Recent.Select(n => n.Title));
+    }
+
+    /// <summary>決めた番号の知らせだけ、残すのに失敗する保存先。</summary>
+    private sealed class FailingRepository(long failingSequence) : INoticeRepository
+    {
+        public List<long> Added { get; } = [];
+
+        public Task<IReadOnlyList<Notice>> LoadRecentAsync(int count, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Notice>>([]);
+
+        public Task AddAsync(Notice notice, long oldestToDrop, CancellationToken cancellationToken)
+        {
+            if (notice.Sequence == failingSequence)
+            {
+                throw new InvalidOperationException("残せない");
+            }
+
+            Added.Add(notice.Sequence);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 残せなかった知らせは手元に入れず番号は欠番にして次へ進む()
+    {
+        var repository = new FailingRepository(failingSequence: 2);
+        var board = new NoticeBoard(repository, new FakeTimeProvider(T0), capacity: 10);
+        await board.PostAsync("知らせ1", string.Empty, NoticeAudience.Administrators, Token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => board.PostAsync("知らせ2", string.Empty, NoticeAudience.Administrators, Token));
+        var afterFailure = board.Recent.Select(n => n.Title).ToArray();
+        var next = await board.PostAsync("知らせ3", string.Empty, NoticeAudience.Administrators, Token);
+
+        Assert.Equal(["知らせ1"], afterFailure);
+        Assert.Equal(3, next.Sequence);
+        Assert.Equal([3L, 1L], board.Recent.Select(n => n.Sequence));
+        Assert.Equal([1L, 3L], repository.Added);
     }
 
     [Fact]
@@ -71,12 +111,4 @@ public sealed class NoticeBoardTests
 
         Assert.Equal(new string('あ', Notice.MaxTitleLength - 2) + "…", notice.Title);
     }
-}
-
-/// <summary>テストで時刻を決める。</summary>
-internal sealed class SettableTimeProvider(DateTimeOffset now) : TimeProvider
-{
-    public DateTimeOffset Now { get; set; } = now;
-
-    public override DateTimeOffset GetUtcNow() => Now;
 }
