@@ -59,6 +59,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync);
         _fleet = new FleetPlanning(_agvs, _reservations, _map, fleetPlanner, _planning, timeProvider);
         _charging = new ChargingWatch(_agvs, _map, timeProvider, _planning, _timers);
+        _waitCycles = new WaitCycleWatch(_agvs, _reservations, _map, _fleet, routePlanner, _planning, timeProvider, _timers);
     }
 
     /// <summary>全台の経路の計画。</summary>
@@ -67,20 +68,15 @@ public sealed class TrafficService : ITrafficService, IDisposable
     /// <summary>充電の見張り。</summary>
     private readonly ChargingWatch _charging;
 
+    /// <summary>待ちの輪の見張り（docs/domain.md「保険：デッドロックを検出して解消する」）。</summary>
+    private readonly WaitCycleWatch _waitCycles;
+
     /// <summary>種類が決まっていない AGV（自動で登録したもの）。種類が決まったら、動かす AGV に登録して外す。</summary>
     private readonly HashSet<AgvSerialNumber> _unconfigured = [];
-
-    /// <summary>待ちの輪を見張っている段階（docs/domain.md「保険：デッドロックを検出して解消する」）。</summary>
-    private WaitCycleStage _waitCycleStage = WaitCycleStage.None;
-
-    /// <summary>待ちの輪が続いたかを確かめるタイマー。</summary>
-    private ITimer? _waitCycleTimer;
 
     /// <summary>逃がした AGV が待機パネルに着いた（もとの行き先へ向かう計画に戻す）。</summary>
     private bool _escapeFinished;
 
-    /// <summary>特定の AGV のものではないイベント（待ちの輪など）。後始末で公開する。</summary>
-    private readonly List<IIntegrationEvent> _pendingSystemEvents = [];
     private long _requestOrder;
 
     /// <summary>塞がれて待っている AGV がいるかもしれない変化（着いた、再開した）があり、計画を立て直す必要がある。</summary>
@@ -96,7 +92,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
     public void Dispose()
     {
-        _waitCycleTimer?.Dispose();
+        _waitCycles.Dispose();
         _gate.Dispose();
     }
     private readonly PanelReservations _reservations = new();
@@ -1025,12 +1021,12 @@ public sealed class TrafficService : ITrafficService, IDisposable
             entry.PendingEvents.Clear();
         }
 
-        foreach (var systemEvent in _pendingSystemEvents)
+        foreach (var systemEvent in _waitCycles.PendingEvents)
         {
             await _publisher.PublishAsync(systemEvent, cancellationToken).ConfigureAwait(false);
         }
 
-        _pendingSystemEvents.Clear();
+        _waitCycles.ClearEvents();
 
         if (dispatches)
         {
@@ -1048,7 +1044,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
             await DropBlockedManualStepsAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        WatchWaitCycle();
+        _waitCycles.Watch();
 
         SaveAdvancedNumbers(start);
 
@@ -1246,164 +1242,6 @@ public sealed class TrafficService : ITrafficService, IDisposable
         return outcome;
     }
 
-    // ---- デッドロックの保険：待ちの輪 ----
-
-    /// <summary>待ちのグラフ（ロックの中で呼ぶ）。</summary>
-    private Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> WaitGraph() => WaitGraphs.Of(_agvs.Values, _reservations, _fleet.PassingGate);
-
-    /// <summary>
-    /// 後始末のたびに、待ちの輪を探す。輪を見つけたら見張りを始め、なくなったら見張りをやめる（ロックの中で呼ぶ）。
-    /// </summary>
-    private void WatchWaitCycle()
-    {
-        if (WaitCycles.Find(WaitGraph()).Count == 0)
-        {
-            _waitCycleStage = WaitCycleStage.None;
-            _waitCycleTimer?.Dispose();
-            _waitCycleTimer = null;
-            return;
-        }
-
-        if (_waitCycleStage == WaitCycleStage.None)
-        {
-            _waitCycleStage = WaitCycleStage.Watching;
-            StartWaitCycleTimer();
-        }
-    }
-
-    private void StartWaitCycleTimer()
-    {
-        _waitCycleTimer?.Dispose();
-        _waitCycleTimer = _timers.Start(_planning.WaitCycleDelay, OnWaitCycleTimer);
-    }
-
-    /// <summary>
-    /// 待ちの輪が決まった時間続いた（タイマーから、ロックの中で）。初めは知らせて計画を立て直し、立て直しても残っていたら1台を待機パネルへ逃がす。
-    /// 逃がせなければ、最初の1回だけ知らせ、決まった時間ごとに立て直しと逃がすことを試し直す。
-    /// </summary>
-    private TimerFollowUp OnWaitCycleTimer()
-    {
-        {
-            var cycle = WaitCycles.Find(WaitGraph());
-            switch (_waitCycleStage)
-            {
-                case WaitCycleStage.None:
-                    break; // 見張りをやめたあとに、タイマーが来た
-                case WaitCycleStage.Watching when cycle.Count > 0:
-                    _pendingSystemEvents.Add(new WaitCycleDetected(EventMetadata.Start("wait-cycle", _timeProvider), cycle));
-                    _fleet.ReplanAll();
-                    _waitCycleStage = WaitCycleStage.Replanned;
-                    StartWaitCycleTimer();
-                    break;
-                case WaitCycleStage.Replanned or WaitCycleStage.Stuck when cycle.Count > 0 && !_fleet.EvacuationEnabled:
-                    StartWaitCycleTimer(); // 運転状態が停止のあいだは逃がさない。スタートのあとに試し直す
-                    break;
-                case WaitCycleStage.Replanned or WaitCycleStage.Stuck when cycle.Count > 0:
-                    if (_waitCycleStage == WaitCycleStage.Stuck)
-                    {
-                        _fleet.ReplanAll(); // 試し直すたびに、まず立て直す
-                        cycle = WaitCycles.Find(WaitGraph());
-                    }
-
-                    if (cycle.Count > 0)
-                    {
-                        TryEscape(cycle);
-                    }
-
-                    break;
-                case WaitCycleStage.Watching or WaitCycleStage.Replanned or WaitCycleStage.Stuck:
-                    break; // 輪が解けていた（下の後始末で見張りをやめる）
-                default:
-                    throw new InvalidOperationException($"想定していない見張りの段階です：{_waitCycleStage}");
-            }
-
-            return TimerFollowUp.CompleteAndDispatch;
-        }
-    }
-
-    /// <summary>
-    /// 輪の中の1台を、逃がす先までのパネルをすべて予約できる、一番近い空きの待機パネルへ逃がす（ロックの中で呼ぶ）。
-    /// 逃がせたら見張りを始めからにし、逃がせなければ最初の1回だけ知らせて、決まった時間ごとに試し直す。
-    /// </summary>
-    private void TryEscape(IReadOnlyList<AgvSerialNumber> cycle)
-    {
-        var routes = new Dictionary<(AgvSerialNumber, PanelId), IReadOnlyList<TravelSection>>();
-        var candidates = cycle.Select(id =>
-        {
-            var entry = Entry(id);
-            var options = new List<EscapeOption>();
-            foreach (var standby in FreeStandbyPanels())
-            {
-                if (EscapeRoute(entry, standby) is { } route)
-                {
-                    routes[(id, standby)] = route.Sections;
-                    options.Add(new EscapeOption(standby, route.Cost));
-                }
-            }
-
-            return new EscapeCandidate(id, entry.NeededBy, options);
-        }).ToArray();
-
-        switch (Escapes.Choose(candidates))
-        {
-            case Escape escape:
-                var entry = Entry(escape.Agv);
-                var sections = routes[(escape.Agv, escape.Standby)];
-                if (!_reservations.TryReserve(escape.Agv, sections.SelectMany(s => s.Panels)).Succeeded)
-                {
-                    throw new InvalidOperationException($"{escape.Agv} の逃がす先までの予約が、確かめたのに取れませんでした。");
-                }
-
-                entry.EscapingTo = escape.Standby;
-                entry.Travel.SetRoute(sections, dispatchNow: false);
-                entry.PendingEvents.Add(metadata => new AgvEscaped(metadata, escape.Agv, escape.Standby, escape.Reason));
-                _waitCycleStage = WaitCycleStage.None;
-                _waitCycleTimer?.Dispose();
-                _waitCycleTimer = null;
-                break;
-            case NoEscape:
-                if (_waitCycleStage != WaitCycleStage.Stuck)
-                {
-                    _pendingSystemEvents.Add(new EscapeImpossible(EventMetadata.Start("wait-cycle", _timeProvider), cycle));
-                }
-
-                _waitCycleStage = WaitCycleStage.Stuck;
-                StartWaitCycleTimer();
-                break;
-            default:
-                throw new InvalidOperationException("想定していない逃がし方の判断です。");
-        }
-    }
-
-    /// <summary>だれもいなくて、予約もされていない待機パネル。</summary>
-    private IEnumerable<PanelId> FreeStandbyPanels()
-    {
-        var occupied = _agvs.Values.Select(e => e.Travel.Position?.NodeId).OfType<string>().ToHashSet();
-        return CurrentMap().Panels
-            .Where(panel => panel.Type == PanelType.Standby && !occupied.Contains(panel.Id.Value) && _reservations.OwnerOf(panel.Id) is null)
-            .Select(panel => panel.Id);
-    }
-
-    /// <summary>
-    /// 今いるところから待機パネルまでの区間と移動コスト。経路がないか、途中のパネルにほかの AGV の予約があれば null。
-    /// </summary>
-    private (IReadOnlyList<TravelSection> Sections, TimeSpan Cost)? EscapeRoute(AgvEntry entry, PanelId standby)
-    {
-        var travel = entry.Travel;
-        var graph = RouteGraphFactory.FromMap(CurrentMap(), entry.CanTravelSpecialTransfer);
-        var route = _planner.Plan(new RouteRequest(graph, travel.Position!, standby.Value, GoalHeading.Any, entry.Motion));
-        if (!route.Found)
-        {
-            return null;
-        }
-
-        var sections = TravelSectionBuilder.Build(travel.Position!, route.Steps, SpecialPanelHeadings());
-        var id = travel.Id;
-        return sections.SelectMany(s => s.Panels).All(panel => _reservations.OwnerOf(panel) is not { } owner || owner == id)
-            ? (sections, route.Cost)
-            : null;
-    }
-
     private RouteResult Plan(AgvEntry entry, PanelId destination)
     {
         var graph = RouteGraphFactory.FromMap(CurrentMap(), entry.CanTravelSpecialTransfer);
@@ -1414,20 +1252,4 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
     private AgvEntry Entry(AgvSerialNumber id) =>
         _agvs.TryGetValue(id, out var entry) ? entry : throw new InvalidOperationException($"{id} は登録されていません。");
-}
-
-/// <summary>待ちの輪を見張っている段階。</summary>
-internal enum WaitCycleStage
-{
-    /// <summary>輪はない。</summary>
-    None,
-
-    /// <summary>輪を見つけた。決まった時間続いたら、知らせて計画を立て直す。</summary>
-    Watching,
-
-    /// <summary>計画を立て直した。決まった時間たっても輪が残っていたら、1台を逃がす。</summary>
-    Replanned,
-
-    /// <summary>どの AGV も逃がせなかった（知らせ済み）。決まった時間ごとに、立て直しと逃がすことを試し直す。</summary>
-    Stuck,
 }
