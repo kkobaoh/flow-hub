@@ -56,7 +56,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         _controlStatuses = controlStatuses ?? new InMemoryControlStatusStore();
         _planning = planning ?? new TrafficPlanningOptions();
         _map = new TrafficMap(mapStore);
-        _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync);
+        _timers = new TrafficTimers(timeProvider, RunTimerWorkAsync, AfterBackgroundWorkAsync);
         _fleet = new FleetPlanning(_agvs, _reservations, _map, fleetPlanner, _planning, timeProvider);
         _charging = new ChargingWatch(_agvs, _map, timeProvider, _planning, _timers);
         _waitCycles = new WaitCycleWatch(_agvs, _reservations, _map, _fleet, routePlanner, _planning, timeProvider, _timers);
@@ -1199,9 +1199,10 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
     /// <summary>
     /// タイマーの処理を行う（<see cref="TrafficTimers"/> から）。ロックを取り、処理の前の様子を覚えてから処理し、ほかの入り口と同じ後始末をする。
-    /// ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。処理が何もしなかったときは、どちらの後始末もしない。
+    /// 処理が何もしなかったときは後始末をせず、false を返す（<see cref="TrafficTimers"/> は、組み立てがつないだ後始末も呼ばない）。
+    /// 処理か後始末が失敗したら、ロックの中で <paramref name="afterFailure"/> を行ってから、例外をそのまま投げる（状態は戻さない）。
     /// </summary>
-    private async Task RunTimerWorkAsync(Func<TimerFollowUp> work)
+    private async Task<bool> RunTimerWorkAsync(Func<TimerFollowUp> work, Action? afterFailure)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
@@ -1211,24 +1212,28 @@ public sealed class TrafficService : ITrafficService, IDisposable
             switch (followUp)
             {
                 case TimerFollowUp.Nothing:
-                    return;
+                    return false;
                 case TimerFollowUp.Complete or TimerFollowUp.CompleteAndDispatch:
                     await CompleteChangeAsync(start, actor: null, dispatches: followUp == TimerFollowUp.CompleteAndDispatch, CancellationToken.None).ConfigureAwait(false);
-                    break;
+                    return true;
                 default:
                     throw new InvalidOperationException($"想定していないタイマーのあとの処理です：{followUp}");
             }
+        }
+        catch (Exception) when (afterFailure is not null)
+        {
+            afterFailure();
+            throw;
         }
         finally
         {
             _gate.Release();
         }
-
-        if (_afterBackgroundWork is { } afterBackgroundWork)
-        {
-            await afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
-        }
     }
+
+    /// <summary>組み立てがつないだ後始末（イベントを届ける）を呼ぶ。つないでいなければ何もしない（ロックの外で呼ぶ）。</summary>
+    private Task AfterBackgroundWorkAsync() =>
+        _afterBackgroundWork is { } afterBackgroundWork ? afterBackgroundWork(CancellationToken.None) : Task.CompletedTask;
 
     /// <summary>
     /// 通知を無視したときは、そのことを知らせる（ログと画面の警告は、購読する側が受け持つ）。受け付けた通知と、ログに残すだけの通知と、

@@ -31,6 +31,9 @@ internal sealed class WaitCycleWatch(
     /// <summary>待ちの輪が続いたかを確かめるタイマー。</summary>
     private ITimer? _timer;
 
+    /// <summary>最後にかけたタイマーの番号（失敗した処理が、次のタイマーをかけたかを見分ける）。</summary>
+    private long _timerNumber;
+
     /// <summary>特定の AGV のものではないイベント（待ちの輪など）。後始末で公開する。</summary>
     private readonly List<IIntegrationEvent> _pendingEvents = [];
 
@@ -65,10 +68,47 @@ internal sealed class WaitCycleWatch(
     /// <summary>待ちのグラフ（ロックの中で呼ぶ）。</summary>
     private Dictionary<AgvSerialNumber, IReadOnlyCollection<AgvSerialNumber>> WaitGraph() => WaitGraphs.Of(agvs.Values, reservations, fleet.PassingGate);
 
-    private void StartTimer()
+    private void StartTimer() => Arm("待ちの輪が続いたときの見張り", OnTimer);
+
+    /// <summary>
+    /// 決まった間隔（<see cref="TrafficPlanningOptions.WaitCycleDelay"/>）のあとに <paramref name="work"/> を行うタイマーをかける（前のタイマーは捨てる）。
+    /// その処理（後始末を含む）が失敗して、見張りのタイマーがかかっていなければ（見張りが止まったら）、決まった間隔のあとにもう一度確かめる。
+    /// </summary>
+    private void Arm(string name, Func<TimerFollowUp> work)
     {
         _timer?.Dispose();
-        _timer = timers.Start("待ちの輪が続いたときの見張り", options.WaitCycleDelay, OnTimer);
+        var number = ++_timerNumber;
+        _timer = timers.Start(name, options.WaitCycleDelay, work, afterFailure: () => RecheckIfStopped(number));
+    }
+
+    /// <summary>
+    /// 番号 <paramref name="number"/> のタイマーの処理が失敗した（ロックの中で）。その処理が次のタイマーをかけていない（見張りが止まった）か、
+    /// 見張りのタイマーがないなら、決まった間隔のあとにもう一度確かめる。失敗した処理そのものは、やり直さない。
+    /// </summary>
+    private void RecheckIfStopped(long number)
+    {
+        if (_timer is null || _timerNumber == number)
+        {
+            Arm("待ちの輪の見張りの確かめ直し", Recheck);
+        }
+    }
+
+    /// <summary>
+    /// 失敗で止まった見張りを、もう一度確かめる（タイマーから、ロックの中で）。輪が続いていれば、今の段階のまま見張りを続け（次の段階へは、決まった間隔のあとに進む）、
+    /// 輪が解けていれば見張りをやめる。見張りの段階が「輪はない」なら、輪を探すところから始める。
+    /// </summary>
+    private TimerFollowUp Recheck()
+    {
+        if (_stage != WaitCycleStage.None && WaitCycles.Find(WaitGraph()).Count > 0)
+        {
+            StartTimer();
+        }
+        else
+        {
+            Watch();
+        }
+
+        return TimerFollowUp.Complete;
     }
 
     /// <summary>

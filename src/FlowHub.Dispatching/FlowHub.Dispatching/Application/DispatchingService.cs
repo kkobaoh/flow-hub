@@ -51,6 +51,9 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
 
     private readonly DispatchingNotices _notices;
 
+    /// <summary>タイマーのあとに、ロックの外で呼ぶ後始末（組み立てがつなぐ。イベントを届ける）。</summary>
+    private Func<CancellationToken, Task>? _afterBackgroundWork;
+
     /// <summary>充電の調整（充電ポートを探して向かわせる、空いた充電ポートを回す）。</summary>
     private readonly ChargingCoordinator _charging;
 
@@ -79,6 +82,16 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// </summary>
     /// <param name="onFailure">どの処理か（人が読む名前。搬送の一連の流れの ID を含む）と、起きた例外を受け取る。</param>
     public void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _transferTimers.AttachFailures(onFailure);
+
+    /// <summary>
+    /// タイマーなど、リクエストの外で状態を変えたあとに呼ぶ後始末をつなぐ（組み立てが、イベントを届ける処理を渡す）。
+    /// 受け渡しが終わらないと知らせたら、ロックを外してから呼ぶ。知らせなかったときは呼ばない。
+    /// </summary>
+    public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork)
+    {
+        ArgumentNullException.ThrowIfNull(afterBackgroundWork);
+        _afterBackgroundWork = afterBackgroundWork;
+    }
 
     /// <summary>今走っているタイマーの処理が、すべて終わるまで待つ（テストや、時刻を手で進めるシミュレーションのため）。</summary>
     public Task WhenTimersIdleAsync() => _transferTimers.WhenIdleAsync();
@@ -690,8 +703,19 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         }
     }
 
-    /// <summary>決めた時間が過ぎた。まだその受け渡しの段階のままなら、1回知らせる（そのまま待つ）。</summary>
-    private Task<bool> OnTransferOverdueAsync(TransferOverdueTicket ticket) =>
+    /// <summary>
+    /// 決めた時間が過ぎた。まだその受け渡しの段階のままなら、1回知らせ（そのまま待つ）、ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。
+    /// </summary>
+    private async Task OnTransferOverdueAsync(TransferOverdueTicket ticket)
+    {
+        if (await NoticeTransferOverdueAsync(ticket).ConfigureAwait(false) && _afterBackgroundWork is { } afterBackgroundWork)
+        {
+            await afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>まだその受け渡しの段階のままなら、1回知らせる（ロックの中で）。知らせたら true。</summary>
+    private Task<bool> NoticeTransferOverdueAsync(TransferOverdueTicket ticket) =>
         RunAsync(async () =>
         {
             if (!_transferTimers.TryEnd(ticket))

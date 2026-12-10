@@ -136,7 +136,8 @@ flowchart TD
     Timers -->|"時間がたった"| RunTimer --> Complete
     RunTimer -->|"処理（TimerFollowUp を返す）"| Fleet
     RunTimer --> Wait
-    RunTimer --> After
+    Timers -->|"ロックを外してから（失敗したときは、知らせたあとに）"| After
+    RunTimer -->|"失敗したら、見張りが止まっていれば確かめ直しのタイマー"| Wait
     Complete -->|"後始末の初めに Watch"| Charging
     Complete -->|"立て直し・区間を渡す"| Fleet
     Complete -->|"後始末の終わりに Watch"| Wait
@@ -167,9 +168,11 @@ flowchart TD
 
 ### タイマー
 
-どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をし、ロックを外してから、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
+どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をします。ロックを外してから、`TrafficTimers` が、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
 
 - タイマーの処理は、だれも待たずに走ります（投げっぱなし）。処理で起きた例外は、組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理か（`Start` に渡した名前）を添えて渡します。組み立ては、ログと画面で知らせます（イベントを受けた処理の失敗と同じ扱い。自動ではやり直しません）。状態は、処理の中で変えたところまでのままです。口をつないでいなければ、例外はタイマーの処理のタスクに残ります。
+- 失敗を知らせたあと、`TrafficTimers` は、組み立てがつないだ後始末を呼び、それまでにためたイベントを届けます（ロックの中の後始末 `CompleteChangeAsync` が途中で失敗したときも同じ。docs/domain.md「タイマーの処理に失敗したとき」。FX-11）。
+- `Start` には、失敗したときにロックの中で行う処理（`afterFailure`）を渡せます。`RunTimerWorkAsync` は、処理か後始末が失敗したら、ロックの中でそれを行ってから、例外をそのまま投げます。待ちの輪の見張りは、これで「見張りが止まったら、`WaitCycleDelay` のあとにもう一度確かめる」をします（下の「待ちの輪の見張りの段階」）。
 - 走っているタイマーの処理は `TrafficTimers` が覚えていて、`WhenTimersIdleAsync` で、すべて終わるまで待てます（テストや、時刻を手で進めるシミュレーションのため）。
 
 | タイマー | 持ち主 | 時間（既定） | あとにすること | すること |
@@ -193,6 +196,8 @@ flowchart TD
 4. `Stuck`：どの AGV も逃がせませんでした（`EscapeImpossible`。知らせるのは最初の1回だけ）。決まった時間ごとに、立て直しと逃がすことを試し直します。
 
 運転状態が停止（どかす動きを止めている）のあいだは、逃がしません。
+
+見張りのタイマーの処理（後始末を含む）が失敗して、見張りが止まったとき（失敗した処理が次のタイマーをかけていないか、見張りのタイマーがないとき。タイマーの番号で見分けます）は、`WaitCycleDelay` のあとに確かめ直します（`Recheck`）。輪が続いていれば今の段階のまま見張りを続け、輪が解けていれば見張りをやめます（段階が `None` なら、輪を探すところから始めます）。確かめ直しは `Complete` を返し、後始末で、残っていたイベントも公開します。失敗した処理そのもの（立て直し、逃がすこと）は、その場ではやり直しません。
 
 ## ユースケース
 

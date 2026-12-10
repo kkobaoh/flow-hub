@@ -18,12 +18,17 @@ internal enum TimerFollowUp
 /// どのタイマーの処理も、交通整理の窓口がロックを取り、処理の前の様子を覚えてから処理し、後始末（<c>CompleteChangeAsync</c>）を通す。
 /// </summary>
 /// <remarks>
-/// タイマーの処理は、だれも待たずに走る（投げっぱなし）。処理で起きた例外は、組み立てがつないだ口（<see cref="AttachFailures"/>）へ、
-/// どの処理かを添えて渡す（ログと画面で知らせるのは組み立て。自動ではやり直さない。docs/domain.md「イベントを受けた処理が失敗したとき」と同じ扱い）。
+/// タイマーの処理は、だれも待たずに走る（投げっぱなし）。処理が何かをしたら、ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。
+/// 処理で起きた例外は、組み立てがつないだ口（<see cref="AttachFailures"/>）へ、どの処理かを添えて渡し、そのあとで組み立てがつないだ後始末を呼ぶ
+/// （それまでにためたイベントを届けるため。ログと画面で知らせるのは組み立て。自動ではやり直さない。docs/domain.md「イベントを受けた処理が失敗したとき」と同じ扱い）。
 /// 口をつないでいなければ、例外はタイマーの処理のタスクに残す（<see cref="WhenIdleAsync"/> で待つと、例外になる）。
 /// </remarks>
-/// <param name="runLocked">ロックを取って処理を行い、後始末を通す（交通整理の窓口が渡す）。</param>
-internal sealed class TrafficTimers(TimeProvider timeProvider, Func<Func<TimerFollowUp>, Task> runLocked)
+/// <param name="runLocked">
+/// ロックを取って処理を行い、後始末を通す（交通整理の窓口が渡す）。処理が何かをしたら true を返す。
+/// 失敗したら、ロックの中で失敗のあとの処理（<c>Start</c> に渡したもの。なければ何もしない）を行ってから、例外をそのまま投げる。
+/// </param>
+/// <param name="afterWork">ロックの外で呼ぶ、組み立てがつないだ後始末（交通整理の窓口が渡す）。</param>
+internal sealed class TrafficTimers(TimeProvider timeProvider, Func<Func<TimerFollowUp>, Action?, Task<bool>> runLocked, Func<Task> afterWork)
 {
     private readonly Lock _sync = new();
 
@@ -43,11 +48,20 @@ internal sealed class TrafficTimers(TimeProvider timeProvider, Func<Func<TimerFo
     /// <summary>決まった時間のあとに1回だけ、ロックの中で <paramref name="work"/> を行うタイマーをかける。</summary>
     /// <param name="name">どの処理か（失敗を知らせるときに添える、人が読む名前）。</param>
     /// <param name="work">ロックの中で行う処理。状態を変えて、あとにすることを返すだけにする（外部と通信しない）。</param>
-    public ITimer Start(string name, TimeSpan dueTime, Func<TimerFollowUp> work)
+    public ITimer Start(string name, TimeSpan dueTime, Func<TimerFollowUp> work) => Start(name, dueTime, work, afterFailure: null);
+
+    /// <summary>
+    /// 決まった時間のあとに1回だけ、ロックの中で <paramref name="work"/> を行うタイマーをかける。処理（後始末を含む）が失敗したら、
+    /// 例外を知らせる前に、ロックの中で <paramref name="afterFailure"/> を行う（失敗で止まった見張りを、あとでもう一度確かめるため）。
+    /// </summary>
+    /// <param name="name">どの処理か（失敗を知らせるときに添える、人が読む名前）。</param>
+    /// <param name="work">ロックの中で行う処理。状態を変えて、あとにすることを返すだけにする（外部と通信しない）。</param>
+    /// <param name="afterFailure">失敗したときに、ロックの中で行う処理（外部と通信しない）。なければ null。</param>
+    public ITimer Start(string name, TimeSpan dueTime, Func<TimerFollowUp> work, Action? afterFailure)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(work);
-        return timeProvider.CreateTimer(_ => Track(RunAsync(name, work)), null, dueTime, Timeout.InfiniteTimeSpan);
+        return timeProvider.CreateTimer(_ => Track(RunAsync(name, work, afterFailure)), null, dueTime, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>
@@ -87,18 +101,28 @@ internal sealed class TrafficTimers(TimeProvider timeProvider, Func<Func<TimerFo
     }
 
     /// <summary>
-    /// タイマーの処理を行う。例外が起きたら、つないだ口へ渡す（状態は戻さない。処理の中で変えたところまでのまま。やり直さない）。
+    /// タイマーの処理を行い、何かをしたら組み立てがつないだ後始末を呼ぶ。例外が起きたら、つないだ口へ渡し（状態は戻さない。処理の中で変えたところまでのまま。
+    /// やり直さない）、まだ呼んでいなければ、そのあとで組み立てがつないだ後始末を呼ぶ（それまでにためたイベントを届ける）。
     /// 口をつないでいなければ、例外をそのまま残す。
     /// </summary>
-    private async Task RunAsync(string name, Func<TimerFollowUp> work)
+    private async Task RunAsync(string name, Func<TimerFollowUp> work, Action? afterFailure)
     {
+        var afterWorkCalled = false;
         try
         {
-            await runLocked(work).ConfigureAwait(false);
+            if (await runLocked(work, afterFailure).ConfigureAwait(false))
+            {
+                afterWorkCalled = true;
+                await afterWork().ConfigureAwait(false);
+            }
         }
         catch (Exception exception) when (_onFailure is not null)
         {
             await _onFailure(name, exception).ConfigureAwait(false);
+            if (!afterWorkCalled)
+            {
+                await afterWork().ConfigureAwait(false);
+            }
         }
     }
 }

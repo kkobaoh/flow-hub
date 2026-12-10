@@ -1,3 +1,4 @@
+using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.PathPlanning.Contracts;
 using FlowHub.Routing.Contracts;
@@ -93,6 +94,119 @@ public class TrafficTimerFailureTests
         Assert.Equal(1, failures);
         Assert.Equal(calls, planner.Calls);
     }
+
+    // ---- 失敗のあと（plan.md FX-11） ----
+
+    [Fact]
+    public async Task タイマーの処理で例外が起きたら知らせたあとに組み立ての後始末を呼ぶ()
+    {
+        var (service, clock, planner) = await CrossingAsync();
+        using var _1 = service;
+        var calls = new List<string>();
+        service.AttachTimerFailures((_, _) =>
+        {
+            calls.Add("failure");
+            return Task.CompletedTask;
+        });
+        service.AttachAfterBackgroundWork(_ =>
+        {
+            calls.Add("after");
+            return Task.CompletedTask;
+        });
+        planner.Fails = true;
+
+        clock.Advance(Delay);
+        await service.WhenTimersIdleAsync();
+
+        Assert.Equal(["failure", "after"], calls);
+    }
+
+    [Fact]
+    public async Task タイマーのあとのロックの中の後始末が途中で失敗しても知らせたあとに組み立ての後始末を呼ぶ()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var publisher = new WaitCycleFailingPublisher();
+        var service = TrafficFactory.Create(Line(), publisher, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: new CrossingPlanner(Agv1, Agv2));
+        using var _1 = service;
+        await service.ReadyAgvAsync(Agv1, new Pose("P1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("P3", 180));
+        await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, P("P1"), MoveDeadline.None, "charge-2", None);
+        var calls = new List<string>();
+        service.AttachTimerFailures((_, _) =>
+        {
+            calls.Add("failure");
+            return Task.CompletedTask;
+        });
+        service.AttachAfterBackgroundWork(_ =>
+        {
+            calls.Add("after");
+            return Task.CompletedTask;
+        });
+
+        clock.Advance(Delay); // 待ちの輪を知らせるところ（後始末の中）で公開に失敗する
+        await service.WhenTimersIdleAsync();
+
+        Assert.Equal(["failure", "after"], calls);
+    }
+
+    [Fact]
+    public async Task タイマーの処理が失敗したあとの組み立ての後始末はロックを外してから呼ぶ()
+    {
+        var (service, clock, planner) = await CrossingAsync();
+        using var _1 = service;
+        var called = new TaskCompletionSource();
+        service.AttachTimerFailures((_, _) => Task.CompletedTask);
+        service.AttachAfterBackgroundWork(async _ =>
+        {
+            try
+            {
+                // ロックを持ったまま呼ばれていたら、ここで取れずに時間切れになる
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await service.HandlePositionRequestAsync(Agv1, timeout.Token);
+                called.SetResult();
+            }
+            catch (OperationCanceledException exception)
+            {
+                called.SetException(exception);
+            }
+        });
+        planner.Fails = true;
+
+        clock.Advance(Delay);
+
+        await called.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task 待ちの輪の見張りが失敗で止まったら決めた間隔のあとにもう一度確かめて見張りを続ける()
+    {
+        var (service, clock, planner) = await CrossingAsync();
+        using var _1 = service;
+        service.AttachTimerFailures((_, _) => Task.CompletedTask);
+        planner.Fails = true;
+        clock.Advance(Delay); // 計画を立て直すところで失敗する
+        await service.WhenTimersIdleAsync();
+        planner.Fails = false;
+        var afterFailure = planner.Calls;
+
+        clock.Advance(Delay); // もう一度確かめる（失敗した立て直しは、やり直さない）
+        await service.WhenTimersIdleAsync();
+        var afterRecheck = planner.Calls;
+        clock.Advance(Delay); // 輪が続いていたので、見張りを続けて立て直す
+        await service.WhenTimersIdleAsync();
+
+        Assert.Equal(afterFailure, afterRecheck);
+        Assert.True(planner.Calls > afterRecheck);
+    }
+}
+
+/// <summary>待ちの輪の知らせ（<see cref="WaitCycleDetected"/>）だけを、公開できずに例外にする（タイマーの後始末の失敗のテスト用）。</summary>
+internal sealed class WaitCycleFailingPublisher : IEventPublisher
+{
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent =>
+        integrationEvent is WaitCycleDetected ? throw new InvalidOperationException("公開できません（テストの偽物）。") : Task.CompletedTask;
 }
 
 /// <summary>計画の部品の包み。<see cref="Fails"/> のあいだは、計画せずに例外にする（タイマーの処理の失敗のテスト用）。</summary>
