@@ -53,8 +53,7 @@ internal sealed class WaitCycleWatch(
         if (WaitCycles.Find(WaitGraph()).Count == 0)
         {
             _stage = WaitCycleStage.None;
-            _timer?.Dispose();
-            _timer = null;
+            StopTimer();
             return;
         }
 
@@ -74,11 +73,22 @@ internal sealed class WaitCycleWatch(
     /// 決まった間隔（<see cref="TrafficPlanningOptions.WaitCycleDelay"/>）のあとに <paramref name="work"/> を行うタイマーをかける（前のタイマーは捨てる）。
     /// その処理（後始末を含む）が失敗して、見張りのタイマーがかかっていなければ（見張りが止まったら）、決まった間隔のあとにもう一度確かめる。
     /// </summary>
+    /// <remarks>
+    /// 捨てる前に動き始めていた古いタイマー（ロックを待っていたもの）は、番号で見分けて何もしない（2026-12-10 に決定。配車の受け渡しのタイマーと同じ扱い）。
+    /// </remarks>
     private void Arm(string name, Func<TimerFollowUp> work)
     {
         _timer?.Dispose();
         var number = ++_timerNumber;
-        _timer = timers.Start(name, options.WaitCycleDelay, work, afterFailure: () => RecheckIfStopped(number));
+        _timer = timers.Start(name, options.WaitCycleDelay, () => number == _timerNumber ? work() : TimerFollowUp.Nothing, afterFailure: () => RecheckIfStopped(number));
+    }
+
+    /// <summary>見張りのタイマーを捨てる。番号も進め、捨てる前に動き始めていたタイマーが来ても何もしないようにする。</summary>
+    private void StopTimer()
+    {
+        _timer?.Dispose();
+        _timer = null;
+        _timerNumber++;
     }
 
     /// <summary>
@@ -190,8 +200,7 @@ internal sealed class WaitCycleWatch(
                 entry.Travel.SetRoute(sections, dispatchNow: false);
                 entry.PendingEvents.Add(metadata => new AgvEscaped(metadata, escape.Agv, escape.Standby, escape.Reason));
                 _stage = WaitCycleStage.None;
-                _timer?.Dispose();
-                _timer = null;
+                StopTimer();
                 break;
             case NoEscape:
                 if (_stage != WaitCycleStage.Stuck)

@@ -59,7 +59,7 @@ flowchart LR
 |---|---|---|
 | Application | `TrafficService` | 交通整理の窓口です。ロック、後始末（`CompleteChangeAsync`）、イベントの公開、AGV ごとの頼みと通知の受け付け、緊急停止が長引いたかのタイマーを受け持ちます。下の協力者を、ロックの中で呼びます。 |
 | Application | `FleetPlanning` | 全台の経路の計画です。全台を計画し直す（`ReplanAll`）、1台だけ足す（`TryAddToPlan`）、区間を渡す（`DispatchAll`）、PathPlanning の入力への写しと結果を区間に戻す変換、パネルごとの通る順番（`PassingOrderGate`）、どかしてよいか（`EvacuationEnabled`）を持ちます。 |
-| Application | `WaitCycleWatch` | 待ちの輪の見張りです。見張りの段階とタイマー、知らせて立て直すこと、1台を待機パネルへ逃がすこと、特定の AGV のものではない知らせ（待ちの輪、逃がせない）の覚えを持ちます。 |
+| Application | `WaitCycleWatch` | 待ちの輪の見張りです。見張りの段階とタイマー、知らせて立て直すこと、1台を待機パネルへ逃がすこと、特定の AGV のものではない知らせ（待ちの輪、逃がせない）の覚えを持ちます。タイマーには番号を付け、捨てる前に動き始めていた古いタイマーは何もしません。 |
 | Application | `ChargingWatch` | 充電の見張りです。充電ピンのあるパネルに止まっている時間を測り、充電しているかを決め（`ChargingJudge`）、「充電できていない」を知らせます。確かめ直すタイマーをかけます。 |
 | Application | `TrafficTimers`、`TimerFollowUp` | タイマーの包みです。どのタイマーの処理も、窓口の `RunTimerWorkAsync` を通して、ロックを取り、後始末をします。 |
 | Application | `TrafficMap` | 今公開されているマップと、そこから引くもの（特殊消耗品受け渡しパネル、充電ピンのあるパネル、予約されている充電ポート）です。 |

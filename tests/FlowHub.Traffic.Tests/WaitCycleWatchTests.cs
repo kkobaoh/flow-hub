@@ -143,6 +143,42 @@ public class WaitCycleWatchTests
         Assert.Equal(Agv2, Assert.Single(events.Published.OfType<AgvEscaped>()).Agv);
     }
 
+    /// <summary>作ったタイマーの呼び出し口を覚える時計（捨てる前に動き始めていた古いタイマーを、あとから呼んで再現する）。</summary>
+    private sealed class RememberingClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        public List<Action> Callbacks { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Callbacks.Add(() => callback(state));
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    [Fact]
+    public async Task 捨てる前に動き始めていた古い見張りのタイマーが来ても何もしない()
+    {
+        var clock = new RememberingClock(Start);
+        var events = new RecordingPublisher();
+        var planner = new CrossingPlanner(Agv1, Agv2);
+        using var service = TrafficFactory.Create(Line(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: planner);
+        await service.ReadyAgvAsync(Agv1, new Pose("P1", 0));
+        await service.ReadyAgvAsync(Agv2, new Pose("P3", 180));
+        await service.MoveAgvAsync(Agv1, P("P3"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
+        await service.MoveAgvAsync(Agv2, P("P1"), MoveDeadline.None, "charge-2", None);
+        var firstWatch = clock.Callbacks[^1]; // 輪を見つけて、見張りのタイマーをかけた
+        clock.Advance(Delay); // 知らせて立て直し、次の見張りのタイマーをかけ直した
+        await service.WhenTimersIdleAsync();
+        var callsAfter = planner.Calls;
+
+        firstWatch(); // 捨てた最初のタイマーが、捨てる前に動き始めていた
+        await service.WhenTimersIdleAsync();
+
+        Assert.Single(events.Published.OfType<WaitCycleDetected>());
+        Assert.Empty(events.Published.OfType<AgvEscaped>()); // 2段目（逃がす）へ進まない
+        Assert.Equal(callsAfter, planner.Calls);
+    }
+
     [Fact]
     public async Task 輪が解けたら見張りをやめる()
     {
