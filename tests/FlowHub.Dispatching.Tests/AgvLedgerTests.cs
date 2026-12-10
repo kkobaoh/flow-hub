@@ -1,0 +1,136 @@
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Dispatching.Domain;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Dispatching.Tests;
+
+/// <summary>
+/// 配車が動かす AGV の台帳（<see cref="AgvLedger"/>）のテスト。
+/// </summary>
+public class AgvLedgerTests
+{
+    private static readonly ChargingPolicy Policy = new(20, 80);
+    private static readonly AgvSerialNumber Ag1 = new("AG0001");
+    private static readonly AgvSerialNumber Ag2 = new("AG0002");
+
+    private static AgvDispatch NewAgv(AgvSerialNumber id) => new(id, new CarrierTypeId("CT"), Policy, new AgvCharging(id, Policy));
+
+    private static Transport AssignedTransport(long id, AgvSerialNumber agv)
+    {
+        var transport = new Transport(
+            new TransportId(id),
+            new TransportRequest(
+                "ToolPlanning",
+                ["C-1"],
+                new TransferPoint(new PanelId("S"), "station-1"),
+                new TransferPoint(new PanelId("D"), "device-1"),
+                new CarrierTypeId("CT"),
+                TransportPriority.Unranked,
+                new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero)));
+        transport.Assign(agv);
+        return transport;
+    }
+
+    [Fact]
+    public void 登録したAGVを登録した順に引ける()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag2));
+        ledger.Register(NewAgv(Ag1));
+
+        Assert.Equal([Ag2, Ag1], ledger.All.Select(agv => agv.Id));
+        Assert.Equal(Ag1, ledger.Get(Ag1).Id);
+        Assert.True(ledger.TryGet(Ag2, out var found));
+        Assert.Equal(Ag2, found.Id);
+    }
+
+    [Fact]
+    public void 同じAGVは2度登録できない()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag1));
+
+        Assert.Throws<InvalidOperationException>(() => ledger.Register(NewAgv(Ag1)));
+    }
+
+    [Fact]
+    public void 登録していないAGVを引くと例外にする()
+    {
+        var ledger = new AgvLedger();
+
+        Assert.Throws<InvalidOperationException>(() => ledger.Get(Ag1));
+        Assert.False(ledger.TryGet(Ag1, out _));
+    }
+
+    [Fact]
+    public void 搬送を割り当てているか積んだまま止まっているAGVは外さない()
+    {
+        var ledger = new AgvLedger();
+        var busy = NewAgv(Ag1);
+        busy.Assign(AssignedTransport(1, Ag1), released: null);
+        var loaded = NewAgv(Ag2);
+        loaded.FinishTransport(stillLoaded: true);
+        ledger.Register(busy);
+        ledger.Register(loaded);
+
+        Assert.Equal(AgvRemovalResult.HasTransport, ledger.Unregister(Ag1));
+        Assert.Equal(AgvRemovalResult.Loaded, ledger.Unregister(Ag2));
+        Assert.Equal(AgvRemovalResult.NotFound, ledger.Unregister(new AgvSerialNumber("AG0003")));
+        Assert.Equal(2, ledger.All.Count);
+    }
+
+    [Fact]
+    public void 空いているAGVは外す()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag1));
+
+        Assert.Equal(AgvRemovalResult.Unregistered, ledger.Unregister(Ag1));
+        Assert.Empty(ledger.All);
+    }
+
+    [Fact]
+    public void 搬送を割り当てているAGVを搬送から引ける()
+    {
+        var ledger = new AgvLedger();
+        var agv = NewAgv(Ag1);
+        var transport = AssignedTransport(7, Ag1);
+        agv.Assign(transport, released: null);
+        ledger.Register(agv);
+        ledger.Register(NewAgv(Ag2));
+
+        Assert.Same(agv, ledger.HolderOf(new TransportId(7)));
+        Assert.Null(ledger.HolderOf(new TransportId(8)));
+        Assert.Equal([Ag1], ledger.Assigned.Select(a => a.Id));
+    }
+
+    [Fact]
+    public void ほかのAGVが向かっている充電ポートは使っているものとみなす()
+    {
+        var ledger = new AgvLedger();
+        var going = NewAgv(Ag1);
+        going.Charging.OnBatteryChanged(10, new AgvSituation(false, false));
+        going.Charging.GoTo(new PanelId("CP"));
+        ledger.Register(going);
+        ledger.Register(NewAgv(Ag2));
+
+        Assert.True(ledger.IsPortTargetedByOther(Ag2, new PanelId("CP")));
+        Assert.False(ledger.IsPortTargetedByOther(Ag1, new PanelId("CP"))); // 自分自身は除く
+        Assert.False(ledger.IsPortTargetedByOther(Ag2, new PanelId("CP2")));
+    }
+
+    [Fact]
+    public void 積んだまま止まったAGVを積んだ搬送から引ける()
+    {
+        var ledger = new AgvLedger();
+        var loadedBy = new TransportId(3);
+
+        ledger.RememberCargo(loadedBy, Ag1);
+        Assert.True(ledger.TryGetCargoHolder(loadedBy, out var holder));
+        Assert.Equal(Ag1, holder);
+
+        ledger.ForgetCargo(loadedBy);
+        Assert.False(ledger.TryGetCargoHolder(loadedBy, out _));
+    }
+}

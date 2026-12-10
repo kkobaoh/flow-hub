@@ -28,13 +28,10 @@ public sealed class DispatchingService(
     private int _mapPublications;
     private readonly TransportQueue _queue = new();
     private readonly Dictionary<TransportId, Transport> _transports = [];
-    private readonly Dictionary<AgvSerialNumber, AgvDispatch> _agvs = [];
+    private readonly AgvLedger _agvs = new();
 
     /// <summary>運べる AGV がいないと知らせた、割り当て待ちの搬送と、そのわけ（わけが変わるか、割り当てるまで、もう知らせない）。</summary>
     private readonly Dictionary<TransportId, UnassignableReason> _unassignableNoticed = [];
-
-    /// <summary>積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV。</summary>
-    private readonly Dictionary<TransportId, AgvSerialNumber> _cargoHolders = [];
 
     /// <summary>システムの運転状態がスタートか。組み立ては、起動したらまず停止にする。</summary>
     private volatile bool _running = true;
@@ -80,10 +77,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            if (!_agvs.TryAdd(id, new AgvDispatch(id, carrier, policy, new AgvCharging(id, policy))))
-            {
-                throw new InvalidOperationException($"{id} はすでに登録されています。");
-            }
+            _agvs.Register(new AgvDispatch(id, carrier, policy, new AgvCharging(id, policy)));
         }
         finally
         {
@@ -99,23 +93,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            if (!_agvs.TryGetValue(id, out var agv))
-            {
-                return AgvRemovalResult.NotFound;
-            }
-
-            if (agv.Active is not null)
-            {
-                return AgvRemovalResult.HasTransport;
-            }
-
-            if (agv.Loaded)
-            {
-                return AgvRemovalResult.Loaded;
-            }
-
-            _agvs.Remove(id);
-            return AgvRemovalResult.Unregistered;
+            return _agvs.Unregister(id);
         }
         finally
         {
@@ -129,7 +107,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            return _agvs.TryGetValue(id, out var agv) && agv.Loaded;
+            return _agvs.TryGet(id, out var agv) && agv.Loaded;
         }
         finally
         {
@@ -143,7 +121,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            (_agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。")).ChangeCarrier(carrier);
+            _agvs.Get(id).ChangeCarrier(carrier);
         }
         finally
         {
@@ -160,8 +138,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            var agv = _agvs.TryGetValue(id, out var found) ? found : throw new InvalidOperationException($"{id} は登録されていません。");
-            agv.ChangePolicy(policy);
+            _agvs.Get(id).ChangePolicy(policy);
         }
         finally
         {
@@ -177,10 +154,9 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            return [.. _agvs
-                .Where(pair => pair.Value.Active is not null)
-                .OrderBy(pair => pair.Key.Value, StringComparer.Ordinal)
-                .Select(pair => AssignmentOf(pair.Key, pair.Value.Active!))];
+            return [.. _agvs.Assigned
+                .OrderBy(agv => agv.Id.Value, StringComparer.Ordinal)
+                .Select(agv => AssignmentOf(agv.Id, agv.Active!))];
         }
         finally
         {
@@ -197,13 +173,12 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            var holder = _agvs.FirstOrDefault(pair => pair.Value.Active?.Id == id);
-            if (holder.Value?.Active is not { } transport)
+            if (_agvs.HolderOf(id) is not { Active: { } transport } holder)
             {
                 return TransferReadiness.NotTransferring;
             }
 
-            var assignment = AssignmentOf(holder.Key, transport);
+            var assignment = AssignmentOf(holder.Id, transport);
             return TransferReadinessRule.Of(_running, new AssignedTo(assignment.Agv, assignment.Stage, assignment.Paused));
         }
         finally
@@ -217,9 +192,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            var assigned = _agvs
-                .Where(pair => pair.Value.Active is not null)
-                .Select(pair => ListingOf(pair.Value.Active!, AssignmentOf(pair.Key, pair.Value.Active!)));
+            var assigned = _agvs.Assigned.Select(agv => ListingOf(agv.Active!, AssignmentOf(agv.Id, agv.Active!)));
             var waiting = _queue.Waiting.Select(transport => ListingOf(transport, null));
             return [.. assigned.Concat(waiting).OrderBy(listing => listing.Transport.Value)];
         }
@@ -296,7 +269,7 @@ public sealed class DispatchingService(
         ArgumentNullException.ThrowIfNull(order);
         return RunAsync(async () =>
         {
-            if (!_cargoHolders.TryGetValue(order.LoadedBy, out var holder) || !Agv(holder).Loaded)
+            if (!_agvs.TryGetCargoHolder(order.LoadedBy, out var holder) || !Agv(holder).Loaded)
             {
                 throw new InvalidOperationException($"搬送 {order.LoadedBy} で積んだものを、積んだまま止まっている AGV はいません。");
             }
@@ -511,17 +484,17 @@ public sealed class DispatchingService(
 
             _running = true;
             traffic.SetEvacuationEnabled(true);
-            foreach (var transport in _agvs.Values.Select(agv => agv.Active).OfType<Transport>().ToArray())
+            foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>().ToArray())
             {
                 await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.OperationStopped), cancellationToken).ConfigureAwait(false);
             }
 
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
-            foreach (var (id, agv) in _agvs.ToArray())
+            foreach (var agv in _agvs.All.ToArray())
             {
                 if (agv.Charging.IsLookingForPort)
                 {
-                    await SeekChargingPortAsync(id, cancellationToken).ConfigureAwait(false);
+                    await SeekChargingPortAsync(agv.Id, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -569,7 +542,7 @@ public sealed class DispatchingService(
 
             _running = false;
             traffic.SetEvacuationEnabled(false);
-            foreach (var transport in _agvs.Values.Select(agv => agv.Active).OfType<Transport>())
+            foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>())
             {
                 transport.Pause(PauseReason.OperationStopped);
             }
@@ -591,17 +564,17 @@ public sealed class DispatchingService(
         }
 
         // 止める先の決め方は ParkingPlanner（Domain）。ここは、交通整理に聞くことと、動かすことを受け持つ
-        var views = _agvs.Keys.ToDictionary(id => id, traffic.GetAgv);
-        var taken = ParkingPlanner.TakenBy(_agvs.Select(pair => (pair.Value, views[pair.Key])));
+        var views = _agvs.All.ToDictionary(agv => agv.Id, agv => traffic.GetAgv(agv.Id));
+        var taken = ParkingPlanner.TakenBy(_agvs.All.Select(agv => (agv, views[agv.Id])));
         var corridor = ParkingPlanner.CorridorOf(map);
 
         // 通路で緊急停止中の AGV は、待機パネルへ向かわせず、アラームクリアのあとも続きを走らないように、その場を行き先にしておく
-        foreach (var (id, _) in _agvs.Where(pair => ParkingPlanner.IsStoppedInCorridor(pair.Value, views[pair.Key], corridor)).ToArray())
+        foreach (var id in _agvs.All.Where(agv => ParkingPlanner.IsStoppedInCorridor(agv, views[agv.Id], corridor)).Select(agv => agv.Id).ToArray())
         {
             await traffic.MoveAgvAsync(id, ((KnownAgvPosition)views[id].StopsAt).Panel, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
         }
 
-        var parking = _agvs.Values.Where(agv => ParkingPlanner.ShouldPark(agv, views[agv.Id], corridor)).ToArray();
+        var parking = _agvs.All.Where(agv => ParkingPlanner.ShouldPark(agv, views[agv.Id], corridor)).ToArray();
         var spots = ParkingPlanner.SpotsOf(map);
 
         bool IsFree(AgvSerialNumber id, PanelId panel) => !taken.Contains(panel) && !traffic.IsReservedByOther(panel, id);
@@ -704,11 +677,11 @@ public sealed class DispatchingService(
         RunAsync(async () =>
         {
             // 停止中は、充電ポートを探す処理が向かわせない（スタートしたときに探させる）
-            var waiting = _agvs
-                .Where(pair => pair.Value.Charging.State == ChargingState.WaitingForPort)
-                .Select(pair => pair.Key)
-                .OrderBy(id => _agvs[id].Charging.BatteryPercent is null)
-                .ThenBy(id => _agvs[id].Charging.BatteryPercent)
+            var waiting = _agvs.All
+                .Where(agv => agv.Charging.State == ChargingState.WaitingForPort)
+                .Select(agv => agv.Id)
+                .OrderBy(id => Agv(id).Charging.BatteryPercent is null)
+                .ThenBy(id => Agv(id).Charging.BatteryPercent)
                 .ThenBy(id => traffic.EstimateMoveCost(id, released.Panel).DurationOrMax)
                 .ThenBy(id => id.Value, StringComparer.Ordinal)
                 .ToArray();
@@ -806,7 +779,7 @@ public sealed class DispatchingService(
                 case NotifyCompleted completed:
                     if (request.LoadedBy is { } loadedBy && !request.CargoRemains)
                     {
-                        _cargoHolders.Remove(loadedBy);
+                        _agvs.ForgetCargo(loadedBy);
                     }
 
                     RememberFinished(completed.Transport);
@@ -824,7 +797,7 @@ public sealed class DispatchingService(
                     await PublishAsync(correlationId, m => new TransportCanceled(m, canceled.Transport, request.Requester, canceled.Agv, canceled.Loaded, canceled.CargoLost), cancellationToken).ConfigureAwait(false);
                     if (canceled.Loaded && request.LoadedBy is null)
                     {
-                        _cargoHolders[canceled.Transport] = canceled.Agv; // AGV 自身が搬送元の搬送なら、最初に積んだ搬送のまま
+                        _agvs.RememberCargo(canceled.Transport, canceled.Agv); // AGV 自身が搬送元の搬送なら、最初に積んだ搬送のまま
                     }
 
                     await OnTransportFinishedAsync(canceled.Agv, stillLoaded: canceled.Loaded, cancellationToken).ConfigureAwait(false);
@@ -932,8 +905,7 @@ public sealed class DispatchingService(
 
         // ほかの AGV が予約している、または向かっている充電ポートは、使っているものとみなす
         bool IsTaken(PanelId port) =>
-            traffic.IsReservedByOther(port, id)
-            || _agvs.Any(other => other.Key != id && other.Value.Charging.State == ChargingState.GoingToPort && other.Value.Charging.Port == port);
+            traffic.IsReservedByOther(port, id) || _agvs.IsPortTargetedByOther(id, port);
 
         if (ChargingPortSelector.Choose(ports, IsTaken, port => CostOf(traffic.EstimateMoveCost(id, port))) is not { } chosen)
         {
@@ -960,7 +932,7 @@ public sealed class DispatchingService(
             return; // 停止中は割り当てない（スタートしたら割り当てる）
         }
 
-        var candidates = _agvs.Values.Select(agv => agv.CandidateFrom(traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();
+        var candidates = _agvs.All.Select(agv => agv.CandidateFrom(traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();
         var specialPanels = CurrentMap().Panels.Where(p => p.Type == PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
         // 求めた移動コスト（向きも含む）は覚えておき、運べない理由の判断にも使う（同じ経路を2度探さない）
         var estimated = new Dictionary<(AgvSerialNumber Agv, PanelId Source), TimeSpan?>();
@@ -975,7 +947,7 @@ public sealed class DispatchingService(
             return cost;
         }
 
-        var active = _agvs.Values.Where(agv => agv.Active is not null).ToDictionary(agv => agv.Id, agv => agv.Active!);
+        var active = _agvs.Assigned.ToDictionary(agv => agv.Id, agv => agv.Active!);
         var assignments = _queue.AssignWaiting(candidates, Estimate, specialPanels.Contains, active);
 
         foreach (var assignment in assignments)
@@ -1017,7 +989,7 @@ public sealed class DispatchingService(
         }
 
         // AGV ごとに、行けるパネルを1回だけ求める（搬送ごと・AGV ごとに経路を探し直さない。台数が多いと重くなるため）
-        var fleet = _agvs.Keys.Select(id =>
+        var fleet = _agvs.All.Select(agv => agv.Id).Select(id =>
         {
             var view = traffic.GetAgv(id);
             var reachable = view.StopsAt is KnownAgvPosition at ? PathDistance.ReachableFrom(map, at.Panel, view.CanTravelSpecialTransfer) : null;
@@ -1093,8 +1065,8 @@ public sealed class DispatchingService(
 
             var (start, canTravelSpecialTransfer) = from switch
             {
-                DistanceFromPanel panel => (panel.Panel, _agvs.Where(pair => pair.Value.Carrier == panel.Carrier).Any(pair => traffic.GetAgv(pair.Key).CanTravelSpecialTransfer)),
-                DistanceFromAgvHolding holding when _cargoHolders.TryGetValue(holding.LoadedBy, out var holder)
+                DistanceFromPanel panel => (panel.Panel, _agvs.All.Where(agv => agv.Carrier == panel.Carrier).Any(agv => traffic.GetAgv(agv.Id).CanTravelSpecialTransfer)),
+                DistanceFromAgvHolding holding when _agvs.TryGetCargoHolder(holding.LoadedBy, out var holder)
                     && traffic.GetAgv(holder) is { StopsAt: KnownAgvPosition stopsAt } view => (stopsAt.Panel, view.CanTravelSpecialTransfer),
                 DistanceFromAgvHolding => ((PanelId?)null, false),
                 _ => throw new ArgumentOutOfRangeException(nameof(from), from, "知らない始まりです。"),
@@ -1107,8 +1079,7 @@ public sealed class DispatchingService(
     private MapSnapshot CurrentMap() =>
         mapStore.Current is PublishedMap { Snapshot: var map } ? map : throw new InvalidOperationException("マップがまだ公開されていません。");
 
-    private AgvDispatch Agv(AgvSerialNumber id) =>
-        _agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。");
+    private AgvDispatch Agv(AgvSerialNumber id) => _agvs.Get(id);
 
     /// <summary>配車の判断に渡す移動コスト（行けなければ、ない）。</summary>
     private static TimeSpan? CostOf(MoveEstimate estimate) => estimate switch
