@@ -1,201 +1,158 @@
-using FlowHub.PathPlanning;
-using System.Diagnostics;
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
-using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
-using FlowHub.Routing;
-using FlowHub.Routing.Contracts;
-using FlowHub.Traffic.Application;
 using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Gateway.Agv;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace FlowHub.Gateway.Tests;
 
 /// <summary>
 /// AGV との通信の HTTP の窓口（docs/agv-protocol.md）のテスト。ローカルにサーバーを立てて、HTTP で確かめる。
+/// 交通整理は偽物（<see cref="FakeAgvLink"/>）にして、窓口だけの分岐と、通信の形の写しを確かめる。待つ時間は、手で進める時計で確かめる。
 /// </summary>
 public sealed class AgvEndpointsTests : IAsyncDisposable
 {
     private static readonly AgvSerialNumber Agv = new("AG0001");
+    private static readonly PanelId A = new("A");
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
+    private static readonly DateTimeOffset Start = new(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan CommandWait = TimeSpan.FromSeconds(25);
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private readonly IMapEditor _map = InMemoryMap.Create();
-    private readonly RecordingPublisher _events = new();
-    private readonly RecordingRegistrations _registrations = new();
-    private readonly TrafficService _service;
+    private readonly FakeAgvLink _traffic = new();
+    private readonly WaitingClock _clock = new(Start);
     private readonly RecordingAlerts _alerts = new();
-    private WebApplication? _app;
+    private AgvEndpointHost? _host;
 
-    /// <summary>外との窓口が知らせたことを覚えておく。</summary>
-    private sealed class RecordingAlerts : IGatewayAlerts
-    {
-        public List<(AgvSerialNumber Agv, string Body)> Unreadable { get; } = [];
-
-        public Task UnreadableAgvNotificationAsync(AgvSerialNumber agv, string body, CancellationToken cancellationToken)
-        {
-            Unreadable.Add((agv, body));
-            return Task.CompletedTask;
-        }
-    }
-    private HttpClient? _client;
-
-    public AgvEndpointsTests()
-    {
-        // A →(0度) B →(0度) T（受け渡しパネル）
-        _map.Publish(MapSnapshot.Create(
-            [
-                new Panel(new PanelId("A"), PanelType.Normal, false),
-                new Panel(B, PanelType.Normal, false),
-                new Panel(T, PanelType.Transfer, true),
-            ],
-            [
-                new Connection(new PanelId("A"), B, 800, new Heading(0), OneWay: false),
-                new Connection(B, T, 800, new Heading(0), OneWay: false),
-            ]).Snapshot!);
-        _service = new TrafficService(_map, _events, TimeProvider.System, new RoutePlanner(), new PrioritizedPlanner(TimeProvider.System), autoRegistrations: _registrations);
-        _service.RegisterAgv(Agv, Motion);
-    }
-
-    private sealed class RecordingRegistrations : IAgvAutoRegistrationStore
-    {
-        public List<AgvSerialNumber> Added { get; } = [];
-
-        public Task AddUnconfiguredAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
-        {
-            Added.Add(id);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask DisposeAsync()
     {
-        _client?.Dispose();
-        if (_app is not null)
+        if (_host is not null)
         {
-            await _app.DisposeAsync();
+            await _host.DisposeAsync();
         }
-
-        _service.Dispose();
     }
 
     /// <summary>
-    /// サーバーを立てる。コマンドがないときに待つ時間は、テストのために短くする。
+    /// サーバーを立てる。コマンドがないときに待つ時間は25秒で、時計を進めないかぎり過ぎない。
     /// </summary>
-    private async Task<HttpClient> StartAsync(TimeSpan? commandWait = null)
+    private async Task<AgvEndpointHost> StartAsync()
     {
-        var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        _app = builder.Build();
-        _app.MapAgvEndpoints(new AgvLink(_service), new AgvEndpointOptions { CommandWait = commandWait ?? TimeSpan.FromMilliseconds(300) }, TimeProvider.System, _alerts);
-        await _app.StartAsync(None);
-
-        var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        _client = new HttpClient { BaseAddress = new Uri(address) };
-        return _client;
+        _host = await AgvEndpointHost.StartAsync(_traffic, CommandWait, _clock, _alerts);
+        return _host;
     }
 
-    /// <summary>
-    /// AGV を位置リセットして、待機中にする（番号 1 は位置リセット）。
-    /// </summary>
-    private async Task ReadyAtAsync(string panel, int heading)
-    {
-        await _service.ResetPositionAsync(Agv, new Pose(panel, heading), None);
-        await new AgvLink(_service).TakeCommandsAsync(Agv, -1, None);
-        await new AgvLink(_service).ReportAsync(Agv, new AgvPositionResetCompletedReport(1), None);
-    }
-
-    private static async Task<JsonNode> CommandsAsync(HttpClient client, long lastReceived)
-    {
-        using var response = await client.GetAsync(new Uri($"/agv/AG0001/commands?lastReceived={lastReceived}", UriKind.Relative), None);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return JsonNode.Parse(await response.Content.ReadAsStringAsync(None))!["commands"]!;
-    }
-
-    private static Task<HttpResponseMessage> NotifyAsync(HttpClient client, string json, string agv = "AG0001") =>
-        client.PostAsync(
-            new Uri($"/agv/{agv}/notifications", UriKind.Relative),
-            new StringContent(json, Encoding.UTF8, "application/json"),
-            None);
-
-    private static void AssertJson(string expected, JsonNode? actual) =>
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), actual), $"期待：{expected}{Environment.NewLine}実際：{actual?.ToJsonString()}");
+    private static void AssertJson(string expected, JsonNode? actual) => AgvEndpointHost.AssertJson(expected, actual);
 
     // ---- コマンドを取りに来る ----
 
     [Fact]
     public async Task 位置リセットのコマンドを番号とパネルと角度で返す()
     {
-        var client = await StartAsync();
-        await _service.ResetPositionAsync(Agv, new Pose("A", 90), None);
+        var host = await StartAsync();
+        _traffic.Offer(new AgvPositionResetCommand(1, A, new Heading(90)));
 
-        var commands = await CommandsAsync(client, -1);
+        var commands = await host.CommandsAsync(-1);
 
         AssertJson("""[{ "number": 1, "type": "positionReset", "panel": "A", "heading": 90 }]""", commands);
     }
 
     [Fact]
+    public async Task 前回受け取った番号を交通整理に渡してそのAGVのコマンドを取り出す()
+    {
+        var host = await StartAsync();
+        _traffic.Offer(new AgvEmergencyStopCommand(4), new AgvAlarmClearCommand(5));
+
+        var commands = await host.CommandsAsync(4);
+
+        AssertJson("""[{ "number": 5, "type": "alarmClear" }]""", commands);
+        Assert.Equal([Agv], _traffic.Contacts);
+        Assert.Equal([(Agv, 4L)], _traffic.Taken);
+    }
+
+    [Fact]
     public async Task コマンドがなければ待ってから空の配列を返す()
     {
-        var client = await StartAsync(TimeSpan.FromMilliseconds(300));
-        await ReadyAtAsync("A", 0);
-        var watch = Stopwatch.StartNew();
+        var host = await StartAsync();
 
-        var commands = await CommandsAsync(client, 1);
+        var polling = host.CommandsAsync(1);
+        await _clock.WaitStartedAsync(Token);
+        _clock.Advance(CommandWait - TimeSpan.FromSeconds(1));
+        var beforeDeadline = polling.IsCompleted;
+        var takenBeforeDeadline = _traffic.Taken.Count;
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var commands = await polling;
 
+        Assert.False(beforeDeadline); // 期限までは返さない
+        Assert.Equal(1, takenBeforeDeadline);
         AssertJson("[]", commands);
-        Assert.True(watch.Elapsed >= TimeSpan.FromMilliseconds(250), $"待った時間：{watch.Elapsed}");
+        Assert.Equal([(Agv, 1L), (Agv, 1L)], _traffic.Taken); // 期限が来たら、もう一度だけ確かめて、空を返す
     }
 
     [Fact]
     public async Task 待っている間にコマンドができたらすぐに返す()
     {
-        var client = await StartAsync(TimeSpan.FromSeconds(10));
-        await ReadyAtAsync("A", 0);
-        var watch = Stopwatch.StartNew();
+        var host = await StartAsync();
 
-        var polling = CommandsAsync(client, 1);
-        await Task.Delay(200, None);
-        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
+        var polling = host.CommandsAsync(1);
+        await _clock.WaitStartedAsync(Token);
+        _traffic.Offer(new AgvMotionCommand(2, [new AgvForwardStep(800, B, Special: false)]));
         var commands = await polling;
 
         AssertJson("""[{ "number": 2, "type": "motion", "steps": [{ "action": "forward", "distanceMm": 800, "panel": "B" }] }]""", commands);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"待った時間：{watch.Elapsed}");
+        Assert.Equal(Start, _clock.GetUtcNow()); // 時計は進めていない（期限を待たずに返した）
+    }
+
+    [Fact]
+    public async Task 待っている間に変化があってもコマンドがなければ期限まで待ち続ける()
+    {
+        var host = await StartAsync();
+
+        var polling = host.CommandsAsync(1);
+        await _clock.WaitStartedAsync(Token);
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        _traffic.Offer(); // 変化はあったが、渡すコマンドはない
+        await _clock.WaitStartedAsync(Token);
+        _clock.Advance(TimeSpan.FromSeconds(14));
+        var beforeDeadline = polling.IsCompleted;
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var commands = await polling;
+
+        Assert.False(beforeDeadline); // 待ち直しても、期限は最初に決めた25秒のまま
+        AssertJson("[]", commands);
+    }
+
+    [Fact]
+    public async Task 種類の決まっていないAGVにはコマンドを取り出さず待つ時間を過ぎたら空の配列を返す()
+    {
+        _traffic.Contact = AgvLinkContact.Unconfigured;
+        _traffic.Offer(new AgvEmergencyStopCommand(1));
+        var host = await StartAsync();
+
+        var polling = host.CommandsAsync(-1);
+        await _clock.WaitStartedAsync(Token);
+        _clock.Advance(CommandWait - TimeSpan.FromSeconds(1));
+        var beforeDeadline = polling.IsCompleted;
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var commands = await polling;
+
+        Assert.False(beforeDeadline);
+        AssertJson("[]", commands);
+        Assert.Equal([Agv], _traffic.Contacts);
+        Assert.Empty(_traffic.Taken);
     }
 
     [Fact]
     public async Task 後退の動作を返す()
     {
-        // B（0度）から A へは、向きを変えずに後退するのが一番安い
-        var client = await StartAsync();
-        await ReadyAtAsync("B", 0);
-        await _service.MoveAgvAsync(Agv, new PanelId("A"), MoveDeadline.None, "test", None);
+        var host = await StartAsync();
+        _traffic.Offer(new AgvMotionCommand(2, [new AgvBackwardStep(800, A, Special: false)]));
 
-        var commands = await CommandsAsync(client, 1);
+        var commands = await host.CommandsAsync(1);
 
         AssertJson("""[{ "number": 2, "type": "motion", "steps": [{ "action": "backward", "distanceMm": 800, "panel": "A" }] }]""", commands);
     }
@@ -203,12 +160,10 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [Fact]
     public async Task 回転の動作を返す()
     {
-        // A（90度）から B へは、まず 0度へ回転する。区間は回転で区切るので、最初の動作コマンドは回転だけ
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 90);
-        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
+        var host = await StartAsync();
+        _traffic.Offer(new AgvMotionCommand(2, [new AgvRotateStep(new Heading(0))]));
 
-        var commands = await CommandsAsync(client, 1);
+        var commands = await host.CommandsAsync(1);
 
         AssertJson("""[{ "number": 2, "type": "motion", "steps": [{ "action": "rotate", "heading": 0 }] }]""", commands);
     }
@@ -216,12 +171,10 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [Fact]
     public async Task 角度を指定した回転の動作を返す()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 90);
-        await _service.ChangeControlStatusAsync(Agv, ControlStatus.Manual, PositionReset.None, None);
-        await _service.ManualStepAsync(Agv, new ManualFreeRotate(45), None);
+        var host = await StartAsync();
+        _traffic.Offer(new AgvMotionCommand(2, [new AgvFreeRotateStep(new Heading(45))]));
 
-        var commands = await CommandsAsync(client, 1);
+        var commands = await host.CommandsAsync(1);
 
         AssertJson("""[{ "number": 2, "type": "motion", "steps": [{ "action": "rotate_free", "heading": 45 }] }]""", commands);
     }
@@ -241,32 +194,28 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [Fact]
     public async Task キャリアと緊急停止とアラームクリアのコマンドを返す()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("T", 0);
-        _map.SetCarrierHeight(T, 120, DateTimeOffset.UtcNow);
+        var host = await StartAsync();
 
-        await _service.LowerCarrierAsync(Agv, "test", None);
-        AssertJson("""[{ "number": 2, "type": "lowerCarrier", "heightMm": 120 }]""", await CommandsAsync(client, 1));
+        _traffic.Offer(new AgvLowerCarrierCommand(2, CarrierLowering.To(120)));
+        AssertJson("""[{ "number": 2, "type": "lowerCarrier", "heightMm": 120 }]""", await host.CommandsAsync(1));
 
-        await _service.EmergencyStopAsync(Agv, None);
-        AssertJson("""[{ "number": 3, "type": "emergencyStop" }]""", await CommandsAsync(client, 2));
+        _traffic.Offer(new AgvEmergencyStopCommand(3));
+        AssertJson("""[{ "number": 3, "type": "emergencyStop" }]""", await host.CommandsAsync(2));
 
-        await _service.ClearAlarmAsync(Agv, None);
-        AssertJson("""[{ "number": 4, "type": "alarmClear" }]""", await CommandsAsync(client, 3));
+        _traffic.Offer(new AgvAlarmClearCommand(4));
+        AssertJson("""[{ "number": 4, "type": "alarmClear" }]""", await host.CommandsAsync(3));
     }
 
     [Fact]
     public async Task 高さが決まっていなければキャリアを下げるコマンドに高さを入れずキャリアを上げるコマンドも返す()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("T", 0);
+        var host = await StartAsync();
 
-        await _service.LowerCarrierAsync(Agv, "test", None);
-        AssertJson("""[{ "number": 2, "type": "lowerCarrier" }]""", await CommandsAsync(client, 1));
-        Assert.Equal(HttpStatusCode.NoContent, (await NotifyAsync(client, """{ "type": "carrierLowered", "number": 2 }""")).StatusCode);
+        _traffic.Offer(new AgvLowerCarrierCommand(2, CarrierLowering.Measure));
+        AssertJson("""[{ "number": 2, "type": "lowerCarrier" }]""", await host.CommandsAsync(1));
 
-        await _service.RaiseCarrierAsync(Agv, "test", None);
-        AssertJson("""[{ "number": 3, "type": "raiseCarrier" }]""", await CommandsAsync(client, 2));
+        _traffic.Offer(new AgvRaiseCarrierCommand(3));
+        AssertJson("""[{ "number": 3, "type": "raiseCarrier" }]""", await host.CommandsAsync(2));
     }
 
     [Theory]
@@ -275,41 +224,13 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [InlineData("?lastReceived=-2")]
     public async Task 前回受け取った番号がないか読めなければ400を返す(string query)
     {
-        var client = await StartAsync();
+        var host = await StartAsync();
 
-        using var response = await client.GetAsync(new Uri($"/agv/AG0001/commands{query}", UriKind.Relative), None);
+        using var response = await host.Client.GetAsync(new Uri($"/agv/AG0001/commands{query}", UriKind.Relative), None);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task 登録されていないAGVの通知には404を返す()
-    {
-        var client = await StartAsync();
-
-        using var notification = await NotifyAsync(client, """{ "type": "battery", "percent": 50 }""", agv: "AGV-X");
-
-        Assert.Equal(HttpStatusCode.NotFound, notification.StatusCode);
-        Assert.Empty(_events.Published.OfType<AgvAutoRegistered>());
-    }
-
-    [Fact]
-    public async Task 未登録のAGVが初めてGETしてきたら種類を決めないまま登録し切り離しのAGVと同じに答える()
-    {
-        var client = await StartAsync();
-
-        using var commands = await client.GetAsync(new Uri("/agv/AGV-X/commands?lastReceived=-1", UriKind.Relative), None);
-        using var again = await client.GetAsync(new Uri("/agv/AGV-X/commands?lastReceived=-1", UriKind.Relative), None);
-        using var position = await client.GetAsync(new Uri("/agv/AGV-Y/position", UriKind.Relative), None);
-        using var notification = await NotifyAsync(client, """{ "type": "battery", "percent": 50 }""", agv: "AGV-X");
-
-        Assert.Equal(HttpStatusCode.OK, commands.StatusCode);
-        Assert.Empty(JsonNode.Parse(await commands.Content.ReadAsStringAsync(None))!["commands"]!.AsArray());
-        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, position.StatusCode); // 位置の GET でも登録する。位置はわからない
-        Assert.Equal(HttpStatusCode.NoContent, notification.StatusCode); // 通知は受けて無視する
-        Assert.Equal([new AgvSerialNumber("AGV-X"), new AgvSerialNumber("AGV-Y")], _events.Published.OfType<AgvAutoRegistered>().Select(e => e.Agv)); // 知らせるのは1回だけ
-        Assert.Equal([new AgvSerialNumber("AGV-X"), new AgvSerialNumber("AGV-Y")], _registrations.Added);
+        Assert.Empty(_traffic.Contacts); // 交通整理には、来たことも伝えない
+        Assert.Empty(_traffic.Taken);
     }
 
     // ---- 位置を取りに来る ----
@@ -317,133 +238,153 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [Fact]
     public async Task 最後に把握していた位置を返す()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("B", 180);
+        _traffic.Position = new AgvLinkPositionAnswer.Known(new AgvLinkPosition(B, new Heading(180)));
+        var host = await StartAsync();
 
-        using var response = await client.GetAsync(new Uri("/agv/AG0001/position", UriKind.Relative), None);
+        using var response = await host.PositionAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertJson("""{ "panel": "B", "heading": 180 }""", JsonNode.Parse(await response.Content.ReadAsStringAsync(None)));
+        Assert.Equal([Agv], _traffic.Contacts);
+        Assert.Equal([Agv], _traffic.PositionsAsked);
     }
 
     [Fact]
     public async Task 位置がわからなければ204を返す()
     {
-        var client = await StartAsync();
+        _traffic.Position = AgvLinkPositionAnswer.Unknown;
+        var host = await StartAsync();
 
-        using var response = await client.GetAsync(new Uri("/agv/AG0001/position", UriKind.Relative), None);
+        using var response = await host.PositionAsync();
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([Agv], _traffic.PositionsAsked);
+    }
+
+    [Fact]
+    public async Task 種類の決まっていないAGVの位置は問い合わせずに204を返す()
+    {
+        _traffic.Contact = AgvLinkContact.Unconfigured;
+        _traffic.Position = new AgvLinkPositionAnswer.Known(new AgvLinkPosition(B, new Heading(180)));
+        var host = await StartAsync();
+
+        using var response = await host.PositionAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([Agv], _traffic.Contacts);
+        Assert.Empty(_traffic.PositionsAsked);
     }
 
     // ---- 通知 ----
 
     [Fact]
-    public async Task 動作の受信と前進の完了の通知を受けて位置を更新する()
+    public async Task 登録されていないAGVの通知には404を返す()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 0);
-        await _service.MoveAgvAsync(Agv, B, MoveDeadline.None, "test", None);
-        await CommandsAsync(client, 1);
+        _traffic.SenderKind = AgvLinkSender.Unknown;
+        var host = await StartAsync();
 
-        using var received = await NotifyAsync(client, """{ "type": "motionReceived", "number": 2 }""");
-        using var moved = await NotifyAsync(client, """{ "type": "moved", "number": 2, "direction": "forward", "panel": "B" }""");
+        using var notification = await host.NotifyAsync("""{ "type": "battery", "percent": 50 }""", agv: "AGV-X");
 
-        Assert.Equal(HttpStatusCode.NoContent, received.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, moved.StatusCode);
-        Assert.Equal(AgvPosition.At(new PanelId("B"), new Heading(0)), _service.GetAgv(Agv).Position);
+        Assert.Equal(HttpStatusCode.NotFound, notification.StatusCode);
+        Assert.Empty(_traffic.Reports);
+        Assert.Empty(_traffic.Contacts); // 通知では、登録しない
     }
 
     [Fact]
-    public async Task キャリアの高さを測った通知で高さを保存する()
+    public async Task 種類の決まっていないAGVの通知は受けて無視する()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("T", 0);
-        await _service.LowerCarrierAsync(Agv, "test", None);
-        await CommandsAsync(client, 1);
+        _traffic.SenderKind = AgvLinkSender.Unconfigured;
+        var host = await StartAsync();
 
-        using var response = await NotifyAsync(client, """{ "type": "carrierHeightMeasured", "number": 2, "heightMm": 135 }""");
+        using var notification = await host.NotifyAsync("""{ "type": "battery", "percent": 50 }""");
+        using var unreadable = await host.NotifyAsync("not json");
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(135, Assert.IsType<CarrierHeightSetting>(_map.CarrierHeightOf(T)).HeightMm);
+        Assert.Equal(HttpStatusCode.NoContent, notification.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, unreadable.StatusCode); // 中身は読まない
+        Assert.Empty(_traffic.Reports);
+        Assert.Empty(_alerts.Unreadable);
     }
 
-    [Fact]
-    public async Task エラーの通知を受けて緊急停止中にする()
+    /// <summary>通知の JSON と、交通整理に渡す形。</summary>
+    public static TheoryData<string, AgvReport> Notifications => new()
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 0);
+        { """{ "type": "motionReceived", "number": 2 }""", new AgvMotionReceivedReport(2) },
+        { """{ "type": "moved", "number": 2, "direction": "forward", "panel": "B" }""", new AgvMovedReport(2, AgvMoveDirection.Forward, new PanelId("B")) },
+        { """{ "type": "moved", "number": 3, "direction": "backward", "panel": "A" }""", new AgvMovedReport(3, AgvMoveDirection.Backward, new PanelId("A")) },
+        { """{ "type": "rotated", "number": 9, "heading": 90 }""", new AgvRotatedReport(9, new Heading(90)) },
+        { """{ "type": "carrierLowered", "number": 2 }""", new AgvCarrierLoweredReport(2) },
+        { """{ "type": "carrierRaised", "number": 3 }""", new AgvCarrierRaisedReport(3) },
+        { """{ "type": "carrierHeightMeasured", "number": 2, "heightMm": 135 }""", new AgvCarrierHeightMeasuredReport(2, 135) },
+        { """{ "type": "alarmCleared", "number": 3 }""", new AgvAlarmClearedReport(3) },
+        { """{ "type": "positionResetCompleted", "number": 1 }""", new AgvPositionResetCompletedReport(1) },
+        { """{ "type": "battery", "percent": 57 }""", new AgvBatteryReport(57) },
+        { """{ "type": "battery", "percent": 57, "charging": true }""", new AgvBatteryReport(57) { Charging = AgvChargingReport.Charging } },
+        { """{ "type": "battery", "percent": 57, "charging": false }""", new AgvBatteryReport(57) { Charging = AgvChargingReport.NotCharging } },
+        { """{ "type": "battery", "percent": 0 }""", new AgvBatteryReport(0) },
+        { """{ "type": "battery", "percent": 100 }""", new AgvBatteryReport(100) },
+        { """{ "type": "error", "kind": "bumperPressed" }""", new AgvErrorReport(AgvReportedError.BumperPressed) },
+    };
 
-        using var response = await NotifyAsync(client, """{ "type": "error", "kind": "bumperPressed" }""");
+    [Theory]
+    [MemberData(nameof(Notifications))]
+    public async Task 通知を種類ごとに交通整理の形に写して渡し204を返す(string json, AgvReport expected)
+    {
+        var host = await StartAsync();
+
+        using var response = await host.NotifyAsync(json);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(AgvState.EmergencyStopped, _service.GetAgv(Agv).State);
-    }
-
-    [Fact]
-    public async Task 位置がずれた可能性のあるエラーの通知を受けて異常にする()
-    {
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 0);
-
-        using var response = await NotifyAsync(client, """{ "type": "error", "kind": "crossMissed" }""");
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(AgvState.Error, _service.GetAgv(Agv).State);
-    }
-
-    [Fact]
-    public async Task 充電残量の通知を受けて知らせる()
-    {
-        var client = await StartAsync();
-
-        using var response = await NotifyAsync(client, """{ "type": "battery", "percent": 57 }""");
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(57, Assert.Single(_events.Published.OfType<AgvBatteryChanged>()).Percent);
+        Assert.Equal([(Agv, expected)], _traffic.Reports);
+        Assert.Empty(_alerts.Unreadable);
     }
 
     [Theory]
     [InlineData("""{ "type": "battery", "percent": 57, "charging": true }""", AgvChargingReport.Charging)]
     [InlineData("""{ "type": "battery", "percent": 57, "charging": false }""", AgvChargingReport.NotCharging)]
     [InlineData("""{ "type": "battery", "percent": 57 }""", AgvChargingReport.NotReported)]
-    public async Task 充電残量の通知に添えた充電しているかを交通整理が持つ(string json, AgvChargingReport expected)
+    public async Task 充電残量の通知に添えた充電しているかを交通整理に渡す(string json, AgvChargingReport expected)
     {
-        var client = await StartAsync();
+        var host = await StartAsync();
 
-        using var response = await NotifyAsync(client, json);
+        using var response = await host.NotifyAsync(json);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(expected, _service.GetAgv(Agv).ChargingReport);
+        Assert.Equal(expected, Assert.IsType<AgvBatteryReport>(Assert.Single(_traffic.Reports).Report).Charging);
+    }
+
+    /// <summary>エラーの通知の kind の名前と、交通整理に渡す種類（docs/agv-protocol.md）。</summary>
+    private static readonly (string Kind, AgvReportedError Error)[] ErrorKindTable =
+    [
+        ("crossMissed", AgvReportedError.CrossMissed),
+        ("crossFalselyDetected", AgvReportedError.CrossFalselyDetected),
+        ("bumperPressed", AgvReportedError.BumperPressed),
+        ("communicationLost", AgvReportedError.CommunicationLost),
+        ("batteryDepleted", AgvReportedError.BatteryDepleted),
+        ("motorDriverError", AgvReportedError.MotorDriverError),
+        ("hardwareError", AgvReportedError.HardwareError),
+        ("serverRequestedStop", AgvReportedError.ServerRequestedStop),
+    ];
+
+    public static TheoryData<string, AgvReportedError> ErrorKinds => [.. ErrorKindTable.Select(row => (row.Kind, row.Error))];
+
+    [Theory]
+    [MemberData(nameof(ErrorKinds))]
+    public async Task エラーの通知のkindを名前ごとにエラーの種類に写して渡す(string kind, AgvReportedError expected)
+    {
+        var host = await StartAsync();
+
+        using var response = await host.NotifyAsync($$"""{ "type": "error", "kind": "{{kind}}" }""");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([(Agv, new AgvErrorReport(expected))], _traffic.Reports);
     }
 
     [Fact]
-    public async Task アラームクリアと位置リセットの完了の通知を受ける()
+    public void AGVが通知してくるエラーの種類はすべてkindの表にある()
     {
-        var client = await StartAsync();
-        await _service.ResetPositionAsync(Agv, new Pose("A", 0), None);
-        await CommandsAsync(client, -1);
-
-        using var reset = await NotifyAsync(client, """{ "type": "positionResetCompleted", "number": 1 }""");
-        await _service.EmergencyStopAsync(Agv, None);
-        await _service.ClearAlarmAsync(Agv, None);
-        await CommandsAsync(client, 1);
-        using var cleared = await NotifyAsync(client, """{ "type": "alarmCleared", "number": 3 }""");
-
-        Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
-        Assert.Equal(AgvState.Idle, _service.GetAgv(Agv).State);
-    }
-
-    [Fact]
-    public async Task 回転の完了の通知を受ける()
-    {
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 0);
-
-        using var response = await NotifyAsync(client, """{ "type": "rotated", "number": 9, "heading": 90 }""");
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode); // 送っていない番号なので、受け付けずにログに残すだけ
+        // 種類を足したら、上の表に行を足す（その行は、通信の形の表に名前がないと落ちる）
+        Assert.Equal(Enum.GetValues<AgvReportedError>().Order(), ErrorKindTable.Select(row => row.Error).Order());
+        Assert.All(ErrorKindTable, row => Assert.Equal(new AgvErrorReport(row.Error), AgvMessages.ParseNotification($$"""{ "type": "error", "kind": "{{row.Kind}}" }""")));
     }
 
     [Theory]
@@ -461,13 +402,13 @@ public sealed class AgvEndpointsTests : IAsyncDisposable
     [InlineData("""{ "type": "battery", "percent": 57, "charging": "yes" }""")]
     public async Task 形式が読めない通知には400を返す(string json)
     {
-        var client = await StartAsync();
-        await ReadyAtAsync("A", 0);
+        var host = await StartAsync();
 
-        using var response = await NotifyAsync(client, json);
+        using var response = await host.NotifyAsync(json);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var alert = Assert.Single(_alerts.Unreadable); // 受け付けず、ログに残して知らせる
         Assert.Equal((new AgvSerialNumber("AG0001"), json), (alert.Agv, alert.Body));
+        Assert.Empty(_traffic.Reports); // 交通整理には渡さない
     }
 }
