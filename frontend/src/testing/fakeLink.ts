@@ -2,27 +2,32 @@ import type { HistoryPage } from '../features/tool/api/consumableHistory';
 import type { CommandResult } from '../shared/api/postCommand';
 import type { ConnectionState, ServerHandlers, ServerLink, SnapshotKind } from '../app/realtime/link';
 import type { AgvId } from '../features/fleet/agv';
+import { handlerName, snapshotHandler, snapshotKinds, type SnapshotTypes } from '../app/realtime/snapshotKinds';
 import type { AgvCommand, AgvCommandResult } from '../features/fleet/api/agvCommands';
-import type { AgvsSnapshot } from '../features/fleet/api/agvSnapshots';
-import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
-import type { EquipmentStatusSnapshot } from '../features/tool/api/equipmentStatus';
-import type { TransportsSnapshot } from '../features/dispatch/api/transportsSnapshot';
-import type { ConsumablesSnapshot } from '../features/tool/api/consumablesSnapshot';
-import type { ConfigurationCommand, ConfigurationResult, ConfigurationSnapshot } from '../features/tool/api/configurationSnapshot';
+import type { ConfigurationCommand, ConfigurationResult } from '../features/tool/api/configurationSnapshot';
 import type { MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../features/routing/api/mapDraft';
 import type { MapDraft } from '../features/routing/mapEdit';
 import { demoMapDraft } from '../app/demo/demo';
-import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../features/fleet/api/fleetSnapshot';
+import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../features/fleet/api/fleetSnapshot';
 import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
-import type { MessagesSnapshot } from '../features/alarm/api/messages';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
-import type { WorkCommand, WorkResult, WorksSnapshot } from '../features/work/api/worksSnapshot';
+import type { WorkCommand, WorkResult } from '../features/work/api/worksSnapshot';
 
 type Command = 'start' | 'stop';
 
+/** 種類ごとに、様子が届いたことにする関数（emitSystemStatus、emitAgvs …。種類は snapshotKinds.ts の表）。 */
+type SnapshotEmitters = { readonly [K in SnapshotKind as `emit${Capitalize<K>}`]: (snapshot: SnapshotTypes[K]) => void };
+
+const emitterName = (kind: SnapshotKind) => `emit${handlerName(kind).slice('on'.length)}`;
+
+/** つないだときに、すぐ送る様子（運転状態だけは status の名前。ServerView と同じ）。 */
+type InitialSnapshots = { readonly status?: SystemStatusSnapshot } & { readonly [K in Exclude<SnapshotKind, 'systemStatus'>]?: SnapshotTypes[K] };
+
+const initialOf = (initial: InitialSnapshots, kind: SnapshotKind): SnapshotTypes[SnapshotKind] | undefined => (kind === 'systemStatus' ? initial.status : initial[kind]);
+
 /** テストと Storybook で使う、偽物のつながり。届くものを手で送り、送られた操作を覚える。 */
-export interface FakeLink extends ServerLink {
+export interface FakeLink extends ServerLink, SnapshotEmitters {
   /** 送られた操作。 */
   readonly sent: readonly Command[];
   /** AGV へ送られた操作。 */
@@ -42,16 +47,6 @@ export interface FakeLink extends ServerLink {
   /** 返さずにおいた操作の結果を返す。 */
   release(): void;
   emitConnection(state: ConnectionState): void;
-  emitSystemStatus(snapshot: SystemStatusSnapshot): void;
-  emitAgvs(snapshot: AgvsSnapshot): void;
-  emitMessages(snapshot: MessagesSnapshot): void;
-  emitMap(snapshot: MapSnapshot): void;
-  emitEquipment(snapshot: EquipmentStatusSnapshot): void;
-  emitTransports(snapshot: TransportsSnapshot): void;
-  emitConsumables(snapshot: ConsumablesSnapshot): void;
-  emitFleet(snapshot: FleetSnapshot): void;
-  emitConfiguration(snapshot: ConfigurationSnapshot): void;
-  emitWorks(snapshot: WorksSnapshot): void;
   /** ワークへ送られた操作。 */
   readonly workCommands: readonly WorkCommand[];
   /** ワークの操作の結果を決める（既定は saved）。 */
@@ -108,19 +103,7 @@ export interface FakeLink extends ServerLink {
  * 偽物のつながりを作る。
  * @param initial つないだときに、すぐ送るもの（Storybook で、つながった形を見るため）。
  */
-export function createFakeLink(initial?: {
-  readonly connection: ConnectionState;
-  readonly status?: SystemStatusSnapshot;
-  readonly agvs?: AgvsSnapshot;
-  readonly messages?: MessagesSnapshot;
-  readonly map?: MapSnapshot;
-  readonly equipment?: EquipmentStatusSnapshot;
-  readonly transports?: TransportsSnapshot;
-  readonly consumables?: ConsumablesSnapshot;
-  readonly fleet?: FleetSnapshot;
-  readonly configuration?: ConfigurationSnapshot;
-  readonly works?: WorksSnapshot;
-}): FakeLink {
+export function createFakeLink(initial?: { readonly connection: ConnectionState } & InitialSnapshots): FakeLink {
   let handlers: ServerHandlers | null = null;
   let result: CommandResult = 'ok';
   let holding = false;
@@ -174,6 +157,10 @@ export function createFakeLink(initial?: {
   let mapPublish: MapPublishOutcome = { result: 'published', version: 2, agvs: [] };
   let configurationResult: ConfigurationResult = 'saved';
   let workResult: WorkResult = 'saved';
+
+  const emitters = Object.fromEntries(
+    snapshotKinds.map((kind) => [emitterName(kind), (snapshot: never) => handlers && snapshotHandler(handlers, kind)(snapshot)]),
+  ) as unknown as SnapshotEmitters;
 
   const operateConsumables = (command: ConsumableCommand): Promise<ConsumableCommandResult> => {
     consumableCommands.push(command);
@@ -322,35 +309,11 @@ export function createFakeLink(initial?: {
       handlers = h;
       if (initial) {
         h.onConnection(initial.connection);
-        if (initial.status) {
-          h.onSystemStatus(initial.status);
-        }
-        if (initial.agvs) {
-          h.onAgvs(initial.agvs);
-        }
-        if (initial.messages) {
-          h.onMessages(initial.messages);
-        }
-        if (initial.map) {
-          h.onMap(initial.map);
-        }
-        if (initial.equipment) {
-          h.onEquipment(initial.equipment);
-        }
-        if (initial.transports) {
-          h.onTransports(initial.transports);
-        }
-        if (initial.consumables) {
-          h.onConsumables(initial.consumables);
-        }
-        if (initial.fleet) {
-          h.onFleet(initial.fleet);
-        }
-        if (initial.configuration) {
-          h.onConfiguration(initial.configuration);
-        }
-        if (initial.works) {
-          h.onWorks(initial.works);
+        for (const kind of snapshotKinds) {
+          const snapshot = initialOf(initial, kind);
+          if (snapshot) {
+            snapshotHandler(h, kind)(snapshot as never);
+          }
         }
       }
       return () => {
@@ -376,36 +339,7 @@ export function createFakeLink(initial?: {
     emitConnection(state) {
       handlers?.onConnection(state);
     },
-    emitSystemStatus(snapshot) {
-      handlers?.onSystemStatus(snapshot);
-    },
-    emitAgvs(snapshot) {
-      handlers?.onAgvs(snapshot);
-    },
-    emitMessages(snapshot) {
-      handlers?.onMessages(snapshot);
-    },
-    emitMap(snapshot) {
-      handlers?.onMap(snapshot);
-    },
-    emitEquipment(snapshot) {
-      handlers?.onEquipment(snapshot);
-    },
-    emitTransports(snapshot) {
-      handlers?.onTransports(snapshot);
-    },
-    emitConsumables(snapshot) {
-      handlers?.onConsumables(snapshot);
-    },
-    emitFleet(snapshot) {
-      handlers?.onFleet(snapshot);
-    },
-    emitConfiguration(snapshot) {
-      handlers?.onConfiguration(snapshot);
-    },
-    emitWorks(snapshot) {
-      handlers?.onWorks(snapshot);
-    },
+    ...emitters,
     emitUnreadable(kind) {
       handlers?.onUnreadable(kind);
     },

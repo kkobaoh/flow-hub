@@ -2,20 +2,14 @@ import type { HistoryPage } from '../../features/tool/api/consumableHistory';
 import type { CommandResult } from '../../shared/api/postCommand';
 import type { AgvId } from '../../features/fleet/agv';
 import type { AgvCommand, AgvCommandResult } from '../../features/fleet/api/agvCommands';
-import type { AgvsSnapshot } from '../../features/fleet/api/agvSnapshots';
-import type { MapSnapshot } from '../../features/routing/api/mapSnapshot';
-import type { EquipmentStatusSnapshot } from '../../features/tool/api/equipmentStatus';
-import type { TransportsSnapshot } from '../../features/dispatch/api/transportsSnapshot';
-import type { ConsumablesSnapshot } from '../../features/tool/api/consumablesSnapshot';
-import type { ConfigurationCommand, ConfigurationResult, ConfigurationSnapshot } from '../../features/tool/api/configurationSnapshot';
+import type { ConfigurationCommand, ConfigurationResult } from '../../features/tool/api/configurationSnapshot';
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../features/routing/api/mapDraft';
 import type { MapDraft } from '../../features/routing/mapEdit';
-import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult, FleetSnapshot } from '../../features/fleet/api/fleetSnapshot';
+import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../features/fleet/api/fleetSnapshot';
 import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../../features/tool/api/consumableCommands';
-import type { MessagesSnapshot } from '../../features/alarm/api/messages';
-import type { SystemStatusSnapshot } from '../../features/system/systemStatus';
-import type { WorkCommand, WorkResult, WorksSnapshot } from '../../features/work/api/worksSnapshot';
+import type { WorkCommand, WorkResult } from '../../features/work/api/worksSnapshot';
+import type { SnapshotReceiver } from './snapshotKinds';
 
 /**
  * サーバーとのつながりの様子。
@@ -25,25 +19,15 @@ import type { WorkCommand, WorkResult, WorksSnapshot } from '../../features/work
  */
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
-/** サーバーから届くものを受け取る。 */
-/** サーバーから届く様子の種類。 */
-export type SnapshotKind = 'systemStatus' | 'agvs' | 'messages' | 'map' | 'equipment' | 'transports' | 'consumables' | 'fleet' | 'configuration' | 'works';
+export type { SnapshotKind } from './snapshotKinds';
 
-export interface ServerHandlers {
+/**
+ * サーバーから届くものを受け取る。つながりの様子と、様子の種類ごとの受け取り口（onSystemStatus、onAgvs …。
+ * 種類は snapshotKinds.ts の表）と、使えなかった様子の知らせ。
+ */
+export type ServerHandlers = SnapshotReceiver & {
   readonly onConnection: (state: ConnectionState) => void;
-  readonly onSystemStatus: (snapshot: SystemStatusSnapshot) => void;
-  readonly onAgvs: (snapshot: AgvsSnapshot) => void;
-  readonly onMessages: (snapshot: MessagesSnapshot) => void;
-  readonly onMap: (snapshot: MapSnapshot) => void;
-  readonly onEquipment: (snapshot: EquipmentStatusSnapshot) => void;
-  readonly onTransports: (snapshot: TransportsSnapshot) => void;
-  readonly onConsumables: (snapshot: ConsumablesSnapshot) => void;
-  readonly onFleet: (snapshot: FleetSnapshot) => void;
-  readonly onConfiguration: (snapshot: ConfigurationSnapshot) => void;
-  readonly onWorks: (snapshot: WorksSnapshot) => void;
-  /** 届いた様子の形が正しくなくて、使えなかった（前の様子のまま。画面で「最新ではない」と知らせる）。 */
-  readonly onUnreadable: (kind: SnapshotKind) => void;
-}
+};
 
 /**
  * 画面とサーバーのつながり（ポート）。本物は SignalR と HTTP（signalRLink.ts）、テストと Storybook は偽物（fakeLink.ts）。
