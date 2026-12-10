@@ -106,13 +106,14 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_pending.Remove(transport, out var found))
+            if (!_pending.TryGetValue(transport, out var found))
             {
                 return _completed.Contains(transport) ? WorkTransferReportResult.AlreadyReported : WorkTransferReportResult.NotGranted;
             }
 
+            // 所在を書けてから、許可の覚えを消して完了を覚える。書けなければ（例外）、覚えはそのままにし、配車にも伝えない。
+            // 許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱う（消耗品の管理と同じ。docs/domain.md「受け渡しの完了を DB に残せなかったとき」）
             pending = found;
-            _completed.Add(transport);
             if (transferred != pending.Work)
             {
                 // 約束と違うワークが届いた。推測で直さず、約束したワークを所在不明にする（基本の原則2）
@@ -129,6 +130,9 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
                 }).ConfigureAwait(false);
                 result = WorkTransferReportResult.Recorded;
             }
+
+            _pending.Remove(transport);
+            _completed.Add(transport);
         }
         finally
         {

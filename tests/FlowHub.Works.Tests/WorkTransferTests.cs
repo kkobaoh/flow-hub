@@ -449,6 +449,43 @@ public class WorkTransferTests
     }
 
     [Fact]
+    public async Task 完了の所在を残せなければ失敗を返し配車に伝えず同じ完了がもう一度届いたらはじめから扱う()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        f.Repository.FailSaves = true;
+
+        await Assert.ThrowsAsync<IOException>(() => f.Transfers.ReportTransferCompletedAsync(T1, W2, Token));
+
+        Assert.Equal(new OnLoader(Ld1), Work(f, W2).Location);
+        Assert.Empty(f.Dispatching.Completed);
+
+        f.Repository.FailSaves = false;
+        var again = await f.Transfers.ReportTransferCompletedAsync(T1, W2, Token);
+
+        Assert.Equal(WorkTransferReportResult.Recorded, again);
+        Assert.Equal(new InAgv(T1), Work(f, W2).Location);
+        Assert.Equal([T1], f.Dispatching.Completed);
+        Assert.Single(f.Gateway.Grants); // 許可は出したまま（出し直さない）
+    }
+
+    [Fact]
+    public async Task 約束と違うIDの所在不明を残せなければ同じ完了がもう一度届いたらはじめから扱う()
+    {
+        var f = await SetupAsync();
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+        f.Repository.FailSaves = true;
+
+        await Assert.ThrowsAsync<IOException>(() => f.Transfers.ReportTransferCompletedAsync(T1, new WorkId("W-X"), Token));
+
+        Assert.Empty(f.Events.Published.OfType<WorkTransferMismatched>());
+        f.Repository.FailSaves = false;
+        Assert.Equal(WorkTransferReportResult.IdMismatched, await f.Transfers.ReportTransferCompletedAsync(T1, new WorkId("W-X"), Token));
+        Assert.Equal(new WorkLocationUnknown(WorkLostReason.IdMismatch), Work(f, W2).Location);
+        Assert.Single(f.Events.Published.OfType<WorkTransferMismatched>());
+    }
+
+    [Fact]
     public async Task 約束と違うIDが届いたら約束したワークを所在不明にして予約を解き配車には伝えて知らせる()
     {
         var f = await SetupAsync();
