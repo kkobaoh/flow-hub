@@ -428,7 +428,7 @@ classDiagram
 
 | イベント | いつ出すか | だれが受けるか |
 |---|---|---|
-| `WorkWaitingChanged` | 運ぶのを待っているワークか知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、ID を直した、所在を直した、予約を解いた、所在不明にした、ワークを外した） | ワークの搬送計画（選び直す） |
+| `WorkWaitingChanged` | 運ぶのを待っているワークか知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、ID を直した、所在を直した、予約を解いた、所在不明にした（そのワークが記録にあったときだけ）、ワークを外した） | ワークの搬送計画（選び直す） |
 | `WorkRemoved` | ワークを記録から外した（取り出された、人が取り除いた）。外す前の所在を添える | ワークの搬送計画（積む前の搬送を取りやめる） |
 | `WorkGivenTemporaryId` | 入庫したワークに仮の ID を付けた | 組み立て（画面とログ） |
 | `LoaderOverfilled` | 置ける数を超えて入庫した（知らせを正として受け付けた） | 組み立て |
@@ -442,6 +442,7 @@ classDiagram
 | `LoaderRegistrationDiverged` | ローダーの登録と設定が、ずれたまま残った | 組み立て |
 
 - イベントの `CorrelationId` は、`work:…`、`device:…`、`loader:…`、`transport:…`、`work-entry:…` の形の文字です。
+- 1つの入庫で `WorkGivenTemporaryId` と `LoaderOverfilled` を両方出すときは、同じ相関 ID（`work-entry:…`）で、イベント ID は別々にします。
 - 画面で知らせる文は、組み立て（`FlowHub.Api` の `Subscriptions.cs`）の購読者が作ります。
 
 ## DB のテーブル（スキーマ works）

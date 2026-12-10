@@ -447,18 +447,29 @@ public class WorkLedgerRulesTests
     }
 
     [Fact]
-    public void 所在不明にすると予約を解きワークがなくても待っているワークが変わったと知らせる()
+    public void 所在不明にすると予約を解き待っているワークが変わったと知らせる()
     {
         var current = Ledger(Designated(W1, new InAgv(new TransportId(1)))) with { Reservations = [new WorkReservation(W1, WorkAcceptor.Device(Fr1))] };
 
         var lost = WorkMovements.MarkLost(current, W1, WorkLostReason.TransferInterrupted);
-        var missing = WorkMovements.MarkLost(current, W2, WorkLostReason.TransferInterrupted);
 
+        Assert.True(lost.Result);
         Assert.Equal(new WorkLocationUnknown(WorkLostReason.TransferInterrupted), Assert.Single(lost.Next.Works).Location);
         Assert.Empty(lost.Next.Reservations);
         Assert.Equal([new LedgerNotice.WaitingChanged("work:W-1")], lost.Notices);
+    }
+
+    [Fact]
+    public void 所在不明にするワークがなければ何もせず知らせない()
+    {
+        var current = Ledger(Designated(W1, new InAgv(new TransportId(1)))) with { Reservations = [new WorkReservation(W1, WorkAcceptor.Device(Fr1))] };
+
+        var missing = WorkMovements.MarkLost(current, W2, WorkLostReason.TransferInterrupted);
+
+        Assert.False(missing.Result);
+        Assert.Same(current, missing.Next);
         Assert.Empty(missing.Writes);
-        Assert.Equal([new LedgerNotice.WaitingChanged("work:W-2")], missing.Notices);
+        Assert.Empty(missing.Notices);
     }
 
     [Theory]

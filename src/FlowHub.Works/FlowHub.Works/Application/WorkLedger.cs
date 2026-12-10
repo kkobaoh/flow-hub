@@ -255,16 +255,16 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
                 await PublishAsync(new WorkWaitingChanged(EventMetadata.Start(correlation, timeProvider))).ConfigureAwait(false);
                 break;
             case LedgerNotice.Entered entered:
-                // 仮の ID と、置ける数を超えたことは、1つの入庫のきっかけとして同じメタデータで出す
-                var metadata = EventMetadata.Start($"work-entry:{entered.Loader}", timeProvider);
+                // 仮の ID と、置ける数を超えたことは、1つの入庫の流れとして同じ相関 ID で出す（イベント ID は、知らせごとに別々）
+                var entry = $"work-entry:{entered.Loader}";
                 if (entered.Result is WorkEnteredTemporarily temporary)
                 {
-                    await PublishAsync(new WorkGivenTemporaryId(metadata, temporary.Work, entered.Loader, temporary.Reason)).ConfigureAwait(false);
+                    await PublishAsync(new WorkGivenTemporaryId(EventMetadata.Start(entry, timeProvider), temporary.Work, entered.Loader, temporary.Reason)).ConfigureAwait(false);
                 }
 
                 if (entered.Overfilled)
                 {
-                    await PublishAsync(new LoaderOverfilled(metadata, entered.Loader, entered.OnLoader, entered.Capacity)).ConfigureAwait(false);
+                    await PublishAsync(new LoaderOverfilled(EventMetadata.Start(entry, timeProvider), entered.Loader, entered.OnLoader, entered.Capacity)).ConfigureAwait(false);
                 }
 
                 break;

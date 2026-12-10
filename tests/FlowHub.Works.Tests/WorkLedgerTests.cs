@@ -89,6 +89,21 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task 仮のIDと置ける数を超えたことを一度に知らせるときは別々のイベントIDで同じ相関IDにする()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-2")), Token);
+
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+
+        var temporary = Assert.Single(f.Events.Published.OfType<WorkGivenTemporaryId>()).Metadata;
+        var over = Assert.Single(f.Events.Published.OfType<LoaderOverfilled>()).Metadata;
+        Assert.NotEqual(temporary.EventId, over.EventId);
+        Assert.Equal(temporary.CorrelationId, over.CorrelationId);
+    }
+
+    [Fact]
     public async Task 設定のないローダーや登録にないローダーからの入庫は断る()
     {
         var f = await SetupAsync();

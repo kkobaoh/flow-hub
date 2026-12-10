@@ -6,7 +6,7 @@ namespace FlowHub.Works.Domain;
 
 /// <summary>
 /// ワークの受け渡しと加工のリクエストで、所在を変える決まり（副作用のない計算）。docs/domain.md「装置とのやり取り（ワーク）」。
-/// 所在を変えるものは、ワークがなければ何もしない（所在不明にするときの知らせだけは出す）。所在が変わらなくても、保存はする。
+/// 所在を変えるものは、ワークがなければ何もしない（知らせも出さない）。所在が変わらなくても、保存はする。
 /// </summary>
 internal static class WorkMovements
 {
@@ -62,12 +62,14 @@ internal static class WorkMovements
                 : record.Location,
             ReservationAfterMove.Keep);
 
-    /// <summary>所在不明にする（運ばない）。予約は解く（知らせは、ほかのワークが使える）。ワークがなくても、待っているワークが変わったと知らせる。</summary>
-    public static LedgerDecision<bool> MarkLost(WorkLedgerSnapshot current, WorkId work, WorkLostReason reason) =>
-        Move(current, work, _ => new WorkLocationUnknown(reason), ReservationAfterMove.Release) with
-        {
-            Notices = [new LedgerNotice.WaitingChanged($"work:{work}")],
-        };
+    /// <summary>所在不明にする（運ばない）。予約は解く（知らせは、ほかのワークが使える）。待っているワークが変わったと知らせる（ワークがなければ、何もせず知らせない）。</summary>
+    public static LedgerDecision<bool> MarkLost(WorkLedgerSnapshot current, WorkId work, WorkLostReason reason)
+    {
+        var moved = Move(current, work, _ => new WorkLocationUnknown(reason), ReservationAfterMove.Release);
+        return moved.Result
+            ? moved with { Notices = [new LedgerNotice.WaitingChanged($"work:{work}")] }
+            : moved;
+    }
 
     /// <summary>加工のリクエストに使う、そのワークの今の工程のデバイスデータの名前（その装置が今の工程にないか、ワークがなければ null）。</summary>
     public static DeviceDataName? DeviceDataFor(WorkLedgerSnapshot current, WorkId work, DeviceSerialNumber device)
