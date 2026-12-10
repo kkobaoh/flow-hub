@@ -49,7 +49,7 @@ flowchart TB
     Contexts --> DB
 ```
 
-- リクエストを処理したら、後始末（ためたイベントを届けて、画面へ変わった様子を送る）を、すべて `AfterWorkAsync` で行います。画面からの操作（状態を変える頼み）は、結果を先に返してから後始末をします（docs/domain.md「応答時間」）。後始末が失敗したら、ログと画面で知らせます（`AfterWorkFailures`）。イベントを受けた処理（ハンドラー）の失敗（`EventDeliveryException`）は、どの流れの、どのイベントを、どのハンドラーが処理しそこねたかを、1つずつ知らせます。自動ではやり直しません。
+- リクエストを処理したら、後始末（ためたイベントを届けて、画面へ変わった様子を送る）を、すべて `AfterWorkAsync` で行います。画面からの操作（状態を変える頼み）は、結果を先に返してから後始末をします（docs/domain.md「応答時間」）。後始末が失敗したら、ログと画面で知らせます（`AfterWorkFailures`）。イベントを受けた処理（ハンドラー）の失敗（`EventDeliveryException`）は、どの流れの、どのイベントを、どのハンドラーが処理しそこねたかを、1つずつ知らせます。自動ではやり直しません。交通整理と配車のタイマーの処理の失敗も、同じに扱います（組み立てが `AttachTimerFailures` で `AfterWorkFailures.ReportTimerFailureAsync` をつなぎ、どの処理が失敗したかを知らせます）。
 - シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、古い記録を消すタイマーのあとも、同じ後始末を通します。
 - 起動のとき、装置の登録（`EquipmentDatabase`）を先に開き、消耗品の管理（`ConsumablesDatabase`）とワークの管理（`WorksDatabase`。設定と、ワークの記録）に渡します。
 - 外の相手（装置・ステーション・上位システム・ワークの装置とローダー）のポートの実装は、組み立てが「外の相手の組」（`IExternalPartners`）からだけ受け取ります（下の「仮の相手」）。
@@ -207,7 +207,9 @@ classDiagram
         loaders・recipes
     }
     class AfterWorkFailures {
-        <<後始末の失敗を、ログと画面で知らせる>>
+        <<後始末とタイマーの処理の失敗を、ログと画面で知らせる>>
+        RunAsync(後始末)
+        ReportTimerFailureAsync(処理, 例外)
     }
 
     FlowHubSystem --> FlowHubSettings
@@ -297,7 +299,7 @@ classDiagram
 | `Composition/MapPublisher.cs` | `MapPublisher` | マップの下書きを検証して公開する（停止中で、走っている AGV がなく、装置・ステーション・ローダーの受け渡しパネルと AGV のいるパネルがあるときだけ。受け渡しパネルの確かめは、副作用のない `MapPublishRules`） |
 | `Composition/OutdatedMapWarning.cs` | `OutdatedMapWarning` | 起動のときに読み直した版のマップが、今の検証の決まりに合わないことを、ログと画面で知らせる |
 | `Composition/HistoryPurger.cs` | `HistoryPurger` | 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す |
-| `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗を、ログと画面で知らせる |
+| `Composition/AfterWorkFailures.cs` | `AfterWorkFailures` | 後始末の失敗と、交通整理・配車のタイマーの処理の失敗を、ログと画面で知らせる |
 | `Composition/IExternalPartners.cs` | `IExternalPartners`・`ExternalPartnerTargets` | 外の相手の組（ポートの実装、知らせる先のつなぎ、起動の知らせ、知らせ終えるまで待つ。下の「仮の相手」） |
 | `Composition/SimulatedPartners.cs` | `SimulatedPartners` | 仮の相手の組（`EquipmentSimulator`・`WorkEquipmentSimulator`・`TransferGatewayRouter`・`ConsumablesSimulationTarget` をまとめる） |
 | `Composition/TransferGatewayRouter.cs` | `TransferGatewayRouter` | 受け渡しの許可を、中身で消耗品とワークの仮の相手へ振り分ける |

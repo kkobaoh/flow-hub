@@ -52,6 +52,26 @@ internal static partial class AfterWorkFailures
         }
     }
 
+    /// <summary>
+    /// タイマーの処理（交通整理の緊急停止・充電・待ちの輪の見張り、配車の受け渡しが終わらないかの確かめ）の失敗を、ログに残して画面で知らせる。
+    /// イベントを受けた処理の失敗と同じに扱う：自動ではやり直さず、どの処理が失敗したかを知らせて、人が確かめて直す（基本の原則2・5）。
+    /// 失敗したところまでの状態は戻さない。
+    /// </summary>
+    /// <param name="work">どの処理か（タイマーをかけたコンテキストが決めた、人が読む名前。流れの ID を含むことがある）。</param>
+    public static async Task ReportTimerFailureAsync(string work, Exception exception, INoticeBoard notices, ILogger logger)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(work);
+        ArgumentNullException.ThrowIfNull(exception);
+        ArgumentNullException.ThrowIfNull(notices);
+        ArgumentNullException.ThrowIfNull(logger);
+        LogTimerFailed(logger, exception, work);
+        await notices.PostAsync(
+            "タイマーの処理に失敗しました",
+            $"時間で動く処理（{work}）に失敗しました。自動ではやり直しません。搬送の一覧と、AGV の様子を確かめて、直してください。くわしくはログを見てください。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports),
+            CancellationToken.None).ConfigureAwait(false);
+    }
+
     /// <summary>イベントを届けたときの失敗を探す（ほかの失敗とまとめて包まれていても）。なければ null。</summary>
     private static EventDeliveryException? FindDeliveryFailure(Exception exception) =>
         exception switch
@@ -66,4 +86,7 @@ internal static partial class AfterWorkFailures
 
     [LoggerMessage(Level = LogLevel.Error, Message = "知らせ {EventName} を受けた処理 {HandlerName} に失敗しました。自動ではやり直しません。CorrelationId={CorrelationId}")]
     private static partial void LogHandlingFailed(ILogger logger, Exception exception, string eventName, string handlerName, string correlationId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "タイマーの処理 {Work} に失敗しました。自動ではやり直しません。")]
+    private static partial void LogTimerFailed(ILogger logger, Exception exception, string work);
 }

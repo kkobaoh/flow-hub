@@ -47,6 +47,22 @@ public class AfterWorkFailuresTests
     }
 
     [Fact]
+    public async Task タイマーの処理が失敗したらどの処理かをログに残し画面で知らせる()
+    {
+        var notices = InMemoryNotices.Create(Time);
+        var logs = new RecordingLoggerProvider();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+
+        await AfterWorkFailures.ReportTimerFailureAsync("受け渡しが終わらないかの確かめ（transport:3）", new InvalidOperationException("公開できない"), notices, factory.CreateLogger("test"));
+
+        var notice = Assert.Single(notices.Recent);
+        Assert.Equal("タイマーの処理に失敗しました", notice.Title);
+        Assert.Contains("受け渡しが終わらないかの確かめ（transport:3）", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("自動ではやり直しません", notice.Detail, StringComparison.Ordinal);
+        Assert.Single(logs.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("transport:3", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task 後始末が成功したら何も知らせない()
     {
         var notices = InMemoryNotices.Create(Time);
