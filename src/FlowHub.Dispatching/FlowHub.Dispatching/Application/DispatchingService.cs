@@ -1,4 +1,4 @@
-using FlowHub.BuildingBlocks;
+﻿using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Domain;
 using FlowHub.Map;
@@ -143,7 +143,7 @@ public sealed class DispatchingService(
         _gate.Wait();
         try
         {
-            (_agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。")).Carrier = carrier;
+            (_agvs.TryGetValue(id, out var agv) ? agv : throw new InvalidOperationException($"{id} は登録されていません。")).ChangeCarrier(carrier);
         }
         finally
         {
@@ -161,8 +161,7 @@ public sealed class DispatchingService(
         try
         {
             var agv = _agvs.TryGetValue(id, out var found) ? found : throw new InvalidOperationException($"{id} は登録されていません。");
-            agv.Policy = policy;
-            agv.Charging.ChangePolicy(policy);
+            agv.ChangePolicy(policy);
         }
         finally
         {
@@ -467,7 +466,7 @@ public sealed class DispatchingService(
             return;
         }
 
-        if (Agv(id).Charging.State is ChargingState.SeekingPort or ChargingState.WaitingForPort)
+        if (Agv(id).Charging.IsLookingForPort)
         {
             await SeekChargingPortAsync(id, cancellationToken).ConfigureAwait(false);
         }
@@ -520,7 +519,7 @@ public sealed class DispatchingService(
             await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
             foreach (var (id, agv) in _agvs.ToArray())
             {
-                if (agv.Charging.State is ChargingState.SeekingPort or ChargingState.WaitingForPort)
+                if (agv.Charging.IsLookingForPort)
                 {
                     await SeekChargingPortAsync(id, cancellationToken).ConfigureAwait(false);
                 }
@@ -805,7 +804,6 @@ public sealed class DispatchingService(
                     break;
 
                 case NotifyCompleted completed:
-                    Agv(transport.AssignedAgv!).Loaded = request.CargoRemains; // 降ろした（一部だけなら、まだ積んだまま）
                     if (request.LoadedBy is { } loadedBy && !request.CargoRemains)
                     {
                         _cargoHolders.Remove(loadedBy);
@@ -813,7 +811,8 @@ public sealed class DispatchingService(
 
                     RememberFinished(completed.Transport);
                     await PublishAsync(correlationId, m => new TransportCompleted(m, completed.Transport, request.Requester), cancellationToken).ConfigureAwait(false);
-                    await OnTransportFinishedAsync(transport.AssignedAgv!, cancellationToken).ConfigureAwait(false);
+                    // 降ろした（一部だけなら、まだ積んだまま）
+                    await OnTransportFinishedAsync(transport.AssignedAgv!, stillLoaded: request.CargoRemains, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case StopAgv stop:
@@ -823,13 +822,12 @@ public sealed class DispatchingService(
                 case NotifyCanceled canceled:
                     RememberFinished(canceled.Transport);
                     await PublishAsync(correlationId, m => new TransportCanceled(m, canceled.Transport, request.Requester, canceled.Agv, canceled.Loaded, canceled.CargoLost), cancellationToken).ConfigureAwait(false);
-                    Agv(canceled.Agv).Loaded = canceled.Loaded;
                     if (canceled.Loaded && request.LoadedBy is null)
                     {
                         _cargoHolders[canceled.Transport] = canceled.Agv; // AGV 自身が搬送元の搬送なら、最初に積んだ搬送のまま
                     }
 
-                    await OnTransportFinishedAsync(canceled.Agv, cancellationToken).ConfigureAwait(false);
+                    await OnTransportFinishedAsync(canceled.Agv, stillLoaded: canceled.Loaded, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case NotifyInterrupted interrupted:
@@ -894,10 +892,10 @@ public sealed class DispatchingService(
     /// <summary>
     /// 搬送を終えた。充電を待っていたなら充電に向かわせ、割り当てをやり直す。
     /// </summary>
-    private async Task OnTransportFinishedAsync(AgvSerialNumber id, CancellationToken cancellationToken)
+    private async Task OnTransportFinishedAsync(AgvSerialNumber id, bool stillLoaded, CancellationToken cancellationToken)
     {
         var agv = Agv(id);
-        agv.Active = null;
+        agv.FinishTransport(stillLoaded);
         traffic.SetHasTransport(id, false); // 搬送がなくなったので、通り道を塞いでいたら、どかしてよい
         var decision = agv.Charging.OnTransportFinished(SituationOf(id));
         await OnChargingDecisionAsync(id, decision, cancellationToken).ConfigureAwait(false);
@@ -982,7 +980,7 @@ public sealed class DispatchingService(
 
         foreach (var assignment in assignments)
         {
-            Agv(assignment.Transport.AssignedAgv!).Active = assignment.Transport;
+            Agv(assignment.Transport.AssignedAgv!).Assign(assignment.Transport, assignment.Released);
             // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
             traffic.SetHasTransport(assignment.Transport.AssignedAgv!, true);
             if (assignment.Released is { } released)

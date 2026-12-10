@@ -8,23 +8,71 @@ namespace FlowHub.Dispatching.Domain;
 /// <summary>
 /// 登録した AGV ごとの、配車の情報（キャリアの種類、充電の値と様子、割り当てている搬送、ものを積んだまま止まっているか）。
 /// </summary>
-internal sealed class AgvDispatch(AgvSerialNumber id, CarrierTypeId carrier, ChargingPolicy policy, AgvCharging charging)
+internal sealed class AgvDispatch
 {
-    public AgvSerialNumber Id { get; } = id;
+    public AgvDispatch(AgvSerialNumber id, CarrierTypeId carrier, ChargingPolicy policy, AgvCharging charging)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(carrier);
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(charging);
+        Id = id;
+        Carrier = carrier;
+        Charging = charging;
+        Charging.ChangePolicy(policy); // 充電の値は、充電の判断の側の1か所にだけ持つ
+    }
 
-    /// <summary>キャリアの種類（AGV の登録を変えたら、置き換える）。</summary>
-    public CarrierTypeId Carrier { get; set; } = carrier;
+    public AgvSerialNumber Id { get; }
 
-    /// <summary>充電の値（AGV の種類の値を変えたら、置き換える）。</summary>
-    public ChargingPolicy Policy { get; set; } = policy;
+    /// <summary>キャリアの種類（AGV の登録を変えたら、<see cref="ChangeCarrier"/> で置き換える）。</summary>
+    public CarrierTypeId Carrier { get; private set; }
 
-    public AgvCharging Charging { get; } = charging;
+    /// <summary>充電の値（AGV の種類の値を変えたら、<see cref="ChangePolicy"/> で置き換える）。</summary>
+    public ChargingPolicy Policy => Charging.Policy;
+
+    public AgvCharging Charging { get; }
 
     /// <summary>割り当てている搬送（中断したものも含む）。なければ null。</summary>
-    public Transport? Active { get; set; }
+    public Transport? Active { get; private set; }
 
     /// <summary>搬送を取りやめて、ものを積んだまま止まっている（届けるか返すまで、ほかの搬送を割り当てない）。</summary>
-    public bool Loaded { get; set; }
+    public bool Loaded { get; private set; }
+
+    /// <summary>キャリアの種類を置き換える（AGV の登録を変えたとき）。次の割り当てから効く。</summary>
+    public void ChangeCarrier(CarrierTypeId carrier) => Carrier = carrier ?? throw new ArgumentNullException(nameof(carrier));
+
+    /// <summary>充電の値を置き換える（AGV の種類の値を変えたとき）。次の充電残量の知らせから効く。</summary>
+    public void ChangePolicy(ChargingPolicy policy) => Charging.ChangePolicy(policy);
+
+    /// <summary>
+    /// 搬送を割り当てる。急ぎの搬送への付け替えなら、外した搬送（<paramref name="released"/>）の代わりに割り当てる。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">この AGV に割り当てた搬送でないとき。外した搬送でない搬送を、まだ割り当てているとき。</exception>
+    public void Assign(Transport transport, Transport? released)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        if (transport.AssignedAgv != Id)
+        {
+            throw new InvalidOperationException($"搬送 {transport.Id} は {Id} に割り当てた搬送ではありません。");
+        }
+
+        if (Active is not null && Active != released)
+        {
+            throw new InvalidOperationException($"{Id} には、まだ搬送 {Active.Id} を割り当てています。");
+        }
+
+        Active = transport;
+    }
+
+    /// <summary>
+    /// 搬送を終えた（完了した、取りやめた）。割り当てを外し、ものを積んだまま止まっているかを覚える。
+    /// </summary>
+    /// <param name="stillLoaded">まだものを積んだままか（取りやめで積んだまま止まった、一部だけ降ろした）。</param>
+    public void FinishTransport(bool stillLoaded)
+    {
+        Active = null;
+        Loaded = stillLoaded;
+    }
 
     /// <summary>
     /// 割り当ての候補。待機中で、オートで、キャリアを上げていて、搬送を割り当てておらず、充電にかかわっていない AGV だけを、空いているものとする。

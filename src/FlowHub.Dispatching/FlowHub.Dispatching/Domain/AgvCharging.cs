@@ -65,10 +65,16 @@ internal sealed class AgvCharging(AgvSerialNumber agv, ChargingPolicy policy)
 
     public AgvSerialNumber Agv { get; } = agv;
 
+    /// <summary>充電に向かう値と割り当てに戻す値。</summary>
+    public ChargingPolicy Policy => _policy;
+
     /// <summary>充電の値を置き換える。次の充電残量の知らせから、新しい値で判断する。</summary>
     public void ChangePolicy(ChargingPolicy policy) => _policy = policy ?? throw new ArgumentNullException(nameof(policy));
 
     public ChargingState State { get; private set; } = ChargingState.Normal;
+
+    /// <summary>充電ポートを探しているか、空くのを待っているか（動かせるようになったら、充電ポートを探させる）。</summary>
+    public bool IsLookingForPort => State is ChargingState.SeekingPort or ChargingState.WaitingForPort;
 
     /// <summary>最新の充電残量。まだ通知がなければ null。</summary>
     public int? BatteryPercent { get; private set; }

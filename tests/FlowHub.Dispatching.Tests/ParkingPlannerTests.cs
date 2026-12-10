@@ -146,7 +146,7 @@ public class ParkingPlannerTests
     public void 位置がわからないAGVは候補にせず積んだまま止まっていることは候補に伝える()
     {
         var agv = Agv("AG0001", battery: 55);
-        agv.Loaded = true;
+        agv.FinishTransport(stillLoaded: true);
         var lost = new AgvView(agv.Id, AgvPosition.Unknown, AgvState.Idle, CarrierRaised: true, CumulativeDistanceMm: 0);
 
         Assert.Null(agv.CandidateFrom(lost));

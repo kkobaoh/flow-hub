@@ -30,6 +30,22 @@ public class AgvChargingTests
     }
 
     [Fact]
+    public void 充電ポートを探しているか待っているあいだだけ充電ポートを探す状態とする()
+    {
+        var charging = NewCharging();
+        Assert.False(charging.IsLookingForPort);
+
+        charging.OnBatteryChanged(10, IdleElsewhere);
+        Assert.True(charging.IsLookingForPort); // 探している
+
+        charging.WaitForPort();
+        Assert.True(charging.IsLookingForPort); // 待っている
+
+        charging.GoTo(Port);
+        Assert.False(charging.IsLookingForPort); // 向かっている
+    }
+
+    [Fact]
     public void はじめは通常で割り当てに使える()
     {
         var charging = NewCharging();
