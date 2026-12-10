@@ -74,8 +74,10 @@ export interface AgvWire {
   readonly reservedPanels: readonly string[];
   /** 走る予定の経路（今のパネルから行き先まで）。走る予定がなければ空。 */
   readonly route: readonly string[];
-  /** 割り当て済みの搬送。なければ null。 */
+  /** 割り当て済みの搬送。なければ null（隠したときも null）。 */
   readonly transport: TransportWire | null;
+  /** 搬送の閲覧の権限がなくて、サーバーが搬送を隠したか（隠した印。隠していなければ、項目を置かない）。 */
+  readonly transportHidden?: true;
   /** マニュアルで、今走らせているもの（行き先へ、1つずつの動作、走らせていない）。 */
   readonly manual: ManualActivity;
   /** 走る途中で待っているわけ（届いていなければ、待っていない）。 */
@@ -142,6 +144,13 @@ function parseAgv(value: unknown): AgvWire {
   if (typeof charging !== 'string' || !CHARGINGS.has(charging)) {
     throw new TypeError(`${id} の充電の様子がわかりません（${String(charging)}）。`);
   }
+  const hidden = v.transportHidden ?? false;
+  if (typeof hidden !== 'boolean') {
+    throw new TypeError(`${id} の搬送を隠した印が正しくありません（${String(hidden)}）。`);
+  }
+  if (hidden && v.transport !== null && v.transport !== undefined) {
+    throw new TypeError(`${id} の搬送は、隠した印があるのに、中身があります。`);
+  }
   const battery = v.batteryPercent ?? null;
   if (battery !== null && (typeof battery !== 'number' || !Number.isInteger(battery) || battery < 0 || battery > 100)) {
     throw new TypeError(`${id} の充電残量が正しくありません（${String(battery)}）。`);
@@ -151,6 +160,7 @@ function parseAgv(value: unknown): AgvWire {
     reservedPanels: parsePanels(v.reservedPanels, `${id} の予約しているパネル`),
     route: parsePanels(v.route, `${id} の経路`),
     transport: parseTransport(v.transport ?? null, id),
+    ...(hidden ? { transportHidden: true as const } : {}),
     panel: located ? panelId(v.panel as string) : null,
     heading: located ? heading(v.heading as number) : null,
     state: v.state as AgvServerState,
@@ -278,6 +288,7 @@ function positionOf(agv: AgvWire, layout: MapLayout): AgvPosition {
  * - 描いているマップにないパネルにいれば、マップの外（offMap）にする。
  * - 充電しているかは、サーバーが決めたもの（充電できていないは、標示灯の紫）。
  * - 割り当て済みの搬送は、番号と搬送元から搬送先（「#12 ST0001 から AA0001 へ」）と、今の段階にする。
+ * - 搬送を隠した印は、そのまま渡す（カードは「（閲覧の権限がありません）」と出し、搬送で決まる操作を押せなくする）。
  */
 const CHARGING_OF: Readonly<Record<AgvChargingWire, Charging>> = { charging: 'charging', failed: 'notCharging', unknown: 'unknown' };
 
@@ -292,6 +303,7 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       control: agv.control,
       operation,
       transport: transportOf(agv.transport),
+      ...(agv.transportHidden ? { transportHidden: true as const } : {}),
       batteryPercent: agv.batteryPercent,
       manualActivity: agv.manual,
       waiting: waitingText(agv.waiting ?? NOT_WAITING),

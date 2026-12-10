@@ -27,8 +27,10 @@ export interface AgvDetail {
   readonly status: AgvStatus;
   readonly control: ControlStatus;
   readonly operation: AgvOperation;
-  /** 割り当て済みの搬送（なければ null）。 */
+  /** 割り当て済みの搬送（なければ null。隠したときも null で、transportHidden を付ける）。 */
   readonly transport: AgvTransport | null;
+  /** 搬送の閲覧の権限がなくて、サーバーが搬送を隠したか（隠した印。搬送は「ない」のではなく「わからない」）。 */
+  readonly transportHidden?: true;
   /** 充電残量（%）。まだ一度も届いていなければ null。 */
   readonly batteryPercent: number | null;
   /** マニュアルで、今走らせているもの（なければ 'none'）。 */
@@ -166,7 +168,7 @@ export function AgvCard({
   const options = controlOptions({
     current: agv.control,
     operation: agv.operation,
-    hasAssignedTransport: agv.transport !== null,
+    hasAssignedTransport: agv.transportHidden ? 'unknown' : agv.transport !== null,
     permissions,
   });
   const reasons = [...new Set(options.flatMap((o) => (o.reason ? [`${o.label}：${o.reason}`] : [])))];
@@ -230,7 +232,9 @@ export function AgvCard({
           </dd>
           <dt className="text-ink-muted">搬送</dt>
           <dd className="m-0">
-            {agv.transport === null ? (
+            {agv.transportHidden ? (
+              <span className="text-ink-muted">（閲覧の権限がありません）</span>
+            ) : agv.transport === null ? (
               'なし'
             ) : (
               <>

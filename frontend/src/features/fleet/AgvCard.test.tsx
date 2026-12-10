@@ -85,6 +85,17 @@ describe('AgvCard', () => {
     expect(container.textContent).toContain('なし');
   });
 
+  it('搬送を隠した印があれば、搬送は「（閲覧の権限がありません）」と出し、搬送で決まるマニュアル・ロックの切り替えを押せず、わけを出す', () => {
+    const { container } = render(<AgvCard {...props({ agv: { ...agv, transportHidden: true } })} />);
+    const transport = [...container.querySelectorAll('dt')].find((dt) => dt.textContent === '搬送')?.nextElementSibling;
+
+    expect(transport?.textContent).toBe('（閲覧の権限がありません）');
+    expect(byText(container, 'マニュアル').disabled).toBe(true);
+    expect(byText(container, 'ロック').disabled).toBe(true);
+    expect(byText(container, '割り当て停止').disabled).toBe(false);
+    expect(container.textContent).toContain('搬送の閲覧の権限がないので、割り当て済みの搬送があるかわかりません。');
+  });
+
   it('走る途中で待っていれば、待っているわけを出す。待っていなければ欄を出さない', () => {
     const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, waiting: '順番待ち（AG0002 が P5 を通るのを待っています）' } })} />);
     expect(container.textContent).toContain('順番待ち（AG0002 が P5 を通るのを待っています）');

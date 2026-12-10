@@ -40,6 +40,8 @@ export interface Variety {
   readonly ids: readonly string[];
   /** そのうち、在庫にある ID（外せない）。 */
   readonly stockedIds: readonly string[];
+  /** 消耗品の閲覧の権限がなくて、サーバーが在庫にある ID を隠したか（隠した印。ids には入庫の予定だけが入る）。 */
+  readonly stockedHidden?: true;
   /** 消耗品の記録かストッカーの設定で使っているか。 */
   readonly inUse: boolean;
 }

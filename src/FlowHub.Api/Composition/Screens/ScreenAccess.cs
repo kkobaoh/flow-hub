@@ -3,6 +3,10 @@ using FlowHub.Identity.Contracts;
 namespace FlowHub.Api.Composition.Screens;
 
 /// <summary>画面が必要とする情報を、現在の閲覧権限で絞ってから送る。初回送信と更新で共用する。</summary>
+/// <remarks>
+/// 画面に出す項目を権限がなくて隠すときは、「ない」と区別できる隠した印を付ける（AGV の搬送、品種の在庫にある ID。docs/screens.md「共通の認可規則」）。
+/// 画面に出さない項目（消耗品の閲覧だけの人へ送る装置の数など、選ぶのに要る分だけを送るもの）には付けない。
+/// </remarks>
 internal static class ScreenAccess
 {
     internal static object? Project(ScreenMessage message, IReadOnlyList<string> permissions)
@@ -16,7 +20,7 @@ internal static class ScreenAccess
             case FleetSnapshot fleet when Can(PermissionName.ViewAgvs): return fleet;
             case WorksSnapshot works when Can(PermissionName.ViewWorks): return works;
             case AgvsSnapshot agvs when Can(PermissionName.ViewMap):
-                return Can(PermissionName.ViewTransports) ? agvs : agvs with { Agvs = agvs.Agvs.Select(a => a with { Transport = null }).ToArray() };
+                return Can(PermissionName.ViewTransports) ? agvs : agvs with { Agvs = agvs.Agvs.Select(a => a.WithoutTransport()).ToArray() };
             case MapViewSnapshot map when Can(PermissionName.ViewMap) || Can(PermissionName.ViewMapEdit): return map;
             case MapViewSnapshot map when Can(PermissionName.ViewConsumableConfig):
                 return map with { Equipment = [], Connections = [], Panels = map.Panels.Where(p => p.Type is "Transfer" or "SpecialTransfer")
@@ -31,7 +35,7 @@ internal static class ScreenAccess
                         equipment.Stations.Select(s => new StationStatusView(s.SerialNumber, 0, 0, [], [], s.Panel)).ToArray(),
                 };
             case ConfigurationSnapshot config when Can(PermissionName.ViewConsumableConfig):
-                return Can(PermissionName.ViewConsumables) ? config : config with { Varieties = config.Varieties.Select(v => v with { Stocked = [] }).ToArray() };
+                return Can(PermissionName.ViewConsumables) ? config : config with { Varieties = config.Varieties.Select(v => v.WithoutStocked()).ToArray() };
             case ConfigurationSnapshot config when Can(PermissionName.ViewMapEdit):
                 return config with { LocationsOnly = true, ProcessTypes = [], Varieties = [], Devices = config.Devices.Select(d => d with { Slots = [], Occupied = [], InUse = false }).ToArray(),
                     Stations = config.Stations.Select(s => s with { InUse = false }).ToArray(),

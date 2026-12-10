@@ -81,6 +81,17 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
     expect(c.operate).toHaveBeenCalledWith({ kind: 'removeId', id: 'T-0901' });
   });
 
+  it('在庫にある ID を隠した品種は、ないとせず「（閲覧の権限がありません）」と出す', () => {
+    const hidden = { ...data, varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], stockedHidden: true as const, inUse: true }] };
+    const { container } = render(<VarietyTab data={hidden} context={context('variety')} />);
+
+    expect(row(container, 'DR-5').textContent).toContain('0 ＋ 在庫にある ID（閲覧の権限がありません）');
+    click(button(row(container, 'DR-5'), 'ID の対応'));
+    const ids = container.querySelector('[role="dialog"]')!;
+    expect(ids.textContent).toContain('在庫にある ID（閲覧の権限がありません）');
+    expect(ids.textContent).not.toContain('まだ ID を対応させていません。');
+  });
+
   it('プレートの種類を変えるときは editPlateType、プレートを運ぶキャリアは setPlateCarrier で送る', () => {
     const c = context('plate');
     const { container } = render(<PlateTab data={data} context={c} />);

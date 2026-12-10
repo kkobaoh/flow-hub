@@ -148,6 +148,22 @@ describe('toAgvDetails', () => {
     expect(toAgvDetails([wire({ transport: { ...transport, work: 'W-1' } })], sampleLayout)[0]?.transport?.label).toBe('#12 ワーク W-1 を ST0001 から AA0001 へ');
   });
 
+  it('搬送の閲覧の権限がなくて隠した搬送は、なしと区別して、隠した印を付ける', () => {
+    const parsed = parseAgvs({ version: 1, agvs: [{ ...json(wire()), transportHidden: true }, { ...json(wire({ id: 'AG0002' })), transportHidden: false }] });
+
+    expect(parsed.agvs.map((a) => a.transportHidden)).toEqual([true, undefined]);
+    const [hidden, none] = toAgvDetails(parsed.agvs, sampleLayout);
+    expect(hidden).toMatchObject({ transport: null, transportHidden: true });
+    expect(none?.transportHidden).toBeUndefined();
+  });
+
+  it.each([
+    ['搬送と隠した印の両方', { transport: { id: 1, from: 'ST0001', to: 'AA0001', stage: 'movingToSource', paused: false }, transportHidden: true }],
+    ['隠した印が真偽でない', { transportHidden: 'yes' }],
+  ])('隠した印の形が正しくなければ、例外にする（%s）', (_, extra) => {
+    expect(() => parseAgvs({ version: 1, agvs: [{ ...json(wire()), ...extra }] })).toThrow();
+  });
+
   it('一時停止している搬送は、段階に一時停止中と添える', () => {
     const transport = { id: 3, from: 'AA0001', to: 'ST0001', stage: 'transferringAtSource', paused: true } as const;
 

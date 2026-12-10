@@ -21,7 +21,8 @@ const ADVANCED: ReadonlySet<ControlStatus> = new Set(['manual', 'locked', 'detac
 export interface ControlInput {
   readonly current: ControlStatus;
   readonly operation: AgvOperation;
-  readonly hasAssignedTransport: boolean;
+  /** 割り当て済みの搬送があるか。搬送の閲覧の権限がなくて隠されていれば、わからない（'unknown'）。 */
+  readonly hasAssignedTransport: boolean | 'unknown';
   readonly permissions: Permissions;
 }
 
@@ -50,6 +51,10 @@ function denialReason(target: ControlStatus, input: ControlInput): string | null
   }
   if (input.current === 'detached') {
     return null; // 戻すときは、位置を指定してもらう
+  }
+  if (ADVANCED.has(target) && input.hasAssignedTransport === 'unknown') {
+    // わからないものは、ないとみなさない（基本の原則2）
+    return '搬送の閲覧の権限がないので、割り当て済みの搬送があるかわかりません。';
   }
   if (ADVANCED.has(target) && input.hasAssignedTransport) {
     return '割り当て済みの搬送があります。先に割り当て停止で搬送を終えるか、搬送を取りやめてください。';

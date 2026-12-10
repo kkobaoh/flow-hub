@@ -343,7 +343,7 @@ classDiagram
 
 - `ScreenFeed` は、様子を10種類に分けて持ちます。種類の一覧（送る名前、読み元、送る形、比べ方）は `ScreenTopics` の1か所にあり、つなぐとき、読み直すとき、今の様子を返すときは、一覧の順に回します。種類を足すときは、`ScreenTopics` の1行と、`ScreenSources` の読み元を足します。受け取る名前は `systemStatus`・`agvs`・`messages`・`map`・`equipment`・`transports`・`consumables`・`fleet`・`configuration`・`works` です。
 - 後始末のたびに、読み元（`ScreenSources`。`FlowHubSystem` の `ReadAgvs` など）を読み直し、変わった種類だけ番号を進めて送ります。画面は、古い番号の様子を捨てます。
-- 送る前に、`ScreenAccess.Project` が、つないでいる利用者のパーミッションで中身を絞ります（例：`viewMap` だけの利用者には、AGV の様子から搬送を外す）。画面がつないだときの最初の様子も、同じ絞り方です。
+- 送る前に、`ScreenAccess.Project` が、つないでいる利用者のパーミッションで中身を絞ります（例：`viewMap` だけの利用者には、AGV の様子から搬送を外す）。画面がつないだときの最初の様子も、同じ絞り方です。画面に出す項目を隠したときは、「ない」と区別できる隠した印を付けます（AGV の `transportHidden`、品種の `stockedHidden`）。
 - ロールやパーミッションを保存したら（ロールのパーミッション、ロールの名前と時間、利用者のロール）、`UserLoginEndpoints` が、そのロールを持つ利用者（利用者のロールを変えたときは、その人）の画面とのつながりを `ScreenConnections.Disconnect` で切ります。画面はつなぎ直し、パーミッションを読み直します（docs/screens.md「共通の認可規則」）。ロールを消すのは、だれも持っていないときだけなので、切るものはありません。デフォルトのロールを変えても、今いる利用者のパーミッションは変わらないので、切りません。
 - 送る形は `Composition/Screens/` の `…Snapshot`（番号つきの丸ごと）と `…View`・`…Wire`（中の1件）です。コンテキストの公開の形を、画面の言葉（`"idle"`、`"auto"` など）に写します。
 - 送れなかったときは、警告をログに残して続けます。画面は、次に変わったときか、つなぎ直したときに最新の様子を受け取ります。

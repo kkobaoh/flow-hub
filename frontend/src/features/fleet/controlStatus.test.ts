@@ -59,6 +59,16 @@ describe('controlOptions（コントロールステータスの切り替え）',
     expect(option(input, 'assignmentPaused').allowed).toBe(true);
   });
 
+  it('搬送の閲覧の権限がなくて搬送があるかわからないときは、マニュアル・ロック・切り離しを選べず、わけを出す', () => {
+    const input: ControlInput = { ...base, current: 'locked', hasAssignedTransport: 'unknown' };
+
+    expect(option(input, 'manual').allowed).toBe(false);
+    expect(option(input, 'manual').reason).toBe('搬送の閲覧の権限がないので、割り当て済みの搬送があるかわかりません。');
+    expect(option(input, 'detached').allowed).toBe(false);
+    expect(option(input, 'auto').allowed).toBe(true);
+    expect(option(input, 'assignmentPaused').allowed).toBe(true);
+  });
+
   it('切り離しから戻すときは、位置の指定が要ることを知らせる', () => {
     const input: ControlInput = { ...base, current: 'detached' };
 

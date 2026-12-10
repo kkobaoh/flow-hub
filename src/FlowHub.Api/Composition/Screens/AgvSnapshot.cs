@@ -62,8 +62,16 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
     /// <summary>走る予定の経路（今のパネルから行き先まで、通るパネルの順）。走る予定がなければ空。</summary>
     public IReadOnlyList<string> Route { get; init; } = [];
 
-    /// <summary>割り当て済みの搬送。なければ null。</summary>
+    /// <summary>割り当て済みの搬送。なければ null（隠したときも null。<see cref="TransportHidden"/>）。</summary>
     public AgvTransportSnapshot? Transport { get; init; }
+
+    /// <summary>
+    /// 搬送の閲覧がなくて、搬送を隠したか（隠した印）。隠したときは、搬送が「ない」のではなく「見せていない」（docs/screens.md「共通の認可規則」）。
+    /// </summary>
+    public bool TransportHidden { get; private init; }
+
+    /// <summary>搬送を隠した様子（搬送の閲覧がない人へ送る）。</summary>
+    public AgvSnapshot WithoutTransport() => this with { Transport = null, TransportHidden = true };
 
     /// <summary>マニュアルで、今走らせているもの。<c>none</c>、<c>destination</c>（行き先へ）、<c>steps</c>（1つずつの動作）。</summary>
     public string Manual { get; init; } = "none";
@@ -112,6 +120,7 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
         && ReservedPanels.SequenceEqual(other.ReservedPanels)
         && Route.SequenceEqual(other.Route)
         && Equals(Transport, other.Transport)
+        && TransportHidden == other.TransportHidden
         && Manual == other.Manual
         && Waiting == other.Waiting
         && Charging == other.Charging;

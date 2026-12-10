@@ -249,12 +249,21 @@ internal sealed record EmptyPlatesView(string StationSerialNumber, int Count);
 /// <param name="InUse">使われているか（使われていたら、消耗品の種類を変えられず、消せない）。</param>
 internal sealed record VarietyView(string Id, string Kind, IReadOnlyList<string> Expected, IReadOnlyList<string> Stocked, bool InUse)
 {
+    /// <summary>
+    /// 消耗品の閲覧がなくて、在庫にある ID を隠したか（隠した印）。隠したときは、在庫にある ID が「ない」のではなく「見せていない」（docs/screens.md「共通の認可規則」）。
+    /// </summary>
+    public bool StockedHidden { get; private init; }
+
+    /// <summary>在庫にある ID を隠した品種（消耗品の閲覧がない人へ送る）。</summary>
+    public VarietyView WithoutStocked() => this with { Stocked = [], StockedHidden = true };
+
     public bool Equals(VarietyView? other) =>
         other is not null
         && Id == other.Id
         && Kind == other.Kind
         && Expected.SequenceEqual(other.Expected)
         && Stocked.SequenceEqual(other.Stocked)
+        && StockedHidden == other.StockedHidden
         && InUse == other.InUse;
 
     public override int GetHashCode() => HashCode.Combine(Id, Kind, InUse);

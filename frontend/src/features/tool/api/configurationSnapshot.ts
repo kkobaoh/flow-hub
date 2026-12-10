@@ -153,12 +153,17 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
       }
       const expected = texts(v.expected, `品種 ${name} の入庫の予定`);
       const stocked = texts(v.stocked, `品種 ${name} の在庫にある ID`);
+      const hidden = v.stockedHidden ?? false;
+      if (typeof hidden !== 'boolean' || (hidden && stocked.length > 0)) {
+        throw new TypeError(`品種 ${name} の、在庫にある ID を隠した印が正しくありません。`);
+      }
       // 画面では、入庫の予定と在庫にある ID をまとめて「対応させた ID」として出す（在庫にある ID は外せない）
       return {
         name,
         kind: text(v.kind, `品種 ${name} の消耗品の種類`),
         ids: [...expected, ...stocked],
         stockedIds: stocked,
+        ...(hidden ? { stockedHidden: true as const } : {}),
         inUse: v.inUse,
       };
     }),

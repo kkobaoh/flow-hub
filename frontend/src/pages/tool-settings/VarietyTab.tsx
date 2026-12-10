@@ -4,6 +4,9 @@ import { byIdNumber } from '../../shared/utils/listing';
 import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../shared/components/forms';
 import { num, RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
 
+/** 消耗品の閲覧の権限がなくて、在庫にある ID をサーバーが隠したときに出す文（ないとはしない）。 */
+const HIDDEN_STOCK = '在庫にある ID（閲覧の権限がありません）';
+
 /** 開いているダイアログ（品種を加える・変える、ID の対応）。 */
 type Dialog = { readonly kind: 'variety'; readonly target: Variety | null } | { readonly kind: 'ids'; readonly target: string };
 
@@ -34,7 +37,7 @@ export function VarietyTab({ data, context }: TabProps) {
             <tr key={v.name} className="border-b border-disabled-border">
               <td className={`${td} font-bold`}>{v.name}</td>
               <td className={td}>{kindName(v.kind, data.kinds)}</td>
-              <td className={`${td} ${num}`}>{v.ids.length}</td>
+              <td className={`${td} ${num}`}>{v.stockedHidden ? `${v.ids.length} ＋ ${HIDDEN_STOCK}` : v.ids.length}</td>
               <td className="px-3 py-1.5">
                 <RowButtons
                   context={context}
@@ -164,8 +167,9 @@ function IdsDialog({
       </div>
       {problem !== null && <p className="m-0 text-sm text-ink-muted">{problem}</p>}
       {notice}
+      {variety.stockedHidden && <p className="m-0 text-[15px] text-ink-muted">{HIDDEN_STOCK}</p>}
       {variety.ids.length === 0 ? (
-        <p className="m-0 text-[15px] text-ink-muted">まだ ID を対応させていません。</p>
+        variety.stockedHidden ? null : <p className="m-0 text-[15px] text-ink-muted">まだ ID を対応させていません。</p>
       ) : (
         <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-0">
           {[...variety.ids].sort(byIdNumber).map((i) => {

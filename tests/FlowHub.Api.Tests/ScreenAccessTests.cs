@@ -174,7 +174,7 @@ public class ScreenAccessTests
         var message = new ScreenMessage(ScreenFeed.ConfigurationMethod, configuration);
 
         var withoutStock = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig]));
-        Assert.Equal([new VarietyView("DR-5", "peeler", ["E-1"], [], true)], withoutStock.Varieties);
+        Assert.Equal([new VarietyView("DR-5", "peeler", ["E-1"], [], true).WithoutStocked()], withoutStock.Varieties); // 在庫は送らず、隠した印を付ける
         Assert.False(withoutStock.LocationsOnly);
         Assert.Equal(["P"], withoutStock.ProcessTypes);
 
@@ -252,6 +252,33 @@ public class ScreenAccessTests
 
         Assert.Same(agvs, ScreenAccess.Project(new(ScreenFeed.AgvsMethod, agvs), [PermissionName.ViewMap, PermissionName.ViewTransports]));
         Assert.Null(ScreenAccess.Project(new(ScreenFeed.AgvsMethod, agvs), [PermissionName.ViewTransports])); // 搬送の閲覧だけでは、AGV の様子は送らない
+    }
+
+    [Fact]
+    public void AGVの搬送を搬送の閲覧がなくて隠したときはないと区別できる隠した印を付ける()
+    {
+        var busy = new AgvSnapshot("AG0001", "P1", 0, "idle", "auto", false, 80) { Transport = new(1, "from", "to", "moving", false) };
+        var free = new AgvSnapshot("AG0002", "P2", 0, "idle", "auto", false, 80);
+        var agvs = new AgvsSnapshot(1, [busy, free]);
+
+        var hidden = Assert.IsType<AgvsSnapshot>(ScreenAccess.Project(new(ScreenFeed.AgvsMethod, agvs), [PermissionName.ViewMap]));
+        Assert.All(hidden.Agvs, a => Assert.Equal((null, true), (a.Transport, a.TransportHidden))); // 搬送があるかないかも見せない
+
+        var shown = Assert.IsType<AgvsSnapshot>(ScreenAccess.Project(new(ScreenFeed.AgvsMethod, agvs), [PermissionName.ViewMap, PermissionName.ViewTransports]));
+        Assert.All(shown.Agvs, a => Assert.False(a.TransportHidden));
+    }
+
+    [Fact]
+    public void 品種の在庫にあるIDを消耗品の閲覧がなくて隠したときはないと区別できる隠した印を付ける()
+    {
+        var configuration = new ConfigurationSnapshot(1, ["P"], [], [], [new VarietyView("DR-5", "peeler", ["E-1"], ["C-1"], true)], [], []);
+        var message = new ScreenMessage(ScreenFeed.ConfigurationMethod, configuration);
+
+        var hidden = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig]));
+        Assert.True(Assert.Single(hidden.Varieties).StockedHidden);
+
+        var shown = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig, PermissionName.ViewConsumables]));
+        Assert.False(Assert.Single(shown.Varieties).StockedHidden);
     }
 
     [Fact]

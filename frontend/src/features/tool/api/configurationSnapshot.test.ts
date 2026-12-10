@@ -61,6 +61,17 @@ describe('parseConfiguration', () => {
     });
   });
 
+  it('消耗品の閲覧の権限がなくて在庫にある ID を隠した品種には、隠した印を付ける', () => {
+    const hidden = { ...wire, varieties: [{ ...wire.varieties[0], stocked: [], stockedHidden: true }, { ...wire.varieties[0], id: 'DR-6', stockedHidden: false }] };
+
+    expect(parseConfiguration(hidden).varieties).toEqual([
+      { name: 'DR-5', kind: 'peeler', ids: ['T-5'], stockedIds: [], stockedHidden: true, inUse: true },
+      { name: 'DR-6', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true },
+    ]);
+    expect(() => parseConfiguration({ ...wire, varieties: [{ ...wire.varieties[0], stockedHidden: true }] })).toThrow(); // 隠したのに中身がある
+    expect(() => parseConfiguration({ ...wire, varieties: [{ ...wire.varieties[0], stockedHidden: 'yes' }] })).toThrow();
+  });
+
   it.each([
     ['加工の種類の並びがない', { ...wire, processTypes: undefined }],
     ['加工の種類が文字でない', { ...wire, processTypes: [{ id: 'drill' }] }],
