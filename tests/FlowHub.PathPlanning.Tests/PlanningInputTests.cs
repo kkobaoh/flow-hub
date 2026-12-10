@@ -1,4 +1,5 @@
 using FlowHub.PathPlanning.Contracts;
+using static FlowHub.PathPlanning.Tests.PlanningKit;
 
 namespace FlowHub.PathPlanning.Tests;
 
@@ -7,8 +8,6 @@ namespace FlowHub.PathPlanning.Tests;
 /// </summary>
 public class PlanningInputTests
 {
-    private static readonly AgentMotion Motion = new(ForwardSpeedMmPerSecond: 500, BackwardSpeedMmPerSecond: 250, RotationSpeedDegreesPerSecond: 90);
-
     /// <summary>A →(0度) B →(0度) T（行き止まり）。</summary>
     private static PlanningMap Map() =>
         new(

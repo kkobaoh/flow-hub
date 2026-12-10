@@ -1,4 +1,5 @@
 using FlowHub.PathPlanning.Contracts;
+using static FlowHub.PathPlanning.Tests.PlanningKit;
 
 namespace FlowHub.PathPlanning.Tests;
 
@@ -8,25 +9,8 @@ namespace FlowHub.PathPlanning.Tests;
 /// </summary>
 public class PrioritizedPlannerTests
 {
-    private static readonly AgentMotion Motion = new(500, 250, 90);
-    private static readonly TimeSpan Horizon = TimeSpan.FromMinutes(10);
-
-    private static PlanningNode Normal(string id) => new(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false);
-
-    private static PlanningNode DeadEnd(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true);
-
-    private static PlanningEdge Edge(string from, string to, int heading, int distance = 800, bool oneWay = false) =>
-        new(from, to, distance, heading, oneWay);
-
     private static PlanningAgent Agent(string id, string node, int heading, string? goal = null, int? goalHeading = null, IReadOnlyList<AgentAction>? committed = null) =>
         new(id, new AgentPose(node, heading), Motion, goal is null ? PlanningGoal.None : new AgentGoal(goal, goalHeading is { } h ? ArrivalHeading.Exactly(h) : ArrivalHeading.Any), committed ?? [], Movable: false);
-
-    private static PlanningResult Plan(PlanningMap map, IReadOnlyList<PlanningAgent> agents, IReadOnlyList<PlanningObstacle>? obstacles = null, TimeSpan? horizon = null) =>
-        new PrioritizedPlanner().Plan(new PlanningRequest(map, agents, obstacles ?? [], ImprovementBudget: TimeSpan.Zero, horizon ?? Horizon));
-
-    private static AgentPlan PlanOf(PlanningResult result, string agent) => result.Plans.Single(p => p.AgentId == agent);
-
-    private static TimeSpan Seconds(double seconds) => TimeSpan.FromTicks((long)Math.Round(seconds * TimeSpan.TicksPerSecond));
 
     /// <summary>A →(0度) B →(0度) T（行き止まり）。</summary>
     private static PlanningMap Line() =>

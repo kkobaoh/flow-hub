@@ -1,4 +1,5 @@
 using FlowHub.PathPlanning.Contracts;
+using static FlowHub.PathPlanning.Tests.PlanningKit;
 
 namespace FlowHub.PathPlanning.Tests;
 
@@ -7,26 +8,11 @@ namespace FlowHub.PathPlanning.Tests;
 /// </summary>
 public class EvacuationTests
 {
-    private static readonly AgentMotion Motion = new(500, 250, 90);
-
-    private static PlanningNode Normal(string id) => new(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false);
-
-    private static PlanningNode Standby(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true, IsStandby: true);
-
-    private static PlanningNode Transfer(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true);
-
-    private static PlanningEdge Edge(string from, string to, int heading, int distance = 800) => new(from, to, distance, heading, OneWay: false);
-
     private static PlanningAgent Mover(string id, string node, int heading, string goal) =>
         new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: false);
 
     private static PlanningAgent Idle(string id, string node, int heading, bool movable = true) =>
         new(id, new AgentPose(node, heading), Motion, PlanningGoal.None, Committed: [], Movable: movable);
-
-    private static PlanningResult Plan(PlanningMap map, params PlanningAgent[] agents) =>
-        new PrioritizedPlanner().Plan(new PlanningRequest(map, agents, Obstacles: [], ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
-
-    private static AgentPlan PlanOf(PlanningResult result, string agent) => result.Plans.Single(p => p.AgentId == agent);
 
     /// <summary>
     /// N →(180度) M →(180度) S の通路。M の東（90度）に待機パネル P1、西（270度）に待機パネル P2（P1 より遠い）。

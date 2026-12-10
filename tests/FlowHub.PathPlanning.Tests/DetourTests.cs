@@ -1,4 +1,5 @@
 using FlowHub.PathPlanning.Contracts;
+using static FlowHub.PathPlanning.Tests.PlanningKit;
 
 namespace FlowHub.PathPlanning.Tests;
 
@@ -10,28 +11,11 @@ namespace FlowHub.PathPlanning.Tests;
 /// </remarks>
 public class DetourTests
 {
-    private static readonly AgentMotion Motion = new(500, 250, 90);
-
-    private static PlanningNode Normal(string id) => new(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false);
-
-    private static PlanningNode Standby(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true, IsStandby: true);
-
-    private static PlanningNode Transfer(string id) => new(id, CanRotate: false, ForwardEntryOnly: true, BackwardExitOnly: true);
-
-    private static PlanningEdge Edge(string from, string to, int heading, int distance = 800) => new(from, to, distance, heading, OneWay: false);
-
     private static PlanningAgent Mover(string id, string node, int heading, string goal, double? dueMinutes = null) =>
         new(id, new AgentPose(node, heading), Motion, new AgentGoal(goal, ArrivalHeading.Any), Committed: [], Movable: false)
         {
             Due = dueMinutes is { } minutes ? DueTime.In(TimeSpan.FromMinutes(minutes)) : DueTime.None,
         };
-
-    private static PlanningResult Plan(PlanningMap map, PlanningAgent[] agents, params PlanningObstacle[] obstacles) =>
-        new PrioritizedPlanner().Plan(new PlanningRequest(map, agents, obstacles, ImprovementBudget: TimeSpan.Zero, Horizon: TimeSpan.FromMinutes(10)));
-
-    private static AgentPlan PlanOf(PlanningResult result, string agent) => result.Plans.Single(p => p.AgentId == agent);
-
-    private static string[] Visits(AgentPlan plan) => [.. plan.Actions.Select(a => a.Action).OfType<MoveAction>().Select(m => m.To)];
 
     private static PlanningMap Cross(bool withS1 = true, bool withS2 = true)
     {
@@ -61,8 +45,8 @@ public class DetourTests
         var agv2 = PlanOf(result, "AG0002");
         Assert.Equal(PlanStatus.Planned, agv1.Status);
         Assert.Equal(PlanStatus.Planned, agv2.Status);
-        Assert.Equal(["M", "ST"], Visits(agv1));
-        Assert.Equal(["M", "S1", "M", "D1"], Visits(agv2));
+        Assert.Equal(["M", "ST"], MovesTo(agv1));
+        Assert.Equal(["M", "S1", "M", "D1"], MovesTo(agv2));
         Assert.IsType<NoDetour>(agv1.Detour);
         var detour = Assert.IsType<DetourVia>(agv2.Detour);
         Assert.Equal("S1", detour.Standby);
@@ -99,7 +83,7 @@ public class DetourTests
         var result = Plan(
             Cross(),
             [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5), Mover("AG0002", "ST", 180, goal: "D1", dueMinutes: 9)],
-            new PlanningObstacle("AG0009", ["S1"]));
+            [new PlanningObstacle("AG0009", ["S1"])]);
 
         Assert.Equal("S2", Assert.IsType<DetourVia>(PlanOf(result, "AG0002").Detour).Standby);
         Assert.Equal(PlanStatus.Planned, PlanOf(result, "AG0001").Status);
@@ -120,7 +104,7 @@ public class DetourTests
     public void 動かせないAGVに塞がれているだけなら寄り道させない()
     {
         // AG0001 を塞いでいるのは障害物（寄り道しても行けない）。互いを塞いではいない
-        var result = Plan(Cross(), [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5)], new PlanningObstacle("AG0009", ["ST"]));
+        var result = Plan(Cross(), [Mover("AG0001", "D1", 0, goal: "ST", dueMinutes: 5)], [new PlanningObstacle("AG0009", ["ST"])]);
 
         var plan = PlanOf(result, "AG0001");
         Assert.Equal(PlanStatus.Blocked, plan.Status);

@@ -1,4 +1,6 @@
 using FlowHub.PathPlanning.Contracts;
+using Microsoft.Extensions.Time.Testing;
+using static FlowHub.PathPlanning.Tests.PlanningKit;
 
 namespace FlowHub.PathPlanning.Tests;
 
@@ -13,12 +15,6 @@ namespace FlowHub.PathPlanning.Tests;
 /// </remarks>
 public class PlanImprovementTests
 {
-    private static readonly AgentMotion Motion = new(500, 250, 90);
-
-    private static PlanningNode Normal(string id) => new(id, CanRotate: true, ForwardEntryOnly: false, BackwardExitOnly: false);
-
-    private static PlanningEdge Edge(string from, string to, int heading) => new(from, to, 800, heading, OneWay: false);
-
     private static readonly PlanningMap Crossroads = new(
         [Normal("N2"), Normal("N"), Normal("M"), Normal("S"), Normal("E"), Normal("W")],
         [Edge("N2", "N", 180), Edge("N", "M", 180), Edge("M", "S", 180), Edge("E", "M", 270), Edge("M", "W", 270)]);
@@ -29,8 +25,9 @@ public class PlanImprovementTests
             Due = dueSeconds is { } seconds ? DueTime.In(TimeSpan.FromSeconds(seconds)) : DueTime.None,
         };
 
+    /// <summary>十字路で、改善にかける時間を決めて計画を立てる。</summary>
     private static PlanningResult Plan(TimeSpan budget, params PlanningAgent[] agents) =>
-        new PrioritizedPlanner().Plan(new PlanningRequest(Crossroads, agents, Obstacles: [], ImprovementBudget: budget, Horizon: TimeSpan.FromMinutes(10)));
+        PlanningKit.Plan(Crossroads, agents, budget: budget);
 
     private static readonly TimeSpan Enough = TimeSpan.FromMinutes(1);
 
@@ -94,5 +91,60 @@ public class PlanImprovementTests
         var result = Plan(Enough, Agent("AG0001", "N2", 180, "S", dueSeconds: 100), Agent("AG0002", "E", 270, "W", dueSeconds: 100));
 
         Assert.Equal(["AG0001", "AG0002"], result.Plans.Select(p => p.AgentId));
+    }
+
+    // ---- 時間の上限 ----
+
+    /// <summary>経過時間を測るたびに、決まった時間だけ進む時計（改善の途中で、時間の上限が来る場面を作る）。</summary>
+    private sealed class SteppingClock(TimeSpan step) : FakeTimeProvider
+    {
+        public override long GetTimestamp()
+        {
+            var timestamp = base.GetTimestamp();
+            Advance(step);
+            return timestamp;
+        }
+    }
+
+    /// <summary>離れた十字路を2つ並べたマップ（1つめのノードは頭に a、2つめは b）。どちらの十字路でも、入れ替えると到着時刻の合計が縮む。</summary>
+    private static readonly PlanningMap TwoCrossroads = new(
+        [.. new[] { "a", "b" }.SelectMany(p => new[] { "N2", "N", "M", "S", "E", "W" }.Select(id => Normal(p + id)))],
+        [.. new[] { "a", "b" }.SelectMany(p => new[] { Edge(p + "N2", p + "N", 180), Edge(p + "N", p + "M", 180), Edge(p + "M", p + "S", 180), Edge(p + "E", p + "M", 270), Edge(p + "M", p + "W", 270) })]);
+
+    private static PlanningAgent[] TwoCrossroadsAgents() =>
+    [
+        Agent("AG0001", "aN2", 180, "aS", dueSeconds: 100),
+        Agent("AG0002", "aE", 270, "aW", dueSeconds: 100),
+        Agent("AG0003", "bN2", 180, "bS", dueSeconds: 100),
+        Agent("AG0004", "bE", 270, "bW", dueSeconds: 100),
+    ];
+
+    [Fact]
+    public void 時間の上限が来たら改善を途中で止めそれまでの最良の計画を返す()
+    {
+        // 経過時間を測るたびに 1秒進む。上限の 3秒は、1つめの入れ替え（1つめの十字路）を試したあと、3つめ（2つめの十字路）を試す前に来る
+        var result = PlanningKit.Plan(TwoCrossroads, TwoCrossroadsAgents(), budget: TimeSpan.FromSeconds(3), clock: new SteppingClock(TimeSpan.FromSeconds(1)));
+
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["aM"]); // 上限の前に入れ替えたものは、採用したまま
+        Assert.Equal(["AG0003", "AG0004"], result.PassingOrder["bM"]); // 上限のあとは、試さない
+        Assert.All(result.Plans, plan => Assert.Equal(PlanStatus.Planned, plan.Status));
+    }
+
+    [Fact]
+    public void 時間の上限が来なければ後ろの入れ替えまで試す()
+    {
+        var result = PlanningKit.Plan(TwoCrossroads, TwoCrossroadsAgents(), budget: Enough, clock: new SteppingClock(TimeSpan.FromSeconds(1)));
+
+        Assert.Equal(["AG0002", "AG0001"], result.PassingOrder["aM"]);
+        Assert.Equal(["AG0004", "AG0003"], result.PassingOrder["bM"]);
+    }
+
+    [Fact]
+    public void はじめから時間の上限を過ぎていれば入れ替えない()
+    {
+        var result = PlanningKit.Plan(TwoCrossroads, TwoCrossroadsAgents(), budget: TimeSpan.FromSeconds(1), clock: new SteppingClock(TimeSpan.FromSeconds(1)));
+
+        Assert.Equal(["AG0001", "AG0002"], result.PassingOrder["aM"]);
+        Assert.Equal(["AG0003", "AG0004"], result.PassingOrder["bM"]);
     }
 }
