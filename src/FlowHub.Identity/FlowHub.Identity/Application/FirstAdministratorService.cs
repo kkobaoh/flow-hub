@@ -42,7 +42,7 @@ internal sealed class FirstAdministratorService(IIdentityRepository repository) 
             return new FirstAdministratorResult.AlreadyCompleted();
         }
 
-        var (password, administrator) = UserLoginService.WithTemporaryPassword(UserLoginService.NewUser(id.Value, InitialRoles.Administrator.Id));
+        var (password, administrator) = Credentials.WithTemporaryPassword(Credentials.NewUser(id.Value, InitialRoles.Administrator.Id));
         return await repository.TryCompleteSetupAsync(administrator, cancellationToken).ConfigureAwait(false)
             ? new FirstAdministratorResult.Created(password)
             : new FirstAdministratorResult.AlreadyCompleted();

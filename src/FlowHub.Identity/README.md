@@ -34,7 +34,12 @@
 
 | 層 | 型 | 役割 |
 |---|---|---|
-| Application | `UserLoginService` | `IUserLogins` の実装。決まりごとを確かめ、保存先を呼びます。 |
+| Application | `UserLoginService` | `IUserLogins` の実装。中身は持たず、下の4つの役割のクラスに振り分けるだけです。 |
+| Application | `UserAuthentication` | ログインとセッション（ログイン、今のアカウント、ログインしておける時間、資格の印が今も有効か、セッションを残す・使ったと記す・消す）。 |
+| Application | `PasswordChanges` | 本人がパスワードを変える（ログインしたあと、仮パスワードから）。 |
+| Application | `UserAdministration` | 利用者の管理（加える、ロールを変える、仮パスワードを出す、一覧、ロックを解く）。 |
+| Application | `RoleAdministration` | ロールの管理（加える・変える、パーミッションの付け外し、消す、デフォルトにする）。 |
+| Application | `Credentials`、`Administration` | 役割のクラスに共通の小道具。`Credentials` はパスワードの照合とハッシュ、資格の印、失敗の数え方の移し方、仮パスワード。`Administration` は「今も管理者か」の確かめとロールの種類。 |
 | Application | `FirstAdministratorService`、`RoleDirectoryService`（どちらも `FirstAdministratorService.cs`） | `IFirstAdministrator` と `IRoleDirectory` の実装。 |
 | Application | `IIdentityRepository`、`IIdentityWork` | 保存先の口。1つずつの読み書きと、管理の作業（1つのトランザクション）。 |
 | Application | `StoredUser`、`StoredRole`、`StoredAccount`、`StoredSession`、`StoredSessionExpiry`、`StoredSetupLogin` | 保存先とやり取りする形（`IIdentityRepository.cs`）。 |
@@ -63,7 +68,7 @@ flowchart LR
 
     subgraph identity["FlowHub.Identity"]
         Contracts["FlowHub.Identity.Contracts<br/>IUserLogins、IRoleDirectory、IFirstAdministrator、<br/>UserSession、LoginSessionId、CurrentAccount、結果の型"]
-        Service["Application<br/>UserLoginService、FirstAdministratorService、<br/>RoleDirectoryService、IIdentityRepository、IIdentityWork"]
+        Service["Application<br/>UserLoginService（振り分け）→ UserAuthentication、<br/>PasswordChanges、UserAdministration、RoleAdministration<br/>FirstAdministratorService、RoleDirectoryService、<br/>IIdentityRepository、IIdentityWork"]
         Domain["Domain<br/>Permission、InitialRoles、PermissionNames、RoleRules、<br/>SetupLoginState、UserSessions、LoginSessions、UserId"]
         Repo["Infrastructure<br/>IdentityDatabase（入り口）、<br/>DbIdentityRepository、DbIdentityWork"]
     end
@@ -128,6 +133,7 @@ flowchart LR
 - 管理の操作（U5、U6）は、そのたびに「今も管理者のロールで、セッションが今も使えるか」を確かめます。仮パスワードのままの人は、管理の操作ができません。
 - 仮パスワードを出せるのは、ほかの人にだけです（自分には出せません）。出しても、失敗の回数とロックはそのままです。
 - セッションの片付け（U9）は、だれかがログインして新しいセッションを残すときに、まとめて行います。
+- 受け持つクラス：U1・U3・U4・U8・U9 は `UserAuthentication`、U2 は `PasswordChanges`、U5 と利用者の一覧は `UserAdministration`、U6 は `RoleAdministration`、U7 とロールの一覧は `FirstAdministratorService`・`RoleDirectoryService`、U11 は `IdentityDatabase` です。窓口は1つ（`IUserLogins`）のままで、`UserLoginService` が振り分けます。
 
 ## ドメインモデル
 
