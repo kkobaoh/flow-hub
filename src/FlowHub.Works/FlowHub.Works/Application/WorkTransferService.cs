@@ -60,7 +60,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         }
 
         var cargo = string.Join(",", requested.CargoRefs);
-        if (requested.CargoRefs is not [var only] || string.IsNullOrWhiteSpace(only) || PartnerOf(requested.Endpoint) is not { } partner)
+        if (requested.CargoRefs is not [var only] || string.IsNullOrWhiteSpace(only) || AcceptorKind.FromEndpoint(requested.Endpoint) is not { } partner)
         {
             await PublishAsync(new WorkTransferNotGranted(Metadata(requested.Transport), requested.Transport, cargo, requested.Endpoint, WorkTransferRefusal.RequestUnreadable)).ConfigureAwait(false);
             return;
@@ -261,13 +261,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         using var timeout = new CancellationTokenSource(ExternalCallTimeout, _timeProvider);
         try
         {
-            var to = partner switch
-            {
-                DeviceAcceptor { SerialNumber: var device } => TransferPartner.Device(device),
-                LoaderAcceptor { SerialNumber: var loader } => TransferPartner.Loader(loader),
-                _ => throw new InvalidOperationException($"知らない受け渡しの相手です（{partner}）。"),
-            };
-            await _desk.GrantAsync(WorkTransportRequests.Requester, to, transport, side, new WorkTransferContents(work), timeout.Token).ConfigureAwait(false);
+            await _desk.GrantAsync(WorkTransportRequests.Requester, AcceptorKind.Of(partner).Partner(), transport, side, new WorkTransferContents(work), timeout.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -276,10 +270,6 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         }
     }
 
-    private static WorkAcceptor? PartnerOf(string endpoint) =>
-        TransferPartnerReference.TryParseDevice(endpoint, out var device) ? WorkAcceptor.Device(device)
-        : TransferPartnerReference.TryParseLoader(endpoint, out var loader) ? WorkAcceptor.Loader(loader)
-        : null;
 
     private EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", _timeProvider);
 
