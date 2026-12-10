@@ -323,6 +323,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
                 ? Promise.resolve(fixProblem(fix))
                 : operateConsumables({ kind: 'correct', consumable: item, variety: fix.variety, condition: fix.condition })
             }
+            onResetReplenishment={(variety) => operateConsumables({ kind: 'resetReplenishment', variety })}
           />
         );
       case 'consumables':

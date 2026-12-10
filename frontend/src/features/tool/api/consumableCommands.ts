@@ -33,11 +33,14 @@ export type ConsumableCommand =
   | { readonly kind: 'cancelDesignation'; readonly consumable: string }
   | { readonly kind: 'register'; readonly record: ManualRecord }
   | { readonly kind: 'edit'; readonly record: ManualRecord }
-  | { readonly kind: 'delete'; readonly consumable: string };
+  | { readonly kind: 'delete'; readonly consumable: string }
+  /** その品種の、補充を頼んでまだ入っていない数を 0 に戻す（ステーションの在庫の画面）。 */
+  | { readonly kind: 'resetReplenishment'; readonly variety: string };
 
 /**
  * 操作の結果。
- * - saved・requested・corrected・designated・canceled：受け付けた。
+ * - saved・requested・corrected・designated・canceled・reset：受け付けた。
+ * - notWaiting：その品種の補充を待っていない（何も変えていない）。
  * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
  *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
  *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。notNeedingCheck：もう要確認ではない。
@@ -64,6 +67,8 @@ export type ConsumableCommandResult =
   | 'notFound'
   | 'notEditable'
   | 'slotTaken'
+  | 'reset'
+  | 'notWaiting'
   | 'failed';
 
 const conditionText = (condition: Condition) => (condition === '新品' ? 'new' : 'used');
@@ -111,6 +116,8 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
       };
     case 'delete':
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/delete`, body: {} };
+    case 'resetReplenishment':
+      return { path: `/consumables/replenishments/${encodeURIComponent(command.variety)}/reset`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -134,6 +141,8 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
     case 'edit':
     case 'delete':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'alreadyRegistered', 'notFound', 'notEditable', 'inAssignedTransport', 'slotTaken']);
+    case 'resetReplenishment':
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['reset', 'notWaiting']);
   }
 }
 
@@ -142,13 +151,17 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
   switch (result) {
     case 'forbidden':
       if (kind === 'register' || kind === 'edit' || kind === 'delete') return '在庫を手入力する権限がありません。';
+      if (kind === 'resetReplenishment') return '補充の待ちを 0 に戻す権限がありません。';
       return kind === 'stockerSetting' ? 'ストッカーの設定を変更する権限がありません。' : 'この消耗品を操作する権限がありません。';
     case 'saved':
     case 'requested':
     case 'corrected':
     case 'designated':
     case 'canceled':
+    case 'reset':
       return null;
+    case 'notWaiting':
+      return 'その品種の補充を待っていないので、0 に戻しませんでした（全部入ったか、ほかの人が戻したなど）。表示を確かめてください。';
     case 'alreadyRegistered':
       return 'その ID は、もう登録してあります。';
     case 'notFound':

@@ -61,7 +61,7 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     startSystem: () => change(() => { world.running = true; return 'ok' as const; }, () => true),
     stopSystem: () => change(() => { world.running = false; return 'ok' as const; }, () => true),
     operateAgv: (id, command) => change(() => operateAgv(world, id, command), (r) => r === 'accepted'),
-    operateConsumables: (command) => change(() => operateConsumables(world, command), (r) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport'].includes(r)),
+    operateConsumables: (command) => change(() => operateConsumables(world, command), (r) => !['notAtStation', 'notNeedingCheck', 'notDesignatable', 'alreadyRegistered', 'notFound', 'notEditable', 'slotTaken', 'exceedsSlots', 'inAssignedTransport', 'notWaiting'].includes(r)),
     cancelTransport: (number) =>
       change(
         (): TransportCancelResult => {
@@ -308,6 +308,8 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       }
       world.consumables = world.consumables.filter((c) => c.id !== command.consumable);
       return 'saved';
+    case 'resetReplenishment':
+      return 'notWaiting'; // 見本のサーバーは補充を頼まないので、待っている品種はない
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

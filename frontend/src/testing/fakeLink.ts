@@ -125,7 +125,7 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   let consumableResult: ConsumableCommandResult | null = null;
   const historyRequests: { id: string; skip: number }[] = [];
   let historyResult: HistoryPage | 'failed' = { entries: [], hasMore: false };
-  const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved' } as const;
+  const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved', resetReplenishment: 'reset' } as const;
 
   const send = (command: Command): Promise<CommandResult> => {
     sent.push(command);

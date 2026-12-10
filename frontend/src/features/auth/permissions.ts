@@ -62,6 +62,7 @@ export type Permission =
   | 'stationSelection'
   | 'arrivalAdd'
   | 'arrivalRemove'
+  | 'replenishmentWaitCancel' // 補充の待ちを取り消す（品種ごとの、補充を頼んでまだ入っていない数を 0 に戻す）
   | 'workSizeAdd'
   | 'workSizeDelete'
   | 'frameTypeAdd'
@@ -82,7 +83,7 @@ export type Permissions = ReadonlySet<Permission>;
 const viewer: Permission[] = ['viewMap', 'viewTransports', 'viewDevices', 'viewStation', 'viewConsumables', 'viewMapEdit', 'viewAgvs', 'viewConsumableConfig', 'viewUsers', 'viewWorks'];
 const operator: Permission[] = [...viewer, 'systemStart', 'systemStop', 'emergencyStop', 'transportCancel', 'controlBasic', 'stockerSetting', 'consumableShip', 'consumableCorrect', 'designate', 'cancelDesignation', 'workDesignate', 'workPriority', 'workCorrect', 'workProcessingRetry'];
 const maintainer: Permission[] = [...operator, 'controlAdvanced', 'alarmClear', 'positionReset', 'manualMove', 'manualStep', 'manualCarrier', 'stockCreate', 'stockUpdate', 'stockDelete'];
-const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'equipmentAdd', 'equipmentEdit', 'equipmentDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'workSizeAdd', 'workSizeDelete', 'frameTypeAdd', 'frameTypeDelete', 'deviceWorkSettingAdd', 'deviceWorkSettingEdit', 'deviceWorkSettingDelete', 'loaderAdd', 'loaderEdit', 'loaderDelete', 'recipeAdd', 'recipeEdit', 'recipeDelete', 'userAdmin'];
+const admin: Permission[] = [...maintainer, 'agvAdd', 'agvEdit', 'agvDelete', 'agvAlign', 'agvTypeAdd', 'agvTypeEdit', 'agvTypeDelete', 'mapValidate', 'carrierHeight', 'mapEdit', 'mapPublish', 'processTypeAdd', 'processTypeDelete', 'kindEdit', 'plateTypeAdd', 'plateTypeEdit', 'plateTypeDelete', 'varietyAdd', 'varietyEdit', 'varietyDelete', 'equipmentAdd', 'equipmentEdit', 'equipmentDelete', 'stationAdd', 'stationEdit', 'stationDelete', 'stationSelection', 'arrivalAdd', 'arrivalRemove', 'replenishmentWaitCancel', 'workSizeAdd', 'workSizeDelete', 'frameTypeAdd', 'frameTypeDelete', 'deviceWorkSettingAdd', 'deviceWorkSettingEdit', 'deviceWorkSettingDelete', 'loaderAdd', 'loaderEdit', 'loaderDelete', 'recipeAdd', 'recipeEdit', 'recipeDelete', 'userAdmin'];
 
 /** 最初から用意する4つのロール（Storybook とテストの見本。本物は、サーバーから受け取る）。 */
 export const initialRoles = {
@@ -156,6 +157,7 @@ export const permissionLabels: readonly (readonly [Permission, string])[] = [
   ['stationSelection', 'ステーションの選び方の設定'],
   ['arrivalAdd', '入庫予定の追加'],
   ['arrivalRemove', '入庫予定の解除'],
+  ['replenishmentWaitCancel', '補充の待ちを取り消す'],
   ['workSizeAdd', 'ワークのサイズの追加'],
   ['workSizeDelete', 'ワークのサイズの削除'],
   ['frameTypeAdd', 'フレームの種類の追加'],

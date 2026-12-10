@@ -54,6 +54,10 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
     });
   });
 
+  it('補充の待ちを 0 に戻すのは、品種を URL に入れて送る', () => {
+    expect(consumableCommandRequest({ kind: 'resetReplenishment', variety: 'DR 5/x' })).toEqual({ path: '/consumables/replenishments/DR%205%2Fx/reset', body: {} });
+  });
+
   it('ID は URL に使えるように直す', () => {
     expect(consumableCommandRequest({ kind: 'ship', consumable: 'T 1/x' }).path).toBe('/consumables/T%201%2Fx/ship');
   });
@@ -84,6 +88,15 @@ describe('sendConsumableCommand', () => {
     const result = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
     expect(consumableNotice('ship', result)).toBe('この消耗品を操作する権限がありません。');
   });
+  it('補充の待ちを 0 に戻すのは、サーバーの結果を返し、拒否されたら権限不足を表示する', async () => {
+    respond(200, { result: 'notWaiting' });
+    await expect(sendConsumableCommand('', { kind: 'resetReplenishment', variety: 'DR-5' }, 10_000)).resolves.toBe('notWaiting');
+
+    respond(403);
+    const result = await sendConsumableCommand('', { kind: 'resetReplenishment', variety: 'DR-5' }, 10_000);
+    expect(consumableNotice('resetReplenishment', result)).toBe('補充の待ちを 0 に戻す権限がありません。');
+  });
+
   it('ストッカー設定は CSRF トークンを付け、権限不足を画面に伝える', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 }));
@@ -131,6 +144,8 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     ['delete', 'inAssignedTransport', '搬送に AGV を割り当て済みなので、直したり消したりできませんでした。'],
     ['register', 'slotTaken', '選んだスロットには、ほかの消耗品があります。別の所在を選んでください。'],
     ['ship', 'failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
+    ['resetReplenishment', 'reset', null],
+    ['resetReplenishment', 'notWaiting', 'その品種の補充を待っていないので、0 に戻しませんでした（全部入ったか、ほかの人が戻したなど）。表示を確かめてください。'],
   ] as const)('%s の %s', (kind, result, notice) => {
     expect(consumableNotice(kind, result)).toBe(notice);
   });

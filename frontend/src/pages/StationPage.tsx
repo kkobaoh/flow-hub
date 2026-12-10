@@ -7,6 +7,7 @@ import type { Permissions } from '../features/auth/permissions';
 import {
   fixBlockedReason,
   fixProblem,
+  replenishmentResetBlockedReason,
   shipBlockedReason,
   shipNote,
   sortStationItems,
@@ -16,6 +17,7 @@ import {
   type StationInventory,
   type StationPlateRow,
   type StationItem,
+  type StockSummary,
 } from '../features/tool/station';
 
 export interface StationPageProps {
@@ -31,7 +33,12 @@ export interface StationPageProps {
   readonly onShip: (station: EquipmentId, item: string) => Promise<string | null>;
   /** 要確認の消耗品を直す。受け付けたら null、断られたら理由の文を返す。 */
   readonly onFix: (station: EquipmentId, item: string, fix: Fix) => Promise<string | null>;
+  /** その品種の、補充を頼んでまだ入っていない数を 0 に戻す（確かめる画面で選んだあと）。受け付けたら null、断られたら理由の文を返す。 */
+  readonly onResetReplenishment: (variety: string) => Promise<string | null>;
 }
+
+/** 断られた理由を出す場所（品種ごとの数の上か、ステーションにある消耗品の一覧の上）。 */
+type NoticeArea = 'summary' | 'items';
 
 const OFFLINE = 'サーバーとつながっていないので、出庫も、要確認を直すこともできません。';
 
@@ -47,23 +54,31 @@ function chooseStation(stations: readonly StationInventory[], wanted: string | n
   return stations.find((s) => s.id === wanted) ?? [...stations].sort((a, b) => byIdNumber(a.id, b.id))[0] ?? null;
 }
 
-/** ステーションの在庫（docs/screens.md の「4 ステーションの在庫」）。品種ごとの数、出庫、要確認の消耗品を直す。 */
-export function StationPage({ stations, selected, varieties, permissions, offline, onSelect, onShip, onFix }: StationPageProps) {
+/** ステーションの在庫（docs/screens.md の「4 ステーションの在庫」）。品種ごとの数、補充の待ちを 0 に戻す、出庫、要確認の消耗品を直す。 */
+export function StationPage({ stations, selected, varieties, permissions, offline, onSelect, onShip, onFix, onResetReplenishment }: StationPageProps) {
   const [checkOnly, setCheckOnly] = useState(false);
   const [shipping, setShipping] = useState<StationItem | null>(null);
   const [fixing, setFixing] = useState<StationItem | null>(null);
-  // 送って結果を待っているあいだは、ほかの操作も押せなくする。断られたら、理由を一覧の上に出す（次に送ったら消す）
+  const [resetting, setResetting] = useState<StockSummary | null>(null);
+  // 送って結果を待っているあいだは、ほかの操作も押せなくする。断られたら、理由を操作した一覧の上に出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const send = async (operation: () => Promise<string | null>) => {
+  const [notice, setNotice] = useState<{ readonly area: NoticeArea; readonly text: string } | null>(null);
+  const send = async (area: NoticeArea, operation: () => Promise<string | null>) => {
     setSending(true);
     setNotice(null);
     try {
-      setNotice(await operation());
+      const text = await operation();
+      setNotice(text === null ? null : { area, text });
     } finally {
       setSending(false);
     }
   };
+  const noticeOf = (area: NoticeArea) =>
+    notice !== null && notice.area === area ? (
+      <p role="alert" className="m-0 text-sm font-bold text-attention">
+        {notice.text}
+      </p>
+    ) : null;
   const station = chooseStation(stations, selected);
   if (station === null) {
     return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">登録してあるステーションはありません。ステーションは、消耗品の構成の画面で加えます。</p>;
@@ -72,6 +87,8 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   const checkCount = items.filter((i) => i.state.kind === 'needsCheck').length;
   const shown = checkOnly ? items.filter((i) => i.state.kind === 'needsCheck') : items;
   const fixBlocked = fixBlockedReason(permissions) ?? (offline ? OFFLINE : null);
+  const waiting = station.summary.filter((s) => s.replenishWaiting > 0);
+  const resetBlocked = replenishmentResetBlockedReason(permissions, offline);
 
   return (
     <>
@@ -102,6 +119,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
         <h2 id="summary-title" className="m-0 text-lg font-bold">
           品種ごとの数
         </h2>
+        {noticeOf('summary')}
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-sm">
             <thead>
@@ -132,6 +150,19 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
             </tbody>
           </table>
         </div>
+        {waiting.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-sm text-ink-muted">頼んだ補充が届かないとわかったら、その品種の待ちを 0 に戻せます。戻すと、次の判断で、足りない数をまた頼みます。</p>
+            <div className="flex flex-wrap gap-2">
+              {waiting.map((s) => (
+                <button key={s.variety} type="button" disabled={resetBlocked !== null || sending} onClick={() => setResetting(s)} className={plainButton}>
+                  {s.variety} の補充の待ち（{s.replenishWaiting}個）を 0 に戻す
+                </button>
+              ))}
+            </div>
+            {resetBlocked !== null && <p className="m-0 text-[13px] text-ink-muted">{resetBlocked}</p>}
+          </div>
+        )}
       </section>
 
       {(station.emptyPlates.length > 0 || station.plateRequests.length > 0) && <PlateSections station={station} />}
@@ -161,11 +192,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           </div>
         </div>
         {fixBlocked !== null && <p className="m-0 text-sm font-bold">{fixBlocked}</p>}
-        {notice !== null && (
-          <p role="alert" className="m-0 text-sm font-bold text-attention">
-            {notice}
-          </p>
-        )}
+        {noticeOf('items')}
         {shown.length === 0 ? (
           <p className="m-0 py-2 text-[15px] text-ink-muted">{checkOnly ? '要確認の消耗品はありません。' : 'ステーションに消耗品はありません。'}</p>
         ) : (
@@ -235,7 +262,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           onConfirm={() => {
             const item = shipping.id;
             setShipping(null);
-            void send(() => onShip(station.id, item));
+            void send('items', () => onShip(station.id, item));
           }}
           onCancel={() => setShipping(null)}
         />
@@ -247,9 +274,23 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           onSave={(fix) => {
             const item = fixing.id;
             setFixing(null);
-            void send(() => onFix(station.id, item, fix));
+            void send('items', () => onFix(station.id, item, fix));
           }}
           onCancel={() => setFixing(null)}
+        />
+      )}
+      {resetting !== null && (
+        <ConfirmDialog
+          title={`${resetting.variety} の補充の待ちを 0 に戻しますか？`}
+          body={`補充を頼んで、まだ入っていない数（${resetting.replenishWaiting}個）を 0 に戻します。頼んだ補充が届かないとわかったときに使います。戻すと、次の判断で、足りない数をまた頼みます。`}
+          confirmLabel="0 に戻す"
+          tone="neutral"
+          onConfirm={() => {
+            const variety = resetting.variety;
+            setResetting(null);
+            void send('summary', () => onResetReplenishment(variety));
+          }}
+          onCancel={() => setResetting(null)}
         />
       )}
     </>

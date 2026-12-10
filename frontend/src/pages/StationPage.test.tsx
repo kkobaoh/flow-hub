@@ -36,6 +36,7 @@ const st2: StationInventory = {
 function setup(overrides: Partial<StationPageProps> = {}) {
   const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue(null);
   const onFix = vi.fn<StationPageProps['onFix']>().mockResolvedValue(null);
+  const onResetReplenishment = vi.fn<StationPageProps['onResetReplenishment']>().mockResolvedValue(null);
   const view = render(
     <StationPage
       stations={[st1]}
@@ -46,11 +47,14 @@ function setup(overrides: Partial<StationPageProps> = {}) {
       onSelect={() => {}}
       onShip={onShip}
       onFix={onFix}
+      onResetReplenishment={onResetReplenishment}
       {...overrides}
     />,
   );
-  return { ...view, onShip, onFix };
+  return { ...view, onShip, onFix, onResetReplenishment };
 }
+
+const summary = (c: HTMLElement) => c.querySelector('[aria-labelledby="summary-title"]')!;
 
 const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const flush = () =>
@@ -65,6 +69,48 @@ describe('StationPage（ステーションの在庫）', () => {
     const { container } = setup();
 
     expect(container.querySelector('[aria-labelledby="summary-title"] tbody tr')?.textContent).toBe('[品種A]112');
+  });
+
+  it('補充を待っている品種の待ちは、確かめる画面で選んだときだけ 0 に戻す', async () => {
+    const { container, onResetReplenishment } = setup({ permissions: initialRoles.管理者 });
+
+    click(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す'));
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('[品種A]');
+    expect(dialog.textContent).toContain('次の判断で、足りない数をまた頼みます');
+    click(byText(dialog, '0 に戻す'));
+    await flush();
+
+    expect(onResetReplenishment).toHaveBeenCalledWith('[品種A]');
+  });
+
+  it('補充の待ちを 0 に戻すのをサーバーが断ったら、品種ごとの数の上に理由を出す', async () => {
+    const onResetReplenishment = vi.fn<StationPageProps['onResetReplenishment']>().mockResolvedValue('その品種の補充を待っていないので、0 に戻しませんでした。');
+    const { container } = setup({ permissions: initialRoles.管理者, onResetReplenishment });
+
+    click(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す'));
+    click(byText(container.querySelector('[role="alertdialog"]')!, '0 に戻す'));
+    await flush();
+
+    expect(summary(container).querySelector('[role="alert"]')?.textContent).toBe('その品種の補充を待っていないので、0 に戻しませんでした。');
+  });
+
+  it('補充を待っていない品種には、0 に戻すボタンを出さない', () => {
+    const waitingNone: StationInventory = { ...st1, summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 0 }] };
+    const { container } = setup({ permissions: initialRoles.管理者, stations: [waitingNone] });
+
+    expect(summary(container).querySelector('button')).toBeNull();
+  });
+
+  it('パーミッションがないか、サーバーとつながっていなければ、補充の待ちを 0 に戻せず、理由を出す', () => {
+    const { container } = setup();
+    expect(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す').disabled).toBe(true);
+    expect(summary(container).textContent).toContain('補充の待ちを 0 に戻すには操作権限が必要です。');
+    container.remove();
+
+    const offline = setup({ permissions: initialRoles.管理者, offline: true });
+    expect(byText(summary(offline.container), '[品種A] の補充の待ち（2個）を 0 に戻す').disabled).toBe(true);
+    expect(summary(offline.container).textContent).toContain('サーバーとつながっていないので、補充の待ちを 0 に戻せません。');
   });
 
   it('消耗品を、要確認を上にして ID の順に並べ、要確認だけにも絞れる', () => {

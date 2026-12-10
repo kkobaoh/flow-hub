@@ -111,6 +111,14 @@ export function fixBlockedReason(permissions: Permissions): string | null {
   return permissions.has('consumableCorrect') ? null : '要確認の消耗品を直すには操作権限が必要です。';
 }
 
+/** 補充の待ちを 0 に戻すのを、押せない理由（押せるなら null）。 */
+export function replenishmentResetBlockedReason(permissions: Permissions, offline: boolean): string | null {
+  if (!permissions.has('replenishmentWaitCancel')) {
+    return '補充の待ちを 0 に戻すには操作権限が必要です。';
+  }
+  return offline ? 'サーバーとつながっていないので、補充の待ちを 0 に戻せません。' : null;
+}
+
 /** 出庫の確かめる画面に出す文。 */
 export function shipNote(item: StationItem): string {
   const base = 'ステーションに取り出しを頼みます。出たら、記録から消します。';
