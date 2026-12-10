@@ -278,10 +278,15 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         Stage is TransportStage.MovingToSource or TransportStage.MovingToDestination ? (MoveAgv)CommandFor(Stage)! : null;
 
     /// <summary>
-    /// AGV が異常になった。搬送を中断して知らせる。
+    /// AGV が異常になった。搬送を中断して知らせる。すでに中断していれば、何もしない（中断したときの段階と、受け渡しの途中で中断した覚えを残す）。
     /// </summary>
     public IReadOnlyList<TransportAction> Interrupt()
     {
+        if (Stage == TransportStage.Interrupted)
+        {
+            return [];
+        }
+
         InterruptedAt = Stage;
         _interruptedDuringTransfer = Stage is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination && !_commandDeferred;
         Stage = TransportStage.Interrupted;

@@ -112,6 +112,20 @@ public class InterruptedTransportTests
     }
 
     [Fact]
+    public void 中断した搬送にもう一度異常が届いても受け渡しの途中で中断した覚えを消さず知らせもしない()
+    {
+        var transport = InterruptedAfter(ToSourceTransfer); // 許可を頼んで、完了の通知がまだ
+
+        var actions = transport.Interrupt();
+
+        Assert.Empty(actions);
+        Assert.Equal(TransportStage.Interrupted, transport.Stage);
+        Assert.Equal(TransportStage.TransferringAtSource, transport.InterruptedAt);
+        Assert.True(transport.InterruptedDuringTransfer);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, transport.Retry(carrierRaised: false).Result);
+    }
+
+    [Fact]
     public void 搬送先で降ろし終えていればキャリアを上げて完了にする()
     {
         var transport = InterruptedAfter(t =>

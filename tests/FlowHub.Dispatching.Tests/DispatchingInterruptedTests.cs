@@ -103,4 +103,22 @@ public class DispatchingInterruptedTests
 
         Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
     }
+
+    [Fact]
+    public async Task 受け渡しの途中で中断した搬送にもう一度異常が届いてもやり直せず中断を2回知らせない()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+
+        Assert.Single(events.Of<TransportInterrupted>());
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, await service.RetryInterruptedAsync(id, None));
+        await service.CancelInterruptedAsync(id, None);
+        Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
+    }
 }
