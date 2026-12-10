@@ -472,7 +472,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         // 通路で緊急停止中の AGV は、待機パネルへ向かわせず、アラームクリアのあとも続きを走らないように、その場を行き先にしておく
         foreach (var id in _agvs.All.Where(agv => ParkingPlanner.IsStoppedInCorridor(agv, views[agv.Id], corridor)).Select(agv => agv.Id).ToArray())
         {
-            await _traffic.MoveAgvAsync(id, ((KnownAgvPosition)views[id].StopsAt).Panel, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
+            await ParkAtAsync(id, ((KnownAgvPosition)views[id].StopsAt).Panel, cancellationToken).ConfigureAwait(false);
         }
 
         var parking = _agvs.All.Where(agv => ParkingPlanner.ShouldPark(agv, views[agv.Id], corridor)).ToArray();
@@ -484,19 +484,27 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         var ordered = ParkingPlanner.Order(parking, id => ParkingPlanner.Nearest(spots.All, panel => IsFree(id, panel), panel => Cost(id, panel))?.Cost);
         foreach (var id in ordered)
         {
-            var correlationId = $"park:{id}";
             if (ParkingPlanner.Choose(spots, panel => IsFree(id, panel), panel => Cost(id, panel)) is { } spot)
             {
                 taken.Add(spot);
-                await _traffic.MoveAgvAsync(id, spot, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false);
+                await ParkAtAsync(id, spot, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
             // どこも空いていない：止まれる最初の位置で止めて、知らせる
             var stopsAt = ((KnownAgvPosition)views[id].StopsAt).Panel;
-            await _traffic.MoveAgvAsync(id, stopsAt, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false);
-            await PublishAsync(correlationId, m => new NoParkingSpace(m, id), cancellationToken).ConfigureAwait(false);
+            await ParkAtAsync(id, stopsAt, cancellationToken).ConfigureAwait(false);
+            await PublishAsync($"park:{id}", m => new NoParkingSpace(m, id), cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// 停止にしたので、AGV を止める先へ動かす。搬送があれば、そこに着いた知らせを段階と合わないとしないように、止める先を覚えさせる。
+    /// </summary>
+    private async Task ParkAtAsync(AgvSerialNumber id, PanelId spot, CancellationToken cancellationToken)
+    {
+        Agv(id).Active?.ParkAt(spot);
+        await _traffic.MoveAgvAsync(id, spot, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
     }
 
     // ---- 交通整理からのイベント（購読者から呼ぶ） ----

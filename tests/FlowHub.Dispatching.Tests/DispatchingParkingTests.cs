@@ -297,4 +297,32 @@ public class DispatchingParkingTests
         Assert.Equal([CP], parking);
         Assert.Equal((Agv1, S, $"transport:{id}"), traffic.Moves[^1]); // もう一度、搬送元へ向かう
     }
+
+    [Fact]
+    public async Task 停止で待機パネルへ動かした搬送のAGVが着いても段階と合わないとは知らせない()
+    {
+        var (service, traffic, events) = await Setup(Agv1);
+        await service.RequestTransportAsync(
+            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10)), None);
+        await service.StopAsync(None);
+
+        traffic.Set(Agv1, CP);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv1, CP), None);
+
+        Assert.Empty(events.Published.OfType<TransportReportMismatched>());
+    }
+
+    [Fact]
+    public async Task 停止で動かした先と違うパネルに着いたら段階と合わないと知らせる()
+    {
+        var (service, traffic, events) = await Setup(Agv1);
+        await service.RequestTransportAsync(
+            new TransportOrder("test", ["C-1"], S, "station-1", D, "device-1", CarrierX, TransportPriority.Unranked, Now.AddMinutes(10)), None);
+        await service.StopAsync(None); // CP へ動かした
+
+        traffic.Set(Agv1, SB1);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv1, SB1), None);
+
+        Assert.Single(events.Published.OfType<TransportReportMismatched>());
+    }
 }

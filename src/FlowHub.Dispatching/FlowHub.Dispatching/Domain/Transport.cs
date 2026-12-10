@@ -64,6 +64,12 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 {
     private static readonly TransportEventResult Ignored = new(false, []);
 
+    /// <summary>停止で動かした止める先に着いた（段階は変えず、何も頼まない）。</summary>
+    private static readonly TransportEventResult Parked = new(true, []);
+
+    /// <summary>運転状態の停止で、AGV を動かした止める先。動かしていなければ null。</summary>
+    private PanelId? _parkedAt;
+
     private readonly HashSet<PauseReason> _pauses = [];
 
     /// <summary>一時停止中に、今の段階のコマンドを出さずにおいたか。</summary>
@@ -142,13 +148,39 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         _released = true;
     }
 
-    /// <summary>AGV がパネルに着いた（交通整理から）。</summary>
-    public TransportEventResult OnArrived(PanelId panel) => Stage switch
+    /// <summary>
+    /// AGV がパネルに着いた（交通整理から）。運転状態の停止で止める先へ動かしたなら、そこに着いたのは段階と合う知らせとして、何もしない。
+    /// </summary>
+    public TransportEventResult OnArrived(PanelId panel)
     {
-        TransportStage.MovingToSource when panel == Request.Source.Panel => MoveTo(TransportStage.LoweringAtSource),
-        TransportStage.MovingToDestination when panel == Request.Destination.Panel => MoveTo(TransportStage.LoweringAtDestination),
-        _ => Ignored,
-    };
+        switch (Stage)
+        {
+            case TransportStage.MovingToSource when panel == Request.Source.Panel:
+                _parkedAt = null;
+                return MoveTo(TransportStage.LoweringAtSource);
+            case TransportStage.MovingToDestination when panel == Request.Destination.Panel:
+                _parkedAt = null;
+                return MoveTo(TransportStage.LoweringAtDestination);
+            case TransportStage.MovingToSource or TransportStage.MovingToDestination when panel == _parkedAt:
+                _parkedAt = null;
+                return Parked;
+            default:
+                return Ignored;
+        }
+    }
+
+    /// <summary>
+    /// 運転状態の停止で、AGV を止める先（待機パネルなど）へ動かした。そこに着いた知らせは、段階と合わないとしない。
+    /// 移動の段階でなければ、何もしない（キャリアの上げ下げや受け渡しの途中の AGV は、止める先へ動かさない）。
+    /// </summary>
+    public void ParkAt(PanelId panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (Stage is TransportStage.MovingToSource or TransportStage.MovingToDestination)
+        {
+            _parkedAt = panel;
+        }
+    }
 
     /// <summary>キャリアが下がった（交通整理から）。取りやめを頼まれていれば、受け渡しをせずにキャリアを上げる。</summary>
     public TransportEventResult OnCarrierLowered() => Stage switch
@@ -256,6 +288,11 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     public IReadOnlyList<TransportAction> Resume(PauseReason reason)
     {
         _pauses.Remove(reason);
+        if (_pauses.Count == 0)
+        {
+            _parkedAt = null; // 動き出すので、止める先には向かわない
+        }
+
         if (_pauses.Count > 0 || !_commandDeferred)
         {
             return [];
