@@ -220,6 +220,17 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 積んでいる種類をすべて扱うステーションがなくて待っていることを画面で知らせる()
+    {
+        ConsumableId[] ids = [new("CT-1"), new("GS-1")];
+        var (_, mixed) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:CT-1", Time), ids, TransportWaitReason.NoStationForAllKinds));
+
+        Assert.Equal("消耗品の搬送を頼めずに待っています", mixed.Title);
+        Assert.Contains("CT-1、GS-1", mixed.Detail, StringComparison.Ordinal);
+        Assert.Contains("種類をすべて扱うステーションがなく", mixed.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task プレートの搬送を頼めずに待っていることをわけと一緒に画面で知らせる()
     {
         var (log, carrier) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.CarrierNotSet));

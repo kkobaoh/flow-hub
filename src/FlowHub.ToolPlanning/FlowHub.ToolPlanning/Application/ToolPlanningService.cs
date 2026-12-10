@@ -230,7 +230,7 @@ public sealed class ToolPlanningService(
             {
                 recovering.Add(item.Consumable);
                 var load = LoadOf(item.Kind);
-                var station = await ReturnStationAsync(item.Consumable, item.Kind, DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel, load.Carriage.Carrier), distances, cancellationToken).ConfigureAwait(false);
+                var station = await ReturnStationAsync(item.Consumable, StationsHandlingAll([item.Kind]), DistanceStart.FromPanel(consumables.DeviceEndpoint(device).Panel, load.Carriage.Carrier), distances, cancellationToken).ConfigureAwait(false);
                 if (station is null)
                 {
                     unreturnable.Add(item.Consumable); // 返す先に行けないので、回収を頼まずに待つ
@@ -834,12 +834,21 @@ public sealed class ToolPlanningService(
             var decision = CarriedPlanner.Decide(carried, shortages, freeSlots);
             if (decision is CarriedDecision.ReturnAll)
             {
-                // 返す先は、出したステーション。わからなければ、その種類を扱うステーションのうち、AGV から一番近いところ。
+                // 返す先の候補は、積んでいるものの種類をすべて扱うステーション（種類のわからないものは、候補を狭めない）。
+                // そのうち、出したステーション。わからなければ、AGV から一番近いところ。
                 // 運ぶのは積んでいる AGV なので、距離はその AGV で測る（消耗品の種類がわからなくても、キャリアの種類を推し量らない）
-                var kind = consumables.KindsOf([.. carried.Select(c => c.Id)]) is [var known, ..] ? known : null;
+                var kinds = consumables.KindsOf([.. carried.Select(c => c.Id)]).Distinct().ToArray();
+                var handling = StationsHandlingAll(kinds);
+                if (kinds.Length > 1 && handling.Count == 0)
+                {
+                    // 混ざった種類をすべて扱うステーションがないので、積んだまま待つ（2026-12-10 に推奨で決定）
+                    await consumables.NotifyTransportWaitingAsync([.. carried.Select(c => c.Id)], TransportWaitReason.NoStationForAllKinds, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 var station = await ReturnStationAsync(
                     carried.Select(c => c.Id).FirstOrDefault(id => consumables.OriginOf(id) is KnownOrigin) ?? carried[0].Id,
-                    kind,
+                    handling,
                     DistanceStart.FromAgvHolding(loadedBy),
                     new DistanceCache(dispatching),
                     cancellationToken).ConfigureAwait(false);
@@ -1035,12 +1044,17 @@ public sealed class ToolPlanningService(
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// 回収したものを返すステーション（<see cref="StationChooser.ReturnTo"/>）。消耗品の種類がわからなければ、どのステーションも候補にする。
+    /// 返すものの消耗品の種類を、すべて扱うステーション（<see cref="StationChooser.HandlingAll"/>）。種類がわからなければ、どのステーションも候補にする。
+    /// </summary>
+    private IReadOnlyList<StationSerialNumber> StationsHandlingAll(IReadOnlyCollection<ConsumableKind> kinds) =>
+        StationChooser.HandlingAll(kinds, consumables.Stations, consumables.StationsHandling);
+
+    /// <summary>
+    /// 回収したものを返すステーション（<see cref="StationChooser.ReturnTo"/>）。候補は <paramref name="handling"/> のうちから選ぶ。
     /// </summary>
     private async Task<StationChoice?> ReturnStationAsync(
-        ConsumableId consumable, ConsumableKind? kind, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
+        ConsumableId consumable, IReadOnlyList<StationSerialNumber> handling, DistanceStart from, DistanceCache distances, CancellationToken cancellationToken)
     {
-        var handling = kind is not null ? consumables.StationsHandling(kind) : consumables.Stations;
         var distance = new Dictionary<StationSerialNumber, int?>();
         foreach (var station in handling)
         {

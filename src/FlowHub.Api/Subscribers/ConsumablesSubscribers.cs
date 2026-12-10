@@ -249,6 +249,7 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
         {
             TransportWaitReason.ReturnStationUnreachable => "返すステーションに、どこも行けません。行けるようになるまで、搬送を頼まずに待ちます。",
             TransportWaitReason.DesignatedStationUnreachable => "指名した消耗品が、装置へ行けないステーションにあります。行けるようになるまで、届けずに待ちます。",
+            TransportWaitReason.NoStationForAllKinds => "積んだまま止まった AGV のものに種類の違うものが混ざっていて、その種類をすべて扱うステーションがなく、返すステーションを決められません。積んだまま待ちます。ステーションの扱う消耗品の種類を確かめてください。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostAsync(

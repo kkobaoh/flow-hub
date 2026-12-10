@@ -248,6 +248,57 @@ public class ToolPlanningCancelTests
         Assert.Equal(["CT-1"], CargoOf(order));
     }
 
+    /// <summary>
+    /// カッターと砥石を積んだまま止まった AGV。S2 はカッターだけ、S3 はカッターと砥石を扱う。AGV からは S2 が S3 より近い。
+    /// </summary>
+    private static ToolPlanningFixture SetupMixedCarried(IEventPublisher? publisher = null, bool bothHandled = true)
+    {
+        var f = Setup(publisher);
+        var plate = new PlateTypeId("PL");
+        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S2"), new PanelId("S2"), [ConsumableKind.Cutter]));
+        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S3"), new PanelId("S3"), bothHandled ? [ConsumableKind.Cutter, ConsumableKind.Grindstone] : [ConsumableKind.Grindstone]));
+        f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.Cutter);
+        f.Consumables.RegisterVariety(new VarietyId("GS"), ConsumableKind.Grindstone);
+        f.Consumables.RegisterConsumable(new ConsumableId("CT-1"), new VarietyId("CT"), ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(Held));
+        f.Consumables.RegisterConsumable(new ConsumableId("GS-1"), new VarietyId("GS"), ConsumableKind.Grindstone, ConsumableCondition.New, new OnAgv(Held));
+        var here = new PanelId("X");
+        f.Dispatching.AgvPanels[Held] = here;
+        f.Dispatching.Distances[(here, new PanelId("S2"))] = 100;
+        f.Dispatching.Distances[(here, new PanelId("S3"))] = 900;
+        return f;
+    }
+
+    [Fact]
+    public async Task 積んだままのものは積んでいる種類をすべて扱うステーションへ返す()
+    {
+        // 前は、種類のわかる最初のもの（カッター）の種類だけで返す先を決め、砥石を扱わない S2（一番近い）へ返していた
+        var f = SetupMixedCarried();
+
+        await CanceledAsync(f, Held, loaded: true);
+
+        var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
+        Assert.Equal("station:S3", order.DestinationEndpoint);
+        Assert.Equal(["CT-1", "GS-1"], CargoOf(order));
+    }
+
+    [Fact]
+    public async Task 積んでいる種類をすべて扱うステーションがなければ積んだまま待ち待っていることを1回知らせる()
+    {
+        var publisher = new RecordingEvents();
+        var f = SetupMixedCarried(publisher, bothHandled: false);
+
+        await CanceledAsync(f, Held, loaded: true);
+        await f.Planning.ReplanAsync(None); // 2回判断しても、知らせるのは1回
+
+        Assert.Empty(f.Dispatching.FromAgvOrders);
+        var waiting = Assert.Single(publisher.Published.OfType<ConsumableTransportWaiting>());
+        Assert.Equal(TransportWaitReason.NoStationForAllKinds, waiting.Reason);
+        Assert.Equal([new ConsumableId("CT-1"), new ConsumableId("GS-1")], waiting.Consumables);
+    }
+
     [Fact]
     public async Task 一部を届けたあとは残りをステーションへ返す()
     {

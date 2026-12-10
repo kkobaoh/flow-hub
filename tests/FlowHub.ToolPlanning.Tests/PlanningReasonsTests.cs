@@ -75,6 +75,19 @@ public class PlanningReasonsTests
     }
 
     [Fact]
+    public void 返す先の候補は渡した種類をすべて扱うステーションだけで種類がわからなければどこも候補にする()
+    {
+        var s3 = new StationSerialNumber("S3");
+        StationSerialNumber[] all = [S1, S2, s3];
+        IReadOnlyCollection<StationSerialNumber> Handling(ConsumableKind kind) => kind == ConsumableKind.Peeler ? [S1, s3] : [S2, s3];
+
+        Assert.Equal([s3], StationChooser.HandlingAll([ConsumableKind.Peeler, ConsumableKind.Cutter], all, Handling));
+        Assert.Equal([S1, s3], StationChooser.HandlingAll([ConsumableKind.Peeler, ConsumableKind.Peeler], all, Handling));
+        Assert.Equal(all, StationChooser.HandlingAll([], all, Handling));
+        Assert.Empty(StationChooser.HandlingAll([ConsumableKind.Peeler, ConsumableKind.Cutter], all, kind => kind == ConsumableKind.Peeler ? [S1] : [S2]));
+    }
+
+    [Fact]
     public void プレートを頼むステーションは選び方と距離と候補の数を書く()
     {
         Assert.Equal(

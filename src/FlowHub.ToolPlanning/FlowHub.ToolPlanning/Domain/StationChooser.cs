@@ -63,6 +63,24 @@ internal static class StationChooser
     public static string DesignatedReason(StationSerialNumber station) => Text($"{station} から（指名したもの）");
 
     /// <summary>
+    /// 返す先の候補：渡した消耗品の種類を、すべて扱うステーション（並びは <paramref name="stations"/> の順）。
+    /// 種類が1つもわからなければ、どのステーションも候補にする（種類のわからないものは、候補を狭めない）。
+    /// </summary>
+    /// <param name="kinds">返すものの、わかっている消耗品の種類（重なっていてもよい）。</param>
+    /// <param name="stations">すべてのステーション。</param>
+    /// <param name="handling">その消耗品の種類を扱うステーション。</param>
+    public static IReadOnlyList<StationSerialNumber> HandlingAll(
+        IReadOnlyCollection<ConsumableKind> kinds, IReadOnlyList<StationSerialNumber> stations, Func<ConsumableKind, IReadOnlyCollection<StationSerialNumber>> handling)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(stations);
+        ArgumentNullException.ThrowIfNull(handling);
+
+        var each = kinds.Distinct().Select(handling).ToArray();
+        return [.. stations.Where(station => each.All(handlers => handlers.Contains(station)))];
+    }
+
+    /// <summary>
     /// 回収したものを返すステーション。出したステーションがわかり、その種類を扱い、行けるならそこ。
     /// そうでなければ、その種類を扱うステーションのうち一番近いところ。どこへも行けなければ、返さない（null）。
     /// </summary>
