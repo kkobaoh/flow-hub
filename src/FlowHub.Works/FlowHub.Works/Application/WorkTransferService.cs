@@ -30,6 +30,9 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>完了を扱った搬送（同じ完了が重なって届いたら、何もしない）。</summary>
     private readonly CompletedWorkTransfers _completed = new(capacity: 1000);
 
+    /// <summary>出し直している途中の加工のリクエスト（ワークごと。重なった出し直しは、これの終わりを待つ）。中で await しないので、lock で守る。</summary>
+    private readonly Dictionary<WorkId, Task<ProcessingRetryResult>> _retrying = [];
+
     internal WorkTransferService(WorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
     {
         _ledger = ledger;
@@ -176,9 +179,50 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         }
     }
 
+    /// <summary>
+    /// 加工のリクエストを出し直す。同じワークの出し直しが重なったら、2回目は1回目の終わりを待って同じ結果を返す（リクエストは1回だけ。基本の原則3）。
+    /// </summary>
     public async Task<ProcessingRetryResult> RetryProcessingAsync(WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
+        TaskCompletionSource<ProcessingRetryResult> mine = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ProcessingRetryResult>? running;
+        lock (_retrying)
+        {
+            if (!_retrying.TryGetValue(work, out running))
+            {
+                _retrying.Add(work, mine.Task);
+            }
+        }
+
+        if (running is not null)
+        {
+            // 1回目が出し直している途中：リクエストは出さず、1回目の結果を待って返す
+            return await running.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            mine.SetResult(await RetryProcessingOnceAsync(work, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // 握りつぶさない：この呼び出しにも、待っている2回目にも、同じ失敗を返す（下の await で投げ直す）
+            mine.SetException(exception);
+        }
+        finally
+        {
+            lock (_retrying)
+            {
+                _retrying.Remove(work);
+            }
+        }
+
+        return await mine.Task.ConfigureAwait(false);
+    }
+
+    private async Task<ProcessingRetryResult> RetryProcessingOnceAsync(WorkId work, CancellationToken cancellationToken)
+    {
         if (_ledger.Works().FirstOrDefault(w => w.Id == work) is not { } record)
         {
             return ProcessingRetryResult.WorkNotFound;

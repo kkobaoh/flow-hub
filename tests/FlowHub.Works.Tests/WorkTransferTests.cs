@@ -298,6 +298,26 @@ public class WorkTransferTests
     }
 
     [Fact]
+    public async Task 加工のリクエストの出し直しが重なったら二回目は一回目の終わりを待って同じ結果を返しリクエストは一回だけ()
+    {
+        var f = await SetupAsync();
+        f.Gateway.Answer = ProcessingAnswer.Refused("なし");
+        await LoadAndUnloadAtFr1Async(f);
+        f.Gateway.Silent = true;
+
+        var first = f.Transfers.RetryProcessingAsync(W2, Token);
+        var second = f.Transfers.RetryProcessingAsync(W2, Token);
+        Assert.False(second.IsCompleted); // 一回目の終わりを待っている
+        f.Time.Advance(f.Transfers.ExternalCallTimeout);
+
+        Assert.Equal((ProcessingRetryResult.NoReply, ProcessingRetryResult.NoReply), (await first, await second));
+        Assert.Equal(2, f.Gateway.ProcessingRequests.Count); // 降ろしたときの1回と、出し直しの1回
+        f.Gateway.Silent = false;
+        f.Gateway.Answer = ProcessingAnswer.Accepted;
+        Assert.Equal(ProcessingRetryResult.Accepted, await f.Transfers.RetryProcessingAsync(W2, Token)); // 終わったあとは、また出し直せる
+    }
+
+    [Fact]
     public async Task 加工が始まっていた要確認のワークは加工中に直せる()
     {
         var f = await SetupAsync();
