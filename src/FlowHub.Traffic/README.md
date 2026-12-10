@@ -1,6 +1,6 @@
 # 交通整理（FlowHub.Traffic）
 
-パネルの予約、デッドロックの防止、走行の指示の分割と送信、位置の追跡、緊急停止と復旧、コントロールステータス、AGV の状態（位置、充電残量、充電しているか、エラー）を受け持ちます。2026-12-09 時点のコードから描いています。
+パネルの予約、デッドロックの防止、走行の指示の分割と送信、位置の追跡、緊急停止と復旧、コントロールステータス、AGV の状態（位置、充電残量、充電しているか、エラー）を受け持ちます。2026-12-10 時点のコードから描いています（RV-15 で窓口を協力者に分けたあと）。
 
 - プロジェクト：本体 `FlowHub.Traffic`、公開の型 `FlowHub.Traffic.Contracts`
 - DB：スキーマ `traffic`（`agv_types`、`agvs`、`command_numbers`）。AGV の種類、AGV の登録とコントロールステータス、AGV ごとのコマンドの番号を残します。パネルの予約と走行の段階はメモリーにだけ持ちます。
@@ -22,8 +22,8 @@ flowchart LR
 
     subgraph traffic["FlowHub.Traffic"]
         Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、ITrafficStore、<br/>AgvView、AgvSerialNumber、ControlStatus、<br/>AgvOutgoingCommand、AgvReport、イベント"]
-        Service["Application<br/>TrafficService、AgvLink、TrafficStore"]
-        Domain["Domain<br/>AgvOperation、AgvTravel、TravelSection、<br/>PanelReservations、PassingOrderGate、PlanAddition、<br/>WaitCycles、Escapes、WaitGraphs、ChargingJudge、<br/>ManualStepBuilder、RouteGraphFactory、PlanningMapFactory"]
+        Service["Application<br/>TrafficService（窓口）と協力者<br/>（FleetPlanning、WaitCycleWatch、ChargingWatch、<br/>TrafficTimers、TrafficMap、AgvEntry）、<br/>AgvLink、TrafficStore"]
+        Domain["Domain<br/>AgvOperation、AgvTravel、TravelSection、<br/>PanelReservations、PassingOrderGate、PlanAddition、<br/>FleetPlanOrder、WaitCycles、Escapes、WaitGraphs、ChargingJudge、<br/>ManualStepBuilder、RouteGraphFactory、PlanningMapFactory"]
         Repo["Infrastructure<br/>TrafficDatabase、DbTrafficRepository、<br/>TrafficDbContext"]
     end
 
@@ -57,7 +57,13 @@ flowchart LR
 
 | 層 | 型 | 役割 |
 |---|---|---|
-| Application | `TrafficService` | 交通整理の窓口です。ロック、後始末、タイマー、全台の計画の呼び出し、イベントの公開を受け持ちます。 |
+| Application | `TrafficService` | 交通整理の窓口です。ロック、後始末（`CompleteChangeAsync`）、イベントの公開、AGV ごとの頼みと通知の受け付け、緊急停止が長引いたかのタイマーを受け持ちます。下の協力者を、ロックの中で呼びます。 |
+| Application | `FleetPlanning` | 全台の経路の計画です。全台を計画し直す（`ReplanAll`）、1台だけ足す（`TryAddToPlan`）、区間を渡す（`DispatchAll`）、PathPlanning の入力への写しと結果を区間に戻す変換、パネルごとの通る順番（`PassingOrderGate`）、どかしてよいか（`EvacuationEnabled`）を持ちます。 |
+| Application | `WaitCycleWatch` | 待ちの輪の見張りです。見張りの段階とタイマー、知らせて立て直すこと、1台を待機パネルへ逃がすこと、特定の AGV のものではない知らせ（待ちの輪、逃がせない）の覚えを持ちます。 |
+| Application | `ChargingWatch` | 充電の見張りです。充電ピンのあるパネルに止まっている時間を測り、充電しているかを決め（`ChargingJudge`）、「充電できていない」を知らせます。確かめ直すタイマーをかけます。 |
+| Application | `TrafficTimers`、`TimerFollowUp` | タイマーの包みです。どのタイマーの処理も、窓口の `RunTimerWorkAsync` を通して、ロックを取り、後始末をします。 |
+| Application | `TrafficMap` | 今公開されているマップと、そこから引くもの（特殊消耗品受け渡しパネル、充電ピンのあるパネル、予約されている充電ポート）です。 |
+| Application | `AgvEntry` | `AgvOperation` に、技術的なもの（タイマー、覚えたイベント、待っている GET への知らせ）を足したものです。 |
 | Application | `AgvLink` | AGV との窓口（Gateway）の入り口です。内部の型（`AgvCommand`、`TravelCommand`、`Pose`）と公開の形（`AgvOutgoingCommand`、`AgvStep`、`AgvLinkPosition`）の間を写します。 |
 | Application | `TrafficStore`、`ITrafficRepository` | 登録の決まりごと（ID や名前の重なりを断る、使っている種類は消さない、新しい AGV は切り離しから始める）を受け持ちます。読み書きは `ITrafficRepository` に頼みます。 |
 | Domain | `AgvOperation` | AGV 1台の交通整理での扱いです（コントロールステータス、行き先、計画の結果、障害物にするか、逃がしている先、搬送があるか）。 |
@@ -66,6 +72,7 @@ flowchart LR
 | Domain | `PanelReservations` | 全台で共有する、パネルの予約表です。 |
 | Domain | `PassingOrderGate`（`ITurnGate`） | 全台の計画の「パネルごとの通る順番」を守らせます。 |
 | Domain | `PlanAddition` | 動かす頼みの AGV を、計画を立て直さずに1台だけ足せるかの判断です。 |
+| Domain | `FleetPlanOrder`、`PlanningRole` | 全台の計画での役（動かすか、どんなわけで障害物にするか）と、動かす AGV を計画する順番を決める計算です。 |
 | Domain | `WaitGraphs`、`WaitCycles`、`Escapes` | 待ちのグラフを作り、待ちの輪を見つけ、逃がす AGV と待機パネルを選びます（選んだ理由を返します）。 |
 | Domain | `ChargingJudge` | 充電しているかを決める計算です。 |
 | Domain | `ManualStepBuilder` | マニュアルの1つずつの動作を、マップの決まりを確かめて区間にします。 |
@@ -106,41 +113,76 @@ flowchart LR
 ### ロックと後始末
 
 - ロックは `TrafficService` の `SemaphoreSlim`（`_gate`）1本です。全台の状態（`_agvs`、`_reservations`、通る順番）を、これで守ります。処理は1つずつ順に行います。
+- 協力者（`FleetPlanning`、`WaitCycleWatch`、`ChargingWatch`、`TrafficMap`）は、窓口と同じ `_agvs` と `_reservations` を受け取り、窓口のロックの中でだけ呼ばれます。自分ではロックを取らず、後始末もしません（起きたことは、AGV ごとの `PendingEvents` か、`WaitCycleWatch.PendingEvents` に覚えるだけです）。
+
+```mermaid
+flowchart TD
+    Entry["入り口<br/>（RunAsync、MapPublishedAsync、<br/>SetHasTransport、SetEvacuationEnabled）"]
+    Timers["TrafficTimers<br/>（3つのタイマー）"]
+    RunTimer["RunTimerWorkAsync<br/>（ロックを取る）"]
+    Complete["CompleteChangeAsync<br/>（後始末）"]
+    After["AttachAfterBackgroundWork<br/>でつないだ後始末（ロックの外）"]
+
+    subgraph locked["ロックの中（TrafficService._gate）"]
+        Fleet["FleetPlanning<br/>全台の経路の計画"]
+        Wait["WaitCycleWatch<br/>待ちの輪の見張り"]
+        Charging["ChargingWatch<br/>充電の見張り"]
+        Map["TrafficMap<br/>今のマップ"]
+        Complete
+    end
+
+    Entry --> Fleet
+    Entry --> Complete
+    Timers -->|"時間がたった"| RunTimer --> Complete
+    RunTimer -->|"処理（TimerFollowUp を返す）"| Fleet
+    RunTimer --> Wait
+    RunTimer --> After
+    Complete -->|"後始末の初めに Watch"| Charging
+    Complete -->|"立て直し・区間を渡す"| Fleet
+    Complete -->|"後始末の終わりに Watch"| Wait
+    Wait -->|"立て直す"| Fleet
+    Wait -.タイマーをかける.-> Timers
+    Charging -.タイマーをかける.-> Timers
+    Fleet --> Map
+    Wait --> Map
+    Charging --> Map
+```
+
 - AGV 1台への頼みと通知は、`RunAsync` を通します。`RunAsync` は、ロックを取り、処理の前後を比べて、次のことをします。
   - 緊急停止中になったら `AgvStopped` を覚え、緊急停止が長引いたかを測るタイマーをかけます。
   - 異常になったら `AgvFaulted` を覚え、行き先と残りの経路を捨てて、計画を立て直します。
   - 最後に、後始末（`CompleteChangeAsync`）を呼びます。
 - 後始末は `BeginChange`（処理の前の様子を覚える）と `CompleteChangeAsync` の組です。`CompleteChangeAsync` は、次の順に行います。
-  1. 充電ピンのあるパネルに止まっている時間を確かめます（`WatchCharging`）。
-  2. AGV ごとに覚えたイベントと、全体のイベント（待ちの輪など）を公開します。
-  3. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` で知らせます。
-  4. 待ちの輪を探します（`WatchWaitCycle`）。
+  1. 充電ピンのあるパネルに止まっている時間を確かめます（`ChargingWatch.Watch`）。
+  2. AGV ごとに覚えたイベントと、全体のイベント（`WaitCycleWatch.PendingEvents`。待ちの輪など）を公開します。全体のイベントは、すべて公開してから忘れさせます（`ClearEvents`）。
+  3. 区間を渡す処理なら、要るときに計画を立て直し（塞がれて待っている AGV がいる、マニュアルの動作で予約が変わった、逃がした AGV が着いた）、渡せる AGV に区間を渡します（`FleetPlanning.ReplanAll`、`DispatchAll`）。予約が取れなかったマニュアルの動作は捨てて、`ManualStepsDropped` で知らせます。
+  4. 待ちの輪を探します（`WaitCycleWatch.Watch`）。
   5. コマンドの番号を `ICommandNumberStore` に保存します。頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんです（ほかの AGV の処理の後始末で区間を渡したときも、再起動で同じ番号を付けないため）。
   6. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
   7. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
 - `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、3つのタイマーです。`SetHasTransport` と `SetEvacuationEnabled` は、計画を立て直して、待っている GET を起こすだけです。
-- イベントは、起きたことを `PendingEvents`（AGV ごと）と `_pendingSystemEvents`（全体）に覚えておき、後始末でまとめて公開します。一連の流れの ID は、配車からの頼みに付いてきたものを使います（なければ `agv:<シリアルナンバー>`）。
+- イベントは、起きたことを `PendingEvents`（AGV ごと）と `WaitCycleWatch.PendingEvents`（全体）に覚えておき、後始末でまとめて公開します。一連の流れの ID は、配車からの頼みに付いてきたものを使います（なければ `agv:<シリアルナンバー>`）。
 - コマンドを取りに来た GET は、`NextChangeAsync` のタスクで待ちます。コマンドや位置を取り出すだけの処理では、待っている GET を起こしません（取りに来るたびに起き続けるため）。
 - AGV との通信は、ロックの中では行いません。ロックの中では状態を変えて、渡すコマンドを用意するだけです。AGV は、GET で取りに来ます。
 
 ### タイマー
 
-どれも `TimeProvider.CreateTimer` で作る、1回きりのタイマーです。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、ロックを取って後始末をし、ロックを外してから、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。
+どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をし、ロックを外してから、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
 
-| タイマー | 持ち主 | 時間（既定） | すること |
-|---|---|---|---|
-| 緊急停止が長引いた | AGV ごと | `EmergencyStopReplanDelay`（1分） | その AGV を障害物にして、計画を立て直します。 |
-| 充電が始まらない | AGV ごと | `ChargeStartGrace`（30秒） | 充電ピンのあるパネルに止まり始めたらかけます。たったら確かめて、充電していなければ `AgvChargingFailed` で知らせます。 |
-| 待ちの輪 | 全体で1本 | `WaitCycleDelay`（10秒） | 輪が続いたら、知らせて立て直し、次に1台を逃がし、逃がせなければ試し直します（下の「待ちの輪の見張りの段階」）。 |
+| タイマー | 持ち主 | 時間（既定） | あとにすること | すること |
+|---|---|---|---|---|
+| 緊急停止が長引いた | AGV ごと（`TrafficService`） | `EmergencyStopReplanDelay`（1分） | 立て直したら `CompleteAndDispatch`、もう再開していたら `Nothing` | その AGV を障害物にして、計画を立て直します。 |
+| 充電が始まらない | AGV ごと（`ChargingWatch`） | `ChargeStartGrace`（30秒） | `Complete` | 充電ピンのあるパネルに止まり始めたらかけます。たったら後始末で確かめて、充電していなければ `AgvChargingFailed` で知らせます。 |
+| 待ちの輪 | 全体で1本（`WaitCycleWatch`） | `WaitCycleDelay`（10秒） | `CompleteAndDispatch` | 輪が続いたら、知らせて立て直し、次に1台を逃がし、逃がせなければ試し直します（下の「待ちの輪の見張りの段階」）。 |
 
-### 全台の計画の使い方
+### 全台の計画の使い方（`FleetPlanning`）
 
-- `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、同じなら頼まれた順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
+- `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます（`FleetPlanOrder.RoleOf`）。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番（`FleetPlanOrder.Order`）は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、必要時刻のない移動はそのあと、同じなら頼まれた順、それも同じなら ID の順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
 - `TryAddToPlan`：動かす頼みの AGV を、今の計画を変えずに一番あとに1台だけ足します。足せない（`PlanAddition`）か、足しても行けなければ、`ReplanAll` にします。
 - 計画が「待機パネルへの寄り道」を返したら、新しく始まったときだけ `AgvDetoured` で知らせます（理由つき）。
 - 行き先がなく、搬送もない AGV は、通り道を塞いでいたら待機パネルへどかせます（`IsMovable`）。配車が `SetEvacuationEnabled` と `SetHasTransport` で止められます。
 
-### 待ちの輪の見張りの段階（`WaitCycleStage`）
+### 待ちの輪の見張りの段階（`WaitCycleWatch` の `WaitCycleStage`）
 
 1. `None`：輪はありません。後始末のたびに探します。
 2. `Watching`：輪を見つけました。決まった時間続いたら、`WaitCycleDetected` で知らせて、計画を立て直します。
@@ -281,6 +323,17 @@ classDiagram
     class PlanAddition {
         <<1台だけ足せるかの判断>>
     }
+    class FleetPlanOrder {
+        <<全台の計画での役と、計画する順番>>
+    }
+    class PlanningRole {
+        <<enumeration>>
+        Participant
+        HeldByPerson
+        Escaping
+        ResettingPosition
+        Stopped
+    }
     class WaitGraphs {
         <<待ちのグラフと、待っているわけ>>
     }
@@ -349,6 +402,8 @@ classDiagram
     AgvTravel ..> PanelReservations : 区間を予約して渡す
     AgvTravel ..> PassingOrderGate : 自分の番か
     PlanAddition ..> AgvTravel : 残りの経路を見る
+    FleetPlanOrder ..> AgvOperation : 役を決めて並べる
+    FleetPlanOrder --> PlanningRole
     WaitGraphs ..> AgvOperation : 待ちのグラフ
     WaitGraphs ..> PanelReservations
     WaitGraphs ..> PassingOrderGate
@@ -463,6 +518,7 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 |---|---|
 | `AgvTravelTests`、`AgvCarrierTests` | 1台の走行（番号、受け渡し、通知の照合、取り下げ、位置リセット）と、キャリアの上げ下げ。 |
 | `AgvOperationTests` | だれが動かすか、計画でどう扱うかの決まり。 |
+| `FleetPlanOrderTests` | 全台の計画での役（動かすか、どんなわけで障害物にするか）と、計画する順番。 |
 | `PanelReservationsTests`、`PassingOrderGateTests`、`PlanAdditionTests` | 予約、通る順番、1台だけ足す判断。 |
 | `TravelSectionBuilderTests`、`RouteGraphFactoryTests` | 区間への分け方、ルーティングの入力への変換。 |
 | `WaitCycleTests`、`WaitCycleWatchTests` | 待ちの輪を見つける計算と逃がし方の判断、窓口での見張り（タイマー）。 |
