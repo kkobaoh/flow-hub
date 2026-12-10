@@ -421,7 +421,8 @@ describe('App', () => {
 
   it('マップの編集で、検証のあとに公開を送り、公開したら公開した版から始め直す', async () => {
     window.location.hash = '#/mapEdit';
-    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, map: serverMap, transports: { version: 1, transports: [] } });
+    // 走っている AGV がないことを確かめられるよう、AGV の様子（0台）も届いている形にする（RX-5）
+    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, map: serverMap, transports: { version: 1, transports: [] }, agvs: { version: 1, agvs: [] } });
     link.respondToMapDraftLoad({ revision: 3, savedAt: null, publishedVersion: 1, draft: { layout: serverMap.layout, outlines: {} }, heights: {} });
     const { container } = render(<App link={link} />);
     await act(() => Promise.resolve());
@@ -439,6 +440,22 @@ describe('App', () => {
 
     expect(link.publishedMapDrafts.map((p) => p.revision)).toEqual([3]);
     expect(container.textContent).toContain('公開中：版2');
+    window.location.hash = '';
+  });
+
+  it('マップの編集で、AGV の様子が届いていなければ、走っている AGV がないとみなさず、公開を押せない', async () => {
+    window.location.hash = '#/mapEdit';
+    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'stopped' }, map: serverMap, transports: { version: 1, transports: [] } });
+    link.respondToMapDraftLoad({ revision: 3, savedAt: null, publishedVersion: 1, draft: { layout: serverMap.layout, outlines: {} }, heights: {} });
+    const { container } = render(<App link={link} />);
+    await act(() => Promise.resolve());
+    await act(async () => {
+      click(buttonByText(container, '確かめる（検証）'));
+      await Promise.resolve();
+    });
+
+    expect(buttonByText(container, '版2を公開する').disabled).toBe(true);
+    expect(container.textContent).toContain('走っている AGV がないかを確かめられません');
     window.location.hash = '';
   });
 

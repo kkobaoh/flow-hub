@@ -453,7 +453,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             equipment={editEquipment}
             heights={Object.fromEntries(layout.panels.filter((p) => holdsCarrierHeight(p.type)).map((p) => [p.id, draftView.load.heights[p.id] ?? null]))}
             running={run !== 'stopped'} // わからないときは、運転中として扱う（公開の決まりが厳しい側）
-            travelingAgvs={agvs.filter((a) => a.operation === 'traveling').map((a) => a.id)}
+            // AGV の様子が届いていなければ（マップの閲覧がないなど）、走っている AGV がないとはみなさない
+            travelingAgvs={server.agvs.kind === 'waiting' ? null : agvs.filter((a) => a.operation === 'traveling').map((a) => a.id)}
             permissions={permissions}
             offline={offline}
             onSaveDraft={async (d) => {

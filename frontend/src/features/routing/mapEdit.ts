@@ -180,7 +180,8 @@ export interface PublishInput {
   readonly problems: readonly string[];
   readonly current: MapDraft;
   readonly running: boolean;
-  readonly travelingAgvs: readonly string[];
+  /** 走っている AGV。AGV の様子が届いていなければ null（0台とはみなさない）。 */
+  readonly travelingAgvs: readonly string[] | null;
   readonly allowed: boolean;
 }
 
@@ -200,6 +201,9 @@ export function publishBlockedReason(input: PublishInput): string | null {
   }
   if (input.running) {
     return '運転状態を停止にすると、公開できます。';
+  }
+  if (input.travelingAgvs === null) {
+    return 'AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。';
   }
   if (input.travelingAgvs.length > 0) {
     return `${input.travelingAgvs.join('、')} が走っているので、止まるまで公開できません。`;

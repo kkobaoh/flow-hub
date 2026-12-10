@@ -39,8 +39,8 @@ export interface MapEditPageProps {
   /** 公開中の版にある受け渡しパネルの、キャリアの高さ。 */
   readonly heights: Readonly<Record<string, CarrierHeight | null>>;
   readonly running: boolean;
-  /** 走っている AGV。 */
-  readonly travelingAgvs: readonly string[];
+  /** 走っている AGV。AGV の様子が届いていなければ null（マップの閲覧がないときなど。確かめられないので公開できない）。 */
+  readonly travelingAgvs: readonly string[] | null;
   readonly permissions: Permissions;
   /** サーバーとつながっていない（保存も公開もできない）。 */
   readonly offline: boolean;

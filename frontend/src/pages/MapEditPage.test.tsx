@@ -271,6 +271,16 @@ describe('MapEditPage（マップの編集）', () => {
     expect(onPublish).toHaveBeenCalledTimes(1);
   });
 
+  it('AGV の様子が届いていないときは、走っている AGV が0台とみなさず、確かめられないので公開できないと出す', async () => {
+    const { container } = setup({ travelingAgvs: null });
+
+    click(byText(container, '確かめる（検証）'));
+    await flush();
+
+    expect(byText(container, '版4を公開する').disabled).toBe(true);
+    expect(container.textContent).toContain('AGV の様子が届いていないので、走っている AGV がないかを確かめられません。届くまで公開できません。');
+  });
+
   it('運転中は公開できず、理由を出す', async () => {
     const { container } = setup({ running: true });
 
