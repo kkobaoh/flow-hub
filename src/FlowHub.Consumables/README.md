@@ -1,6 +1,6 @@
 # 消耗品の管理（FlowHub.Consumables）
 
-消耗品、在庫、所在、これまでの動き、消耗品の種類・品種・プレートの種類の構成、ストッカーの設定、不足と回収の判断、受け渡しの許可の中身（入れ先・取り出すスロット、プレートの置き場所）、プレート、段取り替えを受け持ちます。ステーションは、仕様が固まるまで、このコンテキストの中に置いています（外へ出す通信は `IStationGateway` で差し替えられます）。装置とステーションの登録（シリアルナンバー、受け渡しパネル、装置の種類）は、受け渡す相手（[FlowHub.Equipment](../FlowHub.Equipment/README.md)）が持ち、ここは消耗品の設定（ストッカー、プレートの置き場所、扱う種類など）を持ちます。2026-12-09 時点のコードから描いています。
+消耗品、在庫、所在、これまでの動き、消耗品の種類・品種・プレートの種類の構成、ストッカーの設定、不足と回収の判断、受け渡しの許可の中身（入れ先・取り出すスロット、プレートの置き場所）、プレート、段取り替えを受け持ちます。ステーションは、仕様が固まるまで、このコンテキストの中に置いています。ステーションとのやり取り（知らせ、頼み、受け渡しの許可の中身、頼んだプレートの記録）は `StationDesk` の1か所に集めてあり、仕様が決まったらそこを差し替えます（外へ出す通信は `IStationGateway`）。装置とステーションの登録（シリアルナンバー、受け渡しパネル、装置の種類）は、受け渡す相手（[FlowHub.Equipment](../FlowHub.Equipment/README.md)）が持ち、ここは消耗品の設定（ストッカー、プレートの置き場所、扱う種類など）を持ちます。2026-12-09 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.Consumables`、公開の型 `FlowHub.Consumables.Contracts`
 - 参照してよい相手：BuildingBlocks、Equipment、Dispatching、Map（どれも Contracts だけ。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）
@@ -16,7 +16,7 @@ flowchart LR
 
     subgraph consumables["FlowHub.Consumables"]
         Contracts["FlowHub.Consumables.Contracts<br/>IConsumablesPlanning、IStationGateway、IUpstreamGateway、<br/>IConsumablesStore、所在、ID、受け渡しの中身、イベント"]
-        Service["Application<br/>ConsumablesService（10 個の partial）、<br/>ConsumablesSubscriptions"]
+        Service["Application<br/>ConsumablesService（入り口）、ConsumablesState（状態とロック）、<br/>役割ごとのクラス（StationDesk ほか）、ConsumablesSubscriptions"]
         Domain["Domain<br/>ConsumableLedger、ConsumablesCatalog、DeviceEvaluator、<br/>StockerEvaluator、SlotPlanner、ReplenishmentBook、<br/>PlateRequestBook、PlatePlaceBook、StationPlateStock、<br/>PlateMaking、PlateNeedFinder"]
         Repo["Infrastructure<br/>ConsumablesDatabase、DbConsumablesStore、HistoryCodec"]
     end
@@ -47,7 +47,7 @@ flowchart LR
 - 装置・ステーション・上位システムとのやり取りは、すべてポートを通します。
   - 受け渡しの許可は、Equipment の受け渡しの窓口（`ITransferDesk.GrantAsync`）から出します。完了は、窓口が公開するイベント `TransferReported` で受けます（要求元が `consumables` のものだけ）。装置へ直接つなぐポート（`IDeviceGateway`）は、もうありません。
   - ステーションのほかのやり取り（出庫を頼む、プレートを頼む、出す ID を頼む）は `IStationGateway`、上位システム（補充、段取り替えのエラー、空のプレートの不足）は `IUpstreamGateway` です。本物の通信ができるまでは、シミュレーターが実装しています。
-- 装置とステーションからの知らせ（取り込んだ、ストッカーに入れた、入庫した、など）は、`ConsumablesService` の `Report…Async` を呼んで渡します。今は、組み立て（`FlowHub.Api` の `ConsumablesSimulationTarget`）がシミュレーターの知らせを渡しています。
+- 装置とステーションからの知らせ（取り込んだ、ストッカーに入れた、入庫した、など）は、`ConsumablesService` の `Report…Async` を呼んで渡します（中では、装置の知らせは `DeviceReports`、ステーションの知らせは `StationDesk` が受けます）。今は、組み立て（`FlowHub.Api` の `ConsumablesSimulationTarget`）がシミュレーターの知らせを渡しています。
 - 外への通信は、ロックを外してから送ります。届かなかったときは、頼んだものとして扱い、出し直さずに `ExternalCallFailed` で知らせます（基本の原則3、5）。
 - 装置・ステーションを加える・変える・消すときは、先に受け渡す相手の登録（`IDeviceRegistry`、`IStationRegistry`）へ書き、そのあと消耗品の設定を保存します。保存に失敗したら登録を戻します。戻すのにも失敗して、登録と消耗品の設定がずれたまま残ったときは、`DeviceRegistrationDiverged`・`StationRegistrationDiverged` を公開し、組み立てがログと画面で知らせます（消すときは、消耗品の設定を消したあと、登録から消せなかったとき）。
 
@@ -233,7 +233,7 @@ classDiagram
     PlateNeedFinder ..> PlatePlaceBook
 ```
 
-- 判断（不足と回収、入れ先のスロット、プレートを作れるか、プレートの要る置き場所）は Domain の副作用のない関数で行い、外への通信、DB への保存、イベントの公開、タイマーは `ConsumablesService` が行います。
+- 判断（不足と回収、入れ先のスロット、プレートを作れるか、プレートの要る置き場所）は Domain の副作用のない関数で行い、外への通信、DB への保存、イベントの公開、タイマーは Application の役割ごとのクラス（下の「主な型と入り口」）が行います。
 - `DeviceSerialNumber`・`StationSerialNumber` と装置の種類（`DeviceKind`）は、`FlowHub.Equipment.Contracts` の型です。ID は、どれも値の型です（`ConsumableId`、`VarietyId`、`ProcessTypeId`、`PlateTypeId`、`PlateRequestId`、`SlotRef`）。
 - 配車に渡す文字の参照は、型の中に閉じ込めています。受け渡しの相手は Equipment の `TransferPartnerReference`（ここでは `Endpoints` が包む）、プレートの荷は `PlateCargo`（`plate:番号`）と `PlacedPlateCargo`（`placed-plate:置き場所:装置`）です。
 
@@ -292,20 +292,73 @@ classDiagram
 
 ### Application（`FlowHub.Consumables/Application`）
 
-入り口は `ConsumablesService` の1つだけです。中身は、役割ごとに partial のファイルに分けています（全部で 3,783 行）。どのファイルも、同じロックと同じ台帳を使います。
+入り口は `ConsumablesService` の1つだけです（公開のメンバーはここに並び、中身は役割ごとのクラスへ渡すだけ）。役割ごとのクラスは、どれも1つの状態（`ConsumablesState`）を、その1つのロックの下で読み書きします。
 
-| ファイル | 行数 | 受け持ち |
-|---|---|---|
-| `ConsumablesService.cs` | 1,060 | 起動のときの読み込み（`LoadConfiguration`）、登録と参照、ストッカーの設定、廃棄リクエスト、不足と回収の判断、予約、補充、受け渡しの許可と完了、頼み直し、外への通信、ロック、これまでの動き |
-| `ConsumablesService.Plates.cs` | 763 | プレートの要る置き場所、ステーションへの頼みと応答、届け先、プレートの受け渡し、回収、待っている・詰まりの知らせ |
-| `ConsumablesService.Equipment.cs` | 459 | 装置とステーションを加える・変える・消す（先に Equipment の登録へ書く）、使われているかの判定 |
-| `ConsumablesService.Configuration.cs` | 428 | 加工の種類・消耗品の種類・プレートの種類・品種・入庫の予定の編集、空のプレートの枚数の知らせ、構成を変える包み（`ChangeConfigurationAsync`） |
-| `ConsumablesService.DeviceNotifications.cs` | 280 | 装置の知らせ（取り込み、ストッカーに入れた・戻した、プレートに戻した、照合のエラー、交換、段取り替えのリクエスト） |
-| `ConsumablesService.Station.cs` | 208 | ステーションの知らせ（入庫、出庫）、要確認を直す、出庫を頼む |
-| `ConsumablesService.Status.cs` | 204 | 画面に出す様子（`ReadStatuses`、`ReadConsumables`） |
-| `ConsumablesService.ManualEntry.cs` | 161 | 在庫の手入力（登録、直す、消す） |
-| `ConsumablesService.Picks.cs` | 152 | ステーションに出す ID を頼み、確かめ、予約を付ける |
-| `ConsumablesService.Designation.cs` | 68 | 届ける消耗品の指名 |
+```mermaid
+classDiagram
+    direction LR
+    class ConsumablesService {
+        <<入り口。IConsumablesPlanning>>
+    }
+    class ConsumablesState {
+        <<状態とロック>>
+        構成・台帳・受け渡し待ち・プレートの記録 など
+        Locked / LockedAsync（外す前に後始末）
+        読み方と、これまでの動きに残す変え方
+    }
+    class ConsumablesOutbound {
+        <<外への通信とイベント>>
+    }
+    class StationDesk {
+        <<ステーションの役割>>
+    }
+    class PlateLogistics
+    class TransferPermissions
+    class DeviceReports
+    class ConfigurationEditor
+    class EquipmentEditor
+    class StatusReader
+    class ManualEntries
+    class PlanningDesk
+
+    ConsumablesService --> StationDesk
+    ConsumablesService --> PlateLogistics
+    ConsumablesService --> TransferPermissions
+    ConsumablesService --> DeviceReports
+    ConsumablesService --> ConfigurationEditor
+    ConsumablesService --> EquipmentEditor
+    ConsumablesService --> StatusReader
+    ConsumablesService --> ManualEntries
+    ConsumablesService --> PlanningDesk
+    TransferPermissions --> PlateLogistics
+    TransferPermissions --> StationDesk
+    PlateLogistics --> StationDesk
+    PlateLogistics --> PlanningDesk
+    DeviceReports --> PlateLogistics
+    ConfigurationEditor --> PlateLogistics
+    ConfigurationEditor --> StationDesk
+    EquipmentEditor --> ConfigurationEditor
+    StationDesk ..> ConsumablesState
+    StationDesk ..> ConsumablesOutbound
+```
+
+- 図では、どの役割も使う `ConsumablesState` と `ConsumablesOutbound` への線を、`StationDesk` のほかは省いています。
+- 役割どうしの呼び出しは、図の矢印の向きだけです（循環しません）。どれもロックの中で呼ぶ部品（許可を決める、プレートの記録を変える、など）で、ロックを取り直しません。
+
+| クラス | 受け持ち |
+|---|---|
+| `ConsumablesService` | 入り口。組み立て（`FlowHub.Api`）と搬送計画が呼ぶ公開のメンバー、購読者が呼ぶ `On…Async` |
+| `ConsumablesState` | 状態（構成、台帳、受け渡し待ち、完了した受け渡し、補充、プレートの記録、断った許可、知らせたことの覚え、段取り替えのエラー）とロック。ロックを外す前の後始末。状態の読み方（使われているか、届けられるか、など）と、これまでの動きに残す変え方（`Put`・`Drop`・`MarkLost`） |
+| `ConsumablesOutbound` | 外への通信（ためてからロックの外で送る。時間切れと失敗の知らせ）と、イベントの公開 |
+| `StationDesk` | **ステーションの役割**。ステーションの知らせ（ID の読み取りによる入庫、出庫、空のプレートの枚数、プレートの応答とできた知らせ）、要確認を直す、ステーションへの頼み（出庫、出す ID、プレート）、ステーションとの受け渡しの許可の中身（`GrantTransfer`）、頼んだプレートの記録の変わり方（`Apply`）と応答待ちのタイマー、作れるステーション。未決事項 #2・#3 が決まったら、ここを差し替える |
+| `PlateLogistics` | プレートの要る置き場所、作れないときの知らせ、届け先、置き場所の設定が変わったとき、プレートの受け渡し（装置の側）と完了・中断、回収 |
+| `TransferPermissions` | 受け渡しの許可（ストッカーのスロットを決める）と頼み直し、取りやめ、完了で所在を変えて配車に伝える |
+| `DeviceReports` | 装置の知らせ（取り込み、ストッカーに入れた・戻した、プレートに戻した、照合のエラー、交換、廃棄リクエスト、段取り替えのリクエスト） |
+| `ConfigurationEditor` | 起動のときの読み込み（`LoadConfiguration`）、登録、ストッカーの設定、加工の種類・消耗品の種類・プレートの種類・品種・入庫の予定の編集、構成を変える包み（`ChangeConfigurationAsync`） |
+| `EquipmentEditor` | 装置とステーションを加える・変える・消す（先に Equipment の登録へ書く） |
+| `StatusReader` | 画面に出す様子（`ReadStatuses`、`ReadConsumables`、`ReadConfiguration`）と、これまでの動き |
+| `ManualEntries` | 在庫の手入力（登録、直す、消す）と、届ける消耗品の指名 |
+| `PlanningDesk` | 搬送計画への口（構成と消耗品の参照、不足と回収の判断、ステーションの在庫、予約、補充、待っている・詰まりの知らせ） |
 
 - `ConsumablesSubscriptions`（`Subscriptions.cs`）：購読の登録。購読するのは、配車の `TransferPermissionRequested`・`TransportCanceled` と、Equipment の `TransferReported` です。
 - `ConfigurationOutcome`：構成を変えた結果（ふつうの結果か、登録とのずれが残ったか）を、ロックの中から後始末へ渡す型です。
@@ -364,8 +417,8 @@ classDiagram
 
 ## ロックと後始末
 
-- ロックは `ConsumablesService` の `_gate`（`SemaphoreSlim`）の1つだけです。入り口は、`Locked`・`LockedAsync`・`ChangeConfigurationAsync` か、`_gate.WaitAsync` と `ReleaseGate` の組を通ります。
-- ロックを外すところは `ReleaseGate` の1か所です。外す前に、ロックの中で変わった消耗品（台帳の `TakeChanged`）と補充待ちを、まとめて保存します。構成とプレートの記録は、変えるその場で保存してから、メモリーに反映します（プレートの頼みは `Apply` の1か所）。
+- ロックは `ConsumablesState` の `_gate`（`SemaphoreSlim`）の1つだけです。どの役割も、`ConsumablesState` の `Locked`・`LockedAsync` を通ってロックを取ります（構成を変えるときは、`ConfigurationEditor.ChangeConfigurationAsync` が `LockedAsync` を使います）。
+- ロックを外すところは `ConsumablesState.ReleaseGate` の1か所です。外す前に、ロックの中で変わった消耗品（台帳の `TakeChanged`）と補充待ちを、まとめて保存します。構成とプレートの記録は、変えるその場で保存してから、メモリーに反映します（プレートの頼みは `Apply` の1か所）。
 - 外への通信は、ロックの中では決めるだけにして（`OutboundCall` をためる）、ロックを外してから `SendAsync` で送ります。時間切れは `ExternalCallTimeout` で、`TimeProvider` のタイマーで切ります。
 - イベントは、ロックを外してから公開します。保存が先、イベントがあとです。
 - ロックを取る順番は、搬送計画 → 消耗品の管理 → Equipment・配車です。構成を変えるときだけ、ロックの中で Equipment の登録へ書くのを待ちます。頼み直しのときは、ロックの中で配車の状態（`TransferReadinessOf`）を読みます。
