@@ -1,5 +1,4 @@
 using FlowHub.Dispatching.Contracts;
-using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.WorkPlanning.Domain;
@@ -146,12 +145,7 @@ internal static class WorkTripPlanner
     }
 
     /// <summary>運ぶ先のシリアルナンバー（同じ条件のときの並べ順）。</summary>
-    public static string SerialNumberOf(WorkAcceptor acceptor) => acceptor switch
-    {
-        DeviceAcceptor { SerialNumber: var device } => device.Value,
-        LoaderAcceptor { SerialNumber: var loader } => loader.Value,
-        _ => throw new ArgumentOutOfRangeException(nameof(acceptor), acceptor, "知らない、受け入れる相手です。"),
-    };
+    public static string SerialNumberOf(WorkAcceptor acceptor) => DestinationKind.Of(acceptor).SerialNumber;
 
     /// <summary>ワークの優先度を、搬送の優先度にする（順位はそのまま、順位なしは順位なし）。</summary>
     public static TransportPriority TransportPriorityOf(WorkPriority priority) => priority switch

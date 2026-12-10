@@ -53,56 +53,23 @@ public sealed class WorkPlanningService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // 判断（運べるかの仕分け、選び方、知らせる待つわけ）は Domain。ここでは、距離を見積もり、予約してから頼む
             var reserved = ledger.Reservations();
-            var waiting = ledger.Works().Where(w => w.NextAcceptors().Count > 0 && !reserved.Any(r => r.Work == w.Id)).ToList();
-            var pulls = ledger.Acceptances()
-                .Where(a => !reserved.Any(r => r.Acceptor == a.Acceptor))
-                .Select(a => new DestinationPull(a.Acceptor, a.Since))
-                .ToList();
-
-            // 運べるワーク（キャリアの種類と、いる場所の受け渡しパネルがわかるもの）と、運べないわけ
-            Dictionary<WorkId, WorkTransportWaitingReason> reasons = [];
-            Dictionary<WorkId, (WorkRecord Record, CarrierTypeId Carrier, PanelId From, string FromEndpoint)> movable = [];
-            foreach (var work in waiting)
-            {
-                if (settings.CarrierFor(work.Form) is not WorkCarrierSet { Carrier: var carrier })
-                {
-                    reasons[work.Id] = WorkTransportWaitingReason.CarrierNotSet;
-                }
-                else if (PlaceOf(work.Location) is not { } from)
-                {
-                    reasons[work.Id] = WorkTransportWaitingReason.PlaceNotRegistered;
-                }
-                else
-                {
-                    movable[work.Id] = (work, carrier, from.Panel, from.Endpoint);
-                }
-            }
+            var works = ledger.Works();
+            var input = WorkReplanner.Prepare(works, reserved, ledger.Acceptances(), settings.CarrierFor, PlaceOf);
 
             // 距離は、受け入れできる運ぶ先にだけ見積もる（運ぶ先の受け渡しパネルがわからなければ、行けないものとする）
             Dictionary<(WorkId, WorkAcceptor), TravelDistance> distances = [];
-            foreach (var (id, m) in movable)
+            foreach (var query in input.DistanceQueries())
             {
-                foreach (var acceptor in m.Record.NextAcceptors().Where(a => pulls.Any(p => p.Destination == a)))
-                {
-                    distances[(id, acceptor)] = PlaceOf(acceptor) is { } to
-                        ? await dispatching.EstimateDistanceAsync(DistanceStart.FromPanel(m.From, m.Carrier), to.Panel, cancellationToken).ConfigureAwait(false)
-                        : TravelDistance.Unreachable;
-                }
+                distances[(query.Work, query.Destination)] = PlaceOf(query.Destination) is { } to
+                    ? await dispatching.EstimateDistanceAsync(DistanceStart.FromPanel(query.From, query.Carrier), to.Panel, cancellationToken).ConfigureAwait(false)
+                    : TravelDistance.Unreachable;
             }
 
-            var plan = WorkTripPlanner.Plan(
-                [.. movable.Values.Select(m => ToWaitingWork(m.Record))],
-                pulls,
-                (work, acceptor) => distances.GetValueOrDefault((work, acceptor), TravelDistance.Unreachable));
-            foreach (var unplanned in plan.Unplanned.Where(u => u.Reason == WorkNotPlannedReason.DestinationsUnreachable))
+            var decision = WorkReplanner.Decide(input, (work, acceptor) => distances.GetValueOrDefault((work, acceptor), TravelDistance.Unreachable));
+            foreach (var (trip, m) in decision.Trips)
             {
-                reasons[unplanned.Work] = WorkTransportWaitingReason.DestinationsUnreachable;
-            }
-
-            foreach (var trip in plan.Trips)
-            {
-                var m = movable[trip.Work];
                 var to = PlaceOf(trip.Destination) ?? throw new InvalidOperationException($"運ぶ先 {trip.Destination} の受け渡しパネルがわかりません。");
                 if (await ledger.ReserveAsync(trip.Work, trip.Destination, cancellationToken).ConfigureAwait(false) != ReservationResult.Reserved)
                 {
@@ -114,7 +81,7 @@ public sealed class WorkPlanningService(
                 try
                 {
                     transport = await dispatching.RequestTransportAsync(
-                        new TransportOrder(WorkTransports.Requester, [trip.Work.Value], m.From, m.FromEndpoint, to.Panel, to.Endpoint, m.Carrier, trip.Priority, trip.NeededBy),
+                        new TransportOrder(WorkTransports.Requester, [trip.Work.Value], m.From.Panel, m.From.Endpoint, to.Panel, to.Endpoint, m.Carrier, trip.Priority, trip.NeededBy),
                         cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception exception)
@@ -130,23 +97,20 @@ public sealed class WorkPlanningService(
                     EventMetadata.Start($"transport:{transport}", timeProvider),
                     trip.Work,
                     transport,
-                    $"搬送 #{transport}：ワーク {trip.Work} を {TransferPartnerReference.DisplayName(m.FromEndpoint)} から {TransferPartnerReference.DisplayName(to.Endpoint)} へ",
+                    $"搬送 #{transport}：ワーク {trip.Work} を {TransferPartnerReference.DisplayName(m.From.Endpoint)} から {TransferPartnerReference.DisplayName(to.Endpoint)} へ",
                     string.Create(CultureInfo.InvariantCulture, $"受け入れできる運ぶ先のうち一番近い（{trip.DistanceMillimeters} mm、{trip.PulledAt:yyyy-MM-dd HH:mm:ss} に受け入れできると知らせた）")));
             }
 
             // 待ち始めたときに1回だけ知らせる（わけが変わったら、また知らせる。待たなくなったら忘れる）
-            foreach (var (work, reason) in reasons)
+            foreach (var notice in WorkReplanner.ToNotice(_noticed, decision.Waiting))
             {
-                if (!_noticed.TryGetValue(work, out var noticed) || noticed != reason)
-                {
-                    events.Add(new WorkTransportWaiting(EventMetadata.Start($"work:{work}", timeProvider), work, reason));
-                }
+                events.Add(new WorkTransportWaiting(EventMetadata.Start($"work:{notice.Work}", timeProvider), notice.Work, notice.Reason));
             }
 
             _noticed.Clear();
-            foreach (var (work, reason) in reasons)
+            foreach (var waiting in decision.Waiting)
             {
-                _noticed[work] = reason;
+                _noticed[waiting.Work] = waiting.Reason;
             }
         }
         finally
@@ -264,30 +228,6 @@ public sealed class WorkPlanningService(
         }
     }
 
-    private static WaitingWork ToWaitingWork(WorkRecord record) => new(
-        record.Id,
-        record.Stage is WorkDesignated { Priority: var priority } ? priority : throw new InvalidOperationException($"ワーク {record.Id} に、レシピの指定がありません。"),
-        record.WaitingSince,
-        record.EnteredAt,
-        record.NextAcceptors());
-
-    /// <summary>ワークのいる場所の、受け渡しパネルと受け渡しの相手の参照（登録になければ null）。</summary>
-    private (PanelId Panel, string Endpoint)? PlaceOf(WorkLocation location) => location switch
-    {
-        OnLoader { Loader: var loader } => PlaceOf(WorkAcceptor.Loader(loader)),
-        OnDevice { Device: var device } => PlaceOf(WorkAcceptor.Device(device)),
-        _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らないワークの所在です。"),
-    };
-
-    /// <summary>受け入れる相手の、受け渡しパネルと受け渡しの相手の参照（登録になければ null）。</summary>
-    private (PanelId Panel, string Endpoint)? PlaceOf(WorkAcceptor acceptor) => acceptor switch
-    {
-        DeviceAcceptor { SerialNumber: var device } => equipment.Find(device) is RegisteredDevice { Registration.TransferPanel: var panel }
-            ? (panel, TransferPartnerReference.Of(device))
-            : null,
-        LoaderAcceptor { SerialNumber: var loader } => equipment.Find(loader) is RegisteredLoader { Registration.TransferPanel: var panel }
-            ? (panel, TransferPartnerReference.Of(loader))
-            : null,
-        _ => throw new ArgumentOutOfRangeException(nameof(acceptor), acceptor, "知らない、受け入れる相手です。"),
-    };
+    /// <summary>受け入れる相手の、受け渡しをする場所（登録になければ null）。</summary>
+    private TransferPlace? PlaceOf(WorkAcceptor acceptor) => DestinationKind.Of(acceptor).PlaceIn(equipment);
 }
