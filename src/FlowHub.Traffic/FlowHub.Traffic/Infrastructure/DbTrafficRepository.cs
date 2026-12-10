@@ -119,17 +119,12 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
     public async Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken)
     {
         await using var context = createContext();
+        // コマンドの番号は消さない（登録し直したら続きから数え、古い指示への通知と見分けるため。docs/domain.md「コマンドの番号」）
         if (await context.Agvs.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } row)
         {
             context.Agvs.Remove(row);
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        if (await context.CommandNumbers.FindAsync([id.Value], cancellationToken).ConfigureAwait(false) is { } number)
-        {
-            context.CommandNumbers.Remove(number);
-        }
-
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<AgvConfiguration>> LoadAgvsAsync(CancellationToken cancellationToken)

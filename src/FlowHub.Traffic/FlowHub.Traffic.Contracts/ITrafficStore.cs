@@ -113,7 +113,7 @@ public interface ITrafficRegistry
     /// <exception cref="InvalidOperationException">AGV か種類が登録されていないとき。</exception>
     Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken);
 
-    /// <summary>AGV の登録を消す（コマンドの番号も消す）。登録されていなければ、何もしない。</summary>
+    /// <summary>AGV の登録を消す（コマンドの番号は消さず、登録し直したら続きから数える）。登録されていなければ、何もしない。</summary>
     Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>登録されている AGV を、種類の動きの速さと一緒に読む（種類が決まっている AGV だけ。ID の順）。</summary>

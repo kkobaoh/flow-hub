@@ -173,6 +173,18 @@ public sealed class TrafficStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task AGVの登録を消してもコマンドの番号は消さず登録し直したら続きから数える()
+    {
+        var store = await OpenWithAgvAsync();
+        store.Save(Agv, 42);
+
+        await store.RemoveAgvAsync(Agv, Token);
+        await store.AddAgvAsync(Agv, "small", Token);
+
+        Assert.Equal(42, (await OpenAsync()).NextNumberOf(Agv));
+    }
+
+    [Fact]
     public void DBを使わないときは番号を覚えない()
     {
         var numbers = new InMemoryCommandNumberStore();

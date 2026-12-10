@@ -33,7 +33,7 @@ internal interface ITrafficRepository : ICommandNumberStore, IControlStatusStore
     /// <summary>登録してある AGV の種類を書き換える。</summary>
     Task SetAgvTypeAsync(AgvSerialNumber id, string typeId, CancellationToken cancellationToken);
 
-    /// <summary>AGV の登録と、その AGV のコマンドの番号を消す。登録されていなければ、何もしない。</summary>
+    /// <summary>AGV の登録を消す。コマンドの番号は消さない（登録し直したら続きから数える）。登録されていなければ、何もしない。</summary>
     Task RemoveAgvAsync(AgvSerialNumber id, CancellationToken cancellationToken);
 
     /// <summary>種類が決まっている AGV を、種類の動きの速さと一緒に読む（ID の順）。</summary>
