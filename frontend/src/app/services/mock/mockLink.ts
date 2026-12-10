@@ -11,45 +11,30 @@ import type { MapDraft } from '../../../features/routing/mapEdit';
 import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { ConsumableLocation } from '../../../features/tool/consumables';
 import { demoValidate } from '../../demo/demo';
-import { configurationOf, deviceBusy, equipmentOf, fleetOf, mapOf, stationBusy, asAgvId } from './mockSnapshots';
+import { deliverSnapshot, snapshotKinds, type SnapshotKind } from '../../realtime/snapshotKinds';
+import { deviceBusy, snapshotsOf, stationBusy, asAgvId } from './mockSnapshots';
 import { createMockWorld, hasPanel, type MockWorld } from './mockWorld';
 
 /**
  * サーバーなしで画面を動かすつながり（standalone）。操作は、画面の中だけの世界（{@link MockWorld}）を変え、
- * 変わったら、サーバーと同じ形の様子を、番号を進めてすべて送り直す。読み込み直すと、元の見本に戻る。
+ * 変わったら、サーバーと同じ形の様子（JSON）を、番号を進めてすべて送り直す。読み込み直すと、元の見本に戻る。
  */
 export function createMockLink(world: MockWorld = createMockWorld()): ServerLink {
   const listeners = new Set<ServerHandlers>();
   let version = 0;
 
-  /** 今の様子を、番号を進めて送る。 */
+  /**
+   * 今の様子を、番号を進めて送る。本物と同じく、サーバーと同じ形の JSON を作り、種類ごとの parse… に通して渡す
+   * （形が読めなければ、本物と同じく「最新ではない」と知らせる）。
+   */
   const publish = () => {
     version += 1;
+    // 文字にして読み直し、サーバーから届くのと同じ、ただの JSON にする（日時は文字列）
+    const snapshots = JSON.parse(JSON.stringify(snapshotsOf(world, version))) as Record<SnapshotKind, unknown>;
     for (const h of listeners) {
-      h.onSystemStatus({ version, state: world.running ? 'started' : 'stopped' });
-      h.onAgvs({ version, agvs: world.agvs.map((a) => ({ ...a })) });
-      h.onMessages({ version, messages: [...world.messages].sort((a, b) => b.sequence - a.sequence) });
-      h.onMap(mapOf(world, version));
-      h.onEquipment(equipmentOf(world, version));
-      // 許可を頼み直せるかは、サーバーと同じく、運転状態と搬送の一時停止から決める
-      h.onTransports({
-        version,
-        transports: world.transports.map((t) =>
-          t.refusal == null ? t : { ...t, refusal: { ...t.refusal, retry: !world.running ? 'systemStopped' : t.paused ? 'paused' : 'ready' } },
-        ),
-      });
-      h.onConsumables({ version, consumables: world.consumables.map((c) => ({ ...c })) });
-      h.onFleet(fleetOf(world, version));
-      h.onConfiguration(configurationOf(world, version));
-      h.onWorks({
-        version,
-        works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)),
-        recipes: world.recipes.map((r) => r.id).sort(),
-        sizes: [...world.workSizes].sort(),
-        loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
-        devices: world.deviceWorkSettings.map((d) => d.device).sort(),
-        designationSource: world.workDesignationSource,
-      });
+      for (const kind of snapshotKinds) {
+        deliverSnapshot(h, kind, snapshots[kind]);
+      }
     }
   };
 

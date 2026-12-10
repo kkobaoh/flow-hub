@@ -170,6 +170,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(await link.retryTransferPermission(13)).toEqual({ kind: 'granted' });
     expect(await link.retryTransferPermission(13)).toEqual({ kind: 'notRefused' });
 
-    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal).toBeNull();
+    // 断っていないことは、本物と同じく項目がないことで表す（parseTransports）
+    expect(last('onTransports').transports.find((t) => t.id === 13)?.refusal).toBeUndefined();
   });
 });

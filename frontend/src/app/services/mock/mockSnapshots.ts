@@ -1,26 +1,94 @@
-import { panelId } from '../../../features/routing/model';
-import { equipmentId } from '../../../features/tool/equipment';
-import type { MapSnapshot } from '../../../features/routing/api/mapSnapshot';
-import type { EquipmentStatusSnapshot, HeldStatus, StationItemStatus } from '../../../features/tool/api/equipmentStatus';
-import type { FleetSnapshot } from '../../../features/fleet/api/fleetSnapshot';
-import type { ConfigurationSnapshot } from '../../../features/tool/api/configurationSnapshot';
-import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
 import type { AgvId } from '../../../features/fleet/agv';
+import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
+import type { ConsumableData } from '../../../features/tool/api/consumablesSnapshot';
+import type { ConsumableLocation } from '../../../features/tool/consumables';
+import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
+import type { WorkView } from '../../../features/work/api/worksSnapshot';
+import type { SnapshotKind } from '../../realtime/snapshotKinds';
 import type { MockWorld } from './mockWorld';
 
-/** 画面の中だけの世界から、サーバーが送るのと同じ形の様子を作る（版の番号は呼ぶ側が付ける）。 */
+/**
+ * 画面の中だけの世界から、サーバーが送るのと同じ形の様子（JSON。項目の名前も日時の文字列もサーバーと同じ）を作る。
+ * モックは、これを本物と同じく、種類ごとの parse… に通してから画面へ渡す（snapshotKinds.ts の deliverSnapshot）。
+ * 形は、features の parse… が読む形（＝サーバーの ScreenFeed が送る形）に合わせる。
+ */
+export function snapshotsOf(world: MockWorld, version: number): { readonly [K in SnapshotKind]: unknown } {
+  return {
+    systemStatus: { version, state: world.running ? 'started' : 'stopped' },
+    agvs: { version, agvs: world.agvs.map(agvJson) },
+    messages: {
+      version,
+      messages: [...world.messages].sort((a, b) => b.sequence - a.sequence).map((m) => ({ sequence: m.sequence, at: iso(m.at), title: m.title, detail: m.detail })),
+    },
+    map: mapJson(world, version),
+    equipment: equipmentJson(world, version),
+    // 許可を頼み直せるかは、サーバーと同じく、運転状態と搬送の一時停止から決める
+    transports: { version, transports: world.transports.map((t) => transportJson(t, world.running)) },
+    consumables: { version, consumables: world.consumables.map(consumableJson) },
+    fleet: fleetJson(world, version),
+    configuration: configurationJson(world, version),
+    works: {
+      version,
+      works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)).map(workJson),
+      recipes: world.recipes.map((r) => r.id).sort(),
+      sizes: [...world.workSizes].sort(),
+      loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
+      devices: world.deviceWorkSettings.map((d) => d.device).sort(),
+      designationSource: world.workDesignationSource,
+    },
+  };
+}
 
-export function mapOf(world: MockWorld, version: number): MapSnapshot {
+const iso = (date: Date) => date.toISOString();
+
+function agvJson(a: AgvWire) {
+  const waiting = a.waiting === undefined ? undefined : a.waiting.kind === 'turn' ? { kind: 'turn', agvSerialNumber: a.waiting.agv, panel: a.waiting.panel } : { kind: a.waiting.kind };
+  return {
+    serialNumber: a.id,
+    panel: a.panel,
+    heading: a.heading,
+    state: a.state,
+    control: a.control,
+    carrierMoving: a.carrierMoving,
+    batteryPercent: a.batteryPercent,
+    reservedPanels: [...a.reservedPanels],
+    route: [...a.route],
+    transport: a.transport === null ? null : { ...a.transport },
+    manual: a.manual,
+    waiting,
+    charging: a.charging,
+  };
+}
+
+function mapJson(world: MockWorld, version: number) {
+  const { layout, outlines } = world.map;
   const equipment = [
     ...world.stations.map((s) => ({ id: s.id, kind: 'station' as const, panel: s.panel })),
     ...world.devices.map((d) => ({ id: d.id, kind: 'device' as const, panel: d.panel })),
-  ]
-    .filter((e) => world.map.outlines[e.panel] !== undefined && world.map.layout.panels.some((p) => p.id === e.panel))
-    .map((e) => ({ id: equipmentId(e.id), kind: e.kind, panel: panelId(e.panel), outlineMm: world.map.outlines[e.panel]!, attentions: [] }));
-  return { version, mapVersion: world.map.version, layout: world.map.layout, equipment };
+  ].filter((e) => outlines[e.panel] !== undefined && layout.panels.some((p) => p.id === e.panel));
+  return {
+    version,
+    mapVersion: world.map.version,
+    panelSizeMm: layout.panelSizeMm,
+    panels: layout.panels.map((p) => ({
+      id: p.id,
+      type: p.type,
+      hasChargingPin: p.hasChargingPin,
+      column: p.column,
+      row: p.row,
+      crossOffsetEastMm: p.crossOffsetMm.x,
+      crossOffsetSouthMm: p.crossOffsetMm.y,
+      carrierLoweringHeading: p.carrierLoweringHeading ?? null,
+    })),
+    connections: layout.connections.map((c) => ({ from: c.from, to: c.to, distanceMm: c.distanceMm, heading: c.heading, oneWay: c.oneWay })),
+    equipment: equipment.map((e) => {
+      const outline = outlines[e.panel]!;
+      return { serialNumber: e.id, kind: e.kind, panel: e.panel, outline: { xMm: outline.x, yMm: outline.y, widthMm: outline.width, heightMm: outline.height } };
+    }),
+  };
 }
 
-const held = (c: ConsumableData): HeldStatus => ({
+const heldJson = (c: ConsumableData) => ({
   id: c.id,
   variety: c.variety,
   condition: c.condition,
@@ -29,7 +97,7 @@ const held = (c: ConsumableData): HeldStatus => ({
   recovery: c.reservation?.kind === 'recovery' ? { state: 'requested' } : { state: 'none' },
 });
 
-export function equipmentOf(world: MockWorld, version: number): EquipmentStatusSnapshot {
+function equipmentJson(world: MockWorld, version: number) {
   const devices = world.devices.map((d) => {
     const inStocker = world.consumables.filter((c) => c.location.kind === 'slot' && c.location.device === d.id);
     const delivering = world.consumables.filter((c) => c.reservation?.kind === 'delivery' && c.reservation.device === d.id).length;
@@ -42,7 +110,7 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
     }));
     const total = d.slots.reduce((a, b) => a + b, 0);
     return {
-      id: d.id,
+      serialNumber: d.id,
       panel: d.panel,
       shortage: stocker.reduce((sum, line) => sum + Math.max(0, line.target - line.have), 0),
       collectWaiting: inStocker.filter((c) => c.reservation?.kind === 'recovery').length,
@@ -50,29 +118,23 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
       setupErrors: [],
       stocker,
       slots: { total, free: Math.max(0, total - inStocker.length - delivering), delivering },
-      processing: world.consumables.filter((c) => c.location.kind === 'processing' && c.location.device === d.id).map(held),
+      processing: world.consumables.filter((c) => c.location.kind === 'processing' && c.location.device === d.id).map(heldJson),
       stockerSlots: d.slots.flatMap((count, i) =>
         Array.from({ length: count }, (_, j) => {
           const c = inStocker.find((x) => x.location.kind === 'slot' && x.location.stocker === i + 1 && x.location.slot === j + 1);
-          return { stocker: i + 1, slot: j + 1, consumable: c === undefined ? null : held(c) };
+          return { stocker: i + 1, slot: j + 1, consumable: c === undefined ? null : heldJson(c) };
         }),
       ),
-      handover: world.consumables.filter((c) => c.location.kind === 'handover' && c.location.device === d.id).map(held),
+      handover: world.consumables.filter((c) => c.location.kind === 'handover' && c.location.device === d.id).map(heldJson),
       platePlaces: [],
     };
   });
   const stations = world.stations.map((s) => {
     const here = world.consumables.filter((c) => c.location.kind === 'station' && c.location.station === s.id);
-    const items = here.map((c) => ({
-      id: c.id,
-      variety: c.variety,
-      condition: c.condition,
-      arrivedAt: world.arrivedAt[c.id] ?? new Date(),
-      state: stationState(c),
-    }));
+    const items = here.map((c) => ({ id: c.id, variety: c.variety, condition: c.condition, arrivedAt: iso(world.arrivedAt[c.id] ?? new Date()), state: stationStateJson(c) }));
     const varieties = [...new Set(here.flatMap((c) => (c.variety === null ? [] : [c.variety])))].sort();
     return {
-      id: s.id,
+      serialNumber: s.id,
       panel: s.panel,
       needsCheck: here.filter((c) => c.checkReason !== null).length,
       replenishWaiting: 0,
@@ -90,7 +152,7 @@ export function equipmentOf(world: MockWorld, version: number): EquipmentStatusS
   return { version, devices, stations, varieties: world.varieties.map((v) => v.name).sort() };
 }
 
-function stationState(c: ConsumableData): StationItemStatus {
+function stationStateJson(c: ConsumableData): { readonly kind: string; readonly deviceSerialNumber?: string; readonly reason?: string } {
   if (c.checkReason !== null) {
     return { kind: 'needsCheck', reason: c.checkReason };
   }
@@ -98,62 +160,149 @@ function stationState(c: ConsumableData): StationItemStatus {
     return { kind: 'shipping' };
   }
   if (c.reservation?.kind === 'delivery' && c.reservation.device !== null) {
-    return { kind: 'reserved', device: c.reservation.device };
+    return { kind: 'reserved', deviceSerialNumber: c.reservation.device };
   }
   if (c.designation !== null) {
-    return { kind: 'designated', device: c.designation.device };
+    return { kind: 'designated', deviceSerialNumber: c.designation.device };
   }
   return c.condition === 'new' && c.variety !== null ? { kind: 'deliverable' } : { kind: 'notDeliverable' };
 }
 
-export function fleetOf(world: MockWorld, version: number): FleetSnapshot {
+function transportJson(t: TransportData, running: boolean) {
+  return {
+    id: t.id,
+    source: t.source,
+    destination: t.destination,
+    neededBy: iso(t.neededBy),
+    purpose: t.purpose,
+    method: t.method,
+    cargo: t.cargo.map((c) => ({ ...c })),
+    stage: t.stage,
+    agvSerialNumber: t.agv,
+    paused: t.paused,
+    notReady: t.notReady,
+    plate: t.plate === null ? null : { plateType: t.plate.plateType, deviceSerialNumber: t.plate.device, place: t.plate.place },
+    refusal: t.refusal == null ? null : { reason: t.refusal.reason, consumables: [...t.refusal.consumables], retry: !running ? 'systemStopped' : t.paused ? 'paused' : 'ready' },
+    work: t.work === undefined ? null : { ...t.work },
+  };
+}
+
+function locationJson(l: ConsumableLocation) {
+  switch (l.kind) {
+    case 'station':
+      return { kind: l.kind, stationSerialNumber: l.station };
+    case 'slot':
+      return { kind: l.kind, deviceSerialNumber: l.device, stocker: l.stocker, slot: l.slot };
+    case 'plate':
+      return { kind: l.kind, deviceSerialNumber: l.device, place: l.place };
+    case 'processing':
+    case 'handover':
+      return { kind: l.kind, deviceSerialNumber: l.device };
+    case 'agv':
+      return { kind: l.kind, agvSerialNumber: l.agv };
+    case 'unknown':
+      return { kind: l.kind };
+    default:
+      throw new Error(`知らない所在です: ${JSON.stringify(l satisfies never)}`);
+  }
+}
+
+function consumableJson(c: ConsumableData) {
+  return {
+    id: c.id,
+    variety: c.variety,
+    processType: c.processType,
+    condition: c.condition,
+    location: locationJson(c.location),
+    checkReason: c.checkReason,
+    reservation: c.reservation === null ? null : { kind: c.reservation.kind, deviceSerialNumber: c.reservation.device, transport: c.reservation.transport, assigned: c.reservation.assigned },
+    designation: c.designation === null ? null : { deviceSerialNumber: c.designation.device, assigned: c.designation.assigned },
+    shipping: c.shipping,
+  };
+}
+
+function fleetJson(world: MockWorld, version: number) {
   return {
     version,
-    types: world.agvTypes,
-    entries: world.agvEntries.map((e) => ({ ...e, control: world.agvs.find((a) => a.id === e.id)?.control ?? null })),
-    defaults: world.chargeDefaults,
+    types: world.agvTypes.map((t) => ({ ...t })),
+    agvs: world.agvEntries.map((e) => ({ serialNumber: e.id, type: e.type, carrier: e.carrier, control: world.agvs.find((a) => a.id === e.id)?.control ?? null, registration: e.registration })),
+    defaults: { ...world.chargeDefaults },
     carriers: [...new Set(world.kinds.flatMap((k) => (k.setup?.carriage === 'carrier' ? [k.setup.carrier] : [])))].sort(),
   };
 }
 
-export function configurationOf(world: MockWorld, version: number): ConfigurationSnapshot {
-  const inUse = (variety: string) =>
-    world.consumables.some((c) => c.variety === variety) || world.devices.some((d) => (d.setting[variety] ?? 0) > 0);
+function configurationJson(world: MockWorld, version: number) {
+  const inUse = (variety: string) => world.consumables.some((c) => c.variety === variety) || world.devices.some((d) => (d.setting[variety] ?? 0) > 0);
   return {
     version,
-    processKinds: world.processKinds.map((k) => ({ ...k })),
-    workSizes: [...world.workSizes].sort(),
-    frameTypes: [...world.frameTypes].sort(),
-    deviceWorkSettings: [...world.deviceWorkSettings].sort((a, b) => a.device.localeCompare(b.device)),
-    loaders: [...world.loaders].sort((a, b) => a.id.localeCompare(b.id)),
-    recipes: [...world.recipes].sort((a, b) => a.id.localeCompare(b.id)),
-    kinds: world.kinds.map((k) => ({ ...k, hasVarieties: world.varieties.some((v) => v.kind === k.id) })),
+    processTypes: world.processKinds.map((k) => k.name),
+    kinds: world.kinds.map((k) => ({
+      id: k.id,
+      name: k.name,
+      carriage: k.carriage,
+      processType: k.setup?.processKind ?? null,
+      plate: k.setup?.carriage === 'plate' ? k.setup.plate : null,
+      carrier: k.setup?.carriage === 'carrier' ? k.setup.carrier : null,
+      capacity: k.setup?.carriage === 'carrier' ? k.setup.capacity : null,
+      hasVarieties: world.varieties.some((v) => v.kind === k.id),
+    })),
     plateTypes: world.plateTypes.map((p) => ({
-      ...p,
+      id: p.id,
+      capacity: p.capacity,
       usedBy: world.kinds.filter((k) => k.setup?.carriage === 'plate' && k.setup.plate === p.id).map((k) => k.id),
       emptyPlates: [],
     })),
-    varieties: world.varieties.map((v) => {
-      const stocked = world.consumables.filter((c) => c.variety === v.name).map((c) => c.id).sort();
-      return { name: v.name, kind: v.kind, ids: [...v.expected, ...stocked], stockedIds: stocked, inUse: inUse(v.name) };
-    }),
+    varieties: world.varieties.map((v) => ({
+      id: v.name,
+      kind: v.kind,
+      expected: [...v.expected],
+      stocked: world.consumables.filter((c) => c.variety === v.name).map((c) => c.id).sort(),
+      inUse: inUse(v.name),
+    })),
     devices: world.devices.map((d) => ({
-      id: d.id,
+      serialNumber: d.id,
       panel: d.panel,
-      slots: d.slots,
-      occupied: d.slots.map((_, i) =>
-        world.consumables.flatMap((c) => (c.location.kind === 'slot' && c.location.device === d.id && c.location.stocker === i + 1 ? [c.location.slot] : [])),
-      ),
-      busy: deviceBusy(world, d.id),
+      slots: [...d.slots],
+      occupied: world.consumables.flatMap((c) => (c.location.kind === 'slot' && c.location.device === d.id ? [{ stocker: c.location.stocker, slot: c.location.slot }] : [])),
+      inUse: deviceBusy(world, d.id),
       ranks: d.ranks.map((r) => ({ ...r })),
       platePlaces: d.platePlaces ?? 0,
       kind: d.kind ?? '',
     })),
-    stations: world.stations.map((s) => ({ id: s.id, panel: s.panel, busy: stationBusy(world, s.id), kinds: [...s.kinds] })),
+    stations: world.stations.map((s) => ({ serialNumber: s.id, panel: s.panel, inUse: stationBusy(world, s.id), kinds: [...s.kinds] })),
     stationSelection: world.stationSelection,
     plateCarrier: world.plateCarrier,
-    workCarriers: { ...world.workCarriers },
+    workSizes: [...world.workSizes].sort(),
+    frameTypes: [...world.frameTypes].sort(),
+    deviceWorkSettings: [...world.deviceWorkSettings].sort((a, b) => a.device.localeCompare(b.device)).map((w) => ({ serialNumber: w.device, input: w.input, output: w.output, capacity: w.capacity })),
+    loaders: [...world.loaders]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((l) => ({ serialNumber: l.id, panel: l.panel, input: l.setting?.input ?? null, output: l.setting?.output ?? null, capacity: l.setting?.capacity ?? null })),
+    recipes: [...world.recipes]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((r) => ({ id: r.id, steps: r.steps.map((step) => step.map((d) => ({ serialNumber: d.device, deviceData: d.data }))) })),
     workDesignationSource: world.workDesignationSource,
+    framedWorkCarrier: world.workCarriers.framed,
+    bareWorkCarrier: world.workCarriers.bare,
+  };
+}
+
+function workJson(w: WorkView) {
+  const d = w.designation;
+  return {
+    id: w.id,
+    temporary: w.temporary,
+    location: { ...w.location },
+    form: w.form,
+    entryLoader: w.entryLoader,
+    stage: d === null ? 'awaiting' : 'designated',
+    recipe: d?.recipe ?? null,
+    size: d?.size ?? null,
+    priority: d?.priority ?? null,
+    completedSteps: d?.completedSteps ?? null,
+    totalSteps: d?.totalSteps ?? null,
+    enteredAt: iso(w.enteredAt),
+    waitingSince: iso(w.waitingSince),
   };
 }
 
