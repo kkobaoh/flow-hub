@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Notifications.Contracts;
 using Microsoft.Extensions.Logging;
@@ -26,7 +27,7 @@ internal static partial class OutdatedMapWarning
         await notices.PostAsync(
             "公開中のマップが、今の決まりに合いません",
             $"マップの版 {version} に、今の検証の決まりに合わないところがあります（{joined}）。運転はスタートできません。マップの編集で直して、公開し直してください。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken).ConfigureAwait(false);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "マップの版 {Version} が、今の検証の決まりに合いません（{Problems}）。直して公開し直すまで、運転をスタートさせません。")]

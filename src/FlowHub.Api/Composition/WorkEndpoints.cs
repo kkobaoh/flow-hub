@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -30,9 +31,9 @@ internal static partial class WorkEndpoints
         ArgumentNullException.ThrowIfNull(transfers);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var commands = endpoints.MapGroup("/works").RequirePage("viewWorks");
+        var commands = endpoints.MapGroup("/works").RequirePage(PermissionName.ViewWorks);
 
-        commands.MapGroup("").RequireScreenCommand("workDesignate").MapPost("/{id}/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkDesignate).MapPost("/{id}/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークの入庫の指定", id, async () => await ledger.DesignateAsync(
                 new WorkId(id), new RecipeId(body.Recipe ?? ""), new WorkSizeId(body.Size ?? ""), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false) switch
             {
@@ -47,16 +48,16 @@ internal static partial class WorkEndpoints
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             }));
 
-        commands.MapGroup("").RequireScreenCommand("workPriority").MapPost("/{id}/priority", (string id, PriorityBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkPriority).MapPost("/{id}/priority", (string id, PriorityBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークの優先度の変更", id, async () => Text(await ledger.ChangePriorityAsync(new WorkId(id), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false))));
 
-        commands.MapGroup("").RequireScreenCommand("workCorrect").MapPost("/{id}/rename", (string id, RenameBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/rename", (string id, RenameBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークの仮の ID を直す", id, async () => Text(await ledger.ReplaceTemporaryIdAsync(new WorkId(id), new WorkId(body.Id ?? ""), cancellationToken).ConfigureAwait(false))));
 
-        commands.MapGroup("").RequireScreenCommand("workCorrect").MapPost("/{id}/remove", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/remove", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークを取り除いた", id, async () => Text(await ledger.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
 
-        commands.MapGroup("").RequireScreenCommand("workCorrect").MapPost("/{id}/location", (string id, LocationBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/location", (string id, LocationBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークの所在の手直し", id, async () => await ledger.CorrectLocationAsync(
                 new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken).ConfigureAwait(false) switch
             {
@@ -70,7 +71,7 @@ internal static partial class WorkEndpoints
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             }));
 
-        commands.MapGroup("").RequireScreenCommand("workProcessingRetry").MapPost("/{id}/retry-processing", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkProcessingRetry).MapPost("/{id}/retry-processing", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "加工のリクエストの出し直し", id, async () => await transfers.RetryProcessingAsync(new WorkId(id), cancellationToken).ConfigureAwait(false) switch
             {
                 ProcessingRetryResult.Accepted => "accepted",

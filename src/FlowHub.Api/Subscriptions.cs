@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.WorkPlanning.Contracts;
 using FlowHub.Works.Contracts;
@@ -101,7 +102,7 @@ internal sealed partial class TransportInterruptedNotifier(ILogger<TransportInte
         return notices.PostAsync(
             "搬送を中断しました",
             $"搬送 #{integrationEvent.Transport} を、AGV の異常か、経路が見つからないために中断しました。位置リセットのあと、搬送の一覧でやり直すか取りやめるかを選んでください。",
-            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）を中断しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -119,7 +120,7 @@ internal sealed partial class MoveBlockedNotifier(ILogger<MoveBlockedNotifier> l
         return notices.PostAsync(
             "予約が取れずに止まっています",
             $"{integrationEvent.Agv} が、パネル {integrationEvent.Destination} へ向かう予約を待っています。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はパネル {Destination} へ向かう予約が取れず、止まっています。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -137,7 +138,7 @@ internal sealed partial class NoChargingPortAvailableNotifier(ILogger<NoCharging
         return notices.PostAsync(
             "行ける充電ポートがありません",
             $"{integrationEvent.Agv} は、充電ポートが空いたら向かいます。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が行ける充電ポートがありません。空いたら向かわせます。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -156,7 +157,7 @@ internal sealed partial class AgvAutoRegisteredNotifier(ILogger<AgvAutoRegistere
         await notices.PostAsync(
             "AGV を登録しました",
             $"{integrationEvent.Agv} から初めて通信があったので、登録しました。AGV と AGV の種類の登録の画面で、種類とキャリアの種類を入れてください。入れるまでは動かしません。",
-            NoticeAudience.WithPermission("viewAgvs"), cancellationToken).ConfigureAwait(false);
+            NoticeAudience.WithPermission(PermissionName.ViewAgvs), cancellationToken).ConfigureAwait(false);
         await reloadFleet(cancellationToken).ConfigureAwait(false);
     }
 
@@ -175,7 +176,7 @@ internal sealed partial class ManualStepsDroppedNotifier(ILogger<ManualStepsDrop
         return notices.PostAsync(
             "マニュアルの動作を途中で止めました",
             $"{integrationEvent.Agv} は、マニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はマニュアルで並べた動作の予約が取れなかったので、そこで止めて残りを捨てました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -194,7 +195,7 @@ internal sealed partial class TransportReassignedNotifier(ILogger<TransportReass
         return notices.PostAsync(
             "AGV を急ぎの搬送へ付け替えました",
             $"{agv} を、搬送 #{released} から優先度の高い搬送 #{transport} へ付け替えました。#{released} は割り当て待ちに戻しました。",
-            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} を、搬送 #{Released} から優先度の高い搬送 #{Transport} へ付け替えました（空いている AGV がなく、#{Released} はまだ積んでいなかったため）。#{Released} は割り当て待ちに戻しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -212,7 +213,7 @@ internal sealed partial class AgvChargingFailedNotifier(ILogger<AgvChargingFaile
         return notices.PostAsync(
             "充電できていません",
             $"{integrationEvent.Agv} は、充電ピンのあるパネル {integrationEvent.Panel} に止まっていますが、充電できていません。充電ピンと AGV を確かめてください。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} は、充電ピンのあるパネル {Panel} に止まっていますが、充電できていません。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -230,7 +231,7 @@ internal sealed partial class NoParkingSpaceNotifier(ILogger<NoParkingSpaceNotif
         return notices.PostAsync(
             "止める場所がなく、その場で止めました",
             $"運転状態を停止にしたとき、{integrationEvent.Agv} を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めました。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} を止める待機パネルも受け渡しパネルも空いていないので、その場で止めました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -255,13 +256,13 @@ internal sealed partial class AgvReportIgnoredNotifier(ILogger<AgvReportIgnoredN
                 return notices.PostAsync(
                     "意味のわからない通知を受け付けませんでした",
                     $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、送っていない番号などのため受け付けませんでした。",
-                    NoticeAudience.WithPermission("viewMap"), cancellationToken);
+                    NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
             case IgnoredReportReason.Unexpected:
                 LogWarning(logger, agv, report, integrationEvent.Number, "予期しない通知", m.EventId, m.CorrelationId, m.CausationId);
                 return notices.PostAsync(
                     "予期しない通知を無視しました",
                     $"{agv} から {report}（番号 {integrationEvent.Number}）の通知が届きましたが、その指示を出していないので無視しました。",
-                    NoticeAudience.WithPermission("viewMap"), cancellationToken);
+                    NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
             case IgnoredReportReason.Duplicate:
                 LogInformation(logger, agv, report, integrationEvent.Number, "重複して届いた通知", m.EventId, m.CorrelationId, m.CausationId);
                 return Task.CompletedTask;
@@ -306,7 +307,7 @@ internal sealed partial class AgvFaultedNotifier(ILogger<AgvFaultedNotifier> log
         return notices.PostAsync(
             "AGV が異常になりました",
             $"{integrationEvent.Agv} は、位置がずれたおそれがあるので止めています。予約はそのまま保っています。AGV の位置を確かめて、位置リセットをしてください。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が異常になりました（位置リセットが要ります）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -327,7 +328,7 @@ internal sealed partial class TransferMismatchedNotifier(ILogger<TransferMismatc
         return notices.PostAsync(
             "受け渡しの ID が食い違いました",
             $"搬送 #{integrationEvent.Transport} の受け渡しで、頼んだのに入っていなかった消耗品：{missing}、頼んでいないのに入っていた消耗品：{unexpected}、登録されていない ID：{unknown}。所在は通知のとおりに更新しました。現物を確かめてください。",
-            NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     private static string Join(IReadOnlyList<ConsumableId> ids) => ids.Count == 0 ? "なし" : string.Join("、", ids);
@@ -356,7 +357,7 @@ internal sealed partial class DeviceReportMismatchedNotifier(ILogger<DeviceRepor
         return notices.PostAsync(
             "装置の通知が記録と食い違いました",
             $"装置 {integrationEvent.Device} の「{report}」の通知が、記録と食い違いました（{ids}）。所在は通知のとおりに更新しました。現物を確かめてください。",
-            NoticeAudience.WithPermission("viewDevices"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} の「{Report}」の通知が記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -381,7 +382,7 @@ internal sealed partial class StationReportMismatchedNotifier(ILogger<StationRep
         return notices.PostAsync(
             "ステーションの知らせが記録と食い違いました",
             $"ステーション {integrationEvent.Station} の{report}の知らせが、記録と食い違いました（{ids}）。所在は知らせのとおりに更新しました。現物を確かめてください。",
-            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} の{Report}の知らせが記録と食い違いました：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -407,7 +408,7 @@ internal sealed partial class TransportReportMismatchedNotifier(ILogger<Transpor
         return notices.PostAsync(
             "搬送の段階と合わない知らせを無視しました",
             $"搬送 #{integrationEvent.Transport} に、今の段階と合わない「{report}」の知らせが届きました。搬送の状態は変えていません。",
-            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）に、段階と合わない「{Report}」の知らせが届いたので無視しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -432,7 +433,7 @@ internal sealed partial class TransferPermissionRefusedNotifier(ILogger<Transfer
         return notices.PostAsync(
             "受け渡しの許可を出せません",
             $"搬送 #{integrationEvent.Transport} の装置 {integrationEvent.Device} での受け渡しは、{because}ので許可を出していません（{ids}）。搬送は受け渡し待ちのまま止まっています。装置のストッカーを確かめてください。",
-            NoticeAudience.WithPermission("viewDevices"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "搬送 {Transport} の装置 {Device} での受け渡しは、{Because}ので許可を出していません：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -451,7 +452,7 @@ internal sealed partial class WaitCycleDetectedNotifier(ILogger<WaitCycleDetecte
         return notices.PostAsync(
             "AGV が互いを待って動けません",
             $"{agvs} が互いを待って動けなくなっていたので、全台の計画を立て直しました。解けなければ、1台を待機パネルへ逃がします。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "待ちの輪が続いたので、全台の計画を立て直しました：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -469,7 +470,7 @@ internal sealed partial class AgvEscapedNotifier(ILogger<AgvEscapedNotifier> log
         return notices.PostAsync(
             "AGV を待機パネルへ逃がしました",
             $"待ちの輪を解くために、{integrationEvent.Agv} を待機パネル {integrationEvent.Standby} へ逃がしました。着いたら、もとの行き先へ向かいます。{integrationEvent.Reason}",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "待ちの輪を解くために、{Agv} を待機パネル {Standby} へ逃がしました。理由：{Reason} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -505,7 +506,7 @@ internal sealed partial class EscapeImpossibleNotifier(ILogger<EscapeImpossibleN
         return notices.PostAsync(
             "待ちの輪を解けません",
             $"{agvs} が互いを待って動けませんが、空いた待機パネルまでの予約が取れないので、どの AGV も逃がせません。人の操作が要ります。決まった時間ごとに、立て直しと逃がすことを試し直します。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "待ちの輪の中のどの AGV も、待機パネルへ逃がせません：{Agvs}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -521,7 +522,7 @@ internal sealed partial class UnrecordedPlateReportedNotifier(ILogger<Unrecorded
         var m = integrationEvent.Metadata;
         var device = integrationEvent.Device;
         var place = integrationEvent.Place;
-        var audience = NoticeAudience.WithPermission("viewDevices");
+        var audience = NoticeAudience.WithPermission(PermissionName.ViewDevices);
         switch (integrationEvent.Report)
         {
             case UnrecordedPlateReport.RecoveryInstruction:
@@ -582,7 +583,7 @@ internal sealed partial class ExternalCallFailedNotifier(ILogger<ExternalCallFai
         return notices.PostAsync(
             "外部との通信に失敗しました",
             $"{partner} への「{call}」の通信に失敗しました（つながらないか、時間切れ）。届いたかわからないので、頼んだものとして扱い、出し直しません。相手を確かめてください。",
-            NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Partner} への「{Call}」の通信に失敗しました。頼んだものとして扱います。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -608,7 +609,7 @@ internal sealed partial class DeviceRegistrationDivergedNotifier(ILogger<DeviceR
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, device, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("装置の登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+        return notices.PostAsync("装置の登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "装置 {Device} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -634,7 +635,7 @@ internal sealed partial class StationRegistrationDivergedNotifier(ILogger<Statio
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, station, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("ステーションの登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+        return notices.PostAsync("ステーションの登録と消耗品の設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ステーション {Station} の登録と消耗品の設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -660,7 +661,7 @@ internal sealed partial class LoaderRegistrationDivergedNotifier(ILogger<LoaderR
             _ => throw new InvalidOperationException($"知らない、登録と設定のずれ方です（{integrationEvent.Divergence}）。"),
         };
         Log(logger, loader, integrationEvent.Divergence.ToString(), m.EventId, m.CorrelationId, m.CausationId);
-        return notices.PostAsync("ローダーの登録とワークの設定がずれています", text, NoticeAudience.WithPermission("viewConsumableConfig"), cancellationToken);
+        return notices.PostAsync("ローダーの登録とワークの設定がずれています", text, NoticeAudience.WithPermission(PermissionName.ViewConsumableConfig), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "ローダー {Loader} の登録とワークの設定が、ずれたまま残りました（{Divergence}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -684,7 +685,7 @@ internal sealed partial class WorkGivenTemporaryIdNotifier(ILogger<WorkGivenTemp
         return notices.PostAsync(
             "ワークに仮の ID を付けました",
             $"ローダー {integrationEvent.Loader} に入庫したワークは、{reason}ので、仮の ID {integrationEvent.Work} を付けました。ワークを確かめて、本当の ID に直してください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -703,7 +704,7 @@ internal sealed partial class LoaderOverfilledNotifier(ILogger<LoaderOverfilledN
         return notices.PostAsync(
             "ローダーの置ける数を超えました",
             $"ローダー {integrationEvent.Loader} に、置ける数（{integrationEvent.Capacity}）より多い {integrationEvent.Count} 個のワークがあります。ローダーの知らせを正として受け付けました。ローダーと設定を確かめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -729,7 +730,7 @@ internal sealed partial class ConsumableTransportWaitingNotifier(ILogger<Consuma
         return notices.PostAsync(
             "消耗品の搬送を頼めずに待っています",
             $"消耗品 {ids} の搬送を、頼めずに待っています。{reason}",
-            NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "消耗品 {Consumables} の搬送を頼めずに待っています（{Reason}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -748,7 +749,7 @@ internal sealed partial class StockerJammedNotifier(ILogger<StockerJammedNotifie
         return notices.PostAsync(
             $"{integrationEvent.Device} のストッカーに空きがなく、届けられません",
             $"{integrationEvent.Device} は {lacking}足りませんが、ストッカーに空きがなく、空きを作る回収もありません（廃棄リクエストを待っています）。装置から廃棄リクエストを出すか、運用で空きを作ってください。",
-            NoticeAudience.WithPermission("viewConsumables"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} のストッカーに空きがなく、空きを作る回収もないので、{Lacking}届けられません。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -775,7 +776,7 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
         return notices.PostAsync(
             "プレートの搬送を頼めずに待っています",
             $"装置 {integrationEvent.Device} の置き場所{integrationEvent.Place} のプレートの搬送を、頼めずに待っています。{reason}",
-            NoticeAudience.WithPermission("viewDevices"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewDevices), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "装置 {Device} の置き場所{Place} のプレートの搬送を頼めずに待っています（{Reason}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -793,7 +794,7 @@ internal sealed partial class PlateRequestUnansweredNotifier(ILogger<PlateReques
         return notices.PostAsync(
             "ステーションからプレートの応答がありません",
             $"ステーション {integrationEvent.Station} に頼んだ、{integrationEvent.Device} の置き場所{integrationEvent.Place} のプレート（#{integrationEvent.Request}）に、応答もできた知らせもありません。ステーションを確かめてください。",
-            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} に頼んだプレート {Request}（{Device} の置き場所{Place}）に、応答がありません。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -824,7 +825,7 @@ internal sealed partial class PlateShortageNoticedNotifier(ILogger<PlateShortage
         return notices.PostAsync(
             "プレートを作れません",
             $"{integrationEvent.Device} の置き場所{integrationEvent.Place} に届けるプレートを、どのステーションでも作れません。{what}が足りません。足りるようになったら、頼みます。",
-            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Device} の置き場所{Place} のプレートを作れません（{What}が足りない）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -843,7 +844,7 @@ internal sealed partial class PlateContentsMismatchedNotifier(ILogger<PlateConte
         return notices.PostAsync(
             "プレートの中身が頼んだものと違います",
             $"ステーション {integrationEvent.Station} が作ったプレート（#{integrationEvent.Request}）に載せた消耗品（{ids}）が、頼んだ品種や個数と合いません。知らせのとおりに届けます。",
-            NoticeAudience.WithPermission("viewStation"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} のプレート {Request} の中身が頼んだものと違います：{Ids}。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -882,7 +883,7 @@ internal sealed partial class ProcessingRequestFailedNotifier(ILogger<Processing
         return notices.PostAsync(
             "加工のリクエストがうまくいきませんでした",
             $"装置 {integrationEvent.Device} へのワーク {integrationEvent.Work} の加工のリクエストが{what}（{integrationEvent.Detail}）。ワークを要確認にしました。出し直しません。装置を確かめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -901,7 +902,7 @@ internal sealed partial class DeviceAcceptanceOverCapacityNotifier(ILogger<Devic
         return notices.PostAsync(
             "装置の持てる数と知らせが食い違っています",
             $"装置 {integrationEvent.Device} は、ワークを {integrationEvent.Held} 個持っている（届ける途中を含む）はずで、持てる数（{integrationEvent.Capacity}）に空きがありませんが、「受け入れできる」が届きました。装置の知らせを正として運びます。装置と設定を確かめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -920,7 +921,7 @@ internal sealed partial class TakenOutMismatchedNotifier(ILogger<TakenOutMismatc
         return notices.PostAsync(
             "ローダーにないワークが取り出されました",
             $"ローダー {integrationEvent.Loader} から、ワーク {integrationEvent.Work} が取り出されたと知らされましたが、記録ではそのローダーの上にありません。記録は変えていません。現物を確かめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -940,7 +941,7 @@ internal sealed partial class WorkLostNotifier(ILogger<WorkLostNotifier> logger,
         return notices.PostAsync(
             "ワークの所在がわからなくなりました",
             $"ワーク {integrationEvent.Work} の所在がわからなくなったので、運びません（{reason}）。現物を確かめ、ワークの画面で取り除いてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -967,7 +968,7 @@ internal sealed partial class WorkTransferMismatchedNotifier(ILogger<WorkTransfe
         return notices.PostAsync(
             "受け渡したワークの ID が約束と違います",
             $"搬送 #{integrationEvent.Transport} で、ワーク {integrationEvent.Expected} を受け渡すはずが、{integrationEvent.Reported} と知らされました。{integrationEvent.Expected} を所在不明にしました。現物を確かめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -994,7 +995,7 @@ internal sealed partial class WorkTransferNotGrantedNotifier(ILogger<WorkTransfe
         return notices.PostAsync(
             "ワークの受け渡しの許可を出しませんでした",
             $"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Cargo}、{partner}）の受け渡しの許可を出しませんでした。{reason}。搬送は受け渡しを待ったまま止まっています。現物を確かめ、搬送を取りやめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -1013,7 +1014,7 @@ internal sealed partial class WorkTransferGrantFailedNotifier(ILogger<WorkTransf
         return notices.PostAsync(
             "ワークの受け渡しの許可を送れませんでした",
             $"搬送 #{integrationEvent.Transport}（ワーク {integrationEvent.Work}）の受け渡しの許可を、{integrationEvent.Partner} へ送れませんでした（{integrationEvent.Error}）。届いたかわからないので、送り直しません。{integrationEvent.Partner} を確かめてください。",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -1033,7 +1034,7 @@ internal sealed partial class WorkTransportWaitingNotifier(ILogger<WorkTransport
         return notices.PostAsync(
             "ワークを運べません",
             $"ワーク {integrationEvent.Work} を運べずに待っています。{reason}",
-            NoticeAudience.WithPermission("viewWorks"),
+            NoticeAudience.WithPermission(PermissionName.ViewWorks),
             cancellationToken);
     }
 
@@ -1086,7 +1087,7 @@ internal sealed partial class StationPickFailedNotifier(ILogger<StationPickFaile
             _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Problem, "知らないわけです。"),
         };
         Log(logger, integrationEvent.Station.ToString(), varieties, integrationEvent.Problem.ToString(), returned, m.EventId, m.CorrelationId, m.CausationId);
-        return integrationEvent.FirstTime ? notices.PostAsync(title, detail, NoticeAudience.WithPermission("viewStation"), cancellationToken) : Task.CompletedTask;
+        return integrationEvent.FirstTime ? notices.PostAsync(title, detail, NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken) : Task.CompletedTask;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ステーション {Station} に出す消耗品を頼みましたが、{Varieties} はこの回は届けません（{Problem}。返った ID：{Returned}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -1111,7 +1112,7 @@ internal sealed partial class TransportUnassignableNotifier(ILogger<TransportUna
         return notices.PostAsync(
             $"搬送 #{integrationEvent.Transport.Value} を運べる AGV がいません",
             $"{why}運べる AGV がそろうまで、割り当てを待ちます。AGV と AGV の種類の登録、コントロールステータス、マップを確かめてください。",
-            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 #{Transport} を運べる AGV がいないので、割り当てを待ちます。{Why} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
@@ -1137,7 +1138,7 @@ internal sealed partial class TransferOverdueNotifier(ILogger<TransferOverdueNot
         return notices.PostAsync(
             $"搬送 #{integrationEvent.Transport.Value} の受け渡しが終わりません",
             $"{partner} での{side}を始めてから{waited}たちましたが、完了の知らせがありません。{integrationEvent.Agv} はそのまま待ちます。{partner} の様子を確かめてください。",
-            NoticeAudience.WithPermission("viewTransports"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
     }
 
     /// <summary>待った時間を、分か秒で書く。</summary>

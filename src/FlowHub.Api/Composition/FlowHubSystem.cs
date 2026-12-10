@@ -512,7 +512,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         notices.PostAsync(
             "AGV の登録が食い違っています",
             $"{agv} は{registeredIn}の側にだけ登録されているので、動かしていません。AGV と AGV の種類の登録の画面で、登録をそろえてください。",
-            NoticeAudience.WithPermission("viewAgvs"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewAgvs), cancellationToken);
 
     /// <summary>再起動したときに、記録で AGV の中にあったので所在不明にした消耗品を、ログと画面で知らせる（基本の原則5）。</summary>
     private static async Task WarnLostOnRestartAsync(IReadOnlyList<ConsumableId> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
@@ -527,7 +527,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await notices.PostAsync(
             "再起動したので、AGV の中にあった消耗品を所在不明にしました",
             $"{ids} は、再起動する前は AGV の中にありましたが、積んだ搬送が残らないので、どこにあるかわかりません。現物を確かめて、消耗品の検索と手入力で直してください。",
-            NoticeAudience.WithPermission("viewConsumables"), cancellationToken).ConfigureAwait(false);
+            NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV の中にあった消耗品 {Ids} を所在不明にしました（積んだ搬送が残らないため）。")]

@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Dispatching.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -18,8 +19,8 @@ internal static class SystemEndpoints
         var group = endpoints.MapGroup("/system");
         group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }))
             .RequireAuthorization(UserLoginEndpoints.Ready);
-        var commands = group.MapGroup("").RequirePage("viewMap");
-        commands.MapGroup("").RequireScreenCommand("systemStart").MapPost("/start", async (CancellationToken cancellationToken) =>
+        var commands = group.MapGroup("").RequirePage(PermissionName.ViewMap);
+        commands.MapGroup("").RequireScreenCommand(PermissionName.SystemStart).MapPost("/start", async (CancellationToken cancellationToken) =>
         {
             return await dispatching.StartAsync(cancellationToken).ConfigureAwait(false) switch
             {
@@ -29,7 +30,7 @@ internal static class SystemEndpoints
                 _ => throw new InvalidOperationException("未対応の運転開始結果です。"),
             };
         });
-        commands.MapGroup("").RequireScreenCommand("systemStop").MapPost("/stop", async (CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.SystemStop).MapPost("/stop", async (CancellationToken cancellationToken) =>
         {
             await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
             return Results.NoContent();

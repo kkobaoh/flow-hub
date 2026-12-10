@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Api.Composition.Screens;
 using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
@@ -20,7 +21,7 @@ internal static class TransportEndpoints
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(consumables);
 
-        var group = endpoints.MapGroup("/transports").RequirePage("viewTransports").RequireScreenCommand("transportCancel");
+        var group = endpoints.MapGroup("/transports").RequirePage(PermissionName.ViewTransports).RequireScreenCommand(PermissionName.TransportCancel);
 
         // 搬送を取りやめる（割り当てたあとでも、AGV へのコマンドの単位で取りやめる）
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>

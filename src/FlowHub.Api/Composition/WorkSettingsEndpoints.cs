@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
@@ -42,47 +43,47 @@ internal static partial class WorkSettingsEndpoints
         ArgumentNullException.ThrowIfNull(transferPanels);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var commands = endpoints.MapGroup("/configuration").RequirePage("viewConsumableConfig");
+        var commands = endpoints.MapGroup("/configuration").RequirePage(PermissionName.ViewConsumableConfig);
 
-        commands.MapGroup("").RequireScreenCommand("workSizeAdd").MapPost("/work-sizes", (NameBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkSizeAdd).MapPost("/work-sizes", (NameBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークのサイズの追加", body.Id ?? "", () => works.AddSizeAsync(new WorkSizeId(body.Id ?? ""), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("workSizeDelete").MapPost("/work-sizes/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.WorkSizeDelete).MapPost("/work-sizes/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークのサイズの削除", id, () => works.DeleteSizeAsync(new WorkSizeId(id), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("frameTypeAdd").MapPost("/frame-types", (NameBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.FrameTypeAdd).MapPost("/frame-types", (NameBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "フレームの種類の追加", body.Id ?? "", () => works.AddFrameTypeAsync(new FrameTypeId(body.Id ?? ""), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("frameTypeDelete").MapPost("/frame-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.FrameTypeDelete).MapPost("/frame-types/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "フレームの種類の削除", id, () => works.DeleteFrameTypeAsync(new FrameTypeId(id), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingAdd").MapPost("/device-work-settings", (DeviceWorkBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.DeviceWorkSettingAdd).MapPost("/device-work-settings", (DeviceWorkBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置のワークの設定の追加", body.SerialNumber ?? "", () => works.AddDeviceSettingAsync(ToSetting(body.SerialNumber, body), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingEdit").MapPost("/device-work-settings/{id}/edit", (string id, DeviceWorkBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.DeviceWorkSettingEdit).MapPost("/device-work-settings/{id}/edit", (string id, DeviceWorkBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置のワークの設定の変更", id, () => works.UpdateDeviceSettingAsync(ToSetting(id, body), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingDelete").MapPost("/device-work-settings/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.DeviceWorkSettingDelete).MapPost("/device-work-settings/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "装置のワークの設定の削除", id, () => works.RemoveDeviceSettingAsync(new DeviceSerialNumber(id), cancellationToken)));
 
         // ワークを運ぶキャリアの種類は、装置のワークの設定の変更の権限で決める（プレートを運ぶキャリアの種類と同じ考え方）
-        commands.MapGroup("").RequireScreenCommand("deviceWorkSettingEdit").MapPost("/work-carriers/{form}", (string form, CarrierBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.DeviceWorkSettingEdit).MapPost("/work-carriers/{form}", (string form, CarrierBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークを運ぶキャリアの種類の設定", form, () =>
                 works.SetCarrierAsync(ToForm(form, "ワークの形"), new CarrierTypeId(string.IsNullOrWhiteSpace(body.Carrier) ? throw new ArgumentException("キャリアの種類を入れてください。", nameof(body)) : body.Carrier.Trim()), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("loaderAdd").MapPost("/loaders", (LoaderBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderAdd).MapPost("/loaders", (LoaderBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの追加", body.SerialNumber ?? "", () =>
                 works.AddLoaderAsync(ToLoader(body.SerialNumber, body), ToLoaderSetting(body), transferPanels(), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("loaderEdit").MapPost("/loaders/{id}/edit", (string id, LoaderBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderEdit).MapPost("/loaders/{id}/edit", (string id, LoaderBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの変更", id, () =>
                 works.UpdateLoaderAsync(ToLoader(id, body), ToLoaderSetting(body), transferPanels(), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("loaderDelete").MapPost("/loaders/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.LoaderDelete).MapPost("/loaders/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ローダーの削除", id, () => works.RemoveLoaderAsync(new LoaderSerialNumber(id), cancellationToken)));
 
         // 入庫の指定をするもと（画面か上位システムか）は、レシピの変更の権限で決める（2026-12-09 に推奨で決定）
-        commands.MapGroup("").RequireScreenCommand("recipeEdit").MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
                 body.Source switch
                 {
@@ -92,13 +93,13 @@ internal static partial class WorkSettingsEndpoints
                 },
                 cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("recipeAdd").MapPost("/recipes", (RecipeBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeAdd).MapPost("/recipes", (RecipeBody body, CancellationToken cancellationToken) =>
             RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("recipeEdit").MapPost("/recipes/{id}/edit", (string id, RecipeBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/recipes/{id}/edit", (string id, RecipeBody body, CancellationToken cancellationToken) =>
             RunRecipeAsync(logger, "レシピの変更", id, () => works.UpdateRecipeAsync(ToRecipe(id, body), cancellationToken)));
 
-        commands.MapGroup("").RequireScreenCommand("recipeDelete").MapPost("/recipes/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeDelete).MapPost("/recipes/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
     }
 

@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using FlowHub.Gateway;
 using FlowHub.Notifications.Contracts;
 using FlowHub.Traffic.Contracts;
@@ -22,7 +23,7 @@ internal sealed partial class GatewayAlerts(ILogger<GatewayAlerts> logger, INoti
         return notices.PostAsync(
             "AGV から読めない通知が届きました",
             $"{agv} から、知らない種類か、壊れた内容の通知が届いたので、受け付けませんでした。AGV のソフトウェアと通信を確かめてください。",
-            NoticeAudience.WithPermission("viewMap"), cancellationToken);
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} から読めない通知が届いたので、受け付けませんでした：{Body}")]

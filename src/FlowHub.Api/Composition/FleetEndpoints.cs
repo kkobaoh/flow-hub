@@ -1,3 +1,4 @@
+using FlowHub.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -25,14 +26,14 @@ internal static partial class FleetEndpoints
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var types = endpoints.MapGroup("/agv-types").RequirePage("viewAgvs");
-        types.MapGroup("").RequireScreenCommand("agvTypeAdd").MapPost("", (TypeBody body, CancellationToken cancellationToken) =>
+        var types = endpoints.MapGroup("/agv-types").RequirePage(PermissionName.ViewAgvs);
+        types.MapGroup("").RequireScreenCommand(PermissionName.AgvTypeAdd).MapPost("", (TypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV の種類を加える", body.Id ?? "", () => catalog.AddTypeAsync(body.ToInput(body.Id), cancellationToken)));
 
-        types.MapGroup("").RequireScreenCommand("agvTypeEdit").MapPost("/{id}/edit", (string id, TypeBody body, CancellationToken cancellationToken) =>
+        types.MapGroup("").RequireScreenCommand(PermissionName.AgvTypeEdit).MapPost("/{id}/edit", (string id, TypeBody body, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV の種類を変える", id, () => catalog.UpdateTypeAsync(body.ToInput(id), cancellationToken)));
 
-        types.MapGroup("").RequireScreenCommand("agvTypeDelete").MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
+        types.MapGroup("").RequireScreenCommand(PermissionName.AgvTypeDelete).MapPost("/{id}/delete", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "AGV の種類を消す", id, () => catalog.DeleteTypeAsync(id, cancellationToken)));
     }
 

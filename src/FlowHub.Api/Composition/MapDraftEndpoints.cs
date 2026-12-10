@@ -34,7 +34,7 @@ internal static partial class MapDraftEndpoints
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
-        var mapPage = endpoints.MapGroup("/map").RequirePage("viewMapEdit");
+        var mapPage = endpoints.MapGroup("/map").RequirePage(PermissionName.ViewMapEdit);
         mapPage.MapGet("/draft", () =>
         {
             var state = map.ReadDraft();
@@ -43,7 +43,7 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new DraftResponse(state.Revision, saved?.SavedAt, map.CurrentVersion, draft, Heights(map)));
         }).RequireAuthorization(UserLoginEndpoints.Ready);
 
-        mapPage.MapGroup("").RequireScreenCommand("carrierHeight").MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
+        mapPage.MapGroup("").RequireScreenCommand(PermissionName.CarrierHeight).MapPost("/carrier-heights/{panel}", (string panel, HeightBody body) =>
         {
             if (string.IsNullOrWhiteSpace(panel) || body.HeightMm is <= 0)
             {
@@ -67,7 +67,7 @@ internal static partial class MapDraftEndpoints
         });
 
         var commands = mapPage.MapGroup("/draft");
-        commands.MapGroup("").RequireScreenCommand("mapValidate").MapPost("/validate", (ValidateBody body) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.MapValidate).MapPost("/validate", (ValidateBody body) =>
         {
             if (!IsWellFormed(body.Draft, out var draft))
             {
@@ -80,9 +80,9 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new ValidateResponse(problems));
         });
 
-        commands.MapGroup("").RequireScreenCommand("mapPublish").MapPost("/publish", async (HttpContext http, SaveBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.MapPublish).MapPost("/publish", async (HttpContext http, SaveBody body, CancellationToken cancellationToken) =>
         {
-            if (body.Draft is not null && http.Features.Get<CurrentAccount>()?.Permissions.Contains("mapEdit") != true)
+            if (body.Draft is not null && http.Features.Get<CurrentAccount>()?.Permissions.Contains(PermissionName.MapEdit) != true)
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             if (body.Revision is not { } revision || (body.Draft is not null && !IsWellFormed(body.Draft, out _)))
             {
@@ -104,7 +104,7 @@ internal static partial class MapDraftEndpoints
             return Results.Json(new PublishResponse(result, outcome.Version, outcome.Problems, outcome.Agvs));
         });
 
-        commands.MapGroup("").RequireScreenCommand("mapEdit").MapPost("", async (SaveBody body, CancellationToken cancellationToken) =>
+        commands.MapGroup("").RequireScreenCommand(PermissionName.MapEdit).MapPost("", async (SaveBody body, CancellationToken cancellationToken) =>
         {
             if (body.Revision is not { } revision || !IsWellFormed(body.Draft, out var draft))
             {

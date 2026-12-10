@@ -23,6 +23,7 @@
 | `RoleDetails` | 同上 | ロールの一覧の1行（管理者のロールは `Fixed` が true）。 |
 | `RoleSaveTarget`、`PermissionSelection`、`PermissionChange` | 同上 | ロールを保存する先（新しいか、今あるか）、新しいロールに付けるパーミッション、パーミッションの付け外し。 |
 | 結果の型 | 同上、`SetupLoginResult.cs` | 業務上の断りを返す型。`UserLoginResult`、`PasswordChangeResult`、`AddUserResult`、`PasswordResetResult`、`FirstAdministratorResult`（中身を持つので入れ子の型）と、`RoleChangeResult`、`UnlockResult`、`SaveRoleResult`、`SavePermissionsResult`、`DeleteRoleResult`、`DefaultRoleResult`、`SetupLoginResult`（enum）。 |
+| `PermissionName` | `FlowHub.Identity.Contracts/PermissionName.cs` | パーミッションの名前の定数（`PermissionName.ViewMap` など）と、すべての名前（`All`）。組み立ては、文字で直に書かず、これを使う。パーミッションの一覧（`Domain` の `Permission`）とそろっていることは、テスト（`PermissionNameTests`）で確かめる。 |
 | `IdentityDatabase` | `FlowHub.Identity/Infrastructure/DbIdentityRepository.cs` | DB を開く入り口。`OpenAsync`（DB を使える状態にし、初期のロールを入れ、`IFirstAdministrator` を返す）、`OpenUserLogins`、`OpenRoles`、スキーマ名 `Schema`。 |
 
 - ポート（外部とのやり取りの口）とイベントは、ありません。

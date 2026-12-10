@@ -207,7 +207,7 @@ internal static class UserLoginEndpoints
             var account = await store.GetCurrentAccountAsync(ReadTicket(user)!, token).ConfigureAwait(false);
             return account is null ? Results.Unauthorized() : Results.Ok(account);
         }).RequireAuthorization(Ready);
-        var directoryPages = group.MapGroup("").RequirePage("viewUsers");
+        var directoryPages = group.MapGroup("").RequirePage(PermissionName.ViewUsers);
         directoryPages.MapGet("/roles", (IRoleDirectory directory, CancellationToken token) => directory.ListAsync(token))
             .RequireAuthorization(Ready);
         directoryPages.MapGet("/users", async (IUserLogins store, CancellationToken token) =>
