@@ -13,7 +13,7 @@ import { screens, pagePermission, type ScreenKey } from './screens';
 import { fixProblem } from '../features/tool/station';
 import type { AgvId } from '../features/fleet/agv';
 import { panelOptions } from '../features/fleet/panelOptions';
-import { latestSequence, railMessages, readSeenUpTo, writeSeenUpTo, type LocalMessage } from '../features/alarm/messageList';
+import { latestSequence, railMessages, type LocalMessage } from '../features/alarm/messageList';
 import type { CommandResult, StartRefusal } from '../shared/api/postCommand';
 import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
@@ -118,14 +118,31 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   // メッセージは、サーバーに残しているものと、その画面だけの知らせ（操作が届かなかった、など）を混ぜて出す
   const [localMessages, setLocalMessages] = useState<readonly LocalMessage[]>([]);
   const messageCount = useRef(0);
-  // どこまで見たか（メッセージの番号）は、ログインができるまではブラウザーごとに覚える
-  const [seenUpTo, setSeenUpTo] = useState(() => readSeenUpTo(browserStorage()));
+  // どこまで見たか（メッセージの番号）は、ログインした人ごとにサーバーに残す（どの端末でも同じ）。
+  // 読めるまでは 0（すべて「まだ見ていない」）。サーバーは戻さないので、画面でも大きいほうを使う
+  const [seenUpTo, setSeenUpTo] = useState(0);
+  const advanceSeen = useCallback((upTo: number | 'failed') => {
+    if (upTo !== 'failed') {
+      setSeenUpTo((seen) => Math.max(seen, upTo));
+    }
+  }, []);
+  // つながったとき（つなぎ直したときも）に読む。ほかの端末で見たところも、ここで取り込む
+  useEffect(() => {
+    if (server.connection !== 'connected') {
+      return;
+    }
+    let live = true;
+    void link.loadSeenMessages().then((upTo) => live && advanceSeen(upTo));
+    return () => {
+      live = false;
+    };
+  }, [link, server.connection, advanceSeen]);
   const serverMessages = server.messages.kind === 'waiting' ? [] : server.messages.snapshot.messages;
   const messages = railMessages(serverMessages, seenUpTo, localMessages, new Date());
   const markAllSeen = () => {
     const latest = Math.max(seenUpTo, latestSequence(serverMessages));
-    writeSeenUpTo(browserStorage(), latest);
-    setSeenUpTo(latest);
+    advanceSeen(latest); // 残せなくても、その画面の中では見たことにしておく（やり直さない）
+    void link.markMessagesSeen(latest).then(advanceSeen);
     setLocalMessages((ms) => ms.map((m) => ({ ...m, unread: false })));
   };
   // AGV ごとの、送って結果を待っている操作の数と、受け付けられなかったときの知らせ

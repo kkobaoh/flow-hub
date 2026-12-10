@@ -743,11 +743,12 @@ describe('App', () => {
     expect(container.textContent).not.toContain('停止できたかわかりません');
   });
 
-  it('サーバーから届いたメッセージを出し、まだ見ていない件数をタブに出す。見たことにすると、ブラウザーに覚える', () => {
+  it('サーバーから届いたメッセージを出し、まだ見ていない件数をタブに出す。見たことにすると、サーバーに残す', async () => {
     window.localStorage.clear();
     window.location.hash = '#/transports';
     const link = connected();
     const { container, rerender } = render(<App link={link} />);
+    await act(async () => {}); // どこまで見たかを、サーバーから読み終える
     const tab = () => container.querySelector('button[aria-controls="message-rail"]')!;
 
     act(() =>
@@ -759,16 +760,20 @@ describe('App', () => {
         ],
       }),
     );
-    expect(tab().textContent).toContain('2'); // 初めて開いたブラウザーでは、すべて「まだ見ていない」
+    expect(tab().textContent).toContain('2'); // まだサーバーに残していなければ、すべて「まだ見ていない」
 
     click(tab());
     expect(container.querySelector('#message-rail')?.textContent).toContain('行ける充電ポートがありません');
     click(buttonByText(container.querySelector('#message-rail')!, 'すべて見たことにする'));
+    await act(async () => {});
     click(tab());
     expect(tab().getAttribute('aria-label')).toContain('0件');
+    expect(link.seenMarks).toEqual([2]);
+    expect(window.localStorage.length).toBe(0); // ブラウザーには覚えない
 
-    // 開き直しても、見たところを覚えている。新しく届いたものだけ「まだ見ていない」
+    // 開き直しても（ほかの端末でも）、サーバーに残した見たところを読む。新しく届いたものだけ「まだ見ていない」
     rerender(<App key="again" link={link} />);
+    await act(async () => {});
     act(() =>
       link.emitMessages({
         version: 2,
@@ -776,6 +781,29 @@ describe('App', () => {
       }),
     );
     expect(container.querySelector('button[aria-controls="message-rail"]')!.getAttribute('aria-label')).toContain('1件');
+    window.location.hash = '';
+  });
+
+  it('ほかの端末で見たところをサーバーから読み、つなぎ直したときも読み直す', async () => {
+    window.location.hash = '#/transports';
+    const link = connected();
+    link.respondToSeen(1);
+    const { container } = render(<App link={link} />);
+    await act(async () => {});
+    const label = () => container.querySelector('button[aria-controls="message-rail"]')!.getAttribute('aria-label');
+    act(() =>
+      link.emitMessages({
+        version: 1,
+        messages: [{ sequence: 2, at: new Date(), title: '知らせ2', detail: '' }, { sequence: 1, at: new Date(), title: '知らせ1', detail: '' }],
+      }),
+    );
+    expect(label()).toContain('1件');
+
+    link.respondToSeen(2); // ほかの端末で、すべて見たことにした
+    act(() => link.emitConnection('reconnecting'));
+    act(() => link.emitConnection('connected'));
+    await act(async () => {});
+    expect(label()).toContain('0件');
     window.location.hash = '';
   });
 

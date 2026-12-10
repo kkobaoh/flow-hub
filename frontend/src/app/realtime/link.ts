@@ -73,6 +73,10 @@ export interface ServerLink {
   saveCarrierHeight(panel: string, heightMm: number | null): Promise<CarrierHeightOutcome>;
   /** 消耗品のこれまでの動きを、新しいほうから skip 件読み飛ばして読む（応答がなければ failed。やり直さない）。 */
   loadConsumableHistory(id: string, skip: number): Promise<HistoryPage | 'failed'>;
+  /** ログインした人が、メッセージをどこまで見たか（番号）を読む（まだなければ 0。応答がなければ failed。やり直さない）。 */
+  loadSeenMessages(): Promise<number | 'failed'>;
+  /** メッセージをどこまで見たかを、その番号まで進めて残す。残した番号を返す（応答がなければ failed。やり直さない）。 */
+  markMessagesSeen(upTo: number): Promise<number | 'failed'>;
 }
 
 /** 操作を送って、応答を待つ長さ。 */

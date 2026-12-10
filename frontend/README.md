@@ -168,7 +168,7 @@ flowchart LR
    - つながりが切れたら、最後の様子を「古いもの（`stale`）」にして出し続けます。つなぎ直したあとは、番号にかかわらず届いた様子を使います（サーバーが起動し直すと、番号は 1 から始まるため）。
 5. `App.tsx` が、様子を画面の引数の形に直して渡します（`toAgvDetails`、`toTransports`、`deviceInsideOf` など）。まだ一度も届いていない（`waiting`）あいだは、「〜を読み込んでいます」を出します。
 
-- 様子で届かないものが2つあります。マップの下書きと、消耗品のこれまでの動きです。画面を開いたときに HTTP で読みます（`loadMapDraft`、`loadConsumableHistory`）。
+- 様子で届かないものが3つあります。マップの下書きと、消耗品のこれまでの動きは、画面を開いたときに HTTP で読みます（`loadMapDraft`、`loadConsumableHistory`）。メッセージをどこまで見たか（ログインした人ごとにサーバーに残す）は、つながったとき（つなぎ直したときも）に読み、「すべて見たことにする」で進めます（`loadSeenMessages`、`markMessagesSeen`。`alarm/api/seenMessages.ts`）。ブラウザーには覚えません。
 - 本人情報（ユーザー ID、ロール、パーミッション）と、ユーザーとロールの一覧も、様子ではなく `IdentityClient` が HTTP で読みます。
 
 #### 操作の送り方
@@ -315,6 +315,7 @@ classDiagram
         loadMapDraft・saveMapDraft・validateMapDraft・
         publishMapDraft・saveCarrierHeight
         loadConsumableHistory
+        loadSeenMessages・markMessagesSeen
     }
     class ServerHandlers {
         onConnection

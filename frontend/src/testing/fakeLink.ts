@@ -97,6 +97,10 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
   readonly historyRequests: readonly { readonly id: string; readonly skip: number }[];
   /** これまでの動きを読んだときの答えを決める（既定は、記録なし）。 */
   respondToHistory(result: HistoryPage | 'failed'): void;
+  /** サーバーに残っている、どこまで見たか（読んだときの答え。既定は 0）を決める。 */
+  respondToSeen(upTo: number | 'failed'): void;
+  /** 進めるよう頼まれた、どこまで見たか（頼まれた順）。 */
+  readonly seenMarks: readonly number[];
 }
 
 /**
@@ -125,6 +129,8 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   let consumableResult: ConsumableCommandResult | null = null;
   const historyRequests: { id: string; skip: number }[] = [];
   let historyResult: HistoryPage | 'failed' = { entries: [], hasMore: false };
+  let seen: number | 'failed' = 0;
+  const seenMarks: number[] = [];
   const accepted = { stockerSetting: 'saved', ship: 'requested', correct: 'corrected', designate: 'designated', cancelDesignation: 'canceled', register: 'saved', edit: 'saved', delete: 'saved', resetReplenishment: 'reset' } as const;
 
   const send = (command: Command): Promise<CommandResult> => {
@@ -248,6 +254,17 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
     loadConsumableHistory(id, skip) {
       historyRequests.push({ id, skip });
       return Promise.resolve(historyResult);
+    },
+    seenMarks,
+    respondToSeen(next) {
+      seen = next;
+    },
+    loadSeenMessages: () => Promise.resolve(seen),
+    markMessagesSeen(upTo) {
+      seenMarks.push(upTo);
+      // サーバーと同じく、前より小さければ戻さない
+      seen = seen === 'failed' ? upTo : Math.max(seen, upTo);
+      return Promise.resolve(seen);
     },
     savedCarrierHeights,
     saveCarrierHeight(panel, heightMm) {

@@ -22,6 +22,7 @@ import { createMockWorld, hasPanel, type MockWorld } from './mockWorld';
 export function createMockLink(world: MockWorld = createMockWorld()): ServerLink {
   const listeners = new Set<ServerHandlers>();
   let version = 0;
+  let seenUpTo = 0;
 
   /**
    * 今の様子を、番号を進めて送る。本物と同じく、サーバーと同じ形の JSON を作り、種類ごとの parse… に通して渡す
@@ -131,6 +132,12 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
     operateWorks: (command) => change(() => operateWorks(world, command), (r) => r === 'saved' || r === 'designated' || r === 'corrected' || r === 'accepted'),
     // 見本では、これまでの動きを記録しない
     loadConsumableHistory: () => Promise.resolve({ entries: [], hasMore: false }),
+    // 見本では、どこまで見たかを、画面を開いているあいだだけ覚える（サーバーと同じく、戻さない）
+    loadSeenMessages: () => Promise.resolve(seenUpTo),
+    markMessagesSeen: (upTo) => {
+      seenUpTo = Math.max(seenUpTo, upTo);
+      return Promise.resolve(seenUpTo);
+    },
     loadMapDraft: (): Promise<MapDraftLoad> =>
       Promise.resolve({
         revision: world.draft.revision,

@@ -35,24 +35,3 @@ export function railMessages(server: readonly ServerMessage[], seenUpTo: number,
   ];
   return rows.sort((a, b) => b.at.getTime() - a.at.getTime() || b.order - a.order).map((r) => r.message);
 }
-
-const SEEN_KEY = 'flowhub.messages.seenUpTo';
-
-/** どこまで見たか（メッセージの番号）を、ブラウザーから読む。覚えていない、読めないときは 0（すべて「まだ見ていない」）。 */
-export function readSeenUpTo(storage: Storage | null): number {
-  try {
-    const value = Number(storage?.getItem(SEEN_KEY) ?? '0');
-    return Number.isInteger(value) && value > 0 ? value : 0;
-  } catch {
-    return 0;
-  }
-}
-
-/** どこまで見たかを、ブラウザーに覚える。覚えられなくても、画面は止めない（その画面の中では覚えている）。 */
-export function writeSeenUpTo(storage: Storage | null, sequence: number): void {
-  try {
-    storage?.setItem(SEEN_KEY, String(sequence));
-  } catch {
-    // プライベートなウィンドウなどで使えないときは、あきらめる
-  }
-}
