@@ -1,17 +1,14 @@
 using FlowHub.Identity.Application;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace FlowHub.Identity.Tests;
 
 /// <summary>サーバーに残すログイン（セッション）のテスト（plan.md LO-1）。</summary>
-public sealed class LoginSessionTests : IAsyncDisposable
+public sealed class LoginSessionTests : IDisposable
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteIdentity _database = SqliteIdentity.CreateWithRolesAsync(CancellationToken.None).GetAwaiter().GetResult();
     private readonly UserLoginService _logins;
     private readonly TimeSpan _idle;
 
@@ -19,22 +16,13 @@ public sealed class LoginSessionTests : IAsyncDisposable
 
     public LoginSessionTests()
     {
-        _connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(_connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        using (var db = new IdentityDbContext(options))
-        {
-            db.Database.EnsureCreated();
-            IdentityDatabase.InitializeRolesAsync(db, CancellationToken.None).GetAwaiter().GetResult();
-        }
-
-        var store = new DbIdentityRepository(options);
+        var store = new DbIdentityRepository(_database.Options);
         Assert.IsType<FirstAdministratorResult.Created>(new FirstAdministratorService(store).CreateAsync("Admin", CancellationToken.None).GetAwaiter().GetResult());
         _logins = new UserLoginService(store);
         _idle = _logins.GetIdleTimeoutAsync("Admin", CancellationToken.None).GetAwaiter().GetResult();
     }
 
-    public async ValueTask DisposeAsync() => await _connection.DisposeAsync();
+    public void Dispose() => _database.Dispose();
 
     [Fact]
     public async Task ログインごとにセッションを残しログアウトしたらそのセッションだけ使えなくなる()

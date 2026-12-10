@@ -1,9 +1,7 @@
 using FlowHub.Identity.Application;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace FlowHub.Identity.Tests;
 
@@ -13,13 +11,9 @@ public class RoleDirectoryTests
     public async Task ロール削除は管理権限と現在の割り当てを確認し未使用のロールだけ消す()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        await using var db = new IdentityDbContext(options);
-        await db.Database.EnsureCreatedAsync(token);
-        await IdentityDatabase.InitializeRolesAsync(db, token);
+        using var database = await SqliteIdentity.CreateWithRolesAsync(token);
+        var options = database.Options;
+        await using var db = database.NewContext();
         var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("first", token));
         var users = new UserLoginService(new DbIdentityRepository(options));
         var initial = Assert.IsType<UserLoginResult.Accepted>(await users.LoginAsync("first", first.TemporaryPassword,
@@ -43,10 +37,8 @@ public class RoleDirectoryTests
     public async Task あとから足したパーミッションは起動のときに管理者のロールにだけ足す()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
+        using var database = SqliteIdentity.Open();
+        var options = database.Options;
         await using (var db = new IdentityDbContext(options))
         {
             await db.Database.EnsureCreatedAsync(token);
@@ -71,13 +63,8 @@ public class RoleDirectoryTests
     public async Task デフォルトの切り替えは既存ユーザーを変えず新規ユーザーだけに反映する()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        await using var db = new IdentityDbContext(options);
-        await db.Database.EnsureCreatedAsync(token);
-        await IdentityDatabase.InitializeRolesAsync(db, token);
+        using var database = await SqliteIdentity.CreateWithRolesAsync(token);
+        var options = database.Options;
         var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("first", token));
         var users = new UserLoginService(new DbIdentityRepository(options));
         var now = DateTimeOffset.UnixEpoch;
@@ -100,10 +87,8 @@ public class RoleDirectoryTests
     public async Task 初めて開いたときに初期ロールを用意し再起動時に保存済みの設定を上書きしない()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        void Configure(DbContextOptionsBuilder builder) => builder.UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning));
+        using var database = SqliteIdentity.Open();
+        void Configure(DbContextOptionsBuilder builder) => database.Configure(builder);
         Task Open(int hours) => IdentityDatabase.OpenAsync(Configure, (db, ct) => db.Database.EnsureCreatedAsync(ct), TimeSpan.FromHours(hours), token);
 
         await Open(3);
@@ -123,7 +108,7 @@ public class RoleDirectoryTests
         Assert.All(roles.Where(r => !r.Fixed), r => Assert.DoesNotContain("userAdmin", r.Permissions));
 
         // 保存してある設定を変えてから、もう一度開く（管理者のログインしておける時間の最初の値も、別の値で渡す）
-        using var change = connection.CreateCommand();
+        using var change = database.Connection.CreateCommand();
         change.CommandText = "UPDATE roles SET Name = '夜間運用' WHERE Id = 'operator'; DELETE FROM role_permissions WHERE RoleId = 'viewer' AND Permission = 'viewUsers';";
         change.ExecuteNonQuery();
         await Open(4);

@@ -1,9 +1,6 @@
 using FlowHub.Identity.Application;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace FlowHub.Identity.Tests;
 
@@ -13,12 +10,8 @@ public class UserLoginTests
     public async Task 本人変更はログインとロックを共有し成功後は新しいセッションだけが有効になる()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        await using var db = new IdentityDbContext(options);
-        await db.Database.EnsureCreatedAsync(token);
+        using var database = await SqliteIdentity.CreateAsync(token);
+        var options = database.Options;
         var store = new UserLoginService(new DbIdentityRepository(options));
         var now = DateTimeOffset.UnixEpoch;
         var duration = TimeSpan.FromMinutes(15);
@@ -49,13 +42,8 @@ public class UserLoginTests
     public async Task 再発行は自分を対象にできず既存のセッションを失効させ失敗回数とロックを維持する()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        await using var db = new IdentityDbContext(options);
-        await db.Database.EnsureCreatedAsync(token);
-        await IdentityDatabase.InitializeRolesAsync(db, token);
+        using var database = await SqliteIdentity.CreateWithRolesAsync(token);
+        var options = database.Options;
         var store = new UserLoginService(new DbIdentityRepository(options));
         var now = DateTimeOffset.UnixEpoch;
         Task<UserLoginResult> Login(string id, string password) => store.LoginAsync(id, password, now, 2, TimeSpan.FromMinutes(15), token);
@@ -85,13 +73,8 @@ public class UserLoginTests
     public async Task 古い解除要求は同じ期限でも新しいロックを解除しない()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        await using var db = new IdentityDbContext(options);
-        await db.Database.EnsureCreatedAsync(token);
-        await IdentityDatabase.InitializeRolesAsync(db, token);
+        using var database = await SqliteIdentity.CreateWithRolesAsync(token);
+        var options = database.Options;
         var first = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("Admin", token));
         var store = new UserLoginService(new DbIdentityRepository(options));
         var now = DateTimeOffset.UnixEpoch;
@@ -124,12 +107,8 @@ public class UserLoginTests
     public async Task 管理者の失敗回数を保存し期限後は仮ログインできる()
     {
         var token = TestContext.Current.CancellationToken;
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseSqlite(connection)
-            .ConfigureWarnings(warnings => warnings.Ignore(SqliteEventId.SchemaConfiguredWarning)).Options;
-        await using var db = new IdentityDbContext(options);
-        await db.Database.EnsureCreatedAsync(token);
+        using var database = await SqliteIdentity.CreateAsync(token);
+        var options = database.Options;
         var created = Assert.IsType<FirstAdministratorResult.Created>(await new FirstAdministratorService(new DbIdentityRepository(options)).CreateAsync("Admin", token));
         var logins = new UserLoginService(new DbIdentityRepository(options));
         var time = DateTimeOffset.UnixEpoch;
