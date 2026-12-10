@@ -103,9 +103,17 @@ internal sealed class FakeTraffic : ITrafficService
         return Task.CompletedTask;
     }
 
-    public void SetEvacuationEnabled(bool enabled) => EvacuationChanges.Add(enabled);
+    public Task SetEvacuationEnabledAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        EvacuationChanges.Add(enabled);
+        return Task.CompletedTask;
+    }
 
-    public void SetHasTransport(AgvSerialNumber id, bool hasTransport) => TransportHolds.Add((id, hasTransport));
+    public Task SetHasTransportAsync(AgvSerialNumber id, bool hasTransport, CancellationToken cancellationToken)
+    {
+        TransportHolds.Add((id, hasTransport));
+        return Task.CompletedTask;
+    }
 
     public Task StopAgvAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
     {

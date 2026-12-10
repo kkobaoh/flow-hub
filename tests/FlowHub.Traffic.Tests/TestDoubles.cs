@@ -68,6 +68,25 @@ internal sealed class RecordingPlanner(TimeProvider timeProvider) : IPathPlanner
 }
 
 /// <summary>
+/// 本物の計画に、頼まれたときだけ寄り道を足す代わり（計画を立て直したときに、寄り道の知らせが公開されるかを確かめるため）。
+/// </summary>
+internal sealed class DetourOnDemandPlanner(TimeProvider timeProvider) : IPathPlanner
+{
+    private readonly PrioritizedPlanner _inner = new(timeProvider);
+
+    /// <summary>寄り道させる AGV（待機パネル P へ）。null なら本物の計画のまま。</summary>
+    public AgvSerialNumber? DetourFor { get; set; }
+
+    public PlanningResult Plan(PlanningRequest request)
+    {
+        var result = _inner.Plan(request);
+        return DetourFor is not { } agv
+            ? result
+            : result with { Plans = [.. result.Plans.Select(plan => plan.AgentId == agv.Value ? plan with { Detour = new DetourVia("P", "テストの寄り道") } : plan)] };
+    }
+}
+
+/// <summary>
 /// 輪になる計画を返す代わり。一本道 P1 →(0度) P2 →(0度) P3 で、1台めが P1、2台めが P3 にいるあいだは、
 /// 1台めは P1→P2→P3、2台めは P3→P2→P1 へ、それぞれ1つの区間で進む計画にする。
 /// どちらかが動いたら（逃がしたあとなど）、本物の計画に任せる。

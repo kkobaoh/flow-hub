@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Traffic.Tests;
 
 /// <summary>
-/// どかす動きの切り替え（<c>SetEvacuationEnabled</c>）と、搬送のあるなし（<c>SetHasTransport</c>）を変えたあとの様子のテスト。
+/// どかす動きの切り替え（<c>SetEvacuationEnabledAsync</c>）と、搬送のあるなし（<c>SetHasTransportAsync</c>）を変えたあとの様子のテスト。
 /// 計画を立て直してどかすこと自体は <see cref="TrafficStopHandlingTests"/> で確かめている。
 /// </summary>
 /// <remarks>
@@ -43,12 +43,12 @@ public class EvacuationSwitchTests
     {
         var (service, _) = await BlockedCorridorAsync();
         using var _1 = service;
-        service.SetEvacuationEnabled(false);
+        await service.SetEvacuationEnabledAsync(false, None);
         await MoveAgv1ToSouthAsync(service);
         Assert.Null(await MotionOf(service, Agv2)); // 渡すコマンドはまだない
         var changed = service.NextChangeAsync(Agv2);
 
-        service.SetEvacuationEnabled(true);
+        await service.SetEvacuationEnabledAsync(true, None);
 
         await changed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.NotNull(await MotionOf(service, Agv2));
@@ -59,12 +59,12 @@ public class EvacuationSwitchTests
     {
         var (service, _) = await BlockedCorridorAsync();
         using var _1 = service;
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv2, true, None);
         await MoveAgv1ToSouthAsync(service);
         Assert.Null(await MotionOf(service, Agv2)); // 渡すコマンドはまだない
         var changed = service.NextChangeAsync(Agv2);
 
-        service.SetHasTransport(Agv2, false);
+        await service.SetHasTransportAsync(Agv2, false, None);
 
         await changed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.NotNull(await MotionOf(service, Agv2));
@@ -76,10 +76,10 @@ public class EvacuationSwitchTests
         var numbers = new InMemoryCommandNumberStore();
         var (service, _) = await BlockedCorridorAsync(numbers);
         using var _1 = service;
-        service.SetEvacuationEnabled(false);
+        await service.SetEvacuationEnabledAsync(false, None);
         await MoveAgv1ToSouthAsync(service);
 
-        service.SetEvacuationEnabled(true);
+        await service.SetEvacuationEnabledAsync(true, None);
 
         var motion = await MotionOf(service, Agv2);
         Assert.NotNull(motion);
@@ -92,10 +92,10 @@ public class EvacuationSwitchTests
         var numbers = new InMemoryCommandNumberStore();
         var (service, _) = await BlockedCorridorAsync(numbers);
         using var _1 = service;
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv2, true, None);
         await MoveAgv1ToSouthAsync(service);
 
-        service.SetHasTransport(Agv2, false);
+        await service.SetHasTransportAsync(Agv2, false, None);
 
         var motion = await MotionOf(service, Agv2);
         Assert.NotNull(motion);
@@ -107,12 +107,12 @@ public class EvacuationSwitchTests
     {
         var (service, planner) = await BlockedCorridorAsync();
         using var _1 = service;
-        service.SetEvacuationEnabled(false);
+        await service.SetEvacuationEnabledAsync(false, None);
         await MoveAgv1ToSouthAsync(service);
         planner.Requests.Clear();
         var changed = service.NextChangeAsync(Agv2);
 
-        service.SetEvacuationEnabled(false);
+        await service.SetEvacuationEnabledAsync(false, None);
 
         Assert.Empty(planner.Requests);
         Assert.False(changed.IsCompleted);
@@ -124,12 +124,12 @@ public class EvacuationSwitchTests
     {
         var (service, planner) = await BlockedCorridorAsync();
         using var _1 = service;
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv2, true, None);
         await MoveAgv1ToSouthAsync(service);
         planner.Requests.Clear();
         var changed = service.NextChangeAsync(Agv2);
 
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv2, true, None);
 
         Assert.Empty(planner.Requests);
         Assert.False(changed.IsCompleted);
@@ -144,7 +144,7 @@ public class EvacuationSwitchTests
         await MoveAgv1ToSouthAsync(service);
         var evacuation = await MotionOf(service, Agv2); // P へどかす区間を渡した
 
-        service.SetEvacuationEnabled(false);
+        await service.SetEvacuationEnabledAsync(false, None);
 
         Assert.Equal<TravelCommand>([new ForwardCommand(800, new PanelId("P"))], evacuation!.Steps);
         Assert.Equal(evacuation, await MotionOf(service, Agv2)); // 受け取っていなくても、同じ区間をもう一度渡す
@@ -156,6 +156,43 @@ public class EvacuationSwitchTests
         var (service, _) = await BlockedCorridorAsync();
         using var _1 = service;
 
-        Assert.Throws<InvalidOperationException>(() => service.SetHasTransport(new AgvSerialNumber("AG0009"), true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetHasTransportAsync(new AgvSerialNumber("AG0009"), true, None));
+    }
+
+    /// <summary>AG0001（N）が S へ向かい、AG0002（M）が待機中。寄り道を頼める計画と、公開されたイベントを残す。</summary>
+    private static async Task<(TrafficService Service, DetourOnDemandPlanner Planner, RecordingPublisher Events)> DetourReadyAsync()
+    {
+        var clock = new FakeTimeProvider(Start);
+        var planner = new DetourOnDemandPlanner(clock);
+        var events = new RecordingPublisher();
+        var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), events, clock, fleetPlanner: planner);
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
+        await MoveAgv1ToSouthAsync(service);
+        events.Clear();
+        planner.DetourFor = Agv1; // 次に計画を立て直したら、AG0001 を寄り道させる
+        return (service, planner, events);
+    }
+
+    [Fact]
+    public async Task 搬送のあるなしを変えて計画を立て直したら後始末で起きたことを知らせる()
+    {
+        var (service, _, events) = await DetourReadyAsync();
+        using var _1 = service;
+
+        await service.SetHasTransportAsync(Agv2, true, None);
+
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<AgvDetoured>()).Agv);
+    }
+
+    [Fact]
+    public async Task どかす動きを切り替えて計画を立て直したら後始末で起きたことを知らせる()
+    {
+        var (service, _, events) = await DetourReadyAsync();
+        using var _1 = service;
+
+        await service.SetEvacuationEnabledAsync(false, None);
+
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<AgvDetoured>()).Agv);
     }
 }

@@ -368,7 +368,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             }
 
             _running = true;
-            _traffic.SetEvacuationEnabled(true);
+            await _traffic.SetEvacuationEnabledAsync(true, cancellationToken).ConfigureAwait(false);
             foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>().ToArray())
             {
                 await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.OperationStopped), cancellationToken).ConfigureAwait(false);
@@ -419,7 +419,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             }
 
             _running = false;
-            _traffic.SetEvacuationEnabled(false);
+            await _traffic.SetEvacuationEnabledAsync(false, cancellationToken).ConfigureAwait(false);
             foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>())
             {
                 transport.Pause(PauseReason.OperationStopped);
@@ -713,7 +713,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         var agv = Agv(id);
         // AGV 自身が搬送元の搬送なら、最初に積んだ搬送のまま覚える
         _agvs.FinishTransport(id, transport.Request.LoadedBy ?? transport.Id, stillLoaded);
-        _traffic.SetHasTransport(id, false); // 搬送がなくなったので、通り道を塞いでいたら、どかしてよい
+        await _traffic.SetHasTransportAsync(id, false, cancellationToken).ConfigureAwait(false); // 搬送がなくなったので、通り道を塞いでいたら、どかしてよい
         var decision = agv.Charging.OnTransportFinished(SituationOf(id));
         await OnChargingDecisionAsync(id, decision, cancellationToken).ConfigureAwait(false);
         await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が空いた
@@ -770,7 +770,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         {
             Agv(assignment.Transport.AssignedAgv!).Assign(assignment.Transport, assignment.Released);
             // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
-            _traffic.SetHasTransport(assignment.Transport.AssignedAgv!, true);
+            await _traffic.SetHasTransportAsync(assignment.Transport.AssignedAgv!, true, cancellationToken).ConfigureAwait(false);
             if (assignment.Released is { } released)
             {
                 var agv = assignment.Transport.AssignedAgv!;

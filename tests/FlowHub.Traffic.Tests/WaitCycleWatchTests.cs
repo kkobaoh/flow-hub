@@ -129,7 +129,7 @@ public class WaitCycleWatchTests
     public async Task 運転状態が停止のあいだは逃がさずスタートのあとに試し直す()
     {
         var (service, clock, events, _) = await CrossingAsync();
-        service.SetEvacuationEnabled(false); // 運転状態を停止にした（システムの判断で動かさない）
+        await service.SetEvacuationEnabledAsync(false, None); // 運転状態を停止にした（システムの判断で動かさない）
 
         clock.Advance(Delay);
         clock.Advance(Delay);
@@ -137,7 +137,7 @@ public class WaitCycleWatchTests
         Assert.Empty(events.Published.OfType<AgvEscaped>());
         Assert.Empty(events.Published.OfType<EscapeImpossible>());
 
-        service.SetEvacuationEnabled(true); // スタート
+        await service.SetEvacuationEnabledAsync(true, None); // スタート
         clock.Advance(Delay);
 
         Assert.Equal(Agv2, Assert.Single(events.Published.OfType<AgvEscaped>()).Agv);
@@ -193,8 +193,8 @@ public class WaitCycleWatchTests
         var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay });
         await service.ReadyAgvAsync(Agv1, new Pose("D1", 0));
         await service.ReadyAgvAsync(Agv2, new Pose("ST", 180));
-        service.SetHasTransport(Agv1, true);
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv1, true, None);
+        await service.SetHasTransportAsync(Agv2, true, None);
 
         await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None);
         await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None);
@@ -219,8 +219,8 @@ public class WaitCycleWatchTests
         var service = TrafficFactory.Create(Cross(), events, clock, planning: new TrafficPlanningOptions { WaitCycleDelay = Delay }, fleetPlanner: new NoDetourPlanner());
         await service.ReadyAgvAsync(Agv1, new Pose("D1", 0));
         await service.ReadyAgvAsync(Agv2, new Pose("ST", 180));
-        service.SetHasTransport(Agv1, true);
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv1, true, None);
+        await service.SetHasTransportAsync(Agv2, true, None);
 
         Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv1, P("ST"), MoveDeadline.At(Start.AddMinutes(30)), "transport-1", None));
         Assert.Equal(MoveResult.Waiting, await service.MoveAgvAsync(Agv2, P("D1"), MoveDeadline.At(Start.AddMinutes(60)), "transport-2", None));

@@ -398,13 +398,14 @@ public sealed class TrafficService : ITrafficService, IDisposable
     // ---- 配車などからの頼み ----
 
     /// <summary>
-    /// AGV に搬送があるかを覚える。搬送のある AGV は、通り道を塞いでいても待機パネルへどかさない。変わったら、全台の経路を計画し直す。
+    /// AGV に搬送があるかを覚える。搬送のある AGV は、通り道を塞いでいても待機パネルへどかさない。変わったら、全台の経路を計画し直し、
+    /// 後始末（<see cref="CompleteChangeAsync"/>）を通す。今と同じ値なら何もしない。
     /// </summary>
     /// <exception cref="InvalidOperationException">登録されていない AGV のとき。</exception>
-    public void SetHasTransport(AgvSerialNumber id, bool hasTransport)
+    public async Task SetHasTransportAsync(AgvSerialNumber id, bool hasTransport, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
-        _gate.Wait();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!_agvs.TryGetValue(id, out var entry))
@@ -420,12 +421,8 @@ public sealed class TrafficService : ITrafficService, IDisposable
             var start = BeginChange();
             entry.HasTransport = hasTransport;
             _fleet.ReplanAll(); // どかせるか・どかせないかが変わった
-            SaveAdvancedNumbers(start); // 計画の立て直しで、どかす区間を渡したかもしれない
-
-            foreach (var other in _agvs.Values)
-            {
-                other.NotifyChanged(); // 渡すコマンドができたかもしれない
-            }
+            await CompleteChangeAsync(start, actor: null, dispatches: true, cancellationToken).ConfigureAwait(false); // 区間の番号の保存も、ここで行う
+            WakeAll(); // どの AGV にも、渡すコマンドができたかもしれない
         }
         finally
         {
@@ -434,11 +431,12 @@ public sealed class TrafficService : ITrafficService, IDisposable
     }
 
     /// <summary>
-    /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいかを切り替える。切り替えたら、全台の経路を計画し直す。
+    /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいかを切り替える。切り替えたら、全台の経路を計画し直し、
+    /// 後始末（<see cref="CompleteChangeAsync"/>）を通す。今と同じ値なら何もしない。
     /// </summary>
-    public void SetEvacuationEnabled(bool enabled)
+    public async Task SetEvacuationEnabledAsync(bool enabled, CancellationToken cancellationToken)
     {
-        _gate.Wait();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (_fleet.EvacuationEnabled == enabled)
@@ -449,16 +447,21 @@ public sealed class TrafficService : ITrafficService, IDisposable
             var start = BeginChange();
             _fleet.EvacuationEnabled = enabled;
             _fleet.ReplanAll();
-            SaveAdvancedNumbers(start); // 計画の立て直しで、どかす区間を渡したかもしれない
-
-            foreach (var entry in _agvs.Values)
-            {
-                entry.NotifyChanged(); // 渡すコマンドができたかもしれない
-            }
+            await CompleteChangeAsync(start, actor: null, dispatches: true, cancellationToken).ConfigureAwait(false); // 区間の番号の保存も、ここで行う
+            WakeAll(); // どの AGV にも、渡すコマンドができたかもしれない
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>コマンドを待っている要求を、すべての AGV について起こす（ロックの中で呼ぶ。計画を立て直して、渡すコマンドができたかもしれない）。</summary>
+    private void WakeAll()
+    {
+        foreach (var entry in _agvs.Values)
+        {
+            entry.NotifyChanged();
         }
     }
 

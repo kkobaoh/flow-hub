@@ -200,11 +200,11 @@ public class TrafficStopHandlingTests
         var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), new FakeTimeProvider(Start));
         await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
         await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
-        service.SetEvacuationEnabled(false);
+        await service.SetEvacuationEnabledAsync(false, None);
 
         var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var whileDisabled = await MotionOf(service, Agv2);
-        service.SetEvacuationEnabled(true);
+        await service.SetEvacuationEnabledAsync(true, None);
         var afterEnabled = await MotionOf(service, Agv2);
 
         Assert.Equal(MoveResult.Waiting, result);
@@ -219,11 +219,11 @@ public class TrafficStopHandlingTests
         var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), new FakeTimeProvider(Start));
         await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
         await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
-        service.SetHasTransport(Agv2, true);
+        await service.SetHasTransportAsync(Agv2, true, None);
 
         var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var whileInTransport = await MotionOf(service, Agv2);
-        service.SetHasTransport(Agv2, false);
+        await service.SetHasTransportAsync(Agv2, false, None);
         var afterFinished = await MotionOf(service, Agv2);
 
         Assert.Equal(MoveResult.Waiting, result);

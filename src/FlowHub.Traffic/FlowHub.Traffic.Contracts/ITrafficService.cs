@@ -39,16 +39,18 @@ public interface ITrafficService
     Task RaiseCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいか（システムの運転状態が停止の間は止める）。切り替えたら、全台の経路を計画し直す。
+    /// 通り道を塞いでいる行き先のない AGV を、待機パネルへどかしてよいか（システムの運転状態が停止の間は止める）。切り替えたら、全台の経路を計画し直し、
+    /// ほかの入り口と同じ後始末（起きたことを知らせる、区間を渡す、待っているコマンドの要求を起こす、など）を通す。
     /// </summary>
-    void SetEvacuationEnabled(bool enabled);
+    Task SetEvacuationEnabledAsync(bool enabled, CancellationToken cancellationToken);
 
     /// <summary>
     /// AGV に搬送があるかを知らせる（配車が、割り当てたときと、搬送を終えたときに呼ぶ）。搬送のある AGV は、行き先がなく待機中でも、
     /// 通り道を塞いでいる AGV として待機パネルへどかさない（搬送元や搬送先に着いてから、キャリアを下げるまでの間など）。
-    /// 変わったら、全台の経路を計画し直す。
+    /// 変わったら、全台の経路を計画し直し、ほかの入り口と同じ後始末を通す。
     /// </summary>
-    void SetHasTransport(AgvSerialNumber id, bool hasTransport);
+    /// <exception cref="InvalidOperationException">登録されていない AGV のとき。</exception>
+    Task SetHasTransportAsync(AgvSerialNumber id, bool hasTransport, CancellationToken cancellationToken);
 
     /// <summary>
     /// コントロールステータスを切り替える。切り替えたら、全台の経路を計画し直す。

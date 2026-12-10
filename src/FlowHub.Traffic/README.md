@@ -83,7 +83,7 @@ flowchart LR
 ### 公開しているもの（Contracts）
 
 - **窓口のインターフェース**
-  - `ITrafficService`：配車が使います。`GetAgv`、`EstimateMoveCost`、`IsReservedByOther`、`MoveAgvAsync`、`StopAgvAsync`、`LowerCarrierAsync`、`RaiseCarrierAsync`、`SetEvacuationEnabled`、`SetHasTransport`、`ChangeControlStatusAsync`。
+  - `ITrafficService`：配車が使います。`GetAgv`、`EstimateMoveCost`、`IsReservedByOther`、`MoveAgvAsync`、`StopAgvAsync`、`LowerCarrierAsync`、`RaiseCarrierAsync`、`SetEvacuationEnabledAsync`、`SetHasTransportAsync`、`ChangeControlStatusAsync`。
   - `IAgvLink`：Gateway が使います。`ContactAsync`、`Sender`、`NextChangeAsync`、`TakeCommandsAsync`、`PositionAsync`、`ReportAsync`。
   - `ITrafficStore`：組み立てが使います。`ITrafficRegistry`（AGV の種類と AGV の登録）と、下の3つのポートをまとめたものです。
 - **ポート（残す先）**：`ICommandNumberStore`（次に付けるコマンドの番号）、`IControlStatusStore`（コントロールステータス）、`IAgvAutoRegistrationStore`（種類を決めないままの登録）。
@@ -117,7 +117,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Entry["入り口<br/>（RunAsync、MapPublishedAsync、<br/>SetHasTransport、SetEvacuationEnabled）"]
+    Entry["入り口<br/>（RunAsync、MapPublishedAsync、<br/>SetHasTransportAsync、SetEvacuationEnabledAsync）"]
     Timers["TrafficTimers<br/>（3つのタイマー）"]
     RunTimer["RunTimerWorkAsync<br/>（ロックを取る）"]
     Complete["CompleteChangeAsync<br/>（後始末）"]
@@ -160,7 +160,7 @@ flowchart TD
   5. コマンドの番号を `ICommandNumberStore` に保存します。頼まれた AGV だけでなく、処理の中で番号が進んだ AGV すべてのぶんです（ほかの AGV の処理の後始末で区間を渡したときも、再起動で同じ番号を付けないため）。
   6. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
   7. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
-- `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、3つのタイマーです。`SetHasTransport` と `SetEvacuationEnabled` は、計画を立て直して、待っている GET を起こすだけです。
+- `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、`SetHasTransportAsync`、`SetEvacuationEnabledAsync`、3つのタイマーです。`SetHasTransportAsync` と `SetEvacuationEnabledAsync` は、値が変わったときだけ計画を立て直して後始末を通し、待っている GET をすべて起こします（今と同じ値なら何もしません）。
 - イベントは、起きたことを `PendingEvents`（AGV ごと）と `WaitCycleWatch.PendingEvents`（全体）に覚えておき、後始末でまとめて公開します。一連の流れの ID は、配車からの頼みに付いてきたものを使います（なければ `agv:<シリアルナンバー>`）。
 - コマンドを取りに来た GET は、`NextChangeAsync` のタスクで待ちます。コマンドや位置を取り出すだけの処理では、待っている GET を起こしません（取りに来るたびに起き続けるため）。
 - AGV との通信は、ロックの中では行いません。ロックの中では状態を変えて、渡すコマンドを用意するだけです。AGV は、GET で取りに来ます。
@@ -180,7 +180,7 @@ flowchart TD
 - `ReplanAll`：全台の経路を計画し直します。位置のわかる AGV を、動かす AGV（計画に入れる）と障害物に分けます（`FleetPlanOrder.RoleOf`）。障害物は、マニュアル（行き先なし）、ロック、位置リセット待ち、異常、長引いた緊急停止、逃がしている AGV です。計画の順番（`FleetPlanOrder.Order`）は、マニュアルの行き先、行き先のある AGV（必要時刻の早い順、必要時刻のない移動はそのあと、同じなら頼まれた順、それも同じなら ID の順）、行き先のない AGV の順です。計画の結果から、通る順番（`PassingOrderGate`）とまだ渡していない区間を入れ替え、全台を入れ替えてから区間を渡します。
 - `TryAddToPlan`：動かす頼みの AGV を、今の計画を変えずに一番あとに1台だけ足します。足せない（`PlanAddition`）か、足しても行けなければ、`ReplanAll` にします。
 - 計画が「待機パネルへの寄り道」を返したら、新しく始まったときだけ `AgvDetoured` で知らせます（理由つき）。
-- 行き先がなく、搬送もない AGV は、通り道を塞いでいたら待機パネルへどかせます（`IsMovable`）。配車が `SetEvacuationEnabled` と `SetHasTransport` で止められます。
+- 行き先がなく、搬送もない AGV は、通り道を塞いでいたら待機パネルへどかせます（`IsMovable`）。配車が `SetEvacuationEnabledAsync` と `SetHasTransportAsync` で止められます。
 
 ### 待ちの輪の見張りの段階（`WaitCycleWatch` の `WaitCycleStage`）
 
