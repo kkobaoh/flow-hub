@@ -647,15 +647,19 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             {
                 case MoveAgv move:
                     var result = await _traffic.MoveAgvAsync(move.Agv, move.To, MoveDeadline.At(request.NeededBy), correlationId, cancellationToken).ConfigureAwait(false);
-                    if (result == MoveResult.NoRoute)
+                    switch (result)
                     {
-                        await ExecuteAsync(transport, transport.Interrupt(), cancellationToken).ConfigureAwait(false);
-                        return;
-                    }
-
-                    if (result == MoveResult.Waiting)
-                    {
-                        await PublishAsync(correlationId, m => new MoveBlocked(m, move.Agv, move.To), cancellationToken).ConfigureAwait(false);
+                        case MoveResult.Started:
+                        case MoveResult.AlreadyThere:
+                            break;
+                        case MoveResult.Waiting:
+                            await PublishAsync(correlationId, m => new MoveBlocked(m, move.Agv, move.To), cancellationToken).ConfigureAwait(false);
+                            break;
+                        case MoveResult.NoRoute:
+                            await ExecuteAsync(transport, transport.Interrupt(), cancellationToken).ConfigureAwait(false);
+                            return;
+                        default:
+                            throw new InvalidOperationException($"知らない移動の結果です：{result}");
                     }
 
                     break;

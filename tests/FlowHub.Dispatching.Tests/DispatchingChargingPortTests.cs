@@ -126,6 +126,22 @@ public class DispatchingChargingPortTests
     }
 
     [Fact]
+    public async Task 充電ポートへの経路が見つからなければ行ける充電ポートがないときと同じく待たせて知らせる()
+    {
+        var (service, traffic, events) = Setup();
+        traffic.ReservedByOthers.Remove(CP1);
+        traffic.NextMoveResult = MoveResult.NoRoute;
+        await LowBatteryAsync(service, Agv1, 10);
+        traffic.NextMoveResult = MoveResult.Started;
+
+        await ReleasedAsync(service, traffic, CP2); // 待っているので、もう一度探す
+
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<NoChargingPortAvailable>()).Agv);
+        Assert.Equal(2, ChargingMovesOf(traffic, Agv1).Length);
+        Assert.Empty(events.Published.OfType<MoveBlocked>());
+    }
+
+    [Fact]
     public async Task 停止中は充電ポートが空いても向かわせずスタートしたら向かわせる()
     {
         var (service, traffic, _) = Setup();

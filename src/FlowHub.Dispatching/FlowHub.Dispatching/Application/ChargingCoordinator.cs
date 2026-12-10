@@ -40,17 +40,35 @@ internal sealed class ChargingCoordinator(
 
         if (ChargingPortSelector.Choose(ports, IsTaken, port => DispatchingQueries.CostOf(traffic.EstimateMoveCost(id, port))) is not { } chosen)
         {
-            charging.WaitForPort();
-            await notices.PublishAsync(correlationId, m => new NoChargingPortAvailable(m, id), cancellationToken).ConfigureAwait(false);
+            await WaitForPortAsync(charging, id, correlationId, cancellationToken).ConfigureAwait(false);
             return;
         }
 
         charging.GoTo(chosen);
         var result = await traffic.MoveAgvAsync(id, chosen, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false); // 搬送のない移動
-        if (result == MoveResult.Waiting)
+        switch (result)
         {
-            await notices.PublishAsync(correlationId, m => new MoveBlocked(m, id, chosen), cancellationToken).ConfigureAwait(false);
+            case MoveResult.Started:
+            case MoveResult.AlreadyThere:
+                break;
+            case MoveResult.Waiting:
+                await notices.PublishAsync(correlationId, m => new MoveBlocked(m, id, chosen), cancellationToken).ConfigureAwait(false);
+                break;
+            case MoveResult.NoRoute:
+                // 交通整理が受け付けなかった（向かっていない）。行ける充電ポートがないときと同じく、待たせて知らせる
+                charging.OnRouteDiscarded();
+                await WaitForPortAsync(charging, id, correlationId, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                throw new InvalidOperationException($"知らない移動の結果です：{result}");
         }
+    }
+
+    /// <summary>行ける充電ポートがないので、その場で待たせ（充電ポートが空いたら、また探す）、知らせる。</summary>
+    private async Task WaitForPortAsync(AgvCharging charging, AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
+    {
+        charging.WaitForPort();
+        await notices.PublishAsync(correlationId, m => new NoChargingPortAvailable(m, id), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>その AGV が充電ポートを探しているか待っているなら、探させる（動かせるようになったとき）。</summary>
