@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -29,17 +27,6 @@ public sealed class TrafficStoreTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
     private Task<ITrafficStore> OpenAsync() =>
         TrafficDatabase.OpenAsync(
@@ -47,16 +34,12 @@ public sealed class TrafficStoreTests : IDisposable
             (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
             Token);
 
-    private static IMapEditor Map()
-    {
-        var map = InMemoryMap.Create();
-        map.Publish(MapSnapshot.Create([new Panel(new PanelId("A"), PanelType.Normal, false)], []).Snapshot!);
-        return map;
-    }
+    private static IMapEditor Map() =>
+        TrafficFactory.MapOf([new Panel(new PanelId("A"), PanelType.Normal, false)], []);
 
     private static TrafficService Service(ICommandNumberStore numbers)
     {
-        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), numbers);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), numbers);
         service.RegisterAgv(Agv, Motion);
         return service;
     }
@@ -153,7 +136,7 @@ public sealed class TrafficStoreTests : IDisposable
     {
         var statuses = new InMemoryControlStatusStore();
         statuses.Save(new AgvSerialNumber("AG0002"), ControlStatus.Detached);
-        using var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), controlStatuses: statuses);
+        using var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), controlStatuses: statuses);
         service.RegisterAgv(Agv, Motion); // 保存していなければオート
         service.RegisterAgv(new AgvSerialNumber("AG0002"), Motion);
 
@@ -260,7 +243,7 @@ public sealed class TrafficStoreTests : IDisposable
     /// <summary>コマンドの番号とコントロールステータスを DB に保存する交通整理（起動したときと同じ）。</summary>
     private static TrafficService ServiceWithStatuses(ITrafficStore store)
     {
-        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), new FixedTimeProvider(), store, controlStatuses: store);
+        var service = TrafficFactory.Create(Map(), new IgnoringPublisher(), TrafficFactory.Clock(), store, controlStatuses: store);
         service.RegisterAgv(Agv, Motion);
         return service;
     }

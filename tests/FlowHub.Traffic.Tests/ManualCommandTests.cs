@@ -1,12 +1,11 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -21,35 +20,16 @@ public class ManualCommandTests
 {
     private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private static readonly AgvSerialNumber Agv2 = new("AG0002");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] RingPanels = ["A", "B", "C", "D", "E", "H"];
     private static readonly string[] NormalPanels = ["N", "M", "S", "E", "W", "Q1", "Q2", "Q3", "Q4"];
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
     private static PanelId P(string id) => new(id);
 
     private static IMapEditor Map()
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        return TrafficFactory.MapOf(
             NormalPanels.Select(id => new Panel(P(id), PanelType.Normal, false)).Append(new Panel(P("T"), PanelType.Transfer, false)),
             [
                 new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
@@ -61,25 +41,15 @@ public class ManualCommandTests
                 new Connection(P("Q2"), P("Q3"), 800, new Heading(0), OneWay: true),
                 new Connection(P("Q3"), P("Q4"), 800, new Heading(270), OneWay: true),
                 new Connection(P("Q4"), P("Q1"), 800, new Heading(180), OneWay: true),
-            ]).Snapshot!);
-        return store;
-    }
-
-    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose, ControlStatus status)
-    {
-        service.RegisterAgv(agv, Motion);
-        await service.ResetPositionAsync(agv, pose, None);
-        await service.HandleCommandRequestAsync(agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(agv, 1, None);
-        await service.ChangeControlStatusAsync(agv, status, PositionReset.None, None);
+            ]);
     }
 
     /// <summary>マニュアルの AG0001 が1台だけ。</summary>
     private static async Task<(TrafficService Service, RecordingPublisher Events)> OneManualAsync(Pose pose)
     {
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, pose, ControlStatus.Manual);
+        var service = TrafficFactory.Create(Map(), events, new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, pose, control: ControlStatus.Manual);
         return (service, events);
     }
 
@@ -87,9 +57,9 @@ public class ManualCommandTests
     private static async Task<(TrafficService Service, RecordingPublisher Events)> TwoAsync(Pose agv1, Pose agv2, ControlStatus agv2Status)
     {
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, agv1, ControlStatus.Manual);
-        await ReadyAsync(service, Agv2, agv2, agv2Status);
+        var service = TrafficFactory.Create(Map(), events, new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, agv1, control: ControlStatus.Manual);
+        await service.ReadyAgvAsync(Agv2, agv2, control: agv2Status);
         return (service, events);
     }
 
@@ -102,8 +72,8 @@ public class ManualCommandTests
     public async Task マニュアルでないAGVには行き先も1つずつの動作も指定できない()
     {
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180), ControlStatus.Auto);
+        var service = TrafficFactory.Create(Map(), events, new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180), control: ControlStatus.Auto);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ManualMoveAsync(Agv1, P("S"), arrival: null, None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ManualStepAsync(Agv1, new ManualForward(), None));
@@ -393,8 +363,8 @@ public class ManualCommandTests
     public async Task マニュアルでないAGVの画面へ見せる様子はマニュアルで走らせていないとする()
     {
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180), ControlStatus.Auto);
+        var service = TrafficFactory.Create(Map(), events, new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180), control: ControlStatus.Auto);
 
         await service.MoveAgvAsync(Agv1, P("S"), MoveDeadline.None, "transport-1", None);
 
@@ -449,8 +419,7 @@ public class ManualCommandTests
     /// </summary>
     private static IMapEditor Ring()
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        return TrafficFactory.MapOf(
             RingPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
             [
                 new Connection(P("A"), P("B"), 800, new Heading(90), OneWay: false),
@@ -459,15 +428,14 @@ public class ManualCommandTests
                 new Connection(P("D"), P("C"), 800, new Heading(90), OneWay: false),
                 new Connection(P("B"), P("E"), 800, new Heading(90), OneWay: false),
                 new Connection(P("A"), P("H"), 1131, new Heading(45), OneWay: false),
-            ]).Snapshot!);
-        return store;
+            ]);
     }
 
     [Fact]
     public async Task 斜めの接続があってもラインの向きでなければ前進も後退もできない()
     {
-        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("A", 45), ControlStatus.Manual);
+        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("A", 45), control: ControlStatus.Manual);
 
         Assert.Equal(ManualStepResult.NotAllowed, await service.ManualStepAsync(Agv1, new ManualForward(), None));
     }
@@ -476,9 +444,9 @@ public class ManualCommandTests
     public async Task マニュアルの1つずつの動作は全台の計画の通る順番には従わず予約だけで守る()
     {
         // AG0002（オート）は緊急停止中で、B を通って C へ行く計画（B の通る順番は AG0002 が先）。B は予約していない
-        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("E", 270), ControlStatus.Manual);
-        await ReadyAsync(service, Agv2, new Pose("A", 90), ControlStatus.Auto);
+        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("E", 270), control: ControlStatus.Manual);
+        await service.ReadyAgvAsync(Agv2, new Pose("A", 90), control: ControlStatus.Auto);
         await service.EmergencyStopAsync(Agv2, None);
         await service.MoveAgvAsync(Agv2, P("C"), MoveDeadline.At(Now), "transport", None);
 
@@ -491,9 +459,9 @@ public class ManualCommandTests
     [Fact]
     public async Task マニュアルの1つずつの動作でパネルを予約したらほかのAGVはそれを避けて計画し直す()
     {
-        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("E", 270), ControlStatus.Manual);
-        await ReadyAsync(service, Agv2, new Pose("A", 90), ControlStatus.Auto);
+        var service = TrafficFactory.Create(Ring(), new RecordingPublisher(), new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("E", 270), control: ControlStatus.Manual);
+        await service.ReadyAgvAsync(Agv2, new Pose("A", 90), control: ControlStatus.Auto);
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
         await service.MoveAgvAsync(Agv2, P("C"), MoveDeadline.At(Now), "transport", None); // B を通る計画
 
@@ -537,8 +505,8 @@ public class ManualCommandTests
     public async Task マニュアルでないAGVはマニュアルでキャリアを上げ下げできない()
     {
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(Map(), events, new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("T", 90), ControlStatus.Auto);
+        var service = TrafficFactory.Create(Map(), events, new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("T", 90), control: ControlStatus.Auto);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ManualLowerCarrierAsync(Agv1, None));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ManualRaiseCarrierAsync(Agv1, None));

@@ -1,12 +1,11 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -17,107 +16,18 @@ public class TrafficStopHandlingTests
 {
     private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private static readonly AgvSerialNumber Agv2 = new("AG0002");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Start = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
-    private static readonly string[] CrossroadsPanels = ["N", "M", "S", "E", "W"];
-
-    /// <summary>時刻を手で進められ、タイマーも、進めた時刻に合わせて動く。</summary>
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private readonly List<ManualTimer> _timers = [];
-
-        public DateTimeOffset Now { get; private set; } = Start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ManualTimer(this, callback, state);
-            timer.Change(dueTime, period);
-            _timers.Add(timer);
-            return timer;
-        }
-
-        public void Advance(TimeSpan by)
-        {
-            Now += by;
-            foreach (var timer in _timers.ToArray())
-            {
-                timer.FireIfDue();
-            }
-        }
-
-        private sealed class ManualTimer(ManualTimeProvider clock, TimerCallback callback, object? state) : ITimer
-        {
-            private DateTimeOffset? _due;
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                _due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.Now + dueTime;
-                return true;
-            }
-
-            public void FireIfDue()
-            {
-                if (_due is { } due && clock.Now >= due)
-                {
-                    _due = null;
-                    callback(state);
-                }
-            }
-
-            public void Dispose() => _due = null;
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// 十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W が、M で交わる。
-    /// </summary>
-    private static IMapEditor Crossroads()
-    {
-        var store = InMemoryMap.Create();
-        static PanelId P(string id) => new(id);
-        store.Publish(MapSnapshot.Create(
-            CrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
-            [
-                new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
-                new Connection(P("E"), P("M"), 800, new Heading(270), OneWay: false),
-                new Connection(P("M"), P("W"), 800, new Heading(270), OneWay: false),
-            ]).Snapshot!);
-        return store;
-    }
-
-    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose)
-    {
-        service.RegisterAgv(agv, Motion);
-        await service.ResetPositionAsync(agv, pose, None);
-        await service.HandleCommandRequestAsync(agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(agv, 1, None);
-    }
 
     /// <summary>
     /// AG0002（E）は緊急停止中で、先に W への頼みを受けている（必要時刻が早い）。AG0001（N）は S へ向かうが、十字路は AG0002 の番なので待っている。
     /// </summary>
-    private static async Task<(TrafficService Service, ManualTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async()
+    private static async Task<(TrafficService Service, FakeTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async()
     {
-        var clock = new ManualTimeProvider();
-        var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), clock);
-        await ReadyAsync(service, Agv1, new Pose("N", 180));
-        await ReadyAsync(service, Agv2, new Pose("E", 270));
+        var clock = new FakeTimeProvider(Start);
+        var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), clock);
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("E", 270));
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
         await service.MoveAgvAsync(Agv2, new PanelId("W"), MoveDeadline.At(Start), "transport-2", None);
         await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start.AddMinutes(10)), "transport-1", None);
@@ -267,23 +177,9 @@ public class TrafficStopHandlingTests
     public async Task 通り道を塞いでいる行き先のない動かせるAGVは待機パネルへどかしてから通す()
     {
         // N →(180度) M →(180度) S の通路の M に、行き先のない AG0002 がいる。M の東（90度）に待機パネル P
-        var store = InMemoryMap.Create();
-        static PanelId P(string id) => new(id);
-        store.Publish(MapSnapshot.Create(
-            [
-                new Panel(P("N"), PanelType.Normal, false),
-                new Panel(P("M"), PanelType.Normal, false),
-                new Panel(P("S"), PanelType.Normal, false),
-                new Panel(P("P"), PanelType.Standby, false),
-            ],
-            [
-                new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
-            ]).Snapshot!);
-        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180));
-        await ReadyAsync(service, Agv2, new Pose("M", 90));
+        var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), new FakeTimeProvider(Start));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
 
         var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
         var evacuation = await MotionOf(service, Agv2);
@@ -301,23 +197,9 @@ public class TrafficStopHandlingTests
     public async Task どかす動きを止めている間は塞いでいるAGVを動かさず戻したらどかす()
     {
         // N →(180度) M →(180度) S の通路の M に、行き先のない AG0002 がいる。M の東（90度）に待機パネル P
-        var store = InMemoryMap.Create();
-        static PanelId P(string id) => new(id);
-        store.Publish(MapSnapshot.Create(
-            [
-                new Panel(P("N"), PanelType.Normal, false),
-                new Panel(P("M"), PanelType.Normal, false),
-                new Panel(P("S"), PanelType.Normal, false),
-                new Panel(P("P"), PanelType.Standby, false),
-            ],
-            [
-                new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
-            ]).Snapshot!);
-        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180));
-        await ReadyAsync(service, Agv2, new Pose("M", 90));
+        var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), new FakeTimeProvider(Start));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
         service.SetEvacuationEnabled(false);
 
         var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);
@@ -334,23 +216,9 @@ public class TrafficStopHandlingTests
     public async Task 搬送のあるAGVは塞いでいてもどかさず搬送がなくなったらどかす()
     {
         // N →(180度) M →(180度) S の通路の M に、行き先に着いたばかりの（搬送のある）AG0002 がいる。M の東（90度）に待機パネル P
-        var store = InMemoryMap.Create();
-        static PanelId P(string id) => new(id);
-        store.Publish(MapSnapshot.Create(
-            [
-                new Panel(P("N"), PanelType.Normal, false),
-                new Panel(P("M"), PanelType.Normal, false),
-                new Panel(P("S"), PanelType.Normal, false),
-                new Panel(P("P"), PanelType.Standby, false),
-            ],
-            [
-                new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("P"), 800, new Heading(90), OneWay: false),
-            ]).Snapshot!);
-        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new ManualTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180));
-        await ReadyAsync(service, Agv2, new Pose("M", 90));
+        var service = TrafficFactory.Create(TrafficFactory.CorridorWithStandby(), new IgnoringPublisher(), new FakeTimeProvider(Start));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 90));
         service.SetHasTransport(Agv2, true);
 
         var result = await service.MoveAgvAsync(Agv1, new PanelId("S"), MoveDeadline.At(Start), "transport-1", None);

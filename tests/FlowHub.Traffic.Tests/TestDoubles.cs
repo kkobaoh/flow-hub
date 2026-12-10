@@ -1,0 +1,124 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.PathPlanning;
+using FlowHub.PathPlanning.Contracts;
+using FlowHub.Traffic.Contracts;
+
+namespace FlowHub.Traffic.Tests;
+
+/// <summary>
+/// 公開されたイベントを残す。タイマーの処理は別のスレッドでも公開するので、ロックで守り、写しを返す。
+/// </summary>
+internal sealed class RecordingPublisher : IEventPublisher
+{
+    private readonly Lock _lock = new();
+    private readonly List<IIntegrationEvent> _published = [];
+
+    /// <summary>公開されたイベントの、今の時点の写し（公開された順）。</summary>
+    public IReadOnlyList<IIntegrationEvent> Published
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _published];
+            }
+        }
+    }
+
+    /// <summary>ここまでに残したイベントを捨てる（準備のあいだのイベントを、確かめる対象から外す）。</summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _published.Clear();
+        }
+    }
+
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent
+    {
+        lock (_lock)
+        {
+            _published.Add(integrationEvent);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>公開されたイベントを捨てる（イベントを確かめないテスト用）。</summary>
+internal sealed class IgnoringPublisher : IEventPublisher
+{
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent => Task.CompletedTask;
+}
+
+/// <summary>全台の経路の計画の頼みを残す。計画は本物に任せる。</summary>
+internal sealed class RecordingPlanner(TimeProvider timeProvider) : IPathPlanner
+{
+    private readonly PrioritizedPlanner _inner = new(timeProvider);
+
+    public List<PlanningRequest> Requests { get; } = [];
+
+    public PlanningResult Plan(PlanningRequest request)
+    {
+        Requests.Add(request);
+        return _inner.Plan(request);
+    }
+}
+
+/// <summary>
+/// 輪になる計画を返す代わり。一本道 P1 →(0度) P2 →(0度) P3 で、1台めが P1、2台めが P3 にいるあいだは、
+/// 1台めは P1→P2→P3、2台めは P3→P2→P1 へ、それぞれ1つの区間で進む計画にする。
+/// どちらかが動いたら（逃がしたあとなど）、本物の計画に任せる。
+/// </summary>
+internal sealed class CrossingPlanner(AgvSerialNumber first, AgvSerialNumber second) : IPathPlanner
+{
+    private readonly PrioritizedPlanner _real = new(TimeProvider.System);
+
+    public int Calls { get; private set; }
+
+    public PlanningResult Plan(PlanningRequest request)
+    {
+        Calls++;
+        var crossing = request.Agents.Any(a => a.Id == first.Value && a.Pose.NodeId == "P1")
+            && request.Agents.Any(a => a.Id == second.Value && a.Pose.NodeId == "P3");
+        if (!crossing)
+        {
+            return _real.Plan(request);
+        }
+
+        var plans = request.Agents.Select(agent => agent.Goal is NoGoal
+            ? new AgentPlan(agent.Id, PlanStatus.Stays, [])
+            : new AgentPlan(agent.Id, PlanStatus.Planned, agent.Id == first.Value
+                ? [Move("P1", "P2"), Move("P2", "P3")]
+                : [Move("P3", "P2"), Move("P2", "P1")]))
+            .ToArray();
+        return new PlanningResult(plans, new Dictionary<string, IReadOnlyList<string>>());
+    }
+
+    private static TimedAction Move(string from, string to) =>
+        new(new MoveAction(AgentDirection.Forward, from, to, 800), TimeSpan.Zero, TimeSpan.Zero);
+}
+
+/// <summary>
+/// 寄り道で解かない計画の代わり。本物の計画が寄り道で解いたら、寄り道のない「互いを塞いでいて行けない」結果に差し替える
+/// （寄り道が成り立たないのに逃がせる場面は、本物の計画では作りにくいため）。
+/// </summary>
+internal sealed class NoDetourPlanner : IPathPlanner
+{
+    private readonly PrioritizedPlanner _real = new(TimeProvider.System);
+
+    public PlanningResult Plan(PlanningRequest request)
+    {
+        var result = _real.Plan(request);
+        if (!result.Plans.Any(plan => plan.Detour is DetourVia))
+        {
+            return result;
+        }
+
+        var ids = request.Agents.Select(agent => agent.Id).ToArray();
+        var plans = request.Agents.Select(agent => new AgentPlan(agent.Id, PlanStatus.Blocked, []) { BlockedBy = [.. ids.Where(id => id != agent.Id)] }).ToArray();
+        return new PlanningResult(plans, request.Agents.ToDictionary(agent => agent.Pose.NodeId, agent => (IReadOnlyList<string>)[agent.Id]));
+    }
+}

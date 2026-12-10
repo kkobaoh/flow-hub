@@ -1,12 +1,11 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -17,52 +16,15 @@ public class ControlStatusTests
 {
     private static readonly AgvSerialNumber Agv1 = new("AG0001");
     private static readonly AgvSerialNumber Agv2 = new("AG0002");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
-    private static readonly string[] CrossroadsPanels = ["N", "M", "S", "E", "W"];
-
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
-    /// <summary>十字路。N →(180度) M →(180度) S と、E →(270度) M →(270度) W。</summary>
-    private static IMapEditor Crossroads()
-    {
-        var store = InMemoryMap.Create();
-        static PanelId P(string id) => new(id);
-        store.Publish(MapSnapshot.Create(
-            CrossroadsPanels.Select(id => new Panel(P(id), PanelType.Normal, false)),
-            [
-                new Connection(P("N"), P("M"), 800, new Heading(180), OneWay: false),
-                new Connection(P("M"), P("S"), 800, new Heading(180), OneWay: false),
-                new Connection(P("E"), P("M"), 800, new Heading(270), OneWay: false),
-                new Connection(P("M"), P("W"), 800, new Heading(270), OneWay: false),
-            ]).Snapshot!);
-        return store;
-    }
-
-    private static async Task ReadyAsync(TrafficService service, AgvSerialNumber agv, Pose pose)
-    {
-        service.RegisterAgv(agv, Motion);
-        await service.ResetPositionAsync(agv, pose, None);
-        await service.HandleCommandRequestAsync(agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(agv, 1, None);
-    }
 
     /// <summary>AG0001 は N（180度）、AG0002 は十字路の真ん中 M（270度）で待機中。</summary>
     private static async Task<TrafficService> TwoAgvsAsync()
     {
-        var service = TrafficFactory.Create(Crossroads(), new IgnoringPublisher(), new FixedTimeProvider());
-        await ReadyAsync(service, Agv1, new Pose("N", 180));
-        await ReadyAsync(service, Agv2, new Pose("M", 270));
+        var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
+        await service.ReadyAgvAsync(Agv2, new Pose("M", 270));
         return service;
     }
 

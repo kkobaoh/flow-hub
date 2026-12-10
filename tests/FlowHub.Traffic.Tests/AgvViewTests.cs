@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -18,17 +16,6 @@ public class AgvViewTests
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["N", "M", "S"];
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class IgnoringPublisher : IEventPublisher
-    {
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent => Task.CompletedTask;
-    }
-
     /// <summary>
     /// N →(180度) M →(180度) S の通路。AGV は N で南（180度）を向いて待機中。
     /// N が行き止まりのパネルなら、M から入ってくる向き（北、0度）を向いている。
@@ -36,18 +23,14 @@ public class AgvViewTests
     /// <param name="startType">N の種類。</param>
     private static async Task<TrafficService> ReadyAsync(PanelType startType = PanelType.Normal)
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        var store = TrafficFactory.MapOf(
             Panels.Select(id => new Panel(new PanelId(id), id == "N" ? startType : PanelType.Normal, false)),
             [
                 new Connection(new PanelId("N"), new PanelId("M"), 800, new Heading(180), OneWay: false),
                 new Connection(new PanelId("M"), new PanelId("S"), 800, new Heading(180), OneWay: false),
-            ]).Snapshot!);
-        var service = TrafficFactory.Create(store, new IgnoringPublisher(), new FixedTimeProvider());
-        service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("N", startType is PanelType.Transfer or PanelType.Standby ? 0 : 180), None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
+            ]);
+        var service = TrafficFactory.Create(store, new IgnoringPublisher(), TrafficFactory.Clock());
+        await service.ReadyAgvAsync(Agv, new Pose("N", startType is PanelType.Transfer or PanelType.Standby ? 0 : 180));
         return service;
     }
 

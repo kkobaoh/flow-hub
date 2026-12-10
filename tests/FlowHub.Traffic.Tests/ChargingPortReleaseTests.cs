@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -21,36 +19,15 @@ public class ChargingPortReleaseTests
     private static readonly AgvSerialNumber Agv = new("AG0001");
     private static readonly CancellationToken None = CancellationToken.None;
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
     private static async Task<(TrafficService Service, RecordingPublisher Events)> AtChargingPortAsync()
     {
         static PanelId P(string id) => new(id);
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        var store = TrafficFactory.MapOf(
             [new Panel(P("N"), PanelType.Normal, false), new Panel(P("M"), PanelType.Normal, false), new Panel(P("C"), PanelType.Standby, true)],
-            [new Connection(P("N"), P("M"), 800, new Heading(90), OneWay: false), new Connection(P("M"), P("C"), 800, new Heading(90), OneWay: false)]).Snapshot!);
+            [new Connection(P("N"), P("M"), 800, new Heading(90), OneWay: false), new Connection(P("M"), P("C"), 800, new Heading(90), OneWay: false)]);
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
-        service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("C", 90), None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
+        var service = TrafficFactory.Create(store, events, TrafficFactory.Clock());
+        await service.ReadyAgvAsync(Agv, new Pose("C", 90));
         return (service, events);
     }
 

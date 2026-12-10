@@ -1,12 +1,11 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Domain;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -21,93 +20,11 @@ public class ChargingStatusTests
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
-    /// <summary>時刻を手で進められ、タイマーも、進めた時刻に合わせて動く。</summary>
-    private sealed class ManualTimeProvider : TimeProvider
+    private static IReadOnlyList<AgvChargingFailed> Failed(RecordingPublisher events) => [.. events.Published.OfType<AgvChargingFailed>()];
+
+    private static async Task<(TrafficService Service, FakeTimeProvider Clock, RecordingPublisher Events)> ReadyAsync(string at)
     {
-        private readonly List<ManualTimer> _timers = [];
-
-        public DateTimeOffset Now { get; private set; } = Start;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ManualTimer(this, callback, state);
-            timer.Change(dueTime, period);
-            _timers.Add(timer);
-            return timer;
-        }
-
-        public void Advance(TimeSpan by)
-        {
-            Now += by;
-            foreach (var timer in _timers.ToArray())
-            {
-                timer.FireIfDue();
-            }
-        }
-
-        private sealed class ManualTimer(ManualTimeProvider clock, TimerCallback callback, object? state) : ITimer
-        {
-            private DateTimeOffset? _due;
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                _due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.Now + dueTime;
-                return true;
-            }
-
-            public void FireIfDue()
-            {
-                if (_due is { } due && clock.Now >= due)
-                {
-                    _due = null;
-                    callback(state);
-                }
-            }
-
-            public void Dispose() => _due = null;
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        private readonly Lock _lock = new();
-        private readonly List<IIntegrationEvent> _published = [];
-
-        public IReadOnlyList<AgvChargingFailed> Failed
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return [.. _published.OfType<AgvChargingFailed>()];
-                }
-            }
-        }
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            lock (_lock)
-            {
-                _published.Add(integrationEvent);
-            }
-
-            return Task.CompletedTask;
-        }
-    }
-
-    private static async Task<(TrafficService Service, ManualTimeProvider Clock, RecordingPublisher Events)> ReadyAsync(string at)
-    {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        var store = TrafficFactory.MapOf(
             [
                 new Panel(new PanelId("C"), PanelType.Standby, HasChargingPin: true),
                 new Panel(new PanelId("M"), PanelType.Normal, HasChargingPin: false),
@@ -116,14 +33,11 @@ public class ChargingStatusTests
             [
                 new Connection(new PanelId("C"), new PanelId("M"), 800, new Heading(180), OneWay: false),
                 new Connection(new PanelId("M"), new PanelId("S"), 800, new Heading(180), OneWay: false),
-            ]).Snapshot!);
-        var clock = new ManualTimeProvider();
+            ]);
+        var clock = new FakeTimeProvider(Start);
         var events = new RecordingPublisher();
         var service = TrafficFactory.Create(store, events, clock, planning: new TrafficPlanningOptions { ChargeStartGrace = Grace });
-        service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose(at, at == "C" ? 0 : 180), None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
+        await service.ReadyAgvAsync(Agv, new Pose(at, at == "C" ? 0 : 180));
         return (service, clock, events);
     }
 
@@ -150,17 +64,17 @@ public class ChargingStatusTests
 
         clock.Advance(TimeSpan.FromSeconds(29));
         Assert.Equal(AgvChargingStatus.NotCharging, service.GetAgv(Agv).Charging);
-        Assert.Empty(events.Failed);
+        Assert.Empty(Failed(events));
 
         clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.True(SpinWait.SpinUntil(() => events.Failed.Count > 0, TimeSpan.FromSeconds(5)));
+        Assert.True(SpinWait.SpinUntil(() => Failed(events).Count > 0, TimeSpan.FromSeconds(5)));
         Assert.Equal(AgvChargingStatus.Failed, service.GetAgv(Agv).Charging);
-        var failed = Assert.Single(events.Failed);
+        var failed = Assert.Single(Failed(events));
         Assert.Equal((Agv, new PanelId("C")), (failed.Agv, failed.Panel));
 
         // 同じ残量の知らせがまた来ても、もう一度は知らせない
         await service.HandleBatteryChangedAsync(Agv, 49, AgvChargingReport.NotCharging, None);
-        Assert.Single(events.Failed);
+        Assert.Single(Failed(events));
     }
 
     [Fact]
@@ -169,7 +83,7 @@ public class ChargingStatusTests
         var (service, clock, events) = await ReadyAsync("C");
         await service.HandleBatteryChangedAsync(Agv, 50, AgvChargingReport.NotCharging, None);
         clock.Advance(Grace);
-        Assert.True(SpinWait.SpinUntil(() => events.Failed.Count > 0, TimeSpan.FromSeconds(5)));
+        Assert.True(SpinWait.SpinUntil(() => Failed(events).Count > 0, TimeSpan.FromSeconds(5)));
 
         await service.HandleBatteryChangedAsync(Agv, 51, AgvChargingReport.Charging, None);
         Assert.Equal(AgvChargingStatus.Charging, service.GetAgv(Agv).Charging);
@@ -177,7 +91,7 @@ public class ChargingStatusTests
         // 止まってから決まった時間はたっているので、すぐに充電できていないにする
         await service.HandleBatteryChangedAsync(Agv, 51, AgvChargingReport.NotCharging, None);
         Assert.Equal(AgvChargingStatus.Failed, service.GetAgv(Agv).Charging);
-        Assert.Equal(2, events.Failed.Count);
+        Assert.Equal(2, Failed(events).Count);
     }
 
     [Fact]
@@ -193,8 +107,8 @@ public class ChargingStatusTests
 
         Assert.Equal(AgvChargingStatus.NotCharging, normal.GetAgv(Agv).Charging);
         Assert.Equal(AgvChargingStatus.Unknown, old.GetAgv(Agv).Charging);
-        Assert.Empty(normalEvents.Failed);
-        Assert.Empty(oldEvents.Failed);
+        Assert.Empty(Failed(normalEvents));
+        Assert.Empty(Failed(oldEvents));
     }
 
     [Fact]
@@ -208,6 +122,6 @@ public class ChargingStatusTests
         clock.Advance(TimeSpan.FromSeconds(20));
 
         Assert.Equal(AgvChargingStatus.NotCharging, service.GetAgv(Agv).Charging);
-        Assert.Empty(events.Failed);
+        Assert.Empty(Failed(events));
     }
 }

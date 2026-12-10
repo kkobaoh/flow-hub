@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -19,48 +17,15 @@ namespace FlowHub.Traffic.Tests;
 public class SpecialTransferMotionTests
 {
     private static readonly AgvSerialNumber Agv = new("AG0001");
-    private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly CancellationToken None = CancellationToken.None;
-
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
 
     private static PanelId P(string id) => new(id);
 
     private static async Task<(TrafficService Service, RecordingPublisher Events)> ReadyAsync(Pose start, ControlStatus control = ControlStatus.Auto)
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
-            [
-                new Panel(P("A"), PanelType.Normal, false),
-                new Panel(P("X"), PanelType.SpecialTransfer, false) { CarrierLoweringHeading = LoweringHeading.At(new Heading(45)) },
-                new Panel(P("B"), PanelType.Normal, false),
-            ],
-            [
-                new Connection(P("A"), P("X"), 800, new Heading(90), OneWay: false),
-                new Connection(P("X"), P("B"), 800, new Heading(90), OneWay: false),
-            ]).Snapshot!);
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
-        service.RegisterAgv(Agv, Motion, canTravelSpecialTransfer: true);
-        await service.ResetPositionAsync(Agv, start, None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
-        await service.ChangeControlStatusAsync(Agv, control, PositionReset.None, None);
+        var service = TrafficFactory.Create(TrafficFactory.SpecialTransferLine(), events, TrafficFactory.Clock());
+        await service.ReadyAgvAsync(Agv, start, canTravelSpecialTransfer: true, control);
         return (service, events);
     }
 

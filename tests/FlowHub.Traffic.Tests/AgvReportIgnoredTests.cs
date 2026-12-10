@@ -1,6 +1,4 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
@@ -21,43 +19,22 @@ public class AgvReportIgnoredTests
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly string[] Panels = ["A", "B", "C"];
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
     private static PanelId P(string id) => new(id);
 
     private static async Task<(TrafficService Service, RecordingPublisher Events, MotionCommand Motion)> MovingToCAsync()
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        var store = TrafficFactory.MapOf(
             Panels.Select(id => new Panel(P(id), PanelType.Normal, false)),
             [
                 new Connection(P("A"), P("B"), 800, new Heading(0), OneWay: false),
                 new Connection(P("B"), P("C"), 800, new Heading(0), OneWay: false),
-            ]).Snapshot!);
+            ]);
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(store, events, new FixedTimeProvider());
-        service.RegisterAgv(Agv, new MotionProfile(500, 250, 90));
-        await service.ResetPositionAsync(Agv, new Pose("A", 0), None);
-        await service.HandleCommandRequestAsync(Agv, -1, None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, None);
+        var service = TrafficFactory.Create(store, events, TrafficFactory.Clock());
+        await service.ReadyAgvAsync(Agv, new Pose("A", 0));
         await service.MoveAgvAsync(Agv, P("C"), MoveDeadline.None, "transport-1", None);
         var motion = (await service.HandleCommandRequestAsync(Agv, 1, None)).OfType<MotionCommand>().Single();
-        events.Published.Clear();
+        events.Clear();
         return (service, events, motion);
     }
 

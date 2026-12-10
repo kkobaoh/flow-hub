@@ -1,12 +1,11 @@
 using FlowHub.BuildingBlocks;
-using FlowHub.BuildingBlocks.Contracts;
-using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Traffic.Domain;
 using FlowHub.Traffic.Contracts;
+using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Traffic.Tests;
 
@@ -20,30 +19,12 @@ public class TrafficServiceTests
     private static readonly MotionProfile Motion = new(500, 250, 90);
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 
-    private sealed class FixedTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private sealed class RecordingPublisher : IEventPublisher
-    {
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
-            where TEvent : IIntegrationEvent
-        {
-            Published.Add(integrationEvent);
-            return Task.CompletedTask;
-        }
-    }
-
     /// <summary>
     /// A →(0度) B →(0度) T（受け渡しパネル）。X は離れ島。
     /// </summary>
     private static IMapEditor MapStore()
     {
-        var store = InMemoryMap.Create();
-        store.Publish(MapSnapshot.Create(
+        return TrafficFactory.MapOf(
             [
                 new Panel(A, PanelType.Normal, false),
                 new Panel(B, PanelType.Normal, false),
@@ -53,20 +34,16 @@ public class TrafficServiceTests
             [
                 new Connection(A, B, 800, new Heading(0), OneWay: false),
                 new Connection(B, T, 800, new Heading(0), OneWay: false),
-            ]).Snapshot!);
-        return store;
+            ]);
     }
 
     private static async Task<(TrafficService Service, RecordingPublisher Events, IMapEditor Map)> ReadyAt(Pose pose)
     {
         var map = MapStore();
         var events = new RecordingPublisher();
-        var service = TrafficFactory.Create(map, events, new FixedTimeProvider());
-        service.RegisterAgv(Agv, Motion);
-        await service.ResetPositionAsync(Agv, pose, CancellationToken.None);
-        await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
-        await service.HandlePositionResetCompletedAsync(Agv, 1, CancellationToken.None);
-        events.Published.Clear();
+        var service = TrafficFactory.Create(map, events, new FakeTimeProvider(Now));
+        await service.ReadyAgvAsync(Agv, pose);
+        events.Clear();
         return (service, events, map);
     }
 
@@ -294,10 +271,7 @@ public class TrafficServiceTests
     {
         var (service, _, _) = await ReadyAt(new Pose("A", 0));
         var other = new AgvSerialNumber("AG0002");
-        service.RegisterAgv(other, Motion);
-        await service.ResetPositionAsync(other, new Pose("B", 0), CancellationToken.None);
-        await service.HandleCommandRequestAsync(other, -1, CancellationToken.None);
-        await service.HandlePositionResetCompletedAsync(other, 1, CancellationToken.None);
+        await service.ReadyAgvAsync(other, new Pose("B", 0));
         await service.ChangeControlStatusAsync(other, ControlStatus.Locked, PositionReset.None, CancellationToken.None);
         await service.ChangeControlStatusAsync(other, ControlStatus.Detached, PositionReset.None, CancellationToken.None);
 
@@ -348,7 +322,7 @@ public class TrafficServiceTests
     [Fact]
     public void 位置がわからないAGVの移動コストは求められない()
     {
-        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FakeTimeProvider(Now));
         service.RegisterAgv(Agv, Motion);
 
         Assert.Equal(MoveEstimate.Unreachable, service.EstimateMoveCost(Agv, T));
@@ -372,7 +346,7 @@ public class TrafficServiceTests
     {
         var map = MapStore();
         var events = new RecordingPublisher();
-        using var service = TrafficFactory.Create(map, events, new FixedTimeProvider());
+        using var service = TrafficFactory.Create(map, events, new FakeTimeProvider(Now));
         service.RegisterAgv(Agv, Motion);
         await service.ResetPositionAsync(Agv, new Pose("A", 0), CancellationToken.None);
         await service.HandleCommandRequestAsync(Agv, -1, CancellationToken.None);
@@ -385,7 +359,7 @@ public class TrafficServiceTests
     [Fact]
     public void 配車からはインターフェースを通して使える()
     {
-        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FakeTimeProvider(Now));
 
         Assert.IsAssignableFrom<ITrafficService>(service);
     }
@@ -393,7 +367,7 @@ public class TrafficServiceTests
     [Fact]
     public void 同じAGVは二重に登録できない()
     {
-        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        using var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FakeTimeProvider(Now));
         service.RegisterAgv(Agv, Motion);
 
         Assert.Throws<InvalidOperationException>(() => service.RegisterAgv(Agv, Motion));
@@ -402,7 +376,7 @@ public class TrafficServiceTests
     [Fact]
     public void 登録していないAGVは扱えない()
     {
-        var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FixedTimeProvider());
+        var service = TrafficFactory.Create(MapStore(), new RecordingPublisher(), new FakeTimeProvider(Now));
 
         Assert.Throws<InvalidOperationException>(() => service.GetAgv(Agv));
     }
