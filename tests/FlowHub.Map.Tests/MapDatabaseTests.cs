@@ -1,37 +1,18 @@
-using FlowHub.Map.Application;
 using FlowHub.Map.Infrastructure;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Tests;
 
 /// <summary>
-/// マップを DB に保存する置き場のテスト。メモリ上の SQLite を使う（同じ接続を開いている間だけ中身が残る）。
+/// マップを DB に保存する置き場のテスト。メモリ上の SQLite を使う（準備は <see cref="SqliteMapTests"/>）。
 /// </summary>
-public sealed class MapDatabaseTests : IDisposable
+public sealed class MapDatabaseTests : SqliteMapTests
 {
     private static readonly PanelId A = new("A");
     private static readonly PanelId B = new("B");
     private static readonly PanelId T = new("T");
     private static readonly DateTimeOffset T0 = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public MapDatabaseTests() => _connection.Open();
-
-    public void Dispose() => _connection.Dispose();
-
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>
-    /// マップ置き場を開く。同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。
-    /// </summary>
-    private Task<MapService> OpenAsync() =>
-        MapDatabase.OpenServiceAsync(
-            builder => builder.UseSqlite(_connection),
-            (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
-            Token);
 
     /// <summary>受け渡しパネルの下にあるものの外形（見本）。</summary>
     private static readonly Outline UnderT = new(1500, -800, 2000, 1600);
@@ -74,7 +55,7 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Empty((await OpenAsync()).CurrentProblems);
 
         // あとから検証の決まりが足されたのと同じ形を作る：通路のパネル B（つながり2本）を、行き止まりでなければならない待機パネルにする
-        await using (var context = new MapDbContext(new DbContextOptionsBuilder<MapDbContext>().UseSqlite(_connection).Options))
+        await using (var context = NewContext())
         {
             await context.Panels.Where(p => p.PanelId == "B").ExecuteUpdateAsync(update => update.SetProperty(p => p.Type, nameof(PanelType.Standby)), Token);
         }
@@ -309,10 +290,10 @@ public sealed class MapDatabaseTests : IDisposable
         var store = await OpenAsync();
         store.Publish(ThreePanels());
         store.SetCarrierHeight(T, 120, T0);
-        await using (var command = _connection.CreateCommand())
+        await using (var context = NewContext())
         {
-            command.CommandText = "INSERT INTO carrier_heights (PanelId, HeightMm, Source, SetAt) VALUES ('A', 90, 'Manual', '2026-11-18 09:00:00+00:00')";
-            await command.ExecuteNonQueryAsync(Token);
+            context.CarrierHeights.Add(new CarrierHeightRow { PanelId = A.Value, HeightMm = 90, Source = nameof(CarrierHeightSource.Manual), SetAt = T0 });
+            await context.SaveChangesAsync(Token);
         }
 
         var reopened = await OpenAsync();
@@ -321,8 +302,7 @@ public sealed class MapDatabaseTests : IDisposable
         Assert.Equal(CarrierHeightState.None, reopened.CarrierHeightOf(A));
         Assert.Equal(120, Assert.IsType<CarrierHeightSetting>(reopened.CarrierHeightOf(T)).HeightMm);
         Assert.Equal(CarrierHeightState.None, again.CarrierHeightOf(A));
-        await using var count = _connection.CreateCommand();
-        count.CommandText = "SELECT COUNT(*) FROM carrier_heights WHERE PanelId = 'A'";
-        Assert.Equal(0L, await count.ExecuteScalarAsync(Token));
+        await using var rows = NewContext();
+        Assert.Equal(0, await rows.CarrierHeights.CountAsync(h => h.PanelId == A.Value, Token));
     }
 }

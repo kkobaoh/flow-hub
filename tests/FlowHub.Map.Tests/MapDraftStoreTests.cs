@@ -1,32 +1,13 @@
-using FlowHub.Map.Application;
-using FlowHub.Map.Infrastructure;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using FlowHub.Map.Contracts;
 
 namespace FlowHub.Map.Tests;
 
 /// <summary>
-/// マップの下書き（サーバーに1つだけ。保存するたびに番号を進め、古い番号からの保存は断る）のテスト。メモリ上の SQLite を使う。
+/// マップの下書き（サーバーに1つだけ。保存するたびに番号を進め、古い番号からの保存は断る）のテスト。メモリ上の SQLite を使う（準備は <see cref="SqliteMapTests"/>）。
 /// </summary>
-public sealed class MapDraftStoreTests : IDisposable
+public sealed class MapDraftStoreTests : SqliteMapTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 25, 9, 0, 0, TimeSpan.Zero);
-
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public MapDraftStoreTests() => _connection.Open();
-
-    public void Dispose() => _connection.Dispose();
-
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>同じ接続を使うので、開き直すと「次に起動したとき」と同じになる。</summary>
-    private Task<MapService> OpenAsync() =>
-        MapDatabase.OpenServiceAsync(
-            builder => builder.UseSqlite(_connection),
-            (context, cancellationToken) => context.Database.EnsureCreatedAsync(cancellationToken),
-            Token);
 
     /// <summary>検証していない下書き（つながりの先のパネルがないなど、公開できない形でも保存できる）。</summary>
     private static MapDraft Draft(string panelId = "P1") => new(
