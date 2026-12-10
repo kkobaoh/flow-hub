@@ -1,4 +1,4 @@
-import { postOperation } from '../../../shared/api/postCommand';
+import { invalidText, notFoundText, postOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { ManualStepCommand } from '../ManualPanel';
 import type { ManualOutcome } from '../manual';
 import type { ControlStatus } from '../controlStatus';
@@ -27,6 +27,7 @@ export type AgvCommand =
  * - accepted：受け付けた。alreadyThere・noRoute・blocked・arrivalHeadingNotAllowed・notAllowed は、マニュアル操作の結果。
  * - reserved：位置のパネルを、ほかの AGV が予約している。
  * - refused：今の AGV の状態では、受け付けられなかった（何も変えていない）。
+ * - forbidden・notFound・invalid：断られた（権限がない、知らない AGV、送った内容の誤り）。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
 export type AgvCommandResult =
@@ -38,10 +39,10 @@ export type AgvCommandResult =
   | 'notAllowed'
   | 'reserved'
   | 'refused'
-  | 'forbidden'
+  | Rejection
   | 'failed';
 
-const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed' | 'forbidden'>> = new Set([
+const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed' | Rejection>> = new Set([
   'accepted',
   'alreadyThere',
   'noRoute',
@@ -50,6 +51,12 @@ const SERVER_RESULTS: ReadonlySet<Exclude<AgvCommandResult, 'refused' | 'failed'
   'notAllowed',
   'reserved',
 ]);
+
+/** 知らない AGV（404）で断られたときの知らせ。 */
+export const UNKNOWN_AGV = notFoundText('その AGV ', '登録が変わったかもしれません。', 'AGV の様子を確かめてください。');
+
+/** 送った内容の誤り（400）で断られたときの知らせ。 */
+export const INVALID_AGV_COMMAND = invalidText('AGV の様子を確かめてください。');
 
 /** 操作を、サーバーの HTTP の窓口（/agvs/{id}/…）へ送る形にする。 */
 export function agvCommandRequest(id: AgvId, command: AgvCommand): { readonly path: string; readonly body: Record<string, unknown> } {
@@ -103,6 +110,10 @@ export function commandNotice(result: AgvCommandResult, kind: AgvCommand['kind']
       return 'そのパネルは、ほかの AGV が予約しています。別のパネルを選ぶか、空くのを待ってください。';
     case 'refused':
       return '今の AGV の状態では、受け付けられませんでした。AGV の様子を確かめてください。';
+    case 'notFound':
+      return UNKNOWN_AGV;
+    case 'invalid':
+      return INVALID_AGV_COMMAND;
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。AGV の様子を確かめてください。';
     case 'alreadyThere':

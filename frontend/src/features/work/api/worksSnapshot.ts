@@ -1,4 +1,4 @@
-import { postSessionOperation } from '../../../shared/api/postCommand';
+import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 
 /** ワークの形（framed：フレームに載っている、bare：そのまま）。 */
@@ -246,8 +246,8 @@ const SERVER_RESULTS = [
   'designatedByUpstream',
 ] as const;
 
-/** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden は権限がない、failed は応答がない。 */
-export type WorkResult = (typeof SERVER_RESULTS)[number] | 'forbidden' | 'failed';
+/** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden・notFound・invalid は断られた（403・404・400）、failed は応答がない。 */
+export type WorkResult = (typeof SERVER_RESULTS)[number] | Rejection | 'failed';
 
 const segment = encodeURIComponent;
 
@@ -327,6 +327,8 @@ export function workNotice(result: WorkResult): string | null {
       return 'その ID のワークが、もうあります。';
     case 'forbidden':
       return 'ワークを操作する権限がありません。';
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return '送れませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:

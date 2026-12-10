@@ -1,5 +1,44 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { postCommand } from './postCommand';
+import { postCommand, postOperation, postSessionOperation } from './postCommand';
+
+describe('サーバーの断り（400・403・404）は、届いたかわからないとしない', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const reply = (status: number, body?: unknown) =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
+      .mockResolvedValueOnce(body === undefined ? new Response(null, { status }) : Response.json(body, { status })));
+
+  it.each([
+    [400, 'invalid'],
+    [403, 'forbidden'],
+    [404, 'notFound'],
+  ] as const)('postSessionOperation：%i は %s', async (status, expected) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    reply(status, { result: 'invalid' });
+    await expect(postSessionOperation('', '/x', 10_000, {}, ['saved'])).resolves.toBe(expected);
+  });
+
+  it.each([
+    [400, 'invalid'],
+    [403, 'forbidden'],
+    [404, 'notFound'],
+  ] as const)('postOperation：%i は %s', async (status, expected) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    reply(status);
+    await expect(postOperation('', '/agvs/AG0001/alarm-clear', {}, 10_000, new Set(['accepted']))).resolves.toBe(expected);
+  });
+
+  it('ほかの失敗（500）は、今までどおり failed（届いたかわからない）', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    reply(500);
+    await expect(postSessionOperation('', '/x', 10_000, {}, ['saved'])).resolves.toBe('failed');
+    reply(500);
+    await expect(postOperation('', '/x', {}, 10_000, new Set(['accepted']))).resolves.toBe('failed');
+  });
+});
 
 describe('postCommand', () => {
   afterEach(() => {
@@ -36,10 +75,21 @@ describe('postCommand', () => {
   });
 
   it('サーバーが断ったら failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
+      .mockResolvedValueOnce(new Response(null, { status: 500 })));
+
+    await expect(postCommand('', '/system/stop', 10_000)).resolves.toBe('failed');
+  });
+
+  it('権限がなくて断られたら（403）、届いたかわからないとせず forbidden を返す', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
       .mockResolvedValueOnce(new Response(null, { status: 403 })));
 
-    await expect(postCommand('', '/system/stop', 10_000)).resolves.toBe('failed');
+    await expect(postCommand('', '/system/stop', 10_000)).resolves.toBe('forbidden');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 })));
+    await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('forbidden');
   });
 
   it('つながらないときや、時間内に応答がないときは failed にして、やり直さない', async () => {

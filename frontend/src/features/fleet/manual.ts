@@ -1,3 +1,4 @@
+import { invalidText, notFoundText } from '../../shared/api/postCommand';
 import type { Heading } from '../routing/model';
 import type { AgvOperation } from './controlStatus';
 
@@ -77,6 +78,10 @@ export type ManualOutcome =
   /** 今の AGV の状態では、受け付けられなかった。 */
   | 'refused'
   | 'forbidden'
+  /** 知らない AGV（404）。 */
+  | 'notFound'
+  /** 送った内容の誤り（400）。 */
+  | 'invalid'
   /** 応答がなく、届いたかわからない。 */
   | 'failed';
 
@@ -99,6 +104,10 @@ export function outcomeMessage(kind: 'move' | 'step' | 'carrier', outcome: Manua
       return '今の AGV の状態では、受け付けられませんでした。AGV の様子を確かめてください。';
     case 'forbidden':
       return 'マニュアル操作を行う権限がありません。';
+    case 'notFound':
+      return notFoundText('その AGV ', '登録が変わったかもしれません。', 'AGV の様子を確かめてください。');
+    case 'invalid':
+      return invalidText('AGV の様子を確かめてください。');
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。AGV の様子を確かめてください。';
   }

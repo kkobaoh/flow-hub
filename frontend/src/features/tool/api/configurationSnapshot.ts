@@ -1,4 +1,4 @@
-import { postSessionOperation } from '../../../shared/api/postCommand';
+import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import type { ConsumableKindConfig, DeviceConfig, DeviceWorkSetting, KindSetup, LoaderConfig, LoaderToSave, RecipeConfig, PlateTypeConfig, ProcessKind, SlotRank, StationConfig, StationDraft, StationSelection, Variety } from '../config';
 
@@ -322,7 +322,7 @@ export type ConfigurationResult =
   | 'kindRequired'
   | 'kindConflict'
   | 'recipeInvalid'
-  | 'forbidden'
+  | Rejection
   | 'failed';
 
 const SERVER_RESULTS = [
@@ -506,6 +506,8 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return '装置の種類を入れてください。シリアルナンバーが、大文字のアルファベット2文字と数字4桁の形でないので、先頭の2文字を使えませんでした。';
     case 'kindConflict':
       return 'この装置は、レシピでほかの装置と同じ工程に並んでいて、装置の種類を変えると種類がずれるので、変えられませんでした。レシピのタブで確かめてください。';
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return '保存できませんでした。サーバーから応答がありません。表示を確かめてください。';
     default:

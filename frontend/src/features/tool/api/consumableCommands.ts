@@ -1,4 +1,4 @@
-import { postSessionOperation } from '../../../shared/api/postCommand';
+import { invalidText, notFoundText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import type { Condition } from '../station';
 import type { ConsumableLocation } from '../consumables';
 
@@ -48,7 +48,7 @@ export type ConsumableCommand =
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
 export type ConsumableCommandResult =
-  | 'forbidden'
+  | Rejection
   | 'saved'
   | 'exceedsSlots'
   | 'noSuchPlace'
@@ -165,6 +165,7 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
     case 'alreadyRegistered':
       return 'その ID は、もう登録してあります。';
     case 'notFound':
+      if (kind === 'stockerSetting') return notFoundText('その装置');
       return `記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}（ほかの人が消したか、出庫したなど）。表示を確かめてください。`;
     case 'notEditable':
       return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません。表示を確かめてください。';
@@ -192,6 +193,8 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
       return '指名できませんでした。指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものです。表示を確かめてください。';
     case 'notNeedingCheck':
       return 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。';
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
     default:

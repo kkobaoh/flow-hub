@@ -63,6 +63,12 @@ const commandFailed = {
   stop: { title: '停止できたかわかりません', detail: 'サーバーから応答がなかったか、受け付けられませんでした。表示の運転状態を確かめてください。' },
 } as const;
 
+/** 運転の切り替えを、権限がなくて断られたときの知らせ（届いたかわからないとはしない）。 */
+const commandForbidden = {
+  start: { title: '運転をスタートする権限がありません', detail: 'スタートしていません。権限は、管理者に確かめてください。' },
+  stop: { title: '運転を停止する権限がありません', detail: '停止していません。権限は、管理者に確かめてください。' },
+} as const;
+
 /** スタートを、わけを付けて断られたときの知らせ（docs/screens.md「運転状態の切り替え」）。 */
 const START_REFUSED: Readonly<Record<StartRefusal, { readonly title: string; readonly detail: string }>> = {
   mapPublishing: { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' },
@@ -240,7 +246,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     if (result !== 'ok') {
       messageCount.current += 1;
       const id = `run-${messageCount.current}`;
-      const notice = result === 'failed' ? commandFailed[kind] : START_REFUSED[result];
+      const notice = result === 'failed' ? commandFailed[kind] : result === 'forbidden' ? commandForbidden[kind] : START_REFUSED[result];
       setLocalMessages((ms) => [...ms, { id, at: new Date(), ...notice, unread: true }]);
     }
   };

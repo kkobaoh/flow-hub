@@ -1,14 +1,45 @@
 import { screenFetch } from './screenSession';
+
 /**
- * 画面からの操作の結果。応答がない・断られたときは failed（やり直さない）。
+ * サーバーが中身を見て断ったわけ（HTTP の状態。何も変えていない）。届いたかわからない（failed）とは分けて知らせる。
+ * - forbidden（403）：権限がない。notFound（404）：知らない相手（搬送、AGV、装置など）。invalid（400）：送った内容の誤り。
+ */
+export type Rejection = 'forbidden' | 'notFound' | 'invalid';
+
+/**
+ * 画面からの操作の結果。応答がない・思わない応答のときは failed（やり直さない）。断られたときは、そのわけ（Rejection）。
  * スタートは、わけを付けて断られることがある（マップを公開中、公開中のマップが今の検証の決まりに合わない）。
  */
-export type CommandResult = 'ok' | 'failed' | StartRefusal;
+export type CommandResult = 'ok' | 'failed' | 'forbidden' | StartRefusal;
 
 /** スタートを断られたわけ。 */
 export type StartRefusal = 'mapPublishing' | 'mapNeedsRepublish';
 
 const START_REFUSALS: readonly StartRefusal[] = ['mapPublishing', 'mapNeedsRepublish'];
+
+/** 入力の誤り（400）で断られたときの知らせ。サーバーは何も変えていない。 */
+export function invalidText(check = '表示を確かめてください。'): string {
+  return `送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。${check}`;
+}
+
+/** 知らない相手（404）で断られたときの知らせ。what は「その搬送」などの相手。 */
+export function notFoundText(what: string, guess = 'ほかの画面で変えられたかもしれません。', check = '表示を確かめてください。'): string {
+  return `${what}が見つかりませんでした。${guess}${check}`;
+}
+
+/** HTTP の状態から、サーバーが断ったわけを引く（断りでなければ null）。 */
+export function rejectionOf(status: number): Rejection | null {
+  switch (status) {
+    case 400:
+      return 'invalid';
+    case 403:
+      return 'forbidden';
+    case 404:
+      return 'notFound';
+    default:
+      return null;
+  }
+}
 
 export async function postWithSession(baseUrl: string, path: string, timeoutMs: number, body?: unknown): Promise<Response> {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -20,40 +51,70 @@ export async function postWithSession(baseUrl: string, path: string, timeoutMs: 
   return screenFetch(`${baseUrl}${path}`, { method: 'POST', headers, signal, body: JSON.stringify(body) });
 }
 
-/** CSRF トークン付きで操作を送り、権限不足と業務上の結果を呼び出し元に返す。 */
-export async function postSessionOperation<T extends string>(
-  baseUrl: string, path: string, timeoutMs: number, body: unknown, results: readonly T[],
-): Promise<T | 'forbidden' | 'failed'> {
+/**
+ * 画面からの POST の、ただ1つの送り口（timeoutMs まで待つ。やり直さない）。
+ * - 400・403・404 は、断ったわけ（Rejection）にする。
+ * - ほかの応答は read で読む。応答がない・つながらない・読めないときは failed（届いたかわからない）。
+ */
+export async function sendPost<T>(
+  baseUrl: string,
+  path: string,
+  timeoutMs: number,
+  body: unknown,
+  read: (response: Response) => Promise<T | 'failed'>,
+): Promise<T | Rejection | 'failed'> {
   try {
     const response = await postWithSession(baseUrl, path, timeoutMs, body);
-    if (response.status === 403) return 'forbidden';
-    if (!response.ok) return 'failed';
-    const result: unknown = (await response.json()).result;
-    return results.find(candidate => candidate === result) ?? 'failed';
-  } catch (error) {
-    console.warn(`${path} の結果を確認できませんでした。`, error);
-    return 'failed';
-  }
-}
-
-/** HTTP の窓口へ POST で送る。応答がない（timeoutMs を過ぎた）・つながらない・断られたときは failed にして、やり直さない。 */
-export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
-  try {
-    const response = await postWithSession(baseUrl, path, timeoutMs);
-    if (path === '/system/start' && response.status === 409) {
-      const result: unknown = (await response.json()).result;
-      return START_REFUSALS.find((refusal) => refusal === result) ?? 'failed';
+    const rejection = rejectionOf(response.status);
+    if (rejection !== null) {
+      if (rejection !== 'forbidden') console.warn(`${path} は断られました（${response.status}）。`);
+      return rejection;
     }
-    return response.ok ? 'ok' : 'failed';
+    return await read(response);
   } catch (error) {
     console.warn(`${path} を送れませんでした。`, error);
     return 'failed';
   }
 }
 
+/** 応答の `{ "result": "…" }` から、知っている結果を引く（知らなければ failed）。 */
+async function resultOf<T extends string>(response: Response, path: string, known: (result: string) => result is T): Promise<T | 'failed'> {
+  const result: unknown = ((await response.json()) as { result?: unknown } | null)?.result;
+  if (typeof result === 'string' && known(result)) {
+    return result;
+  }
+  console.warn(`${path} の結果がわかりません（${String(result)}）。`);
+  return 'failed';
+}
+
+/** CSRF トークン付きで操作を送り、業務上の結果を返す。断られたときは、そのわけ（Rejection）。 */
+export async function postSessionOperation<T extends string>(
+  baseUrl: string, path: string, timeoutMs: number, body: unknown, results: readonly T[],
+): Promise<T | Rejection | 'failed'> {
+  return sendPost(baseUrl, path, timeoutMs, body, async (response) => {
+    if (!response.ok) {
+      console.warn(`${path} は受け付けられませんでした（${response.status}）。`);
+      return 'failed';
+    }
+    return resultOf(response, path, (result): result is T => (results as readonly string[]).includes(result));
+  });
+}
+
+/** HTTP の窓口へ POST で送る（運転状態の切り替え）。応答がない・つながらないときは failed にして、やり直さない。 */
+export async function postCommand(baseUrl: string, path: string, timeoutMs: number): Promise<CommandResult> {
+  const result = await sendPost<'ok' | StartRefusal>(baseUrl, path, timeoutMs, undefined, async (response) => {
+    if (path === '/system/start' && response.status === 409) {
+      return resultOf(response, path, (r): r is StartRefusal => (START_REFUSALS as readonly string[]).includes(r));
+    }
+    return response.ok ? 'ok' : 'failed';
+  });
+  // 運転状態の切り替えは、知らない相手も入力の誤りもない。そう返ってきたら、思わない応答（届いたかわからない）
+  return result === 'notFound' || result === 'invalid' ? 'failed' : result;
+}
+
 /**
  * HTTP の窓口へ JSON を POST で送り、返ってきた `{ "result": "…" }` を受け取る（応答を待つのは timeoutMs まで。やり直さない）。
- * - 409（今の状態では受け付けられない）は refused。
+ * - 409（今の状態では受け付けられない）は refused。400・403・404 は、断ったわけ（Rejection）。
  * - results にない結果、ほかの応答、応答がない・つながらないときは failed（届いたかわからない）。
  */
 export async function postOperation<T extends string>(
@@ -62,10 +123,8 @@ export async function postOperation<T extends string>(
   body: unknown,
   timeoutMs: number,
   results: ReadonlySet<T>,
-): Promise<T | 'refused' | 'failed' | 'forbidden'> {
-  try {
-    const response = await postWithSession(baseUrl, path, timeoutMs, body);
-    if (response.status === 403) return 'forbidden';
+): Promise<T | 'refused' | Rejection | 'failed'> {
+  return sendPost<T | 'refused'>(baseUrl, path, timeoutMs, body, async (response) => {
     if (response.status === 409) {
       return 'refused';
     }
@@ -73,14 +132,6 @@ export async function postOperation<T extends string>(
       console.warn(`${path} は受け付けられませんでした（${response.status}）。`);
       return 'failed';
     }
-    const result: unknown = ((await response.json()) as { result?: unknown }).result;
-    if (typeof result === 'string' && (results as ReadonlySet<string>).has(result)) {
-      return result as T;
-    }
-    console.warn(`${path} の結果がわかりません（${String(result)}）。`);
-    return 'failed';
-  } catch (error) {
-    console.warn(`${path} を送れませんでした。`, error);
-    return 'failed';
-  }
+    return resultOf(response, path, (result): result is T => (results as ReadonlySet<string>).has(result));
+  });
 }

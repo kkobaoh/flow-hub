@@ -714,6 +714,17 @@ describe('App', () => {
     expect(link.sent).toEqual(['stop']); // やり直さない
   });
 
+  it('権限がなくて断られたら（403）、届いたかわからないとせず、権限がないことを知らせる', async () => {
+    const link = connected();
+    link.respondWith('forbidden');
+    const { container } = render(<App link={link} />);
+
+    await stopFromSwitch(container);
+
+    expect(container.textContent).toContain('運転を停止する権限がありません');
+    expect(container.textContent).not.toContain('停止できたかわかりません');
+  });
+
   it('サーバーから届いたメッセージを出し、まだ見ていない件数をタブに出す。見たことにすると、ブラウザーに覚える', () => {
     window.localStorage.clear();
     window.location.hash = '#/transports';

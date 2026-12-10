@@ -1,13 +1,17 @@
-import { postSessionOperation, postWithSession } from '../../../shared/api/postCommand';
+import { invalidText, notFoundText, postSessionOperation, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import { refusalText, retryBlockedText, type PermissionRetryReadiness, type TransferRefusalReason } from './transportsSnapshot';
+
+/** 知らない搬送（404）で断られたときの知らせ。 */
+const UNKNOWN_TRANSPORT = notFoundText('その搬送', 'もう終わったか、ほかの画面で取りやめられたかもしれません。');
 
 /**
  * 搬送を取りやめた結果（サーバーの TransportCancelResult と同じ言葉）。
  * - canceled：取りやめた。canceling：受け渡しの途中なので、キャリアを上げたところで止まる。
  * - completing：搬送先で受け渡しを始めていたので、最後まで終えて完了にする。notCancelable：中断した、または終えた搬送。
- * - failed：応答がない、知らない搬送、または思わない応答（届いたかわからない。やり直さない）。
+ * - forbidden・notFound・invalid：断られた（権限がない、知らない搬送、送った内容の誤り）。
+ * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
-export type TransportCancelResult = 'canceled' | 'canceling' | 'completing' | 'notCancelable' | 'forbidden' | 'failed';
+export type TransportCancelResult = 'canceled' | 'canceling' | 'completing' | 'notCancelable' | Rejection | 'failed';
 
 /** 搬送の取りやめを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
 export async function sendCancelTransport(baseUrl: string, number: number, timeoutMs: number): Promise<TransportCancelResult> {
@@ -27,6 +31,10 @@ export function cancelNotice(result: TransportCancelResult): string | null {
       return '中断したか、もう終わった搬送なので、取りやめられませんでした。';
     case 'forbidden':
       return '搬送を取りやめる権限がありません。';
+    case 'notFound':
+      return UNKNOWN_TRANSPORT;
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
     default:
@@ -39,7 +47,8 @@ export function cancelNotice(result: TransportCancelResult): string | null {
  * - resumed：やり直した。canceled：取りやめた。completed：搬送先で降ろし終えていたので完了にした。
  * - notInterrupted：中断した搬送ではない（ほかの人が先に選んだ、など）。cannotRetryDuringTransfer：受け渡しの途中で中断したので、やり直せない。
  * - agvNotReady：AGV がまだ動かせない（位置リセットの前、コントロールステータスがオートでない）。
- * - failed：応答がない、知らない搬送、または思わない応答（届いたかわからない。やり直さない）。
+ * - forbidden・notFound・invalid：断られた（権限がない、知らない搬送、送った内容の誤り）。
+ * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
 export type InterruptedTransportResult =
   | 'resumed'
@@ -48,7 +57,7 @@ export type InterruptedTransportResult =
   | 'notInterrupted'
   | 'cannotRetryDuringTransfer'
   | 'agvNotReady'
-  | 'forbidden'
+  | Rejection
   | 'failed';
 
 const INTERRUPTED_RESULTS = ['resumed', 'canceled', 'completed', 'notInterrupted', 'cannotRetryDuringTransfer', 'agvNotReady'] as const;
@@ -79,6 +88,10 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
       return 'AGV がまだ動かせません。位置リセットのあと、コントロールステータスをオートにしてから選んでください。';
     case 'forbidden':
       return '中断した搬送をやり直す・取りやめる権限がありません。';
+    case 'notFound':
+      return UNKNOWN_TRANSPORT;
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
     default:
@@ -97,42 +110,42 @@ export type PermissionRetryResult =
   | { readonly kind: 'notRefused' }
   | { readonly kind: 'refusedAgain'; readonly reason: TransferRefusalReason; readonly consumables: readonly string[] }
   | { readonly kind: 'notNow'; readonly reason: Exclude<PermissionRetryReadiness, 'ready' | 'notTransferring'> }
-  | { readonly kind: 'forbidden' }
+  | { readonly kind: Rejection }
   | { readonly kind: 'failed' };
 
 const REFUSAL_REASONS: readonly unknown[] = ['notEnoughFreeSlots', 'notInStocker'];
 
+type PermissionRetryAnswer = Exclude<PermissionRetryResult, { readonly kind: Rejection | 'failed' }>;
+
+/** 許可の頼み直しの応答を読む（思わない応答は failed）。 */
+async function readPermissionRetry(response: Response): Promise<PermissionRetryAnswer | 'failed'> {
+  if (!response.ok) return 'failed';
+  const body: unknown = await response.json();
+  if (typeof body !== 'object' || body === null) return 'failed';
+  const { result, reason, consumables } = body as Record<string, unknown>;
+  switch (result) {
+    case 'granted':
+    case 'notRefused':
+      return { kind: result };
+    case 'notNow':
+      if (reason !== 'systemStopped' && reason !== 'paused' && reason !== 'interrupted') {
+        return 'failed';
+      }
+      return { kind: 'notNow', reason };
+    case 'refusedAgain':
+      if (!REFUSAL_REASONS.includes(reason) || !Array.isArray(consumables) || !consumables.every((id) => typeof id === 'string')) {
+        return 'failed';
+      }
+      return { kind: 'refusedAgain', reason: reason as TransferRefusalReason, consumables: consumables as string[] };
+    default:
+      return 'failed';
+  }
+}
+
 /** 受け渡しの許可の頼み直しを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
 export async function sendRetryTransferPermission(baseUrl: string, number: number, timeoutMs: number): Promise<PermissionRetryResult> {
-  const path = `/transports/${number}/retry-permission`;
-  try {
-    const response = await postWithSession(baseUrl, path, timeoutMs, {});
-    if (response.status === 403) return { kind: 'forbidden' };
-    if (!response.ok) return { kind: 'failed' };
-    const body: unknown = await response.json();
-    if (typeof body !== 'object' || body === null) return { kind: 'failed' };
-    const { result, reason, consumables } = body as Record<string, unknown>;
-    switch (result) {
-      case 'granted':
-      case 'notRefused':
-        return { kind: result };
-      case 'notNow':
-        if (reason !== 'systemStopped' && reason !== 'paused' && reason !== 'interrupted') {
-          return { kind: 'failed' };
-        }
-        return { kind: 'notNow', reason };
-      case 'refusedAgain':
-        if (!REFUSAL_REASONS.includes(reason) || !Array.isArray(consumables) || !consumables.every((id) => typeof id === 'string')) {
-          return { kind: 'failed' };
-        }
-        return { kind: 'refusedAgain', reason: reason as TransferRefusalReason, consumables: consumables as string[] };
-      default:
-        return { kind: 'failed' };
-    }
-  } catch (error) {
-    console.warn(`${path} の結果を確認できませんでした。`, error);
-    return { kind: 'failed' };
-  }
+  const result = await sendPost(baseUrl, `/transports/${number}/retry-permission`, timeoutMs, {}, readPermissionRetry);
+  return typeof result === 'string' ? { kind: result } : result;
 }
 
 /** 画面に出す、許可の頼み直しの結果の知らせ。 */
@@ -148,6 +161,10 @@ export function permissionRetryNotice(result: PermissionRetryResult): string {
       return `また許可を断りました（${refusalText(result.reason, result.consumables)}）。ストッカーを確かめてください。`;
     case 'forbidden':
       return '許可を頼み直す権限がありません。';
+    case 'notFound':
+      return UNKNOWN_TRANSPORT;
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
     default:

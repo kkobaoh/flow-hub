@@ -1,4 +1,4 @@
-import { postSessionOperation } from '../../../shared/api/postCommand';
+import { invalidText, postSessionOperation, type Rejection } from '../../../shared/api/postCommand';
 import { parseVersion, type Versioned } from '../../../shared/realtime/versioned';
 import { agvId } from '../agv';
 import type { AgvEntry, AgvType, ChargeDefaults, Registration } from '../agvs';
@@ -101,7 +101,7 @@ export type AgvRegistrationCommand =
  * - saved・deleted：受け付けた。idTaken・notFound・notDetached・loaded：断った（何も変えていない）。
  * - failed：片方の DB に書けず元に戻した、応答がない、または思わない応答（やり直さない）。
  */
-export type AgvRegistrationResult = 'saved' | 'deleted' | 'idTaken' | 'notFound' | 'notDetached' | 'loaded' | 'failed' | 'forbidden';
+export type AgvRegistrationResult = 'saved' | 'deleted' | 'idTaken' | 'notFound' | 'notDetached' | 'loaded' | 'failed' | Rejection;
 
 export function agvRegistrationRequest(command: AgvRegistrationCommand): { readonly path: string; readonly body: Record<string, unknown> } {
   const base = `/agv-registrations/${encodeURIComponent(command.id)}`;
@@ -139,6 +139,8 @@ export function agvRegistrationNotice(result: AgvRegistrationResult): string | n
       return 'その AGV は、もう登録が変わっています。表示を確かめてください。';
     case 'notDetached':
       return '切り離しでないので、変えたり消したりできませんでした。';
+    case 'invalid':
+      return invalidText();
     case 'loaded':
       return 'ものを積んだまま止まっているので、消せませんでした。積んでいるものを届けるか返してから消してください。';
     case 'failed':
@@ -156,7 +158,7 @@ export type AgvTypeCommand = { readonly kind: 'add' | 'edit'; readonly type: Agv
  * - saved・deleted：受け付けた。idTaken・nameTaken・notFound・inUse：断った（何も変えていない）。
  * - failed：片方の DB に書けず元に戻した、応答がない、または思わない応答（やり直さない）。
  */
-export type AgvTypeCommandResult = 'saved' | 'deleted' | 'idTaken' | 'nameTaken' | 'notFound' | 'inUse' | 'failed' | 'forbidden';
+export type AgvTypeCommandResult = 'saved' | 'deleted' | 'idTaken' | 'nameTaken' | 'notFound' | 'inUse' | 'failed' | Rejection;
 
 export function agvTypeCommandRequest(command: AgvTypeCommand): { readonly path: string; readonly body: Record<string, unknown> } {
   switch (command.kind) {
@@ -193,6 +195,8 @@ export function agvTypeNotice(result: AgvTypeCommandResult): string | null {
       return 'その種類は、もうありません。表示を確かめてください。';
     case 'inUse':
       return 'その種類を使う AGV があるので、消せませんでした。';
+    case 'invalid':
+      return invalidText();
     case 'failed':
       return '保存できませんでした。サーバーから応答がないか、走行と配車の片方に書けませんでした。表示を確かめてください。';
     default:

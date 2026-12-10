@@ -113,8 +113,19 @@ describe('sendConsumableCommand', () => {
     respond(200, { result: 'surprise' });
     await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('failed');
 
-    respond(400, { result: 'invalid' });
+    respond(500, { result: 'invalid' });
     await expect(sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000)).resolves.toBe('failed');
+  });
+
+  it('入力の誤り（400）と知らない相手（404）は、届いたかわからないとせず、それぞれの文にする', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(400, { result: 'invalid' });
+    const invalid = await sendConsumableCommand('', { kind: 'ship', consumable: 'T-1' }, 10_000);
+    expect(consumableNotice('ship', invalid)).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
+
+    respond(404);
+    const unknown = await sendConsumableCommand('', { kind: 'stockerSetting', device: 'AA0009', counts: [] }, 10_000);
+    expect(consumableNotice('stockerSetting', unknown)).toBe('その装置が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
   });
 });
 

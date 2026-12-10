@@ -80,6 +80,19 @@ describe('sendAgvCommand', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('知らない AGV（404）と入力の誤り（400）は、届いたかわからないとせず、それぞれの文にする', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(404);
+    const unknown = await sendAgvCommand('', agv, { kind: 'alarmClear' }, 10_000);
+    expect(commandNotice(unknown, 'alarmClear')).toBe('その AGV が見つかりませんでした。登録が変わったかもしれません。AGV の様子を確かめてください。');
+    expect(outcomeMessage('move', toManualOutcome(unknown))).toBe('その AGV が見つかりませんでした。登録が変わったかもしれません。AGV の様子を確かめてください。');
+
+    respond(400, { result: 'invalid' });
+    const invalid = await sendAgvCommand('', agv, { kind: 'positionReset', position: { panel: P3, heading: heading(0) } }, 10_000);
+    expect(commandNotice(invalid, 'positionReset')).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。AGV の様子を確かめてください。');
+    expect(outcomeMessage('step', toManualOutcome(invalid))).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。AGV の様子を確かめてください。');
+  });
+
   it.each([
     ['move', { kind: 'manualMove', destination: P3, arrival: null }],
     ['step', { kind: 'manualStep', step: { kind: 'forward' } }],

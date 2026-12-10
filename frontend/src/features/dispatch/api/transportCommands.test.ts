@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cancelNotice, permissionRetryNotice, sendCancelTransport, sendRetryTransferPermission } from './transportCommands';
+import {
+  cancelNotice,
+  interruptedNotice,
+  permissionRetryNotice,
+  sendCancelInterruptedTransport,
+  sendCancelTransport,
+  sendRetryTransferPermission,
+  sendRetryTransport,
+} from './transportCommands';
 
 describe('sendCancelTransport', () => {
   afterEach(() => {
@@ -18,11 +26,34 @@ describe('sendCancelTransport', () => {
     }));
   });
 
-  it('知らない搬送（404）や応答がないときは failed（やり直さない）', async () => {
+  it('サーバーの不具合（500）や応答がないときは failed（やり直さない）', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 500 })));
+
+    await expect(sendCancelTransport('', 12, 10_000)).resolves.toBe('failed');
+  });
+
+  it('知らない搬送（404）は、届いたかわからないとせず、もうないと知らせる', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 404 })));
 
-    await expect(sendCancelTransport('', 12, 10_000)).resolves.toBe('failed');
+    const result = await sendCancelTransport('', 12, 10_000);
+
+    expect(result).toBe('notFound');
+    expect(cancelNotice(result)).toBe('その搬送が見つかりませんでした。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
+  });
+
+  it('中断した搬送のやり直し・取りやめも、404・400・403 をそれぞれの文にする', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reply = (status: number) =>
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status })));
+
+    reply(404);
+    expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('その搬送が見つかりませんでした。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
+    reply(400);
+    expect(interruptedNotice(await sendCancelInterruptedTransport('', 12, 10_000))).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
+    reply(403);
+    expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('中断した搬送をやり直す・取りやめる権限がありません。');
   });
   it('取りやめの権限が失われた場合は理由を表示する', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 })));
@@ -74,6 +105,19 @@ describe('sendRetryTransferPermission（許可の頼み直し）', () => {
 
     expect(result).toEqual({ kind: 'notNow', reason: 'paused' });
     expect(permissionRetryNotice(result)).toBe('頼み直しませんでした。搬送が一時停止しています（AGV が緊急停止）。アラームクリアのあとに頼み直してください。');
+  });
+
+  it('知らない搬送（404）、入力の誤り（400）、権限がない（403）は、それぞれの文にする', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const status = (code: number) =>
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: code })));
+
+    status(404);
+    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('その搬送が見つかりませんでした。もう終わったか、ほかの画面で取りやめられたかもしれません。表示を確かめてください。');
+    status(400);
+    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。');
+    status(403);
+    expect(permissionRetryNotice(await sendRetryTransferPermission('', 7, 10_000))).toBe('許可を頼み直す権限がありません。');
   });
 
   it('思わない応答は failed（やり直さない）', async () => {
