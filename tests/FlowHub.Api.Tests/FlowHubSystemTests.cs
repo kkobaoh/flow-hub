@@ -264,6 +264,53 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         Assert.Contains("300 秒を過ぎても", notice.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, 3600)]
+    [InlineData("00:30:00", 1800)]
+    [InlineData("abc", 3600)]
+    public void 補充が入庫されないと知らせるまでの時間を設定から読み書いていないか誤りなら60分にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Consumables:ReplenishmentOverdueAfter"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).ReplenishmentOverdue.Timeout);
+    }
+
+    [Fact]
+    public async Task 補充が入庫されないと知らせるまでの時間を消耗品の管理に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue("-1"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(60), _system.Consumables.ReplenishmentOverdueAfter);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Consumables:ReplenishmentOverdueAfter", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("3600 秒たっても", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 補充が入庫されないまま時間がたったら次の操作を待たずに画面で知らせる()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue("00:10:00"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, time, _loggerFactory, Token);
+        _system.Consumables.RegisterProcessType(new ProcessTypeId("drill-9"));
+        _system.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        _system.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.Peeler);
+        await _system.Consumables.RequestReplenishmentAsync(new VarietyId("V-9"), 2, Token);
+
+        time.Advance(TimeSpan.FromMinutes(10));
+        await _system.Consumables.WhenTimersIdleAsync();
+
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "補充が入庫されません");
+        Assert.Contains("V-9", notice.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task 再起動したらAGVの中にあった消耗品を所在不明にしてログと画面で知らせほかの消耗品は戻す()
     {

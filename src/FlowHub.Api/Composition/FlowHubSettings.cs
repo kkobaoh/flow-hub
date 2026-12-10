@@ -42,6 +42,9 @@ internal sealed record FlowHubSettings(
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
     public TimeoutSetting TransferOverdue { get; init; } = TimeoutSetting.TransferOverdue(null);
 
+    /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間。</summary>
+    public TimeoutSetting ReplenishmentOverdue { get; init; } = TimeoutSetting.ReplenishmentOverdue(null);
+
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
     public const int DefaultHistoryRetentionDays = 365;
 
@@ -66,6 +69,7 @@ internal sealed record FlowHubSettings(
             ExternalCallTimeout = TimeoutSetting.ExternalCall(configuration[TimeoutSetting.ExternalCallKey]),
             StationPickTimeout = TimeoutSetting.StationPick(configuration[TimeoutSetting.StationPickKey]),
             TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
+            ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue(configuration[TimeoutSetting.ReplenishmentOverdueKey]),
         };
     }
 

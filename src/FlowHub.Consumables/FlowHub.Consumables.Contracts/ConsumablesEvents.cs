@@ -161,6 +161,14 @@ public sealed record PermissionRefusedAgain : PermissionRetryResult
 public sealed record PlateRequestUnanswered(EventMetadata Metadata, PlateRequestId Request, StationSerialNumber Station, DeviceSerialNumber Device, int Place) : IIntegrationEvent;
 
 /// <summary>
+/// 補充を頼んでから決めた時間（既定は60分）たっても、その品種の補充が入庫されない（頼みが失われたおそれがある。画面で知らせる）。
+/// 知らせるのは、待ちはじめ（まだ入庫されていない数が 0 から増えたとき）から決めた時間がたったときに1回。
+/// </summary>
+/// <param name="Outstanding">知らせるときの、まだ入庫されていない数。</param>
+/// <param name="WaitingSince">待ちはじめた時刻。</param>
+public sealed record ReplenishmentOverdue(EventMetadata Metadata, VarietyId Variety, int Outstanding, DateTimeOffset WaitingSince) : IIntegrationEvent;
+
+/// <summary>
 /// 装置から、記録ではプレートのない置き場所についての知らせが来た（記録と食い違っている。画面で知らせる）。
 /// 装置の知らせを正とし、置き場所の設定からプレートの種類がわかれば、プレートがあるものとして記録を直す。
 /// </summary>

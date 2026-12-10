@@ -1,0 +1,139 @@
+using FlowHub.Consumables.Application;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Equipment.Contracts;
+using Microsoft.Extensions.Time.Testing;
+
+namespace FlowHub.Consumables.Tests;
+
+/// <summary>
+/// 補充を頼んでから決めた時間入庫されないときの知らせのテスト（docs/domain.md「届けるときの選び方」。2026-12-10 に決定）。
+/// </summary>
+public class ConsumablesReplenishmentWaitTests
+{
+    private static readonly StationSerialNumber Station = new("S1");
+    private static readonly ProcessTypeId Process = new("P");
+    private static readonly VarietyId VarietyA = new("A");
+    private static readonly VarietyId VarietyB = new("B");
+    private static readonly DateTimeOffset T0 = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+    private static readonly CancellationToken None = CancellationToken.None;
+
+    private sealed record Fixture(ConsumablesService Service, EventRecorder Events, FakeTimeProvider Time);
+
+    /// <summary>ステーション S1。品種 A と B はピーラー。</summary>
+    private static Fixture Setup(TimeSpan? overdueAfter = null)
+    {
+        var time = new FakeTimeProvider(T0);
+        var events = new EventRecorder();
+        var service = overdueAfter is { } after
+            ? new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new RecordingStations(), new IgnoringReplenishment(), events, time) { ReplenishmentOverdueAfter = after }
+            : ConsumablesFixture.Create(publisher: events, time: time);
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterProcessType(Process);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        return new Fixture(service, events, time);
+    }
+
+    private static async Task ArriveAsync(Fixture f, string id, VarietyId variety)
+    {
+        f.Service.RegisterExpectedArrival(new ConsumableId(id), variety);
+        await f.Service.ReportReadAtStationAsync(Station, new ConsumableId(id), None);
+    }
+
+    private static async Task AdvanceAsync(Fixture f, TimeSpan by)
+    {
+        f.Time.Advance(by);
+        await f.Service.WhenTimersIdleAsync();
+    }
+
+    private static ReplenishmentOverdue[] Overdue(Fixture f) => [.. f.Events.Published.OfType<ReplenishmentOverdue>()];
+
+    [Fact]
+    public async Task 補充を頼んでから60分入庫されなければ品種ごとに1回だけ知らせる()
+    {
+        var f = Setup();
+        await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(30));
+        await f.Service.RequestReplenishmentAsync(VarietyA, 3, None); // 待っているあいだに増えても、待ちはじめから数える
+        await f.Service.RequestReplenishmentAsync(VarietyB, 1, None);
+
+        await AdvanceAsync(f, TimeSpan.FromMinutes(29));
+        Assert.Empty(Overdue(f));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(1));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(120));
+
+        var overdue = Assert.Single(Overdue(f), o => o.Variety == VarietyA);
+        Assert.Equal((3, T0), (overdue.Outstanding, overdue.WaitingSince));
+        Assert.Equal(T0.AddMinutes(30), Assert.Single(Overdue(f), o => o.Variety == VarietyB).WaitingSince);
+    }
+
+    [Fact]
+    public async Task 決めた時間のうちに全部入庫されたら知らせない()
+    {
+        var f = Setup();
+        await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+
+        await ArriveAsync(f, "A-1", VarietyA);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(120));
+
+        Assert.Empty(Overdue(f));
+    }
+
+    [Fact]
+    public async Task 一部だけ入庫されても待ちはじめから数えて残りの数を知らせる()
+    {
+        var f = Setup();
+        await f.Service.RequestReplenishmentAsync(VarietyA, 2, None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(30));
+        await ArriveAsync(f, "A-1", VarietyA);
+
+        await AdvanceAsync(f, TimeSpan.FromMinutes(30));
+
+        Assert.Equal(1, Assert.Single(Overdue(f)).Outstanding);
+    }
+
+    [Fact]
+    public async Task 全部入庫されたあとにまた頼んだらそこから数え直す()
+    {
+        var f = Setup();
+        await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+        await ArriveAsync(f, "A-1", VarietyA);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(10));
+        await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
+
+        await AdvanceAsync(f, TimeSpan.FromMinutes(59));
+        Assert.Empty(Overdue(f));
+        await AdvanceAsync(f, TimeSpan.FromMinutes(1));
+
+        Assert.Equal(T0.AddMinutes(20), Assert.Single(Overdue(f)).WaitingSince);
+    }
+
+    [Fact]
+    public async Task 品種を消したら知らせない()
+    {
+        var f = Setup();
+        await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
+
+        await f.Service.DeleteVarietyAsync(VarietyA, None);
+        await AdvanceAsync(f, TimeSpan.FromMinutes(120));
+
+        Assert.Empty(Overdue(f));
+    }
+
+    [Fact]
+    public async Task 知らせるまでの時間を変えられる()
+    {
+        var f = Setup(overdueAfter: TimeSpan.FromMinutes(5));
+        await f.Service.RequestReplenishmentAsync(VarietyA, 1, None);
+
+        await AdvanceAsync(f, TimeSpan.FromMinutes(5));
+
+        Assert.Single(Overdue(f));
+        Assert.Equal(TimeSpan.FromMinutes(5), f.Service.ReplenishmentOverdueAfter);
+    }
+}

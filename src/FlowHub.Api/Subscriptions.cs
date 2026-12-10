@@ -46,6 +46,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new StationReportMismatchedNotifier(loggerFactory.CreateLogger<StationReportMismatchedNotifier>(), notices));
         subscriptions.Subscribe(() => new TransferPermissionRefusedNotifier(loggerFactory.CreateLogger<TransferPermissionRefusedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateRequestUnansweredNotifier(loggerFactory.CreateLogger<PlateRequestUnansweredNotifier>(), notices));
+        subscriptions.Subscribe(() => new ReplenishmentOverdueNotifier(loggerFactory.CreateLogger<ReplenishmentOverdueNotifier>(), notices));
         subscriptions.Subscribe(() => new UnrecordedPlateReportedNotifier(loggerFactory.CreateLogger<UnrecordedPlateReportedNotifier>(), notices));
         subscriptions.Subscribe(() => new PlateTransportWaitingNotifier(loggerFactory.CreateLogger<PlateTransportWaitingNotifier>(), notices));
         subscriptions.Subscribe(() => new ConsumableTransportWaitingNotifier(loggerFactory.CreateLogger<ConsumableTransportWaitingNotifier>(), notices));

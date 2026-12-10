@@ -50,7 +50,7 @@ flowchart TB
 ```
 
 - リクエストを処理したら、後始末（ためたイベントを届けて、画面へ変わった様子を送る）を、すべて `AfterWorkAsync` で行います。画面からの操作（状態を変える頼み）は、結果を先に返してから後始末をします（docs/domain.md「応答時間」）。後始末が失敗したら、ログと画面で知らせます（`AfterWorkFailures`）。イベントを受けた処理（ハンドラー）の失敗（`EventDeliveryException`）は、どの流れの、どのイベントを、どのハンドラーが処理しそこねたかを、1つずつ知らせます。自動ではやり直しません。交通整理と配車と消耗品の管理のタイマーの処理の失敗も、同じに扱います（組み立てが `AttachTimerFailures` で `AfterWorkFailures.ReportTimerFailureAsync` をつなぎ、どの処理が失敗したかを知らせます）。
-- シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、配車のタイマー（受け渡しが終わらないかの確かめ）、消耗品の管理のタイマー（プレートの応答待ち）、古い記録を消すタイマーのあとも、同じ後始末を通します（交通整理と配車と消耗品の管理には `AttachAfterBackgroundWork` でつなぎます。交通整理のタイマーの処理が失敗したときも、失敗を知らせたあとに呼ばれます）。
+- シミュレーターの通知、ワークの仮の相手の知らせ、交通整理のタイマー、配車のタイマー（受け渡しが終わらないかの確かめ）、消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）、古い記録を消すタイマーのあとも、同じ後始末を通します（交通整理と配車と消耗品の管理には `AttachAfterBackgroundWork` でつなぎます。交通整理のタイマーの処理が失敗したときも、失敗を知らせたあとに呼ばれます）。
 - 起動のとき、装置の登録（`EquipmentDatabase`）を先に開き、消耗品の管理（`ConsumablesDatabase`）とワークの管理（`WorksDatabase`。設定と、ワークの記録）に渡します。
 - 外の相手（装置・ステーション・上位システム・ワークの装置とローダー）のポートの実装は、組み立てが「外の相手の組」（`IExternalPartners`）からだけ受け取ります（下の「仮の相手」）。
 - 受け渡しの許可は、Equipment の受け渡しの窓口（`TransferDesk`）が出します。組み立ては、窓口に組の `Transfers` を渡します。今の組（`SimulatedPartners`）では `TransferGatewayRouter` で、中身がワーク（`WorkTransferContents`）ならワークの仮の相手（`WorkEquipmentSimulator`）へ、ほかは消耗品のシミュレーター（`EquipmentSimulator`）へ振り分けます。
@@ -394,11 +394,12 @@ classDiagram
 | `External:CallTimeout` | 外部との通信を待つ時間 | 10秒 |
 | `Station:PickTimeout` | ステーションが出す消耗品の ID を返すのを待つ時間 | 30秒 |
 | `Dispatching:TransferOverdueAfter` | 受け渡しが終わらないと知らせるまでの時間 | 5分 |
+| `Consumables:ReplenishmentOverdueAfter` | 補充を頼んでから、入庫されないと知らせるまでの時間（待ちはじめから数える） | 60分 |
 | `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
 | `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |
 
-- 待つ時間（`External:CallTimeout` など3つ）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面で知らせます（`TimeoutSetting`）。
+- 待つ時間（`External:CallTimeout` など4つ）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面で知らせます（`TimeoutSetting`）。
 - `Identity:` の項目のうち、ロックとパスワードの長さは、`UserLoginEndpoints` と `SetupEndpoints` が窓口を開くときに読みます。
 - 開発用の設定（`appsettings.Development.json`）は、SQLite、初期データ、起動したらスタート、ワークの入庫が2分ごと、です。
 

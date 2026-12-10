@@ -18,9 +18,14 @@ namespace FlowHub.Consumables.Application;
 /// どれもロックの中で呼ぶ。</item>
 /// </list>
 /// </remarks>
-internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistence persistence, IConsumableHistoryStore history) : IDisposable
+internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistence persistence, IConsumableHistoryStore history, ConsumablesOutbound outbound) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    private ReplenishmentWatch? _replenishmentWatch;
+
+    /// <summary>補充の待ちの見張り（まだ入庫されていない数が変わったら、ロックを外す前の後始末で知らせる）。</summary>
+    public ReplenishmentWatch ReplenishmentWatch => _replenishmentWatch ??= new ReplenishmentWatch(this, outbound);
 
     /// <summary>DB に残せたら書く、これまでの動き（<see cref="SaveOrRollBack{T}"/> のあいだだけ、ためる）。</summary>
     private List<ConsumableHistoryEntry>? _deferredHistory;
@@ -171,7 +176,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
         }
     }
 
-    /// <summary>ロックの中で変わった消耗品と補充待ちを、DB に残す。</summary>
+    /// <summary>ロックの中で変わった消耗品と補充待ちを、DB に残す。補充待ちが変わったら、補充の待ちの見張りに伝える。</summary>
     private void SaveChanged()
     {
         foreach (var id in Ledger.TakeChanged().Concat(Replenishment.TakeChangedConsumables()).Distinct())
@@ -186,10 +191,13 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
             }
         }
 
-        foreach (var outstanding in Replenishment.TakeChangedOutstanding())
+        var changedOutstanding = Replenishment.TakeChangedOutstanding();
+        foreach (var outstanding in changedOutstanding)
         {
             Persistence.SaveOutstandingReplenishment(outstanding.Variety, outstanding.Count);
         }
+
+        ReplenishmentWatch.Changed(changedOutstanding);
     }
 
     /// <summary>

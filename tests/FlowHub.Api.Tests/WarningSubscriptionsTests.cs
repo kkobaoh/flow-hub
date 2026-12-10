@@ -314,6 +314,19 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 補充が入庫されないことを警告としてログに残し画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new ReplenishmentOverdue(EventMetadata.Start("replenishment:DR-5", Time), new VarietyId("DR-5"), 3, new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.FromHours(9))));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains("DR-5", log.Message, StringComparison.Ordinal);
+        Assert.Equal("補充が入庫されません", notice.Title);
+        Assert.Contains("DR-5", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("3個", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("0 に戻す", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 寄り道させたことは選んだわけと一緒に情報としてログに残し画面では知らせない()
     {
         var (logs, notices) = await PublishAllAsync(new AgvDetoured(EventMetadata.Start("transport:7", Time), new AgvSerialNumber("AG0002"), new PanelId("SB"), "必要時刻の遅い順に選びました。"));

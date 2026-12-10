@@ -327,6 +327,24 @@ internal sealed partial class PlateRequestUnansweredNotifier(ILogger<PlateReques
     private static partial void Log(ILogger logger, string request, string station, string device, int place, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>補充を頼んでから決めた時間たっても、その品種の補充が入庫されない（待ちはじめから決めた時間がたったときに1回。頼みが失われたおそれがある）。</summary>
+internal sealed partial class ReplenishmentOverdueNotifier(ILogger<ReplenishmentOverdueNotifier> logger, INoticeBoard notices) : IEventSubscriber<ReplenishmentOverdue>
+{
+    public Task HandleAsync(ReplenishmentOverdue integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Variety.ToString(), integrationEvent.Outstanding, integrationEvent.WaitingSince, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "補充が入庫されません",
+            $"品種 {integrationEvent.Variety} の補充を頼んでから、決めた時間がたっても入庫されていません（まだ入庫されていない数：{integrationEvent.Outstanding}個）。頼みが失われたおそれがあります。上位システムを確かめてください。届かないとわかったら、ステーションの画面でその品種の待ちの数を 0 に戻すと、次の判断で足りない数をまた頼みます。",
+            NoticeAudience.WithPermission(PermissionName.ViewStation), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "品種 {Variety} の補充を頼んでから、決めた時間がたっても入庫されていません（まだ入庫されていない数 {Outstanding}、待ちはじめ {WaitingSince}）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string variety, int outstanding, DateTimeOffset waitingSince, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>置き場所に届けるプレートが、どのステーションでも作れない（足りなくなったときに1回）。</summary>
 internal sealed partial class PlateShortageNoticedNotifier(ILogger<PlateShortageNoticedNotifier> logger, INoticeBoard notices) : IEventSubscriber<PlateShortageNoticed>
 {

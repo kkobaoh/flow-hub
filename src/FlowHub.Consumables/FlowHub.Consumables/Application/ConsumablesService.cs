@@ -83,8 +83,8 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
         IDeviceRegistry? deviceRegistry = null,
         IStationRegistry? stationRegistry = null)
     {
-        _state = new ConsumablesState(timeProvider, persistence ?? NoConsumablesPersistence.Instance, history ?? NoConsumableHistory.Instance);
         _outbound = new ConsumablesOutbound(publisher, timeProvider);
+        _state = new ConsumablesState(timeProvider, persistence ?? NoConsumablesPersistence.Instance, history ?? NoConsumableHistory.Instance, _outbound);
         _stationDesk = new StationDesk(_state, _outbound, stations, transfers);
         _planning = new PlanningDesk(_state, _outbound, upstream);
         _plates = new PlateLogistics(_state, _outbound, _stationDesk, _planning, transfers, upstream);
@@ -115,6 +115,13 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     {
         get => _stationDesk.PlateAnswerTimeout;
         init => _stationDesk.PlateAnswerTimeout = value;
+    }
+
+    /// <inheritdoc cref="ReplenishmentWatch.After"/>
+    public TimeSpan ReplenishmentOverdueAfter
+    {
+        get => _state.ReplenishmentWatch.After;
+        init => _state.ReplenishmentWatch.After = value;
     }
 
     public void Dispose() => _state.Dispose();

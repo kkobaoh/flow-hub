@@ -359,11 +359,12 @@ classDiagram
 | `StatusReader` | 画面に出す様子（`ReadStatuses`、`ReadConsumables`、`ReadConfiguration`）と、これまでの動き |
 | `ManualEntries` | 在庫の手入力（登録、直す、消す）と、届ける消耗品の指名 |
 | `PlanningDesk` | 搬送計画への口（構成と消耗品の参照、不足と回収の判断、ステーションの在庫、予約、補充、待っている・詰まりの知らせ） |
-| `ConsumablesTimers` | タイマー（プレートの応答待ち）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
+| `ReplenishmentWatch` | 補充の待ちの見張り。まだ入庫されていない数が 0 から増えたら（待ちはじめ）タイマーをかけ、`ReplenishmentOverdueAfter`（既定 60分）たってもまだ残っていれば、品種ごとに1回 `ReplenishmentOverdue` を公開する。0 になったら待ちを終える。変わったことは、ロックを外す前の後始末（`ConsumablesState.SaveChanged`）から受け取る。起動のときに戻した数にはタイマーをかけない（再起動のときの扱いは確認待ち） |
+| `ConsumablesTimers` | タイマー（プレートの応答待ち、補充の待ち）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
 
 - `ConsumablesSubscriptions`（`Subscriptions.cs`）：購読の登録。購読するのは、配車の `TransferPermissionRequested`・`TransportCanceled` と、Equipment の `TransferReported` です。
 - `ConfigurationOutcome`：構成を変えた結果（ふつうの結果か、登録とのずれが残ったか）を、ロックの中から後始末へ渡す型です。
-- 設定できる時間：`ExternalCallTimeout`（外への通信。既定 10秒）、`PickTimeout`（ステーションが ID を返すまで。既定 30秒）、`PlateAnswerTimeout`（プレートの応答がないと知らせるまで。既定 5分）。
+- 設定できる時間：`ExternalCallTimeout`（外への通信。既定 10秒）、`PickTimeout`（ステーションが ID を返すまで。既定 30秒）、`PlateAnswerTimeout`（プレートの応答がないと知らせるまで。既定 5分）、`ReplenishmentOverdueAfter`（補充が入庫されないと知らせるまで。既定 60分）。
 
 ### Domain（`FlowHub.Consumables/Domain`）
 
@@ -404,6 +405,7 @@ classDiagram
 | `ExternalCallFailed` | 外への通信が失敗した、時間切れになった |
 | `StationPickFailed` | ステーションが、届けられる ID を返さなかった |
 | `PlateRequestUnanswered` | 頼んだプレートの応答が、決まった時間なかった |
+| `ReplenishmentOverdue` | 補充を頼んでから、決まった時間たっても入庫されない（品種ごとに、待ちはじめから1回） |
 | `ConsumableTransportWaiting`、`PlateTransportWaiting`、`PlateShortageNoticed`、`StockerJammed` | 搬送を頼めずに待っている、作れない、詰まっている（基本の原則5） |
 | `DeviceRegistrationDiverged`、`StationRegistrationDiverged` | 登録と消耗品の設定が、ずれたまま残った |
 

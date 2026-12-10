@@ -20,6 +20,9 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間の設定のキー（既定 5分）。</summary>
     public const string TransferOverdueKey = "Dispatching:TransferOverdueAfter";
 
+    /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間の設定のキー（既定 60分）。</summary>
+    public const string ReplenishmentOverdueKey = "Consumables:ReplenishmentOverdueAfter";
+
     /// <summary>タイマーで待てる一番長い時間（<see cref="CancellationTokenSource"/> が受け付ける上限）。</summary>
     private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
@@ -37,6 +40,10 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting TransferOverdue(string? written) => Parse(TransferOverdueKey, TimeSpan.FromMinutes(5), "受け渡しが {0} 秒を過ぎても終わらなければ知らせます", written);
+
+    /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting ReplenishmentOverdue(string? written) => Parse(ReplenishmentOverdueKey, TimeSpan.FromMinutes(60), "補充を頼んでから {0} 秒たっても入庫されなければ知らせます", written);
 
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);
