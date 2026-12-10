@@ -31,6 +31,9 @@ public sealed class WorkPlanningService(
     /// <summary>頼んだ搬送と、運んでいるワーク（まだ完了も取りやめもしていないもの）。</summary>
     private readonly Dictionary<TransportId, WorkId> _trips = [];
 
+    /// <summary>取りやめを頼んで、まだ頼んだ搬送の記録に残っている搬送（同じ取りやめを重ねて頼まない）。</summary>
+    private readonly HashSet<TransportId> _cancelRequested = [];
+
     /// <summary>頼めずに待っていることを知らせたワークと、そのわけ（待たなくなったら忘れ、また知らせられるようにする）。</summary>
     private readonly Dictionary<WorkId, WorkTransportWaitingReason> _noticed = [];
 
@@ -147,7 +150,7 @@ public sealed class WorkPlanningService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            work = _trips.Remove(canceled.Transport, out var found) ? found : null;
+            work = ForgetTrip(canceled.Transport);
         }
         finally
         {
@@ -172,7 +175,7 @@ public sealed class WorkPlanningService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _trips.Remove(completed.Transport);
+            ForgetTrip(completed.Transport);
         }
         finally
         {
@@ -183,6 +186,8 @@ public sealed class WorkPlanningService(
     /// <summary>
     /// ワークが記録から外れた（ローダーから取り出された、人が取り除いた）。そのワークの搬送を頼んでいて、まだ積んでいなければ、取りやめる
     /// （AGV が受け取りに向かっている途中でも。docs/domain.md「ローダーと入出庫」）。積んだあと（AGV の中）は、取りやめない。
+    /// 頼んだ搬送の記録は、取りやめられたときだけ消す。取りやめの途中・最後まで終える・取りやめられないときは残し、取りやめか完了の知らせで消す。
+    /// 取りやめを頼んだ搬送には、重ねて頼まない（頼めなかった・例外のときは、次の知らせでまた頼める）。
     /// </summary>
     public async Task OnWorkRemovedAsync(WorkRemoved removed, CancellationToken cancellationToken)
     {
@@ -197,9 +202,9 @@ public sealed class WorkPlanningService(
         try
         {
             transport = _trips.FirstOrDefault(t => t.Value == removed.Work).Key;
-            if (transport is not null)
+            if (transport is not null && !_cancelRequested.Add(transport))
             {
-                _trips.Remove(transport);
+                transport = null; // もう取りやめを頼んだ
             }
         }
         finally
@@ -207,10 +212,48 @@ public sealed class WorkPlanningService(
             _gate.Release();
         }
 
-        // 取りやめは、ロックの外で頼む（取りやめの知らせを受けて、この窓口が呼ばれるため）
-        if (transport is not null)
+        if (transport is null)
         {
-            await dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // 取りやめは、ロックの外で頼む（取りやめの知らせを受けて、この窓口が呼ばれるため）
+        TransportCancelResult result;
+        try
+        {
+            result = await dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 取りやめを頼めなかった：頼んだ搬送の記録は残したまま、印だけを外す（次の知らせで、また頼める）
+            await LockedAsync(() => _cancelRequested.Remove(transport)).ConfigureAwait(false);
+            throw;
+        }
+
+        if (result == TransportCancelResult.Canceled)
+        {
+            await LockedAsync(() => ForgetTrip(transport)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>頼んだ搬送の記録と、取りやめを頼んだ印を消す（ロックの中で呼ぶ）。運んでいたワーク（記録になければ null）を返す。</summary>
+    private WorkId? ForgetTrip(TransportId transport)
+    {
+        _cancelRequested.Remove(transport);
+        return _trips.Remove(transport, out var work) ? work : null;
+    }
+
+    /// <summary>ロックを取って、状態を変える（通信はしない）。</summary>
+    private async Task LockedAsync(Action change)
+    {
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 

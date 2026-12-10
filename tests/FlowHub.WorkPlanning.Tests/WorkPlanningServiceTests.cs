@@ -149,6 +149,48 @@ public class WorkPlanningServiceTests
         Assert.Empty(f.Service.ActiveTrips());
     }
 
+    [Theory]
+    [InlineData(TransportCancelResult.Canceling)]
+    [InlineData(TransportCancelResult.Completing)]
+    [InlineData(TransportCancelResult.NotCancelable)]
+    public async Task ワークを取り出したとき取りやめられなかった搬送は頼んだ搬送の記録に残し取りやめを重ねて頼まない(TransportCancelResult answer)
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        f.Dispatching.CancelResult = answer;
+        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+
+        await f.Service.OnWorkRemovedAsync(Removed(), Token);
+        await f.Service.OnWorkRemovedAsync(Removed(), Token); // 同じ知らせが重なって届いた
+
+        Assert.Equal([id], f.Dispatching.Canceled);
+        Assert.Equal([id], f.Service.ActiveTrips().Keys); // 取りやめ・完了の知らせで消す
+        await f.Service.OnTransportCompletedAsync(new TransportCompleted(EventMetadata.Start("x", f.Time), id, WorkTransports.Requester), Token);
+        Assert.Empty(f.Service.ActiveTrips());
+    }
+
+    [Fact]
+    public async Task ワークを取り出したとき取りやめを頼めなかった搬送は記録に残し次の知らせでまた頼む()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        f.Dispatching.CancelResult = null;
+        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+
+        await Assert.ThrowsAsync<IOException>(() => f.Service.OnWorkRemovedAsync(Removed(), Token));
+        Assert.Equal([id], f.Service.ActiveTrips().Keys);
+
+        f.Dispatching.CancelResult = TransportCancelResult.Canceled;
+        await f.Service.OnWorkRemovedAsync(Removed(), Token);
+
+        Assert.Equal([id, id], f.Dispatching.Canceled);
+        Assert.Empty(f.Service.ActiveTrips());
+    }
+
     [Fact]
     public async Task 頼んだ搬送が完了したら頼んだ搬送の記録を消しほかの要求元の完了は扱わない()
     {

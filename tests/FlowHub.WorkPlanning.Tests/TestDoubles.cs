@@ -64,10 +64,13 @@ internal sealed class FakeDispatching : IDispatchingService
 
     public List<TransportId> Canceled { get; } = [];
 
+    /// <summary>取りやめを頼まれたときに返す結果（null なら、例外にする）。</summary>
+    public TransportCancelResult? CancelResult { get; set; } = TransportCancelResult.Canceled;
+
     public Task<TransportCancelResult> CancelAsync(TransportId id, CancellationToken cancellationToken)
     {
         Canceled.Add(id);
-        return Task.FromResult(TransportCancelResult.Canceled);
+        return CancelResult is { } result ? Task.FromResult(result) : throw new IOException("取りやめを頼めません。");
     }
 
     public TransferReadiness TransferReadinessOf(TransportId id) => throw new NotSupportedException();
