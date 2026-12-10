@@ -346,7 +346,7 @@ classDiagram
 - イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEventBus` は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
 - 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外して積んだままかを覚える `AgvLedger.FinishTransport`。積んだままなら、積んだまま止まった AGV として、そのものを積んだ搬送で覚え、積んでいなければ、その AGV を指す覚えをすべて消す。交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
 - 割り当てのあとは、いつも `NoticeUnassignableAsync` で、運べる AGV がいない搬送を確かめます。
-- マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapStore.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。公開の処理そのものは、ロックの外で行います。
+- マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapStore.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。マップをまだ公開していないときのスタートは、`MapNotPublished` で断ります（どれも状態を変えません）。公開の処理そのものは、ロックの外で行います。
 
 ### メモリーに持つ状態
 

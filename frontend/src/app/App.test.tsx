@@ -721,6 +721,18 @@ describe('App', () => {
     expect(container.textContent).toContain('マップの編集で直して、公開し直してからスタートしてください。');
   });
 
+  it('マップを公開する前でスタートを断られたらマップを公開するよう案内する', async () => {
+    const link = connected();
+    const { container } = render(<App link={link} />);
+    act(() => link.emitSystemStatus({ version: 2, state: 'stopped' }));
+    link.respondWith('mapNotPublished');
+    click(buttonByText(runSwitch(container), 'スタート'));
+    await act(async () => click(buttonByText(container.querySelector('[role="alertdialog"]')!, 'スタートする')));
+    expect(container.textContent).toContain('マップを公開してください。');
+    expect(container.textContent).toContain('マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。');
+    expect(link.sent).toEqual(['start']);
+  });
+
   it('送れなかったら（応答がない・断られた）、メッセージで知らせる', async () => {
     const link = connected();
     link.respondWith('failed');

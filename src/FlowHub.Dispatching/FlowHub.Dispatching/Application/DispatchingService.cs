@@ -363,6 +363,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// <summary>
     /// 運転状態をスタートにする。一時停止していた搬送を続きから進め、待ち行列の搬送を割り当て、充電を待っていた AGV を充電ポートへ向かわせる。
     /// <see cref="OperationStarted"/> で知らせる（搬送計画が、不足と回収の判断を1回行う）。すでにスタートなら何もしない。
+    /// マップを公開する前、公開している途中、今の版が今の決まりに合わないあいだは、状態を変えずに断る。
     /// </summary>
     public Task<OperationStartResult> StartAsync(CancellationToken cancellationToken)
     {
@@ -382,6 +383,12 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             if (_running)
             {
                 return OperationStartResult.Accepted;
+            }
+
+            // マップを公開する前は、状態を変えずに断る（公開するのを待つ）
+            if (_mapStore.Current is not PublishedMap)
+            {
+                return OperationStartResult.MapNotPublished;
             }
 
             // 今の版が、今の検証の決まりに合わないあいだは、動かさない（人が直して公開し直すのを待つ。基本の原則2）

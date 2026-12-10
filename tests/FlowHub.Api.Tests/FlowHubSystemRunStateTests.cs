@@ -87,6 +87,19 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task マップを公開する前のスタートはHTTPで断りを返し停止のまま()
+    {
+        var system = await StartAsync(); // マップを公開していない
+        var client = await ServeSignedInScreenAsync(system);
+
+        using var started = await Send("/system/start", "{}", await FormToken("/identity/user/session"));
+
+        Assert.Equal(HttpStatusCode.Conflict, started.StatusCode);
+        Assert.Equal("mapNotPublished", (string?)JsonNode.Parse(await started.Content.ReadAsStringAsync(Token))!["result"]);
+        Assert.Equal("stopped", await StatusAsync(client));
+    }
+
+    [Fact]
     public async Task HTTPで搬送を取りやめられる()
     {
         await SeedAsync(trafficAgvs: [Agv1], dispatchingAgvs: [Agv1]);

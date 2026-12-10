@@ -72,6 +72,7 @@ const commandForbidden = {
 const START_REFUSED: Readonly<Record<StartRefusal, { readonly title: string; readonly detail: string }>> = {
   mapPublishing: { title: 'マップを公開中です。', detail: '公開後にもう一度スタートしてください。' },
   mapNeedsRepublish: { title: '公開中のマップが、今の決まりに合いません。', detail: 'マップの編集で直して、公開し直してからスタートしてください。' },
+  mapNotPublished: { title: 'マップを公開してください。', detail: 'マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。' },
 };
 
 

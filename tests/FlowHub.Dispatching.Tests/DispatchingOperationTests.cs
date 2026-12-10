@@ -162,6 +162,37 @@ public class DispatchingOperationTests
         Assert.True(service.IsRunning);
     }
 
+    // ---- マップを公開する前のスタート ----
+
+    /// <summary>まだマップを公開していないマップ置き場。</summary>
+    private sealed class UnpublishedMapStore : IMapStore
+    {
+        public IReadOnlyList<MapValidationError> CurrentProblems => [];
+
+        public CurrentMap Current => CurrentMap.NotPublished;
+
+        public int CurrentVersion => 0;
+
+        public CarrierHeightState CarrierHeightOf(PanelId panel) => throw new NotSupportedException("マップがありません。");
+
+        public void SetCarrierHeight(PanelId panel, int heightMm, DateTimeOffset setAt) => throw new NotSupportedException("マップがありません。");
+    }
+
+    [Fact]
+    public async Task マップを公開する前は運転をスタートさせず状態を変えない()
+    {
+        var traffic = new FakeTraffic();
+        var events = new RecordingPublisher();
+        using var service = new DispatchingService(traffic, new UnpublishedMapStore(), events, new FakeTimeProvider(Now));
+        await service.StopAsync(None);
+        var evacuationChanges = traffic.EvacuationChanges.Count;
+
+        Assert.Equal(OperationStartResult.MapNotPublished, await service.StartAsync(None));
+        Assert.False(service.IsRunning);
+        Assert.Empty(events.Of<OperationStarted>());
+        Assert.Equal(evacuationChanges, traffic.EvacuationChanges.Count); // どかす動きも止めたまま
+    }
+
     // ---- 停止中のマップの公開 ----
 
     [Fact]

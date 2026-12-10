@@ -8,14 +8,14 @@ export type Rejection = 'forbidden' | 'notFound' | 'invalid';
 
 /**
  * 画面からの操作の結果。応答がない・思わない応答のときは failed（やり直さない）。断られたときは、そのわけ（Rejection）。
- * スタートは、わけを付けて断られることがある（マップを公開中、公開中のマップが今の検証の決まりに合わない）。
+ * スタートは、わけを付けて断られることがある（マップを公開中、公開中のマップが今の検証の決まりに合わない、マップをまだ公開していない）。
  */
 export type CommandResult = 'ok' | 'failed' | 'forbidden' | StartRefusal;
 
 /** スタートを断られたわけ。 */
-export type StartRefusal = 'mapPublishing' | 'mapNeedsRepublish';
+export type StartRefusal = 'mapPublishing' | 'mapNeedsRepublish' | 'mapNotPublished';
 
-const START_REFUSALS: readonly StartRefusal[] = ['mapPublishing', 'mapNeedsRepublish'];
+const START_REFUSALS: readonly StartRefusal[] = ['mapPublishing', 'mapNeedsRepublish', 'mapNotPublished'];
 
 /** 入力の誤り（400）で断られたときの知らせ。サーバーは何も変えていない。 */
 export function invalidText(check = '表示を確かめてください。'): string {

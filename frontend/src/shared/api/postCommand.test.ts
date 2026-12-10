@@ -68,6 +68,12 @@ describe('postCommand', () => {
     await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('mapNeedsRepublish');
   });
 
+  it('マップを公開する前でスタートを断られたら理由を返す', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
+      .mockResolvedValueOnce(Response.json({ result: 'mapNotPublished' }, { status: 409 })));
+    await expect(postCommand('', '/system/start', 10_000)).resolves.toBe('mapNotPublished');
+  });
+
   it('スタートを知らないわけで断られたら failed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' }))
       .mockResolvedValueOnce(Response.json({ result: 'somethingElse' }, { status: 409 })));
