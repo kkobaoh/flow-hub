@@ -121,4 +121,40 @@ public class DispatchingInterruptedTests
         await service.CancelInterruptedAsync(id, None);
         Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
     }
+
+    [Fact]
+    public async Task 受け渡しの途中で中断した搬送にあとから完了が届いたら受け渡しは済んだとして食い違いにせずやり直せる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+
+        await service.ReportTransferCompletedAsync(id, None);
+
+        Assert.Empty(events.Of<TransportReportMismatched>());
+        Assert.Equal(AssignedTransportStage.Interrupted, Assert.Single(service.ListAssignments()).Stage);
+        Assert.Equal(InterruptedTransportResult.Resumed, await service.RetryInterruptedAsync(id, None));
+        Assert.Equal([Agv], traffic.Raises); // キャリアを上げてから、搬送先へ向かう
+    }
+
+    [Fact]
+    public async Task 受け渡しの途中で中断した搬送にあとから完了が届いたら取りやめても所在不明にしない()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+        await service.ReportTransferCompletedAsync(id, None);
+
+        await service.CancelInterruptedAsync(id, None);
+
+        var canceled = Assert.Single(events.Of<TransportCanceled>());
+        Assert.Equal((true, false), (canceled.Loaded, canceled.CargoLost)); // 積んだまま止まった
+        Assert.True(service.IsLoaded(Agv));
+    }
 }

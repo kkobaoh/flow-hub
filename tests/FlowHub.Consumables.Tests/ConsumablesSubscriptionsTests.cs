@@ -5,6 +5,7 @@ using FlowHub.Consumables.Application;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.Traffic.Contracts;
 using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Consumables.Tests;
@@ -79,6 +80,21 @@ public class ConsumablesSubscriptionsTests
 
         Assert.Equal(new OnAgv(Transport1), service.GetConsumable(C1).Location);
         Assert.Equal([Transport1], dispatching.TransferCompleted);
+    }
+
+    [Fact]
+    public async Task 中断のあとに完了が届いた搬送の取りやめは配車が所在不明と言わなければ所在不明にしない()
+    {
+        var (service, _) = await GrantedAsync();
+        using var disposing = service;
+        await new TransferReportedSubscriber(service).HandleAsync(Reported(ConsumablesService.Requester, new ConsumablesTransferred([C1])), CancellationToken.None);
+
+        // 配車は、受け渡しは済んだと記録したので、積んだまま止まったとして取りやめを知らせる（所在不明ではない）
+        await new TransportCanceledSubscriber(service).HandleAsync(
+            new TransportCanceled(EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: false),
+            CancellationToken.None);
+
+        Assert.Equal(new OnAgv(Transport1), service.GetConsumable(C1).Location);
     }
 
     [Fact]

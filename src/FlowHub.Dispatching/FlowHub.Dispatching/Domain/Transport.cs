@@ -67,6 +67,9 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>停止で動かした止める先に着いた（段階は変えず、何も頼まない）。</summary>
     private static readonly TransportEventResult Parked = new(true, []);
 
+    /// <summary>中断しているあいだに届いた受け渡しの完了を記録した（段階と合う知らせ。中断したままなので、何も頼まない）。</summary>
+    private static readonly TransportEventResult RecordedWhileInterrupted = new(true, []);
+
     /// <summary>運転状態の停止で、AGV を動かした止める先。動かしていなければ null。</summary>
     private PanelId? _parkedAt;
 
@@ -84,7 +87,7 @@ internal sealed class Transport(TransportId id, TransportRequest request)
     /// <summary>搬送先で受け渡しを終えた（降ろした）。</summary>
     private bool _unloaded;
 
-    /// <summary>受け渡しの途中（許可を頼んで、完了の通知がまだ）に中断した。やり直せない。</summary>
+    /// <summary>受け渡しの途中（許可を頼んで、完了の通知がまだ）に中断した。やり直せない。あとから完了が届いたら解く。</summary>
     private bool _interruptedDuringTransfer;
 
     /// <summary>急ぎの搬送のために、AGV を外されたことがある（もう外さない）。</summary>
@@ -190,7 +193,10 @@ internal sealed class Transport(TransportId id, TransportRequest request)
         _ => Ignored,
     };
 
-    /// <summary>受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。</summary>
+    /// <summary>
+    /// 受け渡しの相手が、受け渡しを終えた（消耗品の管理から）。受け渡しの途中で中断していたら、完了を正として受け渡しは済んだと記録し、
+    /// 「受け渡しの途中で中断した」を解く（中断したまま。やり直せて、取りやめても所在不明にしない。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// </summary>
     public TransportEventResult OnTransferCompleted()
     {
         switch (Stage)
@@ -201,6 +207,21 @@ internal sealed class Transport(TransportId id, TransportRequest request)
             case TransportStage.TransferringAtDestination:
                 _unloaded = true;
                 return MoveTo(TransportStage.RaisingAtDestination);
+            case TransportStage.Interrupted when _interruptedDuringTransfer:
+                switch (InterruptedAt)
+                {
+                    case TransportStage.TransferringAtSource:
+                        _loaded = true;
+                        break;
+                    case TransportStage.TransferringAtDestination:
+                        _unloaded = true;
+                        break;
+                    default:
+                        throw new InvalidOperationException($"搬送 {Id} は受け渡しの途中で中断した覚えがあるのに、中断した段階が受け渡しではありません（{InterruptedAt}）。");
+                }
+
+                _interruptedDuringTransfer = false;
+                return RecordedWhileInterrupted;
             default:
                 return Ignored;
         }

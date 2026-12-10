@@ -208,6 +208,56 @@ public class InterruptedTransportTests
         Assert.Equal([new NotifyCompleted(transport.Id)], outcome.Actions);
     }
 
+    // ---- 受け渡しの途中で中断したあとに届いた完了（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-10 に決定） ----
+
+    [Fact]
+    public void 積み込みの途中で中断したあとに完了が届いたら積んだと記録して搬送先へ向かうところからやり直せる()
+    {
+        var transport = InterruptedAfter(ToSourceTransfer);
+
+        var completed = transport.OnTransferCompleted();
+
+        Assert.True(completed.Accepted);
+        Assert.Empty(completed.Actions); // 中断したままなので、何も頼まない
+        Assert.Equal(TransportStage.Interrupted, transport.Stage);
+        Assert.False(transport.InterruptedDuringTransfer);
+
+        var retried = transport.Retry(carrierRaised: false);
+        Assert.Equal(InterruptedTransportResult.Resumed, retried.Result);
+        Assert.Equal([new RaiseCarrier(Agv)], retried.Actions);
+        Assert.Equal([new MoveAgv(Agv, Device.Panel)], transport.OnCarrierRaised().Actions);
+    }
+
+    [Fact]
+    public void 積み込みの途中で中断したあとに完了が届いたら取りやめても所在不明にせず積んだまま止まったとする()
+    {
+        var transport = InterruptedAfter(ToSourceTransfer);
+        transport.OnTransferCompleted();
+
+        Assert.Equal([new NotifyCanceled(transport.Id, Agv, Loaded: true, CargoLost: false)], transport.CancelInterrupted().Actions);
+    }
+
+    [Fact]
+    public void 降ろしの途中で中断したあとに完了が届いたら降ろし終えたと記録して取りやめても完了にする()
+    {
+        var transport = InterruptedAfter(ToDestinationTransfer);
+
+        Assert.True(transport.OnTransferCompleted().Accepted);
+        var outcome = transport.CancelInterrupted();
+
+        Assert.Equal(InterruptedTransportResult.Completed, outcome.Result);
+        Assert.Equal([new NotifyCompleted(transport.Id)], outcome.Actions);
+    }
+
+    [Fact]
+    public void 受け渡しの途中でないところで中断した搬送に届いた完了は段階と合わない()
+    {
+        var transport = InterruptedAfter(t => t.OnArrived(Station.Panel)); // キャリアを下げている途中
+
+        Assert.False(transport.OnTransferCompleted().Accepted);
+        Assert.Equal([new NotifyCanceled(transport.Id, Agv, Loaded: false)], transport.CancelInterrupted().Actions);
+    }
+
     [Fact]
     public void 中断していない搬送はこの取りやめで取りやめられない()
     {
