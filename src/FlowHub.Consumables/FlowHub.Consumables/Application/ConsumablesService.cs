@@ -119,6 +119,22 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
 
     public void Dispose() => _state.Dispose();
 
+    // ---- タイマー（ConsumablesTimers） ----
+
+    /// <summary>
+    /// タイマーの処理（プレートの応答待ち、補充の待ち）で起きた例外を渡す口をつなぐ（組み立てが、ログと画面で知らせる処理を渡す。自動ではやり直さない）。
+    /// </summary>
+    /// <param name="onFailure">どの処理か（人が読む名前）と、起きた例外を受け取る。</param>
+    public void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _state.Timers.AttachFailures(onFailure);
+
+    /// <summary>
+    /// タイマーなど、リクエストの外で状態を変えたあとに呼ぶ後始末をつなぐ（組み立てが、イベントを届ける処理を渡す）。
+    /// </summary>
+    public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterWork) => _state.Timers.AttachAfterBackgroundWork(afterWork);
+
+    /// <summary>今走っているタイマーの処理が、すべて終わるまで待つ（テストや、時刻を手で進めるシミュレーションのため）。</summary>
+    public Task WhenTimersIdleAsync() => _state.Timers.WhenIdleAsync();
+
     // ---- 構成の読み込みと編集（ConfigurationEditor） ----
 
     /// <inheritdoc cref="ConfigurationEditor.LoadConfiguration"/>

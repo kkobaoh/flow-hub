@@ -34,6 +34,9 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>消耗品のこれまでの動きの保存先。</summary>
     public IConsumableHistoryStore History { get; } = history;
 
+    /// <summary>タイマー（プレートの応答待ち、補充の待ち）の、時間が過ぎたときの処理を走らせる包み。</summary>
+    public ConsumablesTimers Timers { get; } = new(time);
+
     /// <summary>構成（加工の種類、プレートの種類、消耗品の種類、品種、装置、ステーション、ストッカーの設定）。互いの決まりは構成が確かめる。</summary>
     public ConsumablesCatalog Catalog { get; } = new();
 

@@ -33,6 +33,15 @@ public class ConsumablesPlateRequestTests
         var upstream = new RecordingUpstream();
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(stations: stations, upstream: upstream, publisher: events, time: time);
+        return Setup(service, time, stations, upstream, events);
+    }
+
+    /// <summary>渡した窓口に、<see cref="Setup()"/> と同じ構成を登録する。</summary>
+    private static Fixture Setup(ConsumablesService service, FakeTimeProvider time, RecordingStations? stations = null, RecordingUpstream? upstream = null, EventRecorder? events = null)
+    {
+        stations ??= new RecordingStations();
+        upstream ??= new RecordingUpstream();
+        events ??= new EventRecorder();
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         service.RegisterStation(new StationLayout(Near, new PanelId("P1"), [ConsumableKind.Cutter]));
         service.RegisterStation(new StationLayout(Far, new PanelId("P2"), [ConsumableKind.Cutter]));
@@ -153,6 +162,60 @@ public class ConsumablesPlateRequestTests
 
         var unanswered = Assert.Single(f.Events.Published.OfType<PlateRequestUnanswered>());
         Assert.Equal((first, Near, Device, 1), (unanswered.Request, unanswered.Station, unanswered.Device, unanswered.Place));
+    }
+
+    [Fact]
+    public async Task 応答待ちの時間が過ぎて知らせたら後始末を呼ぶ()
+    {
+        var f = Setup();
+        var afterWork = 0;
+        f.Service.AttachAfterBackgroundWork(_ =>
+        {
+            afterWork++;
+            return Task.CompletedTask;
+        });
+        Stock(f, Near, CutterA, "A-1");
+        await f.Service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
+        await SetAsync(f, (1, CutterA, 1));
+        await f.Service.RequestPlatesAsync(Near, [Need(f, 1)], None);
+
+        f.Time.Advance(TimeSpan.FromMinutes(5));
+        await f.Service.WhenTimersIdleAsync();
+
+        Assert.Single(f.Events.Published.OfType<PlateRequestUnanswered>());
+        Assert.Equal(1, afterWork);
+    }
+
+    [Fact]
+    public async Task 応答待ちのタイマーの処理が失敗したら失敗を知らせる口へ渡し後始末を呼ぶ()
+    {
+        var time = new FakeTimeProvider(T0);
+        var service = ConsumablesFixture.Create(publisher: new FailingPublisher<PlateRequestUnanswered>(), time: time);
+        var f = Setup(service, time);
+        var failures = new List<(string Work, Exception Exception)>();
+        var afterWork = 0;
+        service.AttachTimerFailures((work, exception) =>
+        {
+            failures.Add((work, exception));
+            return Task.CompletedTask;
+        });
+        service.AttachAfterBackgroundWork(_ =>
+        {
+            afterWork++;
+            return Task.CompletedTask;
+        });
+        Stock(f, Near, CutterA, "A-1");
+        await service.ReportEmptyPlatesAsync(Near, Plate, 1, ReportNumbers.Next(), None);
+        await SetAsync(f, (1, CutterA, 1));
+        var id = Assert.Single(await service.RequestPlatesAsync(Near, [Need(f, 1)], None));
+
+        time.Advance(TimeSpan.FromMinutes(5));
+        await service.WhenTimersIdleAsync();
+
+        var failure = Assert.Single(failures);
+        Assert.Contains($"plate:{id}", failure.Work, StringComparison.Ordinal);
+        Assert.IsType<InvalidOperationException>(failure.Exception);
+        Assert.Equal(1, afterWork);
     }
 
     [Fact]

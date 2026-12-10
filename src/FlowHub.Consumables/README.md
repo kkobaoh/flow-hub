@@ -359,6 +359,7 @@ classDiagram
 | `StatusReader` | 画面に出す様子（`ReadStatuses`、`ReadConsumables`、`ReadConfiguration`）と、これまでの動き |
 | `ManualEntries` | 在庫の手入力（登録、直す、消す）と、届ける消耗品の指名 |
 | `PlanningDesk` | 搬送計画への口（構成と消耗品の参照、不足と回収の判断、ステーションの在庫、予約、補充、待っている・詰まりの知らせ） |
+| `ConsumablesTimers` | タイマー（プレートの応答待ち）の、時間が過ぎたときの処理を走らせる包み。交通整理・配車のタイマーと同じ扱いで、何かをしたら組み立てがつないだ後始末（`AttachAfterBackgroundWork`）を呼び、例外は組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理かを添えて渡してから後始末を呼ぶ（自動ではやり直さない）。走っている処理は `WhenTimersIdleAsync` で待てる |
 
 - `ConsumablesSubscriptions`（`Subscriptions.cs`）：購読の登録。購読するのは、配車の `TransferPermissionRequested`・`TransportCanceled` と、Equipment の `TransferReported` です。
 - `ConfigurationOutcome`：構成を変えた結果（ふつうの結果か、登録とのずれが残ったか）を、ロックの中から後始末へ渡す型です。

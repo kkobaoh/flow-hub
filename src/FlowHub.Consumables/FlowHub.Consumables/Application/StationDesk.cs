@@ -536,7 +536,7 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
     private void StartAnswerTimer(PlateRequestRecord record)
     {
         var due = record.RequestedAt + PlateAnswerTimeout - state.Time.GetUtcNow();
-        _plateTimers[record.Id] = state.Time.CreateTimer(_ => _ = OnPlateUnansweredAsync(record.Id), null, due < TimeSpan.Zero ? TimeSpan.Zero : due, Timeout.InfiniteTimeSpan);
+        _plateTimers[record.Id] = state.Timers.Start($"プレートの応答待ちの確かめ（plate:{record.Id}）", due, () => OnPlateUnansweredAsync(record.Id));
     }
 
     private void StopAnswerTimer(PlateRequestId request)
@@ -548,7 +548,8 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
     }
 
     /// <summary>応答もできた知らせもないまま、決まった時間がたった。まだ応答を待っていれば、1回だけ画面で知らせる。</summary>
-    private async Task OnPlateUnansweredAsync(PlateRequestId request)
+    /// <returns>知らせたか（後始末が要るか）。</returns>
+    private async Task<bool> OnPlateUnansweredAsync(PlateRequestId request)
     {
         var record = await state.LockedAsync(() =>
         {
@@ -558,12 +559,15 @@ internal sealed class StationDesk(ConsumablesState state, ConsumablesOutbound ou
             return change is PlateRequestChange.Saved saved ? saved.Record : null;
         }, CancellationToken.None).ConfigureAwait(false);
 
-        if (record is not null)
+        if (record is null)
         {
-            await outbound.PublishAsync(
-                new PlateRequestUnanswered(EventMetadata.Start($"plate:{request}", state.Time), request, record.Station, record.Device, record.Place),
-                CancellationToken.None).ConfigureAwait(false);
+            return false;
         }
+
+        await outbound.PublishAsync(
+            new PlateRequestUnanswered(EventMetadata.Start($"plate:{request}", state.Time), request, record.Station, record.Device, record.Place),
+            CancellationToken.None).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>起動したときに、頼んだプレートを戻す（応答待ちのタイマーは、頼んだ時刻から数え続ける）。</summary>

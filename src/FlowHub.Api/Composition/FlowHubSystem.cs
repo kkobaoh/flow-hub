@@ -235,13 +235,16 @@ internal sealed partial class FlowHubSystem : IDisposable
         partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workSettings, system.AfterWorkAsync));
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直しなど）と、配車のタイマー（受け渡しが終わらないかの確かめ）のあとも、後始末をする
+        // 消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）のあとも同じ
         traffic.AttachAfterBackgroundWork(system.AfterWorkAsync);
         dispatching.AttachAfterBackgroundWork(system.AfterWorkAsync);
+        consumables.AttachAfterBackgroundWork(system.AfterWorkAsync);
 
-        // 交通整理と配車のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
+        // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
         Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
         traffic.AttachTimerFailures(ReportTimerFailureAsync);
         dispatching.AttachTimerFailures(ReportTimerFailureAsync);
+        consumables.AttachTimerFailures(ReportTimerFailureAsync);
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);

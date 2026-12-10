@@ -158,6 +158,15 @@ internal sealed class EventRecorder : IEventPublisher
     }
 }
 
+/// <summary>その種類のイベントを公開しようとすると失敗する（ほかは捨てる）。</summary>
+internal sealed class FailingPublisher<TFailing> : IEventPublisher
+    where TFailing : IIntegrationEvent
+{
+    public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent =>
+        integrationEvent is TFailing ? throw new InvalidOperationException("公開に失敗しました（テスト）。") : Task.CompletedTask;
+}
+
 /// <summary>公開したイベントを捨てる。</summary>
 internal sealed class IgnoringPublisher : IEventPublisher
 {
