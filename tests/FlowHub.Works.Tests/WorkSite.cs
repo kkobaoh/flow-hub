@@ -4,6 +4,7 @@ using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 using Microsoft.Extensions.Time.Testing;
 
 namespace FlowHub.Works.Tests;

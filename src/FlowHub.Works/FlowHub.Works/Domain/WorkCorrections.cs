@@ -57,4 +57,34 @@ internal static class WorkCorrections
             _ => throw new ArgumentException($"直す所在として扱えません（{location}）。", nameof(location)),
         };
     }
+
+    /// <summary>
+    /// 異常のワークの所在と終わった工程の数を直す（<see cref="Check"/> で確かめる）。直したら、形を所在に合わせ、待ち始めた時刻を今にし、
+    /// 予約を解く（知らせは、ほかのワークが使える。レシピの続きから運ぶ）。
+    /// </summary>
+    public static LedgerDecision<LocationCorrectionResult> Correct(
+        WorkLedgerSnapshot current, WorkId work, WorkLocation location, int completedSteps, WorkSettingsView settings, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(settings);
+        var (result, form) = Check(current.Find(work), location, completedSteps, settings.Devices, settings.Loaders);
+        if (result != LocationCorrectionResult.Corrected)
+        {
+            return LedgerDecision.Unchanged(result, current);
+        }
+
+        var record = current.Works.Single(w => w.Id == work);
+        var corrected = record with
+        {
+            Location = location,
+            Form = form,
+            Stage = ((WorkDesignated)record.Stage) with { CompletedSteps = completedSteps },
+            WaitingSince = now,
+        };
+        return new LedgerDecision<LocationCorrectionResult>(result, current.Replace(corrected).ReleasingReservationOf(work).Sorted())
+        {
+            Writes = [new LedgerWrite.SaveWork(corrected)],
+            Notices = [new LedgerNotice.WaitingChanged($"work:{work}")],
+        };
+    }
 }

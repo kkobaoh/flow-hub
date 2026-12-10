@@ -2,6 +2,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlowHub.Works.Infrastructure;

@@ -1,0 +1,122 @@
+using FlowHub.Equipment.Contracts;
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.Works.Domain;
+
+/// <summary>入庫と、記録から外すこと、再起動の決まり（副作用のない計算）。docs/domain.md「ローダーと入出庫」。</summary>
+internal static class WorkEntries
+{
+    /// <summary>
+    /// 残してある記録を読んだあと：積んだ搬送は残らないので、AGV の中にあったワークは所在不明にして残し、知らせる（消耗品と同じ。基本の原則2）。
+    /// </summary>
+    /// <returns>結果は、所在不明にしたワーク。</returns>
+    public static LedgerDecision<IReadOnlyList<WorkId>> Restart(WorkLedgerSnapshot loaded)
+    {
+        ArgumentNullException.ThrowIfNull(loaded);
+        List<WorkRecord> works = [];
+        List<WorkId> lost = [];
+        List<LedgerWrite> writes = [];
+        foreach (var work in loaded.Works)
+        {
+            if (work.Location is InAgv)
+            {
+                var unknown = work with { Location = new WorkLocationUnknown(WorkLostReason.RestartedOnAgv) };
+                writes.Add(new LedgerWrite.SaveWork(unknown));
+                lost.Add(unknown.Id);
+                works.Add(unknown);
+            }
+            else
+            {
+                works.Add(work);
+            }
+        }
+
+        return new LedgerDecision<IReadOnlyList<WorkId>>(lost, loaded with { Works = works })
+        {
+            Writes = writes,
+            Notices = [.. lost.Select(id => new LedgerNotice.Lost(id, WorkLostReason.RestartedOnAgv))],
+        };
+    }
+
+    /// <summary>
+    /// ローダーの「入庫した」：読んだ ID で記録する。読めないか、同じ ID のワークがあれば、仮の ID を付ける（通し番号を先に残す）。
+    /// 入庫した時刻と待ち始めた時刻は、今。置ける数を超えても受け付け（知らせを正とする）、知らせに添える。
+    /// </summary>
+    /// <param name="setting">入庫したローダーの、ワークの設定。</param>
+    public static LedgerDecision<WorkEntryResult> Enter(WorkLedgerSnapshot current, LoaderSerialNumber loader, ReadWorkId read, LoaderWorkSetting setting, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(setting);
+        var nextNumber = current.LastTemporaryNumber + 1;
+        (WorkId Id, TemporaryIdReason? Reason) assigned = read switch
+        {
+            WorkIdRead { Id: var id } when current.Works.All(w => w.Id != id) => (id, null),
+            WorkIdRead { Id: var id } => (WorkDesignations.TemporaryId(nextNumber), new IdDuplicated(id)),
+            WorkIdUnreadable => (WorkDesignations.TemporaryId(nextNumber), TemporaryIdReason.Unreadable),
+            _ => throw new InvalidOperationException($"知らない、読んだ ID の様子です（{read}）。"),
+        };
+
+        List<LedgerWrite> writes = [];
+        var next = current;
+        if (assigned.Reason is not null)
+        {
+            writes.Add(new LedgerWrite.SaveTemporaryNumber(nextNumber));
+            next = next with { LastTemporaryNumber = nextNumber };
+        }
+
+        var work = new WorkRecord(assigned.Id, setting.Input, new OnLoader(loader), loader, now, now, new AwaitingDesignation())
+        {
+            Origin = assigned.Reason is null ? WorkIdOrigin.Read : WorkIdOrigin.Temporary,
+        };
+        writes.Add(new LedgerWrite.SaveWork(work));
+        next = (next with { Works = [.. next.Works, work] }).Sorted();
+        WorkEntryResult result = assigned.Reason is { } reason ? new WorkEnteredTemporarily(assigned.Id, reason) : new WorkEntered(assigned.Id);
+        var onLoader = next.Works.Count(w => w.Location is OnLoader { Loader: var at } && at == loader);
+        return new LedgerDecision<WorkEntryResult>(result, next)
+        {
+            Writes = writes,
+            Notices = [new LedgerNotice.Entered(loader, result, onLoader, setting.Capacity)],
+        };
+    }
+
+    /// <summary>
+    /// ローダーの「取り出された」：そのローダーの上のワークなら記録から外し、予約も解く。
+    /// ローダーの上にない（AGV が積んだあと、など）なら、推測で直さず、記録は変えずに知らせる（基本の原則2・5）。
+    /// </summary>
+    public static LedgerDecision<TakenOutResult> TakeOut(WorkLedgerSnapshot current, LoaderSerialNumber loader, WorkId work)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(work);
+        if (current.Find(work) is not { } record)
+        {
+            return LedgerDecision.Unchanged(TakenOutResult.WorkNotFound, current);
+        }
+
+        if (record.Location is not OnLoader { Loader: var at } || at != loader)
+        {
+            return LedgerDecision.Unchanged(TakenOutResult.WorkNotOnLoader, current) with { Notices = [new LedgerNotice.TakenOutMismatch(loader, work)] };
+        }
+
+        return Removing(current, record, WorkRemovalCause.TakenOut, TakenOutResult.Removed);
+    }
+
+    /// <summary>人が取り除いたワークを、所在によらず記録から外し、予約も解く。</summary>
+    public static LedgerDecision<WorkChangeResult> Remove(WorkLedgerSnapshot current, WorkId work)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(work);
+        return current.Find(work) is { } record
+            ? Removing(current, record, WorkRemovalCause.RemovedByUser, WorkChangeResult.Saved)
+            : LedgerDecision.Unchanged(WorkChangeResult.NotFound, current);
+    }
+
+    private static LedgerDecision<TResult> Removing<TResult>(WorkLedgerSnapshot current, WorkRecord record, WorkRemovalCause cause, TResult result) =>
+        new(result, current.Without(record.Id).ReleasingReservationOf(record.Id))
+        {
+            Writes = [new LedgerWrite.DeleteWork(record.Id)],
+            Notices = [new LedgerNotice.Removed(record, cause)],
+        };
+}

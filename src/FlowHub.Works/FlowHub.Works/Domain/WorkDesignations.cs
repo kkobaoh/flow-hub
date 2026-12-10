@@ -26,4 +26,112 @@ internal static class WorkDesignations
 
     /// <summary>仮の ID（決まった頭に、6桁の通し番号）。</summary>
     public static WorkId TemporaryId(int number) => new($"TMP-{number.ToString("D6", System.Globalization.CultureInfo.InvariantCulture)}");
+
+    /// <summary>
+    /// 入庫したワークに、レシピ・サイズ・優先度を指定する。断るわけは、ないワーク、もう指定した、上位システムが指定する現場、ないレシピ、ないサイズ、
+    /// 形が合わない（<see cref="FormsFit"/>）の順に確かめる。レシピは写して持ち、待ち始めた時刻は指定した時刻（今）にする。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">ワークを入庫したローダーの設定がないとき。</exception>
+    public static LedgerDecision<DesignationResult> Designate(
+        WorkLedgerSnapshot current, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, WorkSettingsView settings, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (current.Find(work) is not { } record)
+        {
+            return LedgerDecision.Unchanged(DesignationResult.WorkNotFound, current);
+        }
+
+        if (record.Stage is not AwaitingDesignation)
+        {
+            return LedgerDecision.Unchanged(DesignationResult.AlreadyDesignated, current);
+        }
+
+        // 上位システムが指定する現場では、画面からは指定しない（ぶつからないように。docs/domain.md「レシピ」）
+        if (settings.Source == DesignationSource.Upstream)
+        {
+            return LedgerDecision.Unchanged(DesignationResult.DesignatedByUpstream, current);
+        }
+
+        if (settings.Recipes.FirstOrDefault(r => r.Id == recipe) is not { } found)
+        {
+            return LedgerDecision.Unchanged(DesignationResult.RecipeNotFound, current);
+        }
+
+        if (!settings.Sizes.Contains(size))
+        {
+            return LedgerDecision.Unchanged(DesignationResult.SizeNotFound, current);
+        }
+
+        if (!settings.Loaders.TryGetValue(record.EntryLoader, out var loaderSetting))
+        {
+            throw new InvalidOperationException($"ワーク {work} を入庫したローダー {record.EntryLoader} の設定がありません。");
+        }
+
+        var fit = FormsFit(record.Form, loaderSetting.Output, found, settings.Devices);
+        if (fit != DesignationResult.Designated)
+        {
+            return LedgerDecision.Unchanged(fit, current);
+        }
+
+        // レシピは写して持つ（Recipe は変えられない型なので、そのまま持てば写しになる）
+        var designated = record with { Stage = new WorkDesignated(found, size, priority, 0), WaitingSince = now };
+        return Saving(current.Replace(designated).Sorted(), designated, DesignationResult.Designated, $"work:{work}");
+    }
+
+    /// <summary>指定が済んだワークの優先度を変える（これから頼む搬送から効く）。</summary>
+    public static LedgerDecision<WorkChangeResult> ChangePriority(WorkLedgerSnapshot current, WorkId work, WorkPriority priority)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (current.Find(work) is not { } record)
+        {
+            return LedgerDecision.Unchanged(WorkChangeResult.NotFound, current);
+        }
+
+        if (record.Stage is not WorkDesignated designated)
+        {
+            return LedgerDecision.Unchanged(WorkChangeResult.NotDesignated, current);
+        }
+
+        var changed = record with { Stage = designated with { Priority = priority } };
+        return Saving(current.Replace(changed).Sorted(), changed, WorkChangeResult.Saved, $"work:{work}");
+    }
+
+    /// <summary>仮の ID を、本当の ID に直す（予約も、新しい ID に付け替える）。</summary>
+    public static LedgerDecision<WorkChangeResult> ReplaceTemporaryId(WorkLedgerSnapshot current, WorkId temporary, WorkId actual)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (current.Find(temporary) is not { } record)
+        {
+            return LedgerDecision.Unchanged(WorkChangeResult.NotFound, current);
+        }
+
+        if (record.Origin != WorkIdOrigin.Temporary)
+        {
+            return LedgerDecision.Unchanged(WorkChangeResult.NotTemporary, current);
+        }
+
+        if (current.Works.Any(w => w.Id == actual))
+        {
+            return LedgerDecision.Unchanged(WorkChangeResult.AlreadyRegistered, current);
+        }
+
+        var renamed = record with { Id = actual, Origin = WorkIdOrigin.Read };
+        var next = current.Replace(temporary, renamed) with
+        {
+            Reservations = [.. current.Reservations.Select(r => r.Work == temporary ? r with { Work = actual } : r)],
+        };
+        return new LedgerDecision<WorkChangeResult>(WorkChangeResult.Saved, next.Sorted())
+        {
+            Writes = [new LedgerWrite.RenameWork(temporary, renamed)],
+            Notices = [new LedgerNotice.WaitingChanged($"work:{actual}")],
+        };
+    }
+
+    private static LedgerDecision<TResult> Saving<TResult>(WorkLedgerSnapshot next, WorkRecord saved, TResult result, string correlation) =>
+        new(result, next)
+        {
+            Writes = [new LedgerWrite.SaveWork(saved)],
+            Notices = [new LedgerNotice.WaitingChanged(correlation)],
+        };
 }
