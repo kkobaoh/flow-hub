@@ -440,6 +440,22 @@ public class ConsumablesDeviceNotificationsTests
         Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
     }
 
+    [Fact]
+    public async Task 照合のエラーで読んだ消耗品が記録はあるが種類がわからないならそのスロットにあった消耗品の種類で置く()
+    {
+        var f = Setup();
+        InStocker(f, "C-1", 1);
+        var unknown = new ConsumableId("U-1");
+        await f.Service.ReportReadAtStationAsync(Station, unknown, None); // 未登録の ID として入り、種類がわからない
+
+        await f.Service.ReportIdMismatchAsync(Device, Slot(1), unknown, None);
+
+        var view = f.Service.GetConsumable(unknown);
+        Assert.Equal((null, ConsumableKind.Peeler), (view.Variety, view.Kind));
+        Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
+        Assert.Equal([new DeviceRecovery(unknown, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+    }
+
     // ---- 段取り替え ----
 
     [Fact]

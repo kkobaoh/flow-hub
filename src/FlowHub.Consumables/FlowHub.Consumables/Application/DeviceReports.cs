@@ -227,9 +227,9 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
     {
         state.EnsureSlot(device, slot);
         var recorded = state.AtSlot(device, slot).ToArray();
-        var kind = state.Ledger.TryFind(actual, out var known)
-            ? known.Kind
-            : KindForUnknown(device, recorded);
+        // 記録はあっても種類のわからないもの（ステーションで未登録として入ったもの）は、記録にないときと同じく種類を決める
+        var kind = (state.Ledger.TryFind(actual, out var known) ? known.Kind : null)
+            ?? KindForUnknown(device, recorded);
 
         foreach (var lost in recorded.Where(c => c.Id != actual))
         {
@@ -238,7 +238,7 @@ internal sealed class DeviceReports(ConsumablesState state, ConsumablesOutbound 
 
         var location = new LostInSlot(device, slot);
         state.Put(known is not null
-            ? known with { Location = location, Check = NeedsCheckReason.IdMismatch }
+            ? known with { Kind = kind, Location = location, Check = NeedsCheckReason.IdMismatch }
             : new ConsumableItem(actual, null, kind, ConsumableCondition.New, location, NeedsCheckReason.IdMismatch));
         state.Ledger.ReleaseAll(actual);
     }
