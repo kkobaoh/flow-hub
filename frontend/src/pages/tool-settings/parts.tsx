@@ -1,0 +1,219 @@
+import { useState, type ReactNode } from 'react';
+import type { Permissions } from '../../features/auth/permissions';
+import type { ConfigurationCommand, DesignationSource, WorkCarriers } from '../../features/tool/api/configurationSnapshot';
+import type {
+  ConsumableKindConfig,
+  DeviceConfig,
+  DeviceWorkSetting,
+  LoaderConfig,
+  PlateTypeConfig,
+  ProcessKind,
+  RecipeConfig,
+  StationConfig,
+  StationSelection,
+  Variety,
+} from '../../features/tool/config';
+import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
+import { plainButton, RowActions, section, TextField, th } from '../../shared/components/forms';
+import type { TabActions } from './tabs';
+
+/** サーバーから届いた、消耗品の構成とワークの設定（画面に出すもの）。 */
+export interface ToolSettingsData {
+  readonly processKinds: readonly ProcessKind[];
+  /** 消耗品の種類（品種を加えるときに選ぶ。設定を決めたものだけ選べる）。 */
+  readonly kinds: readonly ConsumableKindConfig[];
+  /** プレートの種類。 */
+  readonly plateTypes: readonly PlateTypeConfig[];
+  /** プレートを運ぶキャリアの種類（まだ決めていなければ null）。 */
+  readonly plateCarrier: string | null;
+  readonly varieties: readonly Variety[];
+  readonly devices: readonly DeviceConfig[];
+  readonly stations: readonly StationConfig[];
+  /** 届ける元のステーションの選び方。 */
+  readonly stationSelection: StationSelection;
+  /** ワークのサイズの名前（名前の順）。 */
+  readonly workSizes: readonly string[];
+  /** フレームの種類の名前（名前の順）。 */
+  readonly frameTypes: readonly string[];
+  /** 装置のワークの設定（これがある装置が、ワークを扱う装置）。 */
+  readonly deviceWorkSettings: readonly DeviceWorkSetting[];
+  /** ローダー（シリアルナンバーの順）。 */
+  readonly loaders: readonly LoaderConfig[];
+  /** レシピ（名前の順）。 */
+  readonly recipes: readonly RecipeConfig[];
+  /** ワークの形ごとの、運ぶキャリアの種類。 */
+  readonly workCarriers: WorkCarriers;
+  /** 入庫したワークに指定するのはだれか。 */
+  readonly workDesignationSource: DesignationSource;
+  /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
+  readonly transferPanels: readonly string[];
+}
+
+/** タブの部品の引数（届いたものと、画面から渡すもの）。 */
+export interface TabProps {
+  readonly data: ToolSettingsData;
+  readonly context: TabContext;
+}
+
+/** 受け渡しパネルを使っているもの（装置、ステーション、ローダー）のパネル。 */
+export function usedPanels(data: ToolSettingsData): readonly string[] {
+  return [...data.devices.map((d) => d.panel), ...data.stations.map((s) => s.panel), ...data.loaders.map((l) => l.panel)];
+}
+
+/** タブの部品に、画面（ToolSettingsPage）から渡すもの。 */
+export interface TabContext {
+  /** 今のタブで、加える・変える・消すができるか。 */
+  readonly actions: TabActions;
+  readonly permissions: Permissions;
+  /** サーバーへ送れる（つながっていて、送っている途中でない）。 */
+  readonly serverEnabled: boolean;
+  /** 断られた理由など、表の上に出す知らせ。 */
+  readonly notice: ReactNode;
+  /** 操作をサーバーへ送る（送っているあいだは押せなくし、断られたら理由を知らせに出す）。 */
+  readonly operate: (command: ConfigurationCommand) => void;
+}
+
+/** 数を出す欄の字。 */
+export const num = 'font-number text-[17px] font-semibold';
+
+/** タブの表（説明、加えるボタン、知らせ、行）。 */
+export function Table({
+  note: text,
+  addLabel,
+  allowed,
+  onAdd,
+  columns,
+  notice,
+  children,
+}: {
+  readonly note: string;
+  /** 加えるボタンの文字（加えられないタブは null）。 */
+  readonly addLabel: string | null;
+  readonly allowed: boolean;
+  readonly onAdd: () => void;
+  readonly columns: readonly string[];
+  /** 断られた理由など、表の上に出す知らせ。 */
+  readonly notice?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className={section}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="m-0 max-w-[70ch] text-sm text-ink-muted">{text}</p>
+        {addLabel !== null && (
+          <button type="button" disabled={!allowed} onClick={onAdd} className={plainButton}>
+            {addLabel}
+          </button>
+        )}
+      </div>
+      {notice}
+      <div className="relative overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-sm">
+          <thead>
+            <tr>
+              {columns.map((c) => (
+                <th key={c} scope="col" className={th}>
+                  {c}
+                </th>
+              ))}
+              <th scope="col" className={th}>
+                <span className="sr-only">操作</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 表の行の「変える」「消す」。変えられないもの（加工の種類）は、onChange を null にして「変える」を出さない。
+ * reason は消せないわけ（消すパーミッションがあって、送れるときだけ出す）。extra は、前に並べるボタン。
+ */
+export function RowButtons({
+  context,
+  reason,
+  onChange,
+  onDelete,
+  extra,
+  changeLabel = '変える',
+}: {
+  readonly context: TabContext;
+  readonly reason: string | null;
+  readonly onChange: (() => void) | null;
+  readonly onDelete: (() => void) | null;
+  readonly extra?: ReactNode;
+  readonly changeLabel?: string;
+}) {
+  const { serverEnabled } = context;
+  const { canEdit, canDelete } = context.actions;
+  return (
+    <RowActions reason={serverEnabled && canDelete ? reason : null}>
+      {extra}
+      {onChange !== null && (
+        <button type="button" disabled={!serverEnabled || !canEdit} onClick={onChange} className={plainButton}>
+          {changeLabel}
+        </button>
+      )}
+      {onDelete !== null && (
+        <button type="button" disabled={!serverEnabled || !canDelete || reason !== null} onClick={onDelete} className={plainButton}>
+          消す
+        </button>
+      )}
+    </RowActions>
+  );
+}
+
+/**
+ * 消す前に確かめる。ask で確かめる画面を開き（what は消すものの種類、name は名前）、確かめたら command を送る。
+ * 消すパーミッションがあって、送れるあいだだけ出す。
+ */
+export function useDeleteConfirm(context: TabContext): { readonly ask: (what: string, name: string, command: ConfigurationCommand) => void; readonly dialog: ReactNode } {
+  const [pending, setPending] = useState<{ readonly what: string; readonly name: string; readonly command: ConfigurationCommand } | null>(null);
+  const close = () => setPending(null);
+  const dialog = pending !== null && context.actions.canDelete && context.serverEnabled && (
+    <ConfirmDialog
+      title={`${pending.name} を消しますか？`}
+      body={`この${pending.what}の登録を消します。消した登録は、元に戻せません。`}
+      confirmLabel={`${pending.what}を消す`}
+      tone="danger"
+      onConfirm={() => {
+        context.operate(pending.command);
+        close();
+      }}
+      onCancel={close}
+    />
+  );
+  return { ask: (what, name, command) => setPending({ what, name, command }), dialog };
+}
+
+/** 運ぶキャリアの種類（1つだけ。プレート、ワークの形ごと）。入れて「決める」で保存する。missing は、まだ決めていないときの知らせ。 */
+export function CarrierField({
+  label,
+  missing,
+  current,
+  disabled,
+  onSave,
+}: {
+  readonly label: string;
+  readonly missing: string;
+  readonly current: string | null;
+  readonly disabled: boolean;
+  readonly onSave: (carrier: string) => void;
+}) {
+  const [draft, setDraft] = useState(current ?? '');
+  const trimmed = draft.trim();
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <TextField label={label} value={draft} onChange={setDraft} />
+      </div>
+      <button type="button" disabled={disabled || trimmed === '' || trimmed === current} onClick={() => onSave(trimmed)} className={plainButton}>
+        決める
+      </button>
+      {current === null && <p className="m-0 w-full text-[13px] font-bold text-attention">{missing}</p>}
+    </div>
+  );
+}

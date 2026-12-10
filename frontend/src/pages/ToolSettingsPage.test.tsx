@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { change, click, render } from '../testing/render';
 import type { ConsumableKindConfig, DeviceConfig, PlateTypeConfig, ProcessKind, StationConfig, Variety } from '../features/tool/config';
 import { ToolSettingsPage, type ToolSettingsPageProps } from './ToolSettingsPage';
+import type { ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import { initialRoles } from '../features/auth/permissions';
 
 const processKinds: ProcessKind[] = [{ name: '[加工A]' }, { name: '[加工B]' }];
@@ -19,8 +20,118 @@ const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101
 const devices: DeviceConfig[] = [{ id: 'AA0001', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2, kind: 'ダイサー' }];
 const stations: StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] }];
 
-function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
-  const handlers = {
+type Handler = (...args: readonly unknown[]) => Promise<string | null>;
+
+/**
+ * 画面が送る操作（ConfigurationCommand）を、操作ごとの関数の呼び出しに直す（テストで、操作ごとに呼ばれたものを確かめるため）。
+ * ID の対応を外す操作は ID だけを送るので、どの品種の ID だったかは、渡した品種から探す。
+ */
+function operateWith(h: Readonly<Record<keyof typeof defaultHandlers, Handler>>, varietiesShown: readonly Variety[]) {
+  return (command: ConfigurationCommand): Promise<string | null> => {
+    switch (command.kind) {
+      case 'addProcessKind':
+        return h.onAddProcessKind(command.name);
+      case 'deleteProcessKind':
+        return h.onDeleteProcessKind(command.name);
+      case 'editKind':
+        return h.onSaveKind(command.consumableKind, command.setup);
+      case 'addPlateType':
+      case 'editPlateType':
+        return h.onSavePlateType((command.kind === 'addPlateType' ? null : command.id), { id: command.id, capacity: command.capacity });
+      case 'deletePlateType':
+        return h.onDeletePlateType(command.id);
+      case 'setPlateCarrier':
+        return h.onSetPlateCarrier(command.carrier);
+      case 'setWorkCarrier':
+        return h.onSetWorkCarrier(command.form, command.carrier);
+      case 'setDesignationSource':
+        return h.onSetDesignationSource(command.source);
+      case 'addVariety':
+      case 'editVariety':
+        return h.onSaveVariety((command.kind === 'addVariety' ? null : command.name), { name: command.name, kind: command.consumableKind });
+      case 'deleteVariety':
+        return h.onDeleteVariety(command.name);
+      case 'addId':
+        return h.onAddId(command.variety, command.id);
+      case 'removeId':
+        return h.onRemoveId((varietiesShown.find((v) => v.ids.includes(command.id))?.name ?? ''), command.id);
+      case 'addDevice':
+      case 'editDevice':
+        return h.onSaveDevice((command.kind === 'addDevice' ? null : command.device.id), command.device);
+      case 'deleteDevice':
+        return h.onDeleteDevice(command.id);
+      case 'addStation':
+      case 'editStation':
+        return h.onSaveStation((command.kind === 'addStation' ? null : command.station.id), command.station);
+      case 'deleteStation':
+        return h.onDeleteStation(command.id);
+      case 'setStationSelection':
+        return h.onSetStationSelection(command.rule);
+      case 'addWorkSize':
+        return h.onAddWorkSize(command.name);
+      case 'deleteWorkSize':
+        return h.onDeleteWorkSize(command.name);
+      case 'addFrameType':
+        return h.onAddFrameType(command.name);
+      case 'deleteFrameType':
+        return h.onDeleteFrameType(command.name);
+      case 'addDeviceWork':
+      case 'editDeviceWork':
+        return h.onSaveDeviceWork((command.kind === 'editDeviceWork'), command.setting);
+      case 'deleteDeviceWork':
+        return h.onDeleteDeviceWork(command.device);
+      case 'addLoader':
+      case 'editLoader':
+        return h.onSaveLoader((command.kind === 'editLoader'), command.loader);
+      case 'deleteLoader':
+        return h.onDeleteLoader(command.id);
+      case 'addRecipe':
+      case 'editRecipe':
+        return h.onSaveRecipe((command.kind === 'editRecipe'), command.recipe);
+      case 'deleteRecipe':
+        return h.onDeleteRecipe(command.id);
+      default:
+        throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
+    }
+  };
+}
+
+const defaultHandlers = {
+  onAddProcessKind: null,
+  onDeleteProcessKind: null,
+  onSaveKind: null,
+  onSavePlateType: null,
+  onDeletePlateType: null,
+  onSetPlateCarrier: null,
+  onSetWorkCarrier: null,
+  onSetDesignationSource: null,
+  onSaveVariety: null,
+  onDeleteVariety: null,
+  onAddId: null,
+  onRemoveId: null,
+  onSaveDevice: null,
+  onDeleteDevice: null,
+  onSaveStation: null,
+  onDeleteStation: null,
+  onSetStationSelection: null,
+  onAddWorkSize: null,
+  onDeleteWorkSize: null,
+  onAddFrameType: null,
+  onDeleteFrameType: null,
+  onSaveDeviceWork: null,
+  onDeleteDeviceWork: null,
+  onSaveLoader: null,
+  onDeleteLoader: null,
+  onSaveRecipe: null,
+  onDeleteRecipe: null,
+} as const;
+
+type HandlerOverrides = Partial<Record<keyof typeof defaultHandlers, ReturnType<typeof vi.fn>>>;
+
+function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & HandlerOverrides = {}) {
+  const handlerOverrides = Object.fromEntries(Object.entries(overrides).filter(([key]) => key in defaultHandlers));
+  const pageOverrides = Object.fromEntries(Object.entries(overrides).filter(([key]) => !(key in defaultHandlers)));
+  const created = {
     onAddProcessKind: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteProcessKind: vi.fn(() => Promise.resolve<string | null>(null)),
     onSaveKind: vi.fn(() => Promise.resolve<string | null>(null)),
@@ -49,6 +160,7 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
     onSaveRecipe: vi.fn(() => Promise.resolve<string | null>(null)),
     onDeleteRecipe: vi.fn(() => Promise.resolve<string | null>(null)),
   };
+  const handlers = { ...created, ...handlerOverrides } as typeof created;
   const view = render(
     <ToolSettingsPage
       processKinds={processKinds}
@@ -69,8 +181,8 @@ function setup(overrides: Partial<ToolSettingsPageProps> = {}) {
       transferPanels={['D1', 'D2', 'ST', 'SP']}
       permissions={initialRoles.管理者}
       offline={false}
-      {...handlers}
-      {...overrides}
+      onOperate={operateWith(handlers, (pageOverrides.varieties as readonly Variety[] | undefined) ?? varieties)}
+      {...pageOverrides}
     />,
   );
   return { ...view, ...handlers };

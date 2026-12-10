@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import {
+  kindName,
+  panelChoices,
+  stationDeleteBlockedReason,
+  stationProblem,
+  STATION_SELECTIONS,
+  type ConsumableKindConfig,
+  type StationConfig,
+  type StationDraft,
+  type StationSelection,
+} from '../../features/tool/config';
+import { byIdNumber } from '../../shared/utils/listing';
+import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
+import { RowButtons, Table, useDeleteConfirm, usedPanels, type TabProps } from './parts';
+
+/** ステーションのタブ（届ける元のステーションの選び方と、ステーション）。 */
+export function StationTab({ data, context }: TabProps) {
+  // 開いているダイアログ（null なら閉じている。target が null なら加える）
+  const [editing, setEditing] = useState<{ readonly target: StationConfig | null } | null>(null);
+  const remove = useDeleteConfirm(context);
+  const { canAdd, canEdit } = context.actions;
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Choice
+          label="届ける元のステーションの選び方"
+          value={data.stationSelection}
+          options={STATION_SELECTIONS}
+          unselected={false}
+          disabled={!context.serverEnabled || !context.permissions.has('stationSelection')}
+          onChange={(rule) => context.operate({ kind: 'setStationSelection', rule: rule as StationSelection })}
+        />
+        <p className="m-0 text-[13px] text-ink-muted">同じ品種が複数のステーションにあるとき、どのステーションから届けるかを決めます。そのステーションが扱える消耗品の種類だけを候補にします。</p>
+      </div>
+      <Table
+        note="ステーションの仕様が決まるまでは、スペースの数は扱いません。"
+        addLabel="ステーションを加える"
+        allowed={canAdd && context.serverEnabled}
+        onAdd={() => setEditing({ target: null })}
+        columns={['ステーション', '受け渡しパネル', '扱える消耗品の種類']}
+        notice={context.notice}
+      >
+        {[...data.stations]
+          .sort((a, b) => byIdNumber(a.id, b.id))
+          .map((s) => (
+            <tr key={s.id} className="border-b border-disabled-border">
+              <td className={`${td} font-number text-[17px] font-bold`}>{s.id}</td>
+              <td className={td}>{s.panel}</td>
+              <td className={td}>{s.kinds.map((k) => kindName(k, data.kinds)).join('、')}</td>
+              <td className="px-3 py-1.5">
+                <RowButtons
+                  context={context}
+                  reason={stationDeleteBlockedReason(s)}
+                  onChange={() => setEditing({ target: s })}
+                  onDelete={() => remove.ask('ステーション', s.id, { kind: 'deleteStation', id: s.id })}
+                />
+              </td>
+            </tr>
+          ))}
+      </Table>
+      {remove.dialog}
+      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
+        <StationDialog
+          target={editing.target}
+          existing={data.stations.map((s) => s.id)}
+          panels={panelChoices(data.transferPanels, usedPanels(data), editing.target?.panel ?? null)}
+          kinds={data.kinds}
+          onSave={(station) => {
+            const adding = editing.target === null;
+            setEditing(null);
+            context.operate({ kind: adding ? 'addStation' : 'editStation', station });
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function StationDialog({
+  target,
+  existing,
+  panels,
+  kinds,
+  onSave,
+  onCancel,
+}: {
+  readonly target: StationConfig | null;
+  readonly existing: readonly string[];
+  readonly panels: readonly string[];
+  /** 消耗品の種類（扱える種類の選択肢）。 */
+  readonly kinds: readonly ConsumableKindConfig[];
+  readonly onSave: (station: StationDraft) => void;
+  readonly onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<StationDraft>({ id: target?.id ?? '', panel: target?.panel ?? '', kinds: target?.kinds ?? [] });
+  const problem = stationProblem(draft, existing, target, kinds);
+  const toggle = (id: string, on: boolean) =>
+    setDraft((d) => ({ ...d, kinds: kinds.map((k) => k.id).filter((k) => (k === id ? on : d.kinds.includes(k))) }));
+  return (
+    <FormDialog title={target === null ? 'ステーションを加える' : `${target.id} を変える`} onCancel={onCancel}>
+      {target === null && <TextField label="ステーションのシリアルナンバー" value={draft.id} onChange={(id) => setDraft((d) => ({ ...d, id }))} />}
+      <Choice label="受け渡しパネル" value={draft.panel} options={panels} onChange={(panel) => setDraft((d) => ({ ...d, panel }))} />
+      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+        <legend className="mb-1.5 text-sm font-bold">扱える消耗品の種類</legend>
+        {kinds.map((k) => (
+          <label key={k.id} className="flex min-h-11 items-center gap-2 text-[15px]">
+            <input type="checkbox" className="size-5" checked={draft.kinds.includes(k.id)} onChange={(e) => toggle(k.id, e.target.checked)} />
+            {k.name}
+          </label>
+        ))}
+      </fieldset>
+      <FormFooter problem={problem} saveLabel="ステーションを保存する" onCancel={onCancel} onSave={() => onSave({ id: draft.id.trim(), panel: draft.panel, kinds: draft.kinds })} />
+    </FormDialog>
+  );
+}

@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { initialRoles, type Permission } from '../../features/auth/permissions';
+import { TABS, tabActions } from './tabs';
+
+const only = (...permissions: Permission[]) => new Set<Permission>(permissions);
+
+describe('TABS（消耗品の構成のタブ）', () => {
+  it('11 のタブを、画面に並べる順に持つ', () => {
+    expect(TABS.map(([, label]) => label)).toEqual([
+      '加工の種類',
+      '消耗品の種類',
+      'プレートの種類',
+      '品種',
+      '装置',
+      'ステーション',
+      '装置のワーク',
+      'ローダー',
+      'レシピ',
+      'ワークのサイズ',
+      'フレームの種類',
+    ]);
+  });
+});
+
+describe('tabActions（タブで、加える・変える・消すができるか）', () => {
+  it('タブごとのパーミッションがあるものだけ、できる', () => {
+    expect(tabActions('plate', only('plateTypeAdd', 'plateTypeDelete'))).toEqual({ canAdd: true, canEdit: false, canDelete: true, allowed: true });
+  });
+
+  it('タブにない操作（加工の種類を変える）は、パーミッションがあってもできない', () => {
+    expect(tabActions('process', initialRoles.管理者)).toMatchObject({ canAdd: true, canEdit: false, canDelete: true });
+  });
+
+  it('どの操作もできなければ、許されていない', () => {
+    expect(tabActions('device', only('plateTypeAdd')).allowed).toBe(false);
+  });
+
+  it('品種のタブは ID の対応の、ステーションのタブは選び方のパーミッションだけでも、許されている', () => {
+    expect(tabActions('variety', only('arrivalRemove')).allowed).toBe(true);
+    expect(tabActions('station', only('stationSelection')).allowed).toBe(true);
+    expect(tabActions('device', only('arrivalAdd', 'stationSelection')).allowed).toBe(false);
+  });
+});

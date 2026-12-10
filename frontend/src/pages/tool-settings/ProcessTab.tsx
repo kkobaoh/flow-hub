@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import { processKindDeleteBlockedReason, processKindProblem } from '../../features/tool/config';
+import { FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
+import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
+
+/** 加工の種類のタブ（名前だけを登録する。変えられない）。 */
+export function ProcessTab({ data, context }: TabProps) {
+  const [adding, setAdding] = useState(false);
+  const remove = useDeleteConfirm(context);
+  const { canAdd } = context.actions;
+  return (
+    <>
+      <Table
+        note="加工の種類は、名前だけを登録します。どの消耗品の種類（カッター、砥石、ピーラー）をどの加工の種類に入れるかは、消耗品の種類の設定で決めます。"
+        addLabel="加工の種類を加える"
+        allowed={canAdd && context.serverEnabled}
+        onAdd={() => setAdding(true)}
+        columns={['加工の種類', '入れている消耗品の種類']}
+        notice={context.notice}
+      >
+        {data.processKinds.map((k) => (
+          <tr key={k.name} className="border-b border-disabled-border">
+            <td className={`${td} font-bold`}>{k.name}</td>
+            <td className={td}>{data.kinds.filter((c) => c.setup?.processKind === k.name).map((c) => c.name).join('、') || 'なし'}</td>
+            <td className="px-3 py-1.5">
+              <RowButtons
+                context={context}
+                reason={processKindDeleteBlockedReason(k.name, data.kinds)}
+                onChange={null}
+                onDelete={() => remove.ask('加工の種類', k.name, { kind: 'deleteProcessKind', name: k.name })}
+              />
+            </td>
+          </tr>
+        ))}
+      </Table>
+      {remove.dialog}
+      {adding && context.serverEnabled && canAdd && (
+        <ProcessKindDialog
+          existing={data.processKinds.map((k) => k.name)}
+          onSave={(name) => {
+            setAdding(false);
+            context.operate({ kind: 'addProcessKind', name });
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function ProcessKindDialog({
+  existing,
+  onSave,
+  onCancel,
+}: {
+  readonly existing: readonly string[];
+  readonly onSave: (name: string) => void;
+  readonly onCancel: () => void;
+}) {
+  const [name, setName] = useState('');
+  const problem = processKindProblem(name, existing);
+  return (
+    <FormDialog title="加工の種類を加える" onCancel={onCancel}>
+      <TextField label="加工の種類の名前" value={name} onChange={setName} />
+      <FormFooter problem={problem} saveLabel="加工の種類を保存する" onCancel={onCancel} onSave={() => onSave(name.trim())} />
+    </FormDialog>
+  );
+}

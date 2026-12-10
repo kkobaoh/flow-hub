@@ -384,7 +384,6 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             kinds={server.configuration.snapshot.kinds}
             plateTypes={server.configuration.snapshot.plateTypes}
             plateCarrier={server.configuration.snapshot.plateCarrier}
-            onSetPlateCarrier={(carrier) => operateConfiguration({ kind: 'setPlateCarrier', carrier })}
             varieties={server.configuration.snapshot.varieties}
             devices={server.configuration.snapshot.devices}
             stations={server.configuration.snapshot.stations}
@@ -392,39 +391,14 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
-            onAddProcessKind={(name) => operateConfiguration({ kind: 'addProcessKind', name })}
-            onDeleteProcessKind={(name) => operateConfiguration({ kind: 'deleteProcessKind', name })}
-            onSaveKind={(consumableKind, setup) => operateConfiguration({ kind: 'editKind', consumableKind, setup })}
-            onSavePlateType={(original, plate) => operateConfiguration({ kind: original === null ? 'addPlateType' : 'editPlateType', ...plate })}
-            onDeletePlateType={(id) => operateConfiguration({ kind: 'deletePlateType', id })}
-            onSaveVariety={(original, v) => operateConfiguration({ kind: original === null ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind })}
-            onDeleteVariety={(name) => operateConfiguration({ kind: 'deleteVariety', name })}
-            onAddId={(variety, id) => operateConfiguration({ kind: 'addId', variety, id })}
-            onRemoveId={(_, id) => operateConfiguration({ kind: 'removeId', id })}
-            onSaveDevice={(original, device) => operateConfiguration({ kind: original === null ? 'addDevice' : 'editDevice', device })}
-            onDeleteDevice={(id) => operateConfiguration({ kind: 'deleteDevice', id })}
-            onSaveStation={(original, station) => operateConfiguration({ kind: original === null ? 'addStation' : 'editStation', station })}
-            onDeleteStation={(id) => operateConfiguration({ kind: 'deleteStation', id })}
-            onSetStationSelection={(rule) => operateConfiguration({ kind: 'setStationSelection', rule })}
             workSizes={server.configuration.snapshot.workSizes}
             frameTypes={server.configuration.snapshot.frameTypes}
-            onAddWorkSize={(name) => operateConfiguration({ kind: 'addWorkSize', name })}
-            onDeleteWorkSize={(name) => operateConfiguration({ kind: 'deleteWorkSize', name })}
-            onAddFrameType={(name) => operateConfiguration({ kind: 'addFrameType', name })}
-            onDeleteFrameType={(name) => operateConfiguration({ kind: 'deleteFrameType', name })}
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
             workCarriers={server.configuration.snapshot.workCarriers}
             workDesignationSource={server.configuration.snapshot.workDesignationSource}
-            onSetDesignationSource={(source) => operateConfiguration({ kind: 'setDesignationSource', source })}
-            onSetWorkCarrier={(form, carrier) => operateConfiguration({ kind: 'setWorkCarrier', form, carrier })}
-            onSaveDeviceWork={(existing, setting) => operateConfiguration({ kind: existing ? 'editDeviceWork' : 'addDeviceWork', setting })}
-            onDeleteDeviceWork={(device) => operateConfiguration({ kind: 'deleteDeviceWork', device })}
             loaders={server.configuration.snapshot.loaders}
-            onSaveLoader={(existing, loader) => operateConfiguration({ kind: existing ? 'editLoader' : 'addLoader', loader })}
-            onDeleteLoader={(id) => operateConfiguration({ kind: 'deleteLoader', id })}
             recipes={server.configuration.snapshot.recipes}
-            onSaveRecipe={(existing, recipe) => operateConfiguration({ kind: existing ? 'editRecipe' : 'addRecipe', recipe })}
-            onDeleteRecipe={(id) => operateConfiguration({ kind: 'deleteRecipe', id })}
+            onOperate={operateConfiguration}
           />
         );
       case 'works':
