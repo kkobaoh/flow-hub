@@ -115,6 +115,33 @@ public class ConsumablesDeviceNotificationsTests
     }
 
     [Fact]
+    public async Task 同じ受け渡しの許可の頼みが2回届いたら2回目は何もしない()
+    {
+        var f = Setup();
+        var n = AtStation(f, "N-1");
+        var requested = Permission(Transport1, Endpoints.Device(Device), TransferSide.Unload, n);
+
+        await f.Service.OnTransferPermissionRequestedAsync(requested, None);
+        await f.Service.OnTransferPermissionRequestedAsync(requested with { Metadata = EventMetadata.Start("test", new FakeTimeProvider(FixedNow)) }, None);
+
+        Assert.Equal([new CargoSlot(n, Slot(1))], Assert.Single(f.Devices.DeviceGrants).Cargo);
+    }
+
+    [Fact]
+    public async Task 受け渡しを終えたあとに同じ許可の頼みが届いても許可を出し直さない()
+    {
+        var f = Setup();
+        var n = AtStation(f, "N-1");
+        var requested = Permission(Transport1, Endpoints.Station(Station), TransferSide.Load, n);
+        await f.Service.OnTransferPermissionRequestedAsync(requested, None);
+        await f.Service.ReportTransferCompletedAsync(Transport1, [n], None);
+
+        await f.Service.OnTransferPermissionRequestedAsync(requested, None);
+
+        Assert.Single(f.Devices.StationGrants);
+    }
+
+    [Fact]
     public async Task 取り込み中の元のスロットは届ける数の上限では空きとして数える()
     {
         var f = Setup();

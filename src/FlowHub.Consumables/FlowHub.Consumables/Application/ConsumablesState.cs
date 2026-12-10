@@ -48,6 +48,12 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// </summary>
     public CompletedTransfers CompletedTransfers { get; } = new(capacity: 1000);
 
+    /// <summary>
+    /// 受け渡しの許可の頼みを受けた、搬送と積むか降ろすかの組（同じ頼みが重なって届いたときに、2回目を見分けるため）。
+    /// 新しいほうから決まった数だけ覚える。メモリーにだけ持つ。
+    /// </summary>
+    public HandledPermissionRequests HandledPermissionRequests { get; } = new(capacity: 1000);
+
     /// <summary>補充の頼みと、入庫の予定の台帳。</summary>
     public ReplenishmentBook Replenishment { get; } = new();
 

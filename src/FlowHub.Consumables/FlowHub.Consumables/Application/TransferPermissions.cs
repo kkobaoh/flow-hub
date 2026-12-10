@@ -30,7 +30,11 @@ internal sealed class TransferPermissions(ConsumablesState state, ConsumablesOut
 
         // ロックの中では、状態を進めて出す許可を決めるだけにし、通信はロックを外してから行う
         var outbox = new List<OutboundCall>();
-        var refused = await state.LockedAsync(() => DecidePermission(requested, outbox), cancellationToken).ConfigureAwait(false);
+        var refused = await state.LockedAsync(
+            () => state.HandledPermissionRequests.Add((requested.Transport, requested.Side))
+                ? DecidePermission(requested, outbox)
+                : null, // 同じ頼みが重なって届いた。許可（または断り）はもう決めてあるので、何もしない（基本の原則3）
+            cancellationToken).ConfigureAwait(false);
 
         await outbound.SendAsync(outbox, $"transport:{requested.Transport}", cancellationToken).ConfigureAwait(false);
         if (refused is not null)
