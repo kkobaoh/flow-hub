@@ -1,6 +1,6 @@
 # 配車（FlowHub.Dispatching）
 
-搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-09 時点のコードから描いています。
+搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-10 時点のコード（RV-16 で窓口を分けたあと）から描いています。
 
 - プロジェクト：本体 `FlowHub.Dispatching`、公開の型 `FlowHub.Dispatching.Contracts`
 - DB：スキーマ `dispatching`（`agv_types`、`agvs`、`charging_defaults`）。AGV の種類の充電の値、AGV のキャリアの種類、充電の既定値を残します。搬送と待ち行列はメモリーにだけ持ちます（再起動したら、頼んだ側が判断し直して頼み直す）。
@@ -17,8 +17,8 @@ flowchart LR
 
     subgraph dispatching["FlowHub.Dispatching"]
         Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>TransportOrder、AgvTransportOrder、TransportId、<br/>TransportPriority、TransferReadiness、イベント"]
-        Service["Application<br/>DispatchingService、DispatchingRegistry、<br/>DispatchingSubscriptions"]
-        Domain["Domain<br/>Transport、TransportQueue、AgvDispatch、AgvCharging、<br/>AgvAssigner、UrgentReassignment、Unassignable、<br/>ParkingPlanner、ChargingPortSelector、PathDistance"]
+        Service["Application<br/>DispatchingService（窓口とロック）、<br/>ChargingCoordinator、TransferOverdueTimers、<br/>DispatchingNotices、DispatchingRegistry、<br/>DispatchingSubscriptions"]
+        Domain["Domain<br/>Transport、TransportQueue、AgvLedger、AgvDispatch、<br/>AgvCharging、AgvAssigner、UrgentReassignment、<br/>Unassignable、UnassignableNotices、ParkingPlanner、<br/>ChargingPortSelector、DispatchingListings、PathDistance"]
         Repo["Infrastructure<br/>DispatchingDatabase、DbDispatchingRegistryRepository"]
     end
 
@@ -47,6 +47,14 @@ flowchart LR
 - 要求には、要求元、運ぶものの参照（中身のわからない ID）、搬送元と搬送先、キャリアの種類、優先度、必要時刻を持たせます。公開するイベントには要求元を入れ、各コンテキストは自分の頼んだ搬送のイベントだけを扱います。
 - ほかのコンテキストは `IDispatchingService` だけを使います。運転状態、AGV の登録、搬送の一覧、中断した搬送の操作は `DispatchingService` の公開メソッドで、組み立て（`FlowHub.Api`）だけが呼びます。
 - 交通整理への頼みは `ITrafficService`、マップは `IMapStore`、時刻とタイマーは `TimeProvider` を、コンストラクターで受け取ります。
+- `DispatchingService` は、入り口とロック、搬送の状態遷移が返したことの実行（`ExecuteAsync`）、後始末を受け持ちます。そのほかは、Application の協力者に分けています（ロックは持たず、窓口のロックの中から呼びます）。
+
+| 協力者 | 受け持つこと |
+|---|---|
+| `ChargingCoordinator` | 充電ポートを探して向かわせる、なければ待たせて知らせる、空いた充電ポートを待っている AGV に回す |
+| `TransferOverdueTimers` | 受け渡しが終わらないと知らせるタイマー（搬送ごとに作り直し、番号で古いものを見分ける） |
+| `DispatchingNotices` | イベントにメタデータ（相関 ID、時刻）を付けて公開する |
+| `DispatchingQueries` | 公開中のマップと、移動コストの読み方（協力者で共通） |
 
 ### 公開しているもの（Contracts）
 
@@ -205,12 +213,23 @@ classDiagram
         RequestTransferPermission・StopAgv・
         NotifyCompleted・NotifyInterrupted・NotifyCanceled
     }
+    class AgvLedger {
+        <<AGV の台帳>>
+        Register(AGV)
+        Unregister(ID) AgvRemovalResult
+        HolderOf(搬送) 割り当てている AGV
+        RememberCargo(積んだ搬送, AGV)
+        TryGetCargoHolder(積んだ搬送)
+    }
     class AgvDispatch {
         <<AGV 1台の配車での様子>>
         AgvSerialNumber Id
         CarrierTypeId キャリアの種類
-        ChargingPolicy 充電の値
+        ChargingPolicy 充電の値（AgvCharging が持つ）
         bool 積んでいる
+        ChangeCarrier()・ChangePolicy()
+        Assign(搬送, 外した搬送)
+        FinishTransport(積んだままか)
         CandidateFrom(交通整理の様子)
     }
     class AgvCandidate {
@@ -248,6 +267,17 @@ classDiagram
     class Unassignable {
         <<純粋な関数>>
         Of(AGV の様子) 運べる AGV がいるか
+        ReachOf() 搬送元へ行けるか
+    }
+    class UnassignableNotices {
+        <<知らせたわけ>>
+        ShouldNotify(搬送, 待っているもの)
+    }
+    class DispatchingListings {
+        <<純粋な関数>>
+        Assignments(台帳)
+        Transports(台帳, 割り当て待ち)
+        ReadinessOf(台帳, 搬送, 運転状態)
     }
     class TransferReadiness {
         <<enumeration>>
@@ -268,7 +298,10 @@ classDiagram
     Transport --> TransportStage
     Transport --> PauseReason : 一時停止の理由
     Transport ..> TransportAction : 状態を進めて返す
+    AgvLedger "1" o-- "*" AgvDispatch : 登録した AGV
     AgvDispatch "1" o-- "0..1" Transport : 割り当てている
+    DispatchingListings ..> AgvLedger : 一覧を作る
+    Unassignable ..> UnassignableNotices : 知らせるか
     AgvDispatch "1" *-- "1" AgvCharging
     AgvDispatch ..> AgvCandidate : 作る
     AgvAssigner ..> AgvCandidate
@@ -284,19 +317,24 @@ classDiagram
 | 搬送の状態遷移と、次に頼むこと | `Transport`（`TransportAction` の一覧を返す） |
 | 待ち行列の順と、割り当て | `TransportQueue.AssignWaiting`、`AgvAssigner.Choose` |
 | 急ぎの搬送への付け替え | `UrgentReassignment.Choose`、`Transport.CanBeReleased`、`AgvCandidate.CanBeReassignedTo` |
-| 運べる AGV がいるか | `Unassignable.Of`（`WaitingFor` を返す） |
+| 運べる AGV がいるか | `Unassignable.Of`（`WaitingFor` を返す）、`Unassignable.ReachOf`（搬送元へ行けるか） |
+| 運べないことを知らせるか（わけが変わるまで1回） | `UnassignableNotices.ShouldNotify` |
 | 充電に向かう・戻す | `AgvCharging`（`ChargingDecision` を返す）、`ChargingPolicy` |
 | 向かう充電ポート | `ChargingPortSelector.Choose` |
+| 空いた充電ポートを待っている AGV に探させる順 | `ChargingPortSelector.OrderWaiting` |
+| 画面への一覧（割り当て、搬送）と、許可を出してよいか | `DispatchingListings` |
+| AGV の割り当て・搬送の終わり・キャリアと充電の値の置き換え | `AgvDispatch` のメソッド（外から状態を書き換えない） |
 | 停止にしたときに止める先 | `ParkingPlanner` |
 | 一時停止の外し方 | `TransportResumption.Resume` |
 | 経路の距離（目安） | `PathDistance`（マップの版ごとに、つながりを1回だけ組み立てる） |
 
 ### ロックと後始末
 
-- `DispatchingService` は、1つの `SemaphoreSlim`（`_gate`）で、処理を1つずつ順に行います。非同期の入り口は `RunAsync` を通り、同期の入り口（`RegisterAgv`、`ListTransports`、`TransferReadinessOf` など）は `_gate.Wait()` で同じロックを取ります。
+- `DispatchingService` は、1つの `SemaphoreSlim`（`_gate`）で、処理を1つずつ順に行います。非同期の入り口は `RunAsync` を、同期の入り口（`RegisterAgv`、`ListTransports`、`TransferReadinessOf` など）は `Run` を通り、同じロックを取ります（例外は、ロックの外で公開の処理を行う `PublishMapWhileStoppedAsync` だけです）。
+- 協力者（`ChargingCoordinator`、`TransferOverdueTimers` など）と台帳（`AgvLedger`）はロックを持たず、窓口のロックの中からだけ呼びます。タイマーの時間が過ぎたときも、`RunAsync` でロックを取ってから確かめます。
 - ロックの中から、交通整理（下のコンテキスト）を呼びます。順番は「配車 → 交通整理」です。交通整理は配車を呼びません（イベントで知らせます）。
 - イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEventBus` は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
-- 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外す、交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
+- 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外して積んだままかを覚える `AgvDispatch.FinishTransport`、交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
 - 割り当てのあとは、いつも `NoticeUnassignableAsync` で、運べる AGV がいない搬送を確かめます。
 - マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapStore.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。公開の処理そのものは、ロックの外で行います。
 
@@ -306,19 +344,18 @@ classDiagram
 |---|---|
 | `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
 | `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う |
-| `_agvs` | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか） |
-| `_cargoHolders` | 積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV |
-| `_unassignableNoticed` | 運べる AGV がいないと知らせた搬送と、そのわけ |
-| `_transferTimers` | 受け渡しが終わらないと知らせるタイマー |
+| `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV |
+| `_unassignableNoticed`（`UnassignableNotices`） | 運べる AGV がいないと知らせた搬送と、そのわけ |
+| `_transferTimers`（`TransferOverdueTimers`） | 受け渡しが終わらないと知らせるタイマー |
 | `_running`、`_mapPublications` | 運転状態と、公開中のマップの数 |
 
 再起動すると、これらはなくなります。AGV の登録（DB）は組み立てが読み直して `RegisterAgv` で渡し、搬送は頼んだ側が頼み直します。
 
 ### タイマー
 
-- 受け渡しが終わらないと知らせるタイマーだけです。受け渡しの許可を頼むたびに、`TimeProvider.CreateTimer` で搬送ごとに作り直します（`StartTransferTimer`）。
+- 受け渡しが終わらないと知らせるタイマーだけです（`TransferOverdueTimers`）。受け渡しの許可を頼むたびに、`TimeProvider.CreateTimer` で搬送ごとに作り直します（`Start`）。
 - 時間は `TransferOverdueAfter`（既定5分。組み立てが設定から渡す）です。
-- 古いタイマーは番号で見分けます。時間が過ぎたとき、同じ受け渡しの段階のままなら、`TransferOverdue` を1回だけ公開します。
+- 古いタイマーは番号（`TransferOverdueTicket`）で見分けます。時間が過ぎたとき、窓口がロックを取り、`TryEnd` で今のタイマーかを確かめ、同じ受け渡しの段階のままなら、`TransferOverdue` を1回だけ公開します。
 
 ### DB
 
@@ -367,6 +404,7 @@ classDiagram
         割り当てた AGV = AG0002
     }
     class queue["待ち行列 : TransportQueue"]
+    class ledger["台帳 : AgvLedger"]
     class a1["AG0001 : AgvDispatch"] {
         キャリアの種類 = tool-carrier
         積んでいる = false
@@ -387,6 +425,8 @@ classDiagram
     t12 *-- r12
     r12 --> src12
     r12 --> dst12
+    ledger o-- a1
+    ledger o-- a2
     a1 o-- t12
     a1 *-- c1
     a2 o-- t14
@@ -408,8 +448,10 @@ dotnet test --project tests/FlowHub.Dispatching.Tests
 | ファイル | 確かめること |
 |---|---|
 | `TransportTests`、`InterruptedTransportTests` | 搬送の状態遷移、取りやめ、一時停止、中断したあとのやり直しと取りやめ |
-| `TransportQueueTests`、`AgvAssignerTests`、`UnassignableTests` | 待ち行列の順、割り当て、急ぎの搬送への付け替え、運べる AGV がいるか |
-| `AgvChargingTests`、`ChargingPolicyTests`、`ChargingPortSelectorTests` | 充電の判断と、充電ポートの選び方 |
+| `TransportQueueTests`、`AgvAssignerTests`、`UnassignableTests` | 待ち行列の順、割り当て、急ぎの搬送への付け替え、運べる AGV がいるか、運べないことを知らせるか |
+| `AgvChargingTests`、`ChargingPolicyTests`、`ChargingPortSelectorTests` | 充電の判断と、充電ポートの選び方、空いた充電ポートを待つ AGV の順 |
+| `AgvDispatchTests`、`AgvLedgerTests` | AGV ごとの状態の変え方（割り当て、搬送の終わり、キャリアと充電の値）と、AGV の台帳 |
+| `DispatchingListingsTests` | 画面への一覧（割り当て、搬送）と、許可を出してよいか |
 | `ParkingPlannerTests`、`TransferReadinessTests` | 止める先の決め方、許可を出してよいかの決まり |
 | `DispatchingServiceTests` | 窓口を通した流れ（交通整理の偽物 `FakeTraffic` と、イベントを記録する偽物を使う） |
 | `DispatchingParkingTests`、`DispatchingChargingPortTests`、`DispatchingSpecialTransferTests`、`DispatchingDistanceTests` | 複数台での停止、充電ポートの取り合い、特殊消耗品受け渡しパネル、距離の見積もり（`FakeFleetTraffic` を使う） |
