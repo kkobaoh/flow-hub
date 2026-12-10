@@ -1,0 +1,183 @@
+using FlowHub.Identity.Contracts;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Notifications.Contracts;
+
+namespace FlowHub.Api;
+
+// 配車（FlowHub.Dispatching）のイベントの購読者。登録は Subscriptions.cs の ApiSubscriptions.Register に書く。
+
+/// <summary>搬送を中断した（AGV の異常、または経路が見つからない）。</summary>
+internal sealed partial class TransportInterruptedNotifier(ILogger<TransportInterruptedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportInterrupted>
+{
+    public Task HandleAsync(TransportInterrupted integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Requester, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "搬送を中断しました",
+            $"搬送 #{integrationEvent.Transport} を、AGV の異常か、経路が見つからないために中断しました。位置リセットのあと、搬送の一覧でやり直すか取りやめるかを選んでください。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）を中断しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string requester, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>AGV を動かそうとしたが、予約が取れずに止まっている。</summary>
+internal sealed partial class MoveBlockedNotifier(ILogger<MoveBlockedNotifier> logger, INoticeBoard notices) : IEventSubscriber<MoveBlocked>
+{
+    public Task HandleAsync(MoveBlocked integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), integrationEvent.Destination.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "予約が取れずに止まっています",
+            $"{integrationEvent.Agv} が、パネル {integrationEvent.Destination} へ向かう予約を待っています。",
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} はパネル {Destination} へ向かう予約が取れず、止まっています。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, string destination, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>行ける充電ポートがない。</summary>
+internal sealed partial class NoChargingPortAvailableNotifier(ILogger<NoChargingPortAvailableNotifier> logger, INoticeBoard notices) : IEventSubscriber<NoChargingPortAvailable>
+{
+    public Task HandleAsync(NoChargingPortAvailable integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "行ける充電ポートがありません",
+            $"{integrationEvent.Agv} は、充電ポートが空いたら向かいます。",
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} が行ける充電ポートがありません。空いたら向かわせます。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>優先度の高い搬送のために、まだ積んでいない AGV を付け替えた（docs/domain.md「急ぎの搬送への付け替え」。選んだ理由をログに残す。基本の原則5）。</summary>
+internal sealed partial class TransportReassignedNotifier(ILogger<TransportReassignedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReassigned>
+{
+    public Task HandleAsync(TransportReassigned integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var (agv, released, transport) = (integrationEvent.Agv.ToString(), integrationEvent.Released.Value, integrationEvent.Transport.Value);
+        Log(logger, agv, released, transport, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV を急ぎの搬送へ付け替えました",
+            $"{agv} を、搬送 #{released} から優先度の高い搬送 #{transport} へ付け替えました。#{released} は割り当て待ちに戻しました。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Agv} を、搬送 #{Released} から優先度の高い搬送 #{Transport} へ付け替えました（空いている AGV がなく、#{Released} はまだ積んでいなかったため）。#{Released} は割り当て待ちに戻しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, long released, long transport, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>運転状態を停止にしたとき、AGV を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めた。</summary>
+internal sealed partial class NoParkingSpaceNotifier(ILogger<NoParkingSpaceNotifier> logger, INoticeBoard notices) : IEventSubscriber<NoParkingSpace>
+{
+    public Task HandleAsync(NoParkingSpace integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "止める場所がなく、その場で止めました",
+            $"運転状態を停止にしたとき、{integrationEvent.Agv} を止める待機パネルも受け渡しパネルも空いていなかったので、その場で止めました。",
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} を止める待機パネルも受け渡しパネルも空いていないので、その場で止めました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>搬送の段階と合わない知らせが届いた（状態は変えていない）。</summary>
+internal sealed partial class TransportReportMismatchedNotifier(ILogger<TransportReportMismatchedNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportReportMismatched>
+{
+    public Task HandleAsync(TransportReportMismatched integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var report = integrationEvent.Report switch
+        {
+            TransportReportKind.Arrived => "AGV が着いた",
+            TransportReportKind.CarrierLowered => "キャリアが下がった",
+            TransportReportKind.CarrierRaised => "キャリアが上がった",
+            TransportReportKind.TransferCompleted => "受け渡しを終えた",
+            _ => throw new InvalidOperationException($"想定していない搬送の知らせの種類です：{integrationEvent.Report}"),
+        };
+        Log(logger, integrationEvent.Transport.ToString(), integrationEvent.Requester, report, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "搬送の段階と合わない知らせを無視しました",
+            $"搬送 #{integrationEvent.Transport} に、今の段階と合わない「{report}」の知らせが届きました。搬送の状態は変えていません。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 {Transport}（要求元 {Requester}）に、段階と合わない「{Report}」の知らせが届いたので無視しました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string transport, string requester, string report, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>割り当て待ちの搬送に、運べる AGV がいない（待ちはじめに1回）。</summary>
+internal sealed partial class TransportUnassignableNotifier(ILogger<TransportUnassignableNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransportUnassignable>
+{
+    public Task HandleAsync(TransportUnassignable integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var why = integrationEvent.Reason switch
+        {
+            UnassignableReason.NoAgvForCarrier => $"キャリアの種類 {integrationEvent.Carrier} の AGV で、システムが動かせるもの（オートか割り当て停止）がいません。",
+            UnassignableReason.NoAgvForSpecialTransfer => $"キャリアの種類 {integrationEvent.Carrier} の AGV で、特殊消耗品受け渡しパネルを走れるものがいません。",
+            UnassignableReason.NoRoute => $"キャリアの種類 {integrationEvent.Carrier} の AGV はいますが、どの AGV からも搬送元 {integrationEvent.Source} へ行けません。",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Reason, "知らないわけです。"),
+        };
+        Log(logger, integrationEvent.Transport.Value, why, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            $"搬送 #{integrationEvent.Transport.Value} を運べる AGV がいません",
+            $"{why}運べる AGV がそろうまで、割り当てを待ちます。AGV と AGV の種類の登録、コントロールステータス、マップを確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 #{Transport} を運べる AGV がいないので、割り当てを待ちます。{Why} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, long transport, string why, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>受け渡しを始めてから決めた時間を過ぎても、終わらない（受け渡しごとに1回。そのまま待つ。基本の原則5）。</summary>
+internal sealed partial class TransferOverdueNotifier(ILogger<TransferOverdueNotifier> logger, INoticeBoard notices) : IEventSubscriber<TransferOverdue>
+{
+    public Task HandleAsync(TransferOverdue integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        var partner = TransferEndpointNames.DisplayName(integrationEvent.Endpoint);
+        var side = integrationEvent.Side switch
+        {
+            TransferSide.Load => "積み込み",
+            TransferSide.Unload => "降ろし",
+            _ => throw new ArgumentOutOfRangeException(nameof(integrationEvent), integrationEvent.Side, "知らない受け渡しの向きです。"),
+        };
+        var waited = WaitedText(integrationEvent.Waited);
+        Log(logger, integrationEvent.Transport.Value, partner, side, waited, integrationEvent.Agv.Value, m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            $"搬送 #{integrationEvent.Transport.Value} の受け渡しが終わりません",
+            $"{partner} での{side}を始めてから{waited}たちましたが、完了の知らせがありません。{integrationEvent.Agv} はそのまま待ちます。{partner} の様子を確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewTransports), cancellationToken);
+    }
+
+    /// <summary>待った時間を、分か秒で書く。</summary>
+    private static string WaitedText(TimeSpan waited) =>
+        waited.Ticks % TimeSpan.TicksPerMinute == 0
+            ? $"{(long)waited.TotalMinutes}分"
+            : $"{(long)Math.Ceiling(waited.TotalSeconds)}秒";
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "搬送 #{Transport} の受け渡し（{Partner} での{Side}）が、{Waited}を過ぎても終わりません。{Agv} はそのまま待ちます。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, long transport, string partner, string side, string waited, string agv, Guid eventId, string correlationId, Guid? causationId);
+}
