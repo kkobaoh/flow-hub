@@ -642,15 +642,10 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
                     break;
 
                 case NotifyCompleted completed:
-                    if (request.LoadedBy is { } loadedBy && !request.CargoRemains)
-                    {
-                        _agvs.ForgetCargo(loadedBy);
-                    }
-
                     RememberFinished(completed.Transport);
                     await PublishAsync(correlationId, m => new TransportCompleted(m, completed.Transport, request.Requester), cancellationToken).ConfigureAwait(false);
-                    // 降ろした（一部だけなら、まだ積んだまま）
-                    await OnTransportFinishedAsync(transport.AssignedAgv!, stillLoaded: request.CargoRemains, cancellationToken).ConfigureAwait(false);
+                    // 降ろした（一部だけなら、まだ積んだまま。積んだまま止まった AGV として覚え、運び出す搬送の相手にできる）
+                    await OnTransportFinishedAsync(transport, transport.AssignedAgv!, stillLoaded: request.CargoRemains, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case StopAgv stop:
@@ -660,12 +655,8 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
                 case NotifyCanceled canceled:
                     RememberFinished(canceled.Transport);
                     await PublishAsync(correlationId, m => new TransportCanceled(m, canceled.Transport, request.Requester, canceled.Agv, canceled.Loaded, canceled.CargoLost), cancellationToken).ConfigureAwait(false);
-                    if (canceled.Loaded && request.LoadedBy is null)
-                    {
-                        _agvs.RememberCargo(canceled.Transport, canceled.Agv); // AGV 自身が搬送元の搬送なら、最初に積んだ搬送のまま
-                    }
-
-                    await OnTransportFinishedAsync(canceled.Agv, stillLoaded: canceled.Loaded, cancellationToken).ConfigureAwait(false);
+                    // 積んだままなら、積んだまま止まった AGV として覚える。積んでいなければ、その AGV を指す覚えを消す
+                    await OnTransportFinishedAsync(transport, canceled.Agv, stillLoaded: canceled.Loaded, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case NotifyInterrupted interrupted:
@@ -714,12 +705,14 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         });
 
     /// <summary>
-    /// 搬送を終えた。充電を待っていたなら充電に向かわせ、割り当てをやり直す。
+    /// 搬送を終えた。まだ積んでいれば積んだまま止まった AGV として覚え、積んでいなければその AGV を指す覚えを消す。
+    /// 充電を待っていたなら充電に向かわせ、割り当てをやり直す。
     /// </summary>
-    private async Task OnTransportFinishedAsync(AgvSerialNumber id, bool stillLoaded, CancellationToken cancellationToken)
+    private async Task OnTransportFinishedAsync(Transport transport, AgvSerialNumber id, bool stillLoaded, CancellationToken cancellationToken)
     {
         var agv = Agv(id);
-        agv.FinishTransport(stillLoaded);
+        // AGV 自身が搬送元の搬送なら、最初に積んだ搬送のまま覚える
+        _agvs.FinishTransport(id, transport.Request.LoadedBy ?? transport.Id, stillLoaded);
         _traffic.SetHasTransport(id, false); // 搬送がなくなったので、通り道を塞いでいたら、どかしてよい
         var decision = agv.Charging.OnTransportFinished(SituationOf(id));
         await OnChargingDecisionAsync(id, decision, cancellationToken).ConfigureAwait(false);

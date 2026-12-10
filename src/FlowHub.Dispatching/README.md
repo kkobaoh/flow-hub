@@ -218,6 +218,7 @@ classDiagram
         Register(AGV)
         Unregister(ID) AgvRemovalResult
         HolderOf(搬送) 割り当てている AGV
+        FinishTransport(AGV, 積んだ搬送, 積んだままか)
         RememberCargo(積んだ搬送, AGV)
         TryGetCargoHolder(積んだ搬送)
     }
@@ -334,7 +335,7 @@ classDiagram
 - 協力者（`ChargingCoordinator`、`TransferOverdueTimers` など）と台帳（`AgvLedger`）はロックを持たず、窓口のロックの中からだけ呼びます。タイマーの時間が過ぎたときも、`RunAsync` でロックを取ってから確かめます。
 - ロックの中から、交通整理（下のコンテキスト）を呼びます。順番は「配車 → 交通整理」です。交通整理は配車を呼びません（イベントで知らせます）。
 - イベントは、ロックの中で `IEventPublisher` に渡します。本番の `InProcessEventBus` は、渡されたイベントをためておき、あとで届けるので、購読者が配車を呼び返してもロックは重なりません。
-- 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外して積んだままかを覚える `AgvDispatch.FinishTransport`、交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
+- 搬送が終わった・取りやめたときの後始末は `OnTransportFinishedAsync` にまとめています（割り当てを外して積んだままかを覚える `AgvLedger.FinishTransport`。積んだままなら、積んだまま止まった AGV として、そのものを積んだ搬送で覚え、積んでいなければ、その AGV を指す覚えをすべて消す。交通整理に搬送がなくなったと知らせる、待っていた充電に向かわせる、割り当てをやり直す）。
 - 割り当てのあとは、いつも `NoticeUnassignableAsync` で、運べる AGV がいない搬送を確かめます。
 - マップの公開は `PublishMapWhileStoppedAsync` を通します。停止中だけ受け付け、公開しているあいだのスタートは `OperationStartResult.MapPublishing` で断ります。今の版のマップが今の検証の決まりに合わない（`IMapStore.CurrentProblems` が空でない）あいだのスタートは、`MapNeedsRepublish` で断ります。公開の処理そのものは、ロックの外で行います。
 
@@ -344,7 +345,7 @@ classDiagram
 |---|---|
 | `_queue`（`TransportQueue`） | 割り当て待ちの搬送。搬送の番号もここで振ります |
 | `_transports` | 頼まれた搬送（番号から引く）。終わった（完了した、取りやめた）搬送は、`FinishedTransportsKept`（既定 1000 件）まで覚え、古いものから忘れる。忘れた搬送は、知らない搬送として扱う |
-| `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV |
+| `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、そのものを積んだ搬送と、積んだまま止まっている AGV（取りやめで積んだまま止まった、一部だけ降ろして完了した）。積んでいない AGV と、外した AGV を指す覚えは残さない |
 | `_unassignableNoticed`（`UnassignableNotices`） | 運べる AGV がいないと知らせた搬送と、そのわけ |
 | `_transferTimers`（`TransferOverdueTimers`） | 受け渡しが終わらないと知らせるタイマー |
 | `_running`、`_mapPublications` | 運転状態と、公開中のマップの数 |
@@ -435,7 +436,7 @@ classDiagram
 ```
 
 - #13 は一度外されたので、もう外されません。AG0001 は充電に向かう値を下回りましたが、搬送の途中なので、#12 を終えてから充電ポートを探します。
-- 「積んでいる」は、搬送を取りやめて、ものを積んだまま止まっているときだけ true です（搬送の途中で積んでいることは、搬送の段階でわかります）。
+- 「積んでいる」は、搬送を取りやめて、ものを積んだまま止まっているときと、一部だけ降ろして完了したときだけ true です（搬送の途中で積んでいることは、搬送の段階でわかります）。
 
 ## テスト
 

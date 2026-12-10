@@ -13,7 +13,10 @@ internal sealed class AgvLedger
 {
     private readonly Dictionary<AgvSerialNumber, AgvDispatch> _agvs = [];
 
-    /// <summary>積み込んだあとに取りやめた搬送と、そのものを積んだまま止まっている AGV。</summary>
+    /// <summary>
+    /// そのものを積んだ搬送と、積んだまま止まっている AGV（取りやめで積んだまま止まった、一部だけ降ろして完了した）。
+    /// 積んでいない AGV と、外した AGV を指す覚えは残さない。
+    /// </summary>
     private readonly Dictionary<TransportId, AgvSerialNumber> _cargoHolders = [];
 
     /// <summary>登録した AGV（登録した順）。</summary>
@@ -54,6 +57,7 @@ internal sealed class AgvLedger
         }
 
         _agvs.Remove(id);
+        ForgetCargoOf(id); // 外した AGV を指す覚えを残さない
         return AgvRemovalResult.Unregistered;
     }
 
@@ -71,6 +75,37 @@ internal sealed class AgvLedger
     /// <summary>ほかの AGV が、その充電ポートへ向かっているか。</summary>
     public bool IsPortTargetedByOther(AgvSerialNumber id, PanelId port) =>
         _agvs.Any(other => other.Key != id && other.Value.Charging.State == ChargingState.GoingToPort && other.Value.Charging.Port == port);
+
+    /// <summary>
+    /// AGV が搬送を終えた（完了した、取りやめた）。まだ積んでいれば（取りやめで積んだまま止まった、一部だけ降ろして完了した）、
+    /// 積んだまま止まった AGV として、そのものを積んだ搬送で覚える。積んでいなければ、その AGV を指す覚えをすべて消す
+    /// （積んでいない AGV を、積んだまま止まった AGV として運び出す搬送の相手にしないため）。
+    /// </summary>
+    /// <param name="loadedBy">そのものを積んだ搬送（AGV 自身が搬送元の搬送なら、最初に積んだ搬送。そうでなければ、終えた搬送）。</param>
+    /// <param name="stillLoaded">まだものを積んだままか。</param>
+    /// <exception cref="InvalidOperationException">登録されていない AGV のとき。</exception>
+    public void FinishTransport(AgvSerialNumber id, TransportId loadedBy, bool stillLoaded)
+    {
+        ArgumentNullException.ThrowIfNull(loadedBy);
+        Get(id).FinishTransport(stillLoaded);
+        if (stillLoaded)
+        {
+            _cargoHolders[loadedBy] = id;
+        }
+        else
+        {
+            ForgetCargoOf(id);
+        }
+    }
+
+    /// <summary>その AGV を指す、積んだまま止まった覚えをすべて消す。</summary>
+    private void ForgetCargoOf(AgvSerialNumber id)
+    {
+        foreach (var loadedBy in _cargoHolders.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray())
+        {
+            _cargoHolders.Remove(loadedBy);
+        }
+    }
 
     /// <summary>取りやめでものを積んだまま止まった AGV を、そのものを積んだ搬送で覚える。</summary>
     public void RememberCargo(TransportId loadedBy, AgvSerialNumber agv) => _cargoHolders[loadedBy] = agv;

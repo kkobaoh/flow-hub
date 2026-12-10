@@ -133,4 +133,50 @@ public class AgvLedgerTests
         ledger.ForgetCargo(loadedBy);
         Assert.False(ledger.TryGetCargoHolder(loadedBy, out _));
     }
+
+    [Fact]
+    public void 外したAGVを指す積んだ覚えは残さない()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag1));
+        ledger.RememberCargo(new TransportId(3), Ag1);
+
+        Assert.Equal(AgvRemovalResult.Unregistered, ledger.Unregister(Ag1));
+        Assert.False(ledger.TryGetCargoHolder(new TransportId(3), out _));
+    }
+
+    [Fact]
+    public void 搬送を終えて積んでいなければそのAGVを指す積んだ覚えをすべて消す()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag1));
+        ledger.Register(NewAgv(Ag2));
+        ledger.RememberCargo(new TransportId(3), Ag1);
+        ledger.RememberCargo(new TransportId(4), Ag2);
+        var transport = AssignedTransport(5, Ag1);
+        ledger.Get(Ag1).Assign(transport, null);
+
+        ledger.FinishTransport(Ag1, new TransportId(3), stillLoaded: false);
+
+        Assert.False(ledger.Get(Ag1).Loaded);
+        Assert.False(ledger.TryGetCargoHolder(new TransportId(3), out _));
+        Assert.True(ledger.TryGetCargoHolder(new TransportId(4), out var other)); // ほかの AGV の覚えは残す
+        Assert.Equal(Ag2, other);
+    }
+
+    [Fact]
+    public void 搬送を終えて積んだままなら積んだ搬送で覚える()
+    {
+        var ledger = new AgvLedger();
+        ledger.Register(NewAgv(Ag1));
+        var transport = AssignedTransport(5, Ag1);
+        ledger.Get(Ag1).Assign(transport, null);
+
+        ledger.FinishTransport(Ag1, new TransportId(5), stillLoaded: true);
+
+        Assert.True(ledger.Get(Ag1).Loaded);
+        Assert.Null(ledger.Get(Ag1).Active);
+        Assert.True(ledger.TryGetCargoHolder(new TransportId(5), out var holder));
+        Assert.Equal(Ag1, holder);
+    }
 }

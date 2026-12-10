@@ -137,4 +137,66 @@ public class DispatchingFromAgvTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
         Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
     }
+
+    /// <summary>
+    /// AGV 自身を搬送元にした搬送（搬送 2）を、搬送先の受け渡しの途中で中断させてから取りやめる（AGV は積んでいないことになる）。
+    /// </summary>
+    private static async Task CanceledFromAgvDuringUnload(DispatchingService service, FakeTraffic traffic)
+    {
+        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        traffic.SetAgv(D, AgvState.Moving);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, D), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None); // 許可を頼んだ
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(D, AgvState.Idle, carrierRaised: false);
+        await service.CancelInterruptedAsync(id, None);
+    }
+
+    [Fact]
+    public async Task AGV自身が搬送元の搬送を取りやめて積んでいなければ積んだまま止まった覚えを消す()
+    {
+        var (service, traffic, events) = await Setup(A);
+        await CanceledWhileLoaded(service, traffic); // 搬送 1 で積んだ
+        await CanceledFromAgvDuringUnload(service, traffic); // 搬送 2 は、受け渡しの途中で取りやめた（積んでいない）
+        traffic.SetAgv(A);
+        var again = await LoadedTransport(service, traffic); // 搬送 3 で、また積んだ
+        await service.CancelAsync(again, None);
+
+        Assert.False(events.Of<TransportCanceled>().Single(c => c.Transport != LoadedBy && c.Transport != again).Loaded);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+        Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder() with { LoadedBy = again }, None));
+    }
+
+    [Fact]
+    public async Task AGV自身が搬送元の搬送を取りやめて積んでいなければ積んだものからの距離は測れない()
+    {
+        var (service, traffic, _) = await Setup(A);
+        await CanceledWhileLoaded(service, traffic);
+        await CanceledFromAgvDuringUnload(service, traffic);
+
+        Assert.Equal(TravelDistance.Unreachable, await service.EstimateDistanceAsync(DistanceStart.FromAgvHolding(LoadedBy), S, None));
+    }
+
+    [Fact]
+    public async Task 一部だけ降ろして完了したAGVは積んだまま止まったAGVとして積んだものからの距離を測れる()
+    {
+        var (service, traffic, _) = await Setup(A);
+        await CanceledWhileLoaded(service, traffic);
+        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder() with { CargoRemains = true }, None);
+        await CompleteTransport(service, traffic, id);
+
+        Assert.True(service.IsLoaded(Agv));
+        Assert.NotEqual(TravelDistance.Unreachable, await service.EstimateDistanceAsync(DistanceStart.FromAgvHolding(LoadedBy), S, None));
+    }
+
+    [Fact]
+    public async Task AGV自身が搬送元の搬送を積んだまま取りやめたら積んだまま止まった覚えを残す()
+    {
+        var (service, traffic, _) = await Setup(A);
+        await CanceledWhileLoaded(service, traffic);
+        var id = await service.RequestTransportFromAgvAsync(FromAgvOrder(), None);
+        await service.CancelAsync(id, None); // 搬送先へ向かう途中で取りやめた（積んだまま）
+
+        Assert.NotEqual(default, await service.RequestTransportFromAgvAsync(FromAgvOrder(), None));
+    }
 }
