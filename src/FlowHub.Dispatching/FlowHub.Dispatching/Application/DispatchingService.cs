@@ -48,21 +48,21 @@ public sealed class DispatchingService(
     /// <summary>終わった搬送（終わった順）。</summary>
     private readonly Queue<TransportId> _finished = new();
 
-    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間（既定5分）。</summary>
-    public TimeSpan TransferOverdueAfter { get; init; } = TimeSpan.FromMinutes(5);
-
     /// <summary>受け渡しが終わらないと知らせるタイマー（搬送ごと。受け渡しを始めるたびに数え直す。番号で古いタイマーを見分ける）。</summary>
-    private readonly Dictionary<TransportId, (ITimer Timer, long Number)> _transferTimers = [];
-    private long _transferTimerNumber;
+    private readonly TransferOverdueTimers _transferTimers = new(timeProvider);
+
+    private readonly DispatchingNotices _notices = new(publisher, timeProvider);
+
+    /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間（既定5分）。</summary>
+    public TimeSpan TransferOverdueAfter
+    {
+        get => _transferTimers.After;
+        init => _transferTimers.After = value;
+    }
 
     public void Dispose()
     {
-        foreach (var (timer, _) in _transferTimers.Values)
-        {
-            timer.Dispose();
-        }
-
-        _transferTimers.Clear();
+        _transferTimers.Dispose();
         _gate.Dispose();
     }
 
@@ -647,7 +647,7 @@ public sealed class DispatchingService(
                     break;
 
                 case RequestTransferPermission permission:
-                    StartTransferTimer(transport, permission);
+                    _transferTimers.Start(transport, permission, OnTransferOverdueAsync); // 受け渡しを始めた。決めた時間を過ぎても同じ段階のままなら、知らせる
                     await PublishAsync(correlationId, m => new TransferPermissionRequested(m, permission.Transport, request.Requester, request.CargoRefs, permission.At.Endpoint, permission.Side), cancellationToken).ConfigureAwait(false);
                     break;
 
@@ -700,36 +700,22 @@ public sealed class DispatchingService(
         }
     }
 
-    /// <summary>受け渡しを始めた（ロックの中で呼ぶ）。決めた時間を過ぎても同じ段階のままなら、知らせる。</summary>
-    private void StartTransferTimer(Transport transport, RequestTransferPermission permission)
-    {
-        if (_transferTimers.Remove(transport.Id, out var old))
-        {
-            old.Timer.Dispose();
-        }
-
-        var number = ++_transferTimerNumber;
-        var stage = transport.Stage;
-        var timer = timeProvider.CreateTimer(_ => _ = OnTransferOverdueAsync(transport.Id, number, stage, permission), null, TransferOverdueAfter, Timeout.InfiniteTimeSpan);
-        _transferTimers[transport.Id] = (timer, number);
-    }
-
     /// <summary>決めた時間が過ぎた。まだその受け渡しの段階のままなら、1回知らせる（そのまま待つ）。</summary>
-    private Task<bool> OnTransferOverdueAsync(TransportId id, long number, TransportStage stage, RequestTransferPermission permission) =>
+    private Task<bool> OnTransferOverdueAsync(TransferOverdueTicket ticket) =>
         RunAsync(async () =>
         {
-            if (!_transferTimers.TryGetValue(id, out var entry) || entry.Number != number)
+            if (!_transferTimers.TryEnd(ticket))
             {
                 return false; // もう数え直したか、片づけた
             }
 
-            _transferTimers.Remove(id);
-            entry.Timer.Dispose();
-            if (!_transports.TryGetValue(id, out var transport) || transport.Stage != stage || transport.AssignedAgv is not { } agv)
+            var id = ticket.Transport;
+            if (!_transports.TryGetValue(id, out var transport) || transport.Stage != ticket.Stage || transport.AssignedAgv is not { } agv)
             {
                 return false; // 受け渡しを終えたか、取りやめた
             }
 
+            var permission = ticket.Permission;
             await PublishAsync(
                 $"transport:{id}",
                 m => new TransferOverdue(m, id, transport.Request.Requester, agv, permission.At.Endpoint, permission.Side, TransferOverdueAfter),
@@ -911,7 +897,7 @@ public sealed class DispatchingService(
     private AgvSituation SituationOf(AgvSerialNumber id) => Agv(id).SituationOn(traffic.GetAgv(id), CurrentMap());
 
     private Task PublishAsync(string correlationId, Func<EventMetadata, IIntegrationEvent> create, CancellationToken cancellationToken) =>
-        publisher.PublishAsync(create(EventMetadata.Start(correlationId, timeProvider)), cancellationToken);
+        _notices.PublishAsync(correlationId, create, cancellationToken);
 
     /// <summary>同期の入り口。非同期の入り口（<see cref="RunAsync{T}"/>）と同じロックを取って行う。</summary>
     private T Run<T>(Func<T> action)
