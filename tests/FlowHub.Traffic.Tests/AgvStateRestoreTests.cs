@@ -318,4 +318,23 @@ public class AgvStateRestoreTests
 
         Assert.Equal(ControlStatus.Manual, after.GetAgv(Agv1).Control);
     }
+
+    [Fact]
+    public async Task 切り離し中のまま再起動しても最後にいたパネルの予約は戻さない()
+    {
+        var stores = Crossroads();
+        using (var before = stores.StartWith(TrafficFactory.Clock()))
+        {
+            await before.ReadyAgvAsync(Agv1, new Pose("N", 180));
+            await before.ChangeControlStatusAsync(Agv1, ControlStatus.Locked, PositionReset.None, None);
+            await before.ChangeControlStatusAsync(Agv1, ControlStatus.Detached, PositionReset.None, None);
+        }
+
+        using var after = stores.StartWith(TrafficFactory.Clock());
+        after.RegisterAgv(Agv1, TrafficFactory.Motion);
+
+        // マップの上にいない AGV は、通り道をふさがない（切り離したときと同じ。2026-12-11 に決定）
+        await after.ReadyAgvAsync(Agv2, new Pose("N", 180));
+        Assert.Equal(ControlStatus.Detached, after.GetAgv(Agv1).Control);
+    }
 }

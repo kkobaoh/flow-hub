@@ -285,6 +285,13 @@ public sealed class TrafficService : ITrafficService, IDisposable
             if (_travels.LoadTravels().TryGetValue(id, out var saved))
             {
                 entry.Restore(AgvTravelStateJson.Read(saved));
+
+                // 切り離し中（戻す先が決まっていない）の AGV は、マップの上にいないので、予約を戻さない（切り離したときと同じ。2026-12-11 に決定）。
+                // 戻す途中（戻す先が決まっている）なら、位置リセットの先を予約したままにする
+                if (entry.Control == ControlStatus.Detached && entry.PendingControl is null)
+                {
+                    _reservations.ReleaseAll(id);
+                }
             }
 
             _agvs.Add(id, entry);
