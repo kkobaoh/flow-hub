@@ -28,14 +28,16 @@ public sealed class WorkPlanningService(
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>頼んだ搬送と、運んでいるワーク（まだ完了も取りやめもしていないもの）。</summary>
-    private readonly Dictionary<TransportId, WorkId> _trips = [];
+    /// <summary>
+    /// 頼んだ搬送と、運んでいるワーク（まだ完了も取りやめもしていないもの）。ワークは変わらない内部の番号で覚える（搬送の途中で ID を直されても、同じワークを指す）。
+    /// </summary>
+    private readonly Dictionary<TransportId, WorkNumber> _trips = [];
 
     /// <summary>取りやめを頼んで、まだ頼んだ搬送の記録に残っている搬送（同じ取りやめを重ねて頼まない）。</summary>
     private readonly HashSet<TransportId> _cancelRequested = [];
 
-    /// <summary>頼めずに待っていることを知らせたワークと、そのわけ（待たなくなったら忘れ、また知らせられるようにする）。</summary>
-    private readonly Dictionary<WorkId, WorkTransportWaitingReason> _noticed = [];
+    /// <summary>頼めずに待っていることを知らせたワーク（変わらない内部の番号）と、そのわけ（待たなくなったら忘れ、また知らせられるようにする）。</summary>
+    private readonly Dictionary<WorkNumber, WorkTransportWaitingReason> _noticed = [];
 
     public void Dispose() => _gate.Dispose();
 
@@ -51,7 +53,7 @@ public sealed class WorkPlanningService(
         }
 
         List<IIntegrationEvent> events = [];
-        WorkId? failedWork = null;
+        WorkNumber? failedWork = null;
         ExceptionDispatchInfo? failure = null;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -73,8 +75,10 @@ public sealed class WorkPlanningService(
             var decision = WorkReplanner.Decide(input, (work, acceptor) => distances.GetValueOrDefault((work, acceptor), TravelDistance.Unreachable));
             foreach (var (trip, m) in decision.Trips)
             {
+                // 予約・配車への頼み（運ぶものの参照）・頼んだ搬送の覚えは、変わらない内部の番号で（あとで ID を直されても、同じワークを指す）
+                var number = m.Record.Number;
                 var to = PlaceOf(trip.Destination) ?? throw new InvalidOperationException($"運ぶ先 {trip.Destination} の受け渡しパネルがわかりません。");
-                if (await ledger.ReserveAsync(trip.Work, trip.Destination, cancellationToken).ConfigureAwait(false) != ReservationResult.Reserved)
+                if (await ledger.ReserveAsync(number, trip.Destination, cancellationToken).ConfigureAwait(false) != ReservationResult.Reserved)
                 {
                     // 選んだあとに、ワークか知らせが変わった。変わったことのイベントで、選び直す
                     continue;
@@ -84,18 +88,18 @@ public sealed class WorkPlanningService(
                 try
                 {
                     transport = await dispatching.RequestTransportAsync(
-                        new TransportOrder(WorkTransports.Requester, [trip.Work.Value], m.From.Panel, m.From.Endpoint, to.Panel, to.Endpoint, m.Carrier, trip.Priority, trip.NeededBy),
+                        new TransportOrder(WorkTransports.Requester, [number.CargoRef], m.From.Panel, m.From.Endpoint, to.Panel, to.Endpoint, m.Carrier, trip.Priority, trip.NeededBy),
                         cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception exception)
                 {
                     // 予約は、ロックの外で戻す（戻すとワークの管理がイベントを出し、その購読がこの窓口を呼ぶため）
-                    failedWork = trip.Work;
+                    failedWork = number;
                     failure = ExceptionDispatchInfo.Capture(exception);
                     break;
                 }
 
-                _trips[transport] = trip.Work;
+                _trips[transport] = number;
                 events.Add(new WorkTransportRequested(
                     EventMetadata.Start($"transport:{transport}", timeProvider),
                     trip.Work,
@@ -104,8 +108,11 @@ public sealed class WorkPlanningService(
                     string.Create(CultureInfo.InvariantCulture, $"受け入れできる運ぶ先のうち一番近い（{trip.DistanceMillimeters} mm、{trip.PulledAt:yyyy-MM-dd HH:mm:ss} に受け入れできると知らせた）")));
             }
 
-            // 待ち始めたときに1回だけ知らせる（わけが変わったら、また知らせる。待たなくなったら忘れる）
-            foreach (var notice in WorkReplanner.ToNotice(_noticed, decision.Waiting))
+            // 待ち始めたときに1回だけ知らせる（わけが変わったら、また知らせる。待たなくなったら忘れる）。
+            // 知らせたことは内部の番号で覚え、判断（ID で見分ける）には、今の ID に引き直して渡す（ID を直しても、知らせ直さない）
+            var numberOf = works.ToDictionary(w => w.Id, w => w.Number);
+            var noticed = works.Where(w => _noticed.ContainsKey(w.Number)).ToDictionary(w => w.Id, w => _noticed[w.Number]);
+            foreach (var notice in WorkReplanner.ToNotice(noticed, decision.Waiting))
             {
                 events.Add(new WorkTransportWaiting(EventMetadata.Start($"work:{notice.Work}", timeProvider), notice.Work, notice.Reason));
             }
@@ -113,7 +120,7 @@ public sealed class WorkPlanningService(
             _noticed.Clear();
             foreach (var waiting in decision.Waiting)
             {
-                _noticed[waiting.Work] = waiting.Reason;
+                _noticed[numberOf[waiting.Work]] = waiting.Reason;
             }
         }
         finally
@@ -146,7 +153,7 @@ public sealed class WorkPlanningService(
             return;
         }
 
-        WorkId? work;
+        WorkNumber? work;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -201,7 +208,7 @@ public sealed class WorkPlanningService(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            transport = _trips.FirstOrDefault(t => t.Value == removed.Work).Key;
+            transport = _trips.FirstOrDefault(t => t.Value == removed.Number).Key;
             if (transport is not null && !_cancelRequested.Add(transport))
             {
                 transport = null; // もう取りやめを頼んだ
@@ -237,7 +244,7 @@ public sealed class WorkPlanningService(
     }
 
     /// <summary>頼んだ搬送の記録と、取りやめを頼んだ印を消す（ロックの中で呼ぶ）。運んでいたワーク（記録になければ null）を返す。</summary>
-    private WorkId? ForgetTrip(TransportId transport)
+    private WorkNumber? ForgetTrip(TransportId transport)
     {
         _cancelRequested.Remove(transport);
         return _trips.Remove(transport, out var work) ? work : null;
@@ -257,13 +264,13 @@ public sealed class WorkPlanningService(
         }
     }
 
-    /// <summary>頼んだ搬送のうち、まだ完了も取りやめもしていないもの（搬送の番号と、運んでいるワーク）。</summary>
-    public IReadOnlyDictionary<TransportId, WorkId> ActiveTrips()
+    /// <summary>頼んだ搬送のうち、まだ完了も取りやめもしていないもの（搬送の番号と、運んでいるワークの変わらない内部の番号）。</summary>
+    public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips()
     {
         _gate.Wait();
         try
         {
-            return new Dictionary<TransportId, WorkId>(_trips);
+            return new Dictionary<TransportId, WorkNumber>(_trips);
         }
         finally
         {

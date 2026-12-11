@@ -28,6 +28,7 @@ public class WorkReplannerTests
 
     /// <summary>レシピ（FR0001 か FR0002）→ DC0001 を指定した、ローダーの上のワーク。</summary>
     private static WorkRecord Work(string id, WorkForm form = WorkForm.Bare, int waitingSince = 0, WorkLocation? location = null) => new(
+        new WorkNumber(long.Parse(id[(id.IndexOf('-', StringComparison.Ordinal) + 1)..], System.Globalization.CultureInfo.InvariantCulture)), // W-3 なら 3
         new WorkId(id),
         form,
         location ?? new OnLoader(Ld1),

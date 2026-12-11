@@ -56,6 +56,7 @@ internal sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkL
             {
                 LedgerWrite.SaveWork { Work: var work } => Saved with { Works = [.. Saved.Works.Where(w => w.Id != work.Id), work] },
                 LedgerWrite.SaveTemporaryNumber { Number: var number } => Saved with { LastTemporaryNumber = number },
+                LedgerWrite.SaveWorkNumber { Number: var number } => Saved with { LastWorkNumber = number },
                 LedgerWrite.DeleteWork { Work: var work } => Saved with { Works = [.. Saved.Works.Where(w => w.Id != work)] },
                 LedgerWrite.RenameWork { Before: var before, After: var after } => Saved with { Works = [.. Saved.Works.Where(w => w.Id != before), after] },
                 LedgerWrite.SaveAcceptance { Acceptance: var acceptance } => Saved with { Acceptances = [.. Saved.Acceptances.Where(a => a.Acceptor != acceptance.Acceptor), acceptance] },

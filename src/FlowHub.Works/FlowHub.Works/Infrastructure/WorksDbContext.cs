@@ -109,6 +109,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
 
     public DbSet<AcceptanceRow> Acceptances => Set<AcceptanceRow>();
 
+    public DbSet<WorkNumberRow> WorkNumbers => Set<WorkNumberRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(WorksDatabase.Schema);
@@ -193,6 +195,7 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(w => w.RecipeId).HasMaxLength(100);
             entity.Property(w => w.Size).HasMaxLength(100);
             entity.Property(w => w.Origin).HasMaxLength(20);
+            entity.HasIndex(w => w.Number).IsUnique();
         });
 
         // ワークに写したレシピ（レシピの表とは別。レシピを直したり消したりしても、変わらない）
@@ -209,6 +212,13 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
         modelBuilder.Entity<TemporaryNumberRow>(entity =>
         {
             entity.ToTable("temporary_numbers");
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<WorkNumberRow>(entity =>
+        {
+            entity.ToTable("work_numbers");
             entity.HasKey(t => t.Id);
             entity.Property(t => t.Id).ValueGeneratedNever();
         });

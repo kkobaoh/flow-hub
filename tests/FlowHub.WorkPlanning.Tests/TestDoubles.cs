@@ -85,15 +85,28 @@ internal sealed class FakeDispatching : IDispatchingService
     }
 }
 
-/// <summary>受け渡しの許可をいつも受け取り、加工のリクエストをいつも受ける、装置とローダーの代わり（運び終える場面で使う）。</summary>
+/// <summary>
+/// 受け渡しの許可をいつも受け取り、加工のリクエストをいつも受ける、装置とローダーの代わり（運び終える場面で使う）。
+/// 受け取った許可と加工のリクエストのワークの ID を覚える（相手は、許可で伝えられた ID で完了を知らせる）。
+/// </summary>
 internal sealed class AcceptingPartners : ITransferDesk, IWorkProcessingGateway
 {
-    public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken) =>
-        Task.CompletedTask;
+    public List<(TransportId Transport, TransferSide Side, WorkId Work)> Grants { get; } = [];
+
+    public List<WorkId> ProcessingRequests { get; } = [];
+
+    public Task GrantAsync(string requester, TransferPartner partner, TransportId transport, TransferSide side, TransferContents contents, CancellationToken cancellationToken)
+    {
+        Grants.Add((transport, side, ((WorkTransferContents)contents).Work));
+        return Task.CompletedTask;
+    }
 
     public Task<TransferReportResult> ReportTransferCompletedAsync(TransportId transport, TransferSide side, TransferredItems transferred, CancellationToken cancellationToken) =>
         throw new NotSupportedException("テストは、完了をワークの受け渡しに直接渡します。");
 
-    public Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken) =>
-        Task.FromResult(ProcessingAnswer.Accepted);
+    public Task<ProcessingAnswer> RequestProcessingAsync(DeviceSerialNumber device, WorkId work, DeviceDataName deviceData, CancellationToken cancellationToken)
+    {
+        ProcessingRequests.Add(work);
+        return Task.FromResult(ProcessingAnswer.Accepted);
+    }
 }

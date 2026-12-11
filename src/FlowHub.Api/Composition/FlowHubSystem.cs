@@ -296,8 +296,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     private IReadOnlyList<AgvSnapshot> ReadAgvs()
     {
         var assignments = Dispatching.ListAssignments().ToDictionary(a => a.Agv);
-        var workTrips = WorkPlanning?.ActiveTrips() ?? new Dictionary<TransportId, WorkId>();
-        return [.. Traffic.ListAgvs().Select(view => AgvSnapshot.From(view, assignments.GetValueOrDefault(view.Id), TransferEndpointNames.DisplayName, t => workTrips.GetValueOrDefault(t)?.Value))];
+        // 運んでいるワークは、変わらない内部の番号で覚えているので、今の ID に引き直して出す（記録になければ出さない）
+        var workTrips = TransportWorkView.WorkIdsOnTrips(WorkPlanning?.ActiveTrips() ?? new Dictionary<TransportId, WorkNumber>(), WorkLedger.Works());
+        return [.. Traffic.ListAgvs().Select(view => AgvSnapshot.From(view, assignments.GetValueOrDefault(view.Id), TransferEndpointNames.DisplayName, t => workTrips.GetValueOrDefault(t)))];
     }
 
     /// <summary>
@@ -310,12 +311,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         var refused = Consumables.RefusedTransfers().ToDictionary(r => r.Transport);
         var running = Dispatching.IsRunning;
         var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
-        var works = WorkLedger.Works().ToDictionary(w => w.Id.Value);
+        var works = WorkLedger.Works().ToDictionary(w => w.Number);
         return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t)))];
 
-        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの ID）
+        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す）
         TransportWorkView? WorkOf(TransportListing listing) =>
-            listing.Requester == WorkTransports.Requester && listing.CargoRefs is [var id] ? TransportWorkView.Of(id, works.GetValueOrDefault(id)) : null;
+            listing.Requester == WorkTransports.Requester && listing.CargoRefs is [var cargo] ? TransportWorkView.OfCargo(cargo, works) : null;
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>

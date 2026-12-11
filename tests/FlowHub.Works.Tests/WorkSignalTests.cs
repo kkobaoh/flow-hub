@@ -33,8 +33,8 @@ public class WorkSignalTests
         var events = new RecordingPublisher();
         var (ledger, repository) = await site.OpenLedgerAsync(
             [
-                new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)),
-                new WorkRecord(new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(TestWorkNumbers.Of(new WorkId("W-2")), new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
             ],
             events,
             time,
@@ -197,13 +197,13 @@ public class WorkSignalTests
         var f = await SetupAsync();
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
 
-        Assert.Equal(ReservationResult.Reserved, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal(ReservationResult.Reserved, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Fr1), Token));
         Assert.Equal([new WorkReservation(new WorkId("W-2"), WorkAcceptor.Device(Fr1))], f.Ledger.Reservations());
-        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token)); // もう予約した
+        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Fr1), Token)); // もう予約した
 
-        await f.Ledger.ReleaseAsync(new WorkId("W-2"), Token);
+        await f.Ledger.ReleaseAsync(TestWorkNumbers.Of(new WorkId("W-2")), Token);
         Assert.Empty(f.Ledger.Reservations());
-        Assert.Equal(ReservationResult.Reserved, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal(ReservationResult.Reserved, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Fr1), Token));
     }
 
     [Fact]
@@ -212,10 +212,10 @@ public class WorkSignalTests
         var f = await SetupAsync();
         await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token);
 
-        Assert.Equal(ReservationResult.AcceptanceNotOpen, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token));
-        Assert.Equal(ReservationResult.NotNextDestination, await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Dc1), Token));
-        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(new WorkId("W-1"), WorkAcceptor.Device(Dc1), Token)); // 加工している
-        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(new WorkId("W-9"), WorkAcceptor.Device(Dc1), Token));
+        Assert.Equal(ReservationResult.AcceptanceNotOpen, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal(ReservationResult.NotNextDestination, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Dc1), Token));
+        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-1")), WorkAcceptor.Device(Dc1), Token)); // 加工している
+        Assert.Equal(ReservationResult.WorkNotWaiting, await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-9")), WorkAcceptor.Device(Dc1), Token));
         Assert.Empty(f.Ledger.Reservations());
     }
 
@@ -224,7 +224,7 @@ public class WorkSignalTests
     {
         var f = await SetupAsync();
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
-        await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token);
+        await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Fr1), Token);
 
         var restarted = new WorkLedger(f.Repository, f.Settings, new IgnoringPublisher(), f.Time);
         await restarted.LoadAsync(Token);
@@ -238,7 +238,7 @@ public class WorkSignalTests
     {
         var f = await SetupAsync();
         await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
-        await f.Ledger.ReserveAsync(new WorkId("W-2"), WorkAcceptor.Device(Fr1), Token);
+        await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-2")), WorkAcceptor.Device(Fr1), Token);
 
         await f.Ledger.RemoveAsync(new WorkId("W-2"), Token);
 
@@ -253,8 +253,8 @@ public class WorkSignalTests
         await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token);
         await f.Ledger.ReportDeviceAcceptingAsync(Dc1, Token); // 重なった知らせは、変わっていない
         await f.Ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-1"), Token);
-        await f.Ledger.ReserveAsync(new WorkId("W-1"), WorkAcceptor.Device(Dc1), Token); // 予約は、頼む側がしたことなので知らせない
-        await f.Ledger.ReleaseAsync(new WorkId("W-1"), Token);
+        await f.Ledger.ReserveAsync(TestWorkNumbers.Of(new WorkId("W-1")), WorkAcceptor.Device(Dc1), Token); // 予約は、頼む側がしたことなので知らせない
+        await f.Ledger.ReleaseAsync(TestWorkNumbers.Of(new WorkId("W-1")), Token);
 
         Assert.Equal(3, f.Events.Published.OfType<WorkWaitingChanged>().Count());
     }

@@ -199,6 +199,7 @@ classDiagram
         Partner() 受け渡しの相手
     }
     class WorkRecord {
+        WorkNumber Number 変わらない内部の番号
         WorkId Id
         WorkIdOrigin 読んだ／仮の ID
         WorkForm 今の形
@@ -296,6 +297,7 @@ classDiagram
 - 保存、Equipment への書き込み、通信、イベントの公開は Application が行います。
 - 指定のときにレシピを写して持つので、あとでレシピを直したり消したりしても、指定済みのワークは変わりません。
 - 優先度は `RankedPriority`（1 が一番先）か `UnrankedPriority`（順位なし）、キャリアの種類は `WorkCarrierSet` か `WorkCarrierNotSet` で表し、`null` を使いません。
+- ワークには、ID（`WorkId`。仮の ID から本当の ID に直ることがある）とは別に、**変わらない内部の番号**（`WorkNumber`）を、入庫した順に 1 から付けます。配車への頼み（運ぶものの参照 `CargoRef`）、知らせの予約と予約を解くこと（`ReserveAsync`、`ReleaseAsync`）、受け渡しの窓口の覚え（`_pending`、`_retrying`）、ワークの搬送計画の覚えは、この番号でワークを覚えます。搬送の途中で ID を直しても、頼んだ搬送や出した許可は止まりません。出した許可は変えず（相手は、許可で伝えた ID で完了を知らせる）、これからの許可と加工のリクエストから新しい ID を伝えます。番号は DB に残し、再起動のときは、残した最後の番号と、残っているワークの番号の大きいほうから続けます（外したワークの番号も、使い直さない）。
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
 - ワークの所在の移り変わり：
 
@@ -350,6 +352,7 @@ classDiagram
         工程2 = DC0001（data-12B）
     }
     class w1["W-0001 : WorkRecord"] {
+        内部の番号 = 1
         ID = 読んだ ID
         今の形 = Bare
         所在 = InAgv（搬送 3）
@@ -359,6 +362,7 @@ classDiagram
         終わった工程 = 0
     }
     class w2["TMP-000001 : WorkRecord"] {
+        内部の番号 = 2
         ID = 仮の ID（読めなかった）
         所在 = OnLoader(LD0001)
         進み具合 = AwaitingDesignation
@@ -371,7 +375,8 @@ classDiagram
         相手 = FR0001
     }
     class pend["#3 : 完了を待っている受け渡し"] {
-        ワーク = W-0001
+        ワーク = 内部の番号 1
+        許可で伝えた ID = W-0001
         向き = Unload
         相手 = FR0001
     }
@@ -416,7 +421,7 @@ classDiagram
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
-| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`） |
+| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
 | `WorkTransportRequests.Requester` | 決まりごと | ワークの搬送の要求元（`works`）。ワークの搬送計画と、受け渡しの窓口が、自分の搬送のイベントだけを扱うのに使う |
@@ -429,7 +434,7 @@ classDiagram
 | イベント | いつ出すか | だれが受けるか |
 |---|---|---|
 | `WorkWaitingChanged` | 運ぶのを待っているワークか知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、ID を直した、所在を直した、予約を解いた、所在不明にした（そのワークが記録にあったときだけ）、ワークを外した） | ワークの搬送計画（選び直す） |
-| `WorkRemoved` | ワークを記録から外した（取り出された、人が取り除いた）。外す前の所在を添える | ワークの搬送計画（積む前の搬送を取りやめる） |
+| `WorkRemoved` | ワークを記録から外した（取り出された、人が取り除いた）。変わらない内部の番号と、外す前の所在を添える | ワークの搬送計画（積む前の搬送を取りやめる） |
 | `WorkGivenTemporaryId` | 入庫したワークに仮の ID を付けた | 組み立て（画面とログ） |
 | `LoaderOverfilled` | 置ける数を超えて入庫した（知らせを正として受け付けた） | 組み立て |
 | `DeviceAcceptanceOverCapacity` | 持てる数の空きがないはずなのに「受け入れできる」が届いた（知らせを正として覚えた） | 組み立て |
@@ -456,9 +461,10 @@ classDiagram
 | `work_carriers` | 形ごとの、ワークを運ぶキャリアの種類（決めた形だけ） | 形 |
 | `work_options` | 現場の設定（入庫の指定をするのはだれか）。1行だけ | 決まった番号 |
 | `recipes`、`recipe_step_devices` | レシピと、工程ごとの装置（工程の番号、工程の中の並び、デバイスデータの名前） | 名前／名前・工程・並び |
-| `works` | ワークの記録（形、所在の種類と中身、入庫したローダー、時刻、レシピの名前、サイズ、優先度の順位、終わった工程の数、ID の出どころ） | ワークの ID |
+| `works` | ワークの記録（変わらない内部の番号、形、所在の種類と中身、入庫したローダー、時刻、レシピの名前、サイズ、優先度の順位、終わった工程の数、ID の出どころ） | ワークの ID |
 | `work_recipe_steps` | ワークに写したレシピ（レシピの表とは別。レシピを直しても変わらない） | ワークの ID・工程・並び |
 | `temporary_numbers` | 最後に付けた仮の ID の通し番号。1行だけ | 決まった番号 |
+| `work_numbers` | 最後に付けた、ワークの変わらない内部の番号。1行だけ（`works` の `Number` は、重ならない索引） | 決まった番号 |
 | `acceptance_signals` | まだ使っていない「受け入れできる」の知らせ（相手の種類、シリアルナンバー、時刻） | 相手の種類・シリアルナンバー |
 
 - enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
@@ -485,7 +491,7 @@ classDiagram
 
 ### 再起動したとき
 
-- ワークの設定、ワークの記録、仮の ID の通し番号、まだ使っていない知らせは、DB から戻します。
+- ワークの設定、ワークの記録（変わらない内部の番号も）、仮の ID の通し番号、最後に付けた内部の番号、まだ使っていない知らせは、DB から戻します。
 - 知らせの予約は残らないので、知らせは「まだ使っていない」に戻り、ワークの搬送計画が選び直します。
 - 積んだ搬送は残らないので、AGV の中にあったワークは所在不明にして知らせます（`WorkLost`。基本の原則2）。
 - 装置を「使っている相手」と、同じ種類の組は、起動のたびに付け直します。

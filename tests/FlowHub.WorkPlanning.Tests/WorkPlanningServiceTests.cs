@@ -38,7 +38,7 @@ public class WorkPlanningServiceTests
 
         var (id, order) = Assert.Single(f.Dispatching.Orders);
         Assert.Equal(WorkTransports.Requester, order.Requester);
-        Assert.Equal(["W-1"], order.CargoRefs);
+        Assert.Equal([f.NumberOf(W1).CargoRef], order.CargoRefs); // 運ぶものの参照は、ワークの変わらない内部の番号
         Assert.Equal((new PanelId("L1"), "loader:LD0001"), (order.SourcePanel, order.SourceEndpoint));
         Assert.Equal((new PanelId("P1"), "device:FR0001"), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(new CarrierTypeId("bare-carrier"), order.Carrier);
@@ -141,10 +141,10 @@ public class WorkPlanningServiceTests
         var id = Assert.Single(f.Dispatching.Orders).Id;
         EventMetadata Metadata() => EventMetadata.Start("work:W-1", f.Time);
 
-        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new InAgv(id), WorkRemovalCause.RemovedByUser), Token);
+        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, f.NumberOf(W1), new InAgv(id), WorkRemovalCause.RemovedByUser), Token);
         Assert.Empty(f.Dispatching.Canceled);
 
-        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new OnLoader(Ld1), WorkRemovalCause.TakenOut), Token);
+        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut), Token);
         Assert.Equal([id], f.Dispatching.Canceled);
         Assert.Empty(f.Service.ActiveTrips());
     }
@@ -160,7 +160,7 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.CancelResult = answer;
-        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
 
         await f.Service.OnWorkRemovedAsync(Removed(), Token);
         await f.Service.OnWorkRemovedAsync(Removed(), Token); // 同じ知らせが重なって届いた
@@ -179,7 +179,7 @@ public class WorkPlanningServiceTests
         await f.Service.ReplanAsync(Token);
         var id = Assert.Single(f.Dispatching.Orders).Id;
         f.Dispatching.CancelResult = null;
-        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
 
         await Assert.ThrowsAsync<IOException>(() => f.Service.OnWorkRemovedAsync(Removed(), Token));
         Assert.Equal([id], f.Service.ActiveTrips().Keys);
@@ -240,7 +240,7 @@ public class WorkPlanningServiceTests
         Assert.Empty(f.Service.ActiveTrips()); // 取りやめた搬送に完了は来ないので、ここで消す
 
         // 所在を直したあとなどに、人がワークを取り除いた：取りやめ済みの搬送に、取りやめを頼まない
-        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, new WorkLocationUnknown(WorkLostReason.TransferInterrupted), WorkRemovalCause.RemovedByUser), Token);
+        await f.Service.OnWorkRemovedAsync(new WorkRemoved(Metadata(), W1, f.NumberOf(W1), new WorkLocationUnknown(WorkLostReason.TransferInterrupted), WorkRemovalCause.RemovedByUser), Token);
         Assert.Empty(f.Dispatching.Canceled);
     }
 
@@ -341,9 +341,9 @@ public class WorkPlanningServiceTests
 
         await Assert.ThrowsAsync<IOException>(() => f.Service.ReplanAsync(Token));
 
-        Assert.Equal(["W-1"], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
+        Assert.Equal([f.NumberOf(W1).CargoRef], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
         Assert.Equal(W1, Assert.Single(f.Events.Published.OfType<WorkTransportRequested>()).Work);
-        Assert.Equal([W1], f.Service.ActiveTrips().Values);
+        Assert.Equal([f.NumberOf(W1)], f.Service.ActiveTrips().Values);
         Assert.Equal([new WorkReservation(W1, WorkAcceptor.Device(Fr1))], f.Ledger.Reservations());
     }
 
@@ -359,7 +359,7 @@ public class WorkPlanningServiceTests
         f.Dispatching.IsRunning = true;
         await f.PublishAsync(new OperationStarted(EventMetadata.Start("operation", f.Time)), Token);
 
-        Assert.Equal(["W-1"], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
+        Assert.Equal([f.NumberOf(W1).CargoRef], Assert.Single(f.Dispatching.Orders).Order.CargoRefs);
     }
 
     [Fact]
@@ -379,7 +379,7 @@ public class WorkPlanningServiceTests
 
         var (id, order) = f.Dispatching.Orders[^1];
         Assert.Equal(2, f.Dispatching.Orders.Count);
-        Assert.Equal(["W-1"], order.CargoRefs);
+        Assert.Equal([f.NumberOf(W1).CargoRef], order.CargoRefs); // 運ぶものの参照は、ワークの変わらない内部の番号
         Assert.Equal((new PanelId("P1"), "device:FR0001"), (order.SourcePanel, order.SourceEndpoint));
         Assert.Equal((new PanelId("P2"), "device:DC0001"), (order.DestinationPanel, order.DestinationEndpoint));
         Assert.Equal(new CarrierTypeId("frame-carrier"), order.Carrier); // FR0001 が、フレームに載せて出した

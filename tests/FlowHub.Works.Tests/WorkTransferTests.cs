@@ -123,24 +123,31 @@ public class WorkTransferTests
         var events = new RecordingPublisher();
         var (ledger, repository) = await site.OpenLedgerAsync(
             [
-                new WorkRecord(W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
-                new WorkRecord(W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)),
+                new WorkRecord(TestWorkNumbers.Of(W2), W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(TestWorkNumbers.Of(W3), W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)),
             ],
             events,
             time,
             Token);
         await ledger.ReportDeviceAcceptingAsync(Fr1, Token);
         await ledger.ReportLoaderAcceptingAsync(Ld1, Token);
-        Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(W2, WorkAcceptor.Device(Fr1), Token));
-        Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(W3, WorkAcceptor.Loader(Ld1), Token));
+        Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(TestWorkNumbers.Of(W2), WorkAcceptor.Device(Fr1), Token));
+        Assert.Equal(ReservationResult.Reserved, await ledger.ReserveAsync(TestWorkNumbers.Of(W3), WorkAcceptor.Loader(Ld1), Token));
         var gateway = new FakeGateway();
         var dispatching = new FakeDispatching();
         var transfers = InMemoryWorks.CreateTransfers(ledger, gateway, gateway, dispatching, events, time);
         return new Fixture(transfers, ledger, repository, gateway, dispatching, events, site.Settings, time);
     }
 
+    /// <summary>配車の「許可がほしい」。運ぶものは、ワークの ID で渡し、運ぶものの参照（ワークの変わらない内部の番号）にして頼む。</summary>
     private static TransferPermissionRequested Permission(TransportId transport, string endpoint, TransferSide side, params string[] cargo) =>
-        new(EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)), transport, WorkTransportRequests.Requester, cargo.Length == 0 ? ["W-2"] : cargo, endpoint, side);
+        new(
+            EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)),
+            transport,
+            WorkTransportRequests.Requester,
+            [.. (cargo.Length == 0 ? ["W-2"] : cargo).Select(id => TestWorkNumbers.Of(new WorkId(id)).CargoRef)],
+            endpoint,
+            side);
 
     private static TransportCanceled Canceled(TransportId transport, bool loaded, bool cargoLost) =>
         new(EventMetadata.Start($"transport:{transport}", new FakeTimeProvider(Start)), transport, WorkTransportRequests.Requester, new AgvSerialNumber("AG0001"), loaded, cargoLost);

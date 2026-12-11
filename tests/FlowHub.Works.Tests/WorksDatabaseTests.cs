@@ -148,6 +148,28 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ワークの変わらない内部の番号はIDを直しても変わらず開き直しても残り外したワークの番号も使い直さない()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        var loader = new LoaderSerialNumber("LD0001");
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        var ledger = await OpenLedgerAsync(settings);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-3")), Token);
+        await ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
+        await ledger.RemoveAsync(new WorkId("W-3"), Token); // 最後に付けた番号のワークを外した
+
+        var reopened = await OpenLedgerAsync(await OpenAsync(devices));
+        await reopened.ReportEnteredAsync(loader, ReadWorkId.Of(new WorkId("W-4")), Token);
+
+        Assert.Equal(
+            [("W-1", 1L), ("W-2", 2L), ("W-4", 4L)],
+            reopened.Works().Select(w => (w.Id.Value, w.Number.Value)));
+    }
+
+    [Fact]
     public async Task 受け入れできるの知らせと装置の上のワークは開き直しても残る()
     {
         var devices = await DevicesAsync();
@@ -163,6 +185,7 @@ public sealed class WorksDatabaseTests : IDisposable
         var repository = new DbWorkLedgerRepository(() => new WorksDbContext(new DbContextOptionsBuilder<WorksDbContext>().UseSqlite(_connection).Options));
         var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Dr1, new DeviceDataName("cut"))])]);
         var onDevice = new WorkRecord(
+            new WorkNumber(1),
             new WorkId("W-1"),
             WorkForm.Bare,
             new OnDevice(Dr1, DeviceWorkPhase.Finished),
@@ -191,6 +214,7 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     private static WorkRecord LoaderWork(string id, int completedSteps = 0) => new(
+        TestWorkNumbers.Of(new WorkId(id)),
         new WorkId(id),
         WorkForm.Bare,
         new OnLoader(new LoaderSerialNumber("LD0001")),

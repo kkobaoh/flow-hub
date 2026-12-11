@@ -39,7 +39,8 @@ flowchart LR
     Contracts -.イベント（判断の理由、待っているわけ）.-> Api
 ```
 
-- 搬送の要求は、運ぶものに依存しない汎用の形（要求元 `works`、運ぶものの参照はワークの ID、優先度、必要時刻）で配車に渡します。
+- 搬送の要求は、運ぶものに依存しない汎用の形（要求元 `works`、運ぶものの参照はワークの変わらない内部の番号（`WorkNumber.CargoRef`）、優先度、必要時刻）で配車に渡します。
+- 予約・予約を解くこと・頼んだ搬送の記録（`_trips`、`ActiveTrips`）・待っていることを知らせた記録（`_noticed`）は、ワークを変わらない内部の番号で覚えます。搬送の途中で仮の ID を本当の ID に直しても、取りやめで予約を解く、ワークが外れたら取りやめる、が止まりません。選び方の判断（`WorkReplanner`、`WorkTripPlanner`）は、1回の選び直しの中だけなので、ID で見分けます。
 - 受け渡しの相手の参照（`device:…`、`loader:…`）の書き方は、Equipment の `TransferPartnerReference` にだけあります。
 - 配車の「許可がほしい」と、受け渡しの完了は、ワークの管理の受け渡しの窓口（`WorkTransferService`）が受けます。ここでは受けません。
 
@@ -206,7 +207,7 @@ classDiagram
         相手 = FR0001
     }
     class active["頼んだ搬送"] {
-        搬送 3 = W-1
+        搬送 3 = 内部の番号 1（W-1）
     }
 
     w1 ..> trip : もとにして
@@ -276,6 +277,7 @@ classDiagram
 | `WorkTripPlannerTests.cs` | 選び方と順番（純粋な関数を、そのまま呼ぶ）、優先度の写し方、呼び出し側の誤り |
 | `WorkReplannerTests.cs` | 選び直しの判断（運べるかの仕分け、見積もる距離、行けないわけ、知らせる差分）と、運ぶ先の種類ごとの扱い（純粋な関数を、そのまま呼ぶ） |
 | `WorkPlanningServiceTests.cs` | 予約してから頼むこと、二重に頼まないこと、停止中、待っているわけの知らせ、頼めなかったときの予約、取りやめ、完了、ワークが外れたとき |
+| `WorkRenameDuringTransportTests.cs` | 搬送の途中で仮の ID を直しても、積む許可・積んだ完了・降ろす許可・加工のリクエスト・取りやめ・予約を解く・ワークが外れたときの取りやめが止まらないこと（ワークの管理の受け渡しの窓口と、本物の購読でつなぐ） |
 
 - `WorkPlanningServiceTests` は、ワークの管理と Equipment の DB に残さない本物（`InMemoryWorks`、`InMemoryEquipment`）と、配車の偽物（テストのファイルの中の `FakeDispatching`）で組み立てます。
 - 時刻は `TimeProvider` を渡します（テストでは、手で進める時計）。

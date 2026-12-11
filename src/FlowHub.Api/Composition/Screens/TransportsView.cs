@@ -28,6 +28,31 @@ internal sealed record TransportWorkView(string Id, string? Recipe, int Complete
         WorkDesignated designated => new(id, designated.Recipe.Id.Value, designated.CompletedSteps, designated.Recipe.Steps.Count),
         _ => new(id, null, 0, 0),
     };
+
+    /// <summary>
+    /// ワークの搬送の運ぶものの参照（ワークの変わらない内部の番号）から作る。今の ID に引き直す（仮の ID を直したあとも、新しい ID を出す）。
+    /// 記録になければ（取り除いた、など）、参照の文字のまま。
+    /// </summary>
+    /// <param name="works">ワークの記録（内部の番号ごと）。</param>
+    public static TransportWorkView OfCargo(string cargo, IReadOnlyDictionary<WorkNumber, WorkRecord> works)
+    {
+        ArgumentNullException.ThrowIfNull(cargo);
+        ArgumentNullException.ThrowIfNull(works);
+        return WorkNumber.TryParseCargoRef(cargo, out var number) && works.TryGetValue(number, out var record)
+            ? Of(record.Id.Value, record)
+            : Of(cargo, null);
+    }
+
+    /// <summary>
+    /// 頼んだワークの搬送（搬送の番号と、ワークの変わらない内部の番号）から、搬送ごとに運んでいるワークの今の ID を引く（記録にないワークの搬送は入れない）。
+    /// </summary>
+    public static IReadOnlyDictionary<TransportId, string> WorkIdsOnTrips(IReadOnlyDictionary<TransportId, WorkNumber> trips, IReadOnlyList<WorkRecord> works)
+    {
+        ArgumentNullException.ThrowIfNull(trips);
+        ArgumentNullException.ThrowIfNull(works);
+        var ids = works.ToDictionary(w => w.Number, w => w.Id.Value);
+        return trips.Where(t => ids.ContainsKey(t.Value)).ToDictionary(t => t.Key, t => ids[t.Value]);
+    }
 }
 
 /// <summary>

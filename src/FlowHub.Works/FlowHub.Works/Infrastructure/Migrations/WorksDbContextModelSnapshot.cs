@@ -166,6 +166,19 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("work_carriers", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkNumberRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Last")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("work_numbers", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkOptionsRow", b =>
                 {
                     b.Property<int>("Id")
@@ -254,6 +267,9 @@ namespace FlowHub.Works.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Origin")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -274,6 +290,9 @@ namespace FlowHub.Works.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
 
                     b.ToTable("works", "works");
                 });

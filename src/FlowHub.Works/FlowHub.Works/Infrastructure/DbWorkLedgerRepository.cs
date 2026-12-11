@@ -12,6 +12,9 @@ internal sealed class WorkRow
 {
     public string Id { get; set; } = string.Empty;
 
+    /// <summary>ワークの変わらない内部の番号（ID を直しても変わらない。重ならない）。</summary>
+    public long Number { get; set; }
+
     public string Form { get; set; } = string.Empty;
 
     /// <summary>所在の種類（<c>loader</c>、<c>device</c>、<c>agv</c>、<c>unknown</c>）。</summary>
@@ -84,6 +87,14 @@ internal sealed class TemporaryNumberRow
     public int Last { get; set; }
 }
 
+/// <summary>最後に付けた、ワークの変わらない内部の番号（1 行だけ）。</summary>
+internal sealed class WorkNumberRow
+{
+    public int Id { get; set; }
+
+    public long Last { get; set; }
+}
+
 /// <summary>ワークの記録を残す先（DB）。</summary>
 internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext) : IWorkLedgerRepository
 {
@@ -100,9 +111,11 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         var steps = await context.WorkRecipeSteps.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var counter = await context.TemporaryNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
         var acceptances = await context.Acceptances.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var lastNumber = await context.WorkNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
         return new WorkLedgerSnapshot([.. works.Select(row => ToRecord(row, steps))], counter?.Last ?? 0)
         {
             Acceptances = [.. acceptances.OrderBy(a => a.SinceUtcTicks).Select(ToAcceptance)],
+            LastWorkNumber = lastNumber?.Last ?? 0,
         };
     }
 
@@ -117,6 +130,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             {
                 LedgerWrite.SaveWork { Work: var work } => SaveWorkAsync(context, work, cancellationToken),
                 LedgerWrite.SaveTemporaryNumber { Number: var number } => SaveTemporaryNumberAsync(context, number, cancellationToken),
+                LedgerWrite.SaveWorkNumber { Number: var number } => SaveWorkNumberAsync(context, number, cancellationToken),
                 LedgerWrite.DeleteWork { Work: var work } => DeleteWorkAsync(context, work, cancellationToken),
                 LedgerWrite.RenameWork { Before: var before, After: var after } => RenameWorkAsync(context, before, after, cancellationToken),
                 LedgerWrite.SaveAcceptance { Acceptance: var acceptance } => SaveAcceptanceAsync(context, acceptance, cancellationToken),
@@ -209,6 +223,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
     /// <summary>記録の中身を、行と、写したレシピの行に書く。</summary>
     private static async Task FillAsync(WorksDbContext context, WorkRow row, WorkRecord work, CancellationToken cancellationToken)
     {
+        row.Number = work.Number.Value;
         row.Form = work.Form.ToString();
         row.Origin = work.Origin.ToString();
         (row.LocationKind, row.LocationLoader, row.LocationDevice, row.DevicePhase, row.LocationTransport, row.LostReason) = work.Location switch
@@ -265,6 +280,19 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         }
     }
 
+    private static async Task SaveWorkNumberAsync(WorksDbContext context, long number, CancellationToken cancellationToken)
+    {
+        var row = await context.WorkNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            context.WorkNumbers.Add(new WorkNumberRow { Id = CounterId, Last = number });
+        }
+        else
+        {
+            row.Last = number;
+        }
+    }
+
     private static WorkRecord ToRecord(WorkRow row, List<WorkRecipeStepRow> steps)
     {
         WorkLocation location = row.LocationKind switch
@@ -288,6 +316,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
                 row.PriorityRank is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None,
                 row.CompletedSteps);
         return new WorkRecord(
+            new WorkNumber(row.Number),
             new WorkId(row.Id),
             Enum.Parse<WorkForm>(row.Form),
             location,

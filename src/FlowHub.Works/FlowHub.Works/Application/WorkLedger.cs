@@ -141,50 +141,65 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             cancellationToken);
     }
 
-    public Task<ReservationResult> ReserveAsync(WorkId work, WorkAcceptor acceptor, CancellationToken cancellationToken)
+    public Task<ReservationResult> ReserveAsync(WorkNumber work, WorkAcceptor acceptor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(acceptor);
-        return ChangeAsync(current => WorkSignals.Reserve(current, work, acceptor), cancellationToken);
+        return ChangeByNumberAsync(work, (current, id) => WorkSignals.Reserve(current, id, acceptor), ReservationResult.WorkNotWaiting, cancellationToken);
     }
 
-    public Task ReleaseAsync(WorkId work, CancellationToken cancellationToken)
+    public Task ReleaseAsync(WorkNumber work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return ChangeAsync(current => WorkSignals.Release(current, work), cancellationToken);
+        return ChangeByNumberAsync(work, WorkSignals.Release, false, cancellationToken);
     }
 
-    /// <summary>受け渡しの許可を出してよいか（ワークが、受け渡しの相手のところにあるか）を、今の記録で確かめる。</summary>
+    /// <summary>
+    /// 受け渡しの許可を出してよいか（ワークが、受け渡しの相手のところにあるか）を、今の記録で確かめる。よければ、許可で伝える今のワークの ID を返す
+    /// （ID を直したあとの受け渡しには、新しい ID を伝える）。
+    /// </summary>
     /// <param name="partner">受け渡しの相手（積むときは、ワークのいる装置かローダー）。</param>
-    internal WorkTransferRefusal? CheckTransfer(WorkId work, TransportId transport, TransferSide side, WorkAcceptor partner) =>
-        WorkMovements.CheckTransfer(_ledger, work, transport, side, partner);
+    /// <param name="current">ワークの記録にあれば、今の ID（だめなときも、知らせに添えるため）。</param>
+    /// <returns>よければ null、だめならそのわけ。</returns>
+    internal WorkTransferRefusal? CheckTransfer(WorkNumber work, TransportId transport, TransferSide side, WorkAcceptor partner, out WorkId? current)
+    {
+        var ledger = _ledger;
+        current = ledger.Find(work)?.Id;
+        return current is null ? WorkTransferRefusal.WorkNotFound : WorkMovements.CheckTransfer(ledger, current, transport, side, partner);
+    }
 
     /// <summary>積んだ：ワークを、その搬送の AGV の中にする。</summary>
-    internal Task LoadedAsync(WorkId work, TransportId transport, CancellationToken cancellationToken) =>
-        ChangeAsync(current => WorkMovements.Loaded(current, work, transport), cancellationToken);
+    internal Task LoadedAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(work, (current, id) => WorkMovements.Loaded(current, id, transport), false, cancellationToken);
 
     /// <summary>降ろした：装置なら「装置の上で加工中」、ローダーなら「ローダーの上（出庫した）」にし、予約した知らせを使い切る（消す）。</summary>
-    internal Task UnloadedAsync(WorkId work, WorkAcceptor partner, CancellationToken cancellationToken) =>
-        ChangeAsync(current => WorkMovements.Unloaded(current, work, partner), cancellationToken);
+    internal Task UnloadedAsync(WorkNumber work, WorkAcceptor partner, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(work, (current, id) => WorkMovements.Unloaded(current, id, partner), false, cancellationToken);
 
     /// <summary>加工のリクエストに使う、そのワークの今の工程のデバイスデータの名前（その装置が今の工程にないか、ワークがなければ null）。</summary>
-    internal DeviceDataName? DeviceDataFor(WorkId work, DeviceSerialNumber device) => WorkMovements.DeviceDataFor(_ledger, work, device);
+    /// <param name="current">ワークの記録にあれば、リクエストで伝える今の ID（同じ記録から読む）。</param>
+    internal DeviceDataName? DeviceDataFor(WorkNumber work, DeviceSerialNumber device, out WorkId? current)
+    {
+        var ledger = _ledger;
+        current = ledger.Find(work)?.Id;
+        return current is null ? null : WorkMovements.DeviceDataFor(ledger, current, device);
+    }
 
     /// <summary>加工のリクエストを断られたか、返事がなかった：装置の上で加工中のワークを、要確認にする（自動で出し直さない）。</summary>
-    internal Task MarkProcessingNeedsCheckAsync(WorkId work, DeviceSerialNumber device, CancellationToken cancellationToken) =>
-        ChangeAsync(current => WorkMovements.MarkProcessingNeedsCheck(current, work, device), cancellationToken);
+    internal Task MarkProcessingNeedsCheckAsync(WorkNumber work, DeviceSerialNumber device, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(work, (current, id) => WorkMovements.MarkProcessingNeedsCheck(current, id, device), false, cancellationToken);
 
     /// <summary>加工のリクエストを出し直して、装置が受けた：装置の上で要確認のワークを、加工中にする。</summary>
-    internal Task MarkProcessingAsync(WorkId work, DeviceSerialNumber device, CancellationToken cancellationToken) =>
-        ChangeAsync(current => WorkMovements.MarkProcessing(current, work, device), cancellationToken);
+    internal Task MarkProcessingAsync(WorkNumber work, DeviceSerialNumber device, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(work, (current, id) => WorkMovements.MarkProcessing(current, id, device), false, cancellationToken);
 
     /// <summary>所在不明にする（運ばない）。予約は解く（知らせは、ほかのワークが使える）。</summary>
-    internal Task MarkLostAsync(WorkId work, WorkLostReason reason, CancellationToken cancellationToken) =>
-        ChangeAsync(current => WorkMovements.MarkLost(current, work, reason), cancellationToken);
+    internal Task MarkLostAsync(WorkNumber work, WorkLostReason reason, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(work, (current, id) => WorkMovements.MarkLost(current, id, reason), false, cancellationToken);
 
     /// <summary>受け渡しの途中で取りやめた：所在不明にして、所在不明にしたことを知らせる（ワークがなければ、何もしない）。</summary>
-    internal Task InterruptTransferAsync(WorkId work, TransportId transport, CancellationToken cancellationToken) =>
-        ChangeAsync(current => WorkMovements.InterruptTransfer(current, work, transport), cancellationToken);
+    internal Task InterruptTransferAsync(WorkNumber work, TransportId transport, CancellationToken cancellationToken) =>
+        ChangeByNumberAsync(work, (current, id) => WorkMovements.InterruptTransfer(current, id, transport), false, cancellationToken);
 
     public void Dispose() => _gate.Dispose();
 
@@ -199,6 +214,13 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     /// <summary>記録を変える（判断は、副作用のない関数）。</summary>
     private Task<TResult> ChangeAsync<TResult>(Func<WorkLedgerSnapshot, LedgerDecision<TResult>> decide, CancellationToken cancellationToken) =>
         ChangeAsync((current, _) => Task.FromResult(decide(current)), cancellationToken);
+
+    /// <summary>
+    /// 変わらない内部の番号で指したワークの記録を変える。ロックの中で、番号から今の ID を引いてから決める（ID を直したあとも、同じワークを指す）。
+    /// ワークが記録になければ、何も変えずに <paramref name="missing"/> を返す。
+    /// </summary>
+    private Task<TResult> ChangeByNumberAsync<TResult>(WorkNumber work, Func<WorkLedgerSnapshot, WorkId, LedgerDecision<TResult>> decide, TResult missing, CancellationToken cancellationToken) =>
+        ChangeAsync(current => current.Find(work) is { } record ? decide(current, record.Id) : LedgerDecision.Unchanged(missing, current), cancellationToken);
 
     /// <summary>
     /// 記録を変える、ただ1つの包み。1つずつ順に行い、ロックの中で決めて、決めたことを1回で（1つのトランザクションで）保存し、
@@ -254,7 +276,7 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
                 break;
             case LedgerNotice.Removed { Work: var removed, Cause: var cause }:
-                await PublishAsync(new WorkRemoved(EventMetadata.Start($"work:{removed.Id}", timeProvider), removed.Id, removed.Location, cause)).ConfigureAwait(false);
+                await PublishAsync(new WorkRemoved(EventMetadata.Start($"work:{removed.Id}", timeProvider), removed.Id, removed.Number, removed.Location, cause)).ConfigureAwait(false);
                 await PublishAsync(new WorkWaitingChanged(EventMetadata.Start($"work:{removed.Id}", timeProvider))).ConfigureAwait(false);
                 break;
             case LedgerNotice.TakenOutMismatch { Loader: var loader, Work: var work }:

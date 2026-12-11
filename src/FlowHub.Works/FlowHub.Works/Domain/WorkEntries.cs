@@ -31,7 +31,9 @@ internal static class WorkEntries
             }
         }
 
-        return new LedgerDecision<IReadOnlyList<WorkId>>(lost, loaded with { Works = works })
+        // 内部の番号は、残した最後の番号と、残っているワークの番号の大きいほうから続ける（同じ番号を二度付けない）
+        var lastNumber = Math.Max(loaded.LastWorkNumber, works.Count == 0 ? 0 : works.Max(w => w.Number.Value));
+        return new LedgerDecision<IReadOnlyList<WorkId>>(lost, loaded with { Works = works, LastWorkNumber = lastNumber })
         {
             Writes = writes,
             Notices = [.. lost.Select(id => new LedgerNotice.Lost(id, WorkLostReason.RestartedOnAgv))],
@@ -66,12 +68,15 @@ internal static class WorkEntries
             next = next with { LastTemporaryNumber = nextNumber };
         }
 
-        var work = new WorkRecord(assigned.Id, setting.Input, new OnLoader(loader), loader, now, now, new AwaitingDesignation())
+        // 変わらない内部の番号（入庫した順。ワークと一緒に、1つのまとまりで残す）
+        var number = new WorkNumber(current.LastWorkNumber + 1);
+        var work = new WorkRecord(number, assigned.Id, setting.Input, new OnLoader(loader), loader, now, now, new AwaitingDesignation())
         {
             Origin = assigned.Reason is null ? WorkIdOrigin.Read : WorkIdOrigin.Temporary,
         };
         writes.Add(new LedgerWrite.SaveWork(work));
-        next = (next with { Works = [.. next.Works, work] }).Sorted();
+        writes.Add(new LedgerWrite.SaveWorkNumber(number.Value));
+        next = (next with { Works = [.. next.Works, work], LastWorkNumber = number.Value }).Sorted();
         WorkEntryResult result = assigned.Reason is { } reason ? new WorkEnteredTemporarily(assigned.Id, reason) : new WorkEntered(assigned.Id);
         var onLoader = next.Works.Count(w => w.Location is OnLoader { Loader: var at } && at == loader);
         return new LedgerDecision<WorkEntryResult>(result, next)

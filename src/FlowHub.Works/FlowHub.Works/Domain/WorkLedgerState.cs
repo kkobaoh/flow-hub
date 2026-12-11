@@ -14,10 +14,16 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
     /// <summary>予約した知らせ（ワークごとに1つまで。DB に残さない）。</summary>
     public IReadOnlyList<WorkReservation> Reservations { get; init; } = [];
 
+    /// <summary>最後に付けた、ワークの変わらない内部の番号（まだ付けていなければ 0）。</summary>
+    public long LastWorkNumber { get; init; }
+
     public WorkLedgerSnapshot Sorted() => this with { Works = [.. Works.OrderBy(w => w.Id.Value, StringComparer.Ordinal)] };
 
     /// <summary>そのワークの記録（なければ null）。</summary>
     public WorkRecord? Find(WorkId work) => Works.FirstOrDefault(w => w.Id == work);
+
+    /// <summary>その内部の番号のワークの記録（なければ null）。</summary>
+    public WorkRecord? Find(WorkNumber work) => Works.FirstOrDefault(w => w.Number == work);
 
     /// <summary><paramref name="before"/> の記録を外し、<paramref name="after"/> を加える（同じ ID なら置き換える。ID の順は保たない）。</summary>
     public WorkLedgerSnapshot Replace(WorkId before, WorkRecord after) => this with { Works = [.. Works.Where(w => w.Id != before), after] };
@@ -51,6 +57,9 @@ internal abstract record LedgerWrite
 
     /// <summary>最後に付けた仮の ID の通し番号を残す。</summary>
     internal sealed record SaveTemporaryNumber(int Number) : LedgerWrite;
+
+    /// <summary>最後に付けた、ワークの変わらない内部の番号を残す。</summary>
+    internal sealed record SaveWorkNumber(long Number) : LedgerWrite;
 
     internal sealed record DeleteWork(WorkId Work) : LedgerWrite;
 

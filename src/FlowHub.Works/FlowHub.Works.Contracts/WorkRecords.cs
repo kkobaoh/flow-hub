@@ -18,6 +18,41 @@ public sealed record WorkId
     public override string ToString() => Value;
 }
 
+/// <summary>
+/// ワークの変わらない内部の番号（1 から、入庫した順に付ける）。ID（<see cref="WorkId"/>）は仮の ID から本当の ID に直ることがあるので、
+/// 配車への頼み（運ぶものの参照）、ワークの搬送計画、受け渡しは、この番号でワークを覚える（docs/domain.md「ローダーと入出庫」）。
+/// </summary>
+public sealed record WorkNumber
+{
+    /// <exception cref="ArgumentOutOfRangeException">1 未満のとき。</exception>
+    public WorkNumber(long value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+        Value = value;
+    }
+
+    public long Value { get; }
+
+    /// <summary>配車への頼みの、運ぶものの参照（番号を 10 進の文字にしたもの。配車にとっては中身のわからない文字）。</summary>
+    public string CargoRef => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>運ぶものの参照（<see cref="CargoRef"/>）から、番号を読む。読めなければ false。</summary>
+    public static bool TryParseCargoRef(string cargoRef, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out WorkNumber? number)
+    {
+        ArgumentNullException.ThrowIfNull(cargoRef);
+        if (long.TryParse(cargoRef, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 1)
+        {
+            number = new WorkNumber(value);
+            return true;
+        }
+
+        number = null;
+        return false;
+    }
+
+    public override string ToString() => CargoRef;
+}
+
 /// <summary>ローダーが読んだワークの ID（読めなかったときも）。</summary>
 public abstract record ReadWorkId
 {
@@ -227,10 +262,11 @@ public sealed record AwaitingDesignation : WorkStage
 public sealed record WorkDesignated(Recipe Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps) : WorkStage;
 
 /// <summary>ワークの記録。</summary>
+/// <param name="Number">変わらない内部の番号（ID を直しても変わらない）。</param>
 /// <param name="Form">今の形（フレームに載っているか）。</param>
 /// <param name="EntryLoader">入庫したローダー（出庫は、ここへ戻す）。</param>
 /// <param name="WaitingSince">今の待ち（指定のあと、運ばれるのを待ち始めた）時刻。</param>
-public sealed record WorkRecord(WorkId Id, WorkForm Form, WorkLocation Location, LoaderSerialNumber EntryLoader, DateTimeOffset EnteredAt, DateTimeOffset WaitingSince, WorkStage Stage)
+public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, WorkLocation Location, LoaderSerialNumber EntryLoader, DateTimeOffset EnteredAt, DateTimeOffset WaitingSince, WorkStage Stage)
 {
     /// <summary>ID の出どころ（読んだ ID か、仮の ID か）。仮の ID だけ、本当の ID に直せる。</summary>
     public WorkIdOrigin Origin { get; init; } = WorkIdOrigin.Read;
@@ -445,9 +481,12 @@ public interface IWorkLedger
     /// <summary>予約した知らせ（DB に残さない。再起動したら、知らせはまだ使っていないに戻る）。</summary>
     IReadOnlyList<WorkReservation> Reservations();
 
-    /// <summary>搬送を頼む前に、運ぶ先の知らせをワークのために予約する（ワークは運ぶ予定になり、ほかのワークはその知らせを使えない）。</summary>
-    Task<ReservationResult> ReserveAsync(WorkId work, WorkAcceptor acceptor, CancellationToken cancellationToken);
+    /// <summary>
+    /// 搬送を頼む前に、運ぶ先の知らせをワークのために予約する（ワークは運ぶ予定になり、ほかのワークはその知らせを使えない）。
+    /// ワークは、変わらない内部の番号で指す（選んだあとに ID を直されても、同じワークを指す）。
+    /// </summary>
+    Task<ReservationResult> ReserveAsync(WorkNumber work, WorkAcceptor acceptor, CancellationToken cancellationToken);
 
-    /// <summary>予約を解く（搬送を頼めなかった、割り当て前に取りやめた）。予約がなければ何もしない。</summary>
-    Task ReleaseAsync(WorkId work, CancellationToken cancellationToken);
+    /// <summary>予約を解く（搬送を頼めなかった、割り当て前に取りやめた）。予約がなければ何もしない。ワークは、変わらない内部の番号で指す。</summary>
+    Task ReleaseAsync(WorkNumber work, CancellationToken cancellationToken);
 }

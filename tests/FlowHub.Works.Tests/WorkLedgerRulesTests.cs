@@ -33,9 +33,9 @@ public class WorkLedgerRulesTests
         new Dictionary<LoaderSerialNumber, LoaderWorkSetting> { [Ld1] = new(WorkForm.Bare, WorkForm.Framed, 1) });
 
     private static WorkRecord Designated(WorkId id, WorkLocation location, int completed = 0) =>
-        new(id, WorkForm.Bare, location, Ld1, Start, Start, new WorkDesignated(R1, new WorkSizeId("12インチ"), WorkPriority.None, completed));
+        new(TestWorkNumbers.Of(id), id, WorkForm.Bare, location, Ld1, Start, Start, new WorkDesignated(R1, new WorkSizeId("12インチ"), WorkPriority.None, completed));
 
-    private static WorkRecord Awaiting(WorkId id) => new(id, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation());
+    private static WorkRecord Awaiting(WorkId id) => new(TestWorkNumbers.Of(id), id, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation());
 
     private static WorkLedgerSnapshot Ledger(params WorkRecord[] works) => new WorkLedgerSnapshot(works, 0).Sorted();
 
@@ -105,9 +105,9 @@ public class WorkLedgerRulesTests
         var decision = WorkEntries.Enter(current, Ld1, ReadWorkId.Of(W1), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), Now);
 
         Assert.Equal(new WorkEntered(W1), decision.Result);
-        var entered = new WorkRecord(W1, WorkForm.Bare, new OnLoader(Ld1), Ld1, Now, Now, new AwaitingDesignation());
+        var entered = new WorkRecord(new WorkNumber(1), W1, WorkForm.Bare, new OnLoader(Ld1), Ld1, Now, Now, new AwaitingDesignation());
         Assert.Equal([entered.Id, W2], decision.Next.Works.Select(w => w.Id));
-        Assert.Equal([new LedgerWrite.SaveWork(entered)], decision.Writes);
+        Assert.Equal([new LedgerWrite.SaveWork(entered), new LedgerWrite.SaveWorkNumber(1)], decision.Writes); // 変わらない内部の番号も、一緒に残す
         var notice = Assert.IsType<LedgerNotice.Entered>(Assert.Single(decision.Notices));
         Assert.Equal((2, 1, true), (notice.OnLoader, notice.Capacity, notice.Overfilled));
     }

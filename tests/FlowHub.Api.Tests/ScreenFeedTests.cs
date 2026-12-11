@@ -363,7 +363,7 @@ public sealed class ScreenFeedTests : IDisposable
         var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(new DeviceSerialNumber("DC0001"), new DeviceDataName("d"))])]);
         _works = () => new WorksScreenState(
             [
-                new WorkRecord(new WorkId("TMP-000001"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), entered, entered, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.Rank(2), 0)) { Origin = WorkIdOrigin.Temporary },
+                new WorkRecord(new WorkNumber(1), new WorkId("TMP-000001"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), entered, entered, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.Rank(2), 0)) { Origin = WorkIdOrigin.Temporary },
             ],
             [new RecipeId("R1")],
             [new WorkSizeId("12インチ")]);
@@ -390,7 +390,7 @@ public sealed class ScreenFeedTests : IDisposable
     {
         var device = new DeviceSerialNumber("FR0001");
         var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("d"))]), new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("e"))])]);
-        var record = new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), NeededBy, NeededBy, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
+        var record = new WorkRecord(new WorkNumber(1), new WorkId("W-1"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), NeededBy, NeededBy, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
 
         var snapshot = TransportSnapshot.From(Listing(5, new WaitingForAgv()), null, n => n, work: TransportWorkView.Of("W-1", record));
         var removed = TransportWorkView.Of("W-9", null);
@@ -399,6 +399,21 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(new TransportWorkView("W-1", "R1", 1, 2), snapshot.Work);
         Assert.Equal(new TransportWorkView("W-9", null, 0, 0), removed);
         Assert.Null(TransportSnapshot.From(Listing(6, new WaitingForAgv()), null, n => n).Work);
+    }
+
+    [Fact]
+    public void ワークの搬送の運ぶものの参照は変わらない内部の番号なので今のIDに引き直して送る()
+    {
+        var device = new DeviceSerialNumber("FR0001");
+        var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("d"))]), new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("e"))])]);
+        var renamed = new WorkRecord(new WorkNumber(3), new WorkId("W-9"), WorkForm.Bare, new OnLoader(new LoaderSerialNumber("LD0001")), new LoaderSerialNumber("LD0001"), NeededBy, NeededBy, new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
+        var works = new Dictionary<WorkNumber, WorkRecord> { [renamed.Number] = renamed };
+
+        Assert.Equal(new TransportWorkView("W-9", "R1", 1, 2), TransportWorkView.OfCargo("3", works)); // 仮の ID から直したワーク
+        Assert.Equal(new TransportWorkView("4", null, 0, 0), TransportWorkView.OfCargo("4", works)); // 記録にない（取り除いた、など）：参照のまま
+        Assert.Equal(
+            new Dictionary<TransportId, string> { [new TransportId(7)] = "W-9" },
+            TransportWorkView.WorkIdsOnTrips(new Dictionary<TransportId, WorkNumber> { [new TransportId(7)] = new(3), [new TransportId(8)] = new(4) }, [renamed]));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public class WorksViewTests
         var device = new DeviceSerialNumber("FR0001");
         var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("d"))])]);
         var stage = new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 0);
-        var work = new WorkRecord(new WorkId("W-1"), WorkForm.Framed, new OnDevice(device, phase), new LoaderSerialNumber("LD0001"), At, At, stage);
+        var work = new WorkRecord(new WorkNumber(1), new WorkId("W-1"), WorkForm.Framed, new OnDevice(device, phase), new LoaderSerialNumber("LD0001"), At, At, stage);
 
         var wire = WorkWire.From(work);
 
@@ -31,7 +31,7 @@ public class WorksViewTests
         var device = new DeviceSerialNumber("FR0001");
         var recipe = new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(device, new DeviceDataName("d"))])]);
         var stage = new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 0);
-        WorkRecord At(WorkLocation location) => new(new WorkId("W-1"), WorkForm.Framed, location, new LoaderSerialNumber("LD0001"), At0, At0, stage);
+        WorkRecord At(WorkLocation location) => new(new WorkNumber(1), new WorkId("W-1"), WorkForm.Framed, location, new LoaderSerialNumber("LD0001"), At0, At0, stage);
 
         Assert.Equal(new WorkLocationWire("agv", null, Transport: 7), WorkWire.From(At(new InAgv(new TransportId(7)))).Location);
         Assert.Equal(new WorkLocationWire("unknown", null, Reason: "restartedOnAgv"), WorkWire.From(At(new WorkLocationUnknown(WorkLostReason.RestartedOnAgv))).Location);

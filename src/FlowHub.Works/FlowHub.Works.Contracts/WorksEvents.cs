@@ -33,7 +33,7 @@ public sealed record WorkLost(EventMetadata Metadata, WorkId Work, WorkLostReaso
 public sealed record WorkTransferMismatched(EventMetadata Metadata, TransportId Transport, WorkId Expected, WorkId Reported) : IIntegrationEvent;
 
 /// <summary>配車から許可を頼まれたが、システムの記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる。人が確かめる）。</summary>
-/// <param name="Cargo">頼まれた運ぶものの参照（読めないこともあるので、文字のまま）。</param>
+/// <param name="Cargo">運ぶもの（記録にあるワークなら、その今の ID。なければ、頼まれた運ぶものの参照を文字のまま）。</param>
 /// <param name="Partner">頼まれた受け渡しの相手の参照。</param>
 public sealed record WorkTransferNotGranted(EventMetadata Metadata, TransportId Transport, string Cargo, string Partner, WorkTransferRefusal Reason) : IIntegrationEvent;
 
@@ -54,8 +54,9 @@ public enum WorkTransferRefusal
 public sealed record WorkTransferGrantFailed(EventMetadata Metadata, TransportId Transport, WorkId Work, string Partner, string Error) : IIntegrationEvent;
 
 /// <summary>ワークを記録から外した（ローダーから取り出された、人が取り除いた）。ワークの搬送計画は、積む前の搬送を取りやめる。</summary>
+/// <param name="Number">外したワークの、変わらない内部の番号（ワークの搬送計画は、これで頼んだ搬送を探す）。</param>
 /// <param name="LastLocation">外す前の所在（AGV の中なら、積んだあとなので、搬送は取りやめない）。</param>
-public sealed record WorkRemoved(EventMetadata Metadata, WorkId Work, WorkLocation LastLocation, WorkRemovalCause Cause) : IIntegrationEvent;
+public sealed record WorkRemoved(EventMetadata Metadata, WorkId Work, WorkNumber Number, WorkLocation LastLocation, WorkRemovalCause Cause) : IIntegrationEvent;
 
 /// <summary>ワークを記録から外したきっかけ。</summary>
 public enum WorkRemovalCause

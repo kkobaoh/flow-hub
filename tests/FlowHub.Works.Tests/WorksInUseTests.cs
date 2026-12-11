@@ -35,7 +35,7 @@ public class WorksInUseTests
     [Fact]
     public async Task ワークがいるローダーは消せず形も変えられないがパネルと置ける数は変えられワークがいなくなれば消せる()
     {
-        var (site, ledger) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation()));
+        var (site, ledger) = await SetupAsync(new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation()));
 
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveLoaderAsync(Ld1, Token));
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Framed, WorkForm.Framed, 2)));
@@ -53,7 +53,7 @@ public class WorksInUseTests
     public async Task ワークが戻る予定のローダーは消せない()
     {
         // 入庫したローダー LD0001 へ出庫する（いまは DC0001 の上で、最後の工程が終わった）
-        var (site, _) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)));
+        var (site, _) = await SetupAsync(new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)));
 
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveLoaderAsync(Ld1, Token));
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2)));
@@ -76,7 +76,7 @@ public class WorksInUseTests
     public async Task ワークがいる装置と行く予定の装置はワークの設定を外せず形も変えられないが持てる数は変えられる()
     {
         // W-1 は FR0001 で加工中（次は DC0001 へ行く予定）
-        var (site, ledger) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)));
+        var (site, ledger) = await SetupAsync(new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)));
 
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Dc1, Token));
@@ -93,7 +93,7 @@ public class WorksInUseTests
     public async Task 終えた工程の装置にはワークがいなければ使っていない()
     {
         // W-1 は DC0001 で最後の工程を終えた（FR0001 の工程は終わり、もう行かない）
-        var (site, _) = await SetupAsync(new WorkRecord(new WorkId("W-1"), WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)));
+        var (site, _) = await SetupAsync(new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)));
 
         Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Dc1, Token));
         Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));

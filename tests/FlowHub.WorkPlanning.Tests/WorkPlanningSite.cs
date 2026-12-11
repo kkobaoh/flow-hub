@@ -43,8 +43,7 @@ internal sealed class WorkPlanningSite
         Time = time;
 
         // 配車とのあいだのイベント（受け渡しの許可、スタート）は、本物と同じ購読で届ける。ワークの管理と搬送計画が出すイベントは、Events に覚えるだけ
-        var partners = new AcceptingPartners();
-        _transfers = InMemoryWorks.CreateTransfers(ledger, partners, partners, dispatching, events, time);
+        _transfers = InMemoryWorks.CreateTransfers(ledger, Partners, Partners, dispatching, events, time);
         var subscriptions = new EventSubscriptions();
         WorksSubscriptions.Register(subscriptions, _transfers);
         WorkPlanningSubscriptions.Register(subscriptions, service);
@@ -122,14 +121,32 @@ internal sealed class WorkPlanningSite
     /// </summary>
     public async Task CarryAsync(TransportId transport, TransportOrder order, CancellationToken cancellationToken)
     {
-        var work = new WorkId(Assert.Single(order.CargoRefs));
-        foreach (var (endpoint, side) in new[] { (order.SourceEndpoint, TransferSide.Load), (order.DestinationEndpoint, TransferSide.Unload) })
+        foreach (var side in new[] { TransferSide.Load, TransferSide.Unload })
         {
-            await PublishAsync(new TransferPermissionRequested(Metadata(transport), transport, order.Requester, order.CargoRefs, endpoint, side), cancellationToken);
-            Assert.Equal(WorkTransferReportResult.Recorded, await _transfers.ReportTransferCompletedAsync(transport, work, cancellationToken));
+            await RequestPermissionAsync(transport, order, side, cancellationToken);
+            Assert.Equal(WorkTransferReportResult.Recorded, await ReportCompletedAsync(transport, side, cancellationToken));
         }
 
         await PublishAsync(new TransportCompleted(Metadata(transport), transport, WorkTransports.Requester), cancellationToken);
+    }
+
+    /// <summary>記録にあるワークの、変わらない内部の番号。</summary>
+    public WorkNumber NumberOf(WorkId work) => Ledger.Works().Single(w => w.Id == work).Number;
+
+    /// <summary>装置とローダーの代わり（受け取った許可と、加工のリクエストを覚える）。</summary>
+    public AcceptingPartners Partners { get; } = new();
+
+    /// <summary>配車が、頼んだ搬送の搬送元（積む）か搬送先（降ろす）で、受け渡しの許可を頼む。</summary>
+    public Task RequestPermissionAsync(TransportId transport, TransportOrder order, TransferSide side, CancellationToken cancellationToken) =>
+        PublishAsync(
+            new TransferPermissionRequested(Metadata(transport), transport, order.Requester, order.CargoRefs, side == TransferSide.Load ? order.SourceEndpoint : order.DestinationEndpoint, side),
+            cancellationToken);
+
+    /// <summary>相手が、受け取った許可のワークの ID で、受け渡しの完了を知らせる（許可を受け取っていなければ、テストの失敗）。</summary>
+    public Task<WorkTransferReportResult> ReportCompletedAsync(TransportId transport, TransferSide side, CancellationToken cancellationToken)
+    {
+        var granted = Assert.Single(Partners.Grants, g => g.Transport == transport && g.Side == side);
+        return _transfers.ReportTransferCompletedAsync(transport, granted.Work, cancellationToken);
     }
 
     private EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", Time);

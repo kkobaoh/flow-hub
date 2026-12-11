@@ -90,6 +90,7 @@ public class WorkDomainRulesTests
 
     /// <summary>レシピ FR0001 → DC0001 を指定したワーク（今の所在は、表の文字で決める）。</summary>
     private static WorkRecord WorkAt(string current) => new(
+        new WorkNumber(1),
         new WorkId("W-1"),
         WorkForm.Bare,
         current switch

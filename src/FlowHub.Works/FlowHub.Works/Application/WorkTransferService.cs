@@ -31,7 +31,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     private readonly CompletedWorkTransfers _completed = new(capacity: 1000);
 
     /// <summary>出し直している途中の加工のリクエスト（ワークごと。重なった出し直しは、これの終わりを待つ）。中で await しないので、lock で守る。</summary>
-    private readonly Dictionary<WorkId, Task<ProcessingRetryResult>> _retrying = [];
+    private readonly Dictionary<WorkNumber, Task<ProcessingRetryResult>> _retrying = [];
 
     internal WorkTransferService(WorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider)
     {
@@ -46,7 +46,10 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     /// <summary>装置やローダーへ許可や加工のリクエストを送るときに待つ時間（過ぎたら、送れなかった・返事がなかったものとして知らせる。送り直さない）。</summary>
     public TimeSpan ExternalCallTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
-    private sealed record PendingWorkTransfer(WorkId Work, TransferSide Side, WorkAcceptor Partner);
+    /// <summary>許可を出して、完了を待っている受け渡し。</summary>
+    /// <param name="Work">ワークの変わらない内部の番号（許可のあとに ID を直しても、同じワークを指す）。</param>
+    /// <param name="Granted">許可で相手に伝えたワークの ID（出した許可は変えないので、相手はこの ID で完了を知らせる）。</param>
+    private sealed record PendingWorkTransfer(WorkNumber Work, WorkId Granted, TransferSide Side, WorkAcceptor Partner);
 
     public void Dispose() => _gate.Dispose();
 
@@ -62,24 +65,25 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             return; // ほかのコンテキストが頼んだ搬送
         }
 
+        // 運ぶものの参照は、ワークの変わらない内部の番号（ID を直しても、頼んだ搬送は同じワークを指す）
         var cargo = string.Join(",", requested.CargoRefs);
-        if (requested.CargoRefs is not [var only] || string.IsNullOrWhiteSpace(only) || AcceptorKind.FromEndpoint(requested.Endpoint) is not { } partner)
+        if (requested.CargoRefs is not [var only] || !WorkNumber.TryParseCargoRef(only, out var work) || AcceptorKind.FromEndpoint(requested.Endpoint) is not { } partner)
         {
             await PublishAsync(new WorkTransferNotGranted(Metadata(requested.Transport), requested.Transport, cargo, requested.Endpoint, WorkTransferRefusal.RequestUnreadable)).ConfigureAwait(false);
             return;
         }
 
-        var work = new WorkId(only);
         WorkTransferRefusal? refusal;
+        WorkId? current;
         var grant = false;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            refusal = _ledger.CheckTransfer(work, requested.Transport, requested.Side, partner);
-            if (refusal is null && !_pending.ContainsKey(requested.Transport))
+            refusal = _ledger.CheckTransfer(work, requested.Transport, requested.Side, partner, out current);
+            if (refusal is null && current is not null && !_pending.ContainsKey(requested.Transport))
             {
-                // 同じ搬送に、許可を2回は出さない（基本の原則3）
-                _pending[requested.Transport] = new PendingWorkTransfer(work, requested.Side, partner);
+                // 同じ搬送に、許可を2回は出さない（基本の原則3）。許可で伝える ID は、今の ID（これからの受け渡しから、新しい ID を伝える）
+                _pending[requested.Transport] = new PendingWorkTransfer(work, current, requested.Side, partner);
                 grant = true;
             }
         }
@@ -90,13 +94,13 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
 
         if (refusal is { } reason)
         {
-            await PublishAsync(new WorkTransferNotGranted(Metadata(requested.Transport), requested.Transport, cargo, requested.Endpoint, reason)).ConfigureAwait(false);
+            await PublishAsync(new WorkTransferNotGranted(Metadata(requested.Transport), requested.Transport, current?.Value ?? cargo, requested.Endpoint, reason)).ConfigureAwait(false);
             return;
         }
 
-        if (grant)
+        if (grant && current is not null)
         {
-            await GrantAsync(requested.Transport, requested.Side, work, partner, requested.Endpoint).ConfigureAwait(false);
+            await GrantAsync(requested.Transport, requested.Side, current, partner, requested.Endpoint).ConfigureAwait(false);
         }
     }
 
@@ -125,9 +129,9 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             // 所在を書けてから、許可の覚えを消して完了を覚える。書けなければ（例外）、覚えはそのままにし、配車にも伝えない。
             // 許可は出したままなので、同じ完了がもう一度届いたら、はじめから扱う（消耗品の管理と同じ。docs/domain.md「受け渡しの完了を DB に残せなかったとき」）
             pending = found;
-            if (transferred != pending.Work)
+            if (transferred != pending.Granted)
             {
-                // 約束と違うワークが届いた。推測で直さず、約束したワークを所在不明にする（基本の原則2）
+                // 約束（許可で伝えた ID）と違うワークが届いた。推測で直さず、約束したワークを所在不明にする（基本の原則2）
                 await _ledger.MarkLostAsync(pending.Work, WorkLostReason.IdMismatch, cancellationToken).ConfigureAwait(false);
                 result = WorkTransferReportResult.IdMismatched;
             }
@@ -154,7 +158,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         await _dispatching.ReportTransferCompletedAsync(transport, cancellationToken).ConfigureAwait(false);
         if (result == WorkTransferReportResult.IdMismatched)
         {
-            await PublishAsync(new WorkTransferMismatched(Metadata(transport), transport, pending.Work, transferred)).ConfigureAwait(false);
+            await PublishAsync(new WorkTransferMismatched(Metadata(transport), transport, pending.Granted, transferred)).ConfigureAwait(false);
         }
 
         // 装置で降ろし終えたら、加工をリクエストする（ロックの外で）
@@ -167,15 +171,15 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     }
 
     /// <summary>
-    /// 装置に加工をリクエストする（ワークの ID と、レシピのその工程のデバイスデータの名前）。断られた・返事がなかったら、ワークを装置の上で要確認にし、
+    /// 装置に加工をリクエストする（ワークの今の ID と、レシピのその工程のデバイスデータの名前）。断られた・返事がなかったら、ワークを装置の上で要確認にし、
     /// わけを知らせる。自動で出し直さない（基本の原則3）。
     /// </summary>
-    private async Task RequestProcessingAsync(DeviceSerialNumber device, WorkId work)
+    private async Task RequestProcessingAsync(DeviceSerialNumber device, WorkNumber work)
     {
         if (await AskProcessingAsync(device, work).ConfigureAwait(false) is { } f)
         {
             await _ledger.MarkProcessingNeedsCheckAsync(work, device, CancellationToken.None).ConfigureAwait(false);
-            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{work}", _timeProvider), device, work, f.Failure, f.Detail)).ConfigureAwait(false);
+            await PublishAsync(new ProcessingRequestFailed(EventMetadata.Start($"work:{f.Work}", _timeProvider), device, f.Work, f.Failure, f.Detail)).ConfigureAwait(false);
         }
     }
 
@@ -185,13 +189,19 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     public async Task<ProcessingRetryResult> RetryProcessingAsync(WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
+        if (_ledger.Works().FirstOrDefault(w => w.Id == work) is not { Number: var number })
+        {
+            return ProcessingRetryResult.WorkNotFound;
+        }
+
+        // 重なりは、変わらない内部の番号で見分ける（あいだで ID を直されても、同じワークの出し直し）
         TaskCompletionSource<ProcessingRetryResult> mine = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<ProcessingRetryResult>? running;
         lock (_retrying)
         {
-            if (!_retrying.TryGetValue(work, out running))
+            if (!_retrying.TryGetValue(number, out running))
             {
-                _retrying.Add(work, mine.Task);
+                _retrying.Add(number, mine.Task);
             }
         }
 
@@ -203,7 +213,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
 
         try
         {
-            mine.SetResult(await RetryProcessingOnceAsync(work, cancellationToken).ConfigureAwait(false));
+            mine.SetResult(await RetryProcessingOnceAsync(number, cancellationToken).ConfigureAwait(false));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -214,16 +224,16 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         {
             lock (_retrying)
             {
-                _retrying.Remove(work);
+                _retrying.Remove(number);
             }
         }
 
         return await mine.Task.ConfigureAwait(false);
     }
 
-    private async Task<ProcessingRetryResult> RetryProcessingOnceAsync(WorkId work, CancellationToken cancellationToken)
+    private async Task<ProcessingRetryResult> RetryProcessingOnceAsync(WorkNumber work, CancellationToken cancellationToken)
     {
-        if (_ledger.Works().FirstOrDefault(w => w.Id == work) is not { } record)
+        if (_ledger.Works().FirstOrDefault(w => w.Number == work) is not { } record)
         {
             return ProcessingRetryResult.WorkNotFound;
         }
@@ -248,30 +258,32 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         }
     }
 
-    /// <summary>加工をリクエストする（ロックの外で）。受けたら null、断られた・返事がないときは、そのわけ。</summary>
-    private async Task<(ProcessingFailure Failure, string Detail)?> AskProcessingAsync(DeviceSerialNumber device, WorkId work)
+    /// <summary>
+    /// 加工をリクエストする（ロックの外で。ワークは今の ID で伝える）。受けたら null、断られた・返事がないときは、そのわけと、伝えたワークの ID。
+    /// </summary>
+    private async Task<(ProcessingFailure Failure, string Detail, WorkId Work)?> AskProcessingAsync(DeviceSerialNumber device, WorkNumber work)
     {
-        if (_ledger.DeviceDataFor(work, device) is not { } data)
+        if (_ledger.DeviceDataFor(work, device, out var current) is not { } data || current is not { } id)
         {
-            throw new InvalidOperationException($"ワーク {work} の今の工程に、装置 {device} がありません（デバイスデータの名前がわかりません）。");
+            throw new InvalidOperationException($"ワーク（内部の番号 {work}）の今の工程に、装置 {device} がありません（デバイスデータの名前がわかりません）。");
         }
 
-        (ProcessingFailure Failure, string Detail)? failure;
+        (ProcessingFailure Failure, string Detail, WorkId Work)? failure;
         using (var timeout = new CancellationTokenSource(ExternalCallTimeout, _timeProvider))
         {
             try
             {
-                failure = await _processing.RequestProcessingAsync(device, work, data, timeout.Token).ConfigureAwait(false) switch
+                failure = await _processing.RequestProcessingAsync(device, id, data, timeout.Token).ConfigureAwait(false) switch
                 {
                     ProcessingAccepted => null,
-                    ProcessingRefused { Reason: var reason } => (ProcessingFailure.Refused, reason),
+                    ProcessingRefused { Reason: var reason } => (ProcessingFailure.Refused, reason, id),
                     var answer => throw new InvalidOperationException($"知らない、加工のリクエストの返事です（{answer}）。"),
                 };
             }
             catch (Exception exception) when (exception is not OutOfMemoryException and not InvalidOperationException)
             {
                 // 届いたかわからないので、出し直さず要確認にする
-                failure = (ProcessingFailure.NoReply, exception.Message);
+                failure = (ProcessingFailure.NoReply, exception.Message, id);
             }
         }
 
