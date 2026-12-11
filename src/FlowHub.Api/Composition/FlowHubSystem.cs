@@ -215,6 +215,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await WarnRejectedSettingAsync(settings.ReplenishmentOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         var lostOnRestart = consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
+        await WarnPlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         var toolPlanning = new ToolPlanningService(consumables, dispatching, events, timeProvider);
         var workPlanning = new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider);
         var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
@@ -561,6 +562,25 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV の中にあった消耗品 {Ids} を所在不明にしました（積んだ搬送が残らないため）。")]
     private static partial void LogLostOnRestart(ILogger logger, string ids);
+
+    /// <summary>
+    /// 再起動したときに、AGV が積んでいたので頼みを終えたプレートを、ログと画面で知らせる（docs/domain.md「外部とのやり取りと、再起動の決まり」。D9。基本の原則5）。
+    /// </summary>
+    private static async Task WarnPlatesLostOnRestartAsync(IReadOnlyList<PlateRequestRecord> lost, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+    {
+        foreach (var plate in lost)
+        {
+            var where = $"{plate.Device} の置き場所{plate.Place}";
+            LogPlateLostOnRestart(logger, plate.Id.ToString(), where);
+            await notices.PostAsync(
+                "再起動したので、AGV が積んでいたプレートを所在不明にしました",
+                $"{where} へ届ける途中だったプレート {plate.Id} は、再起動する前は AGV の中にありましたが、積んだ搬送が残らないので、どこにあるかわかりません。頼みを終えました。現物を確かめてください。",
+                NoticeAudience.WithPermission(PermissionName.ViewConsumables), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "再起動したので、AGV が積んでいたプレート {Plate}（{Where} へ届ける途中）を所在不明にし、頼みを終えました（積んだ搬送が残らないため）。")]
+    private static partial void LogPlateLostOnRestart(ILogger logger, string plate, string where);
 
     /// <summary>待つ時間の設定が誤っていたら、既定の時間で動くことを、ログと画面で知らせる。</summary>
     private static async Task WarnRejectedSettingAsync(TimeoutSetting setting, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)

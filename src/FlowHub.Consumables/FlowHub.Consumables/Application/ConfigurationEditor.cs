@@ -18,6 +18,12 @@ namespace FlowHub.Consumables.Application;
 internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOutbound outbound, StationDesk stationDesk, PlateLogistics plates)
 {
     /// <summary>
+    /// 再起動したときに、AGV が積んでいたので頼みを終えたプレート（読み込む前の記録。積んだ搬送が残らないので、プレートも所在不明。
+    /// docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）。読み込む前は空。
+    /// </summary>
+    public IReadOnlyList<PlateRequestRecord> PlatesLostOnRestart { get; private set; } = [];
+
+    /// <summary>
     /// 保存しておいた構成のデータを読み込む（起動したとき）。もう一度は保存しない。
     /// </summary>
     /// <returns>
@@ -135,6 +141,24 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 
             // 補充の待ちは、起動した時刻から数え直す（待ちはじめた時刻は残していない。2026-12-11 に決定）
             state.ReplenishmentWatch.Restored(configuration.OutstandingReplenishments);
+
+            // 届ける搬送を頼んでいたプレート：搬送は残らないので、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直す。
+            // 積んでいたら（載っているものが AGV の中）、プレートも所在不明として頼みを終える（DB にも残す。docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）
+            var lostPlates = new List<PlateRequestRecord>();
+            foreach (var request in state.PlateRequests.WithDelivery())
+            {
+                if (request.Delivery is PlateDeliveryRequested { Transport: var transport } && state.Ledger.Carried(transport).Count > 0)
+                {
+                    lostPlates.Add(request);
+                    stationDesk.Apply(state.PlateRequests.Close(request.Id));
+                }
+                else
+                {
+                    stationDesk.Apply(state.PlateRequests.SetDelivery(request.Id, PlateDelivery.NotRequested));
+                }
+            }
+
+            PlatesLostOnRestart = lostPlates;
 
             // AGV の中にあったものは、積んだ搬送が残らないので、どこにあるか決まらない。所在不明にして、人の確認を待つ（DB にも残す）
             ConsumableId[] lost = [.. configuration.Consumables.Where(r => r.Location is OnAgv).Select(r => r.Id)];

@@ -504,6 +504,42 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 再起動したとき積む前のプレートの頼みは搬送を頼んでいないに戻し積んだプレートは頼みを終えて返す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        ConsumableId c1 = new("C-1"), c2 = new("C-2");
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            service.RegisterConsumable(c2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(6)));
+        }
+
+        var requestedAt = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+        var notLoaded = new PlateRequestRecord(
+            new PlateRequestId(7), Device, 2, Station, new PlateTypeId("PL"), [new PlaceCount(VarietyA, 1)], [],
+            requestedAt, PlateRequestStage.Made, [c1], UnansweredNoticed: false) { Delivery = PlateDelivery.By(new TransportId(5)) };
+        var loaded = notLoaded with { Id = new PlateRequestId(8), Place = 3, Made = [c2], Delivery = PlateDelivery.By(new TransportId(6)) };
+        store.SavePlateRequest(notLoaded);
+        store.SavePlateRequest(loaded);
+
+        var reopened = await OpenAsync();
+        using (var restarted = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow), persistence: reopened, deviceRegistry: _devices, stationRegistry: _devices))
+        {
+            Assert.Equal([c2], restarted.LoadConfiguration(await reopened.LoadAsync(Token)));
+
+            Assert.Equal(PlateDelivery.NotRequested, restarted.PlateRequest(new PlateRequestId(7))?.Delivery); // 頼み直す
+            Assert.Null(restarted.PlateRequest(new PlateRequestId(8))); // 頼みを終えた
+            Assert.Equal([loaded], restarted.PlatesLostOnRestart);
+            Assert.Equal(new LostLocation(), restarted.GetConsumable(c2).Location);
+        }
+
+        var again = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal([notLoaded with { Delivery = PlateDelivery.NotRequested }], again.PlateRequests);
+    }
+
+    [Fact]
     public async Task 回収の決定と作れないと応答したステーションと置き場所の必要時刻を保存し次に開いたときに戻す()
     {
         var store = await OpenAsync();

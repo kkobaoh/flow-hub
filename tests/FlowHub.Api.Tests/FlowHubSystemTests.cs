@@ -374,6 +374,47 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 再起動したらAGVが積んでいたプレートの頼みを終えてログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
+        var device = new DeviceSerialNumber("DP");
+        var station = new StationSerialNumber("ST0009");
+        var equipment = await EquipmentDatabase.OpenAsync(
+            builder => Databases.Configure(builder, Database, EquipmentDatabase.Schema),
+            (context, cancellationToken) => Databases.InitializeAsync(context, Database, cancellationToken),
+            Token);
+        await equipment.AddAsync(new DeviceRegistration(device, new PanelId("D"), new DeviceKind("K")), new HashSet<PanelId> { new("D") }, Token);
+        await equipment.AddAsync(new StationRegistration(station, new PanelId("S")), new HashSet<PanelId> { new("S") }, Token);
+        var store = await ConsumablesDatabase.OpenAsync(
+            builder => Databases.Configure(builder, Database, ConsumablesDatabase.Schema),
+            (context, cancellationToken) => Databases.InitializeAsync(context, Database, cancellationToken),
+            equipment,
+            Token);
+        await store.AddProcessTypeAsync(new ProcessTypeId("drill-9"), Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
+        await store.AddVarietyAsync(new VarietyId("V-9"), ConsumableKind.Peeler, Token);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        await store.AddDeviceAsync(new DeviceLayout(device, new PanelId("D"), [], PlatePlaces: 2), Token);
+        await store.AddStationAsync(new StationLayout(station, new PanelId("S"), [ConsumableKind.Peeler]), Token);
+        using (var first = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token))
+        {
+            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(3)));
+        }
+
+        // AGV が積んで届ける途中だったプレートの頼み（搬送 3 で積んだ）
+        store.SavePlateRequest(new PlateRequestRecord(
+            new PlateRequestId(12), new DeviceSerialNumber("DP"), 2, new StationSerialNumber("ST0009"), new PlateTypeId("PL"), [new PlaceCount(new VarietyId("V-9"), 1)], [],
+            DateTimeOffset.UnixEpoch, PlateRequestStage.Made, [new ConsumableId("T-1")], UnansweredNoticed: false) { Delivery = PlateDelivery.By(new TransportId(3)) });
+
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Null(_system.Consumables.PlateRequest(new PlateRequestId(12)));
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "再起動したので、AGV が積んでいたプレートを所在不明にしました");
+        Assert.Contains("DP", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("プレート 12", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task 外部との通信のタイムアウトを消耗品の管理に渡す()
     {
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)

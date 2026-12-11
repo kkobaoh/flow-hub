@@ -154,6 +154,9 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="ConfigurationEditor.LoadConfiguration"/>
     public IReadOnlyList<ConsumableId> LoadConfiguration(ConsumablesConfiguration configuration) => _configuration.LoadConfiguration(configuration);
 
+    /// <inheritdoc cref="ConfigurationEditor.PlatesLostOnRestart"/>
+    public IReadOnlyList<PlateRequestRecord> PlatesLostOnRestart => _configuration.PlatesLostOnRestart;
+
     /// <inheritdoc cref="ConfigurationEditor.RegisterVariety"/>
     public void RegisterVariety(VarietyId variety, ConsumableKind kind) => _configuration.RegisterVariety(variety, kind);
 
