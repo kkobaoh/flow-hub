@@ -137,7 +137,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     // ---- 再起動しても戻す写し ----
 
     /// <summary>
-    /// サーバーを再起動しても戻す写し（位置、予約、渡した区間と、その完了の通知を見分けるのに要る覚え）。位置がわからなければ空。
+    /// サーバーを再起動しても戻す写し（位置、予約、渡した区間と、その完了の通知を見分けるのに要る覚え、状態の段階、キャリア、待っているコマンド）。
+    /// 位置がわからなければ空。
     /// </summary>
     public AgvTravelState Snapshot() =>
         Position is null
@@ -147,11 +148,16 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
                 [.. reservations.ReservedBy(Id).OrderBy(panel => panel.Value, StringComparer.Ordinal)],
                 _active is { } active ? new ActiveSectionState(active.Number, active.Section, [.. active.Remaining]) : null,
                 _staleBelow,
-                _lastAccepted is { } last ? new CompletedStep(last.Number, last.Direction, last.Arrived) : null);
+                _lastAccepted is { } last ? new CompletedStep(last.Number, last.Direction, last.Arrived) : null,
+                new TravelStageState(
+                    _error ? TravelHalt.Error : _stopped ? TravelHalt.EmergencyStopped : TravelHalt.None, _awaitingAlarmClear, _awaitingPositionReset),
+                new CarrierMemory(Carrier, _carrierInFlight, _carrierToReissue),
+                [.. _outbox.Select(item => new PendingCommand(item.Command, item.HandedOut, item.WithdrawIfNotReceived, item.ReissueOnWithdraw, item.ReleaseOnWithdraw))]);
 
     /// <summary>
-    /// 起動したときに、残しておいた写しを戻す（作った直後に1回だけ）。渡した区間は、AGV に渡したものとして持ち（AGV が受け取っていなければ、次に取りに来たときに渡す）、
-    /// 走り切ってよい。予約は、ほかの AGV がもう予約しているパネルのほかを戻す（DB が食い違っていたときに、先に戻した AGV のままにする）。
+    /// 起動したときに、残しておいた写しを戻す（作った直後に1回だけ）。渡した区間は走り切ってよい。
+    /// 状態の段階（緊急停止中、異常、位置リセット待ち）、キャリア、待っているコマンドは、残したとおりに戻す（待っているコマンドは、次に取りに来たときに渡す）。
+    /// 予約は、ほかの AGV がもう予約しているパネルのほかを戻す（DB が食い違っていたときに、先に戻した AGV のままにする）。
     /// </summary>
     /// <exception cref="InvalidOperationException">もう位置がわかっているか、コマンドを用意したあとのとき。</exception>
     public void Restore(AgvTravelState state)
@@ -186,7 +192,36 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             RememberMotion(active.Number);
             _nextNumber = Math.Max(_nextNumber, active.Number + 1);
             _active = new ActiveMotion(active.Number, active.Section, [.. active.Remaining]);
-            _outbox.Add(new Outgoing(new MotionCommand(active.Number, active.Section.Commands), active.Section) { HandedOut = true });
+        }
+
+        _error = state.Stage.Halt == TravelHalt.Error;
+        _stopped = state.Stage.Halt == TravelHalt.EmergencyStopped;
+        _awaitingAlarmClear = state.Stage.AwaitingAlarmClear;
+        _awaitingPositionReset = state.Stage.AwaitingPositionReset;
+        Carrier = state.Carrier.State;
+        _carrierInFlight = state.Carrier.InFlight;
+        _carrierToReissue = state.Carrier.ToReissue;
+        foreach (var pending in state.Pending)
+        {
+            _outbox.Add(new Outgoing(pending.Command)
+            {
+                HandedOut = pending.HandedOut,
+                WithdrawIfNotReceived = pending.WithdrawIfNotReceived,
+                ReissueOnWithdraw = pending.ReissueOnWithdraw,
+                ReleaseOnWithdraw = pending.ReleaseOnWithdraw,
+            });
+            if (pending.Command is MotionCommand)
+            {
+                RememberMotion(pending.Command.Number);
+            }
+        }
+
+        // 番号は、残した覚えのどれとも重ならないように、続きから付ける（番号の保存が遅れていても、同じ番号を2回付けない）
+        long?[] numbers = [.. state.Pending.Select(p => (long?)p.Command.Number), state.Stage.AwaitingAlarmClear, state.Stage.AwaitingPositionReset,
+            state.Carrier.InFlight?.Number, state.Carrier.ToReissue?.Number];
+        foreach (var number in numbers.OfType<long>())
+        {
+            _nextNumber = Math.Max(_nextNumber, number + 1);
         }
     }
 
@@ -886,7 +921,7 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         var section = _remainingSections[0];
         _remainingSections.RemoveAt(0);
 
-        var command = (MotionCommand)Enqueue(number => new MotionCommand(number, section.Commands), section);
+        var command = (MotionCommand)Enqueue(number => new MotionCommand(number, section.Commands));
         RememberMotion(command.Number);
         _active = new ActiveMotion(command.Number, section, [.. section.Commands]);
     }
@@ -903,10 +938,10 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         }
     }
 
-    private AgvCommand Enqueue(Func<long, AgvCommand> create, TravelSection? section = null)
+    private AgvCommand Enqueue(Func<long, AgvCommand> create)
     {
         var command = create(_nextNumber++);
-        _outbox.Add(new Outgoing(command, section));
+        _outbox.Add(new Outgoing(command));
         return command;
     }
 
@@ -1030,15 +1065,12 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     /// <summary>
     /// 渡すために用意したコマンド。
     /// </summary>
-    private sealed class Outgoing(AgvCommand command, TravelSection? section)
+    private sealed class Outgoing(AgvCommand command)
     {
         public AgvCommand Command { get; private set; } = command;
 
         /// <summary>番号を付け直す（番号を数え直したとき。まだ一度も渡していないコマンドだけ）。</summary>
         public void Renumber(long number) => Command = Command with { Number = number };
-
-        /// <summary>動作コマンドなら、その区間。</summary>
-        public TravelSection? Section { get; } = section;
 
         /// <summary>レスポンスで AGV に渡したか（受け取ったかどうかは、次の GET でわかる）。</summary>
         public bool HandedOut { get; set; }

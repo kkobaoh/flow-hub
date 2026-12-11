@@ -42,7 +42,7 @@ internal sealed class CommandNumberRow
     public long NextNumber { get; set; }
 }
 
-/// <summary>AGV ごとの走行（位置、予約、渡した区間）。中身の形は、交通整理の <c>AgvTravelStateJson</c> が決める。</summary>
+/// <summary>AGV ごとの走行（位置、予約、渡した区間、状態の段階、キャリア、待っているコマンド）。中身の形は、交通整理の <c>AgvTravelStateJson</c> が決める。</summary>
 internal sealed class AgvTravelRow
 {
     public string AgvSerialNumber { get; set; } = string.Empty;
