@@ -53,6 +53,7 @@ function setup(overrides: Partial<DevicesPageProps> = {}) {
   const onSelect = vi.fn();
   const onSaveSetting = vi.fn<DevicesPageProps['onSaveSetting']>().mockResolvedValue(null);
   const onSavePlaces = vi.fn<DevicesPageProps['onSavePlaces']>().mockResolvedValue(null);
+  const onResolvePlaceCheck = vi.fn<DevicesPageProps['onResolvePlaceCheck']>().mockResolvedValue(null);
   const view = render(
     <DevicesPage
       devices={[dev2, dev1]}
@@ -63,11 +64,87 @@ function setup(overrides: Partial<DevicesPageProps> = {}) {
       onSelect={onSelect}
       onSaveSetting={onSaveSetting}
       onSavePlaces={onSavePlaces}
+      onResolvePlaceCheck={onResolvePlaceCheck}
       {...overrides}
     />,
   );
-  return { ...view, onSelect, onSaveSetting, onSavePlaces };
+  return { ...view, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck };
 }
+
+/** 置き場所1が「確かめてください」の装置。 */
+const dev3: DeviceInside = {
+  ...dev2,
+  id: equipmentId('CC0001'),
+  stockers: [
+    {
+      name: 'ストッカー（プレートの置き場所 2枚）',
+      layout: 'plate',
+      places: [
+        { number: 1, plateType: null, items: [], state: '確かめてください（届けるプレートが所在不明になりました）', tone: 'attention', needsCheck: true },
+        { number: 2, plateType: null, items: [], state: '空き', tone: 'quiet' },
+      ],
+    },
+  ],
+  places: [
+    { number: 1, counts: [{ variety: '[品種C]', count: 2 }], priority: null, state: '確かめてください（届けるプレートが所在不明になりました）', tone: 'attention', needsCheck: true },
+    { number: 2, counts: [], priority: null, state: '空き', tone: 'quiet' },
+  ],
+};
+
+describe('DevicesPage（置き場所の確かめてください）', () => {
+  const checkButton = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('button[aria-label="置き場所1 を確かめた"]');
+
+  it('確かめてくださいの置き場所にだけ、確かめたボタンを出し、確かめる画面を出してから送る', async () => {
+    const { container, onResolvePlaceCheck } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.保守 });
+
+    expect(container.querySelector('button[aria-label="置き場所2 を確かめた"]')).toBeNull();
+    click(checkButton(container)!);
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('置き場所1 を確かめましたか？');
+    expect(onResolvePlaceCheck).not.toHaveBeenCalled();
+
+    click(byText(container, '確かめたことにする'));
+    await flush();
+
+    expect(onResolvePlaceCheck).toHaveBeenCalledWith('CC0001', 1);
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('確かめる画面でやめたら送らない', () => {
+    const { container, onResolvePlaceCheck } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.保守 });
+
+    click(checkButton(container)!);
+    click(byText(container, 'やめる'));
+
+    expect(onResolvePlaceCheck).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('在庫の手入力（修正）のパーミッションがなければ、押せずに理由を出す', () => {
+    const { container } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.運用 });
+
+    expect(checkButton(container)!.disabled).toBe(true);
+    expect(container.textContent).toContain('確かめたことにするには、在庫の手入力（修正）の操作権限が必要です。');
+  });
+
+  it('サーバーとつながっていなければ、押せずに理由を出す', () => {
+    const { container } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.保守, offline: true });
+
+    expect(checkButton(container)!.disabled).toBe(true);
+    expect(container.textContent).toContain('サーバーとつながっていないので、確かめたことにできません。');
+  });
+
+  it('サーバーが断ったら、理由を出す', async () => {
+    const onResolvePlaceCheck = vi.fn<DevicesPageProps['onResolvePlaceCheck']>().mockResolvedValue('もう確かめてくださいではありません。');
+    const { container } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.保守, onResolvePlaceCheck });
+
+    click(checkButton(container)!);
+    click(byText(container, '確かめたことにする'));
+    await flush();
+
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe('もう確かめてくださいではありません。');
+  });
+});
 
 const byText = (c: HTMLElement, text: string) => [...c.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
 const flush = () =>

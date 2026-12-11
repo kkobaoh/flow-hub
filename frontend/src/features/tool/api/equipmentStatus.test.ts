@@ -97,6 +97,23 @@ describe('parseEquipmentStatus', () => {
     ]);
   });
 
+  it('確かめてくださいの置き場所は needsCheck を付け、そうでなければ付けない', () => {
+    const none = { kind: 'none', request: null, stationSerialNumber: null, stage: null, consumables: [], plateType: null, recovery: null };
+    const plated = {
+      ...device,
+      platePlaces: [
+        { place: 1, counts: [], priority: null, plate: none, needsCheck: true },
+        { place: 2, counts: [], priority: null, plate: none, needsCheck: false },
+      ],
+    };
+
+    const parsed = parseEquipmentStatus({ ...snapshot, devices: [plated] });
+
+    expect(parsed.devices[0]?.platePlaces[0]?.needsCheck).toBe(true);
+    expect(parsed.devices[0]?.platePlaces[1]).not.toHaveProperty('needsCheck');
+    expect(() => parseEquipmentStatus({ ...snapshot, devices: [{ ...plated, platePlaces: [{ ...plated.platePlaces[0], needsCheck: 'yes' }] }] })).toThrow(TypeError);
+  });
+
   it('プレートの項目がない古い形でも読み、なしとして扱う', () => {
     const parsed = parseEquipmentStatus(snapshot);
 

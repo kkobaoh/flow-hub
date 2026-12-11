@@ -35,12 +35,15 @@ export type ConsumableCommand =
   | { readonly kind: 'edit'; readonly record: ManualRecord }
   | { readonly kind: 'delete'; readonly consumable: string }
   /** その品種の、補充を頼んでまだ入っていない数を 0 に戻す（ステーションの在庫の画面）。 */
-  | { readonly kind: 'resetReplenishment'; readonly variety: string };
+  | { readonly kind: 'resetReplenishment'; readonly variety: string }
+  /** プレートの置き場所の「確かめてください」を解く（装置とストッカーの画面。人が現物を確かめたあと）。 */
+  | { readonly kind: 'resolvePlaceCheck'; readonly device: string; readonly place: number };
 
 /**
  * 操作の結果。
- * - saved・requested・corrected・designated・canceled・reset：受け付けた。
+ * - saved・requested・corrected・designated・canceled・reset・resolved：受け付けた。
  * - notWaiting：その品種の補充を待っていない（何も変えていない）。
+ * - notNeedingCheck は、置き場所の「確かめてください」を解くときは、もう「確かめてください」ではない（何も変えていない）。
  * - exceedsSlots：個数の合計がスロットの数を超えている。noSuchPlace：装置にない置き場所。wrongCarriage：置き場所とスロットの品種の運び方が合わない。
  *   mixedKinds：1つの置き場所に違う消耗品の種類。exceedsPlateCapacity：置き場所の合計がプレート1枚に載る個数を超える。notAtStation：ステーションにない。
  *   inAssignedTransport：AGV を割り当て済みの、届ける搬送に入っている。notNeedingCheck：もう要確認ではない。
@@ -69,6 +72,7 @@ export type ConsumableCommandResult =
   | 'slotTaken'
   | 'reset'
   | 'notWaiting'
+  | 'resolved'
   | 'failed';
 
 const conditionText = (condition: Condition) => (condition === '新品' ? 'new' : 'used');
@@ -118,6 +122,8 @@ export function consumableCommandRequest(command: ConsumableCommand): { readonly
       return { path: `/consumables/${encodeURIComponent(command.consumable)}/delete`, body: {} };
     case 'resetReplenishment':
       return { path: `/consumables/replenishments/${encodeURIComponent(command.variety)}/reset`, body: {} };
+    case 'resolvePlaceCheck':
+      return { path: `/devices/${encodeURIComponent(command.device)}/plate-places/${command.place}/resolve-check`, body: {} };
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }
@@ -143,6 +149,8 @@ export async function sendConsumableCommand(baseUrl: string, command: Consumable
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['saved', 'alreadyRegistered', 'notFound', 'notEditable', 'inAssignedTransport', 'slotTaken']);
     case 'resetReplenishment':
       return postSessionOperation(baseUrl, path, timeoutMs, body, ['reset', 'notWaiting']);
+    case 'resolvePlaceCheck':
+      return postSessionOperation(baseUrl, path, timeoutMs, body, ['resolved', 'notNeedingCheck']);
   }
 }
 
@@ -152,6 +160,7 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
     case 'forbidden':
       if (kind === 'register' || kind === 'edit' || kind === 'delete') return '在庫を手入力する権限がありません。';
       if (kind === 'resetReplenishment') return '補充の待ちを 0 に戻す権限がありません。';
+      if (kind === 'resolvePlaceCheck') return '置き場所を確かめたことにする権限がありません。';
       return kind === 'stockerSetting' ? 'ストッカーの設定を変更する権限がありません。' : 'この消耗品を操作する権限がありません。';
     case 'saved':
     case 'requested':
@@ -159,13 +168,14 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
     case 'designated':
     case 'canceled':
     case 'reset':
+    case 'resolved':
       return null;
     case 'notWaiting':
       return 'その品種の補充を待っていないので、0 に戻しませんでした（全部入ったか、ほかの人が戻したなど）。表示を確かめてください。';
     case 'alreadyRegistered':
       return 'その ID は、もう登録してあります。';
     case 'notFound':
-      if (kind === 'stockerSetting') return notFoundText('その装置');
+      if (kind === 'stockerSetting' || kind === 'resolvePlaceCheck') return notFoundText('その装置');
       return `記録にないので、${kind === 'delete' ? '消せませんでした' : '直せませんでした'}（ほかの人が消したか、出庫したなど）。表示を確かめてください。`;
     case 'notEditable':
       return 'AGV の中や、加工部・受け渡し部にあるもの、出庫を頼んだものは、直したり消したりできません。表示を確かめてください。';
@@ -192,7 +202,9 @@ export function consumableNotice(kind: ConsumableCommand['kind'], result: Consum
     case 'notDesignatable':
       return '指名できませんでした。指名できるのは、ステーションにある、要確認でない新品で、届ける予約も出庫の頼みも指名もないものです。表示を確かめてください。';
     case 'notNeedingCheck':
-      return 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。';
+      return kind === 'resolvePlaceCheck'
+        ? 'その置き場所は、もう「確かめてください」ではないので、何もしませんでした（ほかの人が確かめたなど）。表示を確かめてください。'
+        : 'もう要確認ではないので、直しませんでした（ほかの人が直したか、出庫したなど）。表示を確かめてください。';
     case 'invalid':
       return invalidText();
     case 'failed':

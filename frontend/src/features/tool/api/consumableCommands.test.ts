@@ -161,3 +161,24 @@ describe('consumableNotice（断られたときに出す知らせ）', () => {
     expect(consumableNotice(kind, result)).toBe(notice);
   });
 });
+
+describe('置き場所の確かめてくださいを解く', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('装置と置き場所の番号を URL に入れて送る', () => {
+    expect(consumableCommandRequest({ kind: 'resolvePlaceCheck', device: 'BB 1/x', place: 2 })).toEqual({ path: '/devices/BB%201%2Fx/plate-places/2/resolve-check', body: {} });
+  });
+
+  it('サーバーの結果を返し、断られたわけを文にする', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'resolved' })));
+    await expect(sendConsumableCommand('', { kind: 'resolvePlaceCheck', device: 'BB0001', place: 1 }, 10_000)).resolves.toBe('resolved');
+
+    expect(consumableNotice('resolvePlaceCheck', 'resolved')).toBeNull();
+    expect(consumableNotice('resolvePlaceCheck', 'notNeedingCheck')).toBe('その置き場所は、もう「確かめてください」ではないので、何もしませんでした（ほかの人が確かめたなど）。表示を確かめてください。');
+    expect(consumableNotice('resolvePlaceCheck', 'forbidden')).toBe('置き場所を確かめたことにする権限がありません。');
+    expect(consumableNotice('resolvePlaceCheck', 'notFound')).toBe('その装置が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+  });
+});

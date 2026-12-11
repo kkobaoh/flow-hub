@@ -2,6 +2,7 @@ import type { EquipmentId } from './equipment';
 import type { PanelId } from '../routing/model';
 import { byIdNumber } from '../../shared/utils/listing';
 import type { SavedPlace } from './api/consumableCommands';
+import type { Permissions } from '../auth/permissions';
 
 /** 装置の中にある1個の消耗品。tone は、回収を頼んだもの（collect）や、食い違いでふさいでいるもの（blocked）を目立たせるため。 */
 export interface HeldConsumable {
@@ -31,6 +32,8 @@ export interface PlatePlaceBox {
   /** 様子の文（プレートがある、ステーションに頼んでいる、回収する途中 など）。 */
   readonly state: string;
   readonly tone: 'ok' | 'quiet' | 'attention';
+  /** 「確かめてください」（届けるプレートが所在不明になった。人が確かめたことにするまで、プレートを頼まない）。そうでなければ付けない。 */
+  readonly needsCheck?: true;
 }
 
 /** ストッカー。スロットがあるものと、プレートに載せたまま置くもの（置き場所ごと）。 */
@@ -72,6 +75,8 @@ export interface PlaceSettingRow {
   readonly priority: number | null;
   readonly state: string;
   readonly tone: PlatePlaceBox['tone'];
+  /** 「確かめてください」か（そうでなければ付けない）。 */
+  readonly needsCheck?: true;
 }
 
 /** 編集中の置き場所1つの設定（個数と優先度は、入力のままの文字。優先度は空なら設定しない）。 */
@@ -93,6 +98,14 @@ export interface SavedRow {
   readonly target: number;
   /** 装置ごとの優先度（設定しなければ null）。 */
   readonly priority: number | null;
+}
+
+/** 置き場所の「確かめてください」を確かめたことにするのを、押せない理由（押せるなら null）。パーミッションは在庫の手入力（修正）と同じ。 */
+export function placeCheckBlockedReason(permissions: Permissions, offline: boolean): string | null {
+  if (!permissions.has('stockUpdate')) {
+    return '確かめたことにするには、在庫の手入力（修正）の操作権限が必要です。';
+  }
+  return offline ? 'サーバーとつながっていないので、確かめたことにできません。' : null;
 }
 
 /** 出す装置：指定した装置があればそれ、なければ番号がいちばん小さい装置（docs/screens.md）。 */

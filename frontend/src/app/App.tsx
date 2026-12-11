@@ -327,6 +327,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onSavePlaces={(id, rows, places) =>
               operateConsumables({ kind: 'stockerSetting', device: id, counts: rows.map((row) => ({ variety: row.variety, count: row.target, priority: row.priority })), places })
             }
+            onResolvePlaceCheck={(id, place) => operateConsumables({ kind: 'resolvePlaceCheck', device: id, place })}
           />
         );
       case 'station':

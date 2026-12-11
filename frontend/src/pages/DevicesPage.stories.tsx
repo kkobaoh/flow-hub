@@ -15,6 +15,7 @@ const meta = {
     onSelect: () => {},
     onSaveSetting: () => Promise.resolve(null),
     onSavePlaces: () => Promise.resolve(null),
+    onResolvePlaceCheck: () => Promise.resolve(null),
   },
   decorators: [
     (Story) => (

@@ -117,6 +117,27 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
     });
   });
 
+  it('確かめてくださいの置き場所は、目立たせて様子の文で知らせ、置いてあるプレートがあればそれも出す', () => {
+    const inside = deviceInsideOf(
+      device({
+        platePlaces: [
+          { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'none' }, needsCheck: true },
+          { place: 2, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'none' } }, needsCheck: true },
+        ],
+      }),
+    );
+
+    const [plates] = inside.stockers;
+    expect(plates?.layout === 'plate' ? plates.places : []).toEqual([
+      { number: 1, plateType: null, items: [], state: '確かめてください（届けるプレートが所在不明になりました）', tone: 'attention', needsCheck: true },
+      { number: 2, plateType: 'PL', items: [], state: '確かめてください（届けるプレートが所在不明になりました）', tone: 'attention', needsCheck: true },
+    ]);
+    expect(inside.places.map((p) => [p.state, p.needsCheck])).toEqual([
+      ['確かめてください（届けるプレートが所在不明になりました）', true],
+      ['確かめてください（届けるプレートが所在不明になりました）', true],
+    ]);
+  });
+
   it('スロットとプレートの置き場所の両方がある装置は、スロットのストッカーのあとに置き場所を出す', () => {
     const inside = deviceInsideOf(device({ stockerSlots: [{ stocker: 1, slot: 1, consumable: null }], platePlaces: [{ place: 1, counts: [], priority: null, plate: { kind: 'none' } }] }));
 

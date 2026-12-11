@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import type { EquipmentId } from '../features/tool/equipment';
 import { byIdNumber } from '../shared/utils/listing';
+import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import type { SavedPlace } from '../features/tool/api/consumableCommands';
 import {
   chooseDevice,
   draftOf,
+  placeCheckBlockedReason,
   placeDraftOf,
   placeProblem,
   toSavedPlaces,
@@ -36,6 +38,8 @@ export interface DevicesPageProps {
   readonly onSaveSetting: (id: EquipmentId, setting: readonly SavedRow[]) => Promise<string | null>;
   /** 置き場所ごとの設定を保存する（品種ごとの設定は、いまのまま送る）。受け付けたら null、断られたら理由の文を返す。 */
   readonly onSavePlaces: (id: EquipmentId, setting: readonly SavedRow[], places: readonly SavedPlace[]) => Promise<string | null>;
+  /** 置き場所の「確かめてください」を、確かめたことにする（確かめる画面で選んだあと）。受け付けたら null、断られたら理由の文を返す。 */
+  readonly onResolvePlaceCheck: (id: EquipmentId, place: number) => Promise<string | null>;
 }
 
 const section = 'flex flex-col gap-4 rounded-[10px] border border-line bg-paper p-5';
@@ -46,7 +50,7 @@ const darkButton = `${button} bg-graphite text-white disabled:bg-disabled-border
 const th = 'border-b border-line px-3 py-2 text-left font-bold text-ink-muted';
 
 /** 装置とストッカー（docs/screens.md の「3 装置とストッカー」）。装置の中の様子と、ストッカーの設定（段取り替え）。 */
-export function DevicesPage({ devices, selected, varieties, permissions, offline, onSelect, onSaveSetting, onSavePlaces }: DevicesPageProps) {
+export function DevicesPage({ devices, selected, varieties, permissions, offline, onSelect, onSaveSetting, onSavePlaces, onResolvePlaceCheck }: DevicesPageProps) {
   const device = chooseDevice(devices, selected);
   if (device === null) {
     return <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">登録してある装置はありません。装置は、消耗品の構成の画面で加えます。</p>;
@@ -70,7 +74,7 @@ export function DevicesPage({ devices, selected, varieties, permissions, offline
           ))}
         </select>
       </label>
-      <Inside device={device} />
+      <Inside key={`${device.id}-inside`} device={device} permissions={permissions} offline={offline} onResolveCheck={(place) => onResolvePlaceCheck(device.id, place)} />
       {(slotCapacity(device) > 0 || device.setting.length > 0) && (
         <SettingSection key={device.id} device={device} varieties={varieties} permissions={permissions} offline={offline} onSave={(rows) => onSaveSetting(device.id, rows)} />
       )}
@@ -88,12 +92,52 @@ export function DevicesPage({ devices, selected, varieties, permissions, offline
   );
 }
 
-function Inside({ device }: { readonly device: DeviceInside }) {
+function Inside({
+  device,
+  permissions,
+  offline,
+  onResolveCheck,
+}: {
+  readonly device: DeviceInside;
+  readonly permissions: Permissions;
+  readonly offline: boolean;
+  readonly onResolveCheck: (place: number) => Promise<string | null>;
+}) {
+  // 確かめる画面を出している置き場所。送って結果を待つあいだは、ほかも押せない。断られたら、理由を装置の中の上に出す（次に送ったら消す）
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const blocked = placeCheckBlockedReason(permissions, offline);
+  const anyCheck = device.stockers.some((s) => s.layout === 'plate' && s.places.some((p) => p.needsCheck));
+  // 確かめる画面を出しているあいだも、置き場所は今の様子から引き直す。もう確かめてくださいでなければ閉じる
+  if (confirming !== null && !device.places.some((p) => p.number === confirming && p.needsCheck)) {
+    setConfirming(null);
+  }
+  const resolve = async (place: number) => {
+    setSending(true);
+    setNotice(null);
+    try {
+      setNotice(await onResolveCheck(place));
+    } finally {
+      setSending(false);
+    }
+  };
+  const check = {
+    disabled: blocked !== null || sending,
+    onCheck: (place: number) => setConfirming(place),
+  };
+
   return (
     <section aria-labelledby="inside-title" className={section}>
       <h2 id="inside-title" className="m-0 text-lg font-bold">
         装置の中
       </h2>
+      {notice !== null && (
+        <p role="alert" className="m-0 text-sm font-bold text-attention">
+          {notice}
+        </p>
+      )}
+      {anyCheck && blocked !== null && <p className="m-0 text-[13px] text-ink-muted">{blocked}</p>}
       <div className="flex flex-wrap items-stretch gap-4">
         <Part title="加工部" grow="flex-[1_1_180px]">
           <Items items={device.processing} dashed />
@@ -109,7 +153,7 @@ function Inside({ device }: { readonly device: DeviceInside }) {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
                 {s.places.map((place) => (
-                  <PlaceBox key={place.number} place={place} />
+                  <PlaceBox key={place.number} place={place} check={check} />
                 ))}
               </div>
             )}
@@ -119,6 +163,22 @@ function Inside({ device }: { readonly device: DeviceInside }) {
           <Items items={device.handover} />
         </Part>
       </div>
+      {confirming !== null && (
+        <ConfirmDialog
+          title={`置き場所${confirming} を確かめましたか？`}
+          body={`置き場所${confirming} に届けるプレートが所在不明になったので、プレートを頼まずに待っています。現物を確かめて、置き場所が設定どおりのプレートを置ける様子なら、確かめたことにしてください。確かめたことにすると、次の判断で、プレートが要ればまた頼みます。`}
+          confirmLabel="確かめたことにする"
+          tone="neutral"
+          blocked={blocked ?? (sending ? '送って、結果を待っています。' : null)}
+          onConfirm={() => {
+            if (blocked !== null || sending) return;
+            const place = confirming;
+            setConfirming(null);
+            void resolve(place);
+          }}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
     </section>
   );
 }
@@ -129,9 +189,16 @@ const placeTone: Record<PlatePlaceBox['tone'], string> = {
   attention: 'text-attention',
 };
 
-/** プレートの置き場所1つ：プレートの種類、載っているもの、様子。プレートがなければ点線の枠。 */
-function PlaceBox({ place }: { readonly place: PlatePlaceBox }) {
-  const frame = place.plateType === null ? 'border border-dashed border-control-border bg-ground' : 'border border-control-border bg-white';
+/**
+ * プレートの置き場所1つ：プレートの種類、載っているもの、様子。プレートがなければ点線の枠。
+ * 「確かめてください」なら太い枠で目立たせ、確かめたことにするボタンを出す。
+ */
+function PlaceBox({ place, check }: { readonly place: PlatePlaceBox; readonly check: { readonly disabled: boolean; readonly onCheck: (place: number) => void } }) {
+  const frame = place.needsCheck
+    ? 'border-2 border-attention bg-white'
+    : place.plateType === null
+      ? 'border border-dashed border-control-border bg-ground'
+      : 'border border-control-border bg-white';
   return (
     <div role="group" aria-label={`置き場所${place.number}`} className={`flex min-h-40 flex-col gap-1.5 rounded-lg p-2.5 ${frame}`}>
       <div className="flex items-baseline justify-between gap-1.5">
@@ -146,6 +213,11 @@ function PlaceBox({ place }: { readonly place: PlatePlaceBox }) {
         </div>
       ))}
       <div className={`mt-auto text-xs font-bold ${placeTone[place.tone]}`}>{place.state}</div>
+      {place.needsCheck && (
+        <button type="button" aria-label={`置き場所${place.number} を確かめた`} disabled={check.disabled} onClick={() => check.onCheck(place.number)} className={plainButton}>
+          確かめた
+        </button>
+      )}
     </div>
   );
 }

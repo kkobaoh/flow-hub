@@ -317,6 +317,8 @@ function operateConsumables(world: MockWorld, command: ConsumableCommand): Consu
       return 'saved';
     case 'resetReplenishment':
       return 'notWaiting'; // 見本のサーバーは補充を頼まないので、待っている品種はない
+    case 'resolvePlaceCheck':
+      return 'notNeedingCheck'; // 見本のサーバーはプレートを運ばないので、確かめてくださいの置き場所はない
     default:
       throw new Error(`知らない操作です: ${JSON.stringify(command satisfies never)}`);
   }

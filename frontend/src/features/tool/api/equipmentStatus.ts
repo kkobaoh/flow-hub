@@ -63,6 +63,8 @@ export interface PlatePlaceStatus {
   readonly counts: readonly PlaceCount[];
   readonly priority: number | null;
   readonly plate: PlacePlate;
+  /** 「確かめてください」（届けるプレートが所在不明になった。人が確かめたことにするまで、プレートを頼まない）。そうでなければ付けない。 */
+  readonly needsCheck?: true;
 }
 
 /** ステーションに頼んでいるプレート。unanswered は、決まった時間たっても応答がない。 */
@@ -298,11 +300,14 @@ function placePlate(value: unknown, what: string): PlacePlate {
 function parsePlatePlace(value: Record<string, unknown>, device: string): PlatePlaceStatus {
   const place = count(value.place, `${device} の置き場所の番号`, 1);
   const what = `${device} の置き場所${place} `;
+  // 項目がなければ（確かめてくださいを扱う前の形）、確かめてくださいではないとして読む
+  const needsCheck = value.needsCheck === undefined ? false : flag(value.needsCheck, `${what}の確かめてください`);
   return {
     place,
     counts: placeCounts(value.counts, `${what}の設定`),
     priority: value.priority === null ? null : count(value.priority, `${what}の優先度`, 1),
     plate: placePlate(value.plate, `${what}のプレート`),
+    ...(needsCheck ? { needsCheck: true as const } : {}),
   };
 }
 
