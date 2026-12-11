@@ -120,11 +120,11 @@ describe('DevicesPage（置き場所の確かめてください）', () => {
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
-  it('在庫の手入力（修正）のパーミッションがなければ、押せずに理由を出す', () => {
-    const { container } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.運用 });
+  it('要確認の消耗品の修正のパーミッションがなければ、押せずに理由を出す', () => {
+    const { container } = setup({ devices: [dev3], selected: 'CC0001', permissions: initialRoles.閲覧のみ });
 
     expect(checkButton(container)!.disabled).toBe(true);
-    expect(container.textContent).toContain('確かめたことにするには、在庫の手入力（修正）の操作権限が必要です。');
+    expect(container.textContent).toContain('確かめたことにするには、要確認の消耗品の修正の操作権限が必要です。');
   });
 
   it('サーバーとつながっていなければ、押せずに理由を出す', () => {

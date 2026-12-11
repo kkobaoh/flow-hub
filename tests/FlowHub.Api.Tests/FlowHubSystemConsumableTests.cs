@@ -137,7 +137,7 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 置き場所の確かめてくださいを解くのは在庫の手入力の修正のパーミッションがある人だけ()
+    public async Task 置き場所の確かめてくださいを解くのは要確認の消耗品の修正のパーミッションがある人だけ()
     {
         await SeedPlaceToCheckAsync();
         var system = await StartAsync();
@@ -160,9 +160,9 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         const string path = "/devices/AA0001/plate-places/1/resolve-check";
 
         using var denied = await Send(path, "{}", viewerToken);
-        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(admin.Session, [new PermissionChange("viewer", "stockerSetting", true)], Token));
-        using var otherPermission = await Send(path, "{}", viewerToken);
         Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(admin.Session, [new PermissionChange("viewer", "stockUpdate", true)], Token));
+        using var otherPermission = await Send(path, "{}", viewerToken);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(admin.Session, [new PermissionChange("viewer", "consumableCorrect", true)], Token));
         using var allowed = await Send(path, "{}", viewerToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);

@@ -72,7 +72,7 @@ internal static partial class ConsumableEndpoints
         });
 
         // プレートの置き場所の「確かめてください」を解く（装置とストッカーの画面。パーミッションは在庫の手入力（修正）と同じ）
-        endpoints.MapGroup("/devices/{deviceId}/plate-places/{place:int}").RequirePage(PermissionName.ViewDevices).RequireScreenCommand(PermissionName.StockUpdate).MapPost("/resolve-check", (string deviceId, int place, CancellationToken cancellationToken) =>
+        endpoints.MapGroup("/devices/{deviceId}/plate-places/{place:int}").RequirePage(PermissionName.ViewDevices).RequireScreenCommand(PermissionName.ConsumableCorrect).MapPost("/resolve-check", (string deviceId, int place, CancellationToken cancellationToken) =>
         {
             if (consumables.Devices.All(d => d.Value != deviceId))
             {

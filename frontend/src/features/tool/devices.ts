@@ -100,10 +100,10 @@ export interface SavedRow {
   readonly priority: number | null;
 }
 
-/** 置き場所の「確かめてください」を確かめたことにするのを、押せない理由（押せるなら null）。パーミッションは在庫の手入力（修正）と同じ。 */
+/** 置き場所の「確かめてください」を確かめたことにするのを、押せない理由（押せるなら null）。パーミッションは要確認の消耗品の修正と同じ（2026-12-11 に決定）。 */
 export function placeCheckBlockedReason(permissions: Permissions, offline: boolean): string | null {
-  if (!permissions.has('stockUpdate')) {
-    return '確かめたことにするには、在庫の手入力（修正）の操作権限が必要です。';
+  if (!permissions.has('consumableCorrect')) {
+    return '確かめたことにするには、要確認の消耗品の修正の操作権限が必要です。';
   }
   return offline ? 'サーバーとつながっていないので、確かめたことにできません。' : null;
 }
