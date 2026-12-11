@@ -200,7 +200,7 @@ classDiagram
     class PlatePlaceBook {
         <<置き場所のプレート>>
         置いてあるプレート、要るようになった時刻、
-        回収すると決めたこと
+        回収すると決めたこと、確かめてください
     }
     class StationPlateStock {
         <<空のプレートの枚数>>
@@ -433,10 +433,17 @@ classDiagram
 ## 再起動
 
 - 起動のとき、`IConsumablesStore.LoadAsync` で読んだ `ConsumablesConfiguration` を `LoadConfiguration` に渡します。
-- 残すもの：構成、ストッカーの設定、消耗品の記録（所在、指名、廃棄リクエスト、出庫の依頼、入庫した順）、補充待ち、入庫の予定、プレートの頼み・置いたプレート・回収の決定・空のプレートの枚数、これまでの動き。
+- 残すもの：構成、ストッカーの設定、消耗品の記録（所在、指名、廃棄リクエスト、出庫の依頼、入庫した順）、補充待ち、入庫の予定、プレートの頼み・置いたプレート・回収の決定・空のプレートの枚数・「確かめてください」の置き場所（`plate_places_to_check`）、これまでの動き。
 - 残さないもの：届ける・回収する予約、許可を出して完了を待つ受け渡し、断った許可、段取り替えのエラー、知らせたことの覚え。搬送が残らないので、スタートしたら搬送計画が判断し直します。
 - 記録で AGV の中にあった消耗品は、どこにあるか決まらないので、所在不明にして人の確認を待ちます（基本の原則2）。
-- 届ける搬送を頼んでいたプレートの頼みは、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直し、積んでいたら（載っているものが AGV の中）頼みを終えます（D9）。終えた頼みは `PlatesLostOnRestart` で返し、組み立てがログと画面で知らせます。終えた置き場所を「ふさがったまま」にすることは、まだしていません（docs/domain.md）。
+- 届ける搬送を頼んでいたプレートの頼みは、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直し、積んでいたら（載っているものが AGV の中）頼みを終えます（D9）。終えた頼みは `PlatesLostOnRestart` で返し、組み立てがログと画面で知らせます。終えた頼みの届け先の置き場所は「確かめてください」にし（DB にも残す）、人が装置の画面で解く（`ResolvePlaceCheckAsync`）まで、プレートを頼みません（RX-21）。
+
+## 置き場所の「確かめてください」（RX-21）
+
+- プレートが所在不明になった置き場所（再起動で積んでいたプレートの頼みを終えた、受け渡しの途中で中断した `AbandonPlateTransfer`）を、`PlatePlaceBook` で「確かめてください」にします。
+- `PlateNeedFinder.Find`（プレートの要る置き場所）と `DestinationsFor`（積んだプレートの届け先）から外し、`AwaitingCheck`（`IConsumablesPlanning.PlatePlacesAwaitingCheck`）で搬送計画に見せます。搬送計画は、待っているわけ `PlateWaitReason.PlaceNeedsCheck` を知らせます。
+- 解くのは `ResolvePlaceCheckAsync`（`PlaceCheckResult.Resolved` か `NotNeedingCheck`）。解いたら `StockChanged` を公開します。プレートを置いても、回収しても、自動では解きません。
+- あるあいだは、その置き場所を減らせず（`IsPlaceOccupied`）、装置は使われている（`IsDeviceInUse`）ものとします。装置の様子の `PlatePlaceLine.NeedsCheck` で画面に出します。
 - プレートの応答待ちのタイマーは、頼んだ時刻から数え続けます。
 
 ## テスト
