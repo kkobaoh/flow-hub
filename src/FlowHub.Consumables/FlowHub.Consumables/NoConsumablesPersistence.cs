@@ -107,6 +107,14 @@ public sealed class NoConsumablesPersistence : IConsumablesPersistence
     {
     }
 
+    public void SavePlatePlaceToCheck(DeviceSerialNumber device, int place)
+    {
+    }
+
+    public void DeletePlatePlaceToCheck(DeviceSerialNumber device, int place)
+    {
+    }
+
     public void SaveRefusedStation(StationSerialNumber station)
     {
     }

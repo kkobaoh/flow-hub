@@ -88,6 +88,12 @@ public interface IConsumablesPersistence
     /// <summary>置き場所の、プレートが要るようになった時刻を消す（置き場所の設定がなくなった）。</summary>
     void DeletePlateNeededSince(DeviceSerialNumber device, int place);
 
+    /// <summary>置き場所を「確かめてください」にした（もう残っていれば、何もしない）。</summary>
+    void SavePlatePlaceToCheck(DeviceSerialNumber device, int place);
+
+    /// <summary>置き場所の「確かめてください」を、人が解いた（残っていなければ、何もしない）。</summary>
+    void DeletePlatePlaceToCheck(DeviceSerialNumber device, int place);
+
     /// <summary>ステーションが、プレートを作れないと応答した（もう残っていれば、何もしない）。</summary>
     void SaveRefusedStation(StationSerialNumber station);
 
@@ -196,6 +202,9 @@ public sealed record ConsumablesConfiguration(
     /// <summary>置き場所の、プレートが要るようになった時刻（装置の ID と置き場所の番号の順）。</summary>
     public IReadOnlyList<PlateNeededSinceConfiguration> PlateNeededSince { get; init; } = [];
 
+    /// <summary>「確かめてください」の置き場所（装置の ID と置き場所の番号の順）。</summary>
+    public IReadOnlyList<PlatePlaceToCheckConfiguration> PlatePlacesToCheck { get; init; } = [];
+
     /// <summary>プレートを作れないと応答したステーション（ID の順）。</summary>
     public IReadOnlyList<StationSerialNumber> RefusedStations { get; init; } = [];
 
@@ -217,6 +226,9 @@ public sealed record PlateRecoveryConfiguration(DeviceSerialNumber Device, int P
 
 /// <summary>置き場所の、プレートが要るようになった時刻。</summary>
 public sealed record PlateNeededSinceConfiguration(DeviceSerialNumber Device, int Place, DateTimeOffset Since);
+
+/// <summary>「確かめてください」の置き場所（プレートが所在不明になった。人が確かめて解くまで、プレートを頼まない）。</summary>
+public sealed record PlatePlaceToCheckConfiguration(DeviceSerialNumber Device, int Place);
 
 /// <summary>
 /// 再起動しても残す、消耗品1個の記録（docs/domain.md「外部とのやり取りと、再起動の決まり」。未決事項 #9 を 2026-12-05 に決定）。

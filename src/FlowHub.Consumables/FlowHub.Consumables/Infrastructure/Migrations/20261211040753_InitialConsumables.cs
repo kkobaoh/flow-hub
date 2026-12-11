@@ -243,6 +243,26 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "plate_places_to_check",
+                schema: "consumables",
+                columns: table => new
+                {
+                    DeviceSerialNumber = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Place = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_plate_places_to_check", x => new { x.DeviceSerialNumber, x.Place });
+                    table.ForeignKey(
+                        name: "FK_plate_places_to_check_devices_DeviceSerialNumber",
+                        column: x => x.DeviceSerialNumber,
+                        principalSchema: "consumables",
+                        principalTable: "devices",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "kind_settings",
                 schema: "consumables",
                 columns: table => new
@@ -626,6 +646,10 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "plate_place_counts",
+                schema: "consumables");
+
+            migrationBuilder.DropTable(
+                name: "plate_places_to_check",
                 schema: "consumables");
 
             migrationBuilder.DropTable(

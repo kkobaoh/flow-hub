@@ -165,6 +165,43 @@ public class PlateStockTests
     }
 
     [Fact]
+    public void 確かめてくださいの置き場所はプレートが要るに入れず人が解くまで確かめるのを待つ置き場所に出す()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces();
+        var places = new PlatePlaceBook();
+
+        Assert.True(places.MarkNeedsCheck(Device, 1));
+        Assert.False(places.MarkNeedsCheck(Device, 1)); // もう確かめてくださいの状態
+        Assert.True(places.NeedsCheck(Device, 1));
+        Assert.True(places.HasNeedsCheckAt(Device));
+        Assert.False(places.HasNeedsCheckAt(new DeviceSerialNumber("D2")));
+
+        Assert.Equal([2], PlateNeedFinder.Find(catalog, world.Ledger, world.Requests, places, T0).Select(n => n.Place));
+        Assert.Equal([(Device, 1)], PlateNeedFinder.AwaitingCheck(catalog, world.Requests, places));
+
+        Assert.True(places.ResolveCheck(Device, 1));
+        Assert.False(places.ResolveCheck(Device, 1)); // もう解いた
+        Assert.False(places.NeedsCheck(Device, 1));
+        Assert.Equal([1, 2], PlateNeedFinder.Find(catalog, world.Ledger, world.Requests, places, T0).Select(n => n.Place));
+        Assert.Empty(PlateNeedFinder.AwaitingCheck(catalog, world.Requests, places));
+    }
+
+    [Fact]
+    public void 確かめるのを待つ置き場所に出すのは設定が1個以上でプレートも頼みもないところだけ()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces(); // 置き場所3は0個
+        var places = new PlatePlaceBook();
+        places.MarkNeedsCheck(Device, 1);
+        places.MarkNeedsCheck(Device, 2);
+        places.MarkNeedsCheck(Device, 3);
+        places.Place(Device, 2, Plate); // プレートがあれば、もともと頼まない
+
+        Assert.Equal([(Device, 1)], PlateNeedFinder.AwaitingCheck(catalog, world.Requests, places));
+    }
+
+    [Fact]
     public void 要る置き場所にはその装置へ指名した載せる品種の消耗品を付ける()
     {
         var world = NewWorld();
@@ -272,6 +309,20 @@ public class PlateStockTests
         Assert.Equal([2], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0).Select(d => d.Place));
 
         places.Place(Device, 2, Plate); // プレートが置いてあるところには届けない
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0));
+    }
+
+    [Fact]
+    public void 確かめてくださいの置き場所は積んだプレートの届け先にしない()
+    {
+        var world = NewWorld();
+        var catalog = CatalogWithPlaces();
+        var places = new PlatePlaceBook();
+        var change = Assert.IsType<PlateRequestChange.Saved>(world.Requests.Open(Need(place: 1, count: 2), S1, T0));
+        world.Requests.Commit(change);
+
+        places.MarkNeedsCheck(Device, 2);
+
         Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0));
     }
 

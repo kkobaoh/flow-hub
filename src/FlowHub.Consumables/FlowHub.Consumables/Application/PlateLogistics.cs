@@ -128,6 +128,11 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
             throw new InvalidOperationException($"装置 {device} の置き場所 {place} には、プレートが置いてあります。");
         }
 
+        if (state.PlatePlaces.NeedsCheck(device, place))
+        {
+            throw new InvalidOperationException($"装置 {device} の置き場所 {place} は、確かめてくださいの状態です。");
+        }
+
         var priority = state.Catalog.Settings.TryGetValue(device, out var setting) && setting.Places.TryGetValue(place, out var placeSetting)
             ? placeSetting.Priority
             : DevicePriority.Unranked;
@@ -269,13 +274,65 @@ internal sealed class PlateLogistics(ConsumablesState state, ConsumablesOutbound
         stationDesk.Apply(state.PlateRequests.Close(plate));
     }
 
-    /// <summary>プレートの受け渡しの途中で中断した（ロックの中で呼ぶ）。プレートそのものも所在不明になるので、頼みを終える。</summary>
+    /// <summary>
+    /// プレートの受け渡しの途中で中断した（ロックの中で呼ぶ）。プレートそのものも所在不明になるので、頼みを終え、届け先の置き場所を
+    /// 「確かめてください」にする（人が確かめて解くまで、プレートを頼まない。2026-12-11 に決定）。
+    /// </summary>
     public void AbandonPlateTransfer(PendingTransfer pending)
     {
-        if (pending.Plate is { } plate)
+        if (pending.Plate is { } plate && state.PlateRequests.Find(plate) is { } request)
         {
             stationDesk.Apply(state.PlateRequests.Close(plate));
+            MarkPlaceToCheck(request.Device, request.Place);
         }
+    }
+
+    /// <summary>
+    /// プレートが所在不明になった置き場所を「確かめてください」にし、残す（ロックの中で呼ぶ）。もう「確かめてください」なら、何もしない。
+    /// </summary>
+    public void MarkPlaceToCheck(DeviceSerialNumber device, int place)
+    {
+        if (state.PlatePlaces.MarkNeedsCheck(device, place))
+        {
+            state.Persistence.SavePlatePlaceToCheck(device, place);
+            state.PlatePlaces.ClearWaiting(device, place);
+        }
+    }
+
+    /// <summary>「確かめてください」なので、プレートを頼まずに待っている置き場所（装置の ID と置き場所の番号の順）。</summary>
+    public IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlatePlacesAwaitingCheck() => state.Locked(() =>
+        PlateNeedFinder.AwaitingCheck(state.Catalog, state.PlateRequests, state.PlatePlaces));
+
+    /// <summary>
+    /// 人が装置の画面で置き場所を確かめて、「確かめてください」を解く。解いたら、判断にかかわるので在庫が変わったことを知らせる（次の判断でプレートを頼める）。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">装置が登録されていないとき。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">装置に、その置き場所がないとき。</exception>
+    public async Task<PlaceCheckResult> ResolvePlaceCheckAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken)
+    {
+        var result = await state.LockedAsync(() =>
+        {
+            if (!state.Layout(device).HasPlace(place))
+            {
+                throw new ArgumentOutOfRangeException(nameof(place), place, $"装置 {device} に、その置き場所はありません。");
+            }
+
+            if (!state.PlatePlaces.NeedsCheck(device, place))
+            {
+                return PlaceCheckResult.NotNeedingCheck;
+            }
+
+            state.Persistence.DeletePlatePlaceToCheck(device, place);
+            state.PlatePlaces.ResolveCheck(device, place);
+            return PlaceCheckResult.Resolved;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (result == PlaceCheckResult.Resolved)
+        {
+            await outbound.PublishStockChangedAsync($"plate:{device}:{place}", cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     // ---- プレートの回収（docs/domain.md「プレート」「装置のストッカー」） ----

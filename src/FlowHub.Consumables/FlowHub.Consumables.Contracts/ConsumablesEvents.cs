@@ -312,6 +312,9 @@ public enum PlateWaitReason
 
     /// <summary>回収するプレートから、加工部に取り込んでいる消耗品がある（すべてプレートに戻るまで、回収を頼まない）。</summary>
     ItemsInProcessing,
+
+    /// <summary>置き場所が「確かめてください」（プレートが所在不明になった）。人が装置の画面で確かめて解くまで、プレートを頼まない（2026-12-11 に決定）。</summary>
+    PlaceNeedsCheck,
 }
 
 /// <summary>

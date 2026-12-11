@@ -218,6 +218,7 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         var reportNumbers = await context.EmptyPlatesReportNumbers.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateRecoveries = await context.PlateRecoveries.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plateNeededSince = await context.PlateNeededSince.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var placesToCheck = await context.PlatePlacesToCheck.ToListAsync(cancellationToken).ConfigureAwait(false);
         var refusedStations = await context.RefusedStations.ToListAsync(cancellationToken).ConfigureAwait(false);
         var consumableRows = await context.Consumables.ToListAsync(cancellationToken).ConfigureAwait(false);
         var outstandingRows = await context.OutstandingReplenishments.ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -334,6 +335,10 @@ internal sealed class DbConsumablesStore : IConsumablesStore
                 .OrderBy(n => n.DeviceSerialNumber, StringComparer.Ordinal)
                 .ThenBy(n => n.Place)
                 .Select(n => new PlateNeededSinceConfiguration(new DeviceSerialNumber(n.DeviceSerialNumber), n.Place, new DateTimeOffset(n.SinceUtcTicks, TimeSpan.Zero)))],
+            PlatePlacesToCheck = [.. placesToCheck
+                .OrderBy(c => c.DeviceSerialNumber, StringComparer.Ordinal)
+                .ThenBy(c => c.Place)
+                .Select(c => new PlatePlaceToCheckConfiguration(new DeviceSerialNumber(c.DeviceSerialNumber), c.Place))],
             RefusedStations = [.. refusedStations.Select(r => r.StationSerialNumber).Order(StringComparer.Ordinal).Select(id => new StationSerialNumber(id))],
             Consumables = [.. consumableRows.OrderBy(c => c.Id, StringComparer.Ordinal).Select(ToStoredConsumable)],
             OutstandingReplenishments = [.. outstandingRows
@@ -864,6 +869,28 @@ internal sealed class DbConsumablesStore : IConsumablesStore
         if (context.PlateNeededSince.Find(device.Value, place) is { } row)
         {
             context.PlateNeededSince.Remove(row);
+            context.SaveChanges();
+        }
+    }
+
+    public void SavePlatePlaceToCheck(DeviceSerialNumber device, int place)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        if (context.PlatePlacesToCheck.Find(device.Value, place) is null)
+        {
+            context.PlatePlacesToCheck.Add(new PlatePlaceToCheckRow { DeviceSerialNumber = device.Value, Place = place });
+            context.SaveChanges();
+        }
+    }
+
+    public void DeletePlatePlaceToCheck(DeviceSerialNumber device, int place)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        using var context = _createContext();
+        if (context.PlatePlacesToCheck.Find(device.Value, place) is { } row)
+        {
+            context.PlatePlacesToCheck.Remove(row);
             context.SaveChanges();
         }
     }

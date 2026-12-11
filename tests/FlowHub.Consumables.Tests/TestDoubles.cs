@@ -250,6 +250,10 @@ internal sealed class RecordingPersistence : IConsumablesPersistence
 
     public void DeletePlateNeededSince(DeviceSerialNumber device, int place) => Calls.Add($"since- {device} {place}");
 
+    public void SavePlatePlaceToCheck(DeviceSerialNumber device, int place) => Calls.Add($"check {device} {place}");
+
+    public void DeletePlatePlaceToCheck(DeviceSerialNumber device, int place) => Calls.Add($"check- {device} {place}");
+
     public void SaveRefusedStation(StationSerialNumber station) => Calls.Add($"refused {station}");
 
     public void DeleteRefusedStation(StationSerialNumber station) => Calls.Add($"refused- {station}");

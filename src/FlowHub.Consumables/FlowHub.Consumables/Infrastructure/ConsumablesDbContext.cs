@@ -201,6 +201,14 @@ internal sealed class PlateNeededSinceRow
     public long SinceUtcTicks { get; set; }
 }
 
+/// <summary>「確かめてください」の置き場所（プレートが所在不明になった。人が確かめて解くまで、プレートを頼まない）。</summary>
+internal sealed class PlatePlaceToCheckRow
+{
+    public string DeviceSerialNumber { get; set; } = string.Empty;
+
+    public int Place { get; set; }
+}
+
 /// <summary>プレートを作れないと応答したステーション。</summary>
 internal sealed class RefusedStationRow
 {
@@ -328,6 +336,8 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
     public DbSet<OutstandingReplenishmentRow> OutstandingReplenishments => Set<OutstandingReplenishmentRow>();
 
     public DbSet<PlateNeededSinceRow> PlateNeededSince => Set<PlateNeededSinceRow>();
+
+    public DbSet<PlatePlaceToCheckRow> PlatePlacesToCheck => Set<PlatePlaceToCheckRow>();
 
     public DbSet<RefusedStationRow> RefusedStations => Set<RefusedStationRow>();
 
@@ -467,6 +477,14 @@ internal sealed class ConsumablesDbContext(DbContextOptions<ConsumablesDbContext
             entity.HasKey(n => new { n.DeviceSerialNumber, n.Place });
             entity.Property(n => n.DeviceSerialNumber).HasMaxLength(IdLength);
             entity.HasOne<DeviceRow>().WithMany().HasForeignKey(n => n.DeviceSerialNumber).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlatePlaceToCheckRow>(entity =>
+        {
+            entity.ToTable("plate_places_to_check");
+            entity.HasKey(c => new { c.DeviceSerialNumber, c.Place });
+            entity.Property(c => c.DeviceSerialNumber).HasMaxLength(IdLength);
+            entity.HasOne<DeviceRow>().WithMany().HasForeignKey(c => c.DeviceSerialNumber).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<RefusedStationRow>(entity =>

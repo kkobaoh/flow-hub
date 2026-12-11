@@ -286,9 +286,9 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
     /// <summary>頼んだ中身が、今の置き場所の設定のとおりか。</summary>
     public bool MatchesSetting(PlateRequestRecord request) => PlateNeedFinder.MatchesSetting(Catalog, request);
 
-    /// <summary>その置き場所に、プレートがあるか、頼んでいるプレートがあるか。</summary>
+    /// <summary>その置き場所に、プレートがあるか、頼んでいるプレートがあるか、「確かめてください」か。</summary>
     public bool IsPlaceOccupied(DeviceSerialNumber device, int place) =>
-        PlatePlaces.IsPlaced(device, place) || PlateRequests.HasFor(device, place);
+        PlatePlaces.IsPlaced(device, place) || PlateRequests.HasFor(device, place) || PlatePlaces.NeedsCheck(device, place);
 
     /// <summary>置き場所の設定の品種の、消耗品の種類のプレートの種類。設定がないか空なら、わからない（null）。</summary>
     public PlateTypeId? PlateTypeOfSetting(DeviceSerialNumber device, int place) =>
@@ -339,6 +339,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
 
     /// <summary>
     /// 装置が使われているか：その装置にある消耗品（ストッカー、加工部、受け渡し部、スロットにある所在不明）、
+    /// 置き場所のプレート、頼んでいるプレート、「確かめてください」の置き場所、
     /// その装置へ届ける予約と指名、許可を出して完了を待っている受け渡しのどれかがある。
     /// </summary>
     public bool IsDeviceInUse(DeviceSerialNumber device)
@@ -354,6 +355,7 @@ internal sealed class ConsumablesState(TimeProvider time, IConsumablesPersistenc
                 _ => false,
             })
             || PlatePlaces.HasPlacedAt(device)
+            || PlatePlaces.HasNeedsCheckAt(device)
             || PlateRequests.All.Any(r => r.Device == device)
             || Ledger.HasDeliveryTo(device)
             || Ledger.HasDesignationTo(device)

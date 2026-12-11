@@ -57,8 +57,11 @@ public sealed record PlatePlaceLine(int Place, IReadOnlyList<PlaceCount> Counts)
     /// <summary>置き場所のプレート（ない、頼んでいる、置いてある）。</summary>
     public PlacePlate Plate { get; init; } = PlacePlate.None;
 
+    /// <summary>「確かめてください」か（プレートが所在不明になった。人が確かめて解くまで、プレートを頼まない）。</summary>
+    public bool NeedsCheck { get; init; }
+
     public bool Equals(PlatePlaceLine? other) =>
-        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate;
+        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate && NeedsCheck == other.NeedsCheck;
 
     public override int GetHashCode() => HashCode.Combine(Place, Priority, Counts.Count);
 }

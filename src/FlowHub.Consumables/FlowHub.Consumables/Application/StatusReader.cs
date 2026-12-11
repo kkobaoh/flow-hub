@@ -115,7 +115,7 @@ internal sealed class StatusReader(ConsumablesState state, IDeviceRegistry? devi
         {
             PlatePlaces = [.. Enumerable.Range(1, state.Layout(device).PlatePlaces).Select(place => (deviceSetting.Places.TryGetValue(place, out var placeSetting)
                 ? new PlatePlaceLine(place, [.. placeSetting.Counts.OrderBy(c => c.Key.Value, StringComparer.Ordinal).Select(c => new PlaceCount(c.Key, c.Value))]) { Priority = placeSetting.Priority }
-                : new PlatePlaceLine(place, [])) with { Plate = PlacePlateOf(device, place, Held) })],
+                : new PlatePlaceLine(place, [])) with { Plate = PlacePlateOf(device, place, Held), NeedsCheck = state.PlatePlaces.NeedsCheck(device, place) })],
         };
     }
 

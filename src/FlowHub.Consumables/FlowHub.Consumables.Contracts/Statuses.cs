@@ -277,6 +277,15 @@ public enum ReplenishmentResetResult
     NotWaiting,
 }
 
+/// <summary>プレートの置き場所の「確かめてください」を解いた結果。</summary>
+public enum PlaceCheckResult
+{
+    Resolved,
+
+    /// <summary>その置き場所は「確かめてください」ではない（ほかの人が解いたなど。何も変えていない）。</summary>
+    NotNeedingCheck,
+}
+
 /// <summary>要確認の消耗品を直した結果。</summary>
 public enum CorrectionResult
 {

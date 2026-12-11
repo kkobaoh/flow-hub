@@ -359,6 +359,20 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                     b.ToTable("plate_place_settings", "consumables");
                 });
 
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceToCheckRow", b =>
+                {
+                    b.Property<string>("DeviceSerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DeviceSerialNumber", "Place");
+
+                    b.ToTable("plate_places_to_check", "consumables");
+                });
+
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlateRecoveryRow", b =>
                 {
                     b.Property<string>("DeviceSerialNumber")
@@ -647,6 +661,15 @@ namespace FlowHub.Consumables.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceSettingRow", b =>
+                {
+                    b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSerialNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Consumables.Infrastructure.PlatePlaceToCheckRow", b =>
                 {
                     b.HasOne("FlowHub.Consumables.Infrastructure.DeviceRow", null)
                         .WithMany()

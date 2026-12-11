@@ -107,8 +107,77 @@ public class ConsumablesPlateTransferTests
 
         Assert.Equal(new LostLocation(), f.Service.GetConsumable(A1).Location);
         Assert.Null(f.Service.PlateRequest(f.Request));
-        Assert.Equal([1], f.Service.PlateNeeds().Select(n => n.Place));
+        Assert.Empty(f.Service.PlateNeeds()); // 置き場所は「確かめてください」にして、人が解くまで頼まない（2026-12-11 に決定）
+        Assert.Equal([(Device, 1)], f.Service.PlatePlacesAwaitingCheck());
     }
+
+    [Fact]
+    public async Task 積む途中で中断してもプレートの置き場所を確かめてくださいにする()
+    {
+        var f = await RequestedAsync();
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
+
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+
+        Assert.Null(f.Service.PlateRequest(f.Request));
+        Assert.Empty(f.Service.PlateNeeds());
+        Assert.True(Status(f).PlatePlaces[0].NeedsCheck);
+    }
+
+    [Fact]
+    public async Task 確かめてくださいの置き場所を人が解いたら次の判断でプレートを頼める()
+    {
+        var f = await RequestedAsync();
+        await f.Service.ReportPlateMadeAsync(f.Request, [A1, A2], None);
+        await LoadAndUnloadAsync(f, [A1, A2]);
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: true, CargoLost: true), None);
+        Assert.True(Status(f).PlatePlaces[0].NeedsCheck);
+        Assert.False(Status(f).PlatePlaces[1].NeedsCheck);
+        var before = f.Events.Published.OfType<StockChanged>().Count();
+
+        Assert.Equal(PlaceCheckResult.Resolved, await f.Service.ResolvePlaceCheckAsync(Device, 1, None));
+
+        Assert.False(Status(f).PlatePlaces[0].NeedsCheck);
+        Assert.Equal([1], f.Service.PlateNeeds().Select(n => n.Place));
+        Assert.Empty(f.Service.PlatePlacesAwaitingCheck());
+        Assert.Equal(before + 1, f.Events.Published.OfType<StockChanged>().Count()); // 判断し直す
+        Assert.Equal(PlaceCheckResult.NotNeedingCheck, await f.Service.ResolvePlaceCheckAsync(Device, 1, None)); // もう解いた
+        Assert.Equal(PlaceCheckResult.NotNeedingCheck, await f.Service.ResolvePlaceCheckAsync(Device, 2, None));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => f.Service.ResolvePlaceCheckAsync(Device, 3, None)); // 装置にない置き場所
+    }
+
+    [Fact]
+    public async Task 確かめてくださいの置き場所があるあいだは置き場所を減らせず装置も使われている()
+    {
+        var f = await RequestedAsync();
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+
+        Assert.Equal(ConfigurationChangeResult.PlacesOccupied, await f.Service.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 0), Panels, None));
+        Assert.True(f.Service.ReadConfiguration().Devices.Single(d => d.Device == Device).InUse);
+    }
+
+    [Fact]
+    public async Task 確かめるのを待っていることを置き場所ごとに1回知らせ解いたらまた知らせられる()
+    {
+        var f = await RequestedAsync();
+        await f.Service.OnTransferPermissionRequestedAsync(Permission(Endpoints.Station(Station), TransferSide.Load, f.Request), None);
+        await f.Service.OnTransportCanceledAsync(
+            new TransportCanceled(EventMetadata.Start("test", TimeProvider.System), Transport, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.PlaceNeedsCheck, None);
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.PlaceNeedsCheck, None);
+        Assert.Single(f.Events.Published.OfType<PlateTransportWaiting>());
+
+        await f.Service.ResolvePlaceCheckAsync(Device, 1, None);
+        await f.Service.NotifyPlateWaitingAsync(Device, 1, PlateWaitReason.PlaceNeedsCheck, None);
+        Assert.Equal(2, f.Events.Published.OfType<PlateTransportWaiting>().Count());
+    }
+
+    private static DeviceStatus Status(Fixture f) => f.Service.ReadStatuses().Devices.Single(d => d.Device == Device);
 
     [Fact]
     public async Task プレートがあるか頼んでいる置き場所は減らせない()

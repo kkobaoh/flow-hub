@@ -540,6 +540,53 @@ public sealed class ConsumablesStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 再起動したとき頼みを終えたプレートの置き場所は確かめてくださいにして残し次に開いたときも戻す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
+        var plated = new DeviceSerialNumber("DP0001");
+        await AddDeviceAsync(store, new DeviceLayout(plated, new PanelId("DP"), [], PlatePlaces: 3));
+        var c2 = new ConsumableId("C-2");
+        using (var service = ServiceFrom(await store.LoadAsync(Token), store))
+        {
+            service.RegisterConsumable(c2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(6)));
+        }
+
+        var loaded = new PlateRequestRecord(
+            new PlateRequestId(8), plated, 3, Station, new PlateTypeId("PL"), [new PlaceCount(VarietyA, 1)], [],
+            new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero), PlateRequestStage.Made, [c2], UnansweredNoticed: false) { Delivery = PlateDelivery.By(new TransportId(6)) };
+        store.SavePlateRequest(loaded);
+
+        var reopened = await OpenAsync();
+        using (var restarted = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow), persistence: reopened, deviceRegistry: _devices, stationRegistry: _devices))
+        {
+            restarted.LoadConfiguration(await reopened.LoadAsync(Token));
+            Assert.True(restarted.ReadStatuses().Devices.Single(d => d.Device == plated).PlatePlaces.Single(p => p.Place == 3).NeedsCheck);
+        }
+
+        var again = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal([new PlatePlaceToCheckConfiguration(plated, 3)], again.PlatePlacesToCheck);
+        using var third = ServiceFrom(again, await OpenAsync());
+        Assert.True(third.ReadStatuses().Devices.Single(d => d.Device == plated).PlatePlaces.Single(p => p.Place == 3).NeedsCheck);
+    }
+
+    [Fact]
+    public async Task 確かめてくださいの置き場所を保存し解いたら消す()
+    {
+        var store = await OpenAsync();
+        await AddBasicsAsync(store);
+        store.SavePlatePlaceToCheck(Device, 1);
+        store.SavePlatePlaceToCheck(Device, 1); // 2回でもよい
+        store.SavePlatePlaceToCheck(Device, 2);
+        store.DeletePlatePlaceToCheck(Device, 2);
+        store.DeletePlatePlaceToCheck(Device, 4); // なくてもよい
+
+        var configuration = await (await OpenAsync()).LoadAsync(Token);
+        Assert.Equal([new PlatePlaceToCheckConfiguration(Device, 1)], configuration.PlatePlacesToCheck);
+    }
+
+    [Fact]
     public async Task 回収の決定と作れないと応答したステーションと置き場所の必要時刻を保存し次に開いたときに戻す()
     {
         var store = await OpenAsync();

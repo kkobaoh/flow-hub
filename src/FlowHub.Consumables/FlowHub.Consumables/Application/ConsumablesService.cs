@@ -564,6 +564,13 @@ public sealed class ConsumablesService : IConsumablesPlanning, IDisposable
     /// <inheritdoc cref="PlateLogistics.PlateRecoveriesWaitingForProcessing"/>
     public IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlateRecoveriesWaitingForProcessing() => _plates.PlateRecoveriesWaitingForProcessing();
 
+    /// <inheritdoc cref="PlateLogistics.PlatePlacesAwaitingCheck"/>
+    public IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlatePlacesAwaitingCheck() => _plates.PlatePlacesAwaitingCheck();
+
+    /// <inheritdoc cref="PlateLogistics.ResolvePlaceCheckAsync"/>
+    public Task<PlaceCheckResult> ResolvePlaceCheckAsync(DeviceSerialNumber device, int place, CancellationToken cancellationToken) =>
+        _plates.ResolvePlaceCheckAsync(device, place, cancellationToken);
+
     // ---- 手入力と指名（ManualEntries） ----
 
     /// <inheritdoc cref="ManualEntries.RegisterManuallyAsync"/>

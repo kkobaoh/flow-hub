@@ -263,6 +263,37 @@ internal sealed class PlatePlaceBook
 
     /// <summary>置き場所にあるプレートの種類。なければ null。</summary>
     public PlateTypeId? PlacedType(DeviceSerialNumber device, int place) => _placed.GetValueOrDefault((device, place));
+
+    // ---- 確かめてください（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-11 に決定） ----
+
+    /// <summary>
+    /// 「確かめてください」の置き場所（プレートが所在不明になり、置き場所がどうなっているかわからない）。人が確かめて解くまで、プレートを頼まない
+    /// （基本の原則2）。プレートを置いても、回収しても、解けない。
+    /// </summary>
+    private readonly HashSet<(DeviceSerialNumber Device, int Place)> _needsCheck = [];
+
+    /// <summary>置き場所を「確かめてください」にする（起動したときに戻すのも同じ）。</summary>
+    /// <returns>新しくそうしたか（もうそうなっていれば false）。</returns>
+    public bool MarkNeedsCheck(DeviceSerialNumber device, int place) => _needsCheck.Add((device, place));
+
+    /// <summary>その置き場所が「確かめてください」か。</summary>
+    public bool NeedsCheck(DeviceSerialNumber device, int place) => _needsCheck.Contains((device, place));
+
+    /// <summary>その装置に、「確かめてください」の置き場所があるか。</summary>
+    public bool HasNeedsCheckAt(DeviceSerialNumber device) => _needsCheck.Any(k => k.Device == device);
+
+    /// <summary>人が確かめて、「確かめてください」を解いた。待っていることを、また知らせられるようにする。</summary>
+    /// <returns>解いたか（「確かめてください」でなければ false）。</returns>
+    public bool ResolveCheck(DeviceSerialNumber device, int place)
+    {
+        if (!_needsCheck.Remove((device, place)))
+        {
+            return false;
+        }
+
+        ClearWaiting(device, place);
+        return true;
+    }
 }
 
 /// <summary>
@@ -329,7 +360,8 @@ internal sealed class PlateMaking(ConsumableLedger ledger, PlateRequestBook requ
 internal static class PlateNeedFinder
 {
     /// <summary>
-    /// プレートの要る置き場所（設定の個数の合計が1個以上で、置いてあるプレートも、頼んでいる途中のプレートもない）。装置の ID と置き場所の番号の順。
+    /// プレートの要る置き場所（設定の個数の合計が1個以上で、置いてあるプレートも、頼んでいる途中のプレートもなく、「確かめてください」でもない）。
+    /// 装置の ID と置き場所の番号の順。
     /// </summary>
     /// <param name="now">プレートが要るようになった時刻を覚えていない置き場所に使う、今の時刻。</param>
     public static IReadOnlyList<PlateNeed> Find(ConsumablesCatalog catalog, ConsumableLedger ledger, PlateRequestBook requests, PlatePlaceBook places, DateTimeOffset now)
@@ -339,32 +371,42 @@ internal static class PlateNeedFinder
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(places);
         var needs = new List<PlateNeed>();
-        foreach (var (device, setting) in catalog.Settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal))
+        foreach (var (device, place, placeSetting) in Empty(catalog, requests, places).Where(p => !places.NeedsCheck(p.Device, p.Place)))
         {
-            foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
-            {
-                if (placeSetting.Total == 0 || places.IsPlaced(device, place) || requests.HasFor(device, place))
-                {
-                    continue;
-                }
-
-                var kind = catalog.VarietyKind(placeSetting.Counts.First(c => c.Value > 0).Key);
-                var plate = catalog.KindSettings(kind).Carriage is PlateCarriage carriage ? carriage.Plate : throw new InvalidOperationException($"{kind.Name} はプレート搬送ではありません。");
-                var designated = ledger.DesignatedTo(device)
-                    .Where(c => c.Variety is { } variety && placeSetting.Counts.GetValueOrDefault(variety) > 0)
-                    .Select(c => c.Id)
-                    .OrderBy(id => id.Value, StringComparer.Ordinal)
-                    .ToArray();
-                needs.Add(new PlateNeed(device, place, kind, plate, ContentsOf(placeSetting), designated, placeSetting.Priority, places.NeededSince(device, place, now)));
-            }
+            var kind = catalog.VarietyKind(placeSetting.Counts.First(c => c.Value > 0).Key);
+            var plate = catalog.KindSettings(kind).Carriage is PlateCarriage carriage ? carriage.Plate : throw new InvalidOperationException($"{kind.Name} はプレート搬送ではありません。");
+            var designated = ledger.DesignatedTo(device)
+                .Where(c => c.Variety is { } variety && placeSetting.Counts.GetValueOrDefault(variety) > 0)
+                .Select(c => c.Id)
+                .OrderBy(id => id.Value, StringComparer.Ordinal)
+                .ToArray();
+            needs.Add(new PlateNeed(device, place, kind, plate, ContentsOf(placeSetting), designated, placeSetting.Priority, places.NeededSince(device, place, now)));
         }
 
         return needs;
     }
 
     /// <summary>
+    /// 「確かめてください」なので、プレートを頼まずに待っている置き場所（ほかはプレートの要る置き場所と同じ決まり。装置の ID と置き場所の番号の順）。
+    /// </summary>
+    public static IReadOnlyList<(DeviceSerialNumber Device, int Place)> AwaitingCheck(ConsumablesCatalog catalog, PlateRequestBook requests, PlatePlaceBook places)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(places);
+        return [.. Empty(catalog, requests, places).Where(p => places.NeedsCheck(p.Device, p.Place)).Select(p => (p.Device, p.Place))];
+    }
+
+    /// <summary>設定の個数の合計が1個以上で、置いてあるプレートも、頼んでいる途中のプレートもない置き場所（装置の ID と置き場所の番号の順）。</summary>
+    private static IEnumerable<(DeviceSerialNumber Device, int Place, PlatePlaceSetting Setting)> Empty(ConsumablesCatalog catalog, PlateRequestBook requests, PlatePlaceBook places) =>
+        from s in catalog.Settings.OrderBy(s => s.Key.Value, StringComparer.Ordinal)
+        from p in s.Value.Places.OrderBy(p => p.Key)
+        where p.Value.Total > 0 && !places.IsPlaced(s.Key, p.Key) && !requests.HasFor(s.Key, p.Key)
+        select (s.Key, p.Key, p.Value);
+
+    /// <summary>
     /// 積んだまま止まったプレートの、届け先にできる置き場所（装置の ID と置き場所の番号の順）。載っている現物の品種ごとの個数が、
-    /// 置き場所の設定と同じで、置いてあるプレートも、ほかの頼みもないところ。もとの届け先も、設定が同じままなら入る。
+    /// 置き場所の設定と同じで、置いてあるプレートも、ほかの頼みもなく、「確かめてください」でもないところ。もとの届け先も、設定が同じままなら入る。
     /// 品種のわからないものが載っていれば、どこにも届けられない。
     /// </summary>
     /// <param name="loaded">プレートに載っている消耗品の品種（わからなければ null）。</param>
@@ -387,7 +429,7 @@ internal static class PlateNeedFinder
         {
             foreach (var (place, placeSetting) in setting.Places.OrderBy(p => p.Key))
             {
-                var free = !places.IsPlaced(device, place) && (requests.For(device, place) is not { } other || other.Id == request.Id);
+                var free = !places.IsPlaced(device, place) && !places.NeedsCheck(device, place) && (requests.For(device, place) is not { } other || other.Id == request.Id);
                 if (free && ContentsOf(placeSetting).SequenceEqual(actual))
                 {
                     destinations.Add(new PlateDestination(device, place, placeSetting.Priority, places.NeededSince(device, place, now)));

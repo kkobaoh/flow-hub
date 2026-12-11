@@ -19,7 +19,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
 {
     /// <summary>
     /// 再起動したときに、AGV が積んでいたので頼みを終えたプレート（読み込む前の記録。積んだ搬送が残らないので、プレートも所在不明。
-    /// docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）。読み込む前は空。
+    /// 届け先の置き場所は「確かめてください」にした。docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）。読み込む前は空。
     /// </summary>
     public IReadOnlyList<PlateRequestRecord> PlatesLostOnRestart { get; private set; } = [];
 
@@ -101,6 +101,12 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 state.PlatePlaces.RestoreRecovery(recovery.Device, recovery.Place, recovery.DecidedAt, recovery.Reason);
             }
 
+            foreach (var toCheck in configuration.PlatePlacesToCheck)
+            {
+                state.Layout(toCheck.Device);
+                state.PlatePlaces.MarkNeedsCheck(toCheck.Device, toCheck.Place);
+            }
+
             foreach (var refused in configuration.RefusedStations)
             {
                 state.Station(refused);
@@ -143,7 +149,8 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
             state.ReplenishmentWatch.Restored(configuration.OutstandingReplenishments);
 
             // 届ける搬送を頼んでいたプレート：搬送は残らないので、まだ積んでいなければ「搬送を頼んでいない」に戻して頼み直す。
-            // 積んでいたら（載っているものが AGV の中）、プレートも所在不明として頼みを終える（DB にも残す。docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）
+            // 積んでいたら（載っているものが AGV の中）、プレートも所在不明として頼みを終える（DB にも残す。docs/domain.md「外部とのやり取りと、再起動の決まり」。D9）。
+            // 届け先の置き場所は「確かめてください」にして、人が解くまで頼まない（DB にも残す。2026-12-11 に決定）
             var lostPlates = new List<PlateRequestRecord>();
             foreach (var request in state.PlateRequests.WithDelivery())
             {
@@ -151,6 +158,7 @@ internal sealed class ConfigurationEditor(ConsumablesState state, ConsumablesOut
                 {
                     lostPlates.Add(request);
                     stationDesk.Apply(state.PlateRequests.Close(request.Id));
+                    plates.MarkPlaceToCheck(request.Device, request.Place);
                 }
                 else
                 {

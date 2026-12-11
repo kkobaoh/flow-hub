@@ -180,6 +180,9 @@ public interface IConsumablesPlanning
     /// <summary>回収すると決めたが、加工部に取り込んでいる消耗品があるので、まだ回収を頼めないプレート。</summary>
     IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlateRecoveriesWaitingForProcessing();
 
+    /// <summary>「確かめてください」なので、プレートを頼まずに待っている置き場所（ほかの決まりではプレートが要る置き場所。装置の ID と置き場所の番号の順）。</summary>
+    IReadOnlyList<(DeviceSerialNumber Device, int Place)> PlatePlacesAwaitingCheck();
+
     Task NotifyPlateWaitingAsync(DeviceSerialNumber device, int place, PlateWaitReason reason, CancellationToken cancellationToken);
 
     /// <summary>
