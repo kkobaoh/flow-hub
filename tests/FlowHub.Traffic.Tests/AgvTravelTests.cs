@@ -757,6 +757,20 @@ public class AgvTravelTests
     }
 
     [Fact]
+    public void アラームクリアの完了を待つ間に位置のずれないエラーで止まったら前のアラームクリアの完了では解けない()
+    {
+        var (travel, _) = MovingAlongRouteAtoD();
+        travel.EmergencyStop(); // 番号 3
+        travel.ClearAlarm(); // 番号 4
+        travel.OnCommandRequest(4);
+
+        travel.OnAgvError(AgvErrorKind.BumperPressed); // アラームクリアのあとに、またバンパースイッチで止まった
+
+        Assert.Equal(NotificationOutcome.IgnoredUnexpected, travel.OnAlarmCleared(4));
+        Assert.Equal(AgvTravelStatus.EmergencyStopped, travel.Status);
+    }
+
+    [Fact]
     public void アラームクリアの完了の通知で走行中に戻る()
     {
         var (travel, _) = MovingAlongRouteAtoD();

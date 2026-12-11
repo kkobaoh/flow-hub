@@ -710,6 +710,8 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
             {
                 _stopped = true;
             }
+
+            _awaitingAlarmClear = null; // 緊急停止と同じく、前のアラームクリアの完了が、あとから届いても、この停止を解かない
         }
 
         return NotificationOutcome.Accepted;
