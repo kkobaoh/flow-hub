@@ -33,7 +33,7 @@ public class WorksInUseTests
         site.Settings.UpdateLoaderAsync(new LoaderRegistration(Ld1, panel ?? LoaderPanel), setting, site.Panels, Token);
 
     [Fact]
-    public async Task ワークがいるローダーは消せず形も変えられないがパネルと置ける数は変えられワークがいなくなれば消せる()
+    public async Task ワークがいるローダーは消せず形も変えられないが置ける数は変えられワークがいなくなれば消せる()
     {
         var (site, ledger) = await SetupAsync(new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation()));
 
