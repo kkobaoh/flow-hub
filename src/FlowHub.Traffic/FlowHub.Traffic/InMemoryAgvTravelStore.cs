@@ -10,11 +10,11 @@ public sealed class InMemoryAgvTravelStore : IAgvTravelStore
     private readonly Dictionary<AgvSerialNumber, string> _travels = [];
     private readonly Lock _lock = new();
 
-    public string? TravelOf(AgvSerialNumber id)
+    public IReadOnlyDictionary<AgvSerialNumber, string> LoadTravels()
     {
         lock (_lock)
         {
-            return _travels.GetValueOrDefault(id);
+            return new Dictionary<AgvSerialNumber, string>(_travels);
         }
     }
 

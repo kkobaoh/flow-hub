@@ -84,6 +84,8 @@ export interface AgvWire {
   readonly waiting?: AgvWaitingWire;
   /** 充電しているか（届いていなければ、わからない。docs/screens.md「充電しているか」）。 */
   readonly charging?: AgvChargingWire;
+  /** 通信が切れているおそれがあるか（届いていなければ、おそれはない）。 */
+  readonly contactMaybeLost?: boolean;
 }
 
 /** 充電しているか。充電している、充電できていない、わからない（充電していないときも）。 */
@@ -151,6 +153,10 @@ function parseAgv(value: unknown): AgvWire {
   if (hidden && v.transport !== null && v.transport !== undefined) {
     throw new TypeError(`${id} の搬送は、隠した印があるのに、中身があります。`);
   }
+  const contactMaybeLost = v.contactMaybeLost ?? false;
+  if (typeof contactMaybeLost !== 'boolean') {
+    throw new TypeError(`${id} の通信の様子がわかりません（${String(contactMaybeLost)}）。`);
+  }
   const battery = v.batteryPercent ?? null;
   if (battery !== null && (typeof battery !== 'number' || !Number.isInteger(battery) || battery < 0 || battery > 100)) {
     throw new TypeError(`${id} の充電残量が正しくありません（${String(battery)}）。`);
@@ -170,6 +176,7 @@ function parseAgv(value: unknown): AgvWire {
     manual: v.manual as ManualActivity,
     waiting: parseWaiting(v.waiting ?? NOT_WAITING, id),
     charging: charging as AgvChargingWire,
+    ...(contactMaybeLost ? { contactMaybeLost } : {}),
   };
 }
 
@@ -307,6 +314,7 @@ export function toAgvDetails(agvs: readonly AgvWire[], layout: MapLayout): AgvDe
       batteryPercent: agv.batteryPercent,
       manualActivity: agv.manual,
       waiting: waitingText(agv.waiting ?? NOT_WAITING),
+      contactMaybeLost: agv.contactMaybeLost ?? false,
     };
   });
 }

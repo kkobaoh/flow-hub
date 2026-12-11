@@ -12,7 +12,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Dispatching:TransferOverdueAfter」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -48,6 +48,9 @@ internal sealed record FlowHubSettings(
     /// <summary>補充を頼んでから、入庫されないと知らせるまでの時間。</summary>
     public TimeoutSetting ReplenishmentOverdue { get; init; } = TimeoutSetting.ReplenishmentOverdue(null);
 
+    /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間。</summary>
+    public TimeoutSetting AgvContactLoss { get; init; } = TimeoutSetting.AgvContactLoss(null);
+
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
     public const int DefaultHistoryRetentionDays = 365;
 
@@ -74,6 +77,7 @@ internal sealed record FlowHubSettings(
             StationPickRetry = TimeoutSetting.StationPickRetry(configuration[TimeoutSetting.StationPickRetryKey]),
             TransferOverdue = TimeoutSetting.TransferOverdue(configuration[TimeoutSetting.TransferOverdueKey]),
             ReplenishmentOverdue = TimeoutSetting.ReplenishmentOverdue(configuration[TimeoutSetting.ReplenishmentOverdueKey]),
+            AgvContactLoss = TimeoutSetting.AgvContactLoss(configuration[TimeoutSetting.AgvContactLossKey]),
         };
     }
 

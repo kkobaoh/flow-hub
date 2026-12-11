@@ -69,6 +69,9 @@ public sealed class TrafficService : ITrafficService, IDisposable
     /// <summary>全台の経路の計画。</summary>
     private readonly FleetPlanning _fleet;
 
+    /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間（設定から）。</summary>
+    public TimeSpan ContactLossAfter => _planning.ContactLossAfter;
+
     /// <summary>充電の見張り。</summary>
     private readonly ChargingWatch _charging;
 
@@ -96,6 +99,11 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
     public void Dispose()
     {
+        foreach (var entry in _agvs.Values)
+        {
+            entry.ContactTimer?.Dispose();
+        }
+
         _waitCycles.Dispose();
         _gate.Dispose();
     }
@@ -146,6 +154,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
                 return AgvUnregisterResult.NotDetached;
             }
 
+            entry.ContactTimer?.Dispose();
             _agvs.Remove(id);
             return AgvUnregisterResult.Unregistered;
         }
@@ -272,7 +281,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
                 throw new InvalidOperationException($"{id} はすでに登録されています。");
             }
 
-            if (_travels.TravelOf(id) is { } saved)
+            if (_travels.LoadTravels().TryGetValue(id, out var saved))
             {
                 entry.Travel.Restore(AgvTravelStateJson.Read(saved));
             }
@@ -349,6 +358,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
             ChargingReport = entry.ChargingReport,
             Charging = _charging.ChargingOf(entry),
             ReservedPanels = _reservations.ReservedBy(id),
+            ContactMaybeLost = entry.ContactMaybeLost,
             RoutePanels = RoutePanelsOf(travel),
             Manual = entry.ManualActivity,
             Waiting = WaitGraphs.WaitOf(entry, _reservations, _fleet.PassingGate),
@@ -928,26 +938,26 @@ public sealed class TrafficService : ITrafficService, IDisposable
             }
 
             return request.Commands;
-        }, cancellationToken, wakesPollers: false);
+        }, cancellationToken, wakesPollers: false, fromAgv: true);
 
     internal Task<Pose?> HandlePositionRequestAsync(AgvSerialNumber id, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => entry.Travel.OnPositionRequest(), cancellationToken, wakesPollers: false);
+        RunAsync(id, null, entry => entry.Travel.OnPositionRequest(), cancellationToken, wakesPollers: false, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleMotionReceivedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => entry.Travel.OnMotionReceived(number), cancellationToken);
+        RunAsync(id, null, entry => entry.Travel.OnMotionReceived(number), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleMoveCompletedAsync(
         AgvSerialNumber id, long number, MoveDirection direction, PanelId arrived, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Moved, number, AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived))), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Moved, number, AfterStep(entry, entry.Travel.OnMoveCompleted(number, direction, arrived))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleRotationCompletedAsync(AgvSerialNumber id, long number, int reportedHeading, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Rotated, number, AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading))), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.Rotated, number, AfterStep(entry, entry.Travel.OnRotationCompleted(number, reportedHeading))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierLoweredAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierLowered, number, Announce(entry, entry.Travel.OnCarrierLowered(number), metadata => new CarrierLowered(metadata, id))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierRaisedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id))), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.CarrierRaised, number, Announce(entry, entry.Travel.OnCarrierRaised(number), metadata => new CarrierRaised(metadata, id))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleCarrierHeightMeasuredAsync(AgvSerialNumber id, long number, int heightMm, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
@@ -959,10 +969,10 @@ public sealed class TrafficService : ITrafficService, IDisposable
             }
 
             return Judge(entry, AgvReportKind.CarrierHeightMeasured, number, outcome);
-        }, cancellationToken);
+        }, cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleAlarmClearedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id)))), cancellationToken);
+        RunAsync(id, null, entry => Judge(entry, AgvReportKind.AlarmCleared, number, RequestReplan(Announce(entry, entry.Travel.OnAlarmCleared(number), metadata => new AgvResumed(metadata, id)))), cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandlePositionResetCompletedAsync(AgvSerialNumber id, long number, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
@@ -976,10 +986,10 @@ public sealed class TrafficService : ITrafficService, IDisposable
             }
 
             return Judge(entry, AgvReportKind.PositionResetCompleted, number, RequestReplan(Announce(entry, outcome, metadata => new AgvPositionResetCompleted(metadata, id))));
-        }, cancellationToken);
+        }, cancellationToken, fromAgv: true);
 
     internal Task<NotificationOutcome> HandleAgvErrorAsync(AgvSerialNumber id, AgvErrorKind kind, CancellationToken cancellationToken) =>
-        RunAsync(id, null, entry => entry.Travel.OnAgvError(kind), cancellationToken);
+        RunAsync(id, null, entry => entry.Travel.OnAgvError(kind), cancellationToken, fromAgv: true);
 
     internal Task HandleBatteryChangedAsync(AgvSerialNumber id, int percent, AgvChargingReport charging, CancellationToken cancellationToken) =>
         RunAsync(id, null, entry =>
@@ -988,15 +998,16 @@ public sealed class TrafficService : ITrafficService, IDisposable
             entry.ChargingReport = charging;
             entry.PendingEvents.Add(metadata => new AgvBatteryChanged(metadata, id, percent));
             return true;
-        }, cancellationToken);
+        }, cancellationToken, fromAgv: true);
 
     // ---- 内部 ----
 
     /// <summary>
     /// AGV ごとの処理を1つずつ順に行い、状態の変わり目（止まった、異常になった）と、処理の中で起きたことをイベントで知らせる。
     /// </summary>
+    /// <param name="fromAgv">AGV からの GET か通知か（来た時刻を覚え、通信が切れているおそれを解く）。</param>
     private async Task<T> RunAsync<T>(
-        AgvSerialNumber id, string? correlationId, Func<AgvEntry, T> action, CancellationToken cancellationToken, bool wakesPollers = true)
+        AgvSerialNumber id, string? correlationId, Func<AgvEntry, T> action, CancellationToken cancellationToken, bool wakesPollers = true, bool fromAgv = false)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -1008,6 +1019,11 @@ public sealed class TrafficService : ITrafficService, IDisposable
             }
 
             var start = BeginChange();
+            if (fromAgv)
+            {
+                NoteContact(entry);
+            }
+
             var before = entry.Travel.Status;
             var result = action(entry);
             var after = entry.Travel.Status;
@@ -1244,6 +1260,52 @@ public sealed class TrafficService : ITrafficService, IDisposable
             var agv = travel.Id;
             entry.PendingEvents.Add(metadata => new ManualStepsDropped(metadata, agv));
         }
+    }
+
+    /// <summary>
+    /// AGV から GET か通知が来た（ロックの中で呼ぶ）。来た時刻を覚え、通信が切れているおそれがあったら解いて知らせる（割り当ての候補に戻す）。
+    /// 見張りのタイマーがなければかける（来るたびにはかけ直さない。たったときに、最後に来た時刻から数え直す）。
+    /// </summary>
+    private void NoteContact(AgvEntry entry)
+    {
+        entry.LastContact = _timeProvider.GetUtcNow();
+        if (entry.ContactMaybeLost)
+        {
+            entry.ContactMaybeLost = false;
+            var agv = entry.Travel.Id;
+            entry.PendingEvents.Add(metadata => new AgvContactRestored(metadata, agv));
+        }
+
+        entry.ContactTimer ??= StartContactTimer(entry, _planning.ContactLossAfter);
+    }
+
+    private ITimer StartContactTimer(AgvEntry entry, TimeSpan dueTime) =>
+        _timers.Start($"通信が切れているおそれの見張り（{entry.Travel.Id}）", dueTime, () => OnContactSilent(entry));
+
+    /// <summary>
+    /// 見張りのタイマーがたった（タイマーから、ロックの中で）。最後に来てから決めた時間たっていれば、通信が切れているおそれにして知らせる（1回）。
+    /// 予約と今の搬送はそのまま（現物を確かめずに外さない。基本の原則1・2）。まだなら、残りの時間でかけ直す。登録を外した AGV なら何もしない。
+    /// </summary>
+    private TimerFollowUp OnContactSilent(AgvEntry entry)
+    {
+        entry.ContactTimer?.Dispose();
+        entry.ContactTimer = null;
+        if (!_agvs.TryGetValue(entry.Travel.Id, out var current) || current != entry || entry.LastContact is not { } last || entry.ContactMaybeLost)
+        {
+            return TimerFollowUp.Nothing;
+        }
+
+        var silent = _timeProvider.GetUtcNow() - last;
+        if (silent < _planning.ContactLossAfter)
+        {
+            entry.ContactTimer = StartContactTimer(entry, _planning.ContactLossAfter - silent);
+            return TimerFollowUp.Nothing;
+        }
+
+        entry.ContactMaybeLost = true;
+        var agv = entry.Travel.Id;
+        entry.PendingEvents.Add(metadata => new AgvContactLost(metadata, agv, last));
+        return TimerFollowUp.Complete;
     }
 
     /// <summary>

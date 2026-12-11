@@ -35,6 +35,16 @@ public sealed record ChargingPortReleased(EventMetadata Metadata, PanelId Panel)
 /// <summary>AGV が、充電ピンのあるパネルに止まって決まった時間たっても充電していない（画面で知らせる。docs/domain.md「充電しているかの見分け方」）。</summary>
 public sealed record AgvChargingFailed(EventMetadata Metadata, AgvSerialNumber Agv, PanelId Panel) : IIntegrationEvent;
 
+/// <summary>
+/// AGV から、決めた時間 GET も通知も来ない（通信が切れているおそれ。画面で知らせる。docs/domain.md「AGV との通信」）。
+/// 予約と今の搬送はそのままにし、新しい搬送の割り当ての候補から外す。なったときに1回。
+/// </summary>
+/// <param name="LastContactAt">最後に GET か通知が来た時刻。</param>
+public sealed record AgvContactLost(EventMetadata Metadata, AgvSerialNumber Agv, DateTimeOffset LastContactAt) : IIntegrationEvent;
+
+/// <summary>通信が切れているおそれのあった AGV から、また GET か通知が来た（割り当ての候補に戻す）。</summary>
+public sealed record AgvContactRestored(EventMetadata Metadata, AgvSerialNumber Agv) : IIntegrationEvent;
+
 /// <summary>AGV の充電残量が変わった。</summary>
 public sealed record AgvBatteryChanged(EventMetadata Metadata, AgvSerialNumber Agv, int Percent) : IIntegrationEvent;
 

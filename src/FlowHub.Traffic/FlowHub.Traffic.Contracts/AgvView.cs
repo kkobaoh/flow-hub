@@ -78,6 +78,12 @@ public sealed record AgvView(AgvSerialNumber Id, AgvPosition Position, AgvState 
     /// <summary>予約しているパネル（いるパネルも含む）。</summary>
     public IReadOnlyList<PanelId> ReservedPanels { get; init; } = [];
 
+    /// <summary>
+    /// 通信が切れているおそれがあるか（最後に GET か通知が来てから、決めた時間たった。docs/domain.md「AGV との通信」）。
+    /// 新しい搬送の割り当ての候補にしない。また来たら false に戻る。
+    /// </summary>
+    public bool ContactMaybeLost { get; init; }
+
     /// <summary>走る予定の経路（今のパネルから行き先まで、通るパネルの順）。AGV に渡した区間と、まだ渡していない区間をつなぐ。走る予定がなければ空。</summary>
     public IReadOnlyList<PanelId> RoutePanels { get; init; } = [];
 

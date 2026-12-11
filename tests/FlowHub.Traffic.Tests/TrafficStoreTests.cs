@@ -341,9 +341,10 @@ public sealed class TrafficStoreTests : IDisposable
 
         var reopened = await OpenAsync();
 
-        Assert.Equal("{\"a\":3}", reopened.TravelOf(Agv));
-        Assert.Equal("{\"b\":2}", reopened.TravelOf(other));
-        Assert.Null(reopened.TravelOf(new AgvSerialNumber("AG0003")));
+        var travels = reopened.LoadTravels();
+        Assert.Equal(2, travels.Count);
+        Assert.Equal("{\"a\":3}", travels[Agv]);
+        Assert.Equal("{\"b\":2}", travels[other]);
     }
 
     [Fact]
@@ -354,7 +355,7 @@ public sealed class TrafficStoreTests : IDisposable
 
         await store.RemoveAgvAsync(Agv, Token);
 
-        Assert.Null((await OpenAsync()).TravelOf(Agv));
+        Assert.Empty((await OpenAsync()).LoadTravels());
     }
 
     [Fact]

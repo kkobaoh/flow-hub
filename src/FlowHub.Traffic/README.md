@@ -121,7 +121,7 @@ flowchart LR
 ```mermaid
 flowchart TD
     Entry["入り口<br/>（RunAsync、MapPublishedAsync、<br/>SetHasTransportAsync、SetEvacuationEnabledAsync）"]
-    Timers["TrafficTimers<br/>（3つのタイマー）"]
+    Timers["TrafficTimers<br/>（4つのタイマー）"]
     RunTimer["RunTimerWorkAsync<br/>（ロックを取る）"]
     Complete["CompleteChangeAsync<br/>（後始末）"]
     After["AttachAfterBackgroundWork<br/>でつないだ後始末（ロックの外）"]
@@ -164,14 +164,14 @@ flowchart TD
   5. AGV ごとに覚えたイベントと、全体のイベント（`WaitCycleWatch.PendingEvents`。待ちの輪など）を公開します。全体のイベントは、すべて公開してから忘れさせます（`ClearEvents`）。立て直し（2）で出た知らせ（`AgvDetoured` など）も、この回のうちに公開します（2026-12-11。前は公開のあとに立て直していたので、次の処理まで届かなかった）。
   6. コマンドを待っている GET を起こします。頼まれた AGV と、処理の中で新しいコマンドができたほかの AGV です。
   7. 処理の中で予約が外れた充電ポートを、`ChargingPortReleased` で知らせます。
-- `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、`SetHasTransportAsync`、`SetEvacuationEnabledAsync`、3つのタイマーです。`SetHasTransportAsync` と `SetEvacuationEnabledAsync` は、値が変わったときだけ計画を立て直して後始末を通し、待っている GET をすべて起こします（今と同じ値なら何もしません）。
+- `CompleteChangeAsync` を通す入り口は、`RunAsync`、`MapPublishedAsync`、`SetHasTransportAsync`、`SetEvacuationEnabledAsync`、4つのタイマーです。`SetHasTransportAsync` と `SetEvacuationEnabledAsync` は、値が変わったときだけ計画を立て直して後始末を通し、待っている GET をすべて起こします（今と同じ値なら何もしません）。
 - イベントは、起きたことを `PendingEvents`（AGV ごと）と `WaitCycleWatch.PendingEvents`（全体）に覚えておき、後始末でまとめて公開します。一連の流れの ID は、配車からの頼みに付いてきたものを使います（なければ `agv:<シリアルナンバー>`）。
 - コマンドを取りに来た GET は、`NextChangeAsync` のタスクで待ちます。コマンドや位置を取り出すだけの処理では、待っている GET を起こしません（取りに来るたびに起き続けるため）。
 - AGV との通信は、ロックの中では行いません。ロックの中では状態を変えて、渡すコマンドを用意するだけです。AGV は、GET で取りに来ます。
 
 ### タイマー
 
-どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をします。ロックを外してから、`TrafficTimers` が、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
+どれも `TrafficTimers.Start` でかける、1回きりのタイマーです（4つ）（中は `TimeProvider.CreateTimer`）。時間は `TrafficPlanningOptions` で決めます。タイマーの処理は、窓口の `RunTimerWorkAsync` の1か所を通ります。ロックを取り、処理の前の様子を覚え（`BeginChange`）、処理（ロックの中で状態を変えて、あとにすること `TimerFollowUp` を返すだけ）をして、後始末をします。ロックを外してから、`TrafficTimers` が、組み立てがつないだ後始末（`AttachAfterBackgroundWork`。イベントを届ける）を呼びます。処理が `Nothing`（もうすることがない）を返したら、どちらの後始末もしません。
 
 - タイマーの処理は、だれも待たずに走ります（投げっぱなし）。処理で起きた例外は、組み立てがつないだ口（`AttachTimerFailures`）へ、どの処理か（`Start` に渡した名前）を添えて渡します。組み立ては、ログと画面で知らせます（イベントを受けた処理の失敗と同じ扱い。自動ではやり直しません）。状態は、処理の中で変えたところまでのままです。口をつないでいなければ、例外はタイマーの処理のタスクに残ります。
 - 失敗を知らせたあと、`TrafficTimers` は、組み立てがつないだ後始末を呼び、それまでにためたイベントを届けます（ロックの中の後始末 `CompleteChangeAsync` が途中で失敗したときも同じ。docs/domain.md「タイマーの処理に失敗したとき」。FX-11）。
@@ -182,6 +182,7 @@ flowchart TD
 |---|---|---|---|---|
 | 緊急停止が長引いた | AGV ごと（`TrafficService`） | `EmergencyStopReplanDelay`（1分） | 立て直したら `CompleteAndDispatch`、もう再開していたら `Nothing` | その AGV を障害物にして、計画を立て直します。 |
 | 充電が始まらない | AGV ごと（`ChargingWatch`） | `ChargeStartGrace`（30秒） | `Complete` | 充電ピンのあるパネルに止まり始めたらかけます。たったら後始末で確かめて、充電していなければ `AgvChargingFailed` で知らせます。 |
+| 通信が切れているおそれ | AGV ごと（`TrafficService`） | `ContactLossAfter`（60秒） | たったら `Complete`、まだなら残りの時間でかけ直して `Nothing` | AGV から GET か通知が来たら（`RunAsync` の `fromAgv`）時刻を覚え、タイマーがなければかける。たったときに最後に来た時刻から決めた時間たっていれば、`AgvContactLost` で知らせて `AgvView.ContactMaybeLost` にする（予約と行き先はそのまま）。また来たら解いて `AgvContactRestored` で知らせる。一度も来ていない AGV は見張らない。 |
 | 待ちの輪 | 全体で1本（`WaitCycleWatch`） | `WaitCycleDelay`（10秒） | `CompleteAndDispatch` | 輪が続いたら、知らせて立て直し、次に1台を逃がし、逃がせなければ試し直します（下の「待ちの輪の見張りの段階」）。 |
 
 ### 全台の計画の使い方（`FleetPlanning`）
@@ -268,6 +269,7 @@ flowchart LR
 | `AgvBatteryChanged` | 充電残量の知らせが届いた。 |
 | `ChargingPortReleased` | 充電ピンのあるパネルの予約が外れた。 |
 | `AgvChargingFailed` | 充電ピンのあるパネルに止まって決まった時間たっても、充電していない（なったときに1回）。 |
+| `AgvContactLost`、`AgvContactRestored` | 決めた時間 GET も通知も来ない（通信が切れているおそれ。なったときに1回）、また来た。組み立てが画面で知らせ、配車が割り当ての候補から外す・戻す。 |
 | `ManualStepsDropped` | マニュアルで並べた動作を、予約が取れないので捨てた。 |
 | `AgvAutoRegistered` | 未登録の AGV が初めて GET してきたので、種類を決めないまま登録した。 |
 | `AgvReportIgnored` | AGV からの通知を無視した（意味がわからない、予期しない、重複、古い、異常のとき）。 |
@@ -543,6 +545,7 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 | `AgvViewTests`、`AgvReportIgnoredTests`、`AgvSerialNumberTests` | 公開する様子、無視した通知の知らせ、シリアルナンバー。 |
 | `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
 | `CommandNumberSaveTests` | 処理の中で番号が進んだ AGV すべてのぶん、コマンドの番号を保存すること。 |
+| `ContactLossTests` | 通信が切れているおそれの見張り（決めた時間、知らせは1回、また来たら解く、予約と行き先はそのまま）。 |
 | `TravelRestoreTests` | 再起動したとき、位置、予約、渡した区間を戻し、渡した区間を走り切れること。 |
 
 - `AgvLink`（公開の形との間の写し）と、未登録の AGV の登録は、Gateway のテスト（`tests/FlowHub.Gateway.Tests`）で確かめています。

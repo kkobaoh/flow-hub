@@ -6,8 +6,8 @@ namespace FlowHub.Traffic.Contracts;
 /// </summary>
 public interface IAgvTravelStore
 {
-    /// <summary>残しておいた走行。なければ null。</summary>
-    string? TravelOf(AgvSerialNumber id);
+    /// <summary>残しておいた走行（AGV ごと）。残していない AGV は入らない。</summary>
+    IReadOnlyDictionary<AgvSerialNumber, string> LoadTravels();
 
     /// <summary>変わった AGV の走行を、まとめて残す（全部残すか、何も残さない）。</summary>
     void SaveTravels(IReadOnlyDictionary<AgvSerialNumber, string> travels);

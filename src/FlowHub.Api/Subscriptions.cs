@@ -34,6 +34,7 @@ internal static class ApiSubscriptions
         // 交通整理から
         subscriptions.Subscribe(() => new ManualStepsDroppedNotifier(loggerFactory.CreateLogger<ManualStepsDroppedNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvChargingFailedNotifier(loggerFactory.CreateLogger<AgvChargingFailedNotifier>(), notices));
+        subscriptions.Subscribe(() => new AgvContactLostNotifier(loggerFactory.CreateLogger<AgvContactLostNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvAutoRegisteredNotifier(loggerFactory.CreateLogger<AgvAutoRegisteredNotifier>(), notices, reloadFleet));
         subscriptions.Subscribe(() => new AgvReportIgnoredNotifier(loggerFactory.CreateLogger<AgvReportIgnoredNotifier>(), notices));
         subscriptions.Subscribe(() => new AgvFaultedNotifier(loggerFactory.CreateLogger<AgvFaultedNotifier>(), notices));

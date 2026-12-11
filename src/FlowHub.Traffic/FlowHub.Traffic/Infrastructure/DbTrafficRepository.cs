@@ -203,10 +203,10 @@ internal sealed class DbTrafficRepository(Func<TrafficDbContext> createContext) 
 
     // ---- 走行（位置、予約、渡した区間） ----
 
-    public string? TravelOf(AgvSerialNumber id)
+    public IReadOnlyDictionary<AgvSerialNumber, string> LoadTravels()
     {
         using var context = createContext();
-        return context.AgvTravels.Find(id.Value)?.State;
+        return context.AgvTravels.AsNoTracking().ToDictionary(row => new AgvSerialNumber(row.AgvSerialNumber), row => row.State);
     }
 
     /// <summary>まとめて1回で残す（予約はほかの AGV と分け合うので、一部だけ残さない）。</summary>

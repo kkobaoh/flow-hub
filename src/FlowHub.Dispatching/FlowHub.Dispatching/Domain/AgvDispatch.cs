@@ -75,7 +75,7 @@ internal sealed class AgvDispatch
     }
 
     /// <summary>
-    /// 割り当ての候補。待機中で、オートで、キャリアを上げていて、搬送を割り当てておらず、充電にかかわっていない AGV だけを、空いているものとする。
+    /// 割り当ての候補。待機中で、オートで、キャリアを上げていて、搬送を割り当てておらず、充電にかかわっておらず、通信が切れているおそれのない AGV だけを、空いているものとする。
     /// 位置がわからない AGV は候補にしない（null）。充電残量の通知がまだ届いていない AGV は、空いているものにしない（わからないものは使わない）。
     /// </summary>
     /// <param name="view">交通整理が持つ、その AGV の今の様子。</param>
@@ -92,7 +92,8 @@ internal sealed class AgvDispatch
             && view.CarrierRaised
             && Active is null
             && Charging.State == ChargingState.Normal
-            && Charging.BatteryPercent is not null; // 充電残量がわからない AGV には、割り当てない（基本の原則2）
+            && Charging.BatteryPercent is not null // 充電残量がわからない AGV には、割り当てない（基本の原則2）
+            && !view.ContactMaybeLost; // 通信が切れているおそれのある AGV には、新しい搬送を割り当てない（docs/domain.md「AGV との通信」）
 
         return new AgvCandidate(
             Id,
@@ -111,7 +112,8 @@ internal sealed class AgvDispatch
                 && view.State is AgvState.Moving or AgvState.Idle
                 && view.Control == ControlStatus.Auto
                 && Charging.State == ChargingState.Normal
-                && Charging.BatteryPercent is not null,
+                && Charging.BatteryPercent is not null
+                && !view.ContactMaybeLost, // 付け替えも新しい搬送の割り当てなので、通信が切れているおそれのある AGV にはしない
         };
     }
 

@@ -63,6 +63,24 @@ internal sealed partial class AgvChargingFailedNotifier(ILogger<AgvChargingFaile
     private static partial void Log(ILogger logger, string agv, string panel, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>AGV から決めた時間 GET も通知も来ない（通信が切れているおそれ。docs/domain.md「AGV との通信」）。</summary>
+internal sealed partial class AgvContactLostNotifier(ILogger<AgvContactLostNotifier> logger, INoticeBoard notices) : IEventSubscriber<AgvContactLost>
+{
+    public Task HandleAsync(AgvContactLost integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Agv.ToString(), integrationEvent.LastContactAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), m.EventId, m.CorrelationId, m.CausationId);
+        return notices.PostAsync(
+            "AGV との通信が切れているおそれがあります",
+            $"{integrationEvent.Agv} から GET も通知も来なくなりました。通信が切れているおそれがあるので、新しい搬送は割り当てません（予約と今の搬送はそのままです）。AGV の電源と通信を確かめてください。",
+            NoticeAudience.WithPermission(PermissionName.ViewMap), cancellationToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Agv} から、{LastContactAt} を最後に GET も通知も来ていません（通信が切れているおそれ。新しい搬送の割り当ての候補から外します）。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string agv, string lastContactAt, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>
 /// AGV からの通知を無視した。ログに残し、意味のわからない通知と予期しない通知は、画面でも警告する（重複、古い通知、異常のときの食い違いは、ログだけ）。
 /// </summary>

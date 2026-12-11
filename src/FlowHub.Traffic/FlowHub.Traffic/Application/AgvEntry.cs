@@ -23,6 +23,15 @@ internal sealed class AgvEntry(AgvTravel travel, MotionProfile motion) : AgvOper
     /// <summary>「充電できていない」を知らせたか（解けたら false に戻し、また知らせられるようにする）。</summary>
     public bool ChargeFailedNotified { get; set; }
 
+    /// <summary>最後に GET か通知が来た時刻（起動してから一度も来ていなければ null）。</summary>
+    public DateTimeOffset? LastContact { get; set; }
+
+    /// <summary>通信が切れているおそれがあるか（最後に来てから、決めた時間たった）。また来たら false に戻す。</summary>
+    public bool ContactMaybeLost { get; set; }
+
+    /// <summary>通信が切れているおそれを見張るタイマー（来るたびにかけ直さず、たったときに最後に来た時刻から数え直す）。</summary>
+    public ITimer? ContactTimer { get; set; }
+
     /// <summary>処理の中で起きたこと。処理の終わりにイベントとして公開する。</summary>
     public List<Func<EventMetadata, IIntegrationEvent>> PendingEvents { get; } = [];
 

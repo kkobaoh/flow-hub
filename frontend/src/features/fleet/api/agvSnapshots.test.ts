@@ -79,6 +79,15 @@ describe('toAgvDetails', () => {
     expect(parseAgvs({ version: 1, agvs: [old] }).agvs[0]?.charging).toBe('unknown');
   });
 
+  it('通信が切れているおそれをカードに渡す。届いていなければ、おそれはないとする', () => {
+    const [lost] = toAgvDetails(parseAgvs({ version: 1, agvs: [{ ...json(wire()), contactMaybeLost: true }] }).agvs, sampleLayout);
+    const [old] = toAgvDetails(parseAgvs({ version: 1, agvs: [json(wire())] }).agvs, sampleLayout);
+
+    expect(lost?.contactMaybeLost).toBe(true);
+    expect(old?.contactMaybeLost).toBe(false);
+    expect(() => parseAgvs({ version: 1, agvs: [{ ...json(wire()), contactMaybeLost: 'yes' }] })).toThrow();
+  });
+
   it('待っているわけが届いていなければ、待っていないとする', () => {
     const { waiting: _, ...old } = json(wire());
 

@@ -23,4 +23,9 @@ public sealed record TrafficPlanningOptions
     /// 充電ピンのあるパネルに止まってから、充電していなければ「充電できていない」にするまでの時間（既定は30秒。docs/domain.md「充電しているかの見分け方」）。
     /// </summary>
     public TimeSpan ChargeStartGrace { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// AGV から GET も通知も来なくなってから、「通信が切れているおそれ」にするまでの時間（既定は60秒。docs/domain.md「AGV との通信」）。
+    /// </summary>
+    public TimeSpan ContactLossAfter { get; init; } = TimeSpan.FromSeconds(60);
 }

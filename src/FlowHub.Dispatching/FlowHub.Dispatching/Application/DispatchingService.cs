@@ -588,6 +588,18 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// 位置リセットが済んだ。交通整理は位置リセットで緊急停止も解いているので、搬送の一時停止（緊急停止のわけ）を外す
     /// （中断していればコマンドは出さない。やり直したあとなら、出さずにおいた続きを出す）。
     /// </summary>
+    /// <summary>
+    /// 通信が切れているおそれのあった AGV から、また GET か通知が来た（交通整理から）。割り当ての候補に戻ったので、待っている搬送を割り当て直す
+    /// （docs/domain.md「AGV との通信」）。
+    /// </summary>
+    internal Task OnAgvContactRestoredAsync(AgvContactRestored restored, CancellationToken cancellationToken) =>
+        RunAsync(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(restored);
+            await AssignWaitingAsync(cancellationToken).ConfigureAwait(false); // AGV が候補に戻った
+            return true;
+        });
+
     internal Task OnAgvPositionResetCompletedAsync(AgvPositionResetCompleted reset, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {

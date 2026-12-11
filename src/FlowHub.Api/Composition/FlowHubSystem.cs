@@ -197,7 +197,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 受け渡しの窓口（Equipment）：許可を外の相手へ出し、完了を要求元へ届ける
         var transferDesk = InMemoryEquipment.CreateTransferDesk(partners.Transfers, events, timeProvider);
 
-        var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, settings.Planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
+        var planning = settings.Planning with { ContactLossAfter = settings.AgvContactLoss.Timeout };
+        var traffic = new TrafficService(map, events, timeProvider, new RoutePlanner(), new PrioritizedPlanner(timeProvider), trafficStore, planning, controlStatuses: trafficStore, autoRegistrations: trafficStore, travels: trafficStore);
+        await WarnRejectedSettingAsync(settings.AgvContactLoss, notices, logger, cancellationToken).ConfigureAwait(false);
         var dispatching = new DispatchingService(traffic, map, events, timeProvider) { TransferOverdueAfter = settings.TransferOverdue.Timeout };
         await WarnRejectedSettingAsync(settings.TransferOverdue, notices, logger, cancellationToken).ConfigureAwait(false);
         await RegisterAgvsAsync(traffic, trafficStore, dispatching, dispatchingStore, notices, logger, cancellationToken).ConfigureAwait(false);

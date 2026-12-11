@@ -50,6 +50,38 @@ public class AgvDispatchTests
         Assert.Equal(ChargingDecision.FindPort, agv.Charging.OnBatteryChanged(50, IdleElsewhere));
     }
 
+    private static AgvView ViewAt(string panel, AgvState state) =>
+        new(Id, AgvPosition.At(new PanelId(panel), new Heading(0)), state, CarrierRaised: true, CumulativeDistanceMm: 0);
+
+    [Fact]
+    public void 通信が切れているおそれのあるAGVは空いているものにしない()
+    {
+        var agv = NewAgv();
+        agv.Charging.OnBatteryChanged(90, IdleElsewhere);
+
+        var reachable = agv.CandidateFrom(ViewAt("A", AgvState.Idle));
+        var silent = agv.CandidateFrom(ViewAt("A", AgvState.Idle) with { ContactMaybeLost = true });
+
+        Assert.True(reachable!.IsIdle);
+        Assert.False(silent!.IsIdle);
+    }
+
+    [Fact]
+    public void 通信が切れているおそれのあるAGVは急ぎの搬送へ付け替えない()
+    {
+        var agv = NewAgv();
+        agv.Charging.OnBatteryChanged(90, IdleElsewhere);
+        var transport = NewTransport(1);
+        transport.Assign(Id);
+        agv.Assign(transport, released: null);
+
+        var reachable = agv.CandidateFrom(ViewAt("A", AgvState.Moving));
+        var silent = agv.CandidateFrom(ViewAt("A", AgvState.Moving) with { ContactMaybeLost = true });
+
+        Assert.True(reachable!.Reassignable);
+        Assert.False(silent!.Reassignable);
+    }
+
     [Fact]
     public void 搬送を割り当てると割り当てている搬送になる()
     {

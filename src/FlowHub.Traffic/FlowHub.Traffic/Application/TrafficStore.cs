@@ -170,7 +170,7 @@ internal sealed class TrafficStore(ITrafficRepository repository) : ITrafficStor
 
     public void Save(AgvSerialNumber id, long nextNumber) => repository.Save(id, nextNumber);
 
-    public string? TravelOf(AgvSerialNumber id) => repository.TravelOf(id);
+    public IReadOnlyDictionary<AgvSerialNumber, string> LoadTravels() => repository.LoadTravels();
 
     public void SaveTravels(IReadOnlyDictionary<AgvSerialNumber, string> travels) => repository.SaveTravels(travels);
 

@@ -39,6 +39,15 @@ describe('ListPanel', () => {
     expect(rows(container)).toEqual(['AG0003', 'AG0001', 'AG0002']);
   });
 
+  it('通信が切れているおそれのある AGV は、そのことを出して上に並べる', () => {
+    const agvs = demoAgvs.map((a) => (a.id === 'AG0002' ? { ...a, contactMaybeLost: true } : a));
+    const { container } = render(<ListPanel {...props({ agvs })} />);
+
+    expect(rows(container)).toEqual(['AG0002', 'AG0001', 'AG0003']);
+    expect(container.querySelector('[data-row="AG0002"]')!.textContent).toContain('通信が切れているおそれ');
+    expect(container.querySelector('[data-row="AG0001"]')!.textContent).not.toContain('通信が切れているおそれ');
+  });
+
   it('装置のタブは、気をつけることがあるものを上に並べる', () => {
     const { container } = render(<ListPanel {...props()} />);
 

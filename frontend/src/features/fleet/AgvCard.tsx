@@ -37,6 +37,8 @@ export interface AgvDetail {
   readonly manualActivity?: ManualActivity;
   /** 走る途中で待っているわけ（待っていなければ null。画面の通知は出さず、カードにだけ出す）。 */
   readonly waiting?: string | null;
+  /** 通信が切れているおそれがあるか（決めた時間、GET も通知も来ていない。新しい搬送を割り当てない。docs/screens.md「AGV の様子」）。 */
+  readonly contactMaybeLost?: boolean;
 }
 
 export interface AgvCardProps {
@@ -247,6 +249,14 @@ export function AgvCard({
             <>
               <dt className="text-ink-muted">待ち</dt>
               <dd className="m-0">{agv.waiting}</dd>
+            </>
+          ) : null}
+          {agv.contactMaybeLost ? (
+            <>
+              <dt className="text-ink-muted">通信</dt>
+              <dd data-contact-lost="" className="m-0 font-bold text-attention">
+                通信が切れているおそれ（新しい搬送を割り当てません）
+              </dd>
             </>
           ) : null}
           <dt className="text-ink-muted">充電残量</dt>

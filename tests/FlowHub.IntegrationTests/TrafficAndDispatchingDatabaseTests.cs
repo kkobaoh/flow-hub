@@ -86,11 +86,11 @@ public class TrafficAndDispatchingDatabaseTests
         store.SaveTravels(new Dictionary<AgvSerialNumber, string> { [Agv] = "{\"Reserved\":[\"B\"]}" });
 
         var reopened = await OpenTrafficAsync(options);
-        var saved = reopened.TravelOf(Agv);
+        var saved = reopened.LoadTravels();
         await reopened.RemoveAgvAsync(Agv, Token);
 
-        Assert.Equal("{\"Reserved\":[\"B\"]}", saved);
-        Assert.Null((await OpenTrafficAsync(options)).TravelOf(Agv));
+        Assert.Equal("{\"Reserved\":[\"B\"]}", saved[Agv]);
+        Assert.Empty((await OpenTrafficAsync(options)).LoadTravels());
     }
 
     [Fact]

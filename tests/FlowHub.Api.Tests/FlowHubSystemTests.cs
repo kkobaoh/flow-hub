@@ -317,6 +317,45 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         Assert.Contains("60 秒後に", notice.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData("00:02:00", 120)]
+    [InlineData("0", 60)]
+    [InlineData("abc", 60)]
+    public void 通信が切れているおそれにするまでの時間を設定から読み書いていないか誤りなら60秒にする(string? written, int seconds)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Traffic:ContactLossAfter"] = written }).Build();
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), FlowHubSettings.Read(configuration, _directory).AgvContactLoss.Timeout);
+    }
+
+    [Fact]
+    public async Task 通信が切れているおそれにするまでの時間を交通整理に渡し誤りならログと画面で知らせる()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            AgvContactLoss = TimeoutSetting.AgvContactLoss("-1"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(60), _system.Traffic.ContactLossAfter);
+        var notice = Assert.Single(_system.Notices.Recent, n => n.Title == "設定の誤り");
+        Assert.Contains("Traffic:ContactLossAfter", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("60 秒", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 通信が切れているおそれにするまでの時間を設定どおりに渡す()
+    {
+        var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true)
+        {
+            AgvContactLoss = TimeoutSetting.AgvContactLoss("00:03:00"),
+        };
+        _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
+
+        Assert.Equal(TimeSpan.FromMinutes(3), _system.Traffic.ContactLossAfter);
+    }
+
     [Fact]
     public async Task ステーションが出すIDを返さなかったときに判断し直すまでの時間を設定どおりに渡す()
     {

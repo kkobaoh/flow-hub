@@ -77,7 +77,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
   const rows: Row[] = (() => {
     switch (tab) {
       case 'agv':
-        return sortForList(agvs, (a) => needsAttention(a.operation))
+        return sortForList(agvs, (a) => needsAttention(a.operation) || a.contactMaybeLost === true)
           .filter((a) => matchesQuery(a.id, query))
           .map((a) => {
             const light = indicatorLight(a.status, a.position.kind === 'onMap' && isChargingPanel(a.position.panel));
@@ -85,7 +85,7 @@ export function ListPanel({ agvs, equipment, visible, searchConsumables, isCharg
               key: a.id,
               ref: { kind: 'agv', id: a.id },
               title: a.id,
-              sub: `${lightLabel(light.color)}（${controlStatusLabel[a.control]}）`,
+              sub: `${lightLabel(light.color)}（${controlStatusLabel[a.control]}）${a.contactMaybeLost ? '・通信が切れているおそれ' : ''}`,
               right: a.batteryPercent === null ? '不明' : `${a.batteryPercent}%`,
               dot: `ring-1 ring-graphite ${LIGHT_BG[light.color]}`,
             };

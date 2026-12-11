@@ -104,6 +104,14 @@ describe('AgvCard', () => {
     expect(container.textContent).not.toContain('待ち');
   });
 
+  it('通信が切れているおそれがあれば、そのことと割り当てないことを出す。なければ欄を出さない', () => {
+    const { container, rerender } = render(<AgvCard {...props({ agv: { ...agv, contactMaybeLost: true } })} />);
+    expect(container.textContent).toContain('通信が切れているおそれ（新しい搬送を割り当てません）');
+
+    rerender(<AgvCard {...props({ agv: { ...agv, contactMaybeLost: false } })} />);
+    expect(container.textContent).not.toContain('通信が切れているおそれ');
+  });
+
   it('充電パネルで充電しているときは、状態を「充電中」と出す', () => {
     const { container } = render(
       <AgvCard {...props({ onChargingPin: true, agv: { ...agv, status: { ...agv.status, charging: 'charging' } } })} />,

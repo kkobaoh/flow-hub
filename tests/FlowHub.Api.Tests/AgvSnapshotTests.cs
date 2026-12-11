@@ -74,6 +74,17 @@ public class AgvSnapshotTests
         Assert.NotEqual(snapshot, other);
     }
 
+    [Fact]
+    public void 通信が切れているおそれを入れ変わったら違う様子とみなす()
+    {
+        var lost = AgvSnapshot.From(View() with { ContactMaybeLost = true }, assignment: null, TransferEndpointNames.DisplayName);
+        var reachable = AgvSnapshot.From(View(), assignment: null, TransferEndpointNames.DisplayName);
+
+        Assert.True(lost.ContactMaybeLost);
+        Assert.False(reachable.ContactMaybeLost);
+        Assert.NotEqual(lost, reachable);
+    }
+
     [Theory]
     [InlineData(ManualActivity.None, "none")]
     [InlineData(ManualActivity.Destination, "destination")]

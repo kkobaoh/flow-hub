@@ -22,10 +22,11 @@ public class TrafficStopHandlingTests
     /// <summary>
     /// AG0002（E）は緊急停止中で、先に W への頼みを受けている（必要時刻が早い）。AG0001（N）は S へ向かうが、十字路は AG0002 の番なので待っている。
     /// </summary>
-    private static async Task<(TrafficService Service, FakeTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async()
+    /// <param name="planning">交通整理の設定。省略したら既定値。</param>
+    private static async Task<(TrafficService Service, FakeTimeProvider Clock)> Agv1WaitingBehindStoppedAgv2Async(TrafficPlanningOptions? planning = null)
     {
         var clock = new FakeTimeProvider(Start);
-        var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), clock);
+        var service = TrafficFactory.Create(TrafficFactory.Crossroads(), new IgnoringPublisher(), clock, planning: planning);
         await service.ReadyAgvAsync(Agv1, new Pose("N", 180));
         await service.ReadyAgvAsync(Agv2, new Pose("E", 270));
         await service.EmergencyStopAsync(Agv2, None); // 番号 2
@@ -117,7 +118,8 @@ public class TrafficStopHandlingTests
     [Fact]
     public async Task 緊急停止が長引く前に再開したら組み立ての後始末を呼ばない()
     {
-        var (service, clock) = await Agv1WaitingBehindStoppedAgv2Async();
+        // 1分たつと、通信が切れているおそれ（既定 60秒）の後始末も呼ぶので、この確かめでは見張りの時間を延ばす（RX-8 で変えた準備）
+        var (service, clock) = await Agv1WaitingBehindStoppedAgv2Async(new TrafficPlanningOptions { ContactLossAfter = TimeSpan.FromMinutes(5) });
         var calls = 0;
         service.AttachAfterBackgroundWork(_ =>
         {

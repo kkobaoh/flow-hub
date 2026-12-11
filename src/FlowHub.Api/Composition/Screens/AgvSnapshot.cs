@@ -82,6 +82,9 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
     /// <summary>充電しているか。<c>charging</c>（充電している）、<c>failed</c>（充電できていない）、<c>unknown</c>（わからないか、充電していない）。</summary>
     public string Charging { get; init; } = "unknown";
 
+    /// <summary>通信が切れているおそれがあるか（決めた時間、GET も通知も来ていない。新しい搬送を割り当てない）。</summary>
+    public bool ContactMaybeLost { get; init; }
+
     /// <summary>交通整理の AGV の様子と、配車の割り当て済みの搬送を、画面へ送る形にする。</summary>
     /// <param name="assignment">その AGV に割り当てている搬送。なければ null。</param>
     /// <param name="endpointName">受け渡しの相手の参照を、画面に出す名前にする（消耗品の管理が書き方を知っている）。</param>
@@ -105,6 +108,7 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
             Manual = ManualText(view.Manual),
             Waiting = AgvWaitingSnapshot.From(view.Waiting),
             Charging = ChargingText(view.Charging),
+            ContactMaybeLost = view.ContactMaybeLost,
         };
     }
 
@@ -123,7 +127,8 @@ internal sealed record AgvSnapshot(string SerialNumber, string? Panel, int? Head
         && TransportHidden == other.TransportHidden
         && Manual == other.Manual
         && Waiting == other.Waiting
-        && Charging == other.Charging;
+        && Charging == other.Charging
+        && ContactMaybeLost == other.ContactMaybeLost;
 
     public override int GetHashCode() => HashCode.Combine(SerialNumber, Panel, Heading, State, Control, CarrierMoving, BatteryPercent, Transport);
 
