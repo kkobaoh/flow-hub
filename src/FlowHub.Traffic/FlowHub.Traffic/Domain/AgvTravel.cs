@@ -67,15 +67,27 @@ internal sealed record NumbersRecounted(long LastIssued, long LastReceived) : Nu
 /// </remarks>
 /// <param name="firstNumber">最初に付けるコマンドの番号（再起動したら、保存しておいた続きの番号）。</param>
 /// <param name="turnGate">区間を渡す前に、その区間のパネルが自分の番かを確かめる（全台の計画の通る順番）。省略したら、いつも自分の番とする。</param>
-internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null)
+/// <param name="motionNumbersKept">区間の番号（動作コマンドの番号）を、直近から何個覚えるか（既定 1000。1 以上）。</param>
+internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservations, long firstNumber = 1, ITurnGate? turnGate = null, int motionNumbersKept = AgvTravel.DefaultMotionNumbersKept)
 {
+    /// <summary>区間の番号を、直近から覚える数の既定（docs/domain.md「動作コマンドの受信の確認」。2026-12-11 に決定）。</summary>
+    public const int DefaultMotionNumbersKept = 1000;
+
     private readonly ITurnGate _turnGate = turnGate ?? AlwaysMyTurn.Instance;
 
     private const long NoneReceived = -1;
 
     private readonly List<Outgoing> _outbox = [];
     private readonly List<TravelSection> _remainingSections = [];
-    private readonly HashSet<long> _motionNumbers = [];
+
+    /// <summary>覚えている区間の番号（直近の <see cref="MotionNumbersKept"/> 個。番号は付けた順に大きくなる）。</summary>
+    private readonly SortedSet<long> _motionNumbers = [];
+
+    /// <summary>忘れた区間の番号のうち、一番大きいもの（まだ忘れていなければ 0）。これ以下で覚えていない番号の通知は、古い通知として捨てる。</summary>
+    private long _forgottenUpTo;
+
+    /// <summary>区間の番号を、直近から何個覚えるか。</summary>
+    public int MotionNumbersKept { get; } = motionNumbersKept >= 1 ? motionNumbersKept : throw new ArgumentOutOfRangeException(nameof(motionNumbersKept));
 
     private long _nextNumber = firstNumber >= 1 ? firstNumber : throw new ArgumentOutOfRangeException(nameof(firstNumber));
     private ActiveMotion? _active;
@@ -165,13 +177,13 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         if (state.LastAccepted is { } last)
         {
             _lastAccepted = new StepCompletion(last.Number, last.Direction, last.Arrived);
-            _motionNumbers.Add(last.Number);
+            RememberMotion(last.Number);
             _nextNumber = Math.Max(_nextNumber, last.Number + 1);
         }
 
         if (state.Active is { } active)
         {
-            _motionNumbers.Add(active.Number);
+            RememberMotion(active.Number);
             _nextNumber = Math.Max(_nextNumber, active.Number + 1);
             _active = new ActiveMotion(active.Number, active.Section, [.. active.Remaining]);
             _outbox.Add(new Outgoing(new MotionCommand(active.Number, active.Section.Commands), active.Section) { HandedOut = true });
@@ -722,9 +734,16 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
     private NotificationOutcome OnStepCompleted(StepCompletion completion)
     {
         var number = completion.Number;
-        if (number <= 0 || number >= _nextNumber || !_motionNumbers.Contains(number))
+        if (number <= 0 || number >= _nextNumber)
         {
-            return NotificationOutcome.Rejected; // 送っていない番号、または動作コマンドでない番号
+            return NotificationOutcome.Rejected; // 送っていない番号
+        }
+
+        if (!_motionNumbers.Contains(number))
+        {
+            // 覚えている範囲より古い番号は、もう動作コマンドだったかわからないので、古い通知として捨てる（ログだけ）。
+            // 覚えている範囲の中なら、動作コマンドでない番号として受け付けない
+            return number <= _forgottenUpTo ? NotificationOutcome.IgnoredStale : NotificationOutcome.Rejected;
         }
 
         if (number < _staleBelow)
@@ -868,8 +887,20 @@ internal sealed class AgvTravel(AgvSerialNumber id, PanelReservations reservatio
         _remainingSections.RemoveAt(0);
 
         var command = (MotionCommand)Enqueue(number => new MotionCommand(number, section.Commands), section);
-        _motionNumbers.Add(command.Number);
+        RememberMotion(command.Number);
         _active = new ActiveMotion(command.Number, section, [.. section.Commands]);
+    }
+
+    /// <summary>区間の番号を覚える。覚える数を超えたら、一番古い番号を忘れる。</summary>
+    private void RememberMotion(long number)
+    {
+        _motionNumbers.Add(number);
+        while (_motionNumbers.Count > MotionNumbersKept)
+        {
+            var oldest = _motionNumbers.Min;
+            _motionNumbers.Remove(oldest);
+            _forgottenUpTo = Math.Max(_forgottenUpTo, oldest);
+        }
     }
 
     private AgvCommand Enqueue(Func<long, AgvCommand> create, TravelSection? section = null)

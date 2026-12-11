@@ -546,6 +546,7 @@ dotnet test --project tests/FlowHub.Traffic.Tests
 | `TrafficStoreTests` | AGV の種類と AGV の登録、コマンドの番号、コントロールステータスの保存。 |
 | `CommandNumberSaveTests` | 処理の中で番号が進んだ AGV すべてのぶん、コマンドの番号を保存すること。 |
 | `ContactLossTests` | 通信が切れているおそれの見張り（決めた時間、知らせは1回、また来たら解く、予約と行き先はそのまま）。 |
+| `MotionNumberMemoryTests` | 区間の番号を直近の 1000 個だけ覚え、それより古い番号の完了を古い通知として捨てること。 |
 | `TravelRestoreTests` | 再起動したとき、位置、予約、渡した区間を戻し、渡した区間を走り切れること。 |
 
 - `AgvLink`（公開の形との間の写し）と、未登録の AGV の登録は、Gateway のテスト（`tests/FlowHub.Gateway.Tests`）で確かめています。
