@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FlowHub.Map.Contracts;
 using FlowHub.Routing.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Domain;
 
 namespace FlowHub.Traffic.Application;
@@ -41,6 +42,7 @@ internal static class AgvTravelStateJson
             CarrierInFlight = state.Carrier.InFlight is { } inFlight ? AgvCommandDto.Of(inFlight) : null,
             CarrierToReissue = state.Carrier.ToReissue is { } reissue ? AgvCommandDto.Of(reissue) : null,
             Pending = [.. state.Pending.Select(PendingDto.Of)],
+            PendingControl = state.PendingControl?.ToString(),
         };
         return JsonSerializer.Serialize(dto, Options);
     }
@@ -66,7 +68,8 @@ internal static class AgvTravelStateJson
                 : null,
             new TravelStageState(dto.Halt is { } halt ? ParseEnum<TravelHalt>(halt) : TravelHalt.None, dto.AwaitingAlarmClear, dto.AwaitingPositionReset),
             new CarrierMemory(dto.Carrier is { } carrier ? ParseEnum<CarrierState>(carrier) : CarrierState.Raised, dto.CarrierInFlight?.ToCommand(), dto.CarrierToReissue?.ToCommand()),
-            dto.Pending is { } pending ? [.. pending.Select(p => p.ToPending())] : LegacyPending(active));
+            dto.Pending is { } pending ? [.. pending.Select(p => p.ToPending())] : LegacyPending(active),
+            dto.PendingControl is { } control ? ParseEnum<ControlStatus>(control) : null);
     }
 
     /// <summary>
@@ -110,6 +113,9 @@ internal static class AgvTravelStateJson
 
         /// <summary>待っているコマンド。ない（前の形）なら、<see cref="LegacyPending"/>。</summary>
         public List<PendingDto>? Pending { get; set; }
+
+        /// <summary>切り離しから切り替える先。ない（待っていない、または前の形）なら null。</summary>
+        public string? PendingControl { get; set; }
     }
 
     private sealed class PendingDto

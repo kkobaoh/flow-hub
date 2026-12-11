@@ -102,6 +102,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         foreach (var entry in _agvs.Values)
         {
             entry.ContactTimer?.Dispose();
+            entry.StopTimer?.Dispose();
         }
 
         _waitCycles.Dispose();
@@ -283,10 +284,16 @@ public sealed class TrafficService : ITrafficService, IDisposable
 
             if (_travels.LoadTravels().TryGetValue(id, out var saved))
             {
-                entry.Travel.Restore(AgvTravelStateJson.Read(saved));
+                entry.Restore(AgvTravelStateJson.Read(saved));
             }
 
             _agvs.Add(id, entry);
+
+            // 緊急停止中のまま戻したら、長引いたかを、起動した（登録した）時刻から数え直す（止まった時刻は残さない。2026-12-11 に決定）
+            if (entry.Travel.Status == AgvTravelStatus.EmergencyStopped)
+            {
+                StartStopTimer(entry);
+            }
 
             _unconfigured.Remove(id);
         }
@@ -1070,7 +1077,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         new(
             ReservedChargingPorts(),
             _agvs.ToDictionary(pair => pair.Key, pair => pair.Value.Travel.NextNumber),
-            _agvs.ToDictionary(pair => pair.Key, pair => pair.Value.Travel.Snapshot()));
+            _agvs.ToDictionary(pair => pair.Key, pair => pair.Value.Snapshot()));
 
     /// <summary>
     /// 処理のあとの後始末（ロックの中で呼ぶ）。ロックを取る入り口は、すべてここを通す。
@@ -1171,7 +1178,7 @@ public sealed class TrafficService : ITrafficService, IDisposable
         var changed = new Dictionary<AgvSerialNumber, string>();
         foreach (var (id, entry) in _agvs)
         {
-            var now = entry.Travel.Snapshot();
+            var now = entry.Snapshot();
             if (!start.Travels.TryGetValue(id, out var before) || before != now)
             {
                 changed[id] = AgvTravelStateJson.Write(now);

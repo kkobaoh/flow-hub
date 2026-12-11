@@ -15,6 +15,7 @@ namespace FlowHub.Traffic.Tests;
 public class AgvStateRestoreTests
 {
     private static readonly AgvSerialNumber Agv1 = new("AG0001");
+    private static readonly AgvSerialNumber Agv2 = new("AG0002");
     private static readonly CancellationToken None = CancellationToken.None;
 
     private static PanelId P(string id) => new(id);
@@ -26,8 +27,15 @@ public class AgvStateRestoreTests
 
         public InMemoryAgvTravelStore Travels { get; } = new();
 
+        /// <summary>コントロールステータスの保存場所（<see cref="StartWith"/> で使う）。</summary>
+        public InMemoryControlStatusStore Controls { get; } = new();
+
         public TrafficService Start() =>
             TrafficFactory.Create(map, new IgnoringPublisher(), TrafficFactory.Clock(), commandNumbers: Numbers, travels: Travels);
+
+        /// <summary>時計を指定し、コントロールステータスも残して起動する（AGV は登録しない）。</summary>
+        public TrafficService StartWith(TimeProvider clock) =>
+            TrafficFactory.Create(map, new IgnoringPublisher(), clock, commandNumbers: Numbers, controlStatuses: Controls, travels: Travels);
 
         /// <summary>再起動して、AG0001 を登録し直す。</summary>
         public TrafficService Restart()
@@ -253,5 +261,61 @@ public class AgvStateRestoreTests
         Assert.Equal(NotificationOutcome.Accepted, await after.HandleAlarmClearedAsync(Agv1, clear.Number, None));
 
         Assert.IsType<LowerCarrierCommand>(Assert.Single(await after.HandleCommandRequestAsync(Agv1, clear.Number, None)));
+    }
+
+    [Fact]
+    public async Task 緊急停止中のまま戻したAGVは起動した時刻から数えて長引いたら障害物にして計画を立て直す()
+    {
+        // AG0002（E）は緊急停止中のまま戻り、先に W への頼みを受ける。AG0001（N）は S へ向かうが、十字路は AG0002 の番なので待つ
+        var stores = Crossroads();
+        using (var before = stores.StartWith(TrafficFactory.Clock()))
+        {
+            await before.ReadyAgvAsync(Agv1, new Pose("N", 180));
+            await before.ReadyAgvAsync(Agv2, new Pose("E", 270));
+            await before.EmergencyStopAsync(Agv2, None);
+        }
+
+        var clock = TrafficFactory.Clock();
+        clock.Advance(TimeSpan.FromMinutes(10)); // 再起動まで時間がたっていても、起動した時刻から数える
+        using var after = stores.StartWith(clock);
+        after.RegisterAgv(Agv1, TrafficFactory.Motion);
+        after.RegisterAgv(Agv2, TrafficFactory.Motion);
+        Assert.Equal(AgvState.EmergencyStopped, after.GetAgv(Agv2).State);
+        var now = clock.GetUtcNow();
+        await after.MoveAgvAsync(Agv2, P("W"), MoveDeadline.At(now), "transport-2", None);
+        await after.MoveAgvAsync(Agv1, P("S"), MoveDeadline.At(now.AddMinutes(10)), "transport-1", None);
+
+        clock.Advance(TimeSpan.FromSeconds(59));
+        await after.WhenTimersIdleAsync();
+        var notYet = (await after.HandleCommandRequestAsync(Agv1, 1, None)).OfType<MotionCommand>().SingleOrDefault();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await after.WhenTimersIdleAsync();
+        var replanned = (await after.HandleCommandRequestAsync(Agv1, 1, None)).OfType<MotionCommand>().SingleOrDefault();
+
+        Assert.Null(notYet);
+        Assert.NotNull(replanned);
+    }
+
+    [Fact]
+    public async Task 切り離しから戻す位置リセットを待っている途中で再起動しても完了で戻す先へ切り替わる()
+    {
+        var stores = Crossroads();
+        PositionResetCommand reset;
+        using (var before = stores.StartWith(TrafficFactory.Clock()))
+        {
+            await before.ReadyAgvAsync(Agv1, new Pose("N", 180));
+            await before.ChangeControlStatusAsync(Agv1, ControlStatus.Locked, PositionReset.None, None);
+            await before.ChangeControlStatusAsync(Agv1, ControlStatus.Detached, PositionReset.None, None);
+            Assert.True(await before.ChangeControlStatusAsync(Agv1, ControlStatus.Manual, new PositionResetTo(P("E"), new Heading(270)), None));
+            reset = (await before.HandleCommandRequestAsync(Agv1, 1, None)).OfType<PositionResetCommand>().Single();
+        }
+
+        using var after = stores.StartWith(TrafficFactory.Clock());
+        after.RegisterAgv(Agv1, TrafficFactory.Motion);
+        Assert.Equal((ControlStatus.Detached, AgvState.ResettingPosition), (after.GetAgv(Agv1).Control, after.GetAgv(Agv1).State));
+
+        Assert.Equal(NotificationOutcome.Accepted, await after.HandlePositionResetCompletedAsync(Agv1, reset.Number, None));
+
+        Assert.Equal(ControlStatus.Manual, after.GetAgv(Agv1).Control);
     }
 }

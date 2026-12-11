@@ -32,8 +32,24 @@ internal class AgvOperation(AgvTravel travel, MotionProfile motion)
     /// <summary>最後の充電残量の通知で、AGV が知らせた充電しているか（メモリにだけ持つ）。</summary>
     public AgvChargingReport ChargingReport { get; set; }
 
-    /// <summary>切り離しから切り替える先。位置リセットの完了の通知を受けたら、これに切り替える。</summary>
+    /// <summary>切り離しから切り替える先。位置リセットの完了の通知を受けたら、これに切り替える。再起動しても残す（<see cref="Snapshot"/>）。</summary>
     public ControlStatus? PendingControl { get; set; }
+
+    // ---- 再起動しても戻す写し ----
+
+    /// <summary>
+    /// サーバーを再起動しても戻す写し。走行の写し（<see cref="AgvTravel.Snapshot"/>）に、切り離しから切り替える先（<see cref="PendingControl"/>）を足す
+    /// （docs/domain.md「サーバーを再起動したとき」。2026-12-11 に決定）。
+    /// </summary>
+    public AgvTravelState Snapshot() => Travel.Snapshot() with { PendingControl = PendingControl };
+
+    /// <summary>起動したときに、残しておいた写しを戻す（作った直後に1回だけ。<see cref="AgvTravel.Restore"/>）。切り離しから切り替える先も戻す。</summary>
+    public void Restore(AgvTravelState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        Travel.Restore(state);
+        PendingControl = state.PendingControl;
+    }
 
     /// <summary>今の一連の流れの ID（配車からの頼みに付いてきたもの）。</summary>
     public string? CorrelationId { get; set; }

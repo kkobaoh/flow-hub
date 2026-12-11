@@ -1,5 +1,6 @@
 using FlowHub.Map.Contracts;
 using FlowHub.Routing.Contracts;
+using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Traffic.Domain;
 
@@ -17,6 +18,7 @@ namespace FlowHub.Traffic.Domain;
 /// <param name="Stage">止まっているか（緊急停止中、異常）と、完了を待っているアラームクリア・位置リセット。</param>
 /// <param name="Carrier">キャリアの状態と、完了を待っている・渡し直すキャリアのコマンド。</param>
 /// <param name="Pending">待っているコマンド（まだ渡していないもの、渡したが受け取りを確かめていないもの。用意した順）。</param>
+/// <param name="PendingControl">切り離しから戻す位置リセットを待っているときの、戻す先（<see cref="AgvOperation.PendingControl"/>）。待っていなければ null。走行（<see cref="AgvTravel"/>）は持たず、<see cref="AgvOperation.Snapshot"/> が足す（2026-12-11 に決定）。</param>
 internal sealed record AgvTravelState(
     Pose? Position,
     IReadOnlyList<PanelId> Reserved,
@@ -25,7 +27,8 @@ internal sealed record AgvTravelState(
     CompletedStep? LastAccepted,
     TravelStageState Stage,
     CarrierMemory Carrier,
-    IReadOnlyList<PendingCommand> Pending)
+    IReadOnlyList<PendingCommand> Pending,
+    ControlStatus? PendingControl = null)
 {
     /// <summary>何も覚えていない（位置がわからない）。</summary>
     public static AgvTravelState Empty { get; } = new(null, [], null, 0, null, TravelStageState.Running, CarrierMemory.Raised, []);
@@ -33,9 +36,9 @@ internal sealed record AgvTravelState(
     public bool Equals(AgvTravelState? other) =>
         other is not null && Position == other.Position && Reserved.SequenceEqual(other.Reserved) && Active == other.Active
         && StaleBelow == other.StaleBelow && LastAccepted == other.LastAccepted
-        && Stage == other.Stage && Carrier == other.Carrier && Pending.SequenceEqual(other.Pending);
+        && Stage == other.Stage && Carrier == other.Carrier && Pending.SequenceEqual(other.Pending) && PendingControl == other.PendingControl;
 
-    public override int GetHashCode() => HashCode.Combine(Position, Reserved.Count, Active, StaleBelow, LastAccepted, Stage, Carrier, Pending.Count);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Position, Reserved.Count, Active, StaleBelow, LastAccepted, Stage, Carrier, Pending.Count), PendingControl);
 }
 
 /// <summary>渡した区間（AGV に渡した動作コマンド）と、まだ完了の通知を受けていない動作。</summary>
