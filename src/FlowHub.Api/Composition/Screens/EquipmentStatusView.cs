@@ -112,10 +112,15 @@ internal sealed record PlatePlaceView(int Place, IReadOnlyList<PlaceCountView> C
             })
         {
             Plate = PlacePlateView.From(line.Plate),
+            NeedsCheck = line.NeedsCheck,
         };
     }
 
-    public bool Equals(PlatePlaceView? other) => other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate;
+    /// <summary>「確かめてください」か（プレートが所在不明になった。人が確かめて解くまで、プレートを頼まない）。</summary>
+    public bool NeedsCheck { get; init; }
+
+    public bool Equals(PlatePlaceView? other) =>
+        other is not null && Place == other.Place && Priority == other.Priority && Counts.SequenceEqual(other.Counts) && Plate == other.Plate && NeedsCheck == other.NeedsCheck;
 
     public override int GetHashCode() => HashCode.Combine(Place, Priority);
 }

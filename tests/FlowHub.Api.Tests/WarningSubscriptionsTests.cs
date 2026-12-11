@@ -304,6 +304,17 @@ public class WarningSubscriptionsTests
     }
 
     [Fact]
+    public async Task 置き場所の確かめてくださいでプレートを頼めずに待っていることを画面で知らせる()
+    {
+        var (log, notice) = await PublishAsync(new PlateTransportWaiting(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, PlateWaitReason.PlaceNeedsCheck));
+
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Equal("プレートの搬送を頼めずに待っています", notice.Title);
+        Assert.Contains("所在不明", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("装置とストッカーの画面", notice.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 記録にないプレートの回収の指示を警告としてログに残し画面で知らせる()
     {
         var (log, notice) = await PublishAsync(new UnrecordedPlateReported(EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, Recorded: true, UnrecordedPlateReport.RecoveryInstruction));

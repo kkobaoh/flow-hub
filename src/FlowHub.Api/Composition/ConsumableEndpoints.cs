@@ -19,6 +19,7 @@ namespace FlowHub.Api.Composition;
 /// <remarks>
 /// 返す形は <c>{ "result": "…" }</c>。
 /// - ストッカーの設定（<c>POST /devices/{deviceId}/stocker-setting</c>）：<c>saved</c>、<c>exceedsSlots</c>（個数の合計がスロットの数を超えている。保存していない）。
+/// - 置き場所の「確かめてください」を解く（<c>POST /devices/{deviceId}/plate-places/{place}/resolve-check</c>）：<c>resolved</c>、<c>notNeedingCheck</c>（もう「確かめてください」ではない）。装置にない置き場所は 400、知らない装置は 404。
 /// - 出庫（<c>POST /consumables/{id}/ship</c>）：<c>requested</c>、<c>notAtStation</c>（ステーションにない）、<c>inAssignedTransport</c>（AGV を割り当て済みの、届ける搬送に入っている）。
 /// - 要確認を直す（<c>POST /consumables/{id}/correct</c>）：<c>corrected</c>、<c>notNeedingCheck</c>（もうステーションにある要確認の消耗品ではない）。
 /// - 指名（<c>POST /consumables/{id}/designate</c>、<c>{ "device": "…" }</c>）：<c>designated</c>、<c>notDesignatable</c>（ステーションにある、要確認でない新品で、予約も出庫の頼みも指名もないものではない）。
@@ -66,6 +67,26 @@ internal static partial class ConsumableEndpoints
                     StockerSettingResult.MixedKinds => "mixedKinds",
                     StockerSettingResult.ExceedsPlateCapacity => "exceedsPlateCapacity",
                     _ => throw new InvalidOperationException($"知らないストッカーの設定の結果です（{result}）。"),
+                };
+            });
+        });
+
+        // プレートの置き場所の「確かめてください」を解く（装置とストッカーの画面。パーミッションは在庫の手入力（修正）と同じ）
+        endpoints.MapGroup("/devices/{deviceId}/plate-places/{place:int}").RequirePage(PermissionName.ViewDevices).RequireScreenCommand(PermissionName.StockUpdate).MapPost("/resolve-check", (string deviceId, int place, CancellationToken cancellationToken) =>
+        {
+            if (consumables.Devices.All(d => d.Value != deviceId))
+            {
+                return Task.FromResult(Results.NotFound());
+            }
+
+            return RunAsync(logger, "置き場所の確かめてくださいを解く", $"{deviceId} の置き場所{place}", async () =>
+            {
+                var result = await consumables.ResolvePlaceCheckAsync(new DeviceSerialNumber(deviceId), place, cancellationToken).ConfigureAwait(false);
+                return result switch
+                {
+                    PlaceCheckResult.Resolved => "resolved",
+                    PlaceCheckResult.NotNeedingCheck => "notNeedingCheck",
+                    _ => throw new InvalidOperationException($"知らない確かめてくださいを解いた結果です（{result}）。"),
                 };
             });
         });

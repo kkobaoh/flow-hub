@@ -124,6 +124,79 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
             system.Consumables.ReadStatuses().Devices.Single().PlatePlaces);
     }
 
+    /// <summary>装置 AA0001 に置き場所を2枚にし、置き場所1を「確かめてください」にして DB に入れる。</summary>
+    private async Task SeedPlaceToCheckAsync()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var options = Database;
+        var devices = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        var store = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), devices, Token);
+        store.SaveDevice(new DeviceLayout(new DeviceSerialNumber("AA0001"), D, [2], PlatePlaces: 2));
+        store.SavePlatePlaceToCheck(new DeviceSerialNumber("AA0001"), 1);
+    }
+
+    [Fact]
+    public async Task 置き場所の確かめてくださいを解くのは在庫の手入力の修正のパーミッションがある人だけ()
+    {
+        await SeedPlaceToCheckAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        var csrf = await FormToken("/identity/user/session");
+        using var added = await Send("/identity/user/users", """{"userId":"viewer-user"}""", csrf);
+        added.EnsureSuccessStatusCode();
+        var issued = JsonNode.Parse(await added.Content.ReadAsStringAsync(Token))!["temporaryPassword"]!.GetValue<string>();
+        using var role = await Send("/identity/user/users/role", """{"userId":"viewer-user","roleId":"viewer"}""", csrf);
+        role.EnsureSuccessStatusCode();
+        using var logout = await Send("/identity/user/logout", "{}", csrf);
+        using var login = await Send("/identity/user/login", new JsonObject { ["userId"] = "viewer-user", ["password"] = issued }.ToJsonString(), await FormToken("/identity/user/form"));
+        login.EnsureSuccessStatusCode();
+        using var ready = await Send("/identity/user/initial-password", """{"password":"viewer-test-password"}""", await FormToken("/identity/user/session"));
+        ready.EnsureSuccessStatusCode();
+        var viewerToken = await FormToken("/identity/user/session");
+        var logins = _app!.Services.GetRequiredService<IUserLogins>();
+        var admin = Assert.IsType<UserLoginResult.Accepted>(
+            await logins.LoginAsync("screen", "screen-test-password", TimeProvider.System.GetUtcNow(), 5, TimeSpan.FromMinutes(15), Token));
+        const string path = "/devices/AA0001/plate-places/1/resolve-check";
+
+        using var denied = await Send(path, "{}", viewerToken);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(admin.Session, [new PermissionChange("viewer", "stockerSetting", true)], Token));
+        using var otherPermission = await Send(path, "{}", viewerToken);
+        Assert.Equal(SavePermissionsResult.Saved, await logins.SavePermissionsAsync(admin.Session, [new PermissionChange("viewer", "stockUpdate", true)], Token));
+        using var allowed = await Send(path, "{}", viewerToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, otherPermission.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.All(system.Consumables.ReadStatuses().Devices.Single().PlatePlaces, p => Assert.False(p.NeedsCheck));
+    }
+
+    [Fact]
+    public async Task 置き場所の確かめてくださいを解きもう解いていれば断り装置の様子に出す()
+    {
+        await SeedPlaceToCheckAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        const string path = "/devices/AA0001/plate-places/1/resolve-check";
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperateAsync(anonymous, path, "{}")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await OperateAsync(client, path, "{}")).Status); // CSRF トークンがない
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        var view = EquipmentStatusSnapshot.From(1, system.Consumables.ReadStatuses()).Devices.Single().PlatePlaces;
+        Assert.Equal([true, false], view.Select(p => p.NeedsCheck));
+
+        var resolved = await OperateAsync(client, path, "{}");
+        var again = await OperateAsync(client, path, "{}");
+        var noPlace = await OperateAsync(client, "/devices/AA0001/plate-places/3/resolve-check", "{}");
+        var unknownDevice = await OperateAsync(client, "/devices/JJ0001/plate-places/1/resolve-check", "{}");
+
+        Assert.Equal((HttpStatusCode.OK, "resolved"), resolved);
+        Assert.Equal((HttpStatusCode.OK, "notNeedingCheck"), again);
+        Assert.Equal(HttpStatusCode.BadRequest, noPlace.Status);
+        Assert.Equal(HttpStatusCode.NotFound, unknownDevice.Status);
+        Assert.All(system.Consumables.ReadStatuses().Devices.Single().PlatePlaces, p => Assert.False(p.NeedsCheck));
+    }
+
     [Fact]
     public async Task ステーションの消耗品の出庫を頼みステーションにないものは断る()
     {

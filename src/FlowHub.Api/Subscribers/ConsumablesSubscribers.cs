@@ -297,6 +297,7 @@ internal sealed partial class PlateTransportWaitingNotifier(ILogger<PlateTranspo
             PlateWaitReason.ReturnStationUnreachable => "回収するプレートを返すステーションに、どこも行けません。行けるようになるまで、回収を頼まずに待ちます。",
             PlateWaitReason.NoStationForKind => "回収するプレートの消耗品の種類を扱うステーションがなく、返すステーションを決められません。ステーションの扱う消耗品の種類を確かめてください。",
             PlateWaitReason.ItemsInProcessing => "回収するプレートから、加工部に取り込んでいる消耗品があります。すべてプレートに戻るまで、回収を頼まずに待ちます。",
+            PlateWaitReason.PlaceNeedsCheck => "この置き場所に届けるプレートが所在不明になりました。置き場所を確かめてください。装置とストッカーの画面で確かめたことにするまで、プレートを頼まずに待ちます。",
             _ => throw new InvalidOperationException($"知らない待っているわけです（{integrationEvent.Reason}）。"),
         };
         return notices.PostAsync(

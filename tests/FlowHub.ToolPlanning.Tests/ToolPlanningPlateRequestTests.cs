@@ -565,6 +565,36 @@ public class ToolPlanningPlateRequestTests
     }
 
     [Fact]
+    public async Task プレートの受け渡しの途中で中断した置き場所は人が解くまで頼まずに待っていることを1回知らせ解いたら頼む()
+    {
+        var publisher = new RecordingEvents();
+        var (f, request) = await RequestedAsync(publisher);
+        await f.Consumables.ReportPlateAnswerAsync(request, PlateAnswer.CanMake, None);
+        await f.Planning.ReplanAsync(None);
+        var delivery = Assert.Single(f.Dispatching.Orders).Id;
+        f.Dispatching.AssignAll();
+        var subscriptions = new EventSubscriptions();
+        var bus = new InProcessEventBus(subscriptions);
+        ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
+        await bus.PublishAsync(new TransferPermissionRequested(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, [PlateCargo.Of(request)], "station:S2", TransferSide.Load), None);
+        await bus.FlushAsync(None);
+
+        await f.Planning.OnTransportCanceledAsync(new TransportCanceled(EventMetadata.Start("test", f.Time), delivery, ConsumablesService.Requester, new AgvSerialNumber("AG0001"), Loaded: false, CargoLost: true), None);
+        await f.Planning.ReplanAsync(None);
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Single(f.Stations.PlateOrders); // 確かめてくださいの置き場所には、頼まない
+        var waiting = Assert.Single(publisher.Published.OfType<PlateTransportWaiting>());
+        Assert.Equal((Device, 1, PlateWaitReason.PlaceNeedsCheck), (waiting.Device, waiting.Place, waiting.Reason));
+
+        Assert.Equal(PlaceCheckResult.Resolved, await f.Consumables.ResolvePlaceCheckAsync(Device, 1, None));
+        await f.Planning.ReplanAsync(None);
+
+        Assert.Equal(2, f.Stations.PlateOrders.Count);
+        Assert.Equal((Device, 1), (f.Stations.PlateOrders[1].Order.Device, f.Stations.PlateOrders[1].Order.Place));
+    }
+
+    [Fact]
     public async Task 設定が変わったあとにできたプレートは同じ設定で空いているほかの置き場所へ届ける()
     {
         var (f, request) = await RequestedAsync(); // D1 の置き場所1に CA を1個

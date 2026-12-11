@@ -497,9 +497,15 @@ public sealed class ToolPlanningService(
     /// <summary>
     /// プレートの要る置き場所のプレートを、優先度の順（同じなら必要時刻の順）に、作れるステーションのうち選び方で選んだところへ頼む（同じ装置のぶんはまとめて）。
     /// どこでも作れなければ、1回知らせる。プレートを運ぶキャリアの種類を決めていなければ、頼まない。
+    /// 「確かめてください」の置き場所は、人が解くまで頼まず、待っていることを知らせる（2026-12-11 に決定）。
     /// </summary>
     private async Task RequestPlatesAsync(DistanceCache distances, OutboundCalls outbox, CancellationToken cancellationToken)
     {
+        foreach (var (device, place) in consumables.PlatePlacesAwaitingCheck())
+        {
+            await consumables.NotifyPlateWaitingAsync(device, place, PlateWaitReason.PlaceNeedsCheck, cancellationToken).ConfigureAwait(false);
+        }
+
         if (consumables.PlateCarrier is not PlateCarrierSet { Carrier: var carrier })
         {
             foreach (var waiting in consumables.PlateNeeds())
