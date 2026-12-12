@@ -44,7 +44,8 @@ type Dialog =
   | { readonly kind: 'reset'; readonly user: string }
   | { readonly kind: 'password'; readonly user: string; readonly password: string }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'role'; readonly target: Role | null }
+  // 変えるロールは ID（となくなったときの知らせに使う、開いたときの名前）だけ持ち、描くたびと送るときに今の一覧から引き直す
+  | { readonly kind: 'role'; readonly target: { readonly id: string; readonly name: string } | null }
   | { readonly kind: 'deleteRole'; readonly target: Role };
 
 
@@ -100,6 +101,11 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
   if (dialog?.kind === 'deleteRole' && deletingRole === null) {
     setDialog(null);
     setNotice(`${dialog.target.name} は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。`);
+  }
+  const editingRole = dialog?.kind === 'role' && dialog.target !== null ? (roles.find((r) => r.id === dialog.target?.id) ?? null) : null;
+  if (dialog?.kind === 'role' && dialog.target !== null && editingRole === null) {
+    setDialog(null);
+    setNotice(`${dialog.target.name} は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。`);
   }
   const noAdmin = blocked ?? 'ユーザーとロールの変更には管理者ロールが必要です。';
   const resetBlocked = !resetPassword ? noAdmin : issuing ? '仮のパスワードを作っています。' : null;
@@ -323,11 +329,11 @@ export function UsersPage(props: UsersPageProps | DirectoryProps) {
           </div>
         </FormDialog>
       )}
-      {dialog?.kind === 'role' && (
+      {dialog?.kind === 'role' && (dialog.target === null || editingRole !== null) && (
         <RoleDialog
-          target={dialog.target}
+          target={editingRole}
           roles={roles}
-          onSave={(role) => saveRole?.(dialog.target?.id ?? null, role)}
+          onSave={(role) => saveRole?.(editingRole?.id ?? null, role)}
           onCancel={close}
         />
       )}

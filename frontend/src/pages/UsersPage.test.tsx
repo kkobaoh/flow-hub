@@ -66,6 +66,18 @@ describe('UsersPage（ユーザーとロールの管理）', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('夜勤 は、もうありません（ほかの画面で消されたかもしれません）。消しませんでした。');
     expect(remove).not.toHaveBeenCalled();
   });
+  it('ロールを変える入力の画面を開いたあとに、ロールがなくなったら、送らずに閉じて知らせる', () => {
+    const onSaveRole = vi.fn();
+    const { container, rerender } = render(<UsersPage readOnly users={users} roles={roles} onSaveRole={onSaveRole} />);
+    click(tab(container, 'ロール'));
+    click(byText(row(container, '夜勤'), '変える'));
+    change(container.querySelector<HTMLInputElement>('[role="dialog"] input[aria-label="ロールの名前"]')!, '夜勤2');
+
+    rerender(<UsersPage readOnly users={users} roles={roles.filter((r) => r.id !== 'night')} onSaveRole={onSaveRole} />);
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('夜勤 は、もうありません（ほかの画面で消されたかもしれません）。変えませんでした。');
+    expect(onSaveRole).not.toHaveBeenCalled();
+  });
   it('保存済みの一覧から、選んだロールを新規ユーザーのデフォルトとして指定する', () => {
     const choose = vi.fn();
     const view = render(<UsersPage readOnly users={users} roles={roles} onMakeDefault={choose} />);
