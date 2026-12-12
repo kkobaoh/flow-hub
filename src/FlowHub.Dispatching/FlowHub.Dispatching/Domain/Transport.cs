@@ -335,6 +335,8 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
     /// <summary>
     /// AGV が異常になった。搬送を中断して知らせる。すでに中断していれば、何もしない（中断したときの段階と、受け渡しの途中で中断した覚えを残す）。
+    /// 受け渡しの許可を頼んだあとか、キャリアの上げ下げのコマンドを出したあとなら、積んだか降ろしたかわからないので
+    /// 「受け渡しの途中で中断した」にする（やり直せない。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
     /// </summary>
     public IReadOnlyList<TransportAction> Interrupt()
     {
@@ -343,28 +345,28 @@ internal sealed class Transport(TransportId id, TransportRequest request)
             return [];
         }
 
-        InterruptedAt = Stage;
-        _interruptedDuringTransfer = Stage is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination && !_commandDeferred;
-        Stage = TransportStage.Interrupted;
-        return [new NotifyInterrupted(Id)];
+        var duringTransfer = !_commandDeferred && (Stage is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination || IsCarrierStage(Stage));
+        return InterruptAt(duringTransfer);
     }
 
     /// <summary>
-    /// 緊急停止のあとの位置リセットで、交通整理が渡したキャリアの上げ下げを捨てた（位置リセットの完了で呼ぶ）。
+    /// 位置リセットで、交通整理が渡したキャリアの上げ下げを捨てた（緊急停止したかどうかによらず、位置リセットの完了で呼ぶ）。
     /// 上げ下げの段階で、そのコマンドを出していたら、積んだか降ろしたかわからないので「受け渡しの途中で中断した」にして知らせる
     /// （やり直せない。人が現物を確かめて取りやめる。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
     /// 上げ下げの段階でないか、コマンドを出さずにおいたなら、何もしない（一時停止を外せば、出さずにおいたコマンドを出す）。
     /// </summary>
-    public IReadOnlyList<TransportAction> OnCarrierCommandDiscarded()
-    {
-        if (_commandDeferred || Stage is not (TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination
-            or TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination or TransportStage.RaisingForRetry))
-        {
-            return [];
-        }
+    public IReadOnlyList<TransportAction> OnCarrierCommandDiscarded() =>
+        _commandDeferred || !IsCarrierStage(Stage) ? [] : InterruptAt(duringTransfer: true);
 
+    /// <summary>キャリアの上げ下げの段階か（やり直しのための上げと、搬送元でまだ何も積んでいない下げも含めて5つ）。</summary>
+    private static bool IsCarrierStage(TransportStage stage) =>
+        stage is TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination
+            or TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination or TransportStage.RaisingForRetry;
+
+    private IReadOnlyList<TransportAction> InterruptAt(bool duringTransfer)
+    {
         InterruptedAt = Stage;
-        _interruptedDuringTransfer = true;
+        _interruptedDuringTransfer = duringTransfer;
         Stage = TransportStage.Interrupted;
         return [new NotifyInterrupted(Id)];
     }

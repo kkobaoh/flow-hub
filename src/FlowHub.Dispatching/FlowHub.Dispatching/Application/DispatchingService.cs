@@ -604,15 +604,18 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// <summary>
     /// 位置リセットが済んだ。交通整理は位置リセットで緊急停止も解いているので、搬送の一時停止（緊急停止のわけ）を外す
     /// （中断していればコマンドは出さない。やり直したあとなら、出さずにおいた続きを出す）。
-    /// 緊急停止したときにキャリアの上げ下げの途中だったら、交通整理が上げ下げを捨てたので、受け渡しの途中で中断した搬送にする。
+    /// キャリアの上げ下げの途中だったら（緊急停止したかどうかによらず）、交通整理が位置リセットで上げ下げを捨てたので、受け渡しの途中で中断した搬送にする。
     /// </summary>
     internal Task OnAgvPositionResetCompletedAsync(AgvPositionResetCompleted reset, CancellationToken cancellationToken) =>
         RunAsync(async () =>
         {
-            if (Agv(reset.Agv).Active is { } transport && transport.IsPausedBy(PauseReason.AgvStopped))
+            if (Agv(reset.Agv).Active is { } transport)
             {
                 await ExecuteAsync(transport, transport.OnCarrierCommandDiscarded(), cancellationToken).ConfigureAwait(false);
-                await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.AgvStopped), cancellationToken).ConfigureAwait(false);
+                if (transport.IsPausedBy(PauseReason.AgvStopped))
+                {
+                    await ExecuteAsync(transport, TransportResumption.Resume(transport, PauseReason.AgvStopped), cancellationToken).ConfigureAwait(false);
+                }
             }
 
             if (Agv(reset.Agv).Charging.State == ChargingState.SeekingPort)

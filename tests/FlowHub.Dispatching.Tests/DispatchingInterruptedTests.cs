@@ -216,6 +216,56 @@ public class DispatchingInterruptedTests
         Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
     }
 
+    // ---- 緊急停止せずに位置リセットした・上げ下げの途中で異常になった（docs/domain.md「外部とのやり取りと、再起動の決まり」。2026-12-12 に決定） ----
+
+    [Fact]
+    public async Task キャリアを下げる途中で緊急停止せずに位置リセットしたら受け渡しの途中で中断したと知らせる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None); // キャリアを下げる（AGV に渡す前に位置リセットした）
+        traffic.SetAgv(S); // 位置リセットが済んで待機中（上げ下げは捨てた）
+
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Equal(id, Assert.Single(events.Of<TransportInterrupted>()).Transport);
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, await service.RetryInterruptedAsync(id, None));
+        await service.CancelInterruptedAsync(id, None);
+        var canceled = Assert.Single(events.Of<TransportCanceled>());
+        Assert.Equal((false, true), (canceled.Loaded, canceled.CargoLost)); // 人が現物を確かめる
+    }
+
+    [Fact]
+    public async Task 搬送元へ向かう途中で緊急停止せずに位置リセットしても搬送は中断しない()
+    {
+        var (service, traffic, events) = await Setup(A);
+        await service.RequestTransportAsync(Order(), None);
+        traffic.SetAgv(A);
+
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Empty(events.Of<TransportInterrupted>());
+        Assert.Equal(AssignedTransportStage.MovingToSource, Assert.Single(service.ListAssignments()).Stage);
+    }
+
+    [Fact]
+    public async Task キャリアを下げる途中で異常になったら受け渡しの途中で中断したと知らせてやり直せない()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None); // キャリアを下げる
+        await service.OnAgvFaultedAsync(new AgvFaulted(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false); // 位置リセットが済んで待機中
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Equal(id, Assert.Single(events.Of<TransportInterrupted>()).Transport); // 位置リセットで2回は知らせない
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, await service.RetryInterruptedAsync(id, None));
+        await service.CancelInterruptedAsync(id, None);
+        Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
+    }
+
     [Fact]
     public async Task キャリアを下げるコマンドを出す前に緊急停止していたら位置リセットのあとに下げる()
     {
