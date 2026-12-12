@@ -505,11 +505,15 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             if (ParkingPlanner.Choose(spots, panel => IsFree(id, panel), panel => Cost(id, panel)) is { } spot)
             {
                 taken.Add(spot);
-                await ParkAtAsync(id, spot, cancellationToken).ConfigureAwait(false);
-                continue;
+                if (await ParkAtAsync(id, spot, cancellationToken).ConfigureAwait(false) != MoveResult.NoRoute)
+                {
+                    continue;
+                }
+
+                taken.Remove(spot); // 経路がなくて向かわないので、ほかの AGV が使える
             }
 
-            // どこも空いていない：止まれる最初の位置で止めて、知らせる
+            // どこも空いていないか、止める先への経路がない：止まれる最初の位置で止めて、知らせる
             var stopsAt = ((KnownAgvPosition)views[id].StopsAt).Panel;
             await ParkAtAsync(id, stopsAt, cancellationToken).ConfigureAwait(false);
             await PublishAsync($"park:{id}", m => new NoParkingSpace(m, id), cancellationToken).ConfigureAwait(false);
@@ -519,10 +523,11 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// <summary>
     /// 停止にしたので、AGV を止める先へ動かす。搬送があれば、そこに着いた知らせを段階と合わないとしないように、止める先を覚えさせる。
     /// </summary>
-    private async Task ParkAtAsync(AgvSerialNumber id, PanelId spot, CancellationToken cancellationToken)
+    /// <returns>交通整理の移動の結果。</returns>
+    private async Task<MoveResult> ParkAtAsync(AgvSerialNumber id, PanelId spot, CancellationToken cancellationToken)
     {
         Agv(id).Active?.ParkAt(spot);
-        await _traffic.MoveAgvAsync(id, spot, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
+        return await _traffic.MoveAgvAsync(id, spot, MoveDeadline.None, $"park:{id}", cancellationToken).ConfigureAwait(false);
     }
 
     // ---- 交通整理からのイベント（購読者から呼ぶ） ----

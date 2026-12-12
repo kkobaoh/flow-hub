@@ -127,6 +127,35 @@ public class DispatchingParkingTests
     }
 
     [Fact]
+    public async Task 止める先への経路がなければその場で止めて知らせる()
+    {
+        var (service, traffic, events) = await Setup(Agv1);
+        traffic.Set(Agv1, A1, stopsAt: A2); // 走っていて、止まれる最初の位置は A2
+        traffic.NoRouteTo.Add((Agv1, CP));
+
+        await service.StopAsync(None);
+
+        Assert.Equal([CP, A2], ParkingOf(traffic, Agv1));
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<NoParkingSpace>()).Agv);
+    }
+
+    [Fact]
+    public async Task 経路がなくて使わなかった止める先はほかのAGVが使える()
+    {
+        var (service, traffic, events) = await Setup(Agv1, Agv2);
+        traffic.Costs[(Agv1, CP)] = TimeSpan.FromSeconds(1);
+        traffic.Costs[(Agv2, CP)] = TimeSpan.FromSeconds(5); // AG0001 が先に CP を選ぶ
+        traffic.NoRouteTo.Add((Agv1, CP));
+        traffic.Set(Agv1, A1, stopsAt: A2);
+
+        await service.StopAsync(None);
+
+        Assert.Equal([CP, A2], ParkingOf(traffic, Agv1));
+        Assert.Equal([CP], ParkingOf(traffic, Agv2)); // AG0001 が行けなかった CP は、空いたまま
+        Assert.Equal(Agv1, Assert.Single(events.Published.OfType<NoParkingSpace>()).Agv);
+    }
+
+    [Fact]
     public async Task ほかのAGVがいるパネルは空いていないとする()
     {
         var (service, traffic, _) = await Setup(Agv1, Agv2);

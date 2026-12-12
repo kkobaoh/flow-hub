@@ -49,6 +49,9 @@ internal sealed class FakeTraffic : ITrafficService
 
     public MoveResult NextMoveResult { get; set; } = MoveResult.Started;
 
+    /// <summary>動かそうとすると「経路がない」になる AGV と行き先（<see cref="NextMoveResult"/> より先に見る）。</summary>
+    public HashSet<(AgvSerialNumber Agv, PanelId To)> NoRouteTo { get; } = [];
+
     public List<(AgvSerialNumber Agv, PanelId To, string CorrelationId)> Moves { get; } = [];
 
     /// <summary>動かすときに渡された、搬送の必要時刻（Moves と同じ順）。</summary>
@@ -86,7 +89,7 @@ internal sealed class FakeTraffic : ITrafficService
         Moves.Add((id, destination, correlationId));
         NeededBys.Add(neededBy is MoveNeededBy deadline ? deadline.Time : null);
         Calls.Add($"move {destination}");
-        return Task.FromResult(NextMoveResult);
+        return Task.FromResult(NoRouteTo.Contains((id, destination)) ? MoveResult.NoRoute : NextMoveResult);
     }
 
     public Task LowerCarrierAsync(AgvSerialNumber id, string correlationId, CancellationToken cancellationToken)
