@@ -99,6 +99,43 @@ describe('ConsumablesPage（消耗品の検索と手入力）', () => {
     expect(handlers.onDelete).not.toHaveBeenCalled();
   });
 
+  it('記録を直す入力の画面を開いたあとに、記録がなくなったら、送らずに閉じて知らせる', () => {
+    const { container, rerender, ...handlers } = setup({ selected: base.id });
+    click(byText(container, '記録を直す'));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    rerender(
+      <ConsumablesPage records={records.slice(1)} selected={base.id} stations={['ST0001']} devices={demoDevices} varieties={['[品種A]']} permissions={initialRoles.保守} offline={false} historyStorage={null} {...handlers} />,
+    );
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[data-manual-notice]')?.textContent).toBe('T-0101 は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。直しませんでした。');
+    expect(handlers.onEdit).not.toHaveBeenCalled();
+  });
+
+  it('記録を直す入力の画面は、入れた値を残し、所在の候補は今の記録から引き直す', async () => {
+    const { container, rerender, ...handlers } = setup({ selected: base.id });
+    click(byText(container, '記録を直す'));
+    const dialog = () => container.querySelector('[role="dialog"]')!;
+    change(dialog().querySelector<HTMLSelectElement>('select[aria-label="品種"]')!, '[品種B]');
+
+    // 開いたあとに、ほかの画面でストッカー2 の 1 へ動かされた（空いていないので、今の所在として候補に入る）
+    const movedTo = { kind: 'slot', device: 'AA0001', stocker: 2, slot: 1 } as const;
+    rerender(
+      <ConsumablesPage records={[{ ...base, location: movedTo }, ...records.slice(1)]} selected={base.id} stations={['ST0001']} devices={demoDevices} varieties={['[品種A]', '[品種B]']} permissions={initialRoles.保守} offline={false} historyStorage={null} {...handlers} />,
+    );
+    const place = dialog().querySelector<HTMLSelectElement>('select[aria-label="所在"]')!;
+    expect(dialog().querySelector<HTMLSelectElement>('select[aria-label="品種"]')!.value).toBe('[品種B]');
+    expect([...place.options].map((o) => o.value)).toContain(JSON.stringify(movedTo));
+    change(place, JSON.stringify({ kind: 'station', station: 'ST0001' }));
+    await act(async () => {
+      click(byText(dialog(), '記録を保存する'));
+      await Promise.resolve();
+    });
+
+    expect(handlers.onEdit).toHaveBeenCalledWith({ id: 'T-0101', variety: '[品種B]', condition: '新品', location: { kind: 'station', station: 'ST0001' } });
+  });
+
   it('ID がぴったり合うものがあれば、すぐに開く', () => {
     const { container, onOpen } = setup();
 

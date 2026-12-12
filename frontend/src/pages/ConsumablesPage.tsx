@@ -74,8 +74,8 @@ const note = 'm-0 text-[13px] text-ink-muted';
 
 const MANUAL_OFFLINE = 'サーバーとつながっていないので、在庫の手入力はできません。';
 
-/** 消すときは ID だけ持ち、描くたびと送るときに今の記録から引き直す。 */
-type Dialog = { readonly kind: 'register' } | { readonly kind: 'edit'; readonly record: ConsumableRecord } | { readonly kind: 'delete'; readonly id: string };
+/** 直す・消すときは ID だけ持ち、描くたびと送るときに今の記録から引き直す（開いた時点の写しで送らない）。 */
+type Dialog = { readonly kind: 'register' } | { readonly kind: 'edit' | 'delete'; readonly id: string };
 
 /** 消耗品の検索と手入力（docs/screens.md の「5 消耗品の検索と手入力」）。1個の消耗品の所在と動きを見て、指名し、記録を直す。 */
 export function ConsumablesPage(props: ConsumablesPageProps) {
@@ -97,12 +97,14 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
       setSending(false);
     }
   };
-  const deleting = dialog?.kind === 'delete' ? (records.find((r) => r.id === dialog.id) ?? null) : null;
-  if (dialog?.kind === 'delete' && deleting === null) {
-    // 確かめているあいだに記録から消えた（ほかの人が消した、出庫した）。送らずに閉じて知らせる
+  const target = dialog === null || dialog.kind === 'register' ? null : (records.find((r) => r.id === dialog.id) ?? null);
+  if (dialog !== null && dialog.kind !== 'register' && target === null) {
+    // 確かめている・入れているあいだに記録から消えた（ほかの人が消した、出庫した）。送らずに閉じて知らせる
     setDialog(null);
-    setNotice(`${dialog.id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。消しませんでした。`);
+    setNotice(`${dialog.id} は、もう記録にありません（ほかの人が消したか、出庫したかもしれません）。${dialog.kind === 'delete' ? '消しませんでした。' : '直しませんでした。'}`);
   }
+  const deleting = dialog?.kind === 'delete' ? target : null;
+  const editing = dialog?.kind === 'edit' ? target : null;
   const deleteBlocked = deleting === null ? null : (editBlockedReason(deleting, permissions, 'stockDelete') ?? (props.offline ? MANUAL_OFFLINE : null));
 
   const submit = () => {
@@ -189,7 +191,7 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
             record={opened}
             {...props}
             manualSending={sending}
-            onEditRecord={() => setDialog({ kind: 'edit', record: opened })}
+            onEditRecord={() => setDialog({ kind: 'edit', id: opened.id })}
             onDeleteRecord={() => setDialog({ kind: 'delete', id: opened.id })}
           />
           <History id={opened.id} revision={JSON.stringify(opened)} onLoad={props.onLoadHistory} storage={props.historyStorage} />
@@ -212,14 +214,14 @@ export function ConsumablesPage(props: ConsumablesPageProps) {
           onCancel={() => setDialog(null)}
         />
       )}
-      {(dialog?.kind === 'register' || dialog?.kind === 'edit') && (
+      {(dialog?.kind === 'register' || editing !== null) && (
         <RecordDialog
-          record={dialog.kind === 'edit' ? dialog.record : null}
+          record={editing}
           existingIds={records.map((r) => r.id)}
-          locations={locationOptions(props.stations, props.devices, dialog.kind === 'edit' ? dialog.record.location : null)}
+          locations={locationOptions(props.stations, props.devices, editing === null ? null : editing.location)}
           varieties={props.varieties}
           onSave={(input) => {
-            const save = dialog.kind === 'edit' ? props.onEdit : props.onRegister;
+            const save = editing !== null ? props.onEdit : props.onRegister;
             setDialog(null);
             void send(() => save(input));
           }}
