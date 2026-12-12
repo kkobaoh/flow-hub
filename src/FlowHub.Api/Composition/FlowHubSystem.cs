@@ -268,7 +268,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         await OutdatedMapWarning.WarnAsync(map.CurrentVersion, map.CurrentProblems, notices, logger, cancellationToken).ConfigureAwait(false);
         if (settings.StartOnLaunch)
         {
-            await dispatching.StartAsync(cancellationToken).ConfigureAwait(false);
+            await LaunchStart.StartAsync(dispatching, notices, logger, cancellationToken).ConfigureAwait(false);
         }
 
         await system.AfterWorkAsync(cancellationToken).ConfigureAwait(false);

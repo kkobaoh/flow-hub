@@ -389,7 +389,7 @@ classDiagram
 | `Traffic:AgvEndpoints:CommandWait` | AGV がコマンドを取りに来たときに待つ時間 | 25秒 |
 | `Simulator:…` | 仮の相手の待ち時間（[FlowHub.Simulator](../FlowHub.Simulator/README.md) の表） | 表のとおり |
 | `InitialData:Path` | 開発用の初期データのファイル（アプリのフォルダーからの場所） | なし（入れない） |
-| `System:StartOnLaunch` | 起動したらすぐスタートにするか（開発用） | `false`（停止から始める） |
+| `System:StartOnLaunch` | 起動したらすぐスタートにするか（開発用）。マップが公開されていなくて断られたら、停止のまま、ログと画面（スタートのパーミッション）で「マップを公開してください」と知らせる（`LaunchStart`） | `false`（停止から始める） |
 | `Notifications:Capacity` | 画面のメッセージを、新しいほうから何件残すか | 200 |
 | `Map:MinimumCrossDistanceMm` | マップの検証で、十字の交点の間に求める最小の距離 | Map の既定 |
 | `Consumables:HistoryRetentionDays` | 消耗品のこれまでの動きを残す日数（1以上） | 365 |

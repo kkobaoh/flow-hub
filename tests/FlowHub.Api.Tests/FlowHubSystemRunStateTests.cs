@@ -17,6 +17,7 @@ using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Map.Infrastructure;
+using FlowHub.Notifications.Contracts;
 using FlowHub.Routing;
 using FlowHub.Routing.Contracts;
 using FlowHub.Traffic;
@@ -60,6 +61,18 @@ public sealed class FlowHubSystemRunStateTests : FlowHubSystemTestBase
         var system = await StartAsync(startOnLaunch: true);
 
         Assert.True(system.Dispatching.IsRunning);
+    }
+
+    [Fact]
+    public async Task 起動したらスタートする設定でもマップを公開していなければ停止のままにしてログと画面で知らせる()
+    {
+        var system = await StartAsync(startOnLaunch: true); // マップを公開していない
+
+        Assert.False(system.Dispatching.IsRunning);
+        var notice = Assert.Single(system.Notices.Recent, n => n.Title == "マップを公開してください");
+        Assert.Equal("起動したときにスタートする設定ですが、マップがまだ公開されていないので、スタートしていません。マップの編集で公開してからスタートしてください。", notice.Detail);
+        Assert.Equal(NoticeAudience.WithPermission(PermissionName.SystemStart), notice.Audience);
+        Assert.Contains(_logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("マップがまだ公開されていない", StringComparison.Ordinal));
     }
 
     [Fact]
