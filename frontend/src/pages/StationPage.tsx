@@ -60,7 +60,8 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   const [shipping, setShipping] = useState<StationItem | null>(null);
   // 直す消耗品は ID だけ持ち、描くたびと送るときに今の様子から引き直す（開いた時点の写しで送らない）
   const [fixing, setFixing] = useState<string | null>(null);
-  const [resetting, setResetting] = useState<StockSummary | null>(null);
+  // 待ちを 0 に戻す品種も名前だけ持ち、描くたびと送るときに今の待ちの数を引き直す
+  const [resetting, setResetting] = useState<string | null>(null);
   // 送って結果を待っているあいだは、ほかの操作も押せなくする。断られたら、理由を操作した一覧の上に出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ readonly area: NoticeArea; readonly text: string } | null>(null);
@@ -102,6 +103,12 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
     setNotice({ area: 'items', text: `${fixing} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。` });
   }
   const shipBlocked = shippingNow === null ? null : (fixBlocked ?? shipBlockedReason(shippingNow, permissions) ?? (sending ? '送って、結果を待っています。' : null));
+  const resettingNow: StockSummary | null = resetting === null ? null : (waiting.find((s) => s.variety === resetting) ?? null);
+  if (resetting !== null && resettingNow === null) {
+    setResetting(null);
+    setNotice({ area: 'summary', text: `${resetting} の補充の待ちは、もうありません（補充が入ったか、ほかの画面で 0 に戻したかもしれません）。0 に戻しませんでした。` });
+  }
+  const resetDialogBlocked = resettingNow === null ? null : (resetBlocked ?? (sending ? '送って、結果を待っています。' : null));
 
   return (
     <>
@@ -168,7 +175,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
             <p className="m-0 text-sm text-ink-muted">頼んだ補充が届かないとわかったら、その品種の待ちを 0 に戻せます。戻すと、次の判断で、足りない数をまた頼みます。</p>
             <div className="flex flex-wrap gap-2">
               {waiting.map((s) => (
-                <button key={s.variety} type="button" disabled={resetBlocked !== null || sending} onClick={() => setResetting(s)} className={plainButton}>
+                <button key={s.variety} type="button" disabled={resetBlocked !== null || sending} onClick={() => setResetting(s.variety)} className={plainButton}>
                   {s.variety} の補充の待ち（{s.replenishWaiting}個）を 0 に戻す
                 </button>
               ))}
@@ -294,14 +301,16 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           onCancel={() => setFixing(null)}
         />
       )}
-      {resetting !== null && (
+      {resettingNow !== null && (
         <ConfirmDialog
-          title={`${resetting.variety} の補充の待ちを 0 に戻しますか？`}
-          body={`補充を頼んで、まだ入っていない数（${resetting.replenishWaiting}個）を 0 に戻します。頼んだ補充が届かないとわかったときに使います。戻すと、次の判断で、足りない数をまた頼みます。`}
+          title={`${resettingNow.variety} の補充の待ちを 0 に戻しますか？`}
+          body={`補充を頼んで、まだ入っていない数（${resettingNow.replenishWaiting}個）を 0 に戻します。頼んだ補充が届かないとわかったときに使います。戻すと、次の判断で、足りない数をまた頼みます。`}
           confirmLabel="0 に戻す"
           tone="neutral"
+          blocked={resetDialogBlocked}
           onConfirm={() => {
-            const variety = resetting.variety;
+            if (resetDialogBlocked !== null) return;
+            const variety = resettingNow.variety;
             setResetting(null);
             void send('summary', () => onResetReplenishment(variety));
           }}

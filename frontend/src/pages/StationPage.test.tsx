@@ -95,6 +95,49 @@ describe('StationPage（ステーションの在庫）', () => {
     expect(summary(container).querySelector('[role="alert"]')?.textContent).toBe('その品種の補充を待っていないので、0 に戻しませんでした。');
   });
 
+  it('補充の待ちを 0 に戻すのを確かめているあいだも、待ちの数を今の様子から引き直し、つながりが切れたら押せなくする', () => {
+    const { container, rerender, onResetReplenishment } = setup({ permissions: initialRoles.管理者 });
+    click(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す'));
+    const page = (o: Partial<StationPageProps>) => (
+      <StationPage stations={[st1]} selected={null} varieties={[]} permissions={initialRoles.管理者} offline={false} onSelect={() => {}} onShip={async () => null} onFix={async () => null} onResetReplenishment={onResetReplenishment} {...o} />
+    );
+
+    rerender(page({ stations: [{ ...st1, summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 5 }] }] }));
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain('（5個）');
+
+    rerender(page({ offline: true }));
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(byText(dialog, '0 に戻す').disabled).toBe(true);
+    expect(dialog.textContent).toContain('サーバーとつながっていない');
+    click(byText(dialog, '0 に戻す'));
+    expect(onResetReplenishment).not.toHaveBeenCalled();
+  });
+
+  it('補充の待ちを 0 に戻すのを確かめているあいだに、待ちがなくなったら、送らずに閉じて知らせる', () => {
+    const { container, rerender, onResetReplenishment } = setup({ permissions: initialRoles.管理者 });
+    click(byText(summary(container), '[品種A] の補充の待ち（2個）を 0 に戻す'));
+
+    rerender(
+      <StationPage
+        stations={[{ ...st1, summary: [{ variety: '[品種A]', available: 3, reserved: 1, replenishWaiting: 0 }] }]}
+        selected={null}
+        varieties={[]}
+        permissions={initialRoles.管理者}
+        offline={false}
+        onSelect={() => {}}
+        onShip={async () => null}
+        onFix={async () => null}
+        onResetReplenishment={onResetReplenishment}
+      />,
+    );
+
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(summary(container).querySelector('[role="alert"]')?.textContent).toBe(
+      '[品種A] の補充の待ちは、もうありません（補充が入ったか、ほかの画面で 0 に戻したかもしれません）。0 に戻しませんでした。',
+    );
+    expect(onResetReplenishment).not.toHaveBeenCalled();
+  });
+
   it('補充を待っていない品種には、0 に戻すボタンを出さない', () => {
     const waitingNone: StationInventory = { ...st1, summary: [{ variety: '[品種A]', available: 1, reserved: 1, replenishWaiting: 0 }] };
     const { container } = setup({ permissions: initialRoles.管理者, stations: [waitingNone] });
