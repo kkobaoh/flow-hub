@@ -152,6 +152,20 @@ describe('StationPage（ステーションの在庫）', () => {
     expect(onShip).not.toHaveBeenCalled();
   });
 
+  it('要確認の消耗品を直す入力の画面を開いたあとに、消耗品がなくなったら、送らずに閉じて知らせる', () => {
+    const { container, rerender, onShip, onFix } = setup();
+    click(byText([...container.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('X-9001'))!, '確かめて直す'));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    rerender(
+      <StationPage stations={[{ ...st1, items: st1.items.filter((i) => i.id !== 'X-9001') }]} selected={null} varieties={[]} permissions={initialRoles.運用} offline={false} onSelect={() => {}} onShip={onShip} onFix={onFix} onResetReplenishment={async () => null} />,
+    );
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('X-9001 は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。');
+    expect(onFix).not.toHaveBeenCalled();
+  });
+
   it('届ける予約が付いているものは、届け先を出し、出庫は送ってサーバーが断ったら理由を出す', async () => {
     const onShip = vi.fn<StationPageProps['onShip']>().mockResolvedValue('届ける搬送に AGV を割り当て済みなので、出庫できませんでした。');
     const { container } = setup({ onShip });

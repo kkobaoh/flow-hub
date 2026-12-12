@@ -58,7 +58,8 @@ function chooseStation(stations: readonly StationInventory[], wanted: string | n
 export function StationPage({ stations, selected, varieties, permissions, offline, onSelect, onShip, onFix, onResetReplenishment }: StationPageProps) {
   const [checkOnly, setCheckOnly] = useState(false);
   const [shipping, setShipping] = useState<StationItem | null>(null);
-  const [fixing, setFixing] = useState<StationItem | null>(null);
+  // 直す消耗品は ID だけ持ち、描くたびと送るときに今の様子から引き直す（開いた時点の写しで送らない）
+  const [fixing, setFixing] = useState<string | null>(null);
   const [resetting, setResetting] = useState<StockSummary | null>(null);
   // 送って結果を待っているあいだは、ほかの操作も押せなくする。断られたら、理由を操作した一覧の上に出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
@@ -94,6 +95,11 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
   if (shipping !== null && shippingNow === null) {
     setShipping(null);
     setNotice({ area: 'items', text: `${shipping.id} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。出庫しませんでした。` });
+  }
+  const fixingNow = fixing === null ? null : (station.items.find((i) => i.id === fixing) ?? null);
+  if (fixing !== null && fixingNow === null) {
+    setFixing(null);
+    setNotice({ area: 'items', text: `${fixing} は、もうこのステーションにありません（ほかの画面で出庫したか、運ばれたかもしれません）。直しませんでした。` });
   }
   const shipBlocked = shippingNow === null ? null : (fixBlocked ?? shipBlockedReason(shippingNow, permissions) ?? (sending ? '送って、結果を待っています。' : null));
 
@@ -241,7 +247,7 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
                       <td className="px-3 py-1.5">
                         <div className="flex justify-end gap-2">
                           {check && (
-                            <button type="button" disabled={fixBlocked !== null || sending} onClick={() => setFixing(i)} className={darkButton}>
+                            <button type="button" disabled={fixBlocked !== null || sending} onClick={() => setFixing(i.id)} className={darkButton}>
                               確かめて直す
                             </button>
                           )}
@@ -276,12 +282,12 @@ export function StationPage({ stations, selected, varieties, permissions, offlin
           onCancel={() => setShipping(null)}
         />
       )}
-      {fixing !== null && (
+      {fixingNow !== null && (
         <FixDialog
-          item={fixing}
+          item={fixingNow}
           varieties={varieties}
           onSave={(fix) => {
-            const item = fixing.id;
+            const item = fixingNow.id;
             setFixing(null);
             void send('items', () => onFix(station.id, item, fix));
           }}
