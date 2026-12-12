@@ -468,7 +468,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             options.LongPolling.PollTimeout = TimeSpan.FromSeconds(15);
         }).RequireAuthorization(UserLoginEndpoints.Ready);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
-        UserLoginEndpoints.Map(app, _timeProvider);
+        UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices));
         app.MapSystemEndpoints(Dispatching);
         app.MapMessageEndpoints(SeenMarks);

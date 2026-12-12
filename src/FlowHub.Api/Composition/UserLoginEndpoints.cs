@@ -6,6 +6,7 @@ using FlowHub.Identity.Infrastructure;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using FlowHub.Notifications.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -140,7 +141,7 @@ internal static class UserLoginEndpoints
         });
     }
 
-    internal static void Map(WebApplication app, TimeProvider clock)
+    internal static void Map(WebApplication app, TimeProvider clock, INoticeBoard notices, ILogger logger)
     {
         var limit = app.Configuration.GetValue("Identity:LoginFailureLimit", 5);
         var duration = app.Configuration.GetValue("Identity:LockDuration", TimeSpan.FromMinutes(15));
@@ -153,6 +154,11 @@ internal static class UserLoginEndpoints
                 await context.AuthenticateAsync(Scheme).ConfigureAwait(false);
             await next(context).ConfigureAwait(false);
         });
+
+        // 保存したロールを持つ利用者の画面とのつながりを切る（保存したあとに呼ぶ）。切れなくても、保存は済んでいるので「保存した」を返す
+        Task DisconnectRolesAsync(IUserLogins store, ScreenConnections screens, IReadOnlyCollection<string> roleIds, CancellationToken token) =>
+            RoleScreenDisconnection.DisconnectRolesAsync(t => store.ListAsync(clock.GetUtcNow(), t), screens, roleIds, notices, logger, token);
+
         var group = app.MapGroup("/identity/user");
         group.MapGet("/form", (HttpContext context, IAntiforgery csrf) =>
             Results.Ok(new { requestToken = csrf.GetAndStoreTokens(context).RequestToken }));
@@ -244,7 +250,7 @@ internal static class UserLoginEndpoints
             if (!await csrf.IsRequestValidAsync(context).ConfigureAwait(false)) return Results.BadRequest();
             var result = await store.SavePermissionsAsync(ReadTicket(context.User)!, changes, token).ConfigureAwait(false);
             if (result == SavePermissionsResult.Saved)
-                await DisconnectRolesAsync(store, screens, [.. changes.Select(c => c.RoleId)], clock, token).ConfigureAwait(false);
+                await DisconnectRolesAsync(store, screens, [.. changes.Select(c => c.RoleId)], token).ConfigureAwait(false);
             return result switch
             {
                 SavePermissionsResult.Saved => Results.NoContent(),
@@ -267,7 +273,7 @@ internal static class UserLoginEndpoints
                 token).ConfigureAwait(false);
             // 新しいロールには、まだだれもいない
             if (result == SaveRoleResult.Saved && request.RoleId is { } saved)
-                await DisconnectRolesAsync(store, screens, [saved], clock, token).ConfigureAwait(false);
+                await DisconnectRolesAsync(store, screens, [saved], token).ConfigureAwait(false);
             return result switch
             {
                 SaveRoleResult.Saved => Results.NoContent(),
@@ -375,16 +381,6 @@ internal static class UserLoginEndpoints
     }
 
     private const string SessionClaim = "session";
-
-    /// <summary>
-    /// 保存したロールを持つ利用者の画面とのつながりを切る（保存したあとに呼ぶ）。画面はつなぎ直して、パーミッションを読み直す
-    /// （古い様子を「今」として出し続けないため。docs/screens.md「共通の認可規則」）。
-    /// </summary>
-    private static async Task DisconnectRolesAsync(IUserLogins store, ScreenConnections screens, IReadOnlyCollection<string> roleIds, TimeProvider clock, CancellationToken token)
-    {
-        var users = await store.ListAsync(clock.GetUtcNow(), token).ConfigureAwait(false);
-        screens.Disconnect(users.Where(u => roleIds.Contains(u.Role)).Select(u => u.Id).ToHashSet(StringComparer.Ordinal));
-    }
 
     private static async Task<IResult> SignInAsync(HttpContext context, UserSession session, IUserLogins store, TimeProvider clock, CancellationToken token)
     {
