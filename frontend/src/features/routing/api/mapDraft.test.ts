@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { heading, panelId } from '../model';
 import type { MapDraft } from '../mapEdit';
-import { carrierHeightNotice, saveCarrierHeight, loadMapDraft, mapPublishNotice, parseMapDraft, publishMapDraft, saveMapDraft, toWireDraft, VALIDATION_FAILED, validateMapDraft } from './mapDraft';
+import { invalidText, notFoundText } from '../../../shared/api/postCommand';
+import { carrierHeightNotice, saveCarrierHeight, loadMapDraft, mapDraftNotice, mapPublishNotice, parseMapDraft, publishMapDraft, saveMapDraft, toWireDraft, VALIDATION_FAILED, validateMapDraft } from './mapDraft';
 
 const wireDraft = {
   panelSizeMm: 1000,
@@ -190,5 +191,29 @@ describe('loadMapDraft と saveMapDraft', () => {
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'stale', revision: 5 });
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'forbidden' });
     expect(await saveMapDraft('', 3, draft, 1000)).toEqual({ result: 'failed' });
+  });
+
+  it.each([
+    [400, 'invalid', invalidText()],
+    [404, 'notFound', null],
+  ] as const)('4つの送り口は、%i で断られたら「応答がない」とせず、そのわけの文にする', async (status, rejection, invalid) => {
+    const fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/identity/user/session') ? Response.json({ requestToken: 'csrf' }) : Response.json({ result: 'invalid', height: null, problems: [], agvs: [], version: 0, revision: 0 }, { status })),
+    );
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const height = await saveCarrierHeight('', 'D1', -1, 1000);
+    const saved = await saveMapDraft('', 3, draft, 1000);
+    const published = await publishMapDraft('', 3, draft, 1000);
+    const problems = await validateMapDraft('', draft, 1000);
+
+    expect(height).toEqual({ result: rejection });
+    expect(saved).toEqual({ result: rejection });
+    expect(published).toEqual({ result: rejection });
+    expect(carrierHeightNotice('D1', height)).toBe(invalid ?? notFoundText('パネル D1 ', '公開中の版が変わったかもしれません。'));
+    expect(mapDraftNotice(saved)).toBe(invalid ?? notFoundText('マップの下書き'));
+    expect(mapPublishNotice(published)).toBe(invalid ?? notFoundText('マップの下書き'));
+    expect(problems).toEqual([invalid ?? notFoundText('マップの下書き')]);
   });
 });

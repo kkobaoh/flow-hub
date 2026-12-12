@@ -1,5 +1,5 @@
 import { screenFetch } from '../../../shared/api/screenSession';
-import { postWithSession } from '../../../shared/api/postCommand';
+import { invalidText, notFoundText, sendPost, type Rejection } from '../../../shared/api/postCommand';
 import type { Rect } from '../drawing';
 import type { MapDraft } from '../mapEdit';
 import { heading, panelId, type Connection, type Panel, type PanelType } from '../model';
@@ -25,17 +25,22 @@ export interface CarrierHeight {
   readonly at: Date;
 }
 
-/** キャリアの高さを入れた結果。saved なら、今の設定（空にしたら null）も返す。 */
+/** キャリアの高さを入れた結果。saved なら、今の設定（空にしたら null）も返す。断られたら、そのわけ（Rejection）。 */
 export type CarrierHeightOutcome =
   | { readonly result: 'saved'; readonly height: CarrierHeight | null }
-  | { readonly result: 'notTransferPanel' | 'noMap' | 'forbidden' | 'failed' };
+  | { readonly result: 'notTransferPanel' | 'noMap' | 'failed' | Rejection };
 
-/** 下書きを保存した結果。stale は、読んだあとにほかの人が保存したか公開した（保存していない）。 */
-export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly revision: number } | { readonly result: 'failed' } | { readonly result: 'forbidden' };
+/** 下書きを保存した結果。stale は、読んだあとにほかの人が保存したか公開した（保存していない）。断られたら、そのわけ（Rejection）。 */
+export type MapDraftSaveOutcome = { readonly result: 'saved' | 'stale'; readonly revision: number } | { readonly result: 'failed' | Rejection };
+
+/** 下書きの窓口（保存、検証、公開）が知らない相手（404）で断ったときの文。 */
+const UNKNOWN_DRAFT = notFoundText('マップの下書き');
 
 const PANEL_TYPES: ReadonlySet<string> = new Set<PanelType>(['Normal', 'Transfer', 'Standby', 'SpecialTransfer']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
 
 function int(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value)) {
@@ -84,11 +89,9 @@ function parseHeight(value: Record<string, unknown>): CarrierHeight {
   return { heightMm: int(value.heightMm, 'キャリアの高さ'), source: value.source, at };
 }
 
-/** キャリアの高さを入れる（null で設定なしにする。すぐ使う）。応答がなければ failed（やり直さない）。 */
+/** キャリアの高さを入れる（null で設定なしにする。すぐ使う）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
 export async function saveCarrierHeight(baseUrl: string, panel: string, heightMm: number | null, timeoutMs: number): Promise<CarrierHeightOutcome> {
-  try {
-    const response = await postWithSession(baseUrl, `/map/carrier-heights/${encodeURIComponent(panel)}`, timeoutMs, { heightMm });
-    if (response.status === 403) return { result: 'forbidden' };
+  const outcome = await sendPost<CarrierHeightOutcome>(baseUrl, `/map/carrier-heights/${encodeURIComponent(panel)}`, timeoutMs, { heightMm }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body)) {
       if (body.result === 'saved') {
@@ -99,11 +102,9 @@ export async function saveCarrierHeight(baseUrl: string, panel: string, heightMm
       }
     }
     console.warn(`キャリアの高さを保存できませんでした（${response.status}）。`);
-    return { result: 'failed' };
-  } catch (error) {
-    console.warn('キャリアの高さを保存できませんでした。', error);
-    return { result: 'failed' };
-  }
+    return 'failed';
+  });
+  return typeof outcome === 'string' ? { result: outcome } : outcome;
 }
 
 /** 画面に出す、キャリアの高さの結果の知らせ（保存できたら null）。 */
@@ -117,6 +118,10 @@ export function carrierHeightNotice(panel: string, outcome: CarrierHeightOutcome
       return `${panel} は、公開中の版の受け渡しパネルではないので、保存しませんでした。`;
     case 'noMap':
       return 'まだマップを公開していないので、保存しませんでした。';
+    case 'invalid':
+      return invalidText();
+    case 'notFound':
+      return notFoundText(`パネル ${panel} `, '公開中の版が変わったかもしれません。');
     case 'failed':
       return 'キャリアの高さを保存できませんでした。サーバーから応答がありません。もう一度保存してください。';
     default:
@@ -207,40 +212,46 @@ export async function loadMapDraft(baseUrl: string, timeoutMs: number): Promise<
 
 const SAVE_RESULTS: ReadonlySet<'saved' | 'stale'> = new Set(['saved', 'stale'] as const);
 
-/** 下書きを保存する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。 */
+/** 下書きを保存する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
 export async function saveMapDraft(baseUrl: string, revision: number, draft: MapDraft, timeoutMs: number): Promise<MapDraftSaveOutcome> {
-  try {
-    const response = await postWithSession(baseUrl, '/map/draft', timeoutMs, { revision, draft: toWireDraft(draft) });
-    if (response.status === 403) return { result: 'forbidden' };
+  const outcome = await sendPost<MapDraftSaveOutcome>(baseUrl, '/map/draft', timeoutMs, { revision, draft: toWireDraft(draft) }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
     if (isRecord(body) && typeof body.result === 'string' && (SAVE_RESULTS as ReadonlySet<string>).has(body.result) && typeof body.revision === 'number') {
       return { result: body.result as 'saved' | 'stale', revision: body.revision };
     }
     console.warn(`マップの下書きを保存できませんでした（${response.status}）。`);
-    return { result: 'failed' };
-  } catch (error) {
-    console.warn('マップの下書きを保存できませんでした。', error);
-    return { result: 'failed' };
-  }
+    return 'failed';
+  });
+  return typeof outcome === 'string' ? { result: outcome } : outcome;
 }
 
 /** 検証できなかったとき（応答がない、思わない応答）に、問題の代わりに出す文。公開できないようにするため、問題として扱う。 */
 export const VALIDATION_FAILED = '検証できませんでした。サーバーから応答がありません。もう一度確かめてください。';
 
-/** 下書きをサーバーで検証し、見つかった問題を返す（保存はしない）。検証できなければ、そのことを問題として返す（やり直さない）。 */
+/**
+ * 下書きをサーバーで検証し、見つかった問題を返す（保存はしない）。検証できなければ、そのことを問題として返す（やり直さない）。
+ * 断られたら、そのわけの文を問題として返す（公開できないようにするため）。
+ */
 export async function validateMapDraft(baseUrl: string, draft: MapDraft, timeoutMs: number): Promise<readonly string[]> {
-  try {
-    const response = await postWithSession(baseUrl, '/map/draft/validate', timeoutMs, { draft: toWireDraft(draft) });
-    if (response.status === 403) return ['マップを検証する権限がありません。'];
+  const outcome = await sendPost<readonly string[]>(baseUrl, '/map/draft/validate', timeoutMs, { draft: toWireDraft(draft) }, async (response) => {
     const body: unknown = response.ok ? await response.json() : null;
-    if (isRecord(body) && Array.isArray(body.problems) && body.problems.every((p) => typeof p === 'string')) {
-      return body.problems as string[];
+    if (isRecord(body) && strings(body.problems)) {
+      return body.problems;
     }
     console.warn(`マップの下書きを検証できませんでした（${response.status}）。`);
-    return [VALIDATION_FAILED];
-  } catch (error) {
-    console.warn('マップの下書きを検証できませんでした。', error);
-    return [VALIDATION_FAILED];
+    return 'failed';
+  });
+  switch (outcome) {
+    case 'forbidden':
+      return ['マップを検証する権限がありません。'];
+    case 'invalid':
+      return [invalidText()];
+    case 'notFound':
+      return [UNKNOWN_DRAFT];
+    case 'failed':
+      return [VALIDATION_FAILED];
+    default:
+      return outcome;
   }
 }
 
@@ -252,40 +263,38 @@ export async function validateMapDraft(baseUrl: string, draft: MapDraft, timeout
  */
 export type MapPublishOutcome =
   | { readonly result: 'published'; readonly version: number; readonly agvs: readonly string[] }
-  | { readonly result: 'noSavedDraft' | 'stale' | 'running' | 'failed' | 'forbidden' }
+  | { readonly result: 'noSavedDraft' | 'stale' | 'running' | 'failed' | Rejection }
   | { readonly result: 'agvMoving'; readonly agvs: readonly string[] }
   | { readonly result: 'problems'; readonly problems: readonly string[] };
 
-const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
-
-/** 下書きを公開する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。 */
+/** 下書きを公開する（読んだときの番号を渡す）。応答がなければ failed（やり直さない）。断られたら、そのわけ。 */
 export async function publishMapDraft(baseUrl: string, revision: number, draft: MapDraft | null, timeoutMs: number): Promise<MapPublishOutcome> {
-  try {
-    const response = await postWithSession(baseUrl, '/map/draft/publish', timeoutMs, draft === null ? { revision } : { revision, draft: toWireDraft(draft) });
-    if (response.status === 403) return { result: 'forbidden' };
-    const body: unknown = response.ok ? await response.json() : null;
-    if (isRecord(body) && strings(body.problems) && strings(body.agvs)) {
-      switch (body.result) {
-        case 'published':
-          return { result: 'published', version: int(body.version, '公開した版の番号'), agvs: body.agvs };
-        case 'noSavedDraft':
-        case 'stale':
-        case 'running':
-          return { result: body.result };
-        case 'agvMoving':
-          return { result: 'agvMoving', agvs: body.agvs };
-        case 'problems':
-          return { result: 'problems', problems: body.problems };
-        default:
-          break;
-      }
+  const body = draft === null ? { revision } : { revision, draft: toWireDraft(draft) };
+  const outcome = await sendPost<MapPublishOutcome>(baseUrl, '/map/draft/publish', timeoutMs, body, readPublished);
+  return typeof outcome === 'string' ? { result: outcome } : outcome;
+}
+
+/** 公開の応答を読む（思わない応答なら failed）。 */
+async function readPublished(response: Response): Promise<MapPublishOutcome | 'failed'> {
+  const body: unknown = response.ok ? await response.json() : null;
+  if (isRecord(body) && strings(body.problems) && strings(body.agvs)) {
+    switch (body.result) {
+      case 'published':
+        return { result: 'published', version: int(body.version, '公開した版の番号'), agvs: body.agvs };
+      case 'noSavedDraft':
+      case 'stale':
+      case 'running':
+        return { result: body.result };
+      case 'agvMoving':
+        return { result: 'agvMoving', agvs: body.agvs };
+      case 'problems':
+        return { result: 'problems', problems: body.problems };
+      default:
+        break;
     }
-    console.warn(`マップの下書きを公開できたかわかりません（${response.status}）。`);
-    return { result: 'failed' };
-  } catch (error) {
-    console.warn('マップの下書きを公開できたかわかりません。', error);
-    return { result: 'failed' };
   }
+  console.warn(`マップの下書きを公開できたかわかりません（${response.status}）。`);
+  return 'failed';
 }
 
 /** 画面に出す、公開の結果の知らせ（公開できたら null）。 */
@@ -305,6 +314,10 @@ export function mapPublishNotice(outcome: MapPublishOutcome): string | null {
       return `${outcome.agvs.join('、')} が走っているので、公開しませんでした。止まってから、公開してください。`;
     case 'problems':
       return `公開しませんでした。${outcome.problems.join(' ')}`;
+    case 'invalid':
+      return invalidText();
+    case 'notFound':
+      return UNKNOWN_DRAFT;
     case 'failed':
       return '公開できたかわかりません。サーバーから応答がありません。「サーバーから読み直す」で、公開中の版を確かめてください。';
     default:
@@ -321,6 +334,10 @@ export function mapDraftNotice(outcome: MapDraftSaveOutcome): string | null {
       return null;
     case 'stale':
       return '読んだあとに、ほかの人が下書きを保存したか公開したので、保存しませんでした。「サーバーから読み直す」で読み直してください。';
+    case 'invalid':
+      return invalidText();
+    case 'notFound':
+      return UNKNOWN_DRAFT;
     case 'failed':
       return '下書きを保存できませんでした。サーバーから応答がありません。もう一度保存してください。';
     default:
