@@ -172,6 +172,22 @@ public class WorkPlanningServiceTests
     }
 
     [Fact]
+    public async Task ワークを取り出したとき配車が知らない搬送と返したら頼んだ搬送の記録と取りやめの印を消す()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        f.Dispatching.CancelResult = TransportCancelResult.UnknownTransport;
+        WorkRemoved Removed() => new(EventMetadata.Start("work:W-1", f.Time), W1, f.NumberOf(W1), new OnLoader(Ld1), WorkRemovalCause.TakenOut);
+
+        await f.Service.OnWorkRemovedAsync(Removed(), Token);
+
+        Assert.Equal([id], f.Dispatching.Canceled);
+        Assert.Empty(f.Service.ActiveTrips()); // もう配車にない搬送なので、取りやめ・完了の知らせは来ない
+    }
+
+    [Fact]
     public async Task ワークを取り出したとき取りやめを頼めなかった搬送は記録に残し次の知らせでまた頼む()
     {
         var f = await SetupAsync();

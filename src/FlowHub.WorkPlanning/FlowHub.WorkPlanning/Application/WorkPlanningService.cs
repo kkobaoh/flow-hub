@@ -193,7 +193,7 @@ public sealed class WorkPlanningService(
     /// <summary>
     /// ワークが記録から外れた（ローダーから取り出された、人が取り除いた）。そのワークの搬送を頼んでいて、まだ積んでいなければ、取りやめる
     /// （AGV が受け取りに向かっている途中でも。docs/domain.md「ローダーと入出庫」）。積んだあと（AGV の中）は、取りやめない。
-    /// 頼んだ搬送の記録は、取りやめられたときだけ消す。取りやめの途中・最後まで終える・取りやめられないときは残し、取りやめか完了の知らせで消す。
+    /// 頼んだ搬送の記録は、取りやめられたときと、配車が知らない搬送と返したときだけ消す。取りやめの途中・最後まで終える・取りやめられないときは残し、取りやめか完了の知らせで消す。
     /// 取りやめを頼んだ搬送には、重ねて頼まない（頼めなかった・例外のときは、次の知らせでまた頼める）。
     /// </summary>
     public async Task OnWorkRemovedAsync(WorkRemoved removed, CancellationToken cancellationToken)
@@ -237,7 +237,8 @@ public sealed class WorkPlanningService(
             throw;
         }
 
-        if (result == TransportCancelResult.Canceled)
+        // 取りやめた搬送と、配車がもう知らない搬送（忘れた、再起動の前）には、取りやめ・完了の知らせが来ないので、ここで消す
+        if (result is TransportCancelResult.Canceled or TransportCancelResult.UnknownTransport)
         {
             await LockedAsync(() => ForgetTrip(transport)).ConfigureAwait(false);
         }
