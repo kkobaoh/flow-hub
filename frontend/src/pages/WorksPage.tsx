@@ -25,12 +25,17 @@ export interface WorksPageProps {
   readonly onOperate: (command: WorkCommand) => Promise<string | null>;
 }
 
-type Dialog =
-  | { readonly kind: 'designate'; readonly work: WorkView }
-  | { readonly kind: 'priority'; readonly work: WorkView }
-  | { readonly kind: 'rename'; readonly work: WorkView }
-  | { readonly kind: 'remove'; readonly work: WorkView }
-  | { readonly kind: 'location'; readonly work: WorkView };
+/** 開いている画面。ワークは ID だけ持ち、描くたびと送るときに今の様子から引き直す（開いた時点の写しで送らない）。 */
+type Dialog = { readonly kind: 'designate' | 'priority' | 'rename' | 'remove' | 'location'; readonly work: string };
+
+/** ワークがなくなって送らなかったときに、知らせの最後に添える文。 */
+const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
+  designate: '指定しませんでした。',
+  priority: '優先度を変えませんでした。',
+  rename: 'ID を直しませんでした。',
+  remove: '取り除いたにしませんでした。',
+  location: '所在を直しませんでした。',
+};
 
 const FORM_NAMES = { framed: 'フレームに載っている', bare: 'そのまま' } as const;
 
@@ -77,12 +82,13 @@ export function WorksPage(props: WorksPageProps) {
     close();
     void send(command);
   };
-  // 取り除いたにするのを確かめているあいだも、ワークは今の様子から引き直す。なくなっていたら閉じて知らせる
-  const removing = dialog?.kind === 'remove' ? (props.works.find((w) => w.id === dialog.work.id) ?? null) : null;
-  if (dialog?.kind === 'remove' && removing === null) {
+  // 確かめる画面と入力の画面を開いているあいだも、ワークは今の様子から引き直す。なくなっていたら、送らずに閉じて知らせる
+  const target = dialog === null ? null : (props.works.find((w) => w.id === dialog.work) ?? null);
+  if (dialog !== null && target === null) {
     setDialog(null);
-    setNotice(`${dialog.work.id} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。取り除いたにしませんでした。`);
+    setNotice(`${dialog.work} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${NOT_SENT[dialog.kind]}`);
   }
+  const removing = dialog?.kind === 'remove' ? target : null;
   const removeBlocked = !props.permissions.has('workCorrect')
     ? 'ワークの手直しには操作権限が必要です。'
     : props.offline
@@ -139,22 +145,22 @@ export function WorksPage(props: WorksPageProps) {
                       <RowActions reason={null}>
                         {w.designation === null ? (
                           props.designationSource === 'screen' && (
-                            <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w })} className={plainButton}>
+                            <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
                               指定する
                             </button>
                           )
                         ) : (
-                          <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w })} className={plainButton}>
+                          <button type="button" disabled={!can('workPriority')} onClick={() => setDialog({ kind: 'priority', work: w.id })} className={plainButton}>
                             優先度を変える
                           </button>
                         )}
                         {w.temporary && (
-                          <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'rename', work: w })} className={plainButton}>
+                          <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'rename', work: w.id })} className={plainButton}>
                             ID を直す
                           </button>
                         )}
                         {isAbnormal(w) && (
-                          <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'location', work: w })} className={plainButton}>
+                          <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'location', work: w.id })} className={plainButton}>
                             所在を直す
                           </button>
                         )}
@@ -163,7 +169,7 @@ export function WorksPage(props: WorksPageProps) {
                             加工のリクエストを出し直す
                           </button>
                         )}
-                        <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w })} className={plainButton}>
+                        <button type="button" disabled={!can('workCorrect')} onClick={() => setDialog({ kind: 'remove', work: w.id })} className={plainButton}>
                           取り除いた
                         </button>
                       </RowActions>
@@ -176,32 +182,32 @@ export function WorksPage(props: WorksPageProps) {
         )}
       </section>
 
-      {dialog?.kind === 'designate' && can('workDesignate') && (
+      {dialog?.kind === 'designate' && target !== null && can('workDesignate') && (
         <DesignateDialog
-          work={dialog.work}
+          work={target}
           recipes={props.recipes}
           sizes={props.sizes}
-          onSave={(recipe, size, priority) => run({ kind: 'designate', work: dialog.work.id, recipe, size, priority })}
+          onSave={(recipe, size, priority) => run({ kind: 'designate', work: target.id, recipe, size, priority })}
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'priority' && can('workPriority') && (
-        <PriorityDialog work={dialog.work} onSave={(priority) => run({ kind: 'priority', work: dialog.work.id, priority })} onCancel={close} />
+      {dialog?.kind === 'priority' && target !== null && can('workPriority') && (
+        <PriorityDialog work={target} onSave={(priority) => run({ kind: 'priority', work: target.id, priority })} onCancel={close} />
       )}
-      {dialog?.kind === 'rename' && can('workCorrect') && (
+      {dialog?.kind === 'rename' && target !== null && can('workCorrect') && (
         <RenameDialog
-          work={dialog.work}
+          work={target}
           existing={props.works.map((w) => w.id)}
-          onSave={(id) => run({ kind: 'rename', work: dialog.work.id, id })}
+          onSave={(id) => run({ kind: 'rename', work: target.id, id })}
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'location' && can('workCorrect') && (
+      {dialog?.kind === 'location' && target !== null && can('workCorrect') && (
         <LocationDialog
-          work={dialog.work}
+          work={target}
           loaders={props.loaders}
           devices={props.devices}
-          onSave={(place, completedSteps) => run({ kind: 'location', work: dialog.work.id, place, completedSteps })}
+          onSave={(place, completedSteps) => run({ kind: 'location', work: target.id, place, completedSteps })}
           onCancel={close}
         />
       )}

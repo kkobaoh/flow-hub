@@ -103,6 +103,47 @@ describe('WorksPage（ワーク）', () => {
     expect(onOperate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['指定する', 'TMP-000001', '指定しませんでした。'],
+    ['優先度を変える', 'W-1', '優先度を変えませんでした。'],
+    ['ID を直す', 'TMP-000001', 'ID を直しませんでした。'],
+    ['所在を直す', 'W-L', '所在を直しませんでした。'],
+  ])('「%s」の入力の画面を開いたあとに、ワークがなくなったら、送らずに閉じて知らせる', (open, id, result) => {
+    const lost: WorkView = { ...designated, id: 'W-L', location: { kind: 'unknown', reason: 'idMismatch' } };
+    const works = [awaiting, designated, lost];
+    const { container, rerender, onOperate } = setup({ works });
+    click(byText(row(container, id), open));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    rerender(
+      <WorksPage works={works.filter((w) => w.id !== id)} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+    );
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(`${id} は、もう一覧にありません（ほかの画面で変えられたかもしれません）。${result}`);
+    expect(onOperate).not.toHaveBeenCalled();
+  });
+
+  it('入力の画面を開いたあとにワークの様子が変わっても、入力は残し、送るときは今の様子から引き直す', async () => {
+    const lost: WorkView = { ...designated, id: 'W-L', location: { kind: 'unknown', reason: 'idMismatch' } };
+    const { container, rerender, onOperate } = setup({ works: [lost] });
+    click(byText(row(container, 'W-L'), '所在を直す'));
+    change(select(dialog(container), '所在の種類'), 'ローダーの上');
+    change(select(dialog(container), 'ローダー'), 'LD0001');
+
+    // 開いたあとに、ほかの画面でレシピの工程の数が変わった
+    const changed: WorkView = { ...lost, designation: { ...lost.designation!, totalSteps: 3 } };
+    rerender(
+      <WorksPage works={[changed]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+    );
+    const d = dialog(container);
+    expect(select(d, '所在の種類').value).toBe('ローダーの上');
+    change(input(d, '終わった工程の数（全 3）'), '3');
+    await clickAndWait(byText(d, '所在を保存する'));
+
+    expect(onOperate).toHaveBeenCalledWith({ kind: 'location', work: 'W-L', place: { kind: 'loader', loader: 'LD0001' }, completedSteps: 3 });
+  });
+
   it('ワークがないときは、空の表を出さず、そのことを出す', () => {
     const { container } = setup({ works: [] });
     expect(container.querySelector('table')).toBeNull();
