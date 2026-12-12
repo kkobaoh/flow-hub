@@ -545,4 +545,21 @@ public interface IWorkLedger
 
     /// <summary>予約を解く（搬送を頼めなかった、割り当て前に取りやめた）。予約がなければ何もしない。ワークは、変わらない内部の番号で指す。</summary>
     Task ReleaseAsync(WorkNumber work, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 記録から外したワーク（取り出された、人が取り除いた）の、外したときの ID（変わらない内部の番号ごと）。新しいほうから決めた件数まで、メモリーにだけ持つ
+    /// （搬送の途中で外したワークを、搬送の一覧に外したときの ID で出すため。再起動の前の搬送は残らないので、再起動したら忘れる）。
+    /// </summary>
+    IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks();
+}
+
+/// <summary>ワークを画面や知らせに出すときの名前。</summary>
+public static class WorkDisplayNames
+{
+    /// <summary>記録から外したワーク：外したときの ID に「（記録から外した）」を添える（docs/domain.md「外部とのやり取りと、再起動の決まり」）。</summary>
+    public static string Removed(WorkId lastId)
+    {
+        ArgumentNullException.ThrowIfNull(lastId);
+        return $"{lastId}（記録から外した）";
+    }
 }

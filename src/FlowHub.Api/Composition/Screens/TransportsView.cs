@@ -29,17 +29,28 @@ internal sealed record TransportWorkView(string Id, string? Recipe, int Complete
         _ => new(id, null, 0, 0),
     };
 
+    /// <summary>記録から外したワークを覚えていないときの、<see cref="OfCargo(string, IReadOnlyDictionary{WorkNumber, WorkRecord}, IReadOnlyDictionary{WorkNumber, WorkId})"/>。</summary>
+    public static TransportWorkView OfCargo(string cargo, IReadOnlyDictionary<WorkNumber, WorkRecord> works) =>
+        OfCargo(cargo, works, new Dictionary<WorkNumber, WorkId>());
+
     /// <summary>
     /// ワークの搬送の運ぶものの参照（ワークの変わらない内部の番号）から作る。今の ID に引き直す（仮の ID を直したあとも、新しい ID を出す）。
-    /// 記録になければ（取り除いた、など）、参照の文字のまま。
+    /// 搬送の途中で記録から外したワークは、外したときの ID に「（記録から外した）」を添える。どちらにもなければ、参照の文字のまま。
     /// </summary>
     /// <param name="works">ワークの記録（内部の番号ごと）。</param>
-    public static TransportWorkView OfCargo(string cargo, IReadOnlyDictionary<WorkNumber, WorkRecord> works)
+    /// <param name="removed">記録から外したワークの、外したときの ID（内部の番号ごと）。</param>
+    public static TransportWorkView OfCargo(string cargo, IReadOnlyDictionary<WorkNumber, WorkRecord> works, IReadOnlyDictionary<WorkNumber, WorkId> removed)
     {
         ArgumentNullException.ThrowIfNull(cargo);
         ArgumentNullException.ThrowIfNull(works);
-        return WorkNumber.TryParseCargoRef(cargo, out var number) && works.TryGetValue(number, out var record)
-            ? Of(record.Id.Value, record)
+        ArgumentNullException.ThrowIfNull(removed);
+        if (!WorkNumber.TryParseCargoRef(cargo, out var number))
+        {
+            return Of(cargo, null);
+        }
+
+        return works.TryGetValue(number, out var record) ? Of(record.Id.Value, record)
+            : removed.TryGetValue(number, out var lastId) ? Of(WorkDisplayNames.Removed(lastId), null)
             : Of(cargo, null);
     }
 

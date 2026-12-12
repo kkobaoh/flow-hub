@@ -94,7 +94,9 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
 
         if (refusal is { } reason)
         {
-            await PublishAsync(new WorkTransferNotGranted(Metadata(requested.Transport), requested.Transport, current?.Value ?? cargo, requested.Endpoint, reason)).ConfigureAwait(false);
+            // 運ぶもの：記録にあれば今の ID、記録から外したワークなら外したときの ID に「（記録から外した）」を添える。どちらでもなければ参照の文字のまま
+            var cargoName = current?.Value ?? (_ledger.RemovedIdOf(work) is { } removed ? WorkDisplayNames.Removed(removed) : cargo);
+            await PublishAsync(new WorkTransferNotGranted(Metadata(requested.Transport), requested.Transport, cargoName, requested.Endpoint, reason)).ConfigureAwait(false);
             return;
         }
 

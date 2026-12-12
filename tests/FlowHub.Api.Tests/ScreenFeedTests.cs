@@ -417,6 +417,15 @@ public sealed class ScreenFeedTests : IDisposable
     }
 
     [Fact]
+    public void 搬送の途中で記録から外したワークは外したときのIDに記録から外したを添えて送る()
+    {
+        var removed = new Dictionary<WorkNumber, WorkId> { [new WorkNumber(4)] = new WorkId("W-4") };
+
+        Assert.Equal(new TransportWorkView("W-4（記録から外した）", null, 0, 0), TransportWorkView.OfCargo("4", new Dictionary<WorkNumber, WorkRecord>(), removed));
+        Assert.Equal(new TransportWorkView("5", null, 0, 0), TransportWorkView.OfCargo("5", new Dictionary<WorkNumber, WorkRecord>(), removed)); // 覚えていない：参照のまま
+    }
+
+    [Fact]
     public void 搬送の一覧は頼んだ側から聞いた中身と受け渡しの相手の名前で画面へ送る形にする()
     {
         var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("DR-5")), 1), new CargoCount(ConsumableVariety.Unknown, 1)], [new ConsumableId("T-1"), new ConsumableId("T-2")]);

@@ -423,7 +423,7 @@ classDiagram
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
-| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す） |
+| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
 | `WorkTransportRequests.Requester` | 決まりごと | ワークの搬送の要求元（`works`）。ワークの搬送計画と、受け渡しの窓口が、自分の搬送のイベントだけを扱うのに使う |
@@ -472,7 +472,7 @@ classDiagram
 
 - enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
 - 指定を待っているあいだは、`works` のレシピとサイズの列が null です（DB の行の中だけ。メモリでは `AwaitingDesignation`）。
-- DB に残さないもの：知らせの予約、許可を出して完了を待っている受け渡し、完了を扱った搬送、装置を「使っている相手」、同じ種類の組。
+- DB に残さないもの：知らせの予約、許可を出して完了を待っている受け渡し、完了を扱った搬送、装置を「使っている相手」、同じ種類の組、記録から外したワークの外したときの ID（新しいほうから 1000 件まで。`WorkLedgerSnapshot.RemovedWorks`。許可を出さなかった知らせ `WorkTransferNotGranted` の運ぶものにも、外したときの ID に「（記録から外した）」を添えて出す）。
 - マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。SQLite は、今のモデルからテーブルを作ります。作り方は AGENTS.md の「ルール」を見てください。
 
 ## ロックと後始末の作り

@@ -17,6 +17,12 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
     /// <summary>最後に付けた、ワークの変わらない内部の番号（まだ付けていなければ 0）。</summary>
     public long LastWorkNumber { get; init; }
 
+    /// <summary>覚えておく、記録から外したワークの件数。</summary>
+    public const int RemovedWorksKept = 1000;
+
+    /// <summary>記録から外したワークと、外したときの ID（外した順。新しいほうから <see cref="RemovedWorksKept"/> 件まで。DB に残さない）。</summary>
+    public IReadOnlyList<RemovedWork> RemovedWorks { get; init; } = [];
+
     public WorkLedgerSnapshot Sorted() => this with { Works = [.. Works.OrderBy(w => w.Id.Value, StringComparer.Ordinal)] };
 
     /// <summary>そのワークの記録（なければ null）。</summary>
@@ -47,12 +53,19 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
         return Works.Any(w => kind.IsUsedBy(w, Reservations.FirstOrDefault(r => r.Work == w.Id)?.Acceptor));
     }
 
+    /// <summary>記録から外したワークの、外したときの ID を覚える（新しいほうから <see cref="RemovedWorksKept"/> 件まで。古いものから忘れる）。</summary>
+    public WorkLedgerSnapshot RememberingRemoved(WorkRecord removed) =>
+        this with { RemovedWorks = [.. RemovedWorks.Append(new RemovedWork(removed.Number, removed.Id)).TakeLast(RemovedWorksKept)] };
+
     /// <summary>そのサイズを指定したワークがあるか。</summary>
     public bool UsesSize(WorkSizeId size) => Works.Any(w => w.Stage is WorkDesignated { Size: var used } && used == size);
 
     /// <summary>そのワークの予約を解く（知らせは、ほかのワークが使える）。</summary>
     public WorkLedgerSnapshot ReleasingReservationOf(WorkId work) => this with { Reservations = [.. Reservations.Where(r => r.Work != work)] };
 }
+
+/// <summary>記録から外したワークの、変わらない内部の番号と、外したときの ID。</summary>
+internal sealed record RemovedWork(WorkNumber Number, WorkId LastId);
 
 /// <summary>ワークの記録を変えるときに、保存すること（決めた順に保存し、すべて保存できたら記録を入れ替える）。</summary>
 internal abstract record LedgerWrite

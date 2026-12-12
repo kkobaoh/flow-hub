@@ -72,6 +72,11 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
 
     public IReadOnlyList<WorkReservation> Reservations() => _ledger.Reservations;
 
+    public IReadOnlyDictionary<WorkNumber, WorkId> RemovedWorks() => _ledger.RemovedWorks.ToDictionary(r => r.Number, r => r.LastId);
+
+    /// <summary>記録から外したワークなら、外したときの ID（覚えていなければ null）。</summary>
+    internal WorkId? RemovedIdOf(WorkNumber work) => _ledger.RemovedWorks.LastOrDefault(r => r.Number == work)?.LastId;
+
     public Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);

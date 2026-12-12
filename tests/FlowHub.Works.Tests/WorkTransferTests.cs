@@ -472,6 +472,19 @@ public class WorkTransferTests
     }
 
     [Fact]
+    public async Task 記録から外したワークの許可を頼まれたら外したときのIDに記録から外したを添えて知らせる()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.RemoveAsync(W2, Token);
+
+        await f.Transfers.OnTransferPermissionRequestedAsync(Permission(T1, "loader:LD0001", TransferSide.Load), Token);
+
+        var notGranted = Assert.Single(f.Events.Published.OfType<WorkTransferNotGranted>());
+        Assert.Equal((WorkTransferRefusal.WorkNotFound, "W-2（記録から外した）"), (notGranted.Reason, notGranted.Cargo));
+        Assert.Equal(W2, f.Ledger.RemovedWorks()[TestWorkNumbers.Of(W2)]);
+    }
+
+    [Fact]
     public async Task ほかの要求元の許可は扱わない()
     {
         var f = await SetupAsync();

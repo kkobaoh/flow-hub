@@ -182,6 +182,32 @@ public class WorkLedgerRulesTests
         Assert.Equal(WorkChangeResult.NotFound, WorkEntries.Remove(current, W2).Result);
     }
 
+    [Fact]
+    public void 記録から外したワークは外したときのIDを新しいほうから1000件まで覚える()
+    {
+        var works = Enumerable.Range(1, 1001).Select(i => Awaiting(new WorkId($"W-{i:D4}"))).ToArray();
+        var current = Ledger(works);
+
+        foreach (var work in works)
+        {
+            current = WorkEntries.Remove(current, work.Id).Next;
+        }
+
+        Assert.Equal(1000, current.RemovedWorks.Count);
+        Assert.DoesNotContain(current.RemovedWorks, r => r.Number == works[0].Number); // いちばん古いものから忘れる
+        Assert.Equal(new RemovedWork(works[1000].Number, works[1000].Id), current.RemovedWorks[^1]);
+    }
+
+    [Fact]
+    public void 取り出されたワークも外したときのIDを覚える()
+    {
+        var current = Ledger(Awaiting(W1));
+
+        var taken = WorkEntries.TakeOut(current, Ld1, W1);
+
+        Assert.Equal([new RemovedWork(TestWorkNumbers.Of(W1), W1)], taken.Next.RemovedWorks);
+    }
+
     // ---- 指定 ----
 
     [Fact]

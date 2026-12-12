@@ -119,7 +119,7 @@ internal static class WorkEntries
     }
 
     private static LedgerDecision<TResult> Removing<TResult>(WorkLedgerSnapshot current, WorkRecord record, WorkRemovalCause cause, TResult result) =>
-        new(result, current.Without(record.Id).ReleasingReservationOf(record.Id))
+        new(result, current.Without(record.Id).ReleasingReservationOf(record.Id).RememberingRemoved(record))
         {
             Writes = [new LedgerWrite.DeleteWork(record.Id)],
             Notices = [new LedgerNotice.Removed(record, cause)],

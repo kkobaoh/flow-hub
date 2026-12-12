@@ -33,7 +33,7 @@ public sealed record WorkLost(EventMetadata Metadata, WorkId Work, WorkLostReaso
 public sealed record WorkTransferMismatched(EventMetadata Metadata, TransportId Transport, WorkId Expected, WorkId Reported) : IIntegrationEvent;
 
 /// <summary>配車から許可を頼まれたが、システムの記録と合わないので、許可を出さなかった（搬送は受け渡し待ちのまま止まる。人が確かめる）。</summary>
-/// <param name="Cargo">運ぶもの（記録にあるワークなら、その今の ID。なければ、頼まれた運ぶものの参照を文字のまま）。</param>
+/// <param name="Cargo">運ぶもの（記録にあるワークなら、その今の ID。記録から外したワークなら、外したときの ID に「（記録から外した）」を添えたもの。どちらでもなければ、頼まれた運ぶものの参照を文字のまま）。</param>
 /// <param name="Partner">頼まれた受け渡しの相手の参照。</param>
 public sealed record WorkTransferNotGranted(EventMetadata Metadata, TransportId Transport, string Cargo, string Partner, WorkTransferRefusal Reason) : IIntegrationEvent;
 

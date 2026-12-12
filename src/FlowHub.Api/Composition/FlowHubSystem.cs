@@ -315,11 +315,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         var running = Dispatching.IsRunning;
         var agvs = Traffic.ListAgvs().ToDictionary(a => a.Id.Value);
         var works = WorkLedger.Works().ToDictionary(w => w.Number);
+        var removedWorks = WorkLedger.RemovedWorks();
         return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t)))];
 
-        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す）
+        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す。記録から外したワークは、外したときの ID で）
         TransportWorkView? WorkOf(TransportListing listing) =>
-            listing.Requester == WorkTransports.Requester && listing.CargoRefs is [var cargo] ? TransportWorkView.OfCargo(cargo, works) : null;
+            listing.Requester == WorkTransports.Requester && listing.CargoRefs is [var cargo] ? TransportWorkView.OfCargo(cargo, works, removedWorks) : null;
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>
