@@ -4,6 +4,7 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Contracts;
+using FlowHub.Works.Domain;
 
 namespace FlowHub.Works.Application;
 
@@ -70,19 +71,19 @@ internal sealed partial class WorkSettingsService
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(setting);
         ArgumentNullException.ThrowIfNull(availablePanels);
-        return ChangeLoaderAsync(
+        return ChangeLoaderCheckingWorksAsync(
             loader.SerialNumber,
-            async current =>
+            async (current, works) =>
             {
                 if (devices.Find(loader.SerialNumber) is not RegisteredLoader { Registration: var before })
                 {
                     return new LoaderFinished(WorkSettingChangeResult.NotFound, current);
                 }
 
-                // ワークが使っているローダーは、形を変えない（受け渡しパネルと置ける数は変えられる。ワークの記録は、ロックを取らずに読める写し）
+                // ワークが使っているローダーは、形を変えない（受け渡しパネルと置ける数は変えられる。ワークの記録のロックの中で確かめる）
                 if (current.Loaders.TryGetValue(loader.SerialNumber, out var beforeSetting)
                     && (beforeSetting.Input != setting.Input || beforeSetting.Output != setting.Output)
-                    && _isPlaceInUse(WorkAcceptor.Loader(loader.SerialNumber)))
+                    && works.Uses(WorkAcceptor.Loader(loader.SerialNumber)))
                 {
                     return new LoaderFinished(WorkSettingChangeResult.UsedByWorks, current);
                 }
@@ -117,17 +118,17 @@ internal sealed partial class WorkSettingsService
     public Task<WorkSettingChangeResult> RemoveLoaderAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
-        return ChangeLoaderAsync(
+        return ChangeLoaderCheckingWorksAsync(
             loader,
-            async current =>
+            async (current, works) =>
             {
                 if (devices.Find(loader) is not RegisteredLoader)
                 {
                     return new LoaderFinished(WorkSettingChangeResult.NotFound, current);
                 }
 
-                // ワークが使っているローダーは、消さない（ワークの記録は、ロックを取らずに読める写し）
-                if (_isPlaceInUse(WorkAcceptor.Loader(loader)))
+                // ワークが使っているローダーは、消さない（ワークの記録のロックの中で確かめ、消し終えるまで入庫させない）
+                if (works.Uses(WorkAcceptor.Loader(loader)))
                 {
                     return new LoaderFinished(WorkSettingChangeResult.UsedByWorks, current);
                 }
@@ -149,20 +150,33 @@ internal sealed partial class WorkSettingsService
     /// ロックの中でローダーを変える。登録と設定がずれたまま残ったら、ロックの外で知らせてから、失敗を呼んだ側へ伝える（基本の原則5）。
     /// ロックを取る順番は、ワークの管理 → Equipment。
     /// </summary>
-    private async Task<WorkSettingChangeResult> ChangeLoaderAsync(LoaderSerialNumber loader, Func<WorkSettingsSnapshot, Task<LoaderOutcome>> change, CancellationToken cancellationToken)
-    {
-        LoaderOutcome outcome;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            outcome = await change(_settings).ConfigureAwait(false);
-            _settings = outcome.Next.Sorted();
-        }
-        finally
-        {
-            _gate.Release();
-        }
+    private async Task<WorkSettingChangeResult> ChangeLoaderAsync(LoaderSerialNumber loader, Func<WorkSettingsSnapshot, Task<LoaderOutcome>> change, CancellationToken cancellationToken) =>
+        await FinishLoaderAsync(
+            loader,
+            await LockedAsync(async () => ApplyLoader(await change(_settings).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
+    /// <summary>
+    /// ワークが使っているかを確かめてから、ローダーを変える。ワークの記録のロックを取ったまま、確かめて、変えて、メモリを入れ替える
+    /// （確かめてから変え終えるまでの入庫を見落とさない）。ロックを取る順番は、ワークの設定 → ワークの記録 → Equipment。
+    /// </summary>
+    private async Task<WorkSettingChangeResult> ChangeLoaderCheckingWorksAsync(
+        LoaderSerialNumber loader, Func<WorkSettingsSnapshot, WorkLedgerSnapshot, Task<LoaderOutcome>> change, CancellationToken cancellationToken) =>
+        await FinishLoaderAsync(
+            loader,
+            await LockedAsync(
+                () => _works.WhileLockedAsync(async works => ApplyLoader(await change(_settings, works).ConfigureAwait(false)), cancellationToken),
+                cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+    /// <summary>決めた次の設定に入れ替える（ロックの中で呼ぶ）。</summary>
+    private LoaderOutcome ApplyLoader(LoaderOutcome outcome)
+    {
+        _settings = outcome.Next.Sorted();
+        return outcome;
+    }
+
+    /// <summary>ロックの外の後始末：登録と設定がずれたまま残ったら、知らせてから失敗を伝える。</summary>
+    private async Task<WorkSettingChangeResult> FinishLoaderAsync(LoaderSerialNumber loader, LoaderOutcome outcome)
+    {
         switch (outcome)
         {
             case LoaderFinished finished:

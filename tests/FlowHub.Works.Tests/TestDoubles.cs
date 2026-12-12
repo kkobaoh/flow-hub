@@ -69,6 +69,59 @@ internal sealed class RememberingRepository(WorkLedgerSnapshot initial) : IWorkL
     }
 }
 
+/// <summary>
+/// 何も残っていない、ワークの設定の保存先。ローダーの設定とサイズを消すとき、<see cref="ReleaseDeletes"/> まで待つ
+/// （確かめてから消すまでのあいだに、ほかの頼みが届くところを作る）。
+/// </summary>
+internal sealed class HoldingSettingsRepository : IWorkSettingsRepository
+{
+    private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>消すのを待ちはじめた。</summary>
+    public TaskCompletionSource DeleteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public bool HoldDeletes { get; set; }
+
+    public void ReleaseDeletes() => _release.TrySetResult();
+
+    public Task<WorkSettingsSnapshot> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(WorkSettingsSnapshot.Empty);
+
+    public Task AddSizeAsync(WorkSizeId size, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DeleteSizeAsync(WorkSizeId size, CancellationToken cancellationToken) => HoldAsync();
+
+    public Task AddFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DeleteFrameTypeAsync(FrameTypeId frameType, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task SaveDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DeleteDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task SaveLoaderSettingAsync(LoaderSerialNumber loader, LoaderWorkSetting setting, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DeleteLoaderSettingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => HoldAsync();
+
+    public Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DeleteRecipeAsync(RecipeId recipe, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task SaveCarrierAsync(WorkForm form, CarrierTypeId carrier, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task SaveDesignationSourceAsync(DesignationSource source, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private Task HoldAsync()
+    {
+        if (!HoldDeletes)
+        {
+            return Task.CompletedTask;
+        }
+
+        DeleteStarted.TrySetResult();
+        return _release.Task;
+    }
+}
+
 /// <summary>何も残っていない、ワークの設定の保存先。決めた保存だけを失敗させる（取り消しと、ずれの知らせを確かめる）。</summary>
 internal sealed class FailingSettingsRepository : IWorkSettingsRepository
 {

@@ -25,22 +25,38 @@ internal interface IWorkLedgerRepository
 /// ワークの設定は、ロックを取らずに読む（読んだときの写し）。
 /// </summary>
 internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings settings, IEventPublisher publisher, TimeProvider timeProvider)
-    : IWorkLedger, IDisposable
+    : IWorkLedger, IWorkLedgerLock, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private volatile WorkLedgerSnapshot _ledger = WorkLedgerSnapshot.Empty;
 
     /// <summary>
-    /// ワークの設定に、サイズと、ローダー・装置を使っているかを答える口をつなぐ（組み立てのとき。使っているサイズを消させず、
-    /// 使っているローダー・装置を消させない、形を変えさせない、ワークの設定を外させない）。
+    /// ワークの設定に、この記録をつなぐ（組み立てのとき。使っているサイズを消させず、使っているローダー・装置を消させない、形を変えさせない、
+    /// ワークの設定を外させない）。使っているかは、この記録のロックの中で確かめる（<see cref="IWorkLedgerLock"/>）。
     /// </summary>
     public void AttachToSettings()
     {
         if (settings is IWorkSettingsUsage usage)
         {
-            usage.WatchSizeUsage(size => _ledger.Works.Any(w => w.Stage is WorkDesignated { Size: var used } && used == size));
-            usage.WatchPlaceUsage(place => _ledger.Uses(place));
+            usage.WatchUsage(this);
+        }
+    }
+
+    /// <summary>
+    /// ロックを取ったまま、今の記録を渡して行う（ワークの設定が、使っているかを確かめてから変え終えるまで、記録を変えさせない）。
+    /// 記録の判断は、ワークの設定をロックの中で読むので、変え終えたあとの設定で判断する。
+    /// </summary>
+    async Task<TResult> IWorkLedgerLock.WhileLockedAsync<TResult>(Func<WorkLedgerSnapshot, Task<TResult>> action, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await action(_ledger).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -60,12 +76,13 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     {
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(read);
-        if (settings.Loaders().FirstOrDefault(l => l.Registration.SerialNumber == loader) is not { Setting: LoaderConfigured { Setting: var loaderSetting } })
-        {
-            return Task.FromResult<WorkEntryResult>(new EntryLoaderUnknown(loader));
-        }
 
-        return ChangeAsync(current => WorkEntries.Enter(current, loader, read, loaderSetting, timeProvider.GetUtcNow()), cancellationToken);
+        // ローダーの設定は、ロックの中で読む（ローダーを消すときは、このロックを取ったまま確かめて消すので、消したあとの設定を読む）
+        return ChangeAsync(
+            current => settings.Loaders().FirstOrDefault(l => l.Registration.SerialNumber == loader) is { Setting: LoaderConfigured { Setting: var loaderSetting } }
+                ? WorkEntries.Enter(current, loader, read, loaderSetting, timeProvider.GetUtcNow())
+                : LedgerDecision.Unchanged<WorkEntryResult>(new EntryLoaderUnknown(loader), current),
+            cancellationToken);
     }
 
     public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)

@@ -41,6 +41,9 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
         return Works.Any(w => kind.IsUsedBy(w, Reservations.FirstOrDefault(r => r.Work == w.Id)?.Acceptor));
     }
 
+    /// <summary>そのサイズを指定したワークがあるか。</summary>
+    public bool UsesSize(WorkSizeId size) => Works.Any(w => w.Stage is WorkDesignated { Size: var used } && used == size);
+
     /// <summary>そのワークの予約を解く（知らせは、ほかのワークが使える）。</summary>
     public WorkLedgerSnapshot ReleasingReservationOf(WorkId work) => this with { Reservations = [.. Reservations.Where(r => r.Work != work)] };
 }

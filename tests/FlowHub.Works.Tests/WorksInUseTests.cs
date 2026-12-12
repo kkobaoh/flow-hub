@@ -1,3 +1,4 @@
+using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Works.Application;
@@ -87,6 +88,63 @@ public class WorksInUseTests
 
         await ledger.RemoveAsync(new WorkId("W-1"), Token);
         Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));
+    }
+
+    /// <summary>
+    /// いつもの現場（装置 FR0001・DC0001、ローダー LD0001、レシピ R1、サイズ 12インチ）を、ローダーの設定とサイズを消すときに待たせられる保存先で組み、
+    /// ワークの記録をつなぐ。
+    /// </summary>
+    private static async Task<(WorkSettingsService Settings, WorkLedger Ledger, HoldingSettingsRepository Repository)> SetupHoldingAsync()
+    {
+        var registry = InMemoryEquipment.Create();
+        var panels = new HashSet<PanelId> { new("P1"), new("P2"), LoaderPanel };
+        await registry.AddAsync(new DeviceRegistration(Fr1, new PanelId("P1"), new DeviceKind("FR")), panels, Token);
+        await registry.AddAsync(new DeviceRegistration(Dc1, new PanelId("P2"), new DeviceKind("DC")), panels, Token);
+        var repository = new HoldingSettingsRepository();
+        var settings = new WorkSettingsService(repository, registry, new IgnoringPublisher(), new FakeTimeProvider(Start));
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Framed, WorkForm.Framed, 1), Token);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, LoaderPanel), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token);
+        await settings.AddSizeAsync(new WorkSizeId("12インチ"), Token);
+        await settings.AddRecipeAsync(WorkSite.R1, Token);
+        var ledger = new WorkLedger(new RememberingRepository(new([], 0)), settings, new RecordingPublisher(), new FakeTimeProvider(Start));
+        await ledger.LoadAsync(Token);
+        ledger.AttachToSettings();
+        return (settings, ledger, repository);
+    }
+
+    [Fact]
+    public async Task ローダーを使っていないと確かめてから消すまでに届いた入庫はローダーを消し終えてから扱う()
+    {
+        var (settings, ledger, repository) = await SetupHoldingAsync();
+        repository.HoldDeletes = true;
+
+        var removing = settings.RemoveLoaderAsync(Ld1, Token);
+        await repository.DeleteStarted.Task.WaitAsync(Token); // 使っていないと確かめて、設定を消しているところ
+        var entering = ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+        await Task.Delay(50, Token); // 入庫が、消し終えるのを待たずに進むなら、ここで済む
+        repository.ReleaseDeletes();
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await removing);
+        Assert.IsType<EntryLoaderUnknown>(await entering);
+        Assert.Empty(ledger.Works());
+    }
+
+    [Fact]
+    public async Task サイズを使っていないと確かめてから消すまでに届いた指定はサイズを消し終えてから扱う()
+    {
+        var (settings, ledger, repository) = await SetupHoldingAsync();
+        var entered = Assert.IsType<WorkEntered>(await ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token));
+        repository.HoldDeletes = true;
+
+        var deleting = settings.DeleteSizeAsync(new WorkSizeId("12インチ"), Token);
+        await repository.DeleteStarted.Task.WaitAsync(Token);
+        var designating = ledger.DesignateAsync(entered.Work, WorkSite.R1.Id, new WorkSizeId("12インチ"), WorkPriority.None, Token);
+        await Task.Delay(50, Token);
+        repository.ReleaseDeletes();
+
+        Assert.Equal(WorkSettingChangeResult.Saved, await deleting);
+        Assert.Equal(DesignationResult.SizeNotFound, await designating);
     }
 
     [Fact]

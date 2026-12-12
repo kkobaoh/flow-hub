@@ -80,38 +80,41 @@ internal interface IWorkSettingsRepository
 /// ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」になり、消せなくなる。
 /// ロックを取る順番は、ワークの管理 → Equipment（依存の向きと同じ）。使っている相手は DB に残さないので、起動のたびに付け直す。
 /// </remarks>
-/// <summary>ワークの設定を使っている相手（ワークの記録）が、使っているかを答える口をつなぐ。</summary>
+/// <summary>ワークの設定を使っている相手（ワークの記録）をつなぐ口。</summary>
 internal interface IWorkSettingsUsage
 {
-    /// <summary>そのサイズを使っているワークがあるかを答える口をつなぐ（使っているサイズは、消せない）。</summary>
-    void WatchSizeUsage(Func<WorkSizeId, bool> isSizeInUse);
-
     /// <summary>
-    /// そのローダーか装置を使うワーク（いる、戻る予定、行く予定）があるかを答える口をつなぐ
-    /// （使っているローダーは消せず、形を変えられない。使っている装置は、ワークの設定を外せず、形を変えられない）。
+    /// ワークの記録をつなぐ。使っているかの確かめ（サイズ、ローダー、装置）は、ワークの記録のロックを取ったまま行い、
+    /// 確かめてから設定を変え終えるまで、入庫や指定などでワークの記録が変わらないようにする。
     /// </summary>
-    void WatchPlaceUsage(Func<WorkAcceptor, bool> isPlaceInUse);
+    void WatchUsage(IWorkLedgerLock works);
+}
+
+/// <summary>ワークの記録のロックを取ったまま、ワークの設定を変える口（ロックの順番は、ワークの設定 → ワークの記録 → Equipment）。</summary>
+internal interface IWorkLedgerLock
+{
+    /// <summary>ワークの記録のロックを取り、今の記録を渡して <paramref name="action"/> を行う（記録は変えない）。</summary>
+    Task<TResult> WhileLockedAsync<TResult>(Func<WorkLedgerSnapshot, Task<TResult>> action, CancellationToken cancellationToken);
 }
 
 internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
     : IWorkSettings, IWorkSettingsUsage, IDisposable
 {
-    /// <summary>そのサイズを使っているワークがあるか（ワークの記録がつなぐ。つなぐまでは、使っていないものとする）。</summary>
-    private volatile Func<WorkSizeId, bool> _isSizeInUse = _ => false;
+    /// <summary>ワークの記録（つなぐまでは、ワークがないものとする）。</summary>
+    private volatile IWorkLedgerLock _works = NoWorks.Instance;
 
-    /// <summary>そのローダーか装置を使うワークがあるか（ワークの記録がつなぐ。つなぐまでは、使っていないものとする）。</summary>
-    private volatile Func<WorkAcceptor, bool> _isPlaceInUse = _ => false;
-
-    public void WatchSizeUsage(Func<WorkSizeId, bool> isSizeInUse)
+    public void WatchUsage(IWorkLedgerLock works)
     {
-        ArgumentNullException.ThrowIfNull(isSizeInUse);
-        _isSizeInUse = isSizeInUse;
+        ArgumentNullException.ThrowIfNull(works);
+        _works = works;
     }
 
-    public void WatchPlaceUsage(Func<WorkAcceptor, bool> isPlaceInUse)
+    /// <summary>ワークの記録をつなぐ前：ワークがないものとして行う。</summary>
+    private sealed class NoWorks : IWorkLedgerLock
     {
-        ArgumentNullException.ThrowIfNull(isPlaceInUse);
-        _isPlaceInUse = isPlaceInUse;
+        public static readonly NoWorks Instance = new();
+
+        public Task<TResult> WhileLockedAsync<TResult>(Func<WorkLedgerSnapshot, Task<TResult>> action, CancellationToken cancellationToken) => action(WorkLedgerSnapshot.Empty);
     }
 
     /// <summary>装置の登録で、装置を使っている相手としての名前。</summary>
@@ -233,16 +236,16 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public Task<WorkSettingChangeResult> DeleteSizeAsync(WorkSizeId size, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(size);
-        return ChangeAsync(
-            async current =>
+        return ChangeCheckingWorksAsync(
+            async (current, works) =>
             {
                 if (!current.Sizes.Contains(size))
                 {
                     return (WorkSettingChangeResult.NotFound, current);
                 }
 
-                // ワークが使っているサイズは、消さない（ワークの記録は、ロックを取らずに読める写し）
-                if (_isSizeInUse(size))
+                // ワークが使っているサイズは、消さない（ワークの記録のロックの中で確かめ、消し終えるまで指定させない）
+                if (works.UsesSize(size))
                 {
                     return (WorkSettingChangeResult.InUse, current);
                 }
@@ -323,8 +326,8 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public Task<WorkSettingChangeResult> UpdateDeviceSettingAsync(DeviceWorkSetting setting, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(setting);
-        return ChangeAsync(
-            async current =>
+        return ChangeCheckingWorksAsync(
+            async (current, works) =>
             {
                 if (current.Devices.FirstOrDefault(d => d.Device == setting.Device) is not { } before)
                 {
@@ -336,8 +339,8 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                     return (WorkSettingChangeResult.InUse, current);
                 }
 
-                // ワークが使っている装置は、形を変えない（持てる数は変えられる。ワークの記録は、ロックを取らずに読める写し）
-                if ((before.Input != setting.Input || before.Output != setting.Output) && _isPlaceInUse(WorkAcceptor.Device(setting.Device)))
+                // ワークが使っている装置は、形を変えない（持てる数は変えられる。ワークの記録のロックの中で確かめる）
+                if ((before.Input != setting.Input || before.Output != setting.Output) && works.Uses(WorkAcceptor.Device(setting.Device)))
                 {
                     return (WorkSettingChangeResult.UsedByWorks, current);
                 }
@@ -351,8 +354,8 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public Task<WorkSettingChangeResult> RemoveDeviceSettingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return ChangeAsync(
-            async current =>
+        return ChangeCheckingWorksAsync(
+            async (current, works) =>
             {
                 if (!current.Devices.Any(d => d.Device == device))
                 {
@@ -364,8 +367,8 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
                     return (WorkSettingChangeResult.InUse, current);
                 }
 
-                // ワークが使っている装置は、ワークの設定を外さない（ワークの記録は、ロックを取らずに読める写し）
-                if (_isPlaceInUse(WorkAcceptor.Device(device)))
+                // ワークが使っている装置は、ワークの設定を外さない（ワークの記録のロックの中で確かめ、外し終えるまで記録を変えさせない）
+                if (works.Uses(WorkAcceptor.Device(device)))
                 {
                     return (WorkSettingChangeResult.UsedByWorks, current);
                 }
@@ -380,16 +383,36 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     public void Dispose() => _gate.Dispose();
 
     /// <summary>設定を変える。1つずつ順に行い、保存できたときだけメモリを入れ替える。</summary>
-    private async Task<WorkSettingChangeResult> ChangeAsync(
+    private Task<WorkSettingChangeResult> ChangeAsync(
         Func<WorkSettingsSnapshot, Task<(WorkSettingChangeResult Result, WorkSettingsSnapshot Next)>> change,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        LockedAsync(async () => Apply(await change(_settings).ConfigureAwait(false)), cancellationToken);
+
+    /// <summary>
+    /// ワークが使っているかを確かめてから、設定を変える。ワークの記録のロックを取ったまま、確かめて、保存して、メモリを入れ替える
+    /// （確かめてから変え終えるまでの入庫や指定を見落とさない。ワークの記録は、設定をロックを取らずに読むので、入れ替えたあとの設定で判断する）。
+    /// </summary>
+    private Task<WorkSettingChangeResult> ChangeCheckingWorksAsync(
+        Func<WorkSettingsSnapshot, WorkLedgerSnapshot, Task<(WorkSettingChangeResult Result, WorkSettingsSnapshot Next)>> change,
+        CancellationToken cancellationToken) =>
+        LockedAsync(
+            () => _works.WhileLockedAsync(async works => Apply(await change(_settings, works).ConfigureAwait(false)), cancellationToken),
+            cancellationToken);
+
+    /// <summary>決めた次の設定に入れ替え、結果を返す（ロックの中で呼ぶ）。</summary>
+    private WorkSettingChangeResult Apply((WorkSettingChangeResult Result, WorkSettingsSnapshot Next) changed)
+    {
+        _settings = changed.Next.Sorted();
+        return changed.Result;
+    }
+
+    /// <summary>設定のロックを取って行う（1つずつ順に）。</summary>
+    private async Task<TResult> LockedAsync<TResult>(Func<Task<TResult>> body, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var (result, next) = await change(_settings).ConfigureAwait(false);
-            _settings = next.Sorted();
-            return result;
+            return await body().ConfigureAwait(false);
         }
         finally
         {
