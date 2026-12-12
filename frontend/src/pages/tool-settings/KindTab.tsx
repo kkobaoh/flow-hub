@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { kindDraftOf, kindProblem, kindSetupOf, type ConsumableKindConfig, type KindDraft, type KindSetup } from '../../features/tool/config';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
-import { num, RowButtons, Table, type TabProps } from './parts';
+import { num, RowButtons, Table, useEditDialog, type TabProps } from './parts';
 
 /** 消耗品の種類のタブ（種類はサーバーのコードで決まる。加工の種類と運び方の設定を決める・変える）。 */
 export function KindTab({ data, context }: TabProps) {
-  const [editing, setEditing] = useState<ConsumableKindConfig | null>(null);
+  // 変える種類は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const [open, setOpen] = useEditDialog(context, (id) => data.kinds.find((k) => k.id === id), (k) => k.id, (k) => k.name);
+  const editing = open?.target ?? null;
   return (
     <>
       <Table
@@ -25,7 +27,7 @@ export function KindTab({ data, context }: TabProps) {
             <td className={td}>{k.setup?.carriage === 'carrier' ? k.setup.carrier : '－'}</td>
             <td className={`${td} ${num}`}>{k.setup?.carriage === 'carrier' ? k.setup.capacity : '－'}</td>
             <td className="px-3 py-1.5">
-              <RowButtons context={context} reason={null} onChange={() => setEditing(k)} onDelete={null} changeLabel={k.setup === null ? '決める' : '変える'} />
+              <RowButtons context={context} reason={null} onChange={() => setOpen({ target: k })} onDelete={null} changeLabel={k.setup === null ? '決める' : '変える'} />
             </td>
           </tr>
         ))}
@@ -37,10 +39,10 @@ export function KindTab({ data, context }: TabProps) {
           plateTypes={data.plateTypes.map((p) => p.id)}
           onSave={(setup) => {
             const consumableKind = editing.id;
-            setEditing(null);
+            setOpen(null);
             context.operate({ kind: 'editKind', consumableKind, setup });
           }}
-          onCancel={() => setEditing(null)}
+          onCancel={() => setOpen(null)}
         />
       )}
     </>

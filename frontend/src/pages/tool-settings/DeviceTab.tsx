@@ -13,7 +13,7 @@ import {
 } from '../../features/tool/config';
 import { byIdNumber } from '../../shared/utils/listing';
 import { Choice, field, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, usedPanels, type TabProps } from './parts';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
 
 /** 送る装置の構成。 */
 type DeviceToSave = { readonly id: string; readonly panel: string; readonly slots: readonly number[]; readonly slotRanks: readonly SlotRank[]; readonly platePlaces: number; readonly kind: string };
@@ -21,7 +21,8 @@ type DeviceToSave = { readonly id: string; readonly panel: string; readonly slot
 /** 装置のタブ（受け渡しパネル、スロットのストッカー、プレートの置き場所、入れるスロットの優先順位）。 */
 export function DeviceTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
-  const [editing, setEditing] = useState<{ readonly target: DeviceConfig | null } | null>(null);
+  // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const [editing, setEditing] = useEditDialog(context, (id) => data.devices.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => {
     const d = data.devices.find((x) => x.id === id);
     return d === undefined ? 'gone' : deviceDeleteBlockedReason(d, data.deviceWorkSettings.some((w) => w.device === d.id));

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { loaderProblem, panelChoices, WORK_FORMS, workFormName, type LoaderConfig, type LoaderDraft, type LoaderToSave, type WorkForm } from '../../features/tool/config';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
-import { num, RowButtons, Table, useDeleteConfirm, usedPanels, type TabProps } from './parts';
+import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
 
 /** ローダーのタブ（ワークを入出庫する口）。 */
 export function LoaderTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
-  const [editing, setEditing] = useState<{ readonly target: LoaderConfig | null } | null>(null);
+  // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const [editing, setEditing] = useEditDialog(context, (id) => data.loaders.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => (data.loaders.some((l) => l.id === id) ? null : 'gone'));
   const { canAdd, canEdit } = context.actions;
   return (

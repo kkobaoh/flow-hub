@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { kindName, plateTypeDeleteBlockedReason, plateTypeProblem, type PlateTypeConfig } from '../../features/tool/config';
 import { FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
-import { CarrierField, num, RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
+import { CarrierField, num, RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
 
 /** プレートの種類のタブ（プレートを運ぶキャリアの種類と、プレートの種類）。 */
 export function PlateTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
-  const [editing, setEditing] = useState<{ readonly target: PlateTypeConfig | null } | null>(null);
+  // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const [editing, setEditing] = useEditDialog(context, (id) => data.plateTypes.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => {
     const p = data.plateTypes.find((x) => x.id === id);
     return p === undefined ? 'gone' : plateTypeDeleteBlockedReason(p, data.kinds);

@@ -9,6 +9,11 @@ import { ProcessTab } from './ProcessTab';
 import { DeviceWorkTab } from './DeviceWorkTab';
 import { VarietyTab } from './VarietyTab';
 import { PlateTab } from './PlateTab';
+import { DeviceTab } from './DeviceTab';
+import { StationTab } from './StationTab';
+import { LoaderTab } from './LoaderTab';
+import { RecipeTab } from './RecipeTab';
+import { KindTab } from './KindTab';
 
 const data: ToolSettingsData = {
   processKinds: [{ name: 'drill' }],
@@ -104,5 +109,55 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
 
     expect(c.operate).toHaveBeenNthCalledWith(1, { kind: 'editPlateType', id: 'P-1', capacity: 6 });
     expect(c.operate).toHaveBeenNthCalledWith(2, { kind: 'setPlateCarrier', carrier: 'pc' });
+  });
+});
+
+describe('消耗品の構成のタブの入力の画面は、開いたあとに相手がなくなったら、送らずに閉じて知らせる', () => {
+  const full: ToolSettingsData = {
+    ...data,
+    stations: [{ id: 'ST0001', panel: 'D3', busy: false, kinds: ['peeler'] }],
+    loaders: [{ id: 'LD0001', panel: 'D4', setting: null }],
+    recipes: [{ id: 'R1', steps: [[{ device: 'BB0001', data: 'd1' }]] }],
+    transferPanels: ['D2', 'D3', 'D4'],
+  };
+  const gone = (label: string) => `${label} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`;
+
+  it.each([
+    ['装置', 'device', DeviceTab, 'BB0001', '変える', { devices: [], deviceWorkSettings: [] }, 'BB0001'],
+    ['ステーション', 'station', StationTab, 'ST0001', '変える', { stations: [] }, 'ST0001'],
+    ['ローダー', 'loader', LoaderTab, 'LD0001', '変える', { loaders: [] }, 'LD0001'],
+    ['プレートの種類', 'plate', PlateTab, 'P-1', '変える', { plateTypes: [] }, 'P-1'],
+    ['レシピ', 'recipe', RecipeTab, 'R1', '変える', { recipes: [] }, 'R1'],
+    ['消耗品の種類', 'kind', KindTab, 'ピーラー', '変える', { kinds: [] }, 'ピーラー'],
+    ['品種', 'variety', VarietyTab, 'DR-5', '変える', { varieties: [] }, 'DR-5'],
+    ['品種の ID の対応', 'variety', VarietyTab, 'DR-5', 'ID の対応', { varieties: [] }, 'DR-5'],
+    ['装置のワークの設定', 'deviceWork', DeviceWorkTab, 'BB0001', '変える', { devices: [], deviceWorkSettings: [] }, 'BB0001'],
+  ] as const)('%s', (_, tab, Component, first, open, without, label) => {
+    const inform = vi.fn();
+    const c = { ...context(tab), inform };
+    const { container, rerender } = render(<Component data={full} context={c} />);
+    click(button(row(container, first), open));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    rerender(<Component data={{ ...full, ...without }} context={c} />);
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(inform).toHaveBeenCalledWith(gone(label));
+    expect(c.operate).not.toHaveBeenCalled();
+  });
+
+  it('装置のワークの設定を決める画面を開いたあとに、ほかの画面で設定ができたら、送るときは変えるとして送る（入れた値を使う）', () => {
+    const c = context('deviceWork');
+    const unset = { ...full, deviceWorkSettings: [] };
+    const { container, rerender } = render(<DeviceWorkTab data={unset} context={c} />);
+    click(button(row(container, 'BB0001'), '決める'));
+    const d = () => container.querySelector('[role="dialog"]')!;
+    change(d().querySelector<HTMLSelectElement>('select[aria-label="受け取る形"]')!, 'bare');
+    change(d().querySelector<HTMLSelectElement>('select[aria-label="出す形"]')!, 'bare');
+
+    rerender(<DeviceWorkTab data={full} context={c} />);
+    click(button(d(), 'ワークの設定を保存する'));
+
+    expect(c.operate).toHaveBeenCalledWith({ kind: 'editDeviceWork', setting: { device: 'BB0001', input: 'bare', output: 'bare', capacity: 1 } });
   });
 });

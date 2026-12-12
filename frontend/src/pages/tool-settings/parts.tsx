@@ -223,6 +223,36 @@ export function useDeleteConfirm(
   };
 }
 
+/** 加える・変える入力の画面の、開いている様子（null なら閉じている。target が null なら加える）。 */
+export type Editing<T> = { readonly target: T | null } | null;
+
+/**
+ * 加える・変える入力の画面を開く。変える相手は key（と、なくなったときの知らせに使う開いたときの名前）だけ持ち、
+ * 描くたびと送るときに、今届いている様子から引き直す（開いた時点の写しで送らない。確かめる画面と同じ決まり）。
+ * 変える相手がなくなっていたら、送らずに閉じて知らせる。入れた値は、入力の画面が持っているので、引き直しても残る。
+ */
+export function useEditDialog<T>(
+  context: TabContext,
+  find: (key: string) => T | undefined,
+  keyOf: (target: T) => string,
+  labelOf: (target: T) => string = keyOf,
+): readonly [Editing<T>, (next: Editing<T>) => void] {
+  const [open, setOpen] = useState<{ readonly target: { readonly key: string; readonly label: string } | null } | null>(null);
+  const current = open?.target == null ? undefined : find(open.target.key);
+  const gone = open?.target != null && current === undefined ? open.target.label : null;
+  const { inform } = context;
+  // 知らせは画面（ToolSettingsPage）が持つので、描いたあとに出す（ほかの部品を描いている途中で変えない）
+  useEffect(() => {
+    if (gone !== null) {
+      setOpen(null);
+      inform?.(`${gone} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`);
+    }
+  }, [gone, inform]);
+  const editing: Editing<T> = open === null ? null : open.target === null ? { target: null } : current === undefined ? null : { target: current };
+  const set = (next: Editing<T>) => setOpen(next === null ? null : { target: next.target === null ? null : { key: keyOf(next.target), label: labelOf(next.target) } });
+  return [editing, set];
+}
+
 /** 運ぶキャリアの種類（1つだけ。プレート、ワークの形ごと）。入れて「決める」で保存する。missing は、まだ決めていないときの知らせ。 */
 export function CarrierField({
   label,

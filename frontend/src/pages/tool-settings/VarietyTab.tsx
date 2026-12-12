@@ -2,32 +2,35 @@ import { useState, type ReactNode } from 'react';
 import { idProblem, kindName, removeIdBlockedReason, varietyDeleteBlockedReason, varietyKindChoices, varietyProblem, type Variety } from '../../features/tool/config';
 import { byIdNumber } from '../../shared/utils/listing';
 import { Choice, darkButton, FormDialog, FormFooter, note, plainButton, td, TextField } from '../../shared/components/forms';
-import { num, RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
+import { num, RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
 
 /** 消耗品の閲覧の権限がなくて、在庫にある ID をサーバーが隠したときに出す文（ないとはしない）。 */
 const HIDDEN_STOCK = '在庫にある ID（閲覧の権限がありません）';
 
-/** 開いているダイアログ（品種を加える・変える、ID の対応）。 */
-type Dialog = { readonly kind: 'variety'; readonly target: Variety | null } | { readonly kind: 'ids'; readonly target: string };
-
 /** 品種のタブ（品種と、ID と品種の対応）。 */
 export function VarietyTab({ data, context }: TabProps) {
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  // 品種を加える・変える画面と、ID の対応の画面。品種は名前だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const find = (name: string) => data.varieties.find((x) => x.name === name);
+  const [editing, setEditing] = useEditDialog(context, find, (v) => v.name);
+  const [ids, setIds] = useEditDialog(context, find, (v) => v.name);
   const remove = useDeleteConfirm(context, (name) => {
-    const v = data.varieties.find((x) => x.name === name);
+    const v = find(name);
     return v === undefined ? 'gone' : varietyDeleteBlockedReason(v);
   });
   const { canAdd, canEdit } = context.actions;
   const canAddId = context.permissions.has('arrivalAdd');
   const canRemoveId = context.permissions.has('arrivalRemove');
-  const close = () => setDialog(null);
+  const close = () => {
+    setEditing(null);
+    setIds(null);
+  };
   return (
     <>
       <Table
         note="品種の間に互換性はありません。ステーションで読んだ ID をどの品種にするか（ID と品種の対応）を、前もって登録しておきます。"
         addLabel="品種を加える"
         allowed={canAdd && context.serverEnabled}
-        onAdd={() => setDialog({ kind: 'variety', target: null })}
+        onAdd={() => setEditing({ target: null })}
         columns={['品種', '消耗品の種類', '対応させた ID']}
         notice={context.notice}
       >
@@ -42,13 +45,13 @@ export function VarietyTab({ data, context }: TabProps) {
                 <RowButtons
                   context={context}
                   reason={varietyDeleteBlockedReason(v)}
-                  onChange={() => setDialog({ kind: 'variety', target: v })}
+                  onChange={() => setEditing({ target: v })}
                   onDelete={() => remove.ask('品種', v.name, { kind: 'deleteVariety', name: v.name })}
                   extra={
                     <button
                       type="button"
                       disabled={!context.serverEnabled || !(canAddId || canRemoveId)}
-                      onClick={() => setDialog({ kind: 'ids', target: v.name })}
+                      onClick={() => setIds({ target: v })}
                       className={plainButton}
                     >
                       ID の対応
@@ -60,22 +63,22 @@ export function VarietyTab({ data, context }: TabProps) {
           ))}
       </Table>
       {remove.dialog}
-      {dialog?.kind === 'variety' && context.serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+      {editing !== null && context.serverEnabled && (editing.target === null ? canAdd : canEdit) && (
         <VarietyDialog
-          target={dialog.target}
+          target={editing.target}
           existing={data.varieties.map((v) => v.name)}
           kinds={varietyKindChoices(data.kinds)}
           onSave={(v) => {
-            const adding = dialog.target === null;
+            const adding = editing.target === null;
             close();
             context.operate({ kind: adding ? 'addVariety' : 'editVariety', name: v.name, consumableKind: v.kind });
           }}
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'ids' && (
+      {ids?.target != null && (
         <IdsDialog
-          variety={dialog.target}
+          variety={ids.target.name}
           varieties={data.varieties}
           canAdd={context.serverEnabled && canAddId}
           canRemove={context.serverEnabled && canRemoveId}

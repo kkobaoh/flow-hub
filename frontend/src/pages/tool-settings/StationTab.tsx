@@ -12,12 +12,13 @@ import {
 } from '../../features/tool/config';
 import { byIdNumber } from '../../shared/utils/listing';
 import { Choice, FormDialog, FormFooter, td, TextField } from '../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, usedPanels, type TabProps } from './parts';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, usedPanels, type TabProps } from './parts';
 
 /** ステーションのタブ（届ける元のステーションの選び方と、ステーション）。 */
 export function StationTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
-  const [editing, setEditing] = useState<{ readonly target: StationConfig | null } | null>(null);
+  // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const [editing, setEditing] = useEditDialog(context, (id) => data.stations.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => {
     const s = data.stations.find((x) => x.id === id);
     return s === undefined ? 'gone' : stationDeleteBlockedReason(s);

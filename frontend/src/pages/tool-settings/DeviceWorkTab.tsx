@@ -4,8 +4,11 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, plainButton, RowActions, td, TextField } from '../../shared/components/forms';
 import { CarrierField, num, RowButtons, Table, type TabProps } from './parts';
 
-/** 開いているダイアログ（ワークの設定を決める・変える、外す）。 */
-type Dialog = { readonly kind: 'edit'; readonly device: string; readonly target: DeviceWorkSetting | null } | { readonly kind: 'remove'; readonly device: string };
+/**
+ * 開いているダイアログ（ワークの設定を決める・変える、外す）。装置は ID だけ持ち、描くたびと送るときに今の様子から引き直す
+ * （決めるか変えるかも、送るときの設定のあるなしで決める）。
+ */
+type Dialog = { readonly kind: 'edit' | 'remove'; readonly device: string };
 
 /** 装置のワークのタブ（ワークの形ごとの運ぶキャリアの種類と、装置ごとのワークの設定）。 */
 export function DeviceWorkTab({ data, context }: TabProps) {
@@ -16,6 +19,10 @@ export function DeviceWorkTab({ data, context }: TabProps) {
   // 外すのを確かめているあいだも、ワークの設定は今の様子から引き直す。なくなっていたら閉じて知らせる
   const removing = dialog?.kind === 'remove' && data.deviceWorkSettings.some((w) => w.device === dialog.device);
   const goneDevice = dialog?.kind === 'remove' && !removing ? dialog.device : null;
+  // 決める・変える画面を開いているあいだに、装置がなくなったら、送らずに閉じて知らせる
+  const editingDevice = dialog?.kind === 'edit' && data.devices.some((d) => d.id === dialog.device) ? dialog.device : null;
+  const goneEdit = dialog?.kind === 'edit' && editingDevice === null ? dialog.device : null;
+  const editingSetting = editingDevice === null ? null : (data.deviceWorkSettings.find((w) => w.device === editingDevice) ?? null);
   const { inform } = context;
   useEffect(() => {
     if (goneDevice !== null) {
@@ -23,6 +30,12 @@ export function DeviceWorkTab({ data, context }: TabProps) {
       inform?.(`${goneDevice} のワークの設定は、もうありません（ほかの画面で変えられたかもしれません）。外しませんでした。`);
     }
   }, [goneDevice, inform]);
+  useEffect(() => {
+    if (goneEdit !== null) {
+      setDialog(null);
+      inform?.(`${goneEdit} は、もうありません（ほかの画面で変えられたかもしれません）。変えませんでした。`);
+    }
+  }, [goneEdit, inform]);
   const removeBlocked = !canDelete
     ? 'ワークの設定を外すには操作権限が必要です。'
     : !serverEnabled
@@ -65,7 +78,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
               <td className="px-3 py-1.5">
                 {setting === null ? (
                   <RowActions reason={null}>
-                    <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => setDialog({ kind: 'edit', device: d.id, target: null })} className={plainButton}>
+                    <button type="button" disabled={!serverEnabled || !canAdd} onClick={() => setDialog({ kind: 'edit', device: d.id })} className={plainButton}>
                       決める
                     </button>
                   </RowActions>
@@ -73,7 +86,7 @@ export function DeviceWorkTab({ data, context }: TabProps) {
                   <RowButtons
                     context={context}
                     reason={null}
-                    onChange={() => setDialog({ kind: 'edit', device: d.id, target: setting })}
+                    onChange={() => setDialog({ kind: 'edit', device: d.id })}
                     onDelete={null}
                     extra={
                       <button type="button" disabled={!serverEnabled || !canDelete} onClick={() => setDialog({ kind: 'remove', device: d.id })} className={plainButton}>
@@ -87,12 +100,12 @@ export function DeviceWorkTab({ data, context }: TabProps) {
           );
         })}
       </Table>
-      {dialog?.kind === 'edit' && serverEnabled && (dialog.target === null ? canAdd : canEdit) && (
+      {editingDevice !== null && serverEnabled && (editingSetting === null ? canAdd : canEdit) && (
         <DeviceWorkDialog
-          device={dialog.device}
-          target={dialog.target}
+          device={editingDevice}
+          target={editingSetting}
           onSave={(setting) => {
-            const adding = dialog.target === null;
+            const adding = editingSetting === null;
             close();
             context.operate({ kind: adding ? 'addDeviceWork' : 'editDeviceWork', setting });
           }}

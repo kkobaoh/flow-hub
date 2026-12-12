@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { recipeProblems, type DeviceConfig, type DeviceWorkSetting, type RecipeConfig, type RecipeStepDevice } from '../../features/tool/config';
 import { Choice, FormDialog, FormFooter, plainButton, td, TextField } from '../../shared/components/forms';
-import { RowButtons, Table, useDeleteConfirm, type TabProps } from './parts';
+import { RowButtons, Table, useDeleteConfirm, useEditDialog, type TabProps } from './parts';
 
 /** レシピのタブ（入庫したワークに指定するのはだれかと、レシピ）。 */
 export function RecipeTab({ data, context }: TabProps) {
   // 開いているダイアログ（null なら閉じている。target が null なら加える）
-  const [editing, setEditing] = useState<{ readonly target: RecipeConfig | null } | null>(null);
+  // 変える相手は ID だけ持ち、今届いている様子から引き直す（なくなっていたら、送らずに閉じて知らせる）
+  const [editing, setEditing] = useEditDialog(context, (id) => data.recipes.find((x) => x.id === id), (x) => x.id);
   const remove = useDeleteConfirm(context, (id) => (data.recipes.some((r) => r.id === id) ? null : 'gone'));
   const { canAdd, canEdit } = context.actions;
   return (
