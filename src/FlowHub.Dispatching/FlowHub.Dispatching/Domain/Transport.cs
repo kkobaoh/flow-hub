@@ -207,17 +207,15 @@ internal sealed class Transport(TransportId id, TransportRequest request)
             case TransportStage.TransferringAtDestination:
                 _unloaded = true;
                 return MoveTo(TransportStage.RaisingAtDestination);
-            case TransportStage.Interrupted when _interruptedDuringTransfer:
-                switch (InterruptedAt)
+            // 許可を頼んで完了を待っていたところで中断した。上げ下げの途中で中断したもの（OnCarrierCommandDiscarded）は、完了を待っていないので段階と合わない
+            case TransportStage.Interrupted when _interruptedDuringTransfer && InterruptedAt is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination:
+                if (InterruptedAt == TransportStage.TransferringAtSource)
                 {
-                    case TransportStage.TransferringAtSource:
-                        _loaded = true;
-                        break;
-                    case TransportStage.TransferringAtDestination:
-                        _unloaded = true;
-                        break;
-                    default:
-                        throw new InvalidOperationException($"搬送 {Id} は受け渡しの途中で中断した覚えがあるのに、中断した段階が受け渡しではありません（{InterruptedAt}）。");
+                    _loaded = true;
+                }
+                else
+                {
+                    _unloaded = true;
                 }
 
                 _interruptedDuringTransfer = false;
@@ -347,6 +345,26 @@ internal sealed class Transport(TransportId id, TransportRequest request)
 
         InterruptedAt = Stage;
         _interruptedDuringTransfer = Stage is TransportStage.TransferringAtSource or TransportStage.TransferringAtDestination && !_commandDeferred;
+        Stage = TransportStage.Interrupted;
+        return [new NotifyInterrupted(Id)];
+    }
+
+    /// <summary>
+    /// 緊急停止のあとの位置リセットで、交通整理が渡したキャリアの上げ下げを捨てた（位置リセットの完了で呼ぶ）。
+    /// 上げ下げの段階で、そのコマンドを出していたら、積んだか降ろしたかわからないので「受け渡しの途中で中断した」にして知らせる
+    /// （やり直せない。人が現物を確かめて取りやめる。docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// 上げ下げの段階でないか、コマンドを出さずにおいたなら、何もしない（一時停止を外せば、出さずにおいたコマンドを出す）。
+    /// </summary>
+    public IReadOnlyList<TransportAction> OnCarrierCommandDiscarded()
+    {
+        if (_commandDeferred || Stage is not (TransportStage.LoweringAtSource or TransportStage.LoweringAtDestination
+            or TransportStage.RaisingAtSource or TransportStage.RaisingAtDestination or TransportStage.RaisingForRetry))
+        {
+            return [];
+        }
+
+        InterruptedAt = Stage;
+        _interruptedDuringTransfer = true;
         Stage = TransportStage.Interrupted;
         return [new NotifyInterrupted(Id)];
     }

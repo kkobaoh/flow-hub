@@ -157,4 +157,78 @@ public class DispatchingInterruptedTests
         Assert.Equal((true, false), (canceled.Loaded, canceled.CargoLost)); // 積んだまま止まった
         Assert.True(service.IsLoaded(Agv));
     }
+
+    // ---- 上げ下げの途中で緊急停止して位置リセットした（交通整理は上げ下げを捨てる） ----
+
+    [Fact]
+    public async Task キャリアを下げる途中で緊急停止して位置リセットしたら受け渡しの途中で中断したと知らせる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None); // キャリアを下げる
+        await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false); // 位置リセットが済んで待機中（上げ下げは捨てた）
+
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Equal(id, Assert.Single(events.Of<TransportInterrupted>()).Transport);
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+        Assert.Equal(InterruptedTransportResult.CannotRetryDuringTransfer, await service.RetryInterruptedAsync(id, None));
+        await service.CancelInterruptedAsync(id, None);
+        var canceled = Assert.Single(events.Of<TransportCanceled>());
+        Assert.Equal((false, true), (canceled.Loaded, canceled.CargoLost)); // 人が現物を確かめる
+    }
+
+    [Fact]
+    public async Task 積み込んだあとキャリアを上げる途中で緊急停止して位置リセットしたら受け渡しの途中で中断したと知らせる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+        await service.ReportTransferCompletedAsync(id, None); // キャリアを上げる
+        await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Single(events.Of<TransportInterrupted>());
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+        await service.CancelInterruptedAsync(id, None);
+        Assert.True(Assert.Single(events.Of<TransportCanceled>()).CargoLost);
+    }
+
+    [Fact]
+    public async Task 上げ下げの途中で位置リセットして中断した搬送に遅れた完了が届いたら食い違いとして中断したままにする()
+    {
+        var (service, traffic, events) = await Setup(A);
+        var id = await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None);
+        await service.OnCarrierLoweredAsync(new CarrierLowered(Meta(), Agv), None);
+        await service.ReportTransferCompletedAsync(id, None); // キャリアを上げる
+        await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
+        traffic.SetAgv(S, AgvState.Idle, carrierRaised: false);
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        var result = await service.ReportTransferCompletedAsync(id, None); // 同じ完了が重なって届いた
+
+        Assert.Equal(TransferCompletionResult.Mismatched, result);
+        Assert.Equal(AssignedTransportStage.InterruptedDuringTransfer, Assert.Single(service.ListAssignments()).Stage);
+    }
+
+    [Fact]
+    public async Task キャリアを下げるコマンドを出す前に緊急停止していたら位置リセットのあとに下げる()
+    {
+        var (service, traffic, events) = await Setup(A);
+        await service.RequestTransportAsync(Order(), None);
+        await service.OnAgvStoppedAsync(new AgvStopped(Meta(), Agv), None);
+        await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, S), None); // 緊急停止中なので、下げるコマンドは出さずにおく
+        traffic.SetAgv(S);
+        Assert.Empty(traffic.Lowers);
+
+        await service.OnAgvPositionResetCompletedAsync(new AgvPositionResetCompleted(Meta(), Agv), None);
+
+        Assert.Equal([Agv], traffic.Lowers);
+        Assert.Empty(events.Of<TransportInterrupted>());
+    }
 }
