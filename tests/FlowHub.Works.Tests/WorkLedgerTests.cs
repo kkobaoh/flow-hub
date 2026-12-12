@@ -175,6 +175,34 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task IDを直す前のIDで届いた取り出されたも同じワークの知らせとして受ける()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+        await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
+
+        Assert.Equal([new WorkId("TMP-000001")], Assert.Single(f.Ledger.Works()).PreviousIds.Ids);
+        Assert.Equal(TakenOutResult.Removed, await f.Ledger.ReportTakenOutAsync(Ld1, new WorkId("TMP-000001"), Token));
+
+        Assert.Empty(f.Ledger.Works());
+        Assert.Equal(new WorkId("W-2"), Assert.Single(f.Events.Published.OfType<WorkRemoved>()).Work);
+    }
+
+    [Fact]
+    public async Task 直す前のIDと同じIDのワークがいまあればいまのIDのワークの知らせとして受ける()
+    {
+        // 実装で選んだ扱い（仕様は未定）：今の ID を先に見て、なければ直す前の ID で探す
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Unreadable, Token);
+        await f.Ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("TMP-000001")), Token);
+
+        Assert.Equal(TakenOutResult.Removed, await f.Ledger.ReportTakenOutAsync(Ld1, new WorkId("TMP-000001"), Token));
+
+        Assert.Equal(new WorkId("W-2"), Assert.Single(f.Ledger.Works()).Id);
+    }
+
+    [Fact]
     public async Task ワークが使っているサイズは消せずワークを取り除いたら消せる()
     {
         var f = await SetupAsync();

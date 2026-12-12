@@ -194,6 +194,25 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.ToTable("work_options", "works");
                 });
 
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkPreviousIdRow", b =>
+                {
+                    b.Property<string>("WorkId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PreviousId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("WorkId", "Position");
+
+                    b.ToTable("work_previous_ids", "works");
+                });
+
             modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkRecipeStepRow", b =>
                 {
                     b.Property<string>("WorkId")
@@ -313,6 +332,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.HasOne("FlowHub.Works.Infrastructure.RecipeRow", null)
                         .WithMany()
                         .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FlowHub.Works.Infrastructure.WorkPreviousIdRow", b =>
+                {
+                    b.HasOne("FlowHub.Works.Infrastructure.WorkRow", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

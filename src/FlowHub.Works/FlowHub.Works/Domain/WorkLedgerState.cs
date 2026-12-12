@@ -22,6 +22,12 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
     /// <summary>そのワークの記録（なければ null）。</summary>
     public WorkRecord? Find(WorkId work) => Works.FirstOrDefault(w => w.Id == work);
 
+    /// <summary>
+    /// 装置やローダーが、ワークの ID で知らせてきたワークの記録（なければ null）。今の ID を先に見て、なければ直す前の ID で探す
+    /// （現場は伝えられた ID で知らせるので、ID を直す前に伝えた ID で届くことがある）。
+    /// </summary>
+    public WorkRecord? FindReported(WorkId work) => Find(work) ?? Works.FirstOrDefault(w => w.PreviousIds.Contains(work));
+
     /// <summary>その内部の番号のワークの記録（なければ null）。</summary>
     public WorkRecord? Find(WorkNumber work) => Works.FirstOrDefault(w => w.Number == work);
 

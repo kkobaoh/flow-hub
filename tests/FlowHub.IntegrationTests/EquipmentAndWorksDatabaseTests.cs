@@ -93,6 +93,7 @@ public class EquipmentAndWorksDatabaseTests
         Assert.Equal(new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), Assert.IsType<LoaderConfigured>(Assert.Single(reopenedSettings.Loaders()).Setting).Setting);
         Assert.Equal([recipe], reopenedSettings.Recipes());
         Assert.Equal(ledger.Works(), reopenedLedger.Works());
+        Assert.Equal([new WorkId("TMP-000001")], reopenedLedger.Works().Single(w => w.Id == new WorkId("W-2")).PreviousIds.Ids); // 直す前の ID
         Assert.Equal(new WorkId("TMP-000002"), Assert.IsType<WorkEnteredTemporarily>(await reopenedLedger.ReportEnteredAsync(Loader, ReadWorkId.Unreadable, Token)).Work);
     }
 }

@@ -68,6 +68,16 @@ internal sealed class WorkRecipeStepRow
     public string DeviceData { get; set; } = string.Empty;
 }
 
+/// <summary>ワークの直す前の ID（直した順に 1 から）。</summary>
+internal sealed class WorkPreviousIdRow
+{
+    public string WorkId { get; set; } = string.Empty;
+
+    public int Position { get; set; }
+
+    public string PreviousId { get; set; } = string.Empty;
+}
+
 /// <summary>まだ使っていない「受け入れできる」の知らせ（相手ごとに1行）。</summary>
 internal sealed class AcceptanceRow
 {
@@ -109,10 +119,11 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         await using var context = createContext();
         var works = await context.Works.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var steps = await context.WorkRecipeSteps.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var previousIds = await context.WorkPreviousIds.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var counter = await context.TemporaryNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
         var acceptances = await context.Acceptances.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var lastNumber = await context.WorkNumbers.FindAsync([CounterId], cancellationToken).ConfigureAwait(false);
-        return new WorkLedgerSnapshot([.. works.Select(row => ToRecord(row, steps))], counter?.Last ?? 0)
+        return new WorkLedgerSnapshot([.. works.Select(row => ToRecord(row, steps, previousIds))], counter?.Last ?? 0)
         {
             Acceptances = [.. acceptances.OrderBy(a => a.SinceUtcTicks).Select(ToAcceptance)],
             LastWorkNumber = lastNumber?.Last ?? 0,
@@ -195,6 +206,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
     private static async Task DeleteWorkAsync(WorksDbContext context, WorkId work, CancellationToken cancellationToken)
     {
         await RemoveStepsAsync(context, work.Value, cancellationToken).ConfigureAwait(false);
+        await RemovePreviousIdsAsync(context, work.Value, cancellationToken).ConfigureAwait(false);
         if (await context.Works.FindAsync([work.Value], cancellationToken).ConfigureAwait(false) is { } row)
         {
             context.Works.Remove(row);
@@ -220,7 +232,14 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         context.WorkRecipeSteps.RemoveRange([.. saved.Union(context.WorkRecipeSteps.Local.Where(s => s.WorkId == work))]);
     }
 
-    /// <summary>記録の中身を、行と、写したレシピの行に書く。</summary>
+    /// <summary>そのワークの直す前の ID の行を消す（DB にある行と、同じまとまりの中で先に加えた行の両方）。</summary>
+    private static async Task RemovePreviousIdsAsync(WorksDbContext context, string work, CancellationToken cancellationToken)
+    {
+        var saved = await context.WorkPreviousIds.Where(p => p.WorkId == work).ToListAsync(cancellationToken).ConfigureAwait(false);
+        context.WorkPreviousIds.RemoveRange([.. saved.Union(context.WorkPreviousIds.Local.Where(p => p.WorkId == work))]);
+    }
+
+    /// <summary>記録の中身を、行と、写したレシピの行と、直す前の ID の行に書く。</summary>
     private static async Task FillAsync(WorksDbContext context, WorkRow row, WorkRecord work, CancellationToken cancellationToken)
     {
         row.Number = work.Number.Value;
@@ -238,6 +257,8 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         row.EnteredAtUtcTicks = work.EnteredAt.UtcTicks;
         row.WaitingSinceUtcTicks = work.WaitingSince.UtcTicks;
         await RemoveStepsAsync(context, work.Id.Value, cancellationToken).ConfigureAwait(false);
+        await RemovePreviousIdsAsync(context, work.Id.Value, cancellationToken).ConfigureAwait(false);
+        context.WorkPreviousIds.AddRange(work.PreviousIds.Ids.Select((id, i) => new WorkPreviousIdRow { WorkId = work.Id.Value, Position = i + 1, PreviousId = id.Value }));
         switch (work.Stage)
         {
             case AwaitingDesignation:
@@ -293,7 +314,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
         }
     }
 
-    private static WorkRecord ToRecord(WorkRow row, List<WorkRecipeStepRow> steps)
+    private static WorkRecord ToRecord(WorkRow row, List<WorkRecipeStepRow> steps, List<WorkPreviousIdRow> previousIds)
     {
         WorkLocation location = row.LocationKind switch
         {
@@ -326,6 +347,7 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             stage)
         {
             Origin = Enum.Parse<WorkIdOrigin>(row.Origin),
+            PreviousIds = PreviousWorkIds.Of(previousIds.Where(p => p.WorkId == row.Id).OrderBy(p => p.Position).Select(p => new WorkId(p.PreviousId))),
         };
     }
 }

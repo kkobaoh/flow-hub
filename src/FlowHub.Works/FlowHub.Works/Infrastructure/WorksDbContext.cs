@@ -105,6 +105,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
 
     public DbSet<WorkRecipeStepRow> WorkRecipeSteps => Set<WorkRecipeStepRow>();
 
+    public DbSet<WorkPreviousIdRow> WorkPreviousIds => Set<WorkPreviousIdRow>();
+
     public DbSet<TemporaryNumberRow> TemporaryNumbers => Set<TemporaryNumberRow>();
 
     public DbSet<AcceptanceRow> Acceptances => Set<AcceptanceRow>();
@@ -207,6 +209,16 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(s => s.DeviceSerialNumber).HasMaxLength(100);
             entity.Property(s => s.DeviceData).HasMaxLength(200);
             entity.HasOne<WorkRow>().WithMany().HasForeignKey(s => s.WorkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ワークの直す前の ID（直す前の ID で届いた知らせも、同じワークのものとして受けるため）
+        modelBuilder.Entity<WorkPreviousIdRow>(entity =>
+        {
+            entity.ToTable("work_previous_ids");
+            entity.HasKey(p => new { p.WorkId, p.Position });
+            entity.Property(p => p.WorkId).HasMaxLength(100);
+            entity.Property(p => p.PreviousId).HasMaxLength(100);
+            entity.HasOne<WorkRow>().WithMany().HasForeignKey(p => p.WorkId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TemporaryNumberRow>(entity =>

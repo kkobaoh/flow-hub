@@ -108,6 +108,26 @@ public class WorkSignalTests
     }
 
     [Fact]
+    public async Task IDを直す前のIDで届いた加工が終わったも同じワークの知らせとして受ける()
+    {
+        // 仮の ID TMP-000001 で加工をリクエストしたあとに、本当の ID W-5 に直した（装置は、伝えられた TMP-000001 で知らせる）
+        var site = await WorkSite.StandardAsync(Token);
+        var temporary = new WorkId("TMP-000001");
+        var (ledger, _) = await site.OpenLedgerAsync(
+            [new WorkRecord(TestWorkNumbers.Of(temporary), temporary, WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)) { Origin = WorkIdOrigin.Temporary }],
+            new RecordingPublisher(),
+            new FakeTimeProvider(Start),
+            Token);
+        Assert.Equal(WorkChangeResult.Saved, await ledger.ReplaceTemporaryIdAsync(temporary, new WorkId("W-5"), Token));
+
+        Assert.Equal(ProcessingFinishedResult.Recorded, await ledger.ReportProcessingFinishedAsync(Fr1, temporary, Token));
+        Assert.Equal(ProcessingFinishedResult.AlreadyFinished, await ledger.ReportProcessingFinishedAsync(Fr1, new WorkId("W-5"), Token));
+
+        var work = Assert.Single(ledger.Works());
+        Assert.Equal((new WorkId("W-5"), new OnDevice(Fr1, DeviceWorkPhase.Finished)), (work.Id, work.Location));
+    }
+
+    [Fact]
     public async Task 加工が終わったが重なって届いても工程は1つだけ進める()
     {
         var f = await SetupAsync();

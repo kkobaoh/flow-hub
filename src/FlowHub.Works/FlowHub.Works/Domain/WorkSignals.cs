@@ -53,7 +53,7 @@ internal static class WorkSignals
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(devices);
-        if (current.Find(work) is not { } record)
+        if (current.FindReported(work) is not { } record)
         {
             return LedgerDecision.Unchanged(ProcessingFinishedResult.WorkNotFound, current);
         }

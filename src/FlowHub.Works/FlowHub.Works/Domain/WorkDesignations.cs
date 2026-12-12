@@ -116,7 +116,8 @@ internal static class WorkDesignations
             return LedgerDecision.Unchanged(WorkChangeResult.AlreadyRegistered, current);
         }
 
-        var renamed = record with { Id = actual, Origin = WorkIdOrigin.Read };
+        // 直す前の ID も覚える（直す前に伝えた ID で、装置やローダーの知らせが届くため）
+        var renamed = record with { Id = actual, Origin = WorkIdOrigin.Read, PreviousIds = record.PreviousIds.Adding(temporary) };
         var next = current.Replace(temporary, renamed) with
         {
             Reservations = [.. current.Reservations.Select(r => r.Work == temporary ? r with { Work = actual } : r)],

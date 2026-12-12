@@ -170,6 +170,25 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task 直す前のIDは開き直しても残り直す前のIDで届いた知らせを受けられる()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        var loader = new LoaderSerialNumber("LD0001");
+        await settings.AddLoaderAsync(new LoaderRegistration(loader, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 3), new HashSet<PanelId> { new("L1") }, Token);
+        var ledger = await OpenLedgerAsync(settings);
+        await ledger.ReportEnteredAsync(loader, ReadWorkId.Unreadable, Token);
+        await ledger.ReplaceTemporaryIdAsync(new WorkId("TMP-000001"), new WorkId("W-2"), Token);
+
+        var reopened = await OpenLedgerAsync(await OpenAsync(devices));
+
+        Assert.Equal(ledger.Works(), reopened.Works());
+        Assert.Equal([new WorkId("TMP-000001")], Assert.Single(reopened.Works()).PreviousIds.Ids);
+        Assert.Equal(TakenOutResult.Removed, await reopened.ReportTakenOutAsync(loader, new WorkId("TMP-000001"), Token));
+        Assert.Empty((await OpenLedgerAsync(await OpenAsync(devices))).Works()); // 外したワークの直す前の ID も残らない
+    }
+
+    [Fact]
     public async Task 受け入れできるの知らせと装置の上のワークは開き直しても残る()
     {
         var devices = await DevicesAsync();

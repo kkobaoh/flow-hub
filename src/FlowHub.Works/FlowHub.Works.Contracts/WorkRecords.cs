@@ -272,6 +272,12 @@ public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, Wor
     public WorkIdOrigin Origin { get; init; } = WorkIdOrigin.Read;
 
     /// <summary>
+    /// 直す前の ID（仮の ID を本当の ID に直したら、直す前の仮の ID）。装置やローダーは伝えられた ID で知らせるので、
+    /// 直す前の ID で届いた知らせも、このワークのものとして受ける（docs/domain.md「外部とのやり取りと、再起動の決まり」）。
+    /// </summary>
+    public PreviousWorkIds PreviousIds { get; init; } = PreviousWorkIds.None;
+
+    /// <summary>
     /// 運ぶ先の候補。運ぶのを待っていなければ空。
     /// 入庫して指定が済んだワーク（ローダーの上で、まだ工程が終わっていない）は、最初の工程の装置。
     /// 装置の上で加工が終わったワークは、次の工程の装置（すべての工程が終わったら、入庫したローダー）。
@@ -286,6 +292,56 @@ public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, Wor
     };
 
     private static WorkAcceptor[] DevicesOf(RecipeStep step) => [.. step.Devices.Select(d => WorkAcceptor.Device(d.Device))];
+}
+
+/// <summary>ワークの、直す前の ID（直した順。直していなければ空）。中身の並びで比べる。</summary>
+public sealed record PreviousWorkIds
+{
+    private PreviousWorkIds(IReadOnlyList<WorkId> ids) => Ids = ids;
+
+    /// <summary>まだ直していない。</summary>
+    public static PreviousWorkIds None { get; } = new([]);
+
+    /// <summary>直す前の ID（直した順）。</summary>
+    public IReadOnlyList<WorkId> Ids { get; }
+
+    /// <summary>直す前の ID を、直した順に並べたもの。</summary>
+    public static PreviousWorkIds Of(IEnumerable<WorkId> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        WorkId[] list = [.. ids];
+        if (list.Any(id => id is null))
+        {
+            throw new ArgumentException("直す前の ID に、空のものがあります。", nameof(ids));
+        }
+
+        return list.Length == 0 ? None : new(list);
+    }
+
+    /// <summary>その ID が、直す前の ID のどれかか。</summary>
+    public bool Contains(WorkId id) => Ids.Contains(id);
+
+    /// <summary>もう1つ直した（<paramref name="before"/> は、直す前の ID）。</summary>
+    public PreviousWorkIds Adding(WorkId before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        return new([.. Ids, before]);
+    }
+
+    public bool Equals(PreviousWorkIds? other) => other is not null && Ids.SequenceEqual(other.Ids);
+
+    public override int GetHashCode()
+    {
+        var hash = default(HashCode);
+        foreach (var id in Ids)
+        {
+            hash.Add(id);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    public override string ToString() => string.Join("、", Ids);
 }
 
 /// <summary>運ぶ先の「受け入れできる」の知らせを、ワークのために取っておいたもの（搬送を頼む前に取る。DB に残さない）。</summary>

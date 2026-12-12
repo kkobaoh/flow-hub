@@ -95,7 +95,7 @@ internal static class WorkEntries
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(work);
-        if (current.Find(work) is not { } record)
+        if (current.FindReported(work) is not { } record)
         {
             return LedgerDecision.Unchanged(TakenOutResult.WorkNotFound, current);
         }
