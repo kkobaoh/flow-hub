@@ -78,6 +78,41 @@ describe('FleetPage（AGV と AGV の種類の登録）', () => {
     expect(byText(confirm(), 'AGV を消す').disabled).toBe(false);
   });
 
+  it.each([
+    ['AG0002', '変える', 'AG0002 は、もう登録にありません（ほかの画面で消されたかもしれません）。変えませんでした。'],
+    ['AG0009', '種類を入れる', 'AG0009 は、もう登録にありません（ほかの画面で消されたかもしれません）。変えませんでした。'],
+    ['AG0004', '登録をそろえる', 'AG0004 は、もう登録にありません（ほかの画面で消されたかもしれません）。登録をそろえませんでした。'],
+  ])('%s の「%s」の入力の画面を開いたあとに、AGV がなくなったら、送らずに閉じて知らせる', (id, open, text) => {
+    const { container, rerender, ...handlers } = setup();
+    click(byText(agvRow(container, id), open));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    rerender(<FleetPage entries={entries.filter((e) => e.id !== id)} types={types} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />);
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain(text);
+    expect(handlers.onChangeAgv).not.toHaveBeenCalled();
+    expect(handlers.onAlignAgv).not.toHaveBeenCalled();
+  });
+
+  it('種類を変える入力の画面を開いたあとに、種類がなくなったら、送らずに閉じて知らせる。名前が変わっても、入れた値は残す', async () => {
+    const { container, rerender, ...handlers } = setup();
+    click(byText(typeRow(container, '[種類B]'), '変える'));
+    change(dialog(container).querySelector<HTMLInputElement>('input[aria-label="前進の速さ"]')!, '900');
+    const page = (t: AgvType[]) => <FleetPage entries={entries} types={t} carriers={[]} defaults={{ chargeAt: 20, resumeAt: 80 }} permissions={initialRoles.管理者} offline={false} {...handlers} />;
+
+    // ほかの画面で名前だけ変えられた：入力は残し、見出しは今の名前で出す
+    rerender(page([types[0]!, { ...types[1]!, name: '[種類B2]' }]));
+    expect(dialog(container).textContent).toContain('[種類B2] を変える');
+    expect(dialog(container).querySelector<HTMLInputElement>('input[aria-label="前進の速さ"]')!.value).toBe('900');
+
+    rerender(page(types.slice(0, 1)));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    // 知らせの名前は、消すときと同じく開いたときの名前
+    expect(container.textContent).toContain('[種類B] は、もう種類にありません（ほかの画面で消されたかもしれません）。変えませんでした。');
+    expect(handlers.onSaveType).not.toHaveBeenCalled();
+  });
+
   it('消すのを確かめているあいだに、AGV か種類がなくなったら、閉じて知らせる', () => {
     const { container, rerender, ...handlers } = setup();
     click(byText(typeRow(container, '[種類B]'), '消す'));
