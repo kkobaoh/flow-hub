@@ -107,6 +107,45 @@ public class TransferDeskTests
     }
 
     [Fact]
+    public async Task 許可を出し直して届けた完了は新しい覚えとして古いものより後に忘れる()
+    {
+        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 2 };
+        var t2 = new TransportId(2);
+        var t3 = new TransportId(3);
+        await GrantAndReportAsync(desk, T1);
+        await GrantAndReportAsync(desk, t2);
+        await GrantAndReportAsync(desk, T1); // 許可を出し直して、また完了が届いた（T1 がいちばん新しい）
+
+        await GrantAndReportAsync(desk, t3); // 3件めで、いちばん古い t2 を忘れる
+
+        Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(T1, TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(t3, TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.NotGranted, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("x"), Token));
+    }
+
+    [Fact]
+    public async Task 許可を出し直したまま完了が届いていない受け渡しは覚えの件数に数えない()
+    {
+        using var desk = new TransferDesk(new RecordingGateway(), new RecordingPublisher(), new FakeTimeProvider(Now)) { ReportedKept = 2 };
+        var t2 = new TransportId(2);
+        var t3 = new TransportId(3);
+        await GrantAndReportAsync(desk, T1);
+        await desk.GrantAsync("works", Loader, T1, TransferSide.Load, new Contents("x"), Token); // 出し直した（届けた覚えは消える）
+        await GrantAndReportAsync(desk, t2);
+
+        await GrantAndReportAsync(desk, t3); // 覚えは t2 と t3 の2件だけなので、どちらも忘れない
+
+        Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(t2, TransferSide.Load, new Items("x"), Token));
+        Assert.Equal(TransferReportResult.Redelivered, await desk.ReportTransferCompletedAsync(t3, TransferSide.Load, new Items("x"), Token));
+    }
+
+    private static async Task GrantAndReportAsync(TransferDesk desk, TransportId transport)
+    {
+        await desk.GrantAsync("works", Loader, transport, TransferSide.Load, new Contents("x"), Token);
+        Assert.Equal(TransferReportResult.Delivered, await desk.ReportTransferCompletedAsync(transport, TransferSide.Load, new Items("x"), Token));
+    }
+
+    [Fact]
     public async Task 完了のイベントには完了を受けた時刻と搬送の相関IDを入れる()
     {
         var time = new FakeTimeProvider(Now);

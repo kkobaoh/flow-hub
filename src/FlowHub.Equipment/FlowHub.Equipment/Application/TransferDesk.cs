@@ -24,11 +24,12 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
 
     /// <summary>
     /// 完了を届けた受け渡しと、届けた要求元と相手（同じ完了がもう一度届いたら、届け直す。届け先が重なりを捨てる。2026-12-11 に決定）。
+    /// 並び（<see cref="_reportedOrder"/>）の中の、その受け渡しの場所も持つ（許可を出し直したら、並びからも外すため）。
     /// </summary>
-    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner)> _reported = [];
+    private readonly Dictionary<(TransportId Transport, TransferSide Side), (string Requester, TransferPartner Partner, LinkedListNode<(TransportId Transport, TransferSide Side)> Order)> _reported = [];
 
-    /// <summary>完了を届けた受け渡し（届けた順。古いものから忘れるため）。</summary>
-    private readonly Queue<(TransportId Transport, TransferSide Side)> _reportedOrder = new();
+    /// <summary>完了を届けた受け渡し（届けた順。古いものから忘れるため）。覚え（<see cref="_reported"/>）にあるものだけを並べる。</summary>
+    private readonly LinkedList<(TransportId Transport, TransferSide Side)> _reportedOrder = new();
 
     /// <summary>
     /// 完了を届けた受け渡しを覚えておく件数（既定 1000 件）。これより古いものは忘れる
@@ -61,7 +62,10 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
         {
             // 覚えてから送る（送れなくても、届いたかわからないので残す。完了が届けば、そのまま届ける）
             _granted[(transport, side)] = (requester, partner);
-            _reported.Remove((transport, side));
+            if (_reported.Remove((transport, side), out var reported))
+            {
+                _reportedOrder.Remove(reported.Order); // 並びにも古い場所を残さない（新しい覚えを先に消さないため）
+            }
         }
         finally
         {
@@ -83,19 +87,20 @@ public sealed class TransferDesk : ITransferDesk, IDisposable
             if (_granted.Remove((transport, side), out granted))
             {
                 result = TransferReportResult.Delivered;
-                if (_reported.TryAdd((transport, side), granted))
+                if (!_reported.ContainsKey((transport, side)))
                 {
-                    _reportedOrder.Enqueue((transport, side));
+                    _reported.Add((transport, side), (granted.Requester, granted.Partner, _reportedOrder.AddLast((transport, side))));
                 }
 
-                // 許可を出し直した受け渡しは、並びに残っていても数に入れない（覚えにあるものだけを数える）
-                while (_reported.Count > ReportedKept && _reportedOrder.TryDequeue(out var old))
+                while (_reported.Count > ReportedKept && _reportedOrder.First is { } oldest)
                 {
-                    _reported.Remove(old);
+                    _reportedOrder.RemoveFirst();
+                    _reported.Remove(oldest.Value);
                 }
             }
-            else if (_reported.TryGetValue((transport, side), out granted))
+            else if (_reported.TryGetValue((transport, side), out var reported))
             {
+                granted = (reported.Requester, reported.Partner);
                 result = TransferReportResult.Redelivered; // 同じ完了がもう一度届いた。届け先へ届け直す
             }
             else
