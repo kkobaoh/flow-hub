@@ -64,7 +64,7 @@ classDiagram
         必要時刻 = 10:30
     }
 
-    class peeler["ピーラー : ConsumableKindSettings"] {
+    class grinderWheel["グラインダーホイール : ConsumableKindSettings"] {
         加工の種類 = drill
         運び方 = キャリア（tool-carrier、4個まで）
     }
@@ -79,7 +79,7 @@ classDiagram
     }
     class st1["ST0001 : StationLayout"] {
         受け渡しパネル = ST
-        扱う種類 = ピーラー
+        扱う種類 = グラインダーホイール
     }
     class c101["T-0101 : ConsumableItem"] {
         品種 = DR-5
@@ -102,7 +102,7 @@ classDiagram
     transport7 --> agv1 : 割り当て（AgvSerialNumber）
     request7 --> st1 : 受け渡しパネル ST
     request7 --> dev1 : 受け渡しパネル D1
-    dr5 --> peeler
+    dr5 --> grinderWheel
     dev1 *-- setting1
     setting1 --> dr5
     c101 --> dr5
