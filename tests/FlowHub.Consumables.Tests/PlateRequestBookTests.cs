@@ -11,13 +11,13 @@ public class PlateRequestBookTests
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationSerialNumber Station = new("S1");
     private static readonly PlateTypeId Plate = new("PL");
-    private static readonly VarietyId CutterA = new("CA");
+    private static readonly VarietyId DicingBladeA = new("DA");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
 
     private static PlateNeed Need(int place = 1, params ConsumableId[] designated) =>
-        new(Device, place, ConsumableKind.Cutter, Plate, [new PlaceCount(CutterA, 2)], designated, DevicePriority.Rank(1), T0);
+        new(Device, place, ConsumableKind.DicingBlade, Plate, [new PlaceCount(DicingBladeA, 2)], designated, DevicePriority.Rank(1), T0);
 
     /// <summary>頼んで、台帳に反映する。</summary>
     private static PlateRequestRecord Open(PlateRequestBook book, int place = 1, params ConsumableId[] designated)
@@ -167,14 +167,14 @@ public class PlateRequestBookTests
         var book = new PlateRequestBook();
         var first = Open(book, place: 1, A1); // 2個のうち、1個は指名した A-1
         Open(book, place: 2);
-        VarietyId? VarietyOf(ConsumableId id) => id == A1 ? CutterA : null;
+        VarietyId? VarietyOf(ConsumableId id) => id == A1 ? DicingBladeA : null;
 
-        Assert.Equal(3, book.PendingCount(Station, CutterA, VarietyOf)); // 指名したものは除く
+        Assert.Equal(3, book.PendingCount(Station, DicingBladeA, VarietyOf)); // 指名したものは除く
         Assert.Equal(2, book.PlatesInMaking(Station, Plate));
 
         book.Commit(book.Made(first.Id, [A1, A2]));
 
-        Assert.Equal(2, book.PendingCount(Station, CutterA, VarietyOf));
+        Assert.Equal(2, book.PendingCount(Station, DicingBladeA, VarietyOf));
         Assert.Equal(1, book.PlatesInMaking(Station, Plate));
         Assert.Equal(0, book.PlatesInMaking(new StationSerialNumber("S2"), Plate));
     }
@@ -183,7 +183,7 @@ public class PlateRequestBookTests
     public void 戻した頼みの次の番号から付ける()
     {
         var book = new PlateRequestBook();
-        var restored = new PlateRequestRecord(new PlateRequestId(5), Device, 1, Station, Plate, [new PlaceCount(CutterA, 2)], [], T0, PlateRequestStage.Accepted, [], UnansweredNoticed: false);
+        var restored = new PlateRequestRecord(new PlateRequestId(5), Device, 1, Station, Plate, [new PlaceCount(DicingBladeA, 2)], [], T0, PlateRequestStage.Accepted, [], UnansweredNoticed: false);
 
         book.Restore(restored);
 
@@ -195,12 +195,12 @@ public class PlateRequestBookTests
     {
         var book = new PlateRequestBook();
         var request = Open(book);
-        var other = new VarietyId("CB");
+        var other = new VarietyId("DB");
 
-        Assert.True(PlateRequestBook.ContentsMatch(request, [CutterA, CutterA]));
-        Assert.False(PlateRequestBook.ContentsMatch(request, [CutterA]));
-        Assert.False(PlateRequestBook.ContentsMatch(request, [CutterA, CutterA, other]));
-        Assert.False(PlateRequestBook.ContentsMatch(request, [CutterA, CutterA, null])); // 品種のわからないものが載っている
+        Assert.True(PlateRequestBook.ContentsMatch(request, [DicingBladeA, DicingBladeA]));
+        Assert.False(PlateRequestBook.ContentsMatch(request, [DicingBladeA]));
+        Assert.False(PlateRequestBook.ContentsMatch(request, [DicingBladeA, DicingBladeA, other]));
+        Assert.False(PlateRequestBook.ContentsMatch(request, [DicingBladeA, DicingBladeA, null])); // 品種のわからないものが載っている
     }
 
     [Fact]

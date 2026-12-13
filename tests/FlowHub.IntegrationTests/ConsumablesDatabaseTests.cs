@@ -31,14 +31,14 @@ public class ConsumablesDatabaseTests
         var store = await OpenAsync(options);
         await store.AddProcessTypeAsync(Process, Token);
         await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 4), Token);
-        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
-        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
-        await store.AddVarietyAsync(VarietyA, ConsumableKind.Peeler, Token);
-        await store.AddVarietyAsync(new VarietyId("C"), ConsumableKind.Cutter, Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(new PlateTypeId("PL"))), Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
+        await store.AddVarietyAsync(VarietyA, ConsumableKind.GrinderWheel, Token);
+        await store.AddVarietyAsync(new VarietyId("C"), ConsumableKind.DicingBlade, Token);
         await Devices.AddAsync(new DeviceRegistration(Device, new PanelId("D"), new DeviceKind("K")), new HashSet<PanelId> { new("D") }, Token);
         await store.AddDeviceAsync(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 3], PlatePlaces: 2) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } }, Token);
         await Devices.AddAsync(new StationRegistration(new StationSerialNumber("S1"), new PanelId("S")), new HashSet<PanelId> { new("S") }, Token);
-        await store.AddStationAsync(new StationLayout(new StationSerialNumber("S1"), new PanelId("S"), [ConsumableKind.Peeler]), Token);
+        await store.AddStationAsync(new StationLayout(new StationSerialNumber("S1"), new PanelId("S"), [ConsumableKind.GrinderWheel]), Token);
         var places = new Dictionary<int, PlatePlaceSetting>
         {
             [2] = new(new Dictionary<VarietyId, int> { [new VarietyId("C")] = 3 }) { Priority = DevicePriority.Rank(2) },
@@ -52,11 +52,11 @@ public class ConsumablesDatabaseTests
         Assert.Equal([new PlateTypeSettings(new PlateTypeId("PL"), 4)], configuration.PlateTypes);
         Assert.Equal(
             [
-                new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))),
-                new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)),
+                new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(new PlateTypeId("PL"))),
+                new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)),
             ],
             configuration.Kinds);
-        Assert.Equal([new VarietyConfiguration(VarietyA, ConsumableKind.Peeler), new VarietyConfiguration(new VarietyId("C"), ConsumableKind.Cutter)], configuration.Varieties);
+        Assert.Equal([new VarietyConfiguration(VarietyA, ConsumableKind.GrinderWheel), new VarietyConfiguration(new VarietyId("C"), ConsumableKind.DicingBlade)], configuration.Varieties);
         Assert.Equal([2, 3], Assert.Single(configuration.Devices).SlotsPerStocker);
         Assert.Equal(2, Assert.Single(configuration.Devices).PlatePlaces);
         Assert.Equal(places, Assert.Single(configuration.StockerSettings).Places);

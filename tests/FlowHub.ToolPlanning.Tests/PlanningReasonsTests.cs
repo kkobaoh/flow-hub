@@ -13,7 +13,7 @@ public class PlanningReasonsTests
     private static readonly StationSerialNumber S2 = new("S2");
     private static readonly VarietyId DrillA = new("DR-A");
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
-    private static readonly CarrierLoad Load = new(ConsumableKind.Peeler, new CarrierCarriage(new CarrierTypeId("CT"), 2));
+    private static readonly CarrierLoad Load = new(ConsumableKind.GrinderWheel, new CarrierCarriage(new CarrierTypeId("CT"), 2));
 
     private static StationStock Stock(string id, StationSerialNumber station) => new(new ConsumableId(id), station);
 
@@ -127,12 +127,12 @@ public class PlanningReasonsTests
     {
         var s3 = new StationSerialNumber("S3");
         StationSerialNumber[] all = [S1, S2, s3];
-        IReadOnlyCollection<StationSerialNumber> Handling(ConsumableKind kind) => kind == ConsumableKind.Peeler ? [S1, s3] : [S2, s3];
+        IReadOnlyCollection<StationSerialNumber> Handling(ConsumableKind kind) => kind == ConsumableKind.GrinderWheel ? [S1, s3] : [S2, s3];
 
-        Assert.Equal([s3], StationChooser.HandlingAll([ConsumableKind.Peeler, ConsumableKind.Cutter], all, Handling));
-        Assert.Equal([S1, s3], StationChooser.HandlingAll([ConsumableKind.Peeler, ConsumableKind.Peeler], all, Handling));
+        Assert.Equal([s3], StationChooser.HandlingAll([ConsumableKind.GrinderWheel, ConsumableKind.DicingBlade], all, Handling));
+        Assert.Equal([S1, s3], StationChooser.HandlingAll([ConsumableKind.GrinderWheel, ConsumableKind.GrinderWheel], all, Handling));
         Assert.Equal(all, StationChooser.HandlingAll([], all, Handling));
-        Assert.Empty(StationChooser.HandlingAll([ConsumableKind.Peeler, ConsumableKind.Cutter], all, kind => kind == ConsumableKind.Peeler ? [S1] : [S2]));
+        Assert.Empty(StationChooser.HandlingAll([ConsumableKind.GrinderWheel, ConsumableKind.DicingBlade], all, kind => kind == ConsumableKind.GrinderWheel ? [S1] : [S2]));
     }
 
     [Fact]

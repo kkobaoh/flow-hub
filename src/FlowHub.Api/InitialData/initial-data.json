@@ -76,28 +76,28 @@
       { "id": "cut" }
     ],
     "plateTypes": [
-      { "id": "cutter-plate", "capacity": 4 }
+      { "id": "dicing-blade-plate", "capacity": 4 }
     ],
     "kinds": [
-      { "kind": "peeler", "processType": "drill", "carrier": "tool-carrier", "capacity": 4 },
-      { "kind": "cutter", "processType": "cut", "plate": "cutter-plate" }
+      { "kind": "grinderWheel", "processType": "drill", "carrier": "tool-carrier", "capacity": 4 },
+      { "kind": "dicingBlade", "processType": "cut", "plate": "dicing-blade-plate" }
     ],
     "varieties": [
-      { "id": "DR-5", "kind": "peeler" },
-      { "id": "DR-8", "kind": "peeler" },
-      { "id": "CT-1", "kind": "cutter" }
+      { "id": "DR-5", "kind": "grinderWheel" },
+      { "id": "DR-8", "kind": "grinderWheel" },
+      { "id": "DB-1", "kind": "dicingBlade" }
     ],
     "devices": [
       { "serialNumber": "AA0001", "transferPanel": "D1", "slotsPerStocker": [10] },
       { "serialNumber": "BB0001", "transferPanel": "D2", "slotsPerStocker": [10], "platePlaces": 2 }
     ],
     "stations": [
-      { "serialNumber": "ST0001", "transferPanel": "ST", "kinds": ["peeler"] },
-      { "serialNumber": "ST0002", "transferPanel": "ST2", "kinds": ["cutter"] }
+      { "serialNumber": "ST0001", "transferPanel": "ST", "kinds": ["grinderWheel"] },
+      { "serialNumber": "ST0002", "transferPanel": "ST2", "kinds": ["dicingBlade"] }
     ],
     "stockerSettings": [
       { "deviceSerialNumber": "AA0001", "counts": { "DR-5": 3, "DR-8": 2 } },
-      { "deviceSerialNumber": "BB0001", "counts": { "DR-5": 2 }, "places": [{ "place": 1, "counts": { "CT-1": 2 } }] }
+      { "deviceSerialNumber": "BB0001", "counts": { "DR-5": 2 }, "places": [{ "place": 1, "counts": { "DB-1": 2 } }] }
     ],
     "expectedArrivals": [],
     "plateCarrier": "tool-carrier"

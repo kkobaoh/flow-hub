@@ -13,7 +13,7 @@ export function ProcessTab({ data, context }: TabProps) {
   return (
     <>
       <Table
-        note="加工の種類は、名前だけを登録します。どの消耗品の種類（カッター、砥石、ピーラー）をどの加工の種類に入れるかは、消耗品の種類の設定で決めます。"
+        note="加工の種類は、名前だけを登録します。どの消耗品の種類（ダイシングブレード、プリカットボード、グラインダーホイール）をどの加工の種類に入れるかは、消耗品の種類の設定で決めます。"
         addLabel="加工の種類を加える"
         allowed={canAdd && context.serverEnabled}
         onAdd={() => setAdding(true)}

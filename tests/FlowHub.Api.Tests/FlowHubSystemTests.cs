@@ -378,8 +378,8 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         };
         _system = await FlowHubSystem.StartAsync(settings, time, _loggerFactory, Token);
         _system.Consumables.RegisterProcessType(new ProcessTypeId("drill-9"));
-        _system.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        _system.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.Peeler);
+        _system.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        _system.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.GrinderWheel);
         await _system.Consumables.RequestReplenishmentAsync(new VarietyId("V-9"), 2, Token);
 
         time.Advance(TimeSpan.FromMinutes(10));
@@ -395,12 +395,12 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
         using (var first = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token))
         {
-            first.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("ST0009"), new PanelId("S"), [ConsumableKind.Peeler]));
+            first.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("ST0009"), new PanelId("S"), [ConsumableKind.GrinderWheel]));
             first.Consumables.RegisterProcessType(new ProcessTypeId("drill-9"));
-            first.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-            first.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.Peeler);
-            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(3)));
-            first.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+            first.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+            first.Consumables.RegisterVariety(new VarietyId("V-9"), ConsumableKind.GrinderWheel);
+            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new OnAgv(new TransportId(3)));
+            first.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("V-9"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
         }
 
         _system = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token);
@@ -430,14 +430,14 @@ public sealed class FlowHubSystemTests : FlowHubSystemTestBase
             equipment,
             Token);
         await store.AddProcessTypeAsync(new ProcessTypeId("drill-9"), Token);
-        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
-        await store.AddVarietyAsync(new VarietyId("V-9"), ConsumableKind.Peeler, Token);
+        await store.AddKindAsync(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("drill-9"), new CarrierCarriage(new CarrierTypeId("X"), 2)), Token);
+        await store.AddVarietyAsync(new VarietyId("V-9"), ConsumableKind.GrinderWheel, Token);
         await store.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 5), Token);
         await store.AddDeviceAsync(new DeviceLayout(device, new PanelId("D"), [], PlatePlaces: 2), Token);
-        await store.AddStationAsync(new StationLayout(station, new PanelId("S"), [ConsumableKind.Peeler]), Token);
+        await store.AddStationAsync(new StationLayout(station, new PanelId("S"), [ConsumableKind.GrinderWheel]), Token);
         using (var first = await FlowHubSystem.StartAsync(settings, TimeProvider.System, _loggerFactory, Token))
         {
-            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(3)));
+            first.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("V-9"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new OnAgv(new TransportId(3)));
         }
 
         // AGV が積んで届ける途中だったプレートの頼み（搬送 3 で積んだ）

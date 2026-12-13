@@ -40,20 +40,20 @@ public class ToolPlanningCancelTests
         var f = ToolPlanningFixture.Create(T0, consumablesPublisher: publisher);
         var consumables = f.Consumables;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         consumables.RegisterProcessType(Process);
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(Carrier, 2)));
-        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(Carrier, 2)));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyZ, ConsumableKind.GrinderWheel);
         return f;
     }
 
     private static void AtStation(ToolPlanningFixture f, string id, VarietyId variety) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
     private static void Carried(ToolPlanningFixture f, string id, VarietyId variety, ConsumableCondition condition = ConsumableCondition.New) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new OnAgv(Held));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.GrinderWheel, condition, new OnAgv(Held));
 
     private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
@@ -252,40 +252,40 @@ public class ToolPlanningCancelTests
     [Fact]
     public async Task キャリアの種類を決めていない種類のものを積んだままでもそのAGVで返す先を決める()
     {
-        // カッターはプレートで運ぶ種類で、キャリアの種類の設定がない。前は「運ぶキャリアがわからない」として、積んだまま待っていた。
+        // ダイシングブレードはプレートで運ぶ種類で、キャリアの種類の設定がない。前は「運ぶキャリアがわからない」として、積んだまま待っていた。
         // 運ぶのは積んでいる AGV なので、キャリアの種類を推し量らずに、返す先を決める（docs/domain.md「画面で知らせること」）
         var f = Setup();
-        var cutterStation = new StationSerialNumber("S2");
+        var dicingBladeStation = new StationSerialNumber("S2");
         var plate = new PlateTypeId("PL");
-        f.Consumables.RegisterStation(new StationLayout(cutterStation, new PanelId("S2"), [ConsumableKind.Cutter]));
+        f.Consumables.RegisterStation(new StationLayout(dicingBladeStation, new PanelId("S2"), [ConsumableKind.DicingBlade]));
         f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)));
-        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.Cutter);
-        f.Consumables.RegisterConsumable(new ConsumableId("CT-1"), new VarietyId("CT"), ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(Held));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.DicingBlade);
+        f.Consumables.RegisterConsumable(new ConsumableId("DB-1"), new VarietyId("CT"), ConsumableKind.DicingBlade, ConsumableCondition.New, new OnAgv(Held));
 
         await CanceledAsync(f, Held, loaded: true);
 
         var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
         Assert.Equal((new PanelId("S2"), "station:S2"), (order.DestinationPanel, order.DestinationEndpoint));
-        Assert.Equal(["CT-1"], CargoOf(order));
+        Assert.Equal(["DB-1"], CargoOf(order));
     }
 
     /// <summary>
-    /// カッターと砥石を積んだまま止まった AGV。S2 はカッターだけ、S3 はカッターと砥石を扱う。AGV からは S2 が S3 より近い。
+    /// ダイシングブレードとプリカットボードを積んだまま止まった AGV。S2 はダイシングブレードだけ、S3 はダイシングブレードとプリカットボードを扱う。AGV からは S2 が S3 より近い。
     /// </summary>
     private static ToolPlanningFixture SetupMixedCarried(IEventPublisher? publisher = null, bool bothHandled = true)
     {
         var f = Setup(publisher);
         var plate = new PlateTypeId("PL");
-        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S2"), new PanelId("S2"), [ConsumableKind.Cutter]));
-        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S3"), new PanelId("S3"), bothHandled ? [ConsumableKind.Cutter, ConsumableKind.Grindstone] : [ConsumableKind.Grindstone]));
+        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S2"), new PanelId("S2"), [ConsumableKind.DicingBlade]));
+        f.Consumables.RegisterStation(new StationLayout(new StationSerialNumber("S3"), new PanelId("S3"), bothHandled ? [ConsumableKind.DicingBlade, ConsumableKind.PrecutBoard] : [ConsumableKind.PrecutBoard]));
         f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, Process, new PlateCarriage(plate)));
-        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.Cutter);
-        f.Consumables.RegisterVariety(new VarietyId("GS"), ConsumableKind.Grindstone);
-        f.Consumables.RegisterConsumable(new ConsumableId("CT-1"), new VarietyId("CT"), ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(Held));
-        f.Consumables.RegisterConsumable(new ConsumableId("GS-1"), new VarietyId("GS"), ConsumableKind.Grindstone, ConsumableCondition.New, new OnAgv(Held));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.PrecutBoard, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.DicingBlade);
+        f.Consumables.RegisterVariety(new VarietyId("GS"), ConsumableKind.PrecutBoard);
+        f.Consumables.RegisterConsumable(new ConsumableId("DB-1"), new VarietyId("CT"), ConsumableKind.DicingBlade, ConsumableCondition.New, new OnAgv(Held));
+        f.Consumables.RegisterConsumable(new ConsumableId("PB-1"), new VarietyId("GS"), ConsumableKind.PrecutBoard, ConsumableCondition.New, new OnAgv(Held));
         var here = new PanelId("X");
         f.Dispatching.AgvPanels[Held] = here;
         f.Dispatching.Distances[(here, new PanelId("S2"))] = 100;
@@ -296,14 +296,14 @@ public class ToolPlanningCancelTests
     [Fact]
     public async Task 積んだままのものは積んでいる種類をすべて扱うステーションへ返す()
     {
-        // 前は、種類のわかる最初のもの（カッター）の種類だけで返す先を決め、砥石を扱わない S2（一番近い）へ返していた
+        // 前は、種類のわかる最初のもの（ダイシングブレード）の種類だけで返す先を決め、プリカットボードを扱わない S2（一番近い）へ返していた
         var f = SetupMixedCarried();
 
         await CanceledAsync(f, Held, loaded: true);
 
         var order = Assert.Single(f.Dispatching.ActiveFromAgvOrders);
         Assert.Equal("station:S3", order.DestinationEndpoint);
-        Assert.Equal(["CT-1", "GS-1"], CargoOf(order));
+        Assert.Equal(["DB-1", "PB-1"], CargoOf(order));
     }
 
     [Fact]
@@ -318,20 +318,20 @@ public class ToolPlanningCancelTests
         Assert.Empty(f.Dispatching.FromAgvOrders);
         var waiting = Assert.Single(publisher.Published.OfType<ConsumableTransportWaiting>());
         Assert.Equal(TransportWaitReason.NoStationForAllKinds, waiting.Reason);
-        Assert.Equal([new ConsumableId("CT-1"), new ConsumableId("GS-1")], waiting.Consumables);
+        Assert.Equal([new ConsumableId("DB-1"), new ConsumableId("PB-1")], waiting.Consumables);
     }
 
     [Fact]
     public async Task 積んでいるものが1種類でもその種類を扱うステーションがなければ積んだまま待ち種類をすべて扱うステーションがないと知らせる()
     {
-        // 前は「返すステーションに、どこも行けない」と知らせていた（FX-8。推奨で決定。2026-12-10）。S1 はピーラーだけを扱う
+        // 前は「返すステーションに、どこも行けない」と知らせていた（FX-8。推奨で決定。2026-12-10）。S1 はグラインダーホイールだけを扱う
         var publisher = new RecordingEvents();
         var f = Setup(publisher);
         var plate = new PlateTypeId("PL");
         f.Consumables.RegisterPlateType(new PlateTypeSettings(plate, 5));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(plate)));
-        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.Cutter);
-        f.Consumables.RegisterConsumable(new ConsumableId("CT-1"), new VarietyId("CT"), ConsumableKind.Cutter, ConsumableCondition.New, new OnAgv(Held));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(plate)));
+        f.Consumables.RegisterVariety(new VarietyId("CT"), ConsumableKind.DicingBlade);
+        f.Consumables.RegisterConsumable(new ConsumableId("DB-1"), new VarietyId("CT"), ConsumableKind.DicingBlade, ConsumableCondition.New, new OnAgv(Held));
 
         await CanceledAsync(f, Held, loaded: true);
         await f.Planning.ReplanAsync(None); // 2回判断しても、知らせるのは1回
@@ -339,7 +339,7 @@ public class ToolPlanningCancelTests
         Assert.Empty(f.Dispatching.FromAgvOrders);
         var waiting = Assert.Single(publisher.Published.OfType<ConsumableTransportWaiting>());
         Assert.Equal(TransportWaitReason.NoStationForAllKinds, waiting.Reason);
-        Assert.Equal([new ConsumableId("CT-1")], waiting.Consumables);
+        Assert.Equal([new ConsumableId("DB-1")], waiting.Consumables);
     }
 
     [Fact]
@@ -352,10 +352,10 @@ public class ToolPlanningCancelTests
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
         var s2 = new StationSerialNumber("S2");
-        f.Consumables.RegisterStation(new StationLayout(s2, new PanelId("S2"), [ConsumableKind.Peeler]));
+        f.Consumables.RegisterStation(new StationLayout(s2, new PanelId("S2"), [ConsumableKind.GrinderWheel]));
         f.Dispatching.Distances[(new PanelId("D"), new PanelId("S"))] = null; // 装置からは S1 へ行けないので、回収はどちらも S2 へ返す
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(s2));
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-2"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(s2));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-2"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         var tester = new OperatorName("tester");
         await f.Consumables.EditManuallyAsync(new ConsumableId("Z-1"), VarietyZ, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)), tester, None);
         await f.Consumables.EditManuallyAsync(new ConsumableId("Z-2"), VarietyZ, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2)), tester, None);
@@ -450,7 +450,7 @@ public class ToolPlanningCancelTests
     public async Task 割り当て済みの回収の要求がまるごと要らなくなったら取りやめる()
     {
         var f = Setup();
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await SetAsync(f, (VarietyA, 0)); // Z は設定にないので回収する
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
@@ -471,7 +471,7 @@ public class ToolPlanningCancelTests
         var bus = new InProcessEventBus(subscriptions);
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        f.Consumables.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId("A-1"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await SetAsync(f, (VarietyA, 1));
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();
@@ -498,7 +498,7 @@ public class ToolPlanningCancelTests
         var bus = new InProcessEventBus(subscriptions);
         var f = Setup(bus);
         ConsumablesSubscriptions.Register(subscriptions, f.Consumables);
-        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("Z-1"), VarietyZ, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await SetAsync(f, (VarietyA, 0));
         await f.Planning.ReplanAsync(None);
         f.Dispatching.AssignAll();

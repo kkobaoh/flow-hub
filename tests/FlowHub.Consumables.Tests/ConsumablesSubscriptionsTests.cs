@@ -19,7 +19,7 @@ public class ConsumablesSubscriptionsTests
     {
         var transfers = new RecordingTransferDesk();
         using var service = ConsumablesFixture.Create(transfers: transfers, time: new FakeTimeProvider(FixedNow));
-        service.RegisterStation(new StationLayout(new StationSerialNumber("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(new StationSerialNumber("S1"), new Map.Contracts.PanelId("S"), [ConsumableKind.GrinderWheel]));
         var subscriptions = new EventSubscriptions();
         ConsumablesSubscriptions.Register(subscriptions, service);
         var bus = new InProcessEventBus(subscriptions);
@@ -48,10 +48,10 @@ public class ConsumablesSubscriptionsTests
     {
         var dispatching = new NoDispatching();
         var service = ConsumablesFixture.Create(dispatching: dispatching, time: new FakeTimeProvider(FixedNow));
-        service.RegisterStation(new StationLayout(Station, new Map.Contracts.PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new Map.Contracts.PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(new ProcessTypeId("P"));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterConsumable(C1, new VarietyId("A"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterConsumable(C1, new VarietyId("A"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await service.OnTransferPermissionRequestedAsync(
             new TransferPermissionRequested(
                 EventMetadata.Start("test", new FakeTimeProvider(FixedNow)), Transport1, ConsumablesService.Requester, [C1.Value], "station:S1", TransferSide.Load),

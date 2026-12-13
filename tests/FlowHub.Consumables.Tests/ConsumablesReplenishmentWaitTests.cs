@@ -21,7 +21,7 @@ public class ConsumablesReplenishmentWaitTests
 
     private sealed record Fixture(ConsumablesService Service, EventRecorder Events, FakeTimeProvider Time);
 
-    /// <summary>ステーション S1。品種 A と B はピーラー。</summary>
+    /// <summary>ステーション S1。品種 A と B はグラインダーホイール。</summary>
     private static Fixture Setup(TimeSpan? overdueAfter = null)
     {
         var time = new FakeTimeProvider(T0);
@@ -29,11 +29,11 @@ public class ConsumablesReplenishmentWaitTests
         var service = overdueAfter is { } after
             ? new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), new RecordingStations(), new IgnoringReplenishment(), events, time) { ReplenishmentOverdueAfter = after }
             : ConsumablesFixture.Create(publisher: events, time: time);
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
         return new Fixture(service, events, time);
     }
 
@@ -133,8 +133,8 @@ public class ConsumablesReplenishmentWaitTests
         var time = new FakeTimeProvider(T0);
         var service = ConsumablesFixture.Create(upstream: upstream, publisher: events, time: time);
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
         await service.RequestReplenishmentAsync(VarietyA, 2, None);
 
         Assert.Equal(ReplenishmentResetResult.Reset, await service.ResetReplenishmentWaitAsync(VarietyA, None));
@@ -155,9 +155,9 @@ public class ConsumablesReplenishmentWaitTests
         var time = new FakeTimeProvider(T0);
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(publisher: events, time: time);
-        service.LoadConfiguration(new ConsumablesConfiguration([], [], [Process], [new VarietyConfiguration(VarietyA, ConsumableKind.Peeler), new VarietyConfiguration(VarietyB, ConsumableKind.Peeler)], [], [])
+        service.LoadConfiguration(new ConsumablesConfiguration([], [], [Process], [new VarietyConfiguration(VarietyA, ConsumableKind.GrinderWheel), new VarietyConfiguration(VarietyB, ConsumableKind.GrinderWheel)], [], [])
         {
-            Kinds = [new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2))],
+            Kinds = [new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2))],
             OutstandingReplenishments = [new OutstandingReplenishment(VarietyA, 2)],
         });
 

@@ -162,7 +162,7 @@ classDiagram
         ConsumableKind[] 扱う種類
     }
     class ConsumableKindSettings {
-        ConsumableKind 種類（ピーラー、カッター、砥石）
+        ConsumableKind 種類（グラインダーホイール、ダイシングブレード、プリカットボード）
         ProcessTypeId 加工の種類
         KindCarriage 運び方（キャリア／プレート）
     }
@@ -255,7 +255,7 @@ classDiagram
     }
     class st1["ST0001 : StationLayout"] {
         受け渡しパネル = ST
-        扱う種類 = ピーラー
+        扱う種類 = グラインダーホイール
     }
     class c1["T-0101 : ConsumableItem"] {
         品種 = DR-5

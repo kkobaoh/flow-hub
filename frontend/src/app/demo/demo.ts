@@ -241,7 +241,7 @@ export const demoDevices: readonly DeviceInside[] = [
         name: 'ストッカー（プレートの置き場所 2枚）',
         layout: 'plate',
         places: [
-          { number: 1, plateType: '[カッター用プレート]', items: [held('T-0301', '[品種C]', '新品')], state: 'プレートがある（まだ使う）', tone: 'ok' },
+          { number: 1, plateType: '[ダイシングブレード用プレート]', items: [held('T-0301', '[品種C]', '新品')], state: 'プレートがある（まだ使う）', tone: 'ok' },
           { number: 2, plateType: null, items: [], state: 'ステーション ST0002 に頼んでいる（作れると応答）', tone: 'quiet' },
         ],
       },
@@ -340,22 +340,22 @@ export const demoCarriers: readonly string[] = ['[キャリアの種類A]', '[�
 export const demoProcessKinds: readonly ProcessKind[] = [{ name: '[加工の種類A]' }, { name: '[加工の種類B]' }];
 
 /** 見本のプレートの種類。 */
-export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] }];
+export const demoPlateTypes: readonly PlateTypeConfig[] = [{ id: '[プレートの種類A]', capacity: 5, usedBy: ['dicingBlade'], emptyPlates: [{ station: 'ST0002', count: 3 }] }];
 
 /** 見本の消耗品の種類と、その設定。 */
 export const demoKinds: readonly ConsumableKindConfig[] = [
-  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工の種類B]', plate: '[プレートの種類A]' }, hasVarieties: true },
-  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
-  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工の種類A]', carrier: '[キャリアの種類A]', capacity: 3 }, hasVarieties: true },
+  { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工の種類B]', plate: '[プレートの種類A]' }, hasVarieties: true },
+  { id: 'precutBoard', name: 'プリカットボード', carriage: 'plate', setup: null, hasVarieties: false },
+  { id: 'grinderWheel', name: 'グラインダーホイール', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工の種類A]', carrier: '[キャリアの種類A]', capacity: 3 }, hasVarieties: true },
 ];
 
 /** 見本の品種と ID の対応（在庫と記録は demoRecords とそろえている）。 */
 export const demoConfigVarieties: readonly Variety[] = [
-  { name: '[品種A]', kind: 'peeler', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true},
-  { name: '[品種B]', kind: 'peeler', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true},
-  { name: '[品種C]', kind: 'cutter', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true},
-  { name: '[品種D]', kind: 'peeler', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true},
-  { name: '[品種E]', kind: 'peeler', ids: [], stockedIds: [], inUse: false},
+  { name: '[品種A]', kind: 'grinderWheel', ids: ['T-0100', 'T-0101', 'T-0102', 'T-0103', 'T-0110', 'T-0111'], stockedIds: ['T-0100', 'T-0101', 'T-0110', 'T-0111'], inUse: true},
+  { name: '[品種B]', kind: 'grinderWheel', ids: ['T-0203', 'T-0204', 'T-0205', 'T-0207', 'T-0208'], stockedIds: ['T-0203', 'T-0207', 'T-0208'], inUse: true},
+  { name: '[品種C]', kind: 'dicingBlade', ids: ['T-0301', 'T-0302', 'T-0303'], stockedIds: ['T-0303'], inUse: true},
+  { name: '[品種D]', kind: 'grinderWheel', ids: ['T-0410'], stockedIds: ['T-0410'], inUse: true},
+  { name: '[品種E]', kind: 'grinderWheel', ids: [], stockedIds: [], inUse: false},
 ];
 
 /** 見本の装置の構成（中身は demoDevices とそろえている）。 */
@@ -366,7 +366,7 @@ export const demoDeviceConfigs: readonly DeviceConfig[] = [
 ];
 
 /** 見本のステーションの構成。 */
-export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] }];
+export const demoStationConfigs: readonly StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['grinderWheel'] }];
 
 /** 見本のロール（最初の4つと、加えたロール）。 */
 export const demoRoles: readonly Role[] = [

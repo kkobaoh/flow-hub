@@ -17,8 +17,8 @@ namespace FlowHub.ToolPlanning.Tests;
 /// 置き場所のプレートを、どのステーションに頼むかのテスト（docs/domain.md「ステーション」）。
 /// </summary>
 /// <remarks>
-/// 装置 D1（パネル D、置き場所2枚）と D2（パネル E、置き場所1枚）。ステーション S1（パネル P1）と S2（パネル P2）は、カッターを扱う。
-/// カッターはプレート PL（5個載る）。品種 CA はカッター。プレートを運ぶキャリアの種類は plate。
+/// 装置 D1（パネル D、置き場所2枚）と D2（パネル E、置き場所1枚）。ステーション S1（パネル P1）と S2（パネル P2）は、ダイシングブレードを扱う。
+/// ダイシングブレードはプレート PL（5個載る）。品種 DA はダイシングブレード。プレートを運ぶキャリアの種類は plate。
 /// </remarks>
 public class ToolPlanningPlateRequestTests
 {
@@ -29,7 +29,7 @@ public class ToolPlanningPlateRequestTests
     private static readonly PanelId P1 = new("P1");
     private static readonly PanelId P2 = new("P2");
     private static readonly PlateTypeId Plate = new("PL");
-    private static readonly VarietyId CutterA = new("CA");
+    private static readonly VarietyId DicingBladeA = new("DA");
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
     private static readonly CancellationToken None = CancellationToken.None;
 
@@ -40,12 +40,12 @@ public class ToolPlanningPlateRequestTests
         var dispatching = f.Dispatching;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
         consumables.RegisterDevice(new DeviceLayout(Other, new PanelId("E"), [], PlatePlaces: 1));
-        consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Cutter]));
-        consumables.RegisterStation(new StationLayout(S2, P2, [ConsumableKind.Cutter]));
+        consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.DicingBlade]));
+        consumables.RegisterStation(new StationLayout(S2, P2, [ConsumableKind.DicingBlade]));
         consumables.RegisterProcessType(new ProcessTypeId("カット"));
         consumables.RegisterPlateType(new PlateTypeSettings(Plate, 5));
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
-        consumables.RegisterVariety(CutterA, ConsumableKind.Cutter);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        consumables.RegisterVariety(DicingBladeA, ConsumableKind.DicingBlade);
         if (plateCarrier)
         {
             await consumables.SetPlateCarrierAsync(new CarrierTypeId("plate"), None);
@@ -60,7 +60,7 @@ public class ToolPlanningPlateRequestTests
     {
         foreach (var id in ids)
         {
-            f.Consumables.RegisterConsumable(new ConsumableId(id), CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(station));
+            f.Consumables.RegisterConsumable(new ConsumableId(id), DicingBladeA, ConsumableKind.DicingBlade, ConsumableCondition.New, new AtStation(station));
         }
     }
 
@@ -71,7 +71,7 @@ public class ToolPlanningPlateRequestTests
             new Dictionary<VarietyId, DevicePriority>(),
             places.ToDictionary(
                 p => p.Place,
-                p => new PlatePlaceSetting(new Dictionary<VarietyId, int> { [CutterA] = p.Count }) { Priority = p.Rank is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked }),
+                p => new PlatePlaceSetting(new Dictionary<VarietyId, int> { [DicingBladeA] = p.Count }) { Priority = p.Rank is { } rank ? DevicePriority.Rank(rank) : DevicePriority.Unranked }),
             None);
 
     private static (StationSerialNumber Station, string Device, int Place)[] Orders(ToolPlanningFixture f) =>
@@ -133,7 +133,7 @@ public class ToolPlanningPlateRequestTests
         await f.Planning.ReplanAsync(None);
 
         Assert.Empty(f.Stations.PlateOrders);
-        Assert.Equal([(CutterA, 1)], f.Replenishment.Requests);
+        Assert.Equal([(DicingBladeA, 1)], f.Replenishment.Requests);
         Assert.Equal([(S1, Plate), (S2, Plate)], f.Replenishment.EmptyShort);
 
         var stopped = await SetupAsync();
@@ -152,7 +152,7 @@ public class ToolPlanningPlateRequestTests
         Assert.Empty(noCarrier.Stations.PlateOrders);
     }
 
-    /// <summary>D1 の置き場所1（優先度1）に CA を1個。S2 にだけ在庫と空のプレートがあり、S2 に頼んだところまで進める。</summary>
+    /// <summary>D1 の置き場所1（優先度1）に DA を1個。S2 にだけ在庫と空のプレートがあり、S2 に頼んだところまで進める。</summary>
     private static async Task<(ToolPlanningFixture F, PlateRequestId Request)> RequestedAsync(IEventPublisher? publisher = null)
     {
         var f = await SetupAsync(publisher: publisher);
@@ -182,7 +182,7 @@ public class ToolPlanningPlateRequestTests
         Assert.Equal([$"plate:{request}"], order.CargoRefs);
         var description = f.Planning.DescribeTransports()[Assert.Single(f.Dispatching.Orders).Id];
         Assert.Equal((TransportPurpose.Delivery, TransportMethod.Kanban), (description.Purpose, description.Method));
-        Assert.Equal([new CargoCount(ConsumableVariety.Of(CutterA), 1)], description.Cargo);
+        Assert.Equal([new CargoCount(ConsumableVariety.Of(DicingBladeA), 1)], description.Cargo);
         Assert.Equal(new PlateAtPlace(Plate, Device, 1), description.Plate);
     }
 
@@ -237,7 +237,7 @@ public class ToolPlanningPlateRequestTests
     // ---- プレートを積んだまま止まった（PL-3d） ----
 
     /// <summary>
-    /// D1 の置き場所1（CA を1個）のプレートを S2 で積んだあと、搬送を取りやめて、AGV が積んだまま止まったところまで進める。
+    /// D1 の置き場所1（DA を1個）のプレートを S2 で積んだあと、搬送を取りやめて、AGV が積んだまま止まったところまで進める。
     /// 取りやめる前に、<paramref name="beforeCancel"/> で設定などを変えられる。
     /// </summary>
     private static async Task<(ToolPlanningFixture F, PlateRequestId Request, TransportId LoadedBy)> HeldAsync(Func<ToolPlanningFixture, TransportId, Task>? beforeCancel = null, IEventPublisher? publisher = null)
@@ -296,8 +296,8 @@ public class ToolPlanningPlateRequestTests
     {
         var (f, request, _) = await HeldAsync(async (fixture, _) =>
         {
-            await SetAsync(fixture, Other, (1, 1, null)); // D2 の置き場所1も CA を1個
-            await SetAsync(fixture, Device, (1, 2, 1)); // D1 の置き場所1は CA を2個に変えた
+            await SetAsync(fixture, Other, (1, 1, null)); // D2 の置き場所1も DA を1個
+            await SetAsync(fixture, Device, (1, 2, 1)); // D1 の置き場所1は DA を2個に変えた
         });
 
         var (id, order) = Assert.Single(f.Dispatching.FromAgvOrders);
@@ -492,18 +492,18 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 回収するプレートの種類を扱うステーションがなければ頼まずに返す先が決まらないと1回知らせる()
     {
-        // 砥石はプレート PG で運ぶ。S1 も S2 も砥石を扱わないので、返す先の候補がない
+        // プリカットボードはプレート PB で運ぶ。S1 も S2 もプリカットボードを扱わないので、返す先の候補がない
         var publisher = new RecordingEvents();
         var f = await SetupAsync(publisher: publisher);
-        var grindstone = new VarietyId("GA");
-        f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PG"), 5));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, new ProcessTypeId("カット"), new PlateCarriage(new PlateTypeId("PG"))));
-        f.Consumables.RegisterVariety(grindstone, ConsumableKind.Grindstone);
+        var precutBoard = new VarietyId("PA");
+        f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PB"), 5));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.PrecutBoard, new ProcessTypeId("カット"), new PlateCarriage(new PlateTypeId("PB"))));
+        f.Consumables.RegisterVariety(precutBoard, ConsumableKind.PrecutBoard);
         await f.Consumables.SetStockerSettingAsync(
             Other,
             new Dictionary<VarietyId, int>(),
             new Dictionary<VarietyId, DevicePriority>(),
-            new Dictionary<int, PlatePlaceSetting> { [1] = new PlatePlaceSetting(new Dictionary<VarietyId, int> { [grindstone] = 1 }) },
+            new Dictionary<int, PlatePlaceSetting> { [1] = new PlatePlaceSetting(new Dictionary<VarietyId, int> { [precutBoard] = 1 }) },
             None);
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Other, 1, None); // 装置は、置き場所1にプレートがあると言っている
 
@@ -518,17 +518,17 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 判断が途中で失敗してもためた通信は送り頼んでいる途中の往復は忘れて次の判断でまた頼む()
     {
-        // D1 の置き場所1にプレートがある。ピーラー（AGV のキャリアで運ぶ種類）を扱うステーション S3 と、ストッカーのある装置 D3 を足す
+        // D1 の置き場所1にプレートがある。グラインダーホイール（AGV のキャリアで運ぶ種類）を扱うステーション S3 と、ストッカーのある装置 D3 を足す
         var f = await PlacedAsync();
-        var peeler = new VarietyId("PA");
-        var peelerStation = new StationSerialNumber("S3");
+        var grinderWheel = new VarietyId("GA");
+        var grinderWheelStation = new StationSerialNumber("S3");
         var stockerDevice = new DeviceSerialNumber("D3");
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("カット"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        f.Consumables.RegisterVariety(peeler, ConsumableKind.Peeler);
-        f.Consumables.RegisterStation(new StationLayout(peelerStation, new PanelId("P3"), [ConsumableKind.Peeler]));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("カット"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        f.Consumables.RegisterVariety(grinderWheel, ConsumableKind.GrinderWheel);
+        f.Consumables.RegisterStation(new StationLayout(grinderWheelStation, new PanelId("P3"), [ConsumableKind.GrinderWheel]));
         f.Consumables.RegisterDevice(new DeviceLayout(stockerDevice, new PanelId("F"), SlotsPerStocker: [2]));
-        f.Consumables.RegisterConsumable(new ConsumableId("P-1"), peeler, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(peelerStation));
-        await f.Consumables.SetStockerSettingAsync(stockerDevice, new Dictionary<VarietyId, int> { [peeler] = 1 }, None); // P-1 を届ける往復ができる
+        f.Consumables.RegisterConsumable(new ConsumableId("P-1"), grinderWheel, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(grinderWheelStation));
+        await f.Consumables.SetStockerSettingAsync(stockerDevice, new Dictionary<VarietyId, int> { [grinderWheel] = 1 }, None); // P-1 を届ける往復ができる
         await SetAsync(f, Other, (1, 1, null)); // D2 の置き場所1のプレートを、S2 に頼むことになる（ためる通信）
         await f.Consumables.ReportPlateRecoveryRequestedAsync(Device, 1, None); // 判断の最後に、回収の搬送を配車に頼む
         f.Dispatching.FailRequests = true; // 配車が受け付けない
@@ -597,8 +597,8 @@ public class ToolPlanningPlateRequestTests
     [Fact]
     public async Task 設定が変わったあとにできたプレートは同じ設定で空いているほかの置き場所へ届ける()
     {
-        var (f, request) = await RequestedAsync(); // D1 の置き場所1に CA を1個
-        await SetAsync(f, Other, (1, 1, 2)); // D2 の置き場所1も CA を1個（優先度2）
+        var (f, request) = await RequestedAsync(); // D1 の置き場所1に DA を1個
+        await SetAsync(f, Other, (1, 1, 2)); // D2 の置き場所1も DA を1個（優先度2）
         await SetAsync(f, Device, (1, 2, 1)); // D1 の置き場所1は、2個に変えた
         await f.Consumables.ReportPlateMadeAsync(request, [new ConsumableId("A-1")], None);
 

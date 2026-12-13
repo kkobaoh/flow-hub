@@ -61,7 +61,7 @@ describe('parseEquipmentStatus', () => {
     const plated = {
       ...device,
       platePlaces: [
-        { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', request: null, stationSerialNumber: null, stage: null, consumables: [held], plateType: 'PL', recovery: { state: 'requested', reason: 'allDiscarded', transport: 22, waitingForProcessing: false } } },
+        { place: 1, counts: [{ variety: 'DB-1', count: 2 }], priority: 1, plate: { kind: 'placed', request: null, stationSerialNumber: null, stage: null, consumables: [held], plateType: 'PL', recovery: { state: 'requested', reason: 'allDiscarded', transport: 22, waitingForProcessing: false } } },
         { place: 2, counts: [], priority: null, plate: { kind: 'requested', request: 3, stationSerialNumber: 'ST0002', stage: 'accepted', consumables: [], plateType: null, recovery: null } },
         { place: 3, counts: [], priority: null, plate: { kind: 'placed', request: null, stationSerialNumber: null, stage: null, consumables: [], plateType: 'PL', recovery: { state: 'decided', reason: 'deviceInstruction', transport: null, waitingForProcessing: true } } },
         { place: 4, counts: [], priority: null, plate: { kind: 'none', request: null, stationSerialNumber: null, stage: null, consumables: [], plateType: null, recovery: null } },
@@ -70,7 +70,7 @@ describe('parseEquipmentStatus', () => {
     const plateStation = {
       ...station,
       emptyPlates: [{ plateType: 'PL', count: 3 }],
-      plateRequests: [{ request: 3, deviceSerialNumber: 'AA0001', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
+      plateRequests: [{ request: 3, deviceSerialNumber: 'AA0001', place: 2, contents: [{ variety: 'DB-1', count: 2 }], stage: 'requested', requestedAt: '2026-12-05T09:00:00+00:00', unanswered: true }],
     };
 
     const parsed = parseEquipmentStatus({ ...snapshot, devices: [plated], stations: [plateStation] });
@@ -78,7 +78,7 @@ describe('parseEquipmentStatus', () => {
     expect(parsed.devices[0]?.platePlaces).toEqual([
       {
         place: 1,
-        counts: [{ variety: 'CT-1', count: 2 }],
+        counts: [{ variety: 'DB-1', count: 2 }],
         priority: 1,
         plate: {
           kind: 'placed',
@@ -93,7 +93,7 @@ describe('parseEquipmentStatus', () => {
     ]);
     expect(parsed.stations[0]?.emptyPlates).toEqual([{ plateType: 'PL', count: 3 }]);
     expect(parsed.stations[0]?.plateRequests).toEqual([
-      { request: 3, device: 'AA0001', place: 2, contents: [{ variety: 'CT-1', count: 2 }], stage: 'requested', requestedAt: new Date('2026-12-05T09:00:00Z'), unanswered: true },
+      { request: 3, device: 'AA0001', place: 2, contents: [{ variety: 'DB-1', count: 2 }], stage: 'requested', requestedAt: new Date('2026-12-05T09:00:00Z'), unanswered: true },
     ]);
   });
 

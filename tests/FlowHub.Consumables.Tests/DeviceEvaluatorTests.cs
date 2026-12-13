@@ -26,7 +26,7 @@ public class DeviceEvaluatorTests
         var ledger = new ConsumableLedger();
         foreach (var (id, location, condition) in items)
         {
-            ledger.Put(new ConsumableItem(id, DrillA, ConsumableKind.Peeler, condition, location));
+            ledger.Put(new ConsumableItem(id, DrillA, ConsumableKind.GrinderWheel, condition, location));
         }
 
         return ledger;
@@ -58,7 +58,7 @@ public class DeviceEvaluatorTests
         var needs = DeviceEvaluator.Evaluate(Layout, setting: null, ledger);
 
         Assert.Empty(needs.Shortages);
-        Assert.Equal([new DeviceRecovery(A2, ConsumableVariety.Of(DrillA), ConsumableKind.Peeler, RecoveryReason.Mismatch)], needs.Recoveries);
+        Assert.Equal([new DeviceRecovery(A2, ConsumableVariety.Of(DrillA), ConsumableKind.GrinderWheel, RecoveryReason.Mismatch)], needs.Recoveries);
         Assert.Equal(2, needs.FreeSlots);
     }
 

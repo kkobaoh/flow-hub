@@ -13,8 +13,8 @@ namespace FlowHub.ToolPlanning.Tests;
 /// 届ける元と返す先のステーションの選び方のテスト（docs/domain.md「ステーション」）。
 /// </summary>
 /// <remarks>
-/// 装置 D1（受け渡しパネル D、スロット3つ）。ステーション S1（パネル P1）と S2（パネル P2）はピーラーを扱い、S3（パネル P3）はカッターだけを扱う。
-/// 品種 A はピーラー（キャリア X に2個）。
+/// 装置 D1（受け渡しパネル D、スロット3つ）。ステーション S1（パネル P1）と S2（パネル P2）はグラインダーホイールを扱い、S3（パネル P3）はダイシングブレードだけを扱う。
+/// 品種 A はグラインダーホイール（キャリア X に2個）。
 /// </remarks>
 public class ToolPlanningStationChoiceTests
 {
@@ -37,15 +37,15 @@ public class ToolPlanningStationChoiceTests
         var consumables = f.Consumables;
         var dispatching = f.Dispatching;
         consumables.RegisterDevice(new DeviceLayout(Device, DevicePanel, SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.Peeler]));
-        consumables.RegisterStation(new StationLayout(S2, P2, [ConsumableKind.Peeler]));
-        consumables.RegisterStation(new StationLayout(S3, P3, [ConsumableKind.Cutter]));
+        consumables.RegisterStation(new StationLayout(S1, P1, [ConsumableKind.GrinderWheel]));
+        consumables.RegisterStation(new StationLayout(S2, P2, [ConsumableKind.GrinderWheel]));
+        consumables.RegisterStation(new StationLayout(S3, P3, [ConsumableKind.DicingBlade]));
         consumables.RegisterProcessType(new ProcessTypeId("P"));
         consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 5));
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("P"), new PlateCarriage(new PlateTypeId("PL"))));
-        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("P"), new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("P"), new PlateCarriage(new PlateTypeId("PL"))));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
         dispatching.Distances[(P1, DevicePanel)] = 500;
         dispatching.Distances[(P2, DevicePanel)] = 200;
         dispatching.Distances[(DevicePanel, P1)] = 500;
@@ -55,7 +55,7 @@ public class ToolPlanningStationChoiceTests
     }
 
     private static void At(ToolPlanningFixture f, string id, StationSerialNumber station) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(station));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(station));
 
     private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, int count) =>
         f.Consumables.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = count }, None);
@@ -155,12 +155,12 @@ public class ToolPlanningStationChoiceTests
     public async Task 出したステーションがわからなければその種類を扱うステーションのうち装置から近いところへ返す()
     {
         var f = Setup();
-        f.Consumables.RegisterConsumable(new ConsumableId("A-9"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Consumables.RegisterConsumable(new ConsumableId("A-9"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         await DropAAsync(f);
 
         await f.Planning.ReplanAsync(None);
 
         var recovery = Assert.Single(f.Dispatching.ActiveOrders);
-        Assert.Equal((DevicePanel, P2), (recovery.SourcePanel, recovery.DestinationPanel)); // S3 は近いが、ピーラーを扱わない
+        Assert.Equal((DevicePanel, P2), (recovery.SourcePanel, recovery.DestinationPanel)); // S3 は近いが、グラインダーホイールを扱わない
     }
 }

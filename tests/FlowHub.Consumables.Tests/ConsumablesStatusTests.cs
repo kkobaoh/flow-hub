@@ -31,26 +31,26 @@ public class ConsumablesStatusTests
     {
         var service = ConsumablesFixture.Create(time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyZ, ConsumableKind.GrinderWheel);
         return service;
     }
 
     private static ConsumableId InStocker(ConsumablesService service, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
+        service.RegisterConsumable(consumable, variety, ConsumableKind.GrinderWheel, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(ConsumablesService service, string id, VarietyId variety)
     {
         var consumable = new ConsumableId(id);
-        service.RegisterConsumable(consumable, variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(consumable, variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -218,7 +218,7 @@ public class ConsumablesStatusTests
         var a4 = AtStation(service, "A4", VarietyA);
         await service.RequestShipmentAsync(a4, new OperatorName("tester"), None);
         var u1 = new ConsumableId("U1");
-        service.RegisterConsumable(u1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(Station));
+        service.RegisterConsumable(u1, VarietyB, ConsumableKind.GrinderWheel, ConsumableCondition.Used, new AtStation(Station));
         var x1 = new ConsumableId("X1");
         await service.ReportReadAtStationAsync(Station, x1, None);
 
@@ -258,7 +258,7 @@ public class ConsumablesStatusTests
         var service = Setup();
         service.RegisterProcessType(new ProcessTypeId("Q"));
         service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("Q"), new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("Q"), new PlateCarriage(new PlateTypeId("PL"))));
 
         Assert.Equal([new CarrierTypeId("X")], service.CarrierTypes);
     }

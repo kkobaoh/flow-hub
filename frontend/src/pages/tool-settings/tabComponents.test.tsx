@@ -17,10 +17,10 @@ import { KindTab } from './KindTab';
 
 const data: ToolSettingsData = {
   processKinds: [{ name: 'drill' }],
-  kinds: [{ id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'tc', capacity: 4 }, hasVarieties: true }],
+  kinds: [{ id: 'grinderWheel', name: 'グラインダーホイール', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'tc', capacity: 4 }, hasVarieties: true }],
   plateTypes: [{ id: 'P-1', capacity: 5, usedBy: [], emptyPlates: [] }],
   plateCarrier: null,
-  varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-0901', 'T-0101'], stockedIds: ['T-0101'], inUse: true }],
+  varieties: [{ name: 'DR-5', kind: 'grinderWheel', ids: ['T-0901', 'T-0101'], stockedIds: ['T-0101'], inUse: true }],
   devices: [{ id: 'BB0001', panel: 'D2', slots: [], occupied: [], busy: false, ranks: [], platePlaces: 0, kind: '' }],
   stations: [],
   stationSelection: 'nearest',
@@ -87,7 +87,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
   });
 
   it('在庫にある ID を隠した品種は、ないとせず「（閲覧の権限がありません）」と出す', () => {
-    const hidden = { ...data, varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], stockedHidden: true as const, inUse: true }] };
+    const hidden = { ...data, varieties: [{ name: 'DR-5', kind: 'grinderWheel', ids: [], stockedIds: [], stockedHidden: true as const, inUse: true }] };
     const { container } = render(<VarietyTab data={hidden} context={context('variety')} />);
 
     expect(row(container, 'DR-5').textContent).toContain('0 ＋ 在庫にある ID（閲覧の権限がありません）');
@@ -115,7 +115,7 @@ describe('消耗品の構成のタブの部品は、操作を ConfigurationComma
 describe('消耗品の構成のタブの入力の画面は、開いたあとに相手がなくなったら、送らずに閉じて知らせる', () => {
   const full: ToolSettingsData = {
     ...data,
-    stations: [{ id: 'ST0001', panel: 'D3', busy: false, kinds: ['peeler'] }],
+    stations: [{ id: 'ST0001', panel: 'D3', busy: false, kinds: ['grinderWheel'] }],
     loaders: [{ id: 'LD0001', panel: 'D4', setting: null }],
     recipes: [{ id: 'R1', steps: [[{ device: 'BB0001', data: 'd1' }]] }],
     transferPanels: ['D2', 'D3', 'D4'],
@@ -128,7 +128,7 @@ describe('消耗品の構成のタブの入力の画面は、開いたあとに�
     ['ローダー', 'loader', LoaderTab, 'LD0001', '変える', { loaders: [] }, 'LD0001'],
     ['プレートの種類', 'plate', PlateTab, 'P-1', '変える', { plateTypes: [] }, 'P-1'],
     ['レシピ', 'recipe', RecipeTab, 'R1', '変える', { recipes: [] }, 'R1'],
-    ['消耗品の種類', 'kind', KindTab, 'ピーラー', '変える', { kinds: [] }, 'ピーラー'],
+    ['消耗品の種類', 'kind', KindTab, 'グラインダーホイール', '変える', { kinds: [] }, 'グラインダーホイール'],
     ['品種', 'variety', VarietyTab, 'DR-5', '変える', { varieties: [] }, 'DR-5'],
     ['品種の ID の対応', 'variety', VarietyTab, 'DR-5', 'ID の対応', { varieties: [] }, 'DR-5'],
     ['装置のワークの設定', 'deviceWork', DeviceWorkTab, 'BB0001', '変える', { devices: [], deviceWorkSettings: [] }, 'BB0001'],

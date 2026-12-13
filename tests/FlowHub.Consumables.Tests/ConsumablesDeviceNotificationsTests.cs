@@ -39,28 +39,28 @@ public class ConsumablesDeviceNotificationsTests
         var publisher = new EventRecorder();
         var service = ConsumablesFixture.Create(transfers: devices, upstream: upstream, publisher: publisher, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
         service.RegisterProcessType(OtherProcess);
         service.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, OtherProcess, new PlateCarriage(new PlateTypeId("PL"))));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyQ, ConsumableKind.Cutter);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, OtherProcess, new PlateCarriage(new PlateTypeId("PL"))));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyQ, ConsumableKind.DicingBlade);
         return new Fixture(service, devices, upstream, publisher);
     }
 
     private static ConsumableId InStocker(Fixture f, string id, int slot, ConsumableCondition condition = ConsumableCondition.New)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.GrinderWheel, condition, new InStocker(Device, new SlotRef(1, slot)));
         return consumable;
     }
 
     private static ConsumableId AtStation(Fixture f, string id)
     {
         var consumable = new ConsumableId(id);
-        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(consumable, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         return consumable;
     }
 
@@ -185,7 +185,7 @@ public class ConsumablesDeviceNotificationsTests
         // 入れ先に決めたスロット（1）と違うスロット（2）でも、知らせを正とする
         var f = Setup();
         var c1 = new ConsumableId("C-1");
-        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
+        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
 
         var report = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(2), None);
 
@@ -216,7 +216,7 @@ public class ConsumablesDeviceNotificationsTests
     {
         var f = Setup();
         var c1 = new ConsumableId("C-1");
-        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
+        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
         var c2 = InStocker(f, "C-2", 2);
 
         var report = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(2), None);
@@ -231,7 +231,7 @@ public class ConsumablesDeviceNotificationsTests
     {
         var f = Setup();
         var c1 = new ConsumableId("C-1");
-        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
+        f.Service.RegisterConsumable(c1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtTransferUnit(Device, SlotHint.At(Slot(1))));
         await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(1), None);
 
         var again = await f.Service.ReportStoredInStockerAsync(Device, c1, Slot(1), None);
@@ -334,14 +334,14 @@ public class ConsumablesDeviceNotificationsTests
         var f = Setup();
         InStocker(f, "C-1", 1);
         var z = new ConsumableId("A-0");
-        f.Service.RegisterConsumable(z, VarietyQ, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, Slot(2)));
+        f.Service.RegisterConsumable(z, VarietyQ, ConsumableKind.DicingBlade, ConsumableCondition.New, new InStocker(Device, Slot(2)));
         var c5 = AtStation(f, "C-5");
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), c5, None);
 
         Assert.Equal(
-            [new DeviceRecovery(c5, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Mismatch), new DeviceRecovery(z, ConsumableVariety.Of(VarietyQ), ConsumableKind.Cutter, RecoveryReason.NotInSetting)],
+            [new DeviceRecovery(c5, ConsumableVariety.Of(VarietyA), ConsumableKind.GrinderWheel, RecoveryReason.Mismatch), new DeviceRecovery(z, ConsumableVariety.Of(VarietyQ), ConsumableKind.DicingBlade, RecoveryReason.NotInSetting)],
             f.Service.EvaluateDevice(Device).Recoveries);
     }
 
@@ -368,10 +368,10 @@ public class ConsumablesDeviceNotificationsTests
 
         var view = f.Service.GetConsumable(x);
         Assert.Null(view.Variety);
-        Assert.Equal(ConsumableKind.Peeler, view.Kind);
+        Assert.Equal(ConsumableKind.GrinderWheel, view.Kind);
         Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
         Assert.True(view.NeedsCheck);
-        Assert.Equal([new DeviceRecovery(x, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(x, ConsumableVariety.Unknown, ConsumableKind.GrinderWheel, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -383,7 +383,7 @@ public class ConsumablesDeviceNotificationsTests
 
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), x, None);
 
-        Assert.Equal(ConsumableKind.Peeler, f.Service.GetConsumable(x).Kind);
+        Assert.Equal(ConsumableKind.GrinderWheel, f.Service.GetConsumable(x).Kind);
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public class ConsumablesDeviceNotificationsTests
         var replaced = f.Service.GetConsumable(c7);
         Assert.Equal(new LostInSlot(Device, Slot(1)), replaced.Location);
         Assert.Equal(NeedsCheckReason.IdMismatch, replaced.Check);
-        Assert.Equal([new DeviceRecovery(c7, ConsumableVariety.Of(VarietyA), ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(c7, ConsumableVariety.Of(VarietyA), ConsumableKind.GrinderWheel, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     [Fact]
@@ -463,7 +463,7 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportReplacedAsync(Device, Slot(1), y, None);
 
         var view = f.Service.GetConsumable(y);
-        Assert.Equal((null, ConsumableKind.Peeler), (view.Variety, view.Kind));
+        Assert.Equal((null, ConsumableKind.GrinderWheel), (view.Variety, view.Kind));
         Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
     }
 
@@ -478,9 +478,9 @@ public class ConsumablesDeviceNotificationsTests
         await f.Service.ReportIdMismatchAsync(Device, Slot(1), unknown, None);
 
         var view = f.Service.GetConsumable(unknown);
-        Assert.Equal((null, ConsumableKind.Peeler), (view.Variety, view.Kind));
+        Assert.Equal((null, ConsumableKind.GrinderWheel), (view.Variety, view.Kind));
         Assert.Equal(new LostInSlot(Device, Slot(1)), view.Location);
-        Assert.Equal([new DeviceRecovery(unknown, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
+        Assert.Equal([new DeviceRecovery(unknown, ConsumableVariety.Unknown, ConsumableKind.GrinderWheel, RecoveryReason.Mismatch)], f.Service.EvaluateDevice(Device).Recoveries);
     }
 
     // ---- 段取り替え ----

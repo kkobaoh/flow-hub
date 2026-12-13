@@ -19,7 +19,7 @@ public class ConsumablesPlateTransferTests
     private static readonly DeviceSerialNumber Device = new("D1");
     private static readonly StationSerialNumber Station = new("S1");
     private static readonly PlateTypeId Plate = new("PL");
-    private static readonly VarietyId CutterA = new("CA");
+    private static readonly VarietyId DicingBladeA = new("DA");
     private static readonly TransportId Transport = new(10);
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
@@ -29,7 +29,7 @@ public class ConsumablesPlateTransferTests
 
     private sealed record Fixture(ConsumablesService Service, RecordingTransferDesk Devices, RecordingStations Stations, EventRecorder Events, PlateRequestId Request);
 
-    /// <summary>装置 D1（置き場所2枚）の置き場所1に CA を2個。ステーション S1 に A-1 と A-2 と空のプレートがあり、プレートを頼んだところまで進める。</summary>
+    /// <summary>装置 D1（置き場所2枚）の置き場所1に DA を2個。ステーション S1 に A-1 と A-2 と空のプレートがあり、プレートを頼んだところまで進める。</summary>
     private static async Task<Fixture> RequestedAsync()
     {
         var devices = new RecordingTransferDesk();
@@ -37,17 +37,17 @@ public class ConsumablesPlateTransferTests
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(T0));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), [], PlatePlaces: 2));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Cutter]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.DicingBlade]));
         service.RegisterProcessType(new ProcessTypeId("カット"));
         service.RegisterPlateType(new PlateTypeSettings(Plate, 5));
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
-        service.RegisterVariety(CutterA, ConsumableKind.Cutter);
-        service.RegisterConsumable(A1, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(A2, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        service.RegisterVariety(DicingBladeA, ConsumableKind.DicingBlade);
+        service.RegisterConsumable(A1, DicingBladeA, ConsumableKind.DicingBlade, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(A2, DicingBladeA, ConsumableKind.DicingBlade, ConsumableCondition.New, new AtStation(Station));
         await service.ReportEmptyPlatesAsync(Station, Plate, 1, ReportNumbers.Next(), None);
         await service.SetStockerSettingAsync(
             Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
-            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }) }, None);
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 2 }) }, None);
         var request = Assert.Single(await service.RequestPlatesAsync(Station, [service.PlateNeeds().Single()], None));
         return new Fixture(service, devices, stations, events, request);
     }
@@ -203,10 +203,10 @@ public class ConsumablesPlateTransferTests
         var unknown = new ConsumableId("X-9");
 
         Assert.Equal(new AtStation(Station), planning.LocationOf(A1));
-        Assert.Equal(ConsumableVariety.Of(CutterA), planning.VarietyOf(A1));
-        Assert.Equal(ConsumableVariety.Of(CutterA), planning.VarietyOrUnknown(A1));
+        Assert.Equal(ConsumableVariety.Of(DicingBladeA), planning.VarietyOf(A1));
+        Assert.Equal(ConsumableVariety.Of(DicingBladeA), planning.VarietyOrUnknown(A1));
         Assert.Equal(ConsumableVariety.Unknown, planning.VarietyOrUnknown(unknown)); // 登録されていなければ、わからないとする
-        Assert.Equal([ConsumableKind.Cutter, ConsumableKind.Cutter], planning.KindsOf([A1, A2]));
+        Assert.Equal([ConsumableKind.DicingBlade, ConsumableKind.DicingBlade], planning.KindsOf([A1, A2]));
         Assert.ThrowsAny<Exception>(() => planning.LocationOf(unknown));
         Assert.ThrowsAny<Exception>(() => planning.VarietyOf(unknown));
         Assert.ThrowsAny<Exception>(() => planning.KindsOf([unknown]));
@@ -231,7 +231,7 @@ public class ConsumablesPlateTransferTests
         Assert.Equal([new PlateTypeCount(Plate, 1)], station.EmptyPlates);
         var request = Assert.Single(station.PlateRequests);
         Assert.Equal((f.Request, Device, 1, PlateRequestStage.Requested, T0, false), (request.Request, request.Device, request.Place, request.Stage, request.RequestedAt, request.Unanswered));
-        Assert.Equal([new PlaceCount(CutterA, 2)], request.Contents);
+        Assert.Equal([new PlaceCount(DicingBladeA, 2)], request.Contents);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public class ConsumablesPlateTransferTests
         var f = await PlacedAsync();
         await f.Service.SetStockerSettingAsync(
             Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
-            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }) }, None);
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 1 }) }, None);
         Assert.Equal([2], f.Service.PlateNeeds().Select(n => n.Place)); // 記録では、置き場所2は空いている
 
         await f.Service.ReportPlateRecoveryRequestedAsync(Device, 2, None);
@@ -333,16 +333,16 @@ public class ConsumablesPlateTransferTests
     }
 
     /// <summary>
-    /// 砥石もプレートの種類 PL を使う。S2 を加える（<paramref name="s2Kinds"/> を扱う）。記録にないプレート（載っているものがわからない）の回収を指示されたところまで進める。
+    /// プリカットボードもプレートの種類 PL を使う。S2 を加える（<paramref name="s2Kinds"/> を扱う）。記録にないプレート（載っているものがわからない）の回収を指示されたところまで進める。
     /// </summary>
     private static async Task<Fixture> UnknownKindPlateAsync(params ConsumableKind[] s2Kinds)
     {
         var f = await PlacedAsync();
-        f.Service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Grindstone, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        f.Service.RegisterKind(new ConsumableKindSettings(ConsumableKind.PrecutBoard, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
         f.Service.RegisterStation(new StationLayout(new StationSerialNumber("S2"), new PanelId("S2"), s2Kinds));
         await f.Service.SetStockerSettingAsync(
             Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
-            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }) }, None);
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 1 }) }, None);
         await f.Service.ReportPlateRecoveryRequestedAsync(Device, 2, None);
         return f;
     }
@@ -350,8 +350,8 @@ public class ConsumablesPlateTransferTests
     [Fact]
     public async Task 回収するプレートの消耗品の種類がわからなければそのプレートの種類を使う種類をすべて扱うステーションだけを候補にする()
     {
-        // 前は、プレートの種類を使う消耗品の種類のうち最初のもの（カッター）だけで決め、砥石を扱わない S1 も候補にしていた
-        var f = await UnknownKindPlateAsync(ConsumableKind.Cutter, ConsumableKind.Grindstone);
+        // 前は、プレートの種類を使う消耗品の種類のうち最初のもの（ダイシングブレード）だけで決め、プリカットボードを扱わない S1 も候補にしていた
+        var f = await UnknownKindPlateAsync(ConsumableKind.DicingBlade, ConsumableKind.PrecutBoard);
 
         var recovery = Assert.Single(f.Service.PlatesToRecover());
         Assert.Empty(recovery.Cargo);
@@ -361,7 +361,7 @@ public class ConsumablesPlateTransferTests
     [Fact]
     public async Task 回収するプレートの種類を使う種類をすべて扱うステーションがなければ候補はない()
     {
-        var f = await UnknownKindPlateAsync(ConsumableKind.Grindstone);
+        var f = await UnknownKindPlateAsync(ConsumableKind.PrecutBoard);
 
         Assert.Empty(Assert.Single(f.Service.PlatesToRecover()).Handling); // 返す先が決まらないので、搬送計画は頼まずに待つ（NoStationForKind）
     }
@@ -419,7 +419,7 @@ public class ConsumablesPlateTransferTests
         var f = await PlacedAsync();
         await f.Service.SetStockerSettingAsync(
             Device, new Dictionary<VarietyId, int>(), new Dictionary<VarietyId, DevicePriority>(),
-            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }) }, None);
+            new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 2 }), [2] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 1 }) }, None);
         await f.Service.ReportTakenIntoProcessingAsync(Device, A1, None);
 
         var report = await f.Service.ReportReturnedToPlateAsync(Device, A1, 2, None);

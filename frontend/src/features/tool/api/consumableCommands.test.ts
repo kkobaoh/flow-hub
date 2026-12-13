@@ -15,11 +15,11 @@ describe('consumableCommandRequest（消耗品の操作を、サーバーの窓�
         kind: 'stockerSetting',
         device: 'BB0001',
         counts: [],
-        places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }],
+        places: [{ place: 1, priority: null, counts: [{ variety: 'DB-1', count: 2 }] }],
       }),
     ).toEqual({
       path: '/devices/BB0001/stocker-setting',
-      body: { counts: [], places: [{ place: 1, priority: null, counts: [{ variety: 'CT-1', count: 2 }] }] },
+      body: { counts: [], places: [{ place: 1, priority: null, counts: [{ variety: 'DB-1', count: 2 }] }] },
     });
   });
 

@@ -11,14 +11,14 @@ public class PlateStockTests
     private static readonly StationSerialNumber S1 = new("S1");
     private static readonly StationSerialNumber S2 = new("S2");
     private static readonly PlateTypeId Plate = new("PL");
-    private static readonly VarietyId CutterA = new("CA");
+    private static readonly VarietyId DicingBladeA = new("DA");
     private static readonly ConsumableId A1 = new("A-1");
     private static readonly ConsumableId A2 = new("A-2");
     private static readonly ConsumableId A3 = new("A-3");
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
 
     private static PlateNeed Need(int place = 1, int count = 2, params ConsumableId[] designated) =>
-        new(Device, place, ConsumableKind.Cutter, Plate, [new PlaceCount(CutterA, count)], designated, DevicePriority.Unranked, T0);
+        new(Device, place, ConsumableKind.DicingBlade, Plate, [new PlaceCount(DicingBladeA, count)], designated, DevicePriority.Unranked, T0);
 
     private sealed record World(ConsumableLedger Ledger, PlateRequestBook Requests, StationPlateStock Plates)
     {
@@ -28,7 +28,7 @@ public class PlateStockTests
         {
             foreach (var id in ids)
             {
-                Ledger.Put(new ConsumableItem(id, CutterA, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(station)));
+                Ledger.Put(new ConsumableItem(id, DicingBladeA, ConsumableKind.DicingBlade, ConsumableCondition.New, new AtStation(station)));
                 Ledger.NoteArrival(id, new AtStation(station), T0);
             }
         }
@@ -124,23 +124,23 @@ public class PlateStockTests
 
     // ---- プレートの要る置き場所 ----
 
-    /// <summary>装置 D1（置き場所3枚）。置き場所1に CA を2個（優先度1）、置き場所2に CA を1個、置き場所3は0個の設定。</summary>
+    /// <summary>装置 D1（置き場所3枚）。置き場所1に DA を2個（優先度1）、置き場所2に DA を1個、置き場所3は0個の設定。</summary>
     private static ConsumablesCatalog CatalogWithPlaces()
     {
         var catalog = new ConsumablesCatalog();
         catalog.RegisterProcessType(new ProcessTypeId("カット"));
         catalog.RegisterPlateType(new PlateTypeSettings(Plate, 5));
-        catalog.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
-        catalog.RegisterVariety(CutterA, ConsumableKind.Cutter);
+        catalog.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("カット"), new PlateCarriage(Plate)));
+        catalog.RegisterVariety(DicingBladeA, ConsumableKind.DicingBlade);
         catalog.RegisterDevice(new DeviceLayout(Device, new FlowHub.Map.Contracts.PanelId("D"), [], PlatePlaces: 3));
         catalog.PutSetting(Device, new DeviceStockerSetting(
             new Dictionary<VarietyId, int>(),
             new Dictionary<VarietyId, DevicePriority>(),
             new Dictionary<int, PlatePlaceSetting>
             {
-                [1] = new(new Dictionary<VarietyId, int> { [CutterA] = 2 }) { Priority = DevicePriority.Rank(1) },
-                [2] = new(new Dictionary<VarietyId, int> { [CutterA] = 1 }),
-                [3] = new(new Dictionary<VarietyId, int> { [CutterA] = 0 }),
+                [1] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 2 }) { Priority = DevicePriority.Rank(1) },
+                [2] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 1 }),
+                [3] = new(new Dictionary<VarietyId, int> { [DicingBladeA] = 0 }),
             }));
         return catalog;
     }
@@ -156,7 +156,7 @@ public class PlateStockTests
         var needs = PlateNeedFinder.Find(catalog, world.Ledger, world.Requests, places, T0);
 
         Assert.Equal([1, 2], needs.Select(n => n.Place)); // 置き場所3は0個
-        Assert.Equal(new PlateNeed(Device, 1, ConsumableKind.Cutter, Plate, [new PlaceCount(CutterA, 2)], [], DevicePriority.Rank(1), T0.AddMinutes(-10)), needs[0]);
+        Assert.Equal(new PlateNeed(Device, 1, ConsumableKind.DicingBlade, Plate, [new PlaceCount(DicingBladeA, 2)], [], DevicePriority.Rank(1), T0.AddMinutes(-10)), needs[0]);
         Assert.Equal(T0, needs[1].NeededBy); // 覚えていなければ、今の時刻
 
         world.Requests.Commit(world.Requests.Open(needs[0], S1, T0));
@@ -262,7 +262,7 @@ public class PlateStockTests
 
         Assert.False(world.Making.CanMake(S1, Need(place: 2))); // 残りは1個
         Assert.True(world.Making.CanMake(S1, Need(place: 2, count: 1)));
-        Assert.Equal(new PlateLack([new PlaceCount(CutterA, 1)], []), world.Making.LackOf(Need(place: 2), [S1]));
+        Assert.Equal(new PlateLack([new PlaceCount(DicingBladeA, 1)], []), world.Making.LackOf(Need(place: 2), [S1]));
 
         world.Plates.ReportEmpty(S1, Plate, 1, ReportNumbers.Next());
         Assert.False(world.Making.CanMake(S1, Need(place: 2, count: 1))); // 空のプレートも取ってある
@@ -299,17 +299,17 @@ public class PlateStockTests
     public void 積んだプレートの届け先は載っている現物と同じ設定で空いている置き場所ともとの届け先()
     {
         var world = NewWorld();
-        var catalog = CatalogWithPlaces(); // 置き場所1は CA を2個、置き場所2は CA を1個
+        var catalog = CatalogWithPlaces(); // 置き場所1は DA を2個、置き場所2は DA を1個
         var places = new PlatePlaceBook();
         var change = Assert.IsType<PlateRequestChange.Saved>(world.Requests.Open(Need(place: 1, count: 2), S1, T0));
         world.Requests.Commit(change);
 
         // 2個載っていれば、もとの届け先（置き場所1）。1個しか載っていなければ、置き場所2
-        Assert.Equal([1], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA, CutterA], T0).Select(d => d.Place));
-        Assert.Equal([2], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0).Select(d => d.Place));
+        Assert.Equal([1], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [DicingBladeA, DicingBladeA], T0).Select(d => d.Place));
+        Assert.Equal([2], PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [DicingBladeA], T0).Select(d => d.Place));
 
         places.Place(Device, 2, Plate); // プレートが置いてあるところには届けない
-        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0));
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [DicingBladeA], T0));
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public class PlateStockTests
 
         places.MarkNeedsCheck(Device, 2);
 
-        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [CutterA], T0));
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, change.Record, [DicingBladeA], T0));
     }
 
     [Fact]
@@ -336,8 +336,8 @@ public class PlateStockTests
         world.Requests.Commit(first);
         world.Requests.Commit(world.Requests.Open(Need(place: 2, count: 1), S1, T0));
 
-        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [CutterA], T0)); // 置き場所2は、ほかの頼みがある
-        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [CutterA, null], T0));
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [DicingBladeA], T0)); // 置き場所2は、ほかの頼みがある
+        Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [DicingBladeA, null], T0));
         Assert.Empty(PlateNeedFinder.DestinationsFor(catalog, world.Requests, places, first.Record, [], T0));
     }
 

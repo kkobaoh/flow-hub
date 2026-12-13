@@ -4,7 +4,7 @@ export interface ProcessKind {
   readonly name: string;
 }
 
-/** 消耗品の種類（カッター、砥石、ピーラー）。サーバーのコードで決まっていて、画面からは加えたり消したりしない。 */
+/** 消耗品の種類（ダイシングブレード、プリカットボード、グラインダーホイール）。サーバーのコードで決まっていて、画面からは加えたり消したりしない。 */
 export interface ConsumableKindConfig {
   readonly id: string;
   readonly name: string;
@@ -492,7 +492,7 @@ export function panelChoices(transferPanels: readonly string[], used: readonly s
 
 /** ステーションを保存できない理由。受け渡しパネルは、使われていないときだけ変えられる。 */
 /**
- * ステーションを保存できない理由。扱える消耗品の種類は1つ以上で、運び方が同じものだけ（カッター・砥石とピーラーは一緒に選べない）。
+ * ステーションを保存できない理由。扱える消耗品の種類は1つ以上で、運び方が同じものだけ（ダイシングブレード・プリカットボードとグラインダーホイールは一緒に選べない）。
  * kinds は、消耗品の種類（運び方を知るため）。
  */
 export function stationProblem(draft: StationDraft, existing: readonly string[], original: StationConfig | null, kinds: readonly ConsumableKindConfig[]): string | null {
@@ -501,7 +501,7 @@ export function stationProblem(draft: StationDraft, existing: readonly string[],
     nameProblem(draft.id, 'ステーションのシリアルナンバー', existing, original?.id ?? null) ??
     (draft.panel === '' ? '受け渡しパネルを選んでください。' : null) ??
     (draft.kinds.length === 0 ? '扱える消耗品の種類を、1つ以上選んでください。' : null) ??
-    (carriages.size > 1 ? '運び方の違う消耗品の種類（プレートで運ぶカッター・砥石と、ピーラー）は、一緒に選べません。' : null) ??
+    (carriages.size > 1 ? '運び方の違う消耗品の種類（プレートで運ぶダイシングブレード・プリカットボードと、グラインダーホイール）は、一緒に選べません。' : null) ??
     (original !== null && original.busy && draft.panel !== original.panel ? `${original.id} は使われているので、受け渡しパネルを変えられません。` : null)
   );
 }

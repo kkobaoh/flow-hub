@@ -61,18 +61,18 @@ public sealed class FlowHubSystemConfigurationTests : FlowHubSystemTestBase
         var addedPlate = await OperateAsync(client, "/configuration/plate-types", """{ "id": "PL", "capacity": 3 }""");
         var badCapacity = await OperateAsync(client, "/configuration/plate-types", """{ "id": "PL2", "capacity": 0 }""");
         var editedPlate = await OperateAsync(client, "/configuration/plate-types/PL/edit", """{ "capacity": 5 }""");
-        var editedPeeler = await OperateAsync(client, "/configuration/kinds/peeler/edit", """{ "processType": "P", "carrier": "Z", "capacity": 4 }""");
-        var peelerInUse = await OperateAsync(client, "/configuration/kinds/peeler/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
-        var cutterSetUp = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "plate": "PL" }""");
-        var carriageMismatch = await OperateAsync(client, "/configuration/kinds/cutter/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
+        var editedGrinderWheel = await OperateAsync(client, "/configuration/kinds/grinderWheel/edit", """{ "processType": "P", "carrier": "Z", "capacity": 4 }""");
+        var grinderWheelInUse = await OperateAsync(client, "/configuration/kinds/grinderWheel/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
+        var dicingBladeSetUp = await OperateAsync(client, "/configuration/kinds/dicingBlade/edit", """{ "processType": "Q", "plate": "PL" }""");
+        var carriageMismatch = await OperateAsync(client, "/configuration/kinds/dicingBlade/edit", """{ "processType": "Q", "carrier": "Z", "capacity": 4 }""");
         var unknownKind = await OperateAsync(client, "/configuration/kinds/drill/edit", """{ "processType": "Q", "plate": "PL" }""");
         var plateInUse = await OperateAsync(client, "/configuration/plate-types/PL/delete", "{}");
         var plateCarrier = await OperateAsync(client, "/configuration/plate-carrier", """{ "carrier": "plate-carrier" }""");
 
-        var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "kind": "cutter" }""");
-        var kindNotSetUp = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "kind": "grindstone" }""");
-        var varietyInUse = await OperateAsync(client, "/configuration/varieties/DR-5/edit", """{ "kind": "cutter" }""");
-        var editedVariety = await OperateAsync(client, "/configuration/varieties/DR-6/edit", """{ "kind": "cutter" }""");
+        var addedVariety = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-7", "kind": "dicingBlade" }""");
+        var kindNotSetUp = await OperateAsync(client, "/configuration/varieties", """{ "id": "DR-8", "kind": "precutBoard" }""");
+        var varietyInUse = await OperateAsync(client, "/configuration/varieties/DR-5/edit", """{ "kind": "dicingBlade" }""");
+        var editedVariety = await OperateAsync(client, "/configuration/varieties/DR-6/edit", """{ "kind": "dicingBlade" }""");
 
         var expected = await OperateAsync(client, "/configuration/varieties/DR-7/expected-arrivals", """{ "consumable": "T-5" }""");
         var stocked = await OperateAsync(client, "/configuration/varieties/DR-7/expected-arrivals", """{ "consumable": "T-1" }""");
@@ -86,9 +86,9 @@ public sealed class FlowHubSystemConfigurationTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "saved"), addedPlate);
         Assert.Equal(HttpStatusCode.BadRequest, badCapacity.Status);
         Assert.Equal((HttpStatusCode.OK, "saved"), editedPlate);
-        Assert.Equal((HttpStatusCode.OK, "saved"), editedPeeler);
-        Assert.Equal((HttpStatusCode.OK, "inUse"), peelerInUse);
-        Assert.Equal((HttpStatusCode.OK, "saved"), cutterSetUp);
+        Assert.Equal((HttpStatusCode.OK, "saved"), editedGrinderWheel);
+        Assert.Equal((HttpStatusCode.OK, "inUse"), grinderWheelInUse);
+        Assert.Equal((HttpStatusCode.OK, "saved"), dicingBladeSetUp);
         Assert.Equal(HttpStatusCode.BadRequest, carriageMismatch.Status);
         Assert.Equal(HttpStatusCode.BadRequest, unknownKind.Status);
         Assert.Equal((HttpStatusCode.OK, "inUse"), plateInUse);
@@ -107,7 +107,7 @@ public sealed class FlowHubSystemConfigurationTests : FlowHubSystemTestBase
         var configuration = system.Consumables.ReadConfiguration();
         Assert.Equal(["P", "Q"], configuration.ProcessTypes.Select(p => p.Value));
         Assert.Equal([new PlateTypeSettings(new PlateTypeId("PL"), 5)], configuration.PlateTypes.Select(p => p.Settings));
-        Assert.Equal([("DR-5", "peeler"), ("DR-6", "cutter")], configuration.Varieties.Select(v => (v.Variety.Value, v.Kind.Id)));
+        Assert.Equal([("DR-5", "grinderWheel"), ("DR-6", "dicingBlade")], configuration.Varieties.Select(v => (v.Variety.Value, v.Kind.Id)));
         Assert.Equal(["Z", "plate-carrier"], system.Consumables.CarrierTypes.Select(c => c.Value));
     }
 
@@ -135,9 +135,9 @@ public sealed class FlowHubSystemConfigurationTests : FlowHubSystemTestBase
         var edited = await OperateAsync(client, "/configuration/devices/BB0001/edit", """{ "panel": "D", "slots": [4], "slotRanks": [{ "stocker": 1, "slot": 3, "rank": 1 }] }""");
         var ranks = system.Consumables.ReadConfiguration().Devices.Single(d => d.Device.Value == "BB0001").SlotRanks;
         var noKinds = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": [] }""");
-        var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": ["cutter", "peeler"] }""");
-        var station = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": ["peeler"] }""");
-        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0002", "panel": "S", "kinds": ["peeler"] }"""); // 受け渡しパネルが使われている
+        var mixedKinds = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": ["dicingBlade", "grinderWheel"] }""");
+        var station = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0001", "panel": "S", "kinds": ["grinderWheel"] }""");
+        var secondStation = await OperateAsync(client, "/configuration/stations", """{ "serialNumber": "ST0002", "panel": "S", "kinds": ["grinderWheel"] }"""); // 受け渡しパネルが使われている
         var oldest = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "oldest" }""");
         var unknownRule = await OperateAsync(client, "/configuration/station-selection", """{ "rule": "random" }""");
         var deleted = await OperateAsync(client, "/configuration/devices/BB0001/delete", "{}");
@@ -164,6 +164,6 @@ public sealed class FlowHubSystemConfigurationTests : FlowHubSystemTestBase
         Assert.Equal((HttpStatusCode.OK, "notFound"), gone);
         var configuration = system.Consumables.ReadConfiguration();
         Assert.Empty(configuration.Devices);
-        Assert.Equal([new StationConfigurationView(new StationSerialNumber("ST0001"), S, InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
+        Assert.Equal([new StationConfigurationView(new StationSerialNumber("ST0001"), S, InUse: false) { Kinds = [ConsumableKind.GrinderWheel] }], configuration.Stations);
     }
 }

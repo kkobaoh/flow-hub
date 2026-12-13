@@ -37,20 +37,20 @@ public class ToolPlanningServiceTests
         var f = ToolPlanningFixture.Create(T0, publisher, consumablesPublisher);
         var consumables = f.Consumables;
         consumables.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        consumables.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         consumables.RegisterProcessType(Process);
-        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(Carrier, carrierCapacity)));
-        consumables.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyB, ConsumableKind.Peeler);
-        consumables.RegisterVariety(VarietyZ, ConsumableKind.Peeler);
+        consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(Carrier, carrierCapacity)));
+        consumables.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
+        consumables.RegisterVariety(VarietyZ, ConsumableKind.GrinderWheel);
         return f;
     }
 
     private static void AtStation(ToolPlanningFixture f, string id, VarietyId variety) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
     private static void InStocker(ToolPlanningFixture f, string id, VarietyId variety, int slot, ConsumableCondition condition = ConsumableCondition.New) =>
-        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.Peeler, condition, new InStocker(Device, new SlotRef(1, slot)));
+        f.Consumables.RegisterConsumable(new ConsumableId(id), variety, ConsumableKind.GrinderWheel, condition, new InStocker(Device, new SlotRef(1, slot)));
 
     private static Task<StockerSettingResult> SetAsync(ToolPlanningFixture f, params (VarietyId Variety, int Count)[] counts) =>
         f.Consumables.SetStockerSettingAsync(Device, counts.ToDictionary(c => c.Variety, c => c.Count), None);
@@ -92,20 +92,20 @@ public class ToolPlanningServiceTests
     public async Task プレート搬送の消耗品の種類はまだ届けも回収も頼まない()
     {
         var f = Setup();
-        var cutter = new VarietyId("C");
+        var dicingBlade = new VarietyId("C");
         f.Consumables.RegisterPlateType(new PlateTypeSettings(new PlateTypeId("PL"), 4));
-        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.Cutter, Process, new PlateCarriage(new PlateTypeId("PL"))));
-        f.Consumables.RegisterVariety(cutter, ConsumableKind.Cutter);
-        f.Consumables.RegisterConsumable(new ConsumableId("C-1"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new AtStation(Station));
-        f.Consumables.RegisterConsumable(new ConsumableId("C-9"), cutter, ConsumableKind.Cutter, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 3)));
+        f.Consumables.RegisterKind(new ConsumableKindSettings(ConsumableKind.DicingBlade, Process, new PlateCarriage(new PlateTypeId("PL"))));
+        f.Consumables.RegisterVariety(dicingBlade, ConsumableKind.DicingBlade);
+        f.Consumables.RegisterConsumable(new ConsumableId("C-1"), dicingBlade, ConsumableKind.DicingBlade, ConsumableCondition.New, new AtStation(Station));
+        f.Consumables.RegisterConsumable(new ConsumableId("C-9"), dicingBlade, ConsumableKind.DicingBlade, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 3)));
         AtStation(f, "A-1", VarietyA);
         await f.Consumables.UpdateDeviceAsync(new DeviceLayout(Device, new PanelId("D"), [3], PlatePlaces: 1), new HashSet<PanelId> { new("D") }, None);
-        var places = new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [cutter] = 2 }) }; // 置き場所が空いている
+        var places = new Dictionary<int, PlatePlaceSetting> { [1] = new(new Dictionary<VarietyId, int> { [dicingBlade] = 2 }) }; // 置き場所が空いている
         await f.Consumables.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, new Dictionary<VarietyId, DevicePriority>(), places, None);
 
         await f.Planning.ReplanAsync(None);
 
-        Assert.Equal(["A-1"], ActiveCargo(f)); // スロットにある設定にないカッターも、回収しない
+        Assert.Equal(["A-1"], ActiveCargo(f)); // スロットにある設定にないダイシングブレードも、回収しない
     }
 
     [Fact]
@@ -565,7 +565,7 @@ public class ToolPlanningServiceTests
     {
         var events = new RecordingEvents();
         var f = Setup(consumablesPublisher: events);
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Consumables.UpdateStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Cutter]), new HashSet<PanelId> { new("D"), new("S") }, None)); // ピーラーを扱うステーションがない
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Consumables.UpdateStationAsync(new StationLayout(Station, new PanelId("S"), [ConsumableKind.DicingBlade]), new HashSet<PanelId> { new("D"), new("S") }, None)); // グラインダーホイールを扱うステーションがない
         InStocker(f, "Z-1", VarietyZ, 1);
         await SetAsync(f, (VarietyA, 0));
 

@@ -29,7 +29,7 @@ const st2: StationInventory = {
   items: [],
   emptyPlates: [{ plateType: 'PL', count: 3 }],
   plateRequests: [
-    { request: 4, requestedAt: at, to: 'BB0001 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: 'ステーションを確かめてください。' },
+    { request: 4, requestedAt: at, to: 'BB0001 の置き場所2', contents: 'DB-1 1個', state: '応答がない', tone: 'attention', note: 'ステーションを確かめてください。' },
   ],
 };
 
@@ -277,7 +277,7 @@ describe('StationPage（ステーションの在庫）', () => {
     const requests = [...container.querySelectorAll('[aria-labelledby="plate-request-title"] tbody tr')].map((r) => r.textContent);
 
     expect(empty).toEqual(['PL3']);
-    expect(requests).toEqual(['11/20 14:02BB0001 の置き場所2CT-1 1個応答がないステーションを確かめてください。']);
+    expect(requests).toEqual(['11/20 14:02BB0001 の置き場所2DB-1 1個応答がないステーションを確かめてください。']);
   });
 
   it('プレートを扱わないステーションには、プレートの欄を出さない', () => {

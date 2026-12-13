@@ -5,15 +5,15 @@ const wire = {
   version: 3,
   processTypes: ['drill'],
   kinds: [
-    { id: 'cutter', name: 'カッター', carriage: 'plate', processType: 'drill', plate: 'PL', carrier: null, capacity: null, hasVarieties: false },
-    { id: 'grindstone', name: '砥石', carriage: 'plate', processType: null, plate: null, carrier: null, capacity: null, hasVarieties: false },
-    { id: 'peeler', name: 'ピーラー', carriage: 'carrier', processType: 'drill', plate: null, carrier: 'X', capacity: 2, hasVarieties: true },
+    { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', processType: 'drill', plate: 'PL', carrier: null, capacity: null, hasVarieties: false },
+    { id: 'precutBoard', name: 'プリカットボード', carriage: 'plate', processType: null, plate: null, carrier: null, capacity: null, hasVarieties: false },
+    { id: 'grinderWheel', name: 'グラインダーホイール', carriage: 'carrier', processType: 'drill', plate: null, carrier: 'X', capacity: 2, hasVarieties: true },
   ],
-  plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ stationSerialNumber: 'ST0002', count: 3 }] }],
+  plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['dicingBlade'], emptyPlates: [{ stationSerialNumber: 'ST0002', count: 3 }] }],
   plateCarrier: 'plate-carrier',
-  varieties: [{ id: 'DR-5', kind: 'peeler', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
+  varieties: [{ id: 'DR-5', kind: 'grinderWheel', expected: ['T-5'], stocked: ['T-1'], inUse: true}],
   devices: [{ serialNumber: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [{ stocker: 2, slot: 3 }, { stocker: 2, slot: 1 }], inUse: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: '' }],
-  stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false, kinds: ['peeler'] }],
+  stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false, kinds: ['grinderWheel'] }],
   stationSelection: 'oldest',
   workSizes: ['12インチ', '8インチ'],
   frameTypes: ['標準フレーム'],
@@ -38,15 +38,15 @@ describe('parseConfiguration', () => {
       version: 3,
       processKinds: [{ name: 'drill' }],
       kinds: [
-        { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: 'drill', plate: 'PL' }, hasVarieties: false },
-        { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
-        { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'X', capacity: 2 }, hasVarieties: true },
+        { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', setup: { carriage: 'plate', processKind: 'drill', plate: 'PL' }, hasVarieties: false },
+        { id: 'precutBoard', name: 'プリカットボード', carriage: 'plate', setup: null, hasVarieties: false },
+        { id: 'grinderWheel', name: 'グラインダーホイール', carriage: 'carrier', setup: { carriage: 'carrier', processKind: 'drill', carrier: 'X', capacity: 2 }, hasVarieties: true },
       ],
-      plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] }],
+      plateTypes: [{ id: 'PL', capacity: 4, usedBy: ['dicingBlade'], emptyPlates: [{ station: 'ST0002', count: 3 }] }],
       plateCarrier: 'plate-carrier',
-      varieties: [{ name: 'DR-5', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
+      varieties: [{ name: 'DR-5', kind: 'grinderWheel', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true}],
       devices: [{ id: 'AA0001', panel: 'D1', slots: [2, 3], occupied: [[], [3, 1]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 2, kind: '' }],
-      stations: [{ id: 'ST0001', panel: 'ST', busy: false, kinds: ['peeler'] }],
+      stations: [{ id: 'ST0001', panel: 'ST', busy: false, kinds: ['grinderWheel'] }],
       stationSelection: 'oldest',
       workSizes: ['12インチ', '8インチ'],
       frameTypes: ['標準フレーム'],
@@ -65,8 +65,8 @@ describe('parseConfiguration', () => {
     const hidden = { ...wire, varieties: [{ ...wire.varieties[0], stocked: [], stockedHidden: true }, { ...wire.varieties[0], id: 'DR-6', stockedHidden: false }] };
 
     expect(parseConfiguration(hidden).varieties).toEqual([
-      { name: 'DR-5', kind: 'peeler', ids: ['T-5'], stockedIds: [], stockedHidden: true, inUse: true },
-      { name: 'DR-6', kind: 'peeler', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true },
+      { name: 'DR-5', kind: 'grinderWheel', ids: ['T-5'], stockedIds: [], stockedHidden: true, inUse: true },
+      { name: 'DR-6', kind: 'grinderWheel', ids: ['T-5', 'T-1'], stockedIds: ['T-1'], inUse: true },
     ]);
     expect(() => parseConfiguration({ ...wire, varieties: [{ ...wire.varieties[0], stockedHidden: true }] })).toThrow(); // 隠したのに中身がある
     expect(() => parseConfiguration({ ...wire, varieties: [{ ...wire.varieties[0], stockedHidden: 'yes' }] })).toThrow();
@@ -90,7 +90,7 @@ describe('parseConfiguration', () => {
     ['ないスロットの順位', { ...wire, devices: [{ ...wire.devices[0], ranks: [{ stocker: 1, slot: 3, rank: 1 }] }] }],
     ['ないストッカーのスロット', { ...wire, devices: [{ ...wire.devices[0], occupied: [{ stocker: 3, slot: 1 }] }] }],
     ['置き場所の枚数が負', { ...wire, devices: [{ ...wire.devices[0], platePlaces: -1 }] }],
-    ['ステーションの使われているかがない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', kinds: ['peeler'] }] }],
+    ['ステーションの使われているかがない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', kinds: ['grinderWheel'] }] }],
     ['知らない選び方', { ...wire, stationSelection: 'random' }],
     ['ステーションの扱える種類がない', { ...wire, stations: [{ serialNumber: 'ST0001', panel: 'ST', inUse: false }] }],
     ['ワークのサイズが並びでない', { ...wire, workSizes: '12インチ' }],
@@ -116,12 +116,12 @@ describe('configurationRequest', () => {
   });
 
   it('消耗品の種類の設定と、プレートの種類を加える・変える・消す', () => {
-    expect(configurationRequest({ kind: 'editKind', consumableKind: 'cutter', setup: { carriage: 'plate', processKind: 'cut', plate: 'PL' } })).toEqual({
-      path: '/configuration/kinds/cutter/edit',
+    expect(configurationRequest({ kind: 'editKind', consumableKind: 'dicingBlade', setup: { carriage: 'plate', processKind: 'cut', plate: 'PL' } })).toEqual({
+      path: '/configuration/kinds/dicingBlade/edit',
       body: { processType: 'cut', plate: 'PL' },
     });
-    expect(configurationRequest({ kind: 'editKind', consumableKind: 'peeler', setup: { carriage: 'carrier', processKind: 'peel', carrier: 'X', capacity: 2 } })).toEqual({
-      path: '/configuration/kinds/peeler/edit',
+    expect(configurationRequest({ kind: 'editKind', consumableKind: 'grinderWheel', setup: { carriage: 'carrier', processKind: 'peel', carrier: 'X', capacity: 2 } })).toEqual({
+      path: '/configuration/kinds/grinderWheel/edit',
       body: { processType: 'peel', carrier: 'X', capacity: 2 },
     });
     expect(configurationRequest({ kind: 'addPlateType', id: 'PL', capacity: 5 })).toEqual({ path: '/configuration/plate-types', body: { id: 'PL', capacity: 5 } });
@@ -142,8 +142,8 @@ describe('configurationRequest', () => {
   });
 
   it('品種を加える・変える・消す', () => {
-    expect(configurationRequest({ kind: 'addVariety', name: 'DR-5', consumableKind: 'peeler' })).toEqual({ path: '/configuration/varieties', body: { id: 'DR-5', kind: 'peeler' } });
-    expect(configurationRequest({ kind: 'editVariety', name: 'DR-5', consumableKind: 'cutter' })).toEqual({ path: '/configuration/varieties/DR-5/edit', body: { kind: 'cutter' } });
+    expect(configurationRequest({ kind: 'addVariety', name: 'DR-5', consumableKind: 'grinderWheel' })).toEqual({ path: '/configuration/varieties', body: { id: 'DR-5', kind: 'grinderWheel' } });
+    expect(configurationRequest({ kind: 'editVariety', name: 'DR-5', consumableKind: 'dicingBlade' })).toEqual({ path: '/configuration/varieties/DR-5/edit', body: { kind: 'dicingBlade' } });
     expect(configurationRequest({ kind: 'deleteVariety', name: 'DR 5' })).toEqual({ path: '/configuration/varieties/DR%205/delete', body: {} });
   });
 
@@ -247,9 +247,9 @@ describe('configurationRequest（装置とステーション）', () => {
   });
 
   it('ステーションを加える・変える・消す', () => {
-    const station = { id: 'ST0001', panel: 'ST', kinds: ['cutter', 'grindstone'] };
-    expect(configurationRequest({ kind: 'addStation', station })).toEqual({ path: '/configuration/stations', body: { serialNumber: 'ST0001', panel: 'ST', kinds: ['cutter', 'grindstone'] } });
-    expect(configurationRequest({ kind: 'editStation', station })).toEqual({ path: '/configuration/stations/ST0001/edit', body: { panel: 'ST', kinds: ['cutter', 'grindstone'] } });
+    const station = { id: 'ST0001', panel: 'ST', kinds: ['dicingBlade', 'precutBoard'] };
+    expect(configurationRequest({ kind: 'addStation', station })).toEqual({ path: '/configuration/stations', body: { serialNumber: 'ST0001', panel: 'ST', kinds: ['dicingBlade', 'precutBoard'] } });
+    expect(configurationRequest({ kind: 'editStation', station })).toEqual({ path: '/configuration/stations/ST0001/edit', body: { panel: 'ST', kinds: ['dicingBlade', 'precutBoard'] } });
     expect(configurationRequest({ kind: 'deleteStation', id: 'ST0001' })).toEqual({ path: '/configuration/stations/ST0001/delete', body: {} });
     expect(configurationRequest({ kind: 'setStationSelection', rule: 'oldest' })).toEqual({ path: '/configuration/station-selection', body: { rule: 'oldest' } });
   });
@@ -283,18 +283,18 @@ describe('sendConfigurationCommand', () => {
 describe('configurationNotice', () => {
   it('受け付けたら知らせない。断られたら、何を断られたかを出す', () => {
     expect(configurationNotice({ kind: 'deleteVariety', name: 'DR-5' }, 'saved')).toBeNull();
-    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'peeler' }, 'alreadyRegistered')).toBe('その名前の品種は、もう登録してあります。');
-    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'grindstone' }, 'notFound')).toBe(
+    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'grinderWheel' }, 'alreadyRegistered')).toBe('その名前の品種は、もう登録してあります。');
+    expect(configurationNotice({ kind: 'addVariety', name: 'DR-5', consumableKind: 'precutBoard' }, 'notFound')).toBe(
       'その品種か消耗品の種類が見つからないか、消耗品の種類の設定がまだです。表示を確かめてください。',
     );
     expect(configurationNotice({ kind: 'addId', variety: 'DR-5', id: 'T-1' }, 'alreadyRegistered')).toBe('T-1 は、もうほかの品種に対応させてあるか、消耗品の記録にあります。');
     expect(configurationNotice({ kind: 'deleteProcessKind', name: 'drill' }, 'inUse')).toBe('その加工の種類に入れた消耗品の種類があるので、消せませんでした。');
-    expect(configurationNotice({ kind: 'editVariety', name: 'DR-5', consumableKind: 'cutter' }, 'inUse')).toBe(
+    expect(configurationNotice({ kind: 'editVariety', name: 'DR-5', consumableKind: 'dicingBlade' }, 'inUse')).toBe(
       'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。',
     );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
-    expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['peeler'] } }, 'inUse')).toBe(
+    expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['grinderWheel'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',
     );
     expect(configurationNotice({ kind: 'editDevice', device: { id: 'AA0001', panel: 'D1', slots: [1], slotRanks: [], platePlaces: 0, kind: '' } }, 'exceedsStockerSetting')).toBe(

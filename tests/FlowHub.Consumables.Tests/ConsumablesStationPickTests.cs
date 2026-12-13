@@ -39,18 +39,18 @@ public class ConsumablesStationPickTests
         var service = ConsumablesFixture.Create(stations: stations, publisher: events, time: time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
         service.RegisterDevice(new DeviceLayout(OtherDevice, new PanelId("D2"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
-        service.RegisterStation(new StationLayout(OtherStation, new PanelId("S2"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
+        service.RegisterStation(new StationLayout(OtherStation, new PanelId("S2"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
-        service.RegisterVariety(VarietyB, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
+        service.RegisterVariety(VarietyB, ConsumableKind.GrinderWheel);
         foreach (var id in new[] { A1, A2, A3 })
         {
-            service.RegisterConsumable(id, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            service.RegisterConsumable(id, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         }
 
-        service.RegisterConsumable(B1, VarietyB, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(B1, VarietyB, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         return new Fixture(service, stations, events, time);
     }
 
@@ -95,7 +95,7 @@ public class ConsumablesStationPickTests
     public async Task ほかのステーションのものや要確認のものや指名がほかの装置のものは届けられない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("A-9"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(OtherStation));
+        f.Service.RegisterConsumable(new ConsumableId("A-9"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(OtherStation));
         f.Service.Designate(OtherDevice, A3, new OperatorName("tester"));
 
         f.Stations.Answer = [new ConsumableId("A-9")];
@@ -215,10 +215,10 @@ public class ConsumablesStationPickTests
         var service = new ConsumablesService(new NoDispatching(), new RecordingTransferDesk(), stations, new IgnoringReplenishment(), events, time) { PickRetryAfter = TimeSpan.FromMinutes(5) };
         var f = new Fixture(service, stations, events, time);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 4)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
 
         await service.PickAtStationAsync(Station, Device, Order((VarietyA, 1)), None);
         await AdvanceAsync(f, TimeSpan.FromMinutes(4));

@@ -49,11 +49,11 @@ public class ConsumablesTransferSaveFailureTests
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(dispatching: dispatching, publisher: events, time: new FakeTimeProvider(Now), persistence: saved, history: history);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C2, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await service.OnTransferPermissionRequestedAsync(
             new TransferPermissionRequested(EventMetadata.Start("test", new FakeTimeProvider(Now)), Transport1, ConsumablesService.Requester, [C1.Value, C2.Value], Endpoints.Station(Station), TransferSide.Load),
             None);

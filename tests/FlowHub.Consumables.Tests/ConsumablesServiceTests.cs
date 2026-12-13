@@ -41,13 +41,13 @@ public class ConsumablesServiceTests
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(dispatching: dispatching, transfers: devices, stations: stations, publisher: events, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [2, 2]) { SlotRanks = slotRanks ?? new Dictionary<SlotRef, int>() });
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C2, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C3, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
-        service.RegisterConsumable(C9, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C2, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C3, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
+        service.RegisterConsumable(C9, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
         return new Fixture(service, dispatching, devices, stations, events);
     }
 
@@ -144,7 +144,7 @@ public class ConsumablesServiceTests
         var many = Enumerable.Range(1, 4).Select(i => new ConsumableId($"N-{i}")).ToArray();
         foreach (var id in many)
         {
-            f.Service.RegisterConsumable(id, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+            f.Service.RegisterConsumable(id, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         }
 
         // 空いているのは 3 スロット
@@ -194,7 +194,7 @@ public class ConsumablesServiceTests
         Assert.Equal((Transport1, Device, TransferRefusalReason.NotInStocker), (refused.Transport, refused.Device, refused.Reason));
         Assert.Equal([unknown], refused.Consumables);
 
-        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1))); // ユーザーが直した
+        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1))); // ユーザーが直した
         var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
 
         Assert.Equal(PermissionRetryResult.Granted, result);
@@ -229,7 +229,7 @@ public class ConsumablesServiceTests
         var f = Setup();
         var unknown = new ConsumableId("C-X");
         await f.Service.OnTransferPermissionRequestedAsync(Permission(Transport1, Endpoints.Device(Device), TransferSide.Load, unknown), None);
-        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.Peeler, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1)));
+        f.Service.RegisterConsumable(unknown, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.Used, new InStocker(Device, new SlotRef(2, 1)));
         f.Dispatching.Readiness = readiness;
 
         var result = await f.Service.RetryTransferPermissionAsync(Transport1, None);
@@ -402,7 +402,7 @@ public class ConsumablesServiceTests
         var f = Setup();
 
         Assert.Throws<InvalidOperationException>(() =>
-            f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)));
+            f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)));
     }
 
     [Fact]

@@ -14,17 +14,17 @@ public abstract record ConsumableKind
         Name = name;
     }
 
-    /// <summary>カッター（プレート搬送）。</summary>
-    public static ConsumableKind Cutter { get; } = new PlateCarriedKind("cutter", "カッター");
+    /// <summary>ダイシングブレード（プレート搬送）。</summary>
+    public static ConsumableKind DicingBlade { get; } = new PlateCarriedKind("dicingBlade", "ダイシングブレード");
 
-    /// <summary>砥石（プレート搬送。砥石専用のプレートで運ぶ）。</summary>
-    public static ConsumableKind Grindstone { get; } = new PlateCarriedKind("grindstone", "砥石");
+    /// <summary>プリカットボード（プレート搬送。プリカットボード専用のプレートで運ぶ）。</summary>
+    public static ConsumableKind PrecutBoard { get; } = new PlateCarriedKind("precutBoard", "プリカットボード");
 
-    /// <summary>ピーラー（専用 AGV 搬送）。</summary>
-    public static ConsumableKind Peeler { get; } = new AgvCarriedKind("peeler", "ピーラー");
+    /// <summary>グラインダーホイール（専用 AGV 搬送）。</summary>
+    public static ConsumableKind GrinderWheel { get; } = new AgvCarriedKind("grinderWheel", "グラインダーホイール");
 
     /// <summary>すべての消耗品の種類（画面に出す順）。</summary>
-    public static IReadOnlyList<ConsumableKind> All { get; } = [Cutter, Grindstone, Peeler];
+    public static IReadOnlyList<ConsumableKind> All { get; } = [DicingBlade, PrecutBoard, GrinderWheel];
 
     /// <summary>ID（DB や画面とのやり取りに使う）。</summary>
     public string Id { get; }

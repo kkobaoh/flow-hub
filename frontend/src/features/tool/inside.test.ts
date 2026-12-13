@@ -85,8 +85,8 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
     const inside = deviceInsideOf(
       device({
         platePlaces: [
-          { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: 1, plate: { kind: 'placed', plateType: 'PL', consumables: [held({ id: 'C-1' }), held({ id: 'C-2', condition: 'used', discardRequested: true })], recovery: { state: 'none' } } },
-          { place: 2, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'requested', request: 3, station: 'ST0002', stage: 'accepted' } },
+          { place: 1, counts: [{ variety: 'DB-1', count: 2 }], priority: 1, plate: { kind: 'placed', plateType: 'PL', consumables: [held({ id: 'C-1' }), held({ id: 'C-2', condition: 'used', discardRequested: true })], recovery: { state: 'none' } } },
+          { place: 2, counts: [{ variety: 'DB-1', count: 2 }], priority: null, plate: { kind: 'requested', request: 3, station: 'ST0002', stage: 'accepted' } },
           { place: 3, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'requested', reason: 'allDiscarded', transport: 22 } } },
           { place: 4, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'decided', reason: 'deviceInstruction', waitingForProcessing: true } } },
           { place: 5, counts: [], priority: null, plate: { kind: 'none' } },
@@ -121,7 +121,7 @@ describe('deviceInsideOf（装置とストッカーの画面に出す、装置�
     const inside = deviceInsideOf(
       device({
         platePlaces: [
-          { place: 1, counts: [{ variety: 'CT-1', count: 2 }], priority: null, plate: { kind: 'none' }, needsCheck: true },
+          { place: 1, counts: [{ variety: 'DB-1', count: 2 }], priority: null, plate: { kind: 'none' }, needsCheck: true },
           { place: 2, counts: [], priority: null, plate: { kind: 'placed', plateType: 'PL', consumables: [], recovery: { state: 'none' } }, needsCheck: true },
         ],
       }),
@@ -180,18 +180,18 @@ describe('stationInventoryOf（ステーションの在庫の画面に出す、�
       station({
         emptyPlates: [{ plateType: 'PL', count: 3 }],
         plateRequests: [
-          { request: 3, device: 'BB0001', place: 1, contents: [{ variety: 'CT-1', count: 2 }, { variety: 'CT-2', count: 1 }], stage: 'accepted', requestedAt: at, unanswered: false },
-          { request: 4, device: 'BB0001', place: 2, contents: [{ variety: 'CT-1', count: 1 }], stage: 'requested', requestedAt: at, unanswered: true },
-          { request: 5, device: 'CC0001', place: 1, contents: [{ variety: 'CT-1', count: 1 }], stage: 'made', requestedAt: at, unanswered: false },
+          { request: 3, device: 'BB0001', place: 1, contents: [{ variety: 'DB-1', count: 2 }, { variety: 'DB-2', count: 1 }], stage: 'accepted', requestedAt: at, unanswered: false },
+          { request: 4, device: 'BB0001', place: 2, contents: [{ variety: 'DB-1', count: 1 }], stage: 'requested', requestedAt: at, unanswered: true },
+          { request: 5, device: 'CC0001', place: 1, contents: [{ variety: 'DB-1', count: 1 }], stage: 'made', requestedAt: at, unanswered: false },
         ],
       }),
     );
 
     expect(inventory.emptyPlates).toEqual([{ plateType: 'PL', count: 3 }]);
     expect(inventory.plateRequests).toEqual([
-      { request: 3, requestedAt: at, to: 'BB0001 の置き場所1', contents: 'CT-1 2個、CT-2 1個', state: '作れると応答', tone: 'ok', note: null },
-      { request: 4, requestedAt: at, to: 'BB0001 の置き場所2', contents: 'CT-1 1個', state: '応答がない', tone: 'attention', note: '頼んでから決まった時間たっても、応答もできた知らせもありません。ステーションを確かめてください。' },
-      { request: 5, requestedAt: at, to: 'CC0001 の置き場所1', contents: 'CT-1 1個', state: 'できた。届ける途中', tone: 'ok', note: null },
+      { request: 3, requestedAt: at, to: 'BB0001 の置き場所1', contents: 'DB-1 2個、DB-2 1個', state: '作れると応答', tone: 'ok', note: null },
+      { request: 4, requestedAt: at, to: 'BB0001 の置き場所2', contents: 'DB-1 1個', state: '応答がない', tone: 'attention', note: '頼んでから決まった時間たっても、応答もできた知らせもありません。ステーションを確かめてください。' },
+      { request: 5, requestedAt: at, to: 'CC0001 の置き場所1', contents: 'DB-1 1個', state: 'できた。届ける途中', tone: 'ok', note: null },
     ]);
   });
 

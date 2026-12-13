@@ -24,7 +24,7 @@ public class UnneededRequestsTests
     private static DeviceNeeds Needs(IReadOnlyDictionary<VarietyId, int>? shortages = null, params ConsumableId[] recoveries) =>
         new(
             shortages ?? new Dictionary<VarietyId, int>(),
-            [.. recoveries.Select(id => new DeviceRecovery(id, ConsumableVariety.Of(DrillA), ConsumableKind.Peeler, RecoveryReason.Discard))],
+            [.. recoveries.Select(id => new DeviceRecovery(id, ConsumableVariety.Of(DrillA), ConsumableKind.GrinderWheel, RecoveryReason.Discard))],
             FreeSlots: 0);
 
     // ---- 確かめるか ----

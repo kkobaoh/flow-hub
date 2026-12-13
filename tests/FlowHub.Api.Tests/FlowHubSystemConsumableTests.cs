@@ -101,8 +101,8 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         await system.Consumables.AddPlateTypeAsync(new PlateTypeSettings(new PlateTypeId("PL"), 3), Token);
-        await system.Consumables.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.Cutter, new ProcessTypeId("P"), new PlateCarriage(new PlateTypeId("PL"))), Token);
-        await system.Consumables.AddVarietyAsync(new VarietyId("CU-1"), ConsumableKind.Cutter, Token);
+        await system.Consumables.UpdateKindAsync(new ConsumableKindSettings(ConsumableKind.DicingBlade, new ProcessTypeId("P"), new PlateCarriage(new PlateTypeId("PL"))), Token);
+        await system.Consumables.AddVarietyAsync(new VarietyId("CU-1"), ConsumableKind.DicingBlade, Token);
         const string path = "/devices/AA0001/stocker-setting";
 
         var device = await OperateAsync(client, "/configuration/devices/AA0001/edit", """{ "panel": "D", "slots": [2], "platePlaces": 2 }""");
@@ -205,8 +205,8 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(new DeviceSerialNumber("AA0001"), new SlotRef(1, 1)));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-2"), new VarietyId("DR-5"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(new DeviceSerialNumber("AA0001"), new SlotRef(1, 1)));
 
         var requested = await OperateAsync(client, "/consumables/T-1/ship", "{}");
         var notAtStation = await OperateAsync(client, "/consumables/T-2/ship", "{}");
@@ -267,8 +267,8 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
         var system = await StartAsync();
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
-        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
-        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.Peeler, ConsumableCondition.Used, new AtStation(new StationSerialNumber("ST0001")));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
+        system.Consumables.RegisterConsumable(new ConsumableId("U-1"), new VarietyId("DR-5"), ConsumableKind.GrinderWheel, ConsumableCondition.Used, new AtStation(new StationSerialNumber("ST0001")));
 
         var designated = await OperateAsync(client, "/consumables/T-1/designate", """{ "deviceSerialNumber": "AA0001" }""");
         var used = await OperateAsync(client, "/consumables/U-1/designate", """{ "deviceSerialNumber": "AA0001" }""");

@@ -35,10 +35,10 @@ public class ConsumablesStationTests
         var publisher = new EventRecorder();
         var service = ConsumablesFixture.Create(stations: stations, publisher: publisher, time: new FakeTimeProvider(FixedNow));
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("D"), SlotsPerStocker: [3]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("S"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
         return new Fixture(service, stations, publisher);
     }
 
@@ -52,7 +52,7 @@ public class ConsumablesStationTests
 
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
-        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
         Assert.Equal([new StationStock(C1, Station)], f.Service.GetStationStock(VarietyA));
         Assert.Empty(report.Mismatched);
     }
@@ -71,7 +71,7 @@ public class ConsumablesStationTests
     public async Task 所在不明だった消耗品は所在をステーションに確定させ要確認にする()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
 
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
@@ -87,7 +87,7 @@ public class ConsumablesStationTests
     {
         // C-1 は D1 へ届ける途中（AGV の中）のはずだった
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new OnAgv(new TransportId(1)));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new OnAgv(new TransportId(1)));
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         f.Service.ReserveForDelivery(Device, [C1]);
 
@@ -111,7 +111,7 @@ public class ConsumablesStationTests
         var report = await f.Service.ReportReadAtStationAsync(Station, C1, None);
 
         Assert.Empty(report.Mismatched);
-        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class ConsumablesStationTests
     {
         var f = Setup();
         f.Service.RegisterExpectedArrival(C1, VarietyA);
-        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
         Assert.Throws<InvalidOperationException>(() => f.Service.RegisterExpectedArrival(C1, VarietyA));
         Assert.Throws<InvalidOperationException>(() => f.Service.RegisterExpectedArrival(new ConsumableId("C-2"), VarietyA));
@@ -136,7 +136,7 @@ public class ConsumablesStationTests
 
         await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);
 
-        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
+        Assert.Equal(new ConsumableView(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station)), f.Service.GetConsumable(C1));
         Assert.Equal([new StationStock(C1, Station)], f.Service.GetStationStock(VarietyA));
     }
 
@@ -156,9 +156,9 @@ public class ConsumablesStationTests
     public async Task ステーションにない消耗品や要確認でない消耗品は直さずに断る()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         var lost = new ConsumableId("C-2");
-        f.Service.RegisterConsumable(lost, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(lost, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
 
         Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
         Assert.Equal(CorrectionResult.NotNeedingCheck, await f.Service.CorrectAtStationAsync(lost, VarietyA, ConsumableCondition.Used, new OperatorName("tester"), None));
@@ -180,7 +180,7 @@ public class ConsumablesStationTests
     public async Task 出庫の知らせで記録から消し予約を解く()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
         await f.Service.SetStockerSettingAsync(Device, new Dictionary<VarietyId, int> { [VarietyA] = 1 }, None);
         f.Service.ReserveForDelivery(Device, [C1]);
 
@@ -196,7 +196,7 @@ public class ConsumablesStationTests
     public async Task 記録上そのステーションにない消耗品の出庫の知らせは通知を正として消し食い違いを返す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new LostLocation());
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new LostLocation());
 
         var report = await f.Service.ReportShippedFromStationAsync(Station, C1, None);
 
@@ -221,7 +221,7 @@ public class ConsumablesStationTests
     public async Task 出庫を頼むとステーションに頼み出るまで届ける候補から外す()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
         var result = await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
 
@@ -234,7 +234,7 @@ public class ConsumablesStationTests
     public async Task ステーションにない消耗品の出庫は受け付けない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
+        f.Service.RegisterConsumable(C1, VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1)));
 
         var result = await f.Service.RequestShipmentAsync(C1, new OperatorName("tester"), None);
 
@@ -249,7 +249,7 @@ public class ConsumablesStationTests
     public async Task 読み取りと修正と出庫の知らせで在庫が変わったと知らせ出庫を頼んだだけでは知らせない()
     {
         var f = Setup();
-        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station));
+        f.Service.RegisterConsumable(new ConsumableId("C-2"), VarietyA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station));
 
         await f.Service.ReportReadAtStationAsync(Station, C1, None);
         await f.Service.CorrectAtStationAsync(C1, VarietyA, ConsumableCondition.New, new OperatorName("tester"), None);

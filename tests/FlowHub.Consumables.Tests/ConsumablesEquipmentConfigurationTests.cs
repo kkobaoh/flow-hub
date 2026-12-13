@@ -33,10 +33,10 @@ public class ConsumablesEquipmentConfigurationTests
         var events = new EventRecorder();
         var service = ConsumablesFixture.Create(publisher: events, persistence: saved);
         service.RegisterDevice(new DeviceLayout(Device, new PanelId("PD1"), SlotsPerStocker: [2, 2]));
-        service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.GrinderWheel]));
         service.RegisterProcessType(Process);
-        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.Peeler, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
-        service.RegisterVariety(VarietyA, ConsumableKind.Peeler);
+        service.RegisterKind(new ConsumableKindSettings(ConsumableKind.GrinderWheel, Process, new CarrierCarriage(new CarrierTypeId("X"), 2)));
+        service.RegisterVariety(VarietyA, ConsumableKind.GrinderWheel);
         return new Fixture(service, saved, events);
     }
 
@@ -77,7 +77,7 @@ public class ConsumablesEquipmentConfigurationTests
 
         Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.AddDeviceAsync(Layout("D2", "N1", 3), Panels, None));
         Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.AddDeviceAsync(Layout("D2", "PS1", 3), Panels, None));
-        Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PD1"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PD1"), [ConsumableKind.GrinderWheel]), Panels, None));
         Assert.Equal(ConfigurationChangeResult.PanelUnavailable, await f.Service.UpdateDeviceAsync(Layout("D1", "PS1", 2, 2), Panels, None));
         Assert.Empty(f.Saved.Calls);
     }
@@ -103,7 +103,7 @@ public class ConsumablesEquipmentConfigurationTests
         var registry = InMemoryEquipment.Create();
         var saved = new RecordingPersistence();
         var service = ConsumablesFixture.Create(publisher: new EventRecorder(), persistence: saved, deviceRegistry: registry);
-        service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.Peeler]));
+        service.RegisterStation(new StationLayout(Station, new PanelId("PS1"), [ConsumableKind.GrinderWheel]));
         return (service, registry, saved);
     }
 
@@ -345,7 +345,7 @@ public class ConsumablesEquipmentConfigurationTests
         return (service, registry, saved, events);
     }
 
-    private static StationLayout StationAt(string panel) => new(St1, new PanelId(panel), [ConsumableKind.Peeler]);
+    private static StationLayout StationAt(string panel) => new(St1, new PanelId(panel), [ConsumableKind.GrinderWheel]);
 
     [Fact]
     public async Task ステーションを加える変える消すと登録にも書く()
@@ -501,7 +501,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        var result = await f.Service.AddStationAsync(new StationLayout(new StationSerialNumber("S2"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None);
+        var result = await f.Service.AddStationAsync(new StationLayout(new StationSerialNumber("S2"), new PanelId("PS2"), [ConsumableKind.GrinderWheel]), Panels, None);
 
         Assert.Equal(ConfigurationChangeResult.Saved, result);
         Assert.Equal([Station, new StationSerialNumber("S2")], f.Service.Stations);
@@ -512,11 +512,11 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2"), [ConsumableKind.GrinderWheel]), Panels, None));
         Assert.Equal(new PanelId("PS2"), f.Service.StationEndpoint(Station).Panel);
         Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.DeleteStationAsync(Station, None));
         Assert.Empty(f.Service.Stations);
-        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddStationAsync(new StationLayout(new StationSerialNumber("S2"), new PanelId("PS1"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.Saved, await f.Service.AddStationAsync(new StationLayout(new StationSerialNumber("S2"), new PanelId("PS1"), [ConsumableKind.GrinderWheel]), Panels, None));
 
         Assert.Equal(["station S1 PS2", "station- S1", "station S2 PS1"], f.Saved.Calls);
     }
@@ -527,7 +527,7 @@ public class ConsumablesEquipmentConfigurationTests
         var f = Setup();
         Assert.Equal(ManualEntryResult.Saved, await PutAsync(f, "C1", new AtStation(Station)));
 
-        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.UpdateStationAsync(new StationLayout(Station, new PanelId("PS2"), [ConsumableKind.GrinderWheel]), Panels, None));
         Assert.Equal(ConfigurationChangeResult.InUse, await f.Service.DeleteStationAsync(Station, None));
 
         // 装置のストッカーへ移し、回収の予約が残っているあいだも、運び先のステーションは使われている
@@ -543,7 +543,7 @@ public class ConsumablesEquipmentConfigurationTests
     {
         var f = Setup();
 
-        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateStationAsync(new StationLayout(new StationSerialNumber("S9"), new PanelId("PS2"), [ConsumableKind.Peeler]), Panels, None));
+        Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.UpdateStationAsync(new StationLayout(new StationSerialNumber("S9"), new PanelId("PS2"), [ConsumableKind.GrinderWheel]), Panels, None));
         Assert.Equal(ConfigurationChangeResult.NotFound, await f.Service.DeleteStationAsync(new StationSerialNumber("S9"), None));
     }
 
@@ -565,6 +565,6 @@ public class ConsumablesEquipmentConfigurationTests
         Assert.Equal([new SlotRef(2, 1)], d1.OccupiedSlots);
         Assert.True(d1.InUse);
         Assert.False(configuration.Devices[1].InUse);
-        Assert.Equal([new StationConfigurationView(Station, new PanelId("PS1"), InUse: false) { Kinds = [ConsumableKind.Peeler] }], configuration.Stations);
+        Assert.Equal([new StationConfigurationView(Station, new PanelId("PS1"), InUse: false) { Kinds = [ConsumableKind.GrinderWheel] }], configuration.Stations);
     }
 }

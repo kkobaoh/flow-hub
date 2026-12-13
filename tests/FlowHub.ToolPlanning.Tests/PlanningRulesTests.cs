@@ -18,7 +18,7 @@ public class PlanningRulesTests
     private static readonly ConsumableId A2 = new("A-2");
     private static readonly ConsumableId B1 = new("B-1");
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
-    private static readonly CarrierLoad Load = new(ConsumableKind.Peeler, new CarrierCarriage(new CarrierTypeId("CT"), 2));
+    private static readonly CarrierLoad Load = new(ConsumableKind.GrinderWheel, new CarrierCarriage(new CarrierTypeId("CT"), 2));
 
     private static Trip Delivery(params ConsumableId[] cargo) => new(TripKind.Delivery, D1, Station, Load, cargo, TransportPriority.Unranked, T0);
 
@@ -158,9 +158,9 @@ public class PlanningRulesTests
         static DevicePriority Rank2(VarietyId variety) => DevicePriority.Rank(2);
         var known = ConsumableVariety.Of(DrillA);
 
-        Assert.Equal(TransportPriority.First, TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.Peeler, RecoveryReason.Mismatch), Rank2));
-        Assert.Equal(TransportPriority.Rank(2), TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.Peeler, RecoveryReason.Surplus), Rank2));
-        Assert.Equal(TransportPriority.Unranked, TransportPriorities.OfRecovery(new DeviceRecovery(A1, ConsumableVariety.Unknown, ConsumableKind.Peeler, RecoveryReason.Discard), Rank2));
+        Assert.Equal(TransportPriority.First, TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.GrinderWheel, RecoveryReason.Mismatch), Rank2));
+        Assert.Equal(TransportPriority.Rank(2), TransportPriorities.OfRecovery(new DeviceRecovery(A1, known, ConsumableKind.GrinderWheel, RecoveryReason.Surplus), Rank2));
+        Assert.Equal(TransportPriority.Unranked, TransportPriorities.OfRecovery(new DeviceRecovery(A1, ConsumableVariety.Unknown, ConsumableKind.GrinderWheel, RecoveryReason.Discard), Rank2));
         Assert.Equal(TransportPriority.Unranked, TransportPriorities.Of(DevicePriority.Unranked));
     }
 
@@ -168,8 +168,8 @@ public class PlanningRulesTests
     public void 専用AGV搬送の消耗品の種類だけキャリアの設定を読める()
     {
         var process = new ProcessTypeId("ピール");
-        var byAgv = new ConsumableKindSettings(ConsumableKind.Peeler, process, Load.Carriage);
-        var onPlate = new ConsumableKindSettings(ConsumableKind.Cutter, process, new PlateCarriage(new PlateTypeId("PL")));
+        var byAgv = new ConsumableKindSettings(ConsumableKind.GrinderWheel, process, Load.Carriage);
+        var onPlate = new ConsumableKindSettings(ConsumableKind.DicingBlade, process, new PlateCarriage(new PlateTypeId("PL")));
 
         Assert.True(Carriages.IsCarriedByAgv(byAgv));
         Assert.False(Carriages.IsCarriedByAgv(onPlate));
@@ -208,7 +208,7 @@ public class PlanningRulesTests
     public void プレートは優先度の順で同じなら必要時刻と装置と置き場所の順に頼む()
     {
         static PlateNeed Need(DeviceSerialNumber device, int place, DevicePriority priority, int minutes) =>
-            new(device, place, ConsumableKind.Cutter, new PlateTypeId("PL"), [new PlaceCount(DrillA, 1)], [], priority, T0.AddMinutes(minutes));
+            new(device, place, ConsumableKind.DicingBlade, new PlateTypeId("PL"), [new PlaceCount(DrillA, 1)], [], priority, T0.AddMinutes(minutes));
 
         var sorted = PlateRequestOrder.Sort(
         [

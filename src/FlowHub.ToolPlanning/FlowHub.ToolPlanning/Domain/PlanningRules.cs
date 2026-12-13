@@ -81,7 +81,7 @@ internal static class TransportPriorities
 internal static class Carriages
 {
     /// <summary>
-    /// 専用 AGV 搬送の消耗品の種類か。プレート搬送（カッター、砥石）は、プレートごと届ける。
+    /// 専用 AGV 搬送の消耗品の種類か。プレート搬送（ダイシングブレード、プリカットボード）は、プレートごと届ける。
     /// </summary>
     public static bool IsCarriedByAgv(ConsumableKindSettings settings)
     {

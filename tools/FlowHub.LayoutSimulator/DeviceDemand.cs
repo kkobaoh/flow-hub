@@ -12,7 +12,7 @@ namespace FlowHub.LayoutSimulator;
 /// - 取り込むのは、設定にある品種の、照合の合っている新品で、回収や廃棄が決まっていないもの。スロットの番号の小さいものから。
 /// - 戻すのは元のスロット。元のスロットがふさがっていたら、空いているスロットの番号の小さいところ。空きがなければ、空くまで加工部に持ったまま待つ。
 /// - 取り込める新品がない品種がある間、その装置は「止まっている」とする。
-/// プレートに載ったまま置く装置（カッター・砥石）は、装置のシミュレーター（FlowHub.Simulator）が動かすので、ここでは扱わない。
+/// プレートに載ったまま置く装置（ダイシングブレード・プリカットボード）は、装置のシミュレーター（FlowHub.Simulator）が動かすので、ここでは扱わない。
 /// </remarks>
 internal sealed class DeviceDemand(ConsumablesService consumables, DemandSettings settings, Random random, Func<CancellationToken, Task> afterWork)
 {

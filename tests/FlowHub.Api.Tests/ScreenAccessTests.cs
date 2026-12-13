@@ -170,11 +170,11 @@ public class ScreenAccessTests
     [Fact]
     public void 構成は消耗品の閲覧がなければ品種の在庫を送らず消耗品の閲覧があればそのまま送る()
     {
-        var configuration = new ConfigurationSnapshot(1, ["P"], [], [], [new VarietyView("DR-5", "peeler", ["E-1"], ["C-1"], true)], [], []);
+        var configuration = new ConfigurationSnapshot(1, ["P"], [], [], [new VarietyView("DR-5", "grinderWheel", ["E-1"], ["C-1"], true)], [], []);
         var message = new ScreenMessage(ScreenFeed.ConfigurationMethod, configuration);
 
         var withoutStock = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig]));
-        Assert.Equal([new VarietyView("DR-5", "peeler", ["E-1"], [], true).WithoutStocked()], withoutStock.Varieties); // 在庫は送らず、隠した印を付ける
+        Assert.Equal([new VarietyView("DR-5", "grinderWheel", ["E-1"], [], true).WithoutStocked()], withoutStock.Varieties); // 在庫は送らず、隠した印を付ける
         Assert.False(withoutStock.LocationsOnly);
         Assert.Equal(["P"], withoutStock.ProcessTypes);
 
@@ -190,7 +190,7 @@ public class ScreenAccessTests
             ["P"],
             [],
             [],
-            [new VarietyView("DR-5", "peeler", [], [], true)],
+            [new VarietyView("DR-5", "grinderWheel", [], [], true)],
             [new DeviceConfigurationWire("AA0001", "D", [2], [new SlotView(1, 1)], true)],
             [new StationConfigurationWire("ST0001", "S", true)]);
 
@@ -271,7 +271,7 @@ public class ScreenAccessTests
     [Fact]
     public void 品種の在庫にあるIDを消耗品の閲覧がなくて隠したときはないと区別できる隠した印を付ける()
     {
-        var configuration = new ConfigurationSnapshot(1, ["P"], [], [], [new VarietyView("DR-5", "peeler", ["E-1"], ["C-1"], true)], [], []);
+        var configuration = new ConfigurationSnapshot(1, ["P"], [], [], [new VarietyView("DR-5", "grinderWheel", ["E-1"], ["C-1"], true)], [], []);
         var message = new ScreenMessage(ScreenFeed.ConfigurationMethod, configuration);
 
         var hidden = Assert.IsType<ConfigurationSnapshot>(ScreenAccess.Project(message, [PermissionName.ViewConsumableConfig]));

@@ -31,7 +31,7 @@ export function DeviceTab({ data, context }: TabProps) {
   return (
     <>
       <Table
-        note="装置ごとに、受け渡しパネルと、スロットのストッカー（ピーラー）か、プレートの置き場所の枚数（カッター・砥石）を決めます。ワークだけを扱う装置は、どちらもなくてかまいません。1台に両方あってもかまいません。"
+        note="装置ごとに、受け渡しパネルと、スロットのストッカー（グラインダーホイール）か、プレートの置き場所の枚数（ダイシングブレード・プリカットボード）を決めます。ワークだけを扱う装置は、どちらもなくてかまいません。1台に両方あってもかまいません。"
         addLabel="装置を加える"
         allowed={canAdd && context.serverEnabled}
         onAdd={() => setEditing({ target: null })}

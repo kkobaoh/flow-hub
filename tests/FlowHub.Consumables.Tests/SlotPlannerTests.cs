@@ -21,7 +21,7 @@ public class SlotPlannerTests
     private static SlotRef Slot(int slot) => new(1, slot);
 
     private static ConsumableItem Item(ConsumableId id, ConsumableLocation location) =>
-        new(id, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, location);
+        new(id, DrillA, ConsumableKind.GrinderWheel, ConsumableCondition.New, location);
 
     private static PendingTransfer Unloading(DeviceSerialNumber device, ConsumableId id, SlotRef slot) =>
         new(new TransferEnd.Stocker(device, new Dictionary<ConsumableId, SlotRef> { [id] = slot }), TransferSide.Unload, [id]);

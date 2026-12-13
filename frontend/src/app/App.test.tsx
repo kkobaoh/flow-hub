@@ -473,7 +473,7 @@ describe('App', () => {
         processKinds: [{ name: 'drill' }, { name: 'mill' }],
         kinds: [],
         plateTypes: [],
-        varieties: [{ name: 'DR-5', kind: 'peeler', ids: [], stockedIds: [], inUse: false}],
+        varieties: [{ name: 'DR-5', kind: 'grinderWheel', ids: [], stockedIds: [], inUse: false}],
         devices: [],
         stations: [],
         stationSelection: 'nearest',

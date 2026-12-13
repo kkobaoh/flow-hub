@@ -17,7 +17,7 @@ public class ConsumableLedgerTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
 
     private static ConsumableItem AtStation(ConsumableId id, ConsumableCondition condition = ConsumableCondition.New, NeedsCheckReason check = NeedsCheckReason.NotNeeded) =>
-        new(id, DrillA, ConsumableKind.Peeler, condition, new AtStation(Station), check);
+        new(id, DrillA, ConsumableKind.GrinderWheel, condition, new AtStation(Station), check);
 
     /// <summary>ステーションに A-1 と A-2 が、この順で入庫した台帳。</summary>
     private static ConsumableLedger Stocked()
@@ -77,8 +77,8 @@ public class ConsumableLedgerTests
 
         Assert.Equal(A1, dropped!.Id);
         Assert.Null(ledger.Drop(A1));
-        ledger.Put(new ConsumableItem(A1, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1))));
-        ledger.Put(new ConsumableItem(A2, DrillA, ConsumableKind.Peeler, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2))));
+        ledger.Put(new ConsumableItem(A1, DrillA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 1))));
+        ledger.Put(new ConsumableItem(A2, DrillA, ConsumableKind.GrinderWheel, ConsumableCondition.New, new InStocker(Device, new SlotRef(1, 2))));
         Assert.Null(ledger.OriginOf(A1));
         Assert.Equal(Station, ledger.OriginOf(A2));
     }

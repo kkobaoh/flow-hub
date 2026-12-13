@@ -133,13 +133,13 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
   it('プレートごと運ぶものは、プレートの種類と1枚と、載っているものと置き場所を出す', () => {
     const plate = { plateType: 'PL', device: 'BB0001', place: 1 };
     const [delivery, recovery, empty] = toTransports([
-      data({ plate, cargo: [{ variety: 'CT-1', count: 2 }] }),
-      data({ plate, purpose: 'recovery', cargo: [{ variety: 'CT-1', count: 1 }] }),
+      data({ plate, cargo: [{ variety: 'DB-1', count: 2 }] }),
+      data({ plate, purpose: 'recovery', cargo: [{ variety: 'DB-1', count: 1 }] }),
       data({ plate, purpose: 'recovery', cargo: [] }),
     ]);
 
-    expect(delivery?.cargo).toBe('PL 1枚（CT-1 2個。置き場所1 へ）');
-    expect(recovery?.cargo).toBe('PL 1枚（CT-1 1個。置き場所1 から）');
+    expect(delivery?.cargo).toBe('PL 1枚（DB-1 2個。置き場所1 へ）');
+    expect(recovery?.cargo).toBe('PL 1枚（DB-1 1個。置き場所1 から）');
     expect(empty?.cargo).toBe('PL 1枚（置き場所1 から）');
   });
 

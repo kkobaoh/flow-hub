@@ -43,7 +43,7 @@ export interface StationPlateRow {
   readonly requestedAt: Date;
   /** 届け先（BB0001 の置き場所1 など）。 */
   readonly to: string;
-  /** 載せる品種と個数（CT-1 2個、CT-2 1個 など）。 */
+  /** 載せる品種と個数（DB-1 2個、DB-2 1個 など）。 */
   readonly contents: string;
   readonly state: string;
   readonly tone: 'ok' | 'quiet' | 'attention';

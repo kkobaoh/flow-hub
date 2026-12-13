@@ -106,14 +106,14 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
         var devices = await EquipmentDatabase.OpenAsync(b => Databases.Configure(b, options, EquipmentDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         var consumables = await ConsumablesDatabase.OpenAsync(b => Databases.Configure(b, options, ConsumablesDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), devices, Token);
         await consumables.AddProcessTypeAsync(new ProcessTypeId("P"), Token);
-        await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.Peeler, new ProcessTypeId("P"), new CarrierCarriage(Carrier, 1)), Token);
-        await consumables.AddVarietyAsync(Variety, ConsumableKind.Peeler, Token);
+        await consumables.AddKindAsync(new ConsumableKindSettings(ConsumableKind.GrinderWheel, new ProcessTypeId("P"), new CarrierCarriage(Carrier, 1)), Token);
+        await consumables.AddVarietyAsync(Variety, ConsumableKind.GrinderWheel, Token);
         for (var i = 0; i < Count; i++)
         {
             await devices.AddAsync(new DeviceRegistration(Device(i), Transfer(i), new DeviceKind("D")), new HashSet<PanelId> { Transfer(i) }, Token);
             await consumables.AddDeviceAsync(new DeviceLayout(Device(i), Transfer(i), [10]), Token);
             await devices.AddAsync(new StationRegistration(Station(i), Transfer(Count + i)), new HashSet<PanelId> { Transfer(Count + i) }, Token);
-            await consumables.AddStationAsync(new StationLayout(Station(i), Transfer(Count + i), [ConsumableKind.Peeler]), Token);
+            await consumables.AddStationAsync(new StationLayout(Station(i), Transfer(Count + i), [ConsumableKind.GrinderWheel]), Token);
         }
 
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
@@ -129,7 +129,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             await link.ReportAsync(agv, new AgvBatteryReport(100), Token);
             for (var n = 0; n < StockPerStation; n++)
             {
-                _system.Consumables.RegisterConsumable(new ConsumableId($"C-{i:D3}-{n:D2}"), Variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station(i)));
+                _system.Consumables.RegisterConsumable(new ConsumableId($"C-{i:D3}-{n:D2}"), Variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station(i)));
             }
         }
 
@@ -174,7 +174,7 @@ public sealed class ScreenTimeTests(ITestOutputHelper output) : IAsyncLifetime
             var id = new ConsumableId($"N-{i:D2}");
             times.Add(await MeasureAsync(() =>
             {
-                system.Consumables.RegisterConsumable(id, Variety, ConsumableKind.Peeler, ConsumableCondition.New, new AtStation(Station(i)));
+                system.Consumables.RegisterConsumable(id, Variety, ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(Station(i)));
                 return Task.CompletedTask;
             }));
         }

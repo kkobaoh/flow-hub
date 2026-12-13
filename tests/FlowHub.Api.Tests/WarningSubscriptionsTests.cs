@@ -182,7 +182,7 @@ public class WarningSubscriptionsTests
     {
         var (log, device) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("transport:3", Time), new DevicePartner(new DeviceSerialNumber("DD0001")), ExternalCall.TransferPermission));
         var (_, station) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("station:ST0002", Time), new StationPartner(new StationSerialNumber("ST0002")), ExternalCall.PlateRequest));
-        var (_, upstream) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("replenishment:CA", Time), ExternalPartner.Upstream, ExternalCall.Replenishment));
+        var (_, upstream) = await PublishAsync(new ExternalCallFailed(EventMetadata.Start("replenishment:DA", Time), ExternalPartner.Upstream, ExternalCall.Replenishment));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("外部との通信に失敗しました", device.Title);
@@ -268,11 +268,11 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task 積んでいる種類をすべて扱うステーションがなくて待っていることを画面で知らせる()
     {
-        ConsumableId[] ids = [new("CT-1"), new("GS-1")];
-        var (_, mixed) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:CT-1", Time), ids, TransportWaitReason.NoStationForAllKinds));
+        ConsumableId[] ids = [new("DB-1"), new("PB-1")];
+        var (_, mixed) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:DB-1", Time), ids, TransportWaitReason.NoStationForAllKinds));
 
         Assert.Equal("消耗品の搬送を頼めずに待っています", mixed.Title);
-        Assert.Contains("CT-1、GS-1", mixed.Detail, StringComparison.Ordinal);
+        Assert.Contains("DB-1、PB-1", mixed.Detail, StringComparison.Ordinal);
         Assert.Contains("種類をすべて扱うステーションがなく", mixed.Detail, StringComparison.Ordinal);
     }
 
@@ -280,9 +280,9 @@ public class WarningSubscriptionsTests
     public async Task 積んでいるものが1種類でも種類をすべて扱うステーションがない文が読める()
     {
         // 1種類だけでも同じわけで知らせるので（FX-8）、「種類の違うものが混ざっていて」とは書かない
-        var (_, single) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:CT-1", Time), [new ConsumableId("CT-1")], TransportWaitReason.NoStationForAllKinds));
+        var (_, single) = await PublishAsync(new ConsumableTransportWaiting(EventMetadata.Start("waiting:DB-1", Time), [new ConsumableId("DB-1")], TransportWaitReason.NoStationForAllKinds));
 
-        Assert.Contains("CT-1", single.Detail, StringComparison.Ordinal);
+        Assert.Contains("DB-1", single.Detail, StringComparison.Ordinal);
         Assert.Contains("種類をすべて扱うステーションがなく", single.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("混ざって", single.Detail, StringComparison.Ordinal);
     }
@@ -347,14 +347,14 @@ public class WarningSubscriptionsTests
     {
         var (log1, unanswered) = await PublishAsync(new PlateRequestUnanswered(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), new DeviceSerialNumber("DD0001"), 2));
         var (_, shortage) = await PublishAsync(new PlateShortageNoticed(
-            EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, new PlateLack([new PlaceCount(new VarietyId("CA"), 2)], [new StationSerialNumber("ST0002")])));
+            EventMetadata.Start("plate:DD0001:2", Time), new DeviceSerialNumber("DD0001"), 2, new PlateLack([new PlaceCount(new VarietyId("DA"), 2)], [new StationSerialNumber("ST0002")])));
         var (_, mismatch) = await PublishAsync(new PlateContentsMismatched(EventMetadata.Start("plate:3", Time), new PlateRequestId(3), new StationSerialNumber("ST0002"), [new ConsumableId("C-1")]));
 
         Assert.Equal(LogLevel.Warning, log1.Level);
         Assert.Equal("ステーションからプレートの応答がありません", unanswered.Title);
         Assert.Contains("DD0001 の置き場所2", unanswered.Detail, StringComparison.Ordinal);
         Assert.Equal("プレートを作れません", shortage.Title);
-        Assert.Contains("CA が2個と、空のプレート（ST0002）", shortage.Detail, StringComparison.Ordinal);
+        Assert.Contains("DA が2個と、空のプレート（ST0002）", shortage.Detail, StringComparison.Ordinal);
         Assert.Equal("プレートの中身が頼んだものと違います", mismatch.Title);
         Assert.Contains("C-1", mismatch.Detail, StringComparison.Ordinal);
     }
@@ -677,11 +677,11 @@ public class WarningSubscriptionsTests
     [Fact]
     public async Task ストッカーの詰まりを警告としてログに残し画面で知らせる()
     {
-        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.Start("stocker:AA0001", Time), new DeviceSerialNumber("AA0001"), [new LackingVariety(new VarietyId("CA"), 2)]));
+        var (log, notice) = await PublishAsync(new StockerJammed(EventMetadata.Start("stocker:AA0001", Time), new DeviceSerialNumber("AA0001"), [new LackingVariety(new VarietyId("DA"), 2)]));
 
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Equal("AA0001 のストッカーに空きがなく、届けられません", notice.Title);
-        Assert.Contains("CA が2個足りません", notice.Detail, StringComparison.Ordinal);
+        Assert.Contains("DA が2個足りません", notice.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -37,7 +37,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);
     expect(last('onConfiguration').processKinds).toEqual([{ name: 'drill' }]);
-    expect(last('onConfiguration').kinds.find((k) => k.id === 'peeler')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
+    expect(last('onConfiguration').kinds.find((k) => k.id === 'grinderWheel')?.setup).toEqual({ carriage: 'carrier', processKind: 'drill', carrier: 'tool-carrier', capacity: 4 });
   });
 
   it('ワークの加工のリクエストの出し直しと、所在を直したことは、ワークの一覧に出る', async () => {
@@ -113,8 +113,8 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   it('消耗品の構成で、品種を加えて、使われている品種は消せない', async () => {
     const { link, last } = connect();
 
-    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', consumableKind: 'peeler' })).toBe('saved');
-    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-10', consumableKind: 'cutter' })).toBe('notFound');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-9', consumableKind: 'grinderWheel' })).toBe('saved');
+    expect(await link.operateConfiguration({ kind: 'addVariety', name: 'DR-10', consumableKind: 'dicingBlade' })).toBe('notFound');
     expect(await link.operateConfiguration({ kind: 'deleteVariety', name: 'DR-5' })).toBe('inUse');
 
     expect(last('onConfiguration').varieties.map((v) => v.name)).toContain('DR-9');

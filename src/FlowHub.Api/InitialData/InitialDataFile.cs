@@ -264,7 +264,7 @@ internal sealed class StationData
 
     public string TransferPanel { get; set; } = string.Empty;
 
-    /// <summary>扱える消耗品の種類の ID（cutter、grindstone、peeler。1つ以上）。</summary>
+    /// <summary>扱える消耗品の種類の ID（dicingBlade、precutBoard、grinderWheel。1つ以上）。</summary>
     public List<string> Kinds { get; set; } = [];
 }
 

@@ -130,7 +130,7 @@ public sealed record DeviceLayout
     /// <param name="Id">装置の ID。</param>
     /// <param name="TransferPanel">装置の受け渡し部の、受け渡しパネル。</param>
     /// <param name="SlotsPerStocker">ストッカーごとのスロットの数（ストッカーの番号の順。1以上）。</param>
-    /// <param name="PlatePlaces">プレートの置き場所の枚数（0 以上。カッター・砥石をプレートに載せたまま置く）。</param>
+    /// <param name="PlatePlaces">プレートの置き場所の枚数（0 以上。ダイシングブレード・プリカットボードをプレートに載せたまま置く）。</param>
     public DeviceLayout(DeviceSerialNumber Id, PanelId TransferPanel, IReadOnlyList<int> SlotsPerStocker, int PlatePlaces = 0)
     {
         ArgumentNullException.ThrowIfNull(SlotsPerStocker);

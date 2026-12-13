@@ -24,7 +24,7 @@ import {
   type Variety,
 } from './config';
 
-const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, kind: 'peeler', ids: [], stockedIds: [], inUse: false, ...overrides });
+const variety = (name: string, overrides: Partial<Variety> = {}): Variety => ({ name, kind: 'grinderWheel', ids: [], stockedIds: [], inUse: false, ...overrides });
 
 const dev1: DeviceConfig = { id: 'AA0001', panel: 'D1', slots: [3, 3], occupied: [[1], [2, 3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }], platePlaces: 0, kind: '' };
 const empty: DeviceConfig = { id: 'JJ0001', panel: 'D9', slots: [2], occupied: [[]], busy: false, ranks: [], platePlaces: 0, kind: '' };
@@ -32,9 +32,9 @@ const empty: DeviceConfig = { id: 'JJ0001', panel: 'D9', slots: [2], occupied: [
 const deviceDraft = (overrides: Partial<DeviceDraft> = {}): DeviceDraft => ({ id: 'EE0001', panel: 'D5', kind: '', slots: ['3'], places: '0', ranks: {}, ...overrides });
 
 const kinds: ConsumableKindConfig[] = [
-  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
-  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
-  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: null, hasVarieties: false },
+  { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
+  { id: 'precutBoard', name: 'プリカットボード', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工A]', plate: '[プレートA]' }, hasVarieties: false },
+  { id: 'grinderWheel', name: 'グラインダーホイール', carriage: 'carrier', setup: null, hasVarieties: false },
 ];
 
 describe('processKindProblem（加工の種類を加えられない理由）', () => {
@@ -48,20 +48,20 @@ describe('processKindProblem（加工の種類を加えられない理由）', (
 describe('消耗品の種類の選び方と名前', () => {
   it('品種に選べるのは、設定を決めた消耗品の種類だけ', () => {
     expect(varietyKindChoices(kinds)).toEqual([
-      ['cutter', 'カッター'],
-      ['grindstone', '砥石'],
+      ['dicingBlade', 'ダイシングブレード'],
+      ['precutBoard', 'プリカットボード'],
     ]);
   });
 
   it('ID を名前にし、知らない ID はそのまま出す', () => {
-    expect(kindName('cutter', kinds)).toBe('カッター');
+    expect(kindName('dicingBlade', kinds)).toBe('ダイシングブレード');
     expect(kindName('drill', kinds)).toBe('drill');
   });
 });
 
 describe('消すのを押せない理由', () => {
   it('加工の種類は、入れた消耗品の種類がなければ消せる', () => {
-    expect(processKindDeleteBlockedReason('[加工A]', kinds)).toBe('カッター、砥石 を入れているので、消せません。');
+    expect(processKindDeleteBlockedReason('[加工A]', kinds)).toBe('ダイシングブレード、プリカットボード を入れているので、消せません。');
     expect(processKindDeleteBlockedReason('[加工Z]', kinds)).toBeNull();
   });
 
@@ -73,22 +73,22 @@ describe('消すのを押せない理由', () => {
   it('装置とステーションは、中に消耗品がなく、かかわる搬送もなければ消せる', () => {
     expect(deviceDeleteBlockedReason(dev1, false)).toBe('AA0001 は、中に消耗品があるか、かかわる搬送があるので、消せません。');
     expect(deviceDeleteBlockedReason(empty, false)).toBeNull();
-    expect(stationDeleteBlockedReason({ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] })).not.toBeNull();
+    expect(stationDeleteBlockedReason({ id: 'ST0001', panel: 'ST', busy: true, kinds: ['grinderWheel'] })).not.toBeNull();
   });
 });
 
 describe('varietyProblem と ID の対応', () => {
   it('品種は、名前と消耗品の種類を入れ、同じ名前は使えない', () => {
-    expect(varietyProblem({ name: '', kind: 'peeler' }, [], null)).toBe('品種の名前を入れてください。');
+    expect(varietyProblem({ name: '', kind: 'grinderWheel' }, [], null)).toBe('品種の名前を入れてください。');
     expect(varietyProblem({ name: '[品種C]', kind: '' }, [], null)).toBe('消耗品の種類を選んでください。');
-    expect(varietyProblem({ name: '[品種A]', kind: 'peeler' }, ['[品種A]'], null)).toBe('[品種A] は、もう登録してあります。');
+    expect(varietyProblem({ name: '[品種A]', kind: 'grinderWheel' }, ['[品種A]'], null)).toBe('[品種A] は、もう登録してあります。');
   });
 
   it('品種の消耗品の種類は、使われていないときだけ変えられる', () => {
-    expect(varietyProblem({ name: '[品種A]', kind: 'cutter' }, ['[品種A]'], variety('[品種A]', { inUse: true }))).toBe(
+    expect(varietyProblem({ name: '[品種A]', kind: 'dicingBlade' }, ['[品種A]'], variety('[品種A]', { inUse: true }))).toBe(
       '[品種A] は使われているので、消耗品の種類を変えられません。',
     );
-    expect(varietyProblem({ name: '[品種A]', kind: 'cutter' }, ['[品種A]'], variety('[品種A]'))).toBeNull();
+    expect(varietyProblem({ name: '[品種A]', kind: 'dicingBlade' }, ['[品種A]'], variety('[品種A]'))).toBeNull();
   });
 
   it('ID は、どの品種にもまだ対応させていないものだけ加えられる', () => {
@@ -171,20 +171,20 @@ describe('panelChoices（選べる受け渡しパネル）', () => {
 
 describe('stationProblem（ステーションを保存できない理由）', () => {
   it('ID と受け渡しパネルを入れ、使われているときはパネルを変えられない', () => {
-    const st1 = { id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] };
-    const peeler = ['peeler'];
-    expect(stationProblem({ id: '', panel: 'ST', kinds: peeler }, [], null, kinds)).toBe('ステーションのシリアルナンバーを入れてください。');
-    expect(stationProblem({ id: 'ST0002', panel: '', kinds: peeler }, [], null, kinds)).toBe('受け渡しパネルを選んでください。');
-    expect(stationProblem({ id: 'ST0001', panel: 'D2', kinds: peeler }, ['ST0001'], st1, kinds)).toBe('ST0001 は使われているので、受け渡しパネルを変えられません。');
-    expect(stationProblem({ id: 'ST0001', panel: 'D2', kinds: peeler }, ['ST0001'], { ...st1, busy: false }, kinds)).toBeNull();
+    const st1 = { id: 'ST0001', panel: 'ST', busy: true, kinds: ['grinderWheel'] };
+    const grinderWheel = ['grinderWheel'];
+    expect(stationProblem({ id: '', panel: 'ST', kinds: grinderWheel }, [], null, kinds)).toBe('ステーションのシリアルナンバーを入れてください。');
+    expect(stationProblem({ id: 'ST0002', panel: '', kinds: grinderWheel }, [], null, kinds)).toBe('受け渡しパネルを選んでください。');
+    expect(stationProblem({ id: 'ST0001', panel: 'D2', kinds: grinderWheel }, ['ST0001'], st1, kinds)).toBe('ST0001 は使われているので、受け渡しパネルを変えられません。');
+    expect(stationProblem({ id: 'ST0001', panel: 'D2', kinds: grinderWheel }, ['ST0001'], { ...st1, busy: false }, kinds)).toBeNull();
   });
 
   it('扱える消耗品の種類は1つ以上で、運び方の違うものは一緒に選べない', () => {
     expect(stationProblem({ id: 'ST0002', panel: 'ST', kinds: [] }, [], null, kinds)).toBe('扱える消耗品の種類を、1つ以上選んでください。');
-    expect(stationProblem({ id: 'ST0002', panel: 'ST', kinds: ['cutter', 'peeler'] }, [], null, kinds)).toBe(
-      '運び方の違う消耗品の種類（プレートで運ぶカッター・砥石と、ピーラー）は、一緒に選べません。',
+    expect(stationProblem({ id: 'ST0002', panel: 'ST', kinds: ['dicingBlade', 'grinderWheel'] }, [], null, kinds)).toBe(
+      '運び方の違う消耗品の種類（プレートで運ぶダイシングブレード・プリカットボードと、グラインダーホイール）は、一緒に選べません。',
     );
-    expect(stationProblem({ id: 'ST0002', panel: 'ST', kinds: ['cutter', 'grindstone'] }, [], null, kinds)).toBeNull();
+    expect(stationProblem({ id: 'ST0002', panel: 'ST', kinds: ['dicingBlade', 'precutBoard'] }, [], null, kinds)).toBeNull();
   });
 });
 

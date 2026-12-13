@@ -194,13 +194,13 @@ public sealed class ScreenFeedTests : IDisposable
     public async Task 置き場所のプレートとステーションの空のプレートと頼んでいるプレートを送る()
     {
         var requestedAt = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
-        var held = new HeldConsumable(new ConsumableId("A-1"), ConsumableVariety.Of(new VarietyId("CA")), ConsumableCondition.New, false, false, new NotRecovering());
+        var held = new HeldConsumable(new ConsumableId("A-1"), ConsumableVariety.Of(new VarietyId("DA")), ConsumableCondition.New, false, false, new NotRecovering());
         _equipment = () => new ConsumablesStatuses(
             [new DeviceStatus(new DeviceSerialNumber("AA0001"), 0, 0, [], [], [], new SlotSummary(0, 0, 0), [], [], [], new PanelId("D1"))
             {
                 PlatePlaces =
                 [
-                    new PlatePlaceLine(1, [new PlaceCount(new VarietyId("CA"), 2)]) { Plate = new RequestedPlacePlate(new PlateRequestId(3), new StationSerialNumber("ST0001"), PlateRequestStage.Accepted) },
+                    new PlatePlaceLine(1, [new PlaceCount(new VarietyId("DA"), 2)]) { Plate = new RequestedPlacePlate(new PlateRequestId(3), new StationSerialNumber("ST0001"), PlateRequestStage.Accepted) },
                     new PlatePlaceLine(2, []) { Plate = new PlacedPlacePlate(new PlateTypeId("PL"), [held]) { Recovery = new PlateRecoveryRequested(PlateRecoveryReason.AllDiscarded, new TransportId(22)) } },
                     new PlatePlaceLine(4, []) { Plate = new PlacedPlacePlate(new PlateTypeId("PL"), []) { Recovery = new PlateRecoveryDecided(PlateRecoveryReason.DeviceInstruction, WaitingForProcessing: true) } },
                     new PlatePlaceLine(3, []),
@@ -209,7 +209,7 @@ public sealed class ScreenFeedTests : IDisposable
             [new StationStatus(new StationSerialNumber("ST0001"), 0, 0, [], [], new PanelId("S"))
             {
                 EmptyPlates = [new PlateTypeCount(new PlateTypeId("PL"), 4)],
-                PlateRequests = [new StationPlateRequest(new PlateRequestId(3), new DeviceSerialNumber("AA0001"), 1, [new PlaceCount(new VarietyId("CA"), 2)], PlateRequestStage.Accepted, requestedAt, Unanswered: false)],
+                PlateRequests = [new StationPlateRequest(new PlateRequestId(3), new DeviceSerialNumber("AA0001"), 1, [new PlaceCount(new VarietyId("DA"), 2)], PlateRequestStage.Accepted, requestedAt, Unanswered: false)],
             }],
             []);
         Attach();
@@ -218,7 +218,7 @@ public sealed class ScreenFeedTests : IDisposable
         Assert.Equal(
             [
                 new PlacePlateView("requested", 3, "ST0001", "accepted", []),
-                new PlacePlateView("placed", null, null, null, [new HeldView("A-1", "CA", "new", false, false, new RecoveryView("none", null))])
+                new PlacePlateView("placed", null, null, null, [new HeldView("A-1", "DA", "new", false, false, new RecoveryView("none", null))])
                 {
                     PlateType = "PL",
                     Recovery = new PlateRecoveryView("requested", "allDiscarded", 22, false),
@@ -229,7 +229,7 @@ public sealed class ScreenFeedTests : IDisposable
             Assert.Single(snapshot.Devices).PlatePlaces.Select(p => p.Plate));
         var station = Assert.Single(snapshot.Stations);
         Assert.Equal([new PlateTypeCountView("PL", 4)], station.EmptyPlates);
-        Assert.Equal([new StationPlateRequestView(3, "AA0001", 1, [new PlaceCountView("CA", 2)], "accepted", requestedAt, false)], station.PlateRequests);
+        Assert.Equal([new StationPlateRequestView(3, "AA0001", 1, [new PlaceCountView("DA", 2)], "accepted", requestedAt, false)], station.PlateRequests);
     }
 
     // ---- 消耗品ごとの記録 ----
@@ -295,12 +295,12 @@ public sealed class ScreenFeedTests : IDisposable
         var plate = new PlateTypeSettings(new PlateTypeId("PL"), 4);
         var kinds = new[]
         {
-            new ConsumableKindView(ConsumableKind.Cutter, KindSetup.Of(new ConsumableKindSettings(ConsumableKind.Cutter, process, new PlateCarriage(plate.Id))), HasVarieties: false),
-            new ConsumableKindView(ConsumableKind.Grindstone, KindSetup.NotSetUp, HasVarieties: false),
-            new ConsumableKindView(ConsumableKind.Peeler, KindSetup.Of(new ConsumableKindSettings(ConsumableKind.Peeler, process, new CarrierCarriage(new CarrierTypeId("X"), 2))), HasVarieties: true),
+            new ConsumableKindView(ConsumableKind.DicingBlade, KindSetup.Of(new ConsumableKindSettings(ConsumableKind.DicingBlade, process, new PlateCarriage(plate.Id))), HasVarieties: false),
+            new ConsumableKindView(ConsumableKind.PrecutBoard, KindSetup.NotSetUp, HasVarieties: false),
+            new ConsumableKindView(ConsumableKind.GrinderWheel, KindSetup.Of(new ConsumableKindSettings(ConsumableKind.GrinderWheel, process, new CarrierCarriage(new CarrierTypeId("X"), 2))), HasVarieties: true),
         };
-        var plates = new[] { new PlateTypeView(plate, [ConsumableKind.Cutter]) };
-        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), ConsumableKind.Peeler, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true);
+        var plates = new[] { new PlateTypeView(plate, [ConsumableKind.DicingBlade]) };
+        var variety = new VarietyConfigurationView(new VarietyId("DR-5"), ConsumableKind.GrinderWheel, [new ConsumableId("T-5")], [new ConsumableId("T-1")], InUse: true);
         _configuration = () => new([process], [variety], [], []) { Kinds = kinds, PlateTypes = plates };
         Attach();
 
@@ -316,12 +316,12 @@ public sealed class ScreenFeedTests : IDisposable
                 2,
                 ["drill"],
                 [
-                    new KindConfigurationView("cutter", "カッター", "plate", "drill", "PL", null, null, false),
-                    new KindConfigurationView("grindstone", "砥石", "plate", null, null, null, null, false),
-                    new KindConfigurationView("peeler", "ピーラー", "carrier", "drill", null, "X", 2, true),
+                    new KindConfigurationView("dicingBlade", "ダイシングブレード", "plate", "drill", "PL", null, null, false),
+                    new KindConfigurationView("precutBoard", "プリカットボード", "plate", null, null, null, null, false),
+                    new KindConfigurationView("grinderWheel", "グラインダーホイール", "carrier", "drill", null, "X", 2, true),
                 ],
-                [new PlateTypeConfigurationView("PL", 4, ["cutter"])],
-                [new VarietyView("DR-5", "peeler", [], ["T-1"], true)],
+                [new PlateTypeConfigurationView("PL", 4, ["dicingBlade"])],
+                [new VarietyView("DR-5", "grinderWheel", [], ["T-1"], true)],
                 [],
                 []),
             sent.Payload);
@@ -331,12 +331,12 @@ public sealed class ScreenFeedTests : IDisposable
     public void 消耗品の構成の装置とステーションを画面へ送る形にする()
     {
         var device = new DeviceConfigurationView(new DeviceSerialNumber("AA0001"), new PanelId("D1"), [2, 3], [new SlotRef(2, 1)], InUse: true) { SlotRanks = new Dictionary<SlotRef, int> { [new SlotRef(1, 2)] = 1 } };
-        var station = new StationConfigurationView(new StationSerialNumber("ST0001"), new PanelId("ST"), InUse: false) { Kinds = [ConsumableKind.Cutter, ConsumableKind.Grindstone] };
+        var station = new StationConfigurationView(new StationSerialNumber("ST0001"), new PanelId("ST"), InUse: false) { Kinds = [ConsumableKind.DicingBlade, ConsumableKind.PrecutBoard] };
 
         var snapshot = ConfigurationSnapshot.From(1, new ConsumablesConfigurationView([], [], [device], [station]));
 
         Assert.Equal([new DeviceConfigurationWire("AA0001", "D1", [2, 3], [new SlotView(2, 1)], true) { Ranks = [new SlotRankView(1, 2, 1)] }], snapshot.Devices);
-        Assert.Equal([new StationConfigurationWire("ST0001", "ST", false) { Kinds = ["cutter", "grindstone"] }], snapshot.Stations);
+        Assert.Equal([new StationConfigurationWire("ST0001", "ST", false) { Kinds = ["dicingBlade", "precutBoard"] }], snapshot.Stations);
     }
 
     [Fact]
@@ -442,7 +442,7 @@ public sealed class ScreenFeedTests : IDisposable
     [Fact]
     public void プレートの搬送はプレートの種類と置き場所も送る()
     {
-        var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("CT-1")), 2)], [])
+        var description = new TransportDescription(TransportPurpose.Delivery, TransportMethod.Kanban, [new CargoCount(ConsumableVariety.Of(new VarietyId("DB-1")), 2)], [])
         {
             Plate = new PlateAtPlace(new PlateTypeId("PL"), new DeviceSerialNumber("BB0001"), 1),
         };

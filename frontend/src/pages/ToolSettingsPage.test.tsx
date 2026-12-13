@@ -8,17 +8,17 @@ import { initialRoles } from '../features/auth/permissions';
 
 const processKinds: ProcessKind[] = [{ name: '[加工A]' }, { name: '[加工B]' }];
 const kinds: ConsumableKindConfig[] = [
-  { id: 'cutter', name: 'カッター', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工B]', plate: '[プレートA]' }, hasVarieties: false },
-  { id: 'grindstone', name: '砥石', carriage: 'plate', setup: null, hasVarieties: false },
-  { id: 'peeler', name: 'ピーラー', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 3 }, hasVarieties: true },
+  { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', setup: { carriage: 'plate', processKind: '[加工B]', plate: '[プレートA]' }, hasVarieties: false },
+  { id: 'precutBoard', name: 'プリカットボード', carriage: 'plate', setup: null, hasVarieties: false },
+  { id: 'grinderWheel', name: 'グラインダーホイール', carriage: 'carrier', setup: { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 3 }, hasVarieties: true },
 ];
 const plateTypes: PlateTypeConfig[] = [
-  { id: '[プレートA]', capacity: 5, usedBy: ['cutter'], emptyPlates: [{ station: 'ST0002', count: 3 }] },
+  { id: '[プレートA]', capacity: 5, usedBy: ['dicingBlade'], emptyPlates: [{ station: 'ST0002', count: 3 }] },
   { id: '[プレートB]', capacity: 3, usedBy: [], emptyPlates: [] },
 ];
-const varieties: Variety[] = [{ name: '[品種A]', kind: 'peeler', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
+const varieties: Variety[] = [{ name: '[品種A]', kind: 'grinderWheel', ids: ['T-0101', 'T-0102'], stockedIds: ['T-0101'], inUse: true }];
 const devices: DeviceConfig[] = [{ id: 'AA0001', panel: 'D1', slots: [3, 3], occupied: [[1], [3]], busy: true, ranks: [{ stocker: 2, slot: 1, rank: 1 }, { stocker: 1, slot: 3, rank: 2 }], platePlaces: 2, kind: 'ダイサー' }];
-const stations: StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['peeler'] }];
+const stations: StationConfig[] = [{ id: 'ST0001', panel: 'ST', busy: true, kinds: ['grinderWheel'] }];
 
 type Handler = (...args: readonly unknown[]) => Promise<string | null>;
 
@@ -374,7 +374,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     expect(byText(container, '加工の種類を加える').disabled).toBe(true);
     const row1 = row(container, '[加工A]');
     expect(byText(row1, '変える')).toBeUndefined();
-    expect(row1.textContent).toContain('ピーラー');
+    expect(row1.textContent).toContain('グラインダーホイール');
   });
 
   it('加工の種類は名前だけを入れて加える', async () => {
@@ -424,26 +424,26 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     const { container, onSaveVariety } = setup();
 
     click(tab(container, '品種'));
-    expect(row(container, '[品種A]').textContent).toContain('ピーラー');
+    expect(row(container, '[品種A]').textContent).toContain('グラインダーホイール');
     click(byText(container, '品種を加える'));
     const kind = select(dialog(container), '消耗品の種類');
     expect([...kind.options].map((o) => [o.value, o.textContent])).toEqual([
       ['', '選ぶ'],
-      ['cutter', 'カッター'],
-      ['peeler', 'ピーラー'],
+      ['dicingBlade', 'ダイシングブレード'],
+      ['grinderWheel', 'グラインダーホイール'],
     ]);
     change(input(dialog(container), '品種の名前'), '[品種B]');
-    change(kind, 'cutter');
+    change(kind, 'dicingBlade');
     await clickAndWait(byText(dialog(container), '品種を保存する'));
 
-    expect(onSaveVariety).toHaveBeenCalledWith(null, { name: '[品種B]', kind: 'cutter' });
+    expect(onSaveVariety).toHaveBeenCalledWith(null, { name: '[品種B]', kind: 'dicingBlade' });
   });
 
   it('消耗品の種類を入れた加工の種類は品種がなくても消せず、入れていないものは確かめてから消す', async () => {
     const { container, onDeleteProcessKind } = setup({ processKinds: [...processKinds, { name: '[加工C]' }] });
 
     expect(byText(row(container, '[加工B]'), '消す').disabled).toBe(true);
-    expect(row(container, '[加工B]').textContent).toContain('カッター を入れているので、消せません。');
+    expect(row(container, '[加工B]').textContent).toContain('ダイシングブレード を入れているので、消せません。');
 
     click(byText(row(container, '[加工C]'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, '加工の種類を消す'));
@@ -530,31 +530,31 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     click(tab(container, '消耗品の種類'));
     expect(byText(container, '消耗品の種類を加える')).toBeUndefined();
-    expect(byText(row(container, 'カッター'), '消す')).toBeUndefined();
-    expect(row(container, '砥石').textContent).toContain('まだ決めていない');
-    click(byText(row(container, '砥石'), '決める'));
+    expect(byText(row(container, 'ダイシングブレード'), '消す')).toBeUndefined();
+    expect(row(container, 'プリカットボード').textContent).toContain('まだ決めていない');
+    click(byText(row(container, 'プリカットボード'), '決める'));
     const d = dialog(container);
     expect(d.textContent).toContain('加工の種類を選んでください。');
     change(select(d, '加工の種類'), '[加工B]');
     change(select(d, 'プレートの種類'), '[プレートB]');
     await clickAndWait(byText(d, '消耗品の種類の設定を保存する'));
 
-    expect(onSaveKind).toHaveBeenCalledWith('grindstone', { carriage: 'plate', processKind: '[加工B]', plate: '[プレートB]' });
+    expect(onSaveKind).toHaveBeenCalledWith('precutBoard', { carriage: 'plate', processKind: '[加工B]', plate: '[プレートB]' });
   });
 
   it('品種のある消耗品の種類は、加工の種類を変えられず、キャリアの設定は変えられる', async () => {
     const { container, onSaveKind } = setup();
 
     click(tab(container, '消耗品の種類'));
-    click(byText(row(container, 'ピーラー'), '変える'));
+    click(byText(row(container, 'グラインダーホイール'), '変える'));
     const d = dialog(container);
     change(select(d, '加工の種類'), '[加工B]');
-    expect(d.textContent).toContain('ピーラー の品種があるので、加工の種類を変えられません。');
+    expect(d.textContent).toContain('グラインダーホイール の品種があるので、加工の種類を変えられません。');
     change(select(d, '加工の種類'), '[加工A]');
     change(input(d, 'キャリアに入る個数'), '4');
     await clickAndWait(byText(d, '消耗品の種類の設定を保存する'));
 
-    expect(onSaveKind).toHaveBeenCalledWith('peeler', { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 4 });
+    expect(onSaveKind).toHaveBeenCalledWith('grinderWheel', { carriage: 'carrier', processKind: '[加工A]', carrier: '[キャリアA]', capacity: 4 });
   });
 
   it('プレートの種類を加えて変え、使っているものは消せない', async () => {
@@ -562,7 +562,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     click(tab(container, 'プレートの種類'));
     expect(byText(row(container, '[プレートA]'), '消す').disabled).toBe(true);
-    expect(row(container, '[プレートA]').textContent).toContain('カッター が使っているので、消せません。');
+    expect(row(container, '[プレートA]').textContent).toContain('ダイシングブレード が使っているので、消せません。');
     expect(byText(row(container, '[プレートB]'), '消す').disabled).toBe(false);
     click(byText(container, 'プレートの種類を加える'));
     change(input(dialog(container), 'プレートの種類の名前'), '[プレートC]');
@@ -672,14 +672,14 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
     change(select(dialog(container), '受け渡しパネル'), 'D2');
     const kind = (name: string) => [...dialog(container).querySelectorAll('label')].find((l) => l.textContent === name)!.querySelector('input')!;
     expect(dialog(container).textContent).toContain('扱える消耗品の種類を、1つ以上選んでください。');
-    click(kind('ピーラー'));
-    click(kind('カッター'));
+    click(kind('グラインダーホイール'));
+    click(kind('ダイシングブレード'));
     expect(dialog(container).textContent).toContain('運び方の違う消耗品の種類');
-    click(kind('ピーラー'));
-    click(kind('砥石'));
+    click(kind('グラインダーホイール'));
+    click(kind('プリカットボード'));
     await clickAndWait(byText(dialog(container), 'ステーションを保存する'));
 
-    expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST0002', panel: 'D2', kinds: ['cutter', 'grindstone'] });
+    expect(onSaveStation).toHaveBeenCalledWith(null, { id: 'ST0002', panel: 'D2', kinds: ['dicingBlade', 'precutBoard'] });
   });
 
   it('ステーションの選び方を変えると送り、権限がなければ変えられない', async () => {
@@ -704,7 +704,7 @@ describe('ToolSettingsPage（消耗品の構成）', () => {
 
     click(tab(container, 'ステーション'));
 
-    expect(row(container, 'ST0001').textContent).toContain('ピーラー');
+    expect(row(container, 'ST0001').textContent).toContain('グラインダーホイール');
   });
 
   it('ステーションがあっても、まだ加えられる', () => {

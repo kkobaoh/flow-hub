@@ -7,7 +7,7 @@ namespace FlowHub.LayoutSimulator.Tests;
 /// </summary>
 public class SlotChoiceTests
 {
-    private static readonly VarietyId Cutter = new("CUT-A");
+    private static readonly VarietyId DicingBlade = new("CUT-A");
     private static readonly VarietyId Grinder = new("GRD-B");
 
     private static SlotRef Slot(int number) => new(1, number);
@@ -35,13 +35,13 @@ public class SlotChoiceTests
     {
         StockerSlot[] slots =
         [
-            Held(5, "C5", Cutter),
+            Held(5, "C5", DicingBlade),
             Empty(1),
             Held(2, "G2", Grinder),
-            Held(3, "C3", Cutter),
+            Held(3, "C3", DicingBlade),
         ];
 
-        Assert.Equal((new ConsumableId("C3"), Slot(3)), SlotChoice.NextNew(slots, Cutter));
+        Assert.Equal((new ConsumableId("C3"), Slot(3)), SlotChoice.NextNew(slots, DicingBlade));
     }
 
     [Fact]
@@ -49,14 +49,14 @@ public class SlotChoiceTests
     {
         StockerSlot[] slots =
         [
-            Held(1, "U1", Cutter, condition: ConsumableCondition.Used),
-            Held(2, "M2", Cutter, mismatched: true),
-            Held(3, "D3", Cutter, discardRequested: true),
-            Held(4, "R4", Cutter, recovery: new RecoveryRequested()),
+            Held(1, "U1", DicingBlade, condition: ConsumableCondition.Used),
+            Held(2, "M2", DicingBlade, mismatched: true),
+            Held(3, "D3", DicingBlade, discardRequested: true),
+            Held(4, "R4", DicingBlade, recovery: new RecoveryRequested()),
             Held(5, "X5"),
         ];
 
-        Assert.Null(SlotChoice.NextNew(slots, Cutter));
+        Assert.Null(SlotChoice.NextNew(slots, DicingBlade));
     }
 
     [Fact]
@@ -68,12 +68,12 @@ public class SlotChoiceTests
     [Fact]
     public void 元のスロットがふさがっていれば空いているスロットの番号の小さいところへ戻す()
     {
-        Assert.Equal(Slot(2), SlotChoice.ReturnSlot([Held(3, "C3", Cutter), Empty(4), Empty(2)], Slot(3)));
+        Assert.Equal(Slot(2), SlotChoice.ReturnSlot([Held(3, "C3", DicingBlade), Empty(4), Empty(2)], Slot(3)));
     }
 
     [Fact]
     public void 空いているスロットがなければ戻すところはない()
     {
-        Assert.Null(SlotChoice.ReturnSlot([Held(1, "C1", Cutter)], Slot(1)));
+        Assert.Null(SlotChoice.ReturnSlot([Held(1, "C1", DicingBlade)], Slot(1)));
     }
 }

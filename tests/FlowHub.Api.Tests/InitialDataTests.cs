@@ -147,14 +147,14 @@ public sealed class InitialDataTests : IDisposable
     }
 
     [Fact]
-    public async Task 初期データにはプレートで運ぶカッターとプレートを運ぶキャリアの種類も入れる()
+    public async Task 初期データにはプレートで運ぶダイシングブレードとプレートを運ぶキャリアの種類も入れる()
     {
         var system = await StartAsync(BundledFile);
 
         Assert.Equal(PlateCarrier.Of(new CarrierTypeId("tool-carrier")), system.Consumables.PlateCarrier);
         var need = Assert.Single(system.Consumables.PlateNeeds()); // BB0001 の置き場所1にプレートが要る
         Assert.Equal((new DeviceSerialNumber("BB0001"), 1), (need.Device, need.Place));
-        Assert.Equal([new StationSerialNumber("ST0002")], system.Consumables.StationsHandling(ConsumableKind.Cutter));
+        Assert.Equal([new StationSerialNumber("ST0002")], system.Consumables.StationsHandling(ConsumableKind.DicingBlade));
     }
 
     [Fact]
