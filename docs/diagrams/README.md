@@ -34,7 +34,7 @@
 | `FlowHub.ToolPlanning` | 消耗品の搬送計画（コンテキスト） | [src/FlowHub.ToolPlanning](../../src/FlowHub.ToolPlanning/README.md) |
 | `FlowHub.Works` | ワークの管理（コンテキスト） | [src/FlowHub.Works](../../src/FlowHub.Works/README.md) |
 | `FlowHub.WorkPlanning` | ワークの搬送計画（コンテキスト） | [src/FlowHub.WorkPlanning](../../src/FlowHub.WorkPlanning/README.md) |
-| `FlowHub.HostLink` | 上位との連携（コンテキスト。ワークの段階1の、受け付けと報告の核） | [src/FlowHub.HostLink](../../src/FlowHub.HostLink/README.md) |
+| `FlowHub.HostLink` | 上位との連携（コンテキスト。ワークのスタンダードと、コネクテッドのサーバー側） | [src/FlowHub.HostLink](../../src/FlowHub.HostLink/README.md) |
 | `FlowHub.Identity` | 利用者とロール（コンテキスト） | [src/FlowHub.Identity](../../src/FlowHub.Identity/README.md) |
 | `FlowHub.Notifications` | 画面のメッセージ（コンテキスト） | [src/FlowHub.Notifications](../../src/FlowHub.Notifications/README.md) |
 | `FlowHub.BuildingBlocks` | コンテキストの間のやり取りの部品 | [src/FlowHub.BuildingBlocks](../../src/FlowHub.BuildingBlocks/README.md) |

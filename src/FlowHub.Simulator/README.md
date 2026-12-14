@@ -43,7 +43,7 @@ flowchart LR
 - 受け渡しの許可は、Equipment の受け渡しの窓口が出します。組み立ての `TransferGatewayRouter` が、ワークの受け渡しでないものを、このシミュレーターへ渡します。
 - 受け渡しの完了は、`ISimulationTarget` を通って、受け渡しの窓口へ返します（窓口が、許可を出した要求元へイベントで届けます）。
 - 時刻は `TimeProvider` から取るので、テストでは時間を進めて動かせます。
-- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークの段階1）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（確認待ち。docs/open-issues.md の C10）。
+- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークのスタンダード）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（確認待ち。docs/open-issues.md の C10）。
 
 ## ユースケース
 
@@ -305,5 +305,5 @@ dotnet test --project tests/FlowHub.Simulator.Tests
 ```
 
 - 通知を記録する偽物（`RecordingTarget`。`ISimulationTarget`）につなぎ、公式の `FakeTimeProvider` で時刻を進めてから `WhenIdleAsync` を待って、通知の中身と順番を確かめます。実時間は待ちません。
-- 仮の上位は、届いた報告を覚えること、届かないことにできること、頼みを窓口へ渡して後始末を呼ぶことを確かめます。仮の上位から頼んで、運び終えるまでの報告が順に届くことは、組み立てのテスト（`tests/FlowHub.Api.Tests/FlowHubSystemWorkStage1Tests.cs`）で確かめます。
+- 仮の上位は、届いた報告を覚えること、届かないことにできること、頼みを窓口へ渡して後始末を呼ぶことを確かめます。仮の上位から頼んで、運び終えるまでの報告が順に届くことは、組み立てのテスト（`tests/FlowHub.Api.Tests/FlowHubSystemWorkStandardTests.cs`）で確かめます。
 - ワークの仮の相手（`WorkEquipmentSimulator`）のテストは、`tests/FlowHub.Api.Tests/WorkEquipmentSimulatorTests.cs` にあります。

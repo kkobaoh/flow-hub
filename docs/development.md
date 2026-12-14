@@ -501,7 +501,7 @@ SB ─ P1 ─ P2 ─ P3 ─ P4 ─ SB2         SB, SB2：待機パネル（SB2 �
 - 空のプレートの枚数の知らせの番号は、ステーションごとに、起動して最初の知らせを振り直しの印（-1）にし、そのあと 1 から付けます。
 
 - いつも頼んだとおりに完了します。時間のばらつきや、エラー（照合のエラー、空きスロットがないなど）は起こしません。必要になったら足せる作りにします。
-- **仮の上位**（搬送の頼みと報告の相手。`HostSimulator`）：上位と連携するモード（`HostLink:WorkMode` が `Stage1`）で、設定の `Simulator:UseHost` を `true` にすると、上位への報告を、上位の URL へ送らずに、プロセスの中で受けて覚えます（新しいほうから 1,000 件）。このときは、上位の URL（`HostLink:HostUrl`）とキー（`HostLink:ApiKey`）がなくても起動できます。上位の代わりに頼みを出す入り口（搬送の頼み、取りやめ、外へ出た知らせ）を持ち、組み立てのテストが使います。HTTP で頼みを試したいときは、キーを設定して、本物と同じ窓口（[host-protocol.md](host-protocol.md) の `/host/…`）へ送ります。
+- **仮の上位**（搬送の頼みと報告の相手。`HostSimulator`）：上位と連携するモード（`HostLink:WorkMode` が `Standard`）で、設定の `Simulator:UseHost` を `true` にすると、上位への報告を、上位の URL へ送らずに、プロセスの中で受けて覚えます（新しいほうから 1,000 件）。このときは、上位の URL（`HostLink:HostUrl`）とキー（`HostLink:ApiKey`）がなくても起動できます。上位の代わりに頼みを出す入り口（搬送の頼み、取りやめ、外へ出た知らせ）を持ち、組み立てのテストが使います。HTTP で頼みを試したいときは、キーを設定して、本物と同じ窓口（[host-protocol.md](host-protocol.md) の `/host/…`）へ送ります。
 - AGV は、本物か、下の **AGV のシミュレーター** がつないでくる前提です。
 
 ## AGV のシミュレーター（tools/FlowHub.AgvSimulator）
@@ -677,7 +677,7 @@ src/
   FlowHub.Consumables/
   FlowHub.Works/         （ワークの管理：ワークの設定、レシピ、ワークの記録）
   FlowHub.WorkPlanning/  （ワークの搬送計画：運ぶ先と運ぶワークの選び方）
-  FlowHub.HostLink/      （上位との連携：上位からの搬送の頼みの受け付けと報告。今あるのは、ワークの段階1の核）
+  FlowHub.HostLink/      （上位との連携：上位からの搬送の頼みの受け付けと報告。今あるのは、ワークのスタンダードと、コネクテッドのサーバー側）
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、上位システム。装置とステーションは、まだシミュレーターが代わりをする）
   FlowHub.Api/

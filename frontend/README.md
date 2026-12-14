@@ -61,7 +61,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
   - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
 - モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
   - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
-  - はじめの見本は、上位システムと連携しない現場です。URL に `?host=stage1` を付けると、ワークの搬送が上位と連携している現場（段階1。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る）、`?host=stage1Disconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=stage1#/works`）。
+  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。
   - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
 - モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
 - `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
@@ -195,7 +195,7 @@ flowchart LR
 
 | ファイル | 受け持つこと |
 | --- | --- |
-| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、上位と連携しない・段階1・段階1で通信が切れている、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
+| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、インテグレーテッド・スタンダード・スタンダードで通信が切れている、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
 | `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。送るときは、本物と同じ `deliverSnapshot` で、種類ごとの `parse…` に通します。 |
 | `mockSnapshots.ts` | 世界から、**サーバーと同じ形の様子の JSON** を作る関数（`snapshotsOf`。項目の名前はサーバーと同じ `serialNumber` など、日時は文字列）。 |
 | `mockIdentity.ts` | `IdentityClient` の実装。管理者 `admin01` としてログインしたことにし、ユーザーとロールを画面の中だけで持ちます。 |
@@ -283,11 +283,11 @@ flowchart LR
 - 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
 - 入庫したワークへの指定を上位システムが行う現場（ワークの設定の `workDesignationSource` が `upstream`）では、画面に「指定する」を出しません。
 - **上位システムと連携するとき**（docs/domain.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
-  - 上の帯（`AppHeader`）に、今のモードを「ワーク：上位と連携（段階1）」「消耗品：連携しない」のように出します。ワークも消耗品も連携しないときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
-  - ワークの搬送が上位と連携しているとき（段階1・段階2。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
+  - 上の帯（`AppHeader`）に、今のモードを「ワーク：スタンダード」「消耗品：インテグレーテッド」のように出します。ワークも消耗品もインテグレーテッドのときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
+  - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
   - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
-  - 消耗品の画面の出し分けは、まだありません（消耗品の段階1を作るとき）。
+  - 消耗品の画面の出し分けは、まだありません（消耗品のスタンダードを作るとき）。
 - 最初の管理者を作る画面（`/setup`）は、設置先のパスワードで入ります。ロールとは別です。
 
 #### 権限の扱い
@@ -381,7 +381,7 @@ classDiagram
     }
     class HostLinkSnapshot {
         workMode・consumableMode
-        （notLinked・stage1・stage2）
+        （standard・connected・integrated）
         hostConnection
         （notLinked・connected・disconnected）
     }

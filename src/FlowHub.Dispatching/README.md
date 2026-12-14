@@ -1,6 +1,6 @@
 # 配車（FlowHub.Dispatching）
 
-搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、空の AGV を寄せておく頼み（ワークの段階2の先回り）、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-10 時点のコード（RV-16 で窓口を分けたあと）から描いています。
+搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、空の AGV を寄せておく頼み（ワークのコネクテッドの先回り）、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-10 時点のコード（RV-16 で窓口を分けたあと）から描いています。
 
 - プロジェクト：本体 `FlowHub.Dispatching`、公開の型 `FlowHub.Dispatching.Contracts`
 - DB：スキーマ `dispatching`（`agv_types`、`agvs`、`charging_defaults`）。AGV の種類の充電の値、AGV のキャリアの種類、充電の既定値を残します。搬送と待ち行列はメモリーにだけ持ちます（再起動したら、頼んだ側が判断し直して頼み直す）。
@@ -13,7 +13,7 @@ flowchart LR
     Planning["FlowHub.ToolPlanning、FlowHub.WorkPlanning<br/>（搬送を頼む・取りやめる、距離の見積もり）"]
     Holders["FlowHub.Consumables、FlowHub.Works<br/>（受け渡しの完了を伝える、<br/>許可を出してよいかを読む）"]
     Equipment["FlowHub.Equipment<br/>（取りやめを聞いて、出した許可を忘れる）"]
-    HostLinkA["FlowHub.HostLink<br/>（上位の頼みの搬送。段階2の先回り：<br/>空の AGV を寄せておく頼み）"]
+    HostLinkA["FlowHub.HostLink<br/>（上位の頼みの搬送。コネクテッドの先回り：<br/>空の AGV を寄せておく頼み）"]
     Api["FlowHub.Api<br/>（運転状態、搬送の一覧の操作、<br/>AGV の登録、マップの公開、画面への様子）"]
 
     subgraph dispatching["FlowHub.Dispatching"]
@@ -66,7 +66,7 @@ flowchart LR
 |---|---|---|
 | 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`）、取りやめる（`CancelTransportAsync`、`CancelAsync`）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
-| 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain.md「段階2の中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
+| 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain.md「コネクテッドの中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
 | 頼みの形 | `TransportOrder`、`AgvTransportOrder` | 受け渡しパネルからの搬送と、ものを積んだまま止まった AGV からの搬送 |
 | 値の型 | `TransportId`、`CarrierTypeId`、`TransportPriority`（`First`、`Rank(n)`、`Unranked`）、`TransportPriorityOrder`、`TravelDistance`、`DistanceStart`、`ChargePercent` | 作るときに検証します |
 | 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
@@ -128,7 +128,7 @@ flowchart LR
         U19(["寄せた AGV を使えなくなったら知らせる<br/>（搬送に譲った、充電、運転の停止など）"])
     end
 
-    HostLinkU["上位との連携<br/>（段階2の先回り）"]
+    HostLinkU["上位との連携<br/>（コネクテッドの先回り）"]
     HostLinkU --> U1
     HostLinkU --> U3
     HostLinkU --> U18
@@ -390,7 +390,7 @@ classDiagram
 
 ### 寄せておく頼み（先回り）
 
-docs/domain.md「段階2の中身」の「先回り」と「先回りで作ったもの」（仮に決めたものは、そこと docs/open-issues.md の C11）。
+docs/domain.md「コネクテッドの中身」の「先回り」と「先回りで作ったもの」（仮に決めたものは、そこと docs/open-issues.md の C11）。
 
 - **寄せる先** は、受け渡しパネルに隣り合う通常パネルです（`AgvApproachRules.SpotOf`。受け渡しパネルは、ふさぎません）。選べなければ、寄せません。
 - **寄せる AGV** は、搬送の割り当ての候補（`AgvDispatch.CandidateFrom`）のうち、搬送を割り当ててよく、ものを積んでおらず、キャリアの種類が合い、ほかへ寄せていないもので、寄せる先に一番近い1台です（`AgvApproachRules.Choose`。近さが同じなら、搬送の割り当てと同じ順）。いなければ、待たずに断ります（頼んだ側が、頼み直します）。
