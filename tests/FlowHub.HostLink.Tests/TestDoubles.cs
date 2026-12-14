@@ -6,9 +6,18 @@ using FlowHub.HostLink.Application;
 using FlowHub.HostLink.Contracts;
 using FlowHub.HostLink.Domain;
 using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Tests;
+
+/// <summary>交通整理の代わり：決めておいた AGV の様子を、そのまま返す。</summary>
+internal sealed class FakeAgvDirectory : IAgvDirectory
+{
+    public List<AgvView> Views { get; } = [];
+
+    public IReadOnlyList<AgvView> ListAgvs() => [.. Views];
+}
 
 /// <summary>公開されたイベントを、出た順に覚えてから、本物と同じ購読で届ける口へ渡す。</summary>
 internal sealed class RecordingBus(InProcessEventBus bus) : IEventPublisher

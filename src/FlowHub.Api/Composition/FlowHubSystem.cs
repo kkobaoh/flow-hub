@@ -236,7 +236,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 上位との連携（ワーク）は、ワークの搬送のモードが段階1のときだけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
-            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
+            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, traffic, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
         if (workHostLink is WorkHostLinkPart.Linked)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);

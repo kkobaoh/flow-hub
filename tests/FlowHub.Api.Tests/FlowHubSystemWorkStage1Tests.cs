@@ -289,6 +289,32 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 段階1ではAGVの一覧の問い合わせに答えAGVの異常を警報として上位へ報告する()
+    {
+        await SeedSiteAsync();
+        var agv = new AgvSerialNumber("AG0001");
+        var options = Database;
+        var trafficStore = await TrafficDatabase.OpenAsync(b => Databases.Configure(b, options, TrafficDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        await trafficStore.AddAgvAsync(agv, "small", Token);
+        var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
+        await dispatchingStore.AddAgvAsync(agv, "small", CarrierX, Token);
+        var system = await StartAsync("Stage1");
+
+        // AGV の一覧は、交通整理が持つ AGV の様子（位置リセットの前なので、位置はわからない）
+        var listed = Assert.Single(LinkOf(system).Agvs());
+        var view = Assert.Single(system.Traffic.ListAgvs());
+        Assert.Equal((agv, AgvPosition.Unknown, view.State, view.Control), (listed.Agv, listed.Position, listed.State, listed.Control));
+
+        // 交通整理の「異常になった」を、本物と同じ購読で受けて、警報として報告する
+        await system.Events.PublishAsync(new AgvFaulted(EventMetadata.Start($"agv:{agv}", TimeProvider.System), agv), Token);
+        await system.AfterWorkAsync(Token);
+
+        var alarm = Assert.IsType<HostAlarmReport>(Assert.Single(await DeliveredAsync(system, 1)));
+        Assert.Equal(HostAlarm.AgvError, alarm.Alarm);
+        Assert.Contains("AG0001", alarm.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void 報告の帳面の上限と送り直す間隔は設定で決め上限が1件より少なければ設定の誤りにする()
     {
         var configuration = new ConfigurationManager();

@@ -240,6 +240,7 @@ flowchart TD
     HostLink --> Consumables
     HostLink --> Equipment
     HostLink --> Dispatching
+    HostLink -->|"AGV の警報と AGV の一覧"| Traffic
     HostLink --> Map
     Works --> Equipment
     Works --> Dispatching

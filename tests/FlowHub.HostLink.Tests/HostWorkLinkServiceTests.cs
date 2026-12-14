@@ -423,6 +423,50 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task AGVの異常と緊急停止と通信が切れているおそれを警報として報告し消えたことは報告しない()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token); // 上位の頼みの搬送がなくても、AGV の警報は報告する
+        EventMetadata Meta() => EventMetadata.Start("agv:AG0001", site.Time);
+        var lastContact = new DateTimeOffset(2026, 12, 14, 8, 57, 0, TimeSpan.Zero);
+
+        var faulted = new AgvFaulted(Meta(), Agv1);
+        await site.PublishAsync(faulted, Token);
+        await site.PublishAsync(faulted, Token); // 同じイベントが、もう一度届いた
+        await site.PublishAsync(new AgvStopped(Meta(), Agv1), Token);
+        await site.PublishAsync(new AgvContactLost(Meta(), Agv1, lastContact), Token);
+
+        // 消えたこと（位置リセットが済んだ、アラームクリアが済んだ、また通信が来た）は、報告しない（今の様子は、AGV の一覧の問い合わせで答える）
+        await site.PublishAsync(new AgvPositionResetCompleted(Meta(), Agv1), Token);
+        await site.PublishAsync(new AgvResumed(Meta(), Agv1), Token);
+        await site.PublishAsync(new AgvContactRestored(Meta(), Agv1), Token);
+
+        var alarms = Assert.IsType<HostAlarmReport[]>(site.Delivered.Select(r => (HostAlarmReport)r).ToArray());
+        Assert.Equal([HostAlarm.AgvError, HostAlarm.AgvEmergencyStopped, HostAlarm.AgvContactLost], alarms.Select(a => a.Alarm));
+        Assert.All(alarms, a => Assert.Contains("AG0001", a.Detail, StringComparison.Ordinal));
+        Assert.Contains("2026-12-14 08:57:00", alarms[2].Detail, StringComparison.Ordinal); // 最後に通信が来た時刻（UTC）
+    }
+
+    [Fact]
+    public async Task AGVの一覧の問い合わせには交通整理が持つAGVの位置と様子をIDの順のまま答える()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        var agv2 = new AgvSerialNumber("AG0002");
+        site.Agvs.Views.Add(new AgvView(Agv1, AgvPosition.At(new PanelId("P1"), new Heading(90)), AgvState.Moving, CarrierRaised: true, CumulativeDistanceMm: 1200)
+        {
+            Battery = BatteryLevel.Of(80),
+            Charging = AgvChargingStatus.NotCharging,
+        });
+        site.Agvs.Views.Add(new AgvView(agv2, AgvPosition.Unknown, AgvState.Error, CarrierRaised: true, CumulativeDistanceMm: 0, ControlStatus.Locked) { ContactMaybeLost = true });
+
+        Assert.Equal(
+            [
+                new HostAgvStatus(Agv1, AgvPosition.At(new PanelId("P1"), new Heading(90)), AgvState.Moving, ControlStatus.Auto, BatteryLevel.Of(80), AgvChargingStatus.NotCharging, ContactMaybeLost: false),
+                new HostAgvStatus(agv2, AgvPosition.Unknown, AgvState.Error, ControlStatus.Locked, BatteryLevel.NotReported, AgvChargingStatus.Unknown, ContactMaybeLost: true),
+            ],
+            site.Link.Agvs());
+    }
+
+    [Fact]
     public async Task 配車に頼めなければ失敗を伝え覚えず作った記録は残して報告する()
     {
         using var site = await HostLinkSite.CreateAsync(Token);

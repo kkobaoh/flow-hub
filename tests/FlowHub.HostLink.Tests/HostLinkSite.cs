@@ -58,6 +58,9 @@ internal sealed class HostLinkSite : IDisposable
 
     public FakeDispatching Dispatching { get; } = new();
 
+    /// <summary>交通整理の代わり（AGV の一覧）。</summary>
+    public FakeAgvDirectory Agvs { get; } = new();
+
     public AcceptingPartners Partners { get; } = new();
 
     public RecordingSink Sink { get; }
@@ -99,7 +102,7 @@ internal sealed class HostLinkSite : IDisposable
     private async Task OpenLinkAsync(CancellationToken cancellationToken)
     {
         var book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
-        Link = new HostWorkLinkService(Commands, book, Ledger, Settings, Equipment, Dispatching, Time);
+        Link = new HostWorkLinkService(Commands, book, Ledger, Settings, Equipment, Dispatching, Agvs, Time);
         HostLinkSubscriptions.Register(_subscriptions, Link);
         await Link.LoadAsync(cancellationToken);
     }

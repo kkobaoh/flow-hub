@@ -1,3 +1,4 @@
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Contracts;
@@ -348,6 +349,19 @@ public sealed record HostWorkLocation(WorkId Work, HostWorkPlace Place);
 public sealed record HostSystemStatus(HostOperationState Operation);
 
 /// <summary>
+/// AGV の位置と様子（上位の「AGV の一覧」の問い合わせに答える形。docs/domain.md「上位への報告」）。中身は、交通整理が公開している AGV の様子。
+/// </summary>
+/// <param name="Agv">AGV の ID。</param>
+/// <param name="Position">今の位置（パネルと向き。わからないこともある）。</param>
+/// <param name="State">状態（待機中、走行中、緊急停止中、異常など）。</param>
+/// <param name="Control">コントロールステータス（オート、割り当て停止、マニュアル、ロック、切り離し）。</param>
+/// <param name="Battery">最後に届いた充電残量（まだ届いていないこともある）。</param>
+/// <param name="Charging">充電しているか。</param>
+/// <param name="ContactMaybeLost">通信が切れているおそれがあるか。</param>
+public sealed record HostAgvStatus(
+    AgvSerialNumber Agv, AgvPosition Position, AgvState State, ControlStatus Control, BatteryLevel Battery, AgvChargingStatus Charging, bool ContactMaybeLost);
+
+/// <summary>
 /// 上位との連携の窓口（ワーク）。上位からの搬送の頼み・取りやめ・「物が外へ出た」の知らせを受け、問い合わせに答える。
 /// 通信の形（JSON、HTTP）は、外部との窓口（Gateway）が受け持つ。
 /// </summary>
@@ -367,6 +381,9 @@ public interface IHostWorkLink
 
     /// <summary>ワークの所在（ID の順）。</summary>
     IReadOnlyList<HostWorkLocation> WorkLocations();
+
+    /// <summary>AGV の一覧（位置と様子。ID の順）。AGV の位置は、変わるたびには報告しないので、ここで答える。</summary>
+    IReadOnlyList<HostAgvStatus> Agvs();
 
     /// <summary>全体の状態（運転のスタートと停止）。</summary>
     HostSystemStatus SystemStatus();

@@ -301,7 +301,7 @@ classDiagram
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
 | `Composition/HostLinkModeSetting.cs` | `HostLinkModeSetting`・`HostLinkModeCheck` | 上位システムとの連携のモードの設定（ワークと消耗品で別々）。読めない値と、まだ作っていない段階は、既定で動かさず、起動のときにログに残して止める（待つ時間の設定とは扱いが違う） |
 | `Composition/PlanningParts.cs` | `ToolPlanningPart`・`WorkPlanningPart` | 搬送計画（消耗品、ワーク）を組み込むかどうか。その種類のモードが「連携しない」なら組み込み（`BuiltIn`）、上位と連携するなら組み込まない（`LeftToHost`：画面に出す中身は空、購読しない）。ワークの段階1では、ワークの搬送計画を組み込まない |
-| `Composition/WorkHostLinkPart.cs` | `WorkHostLinkPart`・`RecordingHostReportSink`・`WorkSignalsLeftToHost` | 上位との連携（ワーク）を組み込むかどうか。ワークの搬送のモードが段階1なら組み込み（`Linked`：上位との連携の DB を開く、上位の頼みの搬送の受け渡しも扱う受け渡しの窓口を作る、装置とローダーの知らせを受けずに捨てる、上位の役割の画面の操作を断る、画面の取りやめと停止を上位との連携へ伝える）、連携しないなら組み込まない（`NotLinked`：DB も開かない）。上位へ報告を送るポートは、届いた報告をメモリーに覚える仮の実装（通信の形ができたら替える） |
+| `Composition/WorkHostLinkPart.cs` | `WorkHostLinkPart`・`RecordingHostReportSink`・`WorkSignalsLeftToHost` | 上位との連携（ワーク）を組み込むかどうか。ワークの搬送のモードが段階1なら組み込み（`Linked`：上位との連携の DB を開く、上位の頼みの搬送の受け渡しも扱う受け渡しの窓口を作る、装置とローダーの知らせを受けずに捨てる、上位の役割の画面の操作を断る、画面の運転の停止を上位との連携へ伝える。画面の搬送の取りやめは、配車のイベントで届くので、伝えない）、連携しないなら組み込まない（`NotLinked`：DB も開かない）。上位へ報告を送るポートは、届いた報告をメモリーに覚える仮の実装（通信の形ができたら替える） |
 | `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`・`HostLinkSubscribers.cs`） |
 | `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`）を、ログと画面で知らせる |
 | `Composition/FleetCatalog*.cs` | `FleetCatalog` | AGV と AGV の種類を、交通整理と配車の両方の DB に書く。片方に書けなければ、先に書いた方を元に戻す |
@@ -448,7 +448,7 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `MessageSeenEndpointsTests.cs` | どこまで見たかを読み進め、ほかの端末でも同じこと。断る頼み |
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工 |
 | `HostLinkModeSettingTests.cs`・`FlowHubSystemHostLinkTests.cs`・`PlanningPartTests.cs` | 上位との連携のモードの設定を読むこと、誤っていたら起動を止めること、搬送計画を組み込むかどうか |
-| `FlowHubSystemWorkStage1Tests.cs` | ワークの段階1の組み立て（搬送計画を組み込まず上位との連携を組み込む、上位の頼みを配車へ頼む、上位の役割の操作を断る、装置とローダーの知らせを受けない、画面の取りやめと停止を上位へ報告する、報告を捨てたことを画面で知らせる） |
+| `FlowHubSystemWorkStage1Tests.cs` | ワークの段階1の組み立て（搬送計画を組み込まず上位との連携を組み込む、上位の頼みを配車へ頼む、上位の役割の操作を断る、装置とローダーの知らせを受けない、画面の取りやめと停止を上位へ報告する、AGV の一覧の問い合わせと AGV の警報、報告を捨てたことを画面で知らせる）と、連携しないときに、割り当て前のワークの搬送を画面で取りやめたら、ワークの搬送計画が記録を消して予約を解くこと |
 | `SimulatedPartnersTests.cs`・`TransferGatewayRouterTests.cs` | 仮の相手の組の中身と、受け渡しの許可の振り分け |
 | `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
 

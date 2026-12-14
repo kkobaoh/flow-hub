@@ -5,6 +5,7 @@ using FlowHub.HostLink.Application;
 using FlowHub.HostLink.Contracts;
 using FlowHub.HostLink.Domain;
 using FlowHub.HostLink.Infrastructure;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink;
@@ -20,6 +21,7 @@ public static class InMemoryHostLink
     /// <param name="settings">ワークの設定（ワークの形と、運ぶキャリアの種類を決める）。</param>
     /// <param name="equipment">受け渡す相手の登録（受け渡しパネルを読む）。</param>
     /// <param name="dispatching">配車（搬送を頼む、取りやめる）。</param>
+    /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
     /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったことを知らせる。</param>
     public static Task<HostWorkLinkService> CreateAsync(
         IHostReportSink sink,
@@ -27,11 +29,12 @@ public static class InMemoryHostLink
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
+        IAgvDirectory agvs,
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
         CancellationToken cancellationToken) =>
-        OpenAsync(new InMemoryCommandRepository(), new InMemoryReportRepository(), sink, ledger, settings, equipment, dispatching, publisher, timeProvider, reportSettings, cancellationToken);
+        OpenAsync(new InMemoryCommandRepository(), new InMemoryReportRepository(), sink, ledger, settings, equipment, dispatching, agvs, publisher, timeProvider, reportSettings, cancellationToken);
 
     /// <summary>保存先を渡して、上位との連携の窓口を開く（残してあるものを読む）。</summary>
     internal static async Task<HostWorkLinkService> OpenAsync(
@@ -42,6 +45,7 @@ public static class InMemoryHostLink
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
+        IAgvDirectory agvs,
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
@@ -52,11 +56,12 @@ public static class InMemoryHostLink
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(equipment);
         ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(agvs);
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(reportSettings);
 
-        var service = new HostWorkLinkService(commands, new HostReportBook(reports, sink, publisher, timeProvider, reportSettings), ledger, settings, equipment, dispatching, timeProvider);
+        var service = new HostWorkLinkService(commands, new HostReportBook(reports, sink, publisher, timeProvider, reportSettings), ledger, settings, equipment, dispatching, agvs, timeProvider);
         await service.LoadAsync(cancellationToken).ConfigureAwait(false);
         return service;
     }

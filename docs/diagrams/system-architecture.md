@@ -67,6 +67,7 @@ flowchart TD
         ToolPlanning["ToolPlanning<br/>消耗品の搬送計画"]
         Consumables["Consumables<br/>消耗品の管理"]
         Works["Works<br/>ワークの管理"]
+        HostLink["HostLink<br/>上位との連携"]
         Equipment["Equipment<br/>受け渡す相手"]
         Dispatching["Dispatching<br/>配車"]
         Traffic["Traffic<br/>交通整理"]
@@ -82,6 +83,7 @@ flowchart TD
         SIdentity[("identity")]
         SConsumables[("consumables")]
         SWorks[("works")]
+        SHostLink[("hostlink")]
         SEquipment[("equipment")]
         SDispatching[("dispatching")]
         STraffic[("traffic")]
@@ -112,6 +114,13 @@ flowchart TD
     Works --> Equipment
     Works --> Dispatching
     Works --> Map
+    Api --> HostLink
+    HostLink --> Works
+    HostLink --> Consumables
+    HostLink --> Equipment
+    HostLink --> Dispatching
+    HostLink -->|"AGV の警報と AGV の一覧"| Traffic
+    HostLink --> Map
     Equipment --> Dispatching
     Equipment --> Map
     Dispatching --> Traffic
@@ -124,6 +133,7 @@ flowchart TD
     Identity --- SIdentity
     Consumables --- SConsumables
     Works --- SWorks
+    HostLink --- SHostLink
     Equipment --- SEquipment
     Dispatching --- SDispatching
     Traffic --- STraffic

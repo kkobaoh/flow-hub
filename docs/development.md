@@ -674,7 +674,7 @@ src/
   FlowHub.Consumables/
   FlowHub.Works/         （ワークの管理：ワークの設定、レシピ、ワークの記録）
   FlowHub.WorkPlanning/  （ワークの搬送計画：運ぶ先と運ぶワークの選び方）
-  FlowHub.HostLink/      （上位との連携：上位からの搬送の頼みの受け付けと報告。今は空の枠で、モードの型だけ）
+  FlowHub.HostLink/      （上位との連携：上位からの搬送の頼みの受け付けと報告。今あるのは、ワークの段階1の核）
   FlowHub.Simulator/
   FlowHub.Gateway/       （外部との窓口：AGV、装置、ステーション）
   FlowHub.Api/

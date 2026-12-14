@@ -1,10 +1,10 @@
 # 上位との連携（FlowHub.HostLink）
 
-上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a）。上位との通信の形（JSON、HTTP）は、まだありません（M2b）。上位へ送るのは、ポート（`IHostReportSink`）までです。消耗品の頼みも、まだありません（M2c）。2026-12-14 時点のコードから描いています。
+上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。上位との通信の形（JSON、HTTP）は、まだありません（M2b）。上位へ送るのは、ポート（`IHostReportSink`）までです。消耗品の頼みも、まだありません（M2c）。2026-12-14 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
-- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、受け渡す相手、配車、マップ、BuildingBlocks です。**交通整理は参照できません**（AGV の異常などのイベントと、AGV の一覧は、取れません）。
+- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、交通整理、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、受け渡す相手、配車、交通整理、マップ、BuildingBlocks です。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。
 - 仕様は [docs/domain.md](../../docs/domain.md) の「上位システムとの連携のモード（MCS とスタンドアロン）」（作ったものと、仮に決めたものは「ワークの段階1で作ったもの」）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
@@ -16,7 +16,7 @@ flowchart LR
 
     subgraph api["FlowHub.Api（組み立て）"]
         Setting["HostLinkModeSetting<br/>（HostLink:WorkMode、HostLink:ConsumableMode）"]
-        Part["WorkHostLinkPart<br/>（段階1のときだけ組み込む。<br/>仮の上位 RecordingHostReportSink、<br/>画面の取りやめと停止を伝える）"]
+        Part["WorkHostLinkPart<br/>（段階1のときだけ組み込む。<br/>仮の上位 RecordingHostReportSink、<br/>画面の運転の停止を伝える）"]
         Notifiers["購読者<br/>（報告を捨てた、上位へ送れなくなった、を画面で知らせる）"]
     end
 
@@ -31,6 +31,7 @@ flowchart LR
     Works["FlowHub.Works.Contracts<br/>（IWorkLedger：所在を読む、記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
     Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentDirectory：受け渡しパネル）"]
     Dispatching["FlowHub.Dispatching.Contracts<br/>（IDispatchingService：搬送を頼む、取りやめる）"]
+    Traffic["FlowHub.Traffic.Contracts<br/>（IAgvDirectory：AGV の一覧を読む）"]
     DB[("スキーマ hostlink")]
 
     Host -.->|"搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ"| Gateway
@@ -45,9 +46,11 @@ flowchart LR
     Service --> Works
     Service --> Equipment
     Service --> Dispatching
+    Service --> Traffic
     Service --> Repo --> DB
     Repo --> Domain
-    Dispatching -.イベント（終わった、取りやめた、中断した、<br/>運べる AGV がいない、受け渡しが終わらない、スタート）.-> Service
+    Dispatching -.イベント（AGV を割り当てた、終わった、取りやめた、<br/>割り当て前に取りやめた、中断した、<br/>運べる AGV がいない、受け渡しが終わらない、スタート）.-> Service
+    Traffic -.イベント（AGV が異常になった、緊急停止中になった、<br/>通信が切れているおそれ）.-> Service
     Works -.イベント（所在が変わった、記録から外した、<br/>約束と違う ID、許可を出さなかった・送れなかった）.-> Service
     Service -->|"IHostReportSink（報告。裏で、順に）"| Contracts
     Contracts -.イベント（報告を捨てた、上位へ送れなくなった）.-> Notifiers
@@ -63,17 +66,17 @@ flowchart LR
 flowchart LR
     Host["上位システム（今は、テストと組み立て）"]
     Composer["組み立て（画面の操作を受けたとき）"]
-    Events["配車・ワークの管理（イベント）"]
+    Events["配車・ワークの管理・交通整理（イベント）"]
     Timer["送り直す間隔のタイマー"]
 
     subgraph hostlink["FlowHub.HostLink"]
         U1(["搬送の頼みを受けるか断る<br/>（断るわけを返す）"])
         U2(["同じコマンド ID の頼みに、前の答えを返す"])
-        U3(["知らない ID のワークを、<br/>添えたローダーにあるものとして記録する"])
+        U3(["知らない ID のワークを、<br/>添えたローダーか装置にあるものとして記録する"])
         U4(["配車へ搬送を頼む<br/>（停止中も受けて、待っていると答える）"])
         U5(["取りやめの頼みを受ける"])
         U6(["外へ出たワークを、記録から外す"])
-        U7(["今ある搬送・ワークの所在・運転状態を答える"])
+        U7(["今ある搬送・ワークの所在・<br/>AGV の一覧・運転状態を答える"])
         U8(["進み具合と所在の変化、照合の結果、<br/>警報、運転状態を、報告の帳面に書く"])
         U9(["報告を、順番どおりに、届くまで送る"])
         U10(["上限を超えた報告を捨てて知らせる"])
@@ -88,7 +91,7 @@ flowchart LR
     Host --> U6
     Host --> U7
     Events --> U8
-    Composer -->|"画面の取りやめ、運転の停止"| U8
+    Composer -->|"運転の停止"| U8
     U4 -.include.-> U8
     U8 -.include.-> U9
     U8 -.extend.-> U10
@@ -96,8 +99,11 @@ flowchart LR
     Composer -->|"起動のとき"| U11
 ```
 
-- 断るわけ（`HostRequestRefusal`）は、仕様の一覧のものと、仮に足した3つ（搬送元が登録にない、キャリアの種類を決めていない、知らない ID で搬送元が装置）です。
-- 取りやめは、配車の取りやめ（画面と同じ決まり）を呼びます。取りやめたら、その場で「取りやめた」と報告します（割り当て前の取りやめは、配車が知らせてこないため）。
+- 断るわけ（`HostRequestRefusal`）は、仕様の一覧のものと、仮に足した2つ（搬送元が登録にない、キャリアの種類を決めていない）です。
+- 知らない ID のワークは、添えた搬送元がローダーなら、ワークの管理の「入庫した」と同じ記録を、装置なら、上位が知らせた装置の上のワークの記録（`IWorkLedger.ReportFoundOnDeviceAsync`。形は装置の出す形、入庫のもとはその装置）を作ってから運びます（2026-12-14）。
+- 取りやめは、配車の取りやめ（画面と同じ決まり）を呼びます。取りやめたら、答えを返す前に、その場で「取りやめた」と報告します。配車も取りやめをイベントで知らせてきますが（割り当て前は `TransportCanceledBeforeAssignment`、あとは `TransportCanceled`）、もう終わりにしてあるので、報告は重なりません。画面からの取りやめは、このイベントで報告します。
+- 「AGV を割り当てた」は、配車の `TransportAssigned` で報告します。まだ積んでいない頼み（受けた、待っている）だけを進めます（`HostCommand.AssignAgv`）。急ぎの搬送への付け替えで AGV を外された搬送は、何も報告しません（進み具合は「AGV を割り当てた」のまま。割り当て直されても、報告を重ねません）。
+- AGV の警報（異常になった `AgvFaulted`、緊急停止中になった `AgvStopped`、通信が切れているおそれ `AgvContactLost`）は、起きたときに1回、警報として報告します（上位の頼みの搬送に関わっていない AGV も）。消えたこと（位置リセットが済んだ、アラームクリアが済んだ、また通信が来た）は報告せず、購読もしません。今の様子は、AGV の一覧の問い合わせ（`IHostWorkLink.Agvs`）で答えます。
 - 外へ出たワークを外すのは、ワークの管理の「取り除いた」と同じ入り口です。外したことのイベントを受けて、所在の変化を報告し、積む前の搬送を取りやめます（積んだあとは取りやめません）。
 
 ## ドメインモデル
@@ -132,6 +138,17 @@ classDiagram
         HostWaitingReason Waiting
         bool Ended 終わったか
         Advance(progress, waiting) 進める
+        AssignAgv() まだ積んでいなければ「AGV を割り当てた」に進める
+    }
+    class HostAgvStatus {
+        <<AGV の一覧の1台ぶん>>
+        AgvSerialNumber Agv
+        AgvPosition Position 位置（わからないこともある）
+        AgvState State
+        ControlStatus Control
+        BatteryLevel Battery
+        AgvChargingStatus Charging
+        bool ContactMaybeLost
     }
     class HostTransportRules {
         <<判断>>
@@ -163,7 +180,7 @@ classDiagram
         HostTransportProgressReport 搬送の進み具合
         HostWorkLocationReport 所在の変化
         HostIdMismatchReport ID の照合の結果
-        HostAlarmReport 警報
+        HostAlarmReport 警報（受け渡しの3つと、AGV の3つ）
         HostOperationReport 全体の状態
     }
     class HostWorkPlace {
@@ -248,7 +265,7 @@ classDiagram
   - `HostTransportRulesTests.cs`：受けるか断るかの判断の表（搬送元の決め方、形の確かめ、断るわけ、同じコマンド ID、進み具合）
   - `HostReportRulesTests.cs`：報告の連番と上限、出来事を報告にする決まり、値の型の確かめ
   - `HostReportBookTests.cs`：順番どおりに送る、届かなければ決めた間隔で送り直す、上限を超えたら捨てて知らせる、再起動、ロックの外で送る
-  - `HostWorkLinkServiceTests.cs`：頼みの受け付けから運び終えるまで、取りやめ、外へ出た知らせ、警報、再起動（ワークの管理は本物、配車と上位は代わり）
+  - `HostWorkLinkServiceTests.cs`：頼みの受け付けから運び終えるまで（知らない ID を、ローダーにも装置にも記録する）、AGV を割り当てた、取りやめ、外へ出た知らせ、警報（受け渡しと AGV）、AGV の一覧、再起動（ワークの管理は本物、配車と交通整理と上位は代わり）
   - `HostLinkDatabaseTests.cs`：受けた頼みと報告を DB（SQLite）に残して読み直す
 - 流し方：`dotnet test --project tests/FlowHub.HostLink.Tests`
 - 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStage1Tests.cs`）にあります。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。

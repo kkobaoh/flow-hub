@@ -18,10 +18,11 @@ flowchart LR
     AGV["AGV（現場）"]
     Gateway["FlowHub.Gateway<br/>（AGV との HTTP の窓口）"]
     Dispatching["FlowHub.Dispatching<br/>（搬送で AGV を動かす、<br/>キャリアの上げ下げ、止める）"]
+    HostLink["FlowHub.HostLink<br/>（AGV の警報を上位へ報告する、<br/>AGV の一覧を答える）"]
     Api["FlowHub.Api<br/>（画面からの AGV の操作、<br/>AGV の登録、マップの公開、画面への様子）"]
 
     subgraph traffic["FlowHub.Traffic"]
-        Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvLink、ITrafficStore、<br/>AgvView、AgvSerialNumber、ControlStatus、<br/>AgvOutgoingCommand、AgvReport、イベント"]
+        Contracts["FlowHub.Traffic.Contracts<br/>ITrafficService、IAgvDirectory、IAgvLink、ITrafficStore、<br/>AgvView、AgvSerialNumber、ControlStatus、<br/>AgvOutgoingCommand、AgvReport、イベント"]
         Service["Application<br/>TrafficService（窓口）と協力者<br/>（FleetPlanning、WaitCycleWatch、ChargingWatch、<br/>TrafficTimers、TrafficMap、AgvEntry）、<br/>AgvLink、TrafficStore"]
         Domain["Domain<br/>AgvOperation、AgvTravel、TravelSection、<br/>PanelReservations、PassingOrderGate、PlanAddition、<br/>FleetPlanOrder、WaitCycles、Escapes、WaitGraphs、ChargingJudge、<br/>ManualStepBuilder、RouteGraphFactory、PlanningMapFactory"]
         Repo["Infrastructure<br/>TrafficDatabase、DbTrafficRepository、<br/>TrafficDbContext"]
@@ -36,6 +37,7 @@ flowchart LR
     AGV <-->|"HTTP（ロングポーリング、通知）"| Gateway
     Gateway -->|"IAgvLink"| Contracts
     Dispatching -->|"ITrafficService"| Contracts
+    HostLink -->|"IAgvDirectory"| Contracts
     Api -->|"ITrafficStore、AgvView"| Contracts
     Api -->|"TrafficService を作って呼ぶ"| Service
     Service -.実装.-> Contracts
@@ -46,6 +48,7 @@ flowchart LR
     Service --> BB
     Service --> Repo --> DB
     Contracts -.イベント.-> Dispatching
+    Contracts -.イベント（異常、緊急停止、通信が切れているおそれ）.-> HostLink
     Contracts -.イベント.-> Api
 ```
 
@@ -84,6 +87,7 @@ flowchart LR
 
 - **窓口のインターフェース**
   - `ITrafficService`：配車が使います。`GetAgv`、`EstimateMoveCost`、`IsReservedByOther`、`MoveAgvAsync`、`StopAgvAsync`、`LowerCarrierAsync`、`RaiseCarrierAsync`、`SetEvacuationEnabledAsync`、`SetHasTransportAsync`、`ChangeControlStatusAsync`。
+  - `IAgvDirectory`：上位との連携が使います。`ListAgvs`（登録している AGV の今の様子を、ID の順に読むだけ。上位の「AGV の一覧」の問い合わせに答えるため。2026-12-14）。
   - `IAgvLink`：Gateway が使います。`ContactAsync`、`Sender`、`NextChangeAsync`、`TakeCommandsAsync`、`PositionAsync`、`ReportAsync`。
   - `ITrafficStore`：組み立てが使います。`ITrafficRegistry`（AGV の種類と AGV の登録）と、下の3つのポートをまとめたものです。
 - **ポート（残す先）**：`ICommandNumberStore`（次に付けるコマンドの番号）、`IControlStatusStore`（コントロールステータス）、`IAgvAutoRegistrationStore`（種類を決めないままの登録）、`IAgvTravelStore`（走行。中身の文字列の形は交通整理が決める）。

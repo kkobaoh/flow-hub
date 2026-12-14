@@ -1,5 +1,7 @@
+using System.Globalization;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.HostLink.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Domain;
@@ -90,4 +92,37 @@ internal static class HostEventReports
         TransportCancelResult.NotCancelable or TransportCancelResult.UnknownTransport => HostCancelResult.NotCancelable,
         _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない取りやめの結果です。"),
     };
+
+    /// <summary>
+    /// AGV の一覧の1台ぶん（上位に答える形）。交通整理が公開している AGV の様子から、ID・位置・状態・コントロールステータス・充電残量・充電しているか・
+    /// 通信が切れているおそれを写す。
+    /// </summary>
+    public static HostAgvStatus AgvStatusOf(AgvView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new HostAgvStatus(view.Id, view.Position, view.State, view.Control, view.Battery, view.Charging, view.ContactMaybeLost);
+    }
+
+    /// <summary>AGV が「異常」になった（位置リセットが必要）ことの警報。</summary>
+    public static HostAlarmReport AgvError(AgvSerialNumber agv)
+    {
+        ArgumentNullException.ThrowIfNull(agv);
+        return new HostAlarmReport(HostAlarm.AgvError, $"AGV {agv} が異常になりました（位置リセットが必要です）。");
+    }
+
+    /// <summary>AGV が緊急停止中になった（緊急停止、または位置はずれていない種類のエラー）ことの警報。</summary>
+    public static HostAlarmReport AgvEmergencyStopped(AgvSerialNumber agv)
+    {
+        ArgumentNullException.ThrowIfNull(agv);
+        return new HostAlarmReport(HostAlarm.AgvEmergencyStopped, $"AGV {agv} が緊急停止中になりました（アラームクリアで、続きを走れます）。");
+    }
+
+    /// <summary>AGV との通信が切れているおそれがあることの警報（最後に通信が来た時刻を、UTC で添える）。</summary>
+    public static HostAlarmReport AgvContactLost(AgvSerialNumber agv, DateTimeOffset lastContactAt)
+    {
+        ArgumentNullException.ThrowIfNull(agv);
+        return new HostAlarmReport(
+            HostAlarm.AgvContactLost,
+            string.Create(CultureInfo.InvariantCulture, $"AGV {agv} との通信が切れているおそれがあります（最後に通信が来たのは {lastContactAt.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC）。"));
+    }
 }

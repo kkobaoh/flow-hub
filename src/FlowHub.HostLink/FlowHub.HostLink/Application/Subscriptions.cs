@@ -1,6 +1,7 @@
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Application;
@@ -9,8 +10,8 @@ namespace FlowHub.HostLink.Application;
 /// 上位との連携が購読するイベントの一覧（上位への報告のもと）。購読は、ここにだけ明示的に書く。
 /// </summary>
 /// <remarks>
-/// 交通整理のイベント（AGV の異常、緊急停止、通信が切れているおそれ）は、依存の向きの決まりで購読できない。
-/// 警報として報告するのは、配車とワークの管理が出すものだけ。
+/// 警報として報告するのは、交通整理（AGV の異常、緊急停止、通信が切れているおそれ）と、配車とワークの管理が出すもの。
+/// 警報が消えたこと（位置リセットが済んだ、アラームクリアが済んだ、また通信が来た）は報告しないので、購読しない。
 /// </remarks>
 public static class HostLinkSubscriptions
 {
@@ -28,6 +29,11 @@ public static class HostLinkSubscriptions
         subscriptions.Subscribe(() => new HostTransportUnassignableSubscriber(service));
         subscriptions.Subscribe(() => new HostTransferOverdueSubscriber(service));
         subscriptions.Subscribe(() => new HostOperationStartedSubscriber(service));
+
+        // 交通整理から（AGV の警報）
+        subscriptions.Subscribe(() => new HostAgvFaultedSubscriber(service));
+        subscriptions.Subscribe(() => new HostAgvStoppedSubscriber(service));
+        subscriptions.Subscribe(() => new HostAgvContactLostSubscriber(service));
 
         // ワークの管理から（所在の変化、ID の照合の結果、警報）
         subscriptions.Subscribe(() => new HostWorkLocationChangedSubscriber(service));
@@ -84,6 +90,24 @@ internal sealed class HostOperationStartedSubscriber(HostWorkLinkService service
 {
     public Task HandleAsync(OperationStarted integrationEvent, CancellationToken cancellationToken) =>
         service.OnOperationStartedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostAgvFaultedSubscriber(HostWorkLinkService service) : IEventSubscriber<AgvFaulted>
+{
+    public Task HandleAsync(AgvFaulted integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvFaultedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostAgvStoppedSubscriber(HostWorkLinkService service) : IEventSubscriber<AgvStopped>
+{
+    public Task HandleAsync(AgvStopped integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvStoppedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostAgvContactLostSubscriber(HostWorkLinkService service) : IEventSubscriber<AgvContactLost>
+{
+    public Task HandleAsync(AgvContactLost integrationEvent, CancellationToken cancellationToken) =>
+        service.OnAgvContactLostAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class HostWorkLocationChangedSubscriber(HostWorkLinkService service) : IEventSubscriber<WorkLocationChanged>

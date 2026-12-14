@@ -23,7 +23,7 @@ namespace FlowHub.Traffic.Application;
 /// <param name="planning">全台の経路の計画の設定。省略したら既定値。</param>
 /// <param name="controlStatuses">コントロールステータスの保存場所。省略したら、メモリーの中にだけ持つ（オートから始める）。</param>
 /// <param name="travels">AGV ごとの走行（位置、予約、渡した区間）の保存場所。省略したら、メモリーの中にだけ持つ（再起動すると消える）。</param>
-public sealed class TrafficService : ITrafficService, IDisposable
+public sealed class TrafficService : ITrafficService, IAgvDirectory, IDisposable
 {
     private readonly IMapStore _mapStore;
     private readonly IEventPublisher _publisher;

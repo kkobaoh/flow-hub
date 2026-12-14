@@ -55,8 +55,11 @@ public sealed record HostWorkLocationReport(WorkId Work, HostWorkPlace Before, H
 /// <summary>ID の照合の結果：受け渡しで、約束と違う ID が届いた（約束したワークは所在不明にした）。</summary>
 public sealed record HostIdMismatchReport(HostCommandId Command, WorkId Expected, WorkId Reported) : HostReportContent;
 
-/// <summary>警報（画面で警告しているもの）。</summary>
-/// <param name="Detail">くわしいわけ（人が読む文）。</param>
+/// <summary>
+/// 警報（画面で警告しているもの）。起きたときに1回報告する。消えたこと（アラームクリアが済んだ、など）は報告しない
+/// （今の様子は、問い合わせで答える）。
+/// </summary>
+/// <param name="Detail">くわしいわけ（人が読む文。AGV の警報では、AGV の ID を含む）。</param>
 public sealed record HostAlarmReport(HostAlarm Alarm, string Detail) : HostReportContent;
 
 /// <summary>警報の種類。</summary>
@@ -70,6 +73,15 @@ public enum HostAlarm
 
     /// <summary>装置かローダーへ、受け渡しの許可を送れなかった。</summary>
     TransferGrantFailed,
+
+    /// <summary>AGV が「異常」になった（位置リセットが必要）。</summary>
+    AgvError,
+
+    /// <summary>AGV が緊急停止中になった（緊急停止、または位置はずれていない種類のエラー）。</summary>
+    AgvEmergencyStopped,
+
+    /// <summary>AGV との通信が切れているおそれがある（決めた時間、AGV から何も来ない）。</summary>
+    AgvContactLost,
 }
 
 /// <summary>全体の状態（運転のスタートと停止）。</summary>

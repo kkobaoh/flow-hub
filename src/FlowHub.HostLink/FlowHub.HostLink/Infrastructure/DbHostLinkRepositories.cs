@@ -4,6 +4,7 @@ using FlowHub.Equipment.Contracts;
 using FlowHub.HostLink.Application;
 using FlowHub.HostLink.Contracts;
 using FlowHub.HostLink.Domain;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,6 +25,7 @@ public static class HostLinkDatabase
     /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
     /// <param name="sink">上位へ報告を送るポート。</param>
+    /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
     /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったことを知らせる。</param>
     public static async Task<HostWorkLinkService> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
@@ -33,6 +35,7 @@ public static class HostLinkDatabase
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
+        IAgvDirectory agvs,
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
@@ -58,6 +61,7 @@ public static class HostLinkDatabase
             settings,
             equipment,
             dispatching,
+            agvs,
             publisher,
             timeProvider,
             reportSettings,

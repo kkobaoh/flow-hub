@@ -4,6 +4,7 @@ using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.HostLink.Contracts;
 using FlowHub.HostLink.Domain;
+using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Application;
@@ -44,6 +45,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     private readonly IWorkSettings _settings;
     private readonly IEquipmentDirectory _equipment;
     private readonly IDispatchingService _dispatching;
+    private readonly IAgvDirectory _agvs;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -60,7 +62,14 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     private volatile IReadOnlyList<HostCommand> _activeSnapshot = [];
 
     internal HostWorkLinkService(
-        IHostCommandRepository repository, HostReportBook reports, IWorkLedger ledger, IWorkSettings settings, IEquipmentDirectory equipment, IDispatchingService dispatching, TimeProvider timeProvider)
+        IHostCommandRepository repository,
+        HostReportBook reports,
+        IWorkLedger ledger,
+        IWorkSettings settings,
+        IEquipmentDirectory equipment,
+        IDispatchingService dispatching,
+        IAgvDirectory agvs,
+        TimeProvider timeProvider)
     {
         _repository = repository;
         _reports = reports;
@@ -68,6 +77,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         _settings = settings;
         _equipment = equipment;
         _dispatching = dispatching;
+        _agvs = agvs;
         _timeProvider = timeProvider;
     }
 
@@ -273,7 +283,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
 
     public IReadOnlyList<HostWorkLocation> WorkLocations() => [.. _ledger.Works().Select(w => new HostWorkLocation(w.Id, HostWorkPlace.Of(w.Location)))];
 
-    public HostSystemStatus SystemStatus() => new(_dispatching.IsRunning ? HostOperationState.Started : HostOperationState.Stopped);
+    public IReadOnlyList<HostAgvStatus> Agvs() => [.. _agvs.ListAgvs().Select(HostEventReports.AgvStatusOf)];
+
+    public HostSystemStatus SystemStatus() =>new(_dispatching.IsRunning ? HostOperationState.Started : HostOperationState.Stopped);
 
     /// <summary>まだ終わっていない頼みの搬送と、運んでいるワーク（変わらない内部の番号。画面の AGV と搬送の一覧に出す）。</summary>
     public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _activeSnapshot.ToDictionary(c => c.Transport, c => c.Work);
@@ -342,6 +354,27 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
             reports =>
             {
                 reports.Add(new HostOperationReport(HostOperationState.Started));
+                return Task.CompletedTask;
+            },
+            cancellationToken);
+
+    // ---- 交通整理のイベント（AGV の警報。上位の頼みの搬送に関わっていない AGV も報告する。消えたことは報告しない） ----
+
+    internal Task OnAgvFaultedAsync(AgvFaulted faulted, CancellationToken cancellationToken) =>
+        OnAlarmAsync(faulted.Metadata, HostEventReports.AgvError(faulted.Agv), cancellationToken);
+
+    internal Task OnAgvStoppedAsync(AgvStopped stopped, CancellationToken cancellationToken) =>
+        OnAlarmAsync(stopped.Metadata, HostEventReports.AgvEmergencyStopped(stopped.Agv), cancellationToken);
+
+    internal Task OnAgvContactLostAsync(AgvContactLost lost, CancellationToken cancellationToken) =>
+        OnAlarmAsync(lost.Metadata, HostEventReports.AgvContactLost(lost.Agv, lost.LastContactAt), cancellationToken);
+
+    private Task OnAlarmAsync(EventMetadata metadata, HostAlarmReport alarm, CancellationToken cancellationToken) =>
+        OnEventAsync(
+            metadata,
+            reports =>
+            {
+                reports.Add(alarm);
                 return Task.CompletedTask;
             },
             cancellationToken);
