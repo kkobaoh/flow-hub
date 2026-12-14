@@ -61,7 +61,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
   - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
 - モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
   - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
-  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。
+  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
   - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
 - モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
 - `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
@@ -159,6 +159,7 @@ flowchart LR
 | `fleet` | AGV と AGV の種類の登録 | `fleet/api/fleetSnapshot.ts` | AGV と AGV の種類の登録 |
 | `configuration` | 消耗品の構成と、ワークの設定 | `tool/api/configurationSnapshot.ts` | 消耗品の構成 |
 | `works` | ワークの一覧と、指定や手直しで選べるもの | `work/api/worksSnapshot.ts` | ワーク |
+| `workWatch` | ワークのコネクテッドの見える化（装置とローダーの様子、待たせている上位の頼み、先回りで寄せている AGV、装置の待ち時間の実績）。コネクテッドでなければ、どれも空 | `work/api/workWatch.ts` | ワーク、搬送の一覧、マップ |
 
 届いてから画面に出るまでの流れです。
 
@@ -288,6 +289,12 @@ flowchart LR
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
   - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
   - 消耗品の画面の出し分けは、まだありません（消耗品のスタンダードを作るとき）。
+- **ワークのコネクテッドの見える化**（docs/domain.md「コネクテッドの中身」の「見える化」。様子 `workWatch`。読み方と文の作り方は `features/work/api/workWatch.ts`。2026-12-15）
+  - `workWatchOf` は、届く前も、空のものとして返します。どの画面も、中身がなければ何も足しません（スタンダード・インテグレーテッドの見た目を変えない）。
+  - ワークの画面（`WorksPage` の `watch`）は、一覧の上に「装置の様子」の欄（`features/work/DeviceWatch.tsx` の `DeviceWatchSection`）を出します。1台ぶんの中身（`DeviceWatchSummary`：様子の札、加工中と取り待ちのワーク、加工が終わる見込み、先回りの AGV、待ち時間の実績）は、地図の装置のカード（`EquipmentCard` の `work`）でも同じものを使います。一覧の所在は、装置の知らせに合わせます（`watchedLocation`）。
+  - 搬送の一覧（`DispatchPage` の `waiting`）は、「待ち行列」のタブに「上位の頼み（待っている）」を、ふつうの搬送と分けて並べます。画面から取りやめる口がサーバーにないので、操作は出しません。
+  - 地図は、装置に様子の短い札（`equipmentDetails` が `conditionTags` を付け、`MapCanvas` が描く）、先回りの AGV に「AA0001 へ先回り」の札（`withPrepositions` が AGV の ID で突き合わせ、`placedAgvs` が `prepositionFor` を付ける）を出します。AGV のカード（`AgvCard`）には「先回り」の行を出します。
+  - 「あと何分」（`FinishForecast`）は、画面の時計で減らします。時計は `shared/utils/clock.tsx` の `ClockContext`（差し替えなければ端末の時計）で、`useNow` が 1秒ごとに読み直します。テストと Storybook では、`ClockContext.Provider` で時計を差し替えます。
 - 最初の管理者を作る画面（`/setup`）は、設置先のパスワードで入ります。ロールとは別です。
 
 #### 権限の扱い
@@ -337,7 +344,7 @@ classDiagram
     class ServerView {
         <<useServer が持つ様子>>
         ConnectionState つながり
-        SnapshotView 種類ごとの様子（11 種類）
+        SnapshotView 種類ごとの様子（12 種類）
         SnapshotKind[] 最新ではない種類
     }
     class SnapshotView {
