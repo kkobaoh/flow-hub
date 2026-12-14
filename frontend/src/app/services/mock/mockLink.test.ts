@@ -34,7 +34,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(handlers.onConnection).toHaveBeenCalledWith('connected');
     expect(last('onSystemStatus').state).toBe('stopped');
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'notLinked', consumableMode: 'notLinked', hostConnection: 'notLinked' }); // 見本は、上位と連携しない
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' }); // 見本は、インテグレーテッド
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);
@@ -52,10 +52,10 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onWorks').works.find((w) => w.id === 'W-0098')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'finished' });
   });
 
-  it('段階1の見本（ワークの搬送が上位と連携している）は、上位の役割の操作を断り、所在だけの手直しは受ける', async () => {
-    const { link, last } = connect(createMockWorld('stage1'));
-    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'stage1', consumableMode: 'notLinked', hostConnection: 'connected' });
-    // 段階1のワークは、レシピを持たない
+  it('スタンダードの見本（ワークの搬送が上位と連携している）は、上位の役割の操作を断り、所在だけの手直しは受ける', async () => {
+    const { link, last } = connect(createMockWorld('standard'));
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected' });
+    // スタンダードのワークは、レシピを持たない
     expect(last('onWorks').works.map((w) => [w.id, w.designation])).toEqual([
       ['W-0201', null],
       ['W-0202', null],
@@ -74,16 +74,16 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
   });
 
   it('上位との通信が切れている見本は、そのことを様子に出す', () => {
-    const { last } = connect(createMockWorld('stage1Disconnected'));
+    const { last } = connect(createMockWorld('standardDisconnected'));
 
     expect(last('onHostLink').hostConnection).toBe('disconnected');
   });
 
-  it('見本の世界の上位との連携は、URL の ?host= の文字で選ぶ（知らない文字と、ないときは、連携しない）', () => {
-    expect(mockHostOf('stage1')).toBe('stage1');
-    expect(mockHostOf('stage1Disconnected')).toBe('stage1Disconnected');
-    expect(mockHostOf('stage9')).toBe('notLinked');
-    expect(mockHostOf(null)).toBe('notLinked');
+  it('見本の世界の上位との連携は、URL の ?host= の文字で選ぶ（知らない文字と、ないときは、インテグレーテッド）', () => {
+    expect(mockHostOf('standard')).toBe('standard');
+    expect(mockHostOf('standardDisconnected')).toBe('standardDisconnected');
+    expect(mockHostOf('standard9')).toBe('integrated');
+    expect(mockHostOf(null)).toBe('integrated');
   });
 
   it('運転のスタートと停止は、番号を進めて様子に出る', async () => {

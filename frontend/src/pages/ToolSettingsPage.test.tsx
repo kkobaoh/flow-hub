@@ -237,7 +237,7 @@ describe('ToolSettingsPage（ワークのサイズとフレームの種類）', 
   });
 });
 
-describe('ToolSettingsPage（ワークの搬送が上位と連携している。段階1）', () => {
+describe('ToolSettingsPage（ワークの搬送が上位と連携している。スタンダード）', () => {
   const tabLabels = (c: HTMLElement) => [...c.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
 
   it('レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。ほかのワークの設定のタブは残す', () => {
@@ -259,7 +259,7 @@ describe('ToolSettingsPage（ワークの搬送が上位と連携している。
     expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('加工の種類');
   });
 
-  it('連携しないときは、レシピのタブを出し、上位システムの説明は出さない', () => {
+  it('インテグレーテッドのときは、レシピのタブを出し、上位システムの説明は出さない', () => {
     const { container } = setup();
 
     expect(tabLabels(container)).toContain('レシピ');

@@ -34,14 +34,14 @@ export const Stopped: Story = {
   args: { run: 'stopped' },
 };
 
-/** ワークの搬送が上位と連携している（段階1）。今のモードを、ワークと消耗品それぞれ出す。 */
+/** ワークの搬送が上位と連携している（スタンダード）。今のモードを、ワークと消耗品それぞれ出す。 */
 export const HostLinked: Story = {
-  args: { hostLink: { kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'connected' } },
+  args: { hostLink: { kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected' } },
 };
 
 /** 上位との通信が切れている。帯のすぐ下に、目立つ形で知らせる。 */
 export const HostDisconnected: Story = {
-  args: { hostLink: { kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'disconnected' } },
+  args: { hostLink: { kind: 'known', work: 'standard', consumable: 'integrated', connection: 'disconnected' } },
 };
 
 /** サーバーから運転状態が届く前。 */

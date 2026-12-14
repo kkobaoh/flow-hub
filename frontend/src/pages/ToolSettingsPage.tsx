@@ -19,7 +19,7 @@ export interface ToolSettingsPageProps extends ToolSettingsData {
   /** サーバーとつながっていない（変えられない）。 */
   readonly offline: boolean;
   /**
-   * ワークの搬送が上位と連携していて（段階1・段階2）、上位の役割を上位に任せているか（docs/domain.md「上位と連携するときの画面」）。
+   * ワークの搬送が上位と連携していて（スタンダード・コネクテッド）、上位の役割を上位に任せているか（docs/domain.md「上位と連携するときの画面」）。
    * 任せていれば、レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。
    */
   readonly workLeftToHost: boolean;

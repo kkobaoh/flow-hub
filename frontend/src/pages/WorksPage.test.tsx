@@ -180,8 +180,8 @@ describe('WorksPage（上位システムが指定する現場）', () => {
   });
 });
 
-describe('WorksPage（ワークの搬送が上位と連携している。段階1）', () => {
-  // 段階1のワークは、レシピを持たない（指定を待っているのと同じ形で届く）
+describe('WorksPage（ワークの搬送が上位と連携している。スタンダード）', () => {
+  // スタンダードのワークは、レシピを持たない（指定を待っているのと同じ形で届く）
   const onDevice: WorkView = { ...awaiting, id: 'W-D', temporary: false, location: { kind: 'device', device: 'FR0001', phase: 'processing' }, entrySource: { kind: 'device', serialNumber: 'FR0001' } };
   const needsCheck: WorkView = { ...onDevice, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } };
   const lost: WorkView = { ...onDevice, id: 'W-L', location: { kind: 'unknown', reason: 'transferInterrupted' } };

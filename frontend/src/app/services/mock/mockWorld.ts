@@ -63,27 +63,27 @@ const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
 
 /**
  * 見本の世界の、上位システムとの連携。
- * - notLinked：ワークも消耗品も連携しない（ふだんの見本）。
- * - stage1：ワークの搬送が上位と連携している（段階1）。ワークはレシピを持たず、上位の役割の操作は断る。
- * - stage1Disconnected：段階1で、上位との通信が切れている。
+ * - integrated：ワークも消耗品もインテグレーテッド（ふだんの見本）。
+ * - standard：ワークの搬送が上位と連携している（スタンダード）。ワークはレシピを持たず、上位の役割の操作は断る。
+ * - standardDisconnected：スタンダードで、上位との通信が切れている。
  */
-export type MockHost = 'notLinked' | 'stage1' | 'stage1Disconnected';
+export type MockHost = 'integrated' | 'standard' | 'standardDisconnected';
 
-/** 文字（URL の ?host= など）から、見本の世界の上位との連携を決める。知らない文字と、ないときは、連携しない。 */
+/** 文字（URL の ?host= など）から、見本の世界の上位との連携を決める。知らない文字と、ないときは、インテグレーテッド。 */
 export function mockHostOf(value: string | null): MockHost {
-  return value === 'stage1' || value === 'stage1Disconnected' ? value : 'notLinked';
+  return value === 'standard' || value === 'standardDisconnected' ? value : 'integrated';
 }
 
 /** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
-export function createMockWorld(host: MockHost = 'notLinked'): MockWorld {
-  const world = createNotLinkedWorld();
-  if (host === 'notLinked') {
+export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
+  const world = createIntegratedWorld();
+  if (host === 'integrated') {
     return world;
   }
   // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
   return {
     ...world,
-    hostLink: { workMode: 'stage1', consumableMode: 'notLinked', hostConnection: host === 'stage1Disconnected' ? 'disconnected' : 'connected' },
+    hostLink: { workMode: 'standard', consumableMode: 'integrated', hostConnection: host === 'standardDisconnected' ? 'disconnected' : 'connected' },
     devices: world.devices.filter((d) => d.id !== 'CC0001'),
     loaders: [{ id: 'LD0001', panel: 'SP', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
     recipes: [],
@@ -95,7 +95,7 @@ export function createMockWorld(host: MockHost = 'notLinked'): MockWorld {
   };
 }
 
-function createNotLinkedWorld(): MockWorld {
+function createIntegratedWorld(): MockWorld {
   const outlines = Object.fromEntries(sampleEquipment.map((e) => [e.panel, e.outlineMm]));
   const consumables: ConsumableData[] = [
     station('T-0101', 'DR-5'),
@@ -110,7 +110,7 @@ function createNotLinkedWorld(): MockWorld {
   ];
   return {
     running: false,
-    hostLink: { workMode: 'notLinked', consumableMode: 'notLinked', hostConnection: 'notLinked' },
+    hostLink: { workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' },
     map: { version: 1, layout: sampleLayout, outlines },
     draft: { revision: 0, savedAt: null, draft: null },
     heights: { D1: { heightMm: 320, source: 'measured', at: at(60 * 24) } },

@@ -26,30 +26,30 @@ describe('AppHeader（上位との連携）', () => {
   const hostLink = (c: HTMLElement) => c.querySelector('[data-host-link]');
   const alert = (c: HTMLElement) => c.querySelector('[role="alert"]');
 
-  it('届くまでと、ワークも消耗品も連携しないときは、モードを出さない（今までと同じ見た目）', () => {
+  it('届くまでと、ワークも消耗品もインテグレーテッドのときは、モードを出さない（今までと同じ見た目）', () => {
     const { container, rerender } = render(<AppHeader {...base} />);
     expect(hostLink(container)).toBeNull();
 
-    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'notLinked', consumable: 'notLinked', connection: 'notLinked' }} />);
+    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'integrated', consumable: 'integrated', connection: 'notLinked' }} />);
     expect(hostLink(container)).toBeNull();
     expect(alert(container)).toBeNull();
   });
 
   it('上位と連携していれば、ワークと消耗品それぞれの、今のモードを出す', () => {
-    const { container } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'connected' }} />);
+    const { container } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected' }} />);
 
-    expect([...hostLink(container)!.children].map((e) => e.textContent)).toEqual(['ワーク：上位と連携（段階1）', '消耗品：連携しない']);
+    expect([...hostLink(container)!.children].map((e) => e.textContent)).toEqual(['ワーク：スタンダード', '消耗品：インテグレーテッド']);
     expect(alert(container)).toBeNull();
   });
 
   it('上位との通信が切れているあいだは、そのことを帯のすぐ下に目立つ形で出す', () => {
-    const { container, rerender } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'disconnected' }} />);
+    const { container, rerender } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'disconnected' }} />);
 
     expect(alert(container)?.textContent).toBe(
       '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。',
     );
 
-    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'connected' }} />);
+    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'standard', consumable: 'integrated', connection: 'connected' }} />);
     expect(alert(container)).toBeNull(); // 戻ったら消す
   });
 });

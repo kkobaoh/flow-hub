@@ -1,7 +1,7 @@
 import { parseVersion, type SnapshotView, type Versioned } from '../../shared/realtime/versioned';
 
 /** 上位システムとの連携のモード（ワークと消耗品それぞれ）。サーバーの <c>GET /system/host-link</c> と、ハブの <c>hostLink</c> と同じ言葉。 */
-export type HostLinkMode = 'notLinked' | 'stage1' | 'stage2';
+export type HostLinkMode = 'standard' | 'connected' | 'integrated';
 
 /** 上位との通信の様子（連携していない、届いている、切れている）。 */
 export type HostConnection = 'notLinked' | 'connected' | 'disconnected';
@@ -21,7 +21,7 @@ export type HostLinkIndicator =
   | { readonly kind: 'unknown' }
   | { readonly kind: 'known'; readonly work: HostLinkMode; readonly consumable: HostLinkMode; readonly connection: HostConnection };
 
-const MODE_TEXTS: Readonly<Record<HostLinkMode, string>> = { notLinked: '連携しない', stage1: '上位と連携（段階1）', stage2: '上位と連携（段階2）' };
+const MODE_TEXTS: Readonly<Record<HostLinkMode, string>> = { standard: 'スタンダード', connected: 'コネクテッド', integrated: 'インテグレーテッド' };
 const CONNECTIONS: readonly unknown[] = ['notLinked', 'connected', 'disconnected'] satisfies readonly HostConnection[];
 
 function mode(value: unknown, what: string): HostLinkMode {
@@ -68,10 +68,10 @@ export function hostLinkModeText(value: HostLinkMode): string {
 
 /**
  * 画面の頭に、今のモードを出すか。ワークか消耗品のどちらかが上位と連携しているときだけ出す
- * （どちらも連携しないときは、何も出さない。docs/open-issues.md の確認待ち C10）。
+ * （どちらもインテグレーテッドのときは、何も出さない。docs/open-issues.md の確認待ち C10）。
  */
 export function showsHostLink(indicator: HostLinkIndicator): boolean {
-  return indicator.kind === 'known' && (indicator.work !== 'notLinked' || indicator.consumable !== 'notLinked');
+  return indicator.kind === 'known' && (indicator.work !== 'integrated' || indicator.consumable !== 'integrated');
 }
 
 /**
@@ -79,5 +79,5 @@ export function showsHostLink(indicator: HostLinkIndicator): boolean {
  * 上位に任せて出さないか（docs/domain.md「上位と連携するときの画面」）。届くまでは、わからない（null。出すとも出さないとも決めない）。
  */
 export function workLeftToHost(indicator: HostLinkIndicator): boolean | null {
-  return indicator.kind === 'unknown' ? null : indicator.work !== 'notLinked';
+  return indicator.kind === 'unknown' ? null : indicator.work !== 'integrated';
 }

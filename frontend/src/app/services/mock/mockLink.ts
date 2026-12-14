@@ -407,7 +407,7 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
   }
   const others = world.works.filter((w) => w.id !== command.work);
   // ワークの搬送が上位と連携しているときは、サーバーと同じく、上位の役割の操作を断る（何も変えない）
-  if (world.hostLink.workMode !== 'notLinked' && (command.kind === 'designate' || command.kind === 'priority' || command.kind === 'retryProcessing')) {
+  if (world.hostLink.workMode !== 'integrated' && (command.kind === 'designate' || command.kind === 'priority' || command.kind === 'retryProcessing')) {
     return 'leftToHost';
   }
   switch (command.kind) {
@@ -476,7 +476,7 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
 const HOST_ROLE_SETTINGS: ReadonlySet<ConfigurationCommand['kind']> = new Set(['addRecipe', 'editRecipe', 'deleteRecipe', 'setDesignationSource']);
 
 function operateConfiguration(world: MockWorld, command: ConfigurationCommand): ConfigurationResult {
-  if (world.hostLink.workMode !== 'notLinked' && HOST_ROLE_SETTINGS.has(command.kind)) {
+  if (world.hostLink.workMode !== 'integrated' && HOST_ROLE_SETTINGS.has(command.kind)) {
     return 'leftToHost';
   }
   const variety = (name: string) => world.varieties.find((v) => v.name === name);

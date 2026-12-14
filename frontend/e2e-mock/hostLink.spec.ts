@@ -16,13 +16,13 @@ const hostLink = (page: Page) => page.getByRole('group', { name: '上位シス�
 const disconnected = (page: Page) => page.getByRole('alert').filter({ hasText: '上位システムとの通信が切れています。' });
 
 // 見本の世界は、URL の ?host= で選ぶ（mockServices.ts）。ハッシュだけ変えて画面を移るので、見本の世界はそのまま
-test('ワークが段階1のとき、頭に今のモードを出し、上位の役割の画面と操作を出さず、所在だけを手直しできる', async ({ page }) => {
+test('ワークがスタンダードのとき、頭に今のモードを出し、上位の役割の画面と操作を出さず、所在だけを手直しできる', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/?host=stage1#/works');
+  await page.goto('/?host=standard#/works');
 
   // 頭に、ワークと消耗品それぞれの今のモードを出す（通信は届いているので、切れている知らせは出さない）
-  await expect(hostLink(page)).toContainText('ワーク：上位と連携（段階1）');
-  await expect(hostLink(page)).toContainText('消耗品：連携しない');
+  await expect(hostLink(page)).toContainText('ワーク：スタンダード');
+  await expect(hostLink(page)).toContainText('消耗品：インテグレーテッド');
   await expect(disconnected(page)).toHaveCount(0);
 
   // ワークの画面：レシピと進み具合の列、指定・優先度の変更・加工のリクエストの出し直しは出さない。現場の操作は残す
@@ -51,24 +51,24 @@ test('ワークが段階1のとき、頭に今のモードを出し、上位の�
   await expect(lost.getByRole('button', { name: '所在を直す' })).toHaveCount(0);
 
   // 設定の画面：レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。ローダーのタブは残す
-  await page.goto('/?host=stage1#/consumableConfig');
+  await page.goto('/?host=standard#/consumableConfig');
   await expect(page.getByRole('tab', { name: 'ローダー' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'レシピ' })).toHaveCount(0);
-  await expect(hostLink(page)).toContainText('ワーク：上位と連携（段階1）');
+  await expect(hostLink(page)).toContainText('ワーク：スタンダード');
   expect(errors).toEqual([]);
 });
 
-test('上位との通信が切れているあいだは、頭にそのことを出す。連携しないときは、頭に何も足さない', async ({ page }) => {
+test('上位との通信が切れているあいだは、頭にそのことを出す。インテグレーテッドのときは、頭に何も足さない', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/?host=stage1Disconnected');
+  await page.goto('/?host=standardDisconnected');
 
   await expect(page.getByRole('group', { name: '運転状態' })).toBeVisible();
-  await expect(hostLink(page)).toContainText('ワーク：上位と連携（段階1）');
+  await expect(hostLink(page)).toContainText('ワーク：スタンダード');
   await expect(disconnected(page)).toBeVisible();
   // 現場の操作（運転のスタート）は、切れていても残す
   await expect(page.getByRole('group', { name: '運転状態' }).getByRole('button', { name: /スタート/ })).toBeEnabled();
 
-  // ふだんの見本（ワークも消耗品も連携しない）は、今までと同じ頭のまま。レシピのタブも出す
+  // ふだんの見本（ワークも消耗品もインテグレーテッド）は、今までと同じ頭のまま。レシピのタブも出す
   await page.goto('/#/consumableConfig');
   await page.reload(); // ? を外したので、見本の世界を作り直す
   await expect(page.getByRole('tab', { name: 'レシピ' })).toBeVisible();

@@ -120,7 +120,7 @@ export type CorrectedPlace =
 
 /**
  * ワークの搬送が上位と連携しているときに、所在を直すときの所在（ローダーの上か、装置の上）。
- * レシピを持たないので、加工の段階と終わった工程の数は持たない（docs/domain.md「ワークの段階1で作ったもの」）。
+ * レシピを持たないので、加工の段階と終わった工程の数は持たない（docs/domain.md「ワークのスタンダードで作ったもの」）。
  */
 export interface CorrectedPlaceOnly {
   readonly kind: 'loader' | 'device';

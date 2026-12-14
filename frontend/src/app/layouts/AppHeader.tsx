@@ -103,7 +103,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
         {run !== 'unknown' && <span aria-hidden="true" className={`size-2.5 rounded-full ${run === 'running' ? 'bg-running-dot' : 'bg-stopped-dot'}`} />}
         {runLabels[run]}
       </div>
-      {/* 今のモード（ワークと消耗品それぞれ）。どちらも連携しないときは、何も出さない */}
+      {/* 今のモード（ワークと消耗品それぞれ）。どちらもインテグレーテッドのときは、何も出さない */}
       {hostLink.kind === 'known' && showsHostLink(hostLink) && (
         <div data-host-link="" aria-label="上位システムとの連携" role="group" className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
           {(
@@ -112,7 +112,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
               ['消耗品', hostLink.consumable],
             ] as const
           ).map(([what, mode]) => (
-            <span key={what} className={`rounded-full border px-2.5 py-1 ${mode === 'notLinked' ? 'border-header-border text-header-muted' : 'border-white text-white'}`}>
+            <span key={what} className={`rounded-full border px-2.5 py-1 ${mode === 'integrated' ? 'border-header-border text-header-muted' : 'border-white text-white'}`}>
               {what}：{hostLinkModeText(mode)}
             </span>
           ))}

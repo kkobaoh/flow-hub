@@ -25,11 +25,11 @@ vi.mock('./lazyPages', async () => ({
 const admin = { userId: 'admin', roleName: '管理者', permissions: initialRoles.管理者 };
 const App = (props: AppProps) => <BusinessApp {...props} fixtureAccount={admin} />;
 
-const stage1: HostLinkSnapshot = { version: 1, workMode: 'stage1', consumableMode: 'notLinked', hostConnection: 'connected' };
-const notLinked: HostLinkSnapshot = { version: 1, workMode: 'notLinked', consumableMode: 'notLinked', hostConnection: 'notLinked' };
+const standard: HostLinkSnapshot = { version: 1, workMode: 'standard', consumableMode: 'integrated', hostConnection: 'connected' };
+const integrated: HostLinkSnapshot = { version: 1, workMode: 'integrated', consumableMode: 'integrated', hostConnection: 'notLinked' };
 const entered = new Date('2026-12-14T09:00:00Z');
 
-/** 段階1のワーク（レシピを持たない。上位が、装置の上にあると知らせた）と、異常のワーク。 */
+/** スタンダードのワーク（レシピを持たない。上位が、装置の上にあると知らせた）と、異常のワーク。 */
 const works: WorksSnapshot = {
   version: 1,
   works: [
@@ -71,34 +71,34 @@ afterEach(() => {
 });
 
 describe('App（上位との連携。画面の頭）', () => {
-  it('ワークも消耗品も連携しないときは、頭にモードを出さない', () => {
+  it('ワークも消耗品もインテグレーテッドのときは、頭にモードを出さない', () => {
     window.location.hash = '#/transports';
-    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: notLinked })} />);
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated })} />);
 
     expect(hostLinkOf(container)).toBeNull();
   });
 
   it('上位と連携していれば、マップの画面でも、ほかの画面でも、頭に今のモードを出す', () => {
-    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'started' }, map: serverMap, hostLink: stage1 });
+    const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'started' }, map: serverMap, hostLink: standard });
     const { container } = render(<App link={link} />);
     expect(container.querySelector('svg[aria-label="マップ"]')).not.toBeNull();
-    expect(hostLinkOf(container)?.textContent).toContain('ワーク：上位と連携（段階1）');
+    expect(hostLinkOf(container)?.textContent).toContain('ワーク：スタンダード');
 
     click(container.querySelector('button[aria-controls="main-menu"]')!);
     click(container.querySelector('[data-screen="transports"]')!);
-    expect(hostLinkOf(container)?.textContent).toContain('消耗品：連携しない');
+    expect(hostLinkOf(container)?.textContent).toContain('消耗品：インテグレーテッド');
   });
 
   it('上位との通信が切れたら頭に出し、戻ったら消す', () => {
     window.location.hash = '#/transports';
-    const link = createFakeLink({ connection: 'connected', hostLink: stage1 });
+    const link = createFakeLink({ connection: 'connected', hostLink: standard });
     const { container } = render(<App link={link} />);
     expect(container.querySelector('[data-host-disconnected]')).toBeNull();
 
-    act(() => link.emitHostLink({ ...stage1, version: 2, hostConnection: 'disconnected' }));
+    act(() => link.emitHostLink({ ...standard, version: 2, hostConnection: 'disconnected' }));
     expect(container.querySelector('[data-host-disconnected]')?.textContent).toContain('上位システムとの通信が切れています。');
 
-    act(() => link.emitHostLink({ ...stage1, version: 3 }));
+    act(() => link.emitHostLink({ ...standard, version: 3 }));
     expect(container.querySelector('[data-host-disconnected]')).toBeNull();
   });
 });
@@ -114,13 +114,13 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
     });
     expect(container.textContent).toContain('ワークの一覧を読み込んでいます。');
 
-    act(() => link.emitHostLink(stage1));
+    act(() => link.emitHostLink(standard));
     expect(container.querySelector('tbody tr')?.textContent).toContain('W-1');
   });
 
-  it('ワークが段階1なら、ワークの画面に上位の役割の操作を出さず、所在の手直しは所在だけを送る', async () => {
+  it('ワークがスタンダードなら、ワークの画面に上位の役割の操作を出さず、所在の手直しは所在だけを送る', async () => {
     window.location.hash = '#/works';
-    const link = createFakeLink({ connection: 'connected', hostLink: stage1, works });
+    const link = createFakeLink({ connection: 'connected', hostLink: standard, works });
     link.respondToWorks('corrected');
     const { container } = render(<App link={link} />);
 
@@ -143,14 +143,14 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
     expect(link.workCommands).toEqual([{ kind: 'place', work: 'W-1', place: { kind: 'loader', serialNumber: 'LD0001' } }]);
   });
 
-  it('ワークが連携しないなら、今までどおり、指定と加工のリクエストの出し直しを出す', () => {
+  it('ワークがインテグレーテッドなら、今までどおり、指定と加工のリクエストの出し直しを出す', () => {
     window.location.hash = '#/works';
-    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: notLinked, works })} />);
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, works })} />);
 
     expect(buttons(container)).toEqual(['指定する', '所在を直す', '加工のリクエストを出し直す', '取り除いた']);
   });
 
-  it('今のモードが届くまでは、消耗品の構成の画面を出さず、ワークが段階1なら、レシピのタブを出さない', () => {
+  it('今のモードが届くまでは、消耗品の構成の画面を出さず、ワークがスタンダードなら、レシピのタブを出さない', () => {
     window.location.hash = '#/consumableConfig';
     const link = createFakeLink();
     const { container } = render(<App link={link} />);
@@ -160,14 +160,14 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
     });
     expect(container.textContent).toContain('消耗品の構成を読み込んでいます。');
 
-    act(() => link.emitHostLink(stage1));
+    act(() => link.emitHostLink(standard));
     expect(tabs(container)).toContain('ローダー');
     expect(tabs(container)).not.toContain('レシピ');
   });
 
-  it('ワークが連携しないなら、レシピのタブを出す', () => {
+  it('ワークがインテグレーテッドなら、レシピのタブを出す', () => {
     window.location.hash = '#/consumableConfig';
-    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: notLinked, configuration })} />);
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, configuration })} />);
 
     expect(tabs(container)).toContain('レシピ');
   });
