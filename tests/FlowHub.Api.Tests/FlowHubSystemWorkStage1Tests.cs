@@ -90,6 +90,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
         configuration["Identity:SetupPassword"] = "test-only-setup-password";
         configuration["HostLink:WorkMode"] = workMode;
         configuration["Simulator:DeviceTransferDelay"] = "00:00:00.050";
+        configuration["Simulator:UseHost"] = "true"; // 上位の代わりに、仮の上位が報告を受ける（上位の URL とキーは要らない）
         configure?.Invoke(configuration);
         _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), TimeProvider.System, _loggerFactory, Token);
         return _system;
@@ -100,7 +101,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     /// <summary>仮の上位に届いた報告の中身（届いた順）。裏で送るので、その件数が届くまで待つ。</summary>
     private static async Task<IReadOnlyList<HostReportContent>> DeliveredAsync(FlowHubSystem system, int count)
     {
-        var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).Reports;
+        var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
         Assert.True(await TestWait.EventuallyAsync(() => sink.Received.Count >= count), $"上位に届いた報告が {sink.Received.Count} 件です（{count} 件を待っていました）。");
         return [.. sink.Received.Select(r => r.Content)];
     }
@@ -289,6 +290,94 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 仮の上位から搬送を頼み運び終えるまでの報告が順に仮の上位へ届く()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1");
+        var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
+
+        // 仮の上位の入り口から頼む（後始末＝イベントを届けるのは、入り口が行う）
+        var answer = await host.RequestTransportAsync(FromLoader(C1), Token);
+
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.OperationStopped), answer);
+        var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
+        var number = Assert.Single(system.WorkLedger.Works()).Number;
+        TransferPermissionRequested Permission(string endpoint, TransferSide side) =>
+            new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side);
+
+        // 運ぶ：配車の知らせ（積む許可がほしい、降ろす許可がほしい、完了した）を届けて、AGV の走行の代わりにする。受け渡しは、仮のローダーと装置が終える
+        await system.Events.PublishAsync(Permission("loader:LD0001", TransferSide.Load), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is InAgv));
+        await system.Events.PublishAsync(Permission("device:AA0001", TransferSide.Unload), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is OnDevice));
+        await system.WhenSimulatorIdleAsync();
+        await system.AfterWorkAsync(Token);
+        await system.Events.PublishAsync(new TransportCompleted(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester), Token);
+        await system.AfterWorkAsync(Token);
+
+        Assert.True(await TestWait.EventuallyAsync(() => host.Received.Count >= 8), $"仮の上位に届いた報告が {host.Received.Count} 件です。");
+        Assert.Equal(
+            [
+                new HostWorkLocationReport(W1, HostWorkPlace.Outside, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
+                new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
+                new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
+                new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
+                new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Agv),
+                new HostTransportProgressReport(C1, HostTransportProgress.Unloaded),
+                new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))),
+                new HostTransportProgressReport(C1, HostTransportProgress.Completed),
+            ],
+            host.Received.Select(r => r.Content));
+        Assert.Equal(Enumerable.Range(1, 8).Select(i => (long)i), host.Received.Select(r => r.Sequence)); // 連番は、1 から順に
+        Assert.Empty(LinkOf(system).Transports()); // 終わった頼みは、今ある搬送に数えない
+    }
+
+    [Fact]
+    public async Task 上位はHTTPの窓口からキーを付けて搬送を頼み問い合わせ取りやめられる()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1", configuration => configuration["HostLink:ApiKey"] = "secret-key");
+        var client = await ServeAsync(system);
+        async Task<(HttpStatusCode Status, string Body)> AskAsync(HttpMethod method, string path, string? json = null)
+        {
+            using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+            request.Headers.Add("X-FlowHub-Key", "secret-key");
+            if (json is not null)
+            {
+                request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            }
+
+            using var response = await client.SendAsync(request, Token);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Token));
+        }
+
+        var requested = await AskAsync(HttpMethod.Post, "/host/works/transports", """{ "commandId": "C-1", "workId": "W-1", "destination": { "kind": "device", "serialNumber": "AA0001" }, "source": { "kind": "loader", "serialNumber": "LD0001" } }""");
+        var again = await AskAsync(HttpMethod.Post, "/host/works/transports", """{ "commandId": "C-1", "workId": "W-1", "destination": { "kind": "device", "serialNumber": "AA0001" }, "source": { "kind": "loader", "serialNumber": "LD0001" } }""");
+        var unreadable = await AskAsync(HttpMethod.Post, "/host/works/transports", """{ "commandId": "C-2" }""");
+        var transports = await AskAsync(HttpMethod.Get, "/host/works/transports");
+        var locations = await AskAsync(HttpMethod.Get, "/host/works/locations");
+        var canceled = await AskAsync(HttpMethod.Post, "/host/works/cancellations", """{ "commandId": "C-1" }""");
+        var unknown = await AskAsync(HttpMethod.Post, "/host/works/cancellations", """{ "commandId": "C-9" }""");
+        var takenOut = await AskAsync(HttpMethod.Post, "/host/works/removals", """{ "workId": "W-1" }""");
+
+        Assert.Equal((HttpStatusCode.OK, """{"result":"accepted","waiting":"operationStopped"}"""), requested);
+        Assert.Equal(requested, again); // 同じコマンド ID の頼みは、2度運ばずに前の答えを返す
+        Assert.Equal((HttpStatusCode.BadRequest, """{"result":"refused","reason":"unreadable"}"""), unreadable);
+        Assert.Equal(
+            (HttpStatusCode.OK, """{"transports":[{"commandId":"C-1","workId":"W-1","source":{"kind":"loader","serialNumber":"LD0001"},"destination":{"kind":"device","serialNumber":"AA0001"},"progress":"waiting","waiting":"operationStopped"}]}"""),
+            transports);
+        Assert.Equal((HttpStatusCode.OK, """{"works":[{"workId":"W-1","place":{"kind":"loader","serialNumber":"LD0001"}}]}"""), locations);
+        Assert.Equal((HttpStatusCode.OK, """{"result":"canceled"}"""), canceled);
+        Assert.Equal((HttpStatusCode.OK, """{"result":"unknownCommand"}"""), unknown);
+        Assert.Equal((HttpStatusCode.OK, """{"result":"removed"}"""), takenOut);
+        Assert.Empty(system.Dispatching.ListTransports());
+        Assert.Empty(system.WorkLedger.Works());
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == "上位システムから読めない頼みが届きました")));
+    }
+
+    [Fact]
     public async Task 段階1ではAGVの一覧の問い合わせに答えAGVの異常を警報として上位へ報告する()
     {
         await SeedSiteAsync();
@@ -336,7 +425,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     {
         await SeedSiteAsync();
         var system = await StartAsync("Stage1", configuration => configuration["HostLink:ReportCapacity"] = "2");
-        var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).Reports;
+        var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
         sink.Fail = true; // 仮の上位に、届かなくする
 
         Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token)); // 報告が3件（所在、受けた、待っている）

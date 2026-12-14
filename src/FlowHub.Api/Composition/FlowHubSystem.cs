@@ -28,6 +28,7 @@ using FlowHub.Traffic;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Traffic.Application;
 using FlowHub.Gateway.Agv;
+using FlowHub.Gateway.HostSystem;
 using FlowHub.Traffic.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,12 @@ internal sealed partial class FlowHubSystem : IDisposable
     private EventSubscriptions? _subscriptions;
     private IExternalPartners? _partners;
     private TransferDesk? _transferDesk;
+
+    /// <summary>上位からの HTTP の窓口を守るキー（設定していなければ、窓口はすべて断る）。</summary>
+    private HostAccessKey _hostKey = HostAccessKey.NotConfigured;
+
+    /// <summary>種類ごとの、上位システムとの連携のモード（起動のときの設定で決まる）。</summary>
+    private HostLinkModes _hostLinkModes = new(HostLinkMode.NotLinked, HostLinkMode.NotLinked);
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -178,6 +185,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
         // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「連携しない」では動かさない）
         var hostLink = HostLinkModeCheck.Require(settings.WorkHostLink, settings.ConsumableHostLink, logger);
+        // 上位と連携するのに、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
+        var hostConnection = HostConnectionCheck.Require(hostLink, settings.HostConnection, settings.Simulator.UseHost, logger);
         var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
         var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
         if (!setupComplete && !settings.HasSetupPassword)
@@ -236,10 +245,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 上位との連携（ワーク）は、ワークの搬送のモードが段階1のときだけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
+            () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
             sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, traffic, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
         if (workHostLink is WorkHostLinkPart.Linked)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
+            await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
         }
 
         var workTransfers = workHostLink.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
@@ -263,6 +274,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         system.WorkTransfers = workTransfers;
         system._transferDesk = transferDesk;
         system._partners = partners;
+        system._hostKey = hostConnection.Key;
+        system._hostLinkModes = hostLink;
 
         // 消耗品のこれまでの動きの古い記録を、起動したときと、1日に1回消す
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
@@ -279,6 +292,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // 上位への報告を裏で送り終えたあとも同じ（送れなくなったことなどの知らせを届ける）
         workHostLink.AttachAfterBackgroundWork(system.AfterWorkAsync);
+
+        // 仮の上位を使うなら、上位の代わりに頼みを出す入り口を、上位との連携の窓口につなぐ（頼みのあとも、後始末をする）
+        (workHostLink as WorkHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
 
         // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
         Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
@@ -412,6 +428,12 @@ internal sealed partial class FlowHubSystem : IDisposable
         return new ScreenMapState(_map.CurrentVersion, map, equipment);
     }
 
+    /// <summary>
+    /// 画面の頭に出す、上位システムとの連携の様子を読む：今のモード（ワークと消耗品それぞれ）と、上位との通信が切れているか
+    /// （上位との連携を組み込んでいなければ「連携していない」）。
+    /// </summary>
+    internal HostLinkScreenState ReadHostLink() => new(_hostLinkModes, WorkHostLink.Connection);
+
     /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
     private IReadOnlySet<PanelId> TransferPanels() =>
         _map.Current is PublishedMap { Snapshot: var map } ? map.Panels.Where(p => p.Type is PanelType.Transfer or PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet() : [];
@@ -476,7 +498,10 @@ internal sealed partial class FlowHubSystem : IDisposable
                 Loaders = [.. WorkSettings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
                 Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
                 DesignationSource = WorkSettings.DesignationSource(),
-            }));
+            })
+        {
+            HostLink = ReadHostLink,
+        });
         _screen = screen;
 
         app.Use(async (context, next) =>
@@ -500,8 +525,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         }).RequireAuthorization(UserLoginEndpoints.Ready);
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
-        app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider));
-        app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync);
+        var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);
+        app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, gatewayAlerts);
+        // 上位からの窓口（搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）。設定したキーで守る。ワークの搬送が上位と連携していなければ、「連携していない」と断る
+        app.MapHostEndpoints(WorkHostLink.Window, _hostKey, gatewayAlerts);
+        app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync, ReadHostLink);
         app.MapMessageEndpoints(SeenMarks);
         app.MapTransportEndpoints(Dispatching, Consumables);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));

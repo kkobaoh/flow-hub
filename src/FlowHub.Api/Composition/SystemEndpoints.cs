@@ -1,3 +1,4 @@
+using FlowHub.Api.Composition.Screens;
 using FlowHub.Identity.Contracts;
 using FlowHub.Dispatching.Application;
 using Microsoft.AspNetCore.Builder;
@@ -12,14 +13,20 @@ namespace FlowHub.Api.Composition;
 internal static class SystemEndpoints
 {
     /// <param name="onStopped">運転状態を、スタートから停止にしたあとに呼ぶ（上位と連携しているなら、上位へ報告する）。</param>
-    public static RouteGroupBuilder MapSystemEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, Func<CancellationToken, Task> onStopped)
+    /// <param name="hostLink">上位システムとの連携の様子（今のモードと、上位との通信が切れているか）を読む。</param>
+    public static RouteGroupBuilder MapSystemEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, Func<CancellationToken, Task> onStopped, Func<HostLinkScreenState> hostLink)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(onStopped);
+        ArgumentNullException.ThrowIfNull(hostLink);
 
         var group = endpoints.MapGroup("/system");
         group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }))
+            .RequireAuthorization(UserLoginEndpoints.Ready);
+
+        // 画面の頭に出す、上位システムとの連携の様子（運転状態と同じく、ログインしていれば読める。画面の更新は、SignalR の hostLink で届く）
+        group.MapGet("/host-link", () => Results.Json(hostLink().ToStatus()))
             .RequireAuthorization(UserLoginEndpoints.Ready);
         var commands = group.MapGroup("").RequirePage(PermissionName.ViewMap);
         commands.MapGroup("").RequireScreenCommand(PermissionName.SystemStart).MapPost("/start", async (CancellationToken cancellationToken) =>

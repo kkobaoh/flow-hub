@@ -3,7 +3,9 @@ using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
 using FlowHub.HostLink.Application;
+using FlowHub.Gateway.HostSystem;
 using FlowHub.HostLink.Contracts;
+using FlowHub.Simulator;
 using FlowHub.Works.Application;
 using FlowHub.Works.Contracts;
 
@@ -19,25 +21,45 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// <summary>
     /// ワークの搬送のモードが段階1のときだけ、上位との連携の窓口を開いて組み込む。段階2は、まだ作っていない（起動のときに止めるので、ここには来ない）。
     /// </summary>
+    /// <param name="createReports">上位へ報告を送るポートを作る（組み込むときだけ呼ぶ。設定した上位の URL へ送る本物か、仮の上位）。</param>
     /// <param name="open">上位へ報告を送るポートを受け取って、上位との連携の窓口を開く（組み込むときだけ呼ぶ）。</param>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードか、まだ作っていない段階のとき。</exception>
-    public static async Task<WorkHostLinkPart> OpenAsync(HostLinkMode workMode, Func<IHostReportSink, Task<HostWorkLinkService>> open)
+    public static async Task<WorkHostLinkPart> OpenAsync(HostLinkMode workMode, Func<IHostReportSink> createReports, Func<IHostReportSink, Task<HostWorkLinkService>> open)
     {
+        ArgumentNullException.ThrowIfNull(createReports);
         ArgumentNullException.ThrowIfNull(open);
         switch (workMode)
         {
             case HostLinkMode.NotLinked:
                 return new NotLinked();
             case HostLinkMode.Stage1:
-                var reports = new RecordingHostReportSink();
+                var reports = createReports();
                 return new Linked(await open(reports).ConfigureAwait(false), reports);
             default:
                 throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードか、まだ作っていない段階です。");
         }
     }
 
+    /// <summary>
+    /// 上位へ報告を送るポートを作る：設定した上位の URL へ HTTP で送る本物か、プロセスの中の仮の上位。
+    /// </summary>
+    /// <param name="callTimeout">上位の返事を待つ時間（外部との通信の決まりと同じ）。</param>
+    /// <exception cref="ArgumentOutOfRangeException">報告を送らない（上位と連携しない）とき。組み込まないので、ここには来ない。</exception>
+    public static IHostReportSink CreateReports(HostReportRoute route, TimeSpan callTimeout, TimeProvider timeProvider) => route switch
+    {
+        HostReportRoute.Http { Url: var url } => new HttpHostReportSink(url, callTimeout, timeProvider),
+        HostReportRoute.Simulated => new HostSimulator(),
+        _ => throw new ArgumentOutOfRangeException(nameof(route), route, "上位へ報告を送る先がありません。"),
+    };
+
     /// <summary>上位の役割の操作（レシピの編集、入庫の指定、優先度の変更、加工のリクエストの出し直し）を、画面から受けるか。</summary>
     public abstract bool HostRoleOnScreen { get; }
+
+    /// <summary>上位からの HTTP の窓口へ渡す形（組み込まなければ、窓口は「連携していない」と断る）。</summary>
+    public abstract HostWorkWindow Window { get; }
+
+    /// <summary>上位との通信の様子（画面の頭に出す。組み込まなければ「連携していない」）。</summary>
+    public abstract HostConnectionState Connection { get; }
 
     /// <summary>上位の頼みで運んでいる搬送と、運んでいるワーク（変わらない内部の番号。画面の AGV と搬送の一覧に出す）。</summary>
     public abstract IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips();
@@ -64,6 +86,10 @@ internal abstract class WorkHostLinkPart : IDisposable
     public sealed class NotLinked : WorkHostLinkPart
     {
         public override bool HostRoleOnScreen => true;
+
+        public override HostWorkWindow Window => HostWorkWindow.NotLinked;
+
+        public override HostConnectionState Connection => HostConnectionState.NotLinked;
 
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => new Dictionary<TransportId, WorkNumber>();
 
@@ -95,18 +121,46 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// 組み込む（段階1：上位の頼みで運ぶ）。上位の役割の操作は画面から受けず、装置とローダーの知らせも受けない。
     /// </summary>
     /// <param name="service">上位との連携の窓口。</param>
-    /// <param name="reports">上位へ報告を送るポートの、仮の実装（通信の形ができたら、本物に替える）。</param>
-    public sealed class Linked(HostWorkLinkService service, RecordingHostReportSink reports) : WorkHostLinkPart
+    /// <param name="reports">上位へ報告を送るポート（設定した上位の URL へ送る本物か、仮の上位）。</param>
+    public sealed class Linked : WorkHostLinkPart
     {
-        /// <summary>上位との連携の窓口（通信の形ができたら、外部との窓口がここへ頼みを渡す）。</summary>
-        public IHostWorkLink Link => service;
+        private readonly HostWorkLinkService _service;
+        private readonly IHostReportSink _reports;
 
-        /// <summary>仮の上位に届いた報告。</summary>
-        public RecordingHostReportSink Reports => reports;
+        public Linked(HostWorkLinkService service, IHostReportSink reports)
+        {
+            ArgumentNullException.ThrowIfNull(service);
+            ArgumentNullException.ThrowIfNull(reports);
+            _service = service;
+            _reports = reports;
+        }
+
+        /// <summary>上位との連携の窓口（外部との窓口が、ここへ頼みを渡す）。</summary>
+        public IHostWorkLink Link => _service;
+
+        /// <summary>仮の上位（届いた報告を覚え、上位の代わりに頼みを出せる）。</summary>
+        /// <exception cref="InvalidOperationException">仮の上位を使っていない（設定した上位の URL へ送っている）とき。</exception>
+        public HostSimulator SimulatedHost => _reports as HostSimulator ?? throw new InvalidOperationException("仮の上位を使っていません（設定の Simulator:UseHost）。");
+
+        /// <summary>裏で送っている報告を、送り終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
+        public Task WhenReportsIdleAsync() => _service.WhenReportsIdleAsync();
+
+        /// <summary>仮の上位を使っているなら、頼みを渡す先と、頼みのあとの後始末をつなぐ。</summary>
+        public void AttachSimulatedHost(Func<CancellationToken, Task> afterWork)
+        {
+            if (_reports is HostSimulator simulator)
+            {
+                simulator.Attach(_service, afterWork);
+            }
+        }
 
         public override bool HostRoleOnScreen => false;
 
-        public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => service.ActiveTrips();
+        public override HostWorkWindow Window => HostWorkWindow.LinkedTo(_service);
+
+        public override HostConnectionState Connection => _service.Connected ? HostConnectionState.Connected : HostConnectionState.Disconnected;
+
+        public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _service.ActiveTrips();
 
         public override WorkTransferService CreateTransfers(
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
@@ -114,70 +168,31 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => new WorkSignalsLeftToHost(ledger);
 
-        public override void Subscribe(EventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, service);
+        public override void Subscribe(EventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
 
-        public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => service.AttachAfterBackgroundWork(afterBackgroundWork);
+        public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _service.AttachAfterBackgroundWork(afterBackgroundWork);
 
-        public override Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) => service.NoticeOperationStoppedAsync(cancellationToken);
+        public override Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) => _service.NoticeOperationStoppedAsync(cancellationToken);
 
-        public override void Dispose() => service.Dispose();
+        public override void Dispose()
+        {
+            _service.Dispose(); // 先に、報告を送るのを止める
+            (_reports as IDisposable)?.Dispose();
+        }
     }
 }
 
-/// <summary>
-/// 上位へ報告を送るポートの、仮の実装：届いた報告を、新しいほうから決めた件数だけメモリーに覚える（上位との通信の形ができるまでの代わり）。
-/// <see cref="Fail"/> にすると、届かない上位の代わりをする（報告は、帳面にたまる）。
-/// </summary>
-internal sealed class RecordingHostReportSink : IHostReportSink
+/// <summary>上位との通信の様子（画面の頭に出す）。</summary>
+internal enum HostConnectionState
 {
-    /// <summary>覚えておく件数。</summary>
-    public const int Kept = 1000;
+    /// <summary>上位と連携していない（切れているかを、見ていない）。</summary>
+    NotLinked,
 
-    private readonly Lock _lock = new();
-    private readonly Queue<HostReport> _received = new();
-    private int _attempts;
+    /// <summary>上位へ報告が届いている（最後に送ろうとしたとき。まだ送っていなければ、届いているものとする）。</summary>
+    Connected,
 
-    /// <summary>届かないことにするか。</summary>
-    public bool Fail { get; set; }
-
-    /// <summary>送ろうとした回数（届かなかったものも）。</summary>
-    public int Attempts => Volatile.Read(ref _attempts);
-
-    /// <summary>届いた報告（届いた順。新しいほうから <see cref="Kept"/> 件まで）。</summary>
-    public IReadOnlyList<HostReport> Received
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return [.. _received];
-            }
-        }
-    }
-
-    public Task CheckAsync(CancellationToken cancellationToken) =>
-        Fail ? throw new IOException("仮の上位に、届かないことにしてあります。") : Task.CompletedTask;
-
-    public Task SendAsync(HostReport report, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(report);
-        Interlocked.Increment(ref _attempts);
-        if (Fail)
-        {
-            throw new IOException("仮の上位に、届かないことにしてあります。");
-        }
-
-        lock (_lock)
-        {
-            _received.Enqueue(report);
-            while (_received.Count > Kept)
-            {
-                _received.Dequeue();
-            }
-        }
-
-        return Task.CompletedTask;
-    }
+    /// <summary>上位との通信が切れている（報告か、中身のない確かめが届かなかった）。</summary>
+    Disconnected,
 }
 
 /// <summary>

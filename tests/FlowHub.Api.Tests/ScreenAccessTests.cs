@@ -229,6 +229,14 @@ public class ScreenAccessTests
     // ---- 運転状態、搬送、消耗品、AGV ----
 
     [Fact]
+    public void 上位との連携の様子は画面の頭に出すので運転状態と同じくだれにでも送る()
+    {
+        var hostLink = new HostLinkSnapshot(1, "stage1", "notLinked", "disconnected");
+
+        Assert.Same(hostLink, ScreenAccess.Project(new(ScreenFeed.HostLinkMethod, hostLink), []));
+    }
+
+    [Fact]
     public void 運転状態はだれにでも送り搬送と消耗品とAGVの登録はそれぞれの閲覧があるときだけ送る()
     {
         var status = new SystemStatusSnapshot(1, "stopped");

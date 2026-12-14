@@ -7,12 +7,11 @@ namespace FlowHub.Api.Composition;
 /// 上位システムとの通信の設定：報告を送る先の上位の URL と、上位からの窓口を守るキー（docs/domain.md「ワークの段階1で作ったもの」、docs/host-protocol.md）。
 /// 段階1を選んだのに、URL がないか読めないとき、キーがないときは、既定で動かさない：起動のときに、ログに残して起動を止める
 /// （<see cref="HostConnectionCheck"/>。報告が届かないまま、頼みだけ受けて物を動かさないため。守られていない窓口で、頼みを受けないため）。
-/// 仮の上位（シミュレーター）を使うときは、URL は使わず、キーもなくてよい。
+/// 仮の上位（シミュレーター。設定の <see cref="SimulatedHostKey"/>）を使うときは、URL は使わず、キーもなくてよい。
 /// </summary>
 /// <param name="HostUrl">設定に書いた上位の URL（書いていなければ null）。</param>
 /// <param name="Key">上位からの窓口を守るキー（書いていないか、空白だけなら、設定していない）。キーの中身は、文字に直しても出ない。</param>
-/// <param name="SimulatedHost">上位の代わりに、プロセスの中の仮の上位（シミュレーター）へ報告を送るか。</param>
-internal sealed record HostConnectionSetting(string? HostUrl, HostAccessKey Key, bool SimulatedHost)
+internal sealed record HostConnectionSetting(string? HostUrl, HostAccessKey Key)
 {
     /// <summary>報告を送る先の、上位の URL の設定のキー。</summary>
     public const string HostUrlKey = "HostLink:HostUrl";
@@ -24,13 +23,13 @@ internal sealed record HostConnectionSetting(string? HostUrl, HostAccessKey Key,
     public const string SimulatedHostKey = "Simulator:UseHost";
 
     /// <summary>何も書いていない設定（上位と連携しないとき）。</summary>
-    public static HostConnectionSetting None { get; } = new(null, HostAccessKey.NotConfigured, false);
+    public static HostConnectionSetting None { get; } = new(null, HostAccessKey.NotConfigured);
 
     /// <summary>設定に書いた値から作る。</summary>
     /// <param name="hostUrl">設定に書いた上位の URL。書いていなければ null。</param>
     /// <param name="apiKey">設定に書いたキー。書いていなければ null。</param>
-    public static HostConnectionSetting Read(string? hostUrl, string? apiKey, bool simulatedHost) =>
-        new(hostUrl, string.IsNullOrWhiteSpace(apiKey) ? HostAccessKey.NotConfigured : HostAccessKey.Of(apiKey), simulatedHost);
+    public static HostConnectionSetting Read(string? hostUrl, string? apiKey) =>
+        new(hostUrl, string.IsNullOrWhiteSpace(apiKey) ? HostAccessKey.NotConfigured : HostAccessKey.Of(apiKey));
 }
 
 /// <summary>上位へ報告を送る先。</summary>
@@ -66,7 +65,8 @@ internal static partial class HostConnectionCheck
 
     /// <summary>上位との通信の決めごとを返す。誤りがあれば、すべてログに残してから例外にする。</summary>
     /// <exception cref="InvalidOperationException">段階1を選んだのに、上位の URL がないか読めない、またはキーがないとき。</exception>
-    public static HostConnection Require(HostLinkModes modes, HostConnectionSetting setting, ILogger logger)
+    /// <param name="simulatedHost">上位の代わりに、プロセスの中の仮の上位（シミュレーター）へ報告を送るか（設定の Simulator:UseHost）。</param>
+    public static HostConnection Require(HostLinkModes modes, HostConnectionSetting setting, bool simulatedHost, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(modes);
         ArgumentNullException.ThrowIfNull(setting);
@@ -79,7 +79,7 @@ internal static partial class HostConnectionCheck
         }
 
         // 仮の上位を使うなら、URL は使わず、キーもなくてよい（キーがなければ、HTTP の窓口はすべて断る）
-        if (setting.SimulatedHost)
+        if (simulatedHost)
         {
             return new HostConnection(new HostReportRoute.Simulated(), setting.Key);
         }

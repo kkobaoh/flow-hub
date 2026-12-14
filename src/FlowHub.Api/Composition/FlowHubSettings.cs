@@ -13,7 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」「HostLink:CheckInterval」「HostLink:HostUrl」「HostLink:ApiKey」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -67,11 +67,17 @@ internal sealed record FlowHubSettings(
     /// <summary>上位へ届かなかった報告を、送り直すまでの間隔。</summary>
     public TimeoutSetting HostReportRetry { get; init; } = TimeoutSetting.HostReportRetry(null);
 
-    /// <summary>報告の帳面の決めごと（上限、送り直す間隔。上位の返事を待つ時間は、外部との通信を待つ時間と同じ）。</summary>
+    /// <summary>送る報告がないあいだ、中身のない確かめを上位へ送る間隔。</summary>
+    public TimeoutSetting HostCheck { get; init; } = TimeoutSetting.HostCheck(null);
+
+    /// <summary>上位システムとの通信の設定（報告を送る先の上位の URL、上位からの窓口を守るキー、仮の上位を使うか）。</summary>
+    public HostConnectionSetting HostConnection { get; init; } = HostConnectionSetting.None;
+
+    /// <summary>報告の帳面の決めごと（上限、送り直す間隔、確かめの間隔。上位の返事を待つ時間は、外部との通信を待つ時間と同じ）。</summary>
     /// <exception cref="ArgumentOutOfRangeException">上限が 1 件より少ないとき（設定の誤り）。</exception>
     public HostReportSettings HostReports =>
         HostReportCapacity >= 1
-            ? new HostReportSettings(HostReportCapacity, HostReportRetry.Timeout, ExternalCallTimeout.Timeout)
+            ? new HostReportSettings(HostReportCapacity, HostReportRetry.Timeout, ExternalCallTimeout.Timeout, HostCheck.Timeout)
             : throw new ArgumentOutOfRangeException(nameof(HostReportCapacity), HostReportCapacity, $"{HostReportCapacityKey} は 1 以上にしてください。");
 
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
@@ -105,6 +111,8 @@ internal sealed record FlowHubSettings(
             ConsumableHostLink = HostLinkModeSetting.Consumable(configuration[HostLinkModeSetting.ConsumableKey]),
             HostReportCapacity = configuration.GetValue(HostReportCapacityKey, HostReportSettings.DefaultCapacity),
             HostReportRetry = TimeoutSetting.HostReportRetry(configuration[TimeoutSetting.HostReportRetryKey]),
+            HostCheck = TimeoutSetting.HostCheck(configuration[TimeoutSetting.HostCheckKey]),
+            HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey]),
         };
     }
 

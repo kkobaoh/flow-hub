@@ -15,6 +15,7 @@ internal static class ScreenAccess
         switch (message.Payload)
         {
             case SystemStatusSnapshot status: return status;
+            case HostLinkSnapshot hostLink: return hostLink; // 画面の頭に出す（今のモードと、上位との通信が切れているか）。ログインしていれば、だれにでも送る
             case TransportsSnapshot transports when Can(PermissionName.ViewTransports): return transports;
             case ConsumablesSnapshot consumables when Can(PermissionName.ViewConsumables): return consumables;
             case FleetSnapshot fleet when Can(PermissionName.ViewAgvs): return fleet;

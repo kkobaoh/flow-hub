@@ -39,6 +39,7 @@ public sealed class ScreenFeedTests : IDisposable
     private Func<IReadOnlyList<WorkSizeId>> _workSizes = () => [];
     private Func<IReadOnlyList<FrameTypeId>> _frameTypes = () => [];
     private Func<WorksScreenState> _works = () => WorksScreenState.Empty;
+    private HostLinkScreenState _hostLink = HostLinkScreenState.NotLinked;
 
     public ScreenFeedTests()
     {
@@ -54,7 +55,7 @@ public sealed class ScreenFeedTests : IDisposable
         _logs.Dispose();
     }
 
-    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => new ScreenConfiguration(_configuration(), _workSizes(), _frameTypes()), () => _works()));
+    private void Attach() => _feed.Attach(new ScreenSources(() => _running, () => _agvs(), () => _notices(), () => _map(), () => _equipment(), () => _transports(), () => _consumables(), () => _fleet(), () => new ScreenConfiguration(_configuration(), _workSizes(), _frameTypes()), () => _works()) { HostLink = () => _hostLink });
 
     [Fact]
     public void つなぐ前は様子がない()
@@ -81,6 +82,7 @@ public sealed class ScreenFeedTests : IDisposable
                 new ScreenMessage(ScreenFeed.FleetMethod, FleetSnapshot.From(1, FleetScreenState.Empty)),
                 new ScreenMessage(ScreenFeed.ConfigurationMethod, ConfigurationSnapshot.From(1, new ConsumablesConfigurationView([], [], [], []))),
                 new ScreenMessage(ScreenFeed.WorksMethod, WorksSnapshot.From(1, WorksScreenState.Empty)),
+                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(1, "notLinked", "notLinked", "notLinked")),
             ],
             _feed.Current(),
             MessageComparer.Instance);
@@ -99,6 +101,27 @@ public sealed class ScreenFeedTests : IDisposable
         var sent = Assert.Single(_broadcast.Sent);
         Assert.Equal(ScreenFeed.SystemStatusMethod, sent.Method);
         Assert.Equal(new SystemStatusSnapshot(2, "stopped"), sent.Payload);
+    }
+
+    [Fact]
+    public async Task 上位との通信が切れたら上位との連携の様子の番号を進めて送り戻ったらまた送る()
+    {
+        var stage1 = new FlowHub.HostLink.Contracts.HostLinkModes(FlowHub.HostLink.Contracts.HostLinkMode.Stage1, FlowHub.HostLink.Contracts.HostLinkMode.NotLinked);
+        _hostLink = new HostLinkScreenState(stage1, FlowHub.Api.Composition.HostConnectionState.Connected);
+        Attach();
+
+        _hostLink = new HostLinkScreenState(stage1, FlowHub.Api.Composition.HostConnectionState.Disconnected);
+        await _feed.PublishIfChangedAsync(Token);
+        await _feed.PublishIfChangedAsync(Token); // 変わっていなければ、送らない
+        _hostLink = new HostLinkScreenState(stage1, FlowHub.Api.Composition.HostConnectionState.Connected);
+        await _feed.PublishIfChangedAsync(Token);
+
+        Assert.Equal(
+            [
+                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(2, "stage1", "notLinked", "disconnected")),
+                new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(3, "stage1", "notLinked", "connected")),
+            ],
+            _broadcast.Sent.Select(s => new ScreenMessage(s.Method, s.Payload)));
     }
 
     [Fact]
