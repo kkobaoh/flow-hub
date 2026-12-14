@@ -1,6 +1,6 @@
 # 上位との連携（FlowHub.HostLink）
 
-上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。**ワークの段階2の「知らせを受けて待たせる」** もあります（M2d-1：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる。先回りは M2d-2）。上位との通信の形（JSON、HTTP）は、外部との窓口（[FlowHub.Gateway](../FlowHub.Gateway/README.md)）にあります（M2b。形式は [docs/host-protocol.md](../../docs/host-protocol.md)）。このコンテキストは、通信の形を知らず、窓口（`IHostWorkLink`）とポート（`IHostReportSink`）だけを見せます。消耗品の頼みは、まだありません（M2c）。2026-12-14 時点のコードから描いています。
+上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。**ワークの段階2の「知らせを受けて待たせる」** もあります（M2d-1：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる）。**ワークの段階2の「先回り」と、時間の実績** もあります（M2d-2：装置ごとの加工の時間の実績から、加工が終わる時刻を見積もり、配車へ「空の AGV を寄せておいて」と頼む。装置の待ち時間の実績）。上位との通信の形（JSON、HTTP）は、外部との窓口（[FlowHub.Gateway](../FlowHub.Gateway/README.md)）にあります（M2b。形式は [docs/host-protocol.md](../../docs/host-protocol.md)）。このコンテキストは、通信の形を知らず、窓口（`IHostWorkLink`）とポート（`IHostReportSink`）だけを見せます。消耗品の頼みは、まだありません（M2c）。2026-12-14 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
@@ -26,14 +26,15 @@ flowchart LR
     subgraph hostlink["FlowHub.HostLink"]
         Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>IHostEquipmentSignals（装置とローダーの知らせを受ける口。段階2）、<br/>頼み・答え・報告の型、装置とローダーの様子、イベント"]
         Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする。<br/>段階2：知らせを覚える、頼みを待たせる・見直す）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions"]
-        Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。段階2）、<br/>HostHoldRules（待たせるか、配車へ頼むか。段階2）"]
-        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、<br/>HostLinkDatabase（入り口）"]
+        Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）、<br/>HostEquipmentBook（知らせの覚え。段階2）、<br/>HostHoldRules（待たせるか、配車へ頼むか。段階2）、<br/>HostProcessBook（時間の実績。段階2）、<br/>HostPrepositionRules（先回りの判断。段階2）"]
+        Prepositioning["Application<br/>HostPrepositioning（先回りと時間の実績。<br/>窓口のロックの中から呼ぶ。段階2）"]
+        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>DbHostEquipmentRepository、DbHostProcessRepository、<br/>HostLinkDatabase（入り口）"]
         Entry["直下<br/>InMemoryHostLink（DB を使わない窓口を作る）"]
     end
 
     Works["FlowHub.Works.Contracts<br/>（IWorkLedger：所在を読む、記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
     Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentDirectory：受け渡しパネル）"]
-    Dispatching["FlowHub.Dispatching.Contracts<br/>（IDispatchingService：搬送を頼む、取りやめる）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>（IDispatchingService：搬送を頼む、取りやめる。<br/>IAgvApproaches：空の AGV を寄せておく頼み）"]
     Traffic["FlowHub.Traffic.Contracts<br/>（IAgvDirectory：AGV の一覧を読む）"]
     DB[("スキーマ hostlink")]
 
@@ -51,17 +52,21 @@ flowchart LR
     Entry --> Service
     Repo --> Entry
     Service --> Domain
+    Service --> Prepositioning
+    Prepositioning --> Domain
+    Prepositioning -->|"寄せておく頼み（見積もり、頼み、取りやめ）"| Dispatching
+    Prepositioning --> Repo
     Service --> Works
     Service --> Equipment
     Service --> Dispatching
     Service --> Traffic
     Service --> Repo --> DB
     Repo --> Domain
-    Dispatching -.イベント（AGV を割り当てた、終わった、取りやめた、<br/>割り当て前に取りやめた、中断した、<br/>運べる AGV がいない、受け渡しが終わらない、スタート）.-> Service
+    Dispatching -.イベント（AGV を割り当てた、終わった、取りやめた、<br/>割り当て前に取りやめた、中断した、<br/>運べる AGV がいない、受け渡しが終わらない、スタート、<br/>寄せておく頼みが終わった）.-> Service
     Traffic -.イベント（AGV が異常になった、緊急停止中になった、<br/>通信が切れているおそれ）.-> Service
     Works -.イベント（所在が変わった、記録から外した、<br/>約束と違う ID、許可を出さなかった・送れなかった）.-> Service
     Service -->|"IHostReportSink（報告と確かめ。裏で、順に）"| Contracts
-    Contracts -.イベント（報告を捨てた、上位へ送れなくなった、<br/>頼みを待たせた、待たせていた頼みを配車へ頼んだ）.-> Notifiers
+    Contracts -.イベント（報告を捨てた、上位へ送れなくなった、<br/>頼みを待たせた、待たせていた頼みを配車へ頼んだ、<br/>先回りの判断をした）.-> Notifiers
     Partners -->|"受け入れできる、加工が終わった、<br/>入庫した、取り出された"| Part
     Part -->|"IHostEquipmentSignals（段階2。受けるだけ受ける）"| Contracts
 ```
@@ -100,7 +105,21 @@ flowchart LR
         U15(["搬送先の装置が受け入れできない頼みと、<br/>搬送元の装置の加工が終わっていない頼みを、<br/>受けて、配車へ頼まずに待たせる（段階2）"])
         U16(["待っていた知らせが来た頼みを、<br/>先に運ぶ順に、配車へ頼む（段階2）"])
         U17(["装置とローダーの様子と、<br/>待たせている頼みを答える（画面の見える化）"])
+        U18(["加工の時間と、取りに来るまで<br/>待った時間を、実績に数えて残す（段階2）"])
+        U19(["加工が終わる時刻を見積もり、その前に、<br/>配車へ空の AGV を寄せておくよう頼む（段階2）"])
+        U20(["積む頼みが来たら先回りを終え、<br/>見込みを決まった時間過ぎたら、やめる（段階2）"])
+        U21(["加工が終わる見込み、待ち時間の実績、<br/>先回りで寄せている AGV を答える（画面の見える化）"])
     end
+
+    PrepositionTimer["先回りを見直すタイマー"]
+    U14 -.include.-> U18
+    U8 -.include.-> U18
+    U18 -.extend.-> U19
+    PrepositionTimer --> U19
+    PrepositionTimer --> U20
+    U1 -.include.-> U20
+    Events -->|"寄せておく頼みが終わった"| U19
+    Composer -->|"画面へ送る様子を読む"| U21
 
     Equipment2["装置とローダー（組み立てを通る）"]
     Equipment2 --> U14
@@ -143,6 +162,16 @@ flowchart LR
   - 知らせを受けたあと（重なった知らせでも）と、押さえていた知らせが空いたあとに、待たせている頼みを見直します。先に運ぶ順は、優先度、必要時刻、受けた順、コマンド ID です。
   - 待たせたとき・待つわけが変わったときは「待っている」（わけを添える）を、待ちが解けて配車へ頼んだときは「受けた」（運転が停止なら「待っている（運転が停止）」）を報告します。判断のわけは、イベント（`HostTransportHeldBack`・`HostTransportReleased`）に添え、組み立てがログに残します。
   - 待たせている頼みの取りやめは、配車へ頼んでいないので、窓口が、その場で取りやめたと報告します。
+- **段階2の先回りと、時間の実績**（判断は `HostPrepositionRules` と `HostProcessBook`、実行は `HostPrepositioning`。仕様と、仮に決めたものは docs/domain.md「先回りで作ったもの」）
+  - 加工の始まりは、ワークの所在が「AGV の中」から「装置の上」に変わったとき（`WorkLocationChanged`）、終わりは、初めて受けた「加工が終わった」です。始まりを知っている加工だけを、実績に数えます（装置ごとに直近 5回。DB に残す）。
+  - 「加工が終わった」から、AGV が積み終える（所在が「AGV の中」になる）までを、待ち時間の実績に数えます（DB に残し、決めた日数より古い記録は、足すときに消す）。
+  - 実績が 3回以上ある装置では、降ろし終えたときに、終わる見込みの時刻（始まり ＋ 直近の真ん中の値）を決めて、先回りを予定します（1つの装置に1つ。メモリーにだけ持ち、再起動したら、やり直しません）。
+  - 予定は、窓口のロックを取る入り口の後始末（`LockedAsync`）で、毎回見直します。次に見直す時刻には、タイマーを1本だけ掛けます（掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てます）。
+  - 配車に、いま頼めば寄せる AGV が動く時間を聞き（`IAgvApproaches.EstimateApproachAsync`）、見込みの時刻からその時間ぶん前になったら、寄せておく頼みを出します（`RequestApproachAsync`）。寄せられる AGV がいなければ、見込みの時刻までは 10秒ごとに見直します。
+  - その装置から積む上位の頼み（まだ積み終えていないもの。待たせているものも）があれば、先回りは役目を終えます。見込みの時刻を決まった時間（`HostPrepositionSettings.GiveUpAfter`）過ぎても来なければ、やめます。運転が停止になったとき、ワークが手直しや取り除きで装置を離れたときも、やめます。終えるときに、配車の寄せておく頼みを取りやめます（`CancelApproachAsync`）。
+  - 配車が、寄せた AGV を搬送に譲った・充電に向かわせた・使えなくなったとき（`ApproachEnded`）は、見込みの時刻までは、寄せ直します。どかされたとき・運転の停止のときは、やめます。
+  - 判断のわけは、イベント（`HostPrepositionChanged`）に添え、組み立てがログに残します。
+  - **先回りで動かすのは、配車の寄せておく頼み（空の AGV）だけ** です。搬送は頼まず、装置には指示を出しません。
 
 ## ドメインモデル
 
@@ -211,6 +240,51 @@ classDiagram
         Wait 待たせる（わけ）
         string Why 判断のわけ
     }
+    class HostProcessBook {
+        <<時間の実績の覚え。段階2>>
+        Begin(device, work, at) 降ろし終えた（加工の始まり）
+        Finish(device, work, at) 加工が終わった（実績に数える）
+        PickUp(device, work, at) AGV が積み終えた（待ち時間に数える）
+        Forget(device, work) ほかの手段で装置を離れた
+        EstimateOf(device) 加工の時間の見積もり
+        Forecasts() 加工中のワークの終わる見込み
+        WaitsOf(device, dayStart) 待ち時間のまとめ
+    }
+    class HostProcessRun {
+        DeviceSerialNumber Device
+        DateTimeOffset StartedAt 降ろし終えた時刻
+        DateTimeOffset FinishedAt 加工が終わったを受けた時刻
+    }
+    class HostPickupWait {
+        DeviceSerialNumber Device
+        DateTimeOffset FinishedAt
+        DateTimeOffset LoadedAt AGV が積み終えた時刻
+    }
+    class HostProcessEstimate {
+        <<abstract>>
+        Typical 直近の実績の真ん中の値
+        NotEnough 実績が 3回に足りない
+    }
+    class HostPrepositionPlan {
+        <<先回りの予定。1つの装置に1つ>>
+        DeviceSerialNumber Device
+        WorkId Work
+        DateTimeOffset ExpectedAt 加工が終わる見込み
+        HostPrepositionStage Stage まだ寄せていない・寄せている（AGV）
+        bool Finished 加工が終わったが来たか
+    }
+    class HostPrepositionRules {
+        <<判断。段階2>>
+        Decide(facts) 寄せる・待つ・やめる
+    }
+    class HostPrepositionDecision {
+        <<abstract>>
+        Approach 配車へ寄せておく頼みを出す
+        AskTravel 配車に動く時間を聞く
+        Hold その時刻まで待つ
+        End 先回りを終える（わけ）
+        string Why 判断のわけ
+    }
     class HostAgvStatus {
         <<AGV の一覧の1台ぶん>>
         AgvSerialNumber Agv
@@ -272,6 +346,12 @@ classDiagram
     HostHoldRules ..> HostCommand : 待たせている頼みを判断する
     HostHoldRules ..> HostEquipmentBook : 知らせを読む
     HostHoldRules ..> HostHoldDecision : 判断
+    HostProcessBook --> HostProcessRun : 装置ごとに直近 5回
+    HostProcessBook --> HostPickupWait : 装置ごと
+    HostProcessBook ..> HostProcessEstimate : 見積もる
+    HostPrepositionRules ..> HostPrepositionPlan : 予定を判断する
+    HostPrepositionRules ..> HostPrepositionDecision : 判断
+    HostPrepositionPlan ..> HostProcessBook : 見込みは、始まり ＋ 見積もり
     HostReportQueue --> HostReport : 連番の順
     HostReport --> HostReportContent
     HostReportContent ..> HostWorkPlace : 所在の変化で使う
@@ -280,6 +360,8 @@ classDiagram
 - 集約は3つです。受けた頼み（`HostCommand`）と、装置とローダーの知らせの覚え（`HostEquipmentBook`。段階2）は、窓口 `HostWorkLinkService` が、同じロックを取って進めます。報告の帳面（`HostReportQueue`）は、`HostReportBook` がロックを取って足す・消します。
 - 待たせている頼みの運び方（`HostTransportPlan`）と、「受け入れできる」の知らせを押さえていること（`HoldsAcceptance`）は、メモリーにだけ持ちます（再起動したら、終わっていなかった頼みは中断にし、知らせは「まだ使っていない」に戻ります）。
 - 見える化に出す形（`HostEquipmentWatch`：装置ごとの `HostDeviceWatch`、ローダーごとの `HostLoaderWatch`）は、知らせの覚えとワークの記録から作ります（`HostEquipmentWatches`）。装置の様子は、知らせをまだ一度も受けていない（`HostDeviceNeverHeard`）か、受けたことがある（`HostDeviceHeard`：受け入れできるか、加工中のワーク、加工が終わったワーク）です。加工中のワークは、ワークの記録で装置の上にあって、「加工が終わった」がまだ来ていないものです。
+- 時間の実績の覚え（`HostProcessBook`）と、先回りの予定（`HostPrepositionPlan`）は、`HostPrepositioning` が持ち、窓口と同じロックの中で進めます。実績（加工の時間の直近 5回、待ち時間）は DB に残し、加工の様子（始まりと終わりの時刻）と先回りの予定は、メモリーにだけ持ちます（再起動をまたいだ加工は実績に数えず、先回りはやり直しません）。
+- 見える化に出す、時間の実績と先回りの形（`HostTimingWatch`：装置ごとの `HostDeviceTiming`（加工が終わる見込み `HostFinishForecast`、待ち時間のまとめ `HostPickupWaitSummary`）、先回りで寄せている AGV `HostPrepositionedAgv`）は、`HostPrepositioning` の写しから作ります（ロックを取らずに読めます）。待ち時間の「今日」は、読むときの時計（サーバーの現地時刻の 0時から）で数えます。
 - 終わった頼み（`Ended`）は、今ある搬送に数えませんが、覚えは残します（同じコマンド ID の頼みに、前の答えを返すため）。
 - 報告の連番は、届いても、捨てても、戻しません。
 
@@ -326,9 +408,12 @@ classDiagram
 | `report_counters` | 最後に付けた報告の連番（1行）。報告がすべて届いて消えても、続きから付けるため。 |
 | `heard_equipment` | 知らせを受けたことのある相手（装置かローダー。種類とシリアルナンバーごと。段階2）。まだ使っていない「受け入れできる」の知らせを受けた時刻（なければ空）。行がなければ、知らせをまだ一度も受けていません。 |
 | `signaled_works` | 相手が知らせてきたワーク（装置は「加工が終わった」、ローダーは「入庫した」。段階2）。相手、ワークの ID、知らせの順。運び出したら（ローダーは、取り出されても）消します。 |
+| `process_runs` | 装置の加工の時間の実績（装置のシリアルナンバーと、古いほうからの順。段階2）。始まり（AGV が降ろし終えた時刻）と終わり（「加工が終わった」を受けた時刻）。装置ごとに、直近 5回だけを残します（足すたびに、その装置のぶんを丸ごと入れ替える）。 |
+| `pickup_waits` | 装置から取りに来るまで待った実績（段階2）。装置のシリアルナンバー、「加工が終わった」を受けた時刻、AGV が積み終えた時刻。決めた日数（`HostLink:PickupWaitRetentionDays`）より古い記録は、新しい記録を足すときに消します。 |
 
-- PostgreSQL のマイグレーションは `Infrastructure/Migrations`（`InitialHostLink`、`HostLinkStage2`）。SQLite は、今のモデルからテーブルを作ります。
-- 段階1で開いたときは、`heard_equipment` と `signaled_works` を読みません（段階2で残した覚えがあっても、待たせません）。
+- PostgreSQL のマイグレーションは `Infrastructure/Migrations`（`InitialHostLink`、`HostLinkStage2`、`HostLinkPreposition`）。SQLite は、今のモデルからテーブルを作ります。
+- 段階1で開いたときは、`heard_equipment`・`signaled_works`・`process_runs`・`pickup_waits` を読みません（段階2で残した覚えがあっても、待たせず、先回りもしません）。
+- `process_runs` と `pickup_waits` の時刻は、UTC の Ticks（整数）で残します（SQLite でも、時刻で絞れるようにするため）。起動のときに読む待ち時間は、直近 2日ぶんと、装置ごとの直近の1件だけです。
 
 ## 設定
 
@@ -338,6 +423,8 @@ classDiagram
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせます。 | 10,000 |
 | `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 10秒 |
 | `HostLink:CheckInterval` | 送る報告がないあいだ、中身のない確かめを上位へ送る間隔。 | 30秒 |
+| `HostLink:PrepositionGiveUpAfter` | 加工が終わる見込みの時刻を過ぎてから、その装置から積む頼みが来ないまま、先回りをやめるまでの時間（段階2）。0 以下か読めない値なら、既定で動きます。 | 5分 |
+| `HostLink:PickupWaitRetentionDays` | 装置から取りに来るまで待った時間の記録を残す日数（段階2）。1 より小さければ、起動を止めます。 | 365日 |
 
 - 上位の返事を待つ時間は、外部との通信を待つ時間（`External:CallTimeout`）と同じです。設定を読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）です。
 - 報告を送る先の上位の URL（`HostLink:HostUrl`）と、上位からの窓口を守るキー（`HostLink:ApiKey`）は、通信の形の側（Gateway）の設定です。組み立てが確かめます。
@@ -352,6 +439,9 @@ classDiagram
   - `HostWorkLinkServiceTests.cs`：頼みの受け付けから運び終えるまで（知らない ID を、ローダーにも装置にも記録する）、AGV を割り当てた、取りやめ、外へ出た知らせ、警報（受け渡しと AGV）、AGV の一覧、再起動（ワークの管理は本物、配車と交通整理と上位は代わり）
   - `HostHoldRulesTests.cs`：段階2の、知らせの覚え（重なった知らせ、使い切る、忘れる）と、待たせるか配車へ頼むかの判断の表（知らせを受けていない装置、ローダー、搬送元と搬送先、先に運ぶ順、わけ）
   - `HostWorkLinkStage2Tests.cs`：段階2の窓口（待たせる、知らせが来たら配車へ頼む、取りやめ、同じコマンド ID、運転の停止、押さえた知らせを手放す、知らせの重なりと遅れ、ローダーの知らせ、再起動、段階1では受けない）
-  - `HostLinkDatabaseTests.cs`：受けた頼み（配車へ頼んでいないものも）と報告、装置とローダーの知らせの覚えを DB（SQLite）に残して読み直す
+  - `HostProcessBookTests.cs`：段階2の、時間の実績（加工の時間の数え方と直近 5回、真ん中の値、3回に足りなければ見積もらない、待ち時間の数え方とまとめ、今日の始まり）
+  - `HostPrepositionRulesTests.cs`：段階2の、先回りの判断の表（寄せ始める時刻、寄せられる AGV がいない、積む頼みがある、運転の停止、やめる時刻、加工が早く終わった、わけ）
+  - `HostWorkLinkPrepositionTests.cs`：段階2の窓口の先回り（実績が 3回たまるまで先回りしない、見込みの前に寄せる、頼みが来たら終える、5分過ぎたらやめる、寄せ直し、運転の停止、取り除き、失敗、待ち時間の実績、再起動、段階1では持たない。配車の寄せておく頼みは代わり `FakeApproaches`）
+  - `HostLinkDatabaseTests.cs`：受けた頼み（配車へ頼んでいないものも）と報告、装置とローダーの知らせの覚え、時間の実績を DB（SQLite）に残して読み直す
 - 流し方：`dotnet test --project tests/FlowHub.HostLink.Tests`
-- 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`HostConnectionSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStage1Tests.cs`、`FlowHubSystemWorkStage2Tests.cs`）にあります。通信の形のテストは `tests/FlowHub.Gateway.Tests`（`HostEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）、仮の上位のテストは `tests/FlowHub.Simulator.Tests/HostSimulatorTests.cs` です。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。
+- 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`HostConnectionSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStage1Tests.cs`、`FlowHubSystemWorkStage2Tests.cs`、`FlowHubSystemWorkPrepositionTests.cs`）にあります。通信の形のテストは `tests/FlowHub.Gateway.Tests`（`HostEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）、仮の上位のテストは `tests/FlowHub.Simulator.Tests/HostSimulatorTests.cs` です。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。

@@ -1,6 +1,6 @@
 # 配車（FlowHub.Dispatching）
 
-搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-10 時点のコード（RV-16 で窓口を分けたあと）から描いています。
+搬送の要求の受け付け、要求の間の調停（優先度の順、同じなら必要時刻の順）、AGV の割り当て、搬送の実行（状態遷移）、急ぎの搬送への付け替え、空の AGV を寄せておく頼み（ワークの段階2の先回り）、充電の判断、システムの運転状態（停止とスタート）を受け持ちます。**運ぶもの（消耗品やワーク）は知りません。** 2026-12-10 時点のコード（RV-16 で窓口を分けたあと）から描いています。
 
 - プロジェクト：本体 `FlowHub.Dispatching`、公開の型 `FlowHub.Dispatching.Contracts`
 - DB：スキーマ `dispatching`（`agv_types`、`agvs`、`charging_defaults`）。AGV の種類の充電の値、AGV のキャリアの種類、充電の既定値を残します。搬送と待ち行列はメモリーにだけ持ちます（再起動したら、頼んだ側が判断し直して頼み直す）。
@@ -13,12 +13,13 @@ flowchart LR
     Planning["FlowHub.ToolPlanning、FlowHub.WorkPlanning<br/>（搬送を頼む・取りやめる、距離の見積もり）"]
     Holders["FlowHub.Consumables、FlowHub.Works<br/>（受け渡しの完了を伝える、<br/>許可を出してよいかを読む）"]
     Equipment["FlowHub.Equipment<br/>（取りやめを聞いて、出した許可を忘れる）"]
+    HostLinkA["FlowHub.HostLink<br/>（上位の頼みの搬送。段階2の先回り：<br/>空の AGV を寄せておく頼み）"]
     Api["FlowHub.Api<br/>（運転状態、搬送の一覧の操作、<br/>AGV の登録、マップの公開、画面への様子）"]
 
     subgraph dispatching["FlowHub.Dispatching"]
-        Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>TransportOrder、AgvTransportOrder、TransportId、<br/>TransportPriority、TransferReadiness、イベント"]
-        Service["Application<br/>DispatchingService（窓口とロック）、<br/>ChargingCoordinator、TransferOverdueTimers、<br/>DispatchingNotices、DispatchingRegistry、<br/>DispatchingSubscriptions"]
-        Domain["Domain<br/>Transport、TransportQueue、AgvLedger、AgvDispatch、<br/>AgvCharging、AgvAssigner、UrgentReassignment、<br/>Unassignable、UnassignableNotices、ParkingPlanner、<br/>ChargingPortSelector、DispatchingListings、PathDistance"]
+        Contracts["FlowHub.Dispatching.Contracts<br/>IDispatchingService、IDispatchingRegistry、<br/>IAgvApproaches（寄せておく頼み）、<br/>TransportOrder、AgvTransportOrder、TransportId、<br/>ApproachOrder、ApproachId、<br/>TransportPriority、TransferReadiness、イベント"]
+        Service["Application<br/>DispatchingService（窓口とロック）、<br/>ChargingCoordinator、ApproachCoordinator、<br/>TransferOverdueTimers、<br/>DispatchingNotices、DispatchingRegistry、<br/>DispatchingSubscriptions"]
+        Domain["Domain<br/>Transport、TransportQueue、AgvLedger、AgvDispatch、<br/>AgvCharging、AgvAssigner、UrgentReassignment、<br/>Unassignable、UnassignableNotices、ParkingPlanner、<br/>ChargingPortSelector、DispatchingListings、PathDistance、<br/>AgvApproachRules、AgvApproachBook"]
         Repo["Infrastructure<br/>DispatchingDatabase、DbDispatchingRegistryRepository"]
     end
 
@@ -29,6 +30,8 @@ flowchart LR
 
     Planning -->|"IDispatchingService"| Contracts
     Holders -->|"IDispatchingService"| Contracts
+    HostLinkA -->|"IDispatchingService、IAgvApproaches"| Contracts
+    Contracts -.イベント（ApproachEnded など）.-> HostLinkA
     Equipment --> Contracts
     Api -->|"DispatchingService、IDispatchingRegistry"| Service
     Service -.実装.-> Contracts
@@ -52,6 +55,7 @@ flowchart LR
 | 協力者 | 受け持つこと |
 |---|---|
 | `ChargingCoordinator` | 充電ポートを探して向かわせる、なければ待たせて知らせる、空いた充電ポートを待っている AGV に回す |
+| `ApproachCoordinator` | 寄せておく頼み（空の AGV を1台、受け渡しパネルの手前のパネルへ寄せる）。寄せた AGV を使えなくなったら（搬送を割り当てた、充電、異常、オートでなくなった、運転の停止、寄せた先にいなくなった）、頼んだ側へ知らせる |
 | `TransferOverdueTimers` | 受け渡しが終わらないと知らせるタイマー（搬送ごとに作り直し、番号で古いものを見分ける） |
 | `DispatchingNotices` | イベントにメタデータ（相関 ID、時刻）を付けて公開する |
 | `DispatchingQueries` | 公開中のマップと、移動コストの読み方（協力者で共通） |
@@ -62,12 +66,13 @@ flowchart LR
 |---|---|---|
 | 窓口 | `IDispatchingService` | 搬送を頼む（`RequestTransportAsync`、`RequestTransportFromAgvAsync`）、取りやめる（`CancelTransportAsync`、`CancelAsync`）、受け渡しの完了を伝える（`ReportTransferCompletedAsync`）、許可を出してよいか（`TransferReadinessOf`）、運転状態（`IsRunning`）、距離の見積もり（`EstimateDistanceAsync`） |
 | 窓口 | `IDispatchingRegistry` | AGV の種類の充電の値、充電の既定値、AGV の種類とキャリアの種類の登録（DB に残す） |
+| 窓口 | `IAgvApproaches` | 寄せておく頼み（docs/domain.md「段階2の中身」の「先回り」。上位との連携が使う）：いま頼めば寄せる AGV が動く時間の見積もり（`EstimateApproachAsync`）、空の AGV を1台寄せる（`RequestApproachAsync`）、取りやめる（`CancelApproachAsync`）。頼みは `ApproachOrder`（要求元、近くへ寄せる受け渡しパネル、キャリアの種類）、答えは `ApproachStarted`（番号 `ApproachId`、寄せる AGV、寄せる先、選んだわけ）か `ApproachNotStarted`（わけ `ApproachRefusal`）。配車は、何のために寄せるかを知りません |
 | 頼みの形 | `TransportOrder`、`AgvTransportOrder` | 受け渡しパネルからの搬送と、ものを積んだまま止まった AGV からの搬送 |
 | 値の型 | `TransportId`、`CarrierTypeId`、`TransportPriority`（`First`、`Rank(n)`、`Unranked`）、`TransportPriorityOrder`、`TravelDistance`、`DistanceStart`、`ChargePercent` | 作るときに検証します |
 | 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
 | 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
 
-公開するイベント（`DispatchingEvents.cs`）は、次の16個です。
+公開するイベントは、次の17個です（`DispatchingEvents.cs` の16個と、`AgvApproaches.cs` の `ApproachEnded`）。
 
 | イベント | いつ |
 |---|---|
@@ -87,6 +92,7 @@ flowchart LR
 | `LoadedAgvWaitingForCharge` | ものを積んだまま止まった AGV が、充電を先にして、積んだまま充電を待つ（待ちはじめに1回） |
 | `NoParkingSpace` | 停止にしたとき、止める先が空いていなかった |
 | `OperationStarted` | 運転状態がスタートになった |
+| `ApproachEnded` | 寄せておく頼みが、配車の側のわけで終わった（要求元、寄せていた AGV、わけ `ApproachEndReason`：搬送に譲った、充電、AGV を使えない、運転の停止、寄せた先にいなくなった。頼んだ側の取りやめでは出さない。上位との連携が、寄せ直すかを決める。2026-12-14） |
 
 購読するイベントは、交通整理の9個です（`Application/Subscriptions.cs` に明示）：`AgvArrived`、`CarrierLowered`、`CarrierRaised`、`AgvStopped`、`AgvResumed`、`AgvFaulted`、`AgvPositionResetCompleted`、`AgvBatteryChanged`、`ChargingPortReleased`。
 
@@ -118,7 +124,17 @@ flowchart LR
         U15(["AGV を登録する・外す、<br/>キャリアと充電の値を変える"])
         U16(["コントロールステータスを切り替える"])
         U17(["停止中だけマップを公開させる"])
+        U18(["空の AGV を1台、受け渡しパネルの<br/>手前のパネルへ寄せておく（見積もり、頼み、取りやめ）"])
+        U19(["寄せた AGV を使えなくなったら知らせる<br/>（搬送に譲った、充電、運転の停止など）"])
     end
+
+    HostLinkU["上位との連携<br/>（段階2の先回り）"]
+    HostLinkU --> U1
+    HostLinkU --> U3
+    HostLinkU --> U18
+    U4 -.extend.-> U19
+    U10 -.extend.-> U19
+    U11 -.extend.-> U19
 
     PlanningA --> U1
     PlanningA --> U2
@@ -367,9 +383,21 @@ classDiagram
 | `_agvs`（`AgvLedger`） | AGV ごとの `AgvDispatch`（キャリアの種類、充電、割り当てている搬送、積んだままか）と、そのものを積んだ搬送と、積んだまま止まっている AGV（取りやめで積んだまま止まった、一部だけ降ろして完了した）。積んでいない AGV と、外した AGV を指す覚えは残さない |
 | `_unassignableNoticed`（`UnassignableNotices`） | 運べる AGV がいないと知らせた搬送と、そのわけ |
 | `_transferTimers`（`TransferOverdueTimers`） | 受け渡しが終わらないと知らせるタイマー |
+| `_approaches`（`ApproachCoordinator` の中の `AgvApproachBook`） | 続いている寄せておく頼み（番号、頼み、寄せる AGV、寄せる先、着いたか）。1台の AGV は、同時に1つの頼みでだけ寄せる |
 | `_running`、`_mapPublications` | 運転状態と、公開中のマップの数 |
 
-再起動すると、これらはなくなります。AGV の登録（DB）は組み立てが読み直して `RegisterAgv` で渡し、搬送は頼んだ側が頼み直します。
+再起動すると、これらはなくなります。AGV の登録（DB）は組み立てが読み直して `RegisterAgv` で渡し、搬送は頼んだ側が頼み直します。寄せておく頼みは、頼み直しません（先回りは、やり直さない）。
+
+### 寄せておく頼み（先回り）
+
+docs/domain.md「段階2の中身」の「先回り」と「先回りで作ったもの」（仮に決めたものは、そこと docs/open-issues.md の C11）。
+
+- **寄せる先** は、受け渡しパネルに隣り合う通常パネルです（`AgvApproachRules.SpotOf`。受け渡しパネルは、ふさぎません）。選べなければ、寄せません。
+- **寄せる AGV** は、搬送の割り当ての候補（`AgvDispatch.CandidateFrom`）のうち、搬送を割り当ててよく、ものを積んでおらず、キャリアの種類が合い、ほかへ寄せていないもので、寄せる先に一番近い1台です（`AgvApproachRules.Choose`。近さが同じなら、搬送の割り当てと同じ順）。いなければ、待たずに断ります（頼んだ側が、頼み直します）。
+- 走らせるのは、交通整理のふつうの移動（`ITrafficService.MoveAgvAsync`。搬送のない移動）です。**走行の安全は、今までどおりパネルの予約で守ります。** 交通整理には「搬送がある」と知らせないので、寄せた AGV が通り道を塞いだら、交通整理が待機パネルへどかします。
+- **寄せた AGV は、割り当ての候補のまま** です。寄せる先へ走っている途中でも、空いているものとして候補にします（`CandidateFrom` の `approaching`）。搬送を割り当てたら、寄せは終わりで、行き先は、交通整理が、渡した区間を走り終えたところから搬送元へ変えます（急ぎの搬送への付け替えと同じ）。
+- 寄せは、搬送を割り当てた、充電が要るようになった、異常になった、オートでなくなった、運転を停止にした、で終わり、`ApproachEnded` で知らせます。登録から外した AGV と、寄せ終えたのに寄せた先にいない AGV（どかされた）は、知らせが来ないので、次に寄せておく頼みを見直すとき（割り当てのやり直し、見積もり、頼み、取りやめ）に気づいて終えます（`ApproachCoordinator.EndLostAsync`）。緊急停止では、終えません。
+- 頼んだ側の取りやめでは、寄せている途中の AGV を止めます（`StopAgvAsync`。渡した区間を走り終えたところで止まる）。寄せ終えた AGV は、動かしません。
 
 ### タイマー
 
@@ -478,6 +506,7 @@ dotnet test --project tests/FlowHub.Dispatching.Tests
 | `DispatchingServiceTests` | 窓口を通した流れ（交通整理の偽物 `FakeTraffic` と、イベントを記録する偽物を使う） |
 | `DispatchingParkingTests`、`DispatchingChargingPortTests`、`DispatchingSpecialTransferTests`、`DispatchingDistanceTests` | 複数台での停止、充電ポートの取り合い、特殊消耗品受け渡しパネル、距離の見積もり（`FakeFleetTraffic` を使う） |
 | `DispatchingSubscriptionsTests` | 交通整理のイベントの購読 |
+| `AgvApproachRulesTests`、`DispatchingApproachTests` | 寄せておく頼み（寄せる先のパネル、寄せる AGV の選び方、見積もり、同じ頼みは2台めを寄せない、寄せている AGV への搬送の割り当て、取りやめ、充電・異常・オートでなくなった・運転の停止・どかされた・登録から外した、で終わること） |
 | `DispatchingRegistryTests` | DB に残す登録（メモリ上の SQLite） |
 
 - Domain のテストは、偽物を使わずに型と関数を直接呼びます。
