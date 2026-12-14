@@ -9,7 +9,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位との連携の窓口（ワークの段階2）の先回りと、時間の実績（docs/domain.md「ワークの段階」の「段階2の中身」の「先回り」「見える化」）。
+/// 上位との連携の窓口（ワークのコネクテッド）の先回りと、時間の実績（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」「見える化」）。
 /// ワークの管理は本物（DB に残さない）、配車（搬送と、寄せておく頼み）と上位は代わり。加工は、どれも 10 分。寄せる AGV が動く時間は 60 秒。
 /// </summary>
 public class HostWorkLinkPrepositionTests
@@ -22,7 +22,7 @@ public class HostWorkLinkPrepositionTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static Task<HostLinkSite> Stage2Async() => HostLinkSite.CreateAsync(Token, mode: HostLinkMode.Stage2);
+    private static Task<HostLinkSite> ConnectedAsync() => HostLinkSite.CreateAsync(Token, mode: HostLinkMode.Connected);
 
     private static IReadOnlyList<HostPrepositionChanged> Changes(HostLinkSite site) => [.. site.Bus.Published.OfType<HostPrepositionChanged>()];
 
@@ -92,7 +92,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 実績が3回に足りないあいだは見積もらず先回りしない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
 
         await ProcessOnceAsync(site, new WorkId("W-1"));
         await ProcessOnceAsync(site, new WorkId("W-2"));
@@ -110,7 +110,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 実績が3回たまったら4回めの加工の終わる見込みの前にAGVを寄せ積む頼みが来たら役目を終える()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         var expected = await StartFourthAsync(site);
 
         // 見込みは、降ろし終えた時刻 ＋ 直近の実績の真ん中の値（10 分）
@@ -152,7 +152,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 見込みの時刻を5分過ぎても積む頼みが来なければ先回りをやめる()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         var (approach, _) = Assert.Single(site.Approaches.Requests);
@@ -172,7 +172,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task その装置から積む頼みがもうあれば寄せない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
 
         // 加工が終わる前に、上位が積む頼みを出した（終わるまで待たせる）
@@ -186,7 +186,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task もう積み終えた頼みはその装置から積む頼みに数えず次の加工には先回りする()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, Processing);
         await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token);
@@ -208,7 +208,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 寄せられるAGVがいなければ見込みの時刻までは見直し空いたら寄せる()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         site.Approaches.Estimate = new ApproachUnavailable(ApproachRefusal.NoFreeAgv);
         await StartFourthAsync(site);
 
@@ -226,7 +226,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 見込みの時刻までに寄せられなければ先回りしない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         site.Approaches.Estimate = new ApproachUnavailable(ApproachRefusal.NoFreeAgv);
         await StartFourthAsync(site);
 
@@ -241,7 +241,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 見積もりでは寄せられたのに頼んだら寄せられなかったときも見直す()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         site.Approaches.Refusals.Add(ApproachRefusal.NoFreeAgv);
         await StartFourthAsync(site);
 
@@ -259,7 +259,7 @@ public class HostWorkLinkPrepositionTests
     [InlineData(ApproachEndReason.AgvUnavailable)]
     public async Task 寄せたAGVを配車が使えなくなったら見込みの時刻までは寄せ直す(ApproachEndReason reason)
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         var expected = await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         var (first, _) = Assert.Single(site.Approaches.Requests);
@@ -277,7 +277,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 寄せたAGVがどかされたら寄せ直さない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         var (approach, _) = Assert.Single(site.Approaches.Requests);
@@ -293,7 +293,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 運転を停止にしたら先回りをやめスタートしてもやり直さない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         var (approach, _) = Assert.Single(site.Approaches.Requests);
@@ -314,7 +314,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 寄せる前に加工が終わったら寄せない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
 
         await AdvanceAsync(site, TimeSpan.FromMinutes(5));
@@ -329,7 +329,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 加工中のワークを人が取り除いたら先回りをやめ実績にも数えない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         var (approach, _) = Assert.Single(site.Approaches.Requests);
@@ -345,7 +345,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 寄せておく頼みに失敗したらその加工の先回りをやめる()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         site.Approaches.FailRequests = true;
         await StartFourthAsync(site);
 
@@ -361,7 +361,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 加工が終わってからAGVが積み終えるまでを待ち時間の実績に数えて残す()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         var w1 = new WorkId("W-1");
 
         await ProcessOnceAsync(site, w1);
@@ -376,7 +376,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 再起動しても実績は残り加工中だったワークは実績に数えず先回りはやり直さない()
     {
-        var site = await Stage2Async();
+        var site = await ConnectedAsync();
         await StartFourthAsync(site);
         await AdvanceAsync(site, TimeSpan.FromSeconds(540));
         Assert.Single(site.Approaches.Requests);
@@ -396,7 +396,7 @@ public class HostWorkLinkPrepositionTests
     }
 
     [Fact]
-    public async Task 段階1では時間の実績も先回りも持たない()
+    public async Task スタンダードでは時間の実績も先回りも持たない()
     {
         using var site = await HostLinkSite.CreateAsync(Token);
 

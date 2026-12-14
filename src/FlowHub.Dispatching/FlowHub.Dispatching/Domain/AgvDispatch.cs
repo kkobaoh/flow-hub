@@ -84,7 +84,7 @@ internal sealed class AgvDispatch
     /// <inheritdoc cref="CandidateFrom(AgvView)"/>
     /// <param name="view">交通整理が持つ、その AGV の今の様子。</param>
     /// <param name="approaching">
-    /// 寄せておく頼みで、寄せる先へ向かっている途中か（docs/domain.md「段階2の中身」の「先回り」）。向かっている途中なら、走っていても空いているものとする
+    /// 寄せておく頼みで、寄せる先へ向かっている途中か（docs/domain.md「コネクテッドの中身」の「先回り」）。向かっている途中なら、走っていても空いているものとする
     /// （先回りは、いつでも搬送に譲る。行き先は、交通整理が、渡した区間を走り終えたところから変える）。
     /// </param>
     public AgvCandidate? CandidateFrom(AgvView view, bool approaching)

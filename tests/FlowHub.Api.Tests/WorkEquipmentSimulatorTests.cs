@@ -288,7 +288,7 @@ public class WorkEquipmentSimulatorTests
 
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
 
-        // このシステムが加工を頼む現場（連携しない）では、加工のリクエストを受けるまで、加工を始めない
+        // このシステムが加工を頼む現場（インテグレーテッド）では、加工のリクエストを受けるまで、加工を始めない
         string[] expected = hostDirectsProcessing ? ["finished FR0001 W-1"] : [];
         Assert.Equal(expected, signals.Received);
         Assert.Empty(ledger.Works()); // 上位と連携する現場では、装置の知らせで、ワークの記録を変えない

@@ -3,7 +3,7 @@ using FlowHub.HostLink.Domain;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 段階2の先回りの判断の表（docs/domain.md「段階2の中身」の「先回り」）：寄せ始める時刻、寄せるか寄せないか、やめるか。
+/// コネクテッドの先回りの判断の表（docs/domain.md「コネクテッドの中身」の「先回り」）：寄せ始める時刻、寄せるか寄せないか、やめるか。
 /// 加工が終わる見込みは 10:00、やめるまでは 5 分、見直す間隔は 10 秒。
 /// </summary>
 public sealed class HostPrepositionRulesTests

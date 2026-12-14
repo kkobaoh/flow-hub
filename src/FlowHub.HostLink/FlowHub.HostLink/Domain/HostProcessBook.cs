@@ -95,7 +95,7 @@ internal abstract record HostPickup
 /// <summary>加工中のワークの、終わる見込み。</summary>
 internal sealed record HostProcessForecast(DeviceSerialNumber Device, WorkId Work, DateTimeOffset StartedAt, DateTimeOffset ExpectedAt);
 
-/// <summary>加工の時間と待ち時間の実績の決まり（docs/domain.md「段階2の中身」）。副作用のない計算。</summary>
+/// <summary>加工の時間と待ち時間の実績の決まり（docs/domain.md「コネクテッドの中身」）。副作用のない計算。</summary>
 internal static class HostProcessRules
 {
     /// <summary>装置ごとに覚える、加工の時間の実績の回数（直近 5 回）。</summary>
@@ -154,7 +154,7 @@ internal static class HostProcessRules
 }
 
 /// <summary>
-/// 装置ごとの、加工の様子（いつ始まったか、いつ終わったか）と、時間の実績（加工の時間の直近 5 回、取りに来るまで待った時間）の覚え（段階2）。
+/// 装置ごとの、加工の様子（いつ始まったか、いつ終わったか）と、時間の実績（加工の時間の直近 5 回、取りに来るまで待った時間）の覚え（コネクテッド）。
 /// </summary>
 /// <remarks>
 /// <para>ロックは持たない。上位との連携の窓口が、ロックの中で使う。</para>

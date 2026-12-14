@@ -8,7 +8,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Application;
 
-/// <summary>加工の時間と、取りに来るまで待った時間の実績を残す先（段階2）。</summary>
+/// <summary>加工の時間と、取りに来るまで待った時間の実績を残す先（コネクテッド）。</summary>
 internal interface IHostProcessRepository
 {
     /// <summary>残してある実績を読む。待った時間は、<paramref name="waitsSince"/> からあとに積み終えたものと、装置ごとの直近の1件。</summary>
@@ -31,7 +31,7 @@ internal sealed record HostProcessRecords(IReadOnlyList<HostProcessRun> Runs, IR
 }
 
 /// <summary>
-/// 段階2の先回り（docs/domain.md「ワークの段階」の「段階2の中身」の「先回り」）と、時間の実績。装置ごとの加工の時間の実績から、加工が終わる時刻を見積もり、
+/// コネクテッドの先回り（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）と、時間の実績。装置ごとの加工の時間の実績から、加工が終わる時刻を見積もり、
 /// 見込みの時刻から AGV が動く時間ぶん前に、配車へ「寄せておいて」と頼む。その装置から積む頼みが来たら役目を終え、見込みの時刻を決まった時間過ぎても
 /// 来なければ、やめる。判断は Domain（<see cref="HostPrepositionRules"/>、<see cref="HostProcessBook"/>）。ここは、覚えを進めて、決めたことを実行する。
 /// </summary>

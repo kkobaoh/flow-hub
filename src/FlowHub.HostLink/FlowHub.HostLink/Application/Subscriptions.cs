@@ -29,7 +29,7 @@ public static class HostLinkSubscriptions
         subscriptions.Subscribe(() => new HostTransportUnassignableSubscriber(service));
         subscriptions.Subscribe(() => new HostTransferOverdueSubscriber(service));
         subscriptions.Subscribe(() => new HostOperationStartedSubscriber(service));
-        subscriptions.Subscribe(() => new HostApproachEndedSubscriber(service)); // 先回りで寄せた AGV を、配車が使えなくなった（段階2）
+        subscriptions.Subscribe(() => new HostApproachEndedSubscriber(service)); // 先回りで寄せた AGV を、配車が使えなくなった（コネクテッド）
 
         // 交通整理から（AGV の警報）
         subscriptions.Subscribe(() => new HostAgvFaultedSubscriber(service));

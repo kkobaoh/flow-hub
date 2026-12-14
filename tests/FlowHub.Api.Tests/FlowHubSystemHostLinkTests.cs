@@ -5,8 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 組み立てのテスト：上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
-/// 読めない値と、まだ作っていない段階は、既定で動かさずに、起動を止めて知らせる。
+/// 組み立てのテスト：上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// 読めない値と、まだ作っていないモードは、既定で動かさずに、起動を止めて知らせる。
 /// </summary>
 public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 {
@@ -22,11 +22,11 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     }
 
     [Theory]
-    [InlineData("HostLink:ConsumableMode", null, "Stage1")]
-    [InlineData("HostLink:ConsumableMode", "NotLinked", "Stage2")]
-    public async Task まだ作っていない段階を選ぶと起動を止めてわけを知らせる(string key, string? work, string? consumable)
+    [InlineData("HostLink:ConsumableMode", null, "Standard")]
+    [InlineData("HostLink:ConsumableMode", "Integrated", "Connected")]
+    public async Task まだ作っていないモードを選ぶと起動を止めてわけを知らせる(string key, string? work, string? consumable)
     {
-        var written = work is null or "NotLinked" ? consumable! : work;
+        var written = work is null or "Integrated" ? consumable! : work;
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             FlowHubSystem.StartAsync(Settings(work, consumable), TimeProvider.System, _loggerFactory, Token));
@@ -41,13 +41,17 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     }
 
     [Theory]
-    [InlineData("HostLink:WorkMode", "Stage", null)]
+    [InlineData("HostLink:WorkMode", "Stand", null)]
     [InlineData("HostLink:WorkMode", "", null)]
     [InlineData("HostLink:ConsumableMode", null, "MES")]
-    [InlineData("HostLink:ConsumableMode", "NotLinked", "1")]
-    public async Task 読めない値でも連携しないとして動かさずに起動を止めてわけを知らせる(string key, string? work, string? consumable)
+    [InlineData("HostLink:ConsumableMode", "Integrated", "1")]
+    [InlineData("HostLink:WorkMode", "NotLinked", null)] // 古い値（2026-12-15 に名前を変えた）は、読み替えない
+    [InlineData("HostLink:WorkMode", "Stage1", null)]
+    [InlineData("HostLink:WorkMode", "stage2", null)]
+    [InlineData("HostLink:ConsumableMode", null, "NotLinked")]
+    public async Task 読めない値でもインテグレーテッドとして動かさずに起動を止めてわけを知らせる(string key, string? work, string? consumable)
     {
-        var written = work is null or "NotLinked" ? consumable! : work;
+        var written = work is null or "Integrated" ? consumable! : work;
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             FlowHubSystem.StartAsync(Settings(work, consumable), TimeProvider.System, _loggerFactory, Token));
@@ -65,7 +69,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     public async Task ワークと消耗品のどちらも誤っていればどちらのわけも知らせる()
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            FlowHubSystem.StartAsync(Settings("Stage3", "auto"), TimeProvider.System, _loggerFactory, Token));
+            FlowHubSystem.StartAsync(Settings("Standard2", "auto"), TimeProvider.System, _loggerFactory, Token));
 
         Assert.Contains("HostLink:WorkMode", exception.Message, StringComparison.Ordinal);
         Assert.Contains("HostLink:ConsumableMode", exception.Message, StringComparison.Ordinal);
@@ -75,9 +79,9 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 
     [Theory]
     [InlineData(null, null)]
-    [InlineData("NotLinked", "NotLinked")]
-    [InlineData("notlinked", null)]
-    public async Task 連携しないなら起動する(string? work, string? consumable)
+    [InlineData("Integrated", "Integrated")]
+    [InlineData("integrated", null)]
+    public async Task インテグレーテッドなら起動する(string? work, string? consumable)
     {
         _system = await FlowHubSystem.StartAsync(Settings(work, consumable), TimeProvider.System, _loggerFactory, Token);
 
@@ -86,13 +90,13 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 
     // ---- 上位との通信の設定（報告を送る先の上位の URL、窓口を守るキー） ----
 
-    private FlowHubSettings Stage1Settings(string? hostUrl, string? apiKey, bool simulatedHost = false)
+    private FlowHubSettings StandardSettings(string? hostUrl, string? apiKey, bool simulatedHost = false)
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
         configuration["Database:SqliteDirectory"] = _directory;
         configuration["Identity:SetupPassword"] = "test-only-setup-password";
-        configuration["HostLink:WorkMode"] = "Stage1";
+        configuration["HostLink:WorkMode"] = "Standard";
         configuration["HostLink:HostUrl"] = hostUrl;
         configuration["HostLink:ApiKey"] = apiKey;
         configuration["HostLink:ReportRetryAfter"] = "00:00:00.200";
@@ -109,10 +113,10 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     [InlineData("mes.example/flowhub", "secret-key", "HostLink:HostUrl の「mes.example/flowhub」は読めません")]
     [InlineData("http://mes.example/flowhub", null, "HostLink:ApiKey がありません")]
     [InlineData("http://mes.example/flowhub", " ", "HostLink:ApiKey がありません")]
-    public async Task 段階1を選んだのに上位のURLかキーがなければ何も始めずに起動を止めてわけを知らせる(string? hostUrl, string? apiKey, string problem)
+    public async Task スタンダードを選んだのに上位のURLかキーがなければ何も始めずに起動を止めてわけを知らせる(string? hostUrl, string? apiKey, string problem)
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            FlowHubSystem.StartAsync(Stage1Settings(hostUrl, apiKey), TimeProvider.System, _loggerFactory, Token));
+            FlowHubSystem.StartAsync(StandardSettings(hostUrl, apiKey), TimeProvider.System, _loggerFactory, Token));
 
         Assert.Contains(problem, exception.Message, StringComparison.Ordinal);
         Assert.Contains(_logs.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains(problem, StringComparison.Ordinal));
@@ -166,10 +170,10 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         new(FlowHub.BuildingBlocks.Contracts.EventMetadata.Start($"agv:{agv}", TimeProvider.System), new FlowHub.Traffic.Contracts.AgvSerialNumber(agv));
 
     [Fact]
-    public async Task 段階1で上位のURLとキーがあれば起動し報告を上位のURLへ連番つきのJSONで送る()
+    public async Task スタンダードで上位のURLとキーがあれば起動し報告を上位のURLへ連番つきのJSONで送る()
     {
         await using var receiver = await HostReceiver.StartAsync();
-        _system = await FlowHubSystem.StartAsync(Stage1Settings(receiver.Url, "secret-key"), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(StandardSettings(receiver.Url, "secret-key"), TimeProvider.System, _loggerFactory, Token);
 
         // 交通整理の「異常になった」を、本物と同じ購読で受けて、警報として報告する
         await _system.Events.PublishAsync(Faulted("AG0001"), Token);
@@ -181,7 +185,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         Assert.Equal([1L, 2L], receiver.Received.Select(r => r["sequence"]!.GetValue<long>()));
         Assert.All(receiver.Received, r => Assert.Equal(("alarm", "agvError"), (r["type"]!.GetValue<string>(), r["alarm"]!.GetValue<string>())));
         Assert.Contains("AG0001", receiver.Received[0]["detail"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("stage1", "notLinked", "connected"), _system.ReadHostLink().ToStatus());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("standard", "integrated", "connected"), _system.ReadHostLink().ToStatus());
     }
 
     [Fact]
@@ -189,7 +193,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     {
         await using var receiver = await HostReceiver.StartAsync();
         receiver.Status = 503;
-        _system = await FlowHubSystem.StartAsync(Stage1Settings(receiver.Url, "secret-key"), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(StandardSettings(receiver.Url, "secret-key"), TimeProvider.System, _loggerFactory, Token);
         var system = _system;
 
         await system.Events.PublishAsync(Faulted("AG0001"), Token);
@@ -208,7 +212,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     [Fact]
     public async Task 上位からの窓口はキーが合えば答え合わなければ401で断ってログと画面で知らせる()
     {
-        _system = await FlowHubSystem.StartAsync(Stage1Settings(null, "secret-key", simulatedHost: true), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(StandardSettings(null, "secret-key", simulatedHost: true), TimeProvider.System, _loggerFactory, Token);
         var client = await ServeAsync(_system);
 
         using var withKey = new HttpRequestMessage(HttpMethod.Get, new Uri("/host/status", UriKind.Relative));
@@ -231,7 +235,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     [Fact]
     public async Task 仮の上位を使いキーがなければ上位からの窓口はすべて断る()
     {
-        _system = await FlowHubSystem.StartAsync(Stage1Settings(null, null, simulatedHost: true), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(StandardSettings(null, null, simulatedHost: true), TimeProvider.System, _loggerFactory, Token);
         var client = await ServeAsync(_system);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/host/status", UriKind.Relative));
@@ -242,7 +246,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 連携しないときの上位からの窓口はキーが合っても連携していないと断る()
+    public async Task インテグレーテッドのときの上位からの窓口はキーが合っても連携していないと断る()
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
@@ -258,13 +262,13 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
 
         Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("""{"result":"refused","reason":"notLinked"}""", await response.Content.ReadAsStringAsync(Token));
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("notLinked", "notLinked", "notLinked"), _system.ReadHostLink().ToStatus());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkStatus("integrated", "integrated", "notLinked"), _system.ReadHostLink().ToStatus());
     }
 
     [Fact]
     public async Task 画面は今のモードと上位との通信の様子をHTTPとSignalRで読める()
     {
-        _system = await FlowHubSystem.StartAsync(Stage1Settings(null, null, simulatedHost: true), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(StandardSettings(null, null, simulatedHost: true), TimeProvider.System, _loggerFactory, Token);
         var system = _system;
         var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
         using var anonymous = new HttpClient();
@@ -277,17 +281,17 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         await using var screen = await ConnectHostLinkAsync(client, received);
 
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, notSignedIn.StatusCode); // ログインしていなければ読めない（運転状態と同じ）
-        Assert.Equal("""{"workMode":"stage1","consumableMode":"notLinked","hostConnection":"connected"}""", status.ToJsonString());
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(1, "stage1", "notLinked", "connected"), await received.NextAsync());
+        Assert.Equal("""{"workMode":"standard","consumableMode":"integrated","hostConnection":"connected"}""", status.ToJsonString());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(1, "standard", "integrated", "connected"), await received.NextAsync());
 
         // 仮の上位に届かなくすると、画面に「切れている」が届く。戻すと、「届いている」が届く
         host.Fail = true;
         await system.Events.PublishAsync(Faulted("AG0001"), Token);
         await system.AfterWorkAsync(Token);
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(2, "stage1", "notLinked", "disconnected"), await received.NextAsync());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(2, "standard", "integrated", "disconnected"), await received.NextAsync());
 
         host.Fail = false;
-        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(3, "stage1", "notLinked", "connected"), await received.NextAsync());
+        Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(3, "standard", "integrated", "connected"), await received.NextAsync());
     }
 
     /// <summary>画面のハブにつなぎ、上位システムとの連携の様子（<c>hostLink</c>）を受け取る。</summary>

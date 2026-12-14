@@ -84,13 +84,13 @@ internal sealed class HostLinkSite : IDisposable
     /// <summary>先回りの決めごと（5 分過ぎたらやめる、10 秒ごとに見直す、待った時間の記録は 30 日残す）。</summary>
     public static HostPrepositionSettings PrepositionSettings { get; } = new(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(10), TimeSpan.FromDays(30));
 
-    /// <summary>ワークの搬送のモード（段階1か段階2）。</summary>
+    /// <summary>ワークの搬送のモード（スタンダードかコネクテッド）。</summary>
     public HostLinkMode Mode { get; }
 
     /// <summary>上位との連携の窓口。</summary>
     public HostWorkLinkService Link { get; private set; } = null!;
 
-    public static Task<HostLinkSite> CreateAsync(CancellationToken cancellationToken, bool carriers = true, HostLinkMode mode = HostLinkMode.Stage1) =>
+    public static Task<HostLinkSite> CreateAsync(CancellationToken cancellationToken, bool carriers = true, HostLinkMode mode = HostLinkMode.Standard) =>
         CreateAsync(previous: null, carriers, mode, cancellationToken);
 
     /// <summary>

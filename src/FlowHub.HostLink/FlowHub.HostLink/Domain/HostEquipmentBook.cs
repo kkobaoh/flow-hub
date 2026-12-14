@@ -66,7 +66,7 @@ internal sealed record HostHeardEquipment(WorkAcceptor Place, HostAcceptance Acc
 internal sealed record HostBookChange(HostEquipmentBook Book, HostSignalResult Result, IReadOnlyList<HostHeardEquipment> Writes);
 
 /// <summary>
-/// 装置とローダーの知らせの覚え（ワークの段階2。副作用のない計算。docs/domain.md「ワークの段階」の「段階2の中身」）。
+/// 装置とローダーの知らせの覚え（ワークのコネクテッド。副作用のない計算。docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
 /// 変えるたびに、新しい覚えを返す（もとの覚えは変わらない）。
 /// </summary>
 internal sealed class HostEquipmentBook

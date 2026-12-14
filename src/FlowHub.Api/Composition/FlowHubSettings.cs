@@ -52,10 +52,10 @@ internal sealed record FlowHubSettings(
     /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間。</summary>
     public TimeoutSetting AgvContactLoss { get; init; } = TimeoutSetting.AgvContactLoss(null);
 
-    /// <summary>ワークの搬送の、上位システムとの連携のモード（書いていなければ、連携しない）。</summary>
+    /// <summary>ワークの搬送の、上位システムとの連携のモード（書いていなければ、インテグレーテッド）。</summary>
     public HostLinkModeSetting WorkHostLink { get; init; } = HostLinkModeSetting.Work(null);
 
-    /// <summary>消耗品の搬送の、上位システムとの連携のモード（書いていなければ、連携しない）。</summary>
+    /// <summary>消耗品の搬送の、上位システムとの連携のモード（書いていなければ、インテグレーテッド）。</summary>
     public HostLinkModeSetting ConsumableHostLink { get; init; } = HostLinkModeSetting.Consumable(null);
 
     /// <summary>上位へ届く前の報告を、ためておく上限の設定のキー（件数。既定 10,000 件）。</summary>
@@ -80,7 +80,7 @@ internal sealed record FlowHubSettings(
             ? new HostReportSettings(HostReportCapacity, HostReportRetry.Timeout, ExternalCallTimeout.Timeout, HostCheck.Timeout)
             : throw new ArgumentOutOfRangeException(nameof(HostReportCapacity), HostReportCapacity, $"{HostReportCapacityKey} は 1 以上にしてください。");
 
-    /// <summary>加工が終わる見込みの時刻を過ぎてから、先回りをやめるまでの時間（ワークの段階2）。</summary>
+    /// <summary>加工が終わる見込みの時刻を過ぎてから、先回りをやめるまでの時間（ワークのコネクテッド）。</summary>
     public TimeoutSetting HostPrepositionGiveUp { get; init; } = TimeoutSetting.HostPrepositionGiveUp(null);
 
     /// <summary>装置から取りに来るまで待った時間の記録を残す日数の設定のキー（既定 365 日）。</summary>

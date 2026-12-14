@@ -18,7 +18,7 @@ internal interface IHostCommandRepository
     Task SaveAsync(HostCommand command, CancellationToken cancellationToken);
 }
 
-/// <summary>装置とローダーの知らせの覚えを残す先（段階2）。</summary>
+/// <summary>装置とローダーの知らせの覚えを残す先（コネクテッド）。</summary>
 internal interface IHostEquipmentRepository
 {
     Task<IReadOnlyList<HostHeardEquipment>> LoadAsync(CancellationToken cancellationToken);
@@ -28,14 +28,14 @@ internal interface IHostEquipmentRepository
 }
 
 /// <summary>
-/// 上位との連携の窓口（ワークの段階1と段階2）。上位からの搬送の頼みを受けて配車へ頼み、取りやめと「物が外へ出た」の知らせを受け、
+/// 上位との連携の窓口（ワークのスタンダードとコネクテッド）。上位からの搬送の頼みを受けて配車へ頼み、取りやめと「物が外へ出た」の知らせを受け、
 /// 配車とワークの管理のイベントから、進み具合と所在の変化を、報告の帳面（<see cref="HostReportBook"/>）へ書く。
-/// docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」。
+/// docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」。
 /// </summary>
 /// <remarks>
 /// <para>受けるか断るかの判断は Domain（<see cref="HostTransportRules"/>）。この窓口は、ロックを取って今の様子を読み、決めたことを実行する。</para>
 /// <para>
-/// 段階2では、装置とローダーの知らせを受けるだけ受けて覚え（<see cref="HostEquipmentBook"/>）、搬送先の装置が受け入れできない頼みと、
+/// コネクテッドでは、装置とローダーの知らせを受けるだけ受けて覚え（<see cref="HostEquipmentBook"/>）、搬送先の装置が受け入れできない頼みと、
 /// 搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる（判断は <see cref="HostHoldRules"/>）。知らせだけでは物を運ばず、
 /// ワークの記録と所在も変えない。装置には指示を出さない。知らせの覚えは DB に残す。待たせている頼みは、再起動したら「中断した」と報告して終わりにする。
 /// </para>
@@ -65,7 +65,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>装置とローダーの知らせを受けて覚えるか（段階2）。段階1では、受けずに捨て、どの頼みも待たせない。</summary>
+    /// <summary>装置とローダーの知らせを受けて覚えるか（コネクテッド）。スタンダードでは、受けずに捨て、どの頼みも待たせない。</summary>
     private readonly bool _watching;
 
     /// <summary>受けた頼み（終わったものも。同じコマンド ID の頼みに、前の答えを返すため）。</summary>
@@ -74,7 +74,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>まだ終わっていない、配車へ頼んだ頼み（搬送ごと）。</summary>
     private readonly Dictionary<TransportId, HostCommandId> _active = [];
 
-    /// <summary>まだ終わっていない、待たせている頼み（まだ配車へ頼んでいない。段階2）。</summary>
+    /// <summary>まだ終わっていない、待たせている頼み（まだ配車へ頼んでいない。コネクテッド）。</summary>
     private readonly HashSet<HostCommandId> _held = [];
 
     private readonly HashSet<Guid> _handled = [];
@@ -86,7 +86,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>装置とローダーの知らせの覚え（変えるのは、ロックの中。読むだけなら、ロックを取らずに、この写しを読む）。</summary>
     private volatile HostEquipmentBook _book = HostEquipmentBook.Empty;
 
-    /// <summary>先回りと、時間の実績（段階2。ロックの中から呼ぶ）。</summary>
+    /// <summary>先回りと、時間の実績（コネクテッド。ロックの中から呼ぶ）。</summary>
     private readonly HostPrepositioning _prepositioning;
 
     /// <summary>先回りを見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる）。</summary>
@@ -99,7 +99,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     private Func<string, Exception, Task>? _onTimerFailure;
     private volatile bool _disposed;
 
-    /// <exception cref="ArgumentOutOfRangeException">ワークの搬送のモードが、段階1でも段階2でもないとき。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">ワークの搬送のモードが、スタンダードでもコネクテッドでもないとき。</exception>
     internal HostWorkLinkService(
         IHostCommandRepository repository,
         IHostEquipmentRepository equipmentRepository,
@@ -130,9 +130,9 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         _timeProvider = timeProvider;
         _watching = workMode switch
         {
-            HostLinkMode.Stage1 => false,
-            HostLinkMode.Stage2 => true,
-            _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "上位との連携の窓口を開けるのは、ワークの搬送のモードが段階1か段階2のときだけです。"),
+            HostLinkMode.Standard => false,
+            HostLinkMode.Connected => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "上位との連携の窓口を開けるのは、ワークの搬送のモードがスタンダードかコネクテッドのときだけです。"),
         };
     }
 
@@ -199,7 +199,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
     /// <summary>
     /// 残してある頼みと報告を読む（起動のとき）。配車の搬送は再起動で残らないので、終わっていなかった頼みは「中断した」と報告して終わりにする
-    /// （待たせていた頼みも同じ）。段階2では、装置とローダーの知らせの覚えも読む（押さえていた「受け入れできる」の知らせは、まだ使っていないに戻る）。
+    /// （待たせていた頼みも同じ）。コネクテッドでは、装置とローダーの知らせの覚えも読む（押さえていた「受け入れできる」の知らせは、まだ使っていないに戻る）。
     /// </summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
@@ -275,7 +275,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
     /// <summary>
     /// 受けて運ぶ（ロックの中で）：知らない ID なら記録を作り、配車へ頼み、受けた頼みを残す。
-    /// 段階2で、搬送元の装置の加工が終わっていないか、搬送先の装置が受け入れできなければ、配車へ頼まずに待たせる（<see cref="HostHoldRules"/>）。
+    /// コネクテッドで、搬送元の装置の加工が終わっていないか、搬送先の装置が受け入れできなければ、配車へ頼まずに待たせる（<see cref="HostHoldRules"/>）。
     /// </summary>
     private async Task<HostRequestAccepted> CarryAsync(
         HostWorkTransportRequest request, HostTransportPlan plan, WorkRecord? record, DateTimeOffset now, List<HostReportContent> reports, CancellationToken cancellationToken)
@@ -507,19 +507,19 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         _activeSnapshot.Where(c => c.Dispatch is HostDispatch.Requested).ToDictionary(c => ((HostDispatch.Requested)c.Dispatch).Transport, c => c.Work);
 
     /// <summary>
-    /// 待たせている頼み（段階2：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない。まだ配車へ頼んでいないので、配車の搬送の一覧にはない）。
+    /// 待たせている頼み（コネクテッド：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない。まだ配車へ頼んでいないので、配車の搬送の一覧にはない）。
     /// 受けた順。画面の搬送の一覧に、待っているわけを出すのに使う。
     /// </summary>
     public IReadOnlyList<HostTransportStatus> HeldBack() => [.. _activeSnapshot.Where(c => c.Dispatch is HostDispatch.Held).Select(StatusOf)];
 
     /// <summary>
-    /// 装置ごとの、加工が終わる見込みと待ち時間の実績、先回りで寄せている AGV（段階2の見える化）。段階1では、何も見ていない。
+    /// 装置ごとの、加工が終わる見込みと待ち時間の実績、先回りで寄せている AGV（コネクテッドの見える化）。スタンダードでは、何も見ていない。
     /// </summary>
     public HostTimingWatch TimingWatch() => _watching
         ? _prepositioning.Watch([.. _settings.DeviceSettings().Select(d => d.Device)])
         : HostTimingWatch.Nothing;
 
-    /// <summary>装置とローダーの知らせから覚えた様子（段階2の見える化）。段階1では、何も見ていない。</summary>
+    /// <summary>装置とローダーの知らせから覚えた様子（コネクテッドの見える化）。スタンダードでは、何も見ていない。</summary>
     public HostEquipmentWatch EquipmentWatch() => _watching
         ? HostEquipmentWatches.From(
             _book,
@@ -528,7 +528,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             _ledger.Works())
         : HostEquipmentWatch.Nothing;
 
-    // ---- 装置とローダーの知らせ（段階2。受けるだけ受けて覚える。ワークの記録と所在は変えない） ----
+    // ---- 装置とローダーの知らせ（コネクテッド。受けるだけ受けて覚える。ワークの記録と所在は変えない） ----
 
     public Task<HostSignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
     {
@@ -584,7 +584,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                 (false, _) => Task.FromResult(HostSignalResult.NotWorkEquipment),
                 (true, WorkIdRead { Id: var work }) => RecordSignaledWorkAsync(WorkAcceptor.Loader(loader), work, cancellationToken),
 
-                // 読めなかった ID は覚えない（仮の ID を付けるのは、ワークの記録を作るとき。段階2では、記録を作るのは上位の頼み）
+                // 読めなかった ID は覚えない（仮の ID を付けるのは、ワークの記録を作るとき。コネクテッドでは、記録を作るのは上位の頼み）
                 (true, WorkIdUnreadable) => ApplyAsync(_book.Hear(WorkAcceptor.Loader(loader)), cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(read), read, "知らない、読んだ ID です。"),
             },
@@ -626,7 +626,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     }
 
     /// <summary>
-    /// 装置かローダーの知らせを受ける。段階1では、受けずに捨てる。覚えたあと（重なった知らせでも）、待たせている頼みを見直す。
+    /// 装置かローダーの知らせを受ける。スタンダードでは、受けずに捨てる。覚えたあと（重なった知らせでも）、待たせている頼みを見直す。
     /// </summary>
     private async Task<HostSignalResult> OnSignalAsync(Func<Task<HostSignalResult>> record, CancellationToken cancellationToken)
     {
@@ -794,7 +794,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             cancellationToken);
 
     /// <summary>
-    /// ワークが動いたことを、装置とローダーの知らせの覚えに合わせる（段階2。ロックの中で）。
+    /// ワークが動いたことを、装置とローダーの知らせの覚えに合わせる（コネクテッド。ロックの中で）。
     /// 装置かローダーを離れたワークは、そこの知らせ（加工が終わった、入庫した）から外す。AGV が装置かローダーに降ろし終えたら、
     /// 「受け入れできる」の知らせを使い切る（その搬送が押さえていた知らせ。押さえていなければ、まだだれも押さえていない知らせ）。
     /// </summary>
@@ -1087,7 +1087,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         }
     }
 
-    // ---- 先回り（段階2） ----
+    // ---- 先回り（コネクテッド） ----
 
     /// <summary>
     /// その装置から積む上位の頼みが、もうあるか（待たせているものも。あれば、先回りしない）。もう積み終えた頼み（運んでいる途中）は、数えない。

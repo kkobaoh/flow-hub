@@ -20,12 +20,12 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 組み立てのテスト：ワークの搬送のモードが段階2（docs/domain.md「ワークの段階」の「段階2の中身」）。
-/// 段階1の動きに上乗せして、装置とローダーの知らせを、上位との連携が受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、
+/// 組み立てのテスト：ワークの搬送のモードがコネクテッド（docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
+/// スタンダードの動きに上乗せして、装置とローダーの知らせを、上位との連携が受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、
 /// 搬送元の装置の加工が終わっていない頼みを待たせる。上位は仮の上位、装置とローダーは仮の相手。
 /// 現場：ローダー LD0001（パネル L。そのままで入庫、フレームで出庫）、装置 AA0001（パネル D。そのまま → フレーム）。
 /// </summary>
-public sealed class FlowHubSystemWorkStage2Tests : FlowHubSystemTestBase
+public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
 {
     private static readonly PanelId L = new("L");
     private static readonly LoaderSerialNumber Ld1 = new("LD0001");
@@ -80,14 +80,14 @@ public sealed class FlowHubSystemWorkStage2Tests : FlowHubSystemTestBase
             where TEvent : IIntegrationEvent => Task.CompletedTask;
     }
 
-    /// <summary>段階2で起動する（上位は仮の上位。仮の装置の加工の時間は、渡した長さ）。</summary>
+    /// <summary>コネクテッドで起動する（上位は仮の上位。仮の装置の加工の時間は、渡した長さ）。</summary>
     private async Task<FlowHubSystem> StartAsync(string processingDelay = "00:01:00", string? consumableMode = null)
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
         configuration["Database:SqliteDirectory"] = _directory;
         configuration["Identity:SetupPassword"] = "test-only-setup-password";
-        configuration["HostLink:WorkMode"] = "Stage2";
+        configuration["HostLink:WorkMode"] = "Connected";
         configuration["HostLink:ConsumableMode"] = consumableMode;
         configuration["Simulator:DeviceTransferDelay"] = "00:00:00.050";
         configuration["Simulator:WorkProcessingDelay"] = processingDelay;
@@ -98,7 +98,7 @@ public sealed class FlowHubSystemWorkStage2Tests : FlowHubSystemTestBase
 
     private static WorkHostLinkPart.Linked LinkedOf(FlowHubSystem system) => Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink);
 
-    /// <summary>画面へ送る、段階2の見える化の今の様子。</summary>
+    /// <summary>画面へ送る、コネクテッドの見える化の今の様子。</summary>
     private static WorkWatchSnapshot WatchOf(FlowHubSystem system) => system.WorkHostLink.Watch().ToSnapshot(1);
 
     /// <summary>その頼みの、上位の問い合わせに答える今の様子（終わっていれば null）。</summary>
@@ -139,16 +139,16 @@ public sealed class FlowHubSystemWorkStage2Tests : FlowHubSystemTestBase
         [.. LinkedOf(system).SimulatedHost.Received.Select(r => r.Content).OfType<HostTransportProgressReport>().Where(p => p.Command == command)];
 
     [Fact]
-    public async Task ワークの段階2を選ぶと段階1と同じに上位との連携を組み込み装置とローダーの知らせを上位との連携が受けて覚える()
+    public async Task ワークのコネクテッドを選ぶとスタンダードと同じに上位との連携を組み込み装置とローダーの知らせを上位との連携が受けて覚える()
     {
         await SeedSiteAsync();
 
         var system = await StartAsync();
 
         Assert.IsType<WorkPlanningPart.LeftToHost>(system.WorkPlanning);
-        Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning); // 消耗品は、連携しないのまま（2つの設定は独立）
-        Assert.False(system.WorkHostLink.HostRoleOnScreen); // 画面の出し分けは、段階1と同じ
-        Assert.Equal(new HostLinkStatus("stage2", "notLinked", "connected"), system.ReadHostLink().ToStatus());
+        Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning); // 消耗品は、インテグレーテッドのまま（2つの設定は独立）
+        Assert.False(system.WorkHostLink.HostRoleOnScreen); // 画面の出し分けは、スタンダードと同じ
+        Assert.Equal(new HostLinkStatus("connected", "integrated", "connected"), system.ReadHostLink().ToStatus());
         Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("HostLink:", StringComparison.Ordinal));
 
         // 仮の装置とローダーの、起動したときの「受け入れできる」は、ワークの記録へは渡さず、上位との連携が覚える
@@ -159,11 +159,11 @@ public sealed class FlowHubSystemWorkStage2Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 消耗品の段階2はまだ選べず起動を止める()
+    public async Task 消耗品のコネクテッドはまだ選べず起動を止める()
     {
         await SeedSiteAsync();
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(consumableMode: "Stage2"));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(consumableMode: "Connected"));
 
         Assert.Contains("HostLink:ConsumableMode", exception.Message, StringComparison.Ordinal);
         Assert.Contains("まだ作っていない", exception.Message, StringComparison.Ordinal);

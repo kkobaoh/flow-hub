@@ -28,7 +28,7 @@ public static class HostLinkDatabase
     /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
     /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったこと、頼みを待たせたわけを知らせる。</param>
     /// <param name="workMode">
-    /// ワークの搬送のモード（段階1か段階2）。段階2なら、装置とローダーの知らせを受けて覚え、残してある覚えを読む。段階1なら、知らせを受けず、残っている覚えも読まない。
+    /// ワークの搬送のモード（スタンダードかコネクテッド）。コネクテッドなら、装置とローダーの知らせを受けて覚え、残してある覚えを読む。スタンダードなら、知らせを受けず、残っている覚えも読まない。
     /// </param>
     public static async Task<HostWorkLinkService> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
@@ -174,7 +174,7 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
     };
 }
 
-/// <summary>装置とローダーの知らせの覚えを残す先（DB。段階2）。</summary>
+/// <summary>装置とローダーの知らせの覚えを残す先（DB。コネクテッド）。</summary>
 internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createContext) : IHostEquipmentRepository
 {
     public async Task<IReadOnlyList<HostHeardEquipment>> LoadAsync(CancellationToken cancellationToken)
@@ -219,7 +219,7 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
     }
 }
 
-/// <summary>加工の時間と、取りに来るまで待った時間の実績を残す先（DB。段階2）。</summary>
+/// <summary>加工の時間と、取りに来るまで待った時間の実績を残す先（DB。コネクテッド）。</summary>
 internal sealed class DbHostProcessRepository(Func<HostLinkDbContext> createContext) : IHostProcessRepository
 {
     public async Task<HostProcessRecords> LoadAsync(DateTimeOffset waitsSince, CancellationToken cancellationToken)

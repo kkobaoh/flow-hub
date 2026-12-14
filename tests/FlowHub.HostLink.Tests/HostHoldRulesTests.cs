@@ -8,8 +8,8 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// ワークの段階2：装置とローダーの知らせの覚え（<see cref="HostEquipmentBook"/>）と、頼みを待たせるか運ぶかの判断（<see cref="HostHoldRules"/>）。
-/// 副作用のない計算なので、表で確かめる（docs/domain.md「ワークの段階」の「段階2の中身」）。
+/// ワークのコネクテッド：装置とローダーの知らせの覚え（<see cref="HostEquipmentBook"/>）と、頼みを待たせるか運ぶかの判断（<see cref="HostHoldRules"/>）。
+/// 副作用のない計算なので、表で確かめる（docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
 /// </summary>
 public class HostHoldRulesTests
 {

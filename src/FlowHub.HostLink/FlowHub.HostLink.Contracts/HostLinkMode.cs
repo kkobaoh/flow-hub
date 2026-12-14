@@ -1,19 +1,23 @@
 namespace FlowHub.HostLink.Contracts;
 
 /// <summary>
-/// 上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+/// 上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// ワークの搬送と消耗品の搬送で、別々に選ぶ（<see cref="HostLinkModes"/>）。
 /// </summary>
 public enum HostLinkMode
 {
-    /// <summary>連携しない：このシステムが決める（ワークはレシピ・運ぶ先・加工のリクエスト・入庫の指定、消耗品は自動供給）。</summary>
-    NotLinked,
+    /// <summary>
+    /// インテグレーテッド（既定）：このシステムを1つの大きな装置に見立て、中の搬送と加工装置とのやり取りを、このシステムが決める
+    /// （ワークはレシピ・運ぶ先・加工のリクエスト・入庫の指定、消耗品は自動供給）。上位がなければ、スタンドアロンでも動く。
+    /// 上位と「大きな装置」として通信する口は、まだない（今は、上位の搬送の頼みを受けずに、スタンドアロンとして動く）。
+    /// </summary>
+    Integrated,
 
-    /// <summary>段階1（基本的な MCS）：上位の頼みで運ぶ。</summary>
-    Stage1,
+    /// <summary>スタンダード（標準的な MCS）：上位の頼みで運ぶ。このシステムは、運ぶ・受け渡す・所在を持つ。</summary>
+    Standard,
 
-    /// <summary>段階2：段階1に、見える化と効率化を加える。</summary>
-    Stage2,
+    /// <summary>コネクテッド：決めるのは上位のまま、スタンダードに、加工装置の知らせを聞いての効率化（先回り、積まずに待つ）と見える化を加える。</summary>
+    Connected,
 }
 
 /// <summary>
@@ -37,5 +41,5 @@ public sealed record HostLinkModes
     public HostLinkMode Consumable { get; }
 
     private static HostLinkMode Defined(HostLinkMode mode, string name) =>
-        Enum.IsDefined(mode) ? mode : throw new ArgumentOutOfRangeException(name, mode, "上位システムとの連携のモードは、連携しない・段階1・段階2 のどれかにしてください。");
+        Enum.IsDefined(mode) ? mode : throw new ArgumentOutOfRangeException(name, mode, "上位システムとの連携のモードは、スタンダード・コネクテッド・インテグレーテッド のどれかにしてください。");
 }

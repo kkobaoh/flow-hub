@@ -6,20 +6,20 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 上位システムとの通信の設定を確かめる（docs/domain.md「ワークの段階1で作ったもの」の「上位との通信の形について決まったこと」）。
-/// 段階1を選んだのに、上位の URL がないか読めないとき、キーがないときは、起動を止める。
+/// 上位システムとの通信の設定を確かめる（docs/domain.md「ワークのスタンダードで作ったもの」の「上位との通信の形について決まったこと」）。
+/// スタンダードを選んだのに、上位の URL がないか読めないとき、キーがないときは、起動を止める。
 /// </summary>
 public sealed class HostConnectionSettingTests
 {
-    private static readonly HostLinkModes NotLinked = new(HostLinkMode.NotLinked, HostLinkMode.NotLinked);
-    private static readonly HostLinkModes WorkStage1 = new(HostLinkMode.Stage1, HostLinkMode.NotLinked);
+    private static readonly HostLinkModes BothIntegrated = new(HostLinkMode.Integrated, HostLinkMode.Integrated);
+    private static readonly HostLinkModes WorkStandard = new(HostLinkMode.Standard, HostLinkMode.Integrated);
 
     private static readonly ILogger Logger = NullLogger.Instance;
 
     [Fact]
-    public void 段階1でURLとキーがあれば上位のURLへ報告を送る()
+    public void スタンダードでURLとキーがあれば上位のURLへ報告を送る()
     {
-        var connection = HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read(" http://mes.example:8080/flowhub/reports ", "secret"), false, Logger);
+        var connection = HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(" http://mes.example:8080/flowhub/reports ", "secret"), false, Logger);
 
         Assert.Equal(new HostReportRoute.Http(new Uri("http://mes.example:8080/flowhub/reports")), connection.Reports);
         Assert.True(connection.Key.Matches("secret"));
@@ -29,9 +29,9 @@ public sealed class HostConnectionSettingTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    public void 段階1でURLがなければ起動を止める(string? url)
+    public void スタンダードでURLがなければ起動を止める(string? url)
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read(url, "secret"), false, Logger));
+        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(url, "secret"), false, Logger));
 
         Assert.StartsWith(HostConnectionCheck.Stopped, exception.Message, StringComparison.Ordinal);
         Assert.Contains("HostLink:HostUrl がありません", exception.Message, StringComparison.Ordinal);
@@ -42,9 +42,9 @@ public sealed class HostConnectionSettingTests
     [InlineData("/flowhub")]
     [InlineData("ftp://mes.example/flowhub")]
     [InlineData("http://")]
-    public void 段階1でURLが読めなければ起動を止める(string url)
+    public void スタンダードでURLが読めなければ起動を止める(string url)
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read(url, "secret"), false, Logger));
+        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(url, "secret"), false, Logger));
 
         Assert.Contains($"HostLink:HostUrl の「{url}」は読めません", exception.Message, StringComparison.Ordinal);
     }
@@ -53,9 +53,9 @@ public sealed class HostConnectionSettingTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void 段階1でキーがなければ起動を止める(string? key)
+    public void スタンダードでキーがなければ起動を止める(string? key)
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read("http://mes.example/flowhub", key), false, Logger));
+        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read("http://mes.example/flowhub", key), false, Logger));
 
         Assert.Contains("HostLink:ApiKey がありません", exception.Message, StringComparison.Ordinal);
     }
@@ -63,12 +63,12 @@ public sealed class HostConnectionSettingTests
     [Fact]
     public void URLもキーも誤っていればどちらのわけも知らせキーの中身は出さない()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read("mes", null), false, Logger));
+        var exception = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read("mes", null), false, Logger));
 
         Assert.Contains("HostLink:HostUrl", exception.Message, StringComparison.Ordinal);
         Assert.Contains("HostLink:ApiKey", exception.Message, StringComparison.Ordinal);
 
-        var withKey = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read("mes", "very-secret"), false, Logger));
+        var withKey = Assert.Throws<InvalidOperationException>(() => HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read("mes", "very-secret"), false, Logger));
         Assert.DoesNotContain("very-secret", withKey.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("very-secret", HostConnectionSetting.Read("mes", "very-secret").ToString(), StringComparison.Ordinal);
     }
@@ -76,7 +76,7 @@ public sealed class HostConnectionSettingTests
     [Fact]
     public void 仮の上位を使うならURLもキーもなくてよい()
     {
-        var connection = HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read(null, null), true, Logger);
+        var connection = HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read(null, null), true, Logger);
 
         Assert.IsType<HostReportRoute.Simulated>(connection.Reports);
         Assert.False(connection.Key.IsConfigured); // キーがなければ、HTTP の窓口はすべて断る
@@ -85,17 +85,17 @@ public sealed class HostConnectionSettingTests
     [Fact]
     public void 仮の上位を使うときもキーがあれば窓口はそのキーで守る()
     {
-        var connection = HostConnectionCheck.Require(WorkStage1, HostConnectionSetting.Read("http://mes.example/", "secret"), true, Logger);
+        var connection = HostConnectionCheck.Require(WorkStandard, HostConnectionSetting.Read("http://mes.example/", "secret"), true, Logger);
 
         Assert.IsType<HostReportRoute.Simulated>(connection.Reports); // URL は使わない
         Assert.True(connection.Key.Matches("secret"));
     }
 
     [Fact]
-    public void 連携しないならURLもキーも確かめず報告を送らない()
+    public void インテグレーテッドならURLもキーも確かめず報告を送らない()
     {
-        var none = HostConnectionCheck.Require(NotLinked, HostConnectionSetting.None, false, Logger);
-        var written = HostConnectionCheck.Require(NotLinked, HostConnectionSetting.Read("読めない", "secret"), false, Logger);
+        var none = HostConnectionCheck.Require(BothIntegrated, HostConnectionSetting.None, false, Logger);
+        var written = HostConnectionCheck.Require(BothIntegrated, HostConnectionSetting.Read("読めない", "secret"), false, Logger);
 
         Assert.IsType<HostReportRoute.NoReports>(none.Reports);
         Assert.False(none.Key.IsConfigured);

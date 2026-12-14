@@ -23,13 +23,13 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 組み立てのテスト：ワークの段階2の先回り（docs/domain.md「ワークの段階」の「段階2の中身」の「先回り」）。
+/// 組み立てのテスト：ワークのコネクテッドの先回り（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。
 /// 上位は仮の上位、装置とローダーは仮の相手、配車と交通整理は本物（AGV は AG0001 の1台。走行の完了は返さない）。
 /// 現場：ローダー LD0001（パネル L。そのままで入庫、フレームで出庫）、装置 AA0001（パネル D。そのまま → フレーム）。D の手前のパネルは A。
 /// </summary>
 /// <remarks>
 /// 装置へ運ぶ搬送（そのままのワーク。キャリア Y）は、Y を付けた AGV がいないので割り当たらず、受け渡しは、配車の「許可がほしい」を届けて代わりにする
-/// （FlowHubSystemWorkStage2Tests と同じ）。装置から運ぶ搬送（フレームのワーク。キャリア X）と、先回りは、本物の AG0001 が受け持つ。
+/// （FlowHubSystemWorkConnectedTests と同じ）。装置から運ぶ搬送（フレームのワーク。キャリア X）と、先回りは、本物の AG0001 が受け持つ。
 /// </remarks>
 public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
 {
@@ -79,14 +79,14 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
             where TEvent : IIntegrationEvent => Task.CompletedTask;
     }
 
-    /// <summary>段階2で起動する（上位は仮の上位。仮の装置の加工の時間は 0.8 秒）。</summary>
-    private async Task<FlowHubSystem> StartStage2Async(string giveUpAfter = "00:05:00")
+    /// <summary>コネクテッドで起動する（上位は仮の上位。仮の装置の加工の時間は 0.8 秒）。</summary>
+    private async Task<FlowHubSystem> StartConnectedAsync(string giveUpAfter = "00:05:00")
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
         configuration["Database:SqliteDirectory"] = _directory;
         configuration["Identity:SetupPassword"] = "test-only-setup-password";
-        configuration["HostLink:WorkMode"] = "Stage2";
+        configuration["HostLink:WorkMode"] = "Connected";
         configuration["HostLink:PrepositionGiveUpAfter"] = giveUpAfter;
         configuration["Simulator:DeviceTransferDelay"] = "00:00:00.050";
         configuration["Simulator:WorkProcessingDelay"] = "00:00:00.800";
@@ -191,7 +191,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     public async Task 実績が3回たまると4回めの加工の終わる見込みの前に配車がAGVを寄せ上位の頼みが来たらそのAGVで運ぶ()
     {
         await SeedSiteAsync();
-        var system = await StartStage2Async();
+        var system = await StartConnectedAsync();
 
         var w4 = await StartNextAfterAsync(system, runs: 3);
 
@@ -222,7 +222,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     public async Task 加工中は終わる見込みを出し見込みを決まった時間過ぎても頼みが来なければ先回りをやめる()
     {
         await SeedSiteAsync();
-        var system = await StartStage2Async(giveUpAfter: "00:00:01");
+        var system = await StartConnectedAsync(giveUpAfter: "00:00:01");
         var before = DateTimeOffset.UtcNow;
 
         await StartNextAfterAsync(system, runs: 3);
@@ -242,7 +242,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     public async Task 実績が3回に足りない装置は終わる見込みを出さず寄せない()
     {
         await SeedSiteAsync();
-        var system = await StartStage2Async();
+        var system = await StartConnectedAsync();
 
         var w3 = await StartNextAfterAsync(system, runs: 2);
 
@@ -258,7 +258,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     public async Task 寄せたAGVにほかの搬送が来たらそちらに割り当てる()
     {
         await SeedSiteAsync();
-        var system = await StartStage2Async();
+        var system = await StartConnectedAsync();
         await StartNextAfterAsync(system, runs: 3);
         Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 1), "先回りで AGV を寄せていません。");
 

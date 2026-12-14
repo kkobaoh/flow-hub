@@ -5,8 +5,8 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 上位システムとの連携のモードの設定を読む（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
-/// 読めない値と、まだ作っていない段階は、既定で動かさない（起動を止めるのは <see cref="FlowHubSystemHostLinkTests"/>）。
+/// 上位システムとの連携のモードの設定を読む（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// 読めない値と、まだ作っていないモードは、既定で動かさない（起動を止めるのは <see cref="FlowHubSystemHostLinkTests"/>）。
 /// </summary>
 public sealed class HostLinkModeSettingTests
 {
@@ -18,36 +18,36 @@ public sealed class HostLinkModeSettingTests
     }
 
     [Fact]
-    public void 書いていなければ連携しない()
+    public void 書いていなければインテグレーテッド()
     {
-        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.NotLinked), HostLinkModeSetting.Work(null));
-        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.ConsumableKey, HostLinkMode.NotLinked), HostLinkModeSetting.Consumable(null));
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.Integrated), HostLinkModeSetting.Work(null));
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.ConsumableKey, HostLinkMode.Integrated), HostLinkModeSetting.Consumable(null));
     }
 
     [Theory]
-    [InlineData("NotLinked")]
-    [InlineData("notlinked")]
-    public void 連携しないと書いてあれば連携しない(string written)
+    [InlineData("Integrated")]
+    [InlineData("integrated")]
+    public void インテグレーテッドと書いてあればインテグレーテッド(string written)
     {
-        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.NotLinked), HostLinkModeSetting.Work(written));
-        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.ConsumableKey, HostLinkMode.NotLinked), HostLinkModeSetting.Consumable(written));
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.Integrated), HostLinkModeSetting.Work(written));
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.ConsumableKey, HostLinkMode.Integrated), HostLinkModeSetting.Consumable(written));
     }
 
     [Theory]
-    [InlineData("Stage1", HostLinkMode.Stage1)]
-    [InlineData("stage2", HostLinkMode.Stage2)]
-    public void まだ作っていない段階は選べない(string written, HostLinkMode mode)
+    [InlineData("Standard", HostLinkMode.Standard)]
+    [InlineData("connected", HostLinkMode.Connected)]
+    public void まだ作っていないモードは選べない(string written, HostLinkMode mode)
     {
-        // ワークの搬送は、段階2まで作ってある（M2a、M2d-1）。消耗品の搬送は、まだどちらの段階も作っていない
+        // ワークの搬送は、コネクテッドまで作ってある（M2a、M2d-1）。消耗品の搬送は、まだどちらのモードも作っていない
         Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.ConsumableKey, written, mode), HostLinkModeSetting.Consumable(written));
     }
 
     [Theory]
-    [InlineData("Stage1", HostLinkMode.Stage1)]
-    [InlineData("stage1", HostLinkMode.Stage1)]
-    [InlineData("Stage2", HostLinkMode.Stage2)]
-    [InlineData("stage2", HostLinkMode.Stage2)]
-    public void ワークの搬送は段階1と段階2を選べる(string written, HostLinkMode mode)
+    [InlineData("Standard", HostLinkMode.Standard)]
+    [InlineData("standard", HostLinkMode.Standard)]
+    [InlineData("Connected", HostLinkMode.Connected)]
+    [InlineData("connected", HostLinkMode.Connected)]
+    public void ワークの搬送はスタンダードとコネクテッドを選べる(string written, HostLinkMode mode)
     {
         Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, mode), HostLinkModeSetting.Work(written));
     }
@@ -55,13 +55,18 @@ public sealed class HostLinkModeSettingTests
     [Theory]
     [InlineData("")]
     [InlineData(" ")]
-    [InlineData("Stage3")]
-    [InlineData("NotLinked ")]
+    [InlineData("Standard2")]
+    [InlineData("Integrated ")]
     [InlineData("0")]
     [InlineData("1")]
-    [InlineData("連携しない")]
-    [InlineData("NotLinked,Stage1")]
-    public void 読めない値は連携しないにしない(string written)
+    [InlineData("インテグレーテッド")]
+    [InlineData("Integrated,Standard")]
+    [InlineData("NotLinked")] // 古い値（2026-12-15 に名前を変えた）は、読み替えない
+    [InlineData("notlinked")]
+    [InlineData("Stage1")]
+    [InlineData("Stage2")]
+    [InlineData("stage2")]
+    public void 読めない値はインテグレーテッドにしない(string written)
     {
         Assert.Equal(new HostLinkModeSetting.Unreadable(HostLinkModeSetting.WorkKey, written), HostLinkModeSetting.Work(written));
         Assert.Equal(new HostLinkModeSetting.Unreadable(HostLinkModeSetting.ConsumableKey, written), HostLinkModeSetting.Consumable(written));
@@ -71,21 +76,21 @@ public sealed class HostLinkModeSettingTests
     public void 設定のキーはワークと消耗品で別々()
     {
         var configuration = new ConfigurationManager();
-        configuration["HostLink:WorkMode"] = "Stage1";
-        configuration["HostLink:ConsumableMode"] = "NotLinked";
+        configuration["HostLink:WorkMode"] = "Standard";
+        configuration["HostLink:ConsumableMode"] = "Integrated";
 
         var settings = FlowHubSettings.Read(configuration, Path.GetTempPath());
 
-        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:WorkMode", HostLinkMode.Stage1), settings.WorkHostLink);
-        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:ConsumableMode", HostLinkMode.NotLinked), settings.ConsumableHostLink);
+        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:WorkMode", HostLinkMode.Standard), settings.WorkHostLink);
+        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:ConsumableMode", HostLinkMode.Integrated), settings.ConsumableHostLink);
     }
 
     [Fact]
-    public void 設定に書いていなければどちらも連携しない()
+    public void 設定に書いていなければどちらもインテグレーテッド()
     {
         var settings = FlowHubSettings.Read(new ConfigurationBuilder().Build(), Path.GetTempPath());
 
-        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:WorkMode", HostLinkMode.NotLinked), settings.WorkHostLink);
-        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:ConsumableMode", HostLinkMode.NotLinked), settings.ConsumableHostLink);
+        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:WorkMode", HostLinkMode.Integrated), settings.WorkHostLink);
+        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:ConsumableMode", HostLinkMode.Integrated), settings.ConsumableHostLink);
     }
 }

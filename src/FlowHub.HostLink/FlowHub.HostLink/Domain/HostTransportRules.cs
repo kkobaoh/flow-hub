@@ -80,7 +80,7 @@ internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber 
 }
 
 /// <summary>
-/// 受けた頼みの、配車への頼み方。待たせている（段階2：搬送先の装置が受け入れできない、搬送元の加工が終わっていない）あいだは、配車の搬送がない。
+/// 受けた頼みの、配車への頼み方。待たせている（コネクテッド：搬送先の装置が受け入れできない、搬送元の加工が終わっていない）あいだは、配車の搬送がない。
 /// </summary>
 internal abstract record HostDispatch
 {
@@ -163,7 +163,7 @@ internal abstract record HostTransportDecision
 }
 
 /// <summary>
-/// 上位からの搬送の頼みを、受けるか断るかの判断（副作用のない計算）。docs/domain.md「上位からの搬送の頼み」「ワークの段階」。
+/// 上位からの搬送の頼みを、受けるか断るかの判断（副作用のない計算）。docs/domain.md「上位からの搬送の頼み」「ワークのモード」。
 /// </summary>
 internal static class HostTransportRules
 {

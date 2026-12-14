@@ -34,7 +34,7 @@ internal sealed record ScreenSources(
     /// <summary>上位システムとの連携の様子（今のモードと、上位との通信が切れているか）。つながなければ、どの種類も連携していない。</summary>
     public Func<HostLinkScreenState> HostLink { get; init; } = () => HostLinkScreenState.NotLinked;
 
-    /// <summary>ワークの段階2の見える化（装置とローダーの様子、待たせている頼み）。つながなければ、何もない。</summary>
+    /// <summary>ワークのコネクテッドの見える化（装置とローダーの様子、待たせている頼み）。つながなければ、何もない。</summary>
     public Func<HostWorkWatchState> WorkWatch { get; init; } = () => HostWorkWatchState.Nothing;
 }
 
@@ -88,7 +88,7 @@ internal sealed partial class ScreenFeed(IScreenBroadcast broadcast, TimeProvide
     /// <summary>上位システムとの連携の様子（今のモードと、上位との通信が切れているか）を送るときの名前（画面の側も、この名前で受け取る）。</summary>
     public const string HostLinkMethod = "hostLink";
 
-    /// <summary>ワークの段階2の見える化（装置とローダーの様子、待たせている頼み）を送るときの名前（画面の側も、この名前で受け取る）。</summary>
+    /// <summary>ワークのコネクテッドの見える化（装置とローダーの様子、待たせている頼み）を送るときの名前（画面の側も、この名前で受け取る）。</summary>
     public const string WorkWatchMethod = "workWatch";
 
     /// <summary>送るのを待つ長さ。</summary>

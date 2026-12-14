@@ -4,7 +4,7 @@ using FlowHub.Traffic.Contracts;
 
 namespace FlowHub.Dispatching.Contracts;
 
-// 寄せておく頼み（docs/domain.md「ワークの段階」の「段階2の中身」の「先回り」）。
+// 寄せておく頼み（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。
 // 「このパネルの近くへ、空の AGV を1台寄せておいて」という頼み。どの AGV を寄せるか、搬送が来たら譲ること、充電との兼ね合いは、配車が受け持つ。
 // 頼む側は「いつ・どこへ」だけを決める。配車は、何のために寄せるか（運ぶもの）を知らない。
 

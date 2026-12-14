@@ -10,15 +10,15 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.Api.Composition;
 
 // 搬送計画（何をどこへ運ぶかを、このシステムが決める部分）を、組み立てに組み込むかどうか。
-// その種類（ワーク、消耗品）の上位システムとの連携のモードが「連携しない」のときだけ組み込む
-// （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+// その種類（ワーク、消耗品）の上位システムとの連携のモードが「インテグレーテッド」のときだけ組み込む
+// （docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 // 組み込まないときの差し替え（画面の様子の読み元、購読の登録、画面の操作の窓口）を、型で表す。
-// 今は、ワークは段階1と段階2を選べる（組み込まない）。消耗品は、段階1も段階2も起動のときに止めるので（HostLinkModeCheck）、組み込まない道は通らない。
+// 今は、ワークはスタンダードとコネクテッドを選べる（組み込まない）。消耗品は、スタンダードもコネクテッドも起動のときに止めるので（HostLinkModeCheck）、組み込まない道は通らない。
 
 /// <summary>消耗品の搬送計画（自動供給）を、組み立てに組み込むかどうか。</summary>
 internal abstract class ToolPlanningPart : IDisposable
 {
-    /// <summary>消耗品の搬送のモードが「連携しない」のときだけ、搬送計画を作って組み込む。</summary>
+    /// <summary>消耗品の搬送のモードが「インテグレーテッド」のときだけ、搬送計画を作って組み込む。</summary>
     /// <param name="create">搬送計画を作る（組み込むときだけ呼ぶ）。</param>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードのとき。</exception>
     public static ToolPlanningPart For(HostLinkMode consumableMode, Func<ToolPlanningService> create)
@@ -26,8 +26,8 @@ internal abstract class ToolPlanningPart : IDisposable
         ArgumentNullException.ThrowIfNull(create);
         return consumableMode switch
         {
-            HostLinkMode.NotLinked => new BuiltIn(create()),
-            HostLinkMode.Stage1 or HostLinkMode.Stage2 => new LeftToHost(),
+            HostLinkMode.Integrated => new BuiltIn(create()),
+            HostLinkMode.Standard or HostLinkMode.Connected => new LeftToHost(),
             _ => throw new ArgumentOutOfRangeException(nameof(consumableMode), consumableMode, "決めていない値のモードです。"),
         };
     }
@@ -43,7 +43,7 @@ internal abstract class ToolPlanningPart : IDisposable
 
     public abstract void Dispose();
 
-    /// <summary>組み込む（連携しない：このシステムの自動供給）。</summary>
+    /// <summary>組み込む（インテグレーテッド：このシステムの自動供給）。</summary>
     public sealed class BuiltIn(ToolPlanningService service) : ToolPlanningPart
     {
         public override IReadOnlyDictionary<TransportId, TransportDescription> DescribeTransports() => service.DescribeTransports();
@@ -61,7 +61,7 @@ internal abstract class ToolPlanningPart : IDisposable
     /// </summary>
     /// <remarks>
     /// 消耗品の画面の操作の窓口（ストッカーの設定、出庫、指定、手入力など）は、搬送計画を通るので、今は開かない。
-    /// 上位と連携するときに残す現場の操作（所在を直すなど）をどこで受けるかは、段階1を作るときに決める。
+    /// 上位と連携するときに残す現場の操作（所在を直すなど）をどこで受けるかは、スタンダードを作るときに決める。
     /// </remarks>
     public sealed class LeftToHost : ToolPlanningPart
     {
@@ -87,7 +87,7 @@ internal abstract class ToolPlanningPart : IDisposable
 /// <summary>ワークの搬送計画（運ぶ先と運ぶワークを、このシステムが選ぶ）を、組み立てに組み込むかどうか。</summary>
 internal abstract class WorkPlanningPart : IDisposable
 {
-    /// <summary>ワークの搬送のモードが「連携しない」のときだけ、搬送計画を作って組み込む。</summary>
+    /// <summary>ワークの搬送のモードが「インテグレーテッド」のときだけ、搬送計画を作って組み込む。</summary>
     /// <param name="create">搬送計画を作る（組み込むときだけ呼ぶ）。</param>
     /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードのとき。</exception>
     public static WorkPlanningPart For(HostLinkMode workMode, Func<WorkPlanningService> create)
@@ -95,8 +95,8 @@ internal abstract class WorkPlanningPart : IDisposable
         ArgumentNullException.ThrowIfNull(create);
         return workMode switch
         {
-            HostLinkMode.NotLinked => new BuiltIn(create()),
-            HostLinkMode.Stage1 or HostLinkMode.Stage2 => new LeftToHost(),
+            HostLinkMode.Integrated => new BuiltIn(create()),
+            HostLinkMode.Standard or HostLinkMode.Connected => new LeftToHost(),
             _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードです。"),
         };
     }
@@ -109,7 +109,7 @@ internal abstract class WorkPlanningPart : IDisposable
 
     public abstract void Dispose();
 
-    /// <summary>組み込む（連携しない：このシステムが、運ぶ先と運ぶワークを選ぶ）。</summary>
+    /// <summary>組み込む（インテグレーテッド：このシステムが、運ぶ先と運ぶワークを選ぶ）。</summary>
     public sealed class BuiltIn(WorkPlanningService service) : WorkPlanningPart
     {
         public override IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => service.ActiveTrips();

@@ -128,7 +128,7 @@ public class WorkLedgerTests
         Assert.Equal(DeviceEntryResult.DeviceNotHandlingWorks, await f.Ledger.ReportFoundOnDeviceAsync(new DeviceSerialNumber("XX0009"), new WorkId("W-2"), Token));
         Assert.Single(f.Ledger.Works());
 
-        // 出庫先が決まらないので、指定は断る（連携しないモードでの動きは、まだ決まっていない）
+        // 出庫先が決まらないので、指定は断る（インテグレーテッドでの動きは、まだ決まっていない）
         Assert.Equal(DesignationResult.EntrySourceNotLoader, await f.Ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R2"), new WorkSizeId("12インチ"), WorkPriority.None, Token));
     }
 

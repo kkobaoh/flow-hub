@@ -6,7 +6,7 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 段階2の、装置ごとの加工の時間の実績と、取りに来るまで待った時間の実績（docs/domain.md「段階2の中身」の「先回り」「見える化」）。
+/// コネクテッドの、装置ごとの加工の時間の実績と、取りに来るまで待った時間の実績（docs/domain.md「コネクテッドの中身」の「先回り」「見える化」）。
 /// </summary>
 public sealed class HostProcessBookTests
 {

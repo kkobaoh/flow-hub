@@ -39,7 +39,7 @@ internal static partial class WorkSettingsEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
     /// <param name="hostRoleOnScreen">
-    /// 上位の役割の設定（レシピ、入庫の指定をするもと）を、画面から変えさせるか。上位と連携していれば（段階1）、断って <c>leftToHost</c> を返す（何も変えていない）。
+    /// 上位の役割の設定（レシピ、入庫の指定をするもと）を、画面から変えさせるか。上位と連携していれば（スタンダード）、断って <c>leftToHost</c> を返す（何も変えていない）。
     /// このシステムが持つ設定（サイズ、フレームの種類、装置のワークの設定、ローダー、キャリアの種類）は、どちらでも変えられる。
     /// </param>
     public static void MapWorkSettingsEndpoints(this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool hostRoleOnScreen)

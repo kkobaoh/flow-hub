@@ -291,8 +291,8 @@ public sealed record EnteredAtLoader : WorkEntrySource
 }
 
 /// <summary>
-/// 上位が、この装置の上にあると知らせた（上位と連携する段階1。運ぶ先は、上位が決める）。
-/// このシステムが運ぶ先を決めるとき（連携しない）の、出庫先などの動きは、まだ決まっていない（docs/open-issues.md の確認待ち C10）。
+/// 上位が、この装置の上にあると知らせた（上位と連携するスタンダード。運ぶ先は、上位が決める）。
+/// このシステムが運ぶ先を決めるとき（インテグレーテッド）の、出庫先などの動きは、まだ決まっていない（docs/open-issues.md の確認待ち C10）。
 /// </summary>
 public sealed record ReportedOnDevice : WorkEntrySource
 {
@@ -574,7 +574,7 @@ public interface IWorkLedger
     Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken);
 
     /// <summary>
-    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携する段階1。docs/domain.md「上位からの搬送の頼み」）。
+    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携するスタンダード。docs/domain.md「上位からの搬送の頼み」）。
     /// 形は装置の出す形、所在は装置の上（加工の段階は知らないので、加工中のまま持つ）、入庫のもとはその装置。
     /// </summary>
     Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);

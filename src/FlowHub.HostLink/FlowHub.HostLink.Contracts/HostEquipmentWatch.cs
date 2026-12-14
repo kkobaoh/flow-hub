@@ -4,7 +4,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Contracts;
 
-// ワークの段階2：装置とローダーの知らせを、受けるだけ受けて覚える（docs/domain.md「ワークの段階」の「段階2の中身」）。
+// ワークのコネクテッド：装置とローダーの知らせを、受けるだけ受けて覚える（docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
 // 知らせは、見える化と、手前で待たせる判断に使う。知らせだけでは物を運ばず、ワークの記録と所在も変えない。装置には指示を出さない。
 
 /// <summary>装置かローダーの知らせを受けた結果。</summary>
@@ -25,12 +25,12 @@ public enum HostSignalResult
     /// </summary>
     WorkNotThere,
 
-    /// <summary>装置とローダーの知らせを受けないモード（段階1）なので、捨てた。</summary>
+    /// <summary>装置とローダーの知らせを受けないモード（スタンダード）なので、捨てた。</summary>
     NotWatching,
 }
 
 /// <summary>
-/// 装置とローダーの知らせを受ける口（段階2）。今ある、ワークの装置とローダーの知らせ（受け入れできる、加工が終わった、入庫した、取り出された）と同じ中身を受ける。
+/// 装置とローダーの知らせを受ける口（コネクテッド）。今ある、ワークの装置とローダーの知らせ（受け入れできる、加工が終わった、入庫した、取り出された）と同じ中身を受ける。
 /// 通信の形は、外の相手との窓口（今は、仮の相手）が受け持つ。
 /// </summary>
 public interface IHostEquipmentSignals
@@ -58,7 +58,7 @@ public abstract record HostDeviceCondition
     {
     }
 
-    /// <summary>知らせを、まだ一度も受けていない（待たせずに、段階1と同じに運ぶ）。</summary>
+    /// <summary>知らせを、まだ一度も受けていない（待たせずに、スタンダードと同じに運ぶ）。</summary>
     public static HostDeviceCondition NeverHeard { get; } = new HostDeviceNeverHeard();
 
     /// <summary>知らせを受けたことがある。</summary>
@@ -158,7 +158,7 @@ public sealed record HostLoaderHeard : HostLoaderCondition
 public sealed record HostLoaderWatch(LoaderSerialNumber Loader, HostLoaderCondition Condition);
 
 /// <summary>
-/// 装置とローダーの知らせから覚えた様子（段階2の見える化）。ワークの設定のある装置と、設定のあるローダーを、シリアルナンバーの順に並べる。
+/// 装置とローダーの知らせから覚えた様子（コネクテッドの見える化）。ワークの設定のある装置と、設定のあるローダーを、シリアルナンバーの順に並べる。
 /// </summary>
 public sealed record HostEquipmentWatch
 {
@@ -170,7 +170,7 @@ public sealed record HostEquipmentWatch
         Loaders = [.. loaders.OrderBy(l => l.Loader.Value, StringComparer.Ordinal)];
     }
 
-    /// <summary>何も見ていない（段階1。装置とローダーの知らせを受けない）。</summary>
+    /// <summary>何も見ていない（スタンダード。装置とローダーの知らせを受けない）。</summary>
     public static HostEquipmentWatch Nothing { get; } = new([], []);
 
     public IReadOnlyList<HostDeviceWatch> Devices { get; }

@@ -73,7 +73,7 @@ internal sealed partial class FlowHubSystem : IDisposable
     private HostAccessKey _hostKey = HostAccessKey.NotConfigured;
 
     /// <summary>種類ごとの、上位システムとの連携のモード（起動のときの設定で決まる）。</summary>
-    private HostLinkModes _hostLinkModes = new(HostLinkMode.NotLinked, HostLinkMode.NotLinked);
+    private HostLinkModes _hostLinkModes = new(HostLinkMode.Integrated, HostLinkMode.Integrated);
 
     private FlowHubSystem(
         InProcessEventBus events,
@@ -123,7 +123,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     public ConsumablesService Consumables { get; }
 
-    /// <summary>消耗品の搬送計画（消耗品の搬送のモードが「連携しない」のときだけ組み込む）。</summary>
+    /// <summary>消耗品の搬送計画（消耗品の搬送のモードが「インテグレーテッド」のときだけ組み込む）。</summary>
     public ToolPlanningPart ToolPlanning { get; }
 
     /// <summary>ワークの設定（サイズ、フレームの種類）。</summary>
@@ -132,10 +132,10 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// <summary>ワークの記録（入庫と指定）。</summary>
     public IWorkLedger WorkLedger { get; }
 
-    /// <summary>ワークの搬送計画（ワークの搬送のモードが「連携しない」のときだけ組み込む）。</summary>
+    /// <summary>ワークの搬送計画（ワークの搬送のモードが「インテグレーテッド」のときだけ組み込む）。</summary>
     public WorkPlanningPart WorkPlanning { get; }
 
-    /// <summary>上位との連携（ワーク。ワークの搬送のモードが段階1のときだけ組み込む）。</summary>
+    /// <summary>上位との連携（ワーク。ワークの搬送のモードがスタンダードのときだけ組み込む）。</summary>
     internal WorkHostLinkPart WorkHostLink { get; }
 
     /// <summary>ワークの受け渡し（組み立てのときに付ける）。</summary>
@@ -163,8 +163,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
-        // ワークの段階2では、上位が装置に加工を頼む。仮の上位は頼まないので、仮の装置が、降ろし終えたら加工を始めたものとして「加工が終わった」を知らせる
-        var hostDirectsWorkProcessing = settings.WorkHostLink is HostLinkModeSetting.Accepted { Mode: HostLinkMode.Stage2 };
+        // ワークのコネクテッドでは、上位が装置に加工を頼む。仮の上位は頼まないので、仮の装置が、降ろし終えたら加工を始めたものとして「加工が終わった」を知らせる
+        var hostDirectsWorkProcessing = settings.WorkHostLink is HostLinkModeSetting.Accepted { Mode: HostLinkMode.Connected };
         return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory, hostDirectsWorkProcessing), timeProvider, loggerFactory, cancellationToken);
     }
 
@@ -185,7 +185,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Task Initialize(DbContext context, CancellationToken token) => Databases.InitializeAsync(context, database, token);
 
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
-        // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「連携しない」では動かさない）
+        // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「インテグレーテッド」では動かさない）
         var hostLink = HostLinkModeCheck.Require(settings.WorkHostLink, settings.ConsumableHostLink, logger);
         // 上位と連携するのに、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
         var hostConnection = HostConnectionCheck.Require(hostLink, settings.HostConnection, settings.Simulator.UseHost, logger);
@@ -241,10 +241,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         var lostOnRestart = consumables.LoadConfiguration(await consumablesStore.LoadAsync(cancellationToken).ConfigureAwait(false));
         await WarnLostOnRestartAsync(lostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
         await WarnPlatesLostOnRestartAsync(consumables.PlatesLostOnRestart, notices, logger, cancellationToken).ConfigureAwait(false);
-        // 搬送計画は、その種類のモードが「連携しない」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
+        // 搬送計画は、その種類のモードが「インテグレーテッド」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
-        // 上位との連携（ワーク）は、ワークの搬送のモードが段階1のときだけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
+        // 上位との連携（ワーク）は、ワークの搬送のモードがスタンダードのときだけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
@@ -253,7 +253,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
             await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
-            if (hostLink.Work == HostLinkMode.Stage2)
+            if (hostLink.Work == HostLinkMode.Connected)
             {
                 await WarnRejectedSettingAsync(settings.HostPrepositionGiveUp, notices, logger, cancellationToken).ConfigureAwait(false);
             }
@@ -307,7 +307,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         traffic.AttachTimerFailures(ReportTimerFailureAsync);
         dispatching.AttachTimerFailures(ReportTimerFailureAsync);
         consumables.AttachTimerFailures(ReportTimerFailureAsync);
-        workHostLink.AttachTimerFailures(ReportTimerFailureAsync); // 先回りを見直すタイマー（段階2）
+        workHostLink.AttachTimerFailures(ReportTimerFailureAsync); // 先回りを見直すタイマー（コネクテッド）
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);

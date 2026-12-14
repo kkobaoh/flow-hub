@@ -44,7 +44,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     }
 
     /// <summary>
-    /// 上位の頼みで運ぶ搬送の要求元（決めていなければ null。上位と連携しない現場）。この要求元の搬送の受け渡しも扱い、
+    /// 上位の頼みで運ぶ搬送の要求元（決めていなければ null。インテグレーテッドの現場）。この要求元の搬送の受け渡しも扱い、
     /// 装置で降ろしたあとの加工のリクエストを出さず、装置の上のワークは加工中でも積ませる。
     /// </summary>
     internal string? HostRequester { get; init; }

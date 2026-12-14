@@ -234,13 +234,13 @@ public class ScreenAccessTests
     [Fact]
     public void 上位との連携の様子は画面の頭に出すので運転状態と同じくだれにでも送る()
     {
-        var hostLink = new HostLinkSnapshot(1, "stage1", "notLinked", "disconnected");
+        var hostLink = new HostLinkSnapshot(1, "standard", "integrated", "disconnected");
 
         Assert.Same(hostLink, ScreenAccess.Project(new(ScreenFeed.HostLinkMethod, hostLink), []));
     }
 
     [Fact]
-    public void 段階2の装置の様子はワークか地図の閲覧があれば送り待っている頼みは搬送の閲覧があれば送る()
+    public void コネクテッドの装置の様子はワークか地図の閲覧があれば送り待っている頼みは搬送の閲覧があれば送る()
     {
         var watch = new WorkWatchSnapshot(
             3,
@@ -258,7 +258,7 @@ public class ScreenAccessTests
     }
 
     [Fact]
-    public void 段階2の見える化の読み元を画面へ送る形にする()
+    public void コネクテッドの見える化の読み元を画面へ送る形にする()
     {
         var fr1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("FR0001");
         var dc1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("DC0001");
@@ -293,7 +293,7 @@ public class ScreenAccessTests
     }
 
     [Fact]
-    public void 段階2の加工が終わる見込みと待ち時間の実績と先回りのAGVを画面へ送る形にしワークか地図の閲覧があれば送る()
+    public void コネクテッドの加工が終わる見込みと待ち時間の実績と先回りのAGVを画面へ送る形にしワークか地図の閲覧があれば送る()
     {
         var fr1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("FR0001");
         var dc1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("DC0001");

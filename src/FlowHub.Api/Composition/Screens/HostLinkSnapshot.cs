@@ -10,7 +10,7 @@ namespace FlowHub.Api.Composition.Screens;
 internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionState Connection)
 {
     /// <summary>どの種類も、上位と連携していない。</summary>
-    public static HostLinkScreenState NotLinked { get; } = new(new HostLinkModes(HostLinkMode.NotLinked, HostLinkMode.NotLinked), HostConnectionState.NotLinked);
+    public static HostLinkScreenState NotLinked { get; } = new(new HostLinkModes(HostLinkMode.Integrated, HostLinkMode.Integrated), HostConnectionState.NotLinked);
 
     /// <summary>画面へ送る形（番号を付ける）。</summary>
     public HostLinkSnapshot ToSnapshot(long version) => new(version, ModeText(Modes.Work), ModeText(Modes.Consumable), ConnectionText(Connection));
@@ -20,9 +20,9 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
 
     private static string ModeText(HostLinkMode mode) => mode switch
     {
-        HostLinkMode.NotLinked => "notLinked",
-        HostLinkMode.Stage1 => "stage1",
-        HostLinkMode.Stage2 => "stage2",
+        HostLinkMode.Integrated => "integrated",
+        HostLinkMode.Standard => "standard",
+        HostLinkMode.Connected => "connected",
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "知らないモードです。"),
     };
 
@@ -39,7 +39,7 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
 /// 画面へ送る、上位システムとの連携の様子。変わるたびに番号を進め、画面は古い番号の様子を捨てる。
 /// </summary>
 /// <param name="Version">様子の番号。1から始まり、変わるたびに1つ進む。</param>
-/// <param name="WorkMode">ワークの搬送のモード。<c>"notLinked"</c>（連携しない）、<c>"stage1"</c>（段階1）、<c>"stage2"</c>（段階2）。</param>
+/// <param name="WorkMode">ワークの搬送のモード。<c>"standard"</c>（スタンダード）、<c>"connected"</c>（コネクテッド）、<c>"integrated"</c>（インテグレーテッド）。</param>
 /// <param name="ConsumableMode">消耗品の搬送のモード。値は <paramref name="WorkMode"/> と同じ。</param>
 /// <param name="HostConnection">
 /// 上位との通信の様子。<c>"notLinked"</c>（上位と連携していない）、<c>"connected"</c>（届いている）、<c>"disconnected"</c>（切れている）。

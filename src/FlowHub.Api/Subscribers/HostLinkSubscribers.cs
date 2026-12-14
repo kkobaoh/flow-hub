@@ -30,7 +30,7 @@ internal sealed partial class HostReportsDroppedNotifier(ILogger<HostReportsDrop
 }
 
 /// <summary>
-/// 上位へ報告を送れなくなった・また送れるようになった（送れないあいだも、受けた搬送は最後まで運び、報告はためておく。勝手に「連携しない」へは切り替えない）。
+/// 上位へ報告を送れなくなった・また送れるようになった（送れないあいだも、受けた搬送は最後まで運び、報告はためておく。勝手にスタンドアロンへは切り替えない）。
 /// </summary>
 internal sealed partial class HostConnectionChangedNotifier(ILogger<HostConnectionChangedNotifier> logger, INoticeBoard notices) : IEventSubscriber<HostConnectionChanged>
 {
@@ -64,7 +64,7 @@ internal sealed partial class HostConnectionChangedNotifier(ILogger<HostConnecti
 }
 
 /// <summary>
-/// 上位の頼みを、配車へ頼まずに待たせた（段階2：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。
+/// 上位の頼みを、配車へ頼まずに待たせた（コネクテッド：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。
 /// 待っているわけは、上位へ報告し、画面の見える化（<c>workWatch</c>）に出すので、ここでは、判断のわけをログに残す（基本の原則5）。
 /// </summary>
 internal sealed partial class HostTransportHeldBackLogger(ILogger<HostTransportHeldBackLogger> logger) : IEventSubscriber<HostTransportHeldBack>
@@ -82,7 +82,7 @@ internal sealed partial class HostTransportHeldBackLogger(ILogger<HostTransportH
 }
 
 /// <summary>
-/// 先回りの判断をした（段階2：見積もった、寄せ始めた、待っている、やめた）。寄せている AGV と、加工が終わる見込みは、画面の見える化（<c>workWatch</c>）に
+/// 先回りの判断をした（コネクテッド：見積もった、寄せ始めた、待っている、やめた）。寄せている AGV と、加工が終わる見込みは、画面の見える化（<c>workWatch</c>）に
 /// 出すので、ここでは、判断のわけをログに残す（基本の原則5。先回りは空の AGV を寄せるだけなので、画面のメッセージには出さない）。
 /// </summary>
 internal sealed partial class HostPrepositionChangedLogger(ILogger<HostPrepositionChangedLogger> logger) : IEventSubscriber<HostPrepositionChanged>
@@ -99,7 +99,7 @@ internal sealed partial class HostPrepositionChangedLogger(ILogger<HostPrepositi
     private static partial void Log(ILogger logger, string device, string work, HostPrepositionStep step, string detail, Guid eventId, string correlationId, Guid? causationId);
 }
 
-/// <summary>待たせていた上位の頼みを、配車へ頼んだ（段階2）。選んだわけをログに残す。</summary>
+/// <summary>待たせていた上位の頼みを、配車へ頼んだ（コネクテッド）。選んだわけをログに残す。</summary>
 internal sealed partial class HostTransportReleasedLogger(ILogger<HostTransportReleasedLogger> logger) : IEventSubscriber<HostTransportReleased>
 {
     public Task HandleAsync(HostTransportReleased integrationEvent, CancellationToken cancellationToken)

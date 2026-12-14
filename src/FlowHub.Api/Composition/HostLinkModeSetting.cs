@@ -3,10 +3,10 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 上位システムとの連携のモードの設定（ワークの搬送と消耗品の搬送で別々。docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
-/// 書いていなければ「連携しない」。読めない値と、まだ作っていない段階は、既定で動かさない：
+/// 上位システムとの連携のモードの設定（ワークの搬送と消耗品の搬送で別々。docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
+/// 書いていなければ「インテグレーテッド」。読めない値と、まだ作っていないモードは、既定で動かさない：
 /// 起動のときに、ログに残して起動を止める（<see cref="HostLinkModeCheck"/>）。
-/// 打ち間違いで「連携しない」として動くと、上位の頼みとこのシステムの判断が、同時に物を動かすため。
+/// 打ち間違いで「インテグレーテッド」として動くと、上位の頼みとこのシステムの判断が、同時に物を動かすため。
 /// 待つ時間の設定（<see cref="TimeoutSetting"/>。誤っていたら既定で動く）とは、扱いが違う。
 /// </summary>
 /// <param name="Key">設定のキー。</param>
@@ -21,16 +21,16 @@ internal abstract record HostLinkModeSetting(string Key)
     /// <summary>設定に書く値と、モード（大文字と小文字は区別しない。前後の空白や数字は読まない）。</summary>
     private static readonly IReadOnlyList<(string Written, HostLinkMode Mode)> Names =
     [
-        (nameof(HostLinkMode.NotLinked), HostLinkMode.NotLinked),
-        (nameof(HostLinkMode.Stage1), HostLinkMode.Stage1),
-        (nameof(HostLinkMode.Stage2), HostLinkMode.Stage2),
+        (nameof(HostLinkMode.Integrated), HostLinkMode.Integrated),
+        (nameof(HostLinkMode.Standard), HostLinkMode.Standard),
+        (nameof(HostLinkMode.Connected), HostLinkMode.Connected),
     ];
 
-    /// <summary>ワークの搬送で、もう作ってあって選べるモード（段階2まで）。</summary>
-    private static readonly IReadOnlyList<HostLinkMode> BuiltForWork = [HostLinkMode.NotLinked, HostLinkMode.Stage1, HostLinkMode.Stage2];
+    /// <summary>ワークの搬送で、もう作ってあって選べるモード（コネクテッドまで）。</summary>
+    private static readonly IReadOnlyList<HostLinkMode> BuiltForWork = [HostLinkMode.Integrated, HostLinkMode.Standard, HostLinkMode.Connected];
 
-    /// <summary>消耗品の搬送で、もう作ってあって選べるモード。段階1と段階2は、まだ作っていない。</summary>
-    private static readonly IReadOnlyList<HostLinkMode> BuiltForConsumable = [HostLinkMode.NotLinked];
+    /// <summary>消耗品の搬送で、もう作ってあって選べるモード。スタンダードとコネクテッドは、まだ作っていない。</summary>
+    private static readonly IReadOnlyList<HostLinkMode> BuiltForConsumable = [HostLinkMode.Integrated];
 
     /// <summary>ワークの搬送のモード。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
@@ -44,7 +44,7 @@ internal abstract record HostLinkModeSetting(string Key)
     {
         if (written is null)
         {
-            return new Accepted(key, HostLinkMode.NotLinked);
+            return new Accepted(key, HostLinkMode.Integrated);
         }
 
         foreach (var (name, mode) in Names)
@@ -65,15 +65,15 @@ internal abstract record HostLinkModeSetting(string Key)
     /// <param name="Written">設定に書いてあった値。</param>
     public sealed record Unreadable(string Key, string Written) : HostLinkModeSetting(Key);
 
-    /// <summary>まだ作っていない段階が書いてある。起動を止める。</summary>
+    /// <summary>まだ作っていないモードが書いてある。起動を止める。</summary>
     /// <param name="Written">設定に書いてあった値。</param>
-    /// <param name="Mode">書いてあった段階。</param>
+    /// <param name="Mode">書いてあったモード。</param>
     public sealed record NotBuilt(string Key, string Written, HostLinkMode Mode) : HostLinkModeSetting(Key);
 }
 
 /// <summary>
-/// 起動のときに、上位システムとの連携のモードの設定を確かめる。読めない値か、まだ作っていない段階があれば、
-/// どの設定のどの値が悪いかをログに残して、起動を止める（既定の「連携しない」では動かさない）。
+/// 起動のときに、上位システムとの連携のモードの設定を確かめる。読めない値か、まだ作っていないモードがあれば、
+/// どの設定のどの値が悪いかをログに残して、起動を止める（既定の「インテグレーテッド」では動かさない）。
 /// </summary>
 internal static partial class HostLinkModeCheck
 {
@@ -81,10 +81,10 @@ internal static partial class HostLinkModeCheck
     public const string Stopped = "上位システムとの連携のモードの設定が誤っているので、起動を中止しました。";
 
     /// <summary>選べるモードの書き方（誤りを知らせる文に使う）。</summary>
-    private const string Choices = "NotLinked（連携しない）、Stage1（段階1）、Stage2（段階2）";
+    private const string Choices = "Standard（スタンダード）、Connected（コネクテッド）、Integrated（インテグレーテッド）";
 
     /// <summary>種類ごとのモードを返す。誤りがあれば、すべてログに残してから例外にする。</summary>
-    /// <exception cref="InvalidOperationException">読めない値か、まだ作っていない段階が書いてあるとき。</exception>
+    /// <exception cref="InvalidOperationException">読めない値か、まだ作っていないモードが書いてあるとき。</exception>
     public static HostLinkModes Require(HostLinkModeSetting work, HostLinkModeSetting consumable, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(work);
@@ -109,15 +109,15 @@ internal static partial class HostLinkModeCheck
     private static string ProblemOf(HostLinkModeSetting setting) => setting switch
     {
         HostLinkModeSetting.Unreadable unreadable =>
-            $"{unreadable.Key} の「{unreadable.Written}」は読めません。{Choices} のどれかを書いてください（書かなければ、連携しない）。",
+            $"{unreadable.Key} の「{unreadable.Written}」は読めません。{Choices} のどれかを書いてください（書かなければ、インテグレーテッド）。",
         HostLinkModeSetting.NotBuilt notBuilt =>
-            $"{notBuilt.Key} の「{notBuilt.Written}」は、まだ作っていない段階なので選べません。今選べるのは {SelectableText(notBuilt.Key)} です。",
+            $"{notBuilt.Key} の「{notBuilt.Written}」は、まだ作っていないモードなので選べません。今選べるのは {SelectableText(notBuilt.Key)} です。",
         _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "誤りのない設定です。"),
     };
 
-    /// <summary>その設定で、今選べるモードの書き方（ワークの搬送はどれも、消耗品の搬送は「連携しない」だけ）。</summary>
+    /// <summary>その設定で、今選べるモードの書き方（ワークの搬送はどれも、消耗品の搬送は「インテグレーテッド」だけ）。</summary>
     private static string SelectableText(string key) =>
-        key == HostLinkModeSetting.WorkKey ? Choices : "NotLinked（連携しない）だけ";
+        key == HostLinkModeSetting.WorkKey ? Choices : "Integrated（インテグレーテッド）だけ";
 
     [LoggerMessage(Level = LogLevel.Error, Message = "上位システムとの連携のモードの設定が誤っているので、起動を中止します。{Problem}")]
     private static partial void LogStopped(ILogger logger, string problem);

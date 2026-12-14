@@ -21,11 +21,11 @@ public static class InMemoryHostLink
     /// <param name="settings">ワークの設定（ワークの形と、運ぶキャリアの種類を決める）。</param>
     /// <param name="equipment">受け渡す相手の登録（受け渡しパネルを読む）。</param>
     /// <param name="dispatching">配車（搬送を頼む、取りやめる）。</param>
-    /// <param name="approaches">配車の、寄せておく頼みの口（段階2の先回りが使う）。</param>
+    /// <param name="approaches">配車の、寄せておく頼みの口（コネクテッドの先回りが使う）。</param>
     /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
     /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったこと、頼みを待たせたわけ、先回りの判断のわけを知らせる。</param>
-    /// <param name="prepositionSettings">先回りの決めごと（段階2）。</param>
-    /// <param name="workMode">ワークの搬送のモード（段階1か段階2。段階2なら、装置とローダーの知らせを受けて覚え、先回りする）。</param>
+    /// <param name="prepositionSettings">先回りの決めごと（コネクテッド）。</param>
+    /// <param name="workMode">ワークの搬送のモード（スタンダードかコネクテッド。コネクテッドなら、装置とローダーの知らせを受けて覚え、先回りする）。</param>
     public static Task<HostWorkLinkService> CreateAsync(
         IHostReportSink sink,
         IWorkLedger ledger,

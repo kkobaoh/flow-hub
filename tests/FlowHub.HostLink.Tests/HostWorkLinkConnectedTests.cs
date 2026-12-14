@@ -8,11 +8,11 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位との連携の窓口（ワークの段階2）：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、
-/// 搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる（docs/domain.md「ワークの段階」の「段階2の中身」）。
+/// 上位との連携の窓口（ワークのコネクテッド）：装置とローダーの知らせを受けるだけ受けて覚え、搬送先の装置が受け入れできない頼みと、
+/// 搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる（docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
 /// ワークの管理は本物（DB に残さない）、配車と上位は代わり。
 /// </summary>
-public class HostWorkLinkStage2Tests
+public class HostWorkLinkConnectedTests
 {
     private static readonly LoaderSerialNumber Ld1 = HostLinkSite.Ld1;
     private static readonly DeviceSerialNumber Fr1 = HostLinkSite.Fr1;
@@ -32,7 +32,7 @@ public class HostWorkLinkStage2Tests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static Task<HostLinkSite> Stage2Async() => HostLinkSite.CreateAsync(Token, mode: HostLinkMode.Stage2);
+    private static Task<HostLinkSite> ConnectedAsync() => HostLinkSite.CreateAsync(Token, mode: HostLinkMode.Connected);
 
     /// <summary>ワークを、ローダー LD0001 から装置 FR0001 へ（知らない ID なので、搬送元を添える）。</summary>
     private static HostWorkTransportRequest ToFr1(HostCommandId command, WorkId work) =>
@@ -60,9 +60,9 @@ public class HostWorkLinkStage2Tests
     }
 
     [Fact]
-    public async Task 知らせを一度も受けていない装置へは待たせずに段階1と同じに運ぶ()
+    public async Task 知らせを一度も受けていない装置へは待たせずにスタンダードと同じに運ぶ()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
 
         var answer = await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
         await site.SettleAsync(Token);
@@ -83,7 +83,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 搬送先が受け入れできなければ積まずに待ち加工が終わっていなければ終わるまで待ち知らせが来たら配車へ頼む()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
 
         // 装置が「受け入れできる」と知らせた：1個めは、その知らせを押さえて運ぶ
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
@@ -139,7 +139,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 待たせたわけと運ぶことにしたわけを知らせる()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.ReportDeviceAcceptingAsync(Fr1, Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
 
@@ -160,7 +160,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 待っているあいだに同じコマンドIDの頼みが届いたら前の答えを返し2つめは作らない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token); // FR0001 は、知らせを送る装置（受け入れできるとは、知らせていない）
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
 
@@ -177,7 +177,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 待っている頼みは取りやめられ取りやめたあとに知らせが来ても運ばない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
 
@@ -199,7 +199,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 待っているワークが外へ出たら頼みを取りやめたと報告する()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
 
@@ -214,7 +214,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 運転が停止でも装置を待つわけを先に知らせ知らせが来たら配車へ頼んで停止で待っていると報告する()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         site.Dispatching.IsRunning = false;
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
 
@@ -237,7 +237,7 @@ public class HostWorkLinkStage2Tests
     [InlineData(true)]
     public async Task 知らせを押さえた搬送が運ばずに終わったら知らせは次に待っている頼みが使う(bool interrupted)
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.ReportDeviceAcceptingAsync(Fr1, Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token));
@@ -260,7 +260,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 知らせの前に頼んだ搬送が降ろし終えたらまだ使っていない知らせを使い切る()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token); // まだ、知らせを一度も受けていない
         await site.Link.ReportDeviceAcceptingAsync(Fr1, Token);
 
@@ -273,7 +273,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 知らせが重なっても遅れて届いても覚えは崩れない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         var unknownDevice = new DeviceSerialNumber("XX0001");
 
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
@@ -304,7 +304,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task ローダーの知らせは覚えるだけでワークの記録も所在も変えず搬送も待たせない()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
 
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token));
         Assert.Equal(HostSignalResult.AlreadyRecorded, await site.Link.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token));
@@ -338,7 +338,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 再起動しても装置の知らせの覚えは残り待たせていた頼みは中断したと報告する()
     {
-        var first = await Stage2Async();
+        var first = await ConnectedAsync();
         await first.Link.ReportDeviceAcceptingAsync(Fr1, Token);
         await first.Link.ReportProcessingFinishedAsync(Dc1, W9, Token);
         await first.Link.RequestTransportAsync(ToFr1(C1, W1), Token); // FR0001 の知らせを押さえて、配車へ頼んだ
@@ -363,13 +363,13 @@ public class HostWorkLinkStage2Tests
     }
 
     [Fact]
-    public async Task 段階1では装置とローダーの知らせを受けず残っていた覚えがあっても待たせない()
+    public async Task スタンダードでは装置とローダーの知らせを受けず残っていた覚えがあっても待たせない()
     {
-        var stage2 = await Stage2Async();
-        await stage2.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token); // FR0001 は、受け入れできると知らせていない
-        stage2.Dispose();
+        var connected = await ConnectedAsync();
+        await connected.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token); // FR0001 は、受け入れできると知らせていない
+        connected.Dispose();
 
-        using var site = await HostLinkSite.RestartAsync(stage2, Token, HostLinkMode.Stage1);
+        using var site = await HostLinkSite.RestartAsync(connected, Token, HostLinkMode.Standard);
 
         Assert.Equal(HostSignalResult.NotWatching, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
         Assert.Equal(HostSignalResult.NotWatching, await site.Link.ReportProcessingFinishedAsync(Fr1, W1, Token));
@@ -384,7 +384,7 @@ public class HostWorkLinkStage2Tests
     [Fact]
     public async Task 待たせていた頼みを配車へ頼めなければ待たせたままにして次の知らせでやり直す()
     {
-        using var site = await Stage2Async();
+        using var site = await ConnectedAsync();
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
         site.Dispatching.FailRequests = true;

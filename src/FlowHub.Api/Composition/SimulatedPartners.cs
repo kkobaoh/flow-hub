@@ -24,7 +24,7 @@ internal sealed class SimulatedPartners : IExternalPartners
 
     /// <summary>仮の相手の組を作る（待ち時間は設定の <see cref="SimulatorOptions"/>）。</summary>
     /// <param name="hostDirectsWorkProcessing">
-    /// 上位が加工を頼む現場か（ワークの段階2）。そうなら、仮の装置は、ワークを降ろし終えたら、上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる。
+    /// 上位が加工を頼む現場か（ワークのコネクテッド）。そうなら、仮の装置は、ワークを降ろし終えたら、上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる。
     /// </param>
     public static SimulatedPartners Create(SimulatorOptions options, TimeProvider timeProvider, ILoggerFactory loggerFactory, bool hostDirectsWorkProcessing)
     {

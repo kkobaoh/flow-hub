@@ -46,7 +46,7 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     private sealed record Targets(ITransferDesk Transfers, IWorkLedger Ledger, IWorkSettings Settings);
 
     /// <summary>
-    /// 上位が加工を頼む現場か（ワークの段階2。このシステムは、加工のリクエストを出さない）。そうなら、装置は、ワークを降ろし終えたら、
+    /// 上位が加工を頼む現場か（ワークのコネクテッド。このシステムは、加工のリクエストを出さない）。そうなら、装置は、ワークを降ろし終えたら、
     /// 上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる（仮の上位は、装置に加工を頼まないので、仮の装置が代わりをする）。
     /// </summary>
     public bool HostDirectsProcessing { get; init; }

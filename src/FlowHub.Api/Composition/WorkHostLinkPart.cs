@@ -12,16 +12,16 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Composition;
 
-// 上位との連携（ワーク）を、組み立てに組み込むかどうか。ワークの搬送のモードが段階1か段階2のときだけ組み込む
-// （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+// 上位との連携（ワーク）を、組み立てに組み込むかどうか。ワークの搬送のモードがスタンダードかコネクテッドのときだけ組み込む
+// （docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 // 組み込むときと組み込まないときの差し替え（ワークの受け渡しの作り方、装置とローダーの知らせの渡し先、画面の操作の断り方、購読の登録）を、型で表す。
-// 段階1と段階2の違い（装置とローダーの知らせを受けて覚えるか、頼みを待たせるか）は、上位との連携の窓口が、開くときに渡したモードで持つ。
+// スタンダードとコネクテッドの違い（装置とローダーの知らせを受けて覚えるか、頼みを待たせるか）は、上位との連携の窓口が、開くときに渡したモードで持つ。
 
 /// <summary>上位との連携（ワーク）を、組み立てに組み込むかどうか。</summary>
 internal abstract class WorkHostLinkPart : IDisposable
 {
     /// <summary>
-    /// ワークの搬送のモードが段階1か段階2のときだけ、上位との連携の窓口を開いて組み込む。
+    /// ワークの搬送のモードがスタンダードかコネクテッドのときだけ、上位との連携の窓口を開いて組み込む。
     /// </summary>
     /// <param name="createReports">上位へ報告を送るポートを作る（組み込むときだけ呼ぶ。設定した上位の URL へ送る本物か、仮の上位）。</param>
     /// <param name="open">上位へ報告を送るポートを受け取って、上位との連携の窓口を、そのモードで開く（組み込むときだけ呼ぶ）。</param>
@@ -32,9 +32,9 @@ internal abstract class WorkHostLinkPart : IDisposable
         ArgumentNullException.ThrowIfNull(open);
         switch (workMode)
         {
-            case HostLinkMode.NotLinked:
+            case HostLinkMode.Integrated:
                 return new NotLinked();
-            case HostLinkMode.Stage1 or HostLinkMode.Stage2:
+            case HostLinkMode.Standard or HostLinkMode.Connected:
                 var reports = createReports();
                 return new Linked(await open(reports).ConfigureAwait(false), reports);
             default:
@@ -46,7 +46,7 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// 上位へ報告を送るポートを作る：設定した上位の URL へ HTTP で送る本物か、プロセスの中の仮の上位。
     /// </summary>
     /// <param name="callTimeout">上位の返事を待つ時間（外部との通信の決まりと同じ）。</param>
-    /// <exception cref="ArgumentOutOfRangeException">報告を送らない（上位と連携しない）とき。組み込まないので、ここには来ない。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">報告を送らない（インテグレーテッド）とき。組み込まないので、ここには来ない。</exception>
     public static IHostReportSink CreateReports(HostReportRoute route, TimeSpan callTimeout, TimeProvider timeProvider) => route switch
     {
         HostReportRoute.Http { Url: var url } => new HttpHostReportSink(url, callTimeout, timeProvider),
@@ -72,12 +72,12 @@ internal abstract class WorkHostLinkPart : IDisposable
 
     /// <summary>
     /// 装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を渡す先。上位と連携するなら、ワークの記録へは渡さない
-    /// （段階1は受けずに捨て、段階2は上位との連携が受けるだけ受けて覚える）。
+    /// （スタンダードは受けずに捨て、コネクテッドは上位との連携が受けるだけ受けて覚える）。
     /// </summary>
     public abstract IWorkLedger EquipmentSignalsTo(IWorkLedger ledger);
 
     /// <summary>
-    /// 段階2の見える化の読み元：装置とローダーの知らせから覚えた様子と、待たせている頼み（段階2でなければ、何もない）。
+    /// コネクテッドの見える化の読み元：装置とローダーの知らせから覚えた様子と、待たせている頼み（コネクテッドでなければ、何もない）。
     /// </summary>
     public abstract HostWorkWatchState Watch();
 
@@ -95,7 +95,7 @@ internal abstract class WorkHostLinkPart : IDisposable
 
     public abstract void Dispose();
 
-    /// <summary>組み込まない（連携しない：何をどこへ運ぶかは、このシステムが決める）。</summary>
+    /// <summary>組み込まない（インテグレーテッド：何をどこへ運ぶかは、このシステムが決める）。</summary>
     public sealed class NotLinked : WorkHostLinkPart
     {
         public override bool HostRoleOnScreen => true;
@@ -138,8 +138,8 @@ internal abstract class WorkHostLinkPart : IDisposable
     }
 
     /// <summary>
-    /// 組み込む（段階1・段階2：上位の頼みで運ぶ）。上位の役割の操作は画面から受けず、装置とローダーの知らせは、ワークの記録へ渡さない
-    /// （段階2では、上位との連携の窓口が、受けるだけ受けて覚える）。
+    /// 組み込む（スタンダード・コネクテッド：上位の頼みで運ぶ）。上位の役割の操作は画面から受けず、装置とローダーの知らせは、ワークの記録へ渡さない
+    /// （コネクテッドでは、上位との連携の窓口が、受けるだけ受けて覚える）。
     /// </summary>
     /// <param name="service">上位との連携の窓口。</param>
     /// <param name="reports">上位へ報告を送るポート（設定した上位の URL へ送る本物か、仮の上位）。</param>
@@ -224,8 +224,8 @@ internal enum HostConnectionState
 }
 
 /// <summary>
-/// 装置とローダーの知らせを、ワークの記録へ渡さない包み（段階1・段階2：加工のやり取りと、ローダーの入庫・取り出しは、上位が受ける。
-/// docs/domain.md「ワークの段階」）。知らせは、上位との連携の窓口へ渡す：段階1では受けずに捨て、段階2では受けるだけ受けて覚える
+/// 装置とローダーの知らせを、ワークの記録へ渡さない包み（スタンダード・コネクテッド：加工のやり取りと、ローダーの入庫・取り出しは、上位が受ける。
+/// docs/domain.md「ワークのモード」）。知らせは、上位との連携の窓口へ渡す：スタンダードでは受けずに捨て、コネクテッドでは受けるだけ受けて覚える
 /// （どちらにするかは、窓口が、開くときのモードで決める）。知らせでない頼みと、読むだけのものは、そのままワークの記録へ渡す。
 /// </summary>
 /// <remarks>

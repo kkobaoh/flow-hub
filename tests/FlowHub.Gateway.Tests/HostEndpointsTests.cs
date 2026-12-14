@@ -95,7 +95,7 @@ public sealed class HostEndpointsTests : IAsyncDisposable
     [Theory]
     [InlineData(HostWaitingReason.DestinationNotAccepting, "destinationNotAccepting")]
     [InlineData(HostWaitingReason.SourceNotFinished, "sourceNotFinished")]
-    public async Task 段階2で装置の知らせを待っている頼みにもわけを添えて答える(HostWaitingReason waiting, string text)
+    public async Task コネクテッドで装置の知らせを待っている頼みにもわけを添えて答える(HostWaitingReason waiting, string text)
     {
         var host = await StartAsync();
         _link.Answer = new HostRequestAccepted(waiting);

@@ -97,7 +97,7 @@ internal sealed class HostReportCounterRow
     public const int OnlyId = 1;
 }
 
-/// <summary>知らせを受けたことのある相手（装置かローダー。段階2）。行がなければ、知らせをまだ一度も受けていない。</summary>
+/// <summary>知らせを受けたことのある相手（装置かローダー。コネクテッド）。行がなければ、知らせをまだ一度も受けていない。</summary>
 internal sealed class HostHeardEquipmentRow
 {
     /// <summary>相手の種類（device、loader）。</summary>
@@ -109,7 +109,7 @@ internal sealed class HostHeardEquipmentRow
     public DateTimeOffset? AcceptingSince { get; set; }
 }
 
-/// <summary>相手が知らせてきたワーク（装置では「加工が終わった」、ローダーでは「入庫した」。段階2）。</summary>
+/// <summary>相手が知らせてきたワーク（装置では「加工が終わった」、ローダーでは「入庫した」。コネクテッド）。</summary>
 internal sealed class HostSignaledWorkRow
 {
     public string Kind { get; set; } = string.Empty;
@@ -123,7 +123,7 @@ internal sealed class HostSignaledWorkRow
 }
 
 /// <summary>
-/// 装置の加工の時間の実績1回（AGV が降ろし終えてから、「加工が終わった」まで。段階2）。装置ごとに、直近の数回だけを残す。
+/// 装置の加工の時間の実績1回（AGV が降ろし終えてから、「加工が終わった」まで。コネクテッド）。装置ごとに、直近の数回だけを残す。
 /// </summary>
 internal sealed class HostProcessRunRow
 {
@@ -138,7 +138,7 @@ internal sealed class HostProcessRunRow
 }
 
 /// <summary>
-/// 装置から取りに来るまで待った実績1回（「加工が終わった」から、AGV が積み終えるまで。段階2）。決めた日数だけ残す。
+/// 装置から取りに来るまで待った実績1回（「加工が終わった」から、AGV が積み終えるまで。コネクテッド）。決めた日数だけ残す。
 /// </summary>
 internal sealed class HostPickupWaitRow
 {

@@ -3,29 +3,29 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+/// 上位システムとの連携のモード（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// </summary>
 public sealed class HostLinkModesTests
 {
     [Fact]
     public void モードはワークと消耗品で別々に持つ()
     {
-        var modes = new HostLinkModes(HostLinkMode.Stage1, HostLinkMode.NotLinked);
+        var modes = new HostLinkModes(HostLinkMode.Standard, HostLinkMode.Integrated);
 
-        Assert.Equal(HostLinkMode.Stage1, modes.Work);
-        Assert.Equal(HostLinkMode.NotLinked, modes.Consumable);
+        Assert.Equal(HostLinkMode.Standard, modes.Work);
+        Assert.Equal(HostLinkMode.Integrated, modes.Consumable);
     }
 
     [Fact]
-    public void モードは連携しないと段階1と段階2の3つ()
+    public void モードはインテグレーテッドとスタンダードとコネクテッドの3つ()
     {
-        Assert.Equal([HostLinkMode.NotLinked, HostLinkMode.Stage1, HostLinkMode.Stage2], Enum.GetValues<HostLinkMode>());
+        Assert.Equal([HostLinkMode.Integrated, HostLinkMode.Standard, HostLinkMode.Connected], Enum.GetValues<HostLinkMode>());
     }
 
     [Fact]
     public void 決めていない値のモードは作れない()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new HostLinkModes((HostLinkMode)3, HostLinkMode.NotLinked));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new HostLinkModes(HostLinkMode.NotLinked, (HostLinkMode)(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HostLinkModes((HostLinkMode)3, HostLinkMode.Integrated));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HostLinkModes(HostLinkMode.Integrated, (HostLinkMode)(-1)));
     }
 }

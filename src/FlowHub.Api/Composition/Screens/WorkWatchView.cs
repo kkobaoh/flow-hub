@@ -3,14 +3,14 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.Api.Composition.Screens;
 
 /// <summary>
-/// ワークの段階2の見える化の読み元（docs/domain.md「ワークの段階」の「段階2の中身」）：装置とローダーの知らせから覚えた様子と、
-/// 配車へ頼まずに待たせている上位の頼み（搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。段階2でなければ、何もない。
+/// ワークのコネクテッドの見える化の読み元（docs/domain.md「ワークのモード」の「コネクテッドの中身」）：装置とローダーの知らせから覚えた様子と、
+/// 配車へ頼まずに待たせている上位の頼み（搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。コネクテッドでなければ、何もない。
 /// </summary>
 /// <param name="Equipment">装置とローダーの様子（シリアルナンバーの順）。</param>
 /// <param name="HeldBack">待たせている頼み（受けた順。配車の搬送がないので、搬送の一覧にはない）。</param>
 internal sealed record HostWorkWatchState(HostEquipmentWatch Equipment, IReadOnlyList<HostTransportStatus> HeldBack)
 {
-    /// <summary>何も見ていない（連携しない、段階1）。</summary>
+    /// <summary>何も見ていない（インテグレーテッド、スタンダード）。</summary>
     public static HostWorkWatchState Nothing { get; } = new(HostEquipmentWatch.Nothing, []);
 
     /// <summary>装置ごとの、加工が終わる見込みと待ち時間の実績、先回りで寄せている AGV（M2d-2）。</summary>
@@ -33,8 +33,8 @@ internal sealed record HostWorkWatchState(HostEquipmentWatch Equipment, IReadOnl
 }
 
 /// <summary>
-/// 画面へ送る、ワークの段階2の見える化（装置とローダーの様子、待たせている頼み）。変わるたびに番号を進め、画面は古い番号の様子を捨てる。
-/// 段階2でなければ、どれも空。
+/// 画面へ送る、ワークのコネクテッドの見える化（装置とローダーの様子、待たせている頼み）。変わるたびに番号を進め、画面は古い番号の様子を捨てる。
+/// コネクテッドでなければ、どれも空。
 /// </summary>
 /// <param name="Version">様子の番号。1から始まり、変わるたびに1つ進む。</param>
 /// <param name="Devices">ワークを扱う装置の様子（シリアルナンバーの順）。ワークか地図の閲覧があれば送る。</param>

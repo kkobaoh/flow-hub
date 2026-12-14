@@ -5,7 +5,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Contracts;
 
-// ワークの段階2：先回りと、時間の実績の見える化（docs/domain.md「ワークの段階」の「段階2の中身」の「先回り」「見える化」）。
+// ワークのコネクテッド：先回りと、時間の実績の見える化（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」「見える化」）。
 // 加工が終わる時刻を、装置ごとの加工の時間の実績から見積もって、空の AGV を装置の受け渡しパネルの手前へ寄せておく。
 // 寄せるだけで、積み込みは上位の頼みが来てから。装置には指示を出さない。
 
@@ -29,7 +29,7 @@ public sealed record HostPrepositionSettings
         PickupWaitRetention = pickupWaitRetention;
     }
 
-    /// <summary>やめるまでの時間の既定値（5 分。docs/domain.md「段階2の中身」）。</summary>
+    /// <summary>やめるまでの時間の既定値（5 分。docs/domain.md「コネクテッドの中身」）。</summary>
     public static TimeSpan DefaultGiveUpAfter => TimeSpan.FromMinutes(5);
 
     /// <summary>見直す間隔の既定値（10 秒。設定にはしていない）。</summary>
@@ -138,7 +138,7 @@ public sealed record HostDeviceTiming(DeviceSerialNumber Device, HostFinishForec
 /// <param name="ExpectedAt">加工が終わる見込みの時刻。</param>
 public sealed record HostPrepositionedAgv(DeviceSerialNumber Device, AgvSerialNumber Agv, WorkId Work, DateTimeOffset ExpectedAt);
 
-/// <summary>見える化に出す、時間の実績と先回り（段階2）。</summary>
+/// <summary>見える化に出す、時間の実績と先回り（コネクテッド）。</summary>
 public sealed record HostTimingWatch
 {
     public HostTimingWatch(IEnumerable<HostDeviceTiming> devices, IEnumerable<HostPrepositionedAgv> prepositions)
@@ -149,7 +149,7 @@ public sealed record HostTimingWatch
         Prepositions = [.. prepositions.OrderBy(p => p.Device.Value, StringComparer.Ordinal)];
     }
 
-    /// <summary>何も見ていない（段階1）。</summary>
+    /// <summary>何も見ていない（スタンダード）。</summary>
     public static HostTimingWatch Nothing { get; } = new([], []);
 
     /// <summary>ワークを扱う装置ごと（シリアルナンバーの順）。</summary>

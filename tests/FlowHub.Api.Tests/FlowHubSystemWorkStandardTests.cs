@@ -27,11 +27,11 @@ using Microsoft.Extensions.Time.Testing;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 組み立てのテスト：ワークの搬送のモードが段階1（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+/// 組み立てのテスト：ワークの搬送のモードがスタンダード（docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// ワークの搬送計画を組み込まず、上位との連携を組み込む。上位の役割の画面の操作は断り、現場の操作は残す。
 /// 現場：ローダー LD0001（パネル L。そのままで入庫、フレームで出庫）、装置 AA0001（パネル D。そのまま → フレーム）。
 /// </summary>
-public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
+public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
 {
     private static readonly PanelId L = new("L");
     private static readonly LoaderSerialNumber Ld1 = new("LD0001");
@@ -107,14 +107,14 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task ワークの段階1を選ぶと搬送計画を組み込まずに上位との連携を組み込んで起動する()
+    public async Task ワークのスタンダードを選ぶと搬送計画を組み込まずに上位との連携を組み込んで起動する()
     {
         await SeedSiteAsync();
 
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
 
         Assert.IsType<WorkPlanningPart.LeftToHost>(system.WorkPlanning);
-        Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning); // 消耗品は、連携しないのまま（2つの設定は独立）
+        Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning); // 消耗品は、インテグレーテッドのまま（2つの設定は独立）
         Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink);
         Assert.True(File.Exists(Path.Combine(_directory, "hostlink.db")));
         Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("HostLink:", StringComparison.Ordinal));
@@ -122,7 +122,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 連携しないなら上位との連携を組み込まずDBも開かない()
+    public async Task インテグレーテッドなら上位との連携を組み込まずDBも開かない()
     {
         await SeedSiteAsync();
 
@@ -138,7 +138,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     public async Task 上位の頼みを受けて配車へ頼み画面の搬送の取りやめと運転の停止も上位へ報告する()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
 
@@ -176,10 +176,10 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 段階1では上位の役割の操作を断り現場の操作は受ける()
+    public async Task スタンダードでは上位の役割の操作を断り現場の操作は受ける()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
         Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token));
@@ -208,7 +208,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 連携しないなら上位の役割の操作も今までどおり受ける()
+    public async Task インテグレーテッドなら上位の役割の操作も今までどおり受ける()
     {
         await SeedSiteAsync();
         var system = await StartAsync(workMode: null);
@@ -223,7 +223,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 連携しないとき割り当て前のワークの搬送を画面で取りやめたら搬送計画は頼んだ搬送の記録を消して予約を解く()
+    public async Task インテグレーテッドのとき割り当て前のワークの搬送を画面で取りやめたら搬送計画は頼んだ搬送の記録を消して予約を解く()
     {
         await SeedSiteAsync();
         var system = await StartAsync(workMode: null);
@@ -256,10 +256,10 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 段階1の受け渡しはワークの管理が行い装置で降ろしても加工のリクエストを出さず装置の知らせも受けない()
+    public async Task スタンダードの受け渡しはワークの管理が行い装置で降ろしても加工のリクエストを出さず装置の知らせも受けない()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
         Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token));
         var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
         var number = Assert.Single(system.WorkLedger.Works()).Number;
@@ -293,7 +293,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     public async Task 仮の上位から搬送を頼み運び終えるまでの報告が順に仮の上位へ届く()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
         var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
 
         // 仮の上位の入り口から頼む（後始末＝イベントを届けるのは、入り口が行う）
@@ -335,10 +335,10 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 段階1のワークも画面から所在を手直しでき所在の変化を上位へ報告する()
+    public async Task スタンダードのワークも画面から所在を手直しでき所在の変化を上位へ報告する()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
         var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
         var client = await ServeSignedInScreenAsync(system);
         client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
@@ -372,7 +372,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     public async Task 上位はHTTPの窓口からキーを付けて搬送を頼み問い合わせ取りやめられる()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1", configuration => configuration["HostLink:ApiKey"] = "secret-key");
+        var system = await StartAsync("Standard", configuration => configuration["HostLink:ApiKey"] = "secret-key");
         var client = await ServeAsync(system);
         async Task<(HttpStatusCode Status, string Body)> AskAsync(HttpMethod method, string path, string? json = null)
         {
@@ -412,7 +412,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 段階1ではAGVの一覧の問い合わせに答えAGVの異常を警報として上位へ報告する()
+    public async Task スタンダードではAGVの一覧の問い合わせに答えAGVの異常を警報として上位へ報告する()
     {
         await SeedSiteAsync();
         var agv = new AgvSerialNumber("AG0001");
@@ -421,7 +421,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
         await trafficStore.AddAgvAsync(agv, "small", Token);
         var dispatchingStore = await DispatchingDatabase.OpenAsync(b => Databases.Configure(b, options, DispatchingDatabase.Schema), (c, t) => Databases.InitializeAsync(c, options, t), Token);
         await dispatchingStore.AddAgvAsync(agv, "small", CarrierX, Token);
-        var system = await StartAsync("Stage1");
+        var system = await StartAsync("Standard");
 
         // AGV の一覧は、交通整理が持つ AGV の様子（位置リセットの前なので、位置はわからない）
         var listed = Assert.Single(LinkOf(system).Agvs());
@@ -458,7 +458,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     public async Task 報告を捨てたことと上位へ送れなくなったことを画面で知らせる()
     {
         await SeedSiteAsync();
-        var system = await StartAsync("Stage1", configuration => configuration["HostLink:ReportCapacity"] = "2");
+        var system = await StartAsync("Standard", configuration => configuration["HostLink:ReportCapacity"] = "2");
         var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
         sink.Fail = true; // 仮の上位に、届かなくする
 

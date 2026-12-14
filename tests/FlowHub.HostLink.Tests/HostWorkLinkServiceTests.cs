@@ -9,8 +9,8 @@ using FlowHub.Works.Contracts;
 namespace FlowHub.HostLink.Tests;
 
 /// <summary>
-/// 上位との連携の窓口（ワークの段階1）：上位からの搬送の頼みを受けて配車へ頼み、進み具合と所在の変化を上位へ報告する
-/// （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。ワークの管理は本物（DB に残さない）、配車と上位は代わり。
+/// 上位との連携の窓口（ワークのスタンダード）：上位からの搬送の頼みを受けて配車へ頼み、進み具合と所在の変化を上位へ報告する
+/// （docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。ワークの管理は本物（DB に残さない）、配車と上位は代わり。
 /// </summary>
 public class HostWorkLinkServiceTests
 {

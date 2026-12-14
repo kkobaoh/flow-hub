@@ -19,9 +19,9 @@ internal abstract record HostHoldDecision(HostCommand Command, string Why)
 }
 
 /// <summary>
-/// ワークの段階2の「手前で待たせる」判断（副作用のない計算。docs/domain.md「ワークの段階」の「段階2の中身」）。
+/// ワークのコネクテッドの「手前で待たせる」判断（副作用のない計算。docs/domain.md「ワークのモード」の「コネクテッドの中身」）。
 /// 装置の知らせを正にして、搬送元の装置の加工が終わっていない頼みと、搬送先の装置が受け入れできない頼みを、配車へ頼まずに待たせる。
-/// 知らせを一度も受けていない装置と、ローダーについては、待たせない（段階1と同じに運ぶ）。
+/// 知らせを一度も受けていない装置と、ローダーについては、待たせない（スタンダードと同じに運ぶ）。
 /// </summary>
 internal static class HostHoldRules
 {

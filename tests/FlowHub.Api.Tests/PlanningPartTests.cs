@@ -11,15 +11,15 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Tests;
 
 /// <summary>
-/// 組み立てのテスト：搬送計画（ワーク、消耗品）は、その種類の上位システムとの連携のモードが「連携しない」のときだけ組み込む
-/// （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+/// 組み立てのテスト：搬送計画（ワーク、消耗品）は、その種類の上位システムとの連携のモードが「インテグレーテッド」のときだけ組み込む
+/// （docs/domain.md「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」）。
 /// </summary>
 public sealed class PlanningPartTests : FlowHubSystemTestBase
 {
     [Theory]
     [InlineData(null, null)]
-    [InlineData("NotLinked", "NotLinked")]
-    public async Task 連携しないなら今と同じにワークと消耗品の搬送計画を組み込んで起動する(string? work, string? consumable)
+    [InlineData("Integrated", "Integrated")]
+    public async Task インテグレーテッドなら今と同じにワークと消耗品の搬送計画を組み込んで起動する(string? work, string? consumable)
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
@@ -35,7 +35,7 @@ public sealed class PlanningPartTests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 設定を手で組んでも既定は連携しないで搬送計画を組み込む()
+    public async Task 設定を手で組んでも既定はインテグレーテッドで搬送計画を組み込む()
     {
         var settings = new FlowHubSettings(Database, new TrafficPlanningOptions(), new AgvEndpointOptions(), new SimulatorOptions(), HasSetupPassword: true);
 
@@ -46,8 +46,8 @@ public sealed class PlanningPartTests : FlowHubSystemTestBase
     }
 
     [Theory]
-    [InlineData(HostLinkMode.Stage1)]
-    [InlineData(HostLinkMode.Stage2)]
+    [InlineData(HostLinkMode.Standard)]
+    [InlineData(HostLinkMode.Connected)]
     public void 上位と連携する種類では搬送計画を作らず画面に出す中身は空(HostLinkMode mode)
     {
         using var tools = ToolPlanningPart.For(mode, NeverCreated<ToolPlanningService>);
