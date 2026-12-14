@@ -83,6 +83,7 @@ public sealed class ScreenFeedTests : IDisposable
                 new ScreenMessage(ScreenFeed.ConfigurationMethod, ConfigurationSnapshot.From(1, new ConsumablesConfigurationView([], [], [], []))),
                 new ScreenMessage(ScreenFeed.WorksMethod, WorksSnapshot.From(1, WorksScreenState.Empty)),
                 new ScreenMessage(ScreenFeed.HostLinkMethod, new HostLinkSnapshot(1, "notLinked", "notLinked", "notLinked")),
+                new ScreenMessage(ScreenFeed.WorkWatchMethod, HostWorkWatchState.Nothing.ToSnapshot(1)),
             ],
             _feed.Current(),
             MessageComparer.Instance);

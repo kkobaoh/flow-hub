@@ -62,3 +62,36 @@ internal sealed partial class HostConnectionChangedNotifier(ILogger<HostConnecti
     [LoggerMessage(Level = LogLevel.Information, Message = "上位へ、また報告を送れるようになりました。EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void LogConnected(ILogger logger, Guid eventId, string correlationId, Guid? causationId);
 }
+
+/// <summary>
+/// 上位の頼みを、配車へ頼まずに待たせた（段階2：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。
+/// 待っているわけは、上位へ報告し、画面の見える化（<c>workWatch</c>）に出すので、ここでは、判断のわけをログに残す（基本の原則5）。
+/// </summary>
+internal sealed partial class HostTransportHeldBackLogger(ILogger<HostTransportHeldBackLogger> logger) : IEventSubscriber<HostTransportHeldBack>
+{
+    public Task HandleAsync(HostTransportHeldBack integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Command.Value, integrationEvent.Work.Value, integrationEvent.Reason, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "上位の頼み {Command}（ワーク {Work}）を、配車へ頼まずに待たせます（{Reason}）。わけ：{Detail} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string command, string work, HostWaitingReason reason, string detail, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>待たせていた上位の頼みを、配車へ頼んだ（段階2）。選んだわけをログに残す。</summary>
+internal sealed partial class HostTransportReleasedLogger(ILogger<HostTransportReleasedLogger> logger) : IEventSubscriber<HostTransportReleased>
+{
+    public Task HandleAsync(HostTransportReleased integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Command.Value, integrationEvent.Work.Value, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "待たせていた上位の頼み {Command}（ワーク {Work}）を、配車へ頼みました。わけ：{Detail} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string command, string work, string detail, Guid eventId, string correlationId, Guid? causationId);
+}

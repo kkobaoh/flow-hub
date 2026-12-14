@@ -45,6 +45,12 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
 
     private sealed record Targets(ITransferDesk Transfers, IWorkLedger Ledger, IWorkSettings Settings);
 
+    /// <summary>
+    /// 上位が加工を頼む現場か（ワークの段階2。このシステムは、加工のリクエストを出さない）。そうなら、装置は、ワークを降ろし終えたら、
+    /// 上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる（仮の上位は、装置に加工を頼まないので、仮の装置が代わりをする）。
+    /// </summary>
+    public bool HostDirectsProcessing { get; init; }
+
     /// <summary>知らせる先と、知らせたあとの後始末をつなぐ（受け渡しの窓口は、この相手を受け取って作るので、あとからつなぐ）。</summary>
     public void Attach(ITransferDesk transfers, IWorkLedger ledger, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)
     {
@@ -202,6 +208,11 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
             {
                 // ワークを運び出したので、次のワークを受け入れられる
                 await targets.Ledger.ReportDeviceAcceptingAsync(device, token).ConfigureAwait(false);
+            }
+            else if (HostDirectsProcessing)
+            {
+                // 上位が加工を頼む現場：降ろし終えたら、上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる
+                await Later(work.Value, _processingTime(device), (t, ct) => t.Ledger.ReportProcessingFinishedAsync(device, work, ct)).ConfigureAwait(false);
             }
         });
 

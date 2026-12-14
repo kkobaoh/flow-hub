@@ -18,13 +18,27 @@ internal interface IHostCommandRepository
     Task SaveAsync(HostCommand command, CancellationToken cancellationToken);
 }
 
+/// <summary>装置とローダーの知らせの覚えを残す先（段階2）。</summary>
+internal interface IHostEquipmentRepository
+{
+    Task<IReadOnlyList<HostHeardEquipment>> LoadAsync(CancellationToken cancellationToken);
+
+    /// <summary>加えるか、同じ相手の覚えを書き換える。</summary>
+    Task SaveAsync(HostHeardEquipment heard, CancellationToken cancellationToken);
+}
+
 /// <summary>
-/// 上位との連携の窓口（ワークの段階1）。上位からの搬送の頼みを受けて配車へ頼み、取りやめと「物が外へ出た」の知らせを受け、
+/// 上位との連携の窓口（ワークの段階1と段階2）。上位からの搬送の頼みを受けて配車へ頼み、取りやめと「物が外へ出た」の知らせを受け、
 /// 配車とワークの管理のイベントから、進み具合と所在の変化を、報告の帳面（<see cref="HostReportBook"/>）へ書く。
 /// docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」。
 /// </summary>
 /// <remarks>
 /// <para>受けるか断るかの判断は Domain（<see cref="HostTransportRules"/>）。この窓口は、ロックを取って今の様子を読み、決めたことを実行する。</para>
+/// <para>
+/// 段階2では、装置とローダーの知らせを受けるだけ受けて覚え（<see cref="HostEquipmentBook"/>）、搬送先の装置が受け入れできない頼みと、
+/// 搬送元の装置の加工が終わっていない頼みを、配車へ頼まずに待たせる（判断は <see cref="HostHoldRules"/>）。知らせだけでは物を運ばず、
+/// ワークの記録と所在も変えない。装置には指示を出さない。知らせの覚えは DB に残す。待たせている頼みは、再起動したら「中断した」と報告して終わりにする。
+/// </para>
 /// <para>
 /// ロックの順は、この窓口 → ワークの管理 → 配車（下のコンテキストは、この窓口を呼ばない。イベントは、ロックの外で届く）。
 /// 取りやめを配車に頼むのは、ロックの外で行う。上位へ送るのは、報告の帳面が、裏で行う（このロックを持ったまま、上位との通信を待たない）。
@@ -34,26 +48,34 @@ internal interface IHostCommandRepository
 /// （同じコマンド ID には、前の答えを返す。2度運ばない）。
 /// </para>
 /// </remarks>
-public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
+public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, IDisposable
 {
     /// <summary>扱ったイベントを、新しいほうから覚えておく件数（同じイベントが2回届いても、報告を重ねない）。</summary>
     private const int HandledEventsKept = 1000;
 
     private readonly IHostCommandRepository _repository;
+    private readonly IHostEquipmentRepository _equipmentRepository;
     private readonly HostReportBook _reports;
     private readonly IWorkLedger _ledger;
     private readonly IWorkSettings _settings;
     private readonly IEquipmentDirectory _equipment;
     private readonly IDispatchingService _dispatching;
     private readonly IAgvDirectory _agvs;
+    private readonly IEventPublisher _publisher;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>装置とローダーの知らせを受けて覚えるか（段階2）。段階1では、受けずに捨て、どの頼みも待たせない。</summary>
+    private readonly bool _watching;
 
     /// <summary>受けた頼み（終わったものも。同じコマンド ID の頼みに、前の答えを返すため）。</summary>
     private readonly Dictionary<HostCommandId, HostCommand> _commands = [];
 
-    /// <summary>まだ終わっていない頼み（搬送ごと）。</summary>
+    /// <summary>まだ終わっていない、配車へ頼んだ頼み（搬送ごと）。</summary>
     private readonly Dictionary<TransportId, HostCommandId> _active = [];
+
+    /// <summary>まだ終わっていない、待たせている頼み（まだ配車へ頼んでいない。段階2）。</summary>
+    private readonly HashSet<HostCommandId> _held = [];
 
     private readonly HashSet<Guid> _handled = [];
     private readonly Queue<Guid> _handledOrder = new();
@@ -61,24 +83,39 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     /// <summary>まだ終わっていない頼みの写し（問い合わせは、ロックを取らずにこれを読む）。受けた順。</summary>
     private volatile IReadOnlyList<HostCommand> _activeSnapshot = [];
 
+    /// <summary>装置とローダーの知らせの覚え（変えるのは、ロックの中。読むだけなら、ロックを取らずに、この写しを読む）。</summary>
+    private volatile HostEquipmentBook _book = HostEquipmentBook.Empty;
+
+    /// <exception cref="ArgumentOutOfRangeException">ワークの搬送のモードが、段階1でも段階2でもないとき。</exception>
     internal HostWorkLinkService(
         IHostCommandRepository repository,
+        IHostEquipmentRepository equipmentRepository,
         HostReportBook reports,
         IWorkLedger ledger,
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
         IAgvDirectory agvs,
-        TimeProvider timeProvider)
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        HostLinkMode workMode)
     {
         _repository = repository;
+        _equipmentRepository = equipmentRepository;
         _reports = reports;
         _ledger = ledger;
         _settings = settings;
         _equipment = equipment;
         _dispatching = dispatching;
         _agvs = agvs;
+        _publisher = publisher;
         _timeProvider = timeProvider;
+        _watching = workMode switch
+        {
+            HostLinkMode.Stage1 => false,
+            HostLinkMode.Stage2 => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "上位との連携の窓口を開けるのは、ワークの搬送のモードが段階1か段階2のときだけです。"),
+        };
     }
 
     /// <summary>まだ上位へ届いていない報告（連番の順）。</summary>
@@ -100,7 +137,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     }
 
     /// <summary>
-    /// 残してある頼みと報告を読む（起動のとき）。配車の搬送は再起動で残らないので、終わっていなかった頼みは「中断した」と報告して終わりにする。
+    /// 残してある頼みと報告を読む（起動のとき）。配車の搬送は再起動で残らないので、終わっていなかった頼みは「中断した」と報告して終わりにする
+    /// （待たせていた頼みも同じ）。段階2では、装置とローダーの知らせの覚えも読む（押さえていた「受け入れできる」の知らせは、まだ使っていないに戻る）。
     /// </summary>
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
@@ -108,12 +146,23 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         await LockedAsync(
             async reports =>
             {
+                if (_watching)
+                {
+                    _book = HostEquipmentBook.Of(await _equipmentRepository.LoadAsync(cancellationToken).ConfigureAwait(false));
+                }
+
                 foreach (var command in await _repository.LoadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     var loaded = command;
                     if (!command.Ended)
                     {
-                        loaded = command with { Progress = HostTransportProgress.Interrupted, Waiting = HostWaitingReason.NotWaiting, Ended = true };
+                        loaded = command.WithoutAcceptance() with
+                        {
+                            Progress = HostTransportProgress.Interrupted,
+                            Waiting = HostWaitingReason.NotWaiting,
+                            Ended = true,
+                            Dispatch = command.Dispatch is HostDispatch.Requested ? command.WithoutAcceptance().Dispatch : HostDispatch.NotRequested,
+                        };
                         await _repository.SaveAsync(loaded, cancellationToken).ConfigureAwait(false);
                         reports.Add(new HostTransportProgressReport(loaded.Request.Command, HostTransportProgress.Interrupted));
                     }
@@ -136,7 +185,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
                 var facts = new HostTransportFacts(
                     _commands.GetValueOrDefault(request.Command),
                     record,
-                    record is not null && _active.Values.Any(active => _commands[active].Work == record.Number),
+                    record is not null && _activeSnapshot.Any(active => active.Work == record.Number), // 待たせている頼みも、運ぶ搬送に数える
                     _settings.DeviceSettings().ToDictionary(d => d.Device),
                     _settings.Loaders().Where(l => l.Setting is LoaderConfigured).ToDictionary(l => l.Registration.SerialNumber, l => ((LoaderConfigured)l.Setting).Setting),
                     _settings.CarrierFor,
@@ -162,7 +211,10 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         return answer ?? throw new InvalidOperationException("頼みへの答えが決まっていません。");
     }
 
-    /// <summary>受けて運ぶ（ロックの中で）：知らない ID なら記録を作り、配車へ頼み、受けた頼みを残す。</summary>
+    /// <summary>
+    /// 受けて運ぶ（ロックの中で）：知らない ID なら記録を作り、配車へ頼み、受けた頼みを残す。
+    /// 段階2で、搬送元の装置の加工が終わっていないか、搬送先の装置が受け入れできなければ、配車へ頼まずに待たせる（<see cref="HostHoldRules"/>）。
+    /// </summary>
     private async Task<HostRequestAccepted> CarryAsync(
         HostWorkTransportRequest request, HostTransportPlan plan, WorkRecord? record, DateTimeOffset now, List<HostReportContent> reports, CancellationToken cancellationToken)
     {
@@ -173,29 +225,28 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         }
 
         var number = (record ?? throw new InvalidOperationException($"ワーク {request.Work} の記録がありません。")).Number;
+        var candidate = new HostCommand(request, number, plan.Source, new HostDispatch.Held(plan), new HostRequestAccepted(plan.Waiting), now);
 
-        // 配車への頼みの運ぶものの参照は、ワークの変わらない内部の番号（ワークの受け渡しが、この番号でワークを探す）
-        var transport = await _dispatching.RequestTransportAsync(
-            new TransportOrder(HostLinkTransports.WorkRequester, [number.CargoRef], plan.From.Panel, plan.From.Endpoint, plan.To.Panel, plan.To.Endpoint, plan.Carrier, plan.Priority, plan.NeededBy),
-            cancellationToken).ConfigureAwait(false);
-        var accepted = new HostRequestAccepted(plan.Waiting);
+        // もう待たせている頼みと並べて判断する（先に運ぶ頼みが待っている知らせを、あとから来た頼みが先に使わない）
+        var decision = HostHoldRules.Decide([.. HeldCommands(), candidate], _book, PromisedPlaces()).Single(d => ReferenceEquals(d.Command, candidate));
+        if (decision is HostHoldDecision.Wait { Reason: var reason, Why: var why })
+        {
+            return await HoldBackAsync(candidate, reason, why, reports, cancellationToken).ConfigureAwait(false);
+        }
+
+        var takesAcceptance = decision switch
+        {
+            HostHoldDecision.Release release => release.TakesAcceptance,
+            _ => throw new InvalidOperationException($"知らない、待たせるかの判断です（{decision}）。"),
+        };
+        var transport = await _dispatching.RequestTransportAsync(OrderOf(number, plan), cancellationToken).ConfigureAwait(false);
         var waiting = plan.Waiting != HostWaitingReason.NotWaiting;
-        var command = new HostCommand(request, number, plan.Source, transport, accepted, now)
+        var command = candidate.Requested(transport, takesAcceptance) with
         {
             Progress = waiting ? HostTransportProgress.Waiting : HostTransportProgress.Accepted,
             Waiting = plan.Waiting,
         };
-        try
-        {
-            await _repository.SaveAsync(command, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // 受けた頼みを残せなかった：覚えのない搬送を残さないよう、頼んだ搬送を取りやめてから、失敗をそのまま伝える（上位は、同じコマンド ID で送り直せる）
-            await _dispatching.CancelAsync(transport, CancellationToken.None).ConfigureAwait(false);
-            throw;
-        }
-
+        await SaveOrCancelAsync(command, transport, cancellationToken).ConfigureAwait(false);
         Remember(command);
         reports.Add(new HostTransportProgressReport(request.Command, HostTransportProgress.Accepted));
         if (waiting)
@@ -203,8 +254,98 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
             reports.Add(new HostTransportProgressReport(request.Command, HostTransportProgress.Waiting, plan.Waiting));
         }
 
+        return command.Answer;
+    }
+
+    /// <summary>受けるが、配車へ頼まずに待たせる（ロックの中で）。受けたことと、待っているわけを報告する。</summary>
+    private async Task<HostRequestAccepted> HoldBackAsync(
+        HostCommand candidate, HostWaitingReason reason, string why, List<HostReportContent> reports, CancellationToken cancellationToken)
+    {
+        var accepted = new HostRequestAccepted(reason);
+        var held = candidate with { Answer = accepted, Progress = HostTransportProgress.Waiting, Waiting = reason };
+        await _repository.SaveAsync(held, cancellationToken).ConfigureAwait(false);
+        Remember(held);
+        reports.Add(new HostTransportProgressReport(held.Request.Command, HostTransportProgress.Accepted));
+        reports.Add(new HostTransportProgressReport(held.Request.Command, HostTransportProgress.Waiting, reason));
+        await PublishHeldBackAsync(held, reason, why).ConfigureAwait(false);
         return accepted;
     }
+
+    /// <summary>
+    /// 待たせている頼みを見直す（ロックの中で。知らせを受けたあと、押さえていた知らせが空いたあと）：待っていた知らせが来た頼みを、先に運ぶ順に配車へ頼む。
+    /// 待つわけが変わった頼みは、新しいわけを報告する。配車へ頼めなかった頼みは、待たせたままにして失敗を伝える（次の見直しでやり直す）。
+    /// </summary>
+    private async Task ReviewHeldAsync(List<HostReportContent> reports, CancellationToken cancellationToken)
+    {
+        if (_held.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces()))
+        {
+            switch (decision)
+            {
+                case HostHoldDecision.Release { Command: var command, TakesAcceptance: var takesAcceptance, Why: var why }:
+                    var plan = ((HostDispatch.Held)command.Dispatch).Plan;
+                    var transport = await _dispatching.RequestTransportAsync(OrderOf(command.Work, plan), cancellationToken).ConfigureAwait(false);
+
+                    // 待ちが解けたことは、進み具合「受けた」で報告する（運転が停止なら、停止で待っていると報告する）
+                    var requested = _dispatching.IsRunning
+                        ? command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Accepted, HostWaitingReason.NotWaiting)
+                        : command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Waiting, HostWaitingReason.OperationStopped);
+                    await SaveOrCancelAsync(requested, transport, cancellationToken).ConfigureAwait(false);
+                    Remember(requested);
+                    reports.Add(new HostTransportProgressReport(requested.Request.Command, requested.Progress, requested.Waiting));
+                    await _publisher.PublishAsync(
+                        new HostTransportReleased(MetadataOf(requested), requested.Request.Command, requested.Request.Work, why), CancellationToken.None).ConfigureAwait(false);
+                    break;
+                case HostHoldDecision.Wait { Command: var command, Reason: var reason, Why: var why }:
+                    var waiting = command.Advance(HostTransportProgress.Waiting, reason);
+                    if (!ReferenceEquals(waiting, command))
+                    {
+                        await _repository.SaveAsync(waiting, cancellationToken).ConfigureAwait(false);
+                        Remember(waiting);
+                        reports.Add(new HostTransportProgressReport(waiting.Request.Command, HostTransportProgress.Waiting, reason));
+                        await PublishHeldBackAsync(waiting, reason, why).ConfigureAwait(false);
+                    }
+
+                    break;
+                default:
+                    throw new InvalidOperationException($"知らない、待たせるかの判断です（{decision}）。");
+            }
+        }
+    }
+
+    /// <summary>受けた頼みを残す。残せなければ、覚えのない搬送を残さないよう、頼んだ搬送を取りやめてから、失敗をそのまま伝える（上位は、同じコマンド ID で送り直せる）。</summary>
+    private async Task SaveOrCancelAsync(HostCommand command, TransportId transport, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _repository.SaveAsync(command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            await _dispatching.CancelAsync(transport, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>配車への頼み。運ぶものの参照は、ワークの変わらない内部の番号（ワークの受け渡しが、この番号でワークを探す）。</summary>
+    private static TransportOrder OrderOf(WorkNumber number, HostTransportPlan plan) =>
+        new(HostLinkTransports.WorkRequester, [number.CargoRef], plan.From.Panel, plan.From.Endpoint, plan.To.Panel, plan.To.Endpoint, plan.Carrier, plan.Priority, plan.NeededBy);
+
+    private Task PublishHeldBackAsync(HostCommand command, HostWaitingReason reason, string why) =>
+        _publisher.PublishAsync(new HostTransportHeldBack(MetadataOf(command), command.Request.Command, command.Request.Work, reason, why), CancellationToken.None);
+
+    private EventMetadata MetadataOf(HostCommand command) => EventMetadata.Start($"host-command:{command.Request.Command}", _timeProvider);
+
+    /// <summary>待たせている頼み（ロックの中で）。</summary>
+    private HostCommand[] HeldCommands() => [.. _held.Select(id => _commands[id])];
+
+    /// <summary>「受け入れできる」の知らせを、運ぶ途中の搬送が押さえている装置（ロックの中で）。</summary>
+    private HashSet<WorkAcceptor> PromisedPlaces() =>
+        [.. _active.Values.Select(id => _commands[id]).Where(c => c.Dispatch is HostDispatch.Requested { HoldsAcceptance: true }).Select(c => c.Request.Destination)];
 
     /// <summary>
     /// 知らない ID のワークを、添えた搬送元にあるものとして記録する。ローダーなら、ワークの管理の「入庫した」と同じ記録（形は、ローダーの入庫する形）。
@@ -229,29 +370,39 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     {
         ArgumentNullException.ThrowIfNull(command);
         TransportId? transport = null;
-        HostCancelResult? refused = null;
+        HostCancelResult? decided = null;
         await LockedAsync(
-            _ =>
+            async reports =>
             {
                 if (!_commands.TryGetValue(command, out var found))
                 {
-                    refused = HostCancelResult.UnknownCommand;
+                    decided = HostCancelResult.UnknownCommand;
                 }
                 else if (found.Ended)
                 {
-                    refused = HostCancelResult.NotCancelable;
+                    decided = HostCancelResult.NotCancelable;
                 }
                 else
                 {
-                    transport = found.Transport;
+                    switch (found.Dispatch)
+                    {
+                        case HostDispatch.Requested { Transport: var requested }:
+                            transport = requested;
+                            break;
+                        case HostDispatch.Held:
+                            // 待たせている頼みは、配車へ頼んでいないので、ここで取りやめて報告する
+                            await EndHeldAsync(found, reports, cancellationToken).ConfigureAwait(false);
+                            decided = HostCancelResult.Canceled;
+                            break;
+                        default:
+                            throw new InvalidOperationException($"まだ終わっていない頼みの、知らない頼み方です（{found.Dispatch}）。");
+                    }
                 }
-
-                return Task.CompletedTask;
             },
             cancellationToken).ConfigureAwait(false);
         if (transport is null)
         {
-            return refused ?? throw new InvalidOperationException("取りやめる搬送が決まっていません。");
+            return decided ?? throw new InvalidOperationException("取りやめる搬送が決まっていません。");
         }
 
         // 取りやめは、ロックの外で頼む。取りやめたら、答えを返す前に、ここで終わりにして報告する。
@@ -278,8 +429,10 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         };
     }
 
-    public IReadOnlyList<HostTransportStatus> Transports() =>
-        [.. _activeSnapshot.Select(c => new HostTransportStatus(c.Request.Command, c.Request.Work, HostWorkPlace.Of(c.Source), HostWorkPlace.Of(c.Request.Destination), c.Progress, c.Waiting))];
+    public IReadOnlyList<HostTransportStatus> Transports() => [.. _activeSnapshot.Select(StatusOf)];
+
+    private static HostTransportStatus StatusOf(HostCommand c) =>
+        new(c.Request.Command, c.Request.Work, HostWorkPlace.Of(c.Source), HostWorkPlace.Of(c.Request.Destination), c.Progress, c.Waiting);
 
     public IReadOnlyList<HostWorkLocation> WorkLocations() => [.. _ledger.Works().Select(w => new HostWorkLocation(w.Id, HostWorkPlace.Of(w.Location)))];
 
@@ -287,8 +440,154 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
 
     public HostSystemStatus SystemStatus() =>new(_dispatching.IsRunning ? HostOperationState.Started : HostOperationState.Stopped);
 
-    /// <summary>まだ終わっていない頼みの搬送と、運んでいるワーク（変わらない内部の番号。画面の AGV と搬送の一覧に出す）。</summary>
-    public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _activeSnapshot.ToDictionary(c => c.Transport, c => c.Work);
+    /// <summary>まだ終わっていない頼みの搬送と、運んでいるワーク（変わらない内部の番号。画面の AGV と搬送の一覧に出す）。待たせている頼みは、配車の搬送がないので入らない。</summary>
+    public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() =>
+        _activeSnapshot.Where(c => c.Dispatch is HostDispatch.Requested).ToDictionary(c => ((HostDispatch.Requested)c.Dispatch).Transport, c => c.Work);
+
+    /// <summary>
+    /// 待たせている頼み（段階2：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない。まだ配車へ頼んでいないので、配車の搬送の一覧にはない）。
+    /// 受けた順。画面の搬送の一覧に、待っているわけを出すのに使う。
+    /// </summary>
+    public IReadOnlyList<HostTransportStatus> HeldBack() => [.. _activeSnapshot.Where(c => c.Dispatch is HostDispatch.Held).Select(StatusOf)];
+
+    /// <summary>装置とローダーの知らせから覚えた様子（段階2の見える化）。段階1では、何も見ていない。</summary>
+    public HostEquipmentWatch EquipmentWatch() => _watching
+        ? HostEquipmentWatches.From(
+            _book,
+            [.. _settings.DeviceSettings().Select(d => d.Device)],
+            [.. _settings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
+            _ledger.Works())
+        : HostEquipmentWatch.Nothing;
+
+    // ---- 装置とローダーの知らせ（段階2。受けるだけ受けて覚える。ワークの記録と所在は変えない） ----
+
+    public Task<HostSignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return OnSignalAsync(
+            () => IsWorkDevice(device)
+                ? ApplyAsync(_book.RecordAccepting(WorkAcceptor.Device(device), _timeProvider.GetUtcNow()), cancellationToken)
+                : Task.FromResult(HostSignalResult.NotWorkEquipment),
+            cancellationToken);
+    }
+
+    public Task<HostSignalResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(work);
+        return OnSignalAsync(
+            () => IsWorkDevice(device)
+                ? RecordSignaledWorkAsync(WorkAcceptor.Device(device), work, cancellationToken)
+                : Task.FromResult(HostSignalResult.NotWorkEquipment),
+            cancellationToken);
+    }
+
+    public Task<HostSignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        return OnSignalAsync(
+            () => IsWorkLoader(loader)
+                ? ApplyAsync(_book.RecordAccepting(WorkAcceptor.Loader(loader), _timeProvider.GetUtcNow()), cancellationToken)
+                : Task.FromResult(HostSignalResult.NotWorkEquipment),
+            cancellationToken);
+    }
+
+    public Task<HostSignalResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(read);
+        return OnSignalAsync(
+            () => (IsWorkLoader(loader), read) switch
+            {
+                (false, _) => Task.FromResult(HostSignalResult.NotWorkEquipment),
+                (true, WorkIdRead { Id: var work }) => RecordSignaledWorkAsync(WorkAcceptor.Loader(loader), work, cancellationToken),
+
+                // 読めなかった ID は覚えない（仮の ID を付けるのは、ワークの記録を作るとき。段階2では、記録を作るのは上位の頼み）
+                (true, WorkIdUnreadable) => ApplyAsync(_book.Hear(WorkAcceptor.Loader(loader)), cancellationToken),
+                _ => throw new ArgumentOutOfRangeException(nameof(read), read, "知らない、読んだ ID です。"),
+            },
+            cancellationToken);
+    }
+
+    public Task<HostSignalResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(work);
+        return OnSignalAsync(
+            async () =>
+            {
+                if (!IsWorkLoader(loader))
+                {
+                    return HostSignalResult.NotWorkEquipment;
+                }
+
+                var place = WorkAcceptor.Loader(loader);
+                await ApplyAsync(_book.Hear(place), cancellationToken).ConfigureAwait(false);
+                return await ApplyAsync(_book.ForgetWork(place, work), cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// ワークの知らせ（装置の「加工が終わった」、ローダーの「入庫した」）を覚える（ロックの中で）。記録では、そのワークがほかのところにあるなら、
+    /// ワークのことは覚えない（遅れて届いた知らせ。推測で直さない）。このシステムがまだ知らないワークの知らせは、覚えておく（上位が、あとから、そこから運ぶ頼みを出す）。
+    /// </summary>
+    private async Task<HostSignalResult> RecordSignaledWorkAsync(WorkAcceptor place, WorkId work, CancellationToken cancellationToken)
+    {
+        if (_ledger.Works().FirstOrDefault(w => w.Id == work) is { } record && AcceptorOf(record.Location) != place)
+        {
+            await ApplyAsync(_book.Hear(place), cancellationToken).ConfigureAwait(false);
+            return HostSignalResult.WorkNotThere;
+        }
+
+        return await ApplyAsync(_book.RecordWork(place, work), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 装置かローダーの知らせを受ける。段階1では、受けずに捨てる。覚えたあと（重なった知らせでも）、待たせている頼みを見直す。
+    /// </summary>
+    private async Task<HostSignalResult> OnSignalAsync(Func<Task<HostSignalResult>> record, CancellationToken cancellationToken)
+    {
+        if (!_watching)
+        {
+            return HostSignalResult.NotWatching;
+        }
+
+        var result = HostSignalResult.NotWatching;
+        await LockedAsync(
+            async reports =>
+            {
+                result = await record().ConfigureAwait(false);
+                await ReviewHeldAsync(reports, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>覚えを変える（ロックの中で）。残してから、メモリーの覚えを差し替える。</summary>
+    private async Task<HostSignalResult> ApplyAsync(HostBookChange change, CancellationToken cancellationToken)
+    {
+        foreach (var write in change.Writes)
+        {
+            await _equipmentRepository.SaveAsync(write, cancellationToken).ConfigureAwait(false);
+        }
+
+        _book = change.Book;
+        return change.Result;
+    }
+
+    private bool IsWorkDevice(DeviceSerialNumber device) => _settings.DeviceSettings().Any(d => d.Device == device);
+
+    private bool IsWorkLoader(LoaderSerialNumber loader) => _settings.Loaders().Any(l => l.Registration.SerialNumber == loader && l.Setting is LoaderConfigured);
+
+    /// <summary>ワークの所在の、装置かローダー（AGV の中と所在不明は、どちらでもない）。</summary>
+    private static WorkAcceptor? AcceptorOf(WorkLocation location) => location switch
+    {
+        OnDevice { Device: var device } => WorkAcceptor.Device(device),
+        OnLoader { Loader: var loader } => WorkAcceptor.Loader(loader),
+        InAgv or WorkLocationUnknown => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(location), location, "知らないワークの所在です。"),
+    };
 
     /// <summary>
     /// 運転状態を、停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する。
@@ -396,8 +695,44 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
                 {
                     reports.Add(report);
                 }
+
+                if (_watching)
+                {
+                    await NoteMovedAsync(changed, cancellationToken).ConfigureAwait(false);
+                }
             },
             cancellationToken);
+
+    /// <summary>
+    /// ワークが動いたことを、装置とローダーの知らせの覚えに合わせる（段階2。ロックの中で）。
+    /// 装置かローダーを離れたワークは、そこの知らせ（加工が終わった、入庫した）から外す。AGV が装置かローダーに降ろし終えたら、
+    /// 「受け入れできる」の知らせを使い切る（その搬送が押さえていた知らせ。押さえていなければ、まだだれも押さえていない知らせ）。
+    /// </summary>
+    private async Task NoteMovedAsync(WorkLocationChanged changed, CancellationToken cancellationToken)
+    {
+        var (left, arrived) = (AcceptorOf(changed.Before), AcceptorOf(changed.After));
+        if (left is not null && left != arrived)
+        {
+            await ApplyAsync(_book.ForgetWork(left, changed.Work), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (changed.Before is not InAgv { LoadedBy: var transport } || arrived is null)
+        {
+            return;
+        }
+
+        // 着いたワークの、前の知らせが残っていれば外す（これから加工する）
+        await ApplyAsync(_book.ForgetWork(arrived, changed.Work), cancellationToken).ConfigureAwait(false);
+        if (CommandOf(transport) is { Dispatch: HostDispatch.Requested { HoldsAcceptance: true } } holder)
+        {
+            Remember(holder.WithoutAcceptance());
+            await ApplyAsync(_book.UseAcceptance(arrived), cancellationToken).ConfigureAwait(false);
+        }
+        else if (!PromisedPlaces().Contains(arrived))
+        {
+            await ApplyAsync(_book.UseAcceptance(arrived), cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// ワークが記録から外れた（上位が「外へ出た」と知らせた、人が画面で取り除いた、など）。所在の変化（外へ出た）を報告し、
@@ -409,15 +744,31 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         TransportId? transport = null;
         await OnEventAsync(
             removed.Metadata,
-            reports =>
+            async reports =>
             {
                 reports.Add(new HostWorkLocationReport(removed.Work, HostWorkPlace.Of(removed.LastLocation), HostWorkPlace.Outside));
-                if (removed.LastLocation is not InAgv)
+                if (_watching && AcceptorOf(removed.LastLocation) is { } left)
                 {
-                    transport = _activeSnapshot.FirstOrDefault(c => c.Work == removed.Number)?.Transport;
+                    await ApplyAsync(_book.ForgetWork(left, removed.Work), cancellationToken).ConfigureAwait(false);
                 }
 
-                return Task.CompletedTask;
+                if (removed.LastLocation is InAgv || _activeSnapshot.FirstOrDefault(c => c.Work == removed.Number) is not { } command)
+                {
+                    return;
+                }
+
+                switch (command.Dispatch)
+                {
+                    case HostDispatch.Requested { Transport: var requested }:
+                        transport = requested;
+                        break;
+                    case HostDispatch.Held:
+                        // 待たせている頼みは、配車へ頼んでいないので、ここで取りやめて報告する
+                        await EndHeldAsync(command, reports, cancellationToken).ConfigureAwait(false);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"まだ終わっていない頼みの、知らない頼み方です（{command.Dispatch}）。");
+                }
             },
             cancellationToken).ConfigureAwait(false);
         if (transport is null)
@@ -543,25 +894,61 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         await _repository.SaveAsync(advanced, cancellationToken).ConfigureAwait(false);
         Remember(advanced);
         reports.Add(new HostTransportProgressReport(advanced.Request.Command, advanced.Progress, advanced.Waiting));
+
+        // 搬送先の装置の「受け入れできる」の知らせを押さえたまま、搬送が止まった：終わったなら使い切り（降ろした知らせが先に来なかったとき）、
+        // 運ばずに終わった（取りやめた、中断した）なら手放して、次に待っている頼みが使えるようにする
+        if (advanced.Dispatch is HostDispatch.Requested { HoldsAcceptance: true }
+            && advanced.Progress is HostTransportProgress.Completed or HostTransportProgress.Canceled or HostTransportProgress.Interrupted)
+        {
+            Remember(advanced.WithoutAcceptance());
+            if (advanced.Progress == HostTransportProgress.Completed)
+            {
+                await ApplyAsync(_book.UseAcceptance(advanced.Request.Destination), cancellationToken).ConfigureAwait(false);
+            }
+
+            await ReviewHeldAsync(reports, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>待たせている頼みを、取りやめて終わりにする（ロックの中で）。残してから、取りやめたと報告する。</summary>
+    private async Task EndHeldAsync(HostCommand held, List<HostReportContent> reports, CancellationToken cancellationToken)
+    {
+        var canceled = held.Advance(HostTransportProgress.Canceled, HostWaitingReason.NotWaiting);
+        await _repository.SaveAsync(canceled, cancellationToken).ConfigureAwait(false);
+        Remember(canceled);
+        reports.Add(new HostTransportProgressReport(canceled.Request.Command, HostTransportProgress.Canceled));
     }
 
     /// <summary>その搬送の、まだ終わっていない頼み（ロックの中で）。</summary>
     private HostCommand? CommandOf(TransportId transport) => _active.TryGetValue(transport, out var id) ? _commands[id] : null;
 
-    /// <summary>頼みを覚える（ロックの中で）。終わった頼みは、今ある搬送から外す。</summary>
+    /// <summary>頼みを覚える（ロックの中で）。終わった頼みは、今ある搬送からも、待たせている頼みからも外す。</summary>
     private void Remember(HostCommand command)
     {
-        _commands[command.Request.Command] = command;
-        if (command.Ended)
+        var id = command.Request.Command;
+        if (_commands.TryGetValue(id, out var previous) && previous.Dispatch is HostDispatch.Requested { Transport: var before })
         {
-            _active.Remove(command.Transport);
-        }
-        else
-        {
-            _active[command.Transport] = command.Request.Command;
+            _active.Remove(before);
         }
 
-        _activeSnapshot = [.. _active.Values.Select(id => _commands[id]).OrderBy(c => c.AcceptedAt).ThenBy(c => c.Transport.Value)];
+        _held.Remove(id);
+        _commands[id] = command;
+        if (!command.Ended)
+        {
+            switch (command.Dispatch)
+            {
+                case HostDispatch.Requested { Transport: var transport }:
+                    _active[transport] = id;
+                    break;
+                case HostDispatch.Held:
+                    _held.Add(id);
+                    break;
+                default:
+                    throw new InvalidOperationException($"まだ終わっていない頼みの、知らない頼み方です（{command.Dispatch}）。");
+            }
+        }
+
+        _activeSnapshot = [.. _active.Values.Concat(_held).Select(active => _commands[active]).OrderBy(c => c.AcceptedAt).ThenBy(c => c.Request.Command.Value, StringComparer.Ordinal)];
     }
 
     /// <summary>

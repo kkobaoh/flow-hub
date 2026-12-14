@@ -23,7 +23,10 @@ internal sealed class SimulatedPartners : IExternalPartners
     }
 
     /// <summary>仮の相手の組を作る（待ち時間は設定の <see cref="SimulatorOptions"/>）。</summary>
-    public static SimulatedPartners Create(SimulatorOptions options, TimeProvider timeProvider, ILoggerFactory loggerFactory)
+    /// <param name="hostDirectsWorkProcessing">
+    /// 上位が加工を頼む現場か（ワークの段階2）。そうなら、仮の装置は、ワークを降ろし終えたら、上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる。
+    /// </param>
+    public static SimulatedPartners Create(SimulatorOptions options, TimeProvider timeProvider, ILoggerFactory loggerFactory, bool hostDirectsWorkProcessing)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -31,7 +34,7 @@ internal sealed class SimulatedPartners : IExternalPartners
 
         return new SimulatedPartners(
             new EquipmentSimulator(options, timeProvider, loggerFactory.CreateLogger<EquipmentSimulator>()),
-            new WorkEquipmentSimulator(options, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>()));
+            new WorkEquipmentSimulator(options, timeProvider, loggerFactory.CreateLogger<WorkEquipmentSimulator>()) { HostDirectsProcessing = hostDirectsWorkProcessing });
     }
 
     public ITransferGateway Transfers { get; }

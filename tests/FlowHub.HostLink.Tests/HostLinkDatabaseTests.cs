@@ -50,7 +50,7 @@ public sealed class HostLinkDatabaseTests : IDisposable
             },
             new WorkNumber(12),
             WorkAcceptor.Loader(Ld1),
-            new TransportId(7),
+            new HostDispatch.Requested(new TransportId(7)),
             new HostRequestAccepted(HostWaitingReason.OperationStopped),
             Now)
         {
@@ -61,7 +61,7 @@ public sealed class HostLinkDatabaseTests : IDisposable
             new HostWorkTransportRequest(C2, new WorkId("W-2"), WorkAcceptor.Loader(Ld1)),
             new WorkNumber(13),
             WorkAcceptor.Device(Fr1),
-            new TransportId(8),
+            new HostDispatch.Requested(new TransportId(8)),
             new HostRequestAccepted(HostWaitingReason.NotWaiting),
             Now.AddSeconds(1));
         await Commands().SaveAsync(full, Token);
@@ -77,6 +77,62 @@ public sealed class HostLinkDatabaseTests : IDisposable
         Assert.True(reloaded[0].Ended);
         Assert.Equal(full.Request, reloaded[0].Request); // 同じコマンド ID の頼みと、中身を比べられる
     }
+
+    [Fact]
+    public async Task 待たせている頼みは配車の搬送がないまま残り読み直すと頼んでいない頼みになる()
+    {
+        var plan = new HostTransportPlan(
+            false,
+            WorkAcceptor.Loader(Ld1),
+            new HostTransferPlace(new FlowHub.Map.Contracts.PanelId("L1"), "loader:LD0001"),
+            new HostTransferPlace(new FlowHub.Map.Contracts.PanelId("P1"), "device:FR0001"),
+            WorkForm.Bare,
+            new CarrierTypeId("bare-carrier"),
+            TransportPriority.Unranked,
+            Now,
+            HostWaitingReason.NotWaiting);
+        var held = new HostCommand(
+            new HostWorkTransportRequest(C1, W1, WorkAcceptor.Device(Fr1)), new WorkNumber(12), WorkAcceptor.Loader(Ld1), new HostDispatch.Held(plan), new HostRequestAccepted(HostWaitingReason.DestinationNotAccepting), Now)
+        {
+            Progress = HostTransportProgress.Waiting,
+            Waiting = HostWaitingReason.DestinationNotAccepting,
+        };
+        await Commands().SaveAsync(held, Token);
+
+        // 運び方（搬送の計画）は残さない：再起動したら、待たせていた頼みは「中断した」と報告して終わりにする
+        Assert.Equal([held with { Dispatch = HostDispatch.NotRequested }], await Commands().LoadAsync(Token));
+
+        // 配車へ頼んだら、搬送が残る
+        var requested = held.Requested(new TransportId(3), holdsAcceptance: true);
+        await Commands().SaveAsync(requested, Token);
+        Assert.Equal([requested.WithoutAcceptance()], await Commands().LoadAsync(Token)); // 押さえた知らせは残さない（再起動したら、まだ使っていないに戻る）
+    }
+
+    [Fact]
+    public async Task 装置とローダーの知らせの覚えは相手ごとに残り書き換えられる()
+    {
+        HostEquipmentRepositoryView View(IReadOnlyList<HostHeardEquipment> loaded) =>
+            new([.. loaded.OrderBy(h => h.Place.ToString(), StringComparer.Ordinal).Select(h => (h.Place, h.Acceptance, string.Join(",", h.Works.Select(w => w.Value))))]);
+        var repository = new DbHostEquipmentRepository(() => new HostLinkDbContext(_options));
+        var device = WorkAcceptor.Device(Fr1);
+        var loader = WorkAcceptor.Loader(Ld1);
+        Assert.Empty(await repository.LoadAsync(Token));
+
+        await repository.SaveAsync(new HostHeardEquipment(device, HostAcceptance.OpenSince(Now), [new WorkId("W-2"), W1]), Token);
+        await repository.SaveAsync(new HostHeardEquipment(loader, HostAcceptance.NotOpen, []), Token);
+
+        Assert.Equal(
+            [(device, HostAcceptance.OpenSince(Now), "W-2,W-1"), (loader, HostAcceptance.NotOpen, string.Empty)],
+            View(await repository.LoadAsync(Token)).Rows); // ワークは、知らせの順
+
+        await repository.SaveAsync(new HostHeardEquipment(device, HostAcceptance.NotOpen, [W1]), Token);
+
+        Assert.Equal(
+            [(device, HostAcceptance.NotOpen, "W-1"), (loader, HostAcceptance.NotOpen, string.Empty)],
+            View(await repository.LoadAsync(Token)).Rows);
+    }
+
+    private sealed record HostEquipmentRepositoryView(IReadOnlyList<(WorkAcceptor Place, HostAcceptance Acceptance, string Works)> Rows);
 
     public static TheoryData<string> Contents => new("progress", "waiting", "location", "mismatch", "alarm", "operation");
 

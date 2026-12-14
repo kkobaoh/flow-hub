@@ -163,7 +163,9 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
-        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory), timeProvider, loggerFactory, cancellationToken);
+        // ワークの段階2では、上位が装置に加工を頼む。仮の上位は頼まないので、仮の装置が、降ろし終えたら加工を始めたものとして「加工が終わった」を知らせる
+        var hostDirectsWorkProcessing = settings.WorkHostLink is HostLinkModeSetting.Accepted { Mode: HostLinkMode.Stage2 };
+        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory, hostDirectsWorkProcessing), timeProvider, loggerFactory, cancellationToken);
     }
 
     /// <summary>
@@ -246,7 +248,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
-            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, traffic, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
+            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, traffic, events, timeProvider, settings.HostReports, hostLink.Work, cancellationToken)).ConfigureAwait(false);
         if (workHostLink is WorkHostLinkPart.Linked)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
@@ -501,6 +503,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             })
         {
             HostLink = ReadHostLink,
+            WorkWatch = WorkHostLink.Watch,
         });
         _screen = screen;
 

@@ -74,7 +74,7 @@ public class SimulatedPartnersTests
     [Fact]
     public void ステーションと上位システムは消耗品のシミュレーターにし加工のリクエストはワークの仮の相手にする()
     {
-        using var partners = SimulatedPartners.Create(new SimulatorOptions(), TimeProvider.System, NullLoggerFactory.Instance);
+        using var partners = SimulatedPartners.Create(new SimulatorOptions(), TimeProvider.System, NullLoggerFactory.Instance, hostDirectsWorkProcessing: false);
 
         Assert.IsType<EquipmentSimulator>(partners.Stations);
         Assert.Same(partners.Stations, partners.Upstream);
@@ -87,7 +87,7 @@ public class SimulatedPartnersTests
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero));
         var options = new SimulatorOptions { DeviceTransferDelay = TimeSpan.FromSeconds(10) };
-        using var partners = SimulatedPartners.Create(options, clock, NullLoggerFactory.Instance);
+        using var partners = SimulatedPartners.Create(options, clock, NullLoggerFactory.Instance, hostDirectsWorkProcessing: false);
         var unused = new Unused();
         var desk = new RecordingDesk();
         using var consumables = new ConsumablesService(unused, desk, unused, unused, unused, clock);
@@ -115,7 +115,7 @@ public class SimulatedPartnersTests
     [Fact]
     public void ワークの装置とローダーの時間を頼まれるたびに決める関数にできる()
     {
-        using var partners = SimulatedPartners.Create(new SimulatorOptions(), TimeProvider.System, NullLoggerFactory.Instance);
+        using var partners = SimulatedPartners.Create(new SimulatorOptions(), TimeProvider.System, NullLoggerFactory.Instance, hostDirectsWorkProcessing: false);
 
         partners.UseWorkEquipmentTimings(_ => TimeSpan.FromMinutes(1), _ => TimeSpan.FromMinutes(2));
 

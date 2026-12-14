@@ -13,7 +13,7 @@ namespace FlowHub.Api.Composition;
 // その種類（ワーク、消耗品）の上位システムとの連携のモードが「連携しない」のときだけ組み込む
 // （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
 // 組み込まないときの差し替え（画面の様子の読み元、購読の登録、画面の操作の窓口）を、型で表す。
-// 今は、段階1も段階2も起動のときに止めるので（HostLinkModeCheck）、組み込まない道は通らない。
+// 今は、ワークは段階1と段階2を選べる（組み込まない）。消耗品は、段階1も段階2も起動のときに止めるので（HostLinkModeCheck）、組み込まない道は通らない。
 
 /// <summary>消耗品の搬送計画（自動供給）を、組み立てに組み込むかどうか。</summary>
 internal abstract class ToolPlanningPart : IDisposable

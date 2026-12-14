@@ -22,7 +22,6 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     }
 
     [Theory]
-    [InlineData("HostLink:WorkMode", "Stage2", null)]
     [InlineData("HostLink:ConsumableMode", null, "Stage1")]
     [InlineData("HostLink:ConsumableMode", "NotLinked", "Stage2")]
     public async Task まだ作っていない段階を選ぶと起動を止めてわけを知らせる(string key, string? work, string? consumable)
@@ -66,7 +65,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
     public async Task ワークと消耗品のどちらも誤っていればどちらのわけも知らせる()
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            FlowHubSystem.StartAsync(Settings("Stage2", "auto"), TimeProvider.System, _loggerFactory, Token));
+            FlowHubSystem.StartAsync(Settings("Stage3", "auto"), TimeProvider.System, _loggerFactory, Token));
 
         Assert.Contains("HostLink:WorkMode", exception.Message, StringComparison.Ordinal);
         Assert.Contains("HostLink:ConsumableMode", exception.Message, StringComparison.Ordinal);

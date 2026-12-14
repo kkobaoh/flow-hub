@@ -244,6 +244,56 @@ public class WorkEquipmentSimulatorTests
         Assert.Empty(desk.Completed);
     }
 
+    /// <summary>上位との連携へ渡した、装置とローダーの知らせを覚えておく。</summary>
+    private sealed class RecordingSignals : FlowHub.HostLink.Contracts.IHostEquipmentSignals
+    {
+        public List<string> Received { get; } = [];
+
+        private Task<FlowHub.HostLink.Contracts.HostSignalResult> Record(string signal)
+        {
+            lock (Received)
+            {
+                Received.Add(signal);
+            }
+
+            return Task.FromResult(FlowHub.HostLink.Contracts.HostSignalResult.Recorded);
+        }
+
+        public Task<FlowHub.HostLink.Contracts.HostSignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Record($"accepting {device}");
+
+        public Task<FlowHub.HostLink.Contracts.HostSignalResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) => Record($"finished {device} {work}");
+
+        public Task<FlowHub.HostLink.Contracts.HostSignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Record($"accepting {loader}");
+
+        public Task<FlowHub.HostLink.Contracts.HostSignalResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken) => Record($"entered {loader}");
+
+        public Task<FlowHub.HostLink.Contracts.HostSignalResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken) => Record($"takenOut {loader} {work}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 上位が加工を頼む現場では降ろし終えた装置が加工の時間のあとに加工が終わったを知らせる(bool hostDirectsProcessing)
+    {
+        var (_, ledger, desk, clock, _) = await SetupTransfersAsync();
+        var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
+        var signals = new RecordingSignals();
+        using var simulator = new WorkEquipmentSimulator(Options, clock, NullLogger<WorkEquipmentSimulator>.Instance) { HostDirectsProcessing = hostDirectsProcessing };
+        simulator.Attach(desk, new WorkSignalsLeftToHost(ledger, signals), settings, _ => Task.CompletedTask);
+
+        await simulator.GrantTransferAsync(TransferPartner.Device(Fr1), Transport, TransferSide.Unload, new WorkTransferContents(W1), Token);
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(10)); // 降ろし終えた
+        await AdvanceAsync(simulator, clock, new SimulatorOptions().WorkProcessingDelay - TimeSpan.FromSeconds(1));
+        Assert.Empty(signals.Received);
+
+        await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
+
+        // このシステムが加工を頼む現場（連携しない）では、加工のリクエストを受けるまで、加工を始めない
+        string[] expected = hostDirectsProcessing ? ["finished FR0001 W-1"] : [];
+        Assert.Equal(expected, signals.Received);
+        Assert.Empty(ledger.Works()); // 上位と連携する現場では、装置の知らせで、ワークの記録を変えない
+    }
+
     [Fact]
     public async Task 起動の知らせではワークを扱う装置が受け入れできると設定のあるローダーが出庫を受け入れできるを知らせる()
     {

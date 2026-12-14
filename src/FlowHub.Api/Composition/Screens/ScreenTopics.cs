@@ -28,6 +28,7 @@ internal static class ScreenTopics
             new ScreenTopic<ScreenConfiguration>(ScreenFeed.ConfigurationMethod, sources.Configuration, ConfigurationSnapshot.From, EqualityComparer<ScreenConfiguration>.Default),
             new ScreenTopic<WorksScreenState>(ScreenFeed.WorksMethod, sources.Works, WorksSnapshot.From, EqualityComparer<WorksScreenState>.Default),
             new ScreenTopic<HostLinkScreenState>(ScreenFeed.HostLinkMethod, sources.HostLink, (version, state) => state.ToSnapshot(version), EqualityComparer<HostLinkScreenState>.Default),
+            new ScreenTopic<HostWorkWatchState>(ScreenFeed.WorkWatchMethod, sources.WorkWatch, (version, state) => state.ToSnapshot(version), EqualityComparer<HostWorkWatchState>.Default),
         ];
     }
 

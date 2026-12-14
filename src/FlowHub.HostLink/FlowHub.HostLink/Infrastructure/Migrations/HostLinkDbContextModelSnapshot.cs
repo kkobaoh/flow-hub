@@ -79,7 +79,7 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<long>("TransportId")
+                    b.Property<long?>("TransportId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Waiting")
@@ -98,6 +98,24 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     b.HasKey("CommandId");
 
                     b.ToTable("commands", "hostlink");
+                });
+
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostHeardEquipmentRow", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("AcceptingSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Kind", "SerialNumber");
+
+                    b.ToTable("heard_equipment", "hostlink");
                 });
 
             modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostReportCounterRow", b =>
@@ -169,6 +187,28 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     b.HasKey("Sequence");
 
                     b.ToTable("reports", "hostlink");
+                });
+
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostSignaledWorkRow", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("WorkId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Kind", "SerialNumber", "WorkId");
+
+                    b.ToTable("signaled_works", "hostlink");
                 });
 #pragma warning restore 612, 618
         }

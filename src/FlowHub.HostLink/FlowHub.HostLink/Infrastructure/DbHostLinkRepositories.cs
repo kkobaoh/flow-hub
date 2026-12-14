@@ -26,7 +26,10 @@ public static class HostLinkDatabase
     /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
     /// <param name="sink">上位へ報告を送るポート。</param>
     /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
-    /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったことを知らせる。</param>
+    /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったこと、頼みを待たせたわけを知らせる。</param>
+    /// <param name="workMode">
+    /// ワークの搬送のモード（段階1か段階2）。段階2なら、装置とローダーの知らせを受けて覚え、残してある覚えを読む。段階1なら、知らせを受けず、残っている覚えも読まない。
+    /// </param>
     public static async Task<HostWorkLinkService> OpenAsync(
         Action<DbContextOptionsBuilder> configure,
         Func<DbContext, CancellationToken, Task> initialize,
@@ -39,6 +42,7 @@ public static class HostLinkDatabase
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
+        HostLinkMode workMode,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -56,6 +60,7 @@ public static class HostLinkDatabase
         return await InMemoryHostLink.OpenAsync(
             new DbHostCommandRepository(() => new HostLinkDbContext(options)),
             new DbHostReportRepository(() => new HostLinkDbContext(options)),
+            new DbHostEquipmentRepository(() => new HostLinkDbContext(options)),
             sink,
             ledger,
             settings,
@@ -65,6 +70,7 @@ public static class HostLinkDatabase
             publisher,
             timeProvider,
             reportSettings,
+            workMode,
             cancellationToken).ConfigureAwait(false);
     }
 }
@@ -117,7 +123,7 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
             var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない必要時刻です。"),
         };
         (row.SourceKind, row.SourceSerial) = PlaceText(command.Source);
-        row.TransportId = command.Transport.Value;
+        row.TransportId = command.Dispatch is HostDispatch.Requested { Transport: var transport } ? transport.Value : null;
         row.AnswerWaiting = command.Answer.Waiting.ToString();
         row.Progress = command.Progress.ToString();
         row.Waiting = command.Waiting.ToString();
@@ -136,7 +142,7 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
             },
             new WorkNumber(row.WorkNumber),
             Place(row.SourceKind, row.SourceSerial),
-            new TransportId(row.TransportId),
+            row.TransportId is { } transport ? new HostDispatch.Requested(new TransportId(transport)) : HostDispatch.NotRequested,
             new HostRequestAccepted(DbHostReportRepository.Parse<HostWaitingReason>(row.AnswerWaiting)),
             row.AcceptedAt)
         {
@@ -145,19 +151,66 @@ internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createCont
             Ended = row.Ended,
         };
 
-    private static (string Kind, string Serial) PlaceText(WorkAcceptor place) => place switch
+    /// <summary>装置かローダーを、DB に残す形（種類とシリアルナンバー）にする。</summary>
+    internal static (string Kind, string Serial) PlaceText(WorkAcceptor place) => place switch
     {
         DeviceAcceptor { SerialNumber: var device } => (Device, device.Value),
         LoaderAcceptor { SerialNumber: var loader } => (Loader, loader.Value),
         _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、受け入れる相手です。"),
     };
 
-    private static WorkAcceptor Place(string kind, string serial) => kind switch
+    /// <summary>DB に残した種類とシリアルナンバーを、装置かローダーに戻す。</summary>
+    internal static WorkAcceptor Place(string kind, string serial) => kind switch
     {
         Device => WorkAcceptor.Device(new DeviceSerialNumber(serial)),
         Loader => WorkAcceptor.Loader(new LoaderSerialNumber(serial)),
         _ => throw new InvalidOperationException($"DB に、知らない種類の相手があります（{kind}）。"),
     };
+}
+
+/// <summary>装置とローダーの知らせの覚えを残す先（DB。段階2）。</summary>
+internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createContext) : IHostEquipmentRepository
+{
+    public async Task<IReadOnlyList<HostHeardEquipment>> LoadAsync(CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var equipment = await context.HeardEquipment.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var works = await context.SignaledWorks.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        return
+        [
+            .. equipment.Select(row => new HostHeardEquipment(
+                DbHostCommandRepository.Place(row.Kind, row.SerialNumber),
+                row.AcceptingSince is { } since ? HostAcceptance.OpenSince(since) : HostAcceptance.NotOpen,
+                [.. works.Where(w => w.Kind == row.Kind && w.SerialNumber == row.SerialNumber).OrderBy(w => w.Position).Select(w => new WorkId(w.WorkId))])),
+        ];
+    }
+
+    public async Task SaveAsync(HostHeardEquipment heard, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(heard);
+        var (kind, serial) = DbHostCommandRepository.PlaceText(heard.Place);
+        await using var context = createContext();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var row = await context.HeardEquipment.SingleOrDefaultAsync(e => e.Kind == kind && e.SerialNumber == serial, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new HostHeardEquipmentRow { Kind = kind, SerialNumber = serial };
+            context.HeardEquipment.Add(row);
+        }
+
+        row.AcceptingSince = heard.Acceptance switch
+        {
+            HostAcceptance.Open { Since: var since } => since.ToUniversalTime(),
+            HostAcceptance.None => null,
+            var other => throw new ArgumentOutOfRangeException(nameof(heard), other, "知らない、受け入れできるの知らせです。"),
+        };
+
+        // 知らせてきたワークは、丸ごと入れ替える（相手ごとに数個なので、DB に頼む検索は単純に保つ）
+        await context.SignaledWorks.Where(w => w.Kind == kind && w.SerialNumber == serial).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        context.SignaledWorks.AddRange(heard.Works.Select((work, position) => new HostSignaledWorkRow { Kind = kind, SerialNumber = serial, WorkId = work.Value, Position = position }));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>報告の帳面を残す先（DB）。</summary>

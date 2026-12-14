@@ -38,21 +38,18 @@ public sealed class HostLinkModeSettingTests
     [InlineData("stage2", HostLinkMode.Stage2)]
     public void まだ作っていない段階は選べない(string written, HostLinkMode mode)
     {
-        // ワークの搬送は、段階1まで作ってある（M2a）。消耗品の搬送は、まだどちらの段階も作っていない
-        if (mode != HostLinkMode.Stage1)
-        {
-            Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.WorkKey, written, mode), HostLinkModeSetting.Work(written));
-        }
-
+        // ワークの搬送は、段階2まで作ってある（M2a、M2d-1）。消耗品の搬送は、まだどちらの段階も作っていない
         Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.ConsumableKey, written, mode), HostLinkModeSetting.Consumable(written));
     }
 
     [Theory]
-    [InlineData("Stage1")]
-    [InlineData("stage1")]
-    public void ワークの搬送は段階1を選べる(string written)
+    [InlineData("Stage1", HostLinkMode.Stage1)]
+    [InlineData("stage1", HostLinkMode.Stage1)]
+    [InlineData("Stage2", HostLinkMode.Stage2)]
+    [InlineData("stage2", HostLinkMode.Stage2)]
+    public void ワークの搬送は段階1と段階2を選べる(string written, HostLinkMode mode)
     {
-        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.Stage1), HostLinkModeSetting.Work(written));
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, mode), HostLinkModeSetting.Work(written));
     }
 
     [Theory]

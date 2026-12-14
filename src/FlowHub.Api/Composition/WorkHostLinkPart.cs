@@ -1,3 +1,4 @@
+using FlowHub.Api.Composition.Screens;
 using FlowHub.BuildingBlocks;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Dispatching.Contracts;
@@ -11,19 +12,20 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Composition;
 
-// 上位との連携（ワーク）を、組み立てに組み込むかどうか。ワークの搬送のモードが段階1のときだけ組み込む
+// 上位との連携（ワーク）を、組み立てに組み込むかどうか。ワークの搬送のモードが段階1か段階2のときだけ組み込む
 // （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
 // 組み込むときと組み込まないときの差し替え（ワークの受け渡しの作り方、装置とローダーの知らせの渡し先、画面の操作の断り方、購読の登録）を、型で表す。
+// 段階1と段階2の違い（装置とローダーの知らせを受けて覚えるか、頼みを待たせるか）は、上位との連携の窓口が、開くときに渡したモードで持つ。
 
 /// <summary>上位との連携（ワーク）を、組み立てに組み込むかどうか。</summary>
 internal abstract class WorkHostLinkPart : IDisposable
 {
     /// <summary>
-    /// ワークの搬送のモードが段階1のときだけ、上位との連携の窓口を開いて組み込む。段階2は、まだ作っていない（起動のときに止めるので、ここには来ない）。
+    /// ワークの搬送のモードが段階1か段階2のときだけ、上位との連携の窓口を開いて組み込む。
     /// </summary>
     /// <param name="createReports">上位へ報告を送るポートを作る（組み込むときだけ呼ぶ。設定した上位の URL へ送る本物か、仮の上位）。</param>
-    /// <param name="open">上位へ報告を送るポートを受け取って、上位との連携の窓口を開く（組み込むときだけ呼ぶ）。</param>
-    /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードか、まだ作っていない段階のとき。</exception>
+    /// <param name="open">上位へ報告を送るポートを受け取って、上位との連携の窓口を、そのモードで開く（組み込むときだけ呼ぶ）。</param>
+    /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードのとき。</exception>
     public static async Task<WorkHostLinkPart> OpenAsync(HostLinkMode workMode, Func<IHostReportSink> createReports, Func<IHostReportSink, Task<HostWorkLinkService>> open)
     {
         ArgumentNullException.ThrowIfNull(createReports);
@@ -32,11 +34,11 @@ internal abstract class WorkHostLinkPart : IDisposable
         {
             case HostLinkMode.NotLinked:
                 return new NotLinked();
-            case HostLinkMode.Stage1:
+            case HostLinkMode.Stage1 or HostLinkMode.Stage2:
                 var reports = createReports();
                 return new Linked(await open(reports).ConfigureAwait(false), reports);
             default:
-                throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードか、まだ作っていない段階です。");
+                throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードです。");
         }
     }
 
@@ -68,8 +70,16 @@ internal abstract class WorkHostLinkPart : IDisposable
     public abstract WorkTransferService CreateTransfers(
         IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout);
 
-    /// <summary>装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を渡す先。上位と連携するなら、受けずに捨てる。</summary>
+    /// <summary>
+    /// 装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を渡す先。上位と連携するなら、ワークの記録へは渡さない
+    /// （段階1は受けずに捨て、段階2は上位との連携が受けるだけ受けて覚える）。
+    /// </summary>
     public abstract IWorkLedger EquipmentSignalsTo(IWorkLedger ledger);
+
+    /// <summary>
+    /// 段階2の見える化の読み元：装置とローダーの知らせから覚えた様子と、待たせている頼み（段階2でなければ、何もない）。
+    /// </summary>
+    public abstract HostWorkWatchState Watch();
 
     /// <summary>上位との連携が購読するイベントを登録する。</summary>
     public abstract void Subscribe(EventSubscriptions subscriptions);
@@ -99,6 +109,8 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => ledger;
 
+        public override HostWorkWatchState Watch() => HostWorkWatchState.Nothing;
+
         public override void Subscribe(EventSubscriptions subscriptions)
         {
             // 上位との連携がないので、購読するものがない
@@ -118,7 +130,8 @@ internal abstract class WorkHostLinkPart : IDisposable
     }
 
     /// <summary>
-    /// 組み込む（段階1：上位の頼みで運ぶ）。上位の役割の操作は画面から受けず、装置とローダーの知らせも受けない。
+    /// 組み込む（段階1・段階2：上位の頼みで運ぶ）。上位の役割の操作は画面から受けず、装置とローダーの知らせは、ワークの記録へ渡さない
+    /// （段階2では、上位との連携の窓口が、受けるだけ受けて覚える）。
     /// </summary>
     /// <param name="service">上位との連携の窓口。</param>
     /// <param name="reports">上位へ報告を送るポート（設定した上位の URL へ送る本物か、仮の上位）。</param>
@@ -166,7 +179,9 @@ internal abstract class WorkHostLinkPart : IDisposable
             IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan externalCallTimeout) =>
             FlowHub.Works.InMemoryWorks.CreateTransfers(ledger, desk, processing, dispatching, publisher, timeProvider, new HostDirectedTransports(HostLinkTransports.WorkRequester), externalCallTimeout);
 
-        public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => new WorkSignalsLeftToHost(ledger);
+        public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => new WorkSignalsLeftToHost(ledger, _service);
+
+        public override HostWorkWatchState Watch() => new(_service.EquipmentWatch(), _service.HeldBack());
 
         public override void Subscribe(EventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
 
@@ -196,31 +211,52 @@ internal enum HostConnectionState
 }
 
 /// <summary>
-/// 装置とローダーの知らせを受けずに捨てる、ワークの記録の包み（段階1：加工のやり取りと、ローダーの入庫・取り出しは、上位が受ける。
-/// docs/domain.md「ワークの段階」）。知らせでない頼みと、読むだけのものは、そのまま渡す。
+/// 装置とローダーの知らせを、ワークの記録へ渡さない包み（段階1・段階2：加工のやり取りと、ローダーの入庫・取り出しは、上位が受ける。
+/// docs/domain.md「ワークの段階」）。知らせは、上位との連携の窓口へ渡す：段階1では受けずに捨て、段階2では受けるだけ受けて覚える
+/// （どちらにするかは、窓口が、開くときのモードで決める）。知らせでない頼みと、読むだけのものは、そのままワークの記録へ渡す。
 /// </summary>
 /// <remarks>
-/// 知らせの答えは、「扱わなかった」に当たるもの（ワークを扱わない相手、そのワークがない）を返す。記録は変えない。
+/// 知らせの答えは、「扱わなかった」に当たるもの（ワークを扱わない相手、そのワークがない）を返す。ワークの記録は変えない。
 /// </remarks>
-internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger) : IWorkLedger
+/// <param name="ledger">ワークの記録。</param>
+/// <param name="host">上位との連携の窓口の、装置とローダーの知らせを受ける口。</param>
+internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger, IHostEquipmentSignals host) : IWorkLedger
 {
     public IReadOnlyList<WorkRecord> Works() => ledger.Works();
 
-    public Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken) =>
-        Task.FromResult<WorkEntryResult>(new EntryLoaderUnknown(loader));
+    public async Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken)
+    {
+        await host.ReportEnteredAsync(loader, read, cancellationToken).ConfigureAwait(false);
+        return new EntryLoaderUnknown(loader);
+    }
 
     /// <summary>上位が知らせたワークの記録は、装置の知らせではないので、そのまま渡す。</summary>
     public Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) =>
         ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken);
 
-    public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.FromResult(SignalResult.NotWorkEquipment);
+    public async Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
+    {
+        await host.ReportDeviceAcceptingAsync(device, cancellationToken).ConfigureAwait(false);
+        return SignalResult.NotWorkEquipment;
+    }
 
-    public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.FromResult(SignalResult.NotWorkEquipment);
+    public async Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken)
+    {
+        await host.ReportLoaderAcceptingAsync(loader, cancellationToken).ConfigureAwait(false);
+        return SignalResult.NotWorkEquipment;
+    }
 
-    public Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) =>
-        Task.FromResult(ProcessingFinishedResult.WorkNotFound);
+    public async Task<ProcessingFinishedResult> ReportProcessingFinishedAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
+    {
+        await host.ReportProcessingFinishedAsync(device, work, cancellationToken).ConfigureAwait(false);
+        return ProcessingFinishedResult.WorkNotFound;
+    }
 
-    public Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken) => Task.FromResult(TakenOutResult.WorkNotFound);
+    public async Task<TakenOutResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken)
+    {
+        await host.ReportTakenOutAsync(loader, work, cancellationToken).ConfigureAwait(false);
+        return TakenOutResult.WorkNotFound;
+    }
 
     public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
         ledger.DesignateAsync(work, recipe, size, priority, cancellationToken);

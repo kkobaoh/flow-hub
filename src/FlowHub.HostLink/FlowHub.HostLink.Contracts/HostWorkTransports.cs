@@ -192,6 +192,16 @@ public enum HostWaitingReason
 
     /// <summary>運べる AGV はいるが、位置のわかるどの AGV からも、搬送元へ行けない。</summary>
     NoRoute,
+
+    /// <summary>
+    /// 搬送先の装置が「受け入れできる」と知らせていない（段階2。積まずに待ち、知らせが来たら運ぶ。docs/domain.md「段階2の中身」）。
+    /// </summary>
+    DestinationNotAccepting,
+
+    /// <summary>
+    /// 搬送元の装置から、そのワークの「加工が終わった」がまだ来ていない（段階2。配車へ頼まずに待ち、知らせが来たら運ぶ）。
+    /// </summary>
+    SourceNotFinished,
 }
 
 /// <summary>取りやめの頼みの結果（画面の取りやめと同じ決まり）。</summary>

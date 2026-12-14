@@ -29,10 +29,12 @@ internal sealed class HostLinkSite : IDisposable
     private readonly EventSubscriptions _subscriptions = new();
     private readonly List<IDisposable> _owned = [];
 
-    private HostLinkSite(FakeTimeProvider time, HostLinkSite? previous)
+    private HostLinkSite(FakeTimeProvider time, HostLinkSite? previous, HostLinkMode mode)
     {
         Time = time;
+        Mode = mode;
         Sink = previous?.Sink ?? new RecordingSink();
+        Heard = previous?.Heard ?? new MemoryEquipmentRepository();
         Commands = previous?.Commands ?? new MemoryCommandRepository();
         Reports = previous?.Reports ?? new MemoryReportRepository();
         Bus = new RecordingBus(new InProcessEventBus(_subscriptions));
@@ -69,20 +71,28 @@ internal sealed class HostLinkSite : IDisposable
 
     public MemoryReportRepository Reports { get; }
 
+    /// <summary>装置とローダーの知らせの覚えの保存先（再起動しても残る）。</summary>
+    public MemoryEquipmentRepository Heard { get; }
+
+    /// <summary>ワークの搬送のモード（段階1か段階2）。</summary>
+    public HostLinkMode Mode { get; }
+
     /// <summary>上位との連携の窓口。</summary>
     public HostWorkLinkService Link { get; private set; } = null!;
 
-    public static Task<HostLinkSite> CreateAsync(CancellationToken cancellationToken, bool carriers = true) => CreateAsync(previous: null, carriers, cancellationToken);
+    public static Task<HostLinkSite> CreateAsync(CancellationToken cancellationToken, bool carriers = true, HostLinkMode mode = HostLinkMode.Stage1) =>
+        CreateAsync(previous: null, carriers, mode, cancellationToken);
 
     /// <summary>
     /// 再起動したあとの現場：受けた頼みと報告の保存先、上位の代わりは前のものを使い、ほか（ワークの記録、配車、窓口）は作り直す
     /// （配車の搬送は、再起動で残らない）。時刻は、前の現場の続きから。
     /// </summary>
-    public static Task<HostLinkSite> RestartAsync(HostLinkSite previous, CancellationToken cancellationToken) => CreateAsync(previous, carriers: true, cancellationToken);
+    public static Task<HostLinkSite> RestartAsync(HostLinkSite previous, CancellationToken cancellationToken, HostLinkMode? mode = null) =>
+        CreateAsync(previous, carriers: true, mode ?? previous.Mode, cancellationToken);
 
-    private static async Task<HostLinkSite> CreateAsync(HostLinkSite? previous, bool carriers, CancellationToken cancellationToken)
+    private static async Task<HostLinkSite> CreateAsync(HostLinkSite? previous, bool carriers, HostLinkMode mode, CancellationToken cancellationToken)
     {
-        var site = new HostLinkSite(new FakeTimeProvider(previous?.Time.GetUtcNow() ?? Start), previous) { ReportSettings = previous?.ReportSettings ?? DefaultReportSettings };
+        var site = new HostLinkSite(new FakeTimeProvider(previous?.Time.GetUtcNow() ?? Start), previous, mode) { ReportSettings = previous?.ReportSettings ?? DefaultReportSettings };
         await site.AddDeviceAsync(Fr1, "P1", WorkForm.Bare, WorkForm.Framed, cancellationToken);
         await site.AddDeviceAsync(Dc1, "P2", WorkForm.Framed, WorkForm.Framed, cancellationToken);
         Assert.Equal(
@@ -102,7 +112,7 @@ internal sealed class HostLinkSite : IDisposable
     private async Task OpenLinkAsync(CancellationToken cancellationToken)
     {
         var book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
-        Link = new HostWorkLinkService(Commands, book, Ledger, Settings, Equipment, Dispatching, Agvs, Time);
+        Link = new HostWorkLinkService(Commands, Heard, book, Ledger, Settings, Equipment, Dispatching, Agvs, Bus, Time, Mode);
         HostLinkSubscriptions.Register(_subscriptions, Link);
         await Link.LoadAsync(cancellationToken);
     }

@@ -20,6 +20,14 @@ internal static class ScreenAccess
             case ConsumablesSnapshot consumables when Can(PermissionName.ViewConsumables): return consumables;
             case FleetSnapshot fleet when Can(PermissionName.ViewAgvs): return fleet;
             case WorksSnapshot works when Can(PermissionName.ViewWorks): return works;
+            case WorkWatchSnapshot watch when Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) || Can(PermissionName.ViewTransports):
+                // 装置とローダーの様子は、ワークの画面と地図に出す。待たせている頼みは、搬送の一覧に出す
+                return watch with
+                {
+                    Devices = Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) ? watch.Devices : [],
+                    Loaders = Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) ? watch.Loaders : [],
+                    Waiting = Can(PermissionName.ViewTransports) ? watch.Waiting : [],
+                };
             case AgvsSnapshot agvs when Can(PermissionName.ViewMap):
                 return Can(PermissionName.ViewTransports) ? agvs : agvs with { Agvs = agvs.Agvs.Select(a => a.WithoutTransport()).ToArray() };
             case MapViewSnapshot map when Can(PermissionName.ViewMap) || Can(PermissionName.ViewMapEdit): return map;

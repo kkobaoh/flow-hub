@@ -26,8 +26,8 @@ internal abstract record HostLinkModeSetting(string Key)
         (nameof(HostLinkMode.Stage2), HostLinkMode.Stage2),
     ];
 
-    /// <summary>ワークの搬送で、もう作ってあって選べるモード。段階2は、まだ作っていない。</summary>
-    private static readonly IReadOnlyList<HostLinkMode> BuiltForWork = [HostLinkMode.NotLinked, HostLinkMode.Stage1];
+    /// <summary>ワークの搬送で、もう作ってあって選べるモード（段階2まで）。</summary>
+    private static readonly IReadOnlyList<HostLinkMode> BuiltForWork = [HostLinkMode.NotLinked, HostLinkMode.Stage1, HostLinkMode.Stage2];
 
     /// <summary>消耗品の搬送で、もう作ってあって選べるモード。段階1と段階2は、まだ作っていない。</summary>
     private static readonly IReadOnlyList<HostLinkMode> BuiltForConsumable = [HostLinkMode.NotLinked];
@@ -115,9 +115,9 @@ internal static partial class HostLinkModeCheck
         _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "誤りのない設定です。"),
     };
 
-    /// <summary>その設定で、今選べるモードの書き方（ワークの搬送は段階1まで、消耗品の搬送は「連携しない」だけ）。</summary>
+    /// <summary>その設定で、今選べるモードの書き方（ワークの搬送はどれも、消耗品の搬送は「連携しない」だけ）。</summary>
     private static string SelectableText(string key) =>
-        key == HostLinkModeSetting.WorkKey ? "NotLinked（連携しない）と Stage1（段階1）" : "NotLinked（連携しない）だけ";
+        key == HostLinkModeSetting.WorkKey ? Choices : "NotLinked（連携しない）だけ";
 
     [LoggerMessage(Level = LogLevel.Error, Message = "上位システムとの連携のモードの設定が誤っているので、起動を中止します。{Problem}")]
     private static partial void LogStopped(ILogger logger, string problem);

@@ -239,7 +239,7 @@ public class HostTransportRulesTests
     public void 同じコマンドIDの頼みは中身が同じなら前の答えを返し違えば断る()
     {
         var first = Request(Device(Fr1)) with { Priority = WorkPriority.Rank(2) };
-        var remembered = new HostCommand(first, new WorkNumber(1), Loader(Ld1), new TransportId(7), new HostRequestAccepted(HostWaitingReason.OperationStopped), Now)
+        var remembered = new HostCommand(first, new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.OperationStopped), Now)
         {
             Progress = HostTransportProgress.Completed,
             Ended = true,
@@ -270,7 +270,7 @@ public class HostTransportRulesTests
     [MemberData(nameof(ProgressSteps))]
     public void 進み具合を進め終わったと取りやめたで終わりにする(HostTransportProgress progress, bool ended)
     {
-        var command = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new TransportId(7), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
+        var command = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
 
         var advanced = command.Advance(progress, HostWaitingReason.NotWaiting);
 
@@ -280,7 +280,7 @@ public class HostTransportRulesTests
     [Fact]
     public void 終わった頼みの進み具合は変えず同じ進み具合も変えない()
     {
-        var command = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new TransportId(7), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
+        var command = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
         var completed = command.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting);
         var waiting = command.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoRoute);
 
@@ -300,7 +300,7 @@ public class HostTransportRulesTests
     [InlineData(HostTransportProgress.Canceled, false)]
     public void AGVを割り当てたはまだ積んでいない頼みだけを進める(HostTransportProgress from, bool advances)
     {
-        var accepted = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new TransportId(7), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
+        var accepted = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new HostDispatch.Requested(new TransportId(7)), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
         var command = from == HostTransportProgress.Accepted
             ? accepted
             : accepted.Advance(from, from == HostTransportProgress.Waiting ? HostWaitingReason.NoRoute : HostWaitingReason.NotWaiting);

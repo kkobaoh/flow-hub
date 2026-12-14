@@ -77,6 +77,7 @@ public class ScreenTopicTests
                 ScreenFeed.ConfigurationMethod,
                 ScreenFeed.WorksMethod,
                 ScreenFeed.HostLinkMethod,
+                ScreenFeed.WorkWatchMethod,
             ],
             methods);
         Assert.Equal(methods.Length, methods.Distinct(StringComparer.Ordinal).Count());

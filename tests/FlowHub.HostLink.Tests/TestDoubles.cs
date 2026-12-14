@@ -280,3 +280,18 @@ internal sealed class MemoryCommandRepository : IHostCommandRepository
         return Task.CompletedTask;
     }
 }
+
+/// <summary>残したものを覚えておく、装置とローダーの知らせの覚えの保存先。</summary>
+internal sealed class MemoryEquipmentRepository : IHostEquipmentRepository
+{
+    public Dictionary<WorkAcceptor, HostHeardEquipment> Saved { get; } = [];
+
+    public Task<IReadOnlyList<HostHeardEquipment>> LoadAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<HostHeardEquipment>>([.. Saved.Values]);
+
+    public Task SaveAsync(HostHeardEquipment heard, CancellationToken cancellationToken)
+    {
+        Saved[heard.Place] = heard;
+        return Task.CompletedTask;
+    }
+}

@@ -22,7 +22,8 @@ public static class InMemoryHostLink
     /// <param name="equipment">受け渡す相手の登録（受け渡しパネルを読む）。</param>
     /// <param name="dispatching">配車（搬送を頼む、取りやめる）。</param>
     /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
-    /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったことを知らせる。</param>
+    /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったこと、頼みを待たせたわけを知らせる。</param>
+    /// <param name="workMode">ワークの搬送のモード（段階1か段階2。段階2なら、装置とローダーの知らせを受けて覚える）。</param>
     public static Task<HostWorkLinkService> CreateAsync(
         IHostReportSink sink,
         IWorkLedger ledger,
@@ -33,13 +34,16 @@ public static class InMemoryHostLink
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
+        HostLinkMode workMode,
         CancellationToken cancellationToken) =>
-        OpenAsync(new InMemoryCommandRepository(), new InMemoryReportRepository(), sink, ledger, settings, equipment, dispatching, agvs, publisher, timeProvider, reportSettings, cancellationToken);
+        OpenAsync(
+            new InMemoryCommandRepository(), new InMemoryReportRepository(), new InMemoryEquipmentRepository(), sink, ledger, settings, equipment, dispatching, agvs, publisher, timeProvider, reportSettings, workMode, cancellationToken);
 
     /// <summary>保存先を渡して、上位との連携の窓口を開く（残してあるものを読む）。</summary>
     internal static async Task<HostWorkLinkService> OpenAsync(
         IHostCommandRepository commands,
         IHostReportRepository reports,
+        IHostEquipmentRepository heard,
         IHostReportSink sink,
         IWorkLedger ledger,
         IWorkSettings settings,
@@ -49,6 +53,7 @@ public static class InMemoryHostLink
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
+        HostLinkMode workMode,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sink);
@@ -61,9 +66,18 @@ public static class InMemoryHostLink
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(reportSettings);
 
-        var service = new HostWorkLinkService(commands, new HostReportBook(reports, sink, publisher, timeProvider, reportSettings), ledger, settings, equipment, dispatching, agvs, timeProvider);
+        var service = new HostWorkLinkService(
+            commands, heard, new HostReportBook(reports, sink, publisher, timeProvider, reportSettings), ledger, settings, equipment, dispatching, agvs, publisher, timeProvider, workMode);
         await service.LoadAsync(cancellationToken).ConfigureAwait(false);
         return service;
+    }
+
+    /// <summary>何も残さない、装置とローダーの知らせの覚えの保存先（覚えは、窓口がメモリーに持つ）。</summary>
+    private sealed class InMemoryEquipmentRepository : IHostEquipmentRepository
+    {
+        public Task<IReadOnlyList<HostHeardEquipment>> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<HostHeardEquipment>>([]);
+
+        public Task SaveAsync(HostHeardEquipment heard, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>何も残さない、受けた頼みの保存先（頼みは、窓口がメモリーに持つ）。</summary>

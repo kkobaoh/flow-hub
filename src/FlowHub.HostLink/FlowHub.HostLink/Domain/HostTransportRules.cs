@@ -15,11 +15,25 @@ internal sealed record HostTransferPlace(PanelId Panel, string Endpoint);
 /// <param name="Request">受けた頼みの中身。</param>
 /// <param name="Work">運ぶワークの、変わらない内部の番号（配車への頼みの、運ぶものの参照）。</param>
 /// <param name="Source">搬送元（頼みを受けたときの所在から決めたもの）。</param>
-/// <param name="Transport">配車に頼んだ搬送。</param>
+/// <param name="Dispatch">配車への頼み方（待たせている、頼んだ、頼まないまま終わった）。</param>
 /// <param name="Answer">返した答え。</param>
 /// <param name="AcceptedAt">受けた時刻。</param>
-internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber Work, WorkAcceptor Source, TransportId Transport, HostRequestAccepted Answer, DateTimeOffset AcceptedAt)
+internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber Work, WorkAcceptor Source, HostDispatch Dispatch, HostRequestAccepted Answer, DateTimeOffset AcceptedAt)
 {
+    /// <summary>
+    /// 待たせていた頼みを、配車へ頼んだ。
+    /// </summary>
+    /// <param name="holdsAcceptance">搬送先の装置の「受け入れできる」の知らせを、この頼みのために押さえたか。</param>
+    /// <exception cref="InvalidOperationException">待たせている頼みでないとき（2度は頼まない）。</exception>
+    public HostCommand Requested(TransportId transport, bool holdsAcceptance) => Dispatch is HostDispatch.Held
+        ? this with { Dispatch = new HostDispatch.Requested(transport) { HoldsAcceptance = holdsAcceptance } }
+        : throw new InvalidOperationException($"コマンド {Request.Command} は、待たせている頼みではありません（{Dispatch}）。");
+
+    /// <summary>押さえていた「受け入れできる」の知らせを手放す（使い切った、または、運ばずに終わった）。押さえていなければ、この記録をそのまま返す。</summary>
+    public HostCommand WithoutAcceptance() => Dispatch is HostDispatch.Requested { HoldsAcceptance: true } requested
+        ? this with { Dispatch = requested with { HoldsAcceptance = false } }
+        : this;
+
     /// <summary>進み具合（最後に報告したもの）。</summary>
     public HostTransportProgress Progress { get; init; } = HostTransportProgress.Accepted;
 
@@ -33,10 +47,24 @@ internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber 
     /// 進み具合を進める。もう終わった頼みと、同じ進み具合（待っているなら、同じわけ）は、変えずにこの記録をそのまま返す
     /// （同じ知らせが重なって届いても、遅れて届いても、結果が変わらない）。終わった・取りやめたで、終わりにする。
     /// </summary>
-    public HostCommand Advance(HostTransportProgress progress, HostWaitingReason waiting) =>
-        Ended || (Progress == progress && Waiting == waiting)
-            ? this
-            : this with { Progress = progress, Waiting = waiting, Ended = progress is HostTransportProgress.Completed or HostTransportProgress.Canceled };
+    public HostCommand Advance(HostTransportProgress progress, HostWaitingReason waiting)
+    {
+        if (Ended || (Progress == progress && Waiting == waiting))
+        {
+            return this;
+        }
+
+        var ended = progress is HostTransportProgress.Completed or HostTransportProgress.Canceled;
+        return this with
+        {
+            Progress = progress,
+            Waiting = waiting,
+            Ended = ended,
+
+            // 待たせたまま終わった頼みは、配車へ頼まないまま終わった
+            Dispatch = ended && Dispatch is HostDispatch.Held ? HostDispatch.NotRequested : Dispatch,
+        };
+    }
 
     /// <summary>
     /// AGV を割り当てた。まだ積んでいない頼み（受けた、待っている）だけを進める。もう「AGV を割り当てた」より先へ進んだ頼み（積んだ、降ろした、中断した、終わった）と、
@@ -49,6 +77,36 @@ internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber 
             or HostTransportProgress.Interrupted or HostTransportProgress.Completed or HostTransportProgress.Canceled => this,
         _ => throw new InvalidOperationException($"知らない進み具合です（{Progress}）。"),
     };
+}
+
+/// <summary>
+/// 受けた頼みの、配車への頼み方。待たせている（段階2：搬送先の装置が受け入れできない、搬送元の加工が終わっていない）あいだは、配車の搬送がない。
+/// </summary>
+internal abstract record HostDispatch
+{
+    private HostDispatch()
+    {
+    }
+
+    /// <summary>配車へ頼まないまま終わった（待たせているあいだに取りやめた、再起動した）。</summary>
+    public static HostDispatch NotRequested { get; } = new NeverRequested();
+
+    /// <summary>待たせている（まだ配車へ頼んでいない）。運び方は、頼みを受けたときに決めたもの（メモリーにだけ持つ。再起動したら、頼みは中断にする）。</summary>
+    internal sealed record Held(HostTransportPlan Plan) : HostDispatch;
+
+    /// <summary>配車へ頼んだ。</summary>
+    /// <param name="Transport">配車に頼んだ搬送。</param>
+    internal sealed record Requested(TransportId Transport) : HostDispatch
+    {
+        /// <summary>
+        /// 搬送先の装置の「受け入れできる」の知らせを、この搬送のために押さえているか（降ろし終えたら使い切り、運ばずに終わったら手放す。
+        /// メモリーにだけ持つ。再起動したら、知らせはまだ使っていないに戻る）。
+        /// </summary>
+        public bool HoldsAcceptance { get; init; }
+    }
+
+    /// <summary>配車へ頼まないまま終わった。</summary>
+    internal sealed record NeverRequested : HostDispatch;
 }
 
 /// <summary>頼みを判断するのに要る、今の様子（読んだときの写し）。</summary>

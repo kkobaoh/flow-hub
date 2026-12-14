@@ -237,6 +237,59 @@ public class ScreenAccessTests
     }
 
     [Fact]
+    public void 段階2の装置の様子はワークか地図の閲覧があれば送り待っている頼みは搬送の閲覧があれば送る()
+    {
+        var watch = new WorkWatchSnapshot(
+            3,
+            [new WatchedDeviceWire("FR0001", "heard", true, ["W-1"], ["W-2"])],
+            [new WatchedLoaderWire("LD0001", "neverHeard", false, [])],
+            [new WaitingTransportWire("C-1", "W-3", new WatchedPlaceWire("loader", "LD0001"), new WatchedPlaceWire("device", "FR0001"), "destinationNotAccepting")]);
+        WorkWatchSnapshot? Visible(params string[] permissions) => (WorkWatchSnapshot?)ScreenAccess.Project(new(ScreenFeed.WorkWatchMethod, watch), permissions);
+
+        Assert.Null(Visible());
+        Assert.Null(Visible(PermissionName.ViewConsumables));
+        Assert.Equal(watch with { Waiting = [] }, Visible(PermissionName.ViewWorks));
+        Assert.Equal(watch with { Waiting = [] }, Visible(PermissionName.ViewMap));
+        Assert.Equal(watch with { Devices = [], Loaders = [] }, Visible(PermissionName.ViewTransports));
+        Assert.Equal(watch, Visible(PermissionName.ViewWorks, PermissionName.ViewTransports));
+    }
+
+    [Fact]
+    public void 段階2の見える化の読み元を画面へ送る形にする()
+    {
+        var fr1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("FR0001");
+        var dc1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("DC0001");
+        var ld1 = new FlowHub.Equipment.Contracts.LoaderSerialNumber("LD0001");
+        var (w1, w2, w3) = (new FlowHub.Works.Contracts.WorkId("W-1"), new FlowHub.Works.Contracts.WorkId("W-2"), new FlowHub.Works.Contracts.WorkId("W-3"));
+        var state = new HostWorkWatchState(
+            new FlowHub.HostLink.Contracts.HostEquipmentWatch(
+                [
+                    new(fr1, FlowHub.HostLink.Contracts.HostDeviceCondition.Heard(true, [w1], [w2])),
+                    new(dc1, FlowHub.HostLink.Contracts.HostDeviceCondition.NeverHeard),
+                ],
+                [new(ld1, FlowHub.HostLink.Contracts.HostLoaderCondition.Heard(false, [w3]))]),
+            [
+                new(
+                    new FlowHub.HostLink.Contracts.HostCommandId("C-1"),
+                    w3,
+                    FlowHub.HostLink.Contracts.HostWorkPlace.Of(FlowHub.Works.Contracts.WorkAcceptor.Device(fr1)),
+                    FlowHub.HostLink.Contracts.HostWorkPlace.Of(FlowHub.Works.Contracts.WorkAcceptor.Loader(ld1)),
+                    FlowHub.HostLink.Contracts.HostTransportProgress.Waiting,
+                    FlowHub.HostLink.Contracts.HostWaitingReason.SourceNotFinished),
+            ]);
+
+        Assert.Equal(
+            new WorkWatchSnapshot(
+                5,
+                [new WatchedDeviceWire("DC0001", "neverHeard", false, [], []), new WatchedDeviceWire("FR0001", "heard", true, ["W-1"], ["W-2"])],
+                [new WatchedLoaderWire("LD0001", "heard", false, ["W-3"])],
+                [new WaitingTransportWire("C-1", "W-3", new WatchedPlaceWire("device", "FR0001"), new WatchedPlaceWire("loader", "LD0001"), "sourceNotFinished")]),
+            state.ToSnapshot(5));
+        Assert.Equal(new WorkWatchSnapshot(1, [], [], []), HostWorkWatchState.Nothing.ToSnapshot(1));
+        Assert.Equal(state, new HostWorkWatchState(state.Equipment, [.. state.HeldBack])); // 中身で比べる（変わったときだけ、画面へ送る）
+    }
+
+    [Fact]
     public void 運転状態はだれにでも送り搬送と消耗品とAGVの登録はそれぞれの閲覧があるときだけ送る()
     {
         var status = new SystemStatusSnapshot(1, "stopped");

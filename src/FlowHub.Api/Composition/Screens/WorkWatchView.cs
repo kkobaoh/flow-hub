@@ -1,0 +1,144 @@
+using FlowHub.HostLink.Contracts;
+
+namespace FlowHub.Api.Composition.Screens;
+
+/// <summary>
+/// ワークの段階2の見える化の読み元（docs/domain.md「ワークの段階」の「段階2の中身」）：装置とローダーの知らせから覚えた様子と、
+/// 配車へ頼まずに待たせている上位の頼み（搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。段階2でなければ、何もない。
+/// </summary>
+/// <param name="Equipment">装置とローダーの様子（シリアルナンバーの順）。</param>
+/// <param name="HeldBack">待たせている頼み（受けた順。配車の搬送がないので、搬送の一覧にはない）。</param>
+internal sealed record HostWorkWatchState(HostEquipmentWatch Equipment, IReadOnlyList<HostTransportStatus> HeldBack)
+{
+    /// <summary>何も見ていない（連携しない、段階1）。</summary>
+    public static HostWorkWatchState Nothing { get; } = new(HostEquipmentWatch.Nothing, []);
+
+    /// <summary>画面へ送る形（番号を付ける）。</summary>
+    public WorkWatchSnapshot ToSnapshot(long version) => new(
+        version,
+        [.. Equipment.Devices.Select(WatchedDeviceWire.From)],
+        [.. Equipment.Loaders.Select(WatchedLoaderWire.From)],
+        [.. HeldBack.Select(WaitingTransportWire.From)]);
+
+    public bool Equals(HostWorkWatchState? other) => other is not null && Equipment.Equals(other.Equipment) && HeldBack.SequenceEqual(other.HeldBack);
+
+    public override int GetHashCode() => HashCode.Combine(Equipment, HeldBack.Count);
+}
+
+/// <summary>
+/// 画面へ送る、ワークの段階2の見える化（装置とローダーの様子、待たせている頼み）。変わるたびに番号を進め、画面は古い番号の様子を捨てる。
+/// 段階2でなければ、どれも空。
+/// </summary>
+/// <param name="Version">様子の番号。1から始まり、変わるたびに1つ進む。</param>
+/// <param name="Devices">ワークを扱う装置の様子（シリアルナンバーの順）。ワークか地図の閲覧があれば送る。</param>
+/// <param name="Loaders">設定のあるローダーの様子（シリアルナンバーの順）。ワークか地図の閲覧があれば送る。</param>
+/// <param name="Waiting">待たせている頼み（受けた順）。搬送の閲覧があれば送る。</param>
+internal sealed record WorkWatchSnapshot(
+    long Version, IReadOnlyList<WatchedDeviceWire> Devices, IReadOnlyList<WatchedLoaderWire> Loaders, IReadOnlyList<WaitingTransportWire> Waiting)
+{
+    public bool Equals(WorkWatchSnapshot? other) =>
+        other is not null && Version == other.Version && Devices.SequenceEqual(other.Devices) && Loaders.SequenceEqual(other.Loaders) && Waiting.SequenceEqual(other.Waiting);
+
+    public override int GetHashCode() => HashCode.Combine(Version, Devices.Count, Loaders.Count, Waiting.Count);
+}
+
+/// <summary>装置の様子（知らせから覚えたもの）。</summary>
+/// <param name="Signals">
+/// <c>neverHeard</c>（知らせを、まだ一度も受けていない。ほかの項目は、空）か、<c>heard</c>（受けたことがある）。
+/// </param>
+/// <param name="Accepting">まだ使っていない「受け入れできる」の知らせがあるか（運ぶ途中の搬送が押さえているものも含む）。</param>
+/// <param name="Processing">加工中のワークの ID（装置の上にあって、「加工が終わった」がまだ来ていないもの）。</param>
+/// <param name="Finished">加工が終わって、取りに来るのを待っているワークの ID。</param>
+internal sealed record WatchedDeviceWire(string SerialNumber, string Signals, bool Accepting, IReadOnlyList<string> Processing, IReadOnlyList<string> Finished)
+{
+    /// <summary>知らせを、まだ一度も受けていない。</summary>
+    public const string NeverHeard = "neverHeard";
+
+    /// <summary>知らせを受けたことがある。</summary>
+    public const string Heard = "heard";
+
+    /// <exception cref="ArgumentOutOfRangeException">知らない様子のとき。</exception>
+    public static WatchedDeviceWire From(HostDeviceWatch watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        return watch.Condition switch
+        {
+            HostDeviceNeverHeard => new(watch.Device.Value, NeverHeard, false, [], []),
+            HostDeviceHeard heard => new(watch.Device.Value, Heard, heard.Accepting, [.. heard.Processing.Select(w => w.Value)], [.. heard.Finished.Select(w => w.Value)]),
+            var other => throw new ArgumentOutOfRangeException(nameof(watch), other, "知らない、装置の様子です。"),
+        };
+    }
+
+    public bool Equals(WatchedDeviceWire? other) =>
+        other is not null && SerialNumber == other.SerialNumber && Signals == other.Signals && Accepting == other.Accepting
+        && Processing.SequenceEqual(other.Processing) && Finished.SequenceEqual(other.Finished);
+
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, Signals, Accepting, Processing.Count, Finished.Count);
+}
+
+/// <summary>ローダーの様子（知らせから覚えたもの。見える化だけ）。</summary>
+/// <param name="Signals"><c>neverHeard</c> か <c>heard</c>（装置と同じ）。</param>
+/// <param name="Accepting">まだ使っていない「出庫を受け入れできる」の知らせがあるか。</param>
+/// <param name="Entered">「入庫した」と知らせてきて、まだ運び出されても取り出されてもいないワークの ID。</param>
+internal sealed record WatchedLoaderWire(string SerialNumber, string Signals, bool Accepting, IReadOnlyList<string> Entered)
+{
+    /// <exception cref="ArgumentOutOfRangeException">知らない様子のとき。</exception>
+    public static WatchedLoaderWire From(HostLoaderWatch watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        return watch.Condition switch
+        {
+            HostLoaderNeverHeard => new(watch.Loader.Value, WatchedDeviceWire.NeverHeard, false, []),
+            HostLoaderHeard heard => new(watch.Loader.Value, WatchedDeviceWire.Heard, heard.Accepting, [.. heard.Entered.Select(w => w.Value)]),
+            var other => throw new ArgumentOutOfRangeException(nameof(watch), other, "知らない、ローダーの様子です。"),
+        };
+    }
+
+    public bool Equals(WatchedLoaderWire? other) =>
+        other is not null && SerialNumber == other.SerialNumber && Signals == other.Signals && Accepting == other.Accepting && Entered.SequenceEqual(other.Entered);
+
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, Signals, Accepting, Entered.Count);
+}
+
+/// <summary>搬送元か搬送先。</summary>
+/// <param name="Kind"><c>loader</c> か <c>device</c>。</param>
+internal sealed record WatchedPlaceWire(string Kind, string SerialNumber)
+{
+    /// <exception cref="ArgumentOutOfRangeException">ローダーでも装置でもないとき。</exception>
+    public static WatchedPlaceWire From(HostWorkPlace place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        return place.Kind switch
+        {
+            HostWorkPlaceKind.Loader => new("loader", place.SerialNumber),
+            HostWorkPlaceKind.Device => new("device", place.SerialNumber),
+            var other => throw new ArgumentOutOfRangeException(nameof(place), other, "搬送元と搬送先は、ローダーか装置です。"),
+        };
+    }
+}
+
+/// <summary>待たせている頼み（まだ配車へ頼んでいないので、搬送の番号はない）。</summary>
+/// <param name="CommandId">上位のコマンド ID。</param>
+/// <param name="Reason">
+/// 待っているわけ。<c>destinationNotAccepting</c>（搬送先の装置が「受け入れできる」と知らせていない）か、
+/// <c>sourceNotFinished</c>（搬送元の装置から「加工が終わった」が来ていない）。
+/// </param>
+internal sealed record WaitingTransportWire(string CommandId, string WorkId, WatchedPlaceWire Source, WatchedPlaceWire Destination, string Reason)
+{
+    /// <exception cref="ArgumentOutOfRangeException">待たせている頼みのわけでないとき。</exception>
+    public static WaitingTransportWire From(HostTransportStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        return new(
+            status.Command.Value,
+            status.Work.Value,
+            WatchedPlaceWire.From(status.Source),
+            WatchedPlaceWire.From(status.Destination),
+            status.Waiting switch
+            {
+                HostWaitingReason.DestinationNotAccepting => "destinationNotAccepting",
+                HostWaitingReason.SourceNotFinished => "sourceNotFinished",
+                var other => throw new ArgumentOutOfRangeException(nameof(status), other, "待たせている頼みのわけではありません。"),
+            });
+    }
+}

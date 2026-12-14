@@ -35,8 +35,8 @@ internal sealed class HostCommandRow
 
     public string SourceSerial { get; set; } = string.Empty;
 
-    /// <summary>配車に頼んだ搬送。</summary>
-    public long TransportId { get; set; }
+    /// <summary>配車に頼んだ搬送（配車へ頼んでいなければ null：待たせている、頼まないまま終わった）。</summary>
+    public long? TransportId { get; set; }
 
     /// <summary>返した答えの、待っているわけ。</summary>
     public string AnswerWaiting { get; set; } = string.Empty;
@@ -97,6 +97,31 @@ internal sealed class HostReportCounterRow
     public const int OnlyId = 1;
 }
 
+/// <summary>知らせを受けたことのある相手（装置かローダー。段階2）。行がなければ、知らせをまだ一度も受けていない。</summary>
+internal sealed class HostHeardEquipmentRow
+{
+    /// <summary>相手の種類（device、loader）。</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    public string SerialNumber { get; set; } = string.Empty;
+
+    /// <summary>まだ使っていない「受け入れできる」の知らせを受けた時刻（UTC。知らせがなければ null）。</summary>
+    public DateTimeOffset? AcceptingSince { get; set; }
+}
+
+/// <summary>相手が知らせてきたワーク（装置では「加工が終わった」、ローダーでは「入庫した」。段階2）。</summary>
+internal sealed class HostSignaledWorkRow
+{
+    public string Kind { get; set; } = string.Empty;
+
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public string WorkId { get; set; } = string.Empty;
+
+    /// <summary>知らせの順（相手ごとに、0 から）。</summary>
+    public int Position { get; set; }
+}
+
 /// <summary>
 /// 上位との連携の DB。スキーマは <see cref="HostLinkDatabase.Schema"/>。
 /// </summary>
@@ -115,6 +140,10 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
     public DbSet<HostReportRow> Reports => Set<HostReportRow>();
 
     public DbSet<HostReportCounterRow> ReportCounters => Set<HostReportCounterRow>();
+
+    public DbSet<HostHeardEquipmentRow> HeardEquipment => Set<HostHeardEquipmentRow>();
+
+    public DbSet<HostSignaledWorkRow> SignaledWorks => Set<HostSignaledWorkRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -160,6 +189,23 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
             entity.ToTable("report_counters");
             entity.HasKey(c => c.Id);
             entity.Property(c => c.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<HostHeardEquipmentRow>(entity =>
+        {
+            entity.ToTable("heard_equipment");
+            entity.HasKey(e => new { e.Kind, e.SerialNumber });
+            entity.Property(e => e.Kind).HasMaxLength(CodeLength);
+            entity.Property(e => e.SerialNumber).HasMaxLength(NameLength);
+        });
+
+        modelBuilder.Entity<HostSignaledWorkRow>(entity =>
+        {
+            entity.ToTable("signaled_works");
+            entity.HasKey(w => new { w.Kind, w.SerialNumber, w.WorkId });
+            entity.Property(w => w.Kind).HasMaxLength(CodeLength);
+            entity.Property(w => w.SerialNumber).HasMaxLength(NameLength);
+            entity.Property(w => w.WorkId).HasMaxLength(NameLength);
         });
     }
 }
