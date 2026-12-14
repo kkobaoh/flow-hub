@@ -203,7 +203,7 @@ classDiagram
     class WorksSnapshot {
         <<SignalR の works で送る>>
         ワークの一覧（ID・仮の ID か・所在・形・
-        入庫したローダー・段階・レシピ・サイズ・優先度）
+        入庫のもと・段階・レシピ・サイズ・優先度）
         指定に使えるレシピとサイズ
     }
     class ConfigurationSnapshot {

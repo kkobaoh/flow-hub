@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { locationText, parseWorks, progressText, workNotice, workRequest } from './worksSnapshot';
+import { entrySourceText, locationText, parseWorks, progressText, workNotice, workRequest } from './worksSnapshot';
 
 const wire = {
   version: 4,
@@ -9,7 +9,7 @@ const wire = {
       temporary: true,
       location: { kind: 'loader', loader: 'LD0001' },
       form: 'bare',
-      entryLoader: 'LD0001',
+      entrySource: { kind: 'loader', serialNumber: 'LD0001' },
       stage: 'awaiting',
       recipe: null,
       size: null,
@@ -24,7 +24,7 @@ const wire = {
       temporary: false,
       location: { kind: 'device', device: 'FR0001', phase: 'finished' },
       form: 'framed',
-      entryLoader: 'LD0001',
+      entrySource: { kind: 'loader', serialNumber: 'LD0001' },
       stage: 'designated',
       recipe: 'R1',
       size: '12インチ',
@@ -55,7 +55,7 @@ describe('parseWorks', () => {
       temporary: true,
       location: { kind: 'loader', loader: 'LD0001' },
       form: 'bare',
-      entryLoader: 'LD0001',
+      entrySource: { kind: 'loader', serialNumber: 'LD0001' },
       designation: null,
       enteredAt: new Date('2026-12-08T09:00:00Z'),
       waitingSince: new Date('2026-12-08T09:00:00Z'),
@@ -66,11 +66,20 @@ describe('parseWorks', () => {
     expect(parsed.works[1]?.designation).toEqual({ recipe: 'R1', size: '12インチ', priority: 2, completedSteps: 1, totalSteps: 3 });
   });
 
+  it('入庫のもとは、ローダーか、上位が知らせた装置', () => {
+    const found = parseWorks({ ...wire, works: [{ ...wire.works[0], entrySource: { kind: 'device', serialNumber: 'FR0001' } }] }).works[0];
+    expect(found?.entrySource).toEqual({ kind: 'device', serialNumber: 'FR0001' });
+    expect(entrySourceText({ kind: 'loader', serialNumber: 'LD0001' })).toBe('ローダー LD0001');
+    expect(entrySourceText({ kind: 'device', serialNumber: 'FR0001' })).toBe('装置 FR0001（上位の知らせ）');
+  });
+
   it.each([
     ['番号がない', { ...wire, version: undefined }],
     ['ローダーの並びがない', { ...wire, loaders: undefined }],
     ['知らない入庫の指定をするもと', { ...wire, designationSource: 'robot' }],
-    ['知らない進み具合', { ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
+    ['知らない入庫のもと', { ...wire, works: [{ ...wire.works[0], entrySource: { kind: 'station', serialNumber: 'ST0001' } }] }],
+    ['入庫のもとがない', { ...wire, works: [{ ...wire.works[0], entrySource: undefined }] }],
+    ['知らない進み具合',{ ...wire, works: [{ ...wire.works[0], stage: 'moving' }] }],
     ['知らない所在', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
     ['AGV の中なのに搬送がない', { ...wire, works: [{ ...wire.works[0], location: { kind: 'agv' } }] }],
     ['知らない所在不明のわけ', { ...wire, works: [{ ...wire.works[0], location: { kind: 'unknown', reason: 'lost' } }] }],
@@ -140,6 +149,7 @@ describe('workRequest', () => {
     expect(workNotice('saved')).toBeNull();
     expect(workNotice('inputFormMismatch')).toBe('レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした。');
     expect(workNotice('outputFormMismatch')).toBe('レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わないので、指定できませんでした（出庫は入庫したローダーへ戻します）。');
+    expect(workNotice('entrySourceNotLoader')).toBe('ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした。');
     expect(workNotice('notTemporary')).toBe('仮の ID のワークではないので、ID を直せませんでした。');
     expect(workNotice('alreadyRegistered')).toBe('その ID のワークが、もうあります。');
   });

@@ -107,7 +107,7 @@ classDiagram
         }
         class WorkRecord {
             WorkId Id
-            LoaderSerialNumber EntryLoader
+            WorkEntrySource EntrySource（入庫したローダーか、上位が知らせた装置）
             進み具合（指定を待つ／写したレシピ・サイズ・優先度）
         }
     }
@@ -150,7 +150,8 @@ classDiagram
     LoaderWorkSetting ..> LoaderRegistration : LoaderSerialNumber
     Recipe ..> DeviceRegistration : 工程の DeviceSerialNumber
     WorkLedger "1" *-- "*" WorkRecord
-    WorkRecord ..> LoaderRegistration : EntryLoader
+    WorkRecord ..> LoaderRegistration : EntrySource（入庫したローダー）
+    WorkRecord ..> DeviceRegistration : EntrySource（上位が知らせた装置）
     WorkRecord ..> Recipe : 指定のときに写す
     TripBook ..> Transport : TransportId
     TripBook ..> ConsumableItem : ConsumableId

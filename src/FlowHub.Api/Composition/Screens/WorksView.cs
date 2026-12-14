@@ -63,6 +63,19 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
 internal sealed record WorkLocationWire(string Kind, string? Loader, string? Device = null, string? Phase = null, long? Transport = null, string? Reason = null);
 
 /// <summary>
+/// ワークの入庫のもと。kind は <c>loader</c>（入庫したローダー）か <c>device</c>（上位が、その上にあると知らせた装置）。serialNumber は、そのシリアルナンバー。
+/// </summary>
+internal sealed record WorkEntrySourceWire(string Kind, string SerialNumber)
+{
+    public static WorkEntrySourceWire From(WorkEntrySource source) => source switch
+    {
+        EnteredAtLoader { SerialNumber: var loader } => new("loader", loader.Value),
+        ReportedOnDevice { SerialNumber: var device } => new("device", device.Value),
+        _ => throw new InvalidOperationException($"知らない、入庫のもとです（{source}）。"),
+    };
+}
+
+/// <summary>
 /// 画面へ送る、ワーク1個。stage は <c>awaiting</c>（指定を待っている）か <c>designated</c>。指定を待っているあいだは、レシピ・サイズ・優先度が null。
 /// 優先度は順位（順位なしは null）。
 /// </summary>
@@ -71,7 +84,7 @@ internal sealed record WorkWire(
     bool Temporary,
     WorkLocationWire Location,
     string Form,
-    string EntryLoader,
+    WorkEntrySourceWire EntrySource,
     string Stage,
     string? Recipe,
     string? Size,
@@ -109,7 +122,7 @@ internal sealed record WorkWire(
             work.Origin == WorkIdOrigin.Temporary,
             location,
             WorkSettingsEndpoints.FormText(work.Form),
-            work.EntryLoader.Value,
+            WorkEntrySourceWire.From(work.EntrySource),
             "awaiting",
             null,
             null,

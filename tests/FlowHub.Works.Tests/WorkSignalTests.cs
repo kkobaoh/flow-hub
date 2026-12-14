@@ -33,8 +33,8 @@ public class WorkSignalTests
         var events = new RecordingPublisher();
         var (ledger, repository) = await site.OpenLedgerAsync(
             [
-                new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)),
-                new WorkRecord(TestWorkNumbers.Of(new WorkId("W-2")), new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Loader(Ld1), Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(TestWorkNumbers.Of(new WorkId("W-2")), new WorkId("W-2"), WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Start, Start, WorkSite.Stage(0)),
             ],
             events,
             time,
@@ -114,7 +114,7 @@ public class WorkSignalTests
         var site = await WorkSite.StandardAsync(Token);
         var temporary = new WorkId("TMP-000001");
         var (ledger, _) = await site.OpenLedgerAsync(
-            [new WorkRecord(TestWorkNumbers.Of(temporary), temporary, WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, WorkSite.Stage(0)) { Origin = WorkIdOrigin.Temporary }],
+            [new WorkRecord(TestWorkNumbers.Of(temporary), temporary, WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Loader(Ld1), Start, Start, WorkSite.Stage(0)) { Origin = WorkIdOrigin.Temporary }],
             new RecordingPublisher(),
             new FakeTimeProvider(Start),
             Token);

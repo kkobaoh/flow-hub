@@ -101,8 +101,8 @@ export function createMockWorld(): MockWorld {
     recipes: [{ id: 'R-STD', steps: [[{ device: 'AA0001', data: 'AA-STD' }], [{ device: 'BB0001', data: 'BB-STD' }]] }],
     works: [
       // 加工のリクエストを出せなかったワーク（要確認）と、受け渡しの途中で所在がわからなくなったワーク
-      { id: 'W-0103', temporary: false, location: { kind: 'device', device: 'BB0001', phase: 'needsCheck' }, form: 'framed', entryLoader: 'LD0001', designation: { recipe: 'R-STD', size: '12インチ', priority: 1, completedSteps: 1, totalSteps: 2 }, enteredAt: at(90), waitingSince: at(10) },
-      { id: 'W-0098', temporary: false, location: { kind: 'unknown', reason: 'transferInterrupted' }, form: 'framed', entryLoader: 'LD0001', designation: { recipe: 'R-STD', size: '8インチ', priority: null, completedSteps: 1, totalSteps: 2 }, enteredAt: at(120), waitingSince: at(20) },
+      { id: 'W-0103', temporary: false, location: { kind: 'device', device: 'BB0001', phase: 'needsCheck' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: { recipe: 'R-STD', size: '12インチ', priority: 1, completedSteps: 1, totalSteps: 2 }, enteredAt: at(90), waitingSince: at(10) },
+      { id: 'W-0098', temporary: false, location: { kind: 'unknown', reason: 'transferInterrupted' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: { recipe: 'R-STD', size: '8インチ', priority: null, completedSteps: 1, totalSteps: 2 }, enteredAt: at(120), waitingSince: at(20) },
     ],
     kinds: [
       { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', setup: null },

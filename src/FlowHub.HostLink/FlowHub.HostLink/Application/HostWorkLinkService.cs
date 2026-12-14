@@ -198,18 +198,21 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
 
     /// <summary>
     /// 知らない ID のワークを、添えた搬送元にあるものとして記録する。ローダーなら、ワークの管理の「入庫した」と同じ記録（形は、ローダーの入庫する形）。
+    /// 装置なら、上位が知らせた装置の上のワークの記録（形は、装置の出す形。入庫のもとは、その装置）。
     /// </summary>
     private async Task<WorkRecord> RegisterAsync(WorkId work, WorkAcceptor source, CancellationToken cancellationToken)
     {
-        if (source is not LoaderAcceptor { SerialNumber: var loader })
+        var recorded = source switch
         {
-            throw new InvalidOperationException($"{source} の上のワークの記録は、作れません。");
-        }
-
-        return await _ledger.ReportEnteredAsync(loader, ReadWorkId.Of(work), cancellationToken).ConfigureAwait(false) is WorkEntered { Work: var entered }
-            && _ledger.Works().FirstOrDefault(w => w.Id == entered) is { } record
+            LoaderAcceptor { SerialNumber: var loader } =>
+                await _ledger.ReportEnteredAsync(loader, ReadWorkId.Of(work), cancellationToken).ConfigureAwait(false) is WorkEntered { Work: var entered } && entered == work,
+            DeviceAcceptor { SerialNumber: var device } =>
+                await _ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken).ConfigureAwait(false) == DeviceEntryResult.Recorded,
+            _ => throw new ArgumentOutOfRangeException(nameof(source), source, "知らない、受け入れる相手です。"),
+        };
+        return recorded && _ledger.Works().FirstOrDefault(w => w.Id == work) is { } record
             ? record
-            : throw new InvalidOperationException($"ワーク {work} を、ローダー {loader} の上のものとして記録できませんでした。");
+            : throw new InvalidOperationException($"ワーク {work} を、{HostWorkPlace.Of(source)} の上のものとして記録できませんでした。");
     }
 
     public async Task<HostCancelResult> CancelAsync(HostCommandId command, CancellationToken cancellationToken)

@@ -35,7 +35,11 @@ internal sealed class WorkRow
     /// <summary>所在がわからなければ、そのわけ（<see cref="WorkLostReason"/> の名前）。</summary>
     public string? LostReason { get; set; }
 
-    public string EntryLoader { get; set; } = string.Empty;
+    /// <summary>入庫のもとの種類（<c>loader</c>：入庫したローダー、<c>device</c>：上位が知らせた装置）。</summary>
+    public string EntrySourceKind { get; set; } = string.Empty;
+
+    /// <summary>入庫のもとの、ローダーか装置のシリアルナンバー。</summary>
+    public string EntrySource { get; set; } = string.Empty;
 
     public long EnteredAtUtcTicks { get; set; }
 
@@ -253,7 +257,12 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             WorkLocationUnknown { Reason: var reason } => (UnknownKind, null, null, null, null, reason.ToString()),
             _ => throw new InvalidOperationException($"知らないワークの所在です（{work.Location}）。"),
         };
-        row.EntryLoader = work.EntryLoader.Value;
+        (row.EntrySourceKind, row.EntrySource) = work.EntrySource switch
+        {
+            EnteredAtLoader { SerialNumber: var entered } => (OnLoaderKind, entered.Value),
+            ReportedOnDevice { SerialNumber: var reported } => (OnDeviceKind, reported.Value),
+            _ => throw new InvalidOperationException($"知らない、入庫のもとです（{work.EntrySource}）。"),
+        };
         row.EnteredAtUtcTicks = work.EnteredAt.UtcTicks;
         row.WaitingSinceUtcTicks = work.WaitingSince.UtcTicks;
         await RemoveStepsAsync(context, work.Id.Value, cancellationToken).ConfigureAwait(false);
@@ -341,7 +350,12 @@ internal sealed class DbWorkLedgerRepository(Func<WorksDbContext> createContext)
             new WorkId(row.Id),
             Enum.Parse<WorkForm>(row.Form),
             location,
-            new LoaderSerialNumber(row.EntryLoader),
+            row.EntrySourceKind switch
+            {
+                OnLoaderKind => WorkEntrySource.Loader(new LoaderSerialNumber(row.EntrySource)),
+                OnDeviceKind => WorkEntrySource.Device(new DeviceSerialNumber(row.EntrySource)),
+                _ => throw new InvalidOperationException($"ワーク {row.Id} の入庫のもとの種類 {row.EntrySourceKind} を知りません。"),
+            },
             new DateTimeOffset(row.EnteredAtUtcTicks, TimeSpan.Zero),
             new DateTimeOffset(row.WaitingSinceUtcTicks, TimeSpan.Zero),
             stage)

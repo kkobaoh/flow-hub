@@ -87,8 +87,8 @@ public class HostDirectedTransferTests
         var events = new RecordingPublisher();
         var (ledger, _) = await site.OpenLedgerAsync(
             [
-                new WorkRecord(TestWorkNumbers.Of(W2), W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation()),
-                new WorkRecord(TestWorkNumbers.Of(W3), W3, WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), Ld1, Start, Start, new AwaitingDesignation()),
+                new WorkRecord(TestWorkNumbers.Of(W2), W2, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation()),
+                new WorkRecord(TestWorkNumbers.Of(W3), W3, WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation()),
             ],
             events,
             time,
@@ -212,7 +212,7 @@ public class HostDirectedTransferTests
     public void 所在の変わったワークは前と今の両方にあるワークを内部の番号の順に拾う()
     {
         WorkRecord Record(long number, string id, WorkLocation location) =>
-            new(new WorkNumber(number), new WorkId(id), WorkForm.Bare, location, Ld1, Start, Start, new AwaitingDesignation());
+            new(new WorkNumber(number), new WorkId(id), WorkForm.Bare, location, WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation());
         var before = new WorkLedgerSnapshot(
             [Record(3, "C", new OnLoader(Ld1)), Record(1, "A", new OnLoader(Ld1)), Record(2, "B", new OnDevice(Dc1, DeviceWorkPhase.Processing)), Record(4, "D", new OnLoader(Ld1))], 0);
         var after = new WorkLedgerSnapshot(

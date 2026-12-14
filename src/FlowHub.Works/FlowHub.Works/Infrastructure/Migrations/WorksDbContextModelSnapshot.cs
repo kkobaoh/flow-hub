@@ -256,10 +256,15 @@ namespace FlowHub.Works.Infrastructure.Migrations
                     b.Property<long>("EnteredAtUtcTicks")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("EntryLoader")
+                    b.Property<string>("EntrySource")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("EntrySourceKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Form")
                         .IsRequired()

@@ -13,7 +13,8 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 /// <remarks>
 /// - 指定：<c>POST /works/{id}/designate</c>（<c>{ "recipe", "size", "priority" }</c>。priority は 1 以上の整数か、なしで順位なし）。
-///   結果は <c>designated</c>、<c>notFound</c>、<c>alreadyDesignated</c>、<c>recipeNotFound</c>、<c>sizeNotFound</c>、<c>inputFormMismatch</c>、<c>outputFormMismatch</c>、<c>designatedByUpstream</c>（上位システムが指定する現場）。
+///   結果は <c>designated</c>、<c>notFound</c>、<c>alreadyDesignated</c>、<c>recipeNotFound</c>、<c>sizeNotFound</c>、<c>inputFormMismatch</c>、<c>outputFormMismatch</c>、<c>designatedByUpstream</c>（上位システムが指定する現場）、
+///   <c>entrySourceNotLoader</c>（入庫のもとがローダーでないワーク。出庫先が決まらない）。
 /// - 優先度の変更：<c>POST /works/{id}/priority</c>（<c>{ "priority" }</c>）。<c>saved</c>、<c>notFound</c>、<c>notDesignated</c>。
 /// - 仮の ID を直す：<c>POST /works/{id}/rename</c>（<c>{ "id" }</c>）。<c>saved</c>、<c>notFound</c>、<c>notTemporary</c>、<c>alreadyRegistered</c>。
 /// - 取り除いた：<c>POST /works/{id}/remove</c>。<c>saved</c>、<c>notFound</c>。
@@ -48,6 +49,7 @@ internal static partial class WorkEndpoints
                 DesignationResult.InputFormMismatch => "inputFormMismatch",
                 DesignationResult.OutputFormMismatch => "outputFormMismatch",
                 DesignationResult.DesignatedByUpstream => "designatedByUpstream",
+                DesignationResult.EntrySourceNotLoader => "entrySourceNotLoader",
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             }));
 

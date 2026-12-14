@@ -85,9 +85,18 @@ internal abstract record AcceptorKind
     {
         public override string Correlation => $"loader:{Loader}";
 
-        /// <summary>このローダーの上にいるか、このローダーから入庫した（出庫は入庫したローダーへ戻す。戻る予定）か。</summary>
+        /// <summary>
+        /// このローダーの上にいるか、このローダーから入庫した（出庫は入庫したローダーへ戻す。戻る予定）か。
+        /// 入庫のもとが装置のワークは、戻るローダーを持たない。
+        /// </summary>
         private protected override bool IsUsedByRecord(WorkRecord work) =>
-            (work.Location is OnLoader { Loader: var at } && at == Loader) || work.EntryLoader == Loader;
+            (work.Location is OnLoader { Loader: var at } && at == Loader)
+            || work.EntrySource switch
+            {
+                EnteredAtLoader { SerialNumber: var entered } => entered == Loader,
+                ReportedOnDevice => false,
+                _ => throw new InvalidOperationException($"知らない、入庫のもとです（{work.EntrySource}）。"),
+            };
 
         public override WorkLocation Delivered() => new OnLoader(Loader);
 

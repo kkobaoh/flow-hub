@@ -123,8 +123,8 @@ public class WorkTransferTests
         var events = new RecordingPublisher();
         var (ledger, repository) = await site.OpenLedgerAsync(
             [
-                new WorkRecord(TestWorkNumbers.Of(W2), W2, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, WorkSite.Stage(0)),
-                new WorkRecord(TestWorkNumbers.Of(W3), W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), Ld1, Start, Start, WorkSite.Stage(2)),
+                new WorkRecord(TestWorkNumbers.Of(W2), W2, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Start, Start, WorkSite.Stage(0)),
+                new WorkRecord(TestWorkNumbers.Of(W3), W3, WorkForm.Framed, new OnDevice(Dc1, DeviceWorkPhase.Finished), WorkEntrySource.Loader(Ld1), Start, Start, WorkSite.Stage(2)),
             ],
             events,
             time,

@@ -193,7 +193,8 @@ internal sealed class WorksDbContext(DbContextOptions<WorksDbContext> options) :
             entity.Property(w => w.LocationDevice).HasMaxLength(100);
             entity.Property(w => w.DevicePhase).HasMaxLength(20);
             entity.Property(w => w.LostReason).HasMaxLength(30);
-            entity.Property(w => w.EntryLoader).HasMaxLength(100);
+            entity.Property(w => w.EntrySourceKind).HasMaxLength(20);
+            entity.Property(w => w.EntrySource).HasMaxLength(100);
             entity.Property(w => w.RecipeId).HasMaxLength(100);
             entity.Property(w => w.Size).HasMaxLength(100);
             entity.Property(w => w.Origin).HasMaxLength(20);

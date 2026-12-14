@@ -3,7 +3,7 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
-import { isAbnormal, locationText, progressText, type CorrectedPlace, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -118,7 +118,7 @@ export function WorksPage(props: WorksPageProps) {
             <table className="w-full border-collapse text-[15px]">
               <thead>
                 <tr>
-                  {['ID', '所在', '形', '入庫したローダー', '進み具合', 'レシピ', 'サイズ', '優先度', '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
+                  {['ID', '所在', '形', '入庫のもと', '進み具合', 'レシピ', 'サイズ', '優先度', '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
                     <th key={c} className={th}>
                       {c}
                     </th>
@@ -134,7 +134,7 @@ export function WorksPage(props: WorksPageProps) {
                     </td>
                     <td className={td}>{locationText(w.location)}</td>
                     <td className={td}>{FORM_NAMES[w.form]}</td>
-                    <td className={td}>{w.entryLoader}</td>
+                    <td className={td}>{entrySourceText(w.entrySource)}</td>
                     <td className={td}>{progressText(w.designation)}</td>
                     <td className={td}>{w.designation?.recipe ?? '－'}</td>
                     <td className={td}>{w.designation?.size ?? '－'}</td>

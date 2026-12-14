@@ -61,6 +61,24 @@ export function progressText(designation: WorkDesignation | null): string {
     : `工程 ${designation.completedSteps + 1} / 全 ${designation.totalSteps}`;
 }
 
+/** ワークの入庫のもと：入庫したローダーか、上位が「その上にある」と知らせた装置。 */
+export interface WorkEntrySource {
+  readonly kind: 'loader' | 'device';
+  readonly serialNumber: string;
+}
+
+/** 画面に出す、入庫のもとの文。 */
+export function entrySourceText(source: WorkEntrySource): string {
+  switch (source.kind) {
+    case 'loader':
+      return `ローダー ${source.serialNumber}`;
+    case 'device':
+      return `装置 ${source.serialNumber}（上位の知らせ）`;
+    default:
+      throw new Error(`知らない入庫のもとです: ${JSON.stringify(source.kind satisfies never)}`);
+  }
+}
+
 /** ワーク1個。designation が null なら、指定を待っている。 */
 export interface WorkView {
   readonly id: string;
@@ -68,7 +86,7 @@ export interface WorkView {
   readonly temporary: boolean;
   readonly location: WorkLocation;
   readonly form: WorkForm;
-  readonly entryLoader: string;
+  readonly entrySource: WorkEntrySource;
   readonly designation: WorkDesignation | null;
   readonly enteredAt: Date;
   readonly waitingSince: Date;
@@ -154,6 +172,13 @@ function locationOf(value: unknown, id: string): WorkLocation {
   throw new TypeError(`ワーク ${id} の所在が正しくありません。`);
 }
 
+function entrySourceOf(value: unknown, id: string): WorkEntrySource {
+  if (isRecord(value) && (value.kind === 'loader' || value.kind === 'device')) {
+    return { kind: value.kind, serialNumber: text(value.serialNumber, `ワーク ${id} の入庫のもとのシリアルナンバー`) };
+  }
+  throw new TypeError(`ワーク ${id} の入庫のもとが正しくありません。`);
+}
+
 function workOf(value: unknown): WorkView {
   if (!isRecord(value)) {
     throw new TypeError('ワークの形が正しくありません。');
@@ -176,7 +201,7 @@ function workOf(value: unknown): WorkView {
     temporary: value.temporary,
     location,
     form: form(value.form, `ワーク ${id} の形`),
-    entryLoader: text(value.entryLoader, `ワーク ${id} を入庫したローダー`),
+    entrySource: entrySourceOf(value.entrySource, id),
     designation:
       stage === 'awaiting'
         ? null
@@ -244,6 +269,7 @@ const SERVER_RESULTS = [
   'noReply',
   'notNeedsCheck',
   'designatedByUpstream',
+  'entrySourceNotLoader',
 ] as const;
 
 /** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden・notFound・invalid は断られた（403・404・400）、failed は応答がない。 */
@@ -323,6 +349,8 @@ export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): stri
       return 'レシピの最初の工程の装置が受け取る形が、ワークの形と合わないので、指定できませんでした。';
     case 'outputFormMismatch':
       return 'レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わないので、指定できませんでした（出庫は入庫したローダーへ戻します）。';
+    case 'entrySourceNotLoader':
+      return 'ローダーから入庫したワークではない（上位が、装置の上にあると知らせた）ので、出庫先が決まらず、指定できませんでした。';
     case 'notDesignated':
       return 'そのワークは、まだ指定を待っているので、優先度を変えられません。先に指定してください。';
     case 'notTemporary':

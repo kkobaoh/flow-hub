@@ -73,6 +73,29 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task 知らないIDは添えた装置にある記録も作り装置の出す形で装置から積んで運ぶ()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        var request = new HostWorkTransportRequest(C1, W1, WorkAcceptor.Device(Dc1)) { Source = HostRequestedSource.At(WorkAcceptor.Device(Fr1)) };
+
+        var answer = await site.Link.RequestTransportAsync(request, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), answer);
+        var work = Assert.Single(site.Ledger.Works());
+        Assert.Equal(
+            (W1, WorkForm.Framed, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Device(Fr1)),
+            (work.Id, work.Form, work.Location, work.EntrySource)); // 形は、装置の出す形。入庫のもとは、その装置
+        var (transport, order) = Assert.Single(site.Dispatching.Orders);
+        Assert.Equal(("device:FR0001", "device:DC0001", new CarrierTypeId("frame-carrier")), (order.SourceEndpoint, order.DestinationEndpoint, order.Carrier));
+        Assert.Equal([Moved(HostWorkPlace.Outside, AtFr1), Progress(C1, HostTransportProgress.Accepted)], site.Delivered);
+
+        // 加工の段階を知らないので、加工中のままでも積める
+        await site.TransferAsync(transport, W1, "device:FR0001", TransferSide.Load, Token);
+        Assert.Equal(new InAgv(transport), Assert.Single(site.Ledger.Works()).Location);
+    }
+
+    [Fact]
     public async Task 記録にあるワークは所在から搬送元を決めて運ぶ()
     {
         using var site = await HostLinkSite.CreateAsync(Token);

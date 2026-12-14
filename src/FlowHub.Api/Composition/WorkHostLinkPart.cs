@@ -199,6 +199,10 @@ internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger) : IWorkLedger
     public Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken) =>
         Task.FromResult<WorkEntryResult>(new EntryLoaderUnknown(loader));
 
+    /// <summary>上位が知らせたワークの記録は、装置の知らせではないので、そのまま渡す。</summary>
+    public Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken) =>
+        ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken);
+
     public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken) => Task.FromResult(SignalResult.NotWorkEquipment);
 
     public Task<SignalResult> ReportLoaderAcceptingAsync(LoaderSerialNumber loader, CancellationToken cancellationToken) => Task.FromResult(SignalResult.NotWorkEquipment);

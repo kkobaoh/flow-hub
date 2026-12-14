@@ -38,7 +38,7 @@ public class WorkLedgerTests
 
         Assert.Equal(new WorkId("W-1"), Assert.IsType<WorkEntered>(entered).Work);
         var work = Assert.Single(f.Ledger.Works());
-        Assert.Equal((new WorkId("W-1"), WorkForm.Bare, Ld1, Start, Start), (work.Id, work.Form, work.EntryLoader, work.EnteredAt, work.WaitingSince));
+        Assert.Equal((new WorkId("W-1"), WorkForm.Bare, WorkEntrySource.Loader(Ld1), Start, Start), (work.Id, work.Form, work.EntrySource, work.EnteredAt, work.WaitingSince));
         Assert.Equal(Ld1, Assert.IsType<OnLoader>(work.Location).Loader);
         Assert.IsType<AwaitingDesignation>(work.Stage);
     }
@@ -110,6 +110,26 @@ public class WorkLedgerTests
 
         Assert.IsType<EntryLoaderUnknown>(await f.Ledger.ReportEnteredAsync(new LoaderSerialNumber("LD0009"), ReadWorkId.Of(new WorkId("W-1")), Token));
         Assert.Empty(f.Ledger.Works());
+    }
+
+    [Fact]
+    public async Task 上位が知らせた装置の上のワークは装置の出す形で記録し同じIDとワークの設定のない装置は断る()
+    {
+        var f = await SetupAsync();
+
+        Assert.Equal(DeviceEntryResult.Recorded, await f.Ledger.ReportFoundOnDeviceAsync(Fr1, new WorkId("W-1"), Token));
+
+        var work = Assert.Single(f.Ledger.Works());
+        Assert.Equal(
+            (new WorkId("W-1"), WorkForm.Framed, WorkEntrySource.Device(Fr1), new OnDevice(Fr1, DeviceWorkPhase.Processing), Start),
+            (work.Id, work.Form, work.EntrySource, work.Location, work.EnteredAt));
+        Assert.IsType<AwaitingDesignation>(work.Stage);
+        Assert.Equal(DeviceEntryResult.AlreadyRegistered, await f.Ledger.ReportFoundOnDeviceAsync(Dc1, new WorkId("W-1"), Token));
+        Assert.Equal(DeviceEntryResult.DeviceNotHandlingWorks, await f.Ledger.ReportFoundOnDeviceAsync(new DeviceSerialNumber("XX0009"), new WorkId("W-2"), Token));
+        Assert.Single(f.Ledger.Works());
+
+        // 出庫先が決まらないので、指定は断る（連携しないモードでの動きは、まだ決まっていない）
+        Assert.Equal(DesignationResult.EntrySourceNotLoader, await f.Ledger.DesignateAsync(new WorkId("W-1"), new RecipeId("R2"), new WorkSizeId("12インチ"), WorkPriority.None, Token));
     }
 
     [Fact]

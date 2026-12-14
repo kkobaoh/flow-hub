@@ -207,10 +207,13 @@ classDiagram
         PreviousWorkIds 直す前の ID
         WorkForm 今の形
         WorkLocation 所在
-        LoaderSerialNumber EntryLoader
+        WorkEntrySource EntrySource 入庫のもと
         入庫した時刻・待ち始めた時刻
         WorkStage 進み具合
         NextAcceptors() 運ぶ先の候補
+    }
+    class WorkEntrySource {
+        <<EnteredAtLoader（入庫したローダー）か ReportedOnDevice（上位が知らせた装置）>>
     }
     class WorkLocation {
         <<OnLoader・OnDevice・InAgv・WorkLocationUnknown>>
@@ -275,6 +278,7 @@ classDiagram
     WorkLedgerSnapshot "1" *-- "*" AcceptanceSignal : 相手ごとに1つまで
     WorkLedgerSnapshot "1" *-- "*" WorkReservation : ワークごとに1つまで
     WorkRecord --> WorkLocation
+    WorkRecord --> WorkEntrySource
     WorkLocation --> DeviceWorkPhase : 装置の上のとき
     WorkRecord --> WorkStage
     WorkStage <|-- WorkDesignated
@@ -303,6 +307,8 @@ classDiagram
 - ワークには、ID（`WorkId`。仮の ID から本当の ID に直ることがある）とは別に、**変わらない内部の番号**（`WorkNumber`）を、入庫した順に 1 から付けます。配車への頼み（運ぶものの参照 `CargoRef`）、知らせの予約と予約を解くこと（`ReserveAsync`、`ReleaseAsync`）、受け渡しの窓口の覚え（`_pending`、`_retrying`）、ワークの搬送計画の覚えは、この番号でワークを覚えます。搬送の途中で ID を直しても、頼んだ搬送や出した許可は止まりません。出した許可は変えず（相手は、許可で伝えた ID で完了を知らせる）、これからの許可と加工のリクエストから新しい ID を伝えます。番号は DB に残し、再起動のときは、残した最後の番号と、残っているワークの番号の大きいほうから続けます（外したワークの番号も、使い直さない）。
 - ID を直したら、**直す前の ID**（`WorkRecord.PreviousIds`。`PreviousWorkIds`）も覚え、DB に残します（`work_previous_ids`）。装置の「加工が終わった」とローダーの「取り出された」は、伝えられた ID で届くので、今の ID のワークを先に探し、なければ直す前の ID のワークとして受けます（`WorkLedgerSnapshot.FindReported`）。画面からの頼み（指定、優先度、取り除く、所在を直す、など）は、今の ID だけで探します。直す前の ID と同じ ID の別のワークがいるときに今の ID を先に見るのは、実装で選んだ扱いです（仕様は確認待ち）。
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
+- **入庫のもと**（`WorkRecord.EntrySource`。`WorkEntrySource`）は、ローダーに入庫した（`EnteredAtLoader`）か、上位が「この装置の上にある」と知らせた（`ReportedOnDevice`）かです。後者は、上位と連携する段階1で、知らない ID に搬送元の装置を添えた頼みを受けたときに、`IWorkLedger.ReportFoundOnDeviceAsync`（判断は `WorkEntries.FoundOnDevice`）で作ります。形は装置の出す形、所在は装置の上で加工中、指定は待っているままです。同じ ID のワークがあれば、仮の ID は付けずに断ります（`DeviceEntryResult.AlreadyRegistered`）。
+  - 入庫のもとが装置のワークを、**このシステムが運ぶ先を決めるとき（連携しない）の動きは、まだ決まっていません**（docs/open-issues.md の確認待ち C10）。推測で動かさないよう、指定は断り（`DesignationResult.EntrySourceNotLoader`。出庫先が決まらないため）、すべての工程が終わったあとの運ぶ先（`NextAcceptors()`）は例外にしています（指定を断るので、ふつうは起きません）。装置を離れたあとは、その装置を「使っている」に数えません（戻るローダーも持ちません）。
 - ワークの所在の移り変わり：
 
 ```mermaid
@@ -385,8 +391,8 @@ classDiagram
         相手 = FR0001
     }
 
-    w1 ..> ld1 : EntryLoader
-    w2 ..> ld1 : EntryLoader
+    w1 ..> ld1 : EntrySource（入庫したローダー）
+    w2 ..> ld1 : EntrySource（入庫したローダー）
     w1 ..> r1 : 写したレシピ
     r1 ..> dev1
     res ..> w1
@@ -408,7 +414,7 @@ classDiagram
 | `WorksSubscriptions` | `Application/Subscriptions.cs` | 購読の登録（配車の `TransferPermissionRequested`・`TransportCanceled`、Equipment の `TransferReported`） |
 | `RecipeRules` | `Domain` | レシピの合わないところ（`Problems`）、同じ種類でなければならない装置の組（`KindGroups`） |
 | `WorkLedgerSnapshot`、`LedgerDecision`、`LedgerWrite`、`LedgerNotice` | `Domain/WorkLedgerState.cs` | ワークの記録のまとまりと、判断が返す「決めたこと」（結果、次の記録、保存すること、知らせること） |
-| `WorkEntries` | `Domain` | 入庫（`Enter`）、取り出された（`TakeOut`）、取り除いた（`Remove`）、再起動（`Restart`） |
+| `WorkEntries` | `Domain` | 入庫（`Enter`）、上位が知らせた装置の上のワークの記録（`FoundOnDevice`）、取り出された（`TakeOut`）、取り除いた（`Remove`）、再起動（`Restart`） |
 | `WorkDesignations` | `Domain` | 指定（`Designate`）、指定の形が合うか（`FormsFit`）、優先度（`ChangePriority`）、仮の ID を直す（`ReplaceTemporaryId`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
 | `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`）、手直し（`Correct`） |
 | `WorkSignals` | `Domain` | 受け入れできる（`RecordAcceptance`、`RecordDeviceAcceptance`）、加工が終わった（`FinishProcessing`）、予約（`Reserve`、`Release`） |
@@ -425,7 +431,7 @@ classDiagram
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
-| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
+| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `DeviceEntryResult`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
 | `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませる |
@@ -467,17 +473,17 @@ classDiagram
 | `work_carriers` | 形ごとの、ワークを運ぶキャリアの種類（決めた形だけ） | 形 |
 | `work_options` | 現場の設定（入庫の指定をするのはだれか）。1行だけ | 決まった番号 |
 | `recipes`、`recipe_step_devices` | レシピと、工程ごとの装置（工程の番号、工程の中の並び、デバイスデータの名前） | 名前／名前・工程・並び |
-| `works` | ワークの記録（変わらない内部の番号、形、所在の種類と中身、入庫したローダー、時刻、レシピの名前、サイズ、優先度の順位、終わった工程の数、ID の出どころ） | ワークの ID |
+| `works` | ワークの記録（変わらない内部の番号、形、所在の種類と中身、入庫のもとの種類とシリアルナンバー、時刻、レシピの名前、サイズ、優先度の順位、終わった工程の数、ID の出どころ） | ワークの ID |
 | `work_recipe_steps` | ワークに写したレシピ（レシピの表とは別。レシピを直しても変わらない） | ワークの ID・工程・並び |
 | `work_previous_ids` | ワークの直す前の ID（直す前の ID で届いた知らせを受けるため） | ワークの ID・並び |
 | `temporary_numbers` | 最後に付けた仮の ID の通し番号。1行だけ | 決まった番号 |
 | `work_numbers` | 最後に付けた、ワークの変わらない内部の番号。1行だけ（`works` の `Number` は、重ならない索引） | 決まった番号 |
 | `acceptance_signals` | まだ使っていない「受け入れできる」の知らせ（相手の種類、シリアルナンバー、時刻） | 相手の種類・シリアルナンバー |
 
-- enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
+- enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、入庫のもとの種類は `loader`（入庫したローダー）、`device`（上位が知らせた装置）、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
 - 指定を待っているあいだは、`works` のレシピとサイズの列が null です（DB の行の中だけ。メモリでは `AwaitingDesignation`）。
 - DB に残さないもの：知らせの予約、許可を出して完了を待っている受け渡し、完了を扱った搬送、装置を「使っている相手」、同じ種類の組、記録から外したワークの外したときの ID（新しいほうから 1000 件まで。`WorkLedgerSnapshot.RemovedWorks`。許可を出さなかった知らせ `WorkTransferNotGranted` の運ぶものにも、外したときの ID に「（記録から外した）」を添えて出す）。
-- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。SQLite は、今のモデルからテーブルを作ります。作り方は AGENTS.md の「ルール」を見てください。
+- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。入庫のもとの列は、`WorkEntrySources`（2026-12-14）で足しました（`EntryLoader` の列の名前を `EntrySource` に変え、種類の列 `EntrySourceKind` を足す。これまでの行は `loader`）。SQLite は、今のモデルからテーブルを作ります。作り方は AGENTS.md の「ルール」を見てください。
 
 ## ロックと後始末の作り
 

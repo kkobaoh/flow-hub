@@ -294,7 +294,7 @@ function workJson(w: WorkView) {
     temporary: w.temporary,
     location: { ...w.location },
     form: w.form,
-    entryLoader: w.entryLoader,
+    entrySource: { ...w.entrySource },
     stage: d === null ? 'awaiting' : 'designated',
     recipe: d?.recipe ?? null,
     size: d?.size ?? null,

@@ -360,7 +360,7 @@ classDiagram
         id・temporary 仮の ID か
         location 所在（loader・device・agv・unknown）
         form 形（framed・bare）
-        entryLoader 入庫したローダー
+        entrySource 入庫のもと（loader・device と番号）
         designation 指定（レシピ・サイズ・優先度・
         終わった工程の数。指定を待っていれば null）
         enteredAt・waitingSince

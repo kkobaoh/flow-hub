@@ -113,15 +113,13 @@ internal static class HostTransportRules
             return new HostTransportDecision.Refuse(HostRequestRefusal.AlreadyInTransport);
         }
 
-        // 搬送元：このシステムが持つ所在から決める。知らない ID は、添えた搬送元にあるものとして記録を作る
+        // 搬送元：このシステムが持つ所在から決める。知らない ID は、添えた搬送元（ローダーでも装置でも）にあるものとして記録を作る
         WorkAcceptor source;
         var register = false;
         switch (facts.Work?.Location, request.Source)
         {
             case (null, SourceNotGiven):
                 return new HostTransportDecision.Refuse(HostRequestRefusal.UnknownWorkWithoutSource);
-            case (null, SourceGiven { Place: DeviceAcceptor }):
-                return new HostTransportDecision.Refuse(HostRequestRefusal.UnknownWorkAtDevice);
             case (null, SourceGiven { Place: var given }):
                 source = given;
                 register = true;

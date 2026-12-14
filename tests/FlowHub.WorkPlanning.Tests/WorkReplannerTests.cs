@@ -32,7 +32,7 @@ public class WorkReplannerTests
         new WorkId(id),
         form,
         location ?? new OnLoader(Ld1),
-        Ld1,
+        WorkEntrySource.Loader(Ld1),
         T0,
         T0.AddMinutes(waitingSince),
         new WorkDesignated(RecipeOf([Fr1, Fr2], [Dc1]), new WorkSizeId("12インチ"), WorkPriority.None, 0));

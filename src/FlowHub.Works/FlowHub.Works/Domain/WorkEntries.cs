@@ -70,7 +70,7 @@ internal static class WorkEntries
 
         // 変わらない内部の番号（入庫した順。ワークと一緒に、1つのまとまりで残す）
         var number = new WorkNumber(current.LastWorkNumber + 1);
-        var work = new WorkRecord(number, assigned.Id, setting.Input, new OnLoader(loader), loader, now, now, new AwaitingDesignation())
+        var work = new WorkRecord(number, assigned.Id, setting.Input, new OnLoader(loader), WorkEntrySource.Loader(loader), now, now, new AwaitingDesignation())
         {
             Origin = assigned.Reason is null ? WorkIdOrigin.Read : WorkIdOrigin.Temporary,
         };
@@ -83,6 +83,31 @@ internal static class WorkEntries
         {
             Writes = writes,
             Notices = [new LedgerNotice.Entered(loader, result, onLoader, setting.Capacity)],
+        };
+    }
+
+    /// <summary>
+    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携する段階1。docs/domain.md「上位からの搬送の頼み」）。
+    /// 形は装置の出す形、所在は装置の上で加工中（加工の段階は知らない）、入庫のもとはその装置、入庫した時刻と待ち始めた時刻は今。
+    /// 同じ ID のワークがあれば、仮の ID は付けずに断る（上位が ID を添えて頼んだものなので、別の名前では運ばない）。持てる数は確かめない。
+    /// </summary>
+    /// <param name="setting">その装置の、ワークの設定。</param>
+    public static LedgerDecision<DeviceEntryResult> FoundOnDevice(WorkLedgerSnapshot current, DeviceSerialNumber device, WorkId work, DeviceWorkSetting setting, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(setting);
+        if (current.Works.Any(w => w.Id == work))
+        {
+            return LedgerDecision.Unchanged(DeviceEntryResult.AlreadyRegistered, current);
+        }
+
+        var number = new WorkNumber(current.LastWorkNumber + 1);
+        var found = new WorkRecord(number, work, setting.Output, new OnDevice(device, DeviceWorkPhase.Processing), WorkEntrySource.Device(device), now, now, new AwaitingDesignation());
+        return new LedgerDecision<DeviceEntryResult>(DeviceEntryResult.Recorded, (current with { Works = [.. current.Works, found], LastWorkNumber = number.Value }).Sorted())
+        {
+            Writes = [new LedgerWrite.SaveWork(found), new LedgerWrite.SaveWorkNumber(number.Value)],
         };
     }
 

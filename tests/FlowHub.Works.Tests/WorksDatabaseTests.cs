@@ -148,6 +148,21 @@ public sealed class WorksDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task 入庫のもとが装置のワークは開き直しても入庫のもとが装置のまま残る()
+    {
+        var devices = await DevicesAsync();
+        var settings = await OpenAsync(devices);
+        await settings.AddDeviceSettingAsync(new DeviceWorkSetting(Dr1, WorkForm.Bare, WorkForm.Framed, 1), Token);
+        var ledger = await OpenLedgerAsync(settings);
+        Assert.Equal(DeviceEntryResult.Recorded, await ledger.ReportFoundOnDeviceAsync(Dr1, new WorkId("W-1"), Token));
+
+        var reopened = await OpenLedgerAsync(await OpenAsync(devices));
+
+        Assert.Equal(WorkEntrySource.Device(Dr1), Assert.Single(reopened.Works()).EntrySource);
+        Assert.Equal(ledger.Works(), reopened.Works());
+    }
+
+    [Fact]
     public async Task ワークの変わらない内部の番号はIDを直しても変わらず開き直しても残り外したワークの番号も使い直さない()
     {
         var devices = await DevicesAsync();
@@ -208,7 +223,7 @@ public sealed class WorksDatabaseTests : IDisposable
             new WorkId("W-1"),
             WorkForm.Bare,
             new OnDevice(Dr1, DeviceWorkPhase.Finished),
-            loader,
+            WorkEntrySource.Loader(loader),
             DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddMinutes(1),
             new WorkDesignated(recipe, new WorkSizeId("12インチ"), WorkPriority.None, 1));
@@ -237,7 +252,7 @@ public sealed class WorksDatabaseTests : IDisposable
         new WorkId(id),
         WorkForm.Bare,
         new OnLoader(new LoaderSerialNumber("LD0001")),
-        new LoaderSerialNumber("LD0001"),
+        WorkEntrySource.Loader(new LoaderSerialNumber("LD0001")),
         DateTimeOffset.UnixEpoch,
         DateTimeOffset.UnixEpoch,
         new WorkDesignated(

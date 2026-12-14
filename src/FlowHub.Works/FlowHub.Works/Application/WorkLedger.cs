@@ -90,6 +90,19 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             cancellationToken);
     }
 
+    public Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(work);
+
+        // 装置のワークの設定は、ロックの中で読む（設定を外すときは、このロックを取ったまま確かめて外すので、外したあとの設定を読む）
+        return ChangeAsync(
+            current => settings.DeviceSettings().FirstOrDefault(d => d.Device == device) is { } setting
+                ? WorkEntries.FoundOnDevice(current, device, work, setting, timeProvider.GetUtcNow())
+                : LedgerDecision.Unchanged(DeviceEntryResult.DeviceNotHandlingWorks, current),
+            cancellationToken);
+    }
+
     public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);

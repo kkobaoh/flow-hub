@@ -261,12 +261,56 @@ public sealed record AwaitingDesignation : WorkStage
 /// <param name="CompletedSteps">終わった工程の数（0 なら、最初の工程へ運ぶのを待っている）。</param>
 public sealed record WorkDesignated(Recipe Recipe, WorkSizeId Size, WorkPriority Priority, int CompletedSteps) : WorkStage;
 
+/// <summary>
+/// ワークの入庫のもと（このシステムが、そのワークを初めて知ったところ）。ローダーに入庫したか、上位が「この装置の上にある」と知らせたか
+/// （docs/domain.md「上位からの搬送の頼み」。知らない ID で、搬送元に装置を添えた頼み）。
+/// </summary>
+public abstract record WorkEntrySource
+{
+    private protected WorkEntrySource()
+    {
+    }
+
+    /// <summary>ローダーに入庫した。</summary>
+    public static WorkEntrySource Loader(LoaderSerialNumber loader) => new EnteredAtLoader(loader);
+
+    /// <summary>上位が、この装置の上にあると知らせた。</summary>
+    public static WorkEntrySource Device(DeviceSerialNumber device) => new ReportedOnDevice(device);
+}
+
+/// <summary>ローダーに入庫した（出庫は、このローダーへ戻す）。</summary>
+public sealed record EnteredAtLoader : WorkEntrySource
+{
+    internal EnteredAtLoader(LoaderSerialNumber loader)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        SerialNumber = loader;
+    }
+
+    public LoaderSerialNumber SerialNumber { get; }
+}
+
+/// <summary>
+/// 上位が、この装置の上にあると知らせた（上位と連携する段階1。運ぶ先は、上位が決める）。
+/// このシステムが運ぶ先を決めるとき（連携しない）の、出庫先などの動きは、まだ決まっていない（docs/open-issues.md の確認待ち C10）。
+/// </summary>
+public sealed record ReportedOnDevice : WorkEntrySource
+{
+    internal ReportedOnDevice(DeviceSerialNumber device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        SerialNumber = device;
+    }
+
+    public DeviceSerialNumber SerialNumber { get; }
+}
+
 /// <summary>ワークの記録。</summary>
 /// <param name="Number">変わらない内部の番号（ID を直しても変わらない）。</param>
 /// <param name="Form">今の形（フレームに載っているか）。</param>
-/// <param name="EntryLoader">入庫したローダー（出庫は、ここへ戻す）。</param>
+/// <param name="EntrySource">入庫のもと（ローダーに入庫したなら、出庫は、そのローダーへ戻す）。</param>
 /// <param name="WaitingSince">今の待ち（指定のあと、運ばれるのを待ち始めた）時刻。</param>
-public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, WorkLocation Location, LoaderSerialNumber EntryLoader, DateTimeOffset EnteredAt, DateTimeOffset WaitingSince, WorkStage Stage)
+public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, WorkLocation Location, WorkEntrySource EntrySource, DateTimeOffset EnteredAt, DateTimeOffset WaitingSince, WorkStage Stage)
 {
     /// <summary>ID の出どころ（読んだ ID か、仮の ID か）。仮の ID だけ、本当の ID に直せる。</summary>
     public WorkIdOrigin Origin { get; init; } = WorkIdOrigin.Read;
@@ -282,13 +326,26 @@ public sealed record WorkRecord(WorkNumber Number, WorkId Id, WorkForm Form, Wor
     /// 入庫して指定が済んだワーク（ローダーの上で、まだ工程が終わっていない）は、最初の工程の装置。
     /// 装置の上で加工が終わったワークは、次の工程の装置（すべての工程が終わったら、入庫したローダー）。
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// すべての工程が終わったワークの、入庫のもとがローダーでないとき（出庫先が決まっていない。推測で運ばない。
+    /// 入庫のもとが装置のワークには、指定を受け付けないので、ふつうは起きない）。
+    /// </exception>
     public IReadOnlyList<WorkAcceptor> NextAcceptors() => (Stage, Location) switch
     {
         (WorkDesignated { CompletedSteps: 0 } designated, OnLoader) => DevicesOf(designated.Recipe.Steps[0]),
         (WorkDesignated designated, OnDevice { Phase: DeviceWorkPhase.Finished }) => designated.CompletedSteps < designated.Recipe.Steps.Count
             ? DevicesOf(designated.Recipe.Steps[designated.CompletedSteps])
-            : [WorkAcceptor.Loader(EntryLoader)],
+            : [ExitAcceptor()],
         _ => [],
+    };
+
+    /// <summary>出庫先（入庫したローダーへ戻す）。</summary>
+    private WorkAcceptor ExitAcceptor() => EntrySource switch
+    {
+        EnteredAtLoader { SerialNumber: var loader } => WorkAcceptor.Loader(loader),
+        ReportedOnDevice { SerialNumber: var device } =>
+            throw new InvalidOperationException($"ワーク {Id} の入庫のもとは装置 {device} なので、出庫先が決まっていません（上位が運ぶ先を決めるワークです）。"),
+        _ => throw new InvalidOperationException($"知らない、入庫のもとです（{EntrySource}）。"),
     };
 
     private static WorkAcceptor[] DevicesOf(RecipeStep step) => [.. step.Devices.Select(d => WorkAcceptor.Device(d.Device))];
@@ -489,6 +546,22 @@ public enum DesignationResult
 
     /// <summary>この現場では、上位システムが指定する（画面からは指定しない）。</summary>
     DesignatedByUpstream,
+
+    /// <summary>入庫のもとがローダーでない（上位が、装置の上にあると知らせたワーク）。出庫先が決まらないので、指定できない。</summary>
+    EntrySourceNotLoader,
+}
+
+/// <summary>上位が「この装置の上にある」と知らせたワークを、記録した結果。</summary>
+public enum DeviceEntryResult
+{
+    /// <summary>その装置の上にあるものとして、記録した。</summary>
+    Recorded,
+
+    /// <summary>その ID のワークが、すでにある。記録は変えない。</summary>
+    AlreadyRegistered,
+
+    /// <summary>その装置に、ワークの設定がない（出す形がわからない）。記録は変えない。</summary>
+    DeviceNotHandlingWorks,
 }
 
 /// <summary>ワークの記録の窓口（入庫と指定。運ぶのは、ワークの搬送計画）。</summary>
@@ -499,6 +572,12 @@ public interface IWorkLedger
 
     /// <summary>ローダーの「入庫した」を受ける。</summary>
     Task<WorkEntryResult> ReportEnteredAsync(LoaderSerialNumber loader, ReadWorkId read, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 上位が「この装置の上にある」と知らせた、まだ知らないワークを記録する（上位と連携する段階1。docs/domain.md「上位からの搬送の頼み」）。
+    /// 形は装置の出す形、所在は装置の上（加工の段階は知らないので、加工中のまま持つ）、入庫のもとはその装置。
+    /// </summary>
+    Task<DeviceEntryResult> ReportFoundOnDeviceAsync(DeviceSerialNumber device, WorkId work, CancellationToken cancellationToken);
 
     /// <summary>入庫したワークに、レシピ・サイズ・優先度を指定する（レシピは写して持つ）。</summary>
     Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken);

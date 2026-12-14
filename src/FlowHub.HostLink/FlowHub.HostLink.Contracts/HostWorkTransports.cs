@@ -172,9 +172,6 @@ public enum HostRequestRefusal
 
     /// <summary>そのワークの形を運ぶキャリアの種類を、まだ決めていない。</summary>
     CarrierNotDecided,
-
-    /// <summary>知らない ID で、添えた搬送元が装置（装置の上で初めて見つけたワークの記録は、まだ作れない）。</summary>
-    UnknownWorkAtDevice,
 }
 
 /// <summary>搬送が待っているわけ。</summary>

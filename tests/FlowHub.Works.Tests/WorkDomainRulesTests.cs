@@ -99,7 +99,7 @@ public class WorkDomainRulesTests
             "AGVの中" => new InAgv(new TransportId(1)),
             _ => Place(current),
         },
-        Ld1,
+        WorkEntrySource.Loader(Ld1),
         Start,
         Start,
         new WorkDesignated(RecipeOf("FR0001|DC0001"), new WorkSizeId("12インチ"), WorkPriority.None, 0));

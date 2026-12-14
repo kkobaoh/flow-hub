@@ -39,7 +39,7 @@ public class HostTransportRulesTests
             W1,
             WorkForm.Bare,
             location,
-            Ld1,
+            WorkEntrySource.Loader(Ld1),
             Now,
             Now,
             new WorkDesignated(new Recipe(new RecipeId("R1"), [new RecipeStep([new RecipeStepDevice(Fr1, new DeviceDataName("d"))])]), new WorkSizeId("12インチ"), WorkPriority.None, 0));
@@ -141,10 +141,20 @@ public class HostTransportRulesTests
         Assert.Equal((Loader(Ld1), WorkForm.Bare), (plan.Source, plan.Form));
     }
 
+    [Fact]
+    public void 知らないIDは搬送元の装置を添えた頼みでもそこにある記録を作って装置の出す形で運ぶ()
+    {
+        var plan = PlanOf(HostTransportRules.Decide(Request(Device(Dc1)) with { Source = HostRequestedSource.At(Device(Fr1)) }, Facts(work: null)));
+
+        Assert.True(plan.RegisterAtSource);
+        Assert.Equal((Device(Fr1), WorkForm.Framed, FrameCarrier), (plan.Source, plan.Form, plan.Carrier));
+        Assert.Equal((new PanelId("P1"), "device:FR0001"), (plan.From.Panel, plan.From.Endpoint));
+    }
+
     public static TheoryData<string, HostRequestRefusal> UnknownWorkRefusals => new()
     {
         { "none", HostRequestRefusal.UnknownWorkWithoutSource },
-        { "device", HostRequestRefusal.UnknownWorkAtDevice }, // 装置の上で初めて見つけたワークの記録は、まだ作れない
+        { "deviceWithoutSetting", HostRequestRefusal.SourceNotRegistered }, // ワークの設定のない装置は、出す形がわからない
         { "unregisteredLoader", HostRequestRefusal.SourceNotRegistered },
     };
 
@@ -155,7 +165,7 @@ public class HostTransportRulesTests
         var requested = source switch
         {
             "none" => HostRequestedSource.NotGiven,
-            "device" => HostRequestedSource.At(Device(Fr1)),
+            "deviceWithoutSetting" => HostRequestedSource.At(Device(Xx1)),
             _ => HostRequestedSource.At(Loader(Ld9)),
         };
 

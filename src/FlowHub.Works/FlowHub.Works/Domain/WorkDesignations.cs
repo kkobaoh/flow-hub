@@ -29,7 +29,7 @@ internal static class WorkDesignations
 
     /// <summary>
     /// 入庫したワークに、レシピ・サイズ・優先度を指定する。断るわけは、ないワーク、もう指定した、上位システムが指定する現場、ないレシピ、ないサイズ、
-    /// 形が合わない（<see cref="FormsFit"/>）の順に確かめる。レシピは写して持ち、待ち始めた時刻は指定した時刻（今）にする。
+    /// 入庫のもとがローダーでない、形が合わない（<see cref="FormsFit"/>）の順に確かめる。レシピは写して持ち、待ち始めた時刻は指定した時刻（今）にする。
     /// </summary>
     /// <exception cref="InvalidOperationException">ワークを入庫したローダーの設定がないとき。</exception>
     public static LedgerDecision<DesignationResult> Designate(
@@ -63,9 +63,22 @@ internal static class WorkDesignations
             return LedgerDecision.Unchanged(DesignationResult.SizeNotFound, current);
         }
 
-        if (!settings.Loaders.TryGetValue(record.EntryLoader, out var loaderSetting))
+        // 出庫は、入庫したローダーへ戻す。入庫のもとが装置のワーク（上位が知らせた）は、出庫先が決まっていないので、推測で決めずに断る
+        LoaderSerialNumber entryLoader;
+        switch (record.EntrySource)
         {
-            throw new InvalidOperationException($"ワーク {work} を入庫したローダー {record.EntryLoader} の設定がありません。");
+            case EnteredAtLoader { SerialNumber: var loader }:
+                entryLoader = loader;
+                break;
+            case ReportedOnDevice:
+                return LedgerDecision.Unchanged(DesignationResult.EntrySourceNotLoader, current);
+            default:
+                throw new InvalidOperationException($"知らない、入庫のもとです（{record.EntrySource}）。");
+        }
+
+        if (!settings.Loaders.TryGetValue(entryLoader, out var loaderSetting))
+        {
+            throw new InvalidOperationException($"ワーク {work} を入庫したローダー {entryLoader} の設定がありません。");
         }
 
         var fit = FormsFit(record.Form, loaderSetting.Output, found, settings.Devices);

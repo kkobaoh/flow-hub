@@ -33,9 +33,9 @@ public class WorkLedgerRulesTests
         new Dictionary<LoaderSerialNumber, LoaderWorkSetting> { [Ld1] = new(WorkForm.Bare, WorkForm.Framed, 1) });
 
     private static WorkRecord Designated(WorkId id, WorkLocation location, int completed = 0) =>
-        new(TestWorkNumbers.Of(id), id, WorkForm.Bare, location, Ld1, Start, Start, new WorkDesignated(R1, new WorkSizeId("12インチ"), WorkPriority.None, completed));
+        new(TestWorkNumbers.Of(id), id, WorkForm.Bare, location, WorkEntrySource.Loader(Ld1), Start, Start, new WorkDesignated(R1, new WorkSizeId("12インチ"), WorkPriority.None, completed));
 
-    private static WorkRecord Awaiting(WorkId id) => new(TestWorkNumbers.Of(id), id, WorkForm.Bare, new OnLoader(Ld1), Ld1, Start, Start, new AwaitingDesignation());
+    private static WorkRecord Awaiting(WorkId id) => new(TestWorkNumbers.Of(id), id, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation());
 
     private static WorkLedgerSnapshot Ledger(params WorkRecord[] works) => new WorkLedgerSnapshot(works, 0).Sorted();
 
@@ -105,7 +105,7 @@ public class WorkLedgerRulesTests
         var decision = WorkEntries.Enter(current, Ld1, ReadWorkId.Of(W1), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), Now);
 
         Assert.Equal(new WorkEntered(W1), decision.Result);
-        var entered = new WorkRecord(new WorkNumber(1), W1, WorkForm.Bare, new OnLoader(Ld1), Ld1, Now, Now, new AwaitingDesignation());
+        var entered = new WorkRecord(new WorkNumber(1), W1, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Now, Now, new AwaitingDesignation());
         Assert.Equal([entered.Id, W2], decision.Next.Works.Select(w => w.Id));
         Assert.Equal([new LedgerWrite.SaveWork(entered), new LedgerWrite.SaveWorkNumber(1)], decision.Writes); // 変わらない内部の番号も、一緒に残す
         var notice = Assert.IsType<LedgerNotice.Entered>(Assert.Single(decision.Notices));
@@ -246,6 +246,70 @@ public class WorkLedgerRulesTests
         var noLoaders = Settings() with { Loaders = new Dictionary<LoaderSerialNumber, LoaderWorkSetting>() };
 
         Assert.Throws<InvalidOperationException>(() => WorkDesignations.Designate(current, W1, R1.Id, new WorkSizeId("12インチ"), WorkPriority.None, noLoaders, Now));
+    }
+
+    // ---- 入庫のもとが装置のワーク（上位が、装置の上にあると知らせた） ----
+
+    [Fact]
+    public void 上位が知らせた装置の上のワークは装置の出す形で加工中として記録し入庫のもとを装置にする()
+    {
+        var current = Ledger(Awaiting(W2));
+
+        var decision = WorkEntries.FoundOnDevice(current, Fr1, W1, new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Now);
+
+        Assert.Equal(DeviceEntryResult.Recorded, decision.Result);
+        var found = new WorkRecord(new WorkNumber(1), W1, WorkForm.Framed, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Device(Fr1), Now, Now, new AwaitingDesignation());
+        Assert.Equal([found, Awaiting(W2)], decision.Next.Works);
+        Assert.Equal(1, decision.Next.LastWorkNumber);
+        Assert.Equal([new LedgerWrite.SaveWork(found), new LedgerWrite.SaveWorkNumber(1)], decision.Writes);
+        Assert.Empty(decision.Notices);
+    }
+
+    [Fact]
+    public void 同じIDのワークがあれば上位が知らせた装置の上のワークを記録しない()
+    {
+        var current = Ledger(Awaiting(W1));
+
+        var decision = WorkEntries.FoundOnDevice(current, Fr1, W1, new DeviceWorkSetting(Fr1, WorkForm.Bare, WorkForm.Framed, 1), Now);
+
+        Assert.Equal(DeviceEntryResult.AlreadyRegistered, decision.Result);
+        Assert.Same(current, decision.Next);
+        Assert.Empty(decision.Writes);
+    }
+
+    [Fact]
+    public void 入庫のもとが装置のワークは出庫先が決まらないので指定を断る()
+    {
+        var current = Ledger(Awaiting(W1) with { Location = new OnDevice(Fr1, DeviceWorkPhase.Processing), EntrySource = WorkEntrySource.Device(Fr1) });
+
+        var decision = WorkDesignations.Designate(current, W1, R1.Id, new WorkSizeId("12インチ"), WorkPriority.None, Settings(), Now);
+
+        Assert.Equal(DesignationResult.EntrySourceNotLoader, decision.Result);
+        Assert.Same(current, decision.Next);
+        Assert.Empty(decision.Writes);
+    }
+
+    [Fact]
+    public void すべての工程が終わったワークの運ぶ先は入庫したローダーで入庫のもとが装置なら推測で決めずに例外にする()
+    {
+        var fromLoader = Designated(W1, new OnDevice(Dc1, DeviceWorkPhase.Finished), completed: 2);
+        var fromDevice = fromLoader with { EntrySource = WorkEntrySource.Device(Fr1) };
+
+        Assert.Equal([WorkAcceptor.Loader(Ld1)], fromLoader.NextAcceptors());
+        Assert.Throws<InvalidOperationException>(() => fromDevice.NextAcceptors());
+        Assert.Empty((fromDevice with { Stage = new AwaitingDesignation() }).NextAcceptors()); // 指定がなければ、運ぶのを待っていない
+    }
+
+    [Fact]
+    public void 入庫のもとが装置のワークはその装置の上にいるあいだだけその装置を使いローダーは使わない()
+    {
+        var onDevice = Awaiting(W1) with { Location = new OnDevice(Fr1, DeviceWorkPhase.Processing), EntrySource = WorkEntrySource.Device(Fr1) };
+        var moved = onDevice with { Location = new OnDevice(Dc1, DeviceWorkPhase.Processing) };
+
+        Assert.True(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).IsUsedBy(onDevice, null));
+        Assert.False(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).IsUsedBy(moved, null));
+        Assert.False(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).IsUsedBy(onDevice, null));
+        Assert.True(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).IsUsedBy(Awaiting(W1) with { Location = new InAgv(new TransportId(1)) }, null)); // ローダーから入庫したワークは、戻る予定
     }
 
     [Fact]
