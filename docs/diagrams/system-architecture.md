@@ -23,7 +23,7 @@ flowchart LR
             Http["画面の HTTP の窓口<br/>/system、/transports、/agvs、/agv-types、<br/>/agv-registrations、/devices、/consumables、<br/>/works、/configuration、/map/…、ログイン"]
             Compose["組み立て・後始末（AfterWorkAsync）<br/>イベントを届けてから、画面へ様子を送る"]
         end
-        Gateway["FlowHub.Gateway（外部との窓口）<br/>/agv/{agvSerialNumber}/commands、/position、/notifications"]
+        Gateway["FlowHub.Gateway（外部との窓口）<br/>/agv/{agvSerialNumber}/commands、/position、/notifications<br/>/host/works/transports ほか（上位からの頼みと問い合わせ）"]
         Simulator["FlowHub.Simulator<br/>装置・ステーション・上位システムの代わり"]
         Contexts["コンテキスト（下の図）"]
     end
@@ -42,6 +42,8 @@ flowchart LR
     Simulator -.-|"今は代わりをしている"| Device
     Simulator -.- Station
     Simulator -.- Upstream
+    Upstream -->|"HTTP：搬送の頼み、取りやめ、問い合わせ<br/>（上位と連携するモード。キーつき）"| Gateway
+    Gateway -->|"HTTP：報告と確かめ<br/>（設定した上位の URL へ）"| Upstream
     api --> Gateway
     api --> Simulator
     api --> Contexts
@@ -50,7 +52,8 @@ flowchart LR
     Contexts --> Schemas
 ```
 
-- 画面への様子は、運転状態、AGV、メッセージ、マップ、装置とステーション、搬送の一覧、消耗品の記録、AGV と種類の登録、消耗品の構成（ワークの設定を含む）、ワークごとに番号を付け、変わったときだけ送ります。
+- 画面への様子は、運転状態、AGV、メッセージ、マップ、装置とステーション、搬送の一覧、消耗品の記録、AGV と種類の登録、消耗品の構成（ワークの設定を含む）、ワーク、上位システムとの連携（今のモードと、上位との通信が切れているか）ごとに番号を付け、変わったときだけ送ります。
+- 上位システムとの通信（搬送の頼みと報告。[host-protocol.md](../host-protocol.md)）は、ワークの搬送のモードが段階1のときに使います。開発では、仮の上位（Simulator）が代わりをします。補充などの、消耗品の上位システムの役は、今もシミュレーターが代わりをしています。
 - 画面の窓口とハブは、ログインして使います。パーミッションをサーバーでも確かめます。
 
 ## サーバーの中（プロジェクトとスキーマ）
@@ -101,9 +104,14 @@ flowchart TD
     Gateway --> Consumables
     Gateway --> Dispatching
     Gateway -.->|"DTO だけ"| Client
+    Gateway -->|"上位との通信の形を写す"| HostLink
+    Gateway --> Works
+    Gateway --> Equipment
     Simulator --> Consumables
     Simulator --> Equipment
     Simulator --> Dispatching
+    Simulator -->|"仮の上位"| HostLink
+    Simulator --> Works
     ToolPlanning --> Consumables
     ToolPlanning --> Equipment
     ToolPlanning --> Dispatching

@@ -17,6 +17,7 @@
 | [docs/backlog.md](docs/backlog.md) | やることリスト（仕様は決まっているが、まだ実装していないもの） |
 | [docs/plan.md](docs/plan.md) | 作業計画（これから進める作業と、その状態。済んだ作業の記録は docs/plan-done.md で、ふだんは読みません） |
 | [docs/agv-protocol.md](docs/agv-protocol.md) | AGV との通信の仕様（URL、JSON の形式） |
+| [docs/host-protocol.md](docs/host-protocol.md) | 上位システムとの通信の仕様（搬送の頼みと報告の URL、JSON の形式、断るわけ、連番と重なりの扱い、認証、確かめ） |
 | [docs/screens.md](docs/screens.md) | 画面仕様（画面の一覧、権限、画面ごとの中身） |
 | [docs/development.md](docs/development.md) | 開発の手引き（ライブラリとライセンス、開発の道具、新しい機能をどこに置くか、ディレクトリ） |
 | [docs/diagrams/](docs/diagrams/README.md) | 図（ドメインの決まりの図、ユースケース図、ドメインモデル図、オブジェクト図、システム構成図。全体の大枠。プロジェクトの中のくわしい図は、各プロジェクトの README.md） |
@@ -191,7 +192,7 @@ flowchart LR
 | 画面のメッセージ | `FlowHub.Notifications` | 画面で知らせるメッセージを残し、新しいほうから決まった件数を出す。何を知らせるか（イベントを文にすること）は組み立て（FlowHub.Api）の購読者が決める | 持つ |
 | ワークの管理 | `FlowHub.Works` | ワーク、所在と進み具合、レシピ、装置のワークの設定（受け取る形と出す形、持てる数）、ローダー、装置とのやり取り（受け入れできる、加工が終わった、加工のリクエスト）、ワークの受け渡し（許可を出す、完了を受ける）。2026-12-07 に置き場所を決定。中身は docs/domain.md「ワーク搬送」。装置とローダーとの通信の形は未定なので、今は仮の相手（組み立ての `WorkEquipmentSimulator`）とやり取りする | 持つ |
 | ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の優先度と必要時刻の計算、運ぶ先の装置と運ぶワークの選び方。知らせ（受け入れできる）を予約してから配車に頼む（受け渡しはワークの管理が受け持つ） | 持つ |
-| 上位との連携 | `FlowHub.HostLink` | 上位システム（MES など）からの搬送の頼みの受け付けと、上位システムへの報告。搬送計画と同じ「頼み手」の層（2026-12-14 に決定）。種類ごと（ワーク、消耗品）のモードの型（`HostLinkMode`）と、**ワークの段階1**（受けた頼み、報告の帳面、AGV の警報と一覧）を持つ。消耗品の段階1とワークの段階2は、まだない。中身は docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」。通信の形は Gateway に足す（まだない） | 持つ |
+| 上位との連携 | `FlowHub.HostLink` | 上位システム（MES など）からの搬送の頼みの受け付けと、上位システムへの報告。搬送計画と同じ「頼み手」の層（2026-12-14 に決定）。種類ごと（ワーク、消耗品）のモードの型（`HostLinkMode`）と、**ワークの段階1**（受けた頼み、報告の帳面、AGV の警報と一覧）を持つ。消耗品の段階1とワークの段階2は、まだない。中身は docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」。通信の形（JSON、HTTP）は Gateway にある（docs/host-protocol.md。上位との連携は、通信の形を知らない） | 持つ |
 
 依存の向き：
 
@@ -203,7 +204,7 @@ flowchart LR
 flowchart TD
     Api["FlowHub.Api<br/>（組み立てとエントリーポイント。すべてを参照する。<br/>Simulator、Gateway、Notifications、Identity のほかは線を省略）"]
     Simulator["FlowHub.Simulator<br/>（装置・ステーション・上位システムの代わり）"]
-    Gateway["FlowHub.Gateway<br/>（外部との窓口：AGV、装置、ステーション）"]
+    Gateway["FlowHub.Gateway<br/>（外部との窓口：AGV、上位システム、装置、ステーション）"]
     Client["clients/FlowHub.Client<br/>（配る DLL。DTO を持つ。netstandard2.0）"]
     ToolPlanning["ToolPlanning<br/>消耗品の搬送計画"]
     Consumables["Consumables<br/>消耗品の管理"]
@@ -225,10 +226,16 @@ flowchart TD
     Gateway --> Consumables
     Gateway --> Dispatching
     Gateway -->|"DTO だけを使う"| Client
+    Gateway -->|"上位との通信の形を写す"| HostLink
+    Gateway --> Works
+    Gateway --> Equipment
     Api -->|"購読者がイベントを文にして渡す"| Notifications
     Api -->|"ログインとパーミッションを確かめる"| Identity
     Simulator --> Consumables
     Simulator --> Dispatching
+    Simulator --> Equipment
+    Simulator -->|"仮の上位"| HostLink
+    Simulator --> Works
     ToolPlanning --> Consumables
     Consumables --> Equipment
     ToolPlanning --> Equipment
@@ -325,8 +332,9 @@ flowchart TD
   - **応答時間を測るテスト**（`tests/FlowHub.PerformanceTests`）も、ふだんの `dotnet test` には含めません。全台の計画や AGV・画面の処理を変えたとき、push する前に `dotnet test --project tests/FlowHub.PerformanceTests -c Release -p:RunPerformanceTests=true` で流します（目標は docs/domain.md の「応答時間」）。
 - **プルリクエストの前に `scripts/check.ps1` を流します**（サーバーのビルドとテスト、画面の型チェック・テスト・ビルド・E2E（モック）、文書の図が描けるか）。社内の CI ができたら、プルリクエストのときに同じスクリプトを呼びます。くわしくは docs/development.md の「プルリクエストの前の確かめ」。
 - `FlowHub.Api` は、各コンテキストの組み立てとエントリーポイントだけを担当します。
-- `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
-- `FlowHub.Gateway` は、**外部との窓口**（AGV、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink` など）に写して渡し、ポートの本物の実装を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
+- `FlowHub.Simulator` は、本物の通信ができるまで、装置・ステーション・上位システムのポートを仮に実装するシミュレーターです（コンテキストではありません）。搬送の頼みと報告の相手の、仮の上位（`HostSimulator`。設定の `Simulator:UseHost`）も持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
+- `FlowHub.Gateway` は、**外部との窓口**（AGV、上位システム、装置、ステーション）です（コンテキストではありません）。通信の形（`clients/FlowHub.Client` の DTO、JSON）を、コンテキストの公開の形（交通整理の `AgvLink`、上位との連携の `IHostWorkLink` など）に写して渡し、ポートの本物の実装（上位へ報告を送る `HttpHostReportSink` など）を持ちます。参照するのは `FlowHub.Api` だけです（参照してよい相手は `ContextRules.cs`）。
+  - 上位システムとの通信の形は docs/host-protocol.md、AGV との通信の形は docs/agv-protocol.md にあります。
   - コンテキストは、外の通信の形（DTO、JSON）を知りません。交通整理は、AGV とやり取りするための公開の形（`AgvOutgoingCommand`、`AgvReport` など）と入り口（`AgvLink`）だけを見せ、内部の型は出しません。
   - 受け付けなかった通信（読めない通知など）は、Gateway が決めた口（`IGatewayAlerts`）で知らせます。ログに残すことと画面で知らせる文は、組み立て（`FlowHub.Api` の `GatewayAlerts`）が受け持ちます。Gateway は画面のメッセージ（Notifications）を参照しません。
 - **`clients/`** には、AGV と装置に配る DLL（`FlowHub.Client`。1つの DLL で、使うメソッドで AGV 用か装置用かを分ける）を置きます。

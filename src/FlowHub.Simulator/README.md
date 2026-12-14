@@ -1,10 +1,10 @@
 # シミュレーター（FlowHub.Simulator）
 
-本物の通信ができるまで、消耗品の装置・ステーション・上位システムのポートを仮に実装します（コンテキストではありません）。頼まれたら、設定の待ち時間のあとに、いつも頼んだとおりに完了を通知します。AGV のシミュレーターではありません（AGV は本物か、別の道具 `tools/FlowHub.AgvSimulator` で動かします）。2026-12-09 時点のコードから描いています。
+本物の通信ができるまで、消耗品の装置・ステーション・上位システムのポートを仮に実装します（コンテキストではありません）。頼まれたら、設定の待ち時間のあとに、いつも頼んだとおりに完了を通知します。AGV のシミュレーターではありません（AGV は本物か、別の道具 `tools/FlowHub.AgvSimulator` で動かします）。搬送の頼みと報告の相手の **仮の上位**（`HostSimulator`。2026-12-14 に追加）も、ここにあります。2026-12-14 時点のコードから描いています。
 
 - プロジェクト：`FlowHub.Simulator`
 - DB：持ちません（シミュレーターのデータが本番と混ざらないよう、DB の接続先は環境ごとに分けます）。
-- 参照するのは、消耗品の管理・Equipment・配車の Contracts だけです（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。**ワークの管理は参照しません。** ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）の中にあります。
+- 参照するのは、消耗品の管理・Equipment・配車・上位との連携・ワークの管理の Contracts だけです（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。上位との連携とワークの管理は、仮の上位のために、2026-12-14 に足しました。ワークの管理は、頼みの中の値の型だけを使います）。ワークを扱う装置とローダーの仮の相手（`WorkEquipmentSimulator`）は、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）の中にあります。
 - 頼みごとの表（何を頼まれたら、何をするか）は、[docs/development.md](../../docs/development.md) の「シミュレーター（装置・ステーション・上位システム）」にもあります。
 
 ## システム構成
@@ -17,11 +17,17 @@ flowchart LR
     subgraph simulator["FlowHub.Simulator"]
         Sim["EquipmentSimulator<br/>ITransferGateway（Equipment）・<br/>IStationGateway・IUpstreamGateway（Consumables）を実装"]
         Target["ISimulationTarget<br/>（通知を返す先）"]
-        Options["SimulatorOptions<br/>（待ち時間、補充を入れるステーション）"]
+        Options["SimulatorOptions<br/>（待ち時間、補充を入れるステーション、仮の上位を使うか）"]
+        Host["HostSimulator（仮の上位）<br/>IHostReportSink（HostLink）を実装。<br/>届いた報告を覚える。上位の代わりに頼みを出す"]
     end
 
-    Api["FlowHub.Api<br/>（TransferGatewayRouter で消耗品の受け渡しを振り分け、<br/>ConsumablesSimulationTarget で消耗品の管理につなぎ、<br/>通知のあとに後始末を呼ぶ）"]
+    Api["FlowHub.Api<br/>（TransferGatewayRouter で消耗品の受け渡しを振り分け、<br/>ConsumablesSimulationTarget で消耗品の管理につなぎ、<br/>通知のあとに後始末を呼ぶ。<br/>Simulator:UseHost なら、仮の上位を組み込む）"]
     Clock["TimeProvider"]
+    HostLink["FlowHub.HostLink<br/>（報告の帳面、窓口 IHostWorkLink）"]
+
+    HostLink -->|"報告と確かめ（IHostReportSink）"| Host
+    Host -->|"搬送の頼み、取りやめ、外へ出た知らせ<br/>（IHostWorkLink）"| HostLink
+    Api --> Host
 
     Desk -->|"受け渡しの許可<br/>（Api の振り分けを通って届く）"| Sim
     Consumables -->|"出庫、補充、プレート、<br/>出す ID を頼む"| Sim
@@ -37,6 +43,7 @@ flowchart LR
 - 受け渡しの許可は、Equipment の受け渡しの窓口が出します。組み立ての `TransferGatewayRouter` が、ワークの受け渡しでないものを、このシミュレーターへ渡します。
 - 受け渡しの完了は、`ISimulationTarget` を通って、受け渡しの窓口へ返します（窓口が、許可を出した要求元へイベントで届けます）。
 - 時刻は `TimeProvider` から取るので、テストでは時間を進めて動かせます。
+- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークの段階1）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（確認待ち。docs/open-issues.md の C10）。
 
 ## ユースケース
 
@@ -45,8 +52,14 @@ flowchart LR
     DeskA["受け渡しの窓口（Equipment）"]
     ConsumablesA["消耗品の管理"]
     Fast["早送りのシミュレーション・テスト"]
+    BookA["上位との連携（報告の帳面）"]
+    Dev["開発する人・組み立てのテスト"]
 
     subgraph simulator["FlowHub.Simulator"]
+        H1(["上位への報告を、プロセスの中で受けて覚える<br/>（新しいほうから 1,000 件）"])
+        H2(["中身のない確かめを受ける（回数を数える）"])
+        H3(["届かない上位の代わりをする（Fail）"])
+        H4(["上位の代わりに、搬送の頼み・取りやめ・<br/>外へ出た知らせを出す（そのあと、後始末を呼ぶ）"])
         U1(["装置への受け渡しの許可を受け、<br/>待ち時間のあとに受け渡しの完了を知らせる<br/>（降ろしたら、ストッカーに入れたと知らせる）"])
         U2(["ステーションへの受け渡しの許可を受け、<br/>完了を知らせる"])
         U3(["出庫を受け、ステーションから出したと知らせる"])
@@ -69,6 +82,10 @@ flowchart LR
     ConsumablesA --> U9
     U8 -.extend.-> U6
     Fast --> U10
+    BookA --> H1
+    BookA --> H2
+    Dev --> H3
+    Dev --> H4
 ```
 
 ## ドメインモデル
@@ -96,6 +113,29 @@ classDiagram
         TimeSpan ワークの加工（既定 60秒）
         TimeSpan ワークを取り出す（既定 30秒）
         TimeSpan ワークの入庫の間隔（既定 入庫しない）
+        bool 仮の上位を使うか（既定 使わない）
+    }
+    class HostSimulator {
+        <<仮の上位>>
+        Kept 覚えておく報告の件数（1,000）
+        bool Fail 届かないことにするか
+        Received 届いた報告（届いた順）
+        int Attempts 報告を送ろうとした回数
+        int Checks 確かめを送ろうとした回数
+        Attach(link, afterWork)
+        SendAsync(report)
+        CheckAsync()
+        RequestTransportAsync(request)
+        CancelAsync(command)
+        ReportTakenOutAsync(work)
+    }
+    class IHostReportSink {
+        <<interface：HostLink>>
+        SendAsync
+        CheckAsync
+    }
+    class IHostWorkLink {
+        <<interface：HostLink。頼みを渡す先>>
     }
     class ISimulationTarget {
         <<interface：通知を返す先>>
@@ -132,6 +172,8 @@ classDiagram
     EquipmentSimulator ..|> IUpstreamGateway
     EquipmentSimulator --> SimulatorOptions
     EquipmentSimulator --> ISimulationTarget
+    HostSimulator ..|> IHostReportSink
+    HostSimulator --> IHostWorkLink
 ```
 
 - `SimulatorOptions` のワークの3つ（加工、取り出す、入庫の間隔）は、このプロジェクトでは使いません。組み立ての `WorkEquipmentSimulator` が、同じ設定から読みます。
@@ -168,15 +210,47 @@ classDiagram
     target ..> desk : 受け渡しの完了
 ```
 
+仮の上位が、頼み C-1 を出して、報告を2件受けたところです（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+
+    class host["仮の上位 : HostSimulator"] {
+        Fail = false
+        Attempts = 2
+        Checks = 0
+    }
+    class r1["1 : HostReport"] {
+        Content = 所在の変化（W-1：外 → LD0001）
+    }
+    class r2["2 : HostReport"] {
+        Content = C-1 受けた
+    }
+    class desk["窓口 : IHostWorkLink"]
+
+    host --> desk : 頼みを渡す（C-1：W-1 を FR0001 へ）
+    host *-- r1 : 届いた報告
+    host *-- r2
+```
+
 ## 主な型と入り口
 
 | ファイル | 型 | 受け持ち |
 |---|---|---|
 | `EquipmentSimulator.cs` | `EquipmentSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
 | `EquipmentSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
-| `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定 |
+| `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定と、仮の上位を使うか |
+| `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口 |
 
-入り口は3つです。
+仮の上位（`HostSimulator`）の入り口です。
+
+- `new HostSimulator()`：組み立てが作り、上位へ報告を送るポートとして、上位との連携に渡します。
+- `Attach(link, afterWork)`：頼みを渡す先（上位との連携の窓口）と、頼みのあとの後始末（ためたイベントを届ける）をつなぎます。窓口は、このポートを受け取って作るので、あとからつなぎます（1回だけ）。
+- `RequestTransportAsync`・`CancelAsync`・`ReportTakenOutAsync`：上位の代わりに頼みを出します（窓口へそのまま渡し、答えを返します）。頼みのあとは、本物の HTTP の窓口と同じく、後始末を呼びます。
+- `Received`・`Attempts`・`Checks`・`Fail`：届いた報告と回数を読み、届かない上位の代わりをさせます（テストと、開発のときの確かめ）。
+
+装置・ステーション・上位システムの代わり（`EquipmentSimulator`）の入り口は3つです。
 
 - `new EquipmentSimulator(options, timeProvider, logger)`：組み立てが作り、ポートとして消耗品の管理と受け渡しの窓口に渡します。
 - `Attach(target, afterNotified)`：通知を返す先と、通知のあとの後処理（ためたイベントを届ける）をつなぎます。消耗品の管理は、このシミュレーターを受け取って作るので、あとからつなぎます。
@@ -220,14 +294,16 @@ classDiagram
 | `Simulator:WorkProcessingDelay` | ワークの加工をリクエストしてから、「加工が終わった」まで（`WorkEquipmentSimulator` が使う） | 60秒 |
 | `Simulator:WorkTakeOutDelay` | ローダーに出庫してから、「取り出した」まで（`WorkEquipmentSimulator` が使う） | 30秒 |
 | `Simulator:WorkEntryInterval` | ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない | 0（入庫しない） |
+| `Simulator:UseHost` | 上位と連携するモードで、上位の代わりに仮の上位（`HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
 
 ## テスト
 
-テストは `tests/FlowHub.Simulator.Tests` にあります（`EquipmentSimulatorTests.cs`）。
+テストは `tests/FlowHub.Simulator.Tests` にあります（`EquipmentSimulatorTests.cs`、`HostSimulatorTests.cs`）。
 
 ```
 dotnet test --project tests/FlowHub.Simulator.Tests
 ```
 
 - 通知を記録する偽物（`RecordingTarget`。`ISimulationTarget`）につなぎ、公式の `FakeTimeProvider` で時刻を進めてから `WhenIdleAsync` を待って、通知の中身と順番を確かめます。実時間は待ちません。
+- 仮の上位は、届いた報告を覚えること、届かないことにできること、頼みを窓口へ渡して後始末を呼ぶことを確かめます。仮の上位から頼んで、運び終えるまでの報告が順に届くことは、組み立てのテスト（`tests/FlowHub.Api.Tests/FlowHubSystemWorkStage1Tests.cs`）で確かめます。
 - ワークの仮の相手（`WorkEquipmentSimulator`）のテストは、`tests/FlowHub.Api.Tests/WorkEquipmentSimulatorTests.cs` にあります。

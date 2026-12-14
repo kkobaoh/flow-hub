@@ -1,6 +1,6 @@
 # 上位との連携（FlowHub.HostLink）
 
-上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。上位との通信の形（JSON、HTTP）は、まだありません（M2b）。上位へ送るのは、ポート（`IHostReportSink`）までです。消耗品の頼みも、まだありません（M2c）。2026-12-14 時点のコードから描いています。
+上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a と M2a-2）。上位との通信の形（JSON、HTTP）は、外部との窓口（[FlowHub.Gateway](../FlowHub.Gateway/README.md)）にあります（M2b。形式は [docs/host-protocol.md](../../docs/host-protocol.md)）。このコンテキストは、通信の形を知らず、窓口（`IHostWorkLink`）とポート（`IHostReportSink`）だけを見せます。消耗品の頼みは、まだありません（M2c）。2026-12-14 時点のコードから描いています。
 
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
@@ -12,11 +12,12 @@
 ```mermaid
 flowchart LR
     Host["上位システム<br/>（MES など。役割ごとの口）"]
-    Gateway["FlowHub.Gateway<br/>（通信の形。まだ作っていない）"]
+    Gateway["FlowHub.Gateway<br/>（通信の形：HostEndpoints が頼みを写して渡し、<br/>HttpHostReportSink が報告を上位の URL へ POST する）"]
+    SimHost["FlowHub.Simulator<br/>（仮の上位 HostSimulator。開発用）"]
 
     subgraph api["FlowHub.Api（組み立て）"]
-        Setting["HostLinkModeSetting<br/>（HostLink:WorkMode、HostLink:ConsumableMode）"]
-        Part["WorkHostLinkPart<br/>（段階1のときだけ組み込む。<br/>仮の上位 RecordingHostReportSink、<br/>画面の運転の停止を伝える）"]
+        Setting["HostLinkModeSetting・HostConnectionSetting<br/>（HostLink:WorkMode、HostLink:ConsumableMode、<br/>HostLink:HostUrl、HostLink:ApiKey）"]
+        Part["WorkHostLinkPart<br/>（段階1のときだけ組み込む。<br/>報告を送る先を、上位の URL か仮の上位に決める。<br/>画面の運転の停止を伝える）"]
         Notifiers["購読者<br/>（報告を捨てた、上位へ送れなくなった、を画面で知らせる）"]
     end
 
@@ -34,11 +35,16 @@ flowchart LR
     Traffic["FlowHub.Traffic.Contracts<br/>（IAgvDirectory：AGV の一覧を読む）"]
     DB[("スキーマ hostlink")]
 
-    Host -.->|"搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ"| Gateway
-    Gateway -.->|"IHostWorkLink"| Contracts
+    Host -->|"搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ<br/>（HTTP。キーつき）"| Gateway
+    Gateway -->|"IHostWorkLink"| Contracts
+    Gateway -.実装（IHostReportSink）.-> Contracts
+    Gateway -->|"報告と確かめ（HTTP）"| Host
+    SimHost -.実装（IHostReportSink。仮の上位）.-> Contracts
+    SimHost -->|"上位の代わりに頼む（IHostWorkLink）"| Contracts
     Setting --> Contracts
     Part -->|"HostLinkDatabase.OpenAsync"| Repo
-    Part -.実装（仮の上位）.-> Contracts
+    Part --> Gateway
+    Part --> SimHost
     Service -.実装.-> Contracts
     Entry --> Service
     Repo --> Entry
@@ -52,11 +58,12 @@ flowchart LR
     Dispatching -.イベント（AGV を割り当てた、終わった、取りやめた、<br/>割り当て前に取りやめた、中断した、<br/>運べる AGV がいない、受け渡しが終わらない、スタート）.-> Service
     Traffic -.イベント（AGV が異常になった、緊急停止中になった、<br/>通信が切れているおそれ）.-> Service
     Works -.イベント（所在が変わった、記録から外した、<br/>約束と違う ID、許可を出さなかった・送れなかった）.-> Service
-    Service -->|"IHostReportSink（報告。裏で、順に）"| Contracts
+    Service -->|"IHostReportSink（報告と確かめ。裏で、順に）"| Contracts
     Contracts -.イベント（報告を捨てた、上位へ送れなくなった）.-> Notifiers
 ```
 
-- 点線の Gateway は、まだありません。今は、組み立ての `WorkHostLinkPart.Linked.Link` から、テストが窓口を直に呼びます。
+- 上位からの頼みは、Gateway の HTTP の窓口（`/host/…`）が JSON を読んで、窓口（`IHostWorkLink`）へ渡します。読めない頼みと、ワークの搬送が上位と連携していないときの頼みは、Gateway が断ります（`HostRequestRefusal.Unreadable`・`NotLinked`）。
+- 上位へ報告を送るポート（`IHostReportSink`）の実装は、設定した上位の URL へ POST する本物（Gateway の `HttpHostReportSink`）か、プロセスの中で受ける仮の上位（Simulator の `HostSimulator`。設定の `Simulator:UseHost`）です。組み立てが、どちらかを渡します。
 - ワークの受け渡し（許可、完了、ID の照合、所在の更新）は、ワークの管理の `WorkTransferService` が行います。上位の頼みの搬送の要求元（`hostlink-works`）を、組み立てが `HostDirectedTransports` で渡します（その搬送では、加工のリクエストを出さず、加工中の装置からも積みます）。
 - 上位へ送るのは、報告の帳面が、裏で1本だけ動かします（窓口のロックを持ったまま、上位との通信を待ちません）。
 
@@ -64,10 +71,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Host["上位システム（今は、テストと組み立て）"]
+    Host["上位システム（Gateway の窓口か、仮の上位を通る）"]
     Composer["組み立て（画面の操作を受けたとき）"]
     Events["配車・ワークの管理・交通整理（イベント）"]
     Timer["送り直す間隔のタイマー"]
+    CheckTimer["確かめの間隔のタイマー"]
 
     subgraph hostlink["FlowHub.HostLink"]
         U1(["搬送の頼みを受けるか断る<br/>（断るわけを返す）"])
@@ -81,6 +89,8 @@ flowchart LR
         U9(["報告を、順番どおりに、届くまで送る"])
         U10(["上限を超えた報告を捨てて知らせる"])
         U11(["再起動で、終わっていなかった頼みを<br/>中断したと報告して終わりにする"])
+        U12(["送る報告がないあいだ、中身のない確かめを送り、<br/>届いたかで、上位との通信が切れているかを決める"])
+        U13(["切れたとき・戻ったときに知らせる"])
     end
 
     Host --> U1
@@ -96,9 +106,13 @@ flowchart LR
     U8 -.include.-> U9
     U8 -.extend.-> U10
     Timer --> U9
+    CheckTimer --> U12
+    U9 -.extend.-> U13
+    U12 -.extend.-> U13
     Composer -->|"起動のとき"| U11
 ```
 
+- 上位との通信が切れているかは、報告か確かめが届いたかで決めます（届かなかったら切れている、届いたら戻す。`HostConnectionChanged` を、変わったときに1回ずつ出す）。確かめ（`IHostReportSink.CheckAsync`）は、送る報告がなく、送り直しも待っていないあいだだけ、決めた間隔（`HostReportSettings.CheckInterval`。既定 30秒）で送ります。連番は使わず、帳面にも残しません。届かなくても、同じ間隔で確かめ続けます。間隔は、最後に送り終えたところから数え直します。
 - 断るわけ（`HostRequestRefusal`）は、仕様の一覧のものと、仮に足した2つ（搬送元が登録にない、キャリアの種類を決めていない）です。
 - 知らない ID のワークは、添えた搬送元がローダーなら、ワークの管理の「入庫した」と同じ記録を、装置なら、上位が知らせた装置の上のワークの記録（`IWorkLedger.ReportFoundOnDeviceAsync`。形は装置の出す形、入庫のもとはその装置）を作ってから運びます（2026-12-14）。
 - 取りやめは、配車の取りやめ（画面と同じ決まり）を呼びます。取りやめたら、答えを返す前に、その場で「取りやめた」と報告します。配車も取りやめをイベントで知らせてきますが（割り当て前は `TransportCanceledBeforeAssignment`、あとは `TransportCanceled`）、もう終わりにしてあるので、報告は重なりません。画面からの取りやめは、このイベントで報告します。
@@ -255,8 +269,10 @@ classDiagram
 | `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード。ワークは `NotLinked` と `Stage1`、消耗品は `NotLinked` だけを選べます。 | `NotLinked` |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせます。 | 10,000 |
 | `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 10秒 |
+| `HostLink:CheckInterval` | 送る報告がないあいだ、中身のない確かめを上位へ送る間隔。 | 30秒 |
 
 - 上位の返事を待つ時間は、外部との通信を待つ時間（`External:CallTimeout`）と同じです。設定を読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）です。
+- 報告を送る先の上位の URL（`HostLink:HostUrl`）と、上位からの窓口を守るキー（`HostLink:ApiKey`）は、通信の形の側（Gateway）の設定です。組み立てが確かめます。
 
 ## テスト
 
@@ -264,8 +280,8 @@ classDiagram
   - `HostLinkModesTests.cs`：モードの3つの値、種類ごとに別々に持つこと、決めていない値では作れないこと
   - `HostTransportRulesTests.cs`：受けるか断るかの判断の表（搬送元の決め方、形の確かめ、断るわけ、同じコマンド ID、進み具合）
   - `HostReportRulesTests.cs`：報告の連番と上限、出来事を報告にする決まり、値の型の確かめ
-  - `HostReportBookTests.cs`：順番どおりに送る、届かなければ決めた間隔で送り直す、上限を超えたら捨てて知らせる、再起動、ロックの外で送る
+  - `HostReportBookTests.cs`：順番どおりに送る、届かなければ決めた間隔で送り直す、上限を超えたら捨てて知らせる、再起動、ロックの外で送る、送る報告がないあいだの確かめ（間隔、連番を使わない、切れた・戻ったの知らせ）
   - `HostWorkLinkServiceTests.cs`：頼みの受け付けから運び終えるまで（知らない ID を、ローダーにも装置にも記録する）、AGV を割り当てた、取りやめ、外へ出た知らせ、警報（受け渡しと AGV）、AGV の一覧、再起動（ワークの管理は本物、配車と交通整理と上位は代わり）
   - `HostLinkDatabaseTests.cs`：受けた頼みと報告を DB（SQLite）に残して読み直す
 - 流し方：`dotnet test --project tests/FlowHub.HostLink.Tests`
-- 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStage1Tests.cs`）にあります。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。
+- 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`HostConnectionSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStage1Tests.cs`）にあります。通信の形のテストは `tests/FlowHub.Gateway.Tests`（`HostEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）、仮の上位のテストは `tests/FlowHub.Simulator.Tests/HostSimulatorTests.cs` です。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。

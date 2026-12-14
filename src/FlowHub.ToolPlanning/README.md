@@ -33,7 +33,7 @@ flowchart LR
     Service --> Map
     Service --> BB
     Consumables -.イベント（在庫が変わった）.-> Service
-    Dispatching -.イベント（完了、取りやめ、スタート）.-> Service
+    Dispatching -.イベント（完了、取りやめ、割り当て前の取りやめ、スタート）.-> Service
     Contracts -.イベント（判断の理由）.-> Api
 ```
 
@@ -50,7 +50,7 @@ flowchart LR
     Screen["画面の搬送の一覧"]
 
     subgraph planning["FlowHub.ToolPlanning"]
-        U1(["判断をやり直す<br/>（在庫が変わった、スタートした、<br/>割り当てたあとの搬送を取りやめた）"])
+        U1(["判断をやり直す<br/>（在庫が変わった、スタートした、<br/>搬送を取りやめた：割り当てたあとも、<br/>画面などが割り当て前に取りやめたときも）"])
         U2(["不足を届ける搬送を頼む<br/>（届ける元を選び、1往復にまとめ、<br/>ステーションに出す ID を頼んでから）"])
         U3(["回収する搬送を頼む（返す先を選ぶ）"])
         U4(["積んだまま止まった AGV のものを<br/>要る装置へ届ける・ステーションへ返す"])
@@ -251,6 +251,7 @@ classDiagram
 |---|---|---|
 | `ReplanAsync` | 購読者（`StockChanged`、`OperationStarted`） | 判断をやり直す。停止のあいだは何もしない |
 | `OnTransportCanceledAsync` | 購読者（`TransportCanceled`） | 予約を解き、積んだまま止まった搬送を覚えて、判断をやり直す。受け渡しの途中で中断した搬送（`CargoLost`）なら、判断の前に消耗品の管理の `AbandonTransferAsync` でその受け渡しのものを所在不明にしてもらい、プレートの届け・回収も頼み直さない（消耗品の管理の購読と、どちらが先に届いても同じ結果。システムからは回収に行かない） |
+| `OnTransportCanceledBeforeAssignmentAsync` | 購読者（`TransportCanceledBeforeAssignment`） | 画面などが、割り当て前の搬送を取りやめた。頼んだ搬送の覚えを消して予約を解き、プレートを届ける搬送・回収する搬送は「また頼む」に戻して、判断をやり直す（割り当てたあとに、積まずに取りやめたときと同じ）。この窓口が取りやめを頼んで、もう覚えを消した搬送と、同じ知らせの2回目は、何もしない（2026-12-14。それまでは購読しておらず、画面で取りやめると、覚えと予約を持ち続けて、頼み直さなかった） |
 | `OnTransportCompletedAsync` | 購読者（`TransportCompleted`） | 記録から消す |
 | `RequestShipmentAsync`、`EditManuallyAsync`、`DeleteManuallyAsync`、`CancelDesignationAsync` | 画面（組み立て） | その消耗品が入った要求を、割り当て前なら取りやめてから消耗品の管理を呼び、判断をやり直す。割り当て済みなら断る（`InAssignedTransport`） |
 | `DesignateAsync` | 画面（組み立て） | 指名を記録して、判断をやり直す |
@@ -282,7 +283,7 @@ classDiagram
 - **画面に出す形**：`TransportDescription`（目的 `TransportPurpose`、方式 `TransportMethod`、品種ごとの数 `CargoCount`、運ぶ消耗品の ID、プレート `TransportPlate`）
 - **イベント**：`PlanningDecided`（何を頼んだかと、そう選んだわけ。組み立てがログに出す）
 - ほかのコンテキストから呼ぶ窓口のインターフェースは、ありません。`ToolPlanningService` を、組み立て（`FlowHub.Api`）だけが使います。
-- **購読するイベント**：消耗品の管理の `StockChanged`、配車の `TransportCompleted`・`OperationStarted`・`TransportCanceled`
+- **購読するイベント**：消耗品の管理の `StockChanged`、配車の `TransportCompleted`・`OperationStarted`・`TransportCanceled`・`TransportCanceledBeforeAssignment`
 
 ## ロックと後始末
 

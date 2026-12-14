@@ -416,7 +416,7 @@ classDiagram
 | `WorkLedgerSnapshot`、`LedgerDecision`、`LedgerWrite`、`LedgerNotice` | `Domain/WorkLedgerState.cs` | ワークの記録のまとまりと、判断が返す「決めたこと」（結果、次の記録、保存すること、知らせること） |
 | `WorkEntries` | `Domain` | 入庫（`Enter`）、上位が知らせた装置の上のワークの記録（`FoundOnDevice`）、取り出された（`TakeOut`）、取り除いた（`Remove`）、再起動（`Restart`） |
 | `WorkDesignations` | `Domain` | 指定（`Designate`）、指定の形が合うか（`FormsFit`）、優先度（`ChangePriority`）、仮の ID を直す（`ReplaceTemporaryId`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
-| `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`）、手直し（`Correct`） |
+| `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`）、手直し（`Correct`）。上位の頼みで運ぶワーク（レシピを持たない）の、所在だけの手直し（`CorrectPlace`：異常のワークを、ローダーの上か、装置の上で加工中に直す。形は、装置の出す形・ローダーの入庫する形。進み具合は見ず、変えない。窓口は `IWorkLedger.CorrectPlaceAsync`。2026-12-14） |
 | `WorkSignals` | `Domain` | 受け入れできる（`RecordAcceptance`、`RecordDeviceAcceptance`）、加工が終わった（`FinishProcessing`）、予約（`Reserve`、`Release`） |
 | `WorkMovements` | `Domain` | 受け渡しの許可を出してよいか（`CheckTransfer`）、受け渡しと加工のリクエストで所在を変える（`Loaded`、`Unloaded`、`MarkProcessingNeedsCheck`、`MarkProcessing`、`MarkLost`、受け渡しの途中の取りやめ `InterruptTransfer`）、デバイスデータの名前（`DeviceDataFor`） |
 | `AcceptorKind` | `Domain` | 受け入れる相手の種類ごとの扱い。受け入れる相手の種類を足すときは、ここだけを直す |

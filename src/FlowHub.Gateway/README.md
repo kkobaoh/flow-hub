@@ -1,10 +1,11 @@
 # 外部との窓口（FlowHub.Gateway）
 
-外部の機械（AGV、将来は装置とステーション）との通信の窓口です（コンテキストではありません）。通信の形（JSON）を、コンテキストの公開の形（交通整理の `AgvReport`、`AgvOutgoingCommand` など）に写して渡します。2026-12-09 時点のコードから描いています。
+外部の相手（AGV、上位システム。将来は装置とステーション）との通信の窓口です（コンテキストではありません）。通信の形（JSON）を、コンテキストの公開の形（交通整理の `AgvReport`、`AgvOutgoingCommand`、上位との連携の `HostWorkTransportRequest`、`HostReport` など）に写して渡します。2026-12-14 時点のコードから描いています。
 
 - プロジェクト：`FlowHub.Gateway`
 - DB：持ちません。
-- 今の窓口は、AGV だけです（[agv-protocol.md](../../docs/agv-protocol.md)）。装置・ステーション・上位システムとの通信は、仕様が決まるまでシミュレーターが代わりをしています（[open-issues.md](../../docs/open-issues.md) の「外部機器とのやり取りの方式」）。
+- 今の窓口は、**AGV**（[agv-protocol.md](../../docs/agv-protocol.md)）と、**上位システム（搬送の頼みと報告。ワークの段階1）**（[host-protocol.md](../../docs/host-protocol.md)。2026-12-14 に追加）です。装置・ステーションと、補充などの上位システムとの通信は、仕様が決まるまでシミュレーターが代わりをしています（[open-issues.md](../../docs/open-issues.md) の「外部機器とのやり取りの方式」）。
+- 参照してよい相手は、交通整理・マップ・消耗品の管理・配車・上位との連携・ワークの管理・受け渡す相手の Contracts と、`clients/FlowHub.Client` です（決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`。上位との連携・ワークの管理・受け渡す相手は、上位との通信の形のために、2026-12-14 に足しました）。
 - 配る DLL（`clients/FlowHub.Client`。DTO を持つ）は、置き場（`clients/`）だけを用意していて、まだ取り込んでいません。今は、AGV の JSON を `AgvMessages` で読み書きしています。
 - 全体の中での位置づけ（だれが Gateway を参照するか）は、[AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。
 
@@ -13,18 +14,24 @@
 ```mermaid
 flowchart LR
     AGV["AGV（現場）"]
+    Host["上位システム（MES など）"]
 
     subgraph gateway["FlowHub.Gateway"]
-        Endpoints["AgvEndpoints<br/>GET /agv/{id}/commands（ロングポーリング）<br/>GET /agv/{id}/position<br/>POST /agv/{id}/notifications"]
-        Messages["AgvMessages<br/>（JSON ⇔ AgvReport・AgvOutgoingCommand）"]
-        Options["AgvEndpointOptions<br/>（コマンドを待つ時間。既定 25秒）"]
+        Endpoints["Agv/AgvEndpoints<br/>GET /agv/{id}/commands（ロングポーリング）<br/>GET /agv/{id}/position<br/>POST /agv/{id}/notifications"]
+        Messages["Agv/AgvMessages<br/>（JSON ⇔ AgvReport・AgvOutgoingCommand）"]
+        Options["Agv/AgvEndpointOptions<br/>（コマンドを待つ時間。既定 25秒）"]
+        HostEndpoints["HostSystem/HostEndpoints<br/>POST /host/works/transports・cancellations・removals<br/>GET /host/works/transports・locations、/host/agvs、/host/status"]
+        HostKey["HostSystem/HostAccessKey<br/>（窓口を守るキー。ヘッダー X-FlowHub-Key）"]
+        HostMessages["HostSystem/HostMessages<br/>（JSON ⇔ 頼み・答え・報告）"]
+        HostSink["HostSystem/HttpHostReportSink<br/>（IHostReportSink の本物。<br/>報告と確かめを、上位の URL へ POST）"]
         Alerts["IGatewayAlerts<br/>（受け付けなかった通信を知らせる口）"]
     end
 
     Traffic["FlowHub.Traffic.Contracts<br/>IAgvLink"]
-    Api["FlowHub.Api<br/>（窓口を開く、GatewayAlerts でログと画面に知らせる）"]
+    HostLink["FlowHub.HostLink.Contracts<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）"]
+    Api["FlowHub.Api<br/>（窓口を開く、キーと上位の URL の設定を確かめる、<br/>GatewayAlerts でログと画面に知らせる）"]
     Clock["TimeProvider"]
-    Others["FlowHub.Map.Contracts（PanelId・Heading）<br/>FlowHub.Consumables / Dispatching の Contracts<br/>（装置・ステーションの窓口のため。今は使っていない）"]
+    Others["FlowHub.Map.Contracts（PanelId・Heading）<br/>FlowHub.Works / Equipment の Contracts（頼みの中の値の型）<br/>FlowHub.Consumables / Dispatching の Contracts<br/>（装置・ステーションの窓口のため。今は使っていない）"]
 
     AGV <-->|"HTTP"| Endpoints
     Endpoints --> Messages
@@ -32,20 +39,34 @@ flowchart LR
     Endpoints --> Clock
     Endpoints -->|"取り出す、知らせる、位置を聞く"| Traffic
     Endpoints --> Alerts
+    Host -->|"HTTP（キーつき）"| HostEndpoints
+    HostEndpoints --> HostKey
+    HostEndpoints --> HostMessages
+    HostEndpoints -->|"頼み、取りやめ、外へ出た知らせ、問い合わせ"| HostLink
+    HostEndpoints --> Alerts
+    HostLink -->|"報告、確かめ（報告の帳面が呼ぶ）"| HostSink
+    HostSink --> HostMessages
+    HostSink --> Clock
+    HostSink -->|"HTTP（POST）"| Host
     Api --> Endpoints
+    Api --> HostEndpoints
+    Api --> HostSink
     Api -.実装.-> Alerts
     gateway --> Others
 ```
 
 - 参照するのは組み立て（FlowHub.Api）だけです。Gateway は画面のメッセージ（Notifications）を参照せず、受け付けなかった通信は `IGatewayAlerts` で組み立てに知らせます。
-- Gateway は、相手の Contracts だけを参照します。交通整理の本物（`AgvLink`）は、組み立てが作って渡します。
-- 待つ時間は `TimeProvider` で測ります。
+- Gateway は、相手の Contracts だけを参照します。交通整理の本物（`AgvLink`）と、上位との連携の窓口の本物（`HostWorkLinkService`）は、組み立てが作って渡します。
+- 上位との連携は、通信の形（JSON、HTTP）を知りません。上位へ報告を送るポート（`IHostReportSink`）は上位との連携が持ち、本物（`HttpHostReportSink`）を Gateway が実装します。
+- 待つ時間は `TimeProvider` で測ります。上位への通信には、待つ時間（`External:CallTimeout`）と `CancellationToken` を付けます。
 
 ## ユースケース
 
 ```mermaid
 flowchart LR
     AGVA["AGV"]
+    HostA["上位システム"]
+    BookA["上位との連携（報告の帳面）"]
 
     subgraph gateway["FlowHub.Gateway"]
         U1(["コマンドを取りに来る<br/>（前回受け取った番号つき。<br/>渡すものができるまで待つ）"])
@@ -55,6 +76,15 @@ flowchart LR
         U5(["読めない通知を受け付けず、知らせる"])
         U6(["種類の決まっていない AGV には、<br/>コマンドを渡さず、通知は受けて無視する"])
         U7(["知らない AGV の通知を断る"])
+        H1(["搬送を頼む（受けたか、断ったわけを答える）"])
+        H2(["搬送の取りやめを頼む（5つの結果を答える）"])
+        H3(["物が外へ出たと知らせる"])
+        H4(["今ある搬送・物の所在・AGV の一覧・<br/>全体の状態を問い合わせる"])
+        H5(["キーが合わない頼みを 401 で断り、知らせる"])
+        H6(["読めない頼みを「読めない頼み」で断り、知らせる"])
+        H7(["ワークの搬送が上位と連携していなければ、<br/>「連携していない」と断る"])
+        H8(["報告を、連番と時刻つきの JSON にして、<br/>上位の URL へ POST する"])
+        H9(["中身のない確かめを、上位の URL へ POST する"])
     end
 
     AGVA --> U1
@@ -66,8 +96,25 @@ flowchart LR
     U3 -.extend.-> U5
     U3 -.extend.-> U6
     U3 -.extend.-> U7
+    HostA --> H1
+    HostA --> H2
+    HostA --> H3
+    HostA --> H4
+    H1 -.include.-> H5
+    H2 -.include.-> H5
+    H3 -.include.-> H5
+    H4 -.include.-> H5
+    H1 -.extend.-> H6
+    H2 -.extend.-> H6
+    H3 -.extend.-> H6
+    H1 -.extend.-> H7
+    H4 -.extend.-> H7
+    BookA --> H8
+    BookA --> H9
 ```
 
+- 上位からの窓口は、キーを確かめてから、連携しているかを確かめ、そのあとで中身を読みます（キーが合わなければ、中身を読まずに 401）。
+- 上位へ送る報告と確かめは、成功の状態コード（2xx）が返れば届いた、ほかは届かなかったとして例外にします（報告の帳面が、決めた間隔で、同じ連番で送り直します）。
 - 充電残量の通知には、充電しているか（`charging`。真偽）を添えられます（2026-12-09 に追加）。省略したら「知らせていない」として渡します。真偽でない値なら、読めない通知です。
 
 ## ドメインモデル
@@ -90,6 +137,55 @@ classDiagram
     class IGatewayAlerts {
         <<interface>>
         UnreadableAgvNotificationAsync(AgvSerialNumber, 本文)
+        UnreadableHostRequestAsync(どの頼みか, 本文)
+        HostKeyRejectedAsync(どの頼みか)
+    }
+    class HostEndpoints {
+        <<HTTP の窓口>>
+        KeyHeader キーのヘッダーの名前（X-FlowHub-Key）
+        MapHostEndpoints(endpoints, works, key, alerts)$
+    }
+    class HostWorkWindow {
+        <<上位との連携の窓口を渡す形>>
+        NotLinked 連携していない$
+        LinkedTo(IHostWorkLink)$
+    }
+    class HostAccessKey {
+        <<窓口を守るキー>>
+        NotConfigured 設定していない（どのキーも合わない）$
+        Of(key)$
+        bool IsConfigured
+        Matches(presented) 時間が一定の比較
+        ToString() 中身を出さない
+    }
+    class HostMessages {
+        <<JSON の読み書き>>
+        ParseTransportRequest(body)$
+        ParseCancellation(body)$
+        ParseRemoval(body)$
+        Answer(answer)$
+        Refused(reason)$
+        CancelResult(result)$
+        RemovalResult(result)$
+        Transports(transports)$
+        WorkLocations(works)$
+        Agvs(agvs)$
+        SystemStatus(status)$
+        Report(report)$
+        Check(now)$
+    }
+    class HttpHostReportSink {
+        <<IHostReportSink の本物>>
+        SendAsync(HostReport)
+        CheckAsync()
+        IsUsable(url)$
+    }
+    class IHostWorkLink {
+        <<上位との連携の公開の窓口>>
+        RequestTransportAsync
+        CancelAsync
+        ReportTakenOutAsync
+        Transports・WorkLocations・Agvs・SystemStatus
     }
     class IAgvLink {
         <<交通整理の公開の入り口>>
@@ -126,6 +222,12 @@ classDiagram
     AgvMessages ..> AgvReport : JSON から読む
     AgvReport <|-- AgvBatteryReport
     AgvBatteryReport --> AgvChargingReport
+    HostEndpoints --> HostAccessKey
+    HostEndpoints --> HostWorkWindow
+    HostEndpoints --> HostMessages
+    HostEndpoints --> IGatewayAlerts
+    HostWorkWindow --> IHostWorkLink
+    HttpHostReportSink --> HostMessages
 ```
 
 ## オブジェクト
@@ -162,6 +264,39 @@ classDiagram
     post ..> battery : AgvMessages
 ```
 
+上位が、W-1 を LD0001 から FR0001 へ運ぶ頼み C-1 を送り、受けたと答えた瞬間と、そのあとの報告です（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+
+    class hostPost["POST /host/works/transports（X-FlowHub-Key つき）"]
+    class request["C-1 : HostWorkTransportRequest"] {
+        Work = W-1
+        Destination = 装置 FR0001
+        Source = ローダー LD0001（添えた）
+        Priority = 順位なし
+        NeededBy = 添えていない
+    }
+    class answer["答えの JSON"] {
+        result = accepted
+    }
+    class report["2 : HostReport"] {
+        At = 2026-12-14T09:00:05Z
+        Content = C-1 受けた
+    }
+    class reportJson["POST（上位の URL）"] {
+        sequence = 2
+        type = transportProgress
+        commandId = C-1
+        progress = accepted
+    }
+
+    hostPost ..> request : HostMessages
+    request ..> answer : 上位との連携が答える
+    report ..> reportJson : HostMessages
+```
+
 ## 主な型と入り口
 
 | ファイル | 型 | 受け持ち |
@@ -170,6 +305,10 @@ classDiagram
 | `Agv/AgvMessages.cs` | `AgvMessages`（`internal`） | JSON と、交通整理の公開の形との読み書き。副作用のない関数だけ |
 | `Agv/AgvEndpointOptions.cs` | `AgvEndpointOptions`（`public`） | 窓口の設定 |
 | `IGatewayAlerts.cs` | `IGatewayAlerts`（`public`） | 受け付けなかった通信を知らせる口。実装は FlowHub.Api の `GatewayAlerts` |
+| `HostSystem/HostEndpoints.cs` | `HostEndpoints`・`HostWorkWindow`（`public`） | 上位からの HTTP の窓口。入り口は `MapHostEndpoints`（組み立てが呼ぶ）。`HostWorkWindow` は、上位との連携の窓口を渡す形（連携していなければ `NotLinked`） |
+| `HostSystem/HostAccessKey.cs` | `HostAccessKey`（`public`） | 窓口を守るキー。時間が一定の比較（`CryptographicOperations.FixedTimeEquals`。長さをそろえるため、ハッシュ同士を比べる）。文字に直しても中身を出さない |
+| `HostSystem/HostMessages.cs` | `HostMessages`（`internal`） | JSON と、上位との連携の公開の形との読み書き。外から来た値を、値の型に変換して確かめる。副作用のない関数だけ |
+| `HostSystem/HttpHostReportSink.cs` | `HttpHostReportSink`（`public`） | 上位へ報告を送るポート（`IHostReportSink`）の本物。報告と確かめを、上位の URL へ POST する |
 
 窓口ごとの動きです（URL と JSON の形は [agv-protocol.md](../../docs/agv-protocol.md)）。
 
@@ -193,6 +332,15 @@ JSON の言葉と、交通整理の形の対応は、`AgvMessages` の中にだ�
 
 `clients/FlowHub.Client` の DTO を取り込むときは、`AgvMessages` を DTO の読み書きに置き換えます。コンテキストは、通信の形を知りません。
 
+上位システムとの窓口ごとの動きです（URL と JSON の形、断るわけの一覧は [host-protocol.md](../../docs/host-protocol.md)）。
+
+- **どの頼みも**：ヘッダー `X-FlowHub-Key` のキーを確かめます。合わなければ（ヘッダーがない、キーを設定していない、も）、中身を読まずに 401 で断り、`IGatewayAlerts.HostKeyRejectedAsync` で知らせます（送ってきたキーは渡しません）。ワークの搬送が上位と連携していなければ、409 と `{ "result": "refused", "reason": "notLinked" }` で断ります。
+- **搬送を頼む**（`POST /host/works/transports`）：JSON を `HostWorkTransportRequest` に写して、`IHostWorkLink.RequestTransportAsync` へ渡し、答え（受けた・待っているわけ、断ったわけ）を 200 で返します。
+- **取りやめを頼む**（`POST /host/works/cancellations`）、**物が外へ出たと知らせる**（`POST /host/works/removals`）：コマンド ID・ワークの ID を読んで渡し、結果を 200 で返します。
+- **問い合わせる**（`GET /host/works/transports`・`/host/works/locations`・`/host/agvs`・`/host/status`）：窓口の答えを JSON にして返します。
+- **読めない頼み**（JSON でない、項目が足りない、値の型や範囲が違う、時差のない時刻、値の型の確かめを通らない値）は、渡さずに 400 と `{ "result": "refused", "reason": "unreadable" }` で断り、`IGatewayAlerts.UnreadableHostRequestAsync` で知らせます。
+- **報告と確かめ**（`HttpHostReportSink`）：`HostReport` を、連番（`sequence`）と時刻（`at`）つきの JSON にして、上位の URL へ POST します。確かめは `{ "type": "check", "at": … }`（連番なし）です。成功の状態コード（2xx）でなければ `HttpRequestException`、待つ時間のうちに返事がなければ `TimeoutException` にします（どちらも「届かなかった」）。窓口のキーは、上位へ送りません。
+
 ## 設定（appsettings の項目）
 
 設定は、組み立て（FlowHub.Api の `FlowHubSettings`）が読んで渡します。
@@ -200,10 +348,13 @@ JSON の言葉と、交通整理の形の対応は、`AgvMessages` の中にだ�
 | 項目 | 中身 | 既定 |
 |---|---|---|
 | `Traffic:AgvEndpoints:CommandWait` | コマンドを取りに来た GET に、渡すコマンドがないときに待つ時間 | 25秒 |
+| `HostLink:ApiKey` | 上位からの窓口を守るキー（上位は、ヘッダー `X-FlowHub-Key` に付ける）。ワークの段階1で、なければ起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401 | なし |
+| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。ワークの段階1で、ないか読めなければ起動を止める（仮の上位を使うときを除く） | なし |
+| `External:CallTimeout` | 上位の返事を待つ時間（外部との通信の決まりと同じ） | 10秒 |
 
 ## テスト
 
-テストは `tests/FlowHub.Gateway.Tests` にあります（`AgvEndpointsTests.cs`）。
+テストは `tests/FlowHub.Gateway.Tests` にあります（`AgvEndpointsTests.cs`、`AgvEndpointsWithTrafficTests.cs`、`HostEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）。
 
 ```
 dotnet test --project tests/FlowHub.Gateway.Tests
@@ -211,4 +362,6 @@ dotnet test --project tests/FlowHub.Gateway.Tests
 
 - 本物の HTTP サーバーを立て、本物の交通整理（`TrafficService`）につないで、AGV の代わりに HTTP で呼びます。コマンドの JSON の形、通知で交通整理の状態が変わること、読めない通知が 400 になって知らせることを確かめます。
 - 待つ時間は、テストのために短くしています（300ミリ秒）。
-- 読めない通知を画面のメッセージにするところ（`GatewayAlerts`）のテストは、`tests/FlowHub.Api.Tests/GatewayAlertsTests.cs` にあります。
+- 上位からの窓口（`HostEndpointsTests.cs`）は、本物の HTTP サーバーを立て、上位との連携の窓口の代わり（`FakeHostWorkLink`）につないで、上位の代わりに HTTP で呼びます。頼みが公開の形に写ること、答えと断るわけの名前、取りやめの5つの結果、問い合わせの JSON、読めない頼みが 400 になって知らせること、キーが合わなければ 401 になること、連携していなければ 409 になることを確かめます。
+- 報告を送る側（`HttpHostReportSinkTests.cs`）は、上位の代わりのローカルのサーバーへ送って、報告の JSON の形、確かめ、成功でない状態コード・つながらない・返事がないときに例外になることを確かめます。
+- 読めない通知・読めない頼み・キーが合わない頼みを、ログと画面のメッセージにするところ（`GatewayAlerts`）のテストは、`tests/FlowHub.Api.Tests/GatewayAlertsTests.cs` にあります。
