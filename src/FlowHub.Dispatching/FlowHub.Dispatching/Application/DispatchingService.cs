@@ -893,15 +893,19 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
 
         foreach (var assignment in assignments)
         {
-            Agv(assignment.Transport.AssignedAgv!).Assign(assignment.Transport, assignment.Released);
+            var agv = assignment.Transport.AssignedAgv!;
+            var to = assignment.Transport.Id;
+            var requester = assignment.Transport.Request.Requester;
+            Agv(agv).Assign(assignment.Transport, assignment.Released);
             // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
-            await _traffic.SetHasTransportAsync(assignment.Transport.AssignedAgv!, true, cancellationToken).ConfigureAwait(false);
+            await _traffic.SetHasTransportAsync(agv, true, cancellationToken).ConfigureAwait(false);
             if (assignment.Released is { } released)
             {
-                var agv = assignment.Transport.AssignedAgv!;
-                var to = assignment.Transport.Id;
                 await PublishAsync(to.ToString(), m => new TransportReassigned(m, agv, released.Id, to), cancellationToken).ConfigureAwait(false);
             }
+
+            // 割り当てたことを、頼んだ側へ知らせる（このあとの、受け渡しの許可などの知らせより先に）
+            await PublishAsync($"transport:{to}", m => new TransportAssigned(m, to, requester, agv), cancellationToken).ConfigureAwait(false);
 
             await ExecuteAsync(assignment.Transport, assignment.Actions, cancellationToken).ConfigureAwait(false);
         }

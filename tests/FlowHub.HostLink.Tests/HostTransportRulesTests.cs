@@ -288,4 +288,32 @@ public class HostTransportRulesTests
         Assert.Same(waiting, waiting.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoRoute)); // 同じ知らせが重なった
         Assert.NotSame(waiting, waiting.Advance(HostTransportProgress.Waiting, HostWaitingReason.NoAgvForCarrier)); // わけが変わった
     }
+
+    [Theory]
+    [InlineData(HostTransportProgress.Accepted, true)]
+    [InlineData(HostTransportProgress.Waiting, true)] // 運べる AGV がいなくて待っていたあと、割り当てた
+    [InlineData(HostTransportProgress.AgvAssigned, false)] // 付け替えのあとに割り当て直しても、同じ進み具合
+    [InlineData(HostTransportProgress.Loaded, false)] // 遅れて届いた知らせで、進み具合を戻さない
+    [InlineData(HostTransportProgress.Unloaded, false)]
+    [InlineData(HostTransportProgress.Interrupted, false)]
+    [InlineData(HostTransportProgress.Completed, false)]
+    [InlineData(HostTransportProgress.Canceled, false)]
+    public void AGVを割り当てたはまだ積んでいない頼みだけを進める(HostTransportProgress from, bool advances)
+    {
+        var accepted = new HostCommand(Request(Device(Fr1)), new WorkNumber(1), Loader(Ld1), new TransportId(7), new HostRequestAccepted(HostWaitingReason.NotWaiting), Now);
+        var command = from == HostTransportProgress.Accepted
+            ? accepted
+            : accepted.Advance(from, from == HostTransportProgress.Waiting ? HostWaitingReason.NoRoute : HostWaitingReason.NotWaiting);
+
+        var assigned = command.AssignAgv();
+
+        if (advances)
+        {
+            Assert.Equal((HostTransportProgress.AgvAssigned, HostWaitingReason.NotWaiting, false), (assigned.Progress, assigned.Waiting, assigned.Ended));
+        }
+        else
+        {
+            Assert.Same(command, assigned);
+        }
+    }
 }

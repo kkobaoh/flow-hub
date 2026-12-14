@@ -27,6 +27,9 @@ public class DispatchingReassignmentTests
         var reassigned = Assert.Single(events.Of<TransportReassigned>());
         Assert.Equal((Agv, first, urgent), (reassigned.Agv, reassigned.Released, reassigned.Transport));
 
+        // 割り当てたことは、搬送ごとに知らせる（外した搬送は、割り当て待ちに戻しただけで、頼んだ側には知らせない）
+        Assert.Equal([(first, Agv), (urgent, Agv)], events.Of<TransportAssigned>().Select(a => (a.Transport, a.Agv)));
+
         // 着いたら、急ぎの搬送を進める
         await service.OnAgvArrivedAsync(new AgvArrived(Meta(), Agv, CP), None);
         Assert.Equal([Agv], traffic.Lowers);

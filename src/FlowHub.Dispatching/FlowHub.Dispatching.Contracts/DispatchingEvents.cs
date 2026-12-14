@@ -66,6 +66,13 @@ public enum UnknownTransportReport
     TransferCompleted,
 }
 
+/// <summary>
+/// 搬送に、AGV を割り当てた（割り当てるたびに1回。付け替えで割り当て待ちに戻した搬送を、あとで割り当て直したときも、また出す）。
+/// 上位との連携が、上位へ「AGV を割り当てた」と報告するのに使う（docs/domain.md「上位への報告」。2026-12-14）。
+/// </summary>
+/// <param name="Agv">割り当てた AGV。</param>
+public sealed record TransportAssigned(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv) : IIntegrationEvent;
+
 /// <summary>搬送が完了した。</summary>
 public sealed record TransportCompleted(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;
 

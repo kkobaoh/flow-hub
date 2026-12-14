@@ -20,6 +20,7 @@ public static class HostLinkSubscriptions
         ArgumentNullException.ThrowIfNull(service);
 
         // 配車から（搬送の進み具合、警報、運転のスタート）
+        subscriptions.Subscribe(() => new HostTransportAssignedSubscriber(service));
         subscriptions.Subscribe(() => new HostTransportCompletedSubscriber(service));
         subscriptions.Subscribe(() => new HostTransportCanceledSubscriber(service));
         subscriptions.Subscribe(() => new HostTransportCanceledBeforeAssignmentSubscriber(service));
@@ -35,6 +36,12 @@ public static class HostLinkSubscriptions
         subscriptions.Subscribe(() => new HostWorkTransferNotGrantedSubscriber(service));
         subscriptions.Subscribe(() => new HostWorkTransferGrantFailedSubscriber(service));
     }
+}
+
+internal sealed class HostTransportAssignedSubscriber(HostWorkLinkService service) : IEventSubscriber<TransportAssigned>
+{
+    public Task HandleAsync(TransportAssigned integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportAssignedAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class HostTransportCompletedSubscriber(HostWorkLinkService service) : IEventSubscriber<TransportCompleted>

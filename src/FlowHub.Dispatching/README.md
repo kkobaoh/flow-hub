@@ -67,12 +67,13 @@ flowchart LR
 | 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
 | 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
 
-公開するイベント（`DispatchingEvents.cs`）は、次の15個です。
+公開するイベント（`DispatchingEvents.cs`）は、次の16個です。
 
 | イベント | いつ |
 |---|---|
 | `TransferPermissionRequested` | 受け渡しの段階に入った（要求元に、相手へ許可を出してほしい） |
 | `TransferOverdue` | 受け渡しを始めてから決めた時間を過ぎても、完了が届かない（受け渡しごとに1回） |
+| `TransportAssigned` | 搬送に AGV を割り当てた（割り当てるたびに1回。要求元と AGV を添える。付け替えで外した搬送には出さず、あとで割り当て直したら、また出す。上位との連携が「AGV を割り当てた」と報告する。2026-12-14） |
 | `TransportCompleted` | 搬送が完了した |
 | `TransportCanceled` | 割り当てたあとの搬送を取りやめた（積んだままか、所在がわからなくなったかを持つ） |
 | `TransportCanceledBeforeAssignment` | 割り当て前の搬送を取りやめた（待ち行列から外した。画面からの取りやめでも、頼んだ側が覚えと予約を片づけられるように、要求元を添えて知らせる。2026-12-14） |

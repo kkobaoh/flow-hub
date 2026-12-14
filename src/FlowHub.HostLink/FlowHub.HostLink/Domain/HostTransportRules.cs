@@ -37,6 +37,18 @@ internal sealed record HostCommand(HostWorkTransportRequest Request, WorkNumber 
         Ended || (Progress == progress && Waiting == waiting)
             ? this
             : this with { Progress = progress, Waiting = waiting, Ended = progress is HostTransportProgress.Completed or HostTransportProgress.Canceled };
+
+    /// <summary>
+    /// AGV を割り当てた。まだ積んでいない頼み（受けた、待っている）だけを進める。もう「AGV を割り当てた」より先へ進んだ頼み（積んだ、降ろした、中断した、終わった）と、
+    /// 付け替えのあとに割り当て直された頼み（進み具合は「AGV を割り当てた」のまま）は、変えずにこの記録をそのまま返す（遅れて届いた知らせで、進み具合を戻さない）。
+    /// </summary>
+    public HostCommand AssignAgv() => Progress switch
+    {
+        HostTransportProgress.Accepted or HostTransportProgress.Waiting => Advance(HostTransportProgress.AgvAssigned, HostWaitingReason.NotWaiting),
+        HostTransportProgress.AgvAssigned or HostTransportProgress.Loaded or HostTransportProgress.Unloaded
+            or HostTransportProgress.Interrupted or HostTransportProgress.Completed or HostTransportProgress.Canceled => this,
+        _ => throw new InvalidOperationException($"知らない進み具合です（{Progress}）。"),
+    };
 }
 
 /// <summary>頼みを判断するのに要る、今の様子（読んだときの写し）。</summary>

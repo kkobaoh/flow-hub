@@ -292,6 +292,15 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
 
     // ---- 配車のイベント ----
 
+    /// <summary>
+    /// 搬送に AGV を割り当てた。まだ積んでいない頼みなら、「AGV を割り当てた」と報告する（<see cref="HostCommand.AssignAgv"/>）。
+    /// 付け替えで外されたことは報告せず、割り当て直されても、進み具合が同じなので報告を重ねない。
+    /// </summary>
+    internal Task OnTransportAssignedAsync(TransportAssigned assigned, CancellationToken cancellationToken) =>
+        assigned.Requester != HostLinkTransports.WorkRequester
+            ? Task.CompletedTask
+            : OnEventAsync(assigned.Metadata, reports => AdvanceLockedAsync(assigned.Transport, command => command.AssignAgv(), reports, cancellationToken), cancellationToken);
+
     internal Task OnTransportCompletedAsync(TransportCompleted completed, CancellationToken cancellationToken) =>
         OnProgressAsync(completed.Metadata, completed.Requester, completed.Transport, HostTransportProgress.Completed, HostWaitingReason.NotWaiting, cancellationToken);
 
@@ -479,14 +488,20 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     /// その搬送の頼みの進み具合を進める（ロックの中で）。変わったら、残してから、報告に足す。
     /// 上位の頼みでない搬送、もう終わった頼み、同じ進み具合なら、何もしない（<see cref="HostCommand.Advance"/>）。
     /// </summary>
-    private async Task AdvanceLockedAsync(TransportId transport, HostTransportProgress progress, HostWaitingReason waiting, List<HostReportContent> reports, CancellationToken cancellationToken)
+    private Task AdvanceLockedAsync(TransportId transport, HostTransportProgress progress, HostWaitingReason waiting, List<HostReportContent> reports, CancellationToken cancellationToken) =>
+        AdvanceLockedAsync(transport, command => command.Advance(progress, waiting), reports, cancellationToken);
+
+    /// <summary>
+    /// その搬送の頼みを、Domain の決まり（<paramref name="advance"/>）で進める（ロックの中で）。変わったら、残してから、報告に足す。変わらなければ、何もしない。
+    /// </summary>
+    private async Task AdvanceLockedAsync(TransportId transport, Func<HostCommand, HostCommand> advance, List<HostReportContent> reports, CancellationToken cancellationToken)
     {
         if (CommandOf(transport) is not { } command)
         {
             return;
         }
 
-        var advanced = command.Advance(progress, waiting);
+        var advanced = advance(command);
         if (ReferenceEquals(advanced, command))
         {
             return;

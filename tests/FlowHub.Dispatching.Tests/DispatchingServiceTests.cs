@@ -87,6 +87,21 @@ public class DispatchingServiceTests
     }
 
     [Fact]
+    public async Task AGVを割り当てたら要求元とAGVを添えて知らせ割り当てを待っているあいだは知らせない()
+    {
+        var (service, traffic, events) = await Setup(A);
+        traffic.SetAgv(A, AgvState.EmergencyStopped);
+        var id = await service.RequestTransportAsync(Order(), None);
+        Assert.Empty(events.Of<TransportAssigned>()); // 割り当てられる AGV がいないので、待っている
+
+        traffic.SetAgv(A);
+        await service.OnAgvResumedAsync(new AgvResumed(Meta(), Agv), None);
+
+        var assigned = Assert.Single(events.Of<TransportAssigned>());
+        Assert.Equal((id, "ToolPlanning", Agv, $"transport:{id}"), (assigned.Transport, assigned.Requester, assigned.Agv, assigned.Metadata.CorrelationId));
+    }
+
+    [Fact]
     public async Task 位置リセットが完了して待機中になったら割り当てる()
     {
         var (service, traffic, _) = await Setup(A);

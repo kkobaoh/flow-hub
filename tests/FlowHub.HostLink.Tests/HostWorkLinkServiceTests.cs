@@ -215,6 +215,33 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task AGVを割り当てたと知らされたら報告し付け替えのあとに割り当て直されても同じ報告は重ねない()
+    {
+        using var site = await AcceptedAsync();
+        TransportAssigned Assigned(string agv, string requester) => new(site.Metadata(T1), T1, requester, new AgvSerialNumber(agv));
+
+        await site.PublishAsync(Assigned("AG0001", WorkTransportRequests.Requester), Token); // ほかの要求元の搬送
+        Assert.Equal(2, site.Delivered.Count);
+
+        var assigned = Assigned("AG0001", HostLinkTransports.WorkRequester);
+        await site.PublishAsync(assigned, Token);
+        await site.PublishAsync(assigned, Token); // 同じイベントが、もう一度届いた
+
+        Assert.Equal([Progress(C1, HostTransportProgress.AgvAssigned)], site.Delivered.Skip(2));
+        Assert.Equal(HostTransportProgress.AgvAssigned, Assert.Single(site.Link.Transports()).Progress);
+
+        // 付け替えで外されて、別の AGV に割り当て直された：進み具合は「AGV を割り当てた」のままなので、報告を重ねない
+        await site.PublishAsync(Assigned("AG0002", HostLinkTransports.WorkRequester), Token);
+        Assert.Equal(3, site.Delivered.Count);
+
+        // 積んだあとに、遅れて届いた割り当ての知らせでは、進み具合を戻さない
+        await site.TransferAsync(T1, W1, "loader:LD0001", TransferSide.Load, Token);
+        await site.PublishAsync(Assigned("AG0002", HostLinkTransports.WorkRequester), Token);
+        Assert.Equal(HostTransportProgress.Loaded, Assert.Single(site.Link.Transports()).Progress);
+        Assert.DoesNotContain(Progress(C1, HostTransportProgress.AgvAssigned), site.Delivered.Skip(3));
+    }
+
+    [Fact]
     public async Task 取りやめの頼みは画面の取りやめと同じ決まりで受け取りやめたら報告する()
     {
         using var site = await AcceptedAsync();
