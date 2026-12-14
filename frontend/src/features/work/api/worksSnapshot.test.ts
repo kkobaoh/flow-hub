@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { entrySourceText, locationText, parseWorks, progressText, workNotice, workRequest } from './worksSnapshot';
+import { describe, expect, it, vi } from 'vitest';
+import { entrySourceText, locationText, parseWorks, progressText, sendWorkCommand, workNotice, workRequest } from './worksSnapshot';
 
 const wire = {
   version: 4,
@@ -126,6 +126,29 @@ describe('workRequest（所在の手直しと加工のリクエストの出し�
     expect(workNotice('accepted')).toBeNull();
     expect(workNotice('refused')).toContain('要確認のまま');
     expect(workNotice('doesNotFitRecipe')).toContain('レシピと合わない');
+  });
+});
+
+describe('workRequest（上位と連携しているときの、所在だけの手直し）', () => {
+  it('種類とシリアルナンバーだけを送る（加工の段階と、終わった工程の数は添えない。添えるとサーバーが断る）', () => {
+    expect(workRequest({ kind: 'place', work: 'W-1', place: { kind: 'loader', serialNumber: 'LD0001' } })).toEqual({
+      path: '/works/W-1/location',
+      body: { kind: 'loader', serialNumber: 'LD0001' },
+    });
+    expect(workRequest({ kind: 'place', work: 'W 1', place: { kind: 'device', serialNumber: 'FR0001' } })).toEqual({
+      path: '/works/W%201/location',
+      body: { kind: 'device', serialNumber: 'FR0001' },
+    });
+  });
+
+  it('サーバーが「上位に任せている」と断った結果（leftToHost）を読み、そのことを知らせる', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'token' })).mockResolvedValueOnce(Response.json({ result: 'leftToHost' })));
+    try {
+      expect(await sendWorkCommand('', { kind: 'priority', work: 'W-1', priority: 1 }, 1000)).toBe('leftToHost');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(workNotice('leftToHost')).toBe('この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。');
   });
 });
 

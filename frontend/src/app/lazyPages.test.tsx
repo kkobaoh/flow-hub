@@ -25,7 +25,7 @@ describe('lazyPages', () => {
     const { WorksPage } = await import('./lazyPages');
     const { container } = render(
       <Suspense fallback={<p>読み込んでいます</p>}>
-        <WorksPage works={[]} recipes={[]} sizes={[]} loaders={[]} devices={[]} designationSource="screen" permissions={new Set()} offline={false} onOperate={() => Promise.resolve(null)} />
+        <WorksPage works={[]} recipes={[]} sizes={[]} loaders={[]} devices={[]} designationSource="screen" leftToHost={false} permissions={new Set()} offline={false} onOperate={() => Promise.resolve(null)} />
       </Suspense>,
     );
     expect(container.textContent).toBe('読み込んでいます');

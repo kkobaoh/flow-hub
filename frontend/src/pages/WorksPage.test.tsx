@@ -21,7 +21,7 @@ const designated: WorkView = {
 function setup(overrides: Partial<WorksPageProps> = {}) {
   const onOperate = vi.fn(() => Promise.resolve<string | null>(null));
   const view = render(
-    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
+    <WorksPage works={[awaiting, designated]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...overrides} />,
   );
   return { ...view, onOperate };
 }
@@ -89,7 +89,7 @@ describe('WorksPage（ワーク）', () => {
     const { container, rerender, onOperate } = setup();
     click(byText(row(container, 'W-1'), '取り除いた'));
     const page = (o: Partial<WorksPageProps>) => (
-      <WorksPage works={[awaiting, designated]} recipes={[]} sizes={[]} loaders={[]} devices={[]} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...o} />
+      <WorksPage works={[awaiting, designated]} recipes={[]} sizes={[]} loaders={[]} devices={[]} designationSource="screen" leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} {...o} />
     );
 
     rerender(page({ offline: true }));
@@ -116,7 +116,7 @@ describe('WorksPage（ワーク）', () => {
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
     rerender(
-      <WorksPage works={works.filter((w) => w.id !== id)} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+      <WorksPage works={works.filter((w) => w.id !== id)} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
     );
 
     expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -134,7 +134,7 @@ describe('WorksPage（ワーク）', () => {
     // 開いたあとに、ほかの画面でレシピの工程の数が変わった
     const changed: WorkView = { ...lost, designation: { ...lost.designation!, totalSteps: 3 } };
     rerender(
-      <WorksPage works={[changed]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
+      <WorksPage works={[changed]} recipes={['R1', 'R2']} sizes={['12インチ', '8インチ']} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" leftToHost={false} permissions={initialRoles.運用} offline={false} onOperate={onOperate} />,
     );
     const d = dialog(container);
     expect(select(d, '所在の種類').value).toBe('ローダーの上');
@@ -177,6 +177,83 @@ describe('WorksPage（上位システムが指定する現場）', () => {
     const { container } = setup({ designationSource: 'upstream' });
     expect(byText(row(container, 'TMP-000001'), '指定する')).toBeUndefined();
     expect(container.textContent).toContain('上位システムが行います');
+  });
+});
+
+describe('WorksPage（ワークの搬送が上位と連携している。段階1）', () => {
+  // 段階1のワークは、レシピを持たない（指定を待っているのと同じ形で届く）
+  const onDevice: WorkView = { ...awaiting, id: 'W-D', temporary: false, location: { kind: 'device', device: 'FR0001', phase: 'processing' }, entrySource: { kind: 'device', serialNumber: 'FR0001' } };
+  const needsCheck: WorkView = { ...onDevice, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } };
+  const lost: WorkView = { ...onDevice, id: 'W-L', location: { kind: 'unknown', reason: 'transferInterrupted' } };
+  const linked = (overrides: Partial<WorksPageProps> = {}) => setup({ leftToHost: true, works: [awaiting, onDevice, needsCheck, lost], recipes: [], sizes: [], ...overrides });
+  const labels = (r: Element) => [...r.querySelectorAll('button')].map((b) => b.textContent);
+
+  it('レシピ・進み具合・サイズ・優先度の列を出さず、運ぶ先は上位システムが決めると書く', () => {
+    const { container } = linked();
+
+    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).toEqual(['ID', '所在', '形', '入庫のもと', '入庫した時刻', '待ち始めた時刻', '']);
+    expect(container.textContent).not.toContain('指定を待っている');
+    expect(container.textContent).toContain('この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。');
+    expect(row(container, 'W-D').textContent).toContain('装置 FR0001（上位の知らせ）');
+  });
+
+  it('上位の役割の操作（指定する、優先度を変える、加工のリクエストを出し直す）を出さず、現場の操作（ID を直す、所在を直す、取り除いた）は残す', () => {
+    const { container } = linked({ works: [awaiting, designated, onDevice, needsCheck, lost] });
+
+    expect(labels(row(container, 'TMP-000001'))).toEqual(['ID を直す', '取り除いた']);
+    expect(labels(row(container, 'W-1'))).toEqual(['取り除いた']); // レシピのあるワーク（モードを変えて残ったもの）にも、優先度を変えるを出さない
+    expect(labels(row(container, 'W-D'))).toEqual(['取り除いた']);
+    expect(labels(row(container, 'W-N'))).toEqual(['所在を直す', '取り除いた']);
+    expect(labels(row(container, 'W-L'))).toEqual(['所在を直す', '取り除いた']);
+  });
+
+  it('所在の手直しは、所在（ローダーか装置と、シリアルナンバー）だけを選んで送る（工程の進み具合は出さない）', async () => {
+    const { container, onOperate } = linked();
+    click(byText(row(container, 'W-L'), '所在を直す'));
+    const d = dialog(container);
+
+    expect(d.textContent).not.toContain('工程');
+    expect(d.textContent).not.toContain('レシピ');
+    expect([...select(d, '所在の種類').options].map((o) => o.textContent)).toEqual(['選ぶ', 'ローダーの上', '装置の上']);
+    expect(d.textContent).toContain('所在の種類を選んでください。');
+    change(select(d, '所在の種類'), '装置の上');
+    expect(d.textContent).toContain('装置を選んでください。');
+    change(select(d, '装置'), 'DC0001');
+    await clickAndWait(byText(d, '所在を保存する'));
+
+    expect(onOperate).toHaveBeenCalledWith({ kind: 'place', work: 'W-L', place: { kind: 'device', serialNumber: 'DC0001' } });
+  });
+
+  it('ローダーの上にも直せる。所在の種類を選び直したら、選んだ相手は消す', async () => {
+    const { container, onOperate } = linked();
+    click(byText(row(container, 'W-N'), '所在を直す'));
+    const d = dialog(container);
+    change(select(d, '所在の種類'), '装置の上');
+    change(select(d, '装置'), 'FR0001');
+    change(select(d, '所在の種類'), 'ローダーの上');
+    expect(d.textContent).toContain('ローダーを選んでください。');
+    change(select(d, 'ローダー'), 'LD0001');
+    await clickAndWait(byText(d, '所在を保存する'));
+
+    expect(onOperate).toHaveBeenCalledWith({ kind: 'place', work: 'W-N', place: { kind: 'loader', serialNumber: 'LD0001' } });
+  });
+
+  it('パーミッションがなくて押せない操作は、残した現場の操作（手直し）だけを出す', () => {
+    const { container } = linked({ permissions: initialRoles.閲覧のみ });
+
+    expect(container.textContent).toContain('ワークの操作には、操作権限が必要です（手直し）。');
+    expect(byText(row(container, 'W-L'), '所在を直す').disabled).toBe(true);
+  });
+
+  it('ワークがないときは、上位システムの頼みで出ると書く', () => {
+    const { container } = linked({ works: [] });
+
+    expect(container.querySelector('table')).toBeNull();
+    expect(container.textContent).toContain('ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。');
+  });
+
+  it('サーバーが「上位に任せている」と断ったら、そのことを出す（古い画面や競合のため）', () => {
+    expect(workNotice('leftToHost')).toBe('この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。');
   });
 });
 

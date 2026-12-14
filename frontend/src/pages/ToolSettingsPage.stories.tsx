@@ -15,6 +15,7 @@ const meta = {
     transferPanels: ['D1', 'D2', 'SP', 'ST'],
     permissions: initialRoles.管理者,
     offline: false,
+    workLeftToHost: false,
     onOperate: () => Promise.resolve(null),
     plateTypes: demoPlateTypes,
     plateCarrier: '[キャリアの種類P]',
@@ -46,6 +47,11 @@ export const Default: Story = {};
 /** 管理者でないロール。見るだけ。 */
 export const Maintainer: Story = {
   args: { permissions: initialRoles.保守 },
+};
+
+/** ワークの搬送が上位と連携している（段階1）。レシピのタブを出さない。 */
+export const WorkLeftToHost: Story = {
+  args: { workLeftToHost: true },
 };
 
 /** サーバーとつながっていない。加工の種類と品種は変えられない。 */

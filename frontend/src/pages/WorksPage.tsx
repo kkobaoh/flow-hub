@@ -3,7 +3,7 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
-import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -18,6 +18,12 @@ export interface WorksPageProps {
   readonly devices: readonly string[];
   /** 入庫したワークに指定するのはだれか（upstream なら、この画面では指定しない）。 */
   readonly designationSource: 'screen' | 'upstream';
+  /**
+   * ワークの搬送が上位と連携していて（段階1・段階2）、上位の役割を上位に任せているか（docs/domain.md「上位と連携するときの画面」）。
+   * 任せていれば、上位の役割の項目と操作（レシピ・進み具合・サイズ・優先度、指定、優先度の変更、加工のリクエストの出し直し）を出さず、
+   * 所在の手直しは所在だけを選ぶ。現場の操作（ID を直す、所在を直す、取り除いた）は残す。
+   */
+  readonly leftToHost: boolean;
   readonly permissions: Permissions;
   /** サーバーとつながっていない（操作できない）。 */
   readonly offline: boolean;
@@ -38,6 +44,13 @@ const NOT_SENT: Readonly<Record<Dialog['kind'], string>> = {
 };
 
 const FORM_NAMES = { framed: 'フレームに載っている', bare: 'そのまま' } as const;
+
+/** 入庫の指定で決まる項目の列（上位に任せていれば、出さない）。 */
+const DESIGNATION_COLUMNS = ['進み具合', 'レシピ', 'サイズ', '優先度'] as const;
+
+/** 上位に任せているときに、一覧の上に出す説明。 */
+const LEFT_TO_HOST_NOTE =
+  'この現場では、ワークを運ぶ先は上位システムが決めます。レシピの指定、優先度の変更、加工のリクエストの出し直しは、この画面ではできません。現物と記録が合わないときの手直し（ID を直す、所在を直す、取り除いた）は、ここで行います。';
 
 /** 優先度の欄を読む。空なら順位なし（null）、1 以上の整数でなければ undefined（保存できない）。 */
 function priorityOf(text: string): number | null | undefined {
@@ -68,14 +81,16 @@ export function WorksPage(props: WorksPageProps) {
     }
   };
   // パーミッションがなくて押せない操作（押せない理由として、まとめて出す）
+  // 上位に任せている操作は、この画面に出さないので、理由にも並べない
   const missing = (
     [
-      ['workDesignate', '指定'],
-      ['workPriority', '優先度の変更'],
-      ['workCorrect', '手直し'],
-      ['workProcessingRetry', '加工のリクエストの出し直し'],
+      ['workDesignate', '指定', 'host'],
+      ['workPriority', '優先度の変更', 'host'],
+      ['workCorrect', '手直し', 'floor'],
+      ['workProcessingRetry', '加工のリクエストの出し直し', 'host'],
     ] as const
   )
+    .filter(([, , role]) => !props.leftToHost || role === 'floor')
     .filter(([permission]) => !props.permissions.has(permission))
     .map(([, label]) => label);
   const run = (command: WorkCommand) => {
@@ -102,23 +117,27 @@ export function WorksPage(props: WorksPageProps) {
       {props.offline && <p className="m-0 text-sm font-bold">サーバーとつながっていないので、ワークを操作できません。</p>}
       {missing.length > 0 && <p className="m-0 text-sm text-ink-muted">ワークの操作には、操作権限が必要です（{missing.join('、')}）。</p>}
       <section className={section}>
-        <p className={note}>
-          ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
-          {props.designationSource === 'upstream' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
-        </p>
+        {props.leftToHost ? (
+          <p className={note}>{LEFT_TO_HOST_NOTE}</p>
+        ) : (
+          <p className={note}>
+            ローダーに入庫したワークは「指定を待っている」として出ます。レシピ・サイズ・優先度を指定すると、運び始めます。優先度を変えると、これから頼む搬送から効きます。
+            {props.designationSource === 'upstream' && ' この現場では、入庫したワークへの指定は上位システムが行います。'}
+          </p>
+        )}
         {notice !== null && (
           <p role="alert" className="m-0 text-sm font-bold text-attention">
             {notice}
           </p>
         )}
         {props.works.length === 0 ? (
-          <p className={note}>ワークはありません。ローダーに入庫すると、ここに出ます。</p>
+          <p className={note}>{props.leftToHost ? 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。' : 'ワークはありません。ローダーに入庫すると、ここに出ます。'}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[15px]">
               <thead>
                 <tr>
-                  {['ID', '所在', '形', '入庫のもと', '進み具合', 'レシピ', 'サイズ', '優先度', '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
+                  {['ID', '所在', '形', '入庫のもと', ...(props.leftToHost ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
                     <th key={c} className={th}>
                       {c}
                     </th>
@@ -135,15 +154,20 @@ export function WorksPage(props: WorksPageProps) {
                     <td className={td}>{locationText(w.location)}</td>
                     <td className={td}>{FORM_NAMES[w.form]}</td>
                     <td className={td}>{entrySourceText(w.entrySource)}</td>
-                    <td className={td}>{progressText(w.designation)}</td>
-                    <td className={td}>{w.designation?.recipe ?? '－'}</td>
-                    <td className={td}>{w.designation?.size ?? '－'}</td>
-                    <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>
+                    {!props.leftToHost && (
+                      <>
+                        <td className={td}>{progressText(w.designation)}</td>
+                        <td className={td}>{w.designation?.recipe ?? '－'}</td>
+                        <td className={td}>{w.designation?.size ?? '－'}</td>
+                        <td className={td}>{w.designation === null ? '－' : (w.designation.priority ?? '順位なし')}</td>
+                      </>
+                    )}
                     <td className={td}>{dateTimeOf(w.enteredAt)}</td>
                     <td className={td}>{dateTimeOf(w.waitingSince)}</td>
                     <td className="px-3 py-1.5">
                       <RowActions reason={null}>
-                        {w.designation === null ? (
+                        {/* 指定と優先度の変更は、上位の役割（上位に任せていれば出さない） */}
+                        {props.leftToHost ? null : w.designation === null ? (
                           props.designationSource === 'screen' && (
                             <button type="button" disabled={!can('workDesignate')} onClick={() => setDialog({ kind: 'designate', work: w.id })} className={plainButton}>
                               指定する
@@ -164,7 +188,7 @@ export function WorksPage(props: WorksPageProps) {
                             所在を直す
                           </button>
                         )}
-                        {w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
+                        {!props.leftToHost && w.location.kind === 'device' && w.location.phase === 'needsCheck' && (
                           <button type="button" disabled={!can('workProcessingRetry')} onClick={() => void send({ kind: 'retryProcessing', work: w.id })} className={plainButton}>
                             加工のリクエストを出し直す
                           </button>
@@ -182,7 +206,7 @@ export function WorksPage(props: WorksPageProps) {
         )}
       </section>
 
-      {dialog?.kind === 'designate' && target !== null && can('workDesignate') && (
+      {dialog?.kind === 'designate' && target !== null && !props.leftToHost && can('workDesignate') && (
         <DesignateDialog
           work={target}
           recipes={props.recipes}
@@ -191,7 +215,7 @@ export function WorksPage(props: WorksPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'priority' && target !== null && can('workPriority') && (
+      {dialog?.kind === 'priority' && target !== null && !props.leftToHost && can('workPriority') && (
         <PriorityDialog work={target} onSave={(priority) => run({ kind: 'priority', work: target.id, priority })} onCancel={close} />
       )}
       {dialog?.kind === 'rename' && target !== null && can('workCorrect') && (
@@ -202,7 +226,10 @@ export function WorksPage(props: WorksPageProps) {
           onCancel={close}
         />
       )}
-      {dialog?.kind === 'location' && target !== null && can('workCorrect') && (
+      {dialog?.kind === 'location' && target !== null && props.leftToHost && can('workCorrect') && (
+        <PlaceDialog work={target} loaders={props.loaders} devices={props.devices} onSave={(place) => run({ kind: 'place', work: target.id, place })} onCancel={close} />
+      )}
+      {dialog?.kind === 'location' && target !== null && !props.leftToHost && can('workCorrect') && (
         <LocationDialog
           work={target}
           loaders={props.loaders}
@@ -321,6 +348,48 @@ function LocationDialog({
       {kind !== '' && <Choice label={onLoader ? 'ローダー' : '装置'} value={target} options={onLoader ? loaders : devices} onChange={setTarget} />}
       <TextField label={`終わった工程の数（全 ${total}）`} value={steps} onChange={setSteps} />
       <FormFooter problem={problem} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => place !== null && completed !== undefined && onSave(place, completed)} />
+    </FormDialog>
+  );
+}
+
+const PLACE_ONLY_KINDS = ['ローダーの上', '装置の上'] as const;
+
+/**
+ * ワークの搬送が上位と連携しているときの、異常のワークの所在の手直し。所在（ローダーか装置と、シリアルナンバー）だけを選ぶ
+ * （レシピを持たないので、加工の段階と終わった工程の数は出さない。直した所在は、サーバーが上位へ報告する）。
+ */
+function PlaceDialog({
+  work,
+  loaders,
+  devices,
+  onSave,
+  onCancel,
+}: {
+  readonly work: WorkView;
+  readonly loaders: readonly string[];
+  readonly devices: readonly string[];
+  readonly onSave: (place: CorrectedPlaceOnly) => void;
+  readonly onCancel: () => void;
+}) {
+  const [kind, setKind] = useState('');
+  const [target, setTarget] = useState('');
+  const onLoader = kind === PLACE_ONLY_KINDS[0];
+  const place: CorrectedPlaceOnly | null = kind === '' || target === '' ? null : { kind: onLoader ? 'loader' : 'device', serialNumber: target };
+  const problem = kind === '' ? '所在の種類を選んでください。' : target === '' ? `${onLoader ? 'ローダー' : '装置'}を選んでください。` : null;
+  return (
+    <FormDialog title={`${work.id} の所在を直す`} onCancel={onCancel}>
+      <p className={note}>現物を確かめて、今ある場所を選んでください。直した所在は、上位システムへ報告します。</p>
+      <Choice
+        label="所在の種類"
+        value={kind}
+        options={PLACE_ONLY_KINDS}
+        onChange={(k) => {
+          setKind(k);
+          setTarget('');
+        }}
+      />
+      {kind !== '' && <Choice label={onLoader ? 'ローダー' : '装置'} value={target} options={onLoader ? loaders : devices} onChange={setTarget} />}
+      <FormFooter problem={problem} saveLabel="所在を保存する" onCancel={onCancel} onSave={() => place !== null && onSave(place)} />
     </FormDialog>
   );
 }

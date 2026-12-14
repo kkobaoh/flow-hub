@@ -293,6 +293,10 @@ describe('configurationNotice', () => {
       'その品種は、消耗品の記録かストッカーの設定で使っているので、消耗品の種類を変えられませんでした。',
     );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'notFound')).toBe('入庫の予定が見つかりませんでした。ほかの画面で変えられたかもしれません。表示を確かめてください。');
+    // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んで断られた
+    expect(configurationNotice({ kind: 'deleteRecipe', id: 'R1' }, 'leftToHost')).toBe(
+      'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。',
+    );
     expect(configurationNotice({ kind: 'removeId', id: 'T-1' }, 'failed')).toBe('保存できませんでした。サーバーから応答がありません。表示を確かめてください。');
     expect(configurationNotice({ kind: 'editStation', station: { id: 'ST0001', panel: 'D2', kinds: ['grinderWheel'] } }, 'inUse')).toBe(
       'そのステーションは、中に消耗品があるか、かかわる搬送があるので、受け渡しパネルか扱える消耗品の種類を変えられませんでした。',

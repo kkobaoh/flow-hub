@@ -19,7 +19,7 @@ import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
-import { hostLinkIndicator } from '../features/system/hostLink';
+import { hostLinkIndicator, workLeftToHost } from '../features/system/hostLink';
 import { useServer } from './realtime/useServer';
 import { holdsCarrierHeight, type MapLayout } from '../features/routing/model';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
@@ -118,6 +118,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   const run = runIndicator(server.status);
   // 上位システムとの連携（今のモードと、上位との通信の様子）。画面の頭に出す
   const hostLink = useMemo(() => hostLinkIndicator(server.hostLink), [server.hostLink]);
+  // ワークの、上位の役割の画面と操作を、上位に任せて出さないか（届くまでは null：わからない）
+  const leftToHost = workLeftToHost(hostLink);
   const [sending, setSending] = useState(false);
   // メッセージは、サーバーに残しているものと、その画面だけの知らせ（操作が届かなかった、など）を混ぜて出す
   const [localMessages, setLocalMessages] = useState<readonly LocalMessage[]>([]);
@@ -405,7 +407,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       case 'consumableConfig':
-        return server.configuration.kind === 'waiting' ? (
+        // 今のモードが届くまでは、出すタブ（レシピを出すか）が決まらないので、出さない
+        return server.configuration.kind === 'waiting' || leftToHost === null ? (
           <Loading what="消耗品の構成" />
         ) : (
           <ToolSettingsPage
@@ -420,6 +423,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
+            workLeftToHost={leftToHost}
             workSizes={server.configuration.snapshot.workSizes}
             frameTypes={server.configuration.snapshot.frameTypes}
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
@@ -431,7 +435,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
           />
         );
       case 'works':
-        return server.works.kind === 'waiting' ? (
+        // 今のモードが届くまでは、出す操作（上位の役割の操作を出すか）が決まらないので、出さない
+        return server.works.kind === 'waiting' || leftToHost === null ? (
           <Loading what="ワークの一覧" />
         ) : (
           <WorksPage
@@ -441,6 +446,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             loaders={server.works.snapshot.loaders}
             devices={server.works.snapshot.devices}
             designationSource={server.works.snapshot.designationSource}
+            leftToHost={leftToHost}
             permissions={permissions}
             offline={offline}
             onOperate={async (command) => workNotice(await link.operateWorks(command), command.kind)}

@@ -118,6 +118,15 @@ export type CorrectedPlace =
   | { readonly kind: 'loader'; readonly loader: string }
   | { readonly kind: 'device'; readonly device: string; readonly phase: 'processing' | 'finished' };
 
+/**
+ * ワークの搬送が上位と連携しているときに、所在を直すときの所在（ローダーの上か、装置の上）。
+ * レシピを持たないので、加工の段階と終わった工程の数は持たない（docs/domain.md「ワークの段階1で作ったもの」）。
+ */
+export interface CorrectedPlaceOnly {
+  readonly kind: 'loader' | 'device';
+  readonly serialNumber: string;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 function text(value: unknown, what: string): string {
@@ -245,6 +254,7 @@ export type WorkCommand =
   | { readonly kind: 'rename'; readonly work: string; readonly id: string }
   | { readonly kind: 'remove'; readonly work: string }
   | { readonly kind: 'location'; readonly work: string; readonly place: CorrectedPlace; readonly completedSteps: number }
+  | { readonly kind: 'place'; readonly work: string; readonly place: CorrectedPlaceOnly }
   | { readonly kind: 'retryProcessing'; readonly work: string };
 
 const SERVER_RESULTS = [
@@ -270,6 +280,7 @@ const SERVER_RESULTS = [
   'notNeedsCheck',
   'designatedByUpstream',
   'entrySourceNotLoader',
+  'leftToHost',
 ] as const;
 
 /** 操作の結果（サーバーの WorkEndpoints と同じ言葉）。forbidden・notFound・invalid は断られた（403・404・400）、failed は応答がない。 */
@@ -296,6 +307,9 @@ export function workRequest(command: WorkCommand): { readonly path: string; read
             ? { kind: 'loader', serialNumber: command.place.loader, completedSteps: command.completedSteps }
             : { kind: 'device', serialNumber: command.place.device, phase: command.place.phase, completedSteps: command.completedSteps },
       };
+    case 'place':
+      // 上位と連携しているときは、所在だけを送る（加工の段階や終わった工程の数を添えると、サーバーが 400 で断る）
+      return { path: `/works/${segment(command.work)}/location`, body: { kind: command.place.kind, serialNumber: command.place.serialNumber } };
     case 'retryProcessing':
       return { path: `/works/${segment(command.work)}/retry-processing`, body: {} };
     default:
@@ -335,6 +349,8 @@ export function workNotice(result: WorkResult, kind?: WorkCommand['kind']): stri
       return '装置から、加工のリクエストの返事がありませんでした。ワークは要確認のままです。装置を確かめてください。';
     case 'designatedByUpstream':
       return 'この現場では、入庫したワークへの指定は上位システムが行います。画面からは指定できません。';
+    case 'leftToHost':
+      return 'この現場では、その操作は上位システムが行います。画面からはできません（何も変えていません）。表示を確かめてください。';
     case 'notNeedsCheck':
       return 'そのワークは、装置の上で要確認ではないので、出し直せませんでした。表示を確かめてください。';
     case 'notFound':

@@ -406,6 +406,10 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
     return 'notFound';
   }
   const others = world.works.filter((w) => w.id !== command.work);
+  // ワークの搬送が上位と連携しているときは、サーバーと同じく、上位の役割の操作を断る（何も変えない）
+  if (world.hostLink.workMode !== 'notLinked' && (command.kind === 'designate' || command.kind === 'priority' || command.kind === 'retryProcessing')) {
+    return 'leftToHost';
+  }
   switch (command.kind) {
     case 'designate':
       if (work.designation !== null) {
@@ -447,6 +451,16 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
         },
       ];
       return 'corrected';
+    case 'place':
+      // 上位と連携しているときの、所在だけの手直し（装置の上は「加工中」として持つ）
+      if (!isAbnormal(work)) {
+        return 'notAbnormal';
+      }
+      world.works = [
+        ...others,
+        { ...work, location: command.place.kind === 'loader' ? { kind: 'loader', loader: command.place.serialNumber } : { kind: 'device', device: command.place.serialNumber, phase: 'processing' } },
+      ];
+      return 'corrected';
     case 'retryProcessing':
       if (work.location.kind !== 'device' || work.location.phase !== 'needsCheck') {
         return 'notNeedsCheck';
@@ -458,7 +472,13 @@ function operateWorks(world: MockWorld, command: WorkCommand): WorkResult {
   }
 }
 
+/** 上位の役割の設定（レシピ、入庫の指定をするもと）。ワークの搬送が上位と連携しているときは、サーバーと同じく断る。 */
+const HOST_ROLE_SETTINGS: ReadonlySet<ConfigurationCommand['kind']> = new Set(['addRecipe', 'editRecipe', 'deleteRecipe', 'setDesignationSource']);
+
 function operateConfiguration(world: MockWorld, command: ConfigurationCommand): ConfigurationResult {
+  if (world.hostLink.workMode !== 'notLinked' && HOST_ROLE_SETTINGS.has(command.kind)) {
+    return 'leftToHost';
+  }
   const variety = (name: string) => world.varieties.find((v) => v.name === name);
   const varietyInUse = (name: string) => world.consumables.some((c) => c.variety === name) || world.devices.some((d) => (d.setting[name] ?? 0) > 0);
   const panelFree = (panel: string, self: string) =>

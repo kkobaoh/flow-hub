@@ -3,7 +3,7 @@ import type { ServerHandlers } from '../../realtime/link';
 import { agvId } from '../../../features/fleet/agv';
 import { panelId } from '../../../features/routing/model';
 import { createMockLink } from './mockLink';
-import { createMockWorld } from './mockWorld';
+import { createMockWorld, mockHostOf } from './mockWorld';
 
 /** モックのつながりにつなぎ、届いた様子の最後を取り出せるようにする。 */
 function connect(world = createMockWorld()) {
@@ -50,6 +50,40 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(await link.operateWorks({ kind: 'location', work: 'W-0098', place: { kind: 'device', device: 'BB0001', phase: 'finished' }, completedSteps: 2 })).toBe('corrected');
     expect(last('onWorks').works.find((w) => w.id === 'W-0098')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'finished' });
+  });
+
+  it('段階1の見本（ワークの搬送が上位と連携している）は、上位の役割の操作を断り、所在だけの手直しは受ける', async () => {
+    const { link, last } = connect(createMockWorld('stage1'));
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'stage1', consumableMode: 'notLinked', hostConnection: 'connected' });
+    // 段階1のワークは、レシピを持たない
+    expect(last('onWorks').works.map((w) => [w.id, w.designation])).toEqual([
+      ['W-0201', null],
+      ['W-0202', null],
+    ]);
+    expect(last('onWorks').loaders).toEqual(['LD0001']);
+
+    expect(await link.operateWorks({ kind: 'designate', work: 'W-0201', recipe: 'R-STD', size: '12インチ', priority: null })).toBe('leftToHost');
+    expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('leftToHost');
+    expect(await link.operateWorks({ kind: 'retryProcessing', work: 'W-0201' })).toBe('leftToHost');
+    expect(await link.operateConfiguration({ kind: 'deleteRecipe', id: 'R-STD' })).toBe('leftToHost');
+    expect(await link.operateConfiguration({ kind: 'setDesignationSource', source: 'upstream' })).toBe('leftToHost');
+
+    expect(await link.operateWorks({ kind: 'place', work: 'W-0201', place: { kind: 'loader', serialNumber: 'LD0001' } })).toBe('notAbnormal');
+    expect(await link.operateWorks({ kind: 'place', work: 'W-0202', place: { kind: 'device', serialNumber: 'BB0001' } })).toBe('corrected');
+    expect(last('onWorks').works.find((w) => w.id === 'W-0202')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'processing' }); // 装置の上は「加工中」
+  });
+
+  it('上位との通信が切れている見本は、そのことを様子に出す', () => {
+    const { last } = connect(createMockWorld('stage1Disconnected'));
+
+    expect(last('onHostLink').hostConnection).toBe('disconnected');
+  });
+
+  it('見本の世界の上位との連携は、URL の ?host= の文字で選ぶ（知らない文字と、ないときは、連携しない）', () => {
+    expect(mockHostOf('stage1')).toBe('stage1');
+    expect(mockHostOf('stage1Disconnected')).toBe('stage1Disconnected');
+    expect(mockHostOf('stage9')).toBe('notLinked');
+    expect(mockHostOf(null)).toBe('notLinked');
   });
 
   it('運転のスタートと停止は、番号を進めて様子に出る', async () => {

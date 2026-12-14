@@ -61,8 +61,41 @@ export interface MockWorld {
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
 
+/**
+ * 見本の世界の、上位システムとの連携。
+ * - notLinked：ワークも消耗品も連携しない（ふだんの見本）。
+ * - stage1：ワークの搬送が上位と連携している（段階1）。ワークはレシピを持たず、上位の役割の操作は断る。
+ * - stage1Disconnected：段階1で、上位との通信が切れている。
+ */
+export type MockHost = 'notLinked' | 'stage1' | 'stage1Disconnected';
+
+/** 文字（URL の ?host= など）から、見本の世界の上位との連携を決める。知らない文字と、ないときは、連携しない。 */
+export function mockHostOf(value: string | null): MockHost {
+  return value === 'stage1' || value === 'stage1Disconnected' ? value : 'notLinked';
+}
+
 /** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
-export function createMockWorld(): MockWorld {
+export function createMockWorld(host: MockHost = 'notLinked'): MockWorld {
+  const world = createNotLinkedWorld();
+  if (host === 'notLinked') {
+    return world;
+  }
+  // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
+  return {
+    ...world,
+    hostLink: { workMode: 'stage1', consumableMode: 'notLinked', hostConnection: host === 'stage1Disconnected' ? 'disconnected' : 'connected' },
+    devices: world.devices.filter((d) => d.id !== 'CC0001'),
+    loaders: [{ id: 'LD0001', panel: 'SP', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
+    recipes: [],
+    works: [
+      // 上位が、装置の上にあると知らせたワーク（加工中のまま持つ）と、受け渡しの途中で所在がわからなくなったワーク
+      { id: 'W-0201', temporary: false, location: { kind: 'device', device: 'AA0001', phase: 'processing' }, form: 'framed', entrySource: { kind: 'device', serialNumber: 'AA0001' }, designation: null, enteredAt: at(40), waitingSince: at(40) },
+      { id: 'W-0202', temporary: false, location: { kind: 'unknown', reason: 'transferInterrupted' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: at(70), waitingSince: at(15) },
+    ],
+  };
+}
+
+function createNotLinkedWorld(): MockWorld {
   const outlines = Object.fromEntries(sampleEquipment.map((e) => [e.panel, e.outlineMm]));
   const consumables: ConsumableData[] = [
     station('T-0101', 'DR-5'),

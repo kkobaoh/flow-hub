@@ -328,6 +328,7 @@ export type ConfigurationResult =
   | 'kindConflict'
   | 'recipeInvalid'
   | 'usedByWorks'
+  | 'leftToHost'
   | Rejection
   | 'failed';
 
@@ -344,6 +345,7 @@ const SERVER_RESULTS = [
   'kindConflict',
   'recipeInvalid',
   'usedByWorks',
+  'leftToHost',
 ] as const;
 
 const segment = encodeURIComponent;
@@ -465,6 +467,9 @@ export function configurationNotice(command: ConfigurationCommand, result: Confi
       return '消耗品の構成を変更する権限がありません。';
     case 'saved':
       return null;
+    case 'leftToHost':
+      // ワークの搬送が上位と連携しているときに、上位の役割の設定（レシピ、入庫の指定をするもと）を頼んだ（古い画面や競合のとき）
+      return 'この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます。画面からは変えられません（何も変えていません）。表示を確かめてください。';
     case 'alreadyRegistered':
       return command.kind === 'addId'
         ? `${command.id} は、もうほかの品種に対応させてあるか、消耗品の記録にあります。`

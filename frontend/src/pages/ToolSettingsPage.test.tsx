@@ -161,8 +161,10 @@ function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & Ha
     onDeleteRecipe: vi.fn(() => Promise.resolve<string | null>(null)),
   };
   const handlers = { ...created, ...handlerOverrides } as typeof created;
-  const view = render(
+  /** 画面（描き直すときに、変える項目だけを渡す）。 */
+  const page = (more: Partial<ToolSettingsPageProps> = {}) => (
     <ToolSettingsPage
+      workLeftToHost={false}
       processKinds={processKinds}
       kinds={kinds}
       plateTypes={plateTypes}
@@ -183,9 +185,11 @@ function setup(overrides: Partial<Omit<ToolSettingsPageProps, 'onOperate'>> & Ha
       offline={false}
       onOperate={operateWith(handlers, (pageOverrides.varieties as readonly Variety[] | undefined) ?? varieties)}
       {...pageOverrides}
-    />,
+      {...more}
+    />
   );
-  return { ...view, ...handlers };
+  const view = render(page());
+  return { ...view, ...handlers, page };
 }
 
 const byText = (root: Element, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
@@ -230,6 +234,36 @@ describe('ToolSettingsPage（ワークのサイズとフレームの種類）', 
     click(byText(row(container, '標準フレーム'), '消す'));
     await clickAndWait(byText(container.querySelector('[role="alertdialog"]')!, 'フレームの種類を消す'));
     expect(onDeleteFrameType).toHaveBeenCalledWith('標準フレーム');
+  });
+});
+
+describe('ToolSettingsPage（ワークの搬送が上位と連携している。段階1）', () => {
+  const tabLabels = (c: HTMLElement) => [...c.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
+
+  it('レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。ほかのワークの設定のタブは残す', () => {
+    const { container } = setup({ workLeftToHost: true });
+
+    expect(tabLabels(container)).toEqual(['加工の種類', '消耗品の種類', 'プレートの種類', '品種', '装置', 'ステーション', '装置のワーク', 'ローダー', 'ワークのサイズ', 'フレームの種類']);
+    expect(container.textContent).toContain('この現場では、ワークのレシピと、入庫したワークへの指定は、上位システムが受け持ちます（レシピのタブは出しません）。');
+  });
+
+  it('レシピのタブを開いているあいだに、上位に任せることになったら、最初のタブに戻す', () => {
+    const { container, rerender, page } = setup();
+    click(tab(container, 'レシピ'));
+    expect(container.textContent).toContain('入庫したワークに指定するのは');
+
+    rerender(page({ workLeftToHost: true }));
+
+    expect(tabLabels(container)).not.toContain('レシピ');
+    expect(container.textContent).not.toContain('入庫したワークに指定するのは');
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('加工の種類');
+  });
+
+  it('連携しないときは、レシピのタブを出し、上位システムの説明は出さない', () => {
+    const { container } = setup();
+
+    expect(tabLabels(container)).toContain('レシピ');
+    expect(container.textContent).not.toContain('上位システムが受け持ちます');
   });
 });
 

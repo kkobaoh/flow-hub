@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialRoles, type Permission } from '../../features/auth/permissions';
-import { TABS, tabActions } from './tabs';
+import { shownTabs, TABS, tabActions } from './tabs';
 
 const only = (...permissions: Permission[]) => new Set<Permission>(permissions);
 
@@ -19,6 +19,13 @@ describe('TABS（消耗品の構成のタブ）', () => {
       'ワークのサイズ',
       'フレームの種類',
     ]);
+  });
+});
+
+describe('shownTabs（画面に出すタブ）', () => {
+  it('ワークの上位の役割を上位に任せていれば、レシピのタブだけを外す。任せていなければ、すべて出す', () => {
+    expect(shownTabs(false)).toEqual(TABS);
+    expect(shownTabs(true).map(([key]) => key)).toEqual(TABS.map(([key]) => key).filter((key) => key !== 'recipe'));
   });
 });
 

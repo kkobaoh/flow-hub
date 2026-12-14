@@ -18,6 +18,14 @@ export const TABS: readonly (readonly [Tab, string])[] = [
   ['frameType', 'フレームの種類'],
 ];
 
+/** 上位の役割の設定のタブ（ワークの搬送が上位と連携しているときは、出さない。レシピのタブは、レシピと、入庫の指定をするもとの設定）。 */
+const HOST_ROLE_TABS: ReadonlySet<Tab> = new Set(['recipe']);
+
+/** 画面に出すタブ。ワークの上位の役割を上位に任せていれば、上位の役割の設定のタブを外す（docs/domain.md「上位と連携するときの画面」）。 */
+export function shownTabs(workLeftToHost: boolean): readonly (readonly [Tab, string])[] {
+  return workLeftToHost ? TABS.filter(([key]) => !HOST_ROLE_TABS.has(key)) : TABS;
+}
+
 /** タブごとの、加える・変える・消すの権限（ない操作は null）。 */
 const TAB_PERMISSIONS: Readonly<Record<Tab, { readonly add: Permission | null; readonly edit: Permission | null; readonly delete: Permission | null }>> = {
   process: { add: 'processTypeAdd', edit: null, delete: 'processTypeDelete' },
