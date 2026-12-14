@@ -94,6 +94,47 @@ public class ToolPlanningCancelTests
 
     // ---- 取りやめの知らせ ----
 
+    // ---- 割り当て前の取りやめの知らせ（画面で取りやめた、など。この窓口が頼んだ取りやめではない） ----
+
+    private static Task CanceledBeforeAssignmentAsync(ToolPlanningFixture f, TransportId transport, string requester = ConsumablesService.Requester) =>
+        f.Planning.OnTransportCanceledBeforeAssignmentAsync(new TransportCanceledBeforeAssignment(EventMetadata.Start("test", f.Time), transport, requester), None);
+
+    [Fact]
+    public async Task 割り当て前に取りやめたと知らされたら頼んだ搬送の覚えを消し予約を解いて要求を出し直す()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+        var first = Assert.Single(f.Dispatching.Orders).Id; // まだ割り当てていない
+
+        await CanceledBeforeAssignmentAsync(f, first);
+
+        Assert.Equal(2, f.Dispatching.Orders.Count);
+        Assert.Equal(["A-1"], f.Dispatching.Orders[^1].Order.CargoRefs); // 予約を解いたので、また届けられる
+        Assert.Equal([f.Dispatching.Orders[^1].Id], f.Planning.DescribeTransports().Keys); // 取りやめた搬送は、もう覚えていない
+        Assert.Equal(0, f.Dispatching.CancelCalls); // 配車が取りやめたあとなので、配車へは取りやめを頼まない
+    }
+
+    [Fact]
+    public async Task 割り当て前の取りやめの知らせはほかの要求元のものと覚えていない搬送のものと2回目を扱わない()
+    {
+        var f = Setup();
+        AtStation(f, "A-1", VarietyA);
+        await SetAsync(f, (VarietyA, 1));
+        await f.Planning.ReplanAsync(None);
+        var first = Assert.Single(f.Dispatching.Orders).Id;
+
+        await CanceledBeforeAssignmentAsync(f, first, requester: "work"); // ほかの要求元（搬送の番号は、たまたま同じ）
+        await CanceledBeforeAssignmentAsync(f, new TransportId(999)); // この窓口が取りやめを頼んで、もう覚えを消した搬送など
+        Assert.Single(f.Dispatching.Orders);
+        Assert.Equal([first], f.Planning.DescribeTransports().Keys);
+
+        await CanceledBeforeAssignmentAsync(f, first);
+        await CanceledBeforeAssignmentAsync(f, first); // 同じ知らせが、もう一度届いた
+        Assert.Equal(2, f.Dispatching.Orders.Count); // 出し直すのは1回だけ
+    }
+
     [Fact]
     public async Task 何も積まずに取りやめたら予約を解いて要求を出し直す()
     {

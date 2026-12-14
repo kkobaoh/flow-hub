@@ -101,6 +101,10 @@ internal sealed class TripBook
     /// <summary>その搬送で積んだものに、まだ完了していない要求（AGV 自身を搬送元にしたもの）があるか。</summary>
     public bool HasCarriedTripFor(TransportId loadedBy) => _carriedTrips.Values.Any(trip => trip.LoadedBy == loadedBy);
 
+    /// <summary>その搬送を、頼んだ搬送として覚えているか（届ける・回収する要求、プレートの搬送、AGV 自身を搬送元にした要求のどれか）。</summary>
+    public bool Knows(TransportId transport) =>
+        _requests.ContainsKey(transport) || _plateTrips.ContainsKey(transport) || _plateRecoveries.ContainsKey(transport) || _carriedTrips.ContainsKey(transport);
+
     /// <summary>その消耗品が入っている、届ける・回収する要求。なければ null。</summary>
     public (TransportId Transport, Trip Trip)? RequestContaining(ConsumableId id) =>
         _requests.FirstOrDefault(pair => pair.Value.Cargo.Contains(id)) is { Value: not null } found ? (found.Key, found.Value) : null;

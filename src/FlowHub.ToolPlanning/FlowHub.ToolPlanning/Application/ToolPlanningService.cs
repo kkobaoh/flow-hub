@@ -601,6 +601,44 @@ public sealed class ToolPlanningService(
     }
 
     /// <summary>
+    /// 配車から、割り当て前の搬送を取りやめたと知らされた（画面で取りやめた、など。AGV は、まだ積んでいない）。消耗品の搬送でなければ扱わない。
+    /// 頼んだ搬送の覚えを消して予約を解き、判断をやり直す（割り当てたあとに、何も積まずに取りやめたときと同じ。停止中はやり直さない）。
+    /// この窓口が取りやめを頼んで、もう覚えを消した搬送と、同じ知らせがもう一度届いたときは、何もしない。
+    /// </summary>
+    internal async Task OnTransportCanceledBeforeAssignmentAsync(TransportCanceledBeforeAssignment canceled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(canceled);
+        if (canceled.Requester != ConsumablesTransports.Requester)
+        {
+            return;
+        }
+
+        await LockedAsync(async work =>
+        {
+            if (!_trips.Knows(canceled.Transport))
+            {
+                return;
+            }
+
+            var cancellation = _trips.Cancel(canceled.Transport, loaded: false);
+            consumables.ReleaseReservations(cancellation.Released);
+
+            // プレートを届ける搬送と、プレートを回収する搬送は、また頼む（積む前に取りやめたときと同じ）
+            if (cancellation.PlateToRedeliver is { } plate)
+            {
+                consumables.NotePlateDeliveryCanceled(plate);
+            }
+
+            if (cancellation.PlateRecoveryToRetry is { } recovery)
+            {
+                consumables.NotePlateRecoveryCanceled(recovery.Device, recovery.Place);
+            }
+
+            await ReplanCoreAsync(work, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// ロックを取って処理し、ロックを外してから、処理の中でためた外部への通信を送る（ロックを持ったまま通信を待たないため）。
     /// 処理が途中で失敗しても、ためた通信は送る（消耗品の管理は、もう頼んだものとして状態を進めているため）。
     /// 届ける往復は、そのあとでステーションに出す消耗品を頼み、返るのを待って（決まった時間まで）、もう一度ロックを取ってから、

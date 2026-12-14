@@ -284,6 +284,34 @@ public sealed class FlowHubSystemConsumableTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 割り当て前の消耗品の搬送を画面で取りやめたら搬送計画は頼んだ搬送の覚えを消して予約を解き頼み直す()
+    {
+        await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
+        await SeedConsumablesAsync();
+        var system = await StartAsync();
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        system.Consumables.RegisterConsumable(new ConsumableId("T-1"), new VarietyId("DR-5"), ConsumableKind.GrinderWheel, ConsumableCondition.New, new AtStation(new StationSerialNumber("ST0001")));
+        Assert.Equal((HttpStatusCode.OK, "saved"), await OperateAsync(client, "/devices/AA0001/stocker-setting", """{ "counts": [{ "variety": "DR-5", "count": 1 }] }"""));
+
+        // スタートにすると、搬送計画が、足りない DR-5 を届ける搬送を頼む。AGV がいないので、割り当て待ちのまま
+        using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.ToolPlanning.DescribeTransports().Count == 1), "搬送計画が、消耗品の搬送を頼んでいません。");
+        var transport = Assert.Single(system.Dispatching.ListTransports());
+        Assert.IsType<WaitingForAgv>(transport.Progress);
+        Assert.Equal([transport.Transport], system.ToolPlanning.DescribeTransports().Keys);
+
+        var canceled = await OperateAsync(client, $"/transports/{transport.Transport.Value}/cancel", "{}");
+
+        // 取りやめた搬送の覚えを持ち続けない。予約を解くので、割り当てたあとの取りやめと同じく、判断し直して頼み直す（覚えている搬送は、配車にある搬送だけ）
+        Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
+        Assert.True(
+            await TestWait.EventuallyAsync(() => !system.ToolPlanning.DescribeTransports().ContainsKey(transport.Transport) && system.ToolPlanning.DescribeTransports().Count == 1),
+            $"搬送計画が、取りやめた搬送 #{transport.Transport} の覚えを持ち続けています（覚えている搬送：{string.Join("、", system.ToolPlanning.DescribeTransports().Keys)}）。");
+        Assert.Equal(system.Dispatching.ListTransports().Where(t => t.Progress is WaitingForAgv).Select(t => t.Transport), system.ToolPlanning.DescribeTransports().Keys);
+    }
+
+    [Fact]
     public async Task 在庫を手入力で登録し直し消す()
     {
         await SeedAsync(trafficAgvs: [], dispatchingAgvs: []);
