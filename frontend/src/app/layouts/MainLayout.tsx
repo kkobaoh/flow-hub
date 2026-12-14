@@ -5,6 +5,7 @@ import type { SnapshotKind } from '../realtime/link';
 import { MessageRail, MessageTab, type Message } from '../../features/alarm/MessageRail';
 import type { Permissions } from '../../features/auth/permissions';
 import type { ScreenKey } from '../screens';
+import type { HostLinkIndicator } from '../../features/system/hostLink';
 import { clickedInside } from '../../shared/utils/outside';
 
 export interface MainLayoutProps {
@@ -22,6 +23,8 @@ export interface MainLayoutProps {
   readonly onLogout: () => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類。 */
   readonly unreadable?: readonly SnapshotKind[];
+  /** 上位システムとの連携（今のモードと、上位との通信の様子）。届くまでは、わからない。 */
+  readonly hostLink?: HostLinkIndicator;
   /** 見出しの右に置くもの（「〜を加える」のボタンなど）。 */
   readonly actions?: ReactNode;
   readonly children: ReactNode;
@@ -59,6 +62,7 @@ export function MainLayout(props: MainLayoutProps) {
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
         unreadable={props.unreadable ?? []}
+        {...(props.hostLink === undefined ? {} : { hostLink: props.hostLink })}
       />
       <main className="mx-auto box-border flex w-full max-w-[1200px] flex-col gap-4 px-4 pt-6 pb-12 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

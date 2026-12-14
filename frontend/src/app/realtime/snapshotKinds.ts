@@ -8,6 +8,7 @@ import { parseFleet, type FleetSnapshot } from '../../features/fleet/api/fleetSn
 import { parseWorks, type WorksSnapshot } from '../../features/work/api/worksSnapshot';
 import { parseMessages, type MessagesSnapshot } from '../../features/alarm/api/messages';
 import { parseSystemStatus, type SystemStatusSnapshot } from '../../features/system/systemStatus';
+import { parseHostLink, type HostLinkSnapshot } from '../../features/system/hostLink';
 
 /**
  * サーバーから届く様子の種類と、その画面の型。
@@ -15,6 +16,7 @@ import { parseSystemStatus, type SystemStatusSnapshot } from '../../features/sys
  */
 export interface SnapshotTypes {
   readonly systemStatus: SystemStatusSnapshot;
+  readonly hostLink: HostLinkSnapshot;
   readonly agvs: AgvsSnapshot;
   readonly messages: MessagesSnapshot;
   readonly map: MapSnapshot;
@@ -46,6 +48,7 @@ export interface SnapshotKindEntry<T> {
  */
 export const SNAPSHOT_KINDS: { readonly [K in SnapshotKind]: SnapshotKindEntry<SnapshotTypes[K]> } = {
   systemStatus: { parse: parseSystemStatus, label: '運転状態', description: '運転状態の様子' },
+  hostLink: { parse: parseHostLink, label: '上位との連携', description: '上位システムとの連携の様子' },
   agvs: { parse: parseAgvs, label: 'AGV', description: 'AGV の様子' },
   messages: { parse: parseMessages, label: 'メッセージ', description: 'メッセージの様子' },
   map: { parse: parseMap, label: 'マップ', description: 'マップの様子' },

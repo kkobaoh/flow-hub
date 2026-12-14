@@ -24,7 +24,11 @@ const emitterName = (kind: SnapshotKind) => `emit${handlerName(kind).slice('on'.
 /** つないだときに、すぐ送る様子（運転状態だけは status の名前。ServerView と同じ）。 */
 type InitialSnapshots = { readonly status?: SystemStatusSnapshot } & { readonly [K in Exclude<SnapshotKind, 'systemStatus'>]?: SnapshotTypes[K] };
 
-const initialOf = (initial: InitialSnapshots, kind: SnapshotKind): SnapshotTypes[SnapshotKind] | undefined => (kind === 'systemStatus' ? initial.status : initial[kind]);
+/** 上位と連携していないサーバーの様子（つないだときに送るものに hostLink がなければ、これを送る）。 */
+const NOT_LINKED: SnapshotTypes['hostLink'] = { version: 1, workMode: 'notLinked', consumableMode: 'notLinked', hostConnection: 'notLinked' };
+
+const initialOf = (initial: InitialSnapshots, kind: SnapshotKind): SnapshotTypes[SnapshotKind] | undefined =>
+  kind === 'systemStatus' ? initial.status : kind === 'hostLink' ? (initial.hostLink ?? NOT_LINKED) : initial[kind];
 
 /** テストと Storybook で使う、偽物のつながり。届くものを手で送り、送られた操作を覚える。 */
 export interface FakeLink extends ServerLink, SnapshotEmitters {
@@ -106,6 +110,7 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
 /**
  * 偽物のつながりを作る。
  * @param initial つないだときに、すぐ送るもの（Storybook で、つながった形を見るため）。
+ *   上位との連携（hostLink）は、渡さなければ「連携していない」を送る（本物のサーバーは、つないだときに必ず送るため）。
  */
 export function createFakeLink(initial?: { readonly connection: ConnectionState } & InitialSnapshots): FakeLink {
   let handlers: ServerHandlers | null = null;

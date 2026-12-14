@@ -15,6 +15,7 @@ import type { MockWorld } from './mockWorld';
 export function snapshotsOf(world: MockWorld, version: number): { readonly [K in SnapshotKind]: unknown } {
   return {
     systemStatus: { version, state: world.running ? 'started' : 'stopped' },
+    hostLink: { version, ...world.hostLink },
     agvs: { version, agvs: world.agvs.map(agvJson) },
     messages: {
       version,

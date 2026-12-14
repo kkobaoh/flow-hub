@@ -6,11 +6,12 @@ import { createMockLink } from './mockLink';
 import { createMockWorld } from './mockWorld';
 
 /** モックのつながりにつなぎ、届いた様子の最後を取り出せるようにする。 */
-function connect() {
-  const link = createMockLink();
+function connect(world = createMockWorld()) {
+  const link = createMockLink(world);
   const handlers = {
     onConnection: vi.fn(),
     onSystemStatus: vi.fn(),
+    onHostLink: vi.fn(),
     onAgvs: vi.fn(),
     onMessages: vi.fn(),
     onMap: vi.fn(),
@@ -33,6 +34,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(handlers.onConnection).toHaveBeenCalledWith('connected');
     expect(last('onSystemStatus').state).toBe('stopped');
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'notLinked', consumableMode: 'notLinked', hostConnection: 'notLinked' }); // 見本は、上位と連携しない
     expect(last('onMap').layout.panels.length).toBeGreaterThan(0);
     expect(last('onMap').equipment.map((e) => e.id)).toEqual(['ST0001', 'AA0001', 'BB0001', 'CC0001']);
     expect(last('onFleet').entries.map((e) => e.id)).toEqual(['AG0001', 'AG0002', 'AG0003']);

@@ -19,6 +19,7 @@ import type { ConnectionState, ServerLink } from './realtime/link';
 import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult } from '../features/fleet/api/agvCommands';
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
+import { hostLinkIndicator } from '../features/system/hostLink';
 import { useServer } from './realtime/useServer';
 import { holdsCarrierHeight, type MapLayout } from '../features/routing/model';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
@@ -115,6 +116,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   const user = { name: lastAccount?.userId ?? '－', role: lastAccount?.roleName ?? '－', visible };
   const permissions = account?.permissions ?? noPermissions;
   const run = runIndicator(server.status);
+  // 上位システムとの連携（今のモードと、上位との通信の様子）。画面の頭に出す
+  const hostLink = useMemo(() => hostLinkIndicator(server.hostLink), [server.hostLink]);
   const [sending, setSending] = useState(false);
   // メッセージは、サーバーに残しているものと、その画面だけの知らせ（操作が届かなかった、など）を混ぜて出す
   const [localMessages, setLocalMessages] = useState<readonly LocalMessage[]>([]);
@@ -294,6 +297,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
     onChangePassword: () => window.location.assign('/login?change-password'),
     onLogout: logout,
     unreadable: server.unreadable,
+    hostLink,
   };
 
   const content = (r: Route): ReactNode => {

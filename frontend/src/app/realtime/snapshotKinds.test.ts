@@ -12,13 +12,14 @@ afterEach(() => {
 });
 
 describe('SNAPSHOT_KINDS（様子の種類の表）', () => {
-  it('サーバーが送る10種類の名前を、届く順に持つ', () => {
-    expect(snapshotKinds).toEqual(['systemStatus', 'agvs', 'messages', 'map', 'equipment', 'transports', 'consumables', 'fleet', 'configuration', 'works']);
+  it('サーバーが送る11種類の名前を、届く順に持つ', () => {
+    expect(snapshotKinds).toEqual(['systemStatus', 'hostLink', 'agvs', 'messages', 'map', 'equipment', 'transports', 'consumables', 'fleet', 'configuration', 'works']);
   });
 
   it('種類ごとに、画面に出す名前を持つ', () => {
     expect(snapshotKinds.map((kind) => SNAPSHOT_KINDS[kind].label)).toEqual([
       '運転状態',
+      '上位との連携',
       'AGV',
       'メッセージ',
       'マップ',

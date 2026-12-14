@@ -22,6 +22,38 @@ function q<T extends Element = HTMLElement>(root: ParentNode, selector: string):
 
 const menuButton = (c: HTMLElement) => q<HTMLButtonElement>(c, 'button[aria-controls="main-menu"]');
 
+describe('AppHeader（上位との連携）', () => {
+  const hostLink = (c: HTMLElement) => c.querySelector('[data-host-link]');
+  const alert = (c: HTMLElement) => c.querySelector('[role="alert"]');
+
+  it('届くまでと、ワークも消耗品も連携しないときは、モードを出さない（今までと同じ見た目）', () => {
+    const { container, rerender } = render(<AppHeader {...base} />);
+    expect(hostLink(container)).toBeNull();
+
+    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'notLinked', consumable: 'notLinked', connection: 'notLinked' }} />);
+    expect(hostLink(container)).toBeNull();
+    expect(alert(container)).toBeNull();
+  });
+
+  it('上位と連携していれば、ワークと消耗品それぞれの、今のモードを出す', () => {
+    const { container } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'connected' }} />);
+
+    expect([...hostLink(container)!.children].map((e) => e.textContent)).toEqual(['ワーク：上位と連携（段階1）', '消耗品：連携しない']);
+    expect(alert(container)).toBeNull();
+  });
+
+  it('上位との通信が切れているあいだは、そのことを帯のすぐ下に目立つ形で出す', () => {
+    const { container, rerender } = render(<AppHeader {...base} hostLink={{ kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'disconnected' }} />);
+
+    expect(alert(container)?.textContent).toBe(
+      '上位システムとの通信が切れています。受けた搬送は最後まで運び、報告はためておいて、つながったら送ります。つながるまで、上位システムからの新しい搬送の頼みは届きません。',
+    );
+
+    rerender(<AppHeader {...base} hostLink={{ kind: 'known', work: 'stage1', consumable: 'notLinked', connection: 'connected' }} />);
+    expect(alert(container)).toBeNull(); // 戻ったら消す
+  });
+});
+
 describe('AppHeader', () => {
   it('システムの名前と、運転状態を出す', () => {
     const { container, rerender } = render(<AppHeader {...base} />);

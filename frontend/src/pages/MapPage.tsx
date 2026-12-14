@@ -48,6 +48,8 @@ export interface MapPageProps {
   readonly onLogout: () => void;
   /** 形が正しくなくて使えず、最新ではない様子の種類。 */
   readonly unreadable?: readonly SnapshotKind[];
+  /** 上位システムとの連携（今のモードと、上位との通信の様子）。届くまでは、わからない。 */
+  readonly hostLink?: import('../features/system/hostLink').HostLinkIndicator;
   readonly onStart: () => void;
   readonly onStop: () => void;
   readonly onMarkAllSeen: () => void;
@@ -165,6 +167,7 @@ export function MapPage(props: MapPageProps) {
         onChangePassword={props.onChangePassword}
         onLogout={props.onLogout}
         unreadable={props.unreadable ?? []}
+        {...(props.hostLink === undefined ? {} : { hostLink: props.hostLink })}
       />
       <main className="flex min-h-0 flex-1">
         <section aria-label="マップ" className="relative min-h-[420px] min-w-0 flex-1 bg-floor">
