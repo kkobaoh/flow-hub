@@ -61,6 +61,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
   - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
 - モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
   - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
+  - はじめの見本は、上位システムと連携しない現場です。URL に `?host=stage1` を付けると、ワークの搬送が上位と連携している現場（段階1。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る）、`?host=stage1Disconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=stage1#/works`）。
   - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
 - モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
 - `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
@@ -136,18 +137,19 @@ flowchart LR
 | `shared/` | 業務に関わらない部品。`api/`（CSRF のトークンを付けて送る `postCommand.ts`、ログインが切れたのを見張る `screenSession.ts`）、`components/`（`FormDialog`、`ConfirmDialog`、`Choice`、`TextField`、`RowActions`）、`realtime/versioned.ts`（番号つきの様子）、`utils/`。 | `features/`（参照しません） |
 | `testing/` | テストと Storybook の道具（`render.tsx`、`fakeLink.ts`、`setup.ts`）。 | － |
 
-- `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態、`auth` と `user-management`：利用者とロール）。
+- `features/` の中の業務の名前は、サーバーのコンテキストとおおよそ対応します（`dispatch`：配車、`fleet`：AGV、`routing`：マップ、`tool`：消耗品と構成、`work`：ワーク、`alarm`：メッセージ、`system`：運転状態と上位システムとの連携、`auth` と `user-management`：利用者とロール）。
 - 例外が1つあります。マップの画面（`pages/MapPage.tsx`）は、マップを画面いっぱいに描くので、`MainLayout` を使わず、`app/layouts/AppHeader` を自分で並べます。
 
 #### 様子の受け方
 
-サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 10 個です（`SnapshotKind`）。
+サーバーは、様子を **種類ごとの丸ごと（スナップショット）** で送ります。種類は 11 個です（`SnapshotKind`）。
 
 種類は、`app/realtime/snapshotKinds.ts` の **表（`SNAPSHOT_KINDS`）1つ** にまとめています。種類ごとに、読み方（`parse…`）、画面に出す名前（「最新ではない」の知らせ）、ログに出す名前を持ちます。受け取り（`signalRLink`、モック）、持ち方（`useServer`）、知らせ（`StaleNotice`）、偽物のつながり（`createFakeLink` の `emit…`）は、この表を回します。種類を足すときは、表と `SnapshotTypes` に1行ずつ足し、`ServerView` を使う画面を直します。受け取り口の名前は、種類の名前から決まります（`agvs` なら `onAgvs`。`ServerView` では、運転状態だけ `status` の名前で持ちます）。
 
 | 種類 | 中身 | 読み方（`features/`） | 主に使う画面 |
 | --- | --- | --- | --- |
 | `systemStatus` | 運転状態 | `system/systemStatus.ts` | 上の帯、運転の切り替え |
+| `hostLink` | 上位システムとの連携（ワークと消耗品それぞれの今のモード、上位との通信が切れているか） | `system/hostLink.ts` | 上の帯、ワーク、消耗品の構成 |
 | `agvs` | AGV の位置、状態、充電しているか、搬送、待っているわけ | `fleet/api/agvSnapshots.ts` | マップ |
 | `messages` | 画面のメッセージ | `alarm/api/messages.ts` | メッセージの列 |
 | `map` | 公開中のマップと、装置・ステーションの外形 | `routing/api/mapSnapshot.ts` | マップ |
@@ -193,11 +195,11 @@ flowchart LR
 
 | ファイル | 受け持つこと |
 | --- | --- |
-| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本。運転状態、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
+| `mockWorld.ts` | 画面の中だけの世界（`MockWorld`）と、はじめの見本（`createMockWorld`。引数で、上位と連携しない・段階1・段階1で通信が切れている、を選ぶ）。運転状態、上位システムとの連携、マップと下書き、AGV、消耗品、搬送、メッセージ、消耗品の構成、ワークの設定、ワークを持ちます。 |
 | `mockLink.ts` | `ServerLink` の実装。操作を受けると世界を変え（`operateWorks`、`operateConfiguration` など、操作の `kind` ごとの `switch`）、受け付けたら **すべての種類の様子を、番号を1つ進めて送り直します**（`publish`）。送るときは、本物と同じ `deliverSnapshot` で、種類ごとの `parse…` に通します。 |
 | `mockSnapshots.ts` | 世界から、**サーバーと同じ形の様子の JSON** を作る関数（`snapshotsOf`。項目の名前はサーバーと同じ `serialNumber` など、日時は文字列）。 |
 | `mockIdentity.ts` | `IdentityClient` の実装。管理者 `admin01` としてログインしたことにし、ユーザーとロールを画面の中だけで持ちます。 |
-| `mockServices.ts` | 上の部品をまとめて、`AppServices` にします。 |
+| `mockServices.ts` | 上の部品をまとめて、`AppServices` にします。URL の `?host=` を読んで、見本の世界の上位との連携を選びます。 |
 
 - モックが送る様子は、**サーバーと同じ形の JSON** で、本物と同じく `parse…` を通してから画面へ渡します（文字にして読み直すので、日時などもただの JSON になります）。このため、モックと本物で、様子の読み方はずれません。ただし、JSON の形は `parse…` に合わせて書いているので、サーバーの JSON の形と `parse…` の食い違いは、本物の Api とつなぐ E2E（`e2e/`）と、`parse…` のテストで確かめます。
 - 世界（`mockWorld.ts`）の中は、操作で変えやすいように、画面の型（`AgvWire`、`TransportData`、`WorkView` など）で持ちます。JSON にするのは送るときだけです。
@@ -241,15 +243,15 @@ flowchart LR
         U8(["搬送を取りやめる・やり直す・<br/>許可を頼み直す"])
         U9(["段取り替えをする（ストッカーの設定）"])
         U10(["消耗品を出庫する・要確認を直す・<br/>指名する・指名を取り消す・<br/>補充の待ちを 0 に戻す"])
-        U11(["入庫したワークに指定する・優先度を変える"])
-        U12(["ワークを手直しする（仮の ID を直す、所在を直す、<br/>取り除いた、加工のリクエストを出し直す）"])
+        U11(["入庫したワークに指定する・優先度を変える<br/>（ワークが上位と連携していれば、出さない）"])
+        U12(["ワークを手直しする（仮の ID を直す、所在を直す、<br/>取り除いた、加工のリクエストを出し直す。<br/>上位と連携していれば、出し直しは出さない）"])
         U13(["AGV をオートと割り当て停止に切り替える"])
         U14(["AGV を操作する（マニュアル・ロック・切り離し、<br/>アラームクリア、位置リセット、マニュアル操作）"])
         U15(["在庫を手入力で登録する・直す・消す、<br/>置き場所の確かめてくださいを解く"])
         U16(["マップを編集・検証・公開する、<br/>キャリアの高さを入れる"])
         U17(["AGV と AGV の種類を登録する"])
         U18(["消耗品の構成を編集する（加工の種類、消耗品の種類、<br/>プレートの種類、品種、装置、ステーション）"])
-        U19(["ワークの設定を編集する（装置のワーク、ローダー、<br/>レシピ、ワークのサイズ、フレームの種類）"])
+        U19(["ワークの設定を編集する（装置のワーク、ローダー、<br/>レシピ、ワークのサイズ、フレームの種類。<br/>ワークが上位と連携していれば、レシピは出さない）"])
         U20(["ユーザーとロールを管理する"])
     end
 
@@ -280,6 +282,12 @@ flowchart LR
 - ワークの画面（`WorksPage`。画面のキーは `works`、パーミッションは `viewWorks`）は、ワークの一覧と操作を受け持ちます。ワークの設定は、消耗品の構成の画面（`ToolSettingsPage`）のタブ（装置のワーク、ローダー、レシピ、ワークのサイズ、フレームの種類）で編集します。
 - 消耗品の構成の画面は、タブを選ぶことと、送っている途中か・断られた理由を持つだけです。タブの中身（表とダイアログ）は、`pages/tool-settings/` のタブごとの部品（`ProcessTab`、`KindTab`、`PlateTab`、`VarietyTab`、`DeviceTab`、`StationTab`、`DeviceWorkTab`、`LoaderTab`、`RecipeTab`、名前だけを登録する `NamesTab`）にあります。操作は、どのタブも `ConfigurationCommand` を1つの引数 `onOperate` で送ります（`App` は `operateConfiguration` をそのまま渡す）。
 - 入庫したワークへの指定を上位システムが行う現場（ワークの設定の `workDesignationSource` が `upstream`）では、画面に「指定する」を出しません。
+- **上位システムと連携するとき**（docs/domain.md「上位と連携するときの画面」。様子 `hostLink`。読み方と判定は `features/system/hostLink.ts`）
+  - 上の帯（`AppHeader`）に、今のモードを「ワーク：上位と連携（段階1）」「消耗品：連携しない」のように出します。ワークも消耗品も連携しないときは、何も足しません。上位との通信が切れているあいだは、帯のすぐ下に赤い知らせを出します。
+  - ワークの搬送が上位と連携しているとき（段階1・段階2。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
+  - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
+  - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
+  - 消耗品の画面の出し分けは、まだありません（消耗品の段階1を作るとき）。
 - 最初の管理者を作る画面（`/setup`）は、設置先のパスワードで入ります。ロールとは別です。
 
 #### 権限の扱い
@@ -321,7 +329,7 @@ classDiagram
     }
     class ServerHandlers {
         onConnection
-        onSystemStatus・onAgvs・onMessages・onMap・
+        onSystemStatus・onHostLink・onAgvs・onMessages・onMap・
         onEquipment・onTransports・onConsumables・
         onFleet・onConfiguration・onWorks
         onUnreadable
@@ -329,7 +337,7 @@ classDiagram
     class ServerView {
         <<useServer が持つ様子>>
         ConnectionState つながり
-        SnapshotView 種類ごとの様子（10 種類）
+        SnapshotView 種類ごとの様子（11 種類）
         SnapshotKind[] 最新ではない種類
     }
     class SnapshotView {
@@ -368,7 +376,14 @@ classDiagram
     class WorkCommand {
         <<kind で分ける>>
         designate・priority・rename・
-        remove・location・retryProcessing
+        remove・location・place（上位と連携して
+        いるときの、所在だけの手直し）・retryProcessing
+    }
+    class HostLinkSnapshot {
+        workMode・consumableMode
+        （notLinked・stage1・stage2）
+        hostConnection
+        （notLinked・connected・disconnected）
     }
     class ConfigurationSnapshot {
         加工の種類・消耗品の種類・プレートの種類・
@@ -396,6 +411,7 @@ classDiagram
     SnapshotView ..> ConfigurationSnapshot : parseConfiguration
     WorksSnapshot "1" *-- "*" WorkView
     WorkCommand ..> ServerLink : operateWorks
+    SnapshotView ..> HostLinkSnapshot : parseHostLink
     Route ..> Account : 開けるかを pagePermission で確かめる
 ```
 
