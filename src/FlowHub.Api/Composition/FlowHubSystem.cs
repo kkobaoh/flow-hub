@@ -166,6 +166,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         Task Initialize(DbContext context, CancellationToken token) => Databases.InitializeAsync(context, database, token);
 
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
+        // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「連携しない」では動かさない）
+        var hostLink = HostLinkModeCheck.Require(settings.WorkHostLink, settings.ConsumableHostLink, logger);
         var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
         var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
         if (!setupComplete && !settings.HasSetupPassword)
