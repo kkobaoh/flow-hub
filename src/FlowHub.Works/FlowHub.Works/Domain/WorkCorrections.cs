@@ -27,7 +27,7 @@ internal static class WorkCorrections
             return (LocationCorrectionResult.WorkNotFound, default);
         }
 
-        if (work.Location is not (WorkLocationUnknown or InAgv or OnDevice { Phase: DeviceWorkPhase.NeedsCheck }))
+        if (!IsAbnormal(work.Location))
         {
             return (LocationCorrectionResult.NotAbnormal, default);
         }
@@ -87,4 +87,48 @@ internal static class WorkCorrections
             Notices = [new LedgerNotice.WaitingChanged($"work:{work}")],
         };
     }
+
+    /// <summary>
+    /// 異常のワークの所在だけを直す（上位の頼みで運ぶワーク。レシピを持たないので、進み具合は見ず、変えない。docs/domain.md「ワークの段階1で作ったもの」）。
+    /// 直せるのは、<see cref="Check"/> と同じく、異常のワーク（所在不明、AGV の中、装置の上で要確認）だけ。相手には、ワークの設定があること。
+    /// 所在は、ローダーの上か、装置の上で加工中（加工の段階は知らないので、上位の頼みで降ろしたときと同じに持つ）。
+    /// 形は、次に運ぶときの搬送元の形に合わせる（装置は出す形、ローダーは入庫する形）。待ち始めた時刻を今にし、予約を解く。
+    /// </summary>
+    public static LedgerDecision<LocationCorrectionResult> CorrectPlace(
+        WorkLedgerSnapshot current, WorkId work, WorkAcceptor place, WorkSettingsView settings, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (current.Find(work) is not { } record)
+        {
+            return LedgerDecision.Unchanged(LocationCorrectionResult.WorkNotFound, current);
+        }
+
+        if (!IsAbnormal(record.Location))
+        {
+            return LedgerDecision.Unchanged(LocationCorrectionResult.NotAbnormal, current);
+        }
+
+        (WorkLocation Location, WorkForm Form)? target = place switch
+        {
+            LoaderAcceptor { SerialNumber: var loader } => settings.Loaders.TryGetValue(loader, out var setting) ? (new OnLoader(loader), setting.Input) : null,
+            DeviceAcceptor { SerialNumber: var device } => settings.Devices.TryGetValue(device, out var setting) ? (new OnDevice(device, DeviceWorkPhase.Processing), setting.Output) : null,
+            _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、受け入れる相手です。"),
+        };
+        if (target is not var (location, form))
+        {
+            return LedgerDecision.Unchanged(LocationCorrectionResult.PlaceNotConfigured, current);
+        }
+
+        var corrected = record with { Location = location, Form = form, WaitingSince = now };
+        return new LedgerDecision<LocationCorrectionResult>(LocationCorrectionResult.Corrected, current.Replace(corrected).ReleasingReservationOf(work).Sorted())
+        {
+            Writes = [new LedgerWrite.SaveWork(corrected)],
+            Notices = [new LedgerNotice.WaitingChanged($"work:{work}")],
+        };
+    }
+
+    /// <summary>手直しできる、異常の所在か（所在不明、AGV の中、装置の上で要確認）。</summary>
+    private static bool IsAbnormal(WorkLocation location) => location is WorkLocationUnknown or InAgv or OnDevice { Phase: DeviceWorkPhase.NeedsCheck };
 }

@@ -234,6 +234,9 @@ internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger) : IWorkLedger
     public Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken) =>
         ledger.CorrectLocationAsync(work, location, completedSteps, cancellationToken);
 
+    public Task<LocationCorrectionResult> CorrectPlaceAsync(WorkId work, WorkAcceptor place, CancellationToken cancellationToken) =>
+        ledger.CorrectPlaceAsync(work, place, cancellationToken);
+
     public IReadOnlyList<AcceptanceSignal> Acceptances() => ledger.Acceptances();
 
     public IReadOnlyList<WorkReservation> Reservations() => ledger.Reservations();

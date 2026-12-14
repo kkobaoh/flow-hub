@@ -335,6 +335,40 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 段階1のワークも画面から所在を手直しでき所在の変化を上位へ報告する()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1");
+        var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        Assert.IsType<HostRequestAccepted>(await host.RequestTransportAsync(FromLoader(C1), Token));
+        var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
+        var number = Assert.Single(system.WorkLedger.Works()).Number;
+
+        // ローダーの上（異常でない）は、直せない
+        var notAbnormal = await OperateAsync(client, "/works/W-1/location", """{ "kind": "device", "serialNumber": "AA0001" }""");
+
+        // 積んだ（AGV の中）ところで、人が現物を確かめて、装置の上に直す
+        await system.Events.PublishAsync(
+            new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is InAgv));
+        var withSteps = await OperateAsync(client, "/works/W-1/location", """{ "kind": "device", "serialNumber": "AA0001", "phase": "finished", "completedSteps": 1 }""");
+        var unknownPlace = await OperateAsync(client, "/works/W-1/location", """{ "kind": "device", "serialNumber": "AA0009" }""");
+        var corrected = await OperateAsync(client, "/works/W-1/location", """{ "kind": "device", "serialNumber": "AA0001" }""");
+
+        Assert.Equal((HttpStatusCode.OK, "notAbnormal"), notAbnormal);
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid"), withSteps); // 工程の進み具合は、持たせない
+        Assert.Equal((HttpStatusCode.OK, "placeNotConfigured"), unknownPlace);
+        Assert.Equal((HttpStatusCode.OK, "corrected"), corrected);
+        var work = Assert.Single(system.WorkLedger.Works());
+        Assert.Equal((new OnDevice(Aa1, DeviceWorkPhase.Processing), WorkForm.Framed), (work.Location, work.Form)); // 加工の段階は知らないので、加工中。形は、装置の出す形
+        Assert.True(await TestWait.EventuallyAsync(() => host.Received.Any(r => r.Content == new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))))),
+            "手直しした所在の変化が、上位へ届いていません。");
+    }
+
+    [Fact]
     public async Task 上位はHTTPの窓口からキーを付けて搬送を頼み問い合わせ取りやめられる()
     {
         await SeedSiteAsync();

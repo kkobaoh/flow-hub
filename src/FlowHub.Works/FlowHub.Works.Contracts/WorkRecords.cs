@@ -601,6 +601,18 @@ public interface IWorkLedger
     /// <exception cref="ArgumentException">ほかの所在（要確認、AGV の中、所在不明）を渡したとき。</exception>
     Task<LocationCorrectionResult> CorrectLocationAsync(WorkId work, WorkLocation location, int completedSteps, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// 異常のワーク（所在不明、AGV の中、装置の上で要確認）の所在だけを、人が直す（上位の頼みで運ぶワーク。レシピを持たないので、進み具合は見ず、変えない）。
+    /// 所在は、ローダーの上か、装置の上で加工中にする（加工の段階は知らないので、上位の頼みで降ろしたときと同じ）。形は、次に運ぶときの搬送元の形
+    /// （装置は出す形、ローダーは入庫する形）に合わせ、予約は解く。所在が変わったことは <see cref="WorkLocationChanged"/> で知らせる（上位への報告のもと）。
+    /// </summary>
+    /// <param name="place">今あるところ（ローダーか装置）。</param>
+    /// <returns>
+    /// <see cref="LocationCorrectionResult.Corrected"/>、<see cref="LocationCorrectionResult.WorkNotFound"/>、<see cref="LocationCorrectionResult.NotAbnormal"/>、
+    /// <see cref="LocationCorrectionResult.PlaceNotConfigured"/> のどれか。
+    /// </returns>
+    Task<LocationCorrectionResult> CorrectPlaceAsync(WorkId work, WorkAcceptor place, CancellationToken cancellationToken);
+
     /// <summary>まだ使っていない「受け入れできる」の知らせ。</summary>
     IReadOnlyList<AcceptanceSignal> Acceptances();
 

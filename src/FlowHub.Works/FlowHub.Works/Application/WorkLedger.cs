@@ -151,6 +151,13 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
         return ChangeAsync(current => WorkCorrections.Correct(current, work, location, completedSteps, SettingsView(), timeProvider.GetUtcNow()), cancellationToken);
     }
 
+    public Task<LocationCorrectionResult> CorrectPlaceAsync(WorkId work, WorkAcceptor place, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(place);
+        return ChangeAsync(current => WorkCorrections.CorrectPlace(current, work, place, SettingsView(), timeProvider.GetUtcNow()), cancellationToken);
+    }
+
     public Task<SignalResult> ReportDeviceAcceptingAsync(DeviceSerialNumber device, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);

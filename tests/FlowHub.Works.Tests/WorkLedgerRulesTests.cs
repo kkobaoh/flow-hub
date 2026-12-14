@@ -381,6 +381,65 @@ public class WorkLedgerRulesTests
         Assert.Empty(decision.Notices);
     }
 
+    // ---- 手直し（上位の頼みで運ぶワーク。レシピを持たない） ----
+
+    private static WorkRecord Lost(WorkId id, WorkLocation location) => Awaiting(id) with { Location = location };
+
+    [Theory]
+    [InlineData("不明", "loader", WorkForm.Bare)] // ローダーの上なら、入庫する形（次に運ぶときの、搬送元の形）
+    [InlineData("AGV", "loader", WorkForm.Bare)]
+    [InlineData("不明", "device", WorkForm.Framed)] // 装置の上なら、出す形。加工の段階は知らないので、加工中にする
+    [InlineData("FR0001/NeedsCheck", "device", WorkForm.Framed)]
+    public void レシピを持たないワークも異常なら所在だけを直せる(string from, string to, WorkForm form)
+    {
+        var current = Ledger(Lost(W1, Place(from))) with { Reservations = [new WorkReservation(W1, WorkAcceptor.Device(Dc1))] };
+        var place = to == "loader" ? WorkAcceptor.Loader(Ld1) : WorkAcceptor.Device(Fr1);
+        WorkLocation expected = to == "loader" ? new OnLoader(Ld1) : new OnDevice(Fr1, DeviceWorkPhase.Processing);
+
+        var decision = WorkCorrections.CorrectPlace(current, W1, place, Settings(), Now);
+
+        Assert.Equal(LocationCorrectionResult.Corrected, decision.Result);
+        var corrected = Assert.Single(decision.Next.Works);
+        Assert.Equal((form, expected, Now), (corrected.Form, corrected.Location, corrected.WaitingSince));
+        Assert.IsType<AwaitingDesignation>(corrected.Stage); // 進み具合（レシピ、終わった工程）は、持たせない
+        Assert.Empty(decision.Next.Reservations);
+        Assert.Equal([new LedgerWrite.SaveWork(corrected)], decision.Writes);
+        Assert.Equal([new LedgerNotice.WaitingChanged("work:W-1")], decision.Notices);
+    }
+
+    [Fact]
+    public void レシピを持つワークの所在だけを直しても進み具合は変えない()
+    {
+        var current = Ledger(Designated(W1, new WorkLocationUnknown(WorkLostReason.TransferInterrupted), completed: 1));
+
+        var decision = WorkCorrections.CorrectPlace(current, W1, WorkAcceptor.Device(Dc1), Settings(), Now);
+
+        Assert.Equal(LocationCorrectionResult.Corrected, decision.Result);
+        Assert.Equal(1, ((WorkDesignated)Assert.Single(decision.Next.Works).Stage).CompletedSteps);
+    }
+
+    [Fact]
+    public void 所在だけの手直しも異常でないワークと設定のない相手とないワークは断って記録を変えない()
+    {
+        var current = Ledger(Lost(W1, new OnLoader(Ld1)), Lost(W2, new WorkLocationUnknown(WorkLostReason.IdMismatch)));
+
+        var notAbnormal = WorkCorrections.CorrectPlace(current, W1, WorkAcceptor.Device(Fr1), Settings(), Now);
+        var noLoader = WorkCorrections.CorrectPlace(current, W2, WorkAcceptor.Loader(new LoaderSerialNumber("LD0009")), Settings(), Now);
+        var noDevice = WorkCorrections.CorrectPlace(current, W2, WorkAcceptor.Device(new DeviceSerialNumber("FR0009")), Settings(), Now);
+        var missing = WorkCorrections.CorrectPlace(current, new WorkId("W-9"), WorkAcceptor.Loader(Ld1), Settings(), Now);
+
+        Assert.Equal(LocationCorrectionResult.NotAbnormal, notAbnormal.Result);
+        Assert.Equal(LocationCorrectionResult.PlaceNotConfigured, noLoader.Result);
+        Assert.Equal(LocationCorrectionResult.PlaceNotConfigured, noDevice.Result);
+        Assert.Equal(LocationCorrectionResult.WorkNotFound, missing.Result);
+        Assert.All([notAbnormal, noLoader, noDevice, missing], decision =>
+        {
+            Assert.Same(current, decision.Next);
+            Assert.Empty(decision.Writes);
+            Assert.Empty(decision.Notices);
+        });
+    }
+
     // ---- 知らせと予約 ----
 
     [Fact]

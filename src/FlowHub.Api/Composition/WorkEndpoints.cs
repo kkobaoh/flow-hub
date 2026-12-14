@@ -20,6 +20,8 @@ namespace FlowHub.Api.Composition;
 /// - 取り除いた：<c>POST /works/{id}/remove</c>。<c>saved</c>、<c>notFound</c>。
 /// - 所在の手直し：<c>POST /works/{id}/location</c>（<c>{ "kind": "loader" | "device", "serialNumber", "phase": "processing" | "finished", "completedSteps" }</c>。phase は装置のときだけ）。
 ///   <c>corrected</c>、<c>notFound</c>、<c>notAbnormal</c>、<c>notDesignated</c>、<c>placeNotConfigured</c>、<c>stepsOutOfRange</c>、<c>doesNotFitRecipe</c>。パーミッションは手直し。
+///   ワークの搬送が上位と連携しているとき（段階1）は、所在だけを直す（<c>{ "kind": "loader" | "device", "serialNumber" }</c>。レシピを持たないので、phase と completedSteps は受け付けず、添えてあれば 400）。
+///   結果は <c>corrected</c>、<c>notFound</c>、<c>notAbnormal</c>、<c>placeNotConfigured</c>。装置の上は「加工中」として持つ。所在の変化は、上位へ報告する。
 /// - 加工のリクエストの出し直し：<c>POST /works/{id}/retry-processing</c>。<c>accepted</c>、<c>refused</c>、<c>noReply</c>、<c>notFound</c>、<c>notNeedsCheck</c>。
 /// - ワークの搬送が上位と連携しているとき（段階1）は、上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を断り、<c>leftToHost</c> を返す（何も変えていない）。
 ///   現場の操作（仮の ID を直す、取り除いた、所在の手直し）は受ける。
@@ -62,9 +64,11 @@ internal static partial class WorkEndpoints
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/remove", (string id, CancellationToken cancellationToken) =>
             RunAsync(logger, "ワークを取り除いた", id, async () => Text(await ledger.RemoveAsync(new WorkId(id), cancellationToken).ConfigureAwait(false))));
 
+        // 上位の頼みで運ぶ（上位と連携している）ときは、所在だけを直す（レシピを持たないので、加工の段階と終わった工程の数は持たせない）
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkCorrect).MapPost("/{id}/location", (string id, LocationBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "ワークの所在の手直し", id, async () => await ledger.CorrectLocationAsync(
-                new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken).ConfigureAwait(false) switch
+            RunAsync(logger, "ワークの所在の手直し", id, async () => await (hostRoleOnScreen
+                ? ledger.CorrectLocationAsync(new WorkId(id), LocationOf(body), body.CompletedSteps ?? throw new ArgumentException("終わった工程の数を指定してください。", nameof(body)), cancellationToken)
+                : ledger.CorrectPlaceAsync(new WorkId(id), PlaceOf(body), cancellationToken)).ConfigureAwait(false) switch
             {
                 LocationCorrectionResult.Corrected => "corrected",
                 LocationCorrectionResult.WorkNotFound => "notFound",
@@ -95,6 +99,17 @@ internal static partial class WorkEndpoints
         ("device", "processing") => new OnDevice(new DeviceSerialNumber(body.SerialNumber ?? ""), DeviceWorkPhase.Processing),
         ("device", "finished") => new OnDevice(new DeviceSerialNumber(body.SerialNumber ?? ""), DeviceWorkPhase.Finished),
         _ => throw new ArgumentException($"所在は loader か、device と processing・finished で指定してください（{body.Kind}、{body.Phase}）。", nameof(body)),
+    };
+
+    /// <summary>
+    /// 上位の頼みで運ぶワークの、直す所在（ローダーか装置だけ）。加工の段階と終わった工程の数は、意味がないので受け付けない
+    /// （添えてあれば、頼みの誤りにする。レシピのある現場の画面の頼みを、黙って読み替えないため）。
+    /// </summary>
+    private static WorkAcceptor PlaceOf(LocationBody body) => (body.Kind, body.Phase, body.CompletedSteps) switch
+    {
+        ("loader", null, null) => WorkAcceptor.Loader(new LoaderSerialNumber(body.SerialNumber ?? "")),
+        ("device", null, null) => WorkAcceptor.Device(new DeviceSerialNumber(body.SerialNumber ?? "")),
+        _ => throw new ArgumentException($"上位と連携しているときの所在は、loader か device だけで指定してください（{body.Kind}、{body.Phase}、{body.CompletedSteps}）。", nameof(body)),
     };
 
     private static WorkPriority PriorityOf(int? priority) => priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None;
