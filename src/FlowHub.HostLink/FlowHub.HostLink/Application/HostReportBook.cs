@@ -25,6 +25,8 @@ internal interface IHostReportRepository
 /// 足すのは、ロックの中で決めて残してから、メモリーを入れ替える（残せなければ、メモリーも変えない）。
 /// 送るのは、ロックの外で、裏で1本だけ動かす。届かなかったら、そこで止めて、決めた間隔のあとに同じ報告から送り直す（順番を追い越さない）。
 /// 届いたのに帳面から消せなかった報告は、同じ連番で送り直す（上位は、連番で重なりを捨てられる）。
+/// 上位との通信が切れているかは、報告が届いたかで決める。送る報告がないあいだは、決めた間隔で、中身のない確かめを送る
+/// （確かめは、連番を使わず、帳面にも残さない。届かなくても、同じ間隔で確かめ続ける）。
 /// </remarks>
 internal sealed class HostReportBook(IHostReportRepository repository, IHostReportSink sink, IEventPublisher publisher, TimeProvider timeProvider, HostReportSettings settings) : IDisposable
 {
@@ -36,6 +38,9 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
     private volatile HostReportQueue _queue = HostReportQueue.Empty;
     private bool _delivering;
     private ITimer? _retry;
+
+    /// <summary>送る報告がないあいだの、確かめのタイマー（送っていなくて、送り直しも待っていないときだけ掛ける）。</summary>
+    private ITimer? _check;
     private bool _disposed;
     private Task _running = Task.CompletedTask;
     private volatile bool _connected = true;
@@ -65,6 +70,12 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
         finally
         {
             _gate.Release();
+        }
+
+        lock (_delivery)
+        {
+            // 残っている報告がなければ、確かめの間隔を数えはじめる（あれば、下で送りはじめる）
+            ScheduleCheck();
         }
 
         StartDelivery();
@@ -122,6 +133,8 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
             _disposed = true;
             _retry?.Dispose();
             _retry = null;
+            _check?.Dispose();
+            _check = null;
         }
 
         _gate.Dispose();
@@ -137,8 +150,11 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
                 return;
             }
 
+            // 報告を送るので、確かめは要らない（送り終えて、送る報告がなくなったら、そこから間隔を数え直す）
+            _check?.Dispose();
+            _check = null;
             _delivering = true;
-            _running = Task.Run(DeliverAsync);
+            _running = Task.Run(() => DeliverAsync(checkWhenEmpty: false));
         }
     }
 
@@ -154,8 +170,36 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
         StartDelivery();
     }
 
-    /// <summary>古い報告から順に送る。届かなかったら、そこで止めて、送り直しのタイマーを掛ける（例外は外へ出さない）。</summary>
-    private async Task DeliverAsync()
+    /// <summary>確かめの間隔が来た。送っている途中か、送り直しを待っているなら、何もしない（届いたかは、報告でわかる）。</summary>
+    private void OnCheckDue()
+    {
+        lock (_delivery)
+        {
+            _check?.Dispose();
+            _check = null;
+            if (_delivering || _retry is not null || _disposed)
+            {
+                return;
+            }
+
+            _delivering = true;
+            _running = Task.Run(() => DeliverAsync(checkWhenEmpty: true));
+        }
+    }
+
+    /// <summary>送る報告がないあいだの、確かめのタイマーを掛ける（<see cref="_delivery"/> のロックの中で呼ぶ）。</summary>
+    private void ScheduleCheck()
+    {
+        _check?.Dispose();
+        _check = _disposed ? null : timeProvider.CreateTimer(_ => OnCheckDue(), null, settings.CheckInterval, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
+    /// 古い報告から順に送る。届かなかったら、そこで止めて、送り直しのタイマーを掛ける（例外は外へ出さない）。
+    /// 送る報告がなくなったら、確かめのタイマーを掛けて終える。
+    /// </summary>
+    /// <param name="checkWhenEmpty">送る報告がなければ、中身のない確かめを1回送るか（確かめの間隔が来たとき）。</param>
+    private async Task DeliverAsync(bool checkWhenEmpty)
     {
         while (true)
         {
@@ -164,11 +208,21 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
             {
                 // 足した側は、帳面を入れ替えてから送りはじめを頼むので、ここで空なら、次に足したときに送りはじめる
                 report = _disposed ? null : _queue.Oldest;
-                if (report is null)
+                if (report is null && (!checkWhenEmpty || _disposed))
                 {
                     _delivering = false;
+                    ScheduleCheck();
                     break;
                 }
+            }
+
+            if (report is null)
+            {
+                // 送る報告がない：中身のない確かめを送り、届いたかで、切れているかを決める。確かめているあいだに足された報告があれば、続けて送る
+                checkWhenEmpty = false;
+                var unreachable = await TryCheckAsync().ConfigureAwait(false);
+                await NoticeConnectionAsync(unreachable is null, unreachable ?? string.Empty).ConfigureAwait(false);
+                continue;
             }
 
             var failure = await TrySendAsync(report).ConfigureAwait(false);
@@ -192,6 +246,21 @@ internal sealed class HostReportBook(IHostReportRepository repository, IHostRepo
         }
 
         await _afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>中身のない確かめを送る（返事は、決めた時間だけ待つ）。届いたら null、だめならそのわけ。</summary>
+    private async Task<string?> TryCheckAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(settings.SendTimeout, timeProvider);
+            await sink.CheckAsync(timeout.Token).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return exception.Message;
+        }
     }
 
     /// <summary>

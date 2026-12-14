@@ -13,6 +13,7 @@ public class HostReportBookTests
     private static readonly DateTimeOffset Start = new(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Retry = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Check = TimeSpan.FromSeconds(30);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -27,7 +28,7 @@ public class HostReportBookTests
         repository ??= new MemoryReportRepository();
         sink ??= new RecordingSink();
         var events = new RecordingPublisher();
-        var book = new HostReportBook(repository, sink, events, time, new HostReportSettings(capacity, Retry, SendTimeout));
+        var book = new HostReportBook(repository, sink, events, time, new HostReportSettings(capacity, Retry, SendTimeout, Check));
         await book.LoadAsync(Token);
         return new Fixture(book, repository, sink, events, time);
     }
@@ -212,8 +213,103 @@ public class HostReportBookTests
     }
 
     [Fact]
+    public async Task 送る報告がないあいだは決まった間隔で中身のない確かめを送る()
+    {
+        using var f = await SetupAsync();
+
+        f.Time.Advance(Check - TimeSpan.FromSeconds(1));
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(0, f.Sink.Checks); // 間隔が来るまでは、送らない
+
+        f.Time.Advance(TimeSpan.FromSeconds(1));
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(1, f.Sink.Checks);
+
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(2, f.Sink.Checks);
+        Assert.Empty(f.Sink.Attempts);
+        Assert.Equal(0, f.Repository.Saved.LastSequence); // 確かめは、報告の帳面の連番を使わない
+        Assert.Empty(f.Events.Published); // つながっているあいだは、何も知らせない
+    }
+
+    [Fact]
+    public async Task 確かめが届かなければ切れていると知らせ届いたら戻ったと知らせる()
+    {
+        using var f = await SetupAsync();
+        f.Sink.Fail = true;
+
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+
+        var lost = Assert.Single(f.Events.Published.OfType<HostConnectionChanged>());
+        Assert.False(lost.Connected);
+        Assert.False(f.Book.Connected);
+        Assert.Equal(2, f.Sink.Checks); // 届かなくても、同じ間隔で確かめ続ける
+
+        f.Sink.Fail = false;
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([false, true], f.Events.Published.OfType<HostConnectionChanged>().Select(e => e.Connected));
+        Assert.True(f.Book.Connected);
+    }
+
+    [Fact]
+    public async Task 報告を送ったら確かめの間隔はそこから数え直す()
+    {
+        using var f = await SetupAsync();
+        f.Time.Advance(TimeSpan.FromSeconds(20));
+
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+        f.Time.Advance(TimeSpan.FromSeconds(20));
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(0, f.Sink.Checks); // 報告が届いたので、つながっているとわかっている
+
+        f.Time.Advance(TimeSpan.FromSeconds(10));
+        await f.Book.WhenIdleAsync();
+        Assert.Equal(1, f.Sink.Checks);
+    }
+
+    [Fact]
+    public async Task 確かめが届かないあいだに足した報告は確かめの間隔を待たずに送る()
+    {
+        using var f = await SetupAsync();
+        f.Sink.Fail = true;
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+        Assert.False(f.Book.Connected);
+
+        f.Sink.Fail = false;
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L], f.Sink.Received.Select(r => r.Sequence));
+        Assert.True(f.Book.Connected);
+    }
+
+    [Fact]
+    public async Task 報告が届かず送り直しを待つあいだは確かめを送らない()
+    {
+        using var f = await SetupAsync();
+        f.Sink.Fail = true;
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+
+        f.Time.Advance(Check);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal(0, f.Sink.Checks); // 届いたかは、報告の送り直しでわかる
+    }
+
+    [Fact]
     public void 帳面の決めごとは作るときに確かめる()
     {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, Retry, SendTimeout, TimeSpan.Zero));
+        Assert.Equal(TimeSpan.FromSeconds(30), HostReportSettings.Default.CheckInterval);
         Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(0, Retry, SendTimeout));
         Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, TimeSpan.Zero, SendTimeout));
         Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, Retry, TimeSpan.Zero));

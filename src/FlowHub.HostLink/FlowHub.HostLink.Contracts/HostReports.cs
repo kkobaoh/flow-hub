@@ -94,6 +94,12 @@ public sealed record HostOperationReport(HostOperationState State) : HostReportC
 public interface IHostReportSink
 {
     Task SendAsync(HostReport report, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 中身のない確かめを送る（送る報告がないあいだ、上位との通信が切れていないかを確かめる）。届いたら終える。届かなかったら例外にする。
+    /// 報告の帳面の連番は使わない。
+    /// </summary>
+    Task CheckAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>報告の帳面の決めごと（設定で決める）。</summary>
@@ -106,27 +112,41 @@ public sealed record HostReportSettings
     /// <param name="retryInterval">届かなかったときに、送り直すまでの間隔。</param>
     /// <param name="sendTimeout">上位の返事を待つ時間（過ぎたら、届かなかったものとして送り直す）。</param>
     /// <exception cref="ArgumentOutOfRangeException">上限が 1 未満、または時間が 0 以下のとき。</exception>
-    public HostReportSettings(int capacity, TimeSpan retryInterval, TimeSpan sendTimeout)
+    /// <param name="checkInterval">送る報告がないあいだ、中身のない確かめを上位へ送る間隔。</param>
+    public HostReportSettings(int capacity, TimeSpan retryInterval, TimeSpan sendTimeout, TimeSpan checkInterval)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retryInterval, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sendTimeout, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(checkInterval, TimeSpan.Zero);
         Capacity = capacity;
         RetryInterval = retryInterval;
         SendTimeout = sendTimeout;
+        CheckInterval = checkInterval;
     }
 
-    /// <summary>既定：上限 10,000 件、送り直しは 10 秒ごと（2026-12-14 に決定）、返事を待つのは 10 秒（外部との通信の決まりと同じ）。</summary>
-    public static HostReportSettings Default => new(DefaultCapacity, DefaultRetryInterval, TimeSpan.FromSeconds(10));
+    /// <summary>確かめの間隔は既定（<see cref="DefaultCheckInterval"/>）。</summary>
+    public HostReportSettings(int capacity, TimeSpan retryInterval, TimeSpan sendTimeout)
+        : this(capacity, retryInterval, sendTimeout, DefaultCheckInterval)
+    {
+    }
+
+    /// <summary>既定：上限 10,000 件、送り直しは 10 秒ごと（2026-12-14 に決定）、返事を待つのは 10 秒（外部との通信の決まりと同じ）、確かめは 30 秒ごと。</summary>
+    public static HostReportSettings Default => new(DefaultCapacity, DefaultRetryInterval, TimeSpan.FromSeconds(10), DefaultCheckInterval);
 
     /// <summary>届かなかった報告を送り直す間隔の既定値（10 秒。上位は報告をもとに次の搬送を決めるので、遅れを短くする）。</summary>
     public static TimeSpan DefaultRetryInterval => TimeSpan.FromSeconds(10);
+
+    /// <summary>送る報告がないあいだ、中身のない確かめを送る間隔の既定値（30 秒。2026-12-14 に決定）。</summary>
+    public static TimeSpan DefaultCheckInterval => TimeSpan.FromSeconds(30);
 
     public int Capacity { get; }
 
     public TimeSpan RetryInterval { get; }
 
     public TimeSpan SendTimeout { get; }
+
+    public TimeSpan CheckInterval { get; }
 }
 
 /// <summary>

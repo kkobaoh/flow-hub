@@ -177,6 +177,17 @@ internal sealed class RecordingSink : IHostReportSink
         }
     }
 
+    private int _checks;
+
+    /// <summary>送ろうとした、中身のない確かめの回数（届かなかったものも）。</summary>
+    public int Checks => Volatile.Read(ref _checks);
+
+    public Task CheckAsync(CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _checks);
+        return Fail ? throw new IOException("上位に届きません。") : Task.CompletedTask;
+    }
+
     public async Task SendAsync(HostReport report, CancellationToken cancellationToken)
     {
         lock (_received)

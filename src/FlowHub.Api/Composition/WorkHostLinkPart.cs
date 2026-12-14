@@ -155,6 +155,9 @@ internal sealed class RecordingHostReportSink : IHostReportSink
         }
     }
 
+    public Task CheckAsync(CancellationToken cancellationToken) =>
+        Fail ? throw new IOException("仮の上位に、届かないことにしてあります。") : Task.CompletedTask;
+
     public Task SendAsync(HostReport report, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(report);
