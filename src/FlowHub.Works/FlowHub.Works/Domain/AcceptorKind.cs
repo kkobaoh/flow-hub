@@ -37,6 +37,12 @@ internal abstract record AcceptorKind
     /// <summary>その所在のワークを、この相手のところから積めるか（相手のところで、取りに来るのを待っているか）。</summary>
     public abstract bool HoldsToLoad(WorkLocation location);
 
+    /// <summary>
+    /// その所在のワークが、この相手のところにあって積めるか（加工の段階を知らない、上位の頼みの搬送のため。装置の上なら、加工中でも加工が終わっていてもよい。
+    /// 要確認のワークは積ませない）。
+    /// </summary>
+    public abstract bool Holds(WorkLocation location);
+
     /// <summary>受け渡しの許可を出す相手（Equipment の受け渡しの窓口へ渡す形）。</summary>
     public abstract TransferPartner Partner();
 
@@ -68,6 +74,9 @@ internal abstract record AcceptorKind
 
         public override bool HoldsToLoad(WorkLocation location) => location is OnDevice { Device: var at, Phase: DeviceWorkPhase.Finished } && at == Device;
 
+        public override bool Holds(WorkLocation location) =>
+            location is OnDevice { Device: var at, Phase: DeviceWorkPhase.Processing or DeviceWorkPhase.Finished } && at == Device;
+
         public override TransferPartner Partner() => TransferPartner.Device(Device);
     }
 
@@ -83,6 +92,8 @@ internal abstract record AcceptorKind
         public override WorkLocation Delivered() => new OnLoader(Loader);
 
         public override bool HoldsToLoad(WorkLocation location) => location is OnLoader { Loader: var at } && at == Loader;
+
+        public override bool Holds(WorkLocation location) => HoldsToLoad(location);
 
         public override TransferPartner Partner() => TransferPartner.Loader(Loader);
     }

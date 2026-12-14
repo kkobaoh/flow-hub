@@ -97,5 +97,13 @@ public enum ProcessingFailure
 /// </summary>
 public sealed record WorkWaitingChanged(EventMetadata Metadata) : IIntegrationEvent;
 
+/// <summary>
+/// ワークの所在が変わった（積んだ、降ろした、所在不明にした、人が直した、など。記録に加えたときと、記録から外したときは出さない。外したことは <see cref="WorkRemoved"/>）。
+/// 上位システムへの報告のもとにする（docs/domain.md「上位への報告」）。
+/// </summary>
+/// <param name="Work">今の ID。</param>
+/// <param name="Number">変わらない内部の番号。</param>
+public sealed record WorkLocationChanged(EventMetadata Metadata, WorkId Work, WorkNumber Number, WorkLocation Before, WorkLocation After) : IIntegrationEvent;
+
 /// <summary>ローダーに、置ける数より多いワークが入庫した（知らせを正として受け付けた。食い違いを画面で知らせる）。</summary>
 public sealed record LoaderOverfilled(EventMetadata Metadata, LoaderSerialNumber Loader, int Count, int Capacity) : IIntegrationEvent;

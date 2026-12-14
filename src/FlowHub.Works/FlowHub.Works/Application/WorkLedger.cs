@@ -182,12 +182,13 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     /// </summary>
     /// <param name="partner">受け渡しの相手（積むときは、ワークのいる装置かローダー）。</param>
     /// <param name="current">ワークの記録にあれば、今の ID（だめなときも、知らせに添えるため）。</param>
+    /// <param name="directedByHost">上位の頼みの搬送か（装置の上のワークを、加工の段階によらず積ませる）。</param>
     /// <returns>よければ null、だめならそのわけ。</returns>
-    internal WorkTransferRefusal? CheckTransfer(WorkNumber work, TransportId transport, TransferSide side, WorkAcceptor partner, out WorkId? current)
+    internal WorkTransferRefusal? CheckTransfer(WorkNumber work, TransportId transport, TransferSide side, WorkAcceptor partner, bool directedByHost, out WorkId? current)
     {
         var ledger = _ledger;
         current = ledger.Find(work)?.Id;
-        return current is null ? WorkTransferRefusal.WorkNotFound : WorkMovements.CheckTransfer(ledger, current, transport, side, partner);
+        return current is null ? WorkTransferRefusal.WorkNotFound : WorkMovements.CheckTransfer(ledger, current, transport, side, partner, directedByHost);
     }
 
     /// <summary>積んだ：ワークを、その搬送の AGV の中にする。</summary>
@@ -251,20 +252,30 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     private async Task<TResult> ChangeAsync<TResult>(Func<WorkLedgerSnapshot, CancellationToken, Task<LedgerDecision<TResult>>> decide, CancellationToken cancellationToken)
     {
         LedgerDecision<TResult> decision;
+        IReadOnlyList<WorkLocationChange> moved;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            decision = await decide(_ledger, cancellationToken).ConfigureAwait(false);
+            var before = _ledger;
+            decision = await decide(before, cancellationToken).ConfigureAwait(false);
             if (decision.Writes.Count > 0)
             {
                 await repository.SaveAsync(decision.Writes, cancellationToken).ConfigureAwait(false);
             }
 
             _ledger = decision.Next.Sorted();
+
+            // 所在の変わったワークは、どの入り口から変えても、ここで拾う（知らせるのは、ロックを外してから）
+            moved = WorkLocationChanges.Between(before, _ledger);
         }
         finally
         {
             _gate.Release();
+        }
+
+        foreach (var change in moved)
+        {
+            await PublishAsync(new WorkLocationChanged(EventMetadata.Start($"work:{change.Work.Id}", timeProvider), change.Work.Id, change.Work.Number, change.Before, change.Work.Location)).ConfigureAwait(false);
         }
 
         foreach (var notice in decision.Notices)

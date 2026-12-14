@@ -43,13 +43,25 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         _timeProvider = timeProvider;
     }
 
+    /// <summary>
+    /// 上位の頼みで運ぶ搬送の要求元（決めていなければ null。上位と連携しない現場）。この要求元の搬送の受け渡しも扱い、
+    /// 装置で降ろしたあとの加工のリクエストを出さず、装置の上のワークは加工中でも積ませる。
+    /// </summary>
+    internal string? HostRequester { get; init; }
+
     /// <summary>装置やローダーへ許可や加工のリクエストを送るときに待つ時間（過ぎたら、送れなかった・返事がなかったものとして知らせる。送り直さない）。</summary>
     public TimeSpan ExternalCallTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>許可を出して、完了を待っている受け渡し。</summary>
     /// <param name="Work">ワークの変わらない内部の番号（許可のあとに ID を直しても、同じワークを指す）。</param>
     /// <param name="Granted">許可で相手に伝えたワークの ID（出した許可は変えないので、相手はこの ID で完了を知らせる）。</param>
-    private sealed record PendingWorkTransfer(WorkNumber Work, WorkId Granted, TransferSide Side, WorkAcceptor Partner);
+    /// <param name="DirectedByHost">上位の頼みの搬送か（装置で降ろしても、加工のリクエストを出さない）。</param>
+    private sealed record PendingWorkTransfer(WorkNumber Work, WorkId Granted, TransferSide Side, WorkAcceptor Partner, bool DirectedByHost);
+
+    /// <summary>ワークの受け渡しが扱う搬送の要求元か（ワークの管理の要求元か、上位の頼みの搬送の要求元）。</summary>
+    private bool Handles(string requester) => requester == WorkTransportRequests.Requester || IsDirectedByHost(requester);
+
+    private bool IsDirectedByHost(string requester) => HostRequester is { } host && requester == host;
 
     public void Dispose() => _gate.Dispose();
 
@@ -60,10 +72,12 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     internal async Task OnTransferPermissionRequestedAsync(TransferPermissionRequested requested, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(requested);
-        if (requested.Requester != WorkTransportRequests.Requester)
+        if (!Handles(requested.Requester))
         {
             return; // ほかのコンテキストが頼んだ搬送
         }
+
+        var directedByHost = IsDirectedByHost(requested.Requester);
 
         // 運ぶものの参照は、ワークの変わらない内部の番号（ID を直しても、頼んだ搬送は同じワークを指す）
         var cargo = string.Join(",", requested.CargoRefs);
@@ -79,11 +93,11 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            refusal = _ledger.CheckTransfer(work, requested.Transport, requested.Side, partner, out current);
+            refusal = _ledger.CheckTransfer(work, requested.Transport, requested.Side, partner, directedByHost, out current);
             if (refusal is null && current is not null && !_pending.ContainsKey(requested.Transport))
             {
                 // 同じ搬送に、許可を2回は出さない（基本の原則3）。許可で伝える ID は、今の ID（これからの受け渡しから、新しい ID を伝える）
-                _pending[requested.Transport] = new PendingWorkTransfer(work, current, requested.Side, partner);
+                _pending[requested.Transport] = new PendingWorkTransfer(work, current, requested.Side, partner, directedByHost);
                 grant = true;
             }
         }
@@ -163,8 +177,8 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
             await PublishAsync(new WorkTransferMismatched(Metadata(transport), transport, pending.Granted, transferred)).ConfigureAwait(false);
         }
 
-        // 装置で降ろし終えたら、加工をリクエストする（ロックの外で）
-        if (result == WorkTransferReportResult.Recorded && pending is { Side: TransferSide.Unload, Partner: DeviceAcceptor { SerialNumber: var device } })
+        // 装置で降ろし終えたら、加工をリクエストする（ロックの外で）。上位の頼みの搬送では出さない（加工のリクエストは上位が出す）
+        if (result == WorkTransferReportResult.Recorded && pending is { Side: TransferSide.Unload, DirectedByHost: false, Partner: DeviceAcceptor { SerialNumber: var device } })
         {
             await RequestProcessingAsync(device, pending.Work).ConfigureAwait(false);
         }
@@ -299,7 +313,7 @@ public sealed class WorkTransferService : IWorkTransfers, IDisposable
     internal async Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(canceled);
-        if (canceled.Requester != WorkTransportRequests.Requester)
+        if (!Handles(canceled.Requester))
         {
             return;
         }

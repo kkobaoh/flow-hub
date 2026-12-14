@@ -42,7 +42,11 @@ public static class InMemoryWorks
     /// <param name="externalCallTimeout">装置やローダーへ許可を送るときに待つ時間（省けば 10 秒）。</param>
     /// <exception cref="ArgumentException">ワークの管理が作ったワークの記録でないとき。</exception>
     public static WorkTransferService CreateTransfers(
-        IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan? externalCallTimeout = null)
+        IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan? externalCallTimeout = null) =>
+        Transfers(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout, hostRequester: null);
+
+    private static WorkTransferService Transfers(
+        IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, TimeSpan? externalCallTimeout, string? hostRequester)
     {
         ArgumentNullException.ThrowIfNull(desk);
         ArgumentNullException.ThrowIfNull(processing);
@@ -50,8 +54,20 @@ public static class InMemoryWorks
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(timeProvider);
         return ledger is WorkLedger own
-            ? new WorkTransferService(own, desk, processing, dispatching, publisher, timeProvider) { ExternalCallTimeout = externalCallTimeout ?? TimeSpan.FromSeconds(10) }
+            ? new WorkTransferService(own, desk, processing, dispatching, publisher, timeProvider) { ExternalCallTimeout = externalCallTimeout ?? TimeSpan.FromSeconds(10), HostRequester = hostRequester }
             : throw new ArgumentException("ワークの管理が作ったワークの記録を渡してください。", nameof(ledger));
+    }
+
+    /// <summary>
+    /// ワークの受け渡しの窓口を作る。上位の頼みで運ぶ搬送（<paramref name="hostDirected"/> の要求元）の受け渡しも扱う
+    /// （その搬送では、装置で降ろしたあとの加工のリクエストを出さず、装置の上のワークは加工中でも積ませる）。
+    /// </summary>
+    /// <exception cref="ArgumentException">ワークの管理が作ったワークの記録でないとき。</exception>
+    public static WorkTransferService CreateTransfers(
+        IWorkLedger ledger, ITransferDesk desk, IWorkProcessingGateway processing, IDispatchingService dispatching, IEventPublisher publisher, TimeProvider timeProvider, HostDirectedTransports hostDirected, TimeSpan? externalCallTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(hostDirected);
+        return Transfers(ledger, desk, processing, dispatching, publisher, timeProvider, externalCallTimeout, hostDirected.Requester);
     }
 
     /// <summary>何も残さない、ワークの記録の保存先。</summary>

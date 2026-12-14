@@ -60,6 +60,29 @@ public static class WorkTransportRequests
     public const string Requester = "works";
 }
 
+/// <summary>
+/// 上位の頼みで運ぶ搬送（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」の段階1）。その要求元の搬送も、ワークの受け渡しが扱う。
+/// 上位の頼みの搬送では、装置で降ろしたあとの加工のリクエストを出さず（加工のリクエストは上位が出す）、
+/// 装置の上のワークは、加工の段階を知らないので、加工中でも積ませる（要確認のワークは積ませない）。
+/// </summary>
+public sealed record HostDirectedTransports
+{
+    /// <param name="requester">上位の頼みの搬送を、配車に頼むときの要求元。</param>
+    /// <exception cref="ArgumentException">空か、空白だけのとき。ワークの管理の要求元と同じとき。</exception>
+    public HostDirectedTransports(string requester)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(requester);
+        if (requester == WorkTransportRequests.Requester)
+        {
+            throw new ArgumentException("上位の頼みの搬送の要求元は、ワークの管理の要求元と別にしてください。", nameof(requester));
+        }
+
+        Requester = requester;
+    }
+
+    public string Requester { get; }
+}
+
 /// <summary>ワークの受け渡しの完了を受けた結果。</summary>
 public enum WorkTransferReportResult
 {
