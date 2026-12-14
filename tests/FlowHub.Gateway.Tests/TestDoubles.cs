@@ -120,6 +120,24 @@ internal sealed class RecordingAlerts : IGatewayAlerts
         Unreadable.Add((agv, body));
         return Task.CompletedTask;
     }
+
+    /// <summary>上位から届いた、読めない頼み（どの頼みかと、中身）。</summary>
+    public List<(string Request, string Body)> UnreadableHost { get; } = [];
+
+    /// <summary>キーが合わずに断った頼み（どの頼みか）。</summary>
+    public List<string> KeyRejected { get; } = [];
+
+    public Task UnreadableHostRequestAsync(string request, string body, CancellationToken cancellationToken)
+    {
+        UnreadableHost.Add((request, body));
+        return Task.CompletedTask;
+    }
+
+    public Task HostKeyRejectedAsync(string request, CancellationToken cancellationToken)
+    {
+        KeyRejected.Add(request);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>

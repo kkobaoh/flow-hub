@@ -67,6 +67,13 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting HostReportRetry(string? written) => Parse(HostReportRetryKey, HostReportSettings.DefaultRetryInterval,"上位へ届かなかった報告は、{0} 秒ごとに送り直します", written);
 
+    /// <summary>送る報告がないあいだ、中身のない確かめを上位へ送る間隔の設定のキー（既定 30秒）。</summary>
+    public const string HostCheckKey = "HostLink:CheckInterval";
+
+    /// <summary>送る報告がないあいだ、中身のない確かめを上位へ送る間隔。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting HostCheck(string? written) => Parse(HostCheckKey, HostReportSettings.DefaultCheckInterval, "送る報告がないあいだは、{0} 秒ごとに、上位へ中身のない確かめを送ります", written);
+
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);
 

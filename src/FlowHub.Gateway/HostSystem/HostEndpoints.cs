@@ -1,0 +1,111 @@
+using System.Text.Json.Nodes;
+using FlowHub.HostLink.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace FlowHub.Gateway.HostSystem;
+
+/// <summary>
+/// 上位との連携の窓口（ワーク）を、上位からの HTTP の窓口へ渡す形。ワークの搬送が上位と連携していなければ、窓口は「連携していない」と断る。
+/// </summary>
+public abstract record HostWorkWindow
+{
+    private HostWorkWindow()
+    {
+    }
+
+    /// <summary>ワークの搬送は、上位と連携していない。</summary>
+    public static HostWorkWindow NotLinked { get; } = new NotLinkedWindow();
+
+    /// <summary>ワークの搬送は、上位と連携している（頼みと問い合わせを、この窓口へ渡す）。</summary>
+    public static HostWorkWindow LinkedTo(IHostWorkLink link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        return new LinkedWindow(link);
+    }
+
+    internal sealed record NotLinkedWindow : HostWorkWindow;
+
+    internal sealed record LinkedWindow(IHostWorkLink Link) : HostWorkWindow;
+}
+
+/// <summary>
+/// 上位システムとの通信の HTTP の窓口（docs/host-protocol.md）。上位が、搬送の頼み・取りやめ・「物が外へ出た」の知らせを POST で送り、問い合わせを GET で取りに来る。
+/// </summary>
+/// <remarks>
+/// 通信の形（JSON）は、この窓口で、上位との連携の公開の形（<see cref="IHostWorkLink"/>）に写す。上位との連携は、JSON を知らない。
+/// 窓口は、設定したキー（<see cref="HostAccessKey"/>）で守る。合わなければ、何も渡さずに 401 で断って知らせる。
+/// </remarks>
+public static class HostEndpoints
+{
+    /// <summary>上位がキーを付ける、HTTP のヘッダーの名前。</summary>
+    public const string KeyHeader = "X-FlowHub-Key";
+
+    private const string JsonContentType = "application/json";
+
+    /// <summary>上位との通信の窓口を登録する。</summary>
+    public static RouteGroupBuilder MapHostEndpoints(this IEndpointRouteBuilder endpoints, HostWorkWindow works, HostAccessKey key, IGatewayAlerts alerts)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(works);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(alerts);
+
+        var group = endpoints.MapGroup("/host");
+        group.AddEndpointFilter(async (context, next) =>
+        {
+            var request = context.HttpContext.Request;
+            var presented = request.Headers.TryGetValue(KeyHeader, out var values) ? values.ToString() : null;
+            if (!key.Matches(presented))
+            {
+                await alerts.HostKeyRejectedAsync(Name(request), context.HttpContext.RequestAborted).ConfigureAwait(false);
+                return Results.Unauthorized();
+            }
+
+            // ワークの搬送が上位と連携していなければ、中身を読まずに断る
+            return works is HostWorkWindow.LinkedWindow
+                ? await next(context).ConfigureAwait(false)
+                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict);
+        });
+
+        group.MapPost("/works/transports", (HttpRequest request, CancellationToken cancellationToken) =>
+            ReceiveAsync(request, alerts, HostMessages.ParseTransportRequest, async (transport, token) => HostMessages.Answer(await Link(works).RequestTransportAsync(transport, token).ConfigureAwait(false)), cancellationToken));
+        group.MapPost("/works/cancellations", (HttpRequest request, CancellationToken cancellationToken) =>
+            ReceiveAsync(request, alerts, HostMessages.ParseCancellation, async (command, token) => HostMessages.CancelResult(await Link(works).CancelAsync(command, token).ConfigureAwait(false)), cancellationToken));
+        group.MapPost("/works/removals", (HttpRequest request, CancellationToken cancellationToken) =>
+            ReceiveAsync(request, alerts, HostMessages.ParseRemoval, async (work, token) => HostMessages.RemovalResult(await Link(works).ReportTakenOutAsync(work, token).ConfigureAwait(false)), cancellationToken));
+        group.MapGet("/works/transports", () => Json(HostMessages.Transports(Link(works).Transports()), StatusCodes.Status200OK));
+        group.MapGet("/works/locations", () => Json(HostMessages.WorkLocations(Link(works).WorkLocations()), StatusCodes.Status200OK));
+        group.MapGet("/agvs", () => Json(HostMessages.Agvs(Link(works).Agvs()), StatusCodes.Status200OK));
+        group.MapGet("/status", () => Json(HostMessages.SystemStatus(Link(works).SystemStatus()), StatusCodes.Status200OK));
+        return group;
+    }
+
+    /// <summary>
+    /// 頼みか知らせが届いた。形式が読めなければ、渡さずに「読めない頼み」で断って知らせる（400）。読めたら、上位との連携の窓口へ渡して、答えを返す。
+    /// </summary>
+    private static async Task<IResult> ReceiveAsync<T>(
+        HttpRequest request, IGatewayAlerts alerts, Func<string, T?> parse, Func<T, CancellationToken, Task<JsonObject>> handle, CancellationToken cancellationToken)
+        where T : class
+    {
+        using var reader = new StreamReader(request.Body);
+        var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        if (parse(body) is not { } parsed)
+        {
+            await alerts.UnreadableHostRequestAsync(Name(request), body, cancellationToken).ConfigureAwait(false);
+            return Json(HostMessages.Refused(HostRequestRefusal.Unreadable), StatusCodes.Status400BadRequest);
+        }
+
+        return Json(await handle(parsed, cancellationToken).ConfigureAwait(false), StatusCodes.Status200OK);
+    }
+
+    /// <summary>上位との連携の窓口（連携していなければ、手前のフィルターで断っているので、ここには来ない）。</summary>
+    private static IHostWorkLink Link(HostWorkWindow works) =>
+        works is HostWorkWindow.LinkedWindow { Link: var link } ? link : throw new InvalidOperationException("ワークの搬送は、上位と連携していません。");
+
+    /// <summary>どの頼みか（知らせに使う。メソッドと道。キーや中身は入れない）。</summary>
+    private static string Name(HttpRequest request) => $"{request.Method} {request.Path}";
+
+    private static IResult Json(JsonObject json, int statusCode) => Results.Content(json.ToJsonString(), JsonContentType, statusCode: statusCode);
+}

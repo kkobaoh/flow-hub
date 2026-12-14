@@ -71,10 +71,13 @@ internal static class ContextRules
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）
-        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Equipment", "Dispatching"),
+        // 仮の上位（上位へ報告を送るポートの仮の実装と、頼みを出す入り口）のために、上位との連携と、頼みの中の値の型を持つワークの管理も参照する（2026-12-14。M2b）
+        Rule("Simulator", ProjectRole.Adapter, "Consumables", "Equipment", "Dispatching", "HostLink", "Works"),
 
         // 外部との窓口：AGV（交通整理）、装置・ステーション（消耗品の管理）、受け渡しの可否（配車）との通信。通信の形は clients/ の FlowHub.Client の DTO
-        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "Client"),
+        // 上位システムとの通信（搬送の頼みと報告。docs/host-protocol.md）は、上位との連携の公開の形に写す（2026-12-14 に決定。M0-5「通信の形は Gateway に足す」）。
+        // 頼みと報告の中の値の型（ワークの ID、装置とローダーのシリアルナンバー）のために、ワークの管理と受け渡す相手も参照する
+        Rule("Gateway", ProjectRole.Adapter, "Traffic", "Map", "Consumables", "Dispatching", "HostLink", "Works", "Equipment", "Client"),
 
         // 組み立てとエントリーポイント
         Rule("Api", ProjectRole.Host),

@@ -13,4 +13,18 @@ public interface IGatewayAlerts
     /// </summary>
     /// <param name="body">届いた通知の中身（そのまま）。</param>
     Task UnreadableAgvNotificationAsync(AgvSerialNumber agv, string body, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 上位システムから、読めない頼み（項目が足りない、値の型が違う、壊れた内容）が届いたので、「読めない頼み」で断った（docs/host-protocol.md）。
+    /// </summary>
+    /// <param name="request">どの頼みか（HTTP のメソッドと道）。</param>
+    /// <param name="body">届いた頼みの中身（そのまま）。</param>
+    Task UnreadableHostRequestAsync(string request, string body, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 上位からの窓口に、設定したキーと合わないキー（または、キーなし）の頼みが届いたので、401 で断った（docs/host-protocol.md「認証」）。
+    /// 送ってきたキーは、渡さない（ログに出さないため）。
+    /// </summary>
+    /// <param name="request">どの頼みか（HTTP のメソッドと道）。</param>
+    Task HostKeyRejectedAsync(string request, CancellationToken cancellationToken);
 }
