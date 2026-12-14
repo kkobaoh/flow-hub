@@ -308,7 +308,7 @@ classDiagram
 - ID を直したら、**直す前の ID**（`WorkRecord.PreviousIds`。`PreviousWorkIds`）も覚え、DB に残します（`work_previous_ids`）。装置の「加工が終わった」とローダーの「取り出された」は、伝えられた ID で届くので、今の ID のワークを先に探し、なければ直す前の ID のワークとして受けます（`WorkLedgerSnapshot.FindReported`）。画面からの頼み（指定、優先度、取り除く、所在を直す、など）は、今の ID だけで探します。直す前の ID と同じ ID の別のワークがいるときに今の ID を先に見るのは、実装で選んだ扱いです（仕様は確認待ち）。
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
 - **入庫のもと**（`WorkRecord.EntrySource`。`WorkEntrySource`）は、ローダーに入庫した（`EnteredAtLoader`）か、上位が「この装置の上にある」と知らせた（`ReportedOnDevice`）かです。後者は、上位と連携するスタンダードで、知らない ID に搬送元の装置を添えた頼みを受けたときに、`IWorkLedger.ReportFoundOnDeviceAsync`（判断は `WorkEntries.FoundOnDevice`）で作ります。形は装置の出す形、所在は装置の上で加工中、指定は待っているままです。同じ ID のワークがあれば、仮の ID は付けずに断ります（`DeviceEntryResult.AlreadyRegistered`）。
-  - 入庫のもとが装置のワークを、**このシステムが運ぶ先を決めるとき（インテグレーテッド）の動きは、まだ決まっていません**（docs/open-issues.md の確認待ち C10）。推測で動かさないよう、指定は断り（`DesignationResult.EntrySourceNotLoader`。出庫先が決まらないため）、すべての工程が終わったあとの運ぶ先（`NextAcceptors()`）は例外にしています（指定を断るので、ふつうは起きません）。装置を離れたあとは、その装置を「使っている」に数えません（戻るローダーも持ちません）。
+  - 入庫のもとが装置のワークは、**このシステムが運ぶ先を決めるとき（インテグレーテッド）、入庫の指定を断ります**（`DesignationResult.EntrySourceNotLoader`。戻すローダーが決まらないため。2026-12-14 に決定）。残りは仮の決めです（docs/open-issues.md の確認待ち C10）：すべての工程が終わったあとの運ぶ先（`NextAcceptors()`）は例外にしています（指定を断るので、ふつうは起きません）。装置を離れたあとは、その装置を「使っている」に数えません（戻るローダーも持ちません）。
 - ワークの所在の移り変わり：
 
 ```mermaid
