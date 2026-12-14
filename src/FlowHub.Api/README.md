@@ -19,12 +19,12 @@ flowchart TB
         Endpoints["HTTP の窓口<br/>System・Transport・AgvOperation・AgvRegistration・<br/>Fleet・Consumable・MapDraft・Configuration・<br/>Work・WorkSettings・UserLogin・Setup"]
         Hub["ScreenHub・ScreenFeed・ScreenTopics・ScreenAccess<br/>（様子の種類の一覧を回し、パーミッションで絞って SignalR で送る）"]
         Subs["ApiSubscriptions（登録）・Subscribers/（購読者）<br/>（イベントを文にして、ログと画面で知らせる）"]
-        Settings["FlowHubSettings・TimeoutSetting・<br/>Databases・InitialDataSeeder"]
+        Settings["FlowHubSettings・TimeoutSetting・HostLinkModeSetting・<br/>Databases・InitialDataSeeder"]
         Helpers["FleetCatalog・MapPublisher・HistoryPurger・<br/>GatewayAlerts・AfterWorkFailures"]
         Stand["外の相手の組（IExternalPartners）<br/>今は仮の相手の組 SimulatedPartners：<br/>WorkEquipmentSimulator・TransferGatewayRouter・<br/>ConsumablesSimulationTarget"]
     end
 
-    Contexts["Map・Routing・PathPlanning・Traffic・Dispatching・<br/>Equipment・Consumables・ToolPlanning・Works・WorkPlanning・<br/>Identity・Notifications・BuildingBlocks"]
+    Contexts["Map・Routing・PathPlanning・Traffic・Dispatching・<br/>Equipment・Consumables・ToolPlanning・Works・WorkPlanning・HostLink・<br/>Identity・Notifications・BuildingBlocks"]
     Gateway["FlowHub.Gateway<br/>（AGV との通信の窓口）"]
     Simulator["FlowHub.Simulator<br/>（消耗品の装置・ステーション・上位システムの代わり）"]
     DB[("PostgreSQL（スキーマごと）<br/>または SQLite（ファイルごと）")]
@@ -110,8 +110,10 @@ flowchart LR
 classDiagram
     class FlowHubSystem {
         <<組み立て>>
-        Traffic・Dispatching・Consumables・ToolPlanning
-        WorkSettings・WorkLedger・WorkPlanning・WorkTransfers
+        Traffic・Dispatching・Consumables
+        ToolPlanningPart 消耗品の搬送計画（連携しないときだけ組み込む）
+        WorkPlanningPart ワークの搬送計画（連携しないときだけ組み込む）
+        WorkSettings・WorkLedger・WorkTransfers
         Notices・Events・Fleet・MapPublisher
         StartAsync(settings)$
         StartAsync(settings, createPartners)$
@@ -129,6 +131,7 @@ classDiagram
         string? 初期データ
         bool 起動したらスタートにするか
         TimeoutSetting 外部の通信・出す ID・受け渡しの遅れ
+        HostLinkModeSetting 上位との連携のモード（ワーク、消耗品）
         int 残すメッセージの件数
         int これまでの動きを残す日数
     }
@@ -250,6 +253,7 @@ classDiagram
         外部の通信 = 10秒
         出す ID を待つ = 30秒
         受け渡しの遅れ = 5分
+        上位との連携 = ワークも消耗品も連携しない
         残すメッセージ = 200件
     }
     class feed["画面へ : ScreenFeed"] {
@@ -293,6 +297,8 @@ classDiagram
 | `Database/` | `Databases`・`DatabaseOptions` | コンテキストごとの DB の設定（PostgreSQL のスキーマか、SQLite のファイル）と、起動するときの準備 |
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
+| `Composition/HostLinkModeSetting.cs` | `HostLinkModeSetting`・`HostLinkModeCheck` | 上位システムとの連携のモードの設定（ワークと消耗品で別々）。読めない値と、まだ作っていない段階は、既定で動かさず、起動のときにログに残して止める（待つ時間の設定とは扱いが違う） |
+| `Composition/PlanningParts.cs` | `ToolPlanningPart`・`WorkPlanningPart` | 搬送計画（消耗品、ワーク）を組み込むかどうか。その種類のモードが「連携しない」なら組み込み（`BuiltIn`）、上位と連携するなら組み込まない（`LeftToHost`：画面に出す中身は空、購読しない）。今は、組み込まない道は起動のときに止まるので通らない |
 | `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`） |
 | `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`）を、ログと画面で知らせる |
 | `Composition/FleetCatalog*.cs` | `FleetCatalog` | AGV と AGV の種類を、交通整理と配車の両方の DB に書く。片方に書けなければ、先に書いた方を元に戻す |
@@ -399,11 +405,13 @@ classDiagram
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |
 | `Dispatching:TransferOverdueAfter` | 受け渡しが終わらないと知らせるまでの時間 | 5分 |
 | `Consumables:ReplenishmentOverdueAfter` | 補充を頼んでから、入庫されないと知らせるまでの時間（待ちはじめから数える） | 60分 |
+| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード（ワークの搬送、消耗品の搬送）。`NotLinked`（連携しない）、`Stage1`（段階1）、`Stage2`（段階2）。大文字と小文字は区別しない。読めない値と、まだ作っていない段階（今は `Stage1` と `Stage2`）は、起動を止める | `NotLinked` |
 | `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
 | `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |
 
 - 待つ時間（`External:CallTimeout` など4つ）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面で知らせます（`TimeoutSetting`）。
+- 上位システムとの連携のモード（`HostLink:WorkMode`、`HostLink:ConsumableMode`）は、待つ時間と違って、誤っていても既定では動かしません。起動のはじめ（DB を開く前）に確かめ、どの設定のどの値が悪いかをログ（Error）と例外のわけに残して、起動を止めます（`HostLinkModeCheck`。docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。空の文字も、読めない値です。搬送計画（ToolPlanning、WorkPlanning）は、その種類のモードが「連携しない」のときだけ組み込みます（`ToolPlanningPart`、`WorkPlanningPart`）。
 - `Identity:` の項目のうち、ロックとパスワードの長さは、`UserLoginEndpoints` と `SetupEndpoints` が窓口を開くときに読みます。
 - 開発用の設定（`appsettings.Development.json`）は、SQLite、初期データ、起動したらスタート、ワークの入庫が2分ごと、です。
 
