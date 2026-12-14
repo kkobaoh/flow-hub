@@ -1,0 +1,158 @@
+using FlowHub.BuildingBlocks;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment;
+using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Application;
+using FlowHub.HostLink.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Works;
+using FlowHub.Works.Application;
+using FlowHub.Works.Contracts;
+using Microsoft.Extensions.Time.Testing;
+
+namespace FlowHub.HostLink.Tests;
+
+/// <summary>
+/// テストの「現場」：本物のワークの管理（DB に残さない）と受け渡す相手の登録、配車の代わり、上位の代わり、上位との連携の窓口。
+/// ローダー LD0001（受け渡しパネル L1。そのままで入庫、フレームで出庫）、装置 FR0001（P1。そのまま → フレーム）と DC0001（P2。フレーム → フレーム）。
+/// キャリアの種類は、そのまま bare-carrier、フレーム frame-carrier。ワークの管理と上位との連携のイベントは、本物と同じ購読で届ける。
+/// </summary>
+internal sealed class HostLinkSite : IDisposable
+{
+    public static readonly DateTimeOffset Start = new(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+    public static readonly LoaderSerialNumber Ld1 = new("LD0001");
+    public static readonly DeviceSerialNumber Fr1 = new("FR0001");
+    public static readonly DeviceSerialNumber Dc1 = new("DC0001");
+    private static readonly HashSet<PanelId> Panels = [new("P1"), new("P2"), new("L1")];
+
+    private readonly EventSubscriptions _subscriptions = new();
+    private readonly List<IDisposable> _owned = [];
+
+    private HostLinkSite(FakeTimeProvider time, HostLinkSite? previous)
+    {
+        Time = time;
+        Sink = previous?.Sink ?? new RecordingSink();
+        Commands = previous?.Commands ?? new MemoryCommandRepository();
+        Reports = previous?.Reports ?? new MemoryReportRepository();
+        Bus = new RecordingBus(new InProcessEventBus(_subscriptions));
+        Equipment = InMemoryEquipment.Create();
+        Settings = InMemoryWorks.Create(Equipment);
+        Ledger = InMemoryWorks.CreateLedger(Settings, Bus, time);
+        Transfers = InMemoryWorks.CreateTransfers(Ledger, Partners, Partners, Dispatching, Bus, time, new HostDirectedTransports(HostLinkTransports.WorkRequester));
+        WorksSubscriptions.Register(_subscriptions, Transfers);
+        _owned.Add(Transfers);
+    }
+
+    public FakeTimeProvider Time { get; }
+
+    public RecordingBus Bus { get; }
+
+    public IEquipmentRegistry Equipment { get; }
+
+    public IWorkSettings Settings { get; }
+
+    public IWorkLedger Ledger { get; }
+
+    public WorkTransferService Transfers { get; }
+
+    public FakeDispatching Dispatching { get; } = new();
+
+    public AcceptingPartners Partners { get; } = new();
+
+    public RecordingSink Sink { get; }
+
+    public MemoryCommandRepository Commands { get; }
+
+    public MemoryReportRepository Reports { get; }
+
+    /// <summary>上位との連携の窓口。</summary>
+    public HostWorkLinkService Link { get; private set; } = null!;
+
+    public static Task<HostLinkSite> CreateAsync(CancellationToken cancellationToken, bool carriers = true) => CreateAsync(previous: null, carriers, cancellationToken);
+
+    /// <summary>
+    /// 再起動したあとの現場：受けた頼みと報告の保存先、上位の代わりは前のものを使い、ほか（ワークの記録、配車、窓口）は作り直す
+    /// （配車の搬送は、再起動で残らない）。時刻は、前の現場の続きから。
+    /// </summary>
+    public static Task<HostLinkSite> RestartAsync(HostLinkSite previous, CancellationToken cancellationToken) => CreateAsync(previous, carriers: true, cancellationToken);
+
+    private static async Task<HostLinkSite> CreateAsync(HostLinkSite? previous, bool carriers, CancellationToken cancellationToken)
+    {
+        var site = new HostLinkSite(new FakeTimeProvider(previous?.Time.GetUtcNow() ?? Start), previous) { ReportSettings = previous?.ReportSettings ?? DefaultReportSettings };
+        await site.AddDeviceAsync(Fr1, "P1", WorkForm.Bare, WorkForm.Framed, cancellationToken);
+        await site.AddDeviceAsync(Dc1, "P2", WorkForm.Framed, WorkForm.Framed, cancellationToken);
+        Assert.Equal(
+            WorkSettingChangeResult.Saved,
+            await site.Settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), Panels, cancellationToken));
+        if (carriers)
+        {
+            await site.Settings.SetCarrierAsync(WorkForm.Bare, new CarrierTypeId("bare-carrier"), cancellationToken);
+            await site.Settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier"), cancellationToken);
+        }
+
+        await site.OpenLinkAsync(cancellationToken);
+        return site;
+    }
+
+    /// <summary>上位との連携の窓口を開く（残してある頼みと報告を読む）。</summary>
+    private async Task OpenLinkAsync(CancellationToken cancellationToken)
+    {
+        var book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
+        Link = new HostWorkLinkService(Commands, book, Ledger, Settings, Equipment, Dispatching, Time);
+        HostLinkSubscriptions.Register(_subscriptions, Link);
+        await Link.LoadAsync(cancellationToken);
+    }
+
+    /// <summary>報告の帳面の決めごと（上限 100 件、送り直しは 1 分ごと、返事を待つのは 10 秒）。</summary>
+    public HostReportSettings ReportSettings { get; private init; } = DefaultReportSettings;
+
+    public static HostReportSettings DefaultReportSettings { get; } = new(100, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10));
+
+    private async Task AddDeviceAsync(DeviceSerialNumber device, string panel, WorkForm input, WorkForm output, CancellationToken cancellationToken)
+    {
+        Assert.Equal(RegistrationResult.Saved, await Equipment.AddAsync(new DeviceRegistration(device, new PanelId(panel), new DeviceKind(device.Value[..2])), Panels, cancellationToken));
+        Assert.Equal(WorkSettingChangeResult.Saved, await Settings.AddDeviceSettingAsync(new DeviceWorkSetting(device, input, output, 1), cancellationToken));
+    }
+
+    /// <summary>たまったイベントを届け、報告を送り終えるまで待つ（報告は、送るたびにイベントを足すことがあるので、落ち着くまで繰り返す）。</summary>
+    public async Task SettleAsync(CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            await Bus.FlushAsync(cancellationToken);
+            await Link.WhenReportsIdleAsync();
+        }
+    }
+
+    /// <summary>配車のイベントを、本物と同じ購読で届ける。</summary>
+    public async Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+        where TEvent : IIntegrationEvent
+    {
+        await Bus.PublishAsync(integrationEvent, cancellationToken);
+        await SettleAsync(cancellationToken);
+    }
+
+    public EventMetadata Metadata(TransportId transport) => EventMetadata.Start($"transport:{transport}", Time);
+
+    /// <summary>配車の「許可がほしい」を届け、相手が受け渡しを終えたことにする（ワークの受け渡しが、所在を変えて配車に伝える）。</summary>
+    public async Task TransferAsync(TransportId transport, WorkId work, string endpoint, TransferSide side, CancellationToken cancellationToken)
+    {
+        var number = Ledger.Works().Single(w => w.Id == work).Number;
+        await PublishAsync(new TransferPermissionRequested(Metadata(transport), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side), cancellationToken);
+        Assert.Equal(WorkTransferReportResult.Recorded, await Transfers.ReportTransferCompletedAsync(transport, work, cancellationToken));
+        await SettleAsync(cancellationToken);
+    }
+
+    /// <summary>上位に届いた報告の中身（届いた順）。</summary>
+    public IReadOnlyList<HostReportContent> Delivered => [.. Sink.Received.Select(r => r.Content)];
+
+    public void Dispose()
+    {
+        Link.Dispose();
+        foreach (var owned in _owned)
+        {
+            owned.Dispose();
+        }
+    }
+}

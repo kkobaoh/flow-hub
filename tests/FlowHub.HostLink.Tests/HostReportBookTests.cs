@@ -1,0 +1,222 @@
+using FlowHub.HostLink.Application;
+using FlowHub.HostLink.Contracts;
+using Microsoft.Extensions.Time.Testing;
+
+namespace FlowHub.HostLink.Tests;
+
+/// <summary>
+/// 報告の帳面（docs/domain.md「上位への報告」）。報告は DB にため、順番どおりに、届くまで送り直す。届いたら帳面から消す。
+/// 上限を超えたら古いものから捨てて知らせる。上位へ送るのは、ロックの外。
+/// </summary>
+public class HostReportBookTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Retry = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private sealed record Fixture(HostReportBook Book, MemoryReportRepository Repository, RecordingSink Sink, RecordingPublisher Events, FakeTimeProvider Time) : IDisposable
+    {
+        public void Dispose() => Book.Dispose();
+    }
+
+    private static async Task<Fixture> SetupAsync(int capacity = 100, MemoryReportRepository? repository = null, RecordingSink? sink = null, FakeTimeProvider? time = null)
+    {
+        time ??= new FakeTimeProvider(Start);
+        repository ??= new MemoryReportRepository();
+        sink ??= new RecordingSink();
+        var events = new RecordingPublisher();
+        var book = new HostReportBook(repository, sink, events, time, new HostReportSettings(capacity, Retry, SendTimeout));
+        await book.LoadAsync(Token);
+        return new Fixture(book, repository, sink, events, time);
+    }
+
+    private static HostOperationReport Started => new(HostOperationState.Started);
+
+    private static HostOperationReport Stopped => new(HostOperationState.Stopped);
+
+    [Fact]
+    public async Task 報告は連番と時刻を付けて順番どおりに送り届いたら帳面から消す()
+    {
+        using var f = await SetupAsync();
+
+        await f.Book.AppendAsync([Started, Stopped], Token);
+        f.Time.Advance(TimeSpan.FromSeconds(5));
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal(
+            [new HostReport(1, Start, Started), new HostReport(2, Start, Stopped), new HostReport(3, Start.AddSeconds(5), Started)],
+            f.Sink.Received);
+        Assert.Empty(f.Book.Pending);
+        Assert.Empty(f.Repository.Saved.Pending);
+        Assert.Equal(3, f.Repository.Saved.LastSequence); // 連番は、届いても戻さない
+        Assert.Empty(f.Events.Published);
+    }
+
+    [Fact]
+    public async Task 届かなければためておき決めた間隔で同じ連番から順に送り直す()
+    {
+        using var f = await SetupAsync();
+        f.Sink.Fail = true;
+
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+        await f.Book.AppendAsync([Stopped], Token); // 送り直しを待っているあいだに足した報告は、順番を追い越さない
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L], f.Sink.Attempts);
+        Assert.Equal([1L, 2L], f.Book.Pending.Select(r => r.Sequence));
+        Assert.Equal([1L, 2L], f.Repository.Saved.Pending.Select(r => r.Sequence)); // 再起動しても失わない
+
+        f.Time.Advance(Retry - TimeSpan.FromSeconds(1));
+        await f.Book.WhenIdleAsync();
+        Assert.Equal([1L], f.Sink.Attempts); // 間隔が来るまでは、送り直さない
+
+        f.Time.Advance(TimeSpan.FromSeconds(1));
+        await f.Book.WhenIdleAsync();
+        Assert.Equal([1L, 1L], f.Sink.Attempts); // まだ届かない
+
+        f.Sink.Fail = false;
+        f.Time.Advance(Retry);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L, 1L, 1L, 2L], f.Sink.Attempts);
+        Assert.Equal([1L, 2L], f.Sink.Received.Select(r => r.Sequence));
+        Assert.Empty(f.Book.Pending);
+    }
+
+    [Fact]
+    public async Task 送れなくなったときと送れるようになったときに一回ずつ知らせる()
+    {
+        using var f = await SetupAsync();
+        f.Sink.Fail = true;
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+        f.Time.Advance(Retry);
+        await f.Book.WhenIdleAsync();
+
+        var lost = Assert.Single(f.Events.Published.OfType<HostConnectionChanged>());
+        Assert.False(lost.Connected);
+        Assert.Contains("上位に届きません。", lost.Detail, StringComparison.Ordinal);
+        Assert.False(f.Book.Connected);
+
+        f.Sink.Fail = false;
+        f.Time.Advance(Retry);
+        await f.Book.WhenIdleAsync();
+        await f.Book.AppendAsync([Stopped], Token);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([false, true], f.Events.Published.OfType<HostConnectionChanged>().Select(e => e.Connected));
+        Assert.True(f.Book.Connected);
+    }
+
+    [Fact]
+    public async Task 上位が返事をしなければ待つ時間で切って送り直しを待つ()
+    {
+        using var f = await SetupAsync();
+        f.Sink.Silent = true;
+        await f.Book.AppendAsync([Started], Token);
+
+        // 送っているあいだも、報告は足せる（ロックを持ったまま送らない）
+        await f.Book.AppendAsync([Stopped], Token).WaitAsync(TimeSpan.FromSeconds(30), Token);
+        Assert.Equal([1L, 2L], f.Book.Pending.Select(r => r.Sequence));
+        while (f.Sink.Attempts.Count == 0)
+        {
+            await Task.Delay(10, Token); // 送りはじめる（待つ時間のタイマーを掛ける）のを待つ
+        }
+
+        f.Time.Advance(SendTimeout);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L], f.Sink.Attempts);
+        Assert.False(f.Book.Connected);
+        Assert.Equal([1L, 2L], f.Book.Pending.Select(r => r.Sequence));
+    }
+
+    [Fact]
+    public async Task ためる上限を超えたら古いものから捨てて知らせる()
+    {
+        using var f = await SetupAsync(capacity: 3);
+        f.Sink.Fail = true;
+        await f.Book.AppendAsync([Started, Stopped, Started], Token);
+        await f.Book.WhenIdleAsync();
+        Assert.Empty(f.Events.Published.OfType<HostReportsDropped>());
+
+        await f.Book.AppendAsync([Stopped, Started], Token);
+        await f.Book.WhenIdleAsync();
+
+        var dropped = Assert.Single(f.Events.Published.OfType<HostReportsDropped>());
+        Assert.Equal((2, 1L, 2L), (dropped.Count, dropped.FirstSequence, dropped.LastSequence));
+        Assert.Equal([3L, 4L, 5L], f.Book.Pending.Select(r => r.Sequence));
+        Assert.Equal([3L, 4L, 5L], f.Repository.Saved.Pending.Select(r => r.Sequence));
+
+        f.Sink.Fail = false;
+        f.Time.Advance(Retry);
+        await f.Book.WhenIdleAsync();
+        Assert.Equal([3L, 4L, 5L], f.Sink.Received.Select(r => r.Sequence)); // 捨てた報告は送らない
+    }
+
+    [Fact]
+    public async Task 再起動しても残っている報告を送り連番は続きから付ける()
+    {
+        var first = await SetupAsync();
+        first.Sink.Fail = true;
+        await first.Book.AppendAsync([Started, Stopped], Token);
+        await first.Book.WhenIdleAsync();
+        first.Dispose();
+        first.Sink.Fail = false;
+
+        using var f = await SetupAsync(repository: first.Repository, sink: first.Sink, time: first.Time);
+        await f.Book.WhenIdleAsync();
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L, 2L, 3L], f.Sink.Received.Select(r => r.Sequence));
+        Assert.Equal(Start, f.Sink.Received[0].At); // 時刻は、報告を作ったときのまま
+    }
+
+    [Fact]
+    public async Task 届いたのに帳面から消せなければ同じ連番で送り直す()
+    {
+        using var f = await SetupAsync();
+        f.Repository.FailDeletes = true;
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+        Assert.Equal([1L], f.Book.Pending.Select(r => r.Sequence));
+
+        f.Repository.FailDeletes = false;
+        f.Time.Advance(Retry);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal([1L, 1L], f.Sink.Received.Select(r => r.Sequence)); // 上位は、連番で重なりを捨てる
+        Assert.Empty(f.Book.Pending);
+    }
+
+    [Fact]
+    public async Task 送り終えたあとに後始末を呼ぶ()
+    {
+        using var f = await SetupAsync();
+        var after = 0;
+        f.Book.AttachAfterBackgroundWork(_ =>
+        {
+            Interlocked.Increment(ref after);
+            return Task.CompletedTask;
+        });
+
+        await f.Book.AppendAsync([Started], Token);
+        await f.Book.WhenIdleAsync();
+
+        Assert.Equal(1, after);
+    }
+
+    [Fact]
+    public void 帳面の決めごとは作るときに確かめる()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(0, Retry, SendTimeout));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, TimeSpan.Zero, SendTimeout));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, Retry, TimeSpan.Zero));
+        Assert.Equal((10_000, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)), (HostReportSettings.Default.Capacity, HostReportSettings.Default.RetryInterval, HostReportSettings.Default.SendTimeout));
+    }
+}

@@ -1,0 +1,406 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
+using FlowHub.Map.Contracts;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.HostLink.Tests;
+
+/// <summary>
+/// 上位との連携の窓口（ワークの段階1）：上位からの搬送の頼みを受けて配車へ頼み、進み具合と所在の変化を上位へ報告する
+/// （docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。ワークの管理は本物（DB に残さない）、配車と上位は代わり。
+/// </summary>
+public class HostWorkLinkServiceTests
+{
+    private static readonly LoaderSerialNumber Ld1 = HostLinkSite.Ld1;
+    private static readonly DeviceSerialNumber Fr1 = HostLinkSite.Fr1;
+    private static readonly DeviceSerialNumber Dc1 = HostLinkSite.Dc1;
+    private static readonly WorkId W1 = new("W-1");
+    private static readonly HostCommandId C1 = new("C-1");
+    private static readonly HostCommandId C2 = new("C-2");
+    private static readonly TransportId T1 = new(1);
+    private static readonly AgvSerialNumber Agv1 = new("AG0001");
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static WorkAcceptor Loader => WorkAcceptor.Loader(Ld1);
+
+    /// <summary>W-1 を、ローダー LD0001 から装置 FR0001 へ（知らない ID なので、搬送元を添える）。</summary>
+    private static HostWorkTransportRequest FromLoader(HostCommandId command) =>
+        new(command, W1, WorkAcceptor.Device(Fr1)) { Source = HostRequestedSource.At(Loader) };
+
+    private static HostTransportProgressReport Progress(HostCommandId command, HostTransportProgress progress, HostWaitingReason waiting = HostWaitingReason.NotWaiting) =>
+        new(command, progress, waiting);
+
+    private static HostWorkLocationReport Moved(HostWorkPlace before, HostWorkPlace after) => new(W1, before, after);
+
+    private static readonly HostWorkPlace AtLoader = HostWorkPlace.Of(WorkAcceptor.Loader(Ld1));
+    private static readonly HostWorkPlace AtFr1 = HostWorkPlace.Of(WorkAcceptor.Device(Fr1));
+
+    /// <summary>W-1 を、ローダーから FR0001 へ運ぶ頼みを受けたところ（搬送 #1）。</summary>
+    private static async Task<HostLinkSite> AcceptedAsync()
+    {
+        var site = await HostLinkSite.CreateAsync(Token);
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        await site.SettleAsync(Token);
+        return site;
+    }
+
+    [Fact]
+    public async Task 知らないIDは添えたローダーにある記録を作り上位の要求元で配車へ頼んで受けたと報告する()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        var needed = HostLinkSite.Start.AddMinutes(20);
+
+        var answer = await site.Link.RequestTransportAsync(FromLoader(C1) with { Priority = WorkPriority.Rank(2), NeededBy = HostNeededBy.At(needed) }, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), answer);
+        var work = Assert.Single(site.Ledger.Works());
+        Assert.Equal((W1, WorkForm.Bare, new OnLoader(Ld1)), (work.Id, work.Form, work.Location)); // 形は、ローダーの入庫する形
+        var (transport, order) = Assert.Single(site.Dispatching.Orders);
+        Assert.Equal(
+            new TransportOrder(HostLinkTransports.WorkRequester, [work.Number.CargoRef], new PanelId("L1"), "loader:LD0001", new PanelId("P1"), "device:FR0001", new CarrierTypeId("bare-carrier"), TransportPriority.Rank(2), needed) with { CargoRefs = order.CargoRefs },
+            order);
+        Assert.Equal([work.Number.CargoRef], order.CargoRefs);
+        Assert.Equal([Moved(HostWorkPlace.Outside, AtLoader), Progress(C1, HostTransportProgress.Accepted)], site.Delivered);
+        Assert.Equal(
+            [new HostTransportStatus(C1, W1, AtLoader, AtFr1, HostTransportProgress.Accepted, HostWaitingReason.NotWaiting)],
+            site.Link.Transports());
+        Assert.Equal(new Dictionary<TransportId, WorkNumber> { [transport] = work.Number }, site.Link.ActiveTrips());
+    }
+
+    [Fact]
+    public async Task 記録にあるワークは所在から搬送元を決めて運ぶ()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        Assert.IsType<WorkEntered>(await site.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token));
+
+        var answer = await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C1, W1, WorkAcceptor.Device(Fr1)), Token);
+        await site.SettleAsync(Token);
+
+        Assert.IsType<HostRequestAccepted>(answer);
+        Assert.Equal("loader:LD0001", Assert.Single(site.Dispatching.Orders).Order.SourceEndpoint);
+        Assert.Equal([Progress(C1, HostTransportProgress.Accepted)], site.Delivered); // 記録は作っていないので、所在の変化はない
+    }
+
+    [Fact]
+    public async Task 断った頼みは配車へ頼まず報告もせず覚えもしない()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+
+        var refused = await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C1, W1, WorkAcceptor.Device(Fr1)), Token);
+        var mismatch = await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C1, W1, WorkAcceptor.Device(Dc1)) { Source = HostRequestedSource.At(Loader) }, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(new HostRequestRefused(HostRequestRefusal.UnknownWorkWithoutSource), refused);
+        Assert.Equal(new HostRequestRefused(HostRequestRefusal.DestinationCannotAccept), mismatch); // そのままのワークを、フレームで受け取る装置へ
+        Assert.Empty(site.Dispatching.Orders);
+        Assert.Empty(site.Ledger.Works()); // 断った頼みでは、記録を作らない
+        Assert.Empty(site.Delivered);
+        Assert.Empty(site.Commands.Saved);
+
+        // 断った頼みと同じコマンド ID でも、直した頼みは受ける
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+    }
+
+    [Fact]
+    public async Task 同じコマンドIDの頼みは中身が同じなら二度運ばずに前の答えを返し違えば断る()
+    {
+        using var site = await AcceptedAsync();
+
+        var again = await site.Link.RequestTransportAsync(FromLoader(C1), Token);
+        var different = await site.Link.RequestTransportAsync(FromLoader(C1) with { Priority = WorkPriority.Rank(1) }, Token);
+        var other = await site.Link.RequestTransportAsync(FromLoader(C2), Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), again);
+        Assert.Equal(new HostRequestRefused(HostRequestRefusal.CommandIdReused), different);
+        Assert.Equal(new HostRequestRefused(HostRequestRefusal.AlreadyInTransport), other); // 別のコマンド ID で、同じものを運ぶ頼み
+        Assert.Single(site.Dispatching.Orders);
+        Assert.Single(site.Delivered.OfType<HostTransportProgressReport>());
+    }
+
+    [Fact]
+    public async Task 運転が停止のあいだも受けて待たせ答えと報告で知らせスタートも報告する()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        site.Dispatching.IsRunning = false;
+        Assert.Equal(new HostSystemStatus(HostOperationState.Stopped), site.Link.SystemStatus());
+
+        var answer = await site.Link.RequestTransportAsync(FromLoader(C1), Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.OperationStopped), answer);
+        Assert.Single(site.Dispatching.Orders); // 配車へは頼んである（スタートにしたら割り当てる）
+        Assert.Equal(
+            [Moved(HostWorkPlace.Outside, AtLoader), Progress(C1, HostTransportProgress.Accepted), Progress(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped)],
+            site.Delivered);
+        Assert.Equal((HostTransportProgress.Waiting, HostWaitingReason.OperationStopped), (site.Link.Transports()[0].Progress, site.Link.Transports()[0].Waiting));
+
+        site.Dispatching.IsRunning = true;
+        await site.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), Token);
+
+        Assert.Equal(new HostOperationReport(HostOperationState.Started), site.Delivered[^1]);
+        Assert.Equal(new HostSystemStatus(HostOperationState.Started), site.Link.SystemStatus());
+    }
+
+    [Fact]
+    public async Task 運び終えるまでの進み具合と所在の変化を順に報告し加工のリクエストは出さない()
+    {
+        using var site = await AcceptedAsync();
+
+        await site.TransferAsync(T1, W1, "loader:LD0001", TransferSide.Load, Token);
+        await site.TransferAsync(T1, W1, "device:FR0001", TransferSide.Unload, Token);
+        await site.PublishAsync(new TransportCompleted(site.Metadata(T1), T1, HostLinkTransports.WorkRequester), Token);
+
+        Assert.Equal(
+            [
+                Moved(HostWorkPlace.Outside, AtLoader),
+                Progress(C1, HostTransportProgress.Accepted),
+                Progress(C1, HostTransportProgress.Loaded),
+                Moved(AtLoader, HostWorkPlace.Agv),
+                Progress(C1, HostTransportProgress.Unloaded),
+                Moved(HostWorkPlace.Agv, AtFr1),
+                Progress(C1, HostTransportProgress.Completed),
+            ],
+            site.Delivered);
+        Assert.Equal(Enumerable.Range(1, 7).Select(i => (long)i), site.Sink.Received.Select(r => r.Sequence));
+        Assert.Empty(site.Partners.ProcessingRequests); // 加工のリクエストは、上位が出す
+        Assert.Empty(site.Link.Transports()); // 終わった頼みは、今ある搬送に数えない
+        Assert.Equal([new HostWorkLocation(W1, AtFr1)], site.Link.WorkLocations());
+
+        // 装置の上のワークは、加工の段階を知らないまま、次の頼みで運べる（形は FR0001 の出す形＝フレーム）
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C2, W1, WorkAcceptor.Device(Dc1)), Token));
+        var next = site.Dispatching.Orders[^1].Order;
+        Assert.Equal(("device:FR0001", "device:DC0001", new CarrierTypeId("frame-carrier")), (next.SourceEndpoint, next.DestinationEndpoint, next.Carrier));
+        await site.TransferAsync(new TransportId(2), W1, "device:FR0001", TransferSide.Load, Token);
+        Assert.Equal(new InAgv(new TransportId(2)), site.Ledger.Works().Single().Location);
+    }
+
+    [Fact]
+    public async Task 取りやめの頼みは画面の取りやめと同じ決まりで受け取りやめたら報告する()
+    {
+        using var site = await AcceptedAsync();
+
+        Assert.Equal(HostCancelResult.UnknownCommand, await site.Link.CancelAsync(C2, Token));
+        site.Dispatching.CancelResult = TransportCancelResult.Canceling;
+        Assert.Equal(HostCancelResult.StoppingAfterTransfer, await site.Link.CancelAsync(C1, Token));
+        site.Dispatching.CancelResult = TransportCancelResult.Completing;
+        Assert.Equal(HostCancelResult.CompletingTransport, await site.Link.CancelAsync(C1, Token));
+        site.Dispatching.CancelResult = TransportCancelResult.NotCancelable;
+        Assert.Equal(HostCancelResult.NotCancelable, await site.Link.CancelAsync(C1, Token));
+        await site.SettleAsync(Token);
+        Assert.Single(site.Link.Transports()); // まだ取りやめていない
+        Assert.DoesNotContain(Progress(C1, HostTransportProgress.Canceled), site.Delivered);
+
+        site.Dispatching.CancelResult = TransportCancelResult.Canceled;
+        Assert.Equal(HostCancelResult.Canceled, await site.Link.CancelAsync(C1, Token));
+        await site.SettleAsync(Token);
+
+        Assert.Equal([T1, T1, T1, T1], site.Dispatching.Canceled);
+        Assert.Equal(Progress(C1, HostTransportProgress.Canceled), site.Delivered[^1]);
+        Assert.Empty(site.Link.Transports());
+        Assert.Equal(HostCancelResult.NotCancelable, await site.Link.CancelAsync(C1, Token)); // もう取りやめた頼み
+        Assert.Equal(4, site.Dispatching.Canceled.Count); // 配車へは頼まない
+
+        // 取りやめたあとは、同じワークを別の頼みで運べる
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C2, W1, WorkAcceptor.Device(Fr1)), Token));
+    }
+
+    [Fact]
+    public async Task 配車が取りやめを知らせたら取りやめたと報告し重なった知らせでは報告を重ねない()
+    {
+        using var site = await AcceptedAsync();
+        Assert.Equal(HostCancelResult.Canceled, await site.Link.CancelAsync(C1, Token)); // 割り当てたあとの取りやめは、配車も知らせてくる
+        var canceled = new TransportCanceled(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, Agv1, Loaded: false);
+
+        await site.PublishAsync(canceled, Token);
+        await site.PublishAsync(canceled, Token);
+
+        Assert.Single(site.Delivered, Progress(C1, HostTransportProgress.Canceled));
+    }
+
+    [Fact]
+    public async Task 画面で搬送を取りやめたら取りやめたと報告する()
+    {
+        using var site = await AcceptedAsync();
+
+        await site.PublishAsync(new TransportCanceled(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, Agv1, Loaded: false), Token);
+        Assert.Equal(Progress(C1, HostTransportProgress.Canceled), site.Delivered[^1]);
+
+        // 割り当て前の取りやめは、配車が知らせないので、組み立てが伝える
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C2, W1, WorkAcceptor.Device(Fr1)), Token));
+        await site.Link.NoticeCanceledBeforeAssignmentAsync(new TransportId(2), Token);
+        await site.Link.NoticeCanceledBeforeAssignmentAsync(new TransportId(99), Token); // 上位の頼みでない搬送
+        await site.SettleAsync(Token);
+
+        Assert.Equal(Progress(C2, HostTransportProgress.Canceled), site.Delivered[^1]);
+        Assert.Empty(site.Link.Transports());
+    }
+
+    [Fact]
+    public async Task 中断と運べるAGVがいないことを報告し同じ知らせでは報告を重ねない()
+    {
+        using var site = await AcceptedAsync();
+        TransportUnassignable Unassignable(UnassignableReason reason) =>
+            new(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, reason, new CarrierTypeId("bare-carrier"), new PanelId("L1"));
+
+        await site.PublishAsync(Unassignable(UnassignableReason.NoRoute), Token);
+        await site.PublishAsync(Unassignable(UnassignableReason.NoRoute), Token); // 別のイベントでも、同じわけ
+        await site.PublishAsync(Unassignable(UnassignableReason.NoAgvForCarrier), Token);
+        await site.PublishAsync(new TransportInterrupted(site.Metadata(T1), T1, HostLinkTransports.WorkRequester), Token);
+
+        Assert.Equal(
+            [
+                Progress(C1, HostTransportProgress.Waiting, HostWaitingReason.NoRoute),
+                Progress(C1, HostTransportProgress.Waiting, HostWaitingReason.NoAgvForCarrier),
+                Progress(C1, HostTransportProgress.Interrupted),
+            ],
+            site.Delivered.Skip(2));
+        Assert.Equal(HostTransportProgress.Interrupted, Assert.Single(site.Link.Transports()).Progress); // 中断した搬送は、まだ今ある搬送（やり直すか、取りやめる）
+    }
+
+    [Fact]
+    public async Task ほかの要求元の搬送のイベントは扱わない()
+    {
+        using var site = await AcceptedAsync();
+        var before = site.Delivered.Count;
+
+        await site.PublishAsync(new TransportCompleted(site.Metadata(T1), T1, WorkTransportRequests.Requester), Token);
+        await site.PublishAsync(new TransportInterrupted(site.Metadata(T1), T1, "consumables"), Token);
+        await site.PublishAsync(new TransferOverdue(site.Metadata(T1), T1, "consumables", Agv1, "device:FR0001", TransferSide.Load, TimeSpan.FromMinutes(5)), Token);
+
+        Assert.Equal(before, site.Delivered.Count);
+        Assert.Single(site.Link.Transports());
+    }
+
+    [Fact]
+    public async Task 物が外へ出たと知らされたら記録から外して報告し積む前の搬送を取りやめる()
+    {
+        using var site = await AcceptedAsync();
+
+        Assert.Equal(HostTakenOutResult.UnknownWork, await site.Link.ReportTakenOutAsync(new WorkId("W-9"), Token));
+        Assert.Equal(HostTakenOutResult.Removed, await site.Link.ReportTakenOutAsync(W1, Token));
+        await site.SettleAsync(Token);
+
+        Assert.Empty(site.Ledger.Works());
+        Assert.Equal([T1], site.Dispatching.Canceled);
+        Assert.Equal([Moved(AtLoader, HostWorkPlace.Outside), Progress(C1, HostTransportProgress.Canceled)], site.Delivered.Skip(2));
+        Assert.Empty(site.Link.Transports());
+        Assert.Empty(site.Link.WorkLocations());
+    }
+
+    [Fact]
+    public async Task 積んだあとに外へ出たと知らされても搬送は取りやめない()
+    {
+        using var site = await AcceptedAsync();
+        await site.TransferAsync(T1, W1, "loader:LD0001", TransferSide.Load, Token);
+
+        Assert.Equal(HostTakenOutResult.Removed, await site.Link.ReportTakenOutAsync(W1, Token));
+        await site.SettleAsync(Token);
+
+        Assert.Empty(site.Dispatching.Canceled); // 画面の「取り除いた」と同じ：積んだあとの搬送は取りやめない
+        Assert.Equal(Moved(HostWorkPlace.Agv, HostWorkPlace.Outside), site.Delivered[^1]);
+        Assert.Single(site.Link.Transports());
+    }
+
+    [Fact]
+    public async Task 受け渡しで約束と違うIDが届いたら照合の結果と所在不明を報告する()
+    {
+        using var site = await AcceptedAsync();
+        var number = site.Ledger.Works().Single().Number;
+        await site.PublishAsync(new TransferPermissionRequested(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
+
+        Assert.Equal(WorkTransferReportResult.IdMismatched, await site.Transfers.ReportTransferCompletedAsync(T1, new WorkId("W-X"), Token));
+        await site.SettleAsync(Token);
+
+        Assert.Contains(new HostIdMismatchReport(C1, W1, new WorkId("W-X")), site.Delivered);
+        Assert.Contains(Moved(AtLoader, HostWorkPlace.Unknown), site.Delivered);
+        Assert.Equal([new HostWorkLocation(W1, HostWorkPlace.Unknown)], site.Link.WorkLocations());
+    }
+
+    [Fact]
+    public async Task 受け渡しが終わらないことと許可を出さなかったことを警報として報告する()
+    {
+        using var site = await AcceptedAsync();
+
+        await site.PublishAsync(new TransferOverdue(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, Agv1, "loader:LD0001", TransferSide.Load, TimeSpan.FromMinutes(5)), Token);
+        // 降ろす許可を頼まれたが、ワークは AGV の中にない（記録と合わない）
+        var number = site.Ledger.Works().Single().Number;
+        await site.PublishAsync(new TransferPermissionRequested(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, [number.CargoRef], "device:FR0001", TransferSide.Unload), Token);
+
+        var alarms = site.Delivered.OfType<HostAlarmReport>().ToArray();
+        Assert.Equal([HostAlarm.TransferOverdue, HostAlarm.TransferNotGranted], alarms.Select(a => a.Alarm));
+        Assert.Contains("C-1", alarms[0].Detail, StringComparison.Ordinal);
+        Assert.Contains("LD0001", alarms[0].Detail, StringComparison.Ordinal);
+        Assert.Contains("300", alarms[0].Detail, StringComparison.Ordinal);
+        Assert.Contains("W-1", alarms[1].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 配車に頼めなければ失敗を伝え覚えず作った記録は残して報告する()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        site.Dispatching.FailRequests = true;
+
+        await Assert.ThrowsAsync<IOException>(() => site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        await site.SettleAsync(Token);
+
+        Assert.Empty(site.Commands.Saved);
+        Assert.Empty(site.Link.Transports());
+        Assert.Equal([Moved(HostWorkPlace.Outside, AtLoader)], site.Delivered); // ワークは、上位が言うとおりローダーにあるものとして記録した
+
+        // 上位が同じコマンド ID で送り直したら、あらためて受ける
+        site.Dispatching.FailRequests = false;
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+    }
+
+    [Fact]
+    public async Task 受けた頼みを残せなければ頼んだ搬送を取りやめて失敗を伝える()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        site.Commands.FailSaves = true;
+
+        await Assert.ThrowsAsync<IOException>(() => site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        await site.SettleAsync(Token);
+
+        Assert.Equal([T1], site.Dispatching.Canceled);
+        Assert.Empty(site.Link.Transports());
+        Assert.DoesNotContain(site.Delivered, r => r is HostTransportProgressReport);
+    }
+
+    [Fact]
+    public async Task 再起動したら残っていた頼みは中断したと報告して終わりにし同じコマンドIDには前の答えを返す()
+    {
+        var first = await AcceptedAsync();
+        first.Dispose();
+
+        using var site = await HostLinkSite.RestartAsync(first, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(Progress(C1, HostTransportProgress.Interrupted), site.Delivered[^1]);
+        Assert.Equal(3, site.Sink.Received[^1].Sequence); // 連番は続きから
+        Assert.Empty(site.Link.Transports()); // 配車の搬送は、再起動で残らない
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        Assert.Empty(site.Dispatching.Orders); // 2度運ばない
+        Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(FromLoader(C2), Token)); // 別の頼みなら、運ぶ
+
+        // もう一度再起動しても、終わりにした頼みは報告し直さない
+        site.Dispose();
+        using var again = await HostLinkSite.RestartAsync(site, Token);
+        await again.SettleAsync(Token);
+        Assert.Single(again.Delivered, Progress(C1, HostTransportProgress.Interrupted));
+    }
+
+    [Fact]
+    public async Task キャリアの種類を決めていなければ断る()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token, carriers: false);
+
+        Assert.Equal(new HostRequestRefused(HostRequestRefusal.CarrierNotDecided), await site.Link.RequestTransportAsync(FromLoader(C1), Token));
+        Assert.Empty(site.Ledger.Works());
+    }
+}

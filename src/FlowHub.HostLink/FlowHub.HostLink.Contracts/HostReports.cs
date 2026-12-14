@@ -84,6 +84,36 @@ public interface IHostReportSink
     Task SendAsync(HostReport report, CancellationToken cancellationToken);
 }
 
+/// <summary>報告の帳面の決めごと（設定で決める）。</summary>
+public sealed record HostReportSettings
+{
+    /// <summary>ためる報告の上限の既定値（docs/domain.md「上位への報告」）。</summary>
+    public const int DefaultCapacity = 10_000;
+
+    /// <param name="capacity">上位へ届く前の報告を、ためておく上限（件数。1 以上）。超えたら、古いものから捨てる。</param>
+    /// <param name="retryInterval">届かなかったときに、送り直すまでの間隔。</param>
+    /// <param name="sendTimeout">上位の返事を待つ時間（過ぎたら、届かなかったものとして送り直す）。</param>
+    /// <exception cref="ArgumentOutOfRangeException">上限が 1 未満、または時間が 0 以下のとき。</exception>
+    public HostReportSettings(int capacity, TimeSpan retryInterval, TimeSpan sendTimeout)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retryInterval, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sendTimeout, TimeSpan.Zero);
+        Capacity = capacity;
+        RetryInterval = retryInterval;
+        SendTimeout = sendTimeout;
+    }
+
+    /// <summary>既定：上限 10,000 件、送り直しは 1 分ごと、返事を待つのは 10 秒（外部との通信の決まりと同じ）。</summary>
+    public static HostReportSettings Default { get; } = new(DefaultCapacity, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10));
+
+    public int Capacity { get; }
+
+    public TimeSpan RetryInterval { get; }
+
+    public TimeSpan SendTimeout { get; }
+}
+
 /// <summary>
 /// 上位へ送る前の報告が、ためる上限を超えたので、古いものから捨てた（画面で知らせる。上位は、問い合わせで今の様子と突き合わせる）。
 /// </summary>
