@@ -172,7 +172,7 @@ export function AppHeader({ run, user, current, mapVersion, onNavigate, onChange
       </div>
     </header>
     {hostLink.kind === 'known' && hostLink.connection === 'disconnected' && (
-      <p role="alert" data-host-disconnected="" className="m-0 bg-estop px-3 py-2 text-center text-sm font-bold text-white sm:px-5">
+      <p role="alert" data-host-disconnected="" className="m-0 bg-estop px-3 py-2 text-center text-sm font-bold text-balance text-white sm:px-24">
         {HOST_DISCONNECTED}
       </p>
     )}
