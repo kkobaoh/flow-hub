@@ -305,4 +305,4 @@ classDiagram
   - メモリ上の SQLite：`UserLoginTests.cs`（ログイン、ロック、パスワード）、`LoginSessionTests.cs`（セッション）、`RoleDirectoryTests.cs`（ロール）、`FirstAdministratorTests.cs`、`SetupLoginTests.cs`（初期設定）
 - 流し方：`dotnet test --project tests/FlowHub.Identity.Tests`
 - 時刻は引数で渡すので、時計の偽物は要りません。実時間の待ちは使いません。
-- パーミッションを付け外しして、組み立てを通して確かめるテストは `tests/FlowHub.Api.Tests`（`FlowHubSystemTests.cs`）、PostgreSQL での確かめは `tests/FlowHub.IntegrationTests` です（流し方は [AGENTS.md](../../AGENTS.md) の「ルール」）。
+- パーミッションを付け外しして、組み立てを通して確かめるテストは `tests/FlowHub.Api.Tests`（`FlowHubSystemTests.cs`）、PostgreSQL での確かめは `tests/FlowHub.IntegrationTests` です（流し方は [docs/architecture.md](../../docs/architecture.md) の「ルール」）。

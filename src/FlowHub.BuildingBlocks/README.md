@@ -6,7 +6,7 @@
 - 名前空間：コンテキストが使うインターフェースは `FlowHub.BuildingBlocks.Contracts`、届ける仕組みは `FlowHub.BuildingBlocks`
 - DB：持ちません。
 - 参照：どのコンテキストも参照しません。NuGet のパッケージも使いません（.NET の標準ライブラリだけ）。
-- 全体の決まり（イベントは最小限、購読は `Subscriptions.cs` に書く、など）は、[AGENTS.md](../../AGENTS.md) の「コンテキストの間のやり取り」にあります。ここには書き写しません。
+- 全体の決まり（イベントは最小限、購読は `Subscriptions.cs` に書く、など）は、[docs/architecture.md](../../docs/architecture.md) の「コンテキストの間のやり取り」にあります。ここには書き写しません。
 
 ## 主な型と入り口
 

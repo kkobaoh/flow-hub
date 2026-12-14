@@ -211,4 +211,4 @@ classDiagram
   - `NotificationsDatabaseTests.cs`：開き直しても残ること、古いものを DB からも消すこと（メモリ上の SQLite）
 - 流し方：`dotnet test --project tests/FlowHub.Notifications.Tests`
 - 時刻は、テスト用の `SettableTimeProvider`（`NoticeBoardTests.cs`）で決めます。実時間の待ちは使いません。
-- PostgreSQL での確かめは `tests/FlowHub.IntegrationTests` です（流し方は [AGENTS.md](../../AGENTS.md) の「ルール」）。
+- PostgreSQL での確かめは `tests/FlowHub.IntegrationTests` です（流し方は [docs/architecture.md](../../docs/architecture.md) の「ルール」）。

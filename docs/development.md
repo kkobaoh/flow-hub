@@ -656,7 +656,7 @@ flowchart LR
 1. 組み立てでつなぐだけで済むかを見る。
 2. 分ける理由に当てはまるかを見る。当てはまらなければ、既存のプロジェクトに足す。
 3. 迷ったら、まず同じプロジェクトの中で切り離しておく。分けるのはあとからでもできるが、まとめ直すのは高くつくため。
-4. 分けると決めたら、依存の向きの決まり（`tests/FlowHub.ArchitectureTests/ContextRules.cs`）と、AGENTS.md のコンテキストの表・図、ディレクトリを、一緒に直す。
+4. 分けると決めたら、依存の向きの決まり（`tests/FlowHub.ArchitectureTests/ContextRules.cs`）と、AGENTS.md のコンテキストの表、docs/architecture.md のコンテキストの表・図、ディレクトリを、一緒に直す。
 
 ## ディレクトリ
 

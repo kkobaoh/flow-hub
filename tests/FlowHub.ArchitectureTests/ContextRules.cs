@@ -5,7 +5,7 @@ namespace FlowHub.ArchitectureTests;
 /// <summary>プロジェクトの役割。</summary>
 internal enum ProjectRole
 {
-    /// <summary>コンテキスト（AGENTS.md の「コンテキスト」）。</summary>
+    /// <summary>コンテキスト（docs/architecture.md の「コンテキスト」）。</summary>
     Context,
 
     /// <summary>コンテキストの間のやり取りの部品（BuildingBlocks）。</summary>

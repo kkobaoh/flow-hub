@@ -483,7 +483,7 @@ classDiagram
 - enum（形、装置の上の段階、所在不明のわけ、ID の出どころ）は、名前の文字で残します。所在の種類は `loader`、`device`、`agv`、`unknown`、入庫のもとの種類は `loader`（入庫したローダー）、`device`（上位が知らせた装置）、知らせの相手の種類は `device`、`loader` です。時刻は UTC の ticks です。
 - 指定を待っているあいだは、`works` のレシピとサイズの列が null です（DB の行の中だけ。メモリでは `AwaitingDesignation`）。
 - DB に残さないもの：知らせの予約、許可を出して完了を待っている受け渡し、完了を扱った搬送、装置を「使っている相手」、同じ種類の組、記録から外したワークの外したときの ID（新しいほうから 1000 件まで。`WorkLedgerSnapshot.RemovedWorks`。許可を出さなかった知らせ `WorkTransferNotGranted` の運ぶものにも、外したときの ID に「（記録から外した）」を添えて出す）。
-- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。入庫のもとの列は、`WorkEntrySources`（2026-12-14）で足しました（`EntryLoader` の列の名前を `EntrySource` に変え、種類の列 `EntrySourceKind` を足す。これまでの行は `loader`）。SQLite は、今のモデルからテーブルを作ります。作り方は AGENTS.md の「ルール」を見てください。
+- マイグレーション（PostgreSQL 用）は `Infrastructure/Migrations` にあります。入庫のもとの列は、`WorkEntrySources`（2026-12-14）で足しました（`EntryLoader` の列の名前を `EntrySource` に変え、種類の列 `EntrySourceKind` を足す。これまでの行は `loader`）。SQLite は、今のモデルからテーブルを作ります。作り方は docs/architecture.md の「ルール」を見てください。
 
 ## ロックと後始末の作り
 

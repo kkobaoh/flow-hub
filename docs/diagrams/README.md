@@ -11,7 +11,7 @@
 | [system-architecture.md](system-architecture.md) | システム構成図（利用者・現場・サーバー・DB と、サーバーの中のプロジェクトとスキーマ） |
 
 
-- コンテキストの間の依存の向きは AGENTS.md の図、開発のときのつながり（Vite、E2E、統合テスト）は docs/development.md の図にあります。
+- コンテキストの間の依存の向きは docs/architecture.md の図、開発のときのつながり（Vite、E2E、統合テスト）は docs/development.md の図にあります。
 
 ## プロジェクトごとの図
 
