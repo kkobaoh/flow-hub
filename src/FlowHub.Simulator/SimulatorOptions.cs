@@ -39,4 +39,10 @@ public sealed record SimulatorOptions
     /// ローダーにワークを入庫する間隔（間隔ごとに、設定のあるローダーへ、置ける数に空きがあれば1個ずつ「入庫した」を知らせる）。0 以下なら入庫しない（既定）。
     /// </summary>
     public TimeSpan WorkEntryInterval { get; init; } = TimeSpan.Zero;
+
+    /// <summary>
+    /// 上位システムの代わりに、仮の上位（<see cref="HostSimulator"/>）を使うか（既定は使わない）。使うと、上位への報告を、上位の URL へ送らずに、プロセスの中で受ける
+    /// （上位と連携するモードを選んだのに、これも上位の URL もなければ、起動を止める）。
+    /// </summary>
+    public bool UseHost { get; init; }
 }
