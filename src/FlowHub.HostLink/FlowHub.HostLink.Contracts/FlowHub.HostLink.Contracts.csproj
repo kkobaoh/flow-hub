@@ -6,4 +6,9 @@
     <InternalsVisibleTo Include="FlowHub.HostLink.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\FlowHub.Works\FlowHub.Works.Contracts\FlowHub.Works.Contracts.csproj" />
+    <ProjectReference Include="..\..\FlowHub.BuildingBlocks\FlowHub.BuildingBlocks.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 上位との連携（上位からの搬送の頼みの受け付けと、上位への報告）。今は空の枠（docs/plan.md の M1）。中身は、あとの工程で足す -->
+  <!-- 上位との連携（上位からの搬送の頼みの受け付けと、上位への報告） -->
   <ItemGroup>
     <InternalsVisibleTo Include="FlowHub.HostLink.Tests" />
+    <InternalsVisibleTo Include="FlowHub.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -13,6 +14,12 @@
     <ProjectReference Include="..\..\FlowHub.Equipment\FlowHub.Equipment.Contracts\FlowHub.Equipment.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Dispatching\FlowHub.Dispatching.Contracts\FlowHub.Dispatching.Contracts.csproj" />
     <ProjectReference Include="..\..\FlowHub.Map\FlowHub.Map.Contracts\FlowHub.Map.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 
 </Project>

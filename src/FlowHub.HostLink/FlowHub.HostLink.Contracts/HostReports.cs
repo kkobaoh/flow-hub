@@ -1,0 +1,101 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Works.Contracts;
+
+namespace FlowHub.HostLink.Contracts;
+
+/// <summary>
+/// 上位への報告（docs/domain.md「上位への報告」）。連番と時刻を付ける。同じ報告は、同じ連番で送り直す（上位は、連番で重なりを捨てられる）。
+/// </summary>
+/// <param name="Sequence">連番（1 から。再起動しても続きから）。</param>
+/// <param name="At">報告を作った時刻。</param>
+public sealed record HostReport(long Sequence, DateTimeOffset At, HostReportContent Content);
+
+/// <summary>報告の中身。</summary>
+public abstract record HostReportContent
+{
+    private protected HostReportContent()
+    {
+    }
+}
+
+/// <summary>搬送の進み具合（コマンド ID を添える）。</summary>
+public sealed record HostTransportProgressReport : HostReportContent
+{
+    /// <param name="waiting">待っているわけ（進み具合が「待っている」のときだけ。ほかは <see cref="HostWaitingReason.NotWaiting"/>）。</param>
+    /// <exception cref="ArgumentException">進み具合が「待っている」なのにわけがない、または「待っている」でないのにわけがあるとき。</exception>
+    public HostTransportProgressReport(HostCommandId command, HostTransportProgress progress, HostWaitingReason waiting)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if ((progress == HostTransportProgress.Waiting) != (waiting != HostWaitingReason.NotWaiting))
+        {
+            throw new ArgumentException("待っているわけは、進み具合が「待っている」のときだけ添えます。", nameof(waiting));
+        }
+
+        Command = command;
+        Progress = progress;
+        Waiting = waiting;
+    }
+
+    /// <summary>待っていない進み具合。</summary>
+    public HostTransportProgressReport(HostCommandId command, HostTransportProgress progress)
+        : this(command, progress, HostWaitingReason.NotWaiting)
+    {
+    }
+
+    public HostCommandId Command { get; }
+
+    public HostTransportProgress Progress { get; }
+
+    public HostWaitingReason Waiting { get; }
+}
+
+/// <summary>所在の変化（物の ID と、前の所在・今の所在）。</summary>
+public sealed record HostWorkLocationReport(WorkId Work, HostWorkPlace Before, HostWorkPlace After) : HostReportContent;
+
+/// <summary>ID の照合の結果：受け渡しで、約束と違う ID が届いた（約束したワークは所在不明にした）。</summary>
+public sealed record HostIdMismatchReport(HostCommandId Command, WorkId Expected, WorkId Reported) : HostReportContent;
+
+/// <summary>警報（画面で警告しているもの）。</summary>
+/// <param name="Detail">くわしいわけ（人が読む文）。</param>
+public sealed record HostAlarmReport(HostAlarm Alarm, string Detail) : HostReportContent;
+
+/// <summary>警報の種類。</summary>
+public enum HostAlarm
+{
+    /// <summary>受け渡しが、決めた時間を過ぎても終わらない。</summary>
+    TransferOverdue,
+
+    /// <summary>記録と合わないので、受け渡しの許可を出さなかった（搬送は受け渡し待ちのまま止まる）。</summary>
+    TransferNotGranted,
+
+    /// <summary>装置かローダーへ、受け渡しの許可を送れなかった。</summary>
+    TransferGrantFailed,
+}
+
+/// <summary>全体の状態（運転のスタートと停止）。</summary>
+public sealed record HostOperationReport(HostOperationState State) : HostReportContent;
+
+/// <summary>
+/// 上位へ報告を送るポート。届いたら終える。届かなかったら例外にする（帳面が、決めた間隔で送り直す）。
+/// 通信の形（JSON、HTTP、タイムアウト）は、実装（外部との窓口）が受け持つ。
+/// </summary>
+public interface IHostReportSink
+{
+    Task SendAsync(HostReport report, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// 上位へ送る前の報告が、ためる上限を超えたので、古いものから捨てた（画面で知らせる。上位は、問い合わせで今の様子と突き合わせる）。
+/// </summary>
+/// <param name="Count">捨てた件数。</param>
+/// <param name="FirstSequence">捨てた報告の、一番古い連番。</param>
+/// <param name="LastSequence">捨てた報告の、一番新しい連番。</param>
+public sealed record HostReportsDropped(EventMetadata Metadata, int Count, long FirstSequence, long LastSequence) : IIntegrationEvent;
+
+/// <summary>
+/// 上位へ報告を送れなくなった、または、また送れるようになった（画面で知らせる。送れないあいだも、受けた搬送は最後まで運び、報告はためておく）。
+/// 送れなくなったときに1回、送れるようになったときに1回だけ出す。
+/// </summary>
+/// <param name="Connected">送れるようになったか（false なら、送れなくなった）。</param>
+/// <param name="Detail">送れなかったわけ（送れるようになったときは空）。</param>
+public sealed record HostConnectionChanged(EventMetadata Metadata, bool Connected, string Detail) : IIntegrationEvent;
