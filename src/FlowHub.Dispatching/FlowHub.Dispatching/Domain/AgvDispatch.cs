@@ -79,7 +79,15 @@ internal sealed class AgvDispatch
     /// 位置がわからない AGV は候補にしない（null）。充電残量の通知がまだ届いていない AGV は、空いているものにしない（わからないものは使わない）。
     /// </summary>
     /// <param name="view">交通整理が持つ、その AGV の今の様子。</param>
-    public AgvCandidate? CandidateFrom(AgvView view)
+    public AgvCandidate? CandidateFrom(AgvView view) => CandidateFrom(view, approaching: false);
+
+    /// <inheritdoc cref="CandidateFrom(AgvView)"/>
+    /// <param name="view">交通整理が持つ、その AGV の今の様子。</param>
+    /// <param name="approaching">
+    /// 寄せておく頼みで、寄せる先へ向かっている途中か（docs/domain.md「段階2の中身」の「先回り」）。向かっている途中なら、走っていても空いているものとする
+    /// （先回りは、いつでも搬送に譲る。行き先は、交通整理が、渡した区間を走り終えたところから変える）。
+    /// </param>
+    public AgvCandidate? CandidateFrom(AgvView view, bool approaching)
     {
         ArgumentNullException.ThrowIfNull(view);
         if (view.Position is not KnownAgvPosition position)
@@ -87,7 +95,7 @@ internal sealed class AgvDispatch
             return null;
         }
 
-        var isIdle = view.State == AgvState.Idle
+        var isIdle = (view.State == AgvState.Idle || (approaching && view.State == AgvState.Moving))
             && view.Control == ControlStatus.Auto
             && view.CarrierRaised
             && Active is null

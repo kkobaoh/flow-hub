@@ -18,7 +18,7 @@ namespace FlowHub.Dispatching.Application;
 /// 交通整理のイベントを受ける窓口は、同じプロジェクトの購読者から呼ぶので internal にする。
 /// 処理は1つずつ順に行う（同時に呼ばれても状態が崩れないようにする）。
 /// </remarks>
-public sealed class DispatchingService : IDispatchingService, IDisposable
+public sealed class DispatchingService : IDispatchingService, IAgvApproaches, IDisposable
 {
     private readonly ITrafficService _traffic;
     private readonly IMapStore _mapStore;
@@ -57,6 +57,9 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
     /// <summary>充電の調整（充電ポートを探して向かわせる、空いた充電ポートを回す）。</summary>
     private readonly ChargingCoordinator _charging;
 
+    /// <summary>寄せておく頼みの調整（空の AGV を、受け渡しパネルの手前のパネルへ寄せる）。</summary>
+    private readonly ApproachCoordinator _approaches;
+
     public DispatchingService(ITrafficService traffic, IMapStore mapStore, IEventPublisher publisher, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(traffic);
@@ -68,6 +71,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         _transferTimers = new TransferOverdueTimers(timeProvider);
         _notices = new DispatchingNotices(publisher, timeProvider);
         _charging = new ChargingCoordinator(_agvs, traffic, mapStore, _notices, IsSystemControlled);
+        _approaches = new ApproachCoordinator(_agvs, traffic, mapStore, _notices, () => _running);
     }
 
     /// <summary>受け渡しを始めてから、終わらないと知らせるまでの時間（既定5分）。</summary>
@@ -361,6 +365,12 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
                 agv.Charging.OnRouteDiscarded(); // 交通整理が行き先を捨てたので、充電ポートへ向かっていても着かない
             }
 
+            if (target != ControlStatus.Auto)
+            {
+                // 搬送を割り当てられなくなったので、寄せていたなら、やめる（割り当て停止なら、寄せる先へ走り続けないように止める）
+                await _approaches.EndForAgvAsync(id, ApproachEndReason.AgvUnavailable, stop: true, cancellationToken).ConfigureAwait(false);
+            }
+
             await AfterControlChangedAsync(id, cancellationToken).ConfigureAwait(false);
             return true;
         });
@@ -472,6 +482,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
 
             _running = false;
             await _traffic.SetEvacuationEnabledAsync(false, cancellationToken).ConfigureAwait(false);
+            await _approaches.EndAllAsync(ApproachEndReason.OperationStopped, cancellationToken).ConfigureAwait(false); // 停止のあいだは寄せない。AGV は、下の決まりで止める
             foreach (var transport in _agvs.All.Select(agv => agv.Active).OfType<Transport>())
             {
                 transport.Pause(PauseReason.OperationStopped);
@@ -551,9 +562,13 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             {
                 await ApplyAsync(transport, TransportReportKind.Arrived, transport.OnArrived(arrived.Panel), cancellationToken).ConfigureAwait(false);
             }
-            else if (agv.Charging.OnArrived(arrived.Panel) == ChargingDecision.Recovered)
+            else
             {
-                await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
+                _approaches.OnArrived(arrived.Agv, arrived.Panel); // 寄せる先に着いたなら、寄せ終えた
+                if (agv.Charging.OnArrived(arrived.Panel) == ChargingDecision.Recovered)
+                {
+                    await AssignWaitingAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
 
             return true;
@@ -592,6 +607,7 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
         {
             var agv = Agv(faulted.Agv);
             agv.Charging.OnFaulted();
+            await _approaches.EndForAgvAsync(faulted.Agv, ApproachEndReason.AgvUnavailable, stop: false, cancellationToken).ConfigureAwait(false); // 交通整理が行き先を捨てている
             if (agv.Active is { } transport)
             {
                 await ExecuteAsync(transport, transport.Interrupt(), cancellationToken).ConfigureAwait(false);
@@ -836,6 +852,12 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             await PublishAsync($"charge:{id}", m => new LoadedAgvWaitingForCharge(m, id), cancellationToken).ConfigureAwait(false);
         }
 
+        if (decision is ChargingDecision.FindPort or ChargingDecision.ChargeInPlace)
+        {
+            // 充電が要る AGV は寄せない。寄せている途中なら止める（行ける充電ポートがなくても、寄せる先へ走り続けない）
+            await _approaches.EndForAgvAsync(id, ApproachEndReason.Charging, stop: true, cancellationToken).ConfigureAwait(false);
+        }
+
         switch (decision)
         {
             case ChargingDecision.None:
@@ -873,7 +895,9 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
                 cancellationToken).ConfigureAwait(false);
         }
 
-        var candidates = _agvs.All.Select(agv => agv.CandidateFrom(_traffic.GetAgv(agv.Id))).OfType<AgvCandidate>().ToArray();
+        // 寄せている AGV は、走っている途中でも、割り当ての候補のままにする（先回りは、いつでも搬送に譲る）
+        await _approaches.EndLostAsync(cancellationToken).ConfigureAwait(false);
+        var candidates = _agvs.All.Select(agv => agv.CandidateFrom(_traffic.GetAgv(agv.Id), _approaches.IsOnTheWay(agv.Id))).OfType<AgvCandidate>().ToArray();
         var specialPanels = CurrentMap().Panels.Where(p => p.Type == PanelType.SpecialTransfer).Select(p => p.Id).ToHashSet();
         // 求めた移動コスト（向きも含む）は覚えておき、運べない理由の判断にも使う（同じ経路を2度探さない）
         var estimated = new Dictionary<(AgvSerialNumber Agv, PanelId Source), TimeSpan?>();
@@ -897,6 +921,8 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             var to = assignment.Transport.Id;
             var requester = assignment.Transport.Request.Requester;
             Agv(agv).Assign(assignment.Transport, assignment.Released);
+            // 寄せていた AGV なら、寄せは終わり（行き先は、このあと搬送が決め直すので、止めない）
+            await _approaches.EndForAgvAsync(agv, ApproachEndReason.TakenByTransport, stop: false, cancellationToken).ConfigureAwait(false);
             // 搬送のある AGV を、交通整理が「行き先のない AGV」としてどかさないように、動かす前に知らせる（着いてからキャリアを下げるまでの間など）
             await _traffic.SetHasTransportAsync(agv, true, cancellationToken).ConfigureAwait(false);
             if (assignment.Released is { } released)
@@ -1023,6 +1049,29 @@ public sealed class DispatchingService : IDispatchingService, IDisposable
             var distance = start is null ? null : PathDistance.Shortest(map, start, destination, canTravelSpecialTransfer);
             return Task.FromResult(distance is { } mm ? TravelDistance.Of(mm) : TravelDistance.Unreachable);
         });
+    }
+
+    // ---- 寄せておく頼み（先回り） ----
+
+    /// <inheritdoc />
+    public Task<ApproachEstimate> EstimateApproachAsync(ApproachOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return RunAsync(() => _approaches.EstimateAsync(order, cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public Task<ApproachRequestResult> RequestApproachAsync(ApproachOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return RunAsync(() => _approaches.RequestAsync(order, cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public Task<ApproachCancelResult> CancelApproachAsync(ApproachId approach, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(approach);
+        return RunAsync(() => _approaches.CancelAsync(approach, cancellationToken));
     }
 
     private MapSnapshot CurrentMap() => DispatchingQueries.CurrentMap(_mapStore);
