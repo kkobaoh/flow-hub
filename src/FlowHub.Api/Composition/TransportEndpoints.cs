@@ -15,11 +15,16 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class TransportEndpoints
 {
-    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables)
+    /// <param name="onCanceled">
+    /// 搬送を取りやめたあとに呼ぶ（上位と連携しているなら、上位へ報告する。配車は、割り当て前の取りやめを知らせてこないため）。
+    /// </param>
+    public static RouteGroupBuilder MapTransportEndpoints(
+        this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables, Func<TransportId, CancellationToken, Task> onCanceled)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(consumables);
+        ArgumentNullException.ThrowIfNull(onCanceled);
 
         var group = endpoints.MapGroup("/transports").RequirePage(PermissionName.ViewTransports).RequireScreenCommand(PermissionName.TransportCancel);
 
@@ -27,6 +32,11 @@ internal static class TransportEndpoints
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>
         {
             var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
+            if (result == TransportCancelResult.Canceled)
+            {
+                await onCanceled(new TransportId(id), cancellationToken).ConfigureAwait(false);
+            }
+
             return result == TransportCancelResult.UnknownTransport
                 ? Results.NotFound() // 知らない搬送（忘れた搬送など）
                 : Results.Json(new { result = ToText(result) });

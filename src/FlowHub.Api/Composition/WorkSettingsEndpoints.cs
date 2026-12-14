@@ -38,7 +38,11 @@ namespace FlowHub.Api.Composition;
 internal static partial class WorkSettingsEndpoints
 {
     /// <param name="transferPanels">公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）を読む。</param>
-    public static void MapWorkSettingsEndpoints(this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger)
+    /// <param name="hostRoleOnScreen">
+    /// 上位の役割の設定（レシピ、入庫の指定をするもと）を、画面から変えさせるか。上位と連携していれば（段階1）、断って <c>leftToHost</c> を返す（何も変えていない）。
+    /// このシステムが持つ設定（サイズ、フレームの種類、装置のワークの設定、ローダー、キャリアの種類）は、どちらでも変えられる。
+    /// </param>
+    public static void MapWorkSettingsEndpoints(this IEndpointRouteBuilder endpoints, IWorkSettings works, Func<IReadOnlySet<PanelId>> transferPanels, ILogger logger, bool hostRoleOnScreen)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(works);
@@ -86,7 +90,7 @@ internal static partial class WorkSettingsEndpoints
 
         // 入庫の指定をするもと（画面か上位システムか）は、レシピの変更の権限で決める（2026-12-09 に推奨で決定）
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/work-designation-source", (DesignationSourceBody body, CancellationToken cancellationToken) =>
-            RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
+            !hostRoleOnScreen ? LeftToHost(logger, "入庫の指定をするもとの設定", body.Source ?? "") : RunAsync(logger, "入庫の指定をするもとの設定", body.Source ?? "", () => works.SetDesignationSourceAsync(
                 body.Source switch
                 {
                     "screen" => DesignationSource.Screen,
@@ -96,13 +100,20 @@ internal static partial class WorkSettingsEndpoints
                 cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeAdd).MapPost("/recipes", (RecipeBody body, CancellationToken cancellationToken) =>
-            RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
+            !hostRoleOnScreen ? LeftToHost(logger, "レシピの追加", body.Id ?? "") : RunRecipeAsync(logger, "レシピの追加", body.Id ?? "", () => works.AddRecipeAsync(ToRecipe(body.Id, body), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeEdit).MapPost("/recipes/{id}/edit", (string id, RecipeBody body, CancellationToken cancellationToken) =>
-            RunRecipeAsync(logger, "レシピの変更", id, () => works.UpdateRecipeAsync(ToRecipe(id, body), cancellationToken)));
+            !hostRoleOnScreen ? LeftToHost(logger, "レシピの変更", id) : RunRecipeAsync(logger, "レシピの変更", id, () => works.UpdateRecipeAsync(ToRecipe(id, body), cancellationToken)));
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.RecipeDelete).MapPost("/recipes/{id}/delete", (string id, CancellationToken cancellationToken) =>
-            RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
+            !hostRoleOnScreen ? LeftToHost(logger, "レシピの削除", id) : RunAsync(logger, "レシピの削除", id, () => works.RemoveRecipeAsync(new RecipeId(id), cancellationToken)));
+    }
+
+    /// <summary>上位と連携しているので、上位の役割の設定を変えるのを断る（何も変えていない。docs/domain.md「上位と連携するときの画面」）。</summary>
+    private static Task<IResult> LeftToHost(ILogger logger, string operation, string target)
+    {
+        LogDone(logger, operation, target, WorkEndpoints.LeftToHost);
+        return Task.FromResult(Results.Json(new OperationResponse(WorkEndpoints.LeftToHost)));
     }
 
     /// <summary>画面から届いたレシピにする。工程や装置がない、名前が空なら頼みの誤り（400）。</summary>

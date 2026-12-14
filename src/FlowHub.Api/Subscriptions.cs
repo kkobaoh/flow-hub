@@ -12,6 +12,17 @@ namespace FlowHub.Api;
 /// </remarks>
 internal static class ApiSubscriptions
 {
+    /// <summary>上位との連携（FlowHub.HostLink）のイベントの購読（報告を捨てた、上位へ送れなくなった）。上位と連携するときだけ、イベントが出る。</summary>
+    public static void RegisterHostLink(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices)
+    {
+        ArgumentNullException.ThrowIfNull(subscriptions);
+        ArgumentNullException.ThrowIfNull(loggerFactory);
+        ArgumentNullException.ThrowIfNull(notices);
+
+        subscriptions.Subscribe(() => new HostReportsDroppedNotifier(loggerFactory.CreateLogger<HostReportsDroppedNotifier>(), notices));
+        subscriptions.Subscribe(() => new HostConnectionChangedNotifier(loggerFactory.CreateLogger<HostConnectionChangedNotifier>(), notices));
+    }
+
     public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)
     {
         ArgumentNullException.ThrowIfNull(reloadFleet);

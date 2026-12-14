@@ -1,4 +1,5 @@
 using FlowHub.Api.Database;
+using FlowHub.HostLink.Contracts;
 using FlowHub.Map;
 using FlowHub.Map.Contracts;
 using FlowHub.Notifications;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace FlowHub.Api.Composition;
 
 /// <summary>
-/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」から読む。
+/// 起動に使う設定。appsettings の「Database」「Traffic:Planning」「Traffic:AgvEndpoints」「Simulator」「InitialData:Path」「System:StartOnLaunch」「Notifications:Capacity」「Map:MinimumCrossDistanceMm」「Consumables:HistoryRetentionDays」「External:CallTimeout」「Station:PickTimeout」「Station:PickRetryAfter」「Dispatching:TransferOverdueAfter」「Consumables:ReplenishmentOverdueAfter」「Traffic:ContactLossAfter」「HostLink:WorkMode」「HostLink:ConsumableMode」「HostLink:ReportCapacity」「HostLink:ReportRetryAfter」から読む。
 /// 書いていないものは既定値。
 /// </summary>
 /// <param name="InitialDataPath">開発用の初期データのファイル。指定しなければ、初期データは入れない。</param>
@@ -57,6 +58,22 @@ internal sealed record FlowHubSettings(
     /// <summary>消耗品の搬送の、上位システムとの連携のモード（書いていなければ、連携しない）。</summary>
     public HostLinkModeSetting ConsumableHostLink { get; init; } = HostLinkModeSetting.Consumable(null);
 
+    /// <summary>上位へ届く前の報告を、ためておく上限の設定のキー（件数。既定 10,000 件）。</summary>
+    public const string HostReportCapacityKey = "HostLink:ReportCapacity";
+
+    /// <summary>上位へ届く前の報告を、ためておく上限（件数）。</summary>
+    public int HostReportCapacity { get; init; } = HostReportSettings.DefaultCapacity;
+
+    /// <summary>上位へ届かなかった報告を、送り直すまでの間隔。</summary>
+    public TimeoutSetting HostReportRetry { get; init; } = TimeoutSetting.HostReportRetry(null);
+
+    /// <summary>報告の帳面の決めごと（上限、送り直す間隔。上位の返事を待つ時間は、外部との通信を待つ時間と同じ）。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">上限が 1 件より少ないとき（設定の誤り）。</exception>
+    public HostReportSettings HostReports =>
+        HostReportCapacity >= 1
+            ? new HostReportSettings(HostReportCapacity, HostReportRetry.Timeout, ExternalCallTimeout.Timeout)
+            : throw new ArgumentOutOfRangeException(nameof(HostReportCapacity), HostReportCapacity, $"{HostReportCapacityKey} は 1 以上にしてください。");
+
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
     public const int DefaultHistoryRetentionDays = 365;
 
@@ -86,6 +103,8 @@ internal sealed record FlowHubSettings(
             AgvContactLoss = TimeoutSetting.AgvContactLoss(configuration[TimeoutSetting.AgvContactLossKey]),
             WorkHostLink = HostLinkModeSetting.Work(configuration[HostLinkModeSetting.WorkKey]),
             ConsumableHostLink = HostLinkModeSetting.Consumable(configuration[HostLinkModeSetting.ConsumableKey]),
+            HostReportCapacity = configuration.GetValue(HostReportCapacityKey, HostReportSettings.DefaultCapacity),
+            HostReportRetry = TimeoutSetting.HostReportRetry(configuration[TimeoutSetting.HostReportRetryKey]),
         };
     }
 

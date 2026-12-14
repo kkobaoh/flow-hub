@@ -1,0 +1,272 @@
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Application;
+using FlowHub.HostLink.Contracts;
+using FlowHub.HostLink.Domain;
+using FlowHub.Works.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace FlowHub.HostLink.Infrastructure;
+
+/// <summary>
+/// 上位との連携の DB の入り口。DbContext は外に出さず、DB の設定を受け取って、上位との連携の窓口を開く。
+/// </summary>
+public static class HostLinkDatabase
+{
+    /// <summary>上位との連携のスキーマ名（SQLite ではファイル名）。</summary>
+    public const string Schema = "hostlink";
+
+    /// <summary>
+    /// 受けた頼みと、上位へ届く前の報告を DB に残す、上位との連携の窓口（ワーク）を開く。DB を使える状態にしてから、残してあるものを読む
+    /// （終わっていなかった頼みは「中断した」と報告して終わりにし、残っている報告は送りはじめる）。
+    /// </summary>
+    /// <param name="configure">DB の設定（PostgreSQL か SQLite か、つなぎ先）。</param>
+    /// <param name="initialize">DB を使える状態にする（マイグレーションを当てる、テーブルを作る）。</param>
+    /// <param name="sink">上位へ報告を送るポート。</param>
+    /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったことを知らせる。</param>
+    public static async Task<HostWorkLinkService> OpenAsync(
+        Action<DbContextOptionsBuilder> configure,
+        Func<DbContext, CancellationToken, Task> initialize,
+        IHostReportSink sink,
+        IWorkLedger ledger,
+        IWorkSettings settings,
+        IEquipmentDirectory equipment,
+        IDispatchingService dispatching,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        HostReportSettings reportSettings,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(initialize);
+
+        var builder = new DbContextOptionsBuilder<HostLinkDbContext>();
+        configure(builder);
+        var options = builder.Options;
+
+        await using (var context = new HostLinkDbContext(options))
+        {
+            await initialize(context, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await InMemoryHostLink.OpenAsync(
+            new DbHostCommandRepository(() => new HostLinkDbContext(options)),
+            new DbHostReportRepository(() => new HostLinkDbContext(options)),
+            sink,
+            ledger,
+            settings,
+            equipment,
+            dispatching,
+            publisher,
+            timeProvider,
+            reportSettings,
+            cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>受けた頼みを残す先（DB）。</summary>
+internal sealed class DbHostCommandRepository(Func<HostLinkDbContext> createContext) : IHostCommandRepository
+{
+    private const string Device = "device";
+    private const string Loader = "loader";
+
+    public async Task<IReadOnlyList<HostCommand>> LoadAsync(CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var rows = await context.Commands.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(ToCommand)];
+    }
+
+    public async Task SaveAsync(HostCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        await using var context = createContext();
+        var id = command.Request.Command.Value;
+        var row = await context.Commands.SingleOrDefaultAsync(c => c.CommandId == id, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            row = new HostCommandRow { CommandId = id };
+            context.Commands.Add(row);
+        }
+
+        var request = command.Request;
+        row.WorkId = request.Work.Value;
+        row.WorkNumber = command.Work.Value;
+        (row.DestinationKind, row.DestinationSerial) = PlaceText(request.Destination);
+        (row.RequestedSourceKind, row.RequestedSourceSerial) = request.Source switch
+        {
+            SourceGiven { Place: var place } => PlaceText(place),
+            SourceNotGiven => ((string?)null, (string?)null),
+            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない、添えた搬送元です。"),
+        };
+        row.Priority = request.Priority switch
+        {
+            RankedPriority { Order: var rank } => rank,
+            UnrankedPriority => null,
+            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない優先度です。"),
+        };
+        row.NeededBy = request.NeededBy switch
+        {
+            NeededByGiven { Time: var at } => at.ToUniversalTime(),
+            NeededByNotGiven => null,
+            var other => throw new ArgumentOutOfRangeException(nameof(command), other, "知らない必要時刻です。"),
+        };
+        (row.SourceKind, row.SourceSerial) = PlaceText(command.Source);
+        row.TransportId = command.Transport.Value;
+        row.AnswerWaiting = command.Answer.Waiting.ToString();
+        row.Progress = command.Progress.ToString();
+        row.Waiting = command.Waiting.ToString();
+        row.Ended = command.Ended;
+        row.AcceptedAt = command.AcceptedAt.ToUniversalTime();
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostCommand ToCommand(HostCommandRow row) =>
+        new(
+            new HostWorkTransportRequest(new HostCommandId(row.CommandId), new WorkId(row.WorkId), Place(row.DestinationKind, row.DestinationSerial))
+            {
+                Source = row is { RequestedSourceKind: { } kind, RequestedSourceSerial: { } serial } ? HostRequestedSource.At(Place(kind, serial)) : HostRequestedSource.NotGiven,
+                Priority = row.Priority is { } rank ? WorkPriority.Rank(rank) : WorkPriority.None,
+                NeededBy = row.NeededBy is { } neededBy ? HostNeededBy.At(neededBy) : HostNeededBy.NotGiven,
+            },
+            new WorkNumber(row.WorkNumber),
+            Place(row.SourceKind, row.SourceSerial),
+            new TransportId(row.TransportId),
+            new HostRequestAccepted(DbHostReportRepository.Parse<HostWaitingReason>(row.AnswerWaiting)),
+            row.AcceptedAt)
+        {
+            Progress = DbHostReportRepository.Parse<HostTransportProgress>(row.Progress),
+            Waiting = DbHostReportRepository.Parse<HostWaitingReason>(row.Waiting),
+            Ended = row.Ended,
+        };
+
+    private static (string Kind, string Serial) PlaceText(WorkAcceptor place) => place switch
+    {
+        DeviceAcceptor { SerialNumber: var device } => (Device, device.Value),
+        LoaderAcceptor { SerialNumber: var loader } => (Loader, loader.Value),
+        _ => throw new ArgumentOutOfRangeException(nameof(place), place, "知らない、受け入れる相手です。"),
+    };
+
+    private static WorkAcceptor Place(string kind, string serial) => kind switch
+    {
+        Device => WorkAcceptor.Device(new DeviceSerialNumber(serial)),
+        Loader => WorkAcceptor.Loader(new LoaderSerialNumber(serial)),
+        _ => throw new InvalidOperationException($"DB に、知らない種類の相手があります（{kind}）。"),
+    };
+}
+
+/// <summary>報告の帳面を残す先（DB）。</summary>
+internal sealed class DbHostReportRepository(Func<HostLinkDbContext> createContext) : IHostReportRepository
+{
+    private const string Progress = "progress";
+    private const string Location = "location";
+    private const string IdMismatch = "idMismatch";
+    private const string Alarm = "alarm";
+    private const string Operation = "operation";
+
+    public async Task<HostReportQueue> LoadAsync(CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var counter = await context.ReportCounters.AsNoTracking().SingleOrDefaultAsync(c => c.Id == HostReportCounterRow.OnlyId, cancellationToken).ConfigureAwait(false);
+        var rows = await context.Reports.AsNoTracking().OrderBy(r => r.Sequence).ToListAsync(cancellationToken).ConfigureAwait(false);
+        HostReport[] pending = [.. rows.Select(ToReport)];
+
+        // 連番は、残した最後の連番と、残っている報告の連番の大きいほうから続ける（同じ連番を二度付けない）
+        return new HostReportQueue(Math.Max(counter?.LastSequence ?? 0, pending.Length == 0 ? 0 : pending[^1].Sequence), pending);
+    }
+
+    public async Task SaveAsync(long lastSequence, IReadOnlyList<HostReport> added, IReadOnlyList<long> dropped, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(added);
+        ArgumentNullException.ThrowIfNull(dropped);
+        await using var context = createContext();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var counter = await context.ReportCounters.SingleOrDefaultAsync(c => c.Id == HostReportCounterRow.OnlyId, cancellationToken).ConfigureAwait(false);
+        if (counter is null)
+        {
+            counter = new HostReportCounterRow { Id = HostReportCounterRow.OnlyId };
+            context.ReportCounters.Add(counter);
+        }
+
+        counter.LastSequence = lastSequence;
+        context.Reports.AddRange(added.Select(ToRow));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (dropped.Count > 0)
+        {
+            // 捨てるのは、いつも古いほうから続いた報告（DB に頼む検索は単純に保つ）
+            var newestDropped = dropped.Max();
+            await context.Reports.Where(r => r.Sequence <= newestDropped).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteAsync(long sequence, CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        await context.Reports.Where(r => r.Sequence == sequence).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>DB に残した enum の名前を読む。</summary>
+    /// <exception cref="InvalidOperationException">決めていない名前のとき。</exception>
+    internal static TEnum Parse<TEnum>(string? name)
+        where TEnum : struct, Enum =>
+        Enum.TryParse<TEnum>(name, out var value) && Enum.IsDefined(value) ? value : throw new InvalidOperationException($"DB に、知らない値があります（{typeof(TEnum).Name}：{name}）。");
+
+    private static HostReportRow ToRow(HostReport report)
+    {
+        var row = new HostReportRow { Sequence = report.Sequence, At = report.At.ToUniversalTime() };
+        switch (report.Content)
+        {
+            case HostTransportProgressReport progress:
+                row.Kind = Progress;
+                row.CommandId = progress.Command.Value;
+                row.Code = progress.Progress.ToString();
+                row.Waiting = progress.Waiting.ToString();
+                break;
+            case HostWorkLocationReport location:
+                row.Kind = Location;
+                row.WorkId = location.Work.Value;
+                (row.BeforeKind, row.BeforeSerial) = (location.Before.Kind.ToString(), location.Before.SerialNumber);
+                (row.AfterKind, row.AfterSerial) = (location.After.Kind.ToString(), location.After.SerialNumber);
+                break;
+            case HostIdMismatchReport mismatch:
+                row.Kind = IdMismatch;
+                row.CommandId = mismatch.Command.Value;
+                row.WorkId = mismatch.Expected.Value;
+                row.ReportedWorkId = mismatch.Reported.Value;
+                break;
+            case HostAlarmReport alarm:
+                row.Kind = Alarm;
+                row.Code = alarm.Alarm.ToString();
+
+                // くわしいわけは、列の長さまでを残す（送れなかったわけなど、外から来た文が長いことがある）
+                row.Detail = alarm.Detail.Length <= HostLinkDbContext.DetailLength ? alarm.Detail : alarm.Detail[..HostLinkDbContext.DetailLength];
+                break;
+            case HostOperationReport operation:
+                row.Kind = Operation;
+                row.Code = operation.State.ToString();
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(report), report.Content, "知らない報告の中身です。");
+        }
+
+        return row;
+    }
+
+    private static HostReport ToReport(HostReportRow row) => new(row.Sequence, row.At, row.Kind switch
+    {
+        Progress => new HostTransportProgressReport(new HostCommandId(Required(row.CommandId)), Parse<HostTransportProgress>(row.Code), Parse<HostWaitingReason>(row.Waiting)),
+        Location => new HostWorkLocationReport(
+            new WorkId(Required(row.WorkId)),
+            HostWorkPlace.Of(Parse<HostWorkPlaceKind>(row.BeforeKind), row.BeforeSerial ?? string.Empty),
+            HostWorkPlace.Of(Parse<HostWorkPlaceKind>(row.AfterKind), row.AfterSerial ?? string.Empty)),
+        IdMismatch => new HostIdMismatchReport(new HostCommandId(Required(row.CommandId)), new WorkId(Required(row.WorkId)), new WorkId(Required(row.ReportedWorkId))),
+        Alarm => new HostAlarmReport(Parse<HostAlarm>(row.Code), row.Detail ?? string.Empty),
+        Operation => new HostOperationReport(Parse<HostOperationState>(row.Code)),
+        var other => throw new InvalidOperationException($"DB に、知らない種類の報告があります（{other}）。"),
+    });
+
+    private static string Required(string? value) => value ?? throw new InvalidOperationException("DB の報告に、要る項目がありません。");
+}

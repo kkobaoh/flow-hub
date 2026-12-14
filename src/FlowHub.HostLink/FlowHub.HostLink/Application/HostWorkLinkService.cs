@@ -276,14 +276,27 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _activeSnapshot.ToDictionary(c => c.Transport, c => c.Work);
 
     /// <summary>
-    /// 割り当て前の搬送を、画面で取りやめた（配車は、割り当て前の取りやめを知らせてこないので、取りやめを受けた組み立てが伝える）。
+    /// 搬送を、画面で取りやめた（配車は、割り当て前の取りやめを知らせてこないので、取りやめを受けた組み立てが伝える）。
     /// 上位の頼みの搬送なら、取りやめたと報告して終わりにする。ほかの搬送なら、何もしない。
+    /// 割り当てたあとの取りやめは、配車も知らせてくるが、もう終わりにしてあるので、報告は重ならない。
     /// </summary>
     public Task NoticeCanceledBeforeAssignmentAsync(TransportId transport, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transport);
         return AdvanceAsync(transport, HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, cancellationToken);
     }
+
+    /// <summary>
+    /// 運転状態を、停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する。
+    /// </summary>
+    public Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) =>
+        LockedAsync(
+            reports =>
+            {
+                reports.Add(new HostOperationReport(HostOperationState.Stopped));
+                return Task.CompletedTask;
+            },
+            cancellationToken);
 
     // ---- 配車のイベント ----
 

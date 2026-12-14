@@ -1,0 +1,136 @@
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
+using FlowHub.HostLink.Domain;
+using FlowHub.HostLink.Infrastructure;
+using FlowHub.Works.Contracts;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace FlowHub.HostLink.Tests;
+
+/// <summary>受けた頼みと、上位へ送る前の報告を DB に残すテスト。メモリ上の SQLite を使う（同じ接続を開いている間だけ中身が残る）。</summary>
+public sealed class HostLinkDatabaseTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 14, 18, 0, 0, TimeSpan.FromHours(9));
+    private static readonly LoaderSerialNumber Ld1 = new("LD0001");
+    private static readonly DeviceSerialNumber Fr1 = new("FR0001");
+    private static readonly HostCommandId C1 = new("C-1");
+    private static readonly HostCommandId C2 = new("C-2");
+    private static readonly WorkId W1 = new("W-1");
+
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly DbContextOptions<HostLinkDbContext> _options;
+
+    public HostLinkDatabaseTests()
+    {
+        _connection.Open();
+        _options = new DbContextOptionsBuilder<HostLinkDbContext>().UseSqlite(_connection).Options;
+        using var context = new HostLinkDbContext(_options);
+        context.Database.EnsureCreated();
+    }
+
+    public void Dispose() => _connection.Dispose();
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private DbHostCommandRepository Commands() => new(() => new HostLinkDbContext(_options));
+
+    private DbHostReportRepository Reports() => new(() => new HostLinkDbContext(_options));
+
+    [Fact]
+    public async Task 受けた頼みは中身と答えと進み具合ごと残り書き換えられる()
+    {
+        var full = new HostCommand(
+            new HostWorkTransportRequest(C1, W1, WorkAcceptor.Device(Fr1))
+            {
+                Source = HostRequestedSource.At(WorkAcceptor.Loader(Ld1)),
+                Priority = WorkPriority.Rank(3),
+                NeededBy = HostNeededBy.At(Now.AddMinutes(10)),
+            },
+            new WorkNumber(12),
+            WorkAcceptor.Loader(Ld1),
+            new TransportId(7),
+            new HostRequestAccepted(HostWaitingReason.OperationStopped),
+            Now)
+        {
+            Progress = HostTransportProgress.Waiting,
+            Waiting = HostWaitingReason.OperationStopped,
+        };
+        var plain = new HostCommand(
+            new HostWorkTransportRequest(C2, new WorkId("W-2"), WorkAcceptor.Loader(Ld1)),
+            new WorkNumber(13),
+            WorkAcceptor.Device(Fr1),
+            new TransportId(8),
+            new HostRequestAccepted(HostWaitingReason.NotWaiting),
+            Now.AddSeconds(1));
+        await Commands().SaveAsync(full, Token);
+        await Commands().SaveAsync(plain, Token);
+
+        Assert.Equal([full, plain], (await Commands().LoadAsync(Token)).OrderBy(c => c.AcceptedAt));
+
+        var ended = full.Advance(HostTransportProgress.Completed, HostWaitingReason.NotWaiting);
+        await Commands().SaveAsync(ended, Token);
+
+        var reloaded = (await Commands().LoadAsync(Token)).OrderBy(c => c.AcceptedAt).ToArray();
+        Assert.Equal([ended, plain], reloaded);
+        Assert.True(reloaded[0].Ended);
+        Assert.Equal(full.Request, reloaded[0].Request); // 同じコマンド ID の頼みと、中身を比べられる
+    }
+
+    public static TheoryData<string> Contents => new("progress", "waiting", "location", "mismatch", "alarm", "operation");
+
+    private static HostReportContent Content(string kind) => kind switch
+    {
+        "progress" => new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
+        "waiting" => new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.NoRoute),
+        "location" => new HostWorkLocationReport(W1, HostWorkPlace.Of(new OnLoader(Ld1)), HostWorkPlace.Agv),
+        "mismatch" => new HostIdMismatchReport(C1, W1, new WorkId("W-X")),
+        "alarm" => new HostAlarmReport(HostAlarm.TransferOverdue, "受け渡しが終わりません。"),
+        _ => new HostOperationReport(HostOperationState.Started),
+    };
+
+    [Theory]
+    [MemberData(nameof(Contents))]
+    public async Task 報告はどの中身も連番と時刻ごと残る(string kind)
+    {
+        var report = new HostReport(5, Now, Content(kind));
+
+        await Reports().SaveAsync(5, [report], [], Token);
+
+        var loaded = await Reports().LoadAsync(Token);
+        Assert.Equal(report, Assert.Single(loaded.Pending));
+        Assert.Equal(5, loaded.LastSequence);
+    }
+
+    [Fact]
+    public async Task 報告は連番の順に読み捨てたものと届いたものは消え連番は残る()
+    {
+        HostReport Report(long sequence) => new(sequence, Now, new HostOperationReport(HostOperationState.Started));
+        await Reports().SaveAsync(3, [Report(3), Report(1), Report(2)], [], Token);
+        await Reports().SaveAsync(4, [Report(4)], [1], Token); // 上限を超えて、一番古いものを捨てた
+        await Reports().DeleteAsync(2, Token); // 届いた
+
+        var loaded = await Reports().LoadAsync(Token);
+
+        Assert.Equal([3L, 4L], loaded.Pending.Select(r => r.Sequence));
+        Assert.Equal(4, loaded.LastSequence);
+
+        await Reports().DeleteAsync(3, Token);
+        await Reports().DeleteAsync(4, Token);
+        await Reports().DeleteAsync(4, Token); // もう消した報告を消しても、失敗しない
+        var emptied = await Reports().LoadAsync(Token);
+        Assert.Empty(emptied.Pending);
+        Assert.Equal(4, emptied.LastSequence); // すべて届いて消えても、続きから付ける
+    }
+
+    [Fact]
+    public async Task まだ何も残していなければ空の帳面()
+    {
+        var loaded = await Reports().LoadAsync(Token);
+
+        Assert.Equal(0, loaded.LastSequence);
+        Assert.Empty(loaded.Pending);
+        Assert.Empty(await Commands().LoadAsync(Token));
+    }
+}

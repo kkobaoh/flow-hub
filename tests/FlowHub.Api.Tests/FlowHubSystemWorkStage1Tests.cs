@@ -1,0 +1,292 @@
+using System.Net;
+using FlowHub.Api.Composition;
+using FlowHub.Api.Database;
+using FlowHub.BuildingBlocks.Contracts;
+using FlowHub.Consumables.Infrastructure;
+using FlowHub.Dispatching.Contracts;
+using FlowHub.Dispatching.Infrastructure;
+using FlowHub.Equipment.Contracts;
+using FlowHub.Equipment.Infrastructure;
+using FlowHub.Gateway.Agv;
+using FlowHub.HostLink.Contracts;
+using FlowHub.Map;
+using FlowHub.Map.Contracts;
+using FlowHub.Map.Infrastructure;
+using FlowHub.Notifications.Contracts;
+using FlowHub.Routing;
+using FlowHub.Routing.Contracts;
+using FlowHub.Simulator;
+using FlowHub.Traffic;
+using FlowHub.Traffic.Contracts;
+using FlowHub.Traffic.Infrastructure;
+using FlowHub.Works.Contracts;
+using FlowHub.Works.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
+
+namespace FlowHub.Api.Tests;
+
+/// <summary>
+/// 組み立てのテスト：ワークの搬送のモードが段階1（docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。
+/// ワークの搬送計画を組み込まず、上位との連携を組み込む。上位の役割の画面の操作は断り、現場の操作は残す。
+/// 現場：ローダー LD0001（パネル L。そのままで入庫、フレームで出庫）、装置 AA0001（パネル D。そのまま → フレーム）。
+/// </summary>
+public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
+{
+    private static readonly PanelId L = new("L");
+    private static readonly LoaderSerialNumber Ld1 = new("LD0001");
+    private static readonly DeviceSerialNumber Aa1 = new("AA0001");
+    private static readonly WorkId W1 = new("W-1");
+    private static readonly HostCommandId C1 = new("C-1");
+
+    private static HostWorkTransportRequest FromLoader(HostCommandId command) =>
+        new(command, W1, WorkAcceptor.Device(Aa1)) { Source = HostRequestedSource.At(WorkAcceptor.Loader(Ld1)) };
+
+    /// <summary>マップ（A に、L と D の受け渡しパネルがつながる）、装置とローダーとそのワークの設定、キャリアの種類を DB に入れる。</summary>
+    private async Task SeedSiteAsync()
+    {
+        var options = Database;
+        void Configure(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder b, string schema) => Databases.Configure(b, options, schema);
+        Task Initialize(Microsoft.EntityFrameworkCore.DbContext c, CancellationToken t) => Databases.InitializeAsync(c, options, t);
+
+        var map = await MapDatabase.OpenAsync(b => Configure(b, MapDatabase.Schema), Initialize, Token);
+        map.Publish(MapSnapshot.Create(
+            [new Panel(A, PanelType.Normal, false), new Panel(L, PanelType.Transfer, false), new Panel(D, PanelType.Transfer, false)],
+            [new Connection(A, L, 800, new Heading(0), false), new Connection(A, D, 800, new Heading(90), false)],
+            drawing: new MapDrawing(1000, new Dictionary<PanelId, PanelPlacement>
+            {
+                [A] = new(new GridPosition(0, 1), CrossOffset.None, PanelOutline.None),
+                [L] = new(new GridPosition(0, 0), CrossOffset.None, PanelOutline.None),
+                [D] = new(new GridPosition(1, 1), CrossOffset.None, PanelOutline.None),
+            })).Snapshot!);
+        var traffic = await TrafficDatabase.OpenAsync(b => Configure(b, TrafficDatabase.Schema), Initialize, Token);
+        await traffic.AddAgvTypeAsync("small", new MotionProfile(500, 250, 90), Token);
+        var dispatching = await DispatchingDatabase.OpenAsync(b => Configure(b, DispatchingDatabase.Schema), Initialize, Token);
+        await dispatching.AddAgvTypeAsync("small", goChargeBelowPercent: ChargePercent.Default, resumeAtPercent: ChargePercent.Default, Token);
+
+        var panels = new HashSet<PanelId> { L, D };
+        var equipment = await EquipmentDatabase.OpenAsync(b => Configure(b, EquipmentDatabase.Schema), Initialize, Token);
+        var consumables = await ConsumablesDatabase.OpenAsync(b => Configure(b, ConsumablesDatabase.Schema), Initialize, equipment, Token);
+        await equipment.AddAsync(new DeviceRegistration(Aa1, D, new DeviceKind("AA")), panels, Token);
+        await consumables.AddDeviceAsync(new FlowHub.Consumables.Contracts.DeviceLayout(Aa1, D, []), Token);
+        var works = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, equipment, new IgnoringPublisher(), new FakeTimeProvider(), Token);
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddDeviceSettingAsync(new DeviceWorkSetting(Aa1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await works.AddLoaderAsync(new LoaderRegistration(Ld1, L), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), panels, Token));
+        await works.SetCarrierAsync(WorkForm.Bare, CarrierX, Token);
+        await works.SetCarrierAsync(WorkForm.Framed, CarrierX, Token);
+    }
+
+    private sealed class IgnoringPublisher : IEventPublisher
+    {
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+            where TEvent : IIntegrationEvent => Task.CompletedTask;
+    }
+
+    private async Task<FlowHubSystem> StartAsync(string? workMode, Action<ConfigurationManager>? configure = null)
+    {
+        var configuration = new ConfigurationManager();
+        configuration["Database:Provider"] = "Sqlite";
+        configuration["Database:SqliteDirectory"] = _directory;
+        configuration["Identity:SetupPassword"] = "test-only-setup-password";
+        configuration["HostLink:WorkMode"] = workMode;
+        configuration["Simulator:DeviceTransferDelay"] = "00:00:00.050";
+        configure?.Invoke(configuration);
+        _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), TimeProvider.System, _loggerFactory, Token);
+        return _system;
+    }
+
+    private static IHostWorkLink LinkOf(FlowHubSystem system) => Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).Link;
+
+    /// <summary>仮の上位に届いた報告の中身（届いた順）。裏で送るので、その件数が届くまで待つ。</summary>
+    private static async Task<IReadOnlyList<HostReportContent>> DeliveredAsync(FlowHubSystem system, int count)
+    {
+        var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).Reports;
+        Assert.True(await TestWait.EventuallyAsync(() => sink.Received.Count >= count), $"上位に届いた報告が {sink.Received.Count} 件です（{count} 件を待っていました）。");
+        return [.. sink.Received.Select(r => r.Content)];
+    }
+
+    [Fact]
+    public async Task ワークの段階1を選ぶと搬送計画を組み込まずに上位との連携を組み込んで起動する()
+    {
+        await SeedSiteAsync();
+
+        var system = await StartAsync("Stage1");
+
+        Assert.IsType<WorkPlanningPart.LeftToHost>(system.WorkPlanning);
+        Assert.IsType<ToolPlanningPart.BuiltIn>(system.ToolPlanning); // 消耗品は、連携しないのまま（2つの設定は独立）
+        Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink);
+        Assert.True(File.Exists(Path.Combine(_directory, "hostlink.db")));
+        Assert.DoesNotContain(_logs.Entries, entry => entry.Message.Contains("HostLink:", StringComparison.Ordinal));
+        Assert.Empty(system.WorkLedger.Acceptances()); // 装置とローダーの「受け入れできる」の知らせは、受けない（上位が受ける）
+    }
+
+    [Fact]
+    public async Task 連携しないなら上位との連携を組み込まずDBも開かない()
+    {
+        await SeedSiteAsync();
+
+        var system = await StartAsync(workMode: null);
+
+        Assert.IsType<WorkPlanningPart.BuiltIn>(system.WorkPlanning);
+        Assert.IsType<WorkHostLinkPart.NotLinked>(system.WorkHostLink);
+        Assert.False(File.Exists(Path.Combine(_directory, "hostlink.db")));
+        Assert.Equal(2, system.WorkLedger.Acceptances().Count); // 装置とローダーの「受け入れできる」の知らせは、今までどおり受ける
+    }
+
+    [Fact]
+    public async Task 上位の頼みを受けて配車へ頼み画面の搬送の取りやめと運転の停止も上位へ報告する()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1");
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var answer = await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token);
+        await system.AfterWorkAsync(Token);
+
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.OperationStopped), answer); // 起動したときは停止。受け付けて待たせる
+        var transport = Assert.Single(system.Dispatching.ListTransports());
+        Assert.Equal((HostLinkTransports.WorkRequester, "loader:LD0001", "device:AA0001"), (transport.Requester, ((SourceTransferPoint)transport.Source).Endpoint, transport.DestinationEndpoint));
+        Assert.Equal(new OnLoader(Ld1), Assert.Single(system.WorkLedger.Works()).Location);
+        Assert.Equal(new Dictionary<TransportId, WorkNumber> { [transport.Transport] = system.WorkLedger.Works()[0].Number }, system.WorkHostLink.ActiveTrips());
+
+        // 現場の操作は残す：運転のスタートと停止、搬送の取りやめ
+        using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
+        using var stopped = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
+        using var stoppedAgain = await client.PostAsync(new Uri("/system/stop", UriKind.Relative), null, Token);
+        var canceled = await OperateAsync(client, $"/transports/{transport.Transport.Value}/cancel", "{}");
+
+        Assert.Equal(HttpStatusCode.NoContent, started.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, stopped.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
+        Assert.Equal(
+            [
+                new HostWorkLocationReport(W1, HostWorkPlace.Outside, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1))),
+                new HostTransportProgressReport(C1, HostTransportProgress.Accepted),
+                new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped),
+                // 配車は、スタートにすると、割り当てを試みてから、スタートを知らせる（AGV を登録していない現場なので、運べる AGV がいない）
+                new HostTransportProgressReport(C1, HostTransportProgress.Waiting, HostWaitingReason.NoAgvForCarrier),
+                new HostOperationReport(HostOperationState.Started),
+                new HostOperationReport(HostOperationState.Stopped), // 2回目の停止は、もう停止なので報告しない
+                new HostTransportProgressReport(C1, HostTransportProgress.Canceled),
+            ],
+            await DeliveredAsync(system, 7));
+        Assert.Empty(LinkOf(system).Transports());
+    }
+
+    [Fact]
+    public async Task 段階1では上位の役割の操作を断り現場の操作は受ける()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1");
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token));
+        await system.AfterWorkAsync(Token);
+
+        var designate = await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }""");
+        var priority = await OperateAsync(client, "/works/W-1/priority", """{ "priority": 1 }""");
+        var retry = await OperateAsync(client, "/works/W-1/retry-processing", "{}");
+        var addRecipe = await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "d" }]] }""");
+        var editRecipe = await OperateAsync(client, "/configuration/recipes/R1/edit", """{ "steps": [[{ "serialNumber": "AA0001", "deviceData": "d" }]] }""");
+        var deleteRecipe = await OperateAsync(client, "/configuration/recipes/R1/delete", "{}");
+        var source = await OperateAsync(client, "/configuration/work-designation-source", """{ "source": "upstream" }""");
+        var size = await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
+        var removed = await OperateAsync(client, "/works/W-1/remove", "{}");
+
+        Assert.All([designate, priority, retry, addRecipe, editRecipe, deleteRecipe, source], refused => Assert.Equal((HttpStatusCode.OK, "leftToHost"), refused));
+        Assert.Empty(system.WorkSettings.Recipes());
+        Assert.Equal(DesignationSource.Screen, system.WorkSettings.DesignationSource());
+        Assert.Equal((HttpStatusCode.OK, "saved"), size); // このシステムが持つ設定は、変えられる
+        Assert.Equal((HttpStatusCode.OK, "saved"), removed); // 現場の操作（取り除いた）は残す
+        Assert.Empty(system.WorkLedger.Works());
+        var delivered = await DeliveredAsync(system, 5);
+        Assert.Equal(
+            [new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Outside), new HostTransportProgressReport(C1, HostTransportProgress.Canceled)],
+            delivered.Skip(3));
+    }
+
+    [Fact]
+    public async Task 連携しないなら上位の役割の操作も今までどおり受ける()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync(workMode: null);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        var addRecipe = await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "d" }]] }""");
+        var designate = await OperateAsync(client, "/works/W-9/designate", """{ "recipe": "R1", "size": "12インチ" }""");
+
+        Assert.Equal((HttpStatusCode.OK, "saved"), addRecipe);
+        Assert.Equal((HttpStatusCode.OK, "notFound"), designate);
+    }
+
+    [Fact]
+    public async Task 段階1の受け渡しはワークの管理が行い装置で降ろしても加工のリクエストを出さず装置の知らせも受けない()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1");
+        Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token));
+        var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
+        var number = Assert.Single(system.WorkLedger.Works()).Number;
+        TransferPermissionRequested Permission(string endpoint, TransferSide side) =>
+            new(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], endpoint, side);
+
+        // 配車の「許可がほしい」を届ける（AGV は動かさない）。仮のローダーと装置が、受け渡しを終えたと知らせてくる
+        await system.Events.PublishAsync(Permission("loader:LD0001", TransferSide.Load), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is InAgv));
+        await system.Events.PublishAsync(Permission("device:AA0001", TransferSide.Unload), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is OnDevice));
+        await system.WhenSimulatorIdleAsync();
+        await system.AfterWorkAsync(Token);
+
+        Assert.Equal(new OnDevice(Aa1, DeviceWorkPhase.Processing), system.WorkLedger.Works().Single().Location); // 加工の段階は知らないまま
+        Assert.Empty(system.WorkLedger.Acceptances()); // 積んだあとのローダーの「受け入れできる」も、受けない
+        var delivered = await DeliveredAsync(system, 7);
+        Assert.Equal(
+            [
+                new HostTransportProgressReport(C1, HostTransportProgress.Loaded),
+                new HostWorkLocationReport(W1, HostWorkPlace.Of(WorkAcceptor.Loader(Ld1)), HostWorkPlace.Agv),
+                new HostTransportProgressReport(C1, HostTransportProgress.Unloaded),
+                new HostWorkLocationReport(W1, HostWorkPlace.Agv, HostWorkPlace.Of(WorkAcceptor.Device(Aa1))),
+            ],
+            delivered.Skip(3));
+    }
+
+    [Fact]
+    public void 報告の帳面の上限と送り直す間隔は設定で決め上限が1件より少なければ設定の誤りにする()
+    {
+        var configuration = new ConfigurationManager();
+        var defaults = FlowHubSettings.Read(configuration, _directory);
+        configuration["HostLink:ReportCapacity"] = "500";
+        configuration["HostLink:ReportRetryAfter"] = "00:00:30";
+        configuration["External:CallTimeout"] = "00:00:05";
+        var written = FlowHubSettings.Read(configuration, _directory);
+
+        Assert.Equal((10_000, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)), (defaults.HostReports.Capacity, defaults.HostReports.RetryInterval, defaults.HostReports.SendTimeout));
+        Assert.Equal((500, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5)), (written.HostReports.Capacity, written.HostReports.RetryInterval, written.HostReports.SendTimeout));
+
+        configuration["HostLink:ReportCapacity"] = "0";
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlowHubSettings.Read(configuration, _directory).HostReports);
+    }
+
+    [Fact]
+    public async Task 報告を捨てたことと上位へ送れなくなったことを画面で知らせる()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Stage1", configuration => configuration["HostLink:ReportCapacity"] = "2");
+        var sink = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).Reports;
+        sink.Fail = true; // 仮の上位に、届かなくする
+
+        Assert.IsType<HostRequestAccepted>(await LinkOf(system).RequestTransportAsync(FromLoader(C1), Token)); // 報告が3件（所在、受けた、待っている）
+        Assert.True(await TestWait.EventuallyAsync(() => sink.Attempts > 0));
+        await system.AfterWorkAsync(Token);
+
+        Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title.Contains("上位へ報告を送れません", StringComparison.Ordinal))));
+        var dropped = Assert.Single(system.Notices.Recent, n => n.Title.Contains("上位への報告を捨てました", StringComparison.Ordinal));
+        Assert.Contains("1 件", dropped.Detail, StringComparison.Ordinal);
+        Assert.Contains("HostLink:ReportCapacity", dropped.Detail, StringComparison.Ordinal);
+    }
+}

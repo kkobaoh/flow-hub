@@ -12,6 +12,8 @@ using FlowHub.Consumables.Infrastructure;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
 using FlowHub.Dispatching.Infrastructure;
+using FlowHub.HostLink.Contracts;
+using FlowHub.HostLink.Infrastructure;
 using FlowHub.Identity.Contracts;
 using FlowHub.Identity.Infrastructure;
 using FlowHub.Map;
@@ -73,6 +75,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ConsumablesService consumables,
         ToolPlanningPart toolPlanning,
         WorkPlanningPart workPlanning,
+        WorkHostLinkPart workHostLink,
         IWorkSettings workSettings,
         IWorkLedger workLedger,
         INoticeBoard notices,
@@ -92,6 +95,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         Consumables = consumables;
         ToolPlanning = toolPlanning;
         WorkPlanning = workPlanning;
+        WorkHostLink = workHostLink;
         WorkSettings = workSettings;
         WorkLedger = workLedger;
         Notices = notices;
@@ -123,6 +127,9 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     /// <summary>ワークの搬送計画（ワークの搬送のモードが「連携しない」のときだけ組み込む）。</summary>
     public WorkPlanningPart WorkPlanning { get; }
+
+    /// <summary>上位との連携（ワーク。ワークの搬送のモードが段階1のときだけ組み込む）。</summary>
+    internal WorkHostLinkPart WorkHostLink { get; }
 
     /// <summary>ワークの受け渡し（組み立てのときに付ける）。</summary>
     public WorkTransferService? WorkTransfers { get; private set; }
@@ -226,20 +233,31 @@ internal sealed partial class FlowHubSystem : IDisposable
         // 搬送計画は、その種類のモードが「連携しない」のときだけ組み込む（上位と連携する種類は、何を運ぶかを上位が決める）
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
-        var workTransfers = FlowHub.Works.InMemoryWorks.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
+        // 上位との連携（ワーク）は、ワークの搬送のモードが段階1のときだけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
+        var workHostLink = await WorkHostLinkPart.OpenAsync(
+            hostLink.Work,
+            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
+        if (workHostLink is WorkHostLinkPart.Linked)
+        {
+            await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
+        }
+
+        var workTransfers = workHostLink.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
         DispatchingSubscriptions.Register(subscriptions, dispatching);
         ConsumablesSubscriptions.Register(subscriptions, consumables);
         toolPlanning.Subscribe(subscriptions);
         workPlanning.Subscribe(subscriptions);
+        workHostLink.Subscribe(subscriptions);
         WorksSubscriptions.Register(subscriptions, workTransfers);
         EquipmentSubscriptions.Register(subscriptions, transferDesk);
         var fleet = new FleetCatalog(trafficStore, dispatchingStore, traffic, dispatching, notices, () => CarrierTypes(consumables, workSettings), loggerFactory.CreateLogger<FleetCatalog>());
         await fleet.ReloadAsync(cancellationToken).ConfigureAwait(false);
         ApiSubscriptions.Register(subscriptions, loggerFactory, notices, fleet.ReloadAsync);
+        ApiSubscriptions.RegisterHostLink(subscriptions, loggerFactory, notices);
 
         var mapPublisher = new MapPublisher(map, settings.MapValidation, traffic, dispatching, consumables, workSettings, loggerFactory.CreateLogger<MapPublisher>());
-        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workPlanning, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
+        var system = new FlowHubSystem(events, traffic, dispatching, consumables, toolPlanning, workPlanning, workHostLink, workSettings, workLedger, notices, seenMarks, map, settings.MapValidation, mapPublisher, fleet, settings.AgvEndpoints, timeProvider, firstAdministrator, logger);
 
         system._subscriptions = subscriptions;
         system.WorkTransfers = workTransfers;
@@ -250,13 +268,17 @@ internal sealed partial class FlowHubSystem : IDisposable
         system._historyPurger = new HistoryPurger(consumables, settings.HistoryRetention, timeProvider, loggerFactory.CreateLogger<HistoryPurger>(), notices, system.AfterWorkAsync);
 
         // 外の相手の知らせも、処理を終えたあとに後始末をする
-        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workLedger, workSettings, system.AfterWorkAsync));
+        // 上位と連携するワークでは、装置とローダーの知らせ（入庫した、受け入れできる、加工が終わった、取り出された）を受けない（上位が受ける）
+        partners.Attach(new ExternalPartnerTargets(consumables, transferDesk, workHostLink.EquipmentSignalsTo(workLedger), workSettings, system.AfterWorkAsync));
 
         // 交通整理のタイマー（緊急停止が長引いたときの立て直しなど）と、配車のタイマー（受け渡しが終わらないかの確かめ）のあとも、後始末をする
         // 消耗品の管理のタイマー（プレートの応答待ち、補充の待ち）のあとも同じ
         traffic.AttachAfterBackgroundWork(system.AfterWorkAsync);
         dispatching.AttachAfterBackgroundWork(system.AfterWorkAsync);
         consumables.AttachAfterBackgroundWork(system.AfterWorkAsync);
+
+        // 上位への報告を裏で送り終えたあとも同じ（送れなくなったことなどの知らせを届ける）
+        workHostLink.AttachAfterBackgroundWork(system.AfterWorkAsync);
 
         // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
         Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
@@ -305,9 +327,13 @@ internal sealed partial class FlowHubSystem : IDisposable
     {
         var assignments = Dispatching.ListAssignments().ToDictionary(a => a.Agv);
         // 運んでいるワークは、変わらない内部の番号で覚えているので、今の ID に引き直して出す（記録になければ出さない）
-        var workTrips = TransportWorkView.WorkIdsOnTrips(WorkPlanning.ActiveTrips(), WorkLedger.Works());
+        var workTrips = TransportWorkView.WorkIdsOnTrips(WorkTrips(), WorkLedger.Works());
         return [.. Traffic.ListAgvs().Select(view => AgvSnapshot.From(view, assignments.GetValueOrDefault(view.Id), TransferEndpointNames.DisplayName, t => workTrips.GetValueOrDefault(t)))];
     }
+
+    /// <summary>ワークの搬送と、運んでいるワーク：このシステムが頼んだもの（搬送計画）と、上位の頼みで運んでいるもの（どちらか一方だけが、組み込まれている）。</summary>
+    private Dictionary<TransportId, WorkNumber> WorkTrips() =>
+        WorkPlanning.ActiveTrips().Concat(WorkHostLink.ActiveTrips()).ToDictionary(t => t.Key, t => t.Value);
 
     /// <summary>
     /// 画面へ送る搬送の一覧を読む。配車の搬送に、頼んだ側（搬送計画）から聞いた中身を、搬送の番号で結び付ける（それぞれ別々に読む）。
@@ -325,7 +351,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す。記録から外したワークは、外したときの ID で）
         TransportWorkView? WorkOf(TransportListing listing) =>
-            listing.Requester == WorkTransports.Requester && listing.CargoRefs is [var cargo] ? TransportWorkView.OfCargo(cargo, works, removedWorks) : null;
+            listing.Requester is WorkTransports.Requester or HostLinkTransports.WorkRequester && listing.CargoRefs is [var cargo] ? TransportWorkView.OfCargo(cargo, works, removedWorks) : null;
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>
@@ -475,17 +501,17 @@ internal sealed partial class FlowHubSystem : IDisposable
         SetupEndpoints.Map(app, _firstAdministrator, _timeProvider);
         UserLoginEndpoints.Map(app, _timeProvider, Notices, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.UserLogins"));
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices));
-        app.MapSystemEndpoints(Dispatching);
+        app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync);
         app.MapMessageEndpoints(SeenMarks);
-        app.MapTransportEndpoints(Dispatching, Consumables);
+        app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.NoticeCanceledBeforeAssignmentAsync);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
         app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));
         ToolPlanning.MapEndpoints(app, Consumables, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
-        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"));
-        app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
+        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen);
+        app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen);
     }
 
     public void Dispose()
@@ -496,6 +522,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         MapPublisher.Dispose();
         ToolPlanning.Dispose();
         WorkPlanning.Dispose();
+        WorkHostLink.Dispose();
         WorkTransfers?.Dispose();
         _transferDesk?.Dispose();
         Consumables.Dispose();

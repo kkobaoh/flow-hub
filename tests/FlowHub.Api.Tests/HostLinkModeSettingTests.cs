@@ -31,8 +31,21 @@ public sealed class HostLinkModeSettingTests
     [InlineData("stage2", HostLinkMode.Stage2)]
     public void まだ作っていない段階は選べない(string written, HostLinkMode mode)
     {
-        Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.WorkKey, written, mode), HostLinkModeSetting.Work(written));
+        // ワークの搬送は、段階1まで作ってある（M2a）。消耗品の搬送は、まだどちらの段階も作っていない
+        if (mode != HostLinkMode.Stage1)
+        {
+            Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.WorkKey, written, mode), HostLinkModeSetting.Work(written));
+        }
+
         Assert.Equal(new HostLinkModeSetting.NotBuilt(HostLinkModeSetting.ConsumableKey, written, mode), HostLinkModeSetting.Consumable(written));
+    }
+
+    [Theory]
+    [InlineData("Stage1")]
+    [InlineData("stage1")]
+    public void ワークの搬送は段階1を選べる(string written)
+    {
+        Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.Stage1), HostLinkModeSetting.Work(written));
     }
 
     [Theory]
@@ -59,7 +72,7 @@ public sealed class HostLinkModeSettingTests
 
         var settings = FlowHubSettings.Read(configuration, Path.GetTempPath());
 
-        Assert.Equal(new HostLinkModeSetting.NotBuilt("HostLink:WorkMode", "Stage1", HostLinkMode.Stage1), settings.WorkHostLink);
+        Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:WorkMode", HostLinkMode.Stage1), settings.WorkHostLink);
         Assert.Equal(new HostLinkModeSetting.Accepted("HostLink:ConsumableMode", HostLinkMode.NotLinked), settings.ConsumableHostLink);
     }
 

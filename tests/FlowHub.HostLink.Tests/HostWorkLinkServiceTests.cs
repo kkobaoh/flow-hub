@@ -148,6 +148,17 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task 運転を停止にしたと伝えられたら全体の状態として報告する()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+
+        await site.Link.NoticeOperationStoppedAsync(Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal([new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
+    }
+
+    [Fact]
     public async Task 運び終えるまでの進み具合と所在の変化を順に報告し加工のリクエストは出さない()
     {
         using var site = await AcceptedAsync();

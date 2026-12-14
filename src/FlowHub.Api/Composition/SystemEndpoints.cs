@@ -11,10 +11,12 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class SystemEndpoints
 {
-    public static RouteGroupBuilder MapSystemEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching)
+    /// <param name="onStopped">運転状態を、スタートから停止にしたあとに呼ぶ（上位と連携しているなら、上位へ報告する）。</param>
+    public static RouteGroupBuilder MapSystemEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, Func<CancellationToken, Task> onStopped)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
+        ArgumentNullException.ThrowIfNull(onStopped);
 
         var group = endpoints.MapGroup("/system");
         group.MapGet("/status", () => Results.Json(new { state = dispatching.IsRunning ? "started" : "stopped" }))
@@ -33,7 +35,14 @@ internal static class SystemEndpoints
         });
         commands.MapGroup("").RequireScreenCommand(PermissionName.SystemStop).MapPost("/stop", async (CancellationToken cancellationToken) =>
         {
+            // もう停止なら、何も変わらないので、知らせない
+            var wasRunning = dispatching.IsRunning;
             await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
+            if (wasRunning && !dispatching.IsRunning)
+            {
+                await onStopped(cancellationToken).ConfigureAwait(false);
+            }
+
             return Results.NoContent();
         });
         return group;
