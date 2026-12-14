@@ -5,6 +5,7 @@ import { act } from 'react';
 import { click, render } from '../../testing/render';
 import { AgvCard, type AgvCardProps, type AgvDetail } from './AgvCard';
 import { initialRoles } from '../auth/permissions';
+import { ClockContext } from '../../shared/utils/clock';
 
 const agv: AgvDetail = {
   id: agvId('AG0001'),
@@ -291,6 +292,38 @@ describe('AgvCard', () => {
 
     const operator = render(<AgvCard {...props({ manual, permissions: initialRoles.運用, agv: { ...agv, control: 'manual' } })} />);
     expect(operator.container.querySelector('[data-testid="manual"]')).toBeNull();
+  });
+
+  describe('先回り（ワークのコネクテッド）', () => {
+    const at = (minute: number) => new Date(2026, 11, 15, 10, minute);
+    const renderAt = (detail: AgvDetail) =>
+      render(
+        <ClockContext.Provider value={() => at(27)}>
+          <AgvCard {...props({ agv: detail })} />
+        </ClockContext.Provider>,
+      );
+
+    it('見積もりで寄せている AGV は、どの装置のためかと、加工が終わる見込みを出す', () => {
+      const { container } = renderAt({ ...agv, preposition: { deviceSerialNumber: 'AA0001', agv: 'AG0001', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(30) } } });
+
+      const row = container.querySelector('[data-agv-preposition]')!;
+      expect(row.textContent).toBe('装置 AA0001 の近くへ寄せていますW-0201 の加工が終わるのを待っています。あと 3 分（10:30 の見込み）');
+    });
+
+    it('加工が終わった知らせで寄せている AGV は、積む頼みを待っていることを出す（見込みは出さない）', () => {
+      const { container } = renderAt({ ...agv, preposition: { deviceSerialNumber: 'AA0001', agv: 'AG0001', workId: 'W-0201', basis: { kind: 'finished', finishedAt: at(20) } } });
+
+      const row = container.querySelector('[data-agv-preposition]')!;
+      expect(row.textContent).toBe('装置 AA0001 の近くへ寄せていますW-0201 の加工は終わっています。上位システムからの、積む頼みを待っています。');
+      expect(row.querySelector('[data-forecast]')).toBeNull();
+    });
+
+    it('先回りでなければ、その行を出さない', () => {
+      const { container } = renderAt(agv);
+
+      expect(container.querySelector('[data-agv-preposition]')).toBeNull();
+      expect(container.textContent).not.toContain('先回り');
+    });
   });
 
   it('閲覧のみのロールは、緊急停止を押せない', () => {

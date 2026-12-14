@@ -40,3 +40,17 @@ export const ViewOnly: Story = {
 export const Empty: Story = {
   args: { transports: [] },
 };
+
+/**
+ * ワークのコネクテッド：装置の様子を見て待たせている上位の頼みを、「待ち行列」のタブに、ふつうの搬送と分けて並べる
+ * （「待ち行列」のタブを開いて確かめる。搬送の番号がまだないので、取りやめの操作は出さない）。
+ */
+export const HostRequestsWaiting: Story = {
+  args: {
+    transports: demoTransports.filter((t) => t.status.stage !== 'suspended'),
+    waiting: [
+      { commandId: 'CMD-0031', workId: 'W-0204', source: { kind: 'loader', serialNumber: 'LD0001' }, destination: { kind: 'device', serialNumber: 'AA0001' }, reason: 'destinationNotAccepting' },
+      { commandId: 'CMD-0032', workId: 'W-0206', source: { kind: 'device', serialNumber: 'BB0001' }, destination: { kind: 'loader', serialNumber: 'LD0001' }, reason: 'sourceNotFinished' },
+    ],
+  },
+};

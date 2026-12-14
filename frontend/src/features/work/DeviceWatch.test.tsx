@@ -1,0 +1,122 @@
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from '../../testing/render';
+import { ClockContext } from '../../shared/utils/clock';
+import type { Preposition, WatchedDevice } from './api/workWatch';
+import { DeviceWatchSection, DeviceWatchSummary, FinishForecast } from './DeviceWatch';
+
+const at = (hour: number, minute: number, second = 0) => new Date(2026, 11, 15, hour, minute, second);
+
+const processing: WatchedDevice = {
+  serialNumber: 'AA0001',
+  signals: 'heard',
+  accepting: false,
+  processing: ['W-0201'],
+  finished: [],
+  expectedFinishAt: at(10, 30),
+  pickupWaits: { todayCount: 4, todayAverageSeconds: 95, latest: { seconds: 70, at: at(10, 5) } },
+};
+const finished: WatchedDevice = { ...processing, serialNumber: 'BB0001', accepting: true, processing: [], finished: ['W-0203', 'W-0207'], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } };
+const neverHeard: WatchedDevice = { ...finished, serialNumber: 'CC0001', signals: 'neverHeard', accepting: false, finished: [] };
+const byForecast: Preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(10, 30) } };
+
+/** 時計を 10:27 に決めて描く。 */
+function renderAt(node: React.ReactNode, now: () => Date = () => at(10, 27)) {
+  return render(<ClockContext.Provider value={now}>{node}</ClockContext.Provider>);
+}
+
+const conditions = (root: Element) => [...root.querySelectorAll('[data-condition]')].map((c) => c.textContent);
+const cardOf = (c: HTMLElement, device: string) => c.querySelector(`[data-device-watch="${device}"]`)!;
+
+describe('FinishForecast（加工が終わる見込み）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('「あと何分」と見込みの時刻を出し、画面の時計で減らす', () => {
+    let now = at(10, 27);
+    const { container } = renderAt(<FinishForecast at={at(10, 30)} />, () => now);
+    expect(container.textContent).toBe('あと 3 分（10:30 の見込み）');
+    expect(container.querySelector('[data-forecast]')?.getAttribute('data-forecast')).toBe('ahead');
+
+    now = at(10, 28, 30);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(container.textContent).toBe('あと 2 分（10:30 の見込み）');
+  });
+
+  it('見込みを過ぎたら、過ぎていることを目立たせて出す', () => {
+    let now = at(10, 29, 59);
+    const { container } = renderAt(<FinishForecast at={at(10, 30)} />, () => now);
+    expect(container.textContent).toBe('あと 1 分（10:30 の見込み）');
+
+    now = at(10, 32, 10);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(container.textContent).toBe('見込みを 2 分過ぎています（10:30 の見込み）');
+    expect(container.querySelector('[data-forecast]')?.getAttribute('data-forecast')).toBe('overdue');
+  });
+});
+
+describe('DeviceWatchSummary（装置の様子1台ぶん）', () => {
+  it('加工中の装置は、ワーク、終わる見込み、先回りの AGV、待ち時間の実績を出す', () => {
+    const { container } = renderAt(<DeviceWatchSummary device={processing} preposition={byForecast} />);
+
+    expect(conditions(container)).toEqual(['加工中']);
+    const text = container.textContent ?? '';
+    expect(text).toContain('W-0201');
+    expect(text).toContain('あと 3 分（10:30 の見込み）');
+    expect(container.querySelector('[data-preposition]')?.textContent).toBe('AG0002 を近くへ寄せています');
+    expect(container.querySelector('[data-pickup-waits]')?.textContent).toBe('今日 4 回（平均 1 分 35 秒）直近 1 分 10 秒（12/15 10:05）');
+  });
+
+  it('加工が終わって取りに来るのを待っているワークを出す。見込みと先回りがなければ、その行を出さない', () => {
+    const { container } = renderAt(<DeviceWatchSummary device={finished} preposition={null} />);
+
+    expect(conditions(container)).toEqual(['受け入れできる', '加工が終わって、取りに来るのを待っている']);
+    expect(container.textContent).toContain('W-0203、W-0207');
+    expect(container.querySelector('[data-forecast]')).toBeNull();
+    expect(container.querySelector('[data-preposition]')).toBeNull();
+    expect(container.querySelector('[data-pickup-waits]')?.textContent).toBe('今日 0 回直近 まだない');
+  });
+
+  it('加工が終わった知らせで寄せた AGV は、積む頼みを待っていることを添える', () => {
+    const { container } = renderAt(
+      <DeviceWatchSummary device={finished} preposition={{ deviceSerialNumber: 'BB0001', agv: 'AG0003', workId: 'W-0203', basis: { kind: 'finished', finishedAt: at(10, 20) } }} />,
+    );
+
+    expect(container.querySelector('[data-preposition]')?.textContent).toBe('AG0003 を近くへ寄せています');
+  });
+
+  it('知らせをまだ受けていない装置は、そのことと、スタンダードと同じに運ぶことを出す', () => {
+    const { container } = renderAt(<DeviceWatchSummary device={neverHeard} preposition={null} />);
+
+    expect(conditions(container)).toEqual(['知らせをまだ受けていない']);
+    expect(container.textContent).toContain('この装置へは、待たせずに運びます');
+  });
+});
+
+describe('DeviceWatchSection（ワークの画面の、装置の様子）', () => {
+  it('装置ごとにカードを並べ、先回りの AGV は装置で突き合わせる', () => {
+    const { container } = renderAt(<DeviceWatchSection devices={[processing, finished, neverHeard]} prepositions={[byForecast]} />);
+
+    expect([...container.querySelectorAll('[data-device-watch]')].map((c) => c.getAttribute('data-device-watch'))).toEqual(['AA0001', 'BB0001', 'CC0001']);
+    expect(container.querySelector('h2')?.textContent).toBe('装置の様子');
+    expect(cardOf(container, 'AA0001').querySelector('[data-preposition]')).not.toBeNull();
+    expect(cardOf(container, 'BB0001').querySelector('[data-preposition]')).toBeNull();
+  });
+
+  it('装置がなければ（コネクテッドでない、権限がない）、何も出さない', () => {
+    const { container } = renderAt(<DeviceWatchSection devices={[]} prepositions={[]} />);
+
+    expect(container.innerHTML).toBe('');
+  });
+});

@@ -68,6 +68,19 @@ describe('MapCanvas の装置とステーション', () => {
     expect(el(container, 'ST0001').getAttribute('data-emphasis')).toBe('highlighted');
   });
 
+  it('装置の様子（ワークのコネクテッド）の札を、気をつけることの札と見分けが付く形で出し、読み上げにも入れる', () => {
+    const equipment = sampleEquipment.map((e) => (e.id === 'AA0001' ? { ...e, conditionTags: ['加工中', '取り待ち 1'] } : e));
+    const { container } = render(<MapCanvas layout={sampleLayout} equipment={equipment} />);
+
+    const aa1 = el(container, 'AA0001');
+    expect([...aa1.querySelectorAll('[data-condition-tag]')].map((t) => t.textContent)).toEqual(['加工中', '取り待ち 1']);
+    expect([...aa1.querySelectorAll('[data-tag]')].map((t) => t.textContent)).toEqual(['回収待ち 2', 'ID 食い違い']); // 気をつけることの札は、今までどおり
+    expect(aa1.getAttribute('aria-label')).toBe('AA0001（加工中、取り待ち 1、回収待ち 2、ID 食い違い）');
+    // 様子のない装置は、今までの見た目のまま
+    expect(el(container, 'BB0001').querySelector('[data-condition-tag]')).toBeNull();
+    expect(el(container, 'CC0001').getAttribute('aria-label')).toBe('CC0001');
+  });
+
   it('描く範囲を、外形まで広げる', () => {
     const { container } = render(<MapCanvas layout={sampleLayout} equipment={sampleEquipment} />);
     const [x, y] = (container.querySelector('svg')?.getAttribute('viewBox') ?? '').split(' ').map(Number);

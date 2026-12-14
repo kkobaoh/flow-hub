@@ -4,6 +4,7 @@ import { agvId } from '../features/fleet/agv';
 import { click, render } from '../testing/render';
 import { initialRoles } from '../features/auth/permissions';
 import type { Transport } from '../features/dispatch/transports';
+import type { WaitingRequest } from '../features/work/api/workWatch';
 import { DispatchPage, type DispatchPageProps } from './DispatchPage';
 
 const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
@@ -272,5 +273,60 @@ describe('DispatchPage（搬送の一覧）', () => {
     const { container } = setup({ transports: [] });
 
     expect(container.textContent).toContain('走っている搬送はありません');
+  });
+
+  describe('上位の頼み（待っている）：ワークのコネクテッドで、装置の様子を見て待たせている頼み', () => {
+    const waiting: readonly WaitingRequest[] = [
+      { commandId: 'CMD-0031', workId: 'W-0204', source: { kind: 'loader', serialNumber: 'LD0001' }, destination: { kind: 'device', serialNumber: 'AA0001' }, reason: 'destinationNotAccepting' },
+      { commandId: 'CMD-0032', workId: 'W-0206', source: { kind: 'device', serialNumber: 'BB0001' }, destination: { kind: 'loader', serialNumber: 'LD0001' }, reason: 'sourceNotFinished' },
+    ];
+    const held = (c: HTMLElement) => c.querySelector('[data-host-waiting]');
+    const heldRows = (c: HTMLElement) => [...(held(c)?.querySelectorAll('tbody tr') ?? [])].map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent));
+
+    it('待ち行列のタブに、ふつうの搬送と分けて並べ、待っているわけを出す', () => {
+      const { container } = setup({ waiting });
+      expect(held(container)).toBeNull(); // 開いたときのタブ（中断した）には出さない
+
+      click(tab(container, '待ち行列'));
+
+      expect(held(container)?.querySelector('h2')?.textContent).toBe('上位の頼み（待っている）');
+      expect(heldRows(container)).toEqual([
+        ['CMD-0031', 'W-0204', 'ローダー LD0001 から 装置 AA0001', '搬送先が受け入れできない'],
+        ['CMD-0032', 'W-0206', '装置 BB0001 から ローダー LD0001', '搬送元の加工が終わっていない'],
+      ]);
+      // ふつうの搬送の表には、混ぜない
+      expect(rows(container).filter((r) => r?.startsWith('#'))).toEqual(['#14']);
+    });
+
+    it('待ち行列のタブの件数に数える', () => {
+      const { container } = setup({ waiting });
+
+      expect(tab(container, '待ち行列').textContent).toBe('待ち行列3');
+      expect(tab(container, '走っている').textContent).toBe('走っている1');
+    });
+
+    it('取りやめの操作は出さず、上位システムから取りやめることを添える', () => {
+      const { container } = setup({ waiting });
+      click(tab(container, '待ち行列'));
+
+      expect(held(container)?.querySelectorAll('button')).toHaveLength(0);
+      expect(held(container)?.textContent).toContain('この画面からは取りやめられません');
+    });
+
+    it('待ち行列に搬送がなくても、待たせている頼みは出す', () => {
+      const { container } = setup({ transports: [], waiting });
+      click(tab(container, '待ち行列'));
+
+      expect(heldRows(container)).toHaveLength(2);
+      expect(container.textContent).toContain('待ち行列にある搬送はありません。');
+    });
+
+    it('待たせている頼みがなければ（コネクテッドでない、権限がない）、何も足さない', () => {
+      const { container } = setup();
+      click(tab(container, '待ち行列'));
+
+      expect(held(container)).toBeNull();
+      expect(tab(container, '待ち行列').textContent).toBe('待ち行列1');
+    });
   });
 });

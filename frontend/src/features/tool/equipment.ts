@@ -31,6 +31,11 @@ export interface EquipmentOnMap {
   /** 外形（mm。マップと同じ座標）。 */
   readonly outlineMm: Rect;
   readonly attentions: readonly Attention[];
+  /**
+   * 装置の様子の短い札（「加工中」「取り待ち 1」など。ワークのコネクテッドの見える化）。気をつけることの札とは、見た目を分けて出す。
+   * 様子のない装置（コネクテッドでない、ワークを扱わない）とステーションには、ない。
+   */
+  readonly conditionTags?: readonly string[];
 }
 
 /** マップに出す短い札の文字。 */

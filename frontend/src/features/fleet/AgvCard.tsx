@@ -9,6 +9,8 @@ import { PositionDialog } from './PositionDialog';
 import type { ManualActivity } from './manual';
 import { CardHeader } from '../../shared/components/CardHeader';
 import type { Permissions } from '../auth/permissions';
+import { prepositionNote, type Preposition } from '../work/api/workWatch';
+import { FinishForecast } from '../work/DeviceWatch';
 
 /** AGV に割り当て済みの搬送（カードに出す形）。 */
 export interface AgvTransport {
@@ -39,6 +41,8 @@ export interface AgvDetail {
   readonly waiting?: string | null;
   /** 通信が切れているおそれがあるか（決めた時間、GET も通知も来ていない。新しい搬送を割り当てない。docs/screens.md「AGV の様子」）。 */
   readonly contactMaybeLost?: boolean;
+  /** 先回りで寄せているなら、その中身（どの装置の、どのワークのためか。ワークのコネクテッド）。先回りでなければ、ない。 */
+  readonly preposition?: Preposition;
 }
 
 export interface AgvCardProps {
@@ -245,6 +249,20 @@ export function AgvCard({
               </>
             )}
           </dd>
+          {agv.preposition ? (
+            <>
+              <dt className="text-ink-muted">先回り</dt>
+              <dd data-agv-preposition="" className="m-0">
+                <span className="block font-bold">装置 {agv.preposition.deviceSerialNumber} の近くへ寄せています</span>
+                <span className="block text-xs text-ink-muted">{prepositionNote(agv.preposition)}</span>
+                {agv.preposition.basis.kind === 'forecast' && (
+                  <span className="block text-xs">
+                    <FinishForecast at={agv.preposition.basis.expectedFinishAt} />
+                  </span>
+                )}
+              </dd>
+            </>
+          ) : null}
           {agv.waiting ? (
             <>
               <dt className="text-ink-muted">待ち</dt>

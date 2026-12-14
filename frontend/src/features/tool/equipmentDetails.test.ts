@@ -3,6 +3,7 @@ import { panelId } from '../routing/model';
 import type { DeviceStatus, EquipmentStatusSnapshot, StationStatus } from './api/equipmentStatus';
 import { equipmentId, type EquipmentOnMap } from './equipment';
 import { equipmentDetails } from './equipmentDetails';
+import { EMPTY_WORK_WATCH } from '../work/api/workWatch';
 
 const onMap = (id: string, kind: 'device' | 'station', panel: string): EquipmentOnMap => ({
   id: equipmentId(id),
@@ -66,6 +67,40 @@ describe('equipmentDetails（マップに描き、カードに出す装置とス
         { kind: 'replenishWaiting', count: 2 },
       ],
       stock: [{ variety: 'DR-5', available: 3, reserved: 0, replenishWaiting: 2 }],
+    });
+  });
+
+  describe('ワークのコネクテッドの見える化', () => {
+    const watched = {
+      serialNumber: 'AA0001',
+      signals: 'heard',
+      accepting: true,
+      processing: ['W-1'],
+      finished: ['W-2', 'W-3'],
+      expectedFinishAt: null,
+      pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null },
+    } as const;
+    const preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-1', basis: { kind: 'forecast', expectedFinishAt: new Date('2026-12-15T01:00:00Z') } } as const;
+    const watch = { ...EMPTY_WORK_WATCH, devices: [watched], prepositions: [preposition] };
+
+    it('様子のある装置には、装置の様子と先回りの AGV、マップに出す札を付ける', () => {
+      const [aa1, bb1, st] = equipmentDetails([onMap('AA0001', 'device', 'D1'), onMap('BB0001', 'device', 'D2'), onMap('ST0001', 'station', 'ST')], statuses([device], [station]), watch);
+
+      expect(aa1).toMatchObject({ work: { device: watched, preposition }, conditionTags: ['受け入れできる', '加工中', '取り待ち 2'] });
+      // 様子のない装置と、ステーションには、何も足さない
+      expect(bb1).not.toHaveProperty('work');
+      expect(bb1).not.toHaveProperty('conditionTags');
+      expect(st).not.toHaveProperty('conditionTags');
+    });
+
+    it('消耗品の様子がまだ届いていない装置にも付ける。先回りがなければ null', () => {
+      const [aa1] = equipmentDetails([onMap('AA0001', 'device', 'D1')], null, { ...watch, prepositions: [] });
+
+      expect(aa1).toMatchObject({ work: { device: watched, preposition: null }, stocker: [] });
+    });
+
+    it('見える化がなければ（コネクテッドでない）、今までと同じ', () => {
+      expect(equipmentDetails([onMap('AA0001', 'device', 'D1')], statuses([device], []), EMPTY_WORK_WATCH)).toEqual(equipmentDetails([onMap('AA0001', 'device', 'D1')], statuses([device], [])));
     });
   });
 

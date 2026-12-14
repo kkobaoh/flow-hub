@@ -11,6 +11,7 @@ import {
   placeText,
   prepositionNote,
   waitingReasonText,
+  watchedLocation,
   workWatchOf,
   type WatchedDevice,
 } from './workWatch';
@@ -137,6 +138,26 @@ describe('装置の様子', () => {
     expect(conditionTag({ kind: 'notAccepting' })).toBe('受け入れできない');
     expect(conditionTag({ kind: 'processing', works: ['W-1'] })).toBe('加工中');
     expect(conditionTag({ kind: 'finished', works: ['W-2', 'W-3'] })).toBe('取り待ち 2');
+  });
+});
+
+describe('ワークの一覧の所在を、装置の知らせに合わせる', () => {
+  const watch = { ...EMPTY_WORK_WATCH, devices: [device({ serialNumber: 'BB0001', processing: ['W-6'], finished: ['W-3'] })] };
+
+  it('装置の上で加工中と持っているワークでも、装置が「加工が終わった」と知らせていれば、加工が終わったとして出す', () => {
+    expect(watchedLocation({ kind: 'device', device: 'BB0001', phase: 'processing' }, 'W-3', watch)).toEqual({ kind: 'device', device: 'BB0001', phase: 'finished' });
+  });
+
+  it('知らせのないワーク、ほかの装置、要確認、装置の上でない所在は、そのまま', () => {
+    const processingAtBb = { kind: 'device', device: 'BB0001', phase: 'processing' } as const;
+    expect(watchedLocation(processingAtBb, 'W-6', watch)).toBe(processingAtBb);
+    const atOther = { kind: 'device', device: 'AA0001', phase: 'processing' } as const;
+    expect(watchedLocation(atOther, 'W-3', watch)).toBe(atOther);
+    const needsCheck = { kind: 'device', device: 'BB0001', phase: 'needsCheck' } as const;
+    expect(watchedLocation(needsCheck, 'W-3', watch)).toBe(needsCheck);
+    const onLoader = { kind: 'loader', loader: 'LD0001' } as const;
+    expect(watchedLocation(onLoader, 'W-3', watch)).toBe(onLoader);
+    expect(watchedLocation(processingAtBb, 'W-3', EMPTY_WORK_WATCH)).toBe(processingAtBb);
   });
 });
 

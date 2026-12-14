@@ -3,6 +3,8 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import { Choice, FormDialog, FormFooter, note, plainButton, RowActions, section, td, TextField, th } from '../shared/components/forms';
 import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
+import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
+import { DeviceWatchSection } from '../features/work/DeviceWatch';
 import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
@@ -24,6 +26,11 @@ export interface WorksPageProps {
    * 所在の手直しは所在だけを選ぶ。現場の操作（ID を直す、所在を直す、取り除いた）は残す。
    */
   readonly leftToHost: boolean;
+  /**
+   * ワークのコネクテッドの見える化（装置の様子、加工が終わる見込み、先回りの AGV、待ち時間の実績）。
+   * コネクテッドでなければ（まだ届いていない、権限がないときも）、装置がないので、何も足さない。
+   */
+  readonly watch?: WorkWatch;
   readonly permissions: Permissions;
   /** サーバーとつながっていない（操作できない）。 */
   readonly offline: boolean;
@@ -116,6 +123,7 @@ export function WorksPage(props: WorksPageProps) {
     <>
       {props.offline && <p className="m-0 text-sm font-bold">サーバーとつながっていないので、ワークを操作できません。</p>}
       {missing.length > 0 && <p className="m-0 text-sm text-ink-muted">ワークの操作には、操作権限が必要です（{missing.join('、')}）。</p>}
+      <DeviceWatchSection devices={props.watch?.devices ?? []} prepositions={props.watch?.prepositions ?? []} />
       <section className={section}>
         {props.leftToHost ? (
           <p className={note}>{LEFT_TO_HOST_NOTE}</p>
@@ -134,7 +142,8 @@ export function WorksPage(props: WorksPageProps) {
           <p className={note}>{props.leftToHost ? 'ワークはありません。上位システムから搬送の頼みが届くと、ここに出ます。' : 'ワークはありません。ローダーに入庫すると、ここに出ます。'}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[15px]">
+            {/* 狭い幅では、列をつぶさずに横へ送る（搬送の一覧と同じ） */}
+            <table className="w-full min-w-[820px] border-collapse text-[15px]">
               <thead>
                 <tr>
                   {['ID', '所在', '形', '入庫のもと', ...(props.leftToHost ? [] : DESIGNATION_COLUMNS), '入庫した時刻', '待ち始めた時刻', ''].map((c) => (
@@ -151,7 +160,7 @@ export function WorksPage(props: WorksPageProps) {
                       {w.id}
                       {w.temporary && <span className="ml-2 rounded bg-attention px-1.5 py-0.5 text-xs text-white">仮の ID</span>}
                     </td>
-                    <td className={td}>{locationText(w.location)}</td>
+                    <td className={td}>{locationText(watchedLocation(w.location, w.id, props.watch ?? EMPTY_WORK_WATCH))}</td>
                     <td className={td}>{FORM_NAMES[w.form]}</td>
                     <td className={td}>{entrySourceText(w.entrySource)}</td>
                     {!props.leftToHost && (

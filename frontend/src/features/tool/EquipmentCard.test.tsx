@@ -4,6 +4,7 @@ import { panelId } from '../routing/model';
 import { click, render } from '../../testing/render';
 import { EquipmentCard, type EquipmentCardProps, type EquipmentDetail } from './EquipmentCard';
 import { initialRoles } from '../auth/permissions';
+import { ClockContext } from '../../shared/utils/clock';
 
 const device: EquipmentDetail = {
   id: equipmentId('AA0001'),
@@ -106,6 +107,37 @@ describe('EquipmentCard', () => {
       ['station', 'ST0001'],
       ['station', 'ST0001'],
     ]);
+  });
+
+  it('ワークのコネクテッドの装置は、装置の様子（加工が終わる見込み、先回りの AGV、待ち時間の実績）を出す', () => {
+    const watched = {
+      serialNumber: 'AA0001',
+      signals: 'heard',
+      accepting: false,
+      processing: ['W-0201'],
+      finished: [],
+      expectedFinishAt: new Date(2026, 11, 15, 10, 30),
+      pickupWaits: { todayCount: 4, todayAverageSeconds: 95, latest: { seconds: 70, at: new Date(2026, 11, 15, 10, 5) } },
+    } as const;
+    const preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: watched.expectedFinishAt } } as const;
+    const { container } = render(
+      <ClockContext.Provider value={() => new Date(2026, 11, 15, 10, 27)}>
+        <EquipmentCard {...props({ equipment: { ...device, work: { device: watched, preposition } } })} />
+      </ClockContext.Provider>,
+    );
+
+    const section = container.querySelector('[data-work-watch]')!;
+    expect(section.querySelector('h3')?.textContent).toBe('装置の様子（ワーク）');
+    expect(section.textContent).toContain('加工中');
+    expect(section.textContent).toContain('あと 3 分（10:30 の見込み）');
+    expect(section.textContent).toContain('AG0002 を近くへ寄せています');
+    expect(section.textContent).toContain('今日 4 回（平均 1 分 35 秒）');
+  });
+
+  it('装置の様子がなければ（コネクテッドでない）、その欄を出さない', () => {
+    const { container } = render(<EquipmentCard {...props()} />);
+
+    expect(container.querySelector('[data-work-watch]')).toBeNull();
   });
 
   it('パーミッションのない操作は押せない（見るための入り口は押せる）', () => {

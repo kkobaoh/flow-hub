@@ -36,6 +36,8 @@ export interface AgvOnMap {
   readonly panel: PanelId;
   readonly heading: Heading;
   readonly status: AgvStatus;
+  /** 先回りで寄せているなら、どの装置のためか（装置のシリアルナンバー。ワークのコネクテッド）。先回りでなければ、ない。 */
+  readonly prepositionFor?: string;
 }
 
 /** マップの下の列に描く、位置がわからない AGV（マップにないパネルにいるものも含む）。向きは描かない。 */

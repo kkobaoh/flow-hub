@@ -1,5 +1,6 @@
 import { parseVersion, type SnapshotView, type Versioned } from '../../../shared/realtime/versioned';
 import { clockOf, dateTimeOf } from '../../../shared/utils/dateTime';
+import type { WorkLocation } from './worksSnapshot';
 
 /**
  * ワークのコネクテッドの見える化（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「見える化」）。
@@ -306,6 +307,19 @@ export function conditionTag(condition: DeviceCondition): string {
     default:
       throw new Error(`知らない装置の様子です: ${JSON.stringify(condition satisfies never)}`);
   }
+}
+
+/**
+ * ワークの一覧に出す所在を、装置の知らせに合わせる。コネクテッドでは、ワークの記録は装置の上のワークを「加工中」のまま持つので
+ * （加工の段階を知るのは上位。docs/domain.md「ワークのスタンダードで作ったもの」）、装置が「加工が終わった」と知らせたワークは、
+ * 「加工が終わった」として出す（装置の様子と、食い違って見えないように）。記録は変えない。
+ */
+export function watchedLocation(location: WorkLocation, workId: string, watch: WorkWatch): WorkLocation {
+  if (location.kind !== 'device' || location.phase !== 'processing') {
+    return location;
+  }
+  const finished = watch.devices.some((d) => d.serialNumber === location.device && d.finished.includes(workId));
+  return finished ? { ...location, phase: 'finished' } : location;
 }
 
 /** 加工が終わる見込みの出し方。 */

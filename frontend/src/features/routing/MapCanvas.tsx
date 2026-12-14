@@ -105,15 +105,18 @@ export function MapCanvas({
     const panel = d.tiles.find((t) => t.id === e.panel) ?? panelMissing(e.panel);
     const side = labelSide(e.outlineMm, panel.rect);
     const tags = e.attentions.map(attentionTag);
+    // 装置の様子の札（ワークのコネクテッド）は、名前のすぐ下に、気をつけることの札とは別の色で出す
+    const conditionTags = e.conditionTags ?? [];
     const emphasis = e.id === selectedEquipment ? 'selected' : e.id === highlightedEquipment ? 'highlighted' : 'none';
     // 札は、外形のうちパネルからはみ出した側に、上から（下の側なら下から）積む
     const nameHeight = nameFont + chipPad * 2;
     const tagHeight = tagFont + chipPad * 2;
     const gap = size * 0.03;
     const inset = size * 0.06;
-    const chips = [
-      { text: e.id as string, font: nameFont, height: nameHeight, tag: false },
-      ...tags.map((text) => ({ text, font: tagFont, height: tagHeight, tag: true })),
+    const chips: readonly { readonly text: string; readonly font: number; readonly height: number; readonly kind: 'name' | 'condition' | 'attention' }[] = [
+      { text: e.id, font: nameFont, height: nameHeight, kind: 'name' },
+      ...conditionTags.map((text) => ({ text, font: tagFont, height: tagHeight, kind: 'condition' as const })),
+      ...tags.map((text) => ({ text, font: tagFont, height: tagHeight, kind: 'attention' as const })),
     ];
     let cursor = side === 'top' ? e.outlineMm.y + inset : e.outlineMm.y + e.outlineMm.height - inset;
     const placed = (side === 'top' ? chips : [...chips].reverse()).map((c) => {
@@ -121,8 +124,9 @@ export function MapCanvas({
       cursor = side === 'top' ? cursor + c.height + gap : cursor - c.height - gap;
       return { ...c, x: e.outlineMm.x + inset, y, width: textWidthMm(c.text, c.font) + chipPad * 2 };
     });
-    return { e, tags, emphasis, chips: side === 'top' ? placed : placed.reverse() } as const;
+    return { e, tags: [...conditionTags, ...tags], emphasis, chips: side === 'top' ? placed : placed.reverse() } as const;
   });
+  const prepositionFont = size * 0.11;
 
   return (
     <svg
@@ -270,14 +274,22 @@ export function MapCanvas({
             strokeDasharray={`${size * 0.08} ${size * 0.05}`}
           />
           {chips.map((c) => (
-            <g key={c.text} {...(c.tag ? { 'data-tag': '' } : {})}>
-              <rect x={c.x} y={c.y} width={c.width} height={c.height} rx={size * 0.03} className={c.tag ? 'fill-attention' : 'fill-paper'} />
+            <g key={`${c.kind}:${c.text}`} {...(c.kind === 'attention' ? { 'data-tag': '' } : c.kind === 'condition' ? { 'data-condition-tag': '' } : {})}>
+              <rect
+                x={c.x}
+                y={c.y}
+                width={c.width}
+                height={c.height}
+                rx={size * 0.03}
+                className={c.kind === 'attention' ? 'fill-attention' : c.kind === 'condition' ? 'fill-graphite stroke-paper' : 'fill-paper'}
+                strokeWidth={c.kind === 'condition' ? size * 0.01 : undefined}
+              />
               <text
                 x={c.x + chipPad}
                 y={c.y + c.height / 2}
                 dominantBaseline="central"
                 fontSize={c.font}
-                className={c.tag ? 'fill-white font-sans font-bold' : 'fill-graphite font-number font-bold'}
+                className={c.kind === 'name' ? 'fill-graphite font-number font-bold' : 'fill-white font-sans font-bold'}
               >
                 {c.text}
               </text>
@@ -292,7 +304,7 @@ export function MapCanvas({
           data-emphasis={emphasis}
           role="button"
           tabIndex={0}
-          aria-label={`${agv.id}（${lightLabel(light.color)}）`}
+          aria-label={`${agv.id}（${lightLabel(light.color)}${agv.prepositionFor ? `・${agv.prepositionFor} へ先回り` : ''}）`}
           aria-pressed={emphasis === 'selected'}
           transform={`translate(${center.x} ${center.y}) rotate(${agv.heading})`}
           className="cursor-pointer outline-none"
@@ -333,6 +345,10 @@ export function MapCanvas({
           >
             {agv.label}
           </text>
+          {agv.prepositionFor !== undefined && (
+            // 先回りで寄せている AGV（ワークのコネクテッド）：どの装置のためかを、印の下に、向きに合わせずに出す
+            <PrepositionTag text={`${agv.prepositionFor} へ先回り`} heading={agv.heading} top={radius * 1.2} font={prepositionFont} pad={chipPad} round={size * 0.03} />
+          )}
         </g>
       ))}
       {unplacedMarkers.length > 0 && (
@@ -381,6 +397,20 @@ export function MapCanvas({
         </g>
       ))}
     </svg>
+  );
+}
+
+/** 先回りの AGV の札（「AA0001 へ先回り」）。AGV の印の中心を原点に、印の下へ、文字が水平になるように描く。 */
+function PrepositionTag({ text, heading, top, font, pad, round }: { readonly text: string; readonly heading: number; readonly top: number; readonly font: number; readonly pad: number; readonly round: number }) {
+  const width = textWidthMm(text, font) + pad * 2;
+  const height = font + pad * 2;
+  return (
+    <g data-preposition-tag="" transform={`rotate(${-heading})`}>
+      <rect x={-width / 2} y={top} width={width} height={height} rx={round} className="fill-agv-body stroke-panel-line" strokeWidth={font * 0.08} />
+      <text x={0} y={top + height / 2} textAnchor="middle" dominantBaseline="central" fontSize={font} className="fill-panel-line font-sans font-bold">
+        {text}
+      </text>
+    </g>
   );
 }
 

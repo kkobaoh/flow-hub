@@ -11,9 +11,15 @@ import {
   type Transport,
   type TransportStage,
 } from '../features/dispatch/transports';
+import { placeText, waitingReasonText, type WaitingRequest } from '../features/work/api/workWatch';
 
 export interface DispatchPageProps {
   readonly transports: readonly Transport[];
+  /**
+   * 上位の頼みのうち、装置の様子を見て待たせているもの（ワークのコネクテッド。docs/domain.md「コネクテッドの中身」）。
+   * まだ配車へ頼んでいないので、搬送の番号がない。待ち行列のタブに、ふつうの搬送と分けて並べる。なければ、何も足さない。
+   */
+  readonly waiting?: readonly WaitingRequest[];
   readonly permissions: Permissions;
   /** サーバーとつながっていない（操作を送れない）。 */
   readonly offline: boolean;
@@ -79,8 +85,66 @@ const actionButton =
   'min-h-11 rounded-lg px-3.5 text-sm font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed';
 const cell = 'px-3 py-3.5 align-top';
 
+const heldHead = 'border-b border-line px-3 py-2.5 text-left font-bold text-ink-muted max-sm:px-1.5';
+
+/**
+ * 上位の頼み（待っている）：上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ配車へ頼んでいないもの。
+ * 搬送の番号がまだないので、ふつうの搬送の表とは分け、点線の枠と「上位の頼み」の札で見分けられるようにする。
+ * この画面から取りやめる口は、サーバーにまだないので、操作は出さない。
+ */
+function HostWaitingList({ waiting }: { readonly waiting: readonly WaitingRequest[] }) {
+  return (
+    <section data-host-waiting="" aria-labelledby="host-waiting-title" className="flex flex-col gap-2.5 rounded-[10px] border-2 border-dashed border-control-border bg-paper p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="host-waiting-title" className="m-0 text-base font-bold">
+          上位の頼み（待っている）
+        </h2>
+        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-track px-1.5 font-number text-[15px] font-bold text-graphite">{waiting.length}</span>
+      </div>
+      <p className="m-0 text-[13px] text-ink-muted">
+        上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ運び始めていないものです（AGV の割り当ての前なので、搬送の番号はありません）。待っているわけがなくなると、待ち行列に入ります。この画面からは取りやめられません（取りやめは、上位システムから行います）。
+      </p>
+      {/* 列が少ないので、狭い幅でも横へ送らず、折り返して、待っているわけまで見えるようにする */}
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm max-sm:text-[13px]">
+          <thead>
+            <tr>
+              <th scope="col" className={heldHead}>
+                コマンド ID
+              </th>
+              <th scope="col" className={heldHead}>
+                ワーク
+              </th>
+              <th scope="col" className={heldHead}>
+                搬送元から搬送先
+              </th>
+              <th scope="col" className={heldHead}>
+                待っているわけ
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {waiting.map((w) => (
+              <tr key={w.commandId} className="border-b border-disabled-border last:border-b-0">
+                <td className="px-3 py-3 align-top font-number font-bold max-sm:px-1.5">{w.commandId}</td>
+                <td className="px-3 py-3 align-top font-number font-semibold max-sm:px-1.5">{w.workId}</td>
+                <td className="px-3 py-3 align-top font-bold max-sm:px-1.5">
+                  {placeText(w.source)} から {placeText(w.destination)}
+                </td>
+                <td data-waiting-reason={w.reason} className="px-3 py-3 align-top font-bold text-attention max-sm:px-1.5">
+                  {waitingReasonText(w.reason)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /** 搬送の一覧（docs/screens.md の「2 搬送の一覧」）。待ち行列、走っている搬送、中断した搬送をタブで分けて見る。 */
-export function DispatchPage({ transports, permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission }: DispatchPageProps) {
+export function DispatchPage({ transports, waiting = [], permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission }: DispatchPageProps) {
   const [stage, setStage] = useState<TransportStage>(() => initialTransportTab(transports));
   // 確かめる画面を出している操作（取りやめるか、中断した搬送のやり直しか）。搬送は番号だけ持ち、描くたびと送るときに今の様子から引き直す
   const [pending, setPending] = useState<{ readonly number: number; readonly action: PendingAction } | null>(null);
@@ -120,7 +184,8 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
     <>
       <div role="tablist" aria-label="搬送の段階" className="flex flex-wrap gap-1 border-b-2 border-line">
         {TABS.map((t) => {
-          const count = transportsOf(transports, t.stage).length;
+          // 待たせている上位の頼みは、待ち行列のタブに出すので、その件数に数える
+          const count = transportsOf(transports, t.stage).length + (t.stage === 'queued' ? waiting.length : 0);
           const selected = t.stage === stage;
           const alert = t.stage === 'suspended' && count > 0;
           return (
@@ -149,6 +214,8 @@ export function DispatchPage({ transports, permissions, offline, onCancel, onRet
           {notice}
         </p>
       )}
+
+      {stage === 'queued' && waiting.length > 0 && <HostWaitingList waiting={waiting} />}
 
       {rows.length === 0 ? (
         <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{current.empty}</p>

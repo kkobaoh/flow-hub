@@ -20,6 +20,8 @@ import { commandNotice, toManualOutcome, type AgvCommand, type AgvCommandResult 
 import { mapOverlays, toAgvDetails } from '../features/fleet/api/agvSnapshots';
 import { runIndicator } from '../features/system/systemStatus';
 import { hostLinkIndicator, workLeftToHost } from '../features/system/hostLink';
+import { workWatchOf } from '../features/work/api/workWatch';
+import { withPrepositions } from '../features/fleet/agvPlacement';
 import { useServer } from './realtime/useServer';
 import { holdsCarrierHeight, type MapLayout } from '../features/routing/model';
 import type { MapSnapshot } from '../features/routing/api/mapSnapshot';
@@ -120,6 +122,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   const hostLink = useMemo(() => hostLinkIndicator(server.hostLink), [server.hostLink]);
   // ワークの、上位の役割の画面と操作を、上位に任せて出さないか（届くまでは null：わからない）
   const leftToHost = workLeftToHost(hostLink);
+  // ワークのコネクテッドの見える化（装置の様子、待たせている上位の頼み、先回りの AGV）。コネクテッドでなければ（届くまでも）、何もない
+  const workWatch = useMemo(() => workWatchOf(server.workWatch), [server.workWatch]);
   const [sending, setSending] = useState(false);
   // メッセージは、サーバーに残しているものと、その画面だけの知らせ（操作が届かなかった、など）を混ぜて出す
   const [localMessages, setLocalMessages] = useState<readonly LocalMessage[]>([]);
@@ -184,7 +188,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   );
   const destinations = useMemo(() => panelOptions(layout), [layout]);
   const equipmentStatus = server.equipment.kind === 'waiting' ? null : server.equipment.snapshot;
-  const equipment = useMemo(() => equipmentDetails(serverMap?.equipment ?? [], equipmentStatus), [serverMap, equipmentStatus]);
+  const equipment = useMemo(() => equipmentDetails(serverMap?.equipment ?? [], equipmentStatus, workWatch), [serverMap, equipmentStatus, workWatch]);
   // 装置とストッカー、ステーションの在庫の画面も、届いた装置とステーションの様子から出す
   const deviceInsides = useMemo(() => equipmentStatus?.devices.map(deviceInsideOf) ?? [], [equipmentStatus]);
   const stationInventories = useMemo(() => equipmentStatus?.stations.map(stationInventoryOf) ?? [], [equipmentStatus]);
@@ -203,9 +207,10 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
   /** 消耗品の構成の操作を送り、断られたら理由の文を返す（やり直さない。表示は、届いた様子で変える）。 */
   const operateConfiguration = async (command: ConfigurationCommand) => configurationNotice(command, await link.operateConfiguration(command));
   // AGV は、サーバーから届いた様子を、描いているマップに合わせて使う（まだ届いていなければ、いない）
+  // 先回りで寄せている AGV（ワークのコネクテッド）には、どの装置のためかを付ける（AGV の様子には入っていないので、ID で突き合わせる）
   const agvs = useMemo(
-    () => (server.agvs.kind === 'waiting' ? [] : toAgvDetails(server.agvs.snapshot.agvs, layout)),
-    [server.agvs, layout],
+    () => (server.agvs.kind === 'waiting' ? [] : withPrepositions(toAgvDetails(server.agvs.snapshot.agvs, layout), workWatch.prepositions)),
+    [server.agvs, layout, workWatch.prepositions],
   );
   // 予約しているパネルと走る予定の経路も、サーバーから届いた AGV の様子から描く
   const overlays = useMemo(
@@ -310,6 +315,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
         ) : (
           <DispatchPage
             transports={transportList}
+            waiting={workWatch.waiting}
             permissions={permissions}
             offline={offline}
             onCancel={async (n) => cancelNotice(await link.cancelTransport(n))}
@@ -447,6 +453,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             devices={server.works.snapshot.devices}
             designationSource={server.works.snapshot.designationSource}
             leftToHost={leftToHost}
+            watch={workWatch}
             permissions={permissions}
             offline={offline}
             onOperate={async (command) => workNotice(await link.operateWorks(command), command.kind)}

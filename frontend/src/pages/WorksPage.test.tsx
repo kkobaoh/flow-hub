@@ -4,6 +4,8 @@ import { change, click, render } from '../testing/render';
 import { WorksPage, type WorksPageProps } from './WorksPage';
 import { initialRoles } from '../features/auth/permissions';
 import { workNotice, type WorkView } from '../features/work/api/worksSnapshot';
+import { EMPTY_WORK_WATCH, type WorkWatch } from '../features/work/api/workWatch';
+import { ClockContext } from '../shared/utils/clock';
 
 const entered = new Date('2026-12-08T09:00:00Z');
 const awaiting: WorkView = { id: 'TMP-000001', temporary: true, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered };
@@ -290,5 +292,51 @@ describe('WorksPage（異常のワークの手直し）', () => {
   it('加工のリクエストの出し直しが通ったら、装置が受けたことを出す', () => {
     expect(workNotice('accepted', 'retryProcessing')).toBe('装置が、加工のリクエストを受けました。加工が始まるのを待ちます。');
     expect(workNotice('accepted', 'designate')).toBeNull();
+  });
+
+  describe('装置の様子（ワークのコネクテッドの見える化）', () => {
+    const watch: WorkWatch = {
+      ...EMPTY_WORK_WATCH,
+      devices: [
+        {
+          serialNumber: 'FR0001',
+          signals: 'heard',
+          accepting: false,
+          processing: ['W-1'],
+          finished: [],
+          expectedFinishAt: new Date(2026, 11, 15, 10, 30),
+          pickupWaits: { todayCount: 3, todayAverageSeconds: 90, latest: { seconds: 45, at: new Date(2026, 11, 15, 9, 50) } },
+        },
+        { serialNumber: 'DC0001', signals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } },
+      ],
+      prepositions: [{ deviceSerialNumber: 'FR0001', agv: 'AG0002', workId: 'W-1', basis: { kind: 'forecast', expectedFinishAt: new Date(2026, 11, 15, 10, 30) } }],
+    };
+    const card = (c: HTMLElement, device: string) => c.querySelector(`[data-device-watch="${device}"]`);
+
+    it('装置ごとに、様子、加工が終わる見込み（あと何分）、先回りの AGV、待ち時間の実績を、一覧の上に出す', () => {
+      const view = render(
+        <ClockContext.Provider value={() => new Date(2026, 11, 15, 10, 27)}>
+          <WorksPage works={[designated]} recipes={[]} sizes={[]} loaders={['LD0001']} devices={['FR0001', 'DC0001']} designationSource="screen" leftToHost permissions={initialRoles.運用} offline={false} onOperate={vi.fn()} watch={watch} />
+        </ClockContext.Provider>,
+      );
+
+      const fr1 = card(view.container, 'FR0001')!;
+      expect(fr1.textContent).toContain('加工中');
+      expect(fr1.textContent).toContain('あと 3 分（10:30 の見込み）');
+      expect(fr1.textContent).toContain('AG0002 を近くへ寄せています');
+      expect(fr1.textContent).toContain('今日 3 回（平均 1 分 30 秒）');
+      expect(fr1.textContent).toContain('直近 45 秒（12/15 09:50）');
+      expect(card(view.container, 'DC0001')?.textContent).toContain('知らせをまだ受けていない');
+      // ワークの一覧より前に置く
+      const section = view.container.querySelector('[aria-labelledby="device-watch-title"]')!;
+      expect(section.compareDocumentPosition(view.container.querySelector('table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('見える化がなければ（コネクテッドでない、まだ届いていない、権限がない）、何も足さない', () => {
+      const { container } = setup({ leftToHost: true });
+
+      expect(container.querySelector('[data-device-watch]')).toBeNull();
+      expect(container.textContent).not.toContain('装置の様子');
+    });
   });
 });

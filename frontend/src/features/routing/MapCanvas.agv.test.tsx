@@ -124,6 +124,17 @@ describe('MapCanvas の予約と経路', () => {
     expect(onSelect).toHaveBeenCalledWith('AG0004');
   });
 
+  it('先回りで寄せている AGV には、どの装置のためかの札を付け、読み上げにも入れる', () => {
+    const { container } = render(<MapCanvas layout={sampleLayout} agvs={[{ ...agvs[0]!, prepositionFor: 'AA0001' }, agvs[1]!]} />);
+
+    const tag = marker(container, 'AG0001').querySelector('[data-preposition-tag]');
+    expect(tag?.textContent).toBe('AA0001 へ先回り');
+    expect(marker(container, 'AG0001').getAttribute('aria-label')).toBe('AG0001（走行動作中・AA0001 へ先回り）');
+    // 先回りでない AGV は、今までの見た目のまま
+    expect(marker(container, 'AG0002').querySelector('[data-preposition-tag]')).toBeNull();
+    expect(marker(container, 'AG0002').getAttribute('aria-label')).toBe('AG0002（充電中）');
+  });
+
   it('全体の範囲（viewBox）に、位置がわからない AGV の列まで含める', () => {
     const without = render(<MapCanvas layout={sampleLayout} agvs={agvs} />).container.querySelector('svg')!.getAttribute('viewBox')!;
     const unplaced = [{ id: agvId('AG0003'), label: 'AG0003', status: { activity: 'idle', charging: 'unknown', carrierMoving: false } }] as const;
