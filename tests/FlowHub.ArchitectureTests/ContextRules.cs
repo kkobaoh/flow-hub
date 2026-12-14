@@ -65,6 +65,8 @@ internal static class ContextRules
         Rule("ToolPlanning", ProjectRole.Context, BuildingBlocks, "Consumables", "Equipment", "Dispatching", "Map"),
         // ワークの搬送計画（運ぶ先と運ぶワークを選び、配車に頼む）。消耗品の搬送計画と同じ向き（2026-12-09）
         Rule("WorkPlanning", ProjectRole.Context, BuildingBlocks, "Works", "Equipment", "Dispatching", "Map"),
+        // 上位との連携（上位からの搬送の頼みの受け付けと、上位への報告）。搬送計画と同じ「頼み手」の層（2026-12-14 に決定）
+        Rule("HostLink", ProjectRole.Context, BuildingBlocks, "Works", "Consumables", "Equipment", "Dispatching", "Map"),
 
         // 外の相手とのつなぎ。組み立てだけが参照する
         // シミュレーター：装置・ステーション・上位システムのポートを仮に実装する（ポートを持つ消耗品の管理と、その公開インターフェースが使う配車）

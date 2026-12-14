@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\FlowHub.Consumables\FlowHub.Consumables\FlowHub.Consumables.csproj" />
     <ProjectReference Include="..\..\src\FlowHub.ToolPlanning\FlowHub.ToolPlanning\FlowHub.ToolPlanning.csproj" />
     <ProjectReference Include="..\..\src\FlowHub.WorkPlanning\FlowHub.WorkPlanning\FlowHub.WorkPlanning.csproj" />
+    <ProjectReference Include="..\..\src\FlowHub.HostLink\FlowHub.HostLink\FlowHub.HostLink.csproj" />
   </ItemGroup>
 
   <ItemGroup>

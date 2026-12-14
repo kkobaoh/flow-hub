@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- HostLink がほかのコンテキストに見せる型。中の型（internal）は、本体（FlowHub.HostLink）とテストにだけ見せる -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FlowHub.HostLink" />
+    <InternalsVisibleTo Include="FlowHub.HostLink.Tests" />
+  </ItemGroup>
+
+</Project>

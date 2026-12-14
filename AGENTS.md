@@ -191,6 +191,7 @@ flowchart LR
 | 画面のメッセージ | `FlowHub.Notifications` | 画面で知らせるメッセージを残し、新しいほうから決まった件数を出す。何を知らせるか（イベントを文にすること）は組み立て（FlowHub.Api）の購読者が決める | 持つ |
 | ワークの管理 | `FlowHub.Works` | ワーク、所在と進み具合、レシピ、装置のワークの設定（受け取る形と出す形、持てる数）、ローダー、装置とのやり取り（受け入れできる、加工が終わった、加工のリクエスト）、ワークの受け渡し（許可を出す、完了を受ける）。2026-12-07 に置き場所を決定。中身は docs/domain.md「ワーク搬送」。装置とローダーとの通信の形は未定なので、今は仮の相手（組み立ての `WorkEquipmentSimulator`）とやり取りする | 持つ |
 | ワークの搬送計画 | `FlowHub.WorkPlanning` | ワークの搬送の優先度と必要時刻の計算、運ぶ先の装置と運ぶワークの選び方。知らせ（受け入れできる）を予約してから配車に頼む（受け渡しはワークの管理が受け持つ） | 持つ |
+| 上位との連携 | `FlowHub.HostLink` | 上位システム（MES など）からの搬送の頼みの受け付けと、上位システムへの報告。搬送計画と同じ「頼み手」の層（2026-12-14 に決定）。**今は空の枠** で、種類ごと（ワーク、消耗品）のモードの型（`HostLinkMode`）だけを持つ。中身は docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」。通信の形は Gateway に足す | 持つ（今はまだない） |
 
 依存の向き：
 
@@ -208,6 +209,7 @@ flowchart TD
     Consumables["Consumables<br/>消耗品の管理"]
     Works["Works<br/>ワークの管理"]
     WorkPlanning["WorkPlanning<br/>ワークの搬送計画"]
+    HostLink["HostLink<br/>上位との連携"]
     Equipment["Equipment<br/>受け渡す相手"]
     Dispatching["Dispatching<br/>配車"]
     Traffic["Traffic<br/>交通整理"]
@@ -234,6 +236,11 @@ flowchart TD
     WorkPlanning --> Equipment
     WorkPlanning --> Dispatching
     WorkPlanning --> Map
+    HostLink --> Works
+    HostLink --> Consumables
+    HostLink --> Equipment
+    HostLink --> Dispatching
+    HostLink --> Map
     Works --> Equipment
     Works --> Dispatching
     Works --> Map

@@ -13,6 +13,8 @@
     <Project Path="src/FlowHub.WorkPlanning/FlowHub.WorkPlanning/FlowHub.WorkPlanning.csproj" />
     <Project Path="src/FlowHub.Works/FlowHub.Works.Contracts/FlowHub.Works.Contracts.csproj" />
     <Project Path="src/FlowHub.Gateway/FlowHub.Gateway.csproj" />
+    <Project Path="src/FlowHub.HostLink/FlowHub.HostLink/FlowHub.HostLink.csproj" />
+    <Project Path="src/FlowHub.HostLink/FlowHub.HostLink.Contracts/FlowHub.HostLink.Contracts.csproj" />
     <Project Path="src/FlowHub.Identity/FlowHub.Identity/FlowHub.Identity.csproj" />
     <Project Path="src/FlowHub.Identity/FlowHub.Identity.Contracts/FlowHub.Identity.Contracts.csproj" />
     <Project Path="src/FlowHub.Map/FlowHub.Map/FlowHub.Map.csproj" />
@@ -40,6 +42,7 @@
     <Project Path="tests/FlowHub.WorkPlanning.Tests/FlowHub.WorkPlanning.Tests.csproj" />
     <Project Path="tests/FlowHub.Works.Tests/FlowHub.Works.Tests.csproj" />
     <Project Path="tests/FlowHub.Gateway.Tests/FlowHub.Gateway.Tests.csproj" />
+    <Project Path="tests/FlowHub.HostLink.Tests/FlowHub.HostLink.Tests.csproj" />
     <Project Path="tests/FlowHub.Identity.Tests/FlowHub.Identity.Tests.csproj" />
     <Project Path="tests/FlowHub.IntegrationTests/FlowHub.IntegrationTests.csproj" />
     <Project Path="tests/FlowHub.LayoutSimulator.Tests/FlowHub.LayoutSimulator.Tests.csproj" />
