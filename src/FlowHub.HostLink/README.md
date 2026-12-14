@@ -1,114 +1,254 @@
 # 上位との連携（FlowHub.HostLink）
 
-上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**今は空の枠です**（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M1）。あるのは、モードの型（`HostLinkMode`、`HostLinkModes`）だけで、頼みの受け付けも報告も、まだ作っていません。2026-12-14 時点のコードから描いています。
+上位システム（MES など）からの搬送の頼みを受け付け、上位システムへ報告するコンテキストです。**ワークの段階1の、受け付けと報告の核** があります（docs/plan.md「MES との連携とスタンドアロンの切り替え」の M2a）。上位との通信の形（JSON、HTTP）は、まだありません（M2b）。上位へ送るのは、ポート（`IHostReportSink`）までです。消耗品の頼みも、まだありません（M2c）。2026-12-14 時点のコードから描いています。
 
-- プロジェクト：本体 `FlowHub.HostLink`（今は型がありません）、公開の型 `FlowHub.HostLink.Contracts`
-- DB：まだありません（上位へ送る前の報告を残すときに、スキーマを足します）。
-- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今は、どれも使っていません。
-- イベント：今は、公開も購読もしません。
-- 仕様は [docs/domain.md](../../docs/domain.md) の「上位システムとの連携のモード（MCS とスタンドアロン）」、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
-
-## 主な型と入り口
-
-| 型 | 場所 | 公開 | 役割 |
-|---|---|---|---|
-| `HostLinkMode` | `FlowHub.HostLink.Contracts/HostLinkMode.cs` | public | 上位システムとの連携のモード。連携しない（`NotLinked`）、段階1（`Stage1`）、段階2（`Stage2`）。 |
-| `HostLinkModes` | `FlowHub.HostLink.Contracts/HostLinkMode.cs` | public | 種類ごと（ワークの搬送 `Work`、消耗品の搬送 `Consumable`）のモード。2つは独立です。決めていない値のモードでは作れません。 |
-
-- モードを設定から読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md) の `HostLinkModeSetting`）です。設定のキーは `HostLink:WorkMode` と `HostLink:ConsumableMode` です。読めない値と、まだ作っていない段階（今は段階1と段階2）は、起動を止めて知らせます。
-- 本体には、まだ `Domain`、`Application`、`Infrastructure` のフォルダーがありません。
+- プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
+- DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
+- 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、受け渡す相手、配車、マップ、BuildingBlocks です。**交通整理は参照できません**（AGV の異常などのイベントと、AGV の一覧は、取れません）。
+- 仕様は [docs/domain.md](../../docs/domain.md) の「上位システムとの連携のモード（MCS とスタンドアロン）」（作ったものと、仮に決めたものは「ワークの段階1で作ったもの」）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
-
-これから作る形です（点線は、まだ作っていないもの）。
 
 ```mermaid
 flowchart LR
     Host["上位システム<br/>（MES など。役割ごとの口）"]
-
-    subgraph api["FlowHub.Api（組み立て）"]
-        Setting["HostLinkModeSetting<br/>（HostLink:WorkMode、HostLink:ConsumableMode を読む）"]
-        Compose["FlowHubSystem<br/>（モードが「連携しない」の種類だけ、搬送計画を組み込む）"]
-    end
-
     Gateway["FlowHub.Gateway<br/>（通信の形。まだ作っていない）"]
 
-    subgraph hostlink["FlowHub.HostLink"]
-        Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode、HostLinkModes"]
-        Body["本体（まだ空）<br/>頼みの受け付け、報告"]
+    subgraph api["FlowHub.Api（組み立て）"]
+        Setting["HostLinkModeSetting<br/>（HostLink:WorkMode、HostLink:ConsumableMode）"]
+        Part["WorkHostLinkPart<br/>（段階1のときだけ組み込む。<br/>仮の上位 RecordingHostReportSink、<br/>画面の取りやめと停止を伝える）"]
+        Notifiers["購読者<br/>（報告を捨てた、上位へ送れなくなった、を画面で知らせる）"]
     end
 
-    Others["Works・Consumables・Equipment・<br/>Dispatching・Map の Contracts"]
+    subgraph hostlink["FlowHub.HostLink"]
+        Contracts["FlowHub.HostLink.Contracts<br/>HostLinkMode・HostLinkModes、<br/>IHostWorkLink（窓口）、IHostReportSink（ポート）、<br/>頼み・答え・報告の型、イベント"]
+        Service["Application<br/>HostWorkLinkService（頼みの受け付け、取りやめ、<br/>物が外へ出た知らせ、問い合わせ、イベントを報告にする）、<br/>HostReportBook（報告の帳面。順に、届くまで送る）、<br/>HostLinkSubscriptions"]
+        Domain["Domain<br/>HostTransportRules（受けるか断るか）、<br/>HostCommand（受けた頼みと進み具合）、<br/>HostReportQueue（連番と上限）、<br/>HostEventReports（出来事を報告にする）"]
+        Repo["Infrastructure<br/>DbHostCommandRepository、DbHostReportRepository、<br/>HostLinkDatabase（入り口）"]
+        Entry["直下<br/>InMemoryHostLink（DB を使わない窓口を作る）"]
+    end
 
+    Works["FlowHub.Works.Contracts<br/>（IWorkLedger：所在を読む、記録を作る・外す。<br/>IWorkSettings：ワークの形とキャリアの種類）"]
+    Equipment["FlowHub.Equipment.Contracts<br/>（IEquipmentDirectory：受け渡しパネル）"]
+    Dispatching["FlowHub.Dispatching.Contracts<br/>（IDispatchingService：搬送を頼む、取りやめる）"]
+    DB[("スキーマ hostlink")]
+
+    Host -.->|"搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ"| Gateway
+    Gateway -.->|"IHostWorkLink"| Contracts
     Setting --> Contracts
-    Compose --> Contracts
-    Host -.->|"搬送の頼み"| Gateway
-    Gateway -.-> Body
-    Body -.->|"報告"| Gateway
-    Gateway -.-> Host
-    Body -.-> Others
+    Part -->|"HostLinkDatabase.OpenAsync"| Repo
+    Part -.実装（仮の上位）.-> Contracts
+    Service -.実装.-> Contracts
+    Entry --> Service
+    Repo --> Entry
+    Service --> Domain
+    Service --> Works
+    Service --> Equipment
+    Service --> Dispatching
+    Service --> Repo --> DB
+    Repo --> Domain
+    Dispatching -.イベント（終わった、取りやめた、中断した、<br/>運べる AGV がいない、受け渡しが終わらない、スタート）.-> Service
+    Works -.イベント（所在が変わった、記録から外した、<br/>約束と違う ID、許可を出さなかった・送れなかった）.-> Service
+    Service -->|"IHostReportSink（報告。裏で、順に）"| Contracts
+    Contracts -.イベント（報告を捨てた、上位へ送れなくなった）.-> Notifiers
 ```
 
-- 今あるのは、実線の部分（モードの型と、組み立てがそれを読むこと）だけです。
-- 通信の形（JSON を HTTP で）は、外部との窓口（Gateway）に足す予定です。
+- 点線の Gateway は、まだありません。今は、組み立ての `WorkHostLinkPart.Linked.Link` から、テストが窓口を直に呼びます。
+- ワークの受け渡し（許可、完了、ID の照合、所在の更新）は、ワークの管理の `WorkTransferService` が行います。上位の頼みの搬送の要求元（`hostlink-works`）を、組み立てが `HostDirectedTransports` で渡します（その搬送では、加工のリクエストを出さず、加工中の装置からも積みます）。
+- 上位へ送るのは、報告の帳面が、裏で1本だけ動かします（窓口のロックを持ったまま、上位との通信を待ちません）。
 
 ## ユースケース
 
 ```mermaid
 flowchart LR
-    Composer["組み立て（起動のとき）"]
-    Host["上位システム"]
+    Host["上位システム（今は、テストと組み立て）"]
+    Composer["組み立て（画面の操作を受けたとき）"]
+    Events["配車・ワークの管理（イベント）"]
+    Timer["送り直す間隔のタイマー"]
 
     subgraph hostlink["FlowHub.HostLink"]
-        U1(["種類ごとのモードを表す<br/>（連携しない・段階1・段階2）"])
-        U2(["上位からの搬送の頼みを受け付ける<br/>（まだ作っていない）"])
-        U3(["上位へ報告する<br/>（まだ作っていない）"])
-        U4(["上位の問い合わせに答える<br/>（まだ作っていない）"])
+        U1(["搬送の頼みを受けるか断る<br/>（断るわけを返す）"])
+        U2(["同じコマンド ID の頼みに、前の答えを返す"])
+        U3(["知らない ID のワークを、<br/>添えたローダーにあるものとして記録する"])
+        U4(["配車へ搬送を頼む<br/>（停止中も受けて、待っていると答える）"])
+        U5(["取りやめの頼みを受ける"])
+        U6(["外へ出たワークを、記録から外す"])
+        U7(["今ある搬送・ワークの所在・運転状態を答える"])
+        U8(["進み具合と所在の変化、照合の結果、<br/>警報、運転状態を、報告の帳面に書く"])
+        U9(["報告を、順番どおりに、届くまで送る"])
+        U10(["上限を超えた報告を捨てて知らせる"])
+        U11(["再起動で、終わっていなかった頼みを<br/>中断したと報告して終わりにする"])
     end
 
-    Composer --> U1
-    Host -.-> U2
-    Host -.-> U4
-    U3 -.-> Host
+    Host --> U1
+    U1 -.include.-> U2
+    U1 -.extend.-> U3
+    U1 -.extend.-> U4
+    Host --> U5
+    Host --> U6
+    Host --> U7
+    Events --> U8
+    Composer -->|"画面の取りやめ、運転の停止"| U8
+    U4 -.include.-> U8
+    U8 -.include.-> U9
+    U8 -.extend.-> U10
+    Timer --> U9
+    Composer -->|"起動のとき"| U11
 ```
+
+- 断るわけ（`HostRequestRefusal`）は、仕様の一覧のものと、仮に足した3つ（搬送元が登録にない、キャリアの種類を決めていない、知らない ID で搬送元が装置）です。
+- 取りやめは、配車の取りやめ（画面と同じ決まり）を呼びます。取りやめたら、その場で「取りやめた」と報告します（割り当て前の取りやめは、配車が知らせてこないため）。
+- 外へ出たワークを外すのは、ワークの管理の「取り除いた」と同じ入り口です。外したことのイベントを受けて、所在の変化を報告し、積む前の搬送を取りやめます（積んだあとは取りやめません）。
 
 ## ドメインモデル
 
 ```mermaid
 classDiagram
-    class HostLinkMode {
-        <<enumeration>>
-        NotLinked 連携しない
-        Stage1 段階1
-        Stage2 段階2
+    class HostWorkTransportRequest {
+        HostCommandId Command コマンド ID
+        WorkId Work ワークの ID
+        WorkAcceptor Destination 搬送先（装置かローダー）
+        HostRequestedSource Source 添えた搬送元（なくてもよい）
+        WorkPriority Priority 優先度（なくてもよい）
+        HostNeededBy NeededBy 必要時刻（なくてもよい）
     }
-    class HostLinkModes {
-        HostLinkMode Work ワークの搬送
-        HostLinkMode Consumable 消耗品の搬送
+    class HostRequestAnswer {
+        <<abstract>>
+    }
+    class HostRequestAccepted {
+        HostWaitingReason Waiting 待っているわけ
+    }
+    class HostRequestRefused {
+        HostRequestRefusal Reason 断るわけ
+    }
+    class HostCommand {
+        <<受けた頼みの覚え>>
+        HostWorkTransportRequest Request
+        WorkNumber Work 変わらない内部の番号
+        WorkAcceptor Source 搬送元
+        TransportId Transport 配車の搬送
+        HostRequestAccepted Answer 返した答え
+        HostTransportProgress Progress 進み具合
+        HostWaitingReason Waiting
+        bool Ended 終わったか
+        Advance(progress, waiting) 進める
+    }
+    class HostTransportRules {
+        <<判断>>
+        Decide(request, facts) 前の答え・断る・運ぶ
+    }
+    class HostTransportPlan {
+        bool RegisterAtSource 記録を作るか
+        WorkAcceptor Source
+        WorkForm Form 搬送元の設定から決めた形
+        CarrierTypeId Carrier
+        TransportPriority Priority
+        DateTimeOffset NeededBy
+        HostWaitingReason Waiting
+    }
+    class HostReportQueue {
+        <<報告の帳面の中身>>
+        long LastSequence 最後に付けた連番
+        Pending まだ届いていない報告
+        Append(contents, now, capacity) 足す。超えたら古いものから捨てる
+        Without(sequence) 届いたものを消す
+    }
+    class HostReport {
+        long Sequence 連番
+        DateTimeOffset At 時刻
+        HostReportContent Content 中身
+    }
+    class HostReportContent {
+        <<abstract>>
+        HostTransportProgressReport 搬送の進み具合
+        HostWorkLocationReport 所在の変化
+        HostIdMismatchReport ID の照合の結果
+        HostAlarmReport 警報
+        HostOperationReport 全体の状態
+    }
+    class HostWorkPlace {
+        HostWorkPlaceKind Kind ローダー・装置・AGV の中・所在不明・外
+        string SerialNumber
     }
 
-    HostLinkModes --> HostLinkMode : 種類ごとに1つ
+    HostRequestAnswer <|-- HostRequestAccepted
+    HostRequestAnswer <|-- HostRequestRefused
+    HostTransportRules ..> HostWorkTransportRequest : 判断する
+    HostTransportRules ..> HostTransportPlan : 運ぶなら
+    HostTransportRules ..> HostCommand : 同じコマンド ID の覚えと比べる
+    HostCommand --> HostWorkTransportRequest
+    HostCommand --> HostRequestAccepted
+    HostReportQueue --> HostReport : 連番の順
+    HostReport --> HostReportContent
+    HostReportContent ..> HostWorkPlace : 所在の変化で使う
 ```
 
-- 頼み（コマンド ID、運ぶものの ID、搬送先）や報告の型は、まだありません。
+- 集約は2つです。受けた頼み（`HostCommand`。窓口 `HostWorkLinkService` がロックを取って進める）と、報告の帳面（`HostReportQueue`。`HostReportBook` がロックを取って足す・消す）。
+- 終わった頼み（`Ended`）は、今ある搬送に数えませんが、覚えは残します（同じコマンド ID の頼みに、前の答えを返すため）。
+- 報告の連番は、届いても、捨てても、戻しません。
 
 ## オブジェクト
 
-今、起動できるただ1つの組み合わせ（どちらも連携しない）です。
+W-1 をローダー LD0001 から装置 FR0001 へ運ぶ頼み C-1 を受けて、積んだところ（上位へは、連番 3 まで届いている）です。
 
 ```mermaid
 classDiagram
     direction LR
 
-    class modes["モード : HostLinkModes"] {
-        Work = NotLinked
-        Consumable = NotLinked
+    class command["C-1 : HostCommand"] {
+        Request = W-1 を FR0001 へ（搬送元 LD0001 を添えた）
+        Work = 1
+        Source = LD0001
+        Transport = 1
+        Answer = 受けた（待っていない）
+        Progress = Loaded
+        Ended = false
     }
+    class queue["帳面 : HostReportQueue"] {
+        LastSequence = 4
+    }
+    class r4["4 : HostReport"] {
+        Content = 所在の変化（W-1：LD0001 → AGV の中）
+    }
+    class sent["届いた報告（帳面から消した）"] {
+        1 = 所在の変化（W-1：外 → LD0001）
+        2 = C-1 受けた
+        3 = C-1 積んだ
+    }
+
+    queue --> r4 : まだ届いていない
+    queue ..> sent : 連番は続きから
+    command ..> r4 : この搬送の報告
 ```
+
+## DB のテーブル
+
+| テーブル | 中身 |
+|---|---|
+| `commands` | 受けた頼み（コマンド ID ごと）。頼みの中身（ワークの ID、搬送先、添えた搬送元・優先度・必要時刻）、内部の番号、搬送元、配車の搬送、返した答え、進み具合、終わったか、受けた時刻。 |
+| `reports` | 上位へ届く前の報告（連番ごと）。時刻、中身の種類と、種類ごとの項目。届いたら消します。 |
+| `report_counters` | 最後に付けた報告の連番（1行）。報告がすべて届いて消えても、続きから付けるため。 |
+
+- PostgreSQL のマイグレーションは `Infrastructure/Migrations`（`InitialHostLink`）。SQLite は、今のモデルからテーブルを作ります。
+
+## 設定
+
+| キー | 中身 | 既定 |
+|---|---|---|
+| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード。ワークは `NotLinked` と `Stage1`、消耗品は `NotLinked` だけを選べます。 | `NotLinked` |
+| `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせます。 | 10,000 |
+| `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 1分 |
+
+- 上位の返事を待つ時間は、外部との通信を待つ時間（`External:CallTimeout`）と同じです。設定を読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）です。
 
 ## テスト
 
 - 場所：`tests/FlowHub.HostLink.Tests`
   - `HostLinkModesTests.cs`：モードの3つの値、種類ごとに別々に持つこと、決めていない値では作れないこと
+  - `HostTransportRulesTests.cs`：受けるか断るかの判断の表（搬送元の決め方、形の確かめ、断るわけ、同じコマンド ID、進み具合）
+  - `HostReportRulesTests.cs`：報告の連番と上限、出来事を報告にする決まり、値の型の確かめ
+  - `HostReportBookTests.cs`：順番どおりに送る、届かなければ決めた間隔で送り直す、上限を超えたら捨てて知らせる、再起動、ロックの外で送る
+  - `HostWorkLinkServiceTests.cs`：頼みの受け付けから運び終えるまで、取りやめ、外へ出た知らせ、警報、再起動（ワークの管理は本物、配車と上位は代わり）
+  - `HostLinkDatabaseTests.cs`：受けた頼みと報告を DB（SQLite）に残して読み直す
 - 流し方：`dotnet test --project tests/FlowHub.HostLink.Tests`
-- 設定を読むことと、起動を止めることのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`）にあります。
+- 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStage1Tests.cs`）にあります。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。

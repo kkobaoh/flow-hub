@@ -53,6 +53,8 @@ flowchart LR
 - 装置とローダーとの通信の形は未定なので、今は組み立ての仮の相手（`WorkEquipmentSimulator`）が、`IWorkLedger` の「入庫した」「受け入れできる」「加工が終わった」「取り出された」を呼び、`IWorkProcessingGateway` を実装しています。
 - ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」（`works`）になり、消せなくなります。使っている相手と、レシピで同じ工程に並んだ装置の組（同じ種類でなければならない組）は DB に残らないので、起動のたびに付け直します。装置やローダーが登録になければ、起動を止めます。
 - ローダーは、先に Equipment の登録へ書き、ワークの設定を保存できなければ登録を取り消します。取り消せなければ、`LoaderRegistrationDiverged` で知らせます。
+- **上位の頼みで運ぶ搬送**（ワークの搬送のモードが段階1。[FlowHub.HostLink](../FlowHub.HostLink/README.md)）の受け渡しも、`WorkTransferService` が行います。組み立てが、上位の頼みの搬送の要求元を `HostDirectedTransports` で渡します（`InMemoryWorks.CreateTransfers` の、それを受け取るほう）。その要求元の搬送では、装置で降ろしたあとの加工のリクエストを出さず、装置の上のワークは、加工中でも積ませます（加工の段階を知らないため。要確認のワークは積ませません）。渡さなければ、今までどおり、ワークの管理の要求元（`works`）の搬送だけを扱います。
+- ワークの所在が変わったら、どの入り口から変えても、`WorkLocationChanged`（前の所在と今の所在）を出します（`WorkLedger` の、記録を変えるただ1つの包みで、変える前と後を比べて拾う。上位への報告のもと）。
 - 受け渡しの許可は、Equipment の受け渡しの窓口（`ITransferDesk`）から送ります。完了は、Equipment のイベント（`TransferReported`）で届きます。受け渡しの相手の参照（`device:…`、`loader:…`）の読み方は、Equipment の `TransferPartnerReference` にだけあります。
 
 ## ユースケース
@@ -399,7 +401,7 @@ classDiagram
 | 型 | 場所 | 役割 |
 |---|---|---|
 | `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
-| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う |
+| `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う。`HostDirectedTransports` を受け取るほうは、上位の頼みの搬送の受け渡しも扱う窓口を作る |
 | `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
 | `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync`、`InterruptTransferAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
 | `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける |
@@ -426,6 +428,7 @@ classDiagram
 | `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
+| `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませる |
 | `WorkTransportRequests.Requester` | 決まりごと | ワークの搬送の要求元（`works`）。ワークの搬送計画と、受け渡しの窓口が、自分の搬送のイベントだけを扱うのに使う |
 | `WorkTransferContents`、`WorkTransferred` | 受け渡しの中身 | Equipment の受け渡しの窓口に渡す許可の中身と、完了で届く中身（どちらもワークの ID） |
 
@@ -436,7 +439,8 @@ classDiagram
 | イベント | いつ出すか | だれが受けるか |
 |---|---|---|
 | `WorkWaitingChanged` | 運ぶのを待っているワークか知らせが変わった（知らせを受けた、加工が終わった、指定した、優先度を変えた、ID を直した、所在を直した、予約を解いた、所在不明にした（そのワークが記録にあったときだけ）、ワークを外した） | ワークの搬送計画（選び直す） |
-| `WorkRemoved` | ワークを記録から外した（取り出された、人が取り除いた）。変わらない内部の番号と、外す前の所在を添える | ワークの搬送計画（積む前の搬送を取りやめる） |
+| `WorkRemoved` | ワークを記録から外した（取り出された、人が取り除いた）。変わらない内部の番号と、外す前の所在を添える | ワークの搬送計画（積む前の搬送を取りやめる）、上位との連携（外へ出たと報告し、積む前の上位の頼みの搬送を取りやめる） |
+| `WorkLocationChanged` | ワークの所在が変わった（積んだ、降ろした、所在不明にした、人が直した、加工が終わった、など。記録に加えたときと、外したときは出さない）。今の ID、変わらない内部の番号、前の所在と今の所在を添える | 上位との連携（所在の変化と、積んだ・降ろしたを、上位へ報告する） |
 | `WorkGivenTemporaryId` | 入庫したワークに仮の ID を付けた | 組み立て（画面とログ） |
 | `LoaderOverfilled` | 置ける数を超えて入庫した（知らせを正として受け付けた） | 組み立て |
 | `DeviceAcceptanceOverCapacity` | 持てる数の空きがないはずなのに「受け入れできる」が届いた（知らせを正として覚えた） | 組み立て |
@@ -517,6 +521,7 @@ classDiagram
 | `WorkTransferTests.cs` | 受け渡しの許可と完了、加工のリクエスト（出し直しの重なりも）、所在の手直し、取り出された、取りやめ、再起動 |
 | `WorksInUseTests.cs` | ワークを使っているローダーと装置の設定（消す・形を変える・ワークの設定を外すを断る。確かめてから変え終えるまでの入庫と指定） |
 | `WorksDatabaseTests.cs` | 開き直しても残ること（SQLite） |
+| `HostDirectedTransferTests.cs` | 上位の頼みの搬送の受け渡し（加工のリクエストを出さない、加工中の装置からも積む、取りやめ）と、所在が変わったことの知らせ |
 
 - テストは、DB に残さない窓口（`InMemoryWorks`）と、DB に残さない Equipment（`InMemoryEquipment`）で組み立てます。保存先・配車・受け渡しの窓口・加工のリクエストの偽物は、テストのファイルの中にあります。
 - 時刻は `TimeProvider` を渡します（テストでは、公式の `FakeTimeProvider`）。

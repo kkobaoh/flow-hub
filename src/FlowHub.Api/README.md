@@ -19,7 +19,7 @@ flowchart TB
         Endpoints["HTTP の窓口<br/>System・Transport・AgvOperation・AgvRegistration・<br/>Fleet・Consumable・MapDraft・Configuration・<br/>Work・WorkSettings・UserLogin・Setup"]
         Hub["ScreenHub・ScreenFeed・ScreenTopics・ScreenAccess<br/>（様子の種類の一覧を回し、パーミッションで絞って SignalR で送る）"]
         Subs["ApiSubscriptions（登録）・Subscribers/（購読者）<br/>（イベントを文にして、ログと画面で知らせる）"]
-        Settings["FlowHubSettings・TimeoutSetting・HostLinkModeSetting・<br/>Databases・InitialDataSeeder"]
+        Settings["FlowHubSettings・TimeoutSetting・HostLinkModeSetting・<br/>PlanningParts・WorkHostLinkPart・Databases・InitialDataSeeder"]
         Helpers["FleetCatalog・MapPublisher・HistoryPurger・<br/>GatewayAlerts・AfterWorkFailures"]
         Stand["外の相手の組（IExternalPartners）<br/>今は仮の相手の組 SimulatedPartners：<br/>WorkEquipmentSimulator・TransferGatewayRouter・<br/>ConsumablesSimulationTarget"]
     end
@@ -113,6 +113,7 @@ classDiagram
         Traffic・Dispatching・Consumables
         ToolPlanningPart 消耗品の搬送計画（連携しないときだけ組み込む）
         WorkPlanningPart ワークの搬送計画（連携しないときだけ組み込む）
+        WorkHostLinkPart 上位との連携（ワークの段階1のときだけ組み込む）
         WorkSettings・WorkLedger・WorkTransfers
         Notices・Events・Fleet・MapPublisher
         StartAsync(settings)$
@@ -132,6 +133,7 @@ classDiagram
         bool 起動したらスタートにするか
         TimeoutSetting 外部の通信・出す ID・受け渡しの遅れ
         HostLinkModeSetting 上位との連携のモード（ワーク、消耗品）
+        HostReportSettings 上位への報告の帳面（上限、送り直す間隔）
         int 残すメッセージの件数
         int これまでの動きを残す日数
     }
@@ -298,8 +300,9 @@ classDiagram
 | `InitialData/` | `InitialDataSeeder`・`InitialDataFile` | 開発用の初期データ（`initial-data.json`）を確かめて、DB が空のときだけ入れる |
 | `Subscriptions.cs` | `ApiSubscriptions` | 購読の登録（1行ずつ明示的に書く。下の「購読者」） |
 | `Composition/HostLinkModeSetting.cs` | `HostLinkModeSetting`・`HostLinkModeCheck` | 上位システムとの連携のモードの設定（ワークと消耗品で別々）。読めない値と、まだ作っていない段階は、既定で動かさず、起動のときにログに残して止める（待つ時間の設定とは扱いが違う） |
-| `Composition/PlanningParts.cs` | `ToolPlanningPart`・`WorkPlanningPart` | 搬送計画（消耗品、ワーク）を組み込むかどうか。その種類のモードが「連携しない」なら組み込み（`BuiltIn`）、上位と連携するなら組み込まない（`LeftToHost`：画面に出す中身は空、購読しない）。今は、組み込まない道は起動のときに止まるので通らない |
-| `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`） |
+| `Composition/PlanningParts.cs` | `ToolPlanningPart`・`WorkPlanningPart` | 搬送計画（消耗品、ワーク）を組み込むかどうか。その種類のモードが「連携しない」なら組み込み（`BuiltIn`）、上位と連携するなら組み込まない（`LeftToHost`：画面に出す中身は空、購読しない）。ワークの段階1では、ワークの搬送計画を組み込まない |
+| `Composition/WorkHostLinkPart.cs` | `WorkHostLinkPart`・`RecordingHostReportSink`・`WorkSignalsLeftToHost` | 上位との連携（ワーク）を組み込むかどうか。ワークの搬送のモードが段階1なら組み込み（`Linked`：上位との連携の DB を開く、上位の頼みの搬送の受け渡しも扱う受け渡しの窓口を作る、装置とローダーの知らせを受けずに捨てる、上位の役割の画面の操作を断る、画面の取りやめと停止を上位との連携へ伝える）、連携しないなら組み込まない（`NotLinked`：DB も開かない）。上位へ報告を送るポートは、届いた報告をメモリーに覚える仮の実装（通信の形ができたら替える） |
+| `Subscribers/` | `…Notifier`・`…Logger` | イベントを文にして、ログと画面のメッセージに残す。イベントを公開するコンテキストごとのファイル（`DispatchingSubscribers.cs`・`TrafficSubscribers.cs`・`ConsumablesSubscribers.cs`・`ToolPlanningSubscribers.cs`・`WorkPlanningSubscribers.cs`・`WorksSubscribers.cs`・`HostLinkSubscribers.cs`） |
 | `GatewayAlerts.cs` | `GatewayAlerts` | Gateway が受け付けなかった通信（`IGatewayAlerts`）を、ログと画面で知らせる |
 | `Composition/FleetCatalog*.cs` | `FleetCatalog` | AGV と AGV の種類を、交通整理と配車の両方の DB に書く。片方に書けなければ、先に書いた方を元に戻す |
 | `Composition/MapPublisher.cs` | `MapPublisher` | マップの下書きを検証して公開する（停止中で、走っている AGV がなく、装置・ステーション・ローダーの受け渡しパネルと AGV のいるパネルがあるときだけ。受け渡しパネルの確かめは、副作用のない `MapPublishRules`） |
@@ -364,6 +367,7 @@ classDiagram
 - ログだけに残すものは `…Logger` です（`AgvDetouredLogger`、`PlanningDecidedLogger`、`WorkTransportRequestedLogger`。選んだ理由を残す）。
 - `AgvAutoRegisteredNotifier` だけは、知らせたあとに AGV の登録の様子を読み直します（`FleetCatalog.ReloadAsync`）。
 - 購読者は、状態を変えず、別のイベントも出しません。画面へ送るのは、イベントを届け終えたあとの後始末です。
+- 上位との連携のイベント（報告を捨てた `HostReportsDropped`、上位へ送れなくなった・送れるようになった `HostConnectionChanged`）の購読は、同じファイルの `ApiSubscriptions.RegisterHostLink` に書いてあります（上位と連携するときだけ、イベントが出ます）。
 - イベントを足したら、公開する側のコンテキストの Contracts にイベントを足し、`Subscribers/` のそのコンテキストのファイルに購読者のクラスを、`Register` に1行を足し、`tests/FlowHub.Api.Tests/WarningSubscriptionsTests.cs` にテストを足します。
 
 ## 仮の相手（本物の通信ができるまで）
@@ -405,13 +409,16 @@ classDiagram
 | `Station:PickRetryAfter` | ステーションが出す消耗品の ID を返さなかったときに、1回だけ判断し直すまでの時間 | 1分 |
 | `Dispatching:TransferOverdueAfter` | 受け渡しが終わらないと知らせるまでの時間 | 5分 |
 | `Consumables:ReplenishmentOverdueAfter` | 補充を頼んでから、入庫されないと知らせるまでの時間（待ちはじめから数える） | 60分 |
-| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード（ワークの搬送、消耗品の搬送）。`NotLinked`（連携しない）、`Stage1`（段階1）、`Stage2`（段階2）。大文字と小文字は区別しない。読めない値と、まだ作っていない段階（今は `Stage1` と `Stage2`）は、起動を止める | `NotLinked` |
+| `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード（ワークの搬送、消耗品の搬送）。`NotLinked`（連携しない）、`Stage1`（段階1）、`Stage2`（段階2）。大文字と小文字は区別しない。読めない値と、まだ作っていない段階（ワークは `Stage2`、消耗品は `Stage1` と `Stage2`）は、起動を止める | `NotLinked` |
+| `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせる。1 より小さければ、ワークの段階1の起動を止める | 10,000 |
+| `HostLink:ReportRetryAfter` | 上位へ届かなかった報告を、送り直すまでの間隔（上位の返事を待つ時間は `External:CallTimeout`） | 1分 |
 | `Identity:SetupPassword` | 初期設定のパスワード。初期設定が済んでいないのに書いていなければ、起動を止める | なし |
 | `Identity:Administrator:IdleTimeout`・`Identity:Setup:IdleTimeout` | 操作がないままログインしておける時間 | 8時間 |
 | `Identity:LoginFailureLimit`・`LockDuration`・`MinimumPasswordLength` | ログインの失敗でロックする回数、ロックする時間、パスワードの最小の長さ | 5回、15分、8文字 |
 
 - 待つ時間（`External:CallTimeout` など4つ）は `"00:00:10"` の形で書きます。0 以下か読めない値なら、既定の時間で動き、起動したときにログと画面で知らせます（`TimeoutSetting`）。
-- 上位システムとの連携のモード（`HostLink:WorkMode`、`HostLink:ConsumableMode`）は、待つ時間と違って、誤っていても既定では動かしません。起動のはじめ（DB を開く前）に確かめ、どの設定のどの値が悪いかをログ（Error）と例外のわけに残して、起動を止めます（`HostLinkModeCheck`。docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。空の文字も、読めない値です。搬送計画（ToolPlanning、WorkPlanning）は、その種類のモードが「連携しない」のときだけ組み込みます（`ToolPlanningPart`、`WorkPlanningPart`）。
+- 上位システムとの連携のモード（`HostLink:WorkMode`、`HostLink:ConsumableMode`）は、待つ時間と違って、誤っていても既定では動かしません。起動のはじめ（DB を開く前）に確かめ、どの設定のどの値が悪いかをログ（Error）と例外のわけに残して、起動を止めます（`HostLinkModeCheck`。docs/domain.md「上位システムとの連携のモード（MCS とスタンドアロン）」）。空の文字も、読めない値です。搬送計画（ToolPlanning、WorkPlanning）は、その種類のモードが「連携しない」のときだけ組み込みます（`ToolPlanningPart`、`WorkPlanningPart`）。上位との連携（HostLink）は、ワークの搬送のモードが段階1のときだけ組み込みます（`WorkHostLinkPart`）。
+- ワークの段階1では、画面の、上位の役割の操作（`POST /works/{id}/designate`・`priority`・`retry-processing`、`POST /configuration/recipes`・`recipes/{id}/edit`・`recipes/{id}/delete`・`work-designation-source`）を断り、結果 `leftToHost` を返します（何も変えません）。現場の操作（仮の ID を直す、取り除いた、所在の手直し、搬送の取りやめ、運転のスタートと停止）は受けます。搬送を取りやめたときと、運転を停止にしたときは、上位との連携へ伝えます（配車が、割り当て前の取りやめと停止をイベントで出さないため）。画面の出し分けは、まだありません（docs/plan.md の M2b）。
 - `Identity:` の項目のうち、ロックとパスワードの長さは、`UserLoginEndpoints` と `SetupEndpoints` が窓口を開くときに読みます。
 - 開発用の設定（`appsettings.Development.json`）は、SQLite、初期データ、起動したらスタート、ワークの入庫が2分ごと、です。
 
@@ -440,6 +447,8 @@ dotnet test --project tests/FlowHub.Api.Tests
 | `ScreenPermissionChangeTests.cs` | ロールやパーミッションを保存したら、そのロールの人の画面だけを切る |
 | `MessageSeenEndpointsTests.cs` | どこまで見たかを読み進め、ほかの端末でも同じこと。断る頼み |
 | `WorkEquipmentSimulatorTests.cs` | ワークの仮の相手の入庫と加工 |
+| `HostLinkModeSettingTests.cs`・`FlowHubSystemHostLinkTests.cs`・`PlanningPartTests.cs` | 上位との連携のモードの設定を読むこと、誤っていたら起動を止めること、搬送計画を組み込むかどうか |
+| `FlowHubSystemWorkStage1Tests.cs` | ワークの段階1の組み立て（搬送計画を組み込まず上位との連携を組み込む、上位の頼みを配車へ頼む、上位の役割の操作を断る、装置とローダーの知らせを受けない、画面の取りやめと停止を上位へ報告する、報告を捨てたことを画面で知らせる） |
 | `SimulatedPartnersTests.cs`・`TransferGatewayRouterTests.cs` | 仮の相手の組の中身と、受け渡しの許可の振り分け |
 | `AfterWorkFailuresTests.cs`・`HistoryPurgerTests.cs`・`GatewayAlertsTests.cs`・`DatabasesTests.cs`・`ScreenOperationTests.cs` | 後始末の失敗、古い記録を消す、Gateway の知らせ、DB の設定、画面の操作の見分け |
 

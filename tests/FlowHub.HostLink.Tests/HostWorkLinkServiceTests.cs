@@ -235,6 +235,22 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task 同じイベントがもう一度届いても報告を重ねない()
+    {
+        using var site = await AcceptedAsync();
+        var number = site.Ledger.Works().Single().Number;
+        var moved = new WorkLocationChanged(EventMetadata.Start("work:W-1", site.Time), W1, number, new OnLoader(Ld1), new WorkLocationUnknown(WorkLostReason.TransferInterrupted));
+        var started = new OperationStarted(EventMetadata.Start("operation", site.Time));
+
+        await site.PublishAsync(moved, Token);
+        await site.PublishAsync(moved, Token); // 届け直し（同じ EventId）
+        await site.PublishAsync(started, Token);
+        await site.PublishAsync(started, Token);
+
+        Assert.Equal([Moved(AtLoader, HostWorkPlace.Unknown), new HostOperationReport(HostOperationState.Started)], site.Delivered.Skip(2));
+    }
+
+    [Fact]
     public async Task 画面で搬送を取りやめたら取りやめたと報告する()
     {
         using var site = await AcceptedAsync();
