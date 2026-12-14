@@ -503,7 +503,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices));
         app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync);
         app.MapMessageEndpoints(SeenMarks);
-        app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.NoticeCanceledBeforeAssignmentAsync);
+        app.MapTransportEndpoints(Dispatching, Consumables);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
         app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));

@@ -22,8 +22,15 @@ public static class WorkPlanningSubscriptions
         // 配車から
         subscriptions.Subscribe(() => new WorkOperationStartedSubscriber(service));
         subscriptions.Subscribe(() => new WorkTransportCanceledSubscriber(service));
+        subscriptions.Subscribe(() => new WorkTransportCanceledBeforeAssignmentSubscriber(service));
         subscriptions.Subscribe(() => new WorkTransportCompletedSubscriber(service));
     }
+}
+
+internal sealed class WorkTransportCanceledBeforeAssignmentSubscriber(WorkPlanningService service) : IEventSubscriber<TransportCanceledBeforeAssignment>
+{
+    public Task HandleAsync(TransportCanceledBeforeAssignment integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCanceledBeforeAssignmentAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class WorkRemovedSubscriber(WorkPlanningService service) : IEventSubscriber<WorkRemoved>

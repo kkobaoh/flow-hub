@@ -242,6 +242,29 @@ public class WorkPlanningServiceTests
     }
 
     [Fact]
+    public async Task 割り当て前に取りやめた搬送も予約を解いて記録を消しほかの要求元の取りやめと重なった知らせは扱わない()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportDeviceAcceptingAsync(Fr1, Token);
+        await f.Service.ReplanAsync(Token);
+        var id = Assert.Single(f.Dispatching.Orders).Id;
+        TransportCanceledBeforeAssignment Canceled(string requester) => new(EventMetadata.Start($"transport:{id}", f.Time), id, requester);
+
+        // 配車からのイベントとして、本物と同じ購読で届ける（画面で、割り当て前の搬送を取りやめたとき）
+        await f.PublishAsync(Canceled("consumables"), Token);
+        Assert.Single(f.Ledger.Reservations());
+        Assert.Equal([id], f.Service.ActiveTrips().Keys);
+
+        await f.PublishAsync(Canceled(WorkTransports.Requester), Token);
+        Assert.Empty(f.Ledger.Reservations());
+        Assert.Empty(f.Service.ActiveTrips());
+        var released = f.Events.Published.OfType<WorkWaitingChanged>().Count(); // 予約を解いたことの知らせ（選び直すきっかけ）
+
+        await f.PublishAsync(Canceled(WorkTransports.Requester), Token); // 同じ知らせが、もう一度届いた
+        Assert.Equal(released, f.Events.Published.OfType<WorkWaitingChanged>().Count());
+    }
+
+    [Fact]
     public async Task 積んだあとに取りやめた搬送は予約を残して記録だけを消しあとでワークを取り除いても取りやめを頼まない()
     {
         var f = await SetupAsync();

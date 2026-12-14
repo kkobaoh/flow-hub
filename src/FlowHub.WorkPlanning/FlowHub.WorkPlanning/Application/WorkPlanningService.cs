@@ -170,6 +170,35 @@ public sealed class WorkPlanningService(
         }
     }
 
+    /// <summary>
+    /// 割り当て前の搬送が取りやめになった（画面で取りやめた、など。AGV は、まだ積んでいない）。頼んだ搬送の記録を消し、予約を解く
+    /// （予約を解いたイベントで、選び直す）。この窓口が取りやめを頼んで、もう記録を消した搬送と、同じ知らせがもう一度届いたときは、何もしない。
+    /// </summary>
+    public async Task OnTransportCanceledBeforeAssignmentAsync(TransportCanceledBeforeAssignment canceled, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(canceled);
+        if (canceled.Requester != WorkTransports.Requester)
+        {
+            return;
+        }
+
+        WorkNumber? work;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            work = ForgetTrip(canceled.Transport);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (work is not null)
+        {
+            await ledger.ReleaseAsync(work, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>頼んだ搬送が完了した（ワークの所在と、予約した知らせの使い切りは、ワークの受け渡しが記録した）。頼んだ搬送の記録を消す。</summary>
     public async Task OnTransportCompletedAsync(TransportCompleted completed, CancellationToken cancellationToken)
     {

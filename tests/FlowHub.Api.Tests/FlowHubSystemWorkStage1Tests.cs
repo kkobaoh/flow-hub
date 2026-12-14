@@ -222,6 +222,39 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 連携しないとき割り当て前のワークの搬送を画面で取りやめたら搬送計画は頼んだ搬送の記録を消して予約を解く()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync(workMode: null);
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        await OperateAsync(client, "/configuration/recipes", """{ "id": "R1", "steps": [[{ "serialNumber": "AA0001", "deviceData": "d" }]] }""");
+        await OperateAsync(client, "/configuration/work-sizes", """{ "id": "12インチ" }""");
+        await system.WorkLedger.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token);
+        Assert.Equal((HttpStatusCode.OK, "designated"), await OperateAsync(client, "/works/W-1/designate", """{ "recipe": "R1", "size": "12インチ" }"""));
+
+        // スタートにすると、搬送計画が選んで頼む（仮の装置は、起動のときに「受け入れできる」と知らせてある）。画面の操作は、続きの処理を待たずに返るので、待つ
+        using var started = await client.PostAsync(new Uri("/system/start", UriKind.Relative), null, Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkPlanning.ActiveTrips().Count == 1), "搬送計画が、ワークの搬送を頼んでいません。");
+
+        // AGV がいないので、頼んだ搬送は割り当て待ちのまま。搬送計画は、頼んだ搬送を覚え、装置の知らせを予約している
+        var transport = Assert.Single(system.Dispatching.ListTransports());
+        Assert.IsType<WaitingForAgv>(transport.Progress);
+        Assert.Equal([transport.Transport], system.WorkPlanning.ActiveTrips().Keys);
+        Assert.Single(system.WorkLedger.Reservations());
+
+        var canceled = await OperateAsync(client, $"/transports/{transport.Transport.Value}/cancel", "{}");
+
+        // 取りやめた搬送の記録を持ち続けない。予約を解くので、割り当てたあとの取りやめと同じく、選び直して頼み直す（覚えている搬送は、配車にある搬送だけ）
+        Assert.Equal((HttpStatusCode.OK, "canceled"), canceled);
+        Assert.True(
+            await TestWait.EventuallyAsync(() => !system.WorkPlanning.ActiveTrips().ContainsKey(transport.Transport) && system.WorkPlanning.ActiveTrips().Count == 1),
+            $"搬送計画が、取りやめた搬送 #{transport.Transport} の記録を持ち続けています（覚えている搬送：{string.Join("、", system.WorkPlanning.ActiveTrips().Keys)}）。");
+        Assert.Equal(system.Dispatching.ListTransports().Select(t => t.Transport), system.WorkPlanning.ActiveTrips().Keys);
+        Assert.Single(system.WorkLedger.Reservations());
+    }
+
+    [Fact]
     public async Task 段階1の受け渡しはワークの管理が行い装置で降ろしても加工のリクエストを出さず装置の知らせも受けない()
     {
         await SeedSiteAsync();

@@ -55,9 +55,6 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// <summary>報告を裏で送り終えたあとの、組み立ての後始末をつなぐ。</summary>
     public abstract void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork);
 
-    /// <summary>割り当て前の搬送を、画面で取りやめた（配車は知らせてこないので、取りやめを受けた窓口が伝える）。</summary>
-    public abstract Task NoticeCanceledBeforeAssignmentAsync(TransportId transport, CancellationToken cancellationToken);
-
     /// <summary>運転状態を、画面で停止にした（配車は知らせてこないので、停止を受けた窓口が伝える）。</summary>
     public abstract Task NoticeOperationStoppedAsync(CancellationToken cancellationToken);
 
@@ -85,8 +82,6 @@ internal abstract class WorkHostLinkPart : IDisposable
         {
             // 裏で送るものがない
         }
-
-        public override Task NoticeCanceledBeforeAssignmentAsync(TransportId transport, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public override Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -122,9 +117,6 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override void Subscribe(EventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, service);
 
         public override void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => service.AttachAfterBackgroundWork(afterBackgroundWork);
-
-        public override Task NoticeCanceledBeforeAssignmentAsync(TransportId transport, CancellationToken cancellationToken) =>
-            service.NoticeCanceledBeforeAssignmentAsync(transport, cancellationToken);
 
         public override Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) => service.NoticeOperationStoppedAsync(cancellationToken);
 

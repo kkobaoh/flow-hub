@@ -15,28 +15,18 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class TransportEndpoints
 {
-    /// <param name="onCanceled">
-    /// 搬送を取りやめたあとに呼ぶ（上位と連携しているなら、上位へ報告する。配車は、割り当て前の取りやめを知らせてこないため）。
-    /// </param>
-    public static RouteGroupBuilder MapTransportEndpoints(
-        this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables, Func<TransportId, CancellationToken, Task> onCanceled)
+    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(consumables);
-        ArgumentNullException.ThrowIfNull(onCanceled);
 
         var group = endpoints.MapGroup("/transports").RequirePage(PermissionName.ViewTransports).RequireScreenCommand(PermissionName.TransportCancel);
 
-        // 搬送を取りやめる（割り当てたあとでも、AGV へのコマンドの単位で取りやめる）
+        // 搬送を取りやめる（割り当てたあとでも、AGV へのコマンドの単位で取りやめる）。取りやめたことは、割り当て前でもあとでも、配車がイベントで頼んだ側へ知らせる
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>
         {
             var result = await dispatching.CancelAsync(new TransportId(id), cancellationToken).ConfigureAwait(false);
-            if (result == TransportCancelResult.Canceled)
-            {
-                await onCanceled(new TransportId(id), cancellationToken).ConfigureAwait(false);
-            }
-
             return result == TransportCancelResult.UnknownTransport
                 ? Results.NotFound() // 知らない搬送（忘れた搬送など）
                 : Results.Json(new { result = ToText(result) });

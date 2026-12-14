@@ -67,7 +67,7 @@ flowchart LR
 | 結果 | `TransportCancelResult`、`TransferCompletionResult`、`InterruptedTransportResult`、`AgvRemovalResult`、`AgvTypeChangeResult`、`TransferReadiness`（決まりは `TransferReadinessRule`） | 業務上の断りは、結果の型で返します |
 | 画面への形 | `TransportListing`、`AgvAssignment`、`TransportProgress`（`WaitingForAgv`、`AssignedTo`）、`AssignmentSource`（`SourceTransferPoint`、`SourceAgv`）、`AssignedTransportStage` | 搬送の一覧と、AGV ごとの割り当て |
 
-公開するイベント（`DispatchingEvents.cs`）は、次の14個です。
+公開するイベント（`DispatchingEvents.cs`）は、次の15個です。
 
 | イベント | いつ |
 |---|---|
@@ -75,6 +75,7 @@ flowchart LR
 | `TransferOverdue` | 受け渡しを始めてから決めた時間を過ぎても、完了が届かない（受け渡しごとに1回） |
 | `TransportCompleted` | 搬送が完了した |
 | `TransportCanceled` | 割り当てたあとの搬送を取りやめた（積んだままか、所在がわからなくなったかを持つ） |
+| `TransportCanceledBeforeAssignment` | 割り当て前の搬送を取りやめた（待ち行列から外した。画面からの取りやめでも、頼んだ側が覚えと予約を片づけられるように、要求元を添えて知らせる。2026-12-14） |
 | `TransportInterrupted` | AGV の異常か、経路がなくて中断した |
 | `TransportReassigned` | 急ぎの搬送のために、まだ積んでいない AGV を付け替えた |
 | `TransportUnassignable` | 割り当て待ちの搬送に、運べる AGV がいない（わけが変わるたびに1回） |

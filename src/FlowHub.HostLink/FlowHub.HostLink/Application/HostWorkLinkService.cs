@@ -244,8 +244,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
             return refused ?? throw new InvalidOperationException("取りやめる搬送が決まっていません。");
         }
 
-        // 取りやめは、ロックの外で頼む。取りやめたら、ここで終わりにして報告する（割り当て前の取りやめは、配車が知らせてこない）。
-        // 割り当てたあとの取りやめは、配車も知らせてくるが、もう終わりにしてあるので、報告は重ならない
+        // 取りやめは、ロックの外で頼む。取りやめたら、答えを返す前に、ここで終わりにして報告する。
+        // 配車も取りやめを知らせてくるが（割り当て前でも、あとでも）、もう終わりにしてあるので、報告は重ならない
         var canceled = await _dispatching.CancelAsync(transport, cancellationToken).ConfigureAwait(false);
         if (canceled == TransportCancelResult.Canceled)
         {
@@ -279,17 +279,6 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
     public IReadOnlyDictionary<TransportId, WorkNumber> ActiveTrips() => _activeSnapshot.ToDictionary(c => c.Transport, c => c.Work);
 
     /// <summary>
-    /// 搬送を、画面で取りやめた（配車は、割り当て前の取りやめを知らせてこないので、取りやめを受けた組み立てが伝える）。
-    /// 上位の頼みの搬送なら、取りやめたと報告して終わりにする。ほかの搬送なら、何もしない。
-    /// 割り当てたあとの取りやめは、配車も知らせてくるが、もう終わりにしてあるので、報告は重ならない。
-    /// </summary>
-    public Task NoticeCanceledBeforeAssignmentAsync(TransportId transport, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(transport);
-        return AdvanceAsync(transport, HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, cancellationToken);
-    }
-
-    /// <summary>
     /// 運転状態を、停止にした（配車は、停止を知らせてこないので、停止を受けた組み立てが伝える）。全体の状態として報告する。
     /// </summary>
     public Task NoticeOperationStoppedAsync(CancellationToken cancellationToken) =>
@@ -307,6 +296,10 @@ public sealed class HostWorkLinkService : IHostWorkLink, IDisposable
         OnProgressAsync(completed.Metadata, completed.Requester, completed.Transport, HostTransportProgress.Completed, HostWaitingReason.NotWaiting, cancellationToken);
 
     internal Task OnTransportCanceledAsync(TransportCanceled canceled, CancellationToken cancellationToken) =>
+        OnProgressAsync(canceled.Metadata, canceled.Requester, canceled.Transport, HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, cancellationToken);
+
+    /// <summary>割り当て前の搬送を取りやめた（画面で取りやめた、など）。取りやめたと報告して終わりにする。</summary>
+    internal Task OnTransportCanceledBeforeAssignmentAsync(TransportCanceledBeforeAssignment canceled, CancellationToken cancellationToken) =>
         OnProgressAsync(canceled.Metadata, canceled.Requester, canceled.Transport, HostTransportProgress.Canceled, HostWaitingReason.NotWaiting, cancellationToken);
 
     internal Task OnTransportInterruptedAsync(TransportInterrupted interrupted, CancellationToken cancellationToken) =>

@@ -22,6 +22,7 @@ public static class HostLinkSubscriptions
         // 配車から（搬送の進み具合、警報、運転のスタート）
         subscriptions.Subscribe(() => new HostTransportCompletedSubscriber(service));
         subscriptions.Subscribe(() => new HostTransportCanceledSubscriber(service));
+        subscriptions.Subscribe(() => new HostTransportCanceledBeforeAssignmentSubscriber(service));
         subscriptions.Subscribe(() => new HostTransportInterruptedSubscriber(service));
         subscriptions.Subscribe(() => new HostTransportUnassignableSubscriber(service));
         subscriptions.Subscribe(() => new HostTransferOverdueSubscriber(service));
@@ -46,6 +47,12 @@ internal sealed class HostTransportCanceledSubscriber(HostWorkLinkService servic
 {
     public Task HandleAsync(TransportCanceled integrationEvent, CancellationToken cancellationToken) =>
         service.OnTransportCanceledAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostTransportCanceledBeforeAssignmentSubscriber(HostWorkLinkService service) : IEventSubscriber<TransportCanceledBeforeAssignment>
+{
+    public Task HandleAsync(TransportCanceledBeforeAssignment integrationEvent, CancellationToken cancellationToken) =>
+        service.OnTransportCanceledBeforeAssignmentAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class HostTransportInterruptedSubscriber(HostWorkLinkService service) : IEventSubscriber<TransportInterrupted>

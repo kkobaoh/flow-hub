@@ -23,16 +23,38 @@ public class DispatchingCancelTests
     private static TransportCanceled CanceledEvent(RecordingPublisher events) => Assert.Single(events.Of<TransportCanceled>());
 
     [Fact]
-    public async Task 割り当て前の搬送も取りやめられる()
+    public async Task 割り当て前の搬送も取りやめられ割り当て前に取りやめたことを要求元を添えて知らせる()
     {
         var (service, traffic, events) = await Setup(A);
         traffic.SetAgv(A, AgvState.EmergencyStopped); // 割り当てられる AGV がいない
         var id = await service.RequestTransportAsync(Order(), None);
 
         var result = await service.CancelAsync(id, None);
+        var again = await service.CancelAsync(id, None);
 
         Assert.Equal(TransportCancelResult.Canceled, result);
-        Assert.Empty(events.Of<TransportCanceled>()); // 割り当て前は、頼んだ側が自分で取りやめたので知らせない
+        Assert.Empty(events.Of<TransportCanceled>()); // 止まった AGV はいないので、割り当てたあとの取りやめの知らせは出さない
+
+        // 取りやめたのが頼んだ側でないとき（画面からの取りやめ）も、頼んだ側が頼んだ搬送の覚えと予約を片づけられるように知らせる
+        var canceled = Assert.Single(events.Of<TransportCanceledBeforeAssignment>());
+        Assert.Equal((id, Order().Requester, $"transport:{id}"), (canceled.Transport, canceled.Requester, canceled.Metadata.CorrelationId));
+        Assert.Equal(TransportCancelResult.NotCancelable, again); // もう取りやめた搬送。知らせは重ねない
+    }
+
+    [Fact]
+    public async Task 頼んだ側が割り当て前の搬送を取りやめても同じ知らせを出し割り当てたあとなら出さない()
+    {
+        var (service, traffic, events) = await Setup(A);
+        traffic.SetAgv(A, AgvState.EmergencyStopped);
+        var waiting = await service.RequestTransportAsync(Order(), None);
+
+        Assert.True(await service.CancelTransportAsync(waiting, None));
+        Assert.Equal(waiting, Assert.Single(events.Of<TransportCanceledBeforeAssignment>()).Transport);
+
+        traffic.SetAgv(A);
+        var assigned = await service.RequestTransportAsync(Order(), None);
+        Assert.False(await service.CancelTransportAsync(assigned, None));
+        Assert.Single(events.Of<TransportCanceledBeforeAssignment>());
     }
 
     [Fact]

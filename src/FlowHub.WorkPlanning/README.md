@@ -256,6 +256,7 @@ classDiagram
 | `WorkRemoved` | ワークの管理 | 積む前の搬送を取りやめる |
 | `OperationStarted` | 配車 | 選び直す |
 | `TransportCanceled` | 配車 | 要求元が `works` で、積む前なら、予約を解く |
+| `TransportCanceledBeforeAssignment` | 配車 | 要求元が `works` なら、頼んだ搬送の記録を消して、予約を解く（画面で、割り当て前の搬送を取りやめたとき。予約を解いたイベントで、選び直す。2026-12-14） |
 | `TransportCompleted` | 配車 | 要求元が `works` なら、頼んだ搬送の記録を消す |
 
 ## ロックと後始末の作り

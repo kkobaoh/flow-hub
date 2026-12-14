@@ -126,3 +126,9 @@ public sealed record NoParkingSpace(EventMetadata Metadata, AgvSerialNumber Agv)
 /// <param name="Loaded">AGV がものを積んだまま止まったか（届けるか返すまで、その AGV にほかの搬送は割り当てない）。</param>
 /// <param name="CargoLost">受け渡しの途中で中断した搬送を取りやめたので、その受け渡しの消耗品の所在がわからなくなった（要求元が所在不明にする）。</param>
 public sealed record TransportCanceled(EventMetadata Metadata, TransportId Transport, string Requester, AgvSerialNumber Agv, bool Loaded, bool CargoLost = false) : IIntegrationEvent;
+
+/// <summary>
+/// 割り当て前の搬送を取りやめた（待ち行列から外した。AGV は、まだ割り当てていないので、止まった AGV も積んだものもない）。
+/// 取りやめたのが頼んだ側でないとき（画面からの取りやめ）も、要求元が、頼んだ搬送の覚えと予約を片づけられるように知らせる（2026-12-14）。
+/// </summary>
+public sealed record TransportCanceledBeforeAssignment(EventMetadata Metadata, TransportId Transport, string Requester) : IIntegrationEvent;

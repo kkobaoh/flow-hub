@@ -281,13 +281,18 @@ public class HostWorkLinkServiceTests
         await site.PublishAsync(new TransportCanceled(site.Metadata(T1), T1, HostLinkTransports.WorkRequester, Agv1, Loaded: false), Token);
         Assert.Equal(Progress(C1, HostTransportProgress.Canceled), site.Delivered[^1]);
 
-        // 割り当て前の取りやめは、配車が知らせないので、組み立てが伝える
+        // 割り当て前の取りやめも、配車が知らせる
         Assert.IsType<HostRequestAccepted>(await site.Link.RequestTransportAsync(new HostWorkTransportRequest(C2, W1, WorkAcceptor.Device(Fr1)), Token));
-        await site.Link.NoticeCanceledBeforeAssignmentAsync(new TransportId(2), Token);
-        await site.Link.NoticeCanceledBeforeAssignmentAsync(new TransportId(99), Token); // 上位の頼みでない搬送
-        await site.SettleAsync(Token);
+        var t2 = new TransportId(2);
+        await site.PublishAsync(new TransportCanceledBeforeAssignment(site.Metadata(new TransportId(99)), new TransportId(99), HostLinkTransports.WorkRequester), Token); // 覚えのない搬送
+        await site.PublishAsync(new TransportCanceledBeforeAssignment(site.Metadata(t2), t2, WorkTransportRequests.Requester), Token); // ほかの要求元の搬送
+        Assert.Single(site.Link.Transports());
+
+        await site.PublishAsync(new TransportCanceledBeforeAssignment(site.Metadata(t2), t2, HostLinkTransports.WorkRequester), Token);
+        await site.PublishAsync(new TransportCanceledBeforeAssignment(site.Metadata(t2), t2, HostLinkTransports.WorkRequester), Token); // 重なった知らせ
 
         Assert.Equal(Progress(C2, HostTransportProgress.Canceled), site.Delivered[^1]);
+        Assert.Single(site.Delivered, r => r == Progress(C2, HostTransportProgress.Canceled));
         Assert.Empty(site.Link.Transports());
     }
 
