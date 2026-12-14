@@ -6,6 +6,7 @@ import { parseConsumables, type ConsumablesSnapshot } from '../../features/tool/
 import { parseConfiguration, type ConfigurationSnapshot } from '../../features/tool/api/configurationSnapshot';
 import { parseFleet, type FleetSnapshot } from '../../features/fleet/api/fleetSnapshot';
 import { parseWorks, type WorksSnapshot } from '../../features/work/api/worksSnapshot';
+import { parseWorkWatch, type WorkWatchSnapshot } from '../../features/work/api/workWatch';
 import { parseMessages, type MessagesSnapshot } from '../../features/alarm/api/messages';
 import { parseSystemStatus, type SystemStatusSnapshot } from '../../features/system/systemStatus';
 import { parseHostLink, type HostLinkSnapshot } from '../../features/system/hostLink';
@@ -26,6 +27,7 @@ export interface SnapshotTypes {
   readonly fleet: FleetSnapshot;
   readonly configuration: ConfigurationSnapshot;
   readonly works: WorksSnapshot;
+  readonly workWatch: WorkWatchSnapshot;
 }
 
 /** サーバーから届く様子の種類。 */
@@ -58,6 +60,7 @@ export const SNAPSHOT_KINDS: { readonly [K in SnapshotKind]: SnapshotKindEntry<S
   fleet: { parse: parseFleet, label: 'AGV の登録', description: 'AGV と AGV の種類の登録' },
   configuration: { parse: parseConfiguration, label: '消耗品の構成', description: '消耗品の構成' },
   works: { parse: parseWorks, label: 'ワーク', description: 'ワークの一覧' },
+  workWatch: { parse: parseWorkWatch, label: 'ワークの見える化', description: 'ワークの見える化の様子' },
 };
 
 /** 様子の種類の並び（表の順）。 */

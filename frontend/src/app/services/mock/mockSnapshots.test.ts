@@ -7,13 +7,22 @@ import { createMockWorld } from './mockWorld';
 const at = (value: unknown, ...path: (string | number)[]): unknown => path.reduce<unknown>((v, key) => (v as Record<string | number, unknown>)[key], value);
 
 describe('snapshotsOf（見本の世界から、サーバーと同じ形の様子の JSON を作る）', () => {
-  it('どの種類も、JSON のまま（日時は文字列）で、その種類の parse… を通る', () => {
-    const wire = snapshotsOf(createMockWorld(), 1);
+  it.each(['integrated', 'standard', 'standardDisconnected', 'connected'] as const)('どの種類も、JSON のまま（日時は文字列）で、その種類の parse… を通る（%s の見本）', (host) => {
+    const wire = snapshotsOf(createMockWorld(host), 1);
 
     for (const kind of snapshotKinds) {
       expect(JSON.parse(JSON.stringify(wire[kind]))).toEqual(wire[kind]);
       expect(() => SNAPSHOT_KINDS[kind].parse(wire[kind])).not.toThrow();
     }
+  });
+
+  it('コネクテッドの見える化は、サーバーと同じ項目の名前で作る', () => {
+    const wire = snapshotsOf(createMockWorld('connected'), 1);
+
+    expect(Object.keys(at(wire.workWatch, 'devices', 0) as object)).toEqual(['serialNumber', 'signals', 'accepting', 'processing', 'finished', 'expectedFinishAt', 'pickupWaits']);
+    expect(Object.keys(at(wire.workWatch, 'devices', 0, 'pickupWaits') as object)).toEqual(['todayCount', 'todayAverageSeconds', 'latestSeconds', 'latestAt']);
+    expect(Object.keys(at(wire.workWatch, 'waiting', 0) as object)).toEqual(['commandId', 'workId', 'source', 'destination', 'reason']);
+    expect(Object.keys(at(wire.workWatch, 'prepositions', 0) as object)).toEqual(['deviceSerialNumber', 'agv', 'workId', 'expectedFinishAt', 'finishedAt']);
   });
 
   it('サーバーと同じ項目の名前で作る（AGV や装置はシリアルナンバー、ワークは進み具合）', () => {

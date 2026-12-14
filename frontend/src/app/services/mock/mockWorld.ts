@@ -1,6 +1,7 @@
 import { panelId, type MapLayout } from '../../../features/routing/model';
 import type { DeviceWorkSetting, KindSetup, LoaderConfig, RecipeConfig } from '../../../features/tool/config';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
+import { EMPTY_WORK_WATCH, type WorkWatch } from '../../../features/work/api/workWatch';
 import type { HostConnection, HostLinkMode } from '../../../features/system/hostLink';
 import type { Rect } from '../../../features/routing/drawing';
 import type { AgvWire } from '../../../features/fleet/api/agvSnapshots';
@@ -41,6 +42,8 @@ export interface MockWorld {
   recipes: RecipeConfig[];
   /** ワーク。 */
   works: WorkView[];
+  /** ワークのコネクテッドの見える化（装置とローダーの様子、待たせている上位の頼み、先回りの AGV）。コネクテッドでなければ、どれも空。 */
+  workWatch: WorkWatch;
   /** 消耗品の種類（サーバーのコードで決まる3つ）と、その設定。 */
   kinds: { id: string; name: string; carriage: 'plate' | 'carrier'; setup: KindSetup | null }[];
   plateTypes: { id: string; capacity: number }[];
@@ -66,12 +69,13 @@ const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
  * - integrated：ワークも消耗品もインテグレーテッド（ふだんの見本）。
  * - standard：ワークの搬送が上位と連携している（スタンダード）。ワークはレシピを持たず、上位の役割の操作は断る。
  * - standardDisconnected：スタンダードで、上位との通信が切れている。
+ * - connected：ワークの搬送がコネクテッド。スタンダードに、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を加える。
  */
-export type MockHost = 'integrated' | 'standard' | 'standardDisconnected';
+export type MockHost = 'integrated' | 'standard' | 'standardDisconnected' | 'connected';
 
 /** 文字（URL の ?host= など）から、見本の世界の上位との連携を決める。知らない文字と、ないときは、インテグレーテッド。 */
 export function mockHostOf(value: string | null): MockHost {
-  return value === 'standard' || value === 'standardDisconnected' ? value : 'integrated';
+  return value === 'standard' || value === 'standardDisconnected' || value === 'connected' ? value : 'integrated';
 }
 
 /** 見本の世界を作る（マップは sampleLayout、装置とステーションは sampleEquipment にそろえる）。 */
@@ -79,6 +83,9 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
   const world = createIntegratedWorld();
   if (host === 'integrated') {
     return world;
+  }
+  if (host === 'connected') {
+    return createConnectedWorld(world);
   }
   // ワークの搬送が上位と連携している現場：レシピは持たず、ワークは上位の頼みで知ったもの（指定がない）。ローダーを1台置く
   return {
@@ -92,6 +99,74 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
       { id: 'W-0201', temporary: false, location: { kind: 'device', device: 'AA0001', phase: 'processing' }, form: 'framed', entrySource: { kind: 'device', serialNumber: 'AA0001' }, designation: null, enteredAt: at(40), waitingSince: at(40) },
       { id: 'W-0202', temporary: false, location: { kind: 'unknown', reason: 'transferInterrupted' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: at(70), waitingSince: at(15) },
     ],
+  };
+}
+
+/**
+ * ワークの搬送がコネクテッドの現場：スタンダードと同じく、上位の頼みで運ぶ。装置とローダーの知らせを受けて、見える化と先回りをする。
+ * - AA0001：加工中（あと 3 分あまりで終わる見込み）。先回りの AG0002 が、受け渡しパネル D1 の手前の P6 にいる。
+ * - BB0001（持てる数 2）：1個は加工中、1個は加工が終わって取りに来るのを待っている。
+ * - 待たせている頼み：AA0001 へ運ぶ頼み（搬送先が受け入れできない）と、BB0001 から運ぶ頼み（搬送元の加工が終わっていない）。
+ */
+function createConnectedWorld(world: MockWorld): MockWorld {
+  const onDevice = (id: string, device: string, minutesAgo: number): WorkView => ({
+    id,
+    temporary: false,
+    location: { kind: 'device', device, phase: 'processing' },
+    form: 'framed',
+    entrySource: { kind: 'loader', serialNumber: 'LD0001' },
+    designation: null,
+    enteredAt: at(minutesAgo + 20),
+    waitingSince: at(minutesAgo),
+  });
+  const expectedAtAa1 = at(-3.5);
+  return {
+    ...world,
+    running: true,
+    hostLink: { workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected' },
+    devices: world.devices.filter((d) => d.id !== 'CC0001'),
+    deviceWorkSettings: [
+      { device: 'AA0001', input: 'bare', output: 'framed', capacity: 1 },
+      { device: 'BB0001', input: 'framed', output: 'framed', capacity: 2 },
+    ],
+    loaders: [{ id: 'LD0001', panel: 'SP', setting: { input: 'bare', output: 'framed', capacity: 2 } }],
+    recipes: [],
+    // 先回りの AG0002 は、オートで、AA0001 の受け渡しパネル D1 の手前の P6 に寄せてある
+    agvs: world.agvs.map((a) => (a.id === 'AG0002' ? { ...a, panel: 'P6', heading: 180, control: 'auto', reservedPanels: ['P6'] } : a)),
+    works: [
+      onDevice('W-0201', 'AA0001', 12),
+      onDevice('W-0203', 'BB0001', 30),
+      onDevice('W-0206', 'BB0001', 6),
+      { id: 'W-0204', temporary: false, location: { kind: 'loader', loader: 'LD0001' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: at(4), waitingSince: at(4) },
+    ],
+    workWatch: {
+      devices: [
+        {
+          serialNumber: 'AA0001',
+          signals: 'heard',
+          accepting: false,
+          processing: ['W-0201'],
+          finished: [],
+          expectedFinishAt: expectedAtAa1,
+          pickupWaits: { todayCount: 4, todayAverageSeconds: 95, latest: { seconds: 70, at: at(25) } },
+        },
+        {
+          serialNumber: 'BB0001',
+          signals: 'heard',
+          accepting: false,
+          processing: ['W-0206'],
+          finished: ['W-0203'],
+          expectedFinishAt: at(-12),
+          pickupWaits: { todayCount: 2, todayAverageSeconds: 210, latest: { seconds: 260, at: at(50) } },
+        },
+      ],
+      loaders: [{ serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-0204'] }],
+      waiting: [
+        { commandId: 'CMD-0031', workId: 'W-0204', source: { kind: 'loader', serialNumber: 'LD0001' }, destination: { kind: 'device', serialNumber: 'AA0001' }, reason: 'destinationNotAccepting' },
+        { commandId: 'CMD-0032', workId: 'W-0206', source: { kind: 'device', serialNumber: 'BB0001' }, destination: { kind: 'loader', serialNumber: 'LD0001' }, reason: 'sourceNotFinished' },
+      ],
+      prepositions: [{ deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: expectedAtAa1 } }],
+    },
   };
 }
 
@@ -141,6 +216,7 @@ function createIntegratedWorld(): MockWorld {
       { id: 'W-0103', temporary: false, location: { kind: 'device', device: 'BB0001', phase: 'needsCheck' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: { recipe: 'R-STD', size: '12インチ', priority: 1, completedSteps: 1, totalSteps: 2 }, enteredAt: at(90), waitingSince: at(10) },
       { id: 'W-0098', temporary: false, location: { kind: 'unknown', reason: 'transferInterrupted' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: { recipe: 'R-STD', size: '8インチ', priority: null, completedSteps: 1, totalSteps: 2 }, enteredAt: at(120), waitingSince: at(20) },
     ],
+    workWatch: EMPTY_WORK_WATCH,
     kinds: [
       { id: 'dicingBlade', name: 'ダイシングブレード', carriage: 'plate', setup: null },
       { id: 'precutBoard', name: 'プリカットボード', carriage: 'plate', setup: null },

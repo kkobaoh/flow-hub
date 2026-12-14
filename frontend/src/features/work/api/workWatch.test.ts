@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  conditionTag,
+  conditionText,
+  deviceConditions,
+  durationText,
+  EMPTY_WORK_WATCH,
+  forecastOf,
+  parseWorkWatch,
+  pickupWaitTexts,
+  placeText,
+  prepositionNote,
+  waitingReasonText,
+  workWatchOf,
+  type WatchedDevice,
+} from './workWatch';
+
+/** サーバーが送るのと同じ形（JSON）。 */
+const wire = {
+  version: 3,
+  devices: [
+    {
+      serialNumber: 'AA0001',
+      signals: 'heard',
+      accepting: false,
+      processing: ['W-0201'],
+      finished: [],
+      expectedFinishAt: '2026-12-15T10:30:00+09:00',
+      pickupWaits: { todayCount: 2, todayAverageSeconds: 125.4, latestSeconds: 100, latestAt: '2026-12-15T09:40:00+09:00' },
+    },
+    { serialNumber: 'BB0001', signals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latestSeconds: null, latestAt: null } },
+  ],
+  loaders: [{ serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-0301'] }],
+  waiting: [
+    { commandId: 'CMD-7', workId: 'W-0301', source: { kind: 'loader', serialNumber: 'LD0001' }, destination: { kind: 'device', serialNumber: 'AA0001' }, reason: 'destinationNotAccepting' },
+  ],
+  prepositions: [
+    { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', expectedFinishAt: '2026-12-15T10:30:00+09:00', finishedAt: null },
+    { deviceSerialNumber: 'CC0001', agv: 'AG0003', workId: 'W-0202', expectedFinishAt: null, finishedAt: '2026-12-15T10:20:00+09:00' },
+  ],
+};
+
+const device = (over: Partial<WatchedDevice>): WatchedDevice => ({
+  serialNumber: 'AA0001',
+  signals: 'heard',
+  accepting: false,
+  processing: [],
+  finished: [],
+  expectedFinishAt: null,
+  pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null },
+  ...over,
+});
+
+describe('ワークのコネクテッドの見える化（workWatch）の様子を読む', () => {
+  it('サーバーの形を、画面の型にする（日時は Date、先回りのもとは見込みか加工が終わった知らせ）', () => {
+    const snapshot = parseWorkWatch(wire);
+
+    expect(snapshot.version).toBe(3);
+    expect(snapshot.devices[0]).toEqual({
+      serialNumber: 'AA0001',
+      signals: 'heard',
+      accepting: false,
+      processing: ['W-0201'],
+      finished: [],
+      expectedFinishAt: new Date('2026-12-15T01:30:00Z'),
+      pickupWaits: { todayCount: 2, todayAverageSeconds: 125.4, latest: { seconds: 100, at: new Date('2026-12-15T00:40:00Z') } },
+    });
+    expect(snapshot.devices[1]?.pickupWaits).toEqual({ todayCount: 0, todayAverageSeconds: null, latest: null });
+    expect(snapshot.loaders).toEqual([{ serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-0301'] }]);
+    expect(snapshot.waiting).toEqual([
+      { commandId: 'CMD-7', workId: 'W-0301', source: { kind: 'loader', serialNumber: 'LD0001' }, destination: { kind: 'device', serialNumber: 'AA0001' }, reason: 'destinationNotAccepting' },
+    ]);
+    expect(snapshot.prepositions).toEqual([
+      { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: new Date('2026-12-15T01:30:00Z') } },
+      { deviceSerialNumber: 'CC0001', agv: 'AG0003', workId: 'W-0202', basis: { kind: 'finished', finishedAt: new Date('2026-12-15T01:20:00Z') } },
+    ]);
+  });
+
+  it('コネクテッドでなければ、どれも空で届く', () => {
+    expect(parseWorkWatch({ version: 1, devices: [], loaders: [], waiting: [], prepositions: [] })).toEqual({ version: 1, ...EMPTY_WORK_WATCH });
+  });
+
+  it.each([
+    ['番号がない', { ...wire, version: 0 }],
+    ['装置の一覧がない', { ...wire, devices: undefined }],
+    ['知らない知らせの様子', { ...wire, devices: [{ ...wire.devices[0], signals: 'maybe' }] }],
+    ['読めない見込みの時刻', { ...wire, devices: [{ ...wire.devices[0], expectedFinishAt: 'あとで' }] }],
+    ['待ち時間の実績がない', { ...wire, devices: [{ ...wire.devices[0], pickupWaits: undefined }] }],
+    ['直近の値だけあって、時刻がない', { ...wire, devices: [{ ...wire.devices[0], pickupWaits: { todayCount: 1, todayAverageSeconds: 10, latestSeconds: 10, latestAt: null } }] }],
+    ['知らない待っているわけ', { ...wire, waiting: [{ ...wire.waiting[0], reason: 'operationStopped' }] }],
+    ['ローダーでも装置でもない搬送元', { ...wire, waiting: [{ ...wire.waiting[0], source: { kind: 'station', serialNumber: 'ST0001' } }] }],
+    ['先回りのもとが、どちらもない', { ...wire, prepositions: [{ ...wire.prepositions[0], expectedFinishAt: null }] }],
+    ['先回りのもとが、どちらもある', { ...wire, prepositions: [{ ...wire.prepositions[0], finishedAt: '2026-12-15T10:20:00+09:00' }] }],
+    ['先回りの AGV がない', { ...wire, prepositions: [{ ...wire.prepositions[0], agv: '' }] }],
+  ])('形が正しくなければ例外にする（%s）', (_, value) => {
+    expect(() => parseWorkWatch(value)).toThrow(TypeError);
+  });
+
+  it('まだ届いていなければ、何もないものとして出す（今の見た目を変えない）。切れているあいだは、最後に受け取ったものを出す', () => {
+    const snapshot = parseWorkWatch(wire);
+
+    expect(workWatchOf({ kind: 'waiting' })).toBe(EMPTY_WORK_WATCH);
+    expect(workWatchOf({ kind: 'live', snapshot }).devices).toBe(snapshot.devices);
+    expect(workWatchOf({ kind: 'stale', snapshot }).waiting).toBe(snapshot.waiting);
+  });
+});
+
+describe('装置の様子', () => {
+  it('知らせをまだ受けていない装置は、それだけを出す', () => {
+    expect(deviceConditions(device({ signals: 'neverHeard' }))).toEqual([{ kind: 'neverHeard' }]);
+  });
+
+  it('受け入れできる、加工中、加工が終わって取りに来るのを待っている、は同時に成り立つので、それぞれ出す', () => {
+    expect(deviceConditions(device({ accepting: true }))).toEqual([{ kind: 'accepting' }]);
+    expect(deviceConditions(device({ processing: ['W-1'] }))).toEqual([{ kind: 'processing', works: ['W-1'] }]);
+    expect(deviceConditions(device({ finished: ['W-2'] }))).toEqual([{ kind: 'finished', works: ['W-2'] }]);
+    expect(deviceConditions(device({ accepting: true, processing: ['W-1'], finished: ['W-2', 'W-3'] }))).toEqual([
+      { kind: 'accepting' },
+      { kind: 'processing', works: ['W-1'] },
+      { kind: 'finished', works: ['W-2', 'W-3'] },
+    ]);
+  });
+
+  it('知らせを受けたことがあって、どれでもなければ「受け入れできない」', () => {
+    expect(deviceConditions(device({}))).toEqual([{ kind: 'notAccepting' }]);
+  });
+
+  it('様子の文と、地図に出す短い札', () => {
+    expect(conditionText({ kind: 'neverHeard' })).toBe('知らせをまだ受けていない');
+    expect(conditionText({ kind: 'accepting' })).toBe('受け入れできる');
+    expect(conditionText({ kind: 'notAccepting' })).toBe('受け入れできない');
+    expect(conditionText({ kind: 'processing', works: ['W-1'] })).toBe('加工中');
+    expect(conditionText({ kind: 'finished', works: ['W-2'] })).toBe('加工が終わって、取りに来るのを待っている');
+
+    expect(conditionTag({ kind: 'neverHeard' })).toBe('知らせなし');
+    expect(conditionTag({ kind: 'accepting' })).toBe('受け入れできる');
+    expect(conditionTag({ kind: 'notAccepting' })).toBe('受け入れできない');
+    expect(conditionTag({ kind: 'processing', works: ['W-1'] })).toBe('加工中');
+    expect(conditionTag({ kind: 'finished', works: ['W-2', 'W-3'] })).toBe('取り待ち 2');
+  });
+});
+
+describe('加工が終わる見込み（あと何分）', () => {
+  const expected = new Date(2026, 11, 15, 10, 30, 0);
+  const at = (minutes: number, seconds = 0) => new Date(2026, 11, 15, 10, minutes, seconds);
+
+  it('残りは、分に切り上げて出す', () => {
+    expect(forecastOf(expected, at(27))).toEqual({ overdue: false, text: 'あと 3 分', clock: '10:30' });
+    expect(forecastOf(expected, at(27, 1))).toEqual({ overdue: false, text: 'あと 3 分', clock: '10:30' });
+    expect(forecastOf(expected, at(28, 0))).toEqual({ overdue: false, text: 'あと 2 分', clock: '10:30' });
+    expect(forecastOf(expected, at(29, 59))).toEqual({ overdue: false, text: 'あと 1 分', clock: '10:30' });
+  });
+
+  it('見込みの時刻ちょうどからは、過ぎていることがわかるように出す（「まもなく」とはしない）', () => {
+    expect(forecastOf(expected, at(30))).toEqual({ overdue: true, text: '見込みの時刻を過ぎています', clock: '10:30' });
+    expect(forecastOf(expected, at(30, 59))).toEqual({ overdue: true, text: '見込みの時刻を過ぎています', clock: '10:30' });
+    expect(forecastOf(expected, at(31))).toEqual({ overdue: true, text: '見込みを 1 分過ぎています', clock: '10:30' });
+    expect(forecastOf(expected, at(42, 30))).toEqual({ overdue: true, text: '見込みを 12 分過ぎています', clock: '10:30' });
+  });
+});
+
+describe('待ち時間の実績', () => {
+  it('時間は、分と秒で出す（秒は四捨五入）', () => {
+    expect(durationText(0)).toBe('0 秒');
+    expect(durationText(59.4)).toBe('59 秒');
+    expect(durationText(59.6)).toBe('1 分');
+    expect(durationText(60)).toBe('1 分');
+    expect(durationText(125.4)).toBe('2 分 5 秒');
+    expect(durationText(3725)).toBe('62 分 5 秒');
+  });
+
+  it('今日の回数と平均、直近の値を出す', () => {
+    expect(pickupWaitTexts({ todayCount: 2, todayAverageSeconds: 125.4, latest: { seconds: 100, at: new Date(2026, 11, 15, 9, 40) } })).toEqual({
+      today: '今日 2 回（平均 2 分 5 秒）',
+      latest: '直近 1 分 40 秒（12/15 09:40）',
+    });
+  });
+
+  it('今日の実績がなければ、平均は出さない。まだ実績がなければ、直近は「まだない」', () => {
+    expect(pickupWaitTexts({ todayCount: 0, todayAverageSeconds: null, latest: { seconds: 30, at: new Date(2026, 11, 14, 17, 5) } })).toEqual({
+      today: '今日 0 回',
+      latest: '直近 30 秒（12/14 17:05）',
+    });
+    expect(pickupWaitTexts({ todayCount: 0, todayAverageSeconds: null, latest: null })).toEqual({ today: '今日 0 回', latest: '直近 まだない' });
+  });
+});
+
+describe('待たせている上位の頼みと、先回り', () => {
+  it('待っているわけの文', () => {
+    expect(waitingReasonText('destinationNotAccepting')).toBe('搬送先が受け入れできない');
+    expect(waitingReasonText('sourceNotFinished')).toBe('搬送元の加工が終わっていない');
+  });
+
+  it('搬送元と搬送先の文', () => {
+    expect(placeText({ kind: 'loader', serialNumber: 'LD0001' })).toBe('ローダー LD0001');
+    expect(placeText({ kind: 'device', serialNumber: 'AA0001' })).toBe('装置 AA0001');
+  });
+
+  it('先回りのわけ：見積もりで寄せたものは見込みを待ち、加工が終わった知らせで寄せたものは積む頼みを待っている', () => {
+    expect(prepositionNote({ deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: new Date() } })).toBe(
+      'W-0201 の加工が終わるのを待っています。',
+    );
+    expect(prepositionNote({ deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'finished', finishedAt: new Date() } })).toBe(
+      'W-0201 の加工は終わっています。上位システムからの、積む頼みを待っています。',
+    );
+  });
+});

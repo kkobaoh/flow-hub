@@ -4,6 +4,7 @@ import type { ConsumableData } from '../../../features/tool/api/consumablesSnaps
 import type { ConsumableLocation } from '../../../features/tool/consumables';
 import type { TransportData } from '../../../features/dispatch/api/transportsSnapshot';
 import type { WorkView } from '../../../features/work/api/worksSnapshot';
+import type { Preposition, WorkWatch } from '../../../features/work/api/workWatch';
 import type { SnapshotKind } from '../../realtime/snapshotKinds';
 import type { MockWorld } from './mockWorld';
 
@@ -37,6 +38,41 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
       devices: world.deviceWorkSettings.map((d) => d.device).sort(),
       designationSource: world.workDesignationSource,
     },
+    workWatch: workWatchJson(world.workWatch, version),
+  };
+}
+
+/** コネクテッドの見える化（サーバーの WorkWatchSnapshot と同じ形）。 */
+function workWatchJson(watch: WorkWatch, version: number) {
+  return {
+    version,
+    devices: watch.devices.map((d) => ({
+      serialNumber: d.serialNumber,
+      signals: d.signals,
+      accepting: d.accepting,
+      processing: [...d.processing],
+      finished: [...d.finished],
+      expectedFinishAt: d.expectedFinishAt === null ? null : iso(d.expectedFinishAt),
+      pickupWaits: {
+        todayCount: d.pickupWaits.todayCount,
+        todayAverageSeconds: d.pickupWaits.todayAverageSeconds,
+        latestSeconds: d.pickupWaits.latest?.seconds ?? null,
+        latestAt: d.pickupWaits.latest === null ? null : iso(d.pickupWaits.latest.at),
+      },
+    })),
+    loaders: watch.loaders.map((l) => ({ serialNumber: l.serialNumber, signals: l.signals, accepting: l.accepting, entered: [...l.entered] })),
+    waiting: watch.waiting.map((w) => ({ commandId: w.commandId, workId: w.workId, source: { ...w.source }, destination: { ...w.destination }, reason: w.reason })),
+    prepositions: watch.prepositions.map(prepositionJson),
+  };
+}
+
+function prepositionJson(p: Preposition) {
+  return {
+    deviceSerialNumber: p.deviceSerialNumber,
+    agv: p.agv,
+    workId: p.workId,
+    expectedFinishAt: p.basis.kind === 'forecast' ? iso(p.basis.expectedFinishAt) : null,
+    finishedAt: p.basis.kind === 'finished' ? iso(p.basis.finishedAt) : null,
   };
 }
 

@@ -21,6 +21,7 @@ function connect(world = createMockWorld()) {
     onFleet: vi.fn(),
     onConfiguration: vi.fn(),
     onWorks: vi.fn(),
+    onWorkWatch: vi.fn(),
     onUnreadable: vi.fn(),
   } satisfies ServerHandlers;
   link.connect(handlers);
@@ -79,7 +80,38 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onHostLink').hostConnection).toBe('disconnected');
   });
 
+  it('コネクテッドの見本は、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を送る', async () => {
+    const { link, last } = connect(createMockWorld('connected'));
+
+    expect(last('onHostLink')).toEqual({ version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected' });
+    const watch = last('onWorkWatch');
+    // 加工中で見込みのある装置と、加工が終わって取りに来るのを待っている装置。どちらにも、待ち時間の実績がある
+    expect(watch.devices.map((d) => [d.serialNumber, d.signals, d.processing, d.finished])).toEqual([
+      ['AA0001', 'heard', ['W-0201'], []],
+      ['BB0001', 'heard', ['W-0206'], ['W-0203']],
+    ]);
+    expect(watch.devices.every((d) => d.expectedFinishAt !== null && d.pickupWaits.todayCount > 0 && d.pickupWaits.latest !== null)).toBe(true);
+    expect(watch.loaders.map((l) => [l.serialNumber, l.entered])).toEqual([['LD0001', ['W-0204']]]);
+    // 待たせている頼み（搬送先が受け入れできない、搬送元の加工が終わっていない）
+    expect(watch.waiting.map((w) => [w.commandId, w.workId, w.reason])).toEqual([
+      ['CMD-0031', 'W-0204', 'destinationNotAccepting'],
+      ['CMD-0032', 'W-0206', 'sourceNotFinished'],
+    ]);
+    // 先回りの AGV は、装置の受け渡しパネルの手前のパネルにいる
+    expect(watch.prepositions.map((p) => [p.deviceSerialNumber, p.agv, p.workId, p.basis.kind])).toEqual([['AA0001', 'AG0002', 'W-0201', 'forecast']]);
+    expect(last('onAgvs').agvs.find((a) => a.id === 'AG0002')).toMatchObject({ panel: 'P6', control: 'auto' });
+    // 上位の役割の操作は、スタンダードと同じく断る
+    expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('leftToHost');
+  });
+
+  it('コネクテッドでない見本は、見える化が、どれも空', () => {
+    for (const host of ['integrated', 'standard'] as const) {
+      expect(connect(createMockWorld(host)).last('onWorkWatch')).toMatchObject({ devices: [], loaders: [], waiting: [], prepositions: [] });
+    }
+  });
+
   it('見本の世界の上位との連携は、URL の ?host= の文字で選ぶ（知らない文字と、ないときは、インテグレーテッド）', () => {
+    expect(mockHostOf('connected')).toBe('connected');
     expect(mockHostOf('standard')).toBe('standard');
     expect(mockHostOf('standardDisconnected')).toBe('standardDisconnected');
     expect(mockHostOf('standard9')).toBe('integrated');
