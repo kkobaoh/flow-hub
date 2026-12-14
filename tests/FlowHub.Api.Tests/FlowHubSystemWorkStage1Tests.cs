@@ -265,7 +265,7 @@ public sealed class FlowHubSystemWorkStage1Tests : FlowHubSystemTestBase
         configuration["External:CallTimeout"] = "00:00:05";
         var written = FlowHubSettings.Read(configuration, _directory);
 
-        Assert.Equal((10_000, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)), (defaults.HostReports.Capacity, defaults.HostReports.RetryInterval, defaults.HostReports.SendTimeout));
+        Assert.Equal((10_000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10)), (defaults.HostReports.Capacity, defaults.HostReports.RetryInterval, defaults.HostReports.SendTimeout));
         Assert.Equal((500, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5)), (written.HostReports.Capacity, written.HostReports.RetryInterval, written.HostReports.SendTimeout));
 
         configuration["HostLink:ReportCapacity"] = "0";

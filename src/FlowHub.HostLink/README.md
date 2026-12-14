@@ -237,7 +237,7 @@ classDiagram
 |---|---|---|
 | `HostLink:WorkMode`・`HostLink:ConsumableMode` | 上位システムとの連携のモード。ワークは `NotLinked` と `Stage1`、消耗品は `NotLinked` だけを選べます。 | `NotLinked` |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数）。超えたら古いものから捨てて、画面で知らせます。 | 10,000 |
-| `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 1分 |
+| `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 10秒 |
 
 - 上位の返事を待つ時間は、外部との通信を待つ時間（`External:CallTimeout`）と同じです。設定を読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）です。
 

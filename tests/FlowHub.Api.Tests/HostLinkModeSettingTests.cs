@@ -11,6 +11,13 @@ namespace FlowHub.Api.Tests;
 public sealed class HostLinkModeSettingTests
 {
     [Fact]
+    public void 報告を送り直す間隔は書いていなければ10秒()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(10), TimeoutSetting.HostReportRetry(null).Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(30), TimeoutSetting.HostReportRetry("00:00:30").Timeout);
+    }
+
+    [Fact]
     public void 書いていなければ連携しない()
     {
         Assert.Equal(new HostLinkModeSetting.Accepted(HostLinkModeSetting.WorkKey, HostLinkMode.NotLinked), HostLinkModeSetting.Work(null));

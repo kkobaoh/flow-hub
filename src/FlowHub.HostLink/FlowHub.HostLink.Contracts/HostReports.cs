@@ -104,8 +104,11 @@ public sealed record HostReportSettings
         SendTimeout = sendTimeout;
     }
 
-    /// <summary>既定：上限 10,000 件、送り直しは 1 分ごと、返事を待つのは 10 秒（外部との通信の決まりと同じ）。</summary>
-    public static HostReportSettings Default { get; } = new(DefaultCapacity, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10));
+    /// <summary>既定：上限 10,000 件、送り直しは 10 秒ごと（2026-12-14 に決定）、返事を待つのは 10 秒（外部との通信の決まりと同じ）。</summary>
+    public static HostReportSettings Default => new(DefaultCapacity, DefaultRetryInterval, TimeSpan.FromSeconds(10));
+
+    /// <summary>届かなかった報告を送り直す間隔の既定値（10 秒。上位は報告をもとに次の搬送を決めるので、遅れを短くする）。</summary>
+    public static TimeSpan DefaultRetryInterval => TimeSpan.FromSeconds(10);
 
     public int Capacity { get; }
 

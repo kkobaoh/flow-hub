@@ -1,4 +1,5 @@
 using System.Globalization;
+using FlowHub.HostLink.Contracts;
 
 namespace FlowHub.Api.Composition;
 
@@ -29,7 +30,7 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <summary>AGV から GET も通知も来なくなってから、通信が切れているおそれにするまでの時間の設定のキー（既定 60秒）。</summary>
     public const string AgvContactLossKey = "Traffic:ContactLossAfter";
 
-    /// <summary>上位へ届かなかった報告を、送り直すまでの間隔の設定のキー（既定 1分）。</summary>
+    /// <summary>上位へ届かなかった報告を、送り直すまでの間隔の設定のキー（既定 10秒）。</summary>
     public const string HostReportRetryKey = "HostLink:ReportRetryAfter";
 
     /// <summary>タイマーで待てる一番長い時間（<see cref="CancellationTokenSource"/> が受け付ける上限）。</summary>
@@ -64,7 +65,7 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
 
     /// <summary>上位へ届かなかった報告を、送り直すまでの間隔。</summary>
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
-    public static TimeoutSetting HostReportRetry(string? written) => Parse(HostReportRetryKey, TimeSpan.FromMinutes(1), "上位へ届かなかった報告は、{0} 秒ごとに送り直します", written);
+    public static TimeoutSetting HostReportRetry(string? written) => Parse(HostReportRetryKey, HostReportSettings.DefaultRetryInterval,"上位へ届かなかった報告は、{0} 秒ごとに送り直します", written);
 
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);

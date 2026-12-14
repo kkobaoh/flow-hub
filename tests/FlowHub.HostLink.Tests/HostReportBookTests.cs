@@ -217,6 +217,6 @@ public class HostReportBookTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(0, Retry, SendTimeout));
         Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, TimeSpan.Zero, SendTimeout));
         Assert.Throws<ArgumentOutOfRangeException>(() => new HostReportSettings(1, Retry, TimeSpan.Zero));
-        Assert.Equal((10_000, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)), (HostReportSettings.Default.Capacity, HostReportSettings.Default.RetryInterval, HostReportSettings.Default.SendTimeout));
+        Assert.Equal((10_000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10)), (HostReportSettings.Default.Capacity, HostReportSettings.Default.RetryInterval, HostReportSettings.Default.SendTimeout));
     }
 }
