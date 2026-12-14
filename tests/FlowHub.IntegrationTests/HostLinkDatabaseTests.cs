@@ -40,6 +40,25 @@ public class HostLinkDatabaseTests
     }
 
     [Fact]
+    public async Task マイグレーションを当てて加工の時間と待った時間の実績を残して読み直せる()
+    {
+        var open = await MigrateAsync();
+        var repository = new DbHostProcessRepository(open);
+        HostProcessRun[] runs = [new(Device, Now, Now.AddMinutes(10)), new(Device, Now.AddMinutes(20), Now.AddMinutes(31))];
+        var old = new HostPickupWait(Device, Now.AddDays(-40), Now.AddDays(-40).AddMinutes(1));
+        var recent = new HostPickupWait(Device, Now, Now.AddMinutes(2));
+
+        await repository.SaveRunsAsync(Device, [runs[0]], Token);
+        await repository.SaveRunsAsync(Device, runs, Token);
+        await repository.AddWaitAsync(old, Now.AddDays(-400), Token);
+        await repository.AddWaitAsync(recent, Now.AddDays(-30), Token); // 残す日数より古い記録は消える
+
+        var loaded = await repository.LoadAsync(Now.AddDays(-1), Token);
+        Assert.Equal(runs, loaded.Runs);
+        Assert.Equal([recent], loaded.Waits);
+    }
+
+    [Fact]
     public async Task マイグレーションを当てて受けた頼みを残し書き換えて読み直せる()
     {
         var open = await MigrateAsync();

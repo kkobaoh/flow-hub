@@ -1,5 +1,6 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Application;
 using FlowHub.HostLink.Contracts;
 using FlowHub.HostLink.Domain;
 using FlowHub.HostLink.Infrastructure;
@@ -37,6 +38,46 @@ public sealed class HostLinkDatabaseTests : IDisposable
     private DbHostCommandRepository Commands() => new(() => new HostLinkDbContext(_options));
 
     private DbHostReportRepository Reports() => new(() => new HostLinkDbContext(_options));
+
+    private DbHostProcessRepository Processes() => new(() => new HostLinkDbContext(_options));
+
+    [Fact]
+    public async Task 加工の時間の実績は装置ごとに丸ごと入れ替えて残る()
+    {
+        var dc1 = new DeviceSerialNumber("DC0001");
+        HostProcessRun[] first = [new(Fr1, Now, Now.AddMinutes(10)), new(Fr1, Now.AddMinutes(20), Now.AddMinutes(32))];
+        await Processes().SaveRunsAsync(Fr1, first, Token);
+        await Processes().SaveRunsAsync(dc1, [new(dc1, Now, Now.AddMinutes(1))], Token);
+
+        Assert.Equal([new(dc1, Now, Now.AddMinutes(1)), .. first], (await Processes().LoadAsync(Now, Token)).Runs);
+
+        HostProcessRun[] replaced = [first[1], new(Fr1, Now.AddMinutes(40), Now.AddMinutes(51))];
+        await Processes().SaveRunsAsync(Fr1, replaced, Token);
+
+        Assert.Equal(replaced, (await Processes().LoadAsync(Now, Token)).Runs.Where(r => r.Device == Fr1));
+    }
+
+    [Fact]
+    public async Task 待った時間の実績は足すときに古い記録を消し読むのは決めた時刻からあとと装置ごとの直近の1件()
+    {
+        var dc1 = new DeviceSerialNumber("DC0001");
+        var old = new HostPickupWait(Fr1, Now.AddDays(-40), Now.AddDays(-40).AddMinutes(1));
+        var lastMonth = new HostPickupWait(dc1, Now.AddDays(-20), Now.AddDays(-20).AddMinutes(2));
+        var yesterday = new HostPickupWait(Fr1, Now.AddDays(-1), Now.AddDays(-1).AddMinutes(3));
+        var today = new HostPickupWait(Fr1, Now, Now.AddMinutes(4));
+        await Processes().AddWaitAsync(old, Now.AddDays(-400), Token);
+        await Processes().AddWaitAsync(lastMonth, Now.AddDays(-400), Token);
+        await Processes().AddWaitAsync(yesterday, Now.AddDays(-400), Token);
+
+        // 決めた時刻（今日の始まりなど）より前のものは、装置ごとの直近の1件だけを読む
+        Assert.Equal([lastMonth, yesterday], (await Processes().LoadAsync(Now.AddHours(-1), Token)).Waits);
+
+        // 足すときに、残す日数より古い記録を消す
+        await Processes().AddWaitAsync(today, Now.AddDays(-30), Token);
+
+        Assert.Equal([lastMonth, yesterday, today], (await Processes().LoadAsync(Now.AddDays(-400), Token)).Waits);
+        Assert.Equal(HostProcessRecords.Empty.Runs, (await Processes().LoadAsync(Now, Token)).Runs);
+    }
 
     [Fact]
     public async Task 受けた頼みは中身と答えと進み具合ごと残り書き換えられる()

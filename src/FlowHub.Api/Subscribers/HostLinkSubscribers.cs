@@ -81,6 +81,24 @@ internal sealed partial class HostTransportHeldBackLogger(ILogger<HostTransportH
     private static partial void Log(ILogger logger, string command, string work, HostWaitingReason reason, string detail, Guid eventId, string correlationId, Guid? causationId);
 }
 
+/// <summary>
+/// 先回りの判断をした（段階2：見積もった、寄せ始めた、待っている、やめた）。寄せている AGV と、加工が終わる見込みは、画面の見える化（<c>workWatch</c>）に
+/// 出すので、ここでは、判断のわけをログに残す（基本の原則5。先回りは空の AGV を寄せるだけなので、画面のメッセージには出さない）。
+/// </summary>
+internal sealed partial class HostPrepositionChangedLogger(ILogger<HostPrepositionChangedLogger> logger) : IEventSubscriber<HostPrepositionChanged>
+{
+    public Task HandleAsync(HostPrepositionChanged integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Device.Value, integrationEvent.Work.Value, integrationEvent.Step, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "装置 {Device}（ワーク {Work}）の先回り（{Step}）：{Detail} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, string device, string work, HostPrepositionStep step, string detail, Guid eventId, string correlationId, Guid? causationId);
+}
+
 /// <summary>待たせていた上位の頼みを、配車へ頼んだ（段階2）。選んだわけをログに残す。</summary>
 internal sealed partial class HostTransportReleasedLogger(ILogger<HostTransportReleasedLogger> logger) : IEventSubscriber<HostTransportReleased>
 {

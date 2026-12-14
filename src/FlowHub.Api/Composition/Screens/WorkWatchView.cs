@@ -13,16 +13,23 @@ internal sealed record HostWorkWatchState(HostEquipmentWatch Equipment, IReadOnl
     /// <summary>何も見ていない（連携しない、段階1）。</summary>
     public static HostWorkWatchState Nothing { get; } = new(HostEquipmentWatch.Nothing, []);
 
+    /// <summary>装置ごとの、加工が終わる見込みと待ち時間の実績、先回りで寄せている AGV（M2d-2）。</summary>
+    public HostTimingWatch Timing { get; init; } = HostTimingWatch.Nothing;
+
     /// <summary>画面へ送る形（番号を付ける）。</summary>
     public WorkWatchSnapshot ToSnapshot(long version) => new(
         version,
-        [.. Equipment.Devices.Select(WatchedDeviceWire.From)],
+        [.. Equipment.Devices.Select(device => WatchedDeviceWire.From(device).With(Timing.Devices.FirstOrDefault(t => t.Device == device.Device)))],
         [.. Equipment.Loaders.Select(WatchedLoaderWire.From)],
-        [.. HeldBack.Select(WaitingTransportWire.From)]);
+        [.. HeldBack.Select(WaitingTransportWire.From)])
+    {
+        Prepositions = [.. Timing.Prepositions.Select(WatchedPrepositionWire.From)],
+    };
 
-    public bool Equals(HostWorkWatchState? other) => other is not null && Equipment.Equals(other.Equipment) && HeldBack.SequenceEqual(other.HeldBack);
+    public bool Equals(HostWorkWatchState? other) =>
+        other is not null && Equipment.Equals(other.Equipment) && HeldBack.SequenceEqual(other.HeldBack) && Timing.Equals(other.Timing);
 
-    public override int GetHashCode() => HashCode.Combine(Equipment, HeldBack.Count);
+    public override int GetHashCode() => HashCode.Combine(Equipment, HeldBack.Count, Timing);
 }
 
 /// <summary>
@@ -36,10 +43,54 @@ internal sealed record HostWorkWatchState(HostEquipmentWatch Equipment, IReadOnl
 internal sealed record WorkWatchSnapshot(
     long Version, IReadOnlyList<WatchedDeviceWire> Devices, IReadOnlyList<WatchedLoaderWire> Loaders, IReadOnlyList<WaitingTransportWire> Waiting)
 {
-    public bool Equals(WorkWatchSnapshot? other) =>
-        other is not null && Version == other.Version && Devices.SequenceEqual(other.Devices) && Loaders.SequenceEqual(other.Loaders) && Waiting.SequenceEqual(other.Waiting);
+    /// <summary>先回りで寄せている AGV（装置のシリアルナンバーの順。1つの装置に1台だけ）。ワークか地図の閲覧があれば送る。</summary>
+    public IReadOnlyList<WatchedPrepositionWire> Prepositions { get; init; } = [];
 
-    public override int GetHashCode() => HashCode.Combine(Version, Devices.Count, Loaders.Count, Waiting.Count);
+    public bool Equals(WorkWatchSnapshot? other) =>
+        other is not null && Version == other.Version && Devices.SequenceEqual(other.Devices) && Loaders.SequenceEqual(other.Loaders) && Waiting.SequenceEqual(other.Waiting)
+        && Prepositions.SequenceEqual(other.Prepositions);
+
+    public override int GetHashCode() => HashCode.Combine(Version, Devices.Count, Loaders.Count, Waiting.Count, Prepositions.Count);
+}
+
+/// <summary>先回りで寄せている AGV（寄せている途中か、寄せ終えたもの）。</summary>
+/// <param name="DeviceSerialNumber">どの装置のためか。</param>
+/// <param name="Agv">寄せている AGV のシリアルナンバー。</param>
+/// <param name="WorkId">加工が終わるのを待っているワークの ID。</param>
+/// <param name="ExpectedFinishAt">加工が終わる見込みの時刻。</param>
+internal sealed record WatchedPrepositionWire(string DeviceSerialNumber, string Agv, string WorkId, DateTimeOffset ExpectedFinishAt)
+{
+    public static WatchedPrepositionWire From(HostPrepositionedAgv preposition)
+    {
+        ArgumentNullException.ThrowIfNull(preposition);
+        return new(preposition.Device.Value, preposition.Agv.Value, preposition.Work.Value, preposition.ExpectedAt);
+    }
+}
+
+/// <summary>
+/// 装置の待ち時間の実績：加工が終わってから、AGV が積み終えるまで待った時間。
+/// </summary>
+/// <param name="TodayCount">今日（サーバーの現地時刻の 0 時から）積み終えた回数。</param>
+/// <param name="TodayAverageSeconds">今日の平均（秒）。今日の実績がなければ null。</param>
+/// <param name="LatestSeconds">直近の値（秒。今日でなくても）。まだ実績がなければ null。</param>
+/// <param name="LatestAt">直近の、AGV が積み終えた時刻。まだ実績がなければ null。</param>
+internal sealed record WatchedPickupWaitsWire(int TodayCount, double? TodayAverageSeconds, double? LatestSeconds, DateTimeOffset? LatestAt)
+{
+    /// <summary>まだ実績がない。</summary>
+    public static WatchedPickupWaitsWire None { get; } = new(0, null, null, null);
+
+    /// <exception cref="ArgumentOutOfRangeException">知らない、直近の値のとき。</exception>
+    public static WatchedPickupWaitsWire From(HostPickupWaitSummary waits)
+    {
+        ArgumentNullException.ThrowIfNull(waits);
+        double? average = waits.TodayCount == 0 ? null : waits.TodayAverage.TotalSeconds;
+        return waits.Latest switch
+        {
+            HostNoPickupWait => new(waits.TodayCount, average, null, null),
+            HostPickupWaited { Duration: var duration, LoadedAt: var at } => new(waits.TodayCount, average, duration.TotalSeconds, at),
+            var other => throw new ArgumentOutOfRangeException(nameof(waits), other, "知らない、直近の待った時間です。"),
+        };
+    }
 }
 
 /// <summary>装置の様子（知らせから覚えたもの）。</summary>
@@ -69,9 +120,34 @@ internal sealed record WatchedDeviceWire(string SerialNumber, string Signals, bo
         };
     }
 
+    /// <summary>
+    /// 加工が終わる見込みの時刻（装置ごとの加工の時間の実績から見積もったもの。加工中のワークが複数あれば、一番早いもの）。
+    /// 見込みがなければ null（加工中のワークがない、始まりを知らない、実績が 3 回に足りない）。
+    /// </summary>
+    public DateTimeOffset? ExpectedFinishAt { get; init; }
+
+    /// <summary>装置の待ち時間の実績（加工が終わってから、AGV が積み終えるまで）。</summary>
+    public WatchedPickupWaitsWire PickupWaits { get; init; } = WatchedPickupWaitsWire.None;
+
+    /// <summary>加工が終わる見込みと、待ち時間の実績を添える（その装置のものがなければ、そのまま）。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない見込みのとき。</exception>
+    public WatchedDeviceWire With(HostDeviceTiming? timing) => timing is null
+        ? this
+        : this with
+        {
+            ExpectedFinishAt = timing.Forecast switch
+            {
+                HostFinishNotForecast => null,
+                HostFinishExpected { At: var at } => at,
+                var other => throw new ArgumentOutOfRangeException(nameof(timing), other, "知らない、加工が終わる見込みです。"),
+            },
+            PickupWaits = WatchedPickupWaitsWire.From(timing.Waits),
+        };
+
     public bool Equals(WatchedDeviceWire? other) =>
         other is not null && SerialNumber == other.SerialNumber && Signals == other.Signals && Accepting == other.Accepting
-        && Processing.SequenceEqual(other.Processing) && Finished.SequenceEqual(other.Finished);
+        && Processing.SequenceEqual(other.Processing) && Finished.SequenceEqual(other.Finished)
+        && ExpectedFinishAt == other.ExpectedFinishAt && PickupWaits == other.PickupWaits;
 
     public override int GetHashCode() => HashCode.Combine(SerialNumber, Signals, Accepting, Processing.Count, Finished.Count);
 }

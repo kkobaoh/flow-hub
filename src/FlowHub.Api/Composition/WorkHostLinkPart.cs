@@ -81,6 +81,9 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// </summary>
     public abstract HostWorkWatchState Watch();
 
+    /// <summary>タイマーの処理（先回りの見直し）で起きた例外を渡す口をつなぐ（ログと画面で知らせる）。</summary>
+    public abstract void AttachTimerFailures(Func<string, Exception, Task> onFailure);
+
     /// <summary>上位との連携が購読するイベントを登録する。</summary>
     public abstract void Subscribe(EventSubscriptions subscriptions);
 
@@ -110,6 +113,11 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => ledger;
 
         public override HostWorkWatchState Watch() => HostWorkWatchState.Nothing;
+
+        public override void AttachTimerFailures(Func<string, Exception, Task> onFailure)
+        {
+            // タイマーがない
+        }
 
         public override void Subscribe(EventSubscriptions subscriptions)
         {
@@ -181,7 +189,12 @@ internal abstract class WorkHostLinkPart : IDisposable
 
         public override IWorkLedger EquipmentSignalsTo(IWorkLedger ledger) => new WorkSignalsLeftToHost(ledger, _service);
 
-        public override HostWorkWatchState Watch() => new(_service.EquipmentWatch(), _service.HeldBack());
+        public override HostWorkWatchState Watch() => new(_service.EquipmentWatch(), _service.HeldBack()) { Timing = _service.TimingWatch() };
+
+        public override void AttachTimerFailures(Func<string, Exception, Task> onFailure) => _service.AttachTimerFailures(onFailure);
+
+        /// <summary>先回りを見直すタイマーの処理を、終えるまで待つ（テストと、時刻を手で進めるとき）。</summary>
+        public Task WhenPrepositionIdleAsync() => _service.WhenPrepositionIdleAsync();
 
         public override void Subscribe(EventSubscriptions subscriptions) => HostLinkSubscriptions.Register(subscriptions, _service);
 

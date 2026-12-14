@@ -38,10 +38,12 @@ public static class HostLinkDatabase
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
+        IAgvApproaches approaches,
         IAgvDirectory agvs,
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
+        HostPrepositionSettings prepositionSettings,
         HostLinkMode workMode,
         CancellationToken cancellationToken)
     {
@@ -58,18 +60,22 @@ public static class HostLinkDatabase
         }
 
         return await InMemoryHostLink.OpenAsync(
-            new DbHostCommandRepository(() => new HostLinkDbContext(options)),
-            new DbHostReportRepository(() => new HostLinkDbContext(options)),
-            new DbHostEquipmentRepository(() => new HostLinkDbContext(options)),
+            new HostLinkStores(
+                new DbHostCommandRepository(() => new HostLinkDbContext(options)),
+                new DbHostReportRepository(() => new HostLinkDbContext(options)),
+                new DbHostEquipmentRepository(() => new HostLinkDbContext(options)),
+                new DbHostProcessRepository(() => new HostLinkDbContext(options))),
             sink,
             ledger,
             settings,
             equipment,
             dispatching,
+            approaches,
             agvs,
             publisher,
             timeProvider,
             reportSettings,
+            prepositionSettings,
             workMode,
             cancellationToken).ConfigureAwait(false);
     }
@@ -211,6 +217,68 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
+}
+
+/// <summary>加工の時間と、取りに来るまで待った時間の実績を残す先（DB。段階2）。</summary>
+internal sealed class DbHostProcessRepository(Func<HostLinkDbContext> createContext) : IHostProcessRepository
+{
+    public async Task<HostProcessRecords> LoadAsync(DateTimeOffset waitsSince, CancellationToken cancellationToken)
+    {
+        await using var context = createContext();
+        var runs = await context.ProcessRuns.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        // 待った時間は、まとめに要るぶん（決めた時刻からあと）と、装置ごとの直近の1件だけを読む（DB に頼む検索は単純に保つ）
+        var since = waitsSince.UtcTicks;
+        var recent = await context.PickupWaits.AsNoTracking().Where(w => w.LoadedAtUtcTicks >= since).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var devices = await context.PickupWaits.AsNoTracking().Select(w => w.SerialNumber).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var device in devices.Where(d => recent.TrueForAll(w => w.SerialNumber != d)))
+        {
+            var latest = await context.PickupWaits.AsNoTracking()
+                .Where(w => w.SerialNumber == device)
+                .OrderByDescending(w => w.LoadedAtUtcTicks)
+                .FirstAsync(cancellationToken).ConfigureAwait(false);
+            recent.Add(latest);
+        }
+
+        return new HostProcessRecords(
+            [.. runs.OrderBy(r => r.SerialNumber, StringComparer.Ordinal).ThenBy(r => r.Position).Select(r => new HostProcessRun(new DeviceSerialNumber(r.SerialNumber), At(r.StartedAtUtcTicks), At(r.FinishedAtUtcTicks)))],
+            [.. recent.OrderBy(w => w.LoadedAtUtcTicks).Select(w => new HostPickupWait(new DeviceSerialNumber(w.SerialNumber), At(w.FinishedAtUtcTicks), At(w.LoadedAtUtcTicks)))]);
+    }
+
+    public async Task SaveRunsAsync(DeviceSerialNumber device, IReadOnlyList<HostProcessRun> runs, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(runs);
+        var serial = device.Value;
+        await using var context = createContext();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // 装置ごとに数回なので、丸ごと入れ替える
+        await context.ProcessRuns.Where(r => r.SerialNumber == serial).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        context.ProcessRuns.AddRange(runs.Select((run, position) => new HostProcessRunRow
+        {
+            SerialNumber = serial,
+            Position = position,
+            StartedAtUtcTicks = run.StartedAt.UtcTicks,
+            FinishedAtUtcTicks = run.FinishedAt.UtcTicks,
+        }));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task AddWaitAsync(HostPickupWait wait, DateTimeOffset purgeBefore, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(wait);
+        var cutoff = purgeBefore.UtcTicks;
+        await using var context = createContext();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        context.PickupWaits.Add(new HostPickupWaitRow { SerialNumber = wait.Device.Value, FinishedAtUtcTicks = wait.FinishedAt.UtcTicks, LoadedAtUtcTicks = wait.LoadedAt.UtcTicks });
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await context.PickupWaits.Where(w => w.LoadedAtUtcTicks < cutoff).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static DateTimeOffset At(long utcTicks) => new(utcTicks, TimeSpan.Zero);
 }
 
 /// <summary>報告の帳面を残す先（DB）。</summary>

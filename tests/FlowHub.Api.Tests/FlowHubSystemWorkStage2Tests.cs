@@ -217,7 +217,11 @@ public sealed class FlowHubSystemWorkStage2Tests : FlowHubSystemTestBase
             await TestWait.EventuallyAsync(() => StatusOf(system, C2)?.Waiting == HostWaitingReason.OperationStopped),
             $"装置が受け入れできると知らせたあとも、C-2 を配車へ頼んでいません（{StatusOf(system, C2)}）。");
         Assert.Empty(WatchOf(system).Waiting);
-        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", true, [], []), WatchOf(system).Devices.Single());
+        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", true, [], []), WatchOf(system).Devices.Single() with { PickupWaits = WatchedPickupWaitsWire.None });
+
+        // 加工が終わってから AGV が積み終えるまでを、装置の待ち時間の実績に数える（M2d-2）
+        Assert.Equal(1, WatchOf(system).Devices.Single().PickupWaits.TodayCount);
+        Assert.NotNull(WatchOf(system).Devices.Single().PickupWaits.LatestSeconds);
         await TransferAsync(system, third, W1, "loader:LD0001", TransferSide.Unload);
         await CompleteAsync(system, third, C3);
         await LinkedOf(system).WhenReportsIdleAsync();

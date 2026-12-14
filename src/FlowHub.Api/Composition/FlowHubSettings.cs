@@ -80,6 +80,22 @@ internal sealed record FlowHubSettings(
             ? new HostReportSettings(HostReportCapacity, HostReportRetry.Timeout, ExternalCallTimeout.Timeout, HostCheck.Timeout)
             : throw new ArgumentOutOfRangeException(nameof(HostReportCapacity), HostReportCapacity, $"{HostReportCapacityKey} は 1 以上にしてください。");
 
+    /// <summary>加工が終わる見込みの時刻を過ぎてから、先回りをやめるまでの時間（ワークの段階2）。</summary>
+    public TimeoutSetting HostPrepositionGiveUp { get; init; } = TimeoutSetting.HostPrepositionGiveUp(null);
+
+    /// <summary>装置から取りに来るまで待った時間の記録を残す日数の設定のキー（既定 365 日）。</summary>
+    public const string HostPickupWaitRetentionDaysKey = "HostLink:PickupWaitRetentionDays";
+
+    /// <summary>装置から取りに来るまで待った時間の記録を残す日数（1以上）。これより古い記録は消す。</summary>
+    public int HostPickupWaitRetentionDays { get; init; } = HostPrepositionSettings.DefaultPickupWaitRetentionDays;
+
+    /// <summary>先回りの決めごと（やめるまでの時間、待った時間の記録を残す長さ。見直す間隔は既定）。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">残す日数が1より小さいとき（設定の誤り）。</exception>
+    public HostPrepositionSettings HostPreposition =>
+        HostPickupWaitRetentionDays >= 1
+            ? new HostPrepositionSettings(HostPrepositionGiveUp.Timeout, HostPrepositionSettings.DefaultRetryInterval, TimeSpan.FromDays(HostPickupWaitRetentionDays))
+            : throw new ArgumentOutOfRangeException(nameof(HostPickupWaitRetentionDays), HostPickupWaitRetentionDays, $"{HostPickupWaitRetentionDaysKey} は1以上にしてください。");
+
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
     public const int DefaultHistoryRetentionDays = 365;
 
@@ -112,6 +128,8 @@ internal sealed record FlowHubSettings(
             HostReportCapacity = configuration.GetValue(HostReportCapacityKey, HostReportSettings.DefaultCapacity),
             HostReportRetry = TimeoutSetting.HostReportRetry(configuration[TimeoutSetting.HostReportRetryKey]),
             HostCheck = TimeoutSetting.HostCheck(configuration[TimeoutSetting.HostCheckKey]),
+            HostPrepositionGiveUp = TimeoutSetting.HostPrepositionGiveUp(configuration[TimeoutSetting.HostPrepositionGiveUpKey]),
+            HostPickupWaitRetentionDays = configuration.GetValue(HostPickupWaitRetentionDaysKey, HostPrepositionSettings.DefaultPickupWaitRetentionDays),
             HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey]),
         };
     }

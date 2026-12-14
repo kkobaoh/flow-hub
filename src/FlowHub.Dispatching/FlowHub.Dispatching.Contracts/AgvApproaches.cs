@@ -29,14 +29,14 @@ public sealed record ApproachId
 /// <param name="Carrier">あとで来る搬送が求めるキャリアの種類（そのキャリアを付けた AGV だけを寄せる）。</param>
 public sealed record ApproachOrder
 {
-    public ApproachOrder(string Requester, PanelId Near, CarrierTypeId Carrier)
+    public ApproachOrder(string requester, PanelId near, CarrierTypeId carrier)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(Requester);
-        ArgumentNullException.ThrowIfNull(Near);
-        ArgumentNullException.ThrowIfNull(Carrier);
-        this.Requester = Requester;
-        this.Near = Near;
-        this.Carrier = Carrier;
+        ArgumentException.ThrowIfNullOrWhiteSpace(requester);
+        ArgumentNullException.ThrowIfNull(near);
+        ArgumentNullException.ThrowIfNull(carrier);
+        Requester = requester;
+        Near = near;
+        Carrier = carrier;
     }
 
     public string Requester { get; }

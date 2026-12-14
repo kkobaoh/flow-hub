@@ -123,6 +123,35 @@ internal sealed class HostSignaledWorkRow
 }
 
 /// <summary>
+/// 装置の加工の時間の実績1回（AGV が降ろし終えてから、「加工が終わった」まで。段階2）。装置ごとに、直近の数回だけを残す。
+/// </summary>
+internal sealed class HostProcessRunRow
+{
+    public string SerialNumber { get; set; } = string.Empty;
+
+    /// <summary>実績の順（装置ごとに、古いほうから 0）。</summary>
+    public int Position { get; set; }
+
+    public long StartedAtUtcTicks { get; set; }
+
+    public long FinishedAtUtcTicks { get; set; }
+}
+
+/// <summary>
+/// 装置から取りに来るまで待った実績1回（「加工が終わった」から、AGV が積み終えるまで。段階2）。決めた日数だけ残す。
+/// </summary>
+internal sealed class HostPickupWaitRow
+{
+    public long Id { get; set; }
+
+    public string SerialNumber { get; set; } = string.Empty;
+
+    public long FinishedAtUtcTicks { get; set; }
+
+    public long LoadedAtUtcTicks { get; set; }
+}
+
+/// <summary>
 /// 上位との連携の DB。スキーマは <see cref="HostLinkDatabase.Schema"/>。
 /// </summary>
 internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> options) : DbContext(options)
@@ -144,6 +173,10 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
     public DbSet<HostHeardEquipmentRow> HeardEquipment => Set<HostHeardEquipmentRow>();
 
     public DbSet<HostSignaledWorkRow> SignaledWorks => Set<HostSignaledWorkRow>();
+
+    public DbSet<HostProcessRunRow> ProcessRuns => Set<HostProcessRunRow>();
+
+    public DbSet<HostPickupWaitRow> PickupWaits => Set<HostPickupWaitRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -206,6 +239,22 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
             entity.Property(w => w.Kind).HasMaxLength(CodeLength);
             entity.Property(w => w.SerialNumber).HasMaxLength(NameLength);
             entity.Property(w => w.WorkId).HasMaxLength(NameLength);
+        });
+
+        modelBuilder.Entity<HostProcessRunRow>(entity =>
+        {
+            entity.ToTable("process_runs");
+            entity.HasKey(r => new { r.SerialNumber, r.Position });
+            entity.Property(r => r.SerialNumber).HasMaxLength(NameLength);
+        });
+
+        modelBuilder.Entity<HostPickupWaitRow>(entity =>
+        {
+            entity.ToTable("pickup_waits");
+            entity.HasKey(w => w.Id);
+            entity.Property(w => w.SerialNumber).HasMaxLength(NameLength);
+            entity.HasIndex(w => w.LoadedAtUtcTicks);
+            entity.HasIndex(w => new { w.SerialNumber, w.LoadedAtUtcTicks });
         });
     }
 }

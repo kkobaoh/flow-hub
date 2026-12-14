@@ -248,11 +248,15 @@ internal sealed partial class FlowHubSystem : IDisposable
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
-            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, traffic, events, timeProvider, settings.HostReports, hostLink.Work, cancellationToken)).ConfigureAwait(false);
+            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, hostLink.Work, cancellationToken)).ConfigureAwait(false);
         if (workHostLink is WorkHostLinkPart.Linked)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
             await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
+            if (hostLink.Work == HostLinkMode.Stage2)
+            {
+                await WarnRejectedSettingAsync(settings.HostPrepositionGiveUp, notices, logger, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         var workTransfers = workHostLink.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
@@ -303,6 +307,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         traffic.AttachTimerFailures(ReportTimerFailureAsync);
         dispatching.AttachTimerFailures(ReportTimerFailureAsync);
         consumables.AttachTimerFailures(ReportTimerFailureAsync);
+        workHostLink.AttachTimerFailures(ReportTimerFailureAsync); // 先回りを見直すタイマー（段階2）
 
         // 起動したときは、いつも停止から始める（設定があれば、すぐスタートにする）
         await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);

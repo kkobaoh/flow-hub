@@ -74,6 +74,14 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     /// <param name="written">設定に書いた値。書いていなければ null。</param>
     public static TimeoutSetting HostCheck(string? written) => Parse(HostCheckKey, HostReportSettings.DefaultCheckInterval, "送る報告がないあいだは、{0} 秒ごとに、上位へ中身のない確かめを送ります", written);
 
+    /// <summary>加工が終わる見込みの時刻を過ぎてから、先回りをやめるまでの時間の設定のキー（既定 5分）。</summary>
+    public const string HostPrepositionGiveUpKey = "HostLink:PrepositionGiveUpAfter";
+
+    /// <summary>加工が終わる見込みの時刻を過ぎてから、先回りをやめるまでの時間（ワークの段階2）。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting HostPrepositionGiveUp(string? written) =>
+        Parse(HostPrepositionGiveUpKey, HostPrepositionSettings.DefaultGiveUpAfter, "加工が終わる見込みの時刻を {0} 秒過ぎても、その装置から積む頼みが来なければ、先回りをやめます", written);
+
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);
 

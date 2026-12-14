@@ -118,6 +118,54 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     b.ToTable("heard_equipment", "hostlink");
                 });
 
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostPickupWaitRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("FinishedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("LoadedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LoadedAtUtcTicks");
+
+                    b.HasIndex("SerialNumber", "LoadedAtUtcTicks");
+
+                    b.ToTable("pickup_waits", "hostlink");
+                });
+
+            modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostProcessRunRow", b =>
+                {
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("FinishedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("StartedAtUtcTicks")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("SerialNumber", "Position");
+
+                    b.ToTable("process_runs", "hostlink");
+                });
+
             modelBuilder.Entity("FlowHub.HostLink.Infrastructure.HostReportCounterRow", b =>
                 {
                     b.Property<int>("Id")

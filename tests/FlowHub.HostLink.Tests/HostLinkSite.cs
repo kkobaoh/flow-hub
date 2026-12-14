@@ -35,6 +35,7 @@ internal sealed class HostLinkSite : IDisposable
         Mode = mode;
         Sink = previous?.Sink ?? new RecordingSink();
         Heard = previous?.Heard ?? new MemoryEquipmentRepository();
+        Processes = previous?.Processes ?? new MemoryProcessRepository();
         Commands = previous?.Commands ?? new MemoryCommandRepository();
         Reports = previous?.Reports ?? new MemoryReportRepository();
         Bus = new RecordingBus(new InProcessEventBus(_subscriptions));
@@ -74,6 +75,15 @@ internal sealed class HostLinkSite : IDisposable
     /// <summary>装置とローダーの知らせの覚えの保存先（再起動しても残る）。</summary>
     public MemoryEquipmentRepository Heard { get; }
 
+    /// <summary>時間の実績の保存先（再起動しても残る）。</summary>
+    public MemoryProcessRepository Processes { get; }
+
+    /// <summary>配車の、寄せておく頼みの口の代わり。</summary>
+    public FakeApproaches Approaches { get; } = new();
+
+    /// <summary>先回りの決めごと（5 分過ぎたらやめる、10 秒ごとに見直す、待った時間の記録は 30 日残す）。</summary>
+    public static HostPrepositionSettings PrepositionSettings { get; } = new(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(10), TimeSpan.FromDays(30));
+
     /// <summary>ワークの搬送のモード（段階1か段階2）。</summary>
     public HostLinkMode Mode { get; }
 
@@ -112,7 +122,7 @@ internal sealed class HostLinkSite : IDisposable
     private async Task OpenLinkAsync(CancellationToken cancellationToken)
     {
         var book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
-        Link = new HostWorkLinkService(Commands, Heard, book, Ledger, Settings, Equipment, Dispatching, Agvs, Bus, Time, Mode);
+        Link = new HostWorkLinkService(Commands, Heard, Processes, book, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, Mode);
         HostLinkSubscriptions.Register(_subscriptions, Link);
         await Link.LoadAsync(cancellationToken);
     }
@@ -135,6 +145,7 @@ internal sealed class HostLinkSite : IDisposable
         {
             await Bus.FlushAsync(cancellationToken);
             await Link.WhenReportsIdleAsync();
+            await Link.WhenPrepositionIdleAsync();
         }
     }
 

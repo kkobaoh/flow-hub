@@ -23,6 +23,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new HostConnectionChangedNotifier(loggerFactory.CreateLogger<HostConnectionChangedNotifier>(), notices));
         subscriptions.Subscribe(() => new HostTransportHeldBackLogger(loggerFactory.CreateLogger<HostTransportHeldBackLogger>()));
         subscriptions.Subscribe(() => new HostTransportReleasedLogger(loggerFactory.CreateLogger<HostTransportReleasedLogger>()));
+        subscriptions.Subscribe(() => new HostPrepositionChangedLogger(loggerFactory.CreateLogger<HostPrepositionChangedLogger>()));
     }
 
     public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)

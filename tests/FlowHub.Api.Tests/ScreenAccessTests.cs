@@ -5,6 +5,9 @@ namespace FlowHub.Api.Tests;
 
 public class ScreenAccessTests
 {
+    /// <summary>画面へ送るときと同じ、項目の名前の付け方（先頭を小文字にする）。</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions WebJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     [Fact]
     public void マップだけを許可された利用者には搬送と在庫のデータを送らない()
     {
@@ -287,6 +290,61 @@ public class ScreenAccessTests
             state.ToSnapshot(5));
         Assert.Equal(new WorkWatchSnapshot(1, [], [], []), HostWorkWatchState.Nothing.ToSnapshot(1));
         Assert.Equal(state, new HostWorkWatchState(state.Equipment, [.. state.HeldBack])); // 中身で比べる（変わったときだけ、画面へ送る）
+    }
+
+    [Fact]
+    public void 段階2の加工が終わる見込みと待ち時間の実績と先回りのAGVを画面へ送る形にしワークか地図の閲覧があれば送る()
+    {
+        var fr1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("FR0001");
+        var dc1 = new FlowHub.Equipment.Contracts.DeviceSerialNumber("DC0001");
+        var w1 = new FlowHub.Works.Contracts.WorkId("W-1");
+        var expected = new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+        var loadedAt = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
+        var equipment = new FlowHub.HostLink.Contracts.HostEquipmentWatch(
+            [
+                new(fr1, FlowHub.HostLink.Contracts.HostDeviceCondition.Heard(false, [w1], [])),
+                new(dc1, FlowHub.HostLink.Contracts.HostDeviceCondition.NeverHeard),
+            ],
+            []);
+        var timing = new FlowHub.HostLink.Contracts.HostTimingWatch(
+            [
+                new(
+                    fr1,
+                    FlowHub.HostLink.Contracts.HostFinishForecast.Expected(w1, expected),
+                    new(2, TimeSpan.FromSeconds(90), FlowHub.HostLink.Contracts.HostLatestPickupWait.Of(TimeSpan.FromSeconds(120), loadedAt))),
+                new(dc1, FlowHub.HostLink.Contracts.HostFinishForecast.None, FlowHub.HostLink.Contracts.HostPickupWaitSummary.None),
+            ],
+            [new(fr1, new FlowHub.Traffic.Contracts.AgvSerialNumber("AG0001"), w1, expected)]);
+        var state = new HostWorkWatchState(equipment, []) { Timing = timing };
+
+        var snapshot = state.ToSnapshot(2);
+
+        Assert.Equal(
+            new WorkWatchSnapshot(
+                2,
+                [
+                    new WatchedDeviceWire("DC0001", "neverHeard", false, [], []),
+                    new WatchedDeviceWire("FR0001", "heard", false, ["W-1"], []) { ExpectedFinishAt = expected, PickupWaits = new(2, 90, 120, loadedAt) },
+                ],
+                [],
+                [])
+            {
+                Prepositions = [new WatchedPrepositionWire("FR0001", "AG0001", "W-1", expected)],
+            },
+            snapshot);
+        Assert.Equal(new WatchedPickupWaitsWire(0, null, null, null), snapshot.Devices[0].PickupWaits);
+        Assert.NotEqual(state, new HostWorkWatchState(equipment, [])); // 見込みや先回りが変わったら、画面へ送る
+
+        // 画面へ送る JSON の項目の名前
+        var json = System.Text.Json.JsonSerializer.Serialize(snapshot, WebJson);
+        Assert.Contains("\"expectedFinishAt\":\"2026-12-14T10:00:00+00:00\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"pickupWaits\":{\"todayCount\":2,\"todayAverageSeconds\":90,\"latestSeconds\":120,\"latestAt\":\"2026-12-14T09:30:00+00:00\"}", json, StringComparison.Ordinal);
+        Assert.Contains("\"prepositions\":[{\"deviceSerialNumber\":\"FR0001\",\"agv\":\"AG0001\",\"workId\":\"W-1\",\"expectedFinishAt\":\"2026-12-14T10:00:00+00:00\"}]", json, StringComparison.Ordinal);
+
+        WorkWatchSnapshot? Visible(params string[] permissions) => (WorkWatchSnapshot?)ScreenAccess.Project(new(ScreenFeed.WorkWatchMethod, snapshot), permissions);
+        Assert.Equal(snapshot, Visible(PermissionName.ViewWorks));
+        Assert.Equal(snapshot, Visible(PermissionName.ViewMap));
+        Assert.Equal(snapshot with { Devices = [], Prepositions = [] }, Visible(PermissionName.ViewTransports)); // 搬送の閲覧だけなら、先回りの AGV は送らない
     }
 
     [Fact]

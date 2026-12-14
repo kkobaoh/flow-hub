@@ -86,20 +86,38 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>装置とローダーの知らせの覚え（変えるのは、ロックの中。読むだけなら、ロックを取らずに、この写しを読む）。</summary>
     private volatile HostEquipmentBook _book = HostEquipmentBook.Empty;
 
+    /// <summary>先回りと、時間の実績（段階2。ロックの中から呼ぶ）。</summary>
+    private readonly HostPrepositioning _prepositioning;
+
+    /// <summary>先回りを見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる）。</summary>
+    private ITimer? _prepositionTimer;
+    private long _prepositionTimerNumber;
+    private DateTimeOffset? _prepositionWakeAt;
+    private readonly Lock _prepositionSync = new();
+    private readonly HashSet<Task> _prepositionWork = [];
+    private Func<CancellationToken, Task> _afterBackgroundWork = _ => Task.CompletedTask;
+    private Func<string, Exception, Task>? _onTimerFailure;
+    private volatile bool _disposed;
+
     /// <exception cref="ArgumentOutOfRangeException">ワークの搬送のモードが、段階1でも段階2でもないとき。</exception>
     internal HostWorkLinkService(
         IHostCommandRepository repository,
         IHostEquipmentRepository equipmentRepository,
+        IHostProcessRepository processRepository,
         HostReportBook reports,
         IWorkLedger ledger,
         IWorkSettings settings,
         IEquipmentDirectory equipment,
         IDispatchingService dispatching,
+        IAgvApproaches approaches,
         IAgvDirectory agvs,
         IEventPublisher publisher,
         TimeProvider timeProvider,
+        HostPrepositionSettings prepositionSettings,
         HostLinkMode workMode)
     {
+        _prepositioning = new HostPrepositioning(
+            processRepository, approaches, publisher, timeProvider, prepositionSettings, () => dispatching.IsRunning, PickupRequested, ApproachOrderFor);
         _repository = repository;
         _equipmentRepository = equipmentRepository;
         _reports = reports;
@@ -125,13 +143,56 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     public bool Connected => _reports.Connected;
 
     /// <summary>報告を裏で送り終えたあとの、組み立ての後始末（知らせたイベントを届ける）をつなぐ。</summary>
-    public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork) => _reports.AttachAfterBackgroundWork(afterBackgroundWork);
+    public void AttachAfterBackgroundWork(Func<CancellationToken, Task> afterBackgroundWork)
+    {
+        _reports.AttachAfterBackgroundWork(afterBackgroundWork);
+        _afterBackgroundWork = afterBackgroundWork; // 先回りを見直すタイマーのあとにも呼ぶ
+    }
+
+    /// <summary>
+    /// タイマーの処理（先回りの見直し）で起きた例外を渡す口をつなぐ（組み立てが、ログと画面で知らせる処理を渡す。自動ではやり直さない）。
+    /// つないでいなければ、例外はタイマーの処理のタスクに残す（<see cref="WhenPrepositionIdleAsync"/> で待つと、例外になる）。
+    /// </summary>
+    /// <param name="onFailure">どの処理か（人が読む名前）と、起きた例外を受け取る。</param>
+    public void AttachTimerFailures(Func<string, Exception, Task> onFailure)
+    {
+        ArgumentNullException.ThrowIfNull(onFailure);
+        _onTimerFailure = onFailure;
+    }
 
     /// <summary>裏で送っている報告を、送り終える（届くか、届かずに送り直しを待つ）まで待つ（テストと、時刻を手で進めるとき）。</summary>
     public Task WhenReportsIdleAsync() => _reports.WhenIdleAsync();
 
+    /// <summary>今走っている、先回りを見直すタイマーの処理が、すべて終わるまで待つ（テストと、時刻を手で進めるとき）。</summary>
+    public async Task WhenPrepositionIdleAsync()
+    {
+        while (true)
+        {
+            Task[] pending;
+            lock (_prepositionSync)
+            {
+                _prepositionWork.RemoveWhere(task => task.IsCompletedSuccessfully);
+                pending = [.. _prepositionWork];
+            }
+
+            if (pending.Length == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(pending).ConfigureAwait(false);
+        }
+    }
+
     public void Dispose()
     {
+        _disposed = true;
+        lock (_prepositionSync)
+        {
+            _prepositionTimer?.Dispose();
+            _prepositionTimer = null;
+        }
+
         _reports.Dispose();
         _gate.Dispose();
     }
@@ -149,6 +210,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                 if (_watching)
                 {
                     _book = HostEquipmentBook.Of(await _equipmentRepository.LoadAsync(cancellationToken).ConfigureAwait(false));
+                    await _prepositioning.LoadAsync(cancellationToken).ConfigureAwait(false); // 時間の実績。先回りの予定は残っていない（やり直さない）
                 }
 
                 foreach (var command in await _repository.LoadAsync(cancellationToken).ConfigureAwait(false))
@@ -450,6 +512,13 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// </summary>
     public IReadOnlyList<HostTransportStatus> HeldBack() => [.. _activeSnapshot.Where(c => c.Dispatch is HostDispatch.Held).Select(StatusOf)];
 
+    /// <summary>
+    /// 装置ごとの、加工が終わる見込みと待ち時間の実績、先回りで寄せている AGV（段階2の見える化）。段階1では、何も見ていない。
+    /// </summary>
+    public HostTimingWatch TimingWatch() => _watching
+        ? _prepositioning.Watch([.. _settings.DeviceSettings().Select(d => d.Device)])
+        : HostTimingWatch.Nothing;
+
     /// <summary>装置とローダーの知らせから覚えた様子（段階2の見える化）。段階1では、何も見ていない。</summary>
     public HostEquipmentWatch EquipmentWatch() => _watching
         ? HostEquipmentWatches.From(
@@ -476,9 +545,22 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(work);
         return OnSignalAsync(
-            () => IsWorkDevice(device)
-                ? RecordSignaledWorkAsync(WorkAcceptor.Device(device), work, cancellationToken)
-                : Task.FromResult(HostSignalResult.NotWorkEquipment),
+            async () =>
+            {
+                if (!IsWorkDevice(device))
+                {
+                    return HostSignalResult.NotWorkEquipment;
+                }
+
+                var result = await RecordSignaledWorkAsync(WorkAcceptor.Device(device), work, cancellationToken).ConfigureAwait(false);
+                if (result == HostSignalResult.Recorded)
+                {
+                    // 初めて受けた「加工が終わった」：加工の終わり（重なった知らせと、ほかのところにあるワークの知らせは、数えない）
+                    await _prepositioning.OnFinishedAsync(device, work, _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+                }
+
+                return result;
+            },
             cancellationToken);
     }
 
@@ -657,6 +739,14 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             },
             cancellationToken);
 
+    /// <summary>
+    /// 配車の寄せておく頼みが、配車の側のわけで終わった（搬送に譲った、充電、AGV を使えなくなった、運転の停止、どかされた）。先回りの予定に合わせる。
+    /// </summary>
+    internal Task OnApproachEndedAsync(ApproachEnded ended, CancellationToken cancellationToken) =>
+        ended.Requester != HostLinkTransports.WorkRequester || !_watching
+            ? Task.CompletedTask
+            : OnEventAsync(ended.Metadata, _ => _prepositioning.OnApproachEndedAsync(ended, cancellationToken), cancellationToken);
+
     // ---- 交通整理のイベント（AGV の警報。上位の頼みの搬送に関わっていない AGV も報告する。消えたことは報告しない） ----
 
     internal Task OnAgvFaultedAsync(AgvFaulted faulted, CancellationToken cancellationToken) =>
@@ -714,6 +804,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         if (left is not null && left != arrived)
         {
             await ApplyAsync(_book.ForgetWork(left, changed.Work), cancellationToken).ConfigureAwait(false);
+            if (left is DeviceAcceptor { SerialNumber: var leftDevice })
+            {
+                // 装置を離れた：AGV が積み終えたのなら、「加工が終わった」からの待ち時間を実績に数える
+                await _prepositioning.OnLeftAsync(leftDevice, changed.Work, changed.Metadata.OccurredAt, loadedByAgv: changed.After is InAgv, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         if (changed.Before is not InAgv { LoadedBy: var transport } || arrived is null)
@@ -723,6 +818,12 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
 
         // 着いたワークの、前の知らせが残っていれば外す（これから加工する）
         await ApplyAsync(_book.ForgetWork(arrived, changed.Work), cancellationToken).ConfigureAwait(false);
+        if (arrived is DeviceAcceptor { SerialNumber: var arrivedDevice })
+        {
+            // AGV が装置に降ろし終えた：加工の始まり（実績が足りていれば、終わる時刻を見積もって、先回りを予定する）
+            await _prepositioning.OnUnloadedAsync(arrivedDevice, changed.Work, changed.Metadata.OccurredAt).ConfigureAwait(false);
+        }
+
         if (CommandOf(transport) is { Dispatch: HostDispatch.Requested { HoldsAcceptance: true } } holder)
         {
             Remember(holder.WithoutAcceptance());
@@ -750,6 +851,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                 if (_watching && AcceptorOf(removed.LastLocation) is { } left)
                 {
                     await ApplyAsync(_book.ForgetWork(left, removed.Work), cancellationToken).ConfigureAwait(false);
+                    if (left is DeviceAcceptor { SerialNumber: var leftDevice })
+                    {
+                        // AGV が積んだのではないので、時間の実績には数えない。先回りが残っていれば、やめる
+                        await _prepositioning.OnLeftAsync(leftDevice, removed.Work, removed.Metadata.OccurredAt, loadedByAgv: false, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 if (removed.LastLocation is InAgv || _activeSnapshot.FirstOrDefault(c => c.Work == removed.Number) is not { } command)
@@ -964,6 +1070,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             try
             {
                 await action(reports).ConfigureAwait(false);
+                if (_watching)
+                {
+                    // 先回りの予定を、変わったことに合わせて見直す（ロックを取る入り口は、すべてここを通る）
+                    SchedulePreposition(await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false));
+                }
             }
             finally
             {
@@ -973,6 +1084,104 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // ---- 先回り（段階2） ----
+
+    /// <summary>
+    /// その装置から積む上位の頼みが、もうあるか（待たせているものも。あれば、先回りしない）。もう積み終えた頼み（運んでいる途中）は、数えない。
+    /// </summary>
+    private bool PickupRequested(DeviceSerialNumber device) =>
+        _activeSnapshot.Any(c => c.Source == WorkAcceptor.Device(device) && c.Progress is not (HostTransportProgress.Loaded or HostTransportProgress.Unloaded));
+
+    /// <summary>
+    /// その装置の受け渡しパネルの近くへ寄せる、配車への頼み。寄せるのは、装置の出す形のワークを運ぶキャリアを付けた AGV。
+    /// 装置が登録にない、ワークの設定がない、キャリアの種類を決めていないなら、頼めない（null）。
+    /// </summary>
+    private ApproachOrder? ApproachOrderFor(DeviceSerialNumber device) =>
+        PlaceOf(WorkAcceptor.Device(device)) is { Panel: var panel }
+        && _settings.DeviceSettings().FirstOrDefault(d => d.Device == device) is { Output: var form }
+        && _settings.CarrierFor(form) is WorkCarrierSet { Carrier: var carrier }
+            ? new ApproachOrder(HostLinkTransports.WorkRequester, panel, carrier)
+            : null;
+
+    /// <summary>
+    /// 先回りを、次に見直す時刻にタイマーを掛ける（ロックの中で呼ぶ）。同じ時刻に掛けてあれば、そのまま。掛け直すたびに番号を進める。
+    /// </summary>
+    private void SchedulePreposition(DateTimeOffset? wakeAt)
+    {
+        lock (_prepositionSync)
+        {
+            if (wakeAt == _prepositionWakeAt && (_prepositionTimer is not null || wakeAt is null))
+            {
+                return;
+            }
+
+            _prepositionTimer?.Dispose();
+            _prepositionTimer = null;
+            _prepositionWakeAt = wakeAt;
+            var number = ++_prepositionTimerNumber;
+            if (wakeAt is not { } at || _disposed)
+            {
+                return;
+            }
+
+            var due = at - _timeProvider.GetUtcNow();
+            _prepositionTimer = _timeProvider.CreateTimer(_ => TrackPreposition(OnPrepositionDueAsync(number)), null, due > TimeSpan.Zero ? due : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void TrackPreposition(Task work)
+    {
+        lock (_prepositionSync)
+        {
+            _prepositionWork.RemoveWhere(task => task.IsCompletedSuccessfully);
+            _prepositionWork.Add(work);
+        }
+    }
+
+    /// <summary>
+    /// 見直す時刻が来た。掛け直したあとに遅れて鳴った古いタイマーなら、何もしない。そうでなければ、ロックを取って見直し（後始末が見直す）、
+    /// ロックを外してから、組み立てがつないだ後始末（イベントを届ける）を呼ぶ。
+    /// </summary>
+    private async Task OnPrepositionDueAsync(long number)
+    {
+        try
+        {
+            var current = false;
+            await LockedAsync(
+                _ =>
+                {
+                    lock (_prepositionSync)
+                    {
+                        current = number == _prepositionTimerNumber && !_disposed;
+                        if (current)
+                        {
+                            // 鳴り終えたタイマーを片づける（このあとの見直しが、次の時刻に掛け直す）
+                            _prepositionTimer?.Dispose();
+                            _prepositionTimer = null;
+                            _prepositionWakeAt = null;
+                        }
+                    }
+
+                    return Task.CompletedTask;
+                },
+                CancellationToken.None).ConfigureAwait(false);
+            if (current)
+            {
+                await _afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (ObjectDisposedException) when (_disposed)
+        {
+            // 窓口を閉じたあとに鳴った。何もしない（先回りの予定は、窓口と一緒になくなる）
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException && _onTimerFailure is { } onFailure)
+        {
+            // 自動ではやり直さない。組み立てが、ログと画面で知らせる。それまでにためたイベントは届ける
+            await onFailure("上位との連携の、先回りの見直し", exception).ConfigureAwait(false);
+            await _afterBackgroundWork(CancellationToken.None).ConfigureAwait(false);
         }
     }
 

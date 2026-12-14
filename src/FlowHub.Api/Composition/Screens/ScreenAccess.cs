@@ -27,6 +27,7 @@ internal static class ScreenAccess
                     Devices = Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) ? watch.Devices : [],
                     Loaders = Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) ? watch.Loaders : [],
                     Waiting = Can(PermissionName.ViewTransports) ? watch.Waiting : [],
+                    Prepositions = Can(PermissionName.ViewWorks) || Can(PermissionName.ViewMap) ? watch.Prepositions : [], // 先回りで寄せている AGV は、装置の様子と同じ
                 };
             case AgvsSnapshot agvs when Can(PermissionName.ViewMap):
                 return Can(PermissionName.ViewTransports) ? agvs : agvs with { Agvs = agvs.Agvs.Select(a => a.WithoutTransport()).ToArray() };

@@ -114,4 +114,32 @@ public sealed class HostConnectionSettingTests
         Assert.Equal(TimeSpan.FromSeconds(30), TimeoutSetting.HostCheck("0").Timeout);
         Assert.Equal("HostLink:CheckInterval", TimeoutSetting.HostCheckKey);
     }
+
+    [Fact]
+    public void 先回りをやめるまでの時間は書いていなければ5分で誤っていれば既定で動く()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(5), TimeoutSetting.HostPrepositionGiveUp(null).Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(90), TimeoutSetting.HostPrepositionGiveUp("00:01:30").Timeout);
+        Assert.IsType<TimeoutSetting.Rejected>(TimeoutSetting.HostPrepositionGiveUp("00:00:00"));
+        Assert.IsType<TimeoutSetting.Rejected>(TimeoutSetting.HostPrepositionGiveUp("-00:05:00"));
+        Assert.IsType<TimeoutSetting.Rejected>(TimeoutSetting.HostPrepositionGiveUp("五分"));
+        Assert.Equal(TimeSpan.FromMinutes(5), TimeoutSetting.HostPrepositionGiveUp("0").Timeout);
+        Assert.Equal("HostLink:PrepositionGiveUpAfter", TimeoutSetting.HostPrepositionGiveUpKey);
+    }
+
+    [Fact]
+    public void 先回りの決めごとを設定から読み待った時間の記録を残す日数は1以上でなければ設定の誤りにする()
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        var defaults = FlowHubSettings.Read(configuration, ".").HostPreposition;
+        configuration["HostLink:PrepositionGiveUpAfter"] = "00:02:00";
+        configuration["HostLink:PickupWaitRetentionDays"] = "30";
+        var written = FlowHubSettings.Read(configuration, ".").HostPreposition;
+        configuration["HostLink:PickupWaitRetentionDays"] = "0";
+
+        Assert.Equal((TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(10), TimeSpan.FromDays(365)), (defaults.GiveUpAfter, defaults.RetryInterval, defaults.PickupWaitRetention));
+        Assert.Equal((TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(10), TimeSpan.FromDays(30)), (written.GiveUpAfter, written.RetryInterval, written.PickupWaitRetention));
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => FlowHubSettings.Read(configuration, ".").HostPreposition);
+        Assert.Contains("HostLink:PickupWaitRetentionDays", exception.Message, StringComparison.Ordinal);
+    }
 }

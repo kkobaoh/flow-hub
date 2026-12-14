@@ -29,6 +29,7 @@ public static class HostLinkSubscriptions
         subscriptions.Subscribe(() => new HostTransportUnassignableSubscriber(service));
         subscriptions.Subscribe(() => new HostTransferOverdueSubscriber(service));
         subscriptions.Subscribe(() => new HostOperationStartedSubscriber(service));
+        subscriptions.Subscribe(() => new HostApproachEndedSubscriber(service)); // 先回りで寄せた AGV を、配車が使えなくなった（段階2）
 
         // 交通整理から（AGV の警報）
         subscriptions.Subscribe(() => new HostAgvFaultedSubscriber(service));
@@ -90,6 +91,12 @@ internal sealed class HostOperationStartedSubscriber(HostWorkLinkService service
 {
     public Task HandleAsync(OperationStarted integrationEvent, CancellationToken cancellationToken) =>
         service.OnOperationStartedAsync(integrationEvent, cancellationToken);
+}
+
+internal sealed class HostApproachEndedSubscriber(HostWorkLinkService service) : IEventSubscriber<ApproachEnded>
+{
+    public Task HandleAsync(ApproachEnded integrationEvent, CancellationToken cancellationToken) =>
+        service.OnApproachEndedAsync(integrationEvent, cancellationToken);
 }
 
 internal sealed class HostAgvFaultedSubscriber(HostWorkLinkService service) : IEventSubscriber<AgvFaulted>
