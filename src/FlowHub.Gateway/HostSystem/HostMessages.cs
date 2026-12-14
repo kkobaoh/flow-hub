@@ -350,6 +350,8 @@ internal static class HostMessages
         HostWaitingReason.NoAgvForCarrier => "noAgvForCarrier",
         HostWaitingReason.NoAgvForSpecialTransfer => "noAgvForSpecialTransfer",
         HostWaitingReason.NoRoute => "noRoute",
+        HostWaitingReason.DestinationNotAccepting => "destinationNotAccepting",
+        HostWaitingReason.SourceNotFinished => "sourceNotFinished",
         _ => throw new ArgumentOutOfRangeException(nameof(waiting), waiting, "知らない、待っているわけです。"),
     };
 

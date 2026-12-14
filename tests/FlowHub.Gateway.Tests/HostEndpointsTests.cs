@@ -93,6 +93,19 @@ public sealed class HostEndpointsTests : IAsyncDisposable
     }
 
     [Theory]
+    [InlineData(HostWaitingReason.DestinationNotAccepting, "destinationNotAccepting")]
+    [InlineData(HostWaitingReason.SourceNotFinished, "sourceNotFinished")]
+    public async Task 段階2で装置の知らせを待っている頼みにもわけを添えて答える(HostWaitingReason waiting, string text)
+    {
+        var host = await StartAsync();
+        _link.Answer = new HostRequestAccepted(waiting);
+
+        using var response = await host.PostAsync("/host/works/transports", """{ "commandId": "C-1", "workId": "W-1", "destination": { "kind": "device", "serialNumber": "FR0001" } }""");
+
+        await HostEndpointHost.AssertJsonAsync(HttpStatusCode.OK, $$"""{ "result": "accepted", "waiting": "{{text}}" }""", response);
+    }
+
+    [Theory]
     [InlineData(HostRequestRefusal.CommandIdReused, "commandIdReused")]
     [InlineData(HostRequestRefusal.UnknownWorkWithoutSource, "unknownWorkWithoutSource")]
     [InlineData(HostRequestRefusal.SourceMismatch, "sourceMismatch")]
