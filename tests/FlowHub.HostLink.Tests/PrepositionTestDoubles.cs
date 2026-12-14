@@ -58,6 +58,14 @@ internal sealed class FakeApproaches : IAgvApproaches
 
     public List<ApproachId> Canceled { get; } = [];
 
+    /// <summary>頼まれたことの記録を消す（下ごしらえのあいだの寄せを、数えないため）。</summary>
+    public void Forget()
+    {
+        Estimates = 0;
+        Requests.Clear();
+        Canceled.Clear();
+    }
+
     public Task<ApproachEstimate> EstimateApproachAsync(ApproachOrder order, CancellationToken cancellationToken)
     {
         Estimates++;

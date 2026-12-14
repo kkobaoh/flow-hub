@@ -1,6 +1,7 @@
 using System.Globalization;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
 using FlowHub.Traffic.Contracts;
 using FlowHub.Works.Contracts;
 
@@ -34,25 +35,40 @@ internal abstract record HostApproachTravel
 }
 
 /// <summary>先回りの判断に使う、今の様子。</summary>
-/// <param name="ExpectedAt">加工が終わる見込みの時刻。</param>
-/// <param name="GiveUpAfter">見込みの時刻を、この時間過ぎても積む頼みが来なければ、やめる。</param>
+/// <param name="Basis">先回りのもと（加工が終わる見込みの時刻か、「加工が終わった」の知らせ）。</param>
+/// <param name="GiveUpAfter">もとの時刻（見込みの時刻か、加工が終わった時刻）を、この時間過ぎても積む頼みが来なければ、やめる。</param>
 /// <param name="RetryInterval">見直す間隔。</param>
 /// <param name="Approaching">もう寄せているか（寄せている途中か、寄せ終えた）。</param>
 /// <param name="NextCheckAt">まだ寄せていないとき、次に配車へ動く時間を聞く時刻（それまでは聞かない）。</param>
 /// <param name="PickupRequested">その装置から積む上位の頼みが、もうあるか（待たせているものも）。</param>
-/// <param name="Finished">そのワークの「加工が終わった」が、もう来たか。</param>
 /// <param name="Running">運転状態がスタートか。</param>
 internal sealed record HostPrepositionFacts(
     DateTimeOffset Now,
-    DateTimeOffset ExpectedAt,
+    HostPrepositionBasis Basis,
     TimeSpan GiveUpAfter,
     TimeSpan RetryInterval,
     bool Approaching,
     DateTimeOffset NextCheckAt,
     bool PickupRequested,
-    bool Finished,
     bool Running,
     HostApproachTravel Travel);
+
+/// <summary>「加工が終わった」の知らせを初めて受けたときの、その装置の様子。</summary>
+/// <param name="PickupRequested">その装置から積む上位の頼みが、もうあるか（待たせているものも）。</param>
+/// <param name="Running">運転状態がスタートか。</param>
+/// <param name="Approaching">その装置に、もう先回りの AGV がいるか（寄せている途中か、寄せ終えた。どのワークのためでも）。</param>
+/// <param name="Barred">その加工の先回りを、やり直さないわけでやめていたか（運転の停止、どかされた、寄せる先を選べない、寄せておく頼みに失敗した）。</param>
+internal sealed record HostFinishedFacts(bool PickupRequested, bool Running, bool Approaching, bool Barred);
+
+/// <summary>「加工が終わった」の知らせを受けたときの判断（わけを添える）。</summary>
+internal abstract record HostFinishedDecision(string Why)
+{
+    /// <summary>その場で寄せる（加工が終わった知らせをもとにした先回りを予定する）。</summary>
+    public sealed record Approach(string Why) : HostFinishedDecision(Why);
+
+    /// <summary>寄せない（今の先回りがあれば、そのまま）。</summary>
+    public sealed record Leave(string Why) : HostFinishedDecision(Why);
+}
 
 /// <summary>先回りを終えるわけ。</summary>
 internal enum HostPrepositionEndReason
@@ -63,14 +79,14 @@ internal enum HostPrepositionEndReason
     /// <summary>運転状態が停止（スタートしても、やり直さない）。</summary>
     OperationStopped,
 
-    /// <summary>見込みの時刻を、決まった時間過ぎても、積む頼みが来なかった。</summary>
+    /// <summary>もとの時刻（見込みの時刻か、加工が終わった時刻）を、決まった時間過ぎても、積む頼みが来なかった。</summary>
     GaveUp,
 
-    /// <summary>寄せる前に、加工が終わった（見込みより早かった）。</summary>
-    FinishedBeforeApproach,
-
-    /// <summary>見込みの時刻までに、寄せられなかった。</summary>
+    /// <summary>見込みの時刻までに、寄せられなかった（見積もりで寄せるとき）。</summary>
     ExpectedTimePassed,
+
+    /// <summary>やめる時刻までに、寄せられなかった（「加工が終わった」の知らせで寄せるとき）。</summary>
+    GiveUpTimePassed,
 
     /// <summary>寄せる先を選べない。</summary>
     NoSpot,
@@ -115,10 +131,9 @@ internal abstract record HostPrepositionStage
 }
 
 /// <summary>先回りの予定（1つの装置に1つ。メモリーにだけ持ち、再起動したら残らない）。</summary>
-/// <param name="Work">加工が終わるのを待っているワーク。</param>
-/// <param name="ExpectedAt">加工が終わる見込みの時刻。</param>
-/// <param name="Finished">「加工が終わった」が、もう来たか。</param>
-internal sealed record HostPrepositionPlan(DeviceSerialNumber Device, WorkId Work, DateTimeOffset ExpectedAt, HostPrepositionStage Stage, bool Finished);
+/// <param name="Work">加工が終わるのを待っている（か、加工が終わって取りに来るのを待っている）ワーク。</param>
+/// <param name="Basis">先回りのもと（加工が終わる見込みの時刻か、「加工が終わった」の知らせ）。</param>
+internal sealed record HostPrepositionPlan(DeviceSerialNumber Device, WorkId Work, HostPrepositionBasis Basis, HostPrepositionStage Stage);
 
 /// <summary>
 /// 先回りの判断（docs/domain.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。副作用のない計算。
@@ -126,6 +141,59 @@ internal sealed record HostPrepositionPlan(DeviceSerialNumber Device, WorkId Wor
 /// </summary>
 internal static class HostPrepositionRules
 {
+    /// <summary>
+    /// やめる時刻：見積もりで寄せたら、見込みの時刻から決まった時間。「加工が終わった」の知らせで寄せたら、加工が終わった時刻から決まった時間。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない、先回りのもとのとき。</exception>
+    public static DateTimeOffset GiveUpAt(HostPrepositionBasis basis, TimeSpan giveUpAfter) => basis switch
+    {
+        HostPrepositionForecast { ExpectedAt: var expectedAt } => expectedAt + giveUpAfter,
+        HostPrepositionFinished { FinishedAt: var finishedAt } => finishedAt + giveUpAfter,
+        _ => throw new ArgumentOutOfRangeException(nameof(basis), basis, "知らない、先回りのもとです。"),
+    };
+
+    /// <summary>
+    /// 寄せ始められるのは、この時刻より前（ちょうどこの時刻からあとは、寄せない）：見積もりで寄せるなら見込みの時刻、
+    /// 「加工が終わった」の知らせで寄せるなら、やめる時刻。
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない、先回りのもとのとき。</exception>
+    public static DateTimeOffset ApproachLimit(HostPrepositionBasis basis, TimeSpan giveUpAfter) => basis switch
+    {
+        HostPrepositionForecast { ExpectedAt: var expectedAt } => expectedAt,
+        HostPrepositionFinished => GiveUpAt(basis, giveUpAfter),
+        _ => throw new ArgumentOutOfRangeException(nameof(basis), basis, "知らない、先回りのもとです。"),
+    };
+
+    /// <summary>
+    /// 「加工が終わった」の知らせを初めて受けたとき、その場で寄せるか：その装置から積む上位の頼みがまだなく、先回りの AGV もいなければ、寄せる
+    /// （見込みより早く終わって、まだ寄せていなかったとき。実績が足りなくて見積もれない装置）。
+    /// </summary>
+    public static HostFinishedDecision DecideOnFinished(HostFinishedFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        if (facts.PickupRequested)
+        {
+            return new HostFinishedDecision.Leave("加工が終わりましたが、その装置から積む頼みがもうあるので、寄せません。");
+        }
+
+        if (facts.Approaching)
+        {
+            return new HostFinishedDecision.Leave("加工が終わりました。その装置には、もう先回りの AGV がいるので、そのまま、積む頼みを待ちます。");
+        }
+
+        if (!facts.Running)
+        {
+            return new HostFinishedDecision.Leave("加工が終わりましたが、運転状態が停止なので、寄せません（スタートしても、やり直しません）。");
+        }
+
+        if (facts.Barred)
+        {
+            return new HostFinishedDecision.Leave("加工が終わりましたが、この加工の先回りは、もうやめているので、寄せません（やり直しません）。");
+        }
+
+        return new HostFinishedDecision.Approach("加工が終わった知らせを受けました。その装置から積む頼みがまだなく、先回りの AGV もいないので、すぐ、空の AGV を寄せます。");
+    }
+
     public static HostPrepositionDecision Decide(HostPrepositionFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -139,24 +207,27 @@ internal static class HostPrepositionRules
             return new HostPrepositionDecision.End(HostPrepositionEndReason.OperationStopped, "運転状態が停止なので、先回りをやめます（スタートしても、やり直しません）。");
         }
 
+        var byForecast = facts.Basis is HostPrepositionForecast;
         if (facts.Approaching)
         {
-            var giveUpAt = facts.ExpectedAt + facts.GiveUpAfter;
+            var giveUpAt = GiveUpAt(facts.Basis, facts.GiveUpAfter);
             return facts.Now >= giveUpAt
                 ? new HostPrepositionDecision.End(
                     HostPrepositionEndReason.GaveUp,
-                    string.Create(CultureInfo.InvariantCulture, $"加工が終わる見込みの時刻を {facts.GiveUpAfter.TotalSeconds:0} 秒過ぎても、その装置から積む頼みが来ないので、先回りをやめます。"))
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{(byForecast ? "加工が終わる見込みの時刻" : "加工が終わった時刻")}を {facts.GiveUpAfter.TotalSeconds:0} 秒過ぎても、その装置から積む頼みが来ないので、先回りをやめます。"))
                 : new HostPrepositionDecision.Hold(giveUpAt, "寄せた AGV で、その装置から積む頼みを待ちます。");
         }
 
-        if (facts.Finished)
+        var limit = ApproachLimit(facts.Basis, facts.GiveUpAfter);
+        if (facts.Now >= limit)
         {
-            return new HostPrepositionDecision.End(HostPrepositionEndReason.FinishedBeforeApproach, "寄せる前に加工が終わったので、寄せません（見込みより早く終わりました）。");
-        }
-
-        if (facts.Now >= facts.ExpectedAt)
-        {
-            return new HostPrepositionDecision.End(HostPrepositionEndReason.ExpectedTimePassed, "加工が終わる見込みの時刻までに寄せられなかったので、先回りしません。");
+            return byForecast
+                ? new HostPrepositionDecision.End(HostPrepositionEndReason.ExpectedTimePassed, "加工が終わる見込みの時刻までに寄せられなかったので、先回りしません。")
+                : new HostPrepositionDecision.End(
+                    HostPrepositionEndReason.GiveUpTimePassed,
+                    string.Create(CultureInfo.InvariantCulture, $"加工が終わった時刻から {facts.GiveUpAfter.TotalSeconds:0} 秒のあいだに寄せられなかったので、寄せません。"));
         }
 
         if (facts.Now < facts.NextCheckAt)
@@ -164,8 +235,8 @@ internal static class HostPrepositionRules
             return new HostPrepositionDecision.Hold(facts.NextCheckAt, "次に見直す時刻まで待ちます。");
         }
 
-        // 見込みの時刻より先へは延ばさない（その時刻に、あきらめる）
-        var retryAt = Earlier(facts.Now + facts.RetryInterval, facts.ExpectedAt);
+        // 寄せ始められる時刻より先へは延ばさない（その時刻に、あきらめる）
+        var retryAt = Earlier(facts.Now + facts.RetryInterval, limit);
         switch (facts.Travel)
         {
             case HostApproachTravel.Unasked:
@@ -173,12 +244,21 @@ internal static class HostPrepositionRules
             case HostApproachTravel.SpotMissing:
                 return new HostPrepositionDecision.End(HostPrepositionEndReason.NoSpot, "装置の受け渡しパネルの手前のパネルを選べないので、先回りしません。");
             case HostApproachTravel.NoFreeAgv:
-                return new HostPrepositionDecision.Hold(retryAt, "寄せられる空の AGV がいないので、寄せません（見込みの時刻までは、見直します）。", WaitingForAgv: true);
+                return new HostPrepositionDecision.Hold(
+                    retryAt,
+                    byForecast ? "寄せられる空の AGV がいないので、寄せません（見込みの時刻までは、見直します）。" : "寄せられる空の AGV がいないので、寄せません（やめる時刻までは、見直します）。",
+                    WaitingForAgv: true);
             case HostApproachTravel.Known { Duration: var travel }:
-                var startAt = facts.ExpectedAt - travel;
+                if (facts.Basis is not HostPrepositionForecast { ExpectedAt: var expectedAt })
+                {
+                    return new HostPrepositionDecision.Approach(
+                        string.Create(CultureInfo.InvariantCulture, $"加工が終わった知らせを受けているので、動く時間（{travel.TotalSeconds:0} 秒）を待たずに、寄せ始めます。"));
+                }
+
+                var startAt = expectedAt - travel;
                 return facts.Now >= startAt
                     ? new HostPrepositionDecision.Approach(
-                        string.Create(CultureInfo.InvariantCulture, $"加工が終わる見込みの時刻まで {(facts.ExpectedAt - facts.Now).TotalSeconds:0} 秒、AGV が動く時間は {travel.TotalSeconds:0} 秒なので、寄せ始めます。"))
+                        string.Create(CultureInfo.InvariantCulture, $"加工が終わる見込みの時刻まで {(expectedAt - facts.Now).TotalSeconds:0} 秒、AGV が動く時間は {travel.TotalSeconds:0} 秒なので、寄せ始めます。"))
                     : new HostPrepositionDecision.Hold(
                         Earlier(startAt, retryAt),
                         string.Create(CultureInfo.InvariantCulture, $"AGV が動く時間は {travel.TotalSeconds:0} 秒なので、見込みの時刻の {travel.TotalSeconds:0} 秒前に寄せ始めます。"));

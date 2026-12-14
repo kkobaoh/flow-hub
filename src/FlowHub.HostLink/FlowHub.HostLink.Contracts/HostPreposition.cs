@@ -132,11 +132,46 @@ public sealed record HostPickupWaitSummary(int TodayCount, TimeSpan TodayAverage
 /// <summary>装置ごとの、加工が終わる見込みと、待ち時間の実績（見える化）。</summary>
 public sealed record HostDeviceTiming(DeviceSerialNumber Device, HostFinishForecast Forecast, HostPickupWaitSummary Waits);
 
+/// <summary>
+/// 先回りのもと：何をきっかけに寄せるか。見積もった見込みの時刻か、「加工が終わった」の知らせ
+/// （見込みより早く終わって、まだ寄せていなかったときと、実績が足りなくて見積もれない装置）。
+/// </summary>
+public abstract record HostPrepositionBasis
+{
+    private protected HostPrepositionBasis()
+    {
+    }
+
+    /// <summary>加工が終わる見込みの時刻をもとに、その前に寄せる。</summary>
+    public static HostPrepositionBasis Forecast(DateTimeOffset expectedAt) => new HostPrepositionForecast(expectedAt);
+
+    /// <summary>「加工が終わった」の知らせをもとに、その場で寄せる。</summary>
+    public static HostPrepositionBasis Finished(DateTimeOffset finishedAt) => new HostPrepositionFinished(finishedAt);
+}
+
+/// <summary>加工が終わる見込みの時刻をもとにした先回り（見積もりなので、外れることがある）。</summary>
+public sealed record HostPrepositionForecast : HostPrepositionBasis
+{
+    internal HostPrepositionForecast(DateTimeOffset expectedAt) => ExpectedAt = expectedAt;
+
+    /// <summary>加工が終わる見込みの時刻。</summary>
+    public DateTimeOffset ExpectedAt { get; }
+}
+
+/// <summary>「加工が終わった」の知らせをもとにした先回り。</summary>
+public sealed record HostPrepositionFinished : HostPrepositionBasis
+{
+    internal HostPrepositionFinished(DateTimeOffset finishedAt) => FinishedAt = finishedAt;
+
+    /// <summary>「加工が終わった」の知らせを受けた時刻。</summary>
+    public DateTimeOffset FinishedAt { get; }
+}
+
 /// <summary>先回りで寄せている AGV（寄せている途中か、寄せ終えたもの）。</summary>
 /// <param name="Device">どの装置のためか。</param>
-/// <param name="Work">加工が終わるのを待っているワーク。</param>
-/// <param name="ExpectedAt">加工が終わる見込みの時刻。</param>
-public sealed record HostPrepositionedAgv(DeviceSerialNumber Device, AgvSerialNumber Agv, WorkId Work, DateTimeOffset ExpectedAt);
+/// <param name="Work">加工が終わるのを待っている（か、加工が終わって取りに来るのを待っている）ワーク。</param>
+/// <param name="Basis">先回りのもと（見込みの時刻か、「加工が終わった」の知らせ）。</param>
+public sealed record HostPrepositionedAgv(DeviceSerialNumber Device, AgvSerialNumber Agv, WorkId Work, HostPrepositionBasis Basis);
 
 /// <summary>見える化に出す、時間の実績と先回り（コネクテッド）。</summary>
 public sealed record HostTimingWatch
@@ -166,10 +201,10 @@ public sealed record HostTimingWatch
 /// <summary>先回りの進み具合（ログに残す）。</summary>
 public enum HostPrepositionStep
 {
-    /// <summary>終わる時刻を見積もって、先回りを予定した。</summary>
+    /// <summary>先回りを予定した（終わる時刻を見積もった。または、「加工が終わった」の知らせで、すぐ寄せることにした）。</summary>
     Planned,
 
-    /// <summary>先回りしない（実績が足りない、など）。</summary>
+    /// <summary>先回りしない（実績が足りないので見積もらない。「加工が終わった」が来たが、寄せない）。</summary>
     NotPlanned,
 
     /// <summary>空の AGV を寄せ始めた。</summary>

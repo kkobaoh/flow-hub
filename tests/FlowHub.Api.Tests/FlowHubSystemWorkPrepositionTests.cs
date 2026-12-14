@@ -80,7 +80,9 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     }
 
     /// <summary>コネクテッドで起動する（上位は仮の上位。仮の装置の加工の時間は 0.8 秒）。</summary>
-    private async Task<FlowHubSystem> StartConnectedAsync(string giveUpAfter = "00:05:00")
+    /// <param name="processingDelay">仮の装置の加工の時間。</param>
+    /// <param name="timeProvider">時計（既定は、本物）。</param>
+    private async Task<FlowHubSystem> StartConnectedAsync(string giveUpAfter = "00:05:00", string processingDelay = "00:00:00.800", TimeProvider? timeProvider = null)
     {
         var configuration = new ConfigurationManager();
         configuration["Database:Provider"] = "Sqlite";
@@ -89,11 +91,21 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         configuration["HostLink:WorkMode"] = "Connected";
         configuration["HostLink:PrepositionGiveUpAfter"] = giveUpAfter;
         configuration["Simulator:DeviceTransferDelay"] = "00:00:00.050";
-        configuration["Simulator:WorkProcessingDelay"] = "00:00:00.800";
+        configuration["Simulator:WorkProcessingDelay"] = processingDelay;
         configuration["Simulator:UseHost"] = "true";
         configuration["Traffic:AgvEndpoints:CommandWait"] = "00:00:00.300";
-        _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), TimeProvider.System, _loggerFactory, Token);
+        _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), timeProvider ?? TimeProvider.System, _loggerFactory, Token);
         return _system;
+    }
+
+    /// <summary>進められる時計：タイマーは本物のまま、今の時刻だけを先へ飛ばせる（加工の時間の実績を、待たずに長くするため）。</summary>
+    private sealed class SkippingTimeProvider : TimeProvider
+    {
+        private long _skippedTicks;
+
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _skippedTicks));
+
+        public void Skip(TimeSpan time) => Interlocked.Add(ref _skippedTicks, time.Ticks);
     }
 
     private static WorkHostLinkPart.Linked LinkedOf(FlowHubSystem system) => Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink);
@@ -203,7 +215,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         Assert.Equal(A, system.Traffic.GetAgv(Agv1).RoutePanels[^1]); // 交通整理が、A までの経路を持った（予約できた区間だけを渡す）
         Assert.True(Logged("AA0001", "W-4", "Planned", "真ん中の値"));
         Assert.True(Logged("AA0001", "W-4", "Approaching", "AG0001"));
-        Assert.Equal(3, _logs.Entries.Count(e => e.Message.Contains("NotPlanned", StringComparison.Ordinal))); // 実績が足りないあいだは、先回りしなかった
+        Assert.Equal(3, _logs.Entries.Count(e => e.Message.Contains("NotPlanned", StringComparison.Ordinal) && e.Message.Contains("足りない", StringComparison.Ordinal))); // 実績が足りないあいだは、見積もらなかった
 
         // 加工が終わって、上位の頼みが来たら、ふつうの割り当てで、近くにいる AG0001 が選ばれる。先回りは役目を終える
         Assert.True(await TestWait.EventuallyAsync(() => DeviceOf(system).Finished.Contains("W-4")), "W-4 の加工が終わりません。");
@@ -228,7 +240,7 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await StartNextAfterAsync(system, runs: 3);
 
         Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 1), "先回りで AGV を寄せていません。");
-        var expected = WatchOf(system).Prepositions.Single().ExpectedFinishAt;
+        var expected = Assert.NotNull(WatchOf(system).Prepositions.Single().ExpectedFinishAt);
         Assert.InRange(expected, before, DateTimeOffset.UtcNow.AddSeconds(5));
 
         // 上位の頼みが来ないまま、見込みの時刻を 1 秒過ぎたら、配車の寄せておく頼みを取りやめる（AGV は、ふつうの空きに戻る）
@@ -239,18 +251,101 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     }
 
     [Fact]
-    public async Task 実績が3回に足りない装置は終わる見込みを出さず寄せない()
+    public async Task 実績が3回に足りない装置は終わる見込みを出さず加工が終わった知らせをきっかけに寄せる()
     {
         await SeedSiteAsync();
         var system = await StartConnectedAsync();
 
         var w3 = await StartNextAfterAsync(system, runs: 2);
 
+        // 見積もれないので、見込みは出さない。「加工が終わった」が来たら、空の AG0001 を、装置の受け渡しパネルの手前のパネル A へ寄せる
         Assert.Null(DeviceOf(system).ExpectedFinishAt);
-        Assert.True(await TestWait.EventuallyAsync(() => DeviceOf(system).Finished.Contains(w3.Value)), "W-3 の加工が終わりません。");
-        Assert.Empty(WatchOf(system).Prepositions);
-        Assert.Empty(system.Traffic.GetAgv(Agv1).RoutePanels); // AGV は動かしていない
+        Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 1), "加工が終わったのに、AGV を寄せていません。");
+        var preposition = WatchOf(system).Prepositions.Single();
+        Assert.Equal(("AA0001", "AG0001", "W-3"), (preposition.DeviceSerialNumber, preposition.Agv, preposition.WorkId));
+        Assert.Null(preposition.ExpectedFinishAt);
+        Assert.NotNull(preposition.FinishedAt);
+        Assert.Contains(w3.Value, DeviceOf(system).Finished);
+        Assert.Empty(system.Dispatching.ListAssignments()); // 積み込みは、まだ頼まない
+        Assert.Equal(A, system.Traffic.GetAgv(Agv1).RoutePanels[^1]);
         Assert.True(Logged("AA0001", "W-3", "NotPlanned", "2 回"));
+        Assert.True(Logged("AA0001", "W-3", "Planned", "加工が終わった知らせ"));
+        Assert.True(Logged("AA0001", "W-3", "Approaching", "AG0001"));
+
+        // 上位の頼みが来たら、ふつうの割り当てで、近くにいる AG0001 が選ばれる。先回りは役目を終える
+        var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-3"), w3, WorkAcceptor.Loader(Ld1)), Token);
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), answer);
+        await system.AfterWorkAsync(Token);
+
+        var assignment = Assert.Single(system.Dispatching.ListAssignments());
+        Assert.Equal((Agv1, TripOf(system, w3)), (assignment.Agv, assignment.Transport));
+        Assert.Empty(WatchOf(system).Prepositions);
+        Assert.True(Logged("AA0001", "W-3", "Ended", "Served"));
+    }
+
+    [Fact]
+    public async Task 見込みより早く加工が終わってまだ寄せていなかったらその場で寄せる()
+    {
+        await SeedSiteAsync();
+        var time = new SkippingTimeProvider();
+        var system = await StartConnectedAsync(processingDelay: "01:00:00", timeProvider: time); // 仮の装置は「加工が終わった」を知らせない（テストが、装置の代わりに知らせる）
+        var signals = system.WorkHostLink.EquipmentSignalsTo(system.WorkLedger);
+
+        // 実績を3回ためる（どれも、10 分あまり。時計を飛ばして、待たずに済ませる）
+        for (var i = 1; i <= 3; i++)
+        {
+            var work = new WorkId($"W-{i}");
+            await UnloadAtDeviceAsync(system, work);
+            time.Skip(TimeSpan.FromMinutes(10));
+            await signals.ReportProcessingFinishedAsync(Aa1, work, Token);
+            await system.AfterWorkAsync(Token);
+            Assert.Equal(HostTakenOutResult.Removed, await LinkedOf(system).SimulatedHost.ReportTakenOutAsync(work, Token));
+            await signals.ReportDeviceAcceptingAsync(Aa1, Token);
+            await system.AfterWorkAsync(Token);
+        }
+
+        // 4回めの加工：見込みは 10 分あまり先なので、まだ寄せない
+        await ReadyAgvAndStartAsync(system);
+        var w4 = new WorkId("W-4");
+        await UnloadAtDeviceAsync(system, w4);
+        var expected = Assert.NotNull(DeviceOf(system).ExpectedFinishAt);
+        Assert.True(expected > time.GetUtcNow().AddMinutes(9), $"見込みが近すぎます（{expected}）。");
+        Assert.Empty(WatchOf(system).Prepositions);
+        Assert.Empty(system.Traffic.GetAgv(Agv1).RoutePanels);
+
+        // 見込みより早く「加工が終わった」が来た：その場で寄せる（積む頼みは、まだない）
+        await signals.ReportProcessingFinishedAsync(Aa1, w4, Token);
+        await system.AfterWorkAsync(Token);
+
+        Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 1), "見込みより早く終わったのに、AGV を寄せていません。");
+        var preposition = WatchOf(system).Prepositions.Single();
+        Assert.Equal(("AA0001", "AG0001", "W-4"), (preposition.DeviceSerialNumber, preposition.Agv, preposition.WorkId));
+        Assert.Null(preposition.ExpectedFinishAt);
+        Assert.NotNull(preposition.FinishedAt);
+        Assert.Empty(system.Dispatching.ListAssignments());
+        Assert.Equal(A, system.Traffic.GetAgv(Agv1).RoutePanels[^1]);
+        Assert.True(Logged("AA0001", "W-4", "Planned", "真ん中の値"));
+        Assert.True(Logged("AA0001", "W-4", "Planned", "加工が終わった知らせ"));
+        Assert.True(Logged("AA0001", "W-4", "Approaching", "AG0001"));
+    }
+
+    [Fact]
+    public async Task 加工が終わったときその装置から積む頼みがもうあれば寄せない()
+    {
+        await SeedSiteAsync();
+        var system = await StartConnectedAsync(processingDelay: "00:00:03");
+
+        var w1 = await StartNextAfterAsync(system, runs: 0);
+
+        // 加工が終わる前に、上位が、その装置から積む頼みを出した（終わるまで待たせる）
+        var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-1"), w1, WorkAcceptor.Loader(Ld1)), Token);
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.SourceNotFinished), answer);
+
+        // 加工が終わったら、待たせていた頼みを配車へ頼む。積む頼みがもうあるので、先回りでは寄せない
+        Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListAssignments().Count == 1), "待たせていた頼みが、割り当たりません。");
+        await system.AfterWorkAsync(Token);
+        Assert.Empty(WatchOf(system).Prepositions);
+        Assert.True(Logged("AA0001", "W-1", "NotPlanned", "積む頼みがもうある"));
         Assert.DoesNotContain(_logs.Entries, e => e.Message.Contains("Approaching", StringComparison.Ordinal));
     }
 

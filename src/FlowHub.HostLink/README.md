@@ -107,7 +107,8 @@ flowchart LR
         U17(["装置とローダーの様子と、<br/>待たせている頼みを答える（画面の見える化）"])
         U18(["加工の時間と、取りに来るまで<br/>待った時間を、実績に数えて残す（コネクテッド）"])
         U19(["加工が終わる時刻を見積もり、その前に、<br/>配車へ空の AGV を寄せておくよう頼む（コネクテッド）"])
-        U20(["積む頼みが来たら先回りを終え、<br/>見込みを決まった時間過ぎたら、やめる（コネクテッド）"])
+        U20(["積む頼みが来たら先回りを終え、<br/>見込み（か、加工が終わった時刻）を<br/>決まった時間過ぎたら、やめる（コネクテッド）"])
+        U22(["「加工が終わった」が来たとき、積む頼みも<br/>先回りの AGV もなければ、その場で<br/>配車へ寄せておくよう頼む（コネクテッド）"])
         U21(["加工が終わる見込み、待ち時間の実績、<br/>先回りで寄せている AGV を答える（画面の見える化）"])
     end
 
@@ -115,6 +116,8 @@ flowchart LR
     U14 -.include.-> U18
     U8 -.include.-> U18
     U18 -.extend.-> U19
+    U14 -.extend.-> U22
+    PrepositionTimer --> U22
     PrepositionTimer --> U19
     PrepositionTimer --> U20
     U1 -.include.-> U20
@@ -168,6 +171,7 @@ flowchart LR
   - 実績が 3回以上ある装置では、降ろし終えたときに、終わる見込みの時刻（始まり ＋ 直近の真ん中の値）を決めて、先回りを予定します（1つの装置に1つ。メモリーにだけ持ち、再起動したら、やり直しません）。
   - 予定は、窓口のロックを取る入り口の後始末（`LockedAsync`）で、毎回見直します。次に見直す時刻には、タイマーを1本だけ掛けます（掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てます）。
   - 配車に、いま頼めば寄せる AGV が動く時間を聞き（`IAgvApproaches.EstimateApproachAsync`）、見込みの時刻からその時間ぶん前になったら、寄せておく頼みを出します（`RequestApproachAsync`）。寄せられる AGV がいなければ、見込みの時刻までは 10秒ごとに見直します。
+  - **「加工が終わった」の知らせでも寄せます**（2026-12-15）。初めて受けたとき、その装置から積む上位の頼みがまだなく、先回りの AGV もいなければ、動く時間を待たずに、その場で寄せることにします（判断は `HostPrepositionRules.DecideOnFinished`）。見込みより早く終わって、まだ寄せていなかったときと、実績が 3回に足りなくて見積もれない装置です。先回りの予定のもと（`HostPrepositionBasis`）が、見込み（`HostPrepositionForecast`）ではなく、加工が終わった知らせ（`HostPrepositionFinished`）になり、やめる時刻は、加工が終わった時刻から決まった時間です（寄せられる AGV がいなければ、その時刻まで 10秒ごとに見直します）。運転の停止・どかされた・寄せる先を選べない・寄せておく頼みに失敗した、でやめた加工には、知らせが来ても寄せません。
   - その装置から積む上位の頼み（まだ積み終えていないもの。待たせているものも）があれば、先回りは役目を終えます。見込みの時刻を決まった時間（`HostPrepositionSettings.GiveUpAfter`）過ぎても来なければ、やめます。運転が停止になったとき、ワークが手直しや取り除きで装置を離れたときも、やめます。終えるときに、配車の寄せておく頼みを取りやめます（`CancelApproachAsync`）。
   - 配車が、寄せた AGV を搬送に譲った・充電に向かわせた・使えなくなったとき（`ApproachEnded`）は、見込みの時刻までは、寄せ直します。どかされたとき・運転の停止のときは、やめます。
   - 判断のわけは、イベント（`HostPrepositionChanged`）に添え、組み立てがログに残します。
@@ -269,13 +273,19 @@ classDiagram
         <<先回りの予定。1つの装置に1つ>>
         DeviceSerialNumber Device
         WorkId Work
-        DateTimeOffset ExpectedAt 加工が終わる見込み
+        HostPrepositionBasis Basis もと（見込みの時刻か、加工が終わった知らせ）
         HostPrepositionStage Stage まだ寄せていない・寄せている（AGV）
-        bool Finished 加工が終わったが来たか
+    }
+    class HostPrepositionBasis {
+        <<abstract。先回りのもと>>
+        HostPrepositionForecast 加工が終わる見込みの時刻
+        HostPrepositionFinished 加工が終わった知らせを受けた時刻
     }
     class HostPrepositionRules {
         <<判断。コネクテッド>>
         Decide(facts) 寄せる・待つ・やめる
+        DecideOnFinished(facts) 加工が終わった知らせで、寄せる・寄せない
+        GiveUpAt(basis) やめる時刻
     }
     class HostPrepositionDecision {
         <<abstract>>
@@ -350,6 +360,7 @@ classDiagram
     HostProcessBook --> HostPickupWait : 装置ごと
     HostProcessBook ..> HostProcessEstimate : 見積もる
     HostPrepositionRules ..> HostPrepositionPlan : 予定を判断する
+    HostPrepositionPlan --> HostPrepositionBasis
     HostPrepositionRules ..> HostPrepositionDecision : 判断
     HostPrepositionPlan ..> HostProcessBook : 見込みは、始まり ＋ 見積もり
     HostReportQueue --> HostReport : 連番の順
@@ -440,8 +451,8 @@ classDiagram
   - `HostHoldRulesTests.cs`：コネクテッドの、知らせの覚え（重なった知らせ、使い切る、忘れる）と、待たせるか配車へ頼むかの判断の表（知らせを受けていない装置、ローダー、搬送元と搬送先、先に運ぶ順、わけ）
   - `HostWorkLinkConnectedTests.cs`：コネクテッドの窓口（待たせる、知らせが来たら配車へ頼む、取りやめ、同じコマンド ID、運転の停止、押さえた知らせを手放す、知らせの重なりと遅れ、ローダーの知らせ、再起動、スタンダードでは受けない）
   - `HostProcessBookTests.cs`：コネクテッドの、時間の実績（加工の時間の数え方と直近 5回、真ん中の値、3回に足りなければ見積もらない、待ち時間の数え方とまとめ、今日の始まり）
-  - `HostPrepositionRulesTests.cs`：コネクテッドの、先回りの判断の表（寄せ始める時刻、寄せられる AGV がいない、積む頼みがある、運転の停止、やめる時刻、加工が早く終わった、わけ）
-  - `HostWorkLinkPrepositionTests.cs`：コネクテッドの窓口の先回り（実績が 3回たまるまで先回りしない、見込みの前に寄せる、頼みが来たら終える、5分過ぎたらやめる、寄せ直し、運転の停止、取り除き、失敗、待ち時間の実績、再起動、スタンダードでは持たない。配車の寄せておく頼みは代わり `FakeApproaches`）
+  - `HostPrepositionRulesTests.cs`：コネクテッドの、先回りの判断の表（寄せ始める時刻、寄せられる AGV がいない、積む頼みがある、運転の停止、やめる時刻、「加工が終わった」の知らせで寄せるか・寄せたあとのやめる時刻、わけ）
+  - `HostWorkLinkPrepositionTests.cs`：コネクテッドの窓口の先回り（実績が 3回たまるまでは「加工が終わった」の知らせで寄せる、見込みより早く終わったらその場で寄せる、積む頼みがもうあれば寄せない、見込みの前に寄せる、頼みが来たら終える、5分過ぎたらやめる、寄せ直し、運転の停止、取り除き、失敗、待ち時間の実績、再起動、スタンダードでは持たない。配車の寄せておく頼みは代わり `FakeApproaches`）
   - `HostLinkDatabaseTests.cs`：受けた頼み（配車へ頼んでいないものも）と報告、装置とローダーの知らせの覚え、時間の実績を DB（SQLite）に残して読み直す
 - 流し方：`dotnet test --project tests/FlowHub.HostLink.Tests`
 - 設定を読むことと、組み立てのテストは、組み立ての側（`tests/FlowHub.Api.Tests` の `HostLinkModeSettingTests.cs`、`HostConnectionSettingTests.cs`、`FlowHubSystemHostLinkTests.cs`、`FlowHubSystemWorkStandardTests.cs`、`FlowHubSystemWorkConnectedTests.cs`、`FlowHubSystemWorkPrepositionTests.cs`）にあります。通信の形のテストは `tests/FlowHub.Gateway.Tests`（`HostEndpointsTests.cs`、`HttpHostReportSinkTests.cs`）、仮の上位のテストは `tests/FlowHub.Simulator.Tests/HostSimulatorTests.cs` です。PostgreSQL での確かめは `tests/FlowHub.IntegrationTests/HostLinkDatabaseTests.cs` です。

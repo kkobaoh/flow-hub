@@ -56,14 +56,21 @@ internal sealed record WorkWatchSnapshot(
 /// <summary>先回りで寄せている AGV（寄せている途中か、寄せ終えたもの）。</summary>
 /// <param name="DeviceSerialNumber">どの装置のためか。</param>
 /// <param name="Agv">寄せている AGV のシリアルナンバー。</param>
-/// <param name="WorkId">加工が終わるのを待っているワークの ID。</param>
-/// <param name="ExpectedFinishAt">加工が終わる見込みの時刻。</param>
-internal sealed record WatchedPrepositionWire(string DeviceSerialNumber, string Agv, string WorkId, DateTimeOffset ExpectedFinishAt)
+/// <param name="WorkId">加工が終わるのを待っている（か、加工が終わって取りに来るのを待っている）ワークの ID。</param>
+/// <param name="ExpectedFinishAt">加工が終わる見込みの時刻（見積もりで寄せたとき）。「加工が終わった」の知らせで寄せたときは null。</param>
+/// <param name="FinishedAt">「加工が終わった」の知らせを受けた時刻（その知らせで寄せたとき）。見積もりで寄せたときは null。</param>
+internal sealed record WatchedPrepositionWire(string DeviceSerialNumber, string Agv, string WorkId, DateTimeOffset? ExpectedFinishAt, DateTimeOffset? FinishedAt)
 {
+    /// <exception cref="ArgumentOutOfRangeException">知らない、先回りのもとのとき。</exception>
     public static WatchedPrepositionWire From(HostPrepositionedAgv preposition)
     {
         ArgumentNullException.ThrowIfNull(preposition);
-        return new(preposition.Device.Value, preposition.Agv.Value, preposition.Work.Value, preposition.ExpectedAt);
+        return preposition.Basis switch
+        {
+            HostPrepositionForecast { ExpectedAt: var expectedAt } => new(preposition.Device.Value, preposition.Agv.Value, preposition.Work.Value, expectedAt, null),
+            HostPrepositionFinished { FinishedAt: var finishedAt } => new(preposition.Device.Value, preposition.Agv.Value, preposition.Work.Value, null, finishedAt),
+            var other => throw new ArgumentOutOfRangeException(nameof(preposition), other, "知らない、先回りのもとです。"),
+        };
     }
 }
 

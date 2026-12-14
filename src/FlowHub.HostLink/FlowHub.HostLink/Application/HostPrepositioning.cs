@@ -63,6 +63,12 @@ internal sealed class HostPrepositioning(
     /// <summary>もう先回りを予定した（終えた）加工。同じ加工に、2度は先回りしない。</summary>
     private readonly HashSet<(DeviceSerialNumber Device, WorkId Work)> _planned = [];
 
+    /// <summary>
+    /// 先回りを、やり直さないわけでやめた加工（運転の停止、どかされた、寄せる先を選べない、寄せておく頼みに失敗した。停止のあいだに始まった加工も）。
+    /// 「加工が終わった」の知らせが来ても、寄せない。
+    /// </summary>
+    private readonly HashSet<(DeviceSerialNumber Device, WorkId Work)> _barred = [];
+
     /// <summary>寄せられる AGV がいないと、もう知らせた装置（同じわけを、見直すたびにログへ出さない）。</summary>
     private readonly HashSet<DeviceSerialNumber> _waitingNoticed = [];
 
@@ -98,6 +104,12 @@ internal sealed class HostPrepositioning(
     public async Task OnUnloadedAsync(DeviceSerialNumber device, WorkId work, DateTimeOffset at)
     {
         _planned.Remove((device, work));
+        _barred.Remove((device, work));
+        if (!isRunning())
+        {
+            _barred.Add((device, work)); // 停止のあいだに始まった加工には、先回りしない（「加工が終わった」が来ても）
+        }
+
         switch (_book.Begin(device, work, at))
         {
             case HostProcessEstimate.NotEnough { Runs: var runs }:
@@ -105,7 +117,7 @@ internal sealed class HostPrepositioning(
                     device,
                     work,
                     HostPrepositionStep.NotPlanned,
-                    $"加工の時間の実績が {runs} 回で、{HostProcessRules.RunsNeeded} 回に足りないので、終わる時刻を見積もりません（先回りしません）。").ConfigureAwait(false);
+                    $"加工の時間の実績が {runs} 回で、{HostProcessRules.RunsNeeded} 回に足りないので、終わる時刻を見積もりません（「加工が終わった」の知らせが来たら、寄せます）。").ConfigureAwait(false);
                 break;
             case HostProcessEstimate.Typical:
                 await PlanNextAsync(device).ConfigureAwait(false);
@@ -116,7 +128,9 @@ internal sealed class HostPrepositioning(
     }
 
     /// <summary>
-    /// 「加工が終わった」を、初めて受けた。始まりを知っていれば、実績に数えて残す。先回りを予定していたワークなら、終わったと覚える。
+    /// 「加工が終わった」を、初めて受けた。始まりを知っていれば、実績に数えて残す。
+    /// その装置から積む上位の頼みがまだなく、先回りの AGV もいなければ、その場で寄せることにする（見込みより早く終わって、まだ寄せていなかったとき。
+    /// 実績が足りなくて見積もれない装置）。寄せるのは、このあとの見直し（<see cref="ReviewAsync(CancellationToken)"/>）。
     /// </summary>
     public async Task OnFinishedAsync(DeviceSerialNumber device, WorkId work, DateTimeOffset at, CancellationToken cancellationToken)
     {
@@ -125,9 +139,27 @@ internal sealed class HostPrepositioning(
             await repository.SaveRunsAsync(device, kept, cancellationToken).ConfigureAwait(false);
         }
 
-        if (_plans.TryGetValue(device, out var plan) && plan.Work == work)
+        var current = _plans.GetValueOrDefault(device);
+        var decision = HostPrepositionRules.DecideOnFinished(new HostFinishedFacts(
+            pickupRequested(device), isRunning(), current?.Stage is HostPrepositionStage.Approaching, _barred.Contains((device, work))));
+        switch (decision)
         {
-            _plans[device] = plan with { Finished = true };
+            case HostFinishedDecision.Approach { Why: var why }:
+                if (current is not null && current.Work != work)
+                {
+                    _planned.Remove((device, current.Work)); // まだ寄せていなかった、ほかのワークの予定は、あとで立て直す
+                }
+
+                _plans[device] = new HostPrepositionPlan(device, work, HostPrepositionBasis.Finished(at), new HostPrepositionStage.Waiting(at));
+                _planned.Add((device, work));
+                _waitingNoticed.Remove(device);
+                await NoticeAsync(device, work, HostPrepositionStep.Planned, why).ConfigureAwait(false);
+                break;
+            case HostFinishedDecision.Leave { Why: var why }:
+                await NoticeAsync(device, work, HostPrepositionStep.NotPlanned, why).ConfigureAwait(false);
+                break;
+            default:
+                throw new InvalidOperationException($"知らない、「加工が終わった」を受けたときの判断です（{decision}）。");
         }
     }
 
@@ -152,6 +184,7 @@ internal sealed class HostPrepositioning(
         }
 
         _planned.Remove((device, work));
+        _barred.Remove((device, work));
         if (_plans.TryGetValue(device, out var plan) && plan.Work == work)
         {
             await EndAsync(plan, HostPrepositionEndReason.WorkGone, "ワークが装置を離れたので、先回りをやめます。", cancellationToken).ConfigureAwait(false);
@@ -209,6 +242,7 @@ internal sealed class HostPrepositioning(
                 if (_plans.Remove(device, out var failed))
                 {
                     _planned.Add((failed.Device, failed.Work));
+                    _barred.Add((failed.Device, failed.Work));
                     await NoticeAsync(failed.Device, failed.Work, HostPrepositionStep.Ended, $"先回りの見直しに失敗したので、先回りをやめます（{exception.Message}）。").ConfigureAwait(false);
                 }
             }
@@ -220,7 +254,7 @@ internal sealed class HostPrepositioning(
             : _plans.Values.Min(plan => plan.Stage switch
             {
                 HostPrepositionStage.Waiting { NextCheckAt: var next } => next,
-                HostPrepositionStage.Approaching => plan.ExpectedAt + settings.GiveUpAfter,
+                HostPrepositionStage.Approaching => HostPrepositionRules.GiveUpAt(plan.Basis, settings.GiveUpAfter),
                 var unknown => throw new InvalidOperationException($"知らない、先回りの段階です（{unknown}）。"),
             });
     }
@@ -266,13 +300,12 @@ internal sealed class HostPrepositioning(
     private HostPrepositionDecision Decide(HostPrepositionPlan plan, DateTimeOffset now, HostApproachTravel travel) =>
         HostPrepositionRules.Decide(new HostPrepositionFacts(
             now,
-            plan.ExpectedAt,
+            plan.Basis,
             settings.GiveUpAfter,
             settings.RetryInterval,
             plan.Stage is HostPrepositionStage.Approaching,
             plan.Stage is HostPrepositionStage.Waiting { NextCheckAt: var next } ? next : now,
             pickupRequested(plan.Device),
-            plan.Finished,
             isRunning(),
             travel));
 
@@ -287,11 +320,13 @@ internal sealed class HostPrepositioning(
                 await NoticeAsync(plan.Device, plan.Work, HostPrepositionStep.Approaching, $"{why}{agv} を {spot} へ寄せます（{detail}）").ConfigureAwait(false);
                 break;
             case ApproachNotStarted { Reason: ApproachRefusal.NoFreeAgv, Detail: var detail }:
+                // 寄せ始められる時刻（見込みの時刻か、やめる時刻）より先へは延ばさない
                 var retryAt = now + settings.RetryInterval;
-                _plans[plan.Device] = plan with { Stage = new HostPrepositionStage.Waiting(retryAt <= plan.ExpectedAt ? retryAt : plan.ExpectedAt) };
+                var limit = HostPrepositionRules.ApproachLimit(plan.Basis, settings.GiveUpAfter);
+                _plans[plan.Device] = plan with { Stage = new HostPrepositionStage.Waiting(retryAt <= limit ? retryAt : limit) };
                 if (_waitingNoticed.Add(plan.Device))
                 {
-                    await NoticeAsync(plan.Device, plan.Work, HostPrepositionStep.Waiting, $"寄せられる空の AGV がいないので、寄せません（見込みの時刻までは、見直します。{detail}）").ConfigureAwait(false);
+                    await NoticeAsync(plan.Device, plan.Work, HostPrepositionStep.Waiting, $"寄せられる空の AGV がいないので、寄せません（寄せ始められる時刻までは、見直します。{detail}）").ConfigureAwait(false);
                 }
 
                 break;
@@ -323,6 +358,11 @@ internal sealed class HostPrepositioning(
         _plans.Remove(plan.Device);
         _waitingNoticed.Remove(plan.Device);
         _planned.Add((plan.Device, plan.Work));
+        if (reason is HostPrepositionEndReason.OperationStopped or HostPrepositionEndReason.Displaced or HostPrepositionEndReason.NoSpot)
+        {
+            _barred.Add((plan.Device, plan.Work)); // 「加工が終わった」が来ても、やり直さない
+        }
+
         if (plan.Stage is HostPrepositionStage.Approaching { Approach: var approach })
         {
             await approaches.CancelApproachAsync(approach, cancellationToken).ConfigureAwait(false);
@@ -340,7 +380,7 @@ internal sealed class HostPrepositioning(
             return;
         }
 
-        _plans[device] = new HostPrepositionPlan(device, forecast.Work, forecast.ExpectedAt, new HostPrepositionStage.Waiting(timeProvider.GetUtcNow()), Finished: false);
+        _plans[device] = new HostPrepositionPlan(device, forecast.Work, HostPrepositionBasis.Forecast(forecast.ExpectedAt), new HostPrepositionStage.Waiting(timeProvider.GetUtcNow()));
         _planned.Add((device, forecast.Work));
         var typical = forecast.ExpectedAt - forecast.StartedAt;
         await NoticeAsync(
@@ -374,7 +414,7 @@ internal sealed class HostPrepositioning(
             [
                 .. _plans.Values
                     .Where(plan => plan.Stage is HostPrepositionStage.Approaching)
-                    .Select(plan => new HostPrepositionedAgv(plan.Device, ((HostPrepositionStage.Approaching)plan.Stage).Agv, plan.Work, plan.ExpectedAt)),
+                    .Select(plan => new HostPrepositionedAgv(plan.Device, ((HostPrepositionStage.Approaching)plan.Stage).Agv, plan.Work, plan.Basis)),
             ]);
 
     private sealed record TimingSnapshot(

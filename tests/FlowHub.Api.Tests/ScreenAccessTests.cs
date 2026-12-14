@@ -314,7 +314,12 @@ public class ScreenAccessTests
                     new(2, TimeSpan.FromSeconds(90), FlowHub.HostLink.Contracts.HostLatestPickupWait.Of(TimeSpan.FromSeconds(120), loadedAt))),
                 new(dc1, FlowHub.HostLink.Contracts.HostFinishForecast.None, FlowHub.HostLink.Contracts.HostPickupWaitSummary.None),
             ],
-            [new(fr1, new FlowHub.Traffic.Contracts.AgvSerialNumber("AG0001"), w1, expected)]);
+            [
+                new(fr1, new FlowHub.Traffic.Contracts.AgvSerialNumber("AG0001"), w1, FlowHub.HostLink.Contracts.HostPrepositionBasis.Forecast(expected)),
+
+                // 「加工が終わった」の知らせで寄せたもの（見込みはない）
+                new(dc1, new FlowHub.Traffic.Contracts.AgvSerialNumber("AG0002"), new FlowHub.Works.Contracts.WorkId("W-2"), FlowHub.HostLink.Contracts.HostPrepositionBasis.Finished(loadedAt)),
+            ]);
         var state = new HostWorkWatchState(equipment, []) { Timing = timing };
 
         var snapshot = state.ToSnapshot(2);
@@ -329,7 +334,11 @@ public class ScreenAccessTests
                 [],
                 [])
             {
-                Prepositions = [new WatchedPrepositionWire("FR0001", "AG0001", "W-1", expected)],
+                Prepositions =
+                [
+                    new WatchedPrepositionWire("DC0001", "AG0002", "W-2", null, loadedAt),
+                    new WatchedPrepositionWire("FR0001", "AG0001", "W-1", expected, null),
+                ],
             },
             snapshot);
         Assert.Equal(new WatchedPickupWaitsWire(0, null, null, null), snapshot.Devices[0].PickupWaits);
@@ -339,7 +348,11 @@ public class ScreenAccessTests
         var json = System.Text.Json.JsonSerializer.Serialize(snapshot, WebJson);
         Assert.Contains("\"expectedFinishAt\":\"2026-12-14T10:00:00+00:00\"", json, StringComparison.Ordinal);
         Assert.Contains("\"pickupWaits\":{\"todayCount\":2,\"todayAverageSeconds\":90,\"latestSeconds\":120,\"latestAt\":\"2026-12-14T09:30:00+00:00\"}", json, StringComparison.Ordinal);
-        Assert.Contains("\"prepositions\":[{\"deviceSerialNumber\":\"FR0001\",\"agv\":\"AG0001\",\"workId\":\"W-1\",\"expectedFinishAt\":\"2026-12-14T10:00:00+00:00\"}]", json, StringComparison.Ordinal);
+        Assert.Contains(
+            "\"prepositions\":[{\"deviceSerialNumber\":\"DC0001\",\"agv\":\"AG0002\",\"workId\":\"W-2\",\"expectedFinishAt\":null,\"finishedAt\":\"2026-12-14T09:30:00+00:00\"},"
+            + "{\"deviceSerialNumber\":\"FR0001\",\"agv\":\"AG0001\",\"workId\":\"W-1\",\"expectedFinishAt\":\"2026-12-14T10:00:00+00:00\",\"finishedAt\":null}]",
+            json,
+            StringComparison.Ordinal);
 
         WorkWatchSnapshot? Visible(params string[] permissions) => (WorkWatchSnapshot?)ScreenAccess.Project(new(ScreenFeed.WorkWatchMethod, snapshot), permissions);
         Assert.Equal(snapshot, Visible(PermissionName.ViewWorks));

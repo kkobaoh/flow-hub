@@ -75,7 +75,10 @@ public class HostWorkLinkPrepositionTests
         await PickUpAsync(site, work);
     }
 
-    /// <summary>実績を3回ためてから、4個めを降ろす（加工の始まり）。終わる見込みの時刻を返す。</summary>
+    /// <summary>
+    /// 実績を3回ためてから、4個めを降ろす（加工の始まり）。終わる見込みの時刻を返す。
+    /// 実績をためるあいだの寄せ（見積もれないので、「加工が終わった」の知らせで寄せる）は、数えない。
+    /// </summary>
     private static async Task<DateTimeOffset> StartFourthAsync(HostLinkSite site)
     {
         foreach (var work in new[] { "W-1", "W-2", "W-3" })
@@ -83,6 +86,7 @@ public class HostWorkLinkPrepositionTests
             await ProcessOnceAsync(site, new WorkId(work));
         }
 
+        site.Approaches.Forget();
         await UnloadAtFr1Async(site, W4);
         return site.Time.GetUtcNow() + Processing;
     }
@@ -90,21 +94,174 @@ public class HostWorkLinkPrepositionTests
     private static HostDeviceTiming TimingOf(HostLinkSite site, DeviceSerialNumber device) => site.Link.TimingWatch().Devices.Single(d => d.Device == device);
 
     [Fact]
-    public async Task 実績が3回に足りないあいだは見積もらず先回りしない()
+    public async Task 実績が3回に足りないあいだは見積もらず加工が終わった知らせをきっかけに寄せる()
     {
         using var site = await ConnectedAsync();
+        var w3 = new WorkId("W-3");
 
         await ProcessOnceAsync(site, new WorkId("W-1"));
         await ProcessOnceAsync(site, new WorkId("W-2"));
-        await UnloadAtFr1Async(site, new WorkId("W-3"));
+        site.Approaches.Forget();
+        await UnloadAtFr1Async(site, w3);
         await AdvanceAsync(site, Processing);
 
+        // 加工中は、見積もれないので、寄せない
         Assert.Equal(0, site.Approaches.Estimates);
         Assert.Empty(site.Approaches.Requests);
         Assert.Equal(HostFinishForecast.None, TimingOf(site, Fr1).Forecast);
-        Assert.Equal([HostPrepositionStep.NotPlanned], StepsOf(site, new WorkId("W-3")));
+        Assert.Equal([HostPrepositionStep.NotPlanned], StepsOf(site, w3));
         Assert.Contains("2 回", Changes(site)[^1].Detail, StringComparison.Ordinal);
         Assert.Equal([Processing, Processing], site.Processes.Runs[Fr1].Select(r => r.Duration)); // 実績は、残してある
+
+        // 「加工が終わった」が来たら、その場で寄せる（積む頼みは、まだない）
+        var finishedAt = site.Time.GetUtcNow();
+        await site.Link.ReportProcessingFinishedAsync(Fr1, w3, Token);
+        await site.SettleAsync(Token);
+
+        var (approach, order) = Assert.Single(site.Approaches.Requests);
+        Assert.Equal(new ApproachOrder(HostLinkTransports.WorkRequester, new PanelId("P1"), new CarrierTypeId("frame-carrier")), order);
+        Assert.Equal([new HostPrepositionedAgv(Fr1, Agv1, w3, HostPrepositionBasis.Finished(finishedAt))], site.Link.TimingWatch().Prepositions);
+        Assert.Equal([HostPrepositionStep.NotPlanned, HostPrepositionStep.Planned, HostPrepositionStep.Approaching], StepsOf(site, w3));
+        Assert.Contains(Changes(site), c => c.Work == w3 && c.Step == HostPrepositionStep.Planned && c.Detail.Contains("加工が終わった", StringComparison.Ordinal));
+
+        // 加工が終わった時刻から 5 分過ぎても、積む頼みが来なければ、やめる
+        await AdvanceAsync(site, TimeSpan.FromSeconds(290));
+        Assert.Empty(site.Approaches.Canceled);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(10));
+        Assert.Equal([approach], site.Approaches.Canceled);
+        Assert.Empty(site.Link.TimingWatch().Prepositions);
+        Assert.Contains("GaveUp", Changes(site)[^1].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 加工が終わった知らせで寄せたAGVは積む頼みが来たら役目を終える()
+    {
+        using var site = await ConnectedAsync();
+        var w1 = new WorkId("W-1");
+        await UnloadAtFr1Async(site, w1);
+        await AdvanceAsync(site, Processing);
+        await site.Link.ReportProcessingFinishedAsync(Fr1, w1, Token);
+        await site.SettleAsync(Token);
+        var (approach, _) = Assert.Single(site.Approaches.Requests);
+
+        await RequestPickupAsync(site, w1);
+        await site.SettleAsync(Token);
+
+        Assert.Equal([approach], site.Approaches.Canceled);
+        Assert.Contains("Served", Changes(site)[^1].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 加工が終わったときその装置から積む頼みがもうあれば寄せない()
+    {
+        using var site = await ConnectedAsync();
+        var w1 = new WorkId("W-1");
+        await UnloadAtFr1Async(site, w1);
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.SourceNotFinished), await RequestPickupAsync(site, w1)); // 加工が終わる前に、上位が積む頼みを出した
+        await AdvanceAsync(site, Processing);
+
+        await site.Link.ReportProcessingFinishedAsync(Fr1, w1, Token);
+        await site.SettleAsync(Token);
+        await AdvanceAsync(site, TimeSpan.FromMinutes(1));
+
+        Assert.Empty(site.Approaches.Requests);
+        Assert.Equal(0, site.Approaches.Estimates);
+        Assert.Contains(Changes(site), c => c.Work == w1 && c.Step == HostPrepositionStep.NotPlanned && c.Detail.Contains("積む頼み", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 加工が終わった知らせで寄せるとき空いているAGVがなければやめる時刻までは見直し空いたら寄せる()
+    {
+        using var site = await ConnectedAsync();
+        site.Approaches.Estimate = new ApproachUnavailable(ApproachRefusal.NoFreeAgv);
+        var w1 = new WorkId("W-1");
+        await UnloadAtFr1Async(site, w1);
+        await AdvanceAsync(site, Processing);
+        await site.Link.ReportProcessingFinishedAsync(Fr1, w1, Token);
+
+        await AdvanceAsync(site, TimeSpan.FromSeconds(280));
+        Assert.Empty(site.Approaches.Requests);
+        Assert.True(site.Approaches.Estimates > 25, $"見直した回数：{site.Approaches.Estimates}"); // 10 秒ごとに見直す
+        Assert.Equal([HostPrepositionStep.NotPlanned, HostPrepositionStep.Planned, HostPrepositionStep.Waiting], StepsOf(site, w1));
+
+        site.Approaches.Estimate = new ApproachTravelTime(TimeSpan.FromSeconds(60)); // AGV が空いた
+        await AdvanceAsync(site, TimeSpan.FromSeconds(10));
+
+        Assert.Single(site.Approaches.Requests);
+    }
+
+    [Fact]
+    public async Task 加工が終わった知らせで寄せるときやめる時刻までに寄せられなければ寄せない()
+    {
+        using var site = await ConnectedAsync();
+        site.Approaches.Estimate = new ApproachUnavailable(ApproachRefusal.NoFreeAgv);
+        var w1 = new WorkId("W-1");
+        await UnloadAtFr1Async(site, w1);
+        await AdvanceAsync(site, Processing);
+        await site.Link.ReportProcessingFinishedAsync(Fr1, w1, Token);
+
+        await AdvanceAsync(site, TimeSpan.FromMinutes(5)); // 加工が終わった時刻から、ちょうど 5 分
+        site.Approaches.Estimate = new ApproachTravelTime(TimeSpan.FromSeconds(60));
+        await AdvanceAsync(site, TimeSpan.FromMinutes(1));
+
+        Assert.Empty(site.Approaches.Requests);
+        Assert.Contains("GiveUpTimePassed", Changes(site)[^1].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 運転が停止のあいだに加工が終わっても寄せずスタートしてもやり直さない()
+    {
+        using var site = await ConnectedAsync();
+        var w1 = new WorkId("W-1");
+        await UnloadAtFr1Async(site, w1);
+        await AdvanceAsync(site, Processing);
+
+        site.Dispatching.IsRunning = false;
+        await site.Link.NoticeOperationStoppedAsync(Token);
+        await site.Link.ReportProcessingFinishedAsync(Fr1, w1, Token);
+        await site.SettleAsync(Token);
+        site.Dispatching.IsRunning = true;
+        await site.PublishAsync(new OperationStarted(site.Metadata(new TransportId(99))), Token);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(30));
+
+        Assert.Empty(site.Approaches.Requests);
+        Assert.Contains(Changes(site), c => c.Work == w1 && c.Step == HostPrepositionStep.NotPlanned && c.Detail.Contains("停止", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 運転の停止でやめた先回りは加工が終わってもやり直さない()
+    {
+        using var site = await ConnectedAsync();
+        await StartFourthAsync(site);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(540));
+        Assert.Single(site.Approaches.Requests);
+
+        site.Dispatching.IsRunning = false;
+        await site.Link.NoticeOperationStoppedAsync(Token);
+        await site.SettleAsync(Token);
+        site.Dispatching.IsRunning = true;
+        await site.PublishAsync(new OperationStarted(site.Metadata(new TransportId(99))), Token);
+        await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(30));
+
+        Assert.Single(site.Approaches.Requests);
+        Assert.Contains("やり直しません", Changes(site)[^1].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 見込みの時刻までに寄せられずにやめた加工も加工が終わった知らせが来たら寄せる()
+    {
+        using var site = await ConnectedAsync();
+        site.Approaches.Estimate = new ApproachUnavailable(ApproachRefusal.NoFreeAgv);
+        await StartFourthAsync(site);
+        await AdvanceAsync(site, Processing + TimeSpan.FromMinutes(1)); // 見込みの時刻を過ぎた（寄せられなかった）
+        Assert.Empty(site.Approaches.Requests);
+
+        site.Approaches.Estimate = new ApproachTravelTime(TimeSpan.FromSeconds(60));
+        await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token); // 見込みより遅く終わった
+        await site.SettleAsync(Token);
+
+        Assert.Single(site.Approaches.Requests);
     }
 
     [Fact]
@@ -124,7 +281,7 @@ public class HostWorkLinkPrepositionTests
         await AdvanceAsync(site, TimeSpan.FromSeconds(10));
         var (approach, order) = Assert.Single(site.Approaches.Requests);
         Assert.Equal(new ApproachOrder(HostLinkTransports.WorkRequester, new PanelId("P1"), new CarrierTypeId("frame-carrier")), order); // 装置の受け渡しパネルの近くへ、出す形を運べる AGV を
-        Assert.Equal([new HostPrepositionedAgv(Fr1, Agv1, W4, expected)], site.Link.TimingWatch().Prepositions);
+        Assert.Equal([new HostPrepositionedAgv(Fr1, Agv1, W4, HostPrepositionBasis.Forecast(expected))], site.Link.TimingWatch().Prepositions);
         Assert.Equal([HostPrepositionStep.Planned, HostPrepositionStep.Approaching], StepsOf(site, W4));
         Assert.Empty(site.Dispatching.Orders.Skip(7)); // 先回りでは、搬送を頼まない（積み込みは、上位の頼みが来てから）
 
@@ -271,7 +428,7 @@ public class HostWorkLinkPrepositionTests
 
         Assert.Equal(2, site.Approaches.Requests.Count);
         Assert.Empty(site.Approaches.Canceled); // 終わった寄せは、取りやめない
-        Assert.Equal([new HostPrepositionedAgv(Fr1, new AgvSerialNumber("AG0002"), W4, expected)], site.Link.TimingWatch().Prepositions);
+        Assert.Equal([new HostPrepositionedAgv(Fr1, new AgvSerialNumber("AG0002"), W4, HostPrepositionBasis.Forecast(expected))], site.Link.TimingWatch().Prepositions);
     }
 
     [Fact]
@@ -312,18 +469,47 @@ public class HostWorkLinkPrepositionTests
     }
 
     [Fact]
-    public async Task 寄せる前に加工が終わったら寄せない()
+    public async Task 見込みより早く加工が終わってまだ寄せていなかったらその場で寄せ終わった時刻から5分でやめる()
     {
         using var site = await ConnectedAsync();
         await StartFourthAsync(site);
 
         await AdvanceAsync(site, TimeSpan.FromMinutes(5));
-        await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token); // 見込みより早い
-        await AdvanceAsync(site, TimeSpan.FromMinutes(10));
-
         Assert.Empty(site.Approaches.Requests);
-        Assert.Contains("FinishedBeforeApproach", Changes(site)[^1].Detail, StringComparison.Ordinal);
+        var finishedAt = site.Time.GetUtcNow();
+        await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token); // 見込みより早い
+        await site.SettleAsync(Token);
+
+        var (approach, _) = Assert.Single(site.Approaches.Requests);
+        Assert.Equal([new HostPrepositionedAgv(Fr1, Agv1, W4, HostPrepositionBasis.Finished(finishedAt))], site.Link.TimingWatch().Prepositions);
+        Assert.Equal([HostPrepositionStep.Planned, HostPrepositionStep.Planned, HostPrepositionStep.Approaching], StepsOf(site, W4));
         Assert.Equal(TimeSpan.FromMinutes(5), site.Processes.Runs[Fr1][^1].Duration); // 早く終わった加工も、実績に数える
+
+        // やめるのは、見込みの時刻からではなく、加工が終わった時刻から 5 分
+        await AdvanceAsync(site, TimeSpan.FromSeconds(290));
+        Assert.Empty(site.Approaches.Canceled);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(10));
+        Assert.Equal([approach], site.Approaches.Canceled);
+        Assert.Contains("GaveUp", Changes(site)[^1].Detail, StringComparison.Ordinal);
+        await AdvanceAsync(site, TimeSpan.FromMinutes(10));
+        Assert.Single(site.Approaches.Requests); // やめたあとは、寄せ直さない
+    }
+
+    [Fact]
+    public async Task もう寄せたあとで見込みより早く加工が終わったら見込みの時刻から5分まで待つ()
+    {
+        using var site = await ConnectedAsync();
+        await StartFourthAsync(site);
+        await AdvanceAsync(site, TimeSpan.FromSeconds(540));
+        var (approach, _) = Assert.Single(site.Approaches.Requests);
+
+        await site.Link.ReportProcessingFinishedAsync(Fr1, W4, Token); // 見込みより 60 秒早い。もう寄せている
+        await AdvanceAsync(site, TimeSpan.FromSeconds(60 + 290));
+        Assert.Empty(site.Approaches.Canceled); // 終わった時刻から 5 分を過ぎても、見込みの時刻から 5 分までは待つ
+        Assert.Single(site.Approaches.Requests);
+
+        await AdvanceAsync(site, TimeSpan.FromSeconds(10));
+        Assert.Equal([approach], site.Approaches.Canceled);
     }
 
     [Fact]

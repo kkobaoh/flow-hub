@@ -1,3 +1,4 @@
+using FlowHub.HostLink.Contracts;
 using FlowHub.HostLink.Domain;
 
 namespace FlowHub.HostLink.Tests;
@@ -15,18 +16,17 @@ public sealed class HostPrepositionRulesTests
         HostApproachTravel? travel = null,
         bool approaching = false,
         bool pickupRequested = false,
-        bool finished = false,
         bool running = true,
-        int? nextCheckSecondsBeforeExpected = null) =>
+        int? nextCheckSecondsBeforeExpected = null,
+        HostPrepositionBasis? basis = null) =>
         new(
             Expected.AddSeconds(-secondsBeforeExpected),
-            Expected,
+            basis ?? HostPrepositionBasis.Forecast(Expected),
             TimeSpan.FromMinutes(5),
             TimeSpan.FromSeconds(10),
             approaching,
             Expected.AddSeconds(-(nextCheckSecondsBeforeExpected ?? 100_000)),
             pickupRequested,
-            finished,
             running,
             travel ?? HostApproachTravel.NotAsked);
 
@@ -87,15 +87,70 @@ public sealed class HostPrepositionRulesTests
     public void 寄せたあとは見込みの時刻を決まった時間過ぎるまで待ち過ぎたらやめる()
     {
         Assert.Equal(Expected.AddMinutes(5), HoldOf(Facts(30, approaching: true)));
-        Assert.Equal(Expected.AddMinutes(5), HoldOf(Facts(-299, approaching: true, finished: true))); // 加工が終わっても、頼みが来るまで待つ
+        Assert.Equal(Expected.AddMinutes(5), HoldOf(Facts(-299, approaching: true))); // 加工が終わっても、頼みが来るまで待つ（見込みの時刻から数える）
         Assert.Equal(HostPrepositionEndReason.GaveUp, EndOf(Facts(-300, approaching: true))); // ちょうど 5 分で、やめる
-        Assert.Equal(HostPrepositionEndReason.GaveUp, EndOf(Facts(-301, approaching: true, finished: true)));
+        Assert.Equal(HostPrepositionEndReason.GaveUp, EndOf(Facts(-301, approaching: true)));
+    }
+
+    // ---- 「加工が終わった」の知らせで寄せる（見込みより早く終わって、まだ寄せていなかった。見積もれない装置）。加工が終わったのは 9:50 ----
+
+    private static readonly HostPrepositionBasis FinishedAt950 = HostPrepositionBasis.Finished(Expected.AddMinutes(-10));
+
+    /// <summary>加工が終わってから <paramref name="secondsAfterFinished"/> 秒たったときの様子（もとは、加工が終わった知らせ）。</summary>
+    private static HostPrepositionFacts AfterFinished(
+        int secondsAfterFinished, HostApproachTravel? travel = null, bool approaching = false, bool pickupRequested = false, bool running = true) =>
+        Facts(600 - secondsAfterFinished, travel, approaching, pickupRequested, running, basis: FinishedAt950);
+
+    [Fact]
+    public void 加工が終わった知らせで寄せるときは動く時間を待たずにすぐ寄せる()
+    {
+        Assert.IsType<HostPrepositionDecision.AskTravel>(HostPrepositionRules.Decide(AfterFinished(0)));
+        var approach = Assert.IsType<HostPrepositionDecision.Approach>(HostPrepositionRules.Decide(AfterFinished(0, HostApproachTravel.Takes(TimeSpan.FromSeconds(60)))));
+        Assert.Contains("加工が終わった", approach.Why, StringComparison.Ordinal);
+        Assert.Equal(HostPrepositionEndReason.NoSpot, EndOf(AfterFinished(0, HostApproachTravel.NoSpot)));
     }
 
     [Fact]
-    public void 寄せる前に加工が終わったら寄せない()
+    public void 加工が終わった知らせで寄せるときに寄せられるAGVがいなければやめる時刻までは見直す()
     {
-        Assert.Equal(HostPrepositionEndReason.FinishedBeforeApproach, EndOf(Facts(120, HostApproachTravel.Takes(TimeSpan.FromSeconds(200)), finished: true)));
+        Assert.Equal(Expected.AddMinutes(-10).AddSeconds(10), HoldOf(AfterFinished(0, HostApproachTravel.NoAgv)));
+        Assert.Equal(Expected.AddMinutes(-5), HoldOf(AfterFinished(295, HostApproachTravel.NoAgv))); // やめる時刻（終わった時刻 ＋ 5 分）より先へは延ばさない
+        Assert.IsType<HostPrepositionDecision.Approach>(HostPrepositionRules.Decide(AfterFinished(299, HostApproachTravel.Takes(TimeSpan.FromSeconds(60)))));
+        Assert.Equal(HostPrepositionEndReason.GiveUpTimePassed, EndOf(AfterFinished(300, HostApproachTravel.Takes(TimeSpan.FromSeconds(60))))); // ちょうどやめる時刻からは、寄せない
+        Assert.Equal(HostPrepositionEndReason.GiveUpTimePassed, EndOf(AfterFinished(301)));
+    }
+
+    [Fact]
+    public void 加工が終わった知らせで寄せたあとは終わった時刻から決まった時間過ぎたらやめる()
+    {
+        Assert.Equal(Expected.AddMinutes(-5), HoldOf(AfterFinished(30, approaching: true)));
+        Assert.Equal(Expected.AddMinutes(-5), HoldOf(AfterFinished(299, approaching: true)));
+        Assert.Equal(HostPrepositionEndReason.GaveUp, EndOf(AfterFinished(300, approaching: true))); // ちょうど 5 分で、やめる
+        Assert.Equal(HostPrepositionEndReason.Served, EndOf(AfterFinished(30, approaching: true, pickupRequested: true)));
+        Assert.Equal(HostPrepositionEndReason.OperationStopped, EndOf(AfterFinished(30, approaching: true, running: false)));
+    }
+
+    [Fact]
+    public void やめる時刻は見積もりで寄せたら見込みの時刻から加工が終わった知らせで寄せたら終わった時刻から数える()
+    {
+        Assert.Equal(Expected.AddMinutes(5), HostPrepositionRules.GiveUpAt(HostPrepositionBasis.Forecast(Expected), TimeSpan.FromMinutes(5)));
+        Assert.Equal(Expected.AddMinutes(-5), HostPrepositionRules.GiveUpAt(FinishedAt950, TimeSpan.FromMinutes(5)));
+    }
+
+    /// <summary>「加工が終わった」の知らせが来たときに、寄せるか（表）。</summary>
+    [Theory]
+    [InlineData(false, true, false, false, true)] // 積む頼みがなく、先回りの AGV もいない：寄せる
+    [InlineData(true, true, false, false, false)] // その装置から積む頼みが、もうある
+    [InlineData(false, true, true, false, false)] // もう先回りの AGV がいる（そのまま待つ）
+    [InlineData(false, false, false, false, false)] // 運転が停止
+    [InlineData(false, true, false, true, false)] // その加工の先回りを、やり直さないわけでやめていた
+    [InlineData(true, false, true, true, false)]
+    public void 加工が終わった知らせが来たとき積む頼みも先回りのAGVもなければ寄せる(bool pickupRequested, bool running, bool approaching, bool barred, bool approaches)
+    {
+        var decision = HostPrepositionRules.DecideOnFinished(new HostFinishedFacts(pickupRequested, running, approaching, barred));
+
+        Assert.Equal(approaches, decision is HostFinishedDecision.Approach);
+        Assert.False(string.IsNullOrWhiteSpace(decision.Why));
     }
 
     [Fact]
