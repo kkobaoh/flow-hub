@@ -5,7 +5,7 @@ import { dateTimeOf } from '../shared/utils/dateTime';
 import type { Permissions } from '../features/auth/permissions';
 import { EMPTY_WORK_WATCH, watchedLocation, type WorkWatch } from '../features/work/api/workWatch';
 import { DeviceWatchSection } from '../features/work/DeviceWatch';
-import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type WorkCommand, type WorkView } from '../features/work/api/worksSnapshot';
+import { entrySourceText, isAbnormal, locationText, progressText, type CorrectedPlace, type CorrectedPlaceOnly, type WorkCommand, type WorkDesignationSource, type WorkView } from '../features/work/api/worksSnapshot';
 
 export interface WorksPageProps {
   /** ワーク（ID の順）。 */
@@ -18,8 +18,8 @@ export interface WorksPageProps {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
-  /** 入庫したワークに指定するのはだれか（upstream なら、この画面では指定しない）。 */
-  readonly designationSource: 'screen' | 'upstream';
+  /** 入庫したワークに指定するのはだれか（upstream なら、この画面では指定しない。leftToHost は、上位に任せていて、指定そのものがない）。 */
+  readonly designationSource: WorkDesignationSource;
   /**
    * ワークの搬送が上位と連携していて（スタンダード・コネクテッド）、上位の役割を上位に任せているか（docs/domain.md「上位と連携するときの画面」）。
    * 任せていれば、上位の役割の項目と操作（レシピ・進み具合・サイズ・優先度、指定、優先度の変更、加工のリクエストの出し直し）を出さず、

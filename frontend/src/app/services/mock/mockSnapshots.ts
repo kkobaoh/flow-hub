@@ -14,6 +14,8 @@ import type { MockWorld } from './mockWorld';
  * 形は、features の parse… が読む形（＝サーバーの ScreenFeed が送る形）に合わせる。
  */
 export function snapshotsOf(world: MockWorld, version: number): { readonly [K in SnapshotKind]: unknown } {
+  // ワークの搬送が上位と連携しているときは、サーバーと同じく、ワークの中身を送らない（世界の持ち方は変えず、送る形にするときに落とす）
+  const contentsLeftToHost = world.hostLink.workMode !== 'integrated';
   return {
     systemStatus: { version, state: world.running ? 'started' : 'stopped' },
     hostLink: { version, ...world.hostLink },
@@ -25,18 +27,19 @@ export function snapshotsOf(world: MockWorld, version: number): { readonly [K in
     map: mapJson(world, version),
     equipment: equipmentJson(world, version),
     // 許可を頼み直せるかは、サーバーと同じく、運転状態と搬送の一時停止から決める
-    transports: { version, transports: world.transports.map((t) => transportJson(t, world.running)) },
+    transports: { version, transports: world.transports.map((t) => transportJson(t, world.running, contentsLeftToHost)) },
     consumables: { version, consumables: world.consumables.map(consumableJson) },
     fleet: fleetJson(world, version),
-    configuration: configurationJson(world, version),
+    configuration: configurationJson(world, version, contentsLeftToHost),
     works: {
       version,
-      works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)).map(workJson),
-      recipes: world.recipes.map((r) => r.id).sort(),
-      sizes: [...world.workSizes].sort(),
+      works: [...world.works].sort((a, b) => a.id.localeCompare(b.id)).map((w) => (contentsLeftToHost ? workWithoutContentsJson(w) : workJson(w))),
+      recipes: contentsLeftToHost ? [] : world.recipes.map((r) => r.id).sort(),
+      sizes: contentsLeftToHost ? [] : [...world.workSizes].sort(),
       loaders: world.loaders.filter((l) => l.setting !== null).map((l) => l.id).sort(),
       devices: world.deviceWorkSettings.map((d) => d.device).sort(),
-      designationSource: world.workDesignationSource,
+      designationSource: contentsLeftToHost ? 'leftToHost' : world.workDesignationSource,
+      contentsLeftToHost,
     },
     workWatch: workWatchJson(world.workWatch, version),
   };
@@ -205,7 +208,14 @@ function stationStateJson(c: ConsumableData): { readonly kind: string; readonly 
   return c.condition === 'new' && c.variety !== null ? { kind: 'deliverable' } : { kind: 'notDeliverable' };
 }
 
-function transportJson(t: TransportData, running: boolean) {
+function transportJson(t: TransportData, running: boolean, contentsLeftToHost: boolean) {
+  // 中身を上位が持つときは、運んでいるワークを ID だけにして、印を付ける（サーバーの TransportWorkView.WithoutContents と同じ）
+  const work =
+    t.work === undefined
+      ? null
+      : contentsLeftToHost
+        ? { id: t.work.id, recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true }
+        : { ...t.work, contentsLeftToHost: false };
   return {
     id: t.id,
     source: t.source,
@@ -220,7 +230,7 @@ function transportJson(t: TransportData, running: boolean) {
     notReady: t.notReady,
     plate: t.plate === null ? null : { plateType: t.plate.plateType, deviceSerialNumber: t.plate.device, place: t.plate.place },
     refusal: t.refusal == null ? null : { reason: t.refusal.reason, consumables: [...t.refusal.consumables], retry: !running ? 'systemStopped' : t.paused ? 'paused' : 'ready' },
-    work: t.work === undefined ? null : { ...t.work },
+    work,
     hostRequested: t.hostRequested,
   };
 }
@@ -269,7 +279,7 @@ function fleetJson(world: MockWorld, version: number) {
   };
 }
 
-function configurationJson(world: MockWorld, version: number) {
+function configurationJson(world: MockWorld, version: number, contentsLeftToHost: boolean) {
   const inUse = (variety: string) => world.consumables.some((c) => c.variety === variety) || world.devices.some((d) => (d.setting[variety] ?? 0) > 0);
   return {
     version,
@@ -316,10 +326,13 @@ function configurationJson(world: MockWorld, version: number) {
     loaders: [...world.loaders]
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((l) => ({ serialNumber: l.id, panel: l.panel, input: l.setting?.input ?? null, output: l.setting?.output ?? null, capacity: l.setting?.capacity ?? null })),
-    recipes: [...world.recipes]
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map((r) => ({ id: r.id, steps: r.steps.map((step) => step.map((d) => ({ serialNumber: d.device, deviceData: d.data }))) })),
-    workDesignationSource: world.workDesignationSource,
+    // 上位に任せているときは、レシピと、入庫の指定をするもとを送らない（装置のワークの設定とローダーは送る）
+    recipes: contentsLeftToHost
+      ? []
+      : [...world.recipes]
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((r) => ({ id: r.id, steps: r.steps.map((step) => step.map((d) => ({ serialNumber: d.device, deviceData: d.data }))) })),
+    workDesignationSource: contentsLeftToHost ? 'leftToHost' : world.workDesignationSource,
     framedWorkCarrier: world.workCarriers.framed,
     bareWorkCarrier: world.workCarriers.bare,
   };
@@ -342,6 +355,15 @@ function workJson(w: WorkView) {
     enteredAt: iso(w.enteredAt),
     waitingSince: iso(w.waitingSince),
   };
+}
+
+/**
+ * 中身を上位が持つときのワーク（サーバーの WorkWire.WithoutContents と同じ）：段階は leftToHost、レシピ・サイズ・優先度・工程の数を送らず、
+ * 装置の上は場所だけ（notTracked）。要確認は、そのまま送る。ID、仮の ID か、所在、形、入庫のもと、時刻は送る。
+ */
+function workWithoutContentsJson(w: WorkView) {
+  const location = w.location.kind === 'device' && w.location.phase !== 'needsCheck' ? { ...w.location, phase: 'notTracked' } : { ...w.location };
+  return { ...workJson({ ...w, designation: null }), location, stage: 'leftToHost', completedSteps: 0, totalSteps: 0 };
 }
 
 export function deviceBusy(world: MockWorld, device: string): boolean {

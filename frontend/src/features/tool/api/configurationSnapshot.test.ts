@@ -61,6 +61,16 @@ describe('parseConfiguration', () => {
     });
   });
 
+  it('ワークの搬送が上位と連携しているとき（レシピは空、入庫の指定をするもとは leftToHost）を読む', () => {
+    const parsed = parseConfiguration({ ...wire, recipes: [], workDesignationSource: 'leftToHost' });
+
+    expect(parsed.recipes).toEqual([]);
+    expect(parsed.workDesignationSource).toBe('leftToHost');
+    // 装置のワークの設定とローダーは、今までどおり届く
+    expect(parsed.deviceWorkSettings).toHaveLength(1);
+    expect(parsed.loaders).toHaveLength(2);
+  });
+
   it('消耗品の閲覧の権限がなくて在庫にある ID を隠した品種には、隠した印を付ける', () => {
     const hidden = { ...wire, varieties: [{ ...wire.varieties[0], stocked: [], stockedHidden: true }, { ...wire.varieties[0], id: 'DR-6', stockedHidden: false }] };
 

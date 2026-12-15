@@ -32,11 +32,14 @@ export interface ConfigurationSnapshot extends Versioned {
   readonly recipes: readonly RecipeConfig[];
   /** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null）。 */
   readonly workCarriers: WorkCarriers;
-  /** 入庫したワークに指定するのはだれか（screen：画面、upstream：上位システム）。 */
-  readonly workDesignationSource: DesignationSource;
+  /**
+   * 入庫したワークに指定するのはだれか（screen：画面、upstream：上位システム）。
+   * leftToHost は、ワークの搬送が上位と連携していて、この設定そのものを上位に任せている（サーバーが送らない。レシピも空で届く）。
+   */
+  readonly workDesignationSource: DesignationSource | 'leftToHost';
 }
 
-/** 入庫したワークに指定するのはだれか。 */
+/** 入庫したワークに指定するのはだれか（画面から選べるもの）。 */
 export type DesignationSource = 'screen' | 'upstream';
 
 /** ワークの形ごとの、運ぶキャリアの種類（まだ決めていなければ null。決めていない形のワークは運ばない）。 */
@@ -267,8 +270,8 @@ export function parseConfiguration(value: unknown): ConfigurationSnapshot {
   };
 }
 
-function designationSource(value: unknown): DesignationSource {
-  if (value !== 'screen' && value !== 'upstream') {
+function designationSource(value: unknown): DesignationSource | 'leftToHost' {
+  if (value !== 'screen' && value !== 'upstream' && value !== 'leftToHost') {
     throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
   }
   return value;

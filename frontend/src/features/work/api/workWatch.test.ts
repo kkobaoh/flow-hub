@@ -148,6 +148,15 @@ describe('ワークの一覧の所在を、装置の知らせに合わせる', (
     expect(watchedLocation({ kind: 'device', device: 'BB0001', phase: 'processing' }, 'W-3', watch)).toEqual({ kind: 'device', device: 'BB0001', phase: 'finished' });
   });
 
+  it('場所だけが届くワーク（上位と連携しているとき）も、装置が「加工が終わった」と知らせていれば、加工が終わったとして出す。知らせていなければ、場所だけのまま', () => {
+    const atBb = { kind: 'device', device: 'BB0001', phase: 'notTracked' } as const;
+
+    expect(watchedLocation(atBb, 'W-3', watch)).toEqual({ kind: 'device', device: 'BB0001', phase: 'finished' });
+    expect(watchedLocation(atBb, 'W-6', watch)).toBe(atBb); // 加工中と知らせていても、「加工が終わった」でなければ場所だけ
+    expect(watchedLocation(atBb, 'W-3', EMPTY_WORK_WATCH)).toBe(atBb); // 知らせを受けていない装置
+    expect(watchedLocation({ kind: 'device', device: 'AA0001', phase: 'notTracked' }, 'W-3', watch)).toEqual({ kind: 'device', device: 'AA0001', phase: 'notTracked' }); // ほかの装置
+  });
+
   it('知らせのないワーク、ほかの装置、要確認、装置の上でない所在は、そのまま', () => {
     const processingAtBb = { kind: 'device', device: 'BB0001', phase: 'processing' } as const;
     expect(watchedLocation(processingAtBb, 'W-6', watch)).toBe(processingAtBb);

@@ -35,6 +35,8 @@ test('ワークがスタンダードのとき、頭に今のモードを出し�
   await expect(page.getByRole('button', { name: '加工のリクエストを出し直す' })).toHaveCount(0);
   const onDevice = page.getByRole('row', { name: /W-0201/ });
   await expect(onDevice).toContainText('装置 AA0001（上位の知らせ）');
+  // 装置の上のワークは、場所だけを出す（加工の段階は、上位が持つ）
+  await expect(onDevice.getByRole('cell').nth(1)).toHaveText('装置 AA0001');
   await expect(onDevice.getByRole('button', { name: '取り除いた' })).toBeEnabled();
 
   // 所在の手直しは、所在（ローダーか装置と、シリアルナンバー）だけを選ぶ
@@ -54,6 +56,8 @@ test('ワークがスタンダードのとき、頭に今のモードを出し�
   await page.goto('/?host=standard#/transports');
   const interrupted = page.getByRole('row', { name: /#21/ });
   await expect(interrupted).toContainText('やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。');
+  await expect(interrupted.getByRole('cell').nth(2)).toContainText('ワーク W-0201'); // 運ぶものは、ワークの ID だけ
+  await expect(interrupted).not.toContainText('レシピ');
   await expect(interrupted.getByRole('button', { name: 'やり直す' })).toHaveCount(0);
   await interrupted.getByRole('button', { name: '取りやめる' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '取りやめる' }).click();

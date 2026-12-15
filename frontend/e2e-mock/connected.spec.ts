@@ -37,7 +37,9 @@ test('ワークがコネクテッドのとき、装置の様子・搬送が待�
   await expect(bb1).toContainText('W-0203');
   // 一覧の所在は、装置の知らせに合わせる。上位の役割の操作は、スタンダードと同じく出さない
   await expect(page.getByRole('row', { name: /W-0203/ })).toContainText('装置 BB0001（加工が終わった）');
-  await expect(page.getByRole('row', { name: /W-0206/ })).toContainText('装置 BB0001（加工中）');
+  // 装置が「加工が終わった」と知らせていないワークは、場所だけ（加工の段階は、上位が持つ）
+  await expect(page.getByRole('row', { name: /W-0206/ })).toContainText('装置 BB0001');
+  await expect(page.getByRole('row', { name: /W-0206/ })).not.toContainText('加工中');
   await expect(page.getByRole('button', { name: '優先度を変える' })).toHaveCount(0);
 
   // 搬送の一覧：待ち行列のタブに、待たせている上位の頼みと、待っているわけを出す（取りやめの操作は出さない）

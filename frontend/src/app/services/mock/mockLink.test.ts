@@ -71,7 +71,7 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
 
     expect(await link.operateWorks({ kind: 'place', work: 'W-0201', place: { kind: 'loader', serialNumber: 'LD0001' } })).toBe('notAbnormal');
     expect(await link.operateWorks({ kind: 'place', work: 'W-0202', place: { kind: 'device', serialNumber: 'BB0001' } })).toBe('corrected');
-    expect(last('onWorks').works.find((w) => w.id === 'W-0202')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'processing' }); // 装置の上は「加工中」
+    expect(last('onWorks').works.find((w) => w.id === 'W-0202')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'notTracked' }); // 装置の上は、場所だけを送る（加工の段階は送らない）
   });
 
   it('スタンダードの見本の、中断した上位の頼みの搬送は、やり直しを断り（leftToHost）、取りやめは受ける', async () => {

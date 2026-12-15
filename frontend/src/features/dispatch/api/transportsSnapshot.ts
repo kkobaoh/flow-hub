@@ -12,6 +12,11 @@ export interface TransportWork {
   readonly recipe: string | null;
   readonly completedSteps: number;
   readonly totalSteps: number;
+  /**
+   * ワークの中身（レシピ、工程の数）を上位が持っていて、サーバーが送っていないか（ワークの搬送が上位と連携しているとき）。
+   * true なら、ID だけを出す（レシピを指定していないワークとは、この印で見分ける）。
+   */
+  readonly contentsLeftToHost: boolean;
 }
 
 /** 消耗品の搬送の方式（カンバン、1回きりのカンバン、異常の復旧）。 */
@@ -213,11 +218,17 @@ function parseWork(value: unknown, what: string): TransportWork | null {
   if (!isRecord(value) || typeof value.completedSteps !== 'number' || typeof value.totalSteps !== 'number') {
     throw new TypeError(`${what}ワークの形が正しくありません。`);
   }
+  // 中身を上位が持つかの印がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす
+  const contentsLeftToHost = value.contentsLeftToHost ?? false;
+  if (typeof contentsLeftToHost !== 'boolean') {
+    throw new TypeError(`${what}ワークの中身を上位が持つかの印が正しくありません（${String(contentsLeftToHost)}）。`);
+  }
   return {
     id: text(value.id, `${what}ワーク`),
     recipe: value.recipe === null ? null : text(value.recipe, `${what}ワークのレシピ`),
     completedSteps: value.completedSteps,
     totalSteps: value.totalSteps,
+    contentsLeftToHost,
   };
 }
 
@@ -272,7 +283,8 @@ function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostR
 function cargoText(t: TransportData): string {
   if (t.work !== undefined) {
     const w = t.work;
-    if (w.recipe === null) {
+    // 中身を上位が持つワークは、ID だけ（レシピや工程にあたる言葉を出さない）。レシピを指定していないワークも、ID だけ
+    if (w.contentsLeftToHost || w.recipe === null) {
       return `ワーク ${w.id}`;
     }
     return w.completedSteps >= w.totalSteps

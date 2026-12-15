@@ -429,7 +429,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             transferPanels={transferPanels}
             permissions={permissions}
             offline={offline}
-            workLeftToHost={leftToHost}
+            // サーバーがもう「上位に任せている」と送っていれば（モードの様子と入れ違いに届いた）、出さない側にそろえる
+            workLeftToHost={leftToHost || server.configuration.snapshot.workDesignationSource === 'leftToHost'}
             workSizes={server.configuration.snapshot.workSizes}
             frameTypes={server.configuration.snapshot.frameTypes}
             deviceWorkSettings={server.configuration.snapshot.deviceWorkSettings}
@@ -452,7 +453,8 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             loaders={server.works.snapshot.loaders}
             devices={server.works.snapshot.devices}
             designationSource={server.works.snapshot.designationSource}
-            leftToHost={leftToHost}
+            // サーバーがもうワークの中身を送っていなければ（モードの様子と入れ違いに届いた）、出さない側にそろえる
+            leftToHost={leftToHost || server.works.snapshot.contentsLeftToHost}
             watch={workWatch}
             permissions={permissions}
             offline={offline}

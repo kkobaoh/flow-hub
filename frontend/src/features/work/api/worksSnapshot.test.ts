@@ -66,6 +66,39 @@ describe('parseWorks', () => {
     expect(parsed.works[1]?.designation).toEqual({ recipe: 'R1', size: '12インチ', priority: 2, completedSteps: 1, totalSteps: 3 });
   });
 
+  describe('ワークの搬送が上位と連携しているとき（サーバーは、ワークの中身を送らない）', () => {
+    /** サーバーが送る形：段階は leftToHost、中身は null と 0、装置の上は notTracked（要確認は、そのまま）。 */
+    const hostWork = { ...wire.works[0], id: 'W-9', temporary: false, stage: 'leftToHost', location: { kind: 'device', device: 'FR0001', phase: 'notTracked' } };
+    const hostWire = { ...wire, works: [hostWork, { ...hostWork, id: 'W-N', location: { kind: 'device', device: 'FR0001', phase: 'needsCheck' } }], recipes: [], sizes: [], designationSource: 'leftToHost', contentsLeftToHost: true };
+
+    it('中身を上位が持つ印と、装置の上の「場所だけ」と、入庫の指定をするもとの「上位に任せている」を読む', () => {
+      const parsed = parseWorks(hostWire);
+
+      expect(parsed.contentsLeftToHost).toBe(true);
+      expect(parsed.designationSource).toBe('leftToHost');
+      expect(parsed.recipes).toEqual([]);
+      expect(parsed.works.map((w) => [w.id, w.designation, w.location])).toEqual([
+        ['W-9', null, { kind: 'device', device: 'FR0001', phase: 'notTracked' }],
+        ['W-N', null, { kind: 'device', device: 'FR0001', phase: 'needsCheck' }],
+      ]);
+    });
+
+    it('インテグレーテッドでは、印は false。印の項目がない古いサーバーでも、false とみなす', () => {
+      expect(parseWorks({ ...wire, contentsLeftToHost: false }).contentsLeftToHost).toBe(false);
+      expect(parseWorks(wire).contentsLeftToHost).toBe(false);
+    });
+
+    it.each([
+      ['印があるのに、指定を待っているワークがある', { ...hostWire, works: [{ ...hostWork, stage: 'awaiting' }] }],
+      ['印がないのに、中身を上位が持つワークがある', { ...hostWire, contentsLeftToHost: false, designationSource: 'screen' }],
+      ['印があるのに、入庫の指定をするもとが画面', { ...hostWire, designationSource: 'screen' }],
+      ['印がないのに、入庫の指定をするもとが上位に任せている', { ...wire, designationSource: 'leftToHost' }],
+      ['印が真偽でない', { ...hostWire, contentsLeftToHost: 'yes' }],
+    ])('印と中身が食い違っていれば、例外にする（%s）', (_, value) => {
+      expect(() => parseWorks(value)).toThrow();
+    });
+  });
+
   it('入庫のもとは、ローダーか、上位が知らせた装置', () => {
     const found = parseWorks({ ...wire, works: [{ ...wire.works[0], entrySource: { kind: 'device', serialNumber: 'FR0001' } }] }).works[0];
     expect(found?.entrySource).toEqual({ kind: 'device', serialNumber: 'FR0001' });
@@ -97,6 +130,8 @@ describe('locationText', () => {
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'processing' })).toBe('装置 FR0001（加工中）');
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'finished' })).toBe('装置 FR0001（加工が終わった）');
     expect(locationText({ kind: 'device', device: 'FR0001', phase: 'needsCheck' })).toBe('装置 FR0001（要確認）');
+    // 上位と連携しているときは、加工の段階を知らないので、場所だけ
+    expect(locationText({ kind: 'device', device: 'FR0001', phase: 'notTracked' })).toBe('装置 FR0001');
     expect(locationText({ kind: 'agv', transport: 7 })).toBe('AGV の中（搬送 #7）');
     expect(locationText({ kind: 'unknown', reason: 'restartedOnAgv' })).toBe('所在不明（AGV の中のまま再起動した）');
   });

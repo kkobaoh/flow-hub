@@ -21,10 +21,20 @@ export type WorkLocation =
   | { readonly kind: 'agv'; readonly transport: number }
   | { readonly kind: 'unknown'; readonly reason: WorkLostReason };
 
-/** 装置の上のワークの段階（加工中、加工が終わった、要確認）。 */
-export type DevicePhase = 'processing' | 'finished' | 'needsCheck';
+/**
+ * 装置の上のワークの段階（加工中、加工が終わった、要確認）。
+ * notTracked は、加工の段階を見ていない（ワークの搬送が上位と連携しているとき。中身は上位が持ち、扱うのは ID と場所だけ。
+ * docs/domain.md「モードごとの原則に合わせて決めたこと」の 2）。場所だけを出す。要確認は、上位と連携していても届く。
+ */
+export type DevicePhase = 'processing' | 'finished' | 'needsCheck' | 'notTracked';
 
-const DEVICE_PHASES: Readonly<Record<DevicePhase, string>> = { processing: '加工中', finished: '加工が終わった', needsCheck: '要確認' };
+/** 段階の言葉（場所だけのときは、付けない）。 */
+const DEVICE_PHASES: Readonly<Record<DevicePhase, string | null>> = { processing: '加工中', finished: '加工が終わった', needsCheck: '要確認', notTracked: null };
+
+function deviceText(device: string, phase: DevicePhase): string {
+  const label = DEVICE_PHASES[phase];
+  return label === null ? `装置 ${device}` : `装置 ${device}（${label}）`;
+}
 
 /** 所在がわからなくなったわけ。 */
 export type WorkLostReason = 'idMismatch' | 'transferInterrupted' | 'restartedOnAgv';
@@ -41,7 +51,7 @@ export function locationText(location: WorkLocation): string {
     case 'loader':
       return `ローダー ${location.loader}`;
     case 'device':
-      return `装置 ${location.device}（${DEVICE_PHASES[location.phase]}）`;
+      return deviceText(location.device, location.phase);
     case 'agv':
       return `AGV の中（搬送 #${location.transport}）`;
     case 'unknown':
@@ -79,7 +89,10 @@ export function entrySourceText(source: WorkEntrySource): string {
   }
 }
 
-/** ワーク1個。designation が null なら、指定を待っている。 */
+/**
+ * ワーク1個。designation が null なら、指定がない：指定を待っているか、ワークの中身を上位が持っている
+ * （どちらかは、一覧の contentsLeftToHost で決まる。1つの一覧に、両方は混ざらない）。
+ */
 export interface WorkView {
   readonly id: string;
   /** 仮の ID か（本当の ID に直せる）。 */
@@ -104,9 +117,17 @@ export interface WorksSnapshot extends Versioned {
   readonly loaders: readonly string[];
   /** 所在を直すときに選べる装置（ワークを扱うもの）。 */
   readonly devices: readonly string[];
-  /** 入庫したワークに指定するのはだれか（upstream なら、画面では指定しない）。 */
-  readonly designationSource: 'screen' | 'upstream';
+  /** 入庫したワークに指定するのはだれか（upstream なら、画面では指定しない。leftToHost は、ワークの中身を上位が持つので、指定そのものがない）。 */
+  readonly designationSource: WorkDesignationSource;
+  /**
+   * ワークの中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階）を上位が持っていて、サーバーが送っていないか
+   * （ワークの搬送が上位と連携しているとき）。true なら、どのワークも指定がなく、レシピとサイズの一覧は空で届く。
+   */
+  readonly contentsLeftToHost: boolean;
 }
+
+/** ワークの一覧に付いてくる、入庫の指定をするもと（サーバーの言葉）。 */
+export type WorkDesignationSource = 'screen' | 'upstream' | 'leftToHost';
 
 /** 異常のワーク（所在不明、AGV の中、装置の上で要確認）か。所在を直せるのは、このワークだけ。 */
 export function isAbnormal(work: WorkView): boolean {
@@ -188,7 +209,11 @@ function entrySourceOf(value: unknown, id: string): WorkEntrySource {
   throw new TypeError(`ワーク ${id} の入庫のもとが正しくありません。`);
 }
 
-function workOf(value: unknown): WorkView {
+/**
+ * ワーク1個を読む。contentsLeftToHost（一覧の印）が true なら、どのワークも段階は leftToHost（中身を送らない）、
+ * false なら awaiting か designated でなければならない（食い違っていれば、読めない様子として例外にする）。
+ */
+function workOf(value: unknown, contentsLeftToHost: boolean): WorkView {
   if (!isRecord(value)) {
     throw new TypeError('ワークの形が正しくありません。');
   }
@@ -198,8 +223,11 @@ function workOf(value: unknown): WorkView {
     throw new TypeError(`ワーク ${id} の、仮の ID かどうかがありません。`);
   }
   const stage = value.stage;
-  if (stage !== 'awaiting' && stage !== 'designated') {
+  if (stage !== 'awaiting' && stage !== 'designated' && stage !== 'leftToHost') {
     throw new TypeError(`ワーク ${id} の進み具合が正しくありません（${String(stage)}）。`);
+  }
+  if ((stage === 'leftToHost') !== contentsLeftToHost) {
+    throw new TypeError(`ワーク ${id} の進み具合（${stage}）が、ワークの中身を上位が持つかの印と合いません。`);
   }
   const priority = value.priority;
   if (priority !== null && priority !== undefined && (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 1)) {
@@ -212,7 +240,7 @@ function workOf(value: unknown): WorkView {
     form: form(value.form, `ワーク ${id} の形`),
     entrySource: entrySourceOf(value.entrySource, id),
     designation:
-      stage === 'awaiting'
+      stage !== 'designated'
         ? null
         : {
             recipe: text(value.recipe, `ワーク ${id} のレシピ`),
@@ -231,20 +259,39 @@ export function parseWorks(value: unknown): WorksSnapshot {
   if (!isRecord(value) || !Array.isArray(value.works)) {
     throw new TypeError('ワークの一覧の形が正しくありません。');
   }
+  const contentsLeftToHost = contentsFlag(value.contentsLeftToHost);
+  const designationSource = designationSourceOf(value.designationSource);
+  if ((designationSource === 'leftToHost') !== contentsLeftToHost) {
+    throw new TypeError(`入庫の指定をするもと（${designationSource}）が、ワークの中身を上位が持つかの印と合いません。`);
+  }
   return {
     version: parseVersion(value.version, 'ワークの一覧'),
-    works: value.works.map(workOf),
+    works: value.works.map((w: unknown) => workOf(w, contentsLeftToHost)),
     recipes: texts(value.recipes, 'レシピ'),
     sizes: texts(value.sizes, 'サイズ'),
     loaders: texts(value.loaders, 'ローダー'),
     devices: texts(value.devices, '装置'),
-    designationSource:
-      value.designationSource === 'screen' || value.designationSource === 'upstream'
-        ? value.designationSource
-        : (() => {
-            throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value.designationSource)}）。`);
-          })(),
+    designationSource,
+    contentsLeftToHost,
   };
+}
+
+/** ワークの中身を上位が持つかの印。項目がなければ（印を足す前のサーバー）、持たない（今までどおり、中身が届く）ものとみなす。 */
+function contentsFlag(value: unknown): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`ワークの中身を上位が持つかの印が正しくありません（${String(value)}）。`);
+  }
+  return value;
+}
+
+function designationSourceOf(value: unknown): WorkDesignationSource {
+  if (value !== 'screen' && value !== 'upstream' && value !== 'leftToHost') {
+    throw new TypeError(`入庫の指定をするもとが正しくありません（${String(value)}）。`);
+  }
+  return value;
 }
 
 /** 画面から送る、ワークの操作。優先度は順位（1 以上）か、順位なしの null。 */

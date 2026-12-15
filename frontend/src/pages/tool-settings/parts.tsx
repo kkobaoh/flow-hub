@@ -43,8 +43,8 @@ export interface ToolSettingsData {
   readonly recipes: readonly RecipeConfig[];
   /** ワークの形ごとの、運ぶキャリアの種類。 */
   readonly workCarriers: WorkCarriers;
-  /** 入庫したワークに指定するのはだれか。 */
-  readonly workDesignationSource: DesignationSource;
+  /** 入庫したワークに指定するのはだれか（leftToHost は、上位に任せていて、サーバーが送らない。そのときは、レシピのタブを出さない）。 */
+  readonly workDesignationSource: DesignationSource | 'leftToHost';
   /** 公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。 */
   readonly transferPanels: readonly string[];
 }

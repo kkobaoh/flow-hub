@@ -39,6 +39,39 @@ describe('snapshotsOf（見本の世界から、サーバーと同じ形の様�
     expect(typeof at(wire.messages, 'messages', 0, 'at')).toBe('string');
   });
 
+  it.each(['standard', 'standardDisconnected', 'connected'] as const)('ワークの搬送が上位と連携している見本（%s）は、サーバーと同じく、ワークの中身を送らない', (host) => {
+    const wire = snapshotsOf(createMockWorld(host), 1);
+    const works = at(wire.works, 'works') as Record<string, unknown>[];
+
+    expect(works.length).toBeGreaterThan(0);
+    for (const w of works) {
+      expect([w.stage, w.recipe, w.size, w.priority, w.completedSteps, w.totalSteps]).toEqual(['leftToHost', null, null, null, 0, 0]);
+    }
+    // 装置の上は、場所だけ（加工の段階を送らない）
+    expect(works.flatMap((w) => ((w.location as { kind: string }).kind === 'device' ? [(w.location as { phase: string }).phase] : []))).toEqual(works.filter((w) => (w.location as { kind: string }).kind === 'device').map(() => 'notTracked'));
+    expect([at(wire.works, 'recipes'), at(wire.works, 'sizes'), at(wire.works, 'designationSource'), at(wire.works, 'contentsLeftToHost')]).toEqual([[], [], 'leftToHost', true]);
+    expect(at(wire.works, 'loaders')).toEqual(['LD0001']);
+    expect([at(wire.configuration, 'recipes'), at(wire.configuration, 'workDesignationSource')]).toEqual([[], 'leftToHost']);
+    expect((at(wire.configuration, 'deviceWorkSettings') as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it('ワークの搬送が上位と連携している見本の、ワークの搬送は、ワークの ID だけを送る（中身を上位が持つ印を付ける）', () => {
+    const wire = snapshotsOf(createMockWorld('standard'), 1);
+    const transports = at(wire.transports, 'transports') as { id: number; work: unknown; hostRequested: boolean }[];
+
+    expect(transports.find((t) => t.id === 21)).toMatchObject({ hostRequested: true, work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true } });
+  });
+
+  it('インテグレーテッドの見本は、今までどおり、ワークの中身を送る（印は false）', () => {
+    const wire = snapshotsOf(createMockWorld(), 1);
+
+    expect(at(wire.works, 'contentsLeftToHost')).toBe(false);
+    expect(at(wire.works, 'designationSource')).toBe('screen');
+    expect(at(wire.works, 'recipes')).toEqual(['R-STD']);
+    expect(at(wire.works, 'works', 1, 'location')).toEqual({ kind: 'device', device: 'BB0001', phase: 'needsCheck' });
+    expect(at(wire.configuration, 'workDesignationSource')).toBe('screen');
+  });
+
   it('すべての種類に、同じ番号を付ける', () => {
     const wire = snapshotsOf(createMockWorld(), 7);
 

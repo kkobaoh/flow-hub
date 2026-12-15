@@ -139,13 +139,32 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
 
   it('ワークの搬送は、運ぶものにワークとレシピと次の工程を出す（項目がなければワークの搬送でない）', () => {
     const parsed = parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', work: { id: 'W-1', recipe: 'R1', completedSteps: 1, totalSteps: 3 } }] }).transports[0]!;
-    const done = { ...parsed, work: { id: 'W-1', recipe: 'R1', completedSteps: 3, totalSteps: 3 } };
-    const awaiting = { ...parsed, work: { id: 'W-2', recipe: null, completedSteps: 0, totalSteps: 0 } };
+    const done = { ...parsed, work: { id: 'W-1', recipe: 'R1', completedSteps: 3, totalSteps: 3, contentsLeftToHost: false } };
+    const awaiting = { ...parsed, work: { id: 'W-2', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: false } };
 
     expect(toTransports([parsed])[0]).toMatchObject({ kind: 'ワーク', cargo: 'ワーク W-1（レシピ R1、工程 2/3）' });
     expect(toTransports([done])[0]?.cargo).toBe('ワーク W-1（レシピ R1、全 3 工程が終わった）');
     expect(toTransports([awaiting])[0]?.cargo).toBe('ワーク W-2');
     expect(parseTransports({ version: 1, transports: [wire] }).transports[0]?.work).toBeUndefined();
+  });
+
+  it('中身を上位が持つワーク（contentsLeftToHost）は、運ぶものに ID だけを出す（レシピや工程を出さない）', () => {
+    const work = { id: 'W-1', recipe: null, completedSteps: 0, totalSteps: 0, contentsLeftToHost: true };
+    const parsed = parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', hostRequested: true, work }] }).transports[0]!;
+
+    expect(parsed.work).toEqual(work);
+    expect(toTransports([parsed])[0]).toMatchObject({ kind: 'ワーク', cargo: 'ワーク W-1' });
+    // 印があれば、中身が付いていても出さない
+    expect(toTransports([{ ...parsed, work: { ...work, recipe: 'R1', completedSteps: 1, totalSteps: 3 } }])[0]?.cargo).toBe('ワーク W-1');
+  });
+
+  it('ワークの、中身を上位が持つ印がなければ（インテグレーテッド。項目のない古いサーバー）、false とみなす。真偽でなければ例外', () => {
+    const work = { id: 'W-1', recipe: 'R1', completedSteps: 1, totalSteps: 3 };
+    const read = (w: unknown) => parseTransports({ version: 1, transports: [{ ...wire, purpose: 'work', work: w }] }).transports[0]?.work;
+
+    expect(read(work)?.contentsLeftToHost).toBe(false);
+    expect(read({ ...work, contentsLeftToHost: false })?.contentsLeftToHost).toBe(false);
+    expect(() => read({ ...work, contentsLeftToHost: 'yes' })).toThrow();
   });
 
   it('プレートの項目がない古いサーバーでも読み、プレートで運ばないものとみなす', () => {

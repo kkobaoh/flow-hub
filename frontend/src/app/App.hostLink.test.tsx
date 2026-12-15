@@ -40,6 +40,7 @@ const works: WorksSnapshot = {
   loaders: ['LD0001'],
   devices: ['FR0001'],
   designationSource: 'screen',
+  contentsLeftToHost: false,
 };
 
 const configuration: ConfigurationSnapshot = {
@@ -148,6 +149,24 @@ describe('App（上位との連携。ワークの、上位の役割の画面と�
     const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, works })} />);
 
     expect(buttons(container)).toEqual(['指定する', '所在を直す', '加工のリクエストを出し直す', '取り除いた']);
+  });
+
+  it('届いているモードがまだインテグレーテッドでも、サーバーがワークの中身を送っていなければ（様子が入れ違いに届いた）、上位の役割の操作を出さない', () => {
+    window.location.hash = '#/works';
+    const left: WorksSnapshot = { ...works, designationSource: 'leftToHost', contentsLeftToHost: true };
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, works: left })} />);
+
+    expect(buttons(container)).toEqual(['所在を直す', '取り除いた']);
+    expect([...container.querySelectorAll('th')].map((h) => h.textContent)).not.toContain('レシピ');
+  });
+
+  it('届いているモードがまだインテグレーテッドでも、サーバーが入庫の指定をするもとを「上位に任せている」と送っていれば、レシピのタブを出さない', () => {
+    window.location.hash = '#/consumableConfig';
+    const left: ConfigurationSnapshot = { ...configuration, workDesignationSource: 'leftToHost' };
+    const { container } = render(<App link={createFakeLink({ connection: 'connected', hostLink: integrated, configuration: left })} />);
+
+    expect(tabs(container)).toContain('ローダー');
+    expect(tabs(container)).not.toContain('レシピ');
   });
 
   it('今のモードが届くまでは、消耗品の構成の画面を出さず、ワークがスタンダードなら、レシピのタブを出さない', () => {

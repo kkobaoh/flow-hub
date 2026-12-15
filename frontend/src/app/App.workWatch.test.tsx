@@ -34,14 +34,15 @@ const soon = () => new Date(Date.now() + 10 * 60_000);
 const works: WorksSnapshot = {
   version: 1,
   works: [
-    { id: 'W-0201', temporary: false, location: { kind: 'device', device: 'AA0001', phase: 'processing' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered },
-    { id: 'W-0203', temporary: false, location: { kind: 'device', device: 'BB0001', phase: 'processing' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered },
+    { id: 'W-0201', temporary: false, location: { kind: 'device', device: 'AA0001', phase: 'notTracked' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered },
+    { id: 'W-0203', temporary: false, location: { kind: 'device', device: 'BB0001', phase: 'notTracked' }, form: 'framed', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: entered, waitingSince: entered },
   ],
   recipes: [],
   sizes: [],
   loaders: ['LD0001'],
   devices: ['AA0001', 'BB0001'],
-  designationSource: 'screen',
+  designationSource: 'leftToHost',
+  contentsLeftToHost: true,
 };
 
 const watch = (): WorkWatchSnapshot => ({
@@ -85,8 +86,9 @@ describe('App（ワークのコネクテッドの見える化）', () => {
     expect(container.querySelector('[data-device-watch="BB0001"]')?.textContent).toContain('加工が終わって、取りに来るのを待っている');
     // コネクテッドでも、上位の役割の操作は出さない（スタンダードと同じ）
     expect([...container.querySelectorAll('main button')].map((b) => b.textContent)).toEqual(['取り除いた', '取り除いた']);
-    expect(row(container, 'W-0201')?.textContent).toContain('装置 AA0001（加工中）');
-    expect(row(container, 'W-0203')?.textContent).toContain('装置 BB0001（加工が終わった）');
+    // 装置の上のワークは、場所だけ。装置が「加工が終わった」と知らせたワークだけ、そう出す
+    expect(row(container, 'W-0201')?.querySelectorAll('td')[1]?.textContent).toBe('装置 AA0001');
+    expect(row(container, 'W-0203')?.querySelectorAll('td')[1]?.textContent).toBe('装置 BB0001（加工が終わった）');
   });
 
   it('見える化が届く前と、スタンダードのときは、ワークの画面に何も足さない', () => {
