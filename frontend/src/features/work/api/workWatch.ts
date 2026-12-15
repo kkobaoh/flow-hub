@@ -355,6 +355,42 @@ export function conditionTag(condition: DeviceCondition): string {
 }
 
 /**
+ * ローダーの様子1つ。知らせをまだ受けていない、出庫を受け入れできる・できない、入庫して運ばれるのを待っている。
+ * ローダーの知らせは、見える化に使うだけ（搬送は待たせない）。
+ */
+export type LoaderCondition =
+  | { readonly kind: 'neverHeard' }
+  | { readonly kind: 'accepting' }
+  | { readonly kind: 'notAccepting' }
+  | { readonly kind: 'entered'; readonly works: readonly string[] };
+
+/**
+ * ローダーの様子を、出す順に並べる。出庫を受け入れできるかは、いつも出す。入庫して運ばれるのを待っているワークがあれば、それも出す。
+ */
+export function loaderConditions(l: WatchedLoader): readonly LoaderCondition[] {
+  if (l.signals === 'neverHeard') {
+    return [{ kind: 'neverHeard' }];
+  }
+  return [l.accepting ? { kind: 'accepting' } : { kind: 'notAccepting' }, ...(l.entered.length > 0 ? [{ kind: 'entered', works: l.entered } as const] : [])];
+}
+
+/** ローダーの様子の文（ワークの画面）。 */
+export function loaderConditionText(condition: LoaderCondition): string {
+  switch (condition.kind) {
+    case 'neverHeard':
+      return '知らせをまだ受けていない';
+    case 'accepting':
+      return '出庫を受け入れできる';
+    case 'notAccepting':
+      return '出庫を受け入れできない';
+    case 'entered':
+      return '入庫して、運ばれるのを待っている';
+    default:
+      throw new Error(`知らないローダーの様子です: ${JSON.stringify(condition satisfies never)}`);
+  }
+}
+
+/**
  * ワークの一覧に出す所在を、装置の知らせに合わせる。上位と連携しているときは、サーバーが装置の上の加工の段階を送らず、
  * 場所だけ（notTracked）が届く（加工の段階を知るのは上位。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」の 2）。
  * コネクテッドの例外として、装置が「加工が終わった」と知らせたワークは、「加工が終わった」として出す

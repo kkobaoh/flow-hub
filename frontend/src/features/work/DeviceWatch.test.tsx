@@ -2,8 +2,8 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../../testing/render';
 import { ClockContext } from '../../shared/utils/clock';
-import type { Preposition, WatchedDevice } from './api/workWatch';
-import { DeviceWatchSection, DeviceWatchSummary, FinishForecast } from './DeviceWatch';
+import type { Preposition, WatchedDevice, WatchedLoader } from './api/workWatch';
+import { DeviceWatchSection, DeviceWatchSummary, FinishForecast, LoaderWatchSummary } from './DeviceWatch';
 
 const at = (hour: number, minute: number, second = 0) => new Date(2026, 11, 15, hour, minute, second);
 
@@ -19,6 +19,8 @@ const processing: WatchedDevice = {
 };
 const finished: WatchedDevice = { ...processing, serialNumber: 'BB0001', accepting: true, processing: [], finished: ['W-0203', 'W-0207'], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } };
 const neverHeard: WatchedDevice = { ...finished, serialNumber: 'CC0001', acceptSignals: 'neverHeard', finishSignals: 'neverHeard', accepting: false, finished: [] };
+const loaderWaiting: WatchedLoader = { serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-0204', 'W-0205'] };
+const loaderNeverHeard: WatchedLoader = { serialNumber: 'LD0002', signals: 'neverHeard', accepting: false, entered: [] };
 const byForecast: Preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(10, 30) } };
 
 /** 時計を 10:27 に決めて描く。 */
@@ -122,18 +124,61 @@ describe('DeviceWatchSummary（知らせの種類ごとに、まだ受けてい�
   });
 });
 
-describe('DeviceWatchSection（ワークの画面の、装置の様子）', () => {
+describe('LoaderWatchSummary（ローダーの様子1台ぶん）', () => {
+  it('出庫を受け入れできるかと、入庫して運ばれるのを待っているワークを出す', () => {
+    const { container } = renderAt(<LoaderWatchSummary loader={loaderWaiting} />);
+
+    expect(conditions(container)).toEqual(['出庫を受け入れできる', '入庫して、運ばれるのを待っている']);
+    expect(container.querySelector('[data-entered]')?.textContent).toBe('W-0204、W-0205');
+    expect(container.querySelector('[data-never-heard-note]')).toBeNull();
+  });
+
+  it('入庫して待っているワークがなく、出庫を受け入れできると知らせていなければ、受け入れできないだけを出す', () => {
+    const { container } = renderAt(<LoaderWatchSummary loader={{ ...loaderWaiting, accepting: false, entered: [] }} />);
+
+    expect(conditions(container)).toEqual(['出庫を受け入れできない']);
+    expect(container.querySelector('[data-entered]')).toBeNull();
+  });
+
+  it('知らせをまだ受けていないローダーは、そのことを出す', () => {
+    const { container } = renderAt(<LoaderWatchSummary loader={loaderNeverHeard} />);
+
+    expect(conditions(container)).toEqual(['知らせをまだ受けていない']);
+    expect(container.querySelector('[data-never-heard-note]')?.textContent).toBe('ローダーからの知らせが、まだ届いていません。');
+  });
+});
+
+describe('DeviceWatchSection（ワークの画面の、装置とローダーの様子）', () => {
   it('装置ごとにカードを並べ、先回りの AGV は装置で突き合わせる', () => {
-    const { container } = renderAt(<DeviceWatchSection devices={[processing, finished, neverHeard]} prepositions={[byForecast]} />);
+    const { container } = renderAt(<DeviceWatchSection devices={[processing, finished, neverHeard]} loaders={[]} prepositions={[byForecast]} />);
 
     expect([...container.querySelectorAll('[data-device-watch]')].map((c) => c.getAttribute('data-device-watch'))).toEqual(['AA0001', 'BB0001', 'CC0001']);
-    expect(container.querySelector('h2')?.textContent).toBe('装置の様子');
+    expect(container.querySelector('h2')?.textContent).toBe('装置とローダーの様子');
     expect(cardOf(container, 'AA0001').querySelector('[data-preposition]')).not.toBeNull();
     expect(cardOf(container, 'BB0001').querySelector('[data-preposition]')).toBeNull();
   });
 
-  it('装置がなければ（コネクテッドでない、権限がない）、何も出さない', () => {
-    const { container } = renderAt(<DeviceWatchSection devices={[]} prepositions={[]} />);
+  it('ローダーのカードを、装置のあとに並べる（どれがローダーかが、わかるようにする）', () => {
+    const { container } = renderAt(<DeviceWatchSection devices={[processing]} loaders={[loaderWaiting, loaderNeverHeard]} prepositions={[]} />);
+
+    const cards = [...container.querySelectorAll('[data-device-watch], [data-loader-watch]')];
+    expect(cards.map((c) => c.getAttribute('data-device-watch') ?? `loader:${c.getAttribute('data-loader-watch')}`)).toEqual(['AA0001', 'loader:LD0001', 'loader:LD0002']);
+    const ld1 = container.querySelector('[data-loader-watch="LD0001"]')!;
+    expect(ld1.querySelector('h3')?.textContent).toBe('ローダー LD0001');
+    expect(ld1.textContent).toContain('出庫を受け入れできる');
+    expect(ld1.textContent).toContain('W-0204、W-0205');
+    expect(container.querySelector('[data-loader-watch="LD0002"]')?.textContent).toContain('知らせをまだ受けていない');
+  });
+
+  it('装置がなくても、ローダーがあれば、欄を出す', () => {
+    const { container } = renderAt(<DeviceWatchSection devices={[]} loaders={[loaderWaiting]} prepositions={[]} />);
+
+    expect(container.querySelector('h2')?.textContent).toBe('装置とローダーの様子');
+    expect(container.querySelectorAll('[data-loader-watch]')).toHaveLength(1);
+  });
+
+  it('装置もローダーもなければ（コネクテッドでない、権限がない）、何も出さない', () => {
+    const { container } = renderAt(<DeviceWatchSection devices={[]} loaders={[]} prepositions={[]} />);
 
     expect(container.innerHTML).toBe('');
   });

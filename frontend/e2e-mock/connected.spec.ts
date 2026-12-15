@@ -35,6 +35,13 @@ test('ワークがコネクテッドのとき、装置の様子・搬送が待�
   await expect(bb1.getByRole('list', { name: '装置の様子' })).toContainText('加工中');
   await expect(bb1.getByRole('list', { name: '装置の様子' })).toContainText('加工が終わって、取りに来るのを待っている');
   await expect(bb1).toContainText('W-0203');
+  // ローダーの様子：装置のあとに、入庫して運ばれるのを待っているワークと、出庫を受け入れできるかを出す
+  await expect(page.getByRole('heading', { name: '装置とローダーの様子' })).toBeVisible();
+  const ld1 = page.locator('[data-loader-watch="LD0001"]');
+  await expect(ld1.getByRole('heading', { name: 'ローダー LD0001' })).toBeVisible();
+  await expect(ld1.getByRole('list', { name: 'ローダーの様子' })).toContainText('出庫を受け入れできる');
+  await expect(ld1.getByRole('list', { name: 'ローダーの様子' })).toContainText('入庫して、運ばれるのを待っている');
+  await expect(ld1).toContainText('W-0204');
   // 一覧の所在は、装置の知らせに合わせる。上位の役割の操作は、スタンダードと同じく出さない
   await expect(page.getByRole('row', { name: /W-0203/ })).toContainText('装置 BB0001（加工が終わった）');
   // 装置が「加工が終わった」と知らせていないワークは、場所だけ（加工の段階は、上位が持つ）
@@ -84,8 +91,9 @@ test('スタンダードとインテグレーテッドのときは、コネク�
     await page.goto(`/${query}#/works`);
     await page.reload(); // ? が変わったので、見本の世界を作り直す
     await expect(page.getByRole('table')).toBeVisible();
-    await expect(page.locator('[data-device-watch]')).toHaveCount(0);
+    await expect(page.locator('[data-device-watch], [data-loader-watch]')).toHaveCount(0);
     await expect(page.getByText('装置の様子')).toHaveCount(0);
+    await expect(page.getByText('装置とローダーの様子')).toHaveCount(0);
 
     await page.goto(`/${query}#/transports`);
     await page.getByRole('tab', { name: /待ち行列/ }).click();

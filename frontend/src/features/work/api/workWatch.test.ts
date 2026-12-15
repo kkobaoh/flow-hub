@@ -6,6 +6,8 @@ import {
   durationText,
   EMPTY_WORK_WATCH,
   forecastOf,
+  loaderConditions,
+  loaderConditionText,
   parseWorkWatch,
   pickupWaitTexts,
   placeText,
@@ -160,6 +162,28 @@ describe('装置の様子', () => {
     expect(conditionTag({ kind: 'notAccepting' })).toBe('受け入れできない');
     expect(conditionTag({ kind: 'processing', works: ['W-1'] })).toBe('加工中');
     expect(conditionTag({ kind: 'finished', works: ['W-2', 'W-3'] })).toBe('取り待ち 2');
+  });
+});
+
+describe('ローダーの様子', () => {
+  const loader = { serialNumber: 'LD0001', signals: 'heard', accepting: false, entered: [] } as const;
+
+  it('知らせをまだ受けていないローダーは、それだけを出す', () => {
+    expect(loaderConditions({ ...loader, signals: 'neverHeard' })).toEqual([{ kind: 'neverHeard' }]);
+  });
+
+  it('出庫を受け入れできるかは、いつも出す。入庫して運ばれるのを待っているワークがあれば、それも出す', () => {
+    expect(loaderConditions({ ...loader, accepting: true })).toEqual([{ kind: 'accepting' }]);
+    expect(loaderConditions(loader)).toEqual([{ kind: 'notAccepting' }]);
+    expect(loaderConditions({ ...loader, accepting: true, entered: ['W-1', 'W-2'] })).toEqual([{ kind: 'accepting' }, { kind: 'entered', works: ['W-1', 'W-2'] }]);
+    expect(loaderConditions({ ...loader, entered: ['W-1'] })).toEqual([{ kind: 'notAccepting' }, { kind: 'entered', works: ['W-1'] }]);
+  });
+
+  it('様子の文', () => {
+    expect(loaderConditionText({ kind: 'neverHeard' })).toBe('知らせをまだ受けていない');
+    expect(loaderConditionText({ kind: 'accepting' })).toBe('出庫を受け入れできる');
+    expect(loaderConditionText({ kind: 'notAccepting' })).toBe('出庫を受け入れできない');
+    expect(loaderConditionText({ kind: 'entered', works: ['W-1'] })).toBe('入庫して、運ばれるのを待っている');
   });
 });
 

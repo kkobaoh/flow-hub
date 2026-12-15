@@ -339,6 +339,7 @@ describe('WorksPage（異常のワークの手直し）', () => {
         },
         { serialNumber: 'DC0001', acceptSignals: 'neverHeard', finishSignals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } },
       ],
+      loaders: [{ serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-7'] }],
       prepositions: [{ deviceSerialNumber: 'FR0001', agv: 'AG0002', workId: 'W-1', basis: { kind: 'forecast', expectedFinishAt: new Date(2026, 11, 15, 10, 30) } }],
     };
     const card = (c: HTMLElement, device: string) => c.querySelector(`[data-device-watch="${device}"]`);
@@ -357,6 +358,10 @@ describe('WorksPage（異常のワークの手直し）', () => {
       expect(fr1.textContent).toContain('今日 3 回（平均 1 分 30 秒）');
       expect(fr1.textContent).toContain('直近 45 秒（12/15 09:50）');
       expect(card(view.container, 'DC0001')?.textContent).toContain('知らせをまだ受けていない');
+      // ローダーの様子も、同じ欄に出す（入庫して運ばれるのを待っているワークと、出庫を受け入れできるか）
+      const ld1 = view.container.querySelector('[data-loader-watch="LD0001"]')!;
+      expect(ld1.textContent).toContain('出庫を受け入れできる');
+      expect(ld1.textContent).toContain('W-7');
       // ワークの一覧より前に置く
       const section = view.container.querySelector('[aria-labelledby="device-watch-title"]')!;
       expect(section.compareDocumentPosition(view.container.querySelector('table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

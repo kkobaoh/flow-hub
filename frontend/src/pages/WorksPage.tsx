@@ -123,7 +123,7 @@ export function WorksPage(props: WorksPageProps) {
     <>
       {props.offline && <p className="m-0 text-sm font-bold">サーバーとつながっていないので、ワークを操作できません。</p>}
       {missing.length > 0 && <p className="m-0 text-sm text-ink-muted">ワークの操作には、操作権限が必要です（{missing.join('、')}）。</p>}
-      <DeviceWatchSection devices={props.watch?.devices ?? []} prepositions={props.watch?.prepositions ?? []} />
+      <DeviceWatchSection devices={props.watch?.devices ?? []} loaders={props.watch?.loaders ?? []} prepositions={props.watch?.prepositions ?? []} />
       <section className={section}>
         {props.leftToHost ? (
           <p className={note}>{LEFT_TO_HOST_NOTE}</p>

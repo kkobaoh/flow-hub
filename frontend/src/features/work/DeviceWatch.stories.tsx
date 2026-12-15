@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ClockContext } from '../../shared/utils/clock';
-import type { Preposition, WatchedDevice } from './api/workWatch';
+import type { Preposition, WatchedDevice, WatchedLoader } from './api/workWatch';
 import { DeviceWatchSection } from './DeviceWatch';
 
 /** 見本の「今」は、2026-12-15 10:27（時計を差し替えて、「あと何分」を決める）。 */
@@ -25,13 +25,17 @@ const neverHeard: WatchedDevice = { ...notAccepting, serialNumber: 'EE0001', acc
 const acceptOnly: WatchedDevice = { ...accepting, serialNumber: 'FF0001', finishSignals: 'neverHeard', processing: ['W-0210'] };
 const finishOnly: WatchedDevice = { ...notAccepting, serialNumber: 'GG0001', acceptSignals: 'neverHeard', finished: ['W-0211'] };
 
+const loaderWaiting: WatchedLoader = { serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-0204', 'W-0205'] };
+const loaderNotAccepting: WatchedLoader = { serialNumber: 'LD0002', signals: 'heard', accepting: false, entered: [] };
+const loaderNeverHeard: WatchedLoader = { serialNumber: 'LD0003', signals: 'neverHeard', accepting: false, entered: [] };
+
 const byForecast: Preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(10, 30) } };
 const byFinished: Preposition = { deviceSerialNumber: 'BB0001', agv: 'AG0003', workId: 'W-0203', basis: { kind: 'finished', finishedAt: at(10, 20) } };
 
 const meta = {
   title: 'ワーク/DeviceWatchSection',
   component: DeviceWatchSection,
-  args: { devices: [processing, overdue, accepting, notAccepting, neverHeard, acceptOnly, finishOnly], prepositions: [byForecast, byFinished] },
+  args: { devices: [processing, overdue, accepting, notAccepting, neverHeard, acceptOnly, finishOnly], loaders: [loaderWaiting, loaderNotAccepting, loaderNeverHeard], prepositions: [byForecast, byFinished] },
   decorators: [
     (Story) => (
       <ClockContext.Provider value={now}>

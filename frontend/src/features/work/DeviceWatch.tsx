@@ -3,17 +3,21 @@ import {
   conditionText,
   deviceConditions,
   forecastOf,
+  loaderConditions,
+  loaderConditionText,
   neverHeardNotes,
   pickupWaitTexts,
   prepositionNote,
   type DeviceCondition,
+  type LoaderCondition,
   type Preposition,
   type WatchedDevice,
+  type WatchedLoader,
 } from './api/workWatch';
 
 /**
- * ワークのコネクテッドの見える化のうち、装置の様子の部品（docs/screens.md「10 ワーク」「1 全体の様子」）。
- * ワークの画面と、地図の装置のカードで、同じ中身を出す。
+ * ワークのコネクテッドの見える化のうち、装置とローダーの様子の部品（docs/screens.md「10 ワーク」「1 全体の様子」）。
+ * 装置の様子は、ワークの画面と、地図の装置のカードで、同じ中身を出す。ローダーの様子は、ワークの画面に出す（ローダーは、マップに描いていない）。
  */
 
 /** 様子の札の色。色だけに頼らず、文字でも見分けられるようにする。 */
@@ -25,6 +29,14 @@ const CONDITION_STYLE: Readonly<Record<DeviceCondition['kind'], string>> = {
   notAccepting: 'border border-control-border bg-track text-graphite',
   processing: 'border border-graphite bg-graphite text-white',
   finished: 'border border-graphite bg-light-waiting text-graphite',
+};
+
+/** ローダーの様子の札の色（装置の札と、同じ流儀）。 */
+const LOADER_CONDITION_STYLE: Readonly<Record<LoaderCondition['kind'], string>> = {
+  neverHeard: CONDITION_STYLE.neverHeard,
+  accepting: CONDITION_STYLE.accepting,
+  notAccepting: CONDITION_STYLE.notAccepting,
+  entered: CONDITION_STYLE.finished,
 };
 
 /** 加工が終わる見込み（「あと 3 分（10:30 の見込み）」）。画面の時計で減らし、過ぎたら、過ぎていることを目立たせる。 */
@@ -103,27 +115,71 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
   );
 }
 
+/** ローダーの様子1台ぶん：様子の札（出庫を受け入れできるか、入庫して運ばれるのを待っているか）と、入庫して待っているワーク。 */
+export function LoaderWatchSummary({ loader }: { readonly loader: WatchedLoader }) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <ul aria-label="ローダーの様子" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        {loaderConditions(loader).map((c) => (
+          <li key={c.kind} data-condition={c.kind} className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${LOADER_CONDITION_STYLE[c.kind]}`}>
+            {loaderConditionText(c)}
+          </li>
+        ))}
+      </ul>
+      {loader.signals === 'neverHeard' && (
+        <p data-never-heard-note="" className="m-0 text-[13px] text-ink-muted">
+          ローダーからの知らせが、まだ届いていません。
+        </p>
+      )}
+      {loader.entered.length > 0 && (
+        <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1.5 text-sm">
+          <dt className={term}>入庫待ち</dt>
+          <dd data-entered="" className={`${value} font-number font-semibold`}>
+            {loader.entered.join('、')}
+          </dd>
+        </dl>
+      )}
+    </div>
+  );
+}
+
 /**
- * ワークの画面の「装置の様子」。装置ごとにカードを並べる（スマートフォンの幅では、縦に1列）。
- * 装置がなければ（コネクテッドでない、権限がない）、何も出さない。
+ * ワークの画面の「装置とローダーの様子」。装置ごとのカードのあとに、ローダーごとのカードを並べる（スマートフォンの幅では、縦に1列）。
+ * 装置もローダーもなければ（コネクテッドでない、権限がない）、何も出さない。
  */
-export function DeviceWatchSection({ devices, prepositions }: { readonly devices: readonly WatchedDevice[]; readonly prepositions: readonly Preposition[] }) {
-  if (devices.length === 0) {
+export function DeviceWatchSection({
+  devices,
+  loaders,
+  prepositions,
+}: {
+  readonly devices: readonly WatchedDevice[];
+  readonly loaders: readonly WatchedLoader[];
+  readonly prepositions: readonly Preposition[];
+}) {
+  if (devices.length === 0 && loaders.length === 0) {
     return null;
   }
   return (
     <section aria-labelledby="device-watch-title" className="flex flex-col gap-3 rounded-[10px] border border-line bg-paper p-5">
       <h2 id="device-watch-title" className="m-0 text-base font-bold">
-        装置の様子
+        装置とローダーの様子
       </h2>
       <p className="m-0 text-[13px] text-ink-muted">
-        装置の知らせから覚えた様子です。加工が終わる見込みは、これまでの加工の時間から見積もったものです。待ち時間は、加工が終わってから AGV が積み終えるまでの時間です。
+        装置とローダーの知らせから覚えた様子です。加工が終わる見込みは、これまでの加工の時間から見積もったものです。待ち時間は、加工が終わってから AGV が積み終えるまでの時間です。ローダーは、入庫して運ばれるのを待っているワークと、出庫を受け入れできるかを出します。
       </p>
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 p-0">
         {devices.map((d) => (
           <li key={d.serialNumber} data-device-watch={d.serialNumber} className="flex flex-col gap-2.5 rounded-lg border border-line bg-white p-3.5">
             <h3 className="m-0 font-number text-lg font-bold">{d.serialNumber}</h3>
             <DeviceWatchSummary device={d} preposition={prepositions.find((p) => p.deviceSerialNumber === d.serialNumber) ?? null} />
+          </li>
+        ))}
+        {loaders.map((l) => (
+          <li key={`loader:${l.serialNumber}`} data-loader-watch={l.serialNumber} className="flex flex-col gap-2.5 rounded-lg border border-line bg-white p-3.5">
+            <h3 className="m-0 font-number text-lg font-bold">
+              <span className="font-sans text-[13px] font-bold text-ink-muted">ローダー</span> {l.serialNumber}
+            </h3>
+            <LoaderWatchSummary loader={l} />
           </li>
         ))}
       </ul>
