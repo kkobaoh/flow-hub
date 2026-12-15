@@ -582,7 +582,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, gatewayAlerts);
         // 上位からの窓口（搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）。設定したキーで守る。ワークの搬送が上位と連携していなければ、「連携していない」と断る
-        app.MapHostEndpoints(WorkHostLink.Window, _hostKey, gatewayAlerts);
+        app.MapHostEndpoints(WorkHostLink.Window, HostCellWindow.NotLinked, _hostKey, gatewayAlerts);
         app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync, ReadHostLink);
         app.MapMessageEndpoints(SeenMarks);
         app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.CancelHeldAsync);

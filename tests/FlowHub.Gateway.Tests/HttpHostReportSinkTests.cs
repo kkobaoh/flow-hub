@@ -47,8 +47,43 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
         "alarm" => new HostAlarmReport(HostAlarm.AgvContactLost, "AG0001 から 60 秒、何も来ません。"),
         "holdLimit" => new HostAlarmReport(HostAlarm.HoldLimitPassed, "コマンド C-1：待たせる期限を過ぎたので、運びます。"),
         "operation" => new HostOperationReport(HostOperationState.Stopped),
+        "entered" => new HostWorkEnteredReport(W1, new FlowHub.Equipment.Contracts.LoaderSerialNumber("LD0001"), HostEntryDesignation.AwaitingDesignation),
+        "enteredDesignated" => new HostWorkEnteredReport(W1, new FlowHub.Equipment.Contracts.LoaderSerialNumber("LD0001"), HostEntryDesignation.Designated),
+        "designatedByHost" => new HostWorkDesignatedReport(W1, new RecipeId("R1"), HostDesignator.Host),
+        "designatedOnScreen" => new HostWorkDesignatedReport(W1, new RecipeId("R1"), HostDesignator.Screen),
+        "designationRefused" => new HostDesignationRefusedReport(new HostCommandId("D-1"), W1, HostDesignationRefusal.InputFormMismatch),
+        "stepStarted" => new HostProcessStepReport(W1, 1, new FlowHub.Equipment.Contracts.DeviceSerialNumber("FR0001"), HostStepState.Started),
+        "stepFinished" => new HostProcessStepReport(W1, 2, new FlowHub.Equipment.Contracts.DeviceSerialNumber("DC0001"), HostStepState.Finished),
+        "readyToExit" => new HostWorkReadyToExitReport(W1, new FlowHub.Equipment.Contracts.LoaderSerialNumber("LD0001")),
+        "takenOut" => new HostWorkTakenOutReport(W1),
+        "cellTransport" => new HostCellTransportReport(12, W1, HostTransportProgress.Unloaded),
+        "needsCheck" => new HostAlarmReport(HostAlarm.WorkNeedsCheck, "ワーク W-1 が、要確認になりました。"),
+        "lost" => new HostAlarmReport(HostAlarm.WorkLost, "ワーク W-1 が、所在不明になりました。"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らない報告です。"),
     };
+
+    [Theory]
+    [InlineData("entered", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workEntered", "workId": "W-1", "loader": "LD0001", "designation": "awaitingDesignation" }""")]
+    [InlineData("enteredDesignated", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workEntered", "workId": "W-1", "loader": "LD0001", "designation": "designated" }""")]
+    [InlineData("designatedByHost", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workDesignated", "workId": "W-1", "recipe": "R1", "by": "host" }""")]
+    [InlineData("designatedOnScreen", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workDesignated", "workId": "W-1", "recipe": "R1", "by": "screen" }""")]
+    [InlineData("designationRefused", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "designationRefused", "commandId": "D-1", "workId": "W-1", "reason": "inputFormMismatch" }""")]
+    [InlineData("stepStarted", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "processStep", "workId": "W-1", "step": 1, "device": "FR0001", "state": "started" }""")]
+    [InlineData("stepFinished", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "processStep", "workId": "W-1", "step": 2, "device": "DC0001", "state": "finished" }""")]
+    [InlineData("readyToExit", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workReadyToExit", "workId": "W-1", "loader": "LD0001" }""")]
+    [InlineData("takenOut", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workTakenOut", "workId": "W-1" }""")]
+    [InlineData("cellTransport", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "cellTransport", "transportId": 12, "workId": "W-1", "progress": "unloaded" }""")]
+    [InlineData("needsCheck", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "alarm", "alarm": "workNeedsCheck", "detail": "ワーク W-1 が、要確認になりました。" }""")]
+    [InlineData("lost", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "alarm", "alarm": "workLost", "detail": "ワーク W-1 が、所在不明になりました。" }""")]
+    public async Task セルとしての報告も連番と時刻つきのJSONにしてPOSTする(string kind, string expected)
+    {
+        var (receiver, sink) = await StartAsync();
+        using var disposing = sink;
+
+        await sink.SendAsync(new HostReport(7, At, ContentOf(kind)), Token);
+
+        AssertJson(expected, Assert.Single(receiver.Received).Body);
+    }
 
     [Theory]
     [InlineData("accepted", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "transportProgress", "commandId": "C-1", "progress": "accepted" }""")]

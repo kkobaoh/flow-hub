@@ -136,6 +136,63 @@ internal static class HostMessages
                 json["type"] = "operation";
                 json["state"] = OperationText(operation.State);
                 break;
+
+            // ---- セルとしての報告（上位とつなぐインテグレーテッド） ----
+            case HostWorkEnteredReport entered:
+                json["type"] = "workEntered";
+                json["workId"] = entered.Work.Value;
+                json["loader"] = entered.Loader.Value;
+                json["designation"] = entered.Designation switch
+                {
+                    HostEntryDesignation.AwaitingDesignation => "awaitingDesignation",
+                    HostEntryDesignation.Designated => "designated",
+                    _ => throw new ArgumentOutOfRangeException(nameof(report), entered.Designation, "知らない、入庫したワークの指定の様子です。"),
+                };
+                break;
+            case HostWorkDesignatedReport designated:
+                json["type"] = "workDesignated";
+                json["workId"] = designated.Work.Value;
+                json["recipe"] = designated.Recipe.Value;
+                json["by"] = designated.By switch
+                {
+                    HostDesignator.Host => "host",
+                    HostDesignator.Screen => "screen",
+                    _ => throw new ArgumentOutOfRangeException(nameof(report), designated.By, "知らない、指定した者です。"),
+                };
+                break;
+            case HostDesignationRefusedReport refused:
+                json["type"] = "designationRefused";
+                json["commandId"] = refused.Command.Value;
+                json["workId"] = refused.Work.Value;
+                json["reason"] = HostCellMessages.RefusalText(refused.Reason);
+                break;
+            case HostProcessStepReport step:
+                json["type"] = "processStep";
+                json["workId"] = step.Work.Value;
+                json["step"] = step.Step;
+                json["device"] = step.Device.Value;
+                json["state"] = step.State switch
+                {
+                    HostStepState.Started => "started",
+                    HostStepState.Finished => "finished",
+                    _ => throw new ArgumentOutOfRangeException(nameof(report), step.State, "知らない、工程の様子です。"),
+                };
+                break;
+            case HostWorkReadyToExitReport ready:
+                json["type"] = "workReadyToExit";
+                json["workId"] = ready.Work.Value;
+                json["loader"] = ready.Loader.Value;
+                break;
+            case HostWorkTakenOutReport takenOut:
+                json["type"] = "workTakenOut";
+                json["workId"] = takenOut.Work.Value;
+                break;
+            case HostCellTransportReport trip:
+                json["type"] = "cellTransport";
+                json["transportId"] = trip.Transport;
+                json["workId"] = trip.Work.Value;
+                json["progress"] = ProgressText(trip.Progress);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(report), report.Content, "知らない報告です。");
         }
@@ -146,7 +203,7 @@ internal static class HostMessages
     /// <summary>中身のない確かめ（連番を付けない）。</summary>
     public static JsonObject Check(DateTimeOffset now) => new() { ["type"] = "check", ["at"] = TimeText(now) };
 
-    private static T? Parse<T>(string body, Func<JsonElement, T?> read)
+    internal static T? Parse<T>(string body, Func<JsonElement, T?> read)
         where T : class
     {
         try
@@ -165,7 +222,7 @@ internal static class HostMessages
         }
     }
 
-    private static HostCommandId? CommandId(JsonElement json) =>
+    internal static HostCommandId? CommandId(JsonElement json) =>
         String(json, "commandId") is { } value && !string.IsNullOrWhiteSpace(value) ? new HostCommandId(value) : null;
 
     private static WorkId? WorkIdOf(JsonElement json, string name) =>
@@ -177,7 +234,7 @@ internal static class HostMessages
         json.TryGetProperty(name, out var value) ? read(value) : null;
 
     /// <summary>添えなくてよい項目を読む。ないか JSON の null なら、添えていない（<paramref name="value"/> は null で、読めた）。あるのに読めなければ false。</summary>
-    private static bool Optional<T>(JsonElement json, string name, Func<JsonElement, T?> read, out T? value)
+    internal static bool Optional<T>(JsonElement json, string name, Func<JsonElement, T?> read, out T? value)
         where T : class
     {
         value = null;
@@ -220,7 +277,7 @@ internal static class HostMessages
     }
 
     /// <summary>優先度（1 以上の整数）。</summary>
-    private static WorkPriority? Priority(JsonElement json) =>
+    internal static WorkPriority? Priority(JsonElement json) =>
         json.ValueKind == JsonValueKind.Number && json.TryGetInt32(out var rank) && rank >= 1 ? WorkPriority.Rank(rank) : null;
 
     /// <summary>時刻（ISO 8601。時差か Z を付ける。付いていない時刻は、どこの時刻かわからないので読まない）。</summary>
@@ -234,7 +291,7 @@ internal static class HostMessages
     private static bool HasOffset(string text) =>
         text.EndsWith('Z') || (text.Length >= 6 && text[^6] is '+' or '-' && text[^3] == ':');
 
-    private static string? String(JsonElement json, string name) =>
+    internal static string? String(JsonElement json, string name) =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static string TimeText(DateTimeOffset time) => time.ToString("O", CultureInfo.InvariantCulture);
@@ -248,7 +305,7 @@ internal static class HostMessages
         }
     }
 
-    private static JsonObject Place(HostWorkPlace place)
+    internal static JsonObject Place(HostWorkPlace place)
     {
         var json = new JsonObject
         {
@@ -377,6 +434,8 @@ internal static class HostMessages
         HostAlarm.AgvEmergencyStopped => "agvEmergencyStopped",
         HostAlarm.AgvContactLost => "agvContactLost",
         HostAlarm.HoldLimitPassed => "holdLimitPassed",
+        HostAlarm.WorkNeedsCheck => "workNeedsCheck",
+        HostAlarm.WorkLost => "workLost",
         _ => throw new ArgumentOutOfRangeException(nameof(alarm), alarm, "知らない警報です。"),
     };
 

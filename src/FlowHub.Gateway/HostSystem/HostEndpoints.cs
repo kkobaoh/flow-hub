@@ -44,16 +44,22 @@ public static class HostEndpoints
 
     private const string JsonContentType = "application/json";
 
-    /// <summary>上位との通信の窓口を登録する。</summary>
-    public static RouteGroupBuilder MapHostEndpoints(this IEndpointRouteBuilder endpoints, HostWorkWindow works, HostAccessKey key, IGatewayAlerts alerts)
+    /// <summary>
+    /// 上位との通信の窓口を登録する。窓口は、役割ごとに2つ：搬送の頼みの窓口（<c>/host/works/…</c>、<c>/host/agvs</c>、<c>/host/status</c>。スタンダード・コネクテッド）と、
+    /// セルとしての窓口（<c>/host/cell/…</c>。上位とつなぐインテグレーテッド）。選んでいないほうの窓口は、「連携していない」と断る（409）。
+    /// </summary>
+    /// <param name="works">搬送の頼みの窓口。</param>
+    /// <param name="cell">セルとしての窓口。</param>
+    public static RouteGroupBuilder MapHostEndpoints(this IEndpointRouteBuilder endpoints, HostWorkWindow works, HostCellWindow cell, HostAccessKey key, IGatewayAlerts alerts)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(works);
+        ArgumentNullException.ThrowIfNull(cell);
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(alerts);
 
-        var group = endpoints.MapGroup("/host");
-        group.AddEndpointFilter(async (context, next) =>
+        var host = endpoints.MapGroup("/host");
+        host.AddEndpointFilter(async (context, next) =>
         {
             var request = context.HttpContext.Request;
             var presented = request.Headers.TryGetValue(KeyHeader, out var values) ? values.ToString() : null;
@@ -63,11 +69,23 @@ public static class HostEndpoints
                 return Results.Unauthorized();
             }
 
-            // ワークの搬送が上位と連携していなければ、中身を読まずに断る
-            return works is HostWorkWindow.LinkedWindow
-                ? await next(context).ConfigureAwait(false)
-                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict);
+            return await next(context).ConfigureAwait(false);
         });
+
+        // セルとしての窓口：上位とつなぐインテグレーテッドでなければ、中身を読まずに断る
+        var cells = host.MapGroup("/cell");
+        cells.AddEndpointFilter(async (context, next) =>
+            cell is HostCellWindow.LinkedWindow
+                ? await next(context).ConfigureAwait(false)
+                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
+        cells.MapCellEndpoints(cell, alerts);
+
+        // 搬送の頼みの窓口：ワークの搬送が上位と連携していなければ、中身を読まずに断る
+        var group = host.MapGroup("");
+        group.AddEndpointFilter(async (context, next) =>
+            works is HostWorkWindow.LinkedWindow
+                ? await next(context).ConfigureAwait(false)
+                : Json(HostMessages.Refused(HostRequestRefusal.NotLinked), StatusCodes.Status409Conflict));
 
         group.MapPost("/works/transports", (HttpRequest request, CancellationToken cancellationToken) =>
             ReceiveAsync(request, alerts, HostMessages.ParseTransportRequest, async (transport, token) => HostMessages.Answer(await Link(works).RequestTransportAsync(transport, token).ConfigureAwait(false)), cancellationToken));
@@ -79,13 +97,13 @@ public static class HostEndpoints
         group.MapGet("/works/locations", () => Json(HostMessages.WorkLocations(Link(works).WorkLocations()), StatusCodes.Status200OK));
         group.MapGet("/agvs", () => Json(HostMessages.Agvs(Link(works).Agvs()), StatusCodes.Status200OK));
         group.MapGet("/status", () => Json(HostMessages.SystemStatus(Link(works).SystemStatus()), StatusCodes.Status200OK));
-        return group;
+        return host;
     }
 
     /// <summary>
     /// 頼みか知らせが届いた。形式が読めなければ、渡さずに「読めない頼み」で断って知らせる（400）。読めたら、上位との連携の窓口へ渡して、答えを返す。
     /// </summary>
-    private static async Task<IResult> ReceiveAsync<T>(
+    internal static async Task<IResult> ReceiveAsync<T>(
         HttpRequest request, IGatewayAlerts alerts, Func<string, T?> parse, Func<T, CancellationToken, Task<JsonObject>> handle, CancellationToken cancellationToken)
         where T : class
     {
@@ -107,5 +125,5 @@ public static class HostEndpoints
     /// <summary>どの頼みか（知らせに使う。メソッドと道。キーや中身は入れない）。</summary>
     private static string Name(HttpRequest request) => $"{request.Method} {request.Path}";
 
-    private static IResult Json(JsonObject json, int statusCode) => Results.Content(json.ToJsonString(), JsonContentType, statusCode: statusCode);
+    internal static IResult Json(JsonObject json, int statusCode) => Results.Content(json.ToJsonString(), JsonContentType, statusCode: statusCode);
 }
