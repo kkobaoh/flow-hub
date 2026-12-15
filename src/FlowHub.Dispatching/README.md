@@ -390,7 +390,7 @@ classDiagram
 
 ### 寄せておく頼み（先回り）
 
-docs/domain/host-link.md「コネクテッドの中身」の「先回り」（仮に決めたものは docs/open-issues.md の C11）。
+仕様は、docs/domain/dispatching.md「寄せておく頼み」と、docs/domain/host-link.md「コネクテッドの中身」の「先回り」。
 
 - **寄せる先** は、受け渡しパネルに隣り合う通常パネルです（`AgvApproachRules.SpotOf`。受け渡しパネルは、ふさぎません）。選べなければ、寄せません。
 - **寄せる AGV** は、搬送の割り当ての候補（`AgvDispatch.CandidateFrom`）のうち、搬送を割り当ててよく、ものを積んでおらず、キャリアの種類が合い、ほかへ寄せていないもので、寄せる先に一番近い1台です（`AgvApproachRules.Choose`。近さが同じなら、搬送の割り当てと同じ順）。いなければ、待たずに断ります（頼んだ側が、頼み直します）。

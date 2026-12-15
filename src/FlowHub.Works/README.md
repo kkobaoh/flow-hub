@@ -309,7 +309,7 @@ classDiagram
 - 運ぶ先の候補（`WorkRecord.NextAcceptors()`）は、ローダーの上でまだ工程が終わっていなければ最初の工程の装置、装置の上で加工が終わっていれば次の工程の装置（すべて終わったら入庫したローダー）です。ほかは空で、運びません。
 - **入庫のもと**（`WorkRecord.EntrySource`。`WorkEntrySource`）は、ローダーに入庫した（`EnteredAtLoader`）か、上位が「この装置の上にある」と知らせた（`ReportedOnDevice`）かです。後者は、上位と連携しているとき（ワークの搬送のモードがスタンダードかコネクテッドのとき）に、知らない ID に搬送元の装置を添えた頼みを受けたときに、`IWorkLedger.ReportFoundOnDeviceAsync`（判断は `WorkEntries.FoundOnDevice`）で作ります。形は装置の出す形、所在は装置の上で加工中、指定は待っているままです。同じ ID のワークがあれば、仮の ID は付けずに断ります（`DeviceEntryResult.AlreadyRegistered`）。
   - 上位が、知らない ID に搬送元の **ローダー** を添えた頼みを出したときは、`IWorkLedger.ReportFoundOnLoaderAsync`（判断は `WorkEntries.FoundOnLoader`。結果は `LoaderEntryResult`）で、ローダーの「入庫した」と同じ記録（形はローダーの入庫する形、入庫のもとはそのローダー）を作ります。ローダーの「入庫した」（`ReportEnteredAsync`）と違い、**置ける数を見ず、超えても知らせず**（`LoaderOverfilled` を出さない）、仮の ID も付けません（運ぶものと置く場所は上位が決めるため。2026-12-15 に決定。docs/domain/host-link.md「モードごとの原則に合わせて決めたこと」）。
-  - 入庫のもとが装置のワークは、**このシステムが運ぶ先を決めるとき（インテグレーテッド）、入庫の指定を断ります**（`DesignationResult.EntrySourceNotLoader`。戻すローダーが決まらないため。2026-12-14 に決定）。残りは仮の決めです（docs/open-issues.md の確認待ち C10）：すべての工程が終わったあとの運ぶ先（`NextAcceptors()`）は例外にしています（指定を断るので、ふつうは起きません）。装置を離れたあとは、その装置を「使っている」に数えません（戻るローダーも持ちません）。
+  - 入庫のもとが装置のワークは、**このシステムが運ぶ先を決めるとき（インテグレーテッド）、入庫の指定を断ります**（`DesignationResult.EntrySourceNotLoader`。戻すローダーが決まらないため。2026-12-14 に決定）。残りは、2026-12-15 に、推奨で決定（docs/domain/host-link.md「モードを変えたとき」）：すべての工程が終わったあとの運ぶ先（`NextAcceptors()`）は例外にしています（指定を断るので、ふつうは起きません）。装置を離れたあとは、その装置を「使っている」に数えません（戻るローダーも持ちません）。
 - ワークの所在の移り変わり：
 
 ```mermaid

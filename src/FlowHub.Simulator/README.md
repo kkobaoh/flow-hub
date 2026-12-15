@@ -43,7 +43,7 @@ flowchart LR
 - 受け渡しの許可は、Equipment の受け渡しの窓口が出します。組み立ての `TransferGatewayRouter` が、ワークの受け渡しでないものを、このシミュレーターへ渡します。
 - 受け渡しの完了は、`ISimulationTarget` を通って、受け渡しの窓口へ返します（窓口が、許可を出した要求元へイベントで届けます）。
 - 時刻は `TimeProvider` から取るので、テストでは時間を進めて動かせます。
-- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークのスタンダード）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（確認待ち。docs/open-issues.md の C10）。
+- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークのスタンダードかコネクテッド）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（URL が書いてあっても使いません。キーがなければ、上位からの窓口はすべて 401 で断ります。docs/domain/host-link.md「上位との通信の方式」）。
 
 ## ユースケース
 

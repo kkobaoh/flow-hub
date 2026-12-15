@@ -5,7 +5,7 @@
 - プロジェクト：本体 `FlowHub.HostLink`、公開の型 `FlowHub.HostLink.Contracts`
 - DB：スキーマ `hostlink`（テーブルは、下の「DB のテーブル」）
 - 参照してよい相手：ワークの管理、消耗品の管理、受け渡す相手、配車、交通整理、マップの Contracts と、BuildingBlocks（搬送計画と同じ「頼み手」の層。決まりのもとは `tests/FlowHub.ArchitectureTests/ContextRules.cs`）。今使っているのは、ワークの管理、受け渡す相手、配車、交通整理、マップ、BuildingBlocks です。**交通整理は、AGV の警報（異常、緊急停止、通信が切れているおそれ）のイベントと、AGV の一覧を読む口（`IAgvDirectory`）のために参照します**（2026-12-14 に決定。AGV を動かす窓口 `ITrafficService` は使いません）。
-- 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」（仮に決めたものは docs/open-issues.md の確認待ち C10・C11）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
+- 仕様は [docs/domain/host-link.md](../../docs/domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」（確認の前に仮に決めて、まだ確認していないものは docs/open-issues.md の確認待ち C12）、作る順番は [docs/plan.md](../../docs/plan.md)、全体の構成は [AGENTS.md](../../AGENTS.md) の「プロジェクトの構成」にあります。ここには書き写しません。
 
 ## システム構成
 
@@ -158,7 +158,7 @@ flowchart LR
 - 「AGV を割り当てた」は、配車の `TransportAssigned` で報告します。まだ積んでいない頼み（受けた、待っている）だけを進めます（`HostCommand.AssignAgv`）。急ぎの搬送への付け替えで AGV を外された搬送は、何も報告しません（進み具合は「AGV を割り当てた」のまま。割り当て直されても、報告を重ねません）。
 - AGV の警報（異常になった `AgvFaulted`、緊急停止中になった `AgvStopped`、通信が切れているおそれ `AgvContactLost`）は、起きたときに1回、警報として報告します（上位の頼みの搬送に関わっていない AGV も）。消えたこと（位置リセットが済んだ、アラームクリアが済んだ、また通信が来た）は報告せず、購読もしません。今の様子は、AGV の一覧の問い合わせ（`IHostWorkLink.Agvs`）で答えます。
 - 外へ出たワークを外すのは、ワークの管理の「取り除いた」と同じ入り口です。外したことのイベントを受けて、所在の変化を報告し、積む前の搬送を取りやめます（積んだあとは取りやめません）。
-- **コネクテッドの待たせ方**（判断は `HostHoldRules`。仕様と、仮に決めたものは docs/domain/host-link.md「コネクテッドの中身」）
+- **コネクテッドの待たせ方**（判断は `HostHoldRules`。仕様は docs/domain/host-link.md「コネクテッドの中身」）
   - 搬送元が、「加工が終わった」を受けたことのある装置で、そのワークの「加工が終わった」を覚えていなければ、待たせます（`SourceNotFinished`）。搬送先が、「受け入れできる」を受けたことのある装置で、まだ使っていない「受け入れできる」の知らせがなければ、待たせます（`DestinationNotAccepting`）。両方なら、搬送元のわけを先にします。
   - **待たせるかは、知らせの種類ごとに見ます**（2026-12-15）：「加工が終わった」を一度も受けていない装置から積む頼みと、「受け入れできる」を一度も受けていない装置へ運ぶ頼みは、待たせません（スタンダードと同じに運びます）。ローダーについても、待たせません。
     - 「受けたことがある」は、相手ごと・知らせの種類ごとに覚えます（`HostHeardEquipment.Signals`。型は `HostHeardSignals`：`AcceptanceOnly`・`WorkOnly`・`Both`。「どちらも受けていない」は作れず、そのときは覚えに行がありません）。受けたことのない種類の知らせを覚えている組み合わせ（「受け入れできる」を受けていないのに知らせがある、など）は、作るときに断ります。「受けたことがある」を戻す操作はありません。
@@ -168,7 +168,7 @@ flowchart LR
   - 待たせたとき・待つわけが変わったときは「待っている」（わけを添える）を、待ちが解けて配車へ頼んだときは「受けた」（運転が停止なら「待っている（運転が停止）」）を報告します。判断のわけは、イベント（`HostTransportHeldBack`・`HostTransportReleased`）に添え、組み立てがログに残します。
   - 待たせている頼みの取りやめは、配車へ頼んでいないので、窓口が、その場で取りやめたと報告します。画面からも、待たせている頼みを取りやめられます（`HostWorkLinkService.CancelHeldAsync`。結果は `HostHeldCancelResult`：取りやめた、待たせている頼みではない、知らない頼み。もう配車へ頼んだ頼みは、この口では取りやめません。2026-12-15）。
   - **待たせる期限**（2026-12-15 に決定。`HostHoldSettings.HoldLimit`。設定は `HostLink:HoldLimit`、既定 30分）：頼みを受けた時刻 ＋ 期限になった頼みは、知らせを待たずに配車へ頼みます（`HostHoldDecision.Release` の `Basis` が `HostReleaseBasis.HoldLimitPassed`。知らせが空いていれば押さえ、なければ押さえない）。上位へは、警報 `HostAlarm.HoldLimitPassed` を先に、続けて、待ちが解けたときと同じ進み具合を報告します。イベント `HostTransportReleased` に `Basis` を添えるので、組み立てが、ログと画面のメッセージで知らせます。期限の時刻には、先回りと同じ1本のタイマーが鳴って、待たせている頼みを見直します（次に期限が来る時刻は `HostHoldRules.NextDeadline`。掛け直すたびに番号を進めるので、古いタイマーが遅れて鳴っても、何もしません。見直しは、今の時刻と今の様子から判断し直すので、2度鳴っても崩れません）。配車へ頼めなかったら、待たせたままにして、次の見直しでやり直します。
-- **コネクテッドの先回りと、時間の実績**（判断は `HostPrepositionRules` と `HostProcessBook`、実行は `HostPrepositioning`。仕様と、仮に決めたものは docs/domain/host-link.md「先回り」）
+- **コネクテッドの先回りと、時間の実績**（判断は `HostPrepositionRules` と `HostProcessBook`、実行は `HostPrepositioning`。仕様は docs/domain/host-link.md「先回り」）
   - 加工の始まりは、ワークの所在が「AGV の中」から「装置の上」に変わったとき（`WorkLocationChanged`）、終わりは、初めて受けた「加工が終わった」です。始まりを知っている加工だけを、実績に数えます（装置ごとに直近 5回。DB に残す）。
   - 「加工が終わった」から、AGV が積み終える（所在が「AGV の中」になる）までを、待ち時間の実績に数えます（DB に残し、決めた日数より古い記録は、足すときに消す）。
   - 実績が 3回以上ある装置では、降ろし終えたときに、終わる見込みの時刻（始まり ＋ 直近の真ん中の値）を決めて、先回りを予定します（1つの装置に1つ。メモリーにだけ持ち、再起動したら、やり直しません）。
@@ -385,7 +385,7 @@ classDiagram
   - 上位との連携は `HostLink`、モードは `HostLinkMode`（スタンダード `Standard`、コネクテッド `Connected`、インテグレーテッド `Integrated`）、種類ごとのモードの組は `HostLinkModes`（ワーク `Work`、消耗品 `Consumable`）。「上位の搬送の頼みを受ける口が、今ない」ことを表す名前（断るわけ `HostRequestRefusal.NotLinked`、上位との通信の様子 `HostConnectionState.NotLinked` など。通信と画面の値は `notLinked`）は、モードの名前とは別で、「連携していない」のままです。
   - 取りやめの結果は `HostCancelResult`（取りやめた、受け渡しを終えてから止める `StoppingAfterTransfer`、最後まで終えて完了にする `CompletingTransport`、取りやめられない、知らない頼み）、物が外へ出た知らせの結果は `HostTakenOutResult`。
   - 上位の頼みの搬送の要求元は `hostlink-works`（`HostLinkTransports.WorkRequester`）。画面の頭に出す様子は `HostLinkScreenState`（今のモードと、上位との通信の様子 `HostConnectionState`）。
-  - 仕様の一覧にない断るわけ（仮の決め。open-issues.md の C10-0）は、`SourceNotRegistered`（搬送元が登録にないかワークの設定がない）と `CarrierNotDecided`（その形を運ぶキャリアの種類を決めていない）。
+  - あとから足した断るわけ（docs/domain/host-link.md「上位からの搬送の頼み」）は、`SourceNotRegistered`（搬送元が登録にないかワークの設定がない）と `CarrierNotDecided`（その形を運ぶキャリアの種類を決めていない）。
   - 装置の様子は `HostDeviceCondition`（`HostDeviceNeverHeard` か `HostDeviceHeard`）。待たせるか運ぶかの判断は `HostHoldRules.Decide`（期限の時刻には、タイマーが見直します）。配車へ頼むことにしたもと `HostReleaseBasis` は、待っていた知らせが来た `SignalsReady` か、待たせる期限を過ぎた `HoldLimitPassed`（警報は `HostAlarm.HoldLimitPassed`。上位への報告では `holdLimitPassed`）。
   - 時間の実績の決まりは `HostProcessRules`。「加工が終わった」の知らせで寄せる判断は `HostPrepositionRules.DecideOnFinished`（判断は `HostFinishedDecision`）。実績のテーブルは、スキーマ `hostlink` の `process_runs`・`pickup_waits`（`hostlink.process_runs`、`hostlink.pickup_waits`）。
   - 設定の値の書き方の例：ワークをコネクテッドにするには `HostLink:WorkMode=Connected`（古い値 `NotLinked`・`Stage1`・`Stage2` は読み替えず、起動を止めます）。

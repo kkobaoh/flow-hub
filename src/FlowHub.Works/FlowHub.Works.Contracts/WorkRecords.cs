@@ -292,7 +292,7 @@ public sealed record EnteredAtLoader : WorkEntrySource
 
 /// <summary>
 /// 上位が、この装置の上にあると知らせた（上位と連携しているとき。運ぶ先は、上位が決める）。
-/// このシステムが運ぶ先を決めるとき（インテグレーテッド）の、出庫先などの動きは、まだ決まっていない（docs/open-issues.md の確認待ち C10）。
+/// このシステムが運ぶ先を決めるとき（インテグレーテッド）は、入庫の指定を断る（戻すローダーが決まらないため。docs/domain/host-link.md「モードを変えたとき」）。
 /// </summary>
 public sealed record ReportedOnDevice : WorkEntrySource
 {
