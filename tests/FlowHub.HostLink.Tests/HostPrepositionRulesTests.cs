@@ -47,6 +47,16 @@ public sealed class HostPrepositionRulesTests
     }
 
     [Fact]
+    public void もう寄せる先にいるAGVは動く時間を待たずに寄せ終えた先回りとして覚える()
+    {
+        // 動く時間が 0：AGV が、もう装置の受け渡しパネル（か、その手前のパネル）にいる。動かさないので、早すぎることがない（2026-12-15 に決定）
+        var approach = Assert.IsType<HostPrepositionDecision.Approach>(HostPrepositionRules.Decide(Facts(3600, HostApproachTravel.Takes(TimeSpan.Zero))));
+
+        Assert.Contains("動かさず", approach.Why, StringComparison.Ordinal);
+        Assert.Equal(HostPrepositionEndReason.ExpectedTimePassed, EndOf(Facts(0, HostApproachTravel.Takes(TimeSpan.Zero)))); // 見込みの時刻からは、今までどおり寄せない
+    }
+
+    [Fact]
     public void まだ見積もっていなければ配車に動く時間を聞く()
     {
         Assert.IsType<HostPrepositionDecision.AskTravel>(HostPrepositionRules.Decide(Facts(120)));

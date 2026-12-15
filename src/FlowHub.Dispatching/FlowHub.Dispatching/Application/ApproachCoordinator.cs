@@ -55,8 +55,16 @@ internal sealed class ApproachCoordinator(
         {
             case Decision.Refuse { Reason: var reason, Why: var why }:
                 return new ApproachNotStarted(reason, why);
-            case Decision.Go { Spot: var spot, Choice: var choice }:
+            case Decision.Go { Choice: var choice }:
+                var spot = choice.Spot;
                 var approach = _book.Start(order, choice.Agv, spot);
+                if (spot == order.Near)
+                {
+                    // もう受け渡しパネルにいる AGV は、動かさない（寄せ終えたものとして覚える）
+                    approach.OnArrived(spot);
+                    return new ApproachStarted(approach.Id, choice.Agv, spot, choice.Why);
+                }
+
                 var correlationId = $"approach:{approach.Id}";
                 var result = await traffic.MoveAgvAsync(choice.Agv, spot, MoveDeadline.None, correlationId, cancellationToken).ConfigureAwait(false); // 搬送のない移動
                 switch (result)
@@ -179,9 +187,9 @@ internal sealed class ApproachCoordinator(
         }
 
         var candidates = agvs.All.Select(agv => agv.CandidateFrom(traffic.GetAgv(agv.Id))).OfType<AgvCandidate>();
-        return AgvApproachRules.Choose(order.Carrier, candidates, _book.Agvs, agv => DispatchingQueries.CostOf(traffic.EstimateMoveCost(agv.Id, spot))) switch
+        return AgvApproachRules.Choose(order.Carrier, candidates, _book.Agvs, order.Near, spot, agv => DispatchingQueries.CostOf(traffic.EstimateMoveCost(agv.Id, spot))) switch
         {
-            AgvApproachChoice.Chosen chosen => new Decision.Go(spot, chosen),
+            AgvApproachChoice.Chosen chosen => new Decision.Go(chosen),
             AgvApproachChoice.None { Why: var why } => new Decision.Refuse(ApproachRefusal.NoFreeAgv, why),
             var unknown => throw new InvalidOperationException($"知らない、寄せる AGV の選び方の結果です（{unknown}）。"),
         };
@@ -191,6 +199,6 @@ internal sealed class ApproachCoordinator(
     {
         public sealed record Refuse(ApproachRefusal Reason, string Why) : Decision;
 
-        public sealed record Go(PanelId Spot, AgvApproachChoice.Chosen Choice) : Decision;
+        public sealed record Go(AgvApproachChoice.Chosen Choice) : Decision;
     }
 }

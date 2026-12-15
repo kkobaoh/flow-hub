@@ -182,6 +182,19 @@ public sealed class WorkHostLinkRunTests
     /// </summary>
     private static async Task StartFourthProcessingAsync(WorkHostLinkSite site)
     {
+        await DropFourthWorkAsync(site);
+
+        // AGV は、ほかの頼み（ローダー LD0001 から LD0002 へ）で、装置から離れる
+        var away = new HostCommandId("AWAY");
+        Assert.Equal(AcceptedNow, await site.RequestAsync(BetweenLoaders(away, new WorkId("W-9"), Ld2)));
+        await site.RunUntilAsync(() => !site.IsActive(away), TimeSpan.FromMinutes(3), "AWAY が終わりません。");
+        Assert.Equal(L2, site.PanelOf(Agv1));
+        Assert.Empty(site.Watch.Prepositions);
+    }
+
+    /// <summary>加工の実績を 3回ためてから、4回めのワーク W-4 を装置へ降ろす（加工の始まり）。AG0001 は、降ろしたまま、装置の受け渡しパネル D にいる。</summary>
+    private static async Task DropFourthWorkAsync(WorkHostLinkSite site)
+    {
         // 実績を 3回：ローダーから装置へ運び、加工が終わったら、ローダーへ運び出して、上位が外へ出す
         for (var i = 1; i <= 3; i++)
         {
@@ -200,13 +213,38 @@ public sealed class WorkHostLinkRunTests
         var into4 = new HostCommandId("IN-4");
         Assert.Equal(AcceptedNow, await site.RequestAsync(IntoDevice(into4, W4)));
         await site.RunUntilAsync(() => !site.IsActive(into4), TimeSpan.FromMinutes(3), "IN-4 が終わりません。");
+        Assert.Equal(D, site.PanelOf(Agv1));
+    }
 
-        // AGV は、ほかの頼み（ローダー LD0001 から LD0002 へ）で、装置から離れる
-        var away = new HostCommandId("AWAY");
-        Assert.Equal(AcceptedNow, await site.RequestAsync(BetweenLoaders(away, new WorkId("W-9"), Ld2)));
-        await site.RunUntilAsync(() => !site.IsActive(away), TimeSpan.FromMinutes(3), "AWAY が終わりません。");
-        Assert.Equal(L2, site.PanelOf(Agv1));
+    [Fact]
+    public async Task コネクテッドの先回りで降ろしたまま装置の受け渡しパネルに止まっているAGVは動かず積む頼みでそのまま積む()
+    {
+        await using var site = await WorkHostLinkSite.StartAsync("Connected", processingDelay: "00:10:00");
+        await site.PlaceAgvAsync(Agv1, L, new Heading(0));
+        await DropFourthWorkAsync(site);
+        var distance = site.DistanceOf(Agv1);
+
+        // 降ろしたまま止まっている AG0001 を、動かさずに、寄せ終えた先回りとして覚える（手前のパネル P3 へ下がらせない）
+        await site.RunUntilAsync(() => site.Watch.Prepositions.Count == 1, TimeSpan.FromMinutes(1), "降ろしたまま止まっている AGV を、先回りとして覚えていません。");
+        Assert.Equal(("AA0001", "AG0001", "W-4"), site.Watch.Prepositions.Select(p => (p.DeviceSerialNumber, p.Agv, p.WorkId)).Single());
+
+        // 加工が終わるまで、動かない
+        await site.RunUntilAsync(() => site.Device.Finished.Contains("W-4"), TimeSpan.FromMinutes(11), "W-4 の加工が終わりません。");
+        Assert.Equal((D, distance), (site.PanelOf(Agv1), site.DistanceOf(Agv1)));
+        Assert.Equal("AG0001", site.Watch.Prepositions.Single().Agv);
+        Assert.Empty(site.Server.Dispatching.ListTransports());
+
+        // 積む頼みが来たら、その AGV が、入り直さずに、そのまま積む
+        var out4 = new HostCommandId("OUT-4");
+        Assert.Equal(AcceptedNow, await site.RequestAsync(OutToLoader(out4, W4)));
+        Assert.Equal(Agv1, Assert.Single(site.Server.Dispatching.ListAssignments()).Agv);
         Assert.Empty(site.Watch.Prepositions);
+        await site.RunUntilAsync(() => site.ProgressOf(out4).Any(p => p.Progress == HostTransportProgress.Loaded), TimeSpan.FromMinutes(1), "積み終えません。");
+        Assert.Equal((D, distance), (site.PanelOf(Agv1), site.DistanceOf(Agv1))); // 積むまで、1 mm も走っていない
+
+        await site.RunUntilAsync(() => !site.IsActive(out4), TimeSpan.FromMinutes(3), "OUT-4 が終わりません。");
+        Assert.Equal(new OnLoader(Ld1), site.LocationOf(W4));
+        Assert.Equal((L, distance + 3200), (site.PanelOf(Agv1), site.DistanceOf(Agv1))); // D → P3 → P2 → P1 → L
     }
 
     /// <summary>先回りで、AG0001 が、装置の受け渡しパネルの手前のパネル P3 に着くまで流す。</summary>

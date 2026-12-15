@@ -316,6 +316,57 @@ public class DispatchingApproachTests
     }
 
     [Fact]
+    public async Task 寄せるAGVが受け渡しパネルにもういれば動かさず寄せ終えたものとして扱う()
+    {
+        var (service, traffic, events) = await SetupAsync();
+        traffic.Set(Agv1, D); // 降ろしたまま、装置の受け渡しパネルに空で止まっている
+        traffic.Costs[(Agv1, A2)] = TimeSpan.FromSeconds(3);
+
+        Assert.Equal(new ApproachTravelTime(TimeSpan.Zero), await service.EstimateApproachAsync(NearD, None)); // 動く時間は 0
+        var started = await StartedAsync(service);
+
+        Assert.Equal(Agv1, started.Agv);
+        Assert.Equal(D, started.Spot); // 手前のパネル A2 へ下がらせない
+        Assert.Contains("動かしません", started.Detail, StringComparison.Ordinal);
+        Assert.Empty(traffic.Moves);
+        Assert.Empty(traffic.Stops);
+        Assert.Equal(started.Approach, (await StartedAsync(service)).Approach); // 寄せ終えた先回りとして覚える（ほかの AGV を寄せない）
+        Assert.Empty(traffic.Moves);
+        Assert.Empty(events.Of<ApproachEnded>());
+
+        await service.RequestTransportAsync(OrderFromD(), None); // 積む頼みが来たら、そのまま積む
+
+        Assert.Equal((started.Approach, ApproachEndReason.TakenByTransport), events.Of<ApproachEnded>().Select(e => (e.Approach, e.Reason)).Single());
+    }
+
+    [Fact]
+    public async Task 受け渡しパネルで寄せ終えたAGVがどかされたら次に見直すときに寄せを終える()
+    {
+        var (service, traffic, events) = await SetupAsync();
+        traffic.Set(Agv1, D);
+        var started = await StartedAsync(service);
+        traffic.Set(Agv1, S); // 通り道を塞いだので、交通整理がどかした
+
+        await service.EstimateApproachAsync(NearD, None);
+
+        Assert.Equal((started.Approach, ApproachEndReason.Displaced), events.Of<ApproachEnded>().Select(e => (e.Approach, e.Reason)).Single());
+    }
+
+    [Fact]
+    public async Task 取りやめても受け渡しパネルで寄せ終えたAGVは動かさない()
+    {
+        var (service, traffic, events) = await SetupAsync();
+        traffic.Set(Agv1, D);
+        var started = await StartedAsync(service);
+
+        Assert.Equal(ApproachCancelResult.Canceled, await service.CancelApproachAsync(started.Approach, None));
+
+        Assert.Empty(traffic.Moves);
+        Assert.Empty(traffic.Stops);
+        Assert.Empty(events.Of<ApproachEnded>());
+    }
+
+    [Fact]
     public async Task 寄せているAGVを登録から外したら次に見直すときに寄せを終える()
     {
         var (service, _, events) = await SetupAsync();

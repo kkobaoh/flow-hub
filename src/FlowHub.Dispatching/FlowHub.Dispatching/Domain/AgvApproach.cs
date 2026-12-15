@@ -16,7 +16,8 @@ internal abstract record AgvApproachChoice
     /// <summary>この AGV を寄せる。</summary>
     /// <param name="Cost">寄せる先までの移動コスト。</param>
     /// <param name="Why">選んだわけ。</param>
-    public sealed record Chosen(AgvSerialNumber Agv, TimeSpan Cost, string Why) : AgvApproachChoice;
+    /// <param name="Spot">寄せる先のパネル（受け渡しパネルの手前のパネル。もう受け渡しパネルにいる AGV は、その受け渡しパネル）。</param>
+    public sealed record Chosen(AgvSerialNumber Agv, PanelId Spot, TimeSpan Cost, string Why) : AgvApproachChoice;
 
     /// <summary>寄せられる AGV がいない。</summary>
     public sealed record None(string Why) : AgvApproachChoice;
@@ -54,18 +55,43 @@ internal static class AgvApproachRules
     /// 寄せる先に一番近い1台。近さが同じなら累計の走行距離が短い AGV、それも同じなら AGV の ID の順（搬送の割り当てと同じ）。
     /// </summary>
     /// <param name="approaching">もう、ほかの頼みで寄せている AGV。</param>
-    /// <param name="costOf">AGV の今の位置から寄せる先までの移動コスト。行けなければ null。</param>
+    /// <param name="near">頼まれた受け渡しパネル。</param>
+    /// <param name="spot">その手前のパネル（寄せる先）。</param>
+    /// <param name="costOf">AGV の今の位置から、手前のパネルまでの移動コスト。行けなければ null。</param>
     public static AgvApproachChoice Choose(
-        CarrierTypeId carrier, IEnumerable<AgvCandidate> candidates, IReadOnlySet<AgvSerialNumber> approaching, Func<AgvCandidate, TimeSpan?> costOf)
+        CarrierTypeId carrier,
+        IEnumerable<AgvCandidate> candidates,
+        IReadOnlySet<AgvSerialNumber> approaching,
+        PanelId near,
+        PanelId spot,
+        Func<AgvCandidate, TimeSpan?> costOf)
     {
         ArgumentNullException.ThrowIfNull(carrier);
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(approaching);
+        ArgumentNullException.ThrowIfNull(near);
+        ArgumentNullException.ThrowIfNull(spot);
         ArgumentNullException.ThrowIfNull(costOf);
 
         var all = candidates.ToArray();
-        var reachable = all
+        var usable = all
             .Where(agv => agv.CanTakeTransport && !agv.Loaded && agv.Carrier == carrier && !approaching.Contains(agv.Id))
+            .ToArray();
+
+        // もう、その受け渡しパネルにいる（降ろしたまま、空で止まっている）AGV は、動かさず、寄せ終えたものとして扱う（2026-12-15 に決定）。
+        // 手前のパネルへ下がらせて、積む頼みが来たら入り直す、という無駄な動きをさせない。
+        var staying = usable
+            .Where(agv => agv.Position.NodeId == near.Value)
+            .OrderBy(agv => agv.CumulativeDistanceMm)
+            .ThenBy(agv => agv.Id.Value, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (staying is not null)
+        {
+            return new AgvApproachChoice.Chosen(
+                staying.Id, near, TimeSpan.Zero, $"{staying.Id} が、もう受け渡しパネル {near} に空で止まっているので、動かしません（寄せ終えたものとして扱います）。");
+        }
+
+        var reachable = usable
             .Select(agv => (Agv: agv, Cost: costOf(agv)))
             .Where(pair => pair.Cost is not null)
             .OrderBy(pair => pair.Cost)
@@ -80,6 +106,7 @@ internal static class AgvApproachRules
 
         return new AgvApproachChoice.Chosen(
             chosen.Id,
+            spot,
             cost!.Value,
             string.Create(CultureInfo.InvariantCulture, $"寄せられる AGV {reachable.Length} 台のうち、寄せる先に一番近い {chosen.Id}（移動コスト {cost.Value.TotalSeconds:0.#} 秒）を選びました。"));
     }

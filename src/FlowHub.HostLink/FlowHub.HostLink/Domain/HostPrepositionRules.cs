@@ -278,6 +278,9 @@ internal static class HostPrepositionRules
                     retryAt,
                     byForecast ? "寄せられる空の AGV がいないので、寄せません（見込みの時刻までは、見直します）。" : "寄せられる空の AGV がいないので、寄せません（やめる時刻までは、見直します）。",
                     WaitingForAgv: true);
+            case HostApproachTravel.Known { Duration: var travel } when travel <= TimeSpan.Zero:
+                // もう寄せる先（装置の受け渡しパネルか、その手前のパネル）にいる。動かさないので、動く時間ぶん前を待たない（ほかの AGV を寄せないように、覚える）
+                return new HostPrepositionDecision.Approach("寄せる AGV が、もう寄せる先にいるので、動かさず、寄せ終えた先回りとして覚えます。");
             case HostApproachTravel.Known { Duration: var travel }:
                 if (facts.Basis is not HostPrepositionForecast { ExpectedAt: var expectedAt })
                 {
