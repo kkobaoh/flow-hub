@@ -547,7 +547,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         app.MapHostEndpoints(WorkHostLink.Window, _hostKey, gatewayAlerts);
         app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync, ReadHostLink);
         app.MapMessageEndpoints(SeenMarks);
-        app.MapTransportEndpoints(Dispatching, Consumables);
+        app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.CancelHeldAsync);
         app.MapAgvOperationEndpoints(Traffic, Dispatching, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvOperations"));
         app.MapAgvRegistrationEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.AgvRegistrations"));
         app.MapFleetEndpoints(Fleet, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.FleetOperations"));

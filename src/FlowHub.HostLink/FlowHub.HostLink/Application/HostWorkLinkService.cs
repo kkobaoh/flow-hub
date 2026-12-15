@@ -502,6 +502,36 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         return HostEventReports.CancelResultOf(canceled);
     }
 
+    /// <summary>
+    /// 画面から、待たせている頼みを取りやめる（現場の操作。上位の取りやめ <see cref="CancelAsync"/> の、待たせている頼みの扱いと同じ：
+    /// 配車へ頼んでいないので、ここで取りやめて、上位へ「取りやめた」と報告する）。もう配車へ頼んだ頼みと、終わった頼みは、取りやめない
+    /// （配車へ頼んだ頼みは、画面の搬送の取りやめで、搬送の番号で取りやめる）。判断は、ロックの中で、今の頼みの様子で行う。
+    /// </summary>
+    public async Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        HostHeldCancelResult? decided = null;
+        await LockedAsync(
+            async reports =>
+            {
+                if (!_commands.TryGetValue(command, out var found))
+                {
+                    decided = HostHeldCancelResult.UnknownCommand;
+                }
+                else if (found.Ended || found.Dispatch is not HostDispatch.Held)
+                {
+                    decided = HostHeldCancelResult.NotHeld;
+                }
+                else
+                {
+                    await EndHeldAsync(found, reports, cancellationToken).ConfigureAwait(false);
+                    decided = HostHeldCancelResult.Canceled;
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+        return decided ?? throw new InvalidOperationException("取りやめの結果が決まっていません。");
+    }
+
     public async Task<HostTakenOutResult> ReportTakenOutAsync(WorkId work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);

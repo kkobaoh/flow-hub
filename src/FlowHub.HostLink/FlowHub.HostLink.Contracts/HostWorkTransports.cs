@@ -223,6 +223,22 @@ public enum HostCancelResult
     UnknownCommand,
 }
 
+/// <summary>
+/// 画面から、待たせている頼み（コネクテッド：装置の知らせを待っていて、まだ配車へ頼んでいない頼み）を取りやめた結果
+/// （docs/domain.md「モードごとの原則に合わせて決めたこと」の 4）。
+/// </summary>
+public enum HostHeldCancelResult
+{
+    /// <summary>取りやめた（上位へ「取りやめた」と報告する）。</summary>
+    Canceled,
+
+    /// <summary>待たせている頼みではない（もう配車へ頼んだ、または、もう終わった）。配車へ頼んだ頼みは、搬送の番号で取りやめる。</summary>
+    NotHeld,
+
+    /// <summary>知らない頼み（そのコマンド ID の頼みを受けていない）。</summary>
+    UnknownCommand,
+}
+
 /// <summary>「物が外へ出た」の知らせを受けた結果。</summary>
 public enum HostTakenOutResult
 {

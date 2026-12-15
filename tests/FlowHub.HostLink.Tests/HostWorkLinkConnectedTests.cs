@@ -197,6 +197,45 @@ public class HostWorkLinkConnectedTests
     }
 
     [Fact]
+    public async Task 画面からは待たせている頼みだけを取りやめられ取りやめたと上位へ報告する()
+    {
+        using var site = await ConnectedAsync();
+        await site.Link.ReportDeviceAcceptingAsync(Fr1, Token);
+        await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token); // 知らせを押さえて、配車へ頼んだ
+        await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token); // 待たせている
+
+        var notHeld = await site.Link.CancelHeldAsync(C1, Token); // もう配車へ頼んだ頼みは、この口では取りやめない（搬送の番号で取りやめる）
+        var canceled = await site.Link.CancelHeldAsync(C2, Token);
+        var again = await site.Link.CancelHeldAsync(C2, Token); // もう終わった
+        var unknown = await site.Link.CancelHeldAsync(C3, Token);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(
+            (HostHeldCancelResult.NotHeld, HostHeldCancelResult.Canceled, HostHeldCancelResult.NotHeld, HostHeldCancelResult.UnknownCommand),
+            (notHeld, canceled, again, unknown));
+        Assert.Equal(Progress(C2, HostTransportProgress.Canceled), ProgressOf(site, C2)[^1]);
+        Assert.Equal(Progress(C1, HostTransportProgress.Accepted), ProgressOf(site, C1)[^1]); // 配車へ頼んだ頼みは、そのまま
+        Assert.Empty(site.Dispatching.Canceled); // 配車には頼んでいないので、配車の取りやめも頼まない
+        Assert.Empty(site.Link.HeldBack());
+        Assert.Equal(C1, Assert.Single(site.Link.Transports()).Command);
+
+        // 取りやめたワークは、搬送元に置いたまま。上位は、新しいコマンド ID で頼み直せる
+        Assert.Equal(new OnLoader(Ld1), site.Ledger.Works().Single(w => w.Id == W2).Location);
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C3, W2), Token));
+    }
+
+    [Fact]
+    public async Task スタンダードでは待たせている頼みがないので画面からの取りやめは待たせていないと答える()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+        await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
+
+        Assert.Equal(HostHeldCancelResult.NotHeld, await site.Link.CancelHeldAsync(C1, Token));
+        Assert.Equal(HostHeldCancelResult.UnknownCommand, await site.Link.CancelHeldAsync(C2, Token));
+        Assert.Empty(site.Dispatching.Canceled);
+    }
+
+    [Fact]
     public async Task 待っているワークが外へ出たら頼みを取りやめたと報告する()
     {
         using var site = await ConnectedAsync();

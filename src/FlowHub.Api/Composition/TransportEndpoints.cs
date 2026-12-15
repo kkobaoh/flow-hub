@@ -4,6 +4,7 @@ using FlowHub.Consumables.Application;
 using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Dispatching.Application;
+using FlowHub.HostLink.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -15,13 +16,31 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class TransportEndpoints
 {
-    public static RouteGroupBuilder MapTransportEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables)
+    /// <param name="cancelHeld">
+    /// 待たせている上位の頼み（コネクテッド：まだ配車へ頼んでいないので、搬送の番号がない）を、コマンド ID で取りやめる（上位との連携が、取りやめて上位へ報告する）。
+    /// </param>
+    public static RouteGroupBuilder MapTransportEndpoints(
+        this IEndpointRouteBuilder endpoints, DispatchingService dispatching, ConsumablesService consumables, Func<HostCommandId, CancellationToken, Task<HostHeldCancelResult>> cancelHeld)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
         ArgumentNullException.ThrowIfNull(consumables);
+        ArgumentNullException.ThrowIfNull(cancelHeld);
 
         var group = endpoints.MapGroup("/transports").RequirePage(PermissionName.ViewTransports).RequireScreenCommand(PermissionName.TransportCancel);
+
+        // 待たせている上位の頼みを取りやめる（現場の操作。パーミッションは、搬送の取りやめと同じ。docs/domain.md「モードごとの原則に合わせて決めたこと」の 4）。
+        // コマンド ID は、上位が付けた文字列なので、URL でなく中身に入れる（上位の窓口の取りやめと同じ）
+        group.MapPost("/held/cancel", async (HeldCancelBody body, CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(body.CommandId) || body.CommandId.Trim().Length > HostCommandId.MaxLength)
+            {
+                return Results.BadRequest(new { result = "invalid" }); // コマンド ID がないか、読めない（何も変えていない）
+            }
+
+            var result = await cancelHeld(new HostCommandId(body.CommandId), cancellationToken).ConfigureAwait(false);
+            return Results.Json(new { result = ToText(result) });
+        });
 
         // 搬送を取りやめる（割り当てたあとでも、AGV へのコマンドの単位で取りやめる）。取りやめたことは、割り当て前でもあとでも、配車がイベントで頼んだ側へ知らせる
         group.MapPost("/{id:long}/cancel", async (long id, CancellationToken cancellationToken) =>
@@ -54,6 +73,17 @@ internal static class TransportEndpoints
             }));
         return group;
     }
+
+    /// <summary>待たせている上位の頼みの取りやめの、頼みの中身。</summary>
+    private sealed record HeldCancelBody(string? CommandId);
+
+    private static string ToText(HostHeldCancelResult result) => result switch
+    {
+        HostHeldCancelResult.Canceled => "canceled",
+        HostHeldCancelResult.NotHeld => "notHeld",
+        HostHeldCancelResult.UnknownCommand => "unknownCommand",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "知らない取りやめの結果です。"),
+    };
 
     private static async Task<IResult> OnInterruptedAsync(Func<Task<InterruptedTransportResult>> run)
     {

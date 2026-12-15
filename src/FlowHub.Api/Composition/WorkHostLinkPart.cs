@@ -77,6 +77,12 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// </summary>
     public abstract IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay();
 
+    /// <summary>
+    /// 画面から、待たせている上位の頼み（コネクテッド：まだ配車へ頼んでいない頼み）を取りやめる。取りやめたことは、上位へ報告する。
+    /// 組み込まなければ、上位の頼みはないので、知らない頼み。
+    /// </summary>
+    public abstract Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken);
+
     /// <summary>上位の役割の操作（レシピの編集、入庫の指定、優先度の変更、加工のリクエストの出し直し）を、画面から受けるか。</summary>
     public abstract bool HostRoleOnScreen { get; }
 
@@ -124,6 +130,9 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override bool HostRoleOnScreen => true;
 
         public override IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => [];
+
+        public override Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken) =>
+            Task.FromResult(HostHeldCancelResult.UnknownCommand);
 
         public override HostWorkWindow Window => HostWorkWindow.NotLinked;
 
@@ -203,6 +212,9 @@ internal abstract class WorkHostLinkPart : IDisposable
         public override bool HostRoleOnScreen => false;
 
         public override IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => _service.DestinationsOnTheWay();
+
+        public override Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken) =>
+            _service.CancelHeldAsync(command, cancellationToken);
 
         public override HostWorkWindow Window => HostWorkWindow.LinkedTo(_service);
 

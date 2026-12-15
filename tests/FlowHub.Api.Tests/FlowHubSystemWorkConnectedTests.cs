@@ -229,6 +229,58 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 待たせている上位の頼みを画面から取りやめられ取りやめたことを上位へ報告する()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync();
+        var host = LinkedOf(system).SimulatedHost;
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+        Assert.IsType<HostRequestAccepted>(await host.RequestTransportAsync(ToAa1(C1, W1), Token)); // 知らせを押さえて、配車へ頼んだ
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.DestinationNotAccepting), await host.RequestTransportAsync(ToAa1(C2, W2), Token)); // 待たせている
+
+        var invalid = await OperateAsync(client, "/transports/held/cancel", """{ "commandId": " " }""");
+        var missing = await OperateAsync(client, "/transports/held/cancel", "{}");
+        var unknown = await OperateAsync(client, "/transports/held/cancel", """{ "commandId": "C-9" }""");
+        var notHeld = await OperateAsync(client, "/transports/held/cancel", """{ "commandId": "C-1" }""");
+        var canceled = await OperateAsync(client, "/transports/held/cancel", """{ "commandId": "C-2" }""");
+        var again = await OperateAsync(client, "/transports/held/cancel", """{ "commandId": "C-2" }""");
+
+        Assert.Equal((System.Net.HttpStatusCode.BadRequest, "invalid"), invalid);
+        Assert.Equal((System.Net.HttpStatusCode.BadRequest, "invalid"), missing);
+        Assert.Equal((System.Net.HttpStatusCode.OK, "unknownCommand"), unknown);
+        Assert.Equal((System.Net.HttpStatusCode.OK, "notHeld"), notHeld); // もう配車へ頼んだ頼みは、搬送の番号で取りやめる
+        Assert.Equal((System.Net.HttpStatusCode.OK, "canceled"), canceled);
+        Assert.Equal((System.Net.HttpStatusCode.OK, "notHeld"), again);
+        Assert.Empty(WatchOf(system).Waiting);
+        Assert.NotNull(StatusOf(system, C1)); // 配車へ頼んだ頼みは、そのまま
+        Assert.Null(StatusOf(system, C2));
+        Assert.True(
+            await TestWait.EventuallyAsync(() => host.Received.Any(r => r.Content == new HostTransportProgressReport(C2, HostTransportProgress.Canceled))),
+            "取りやめたことが、上位へ届いていません。");
+
+        // ログインしていなければ、取りやめられない
+        using var anonymous = new HttpClient { BaseAddress = client.BaseAddress };
+        using var denied = await anonymous.PostAsync(new Uri("/transports/held/cancel", UriKind.Relative), new StringContent("""{ "commandId": "C-1" }""", System.Text.Encoding.UTF8, "application/json"), Token);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, denied.StatusCode);
+    }
+
+    [Fact]
+    public async Task 上位と連携していなければ待たせている頼みはないので画面からの取りやめは知らない頼みと答える()
+    {
+        await SeedSiteAsync();
+        var configuration = new ConfigurationManager();
+        configuration["Database:Provider"] = "Sqlite";
+        configuration["Database:SqliteDirectory"] = _directory;
+        configuration["Identity:SetupPassword"] = "test-only-setup-password";
+        _system = await FlowHubSystem.StartAsync(FlowHubSettings.Read(configuration, _directory), TimeProvider.System, _loggerFactory, Token);
+        var client = await ServeSignedInScreenAsync(_system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        Assert.Equal((System.Net.HttpStatusCode.OK, "unknownCommand"), await OperateAsync(client, "/transports/held/cancel", """{ "commandId": "C-1" }"""));
+    }
+
+    [Fact]
     public async Task 待たせる期限の設定が誤っていたら既定の30分で動きログと画面で知らせる()
     {
         await SeedSiteAsync();
