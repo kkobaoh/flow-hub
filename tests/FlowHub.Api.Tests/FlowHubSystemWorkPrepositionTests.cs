@@ -234,18 +234,26 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
     public async Task 加工中は終わる見込みを出し見込みを決まった時間過ぎても頼みが来なければ先回りをやめる()
     {
         await SeedSiteAsync();
-        var system = await StartConnectedAsync(giveUpAfter: "00:00:01");
+        var system = await StartConnectedAsync(giveUpAfter: "00:00:03");
         var before = DateTimeOffset.UtcNow;
 
         await StartNextAfterAsync(system, runs: 3);
 
-        Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 1), "先回りで AGV を寄せていません。");
-        var expected = Assert.NotNull(WatchOf(system).Prepositions.Single().ExpectedFinishAt);
+        // 寄せているあいだの様子は、見つけたその場で写し取る（見つけたあとに読み直すと、そのあいだに先回りをやめていることがある。実時間で動くため）
+        var seen = WatchOf(system).Prepositions.Take(0).ToList();
+        Assert.True(
+            await TestWait.EventuallyAsync(() =>
+            {
+                seen = [.. WatchOf(system).Prepositions];
+                return seen.Count == 1;
+            }),
+            "先回りで AGV を寄せていません。");
+        var expected = Assert.NotNull(seen.Single().ExpectedFinishAt);
         Assert.InRange(expected, before, DateTimeOffset.UtcNow.AddSeconds(5));
 
-        // 上位の頼みが来ないまま、見込みの時刻を 1 秒過ぎたら、配車の寄せておく頼みを取りやめる（AGV は、ふつうの空きに戻る）
-        Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 0), "先回りをやめていません。");
-        Assert.True(DateTimeOffset.UtcNow >= expected.AddSeconds(1), "見込みの時刻を 1 秒過ぎる前に、やめました。");
+        // 上位の頼みが来ないまま、見込みの時刻を 3 秒過ぎたら、配車の寄せておく頼みを取りやめる（AGV は、ふつうの空きに戻る）
+        Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Prepositions.Count == 0, attempts: 300), "先回りをやめていません。");
+        Assert.True(DateTimeOffset.UtcNow >= expected.AddSeconds(3), "見込みの時刻を 3 秒過ぎる前に、やめました。");
         Assert.True(await TestWait.EventuallyAsync(() => Logged("AA0001", "W-4", "Ended", "GaveUp")), "やめたわけが、ログにありません。");
         Assert.Empty(system.Dispatching.ListAssignments());
     }
