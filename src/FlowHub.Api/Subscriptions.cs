@@ -24,6 +24,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new HostTransportHeldBackLogger(loggerFactory.CreateLogger<HostTransportHeldBackLogger>()));
         subscriptions.Subscribe(() => new HostTransportReleasedNotifier(loggerFactory.CreateLogger<HostTransportReleasedNotifier>(), notices));
         subscriptions.Subscribe(() => new HostPrepositionChangedLogger(loggerFactory.CreateLogger<HostPrepositionChangedLogger>()));
+        subscriptions.Subscribe(() => new HostCellDecidedLogger(loggerFactory.CreateLogger<HostCellDecidedLogger>())); // セルとしての窓口の判断のわけ（上位とつなぐインテグレーテッド）
     }
 
     public static void Register(EventSubscriptions subscriptions, ILoggerFactory loggerFactory, INoticeBoard notices, Func<CancellationToken, Task> reloadFleet)

@@ -69,6 +69,15 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
     /// <summary>最後に停止にしたときに覚えた、だれが止めたか（<see cref="HostOperationHold"/> の値。起動のときは、人）。</summary>
     private volatile int _lastStop = (int)HostOperationHold.StoppedByPerson;
 
+    /// <summary>今のスタートを、もう上位へ報告したか（ロックの中で読み書きする。起動のときは停止なので、まだ）。</summary>
+    private bool _startReported;
+
+    /// <summary>
+    /// スタートの知らせ（配車のイベント）が届く前に停止になったので、先に「スタート → 停止」と報告したスタートの数（ロックの中で読み書きする）。
+    /// 遅れて届いた知らせは、この数だけ、報告を重ねない（運転状態の報告を、起きた順に、1回ずつにする）。
+    /// </summary>
+    private int _startsReportedAhead;
+
     internal HostCellLinkService(
         IHostDesignationRepository repository,
         HostReportBook reports,
@@ -316,6 +325,12 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                     HostScreenDesignation.LeftToHost => DesignationResult.DesignatedByUpstream,
                     _ => throw new InvalidOperationException($"知らない、画面からの指定の扱いです（{how}）。"),
                 };
+                if (result == DesignationResult.DesignatedOnScreen)
+                {
+                    // 判断のあとに、入庫の指定をするもとが「画面」に変わっていた：画面からの指定として頼み直す
+                    result = await _ledger.DesignateAsync(work, recipe, size, priority, cancellationToken).ConfigureAwait(false);
+                }
+
                 if (result == DesignationResult.Designated)
                 {
                     reports.Add(new HostWorkDesignatedReport(work, recipe, HostDesignator.Screen));
@@ -452,12 +467,24 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
                         $"搬送 {overdue.Transport}：{TransferPartnerReference.DisplayName(overdue.Endpoint)} との受け渡し（{(overdue.Side == TransferSide.Load ? "積み込み" : "降ろし")}）が、{overdue.Waited.TotalSeconds:0} 秒を過ぎても終わりません。")),
                 cancellationToken);
 
+    /// <summary>
+    /// 配車が、運転のスタートを知らせた。スタートを報告する。知らせが届く前に停止になって、もう「スタート → 停止」と報告してあるスタートは、重ねて報告しない。
+    /// </summary>
     internal Task OnOperationStartedAsync(OperationStarted started, CancellationToken cancellationToken) =>
         OnEventAsync(
             started.Metadata,
             reports =>
             {
-                reports.Add(new HostOperationReport(HostOperationState.Started));
+                if (_startsReportedAhead > 0)
+                {
+                    _startsReportedAhead--;
+                }
+                else
+                {
+                    reports.Add(new HostOperationReport(HostOperationState.Started));
+                    _startReported = true;
+                }
+
                 return Task.CompletedTask;
             },
             cancellationToken);
@@ -571,7 +598,15 @@ public sealed class HostCellLinkService : IHostCellLink, IDisposable
         _lastStop = (int)after;
         if (before == HostOperationHold.Running)
         {
+            if (!_startReported)
+            {
+                // スタートの知らせ（配車のイベント）が、まだ届いていない：起きた順（スタート → 停止）に報告し、遅れて届く知らせでは重ねない
+                reports.Add(new HostOperationReport(HostOperationState.Started));
+                _startsReportedAhead++;
+            }
+
             reports.Add(new HostOperationReport(HostOperationState.Stopped));
+            _startReported = false;
         }
 
         return after;

@@ -281,7 +281,7 @@ public sealed class FlowHubSystemHostLinkTests : FlowHubSystemTestBase
         await using var screen = await ConnectHostLinkAsync(client, received);
 
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, notSignedIn.StatusCode); // ログインしていなければ読めない（運転状態と同じ）
-        Assert.Equal("""{"workMode":"standard","consumableMode":"integrated","hostConnection":"connected"}""", status.ToJsonString());
+        Assert.Equal("""{"workMode":"standard","consumableMode":"integrated","hostConnection":"connected","workHost":"none","stoppedBy":"none"}""", status.ToJsonString());
         Assert.Equal(new FlowHub.Api.Composition.Screens.HostLinkSnapshot(1, "standard", "integrated", "connected"), await received.NextAsync());
 
         // 仮の上位に届かなくすると、画面に「切れている」が届く。戻すと、「届いている」が届く

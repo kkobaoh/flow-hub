@@ -12,11 +12,36 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
     /// <summary>どの種類も、上位と連携していない。</summary>
     public static HostLinkScreenState NotLinked { get; } = new(new HostLinkModes(HostLinkMode.Integrated, HostLinkMode.Integrated), HostConnectionState.NotLinked);
 
+    /// <summary>
+    /// ワークのインテグレーテッドで、上位とつないでいるか（セルとしての窓口がある。docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
+    /// </summary>
+    public bool WorkHostLinked { get; init; }
+
+    /// <summary>今の運転状態と、だれが止めたか（上位とつなぐインテグレーテッドでなければ、止めるのは人だけ）。</summary>
+    public HostOperationHold Hold { get; init; } = HostOperationHold.StoppedByPerson;
+
     /// <summary>画面へ送る形（番号を付ける）。</summary>
-    public HostLinkSnapshot ToSnapshot(long version) => new(version, ModeText(Modes.Work), ModeText(Modes.Consumable), ConnectionText(Connection));
+    public HostLinkSnapshot ToSnapshot(long version) =>
+        new(version, ModeText(Modes.Work), ModeText(Modes.Consumable), ConnectionText(Connection)) { WorkHost = WorkHostText(WorkHostLinked), StoppedBy = StoppedByText() };
 
     /// <summary>HTTP の <c>GET /system/host-link</c> で返す形（番号は付けない）。</summary>
-    public HostLinkStatus ToStatus() => new(ModeText(Modes.Work), ModeText(Modes.Consumable), ConnectionText(Connection));
+    public HostLinkStatus ToStatus() =>
+        new(ModeText(Modes.Work), ModeText(Modes.Consumable), ConnectionText(Connection)) { WorkHost = WorkHostText(WorkHostLinked), StoppedBy = StoppedByText() };
+
+    private static string WorkHostText(bool linked) => linked ? "linked" : "none";
+
+    /// <summary>
+    /// だれが止めたかを、画面へ送る言葉にする。送るのは、上位とつなぐインテグレーテッドのときだけ（上位からも止められるのは、そのときだけ）。
+    /// ほかのときは、止めるのは人だけなので、送らない（<c>none</c>）。
+    /// </summary>
+    private string StoppedByText() => (WorkHostLinked, Hold) switch
+    {
+        (false, HostOperationHold.Running or HostOperationHold.StoppedByPerson or HostOperationHold.StoppedByHost) => "none",
+        (true, HostOperationHold.Running) => "none",
+        (true, HostOperationHold.StoppedByPerson) => "screen",
+        (true, HostOperationHold.StoppedByHost) => "host",
+        _ => throw new InvalidOperationException($"知らない運転状態です（{Hold}）。"),
+    };
 
     private static string ModeText(HostLinkMode mode) => mode switch
     {
@@ -44,7 +69,26 @@ internal sealed record HostLinkScreenState(HostLinkModes Modes, HostConnectionSt
 /// <param name="HostConnection">
 /// 上位との通信の様子。<c>"notLinked"</c>（上位と連携していない）、<c>"connected"</c>（届いている）、<c>"disconnected"</c>（切れている）。
 /// </param>
-internal sealed record HostLinkSnapshot(long Version, string WorkMode, string ConsumableMode, string HostConnection);
+internal sealed record HostLinkSnapshot(long Version, string WorkMode, string ConsumableMode, string HostConnection)
+{
+    /// <summary>
+    /// ワークのインテグレーテッドで、上位とつないでいるか。<c>"none"</c>（つないでいない。ほかのモードのときも）か <c>"linked"</c>（つないでいる。セルとしての窓口がある）。
+    /// </summary>
+    public string WorkHost { get; init; } = "none";
+
+    /// <summary>
+    /// 運転を止めたのは、だれか（上位とつなぐインテグレーテッドのときだけ送る）。<c>"none"</c>（スタートしている。または、上位とつなぐインテグレーテッドでないので、送らない）、
+    /// <c>"screen"</c>（人が画面で止めた。起動のときの停止も。上位からは、スタートできない）、<c>"host"</c>（上位が止めた）。
+    /// </summary>
+    public string StoppedBy { get; init; } = "none";
+}
 
 /// <summary>HTTP の <c>GET /system/host-link</c> で返す、上位システムとの連携の様子（中身は <see cref="HostLinkSnapshot"/> と同じ。番号はない）。</summary>
-internal sealed record HostLinkStatus(string WorkMode, string ConsumableMode, string HostConnection);
+internal sealed record HostLinkStatus(string WorkMode, string ConsumableMode, string HostConnection)
+{
+    /// <summary><see cref="HostLinkSnapshot.WorkHost"/> と同じ。</summary>
+    public string WorkHost { get; init; } = "none";
+
+    /// <summary><see cref="HostLinkSnapshot.StoppedBy"/> と同じ。</summary>
+    public string StoppedBy { get; init; } = "none";
+}

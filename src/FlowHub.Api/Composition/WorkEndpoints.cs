@@ -30,17 +30,28 @@ namespace FlowHub.Api.Composition;
 internal static partial class WorkEndpoints
 {
     /// <param name="hostRoleOnScreen">上位の役割の操作（指定、優先度の変更、加工のリクエストの出し直し）を、画面から受けるか（上位と連携していれば、受けない）。</param>
-    public static void MapWorkEndpoints(this IEndpointRouteBuilder endpoints, IWorkLedger ledger, IWorkTransfers transfers, ILogger logger, bool hostRoleOnScreen)
+    /// <param name="designate">
+    /// 画面からの入庫の指定を受ける口（インテグレーテッドで上位とつないでいるときは、入庫の指定をするもとと、上位との通信の様子で、受けるか断るかが決まる。
+    /// 指定したことは、上位へ報告する。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
+    /// </param>
+    public static void MapWorkEndpoints(
+        this IEndpointRouteBuilder endpoints,
+        IWorkLedger ledger,
+        IWorkTransfers transfers,
+        ILogger logger,
+        bool hostRoleOnScreen,
+        Func<WorkId, RecipeId, WorkSizeId, WorkPriority, CancellationToken, Task<DesignationResult>> designate)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(ledger);
         ArgumentNullException.ThrowIfNull(transfers);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(designate);
 
         var commands = endpoints.MapGroup("/works").RequirePage(PermissionName.ViewWorks);
 
         commands.MapGroup("").RequireScreenCommand(PermissionName.WorkDesignate).MapPost("/{id}/designate", (string id, DesignationBody body, CancellationToken cancellationToken) =>
-            RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの入庫の指定", id, async () => await ledger.DesignateAsync(
+            RunHostRoleAsync(hostRoleOnScreen, logger, "ワークの入庫の指定", id, async () => await designate(
                 new WorkId(id), new RecipeId(body.Recipe ?? ""), new WorkSizeId(body.Size ?? ""), PriorityOf(body.Priority), cancellationToken).ConfigureAwait(false) switch
             {
                 DesignationResult.Designated => "designated",
@@ -52,6 +63,7 @@ internal static partial class WorkEndpoints
                 DesignationResult.OutputFormMismatch => "outputFormMismatch",
                 DesignationResult.DesignatedByUpstream => "designatedByUpstream",
                 DesignationResult.EntrySourceNotLoader => "entrySourceNotLoader",
+                DesignationResult.DesignatedOnScreen => throw new InvalidOperationException("画面からの指定を、上位システムの側からの指定として断りました（入庫の指定をするもとが、判断のあとに変わった）。"),
                 var other => throw new InvalidOperationException($"知らない結果です：{other}"),
             }));
 

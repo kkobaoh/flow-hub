@@ -58,6 +58,9 @@ internal sealed record FlowHubSettings(
     /// <summary>消耗品の搬送の、上位システムとの連携のモード（書いていなければ、インテグレーテッド）。</summary>
     public HostLinkModeSetting ConsumableHostLink { get; init; } = HostLinkModeSetting.Consumable(null);
 
+    /// <summary>ワークのインテグレーテッドで、上位とつなぐか（書いていなければ、つながない＝スタンドアロン）。</summary>
+    public WorkHostSetting WorkHost { get; init; } = WorkHostSetting.Read(null);
+
     /// <summary>上位へ届く前の報告を、ためておく上限の設定のキー（件数。既定 10,000 件）。</summary>
     public const string HostReportCapacityKey = "HostLink:ReportCapacity";
 
@@ -131,6 +134,7 @@ internal sealed record FlowHubSettings(
             AgvContactLoss = TimeoutSetting.AgvContactLoss(configuration[TimeoutSetting.AgvContactLossKey]),
             WorkHostLink = HostLinkModeSetting.Work(configuration[HostLinkModeSetting.WorkKey]),
             ConsumableHostLink = HostLinkModeSetting.Consumable(configuration[HostLinkModeSetting.ConsumableKey]),
+            WorkHost = WorkHostSetting.Read(configuration[WorkHostSetting.Key]),
             HostReportCapacity = configuration.GetValue(HostReportCapacityKey, HostReportSettings.DefaultCapacity),
             HostReportRetry = TimeoutSetting.HostReportRetry(configuration[TimeoutSetting.HostReportRetryKey]),
             HostCheck = TimeoutSetting.HostCheck(configuration[TimeoutSetting.HostCheckKey]),

@@ -378,15 +378,16 @@ public sealed class HostCellLinkServiceTests
     public async Task 上位が止めたものは上位からスタートでき人が画面で止めたものは上位からはスタートできない()
     {
         using var site = await HostCellSite.CreateAsync(Token);
-        site.Operation.IsRunning = true; // 人が、画面でスタートした
+        await site.StartOnScreenAsync(Token); // 人が、画面でスタートした
         Assert.Equal(HostOperationHold.Running, site.Link.Hold);
 
         // 上位が止める：停止を報告する。上位からスタートできる
         await site.Link.StopOperationAsync(Token);
         await site.SettleAsync(Token);
         Assert.Equal(HostOperationHold.StoppedByHost, site.Link.Hold);
-        Assert.Equal([new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
+        Assert.Equal([new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
         Assert.Equal(HostStartResult.Accepted, await site.Link.StartOperationAsync(Token));
+        await site.SettleAsync(Token);
         Assert.Equal(HostOperationHold.Running, site.Link.Hold);
 
         // 人が画面で止める：上位からは、スタートできない
@@ -402,14 +403,16 @@ public sealed class HostCellLinkServiceTests
         await site.Link.StopOperationAsync(Token);
         await site.SettleAsync(Token);
         Assert.Equal(HostOperationHold.StoppedByPerson, site.Link.Hold);
-        Assert.Equal(2, site.Delivered.OfType<HostOperationReport>().Count());
+        Assert.Equal(
+            [HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started, HostOperationState.Stopped],
+            site.Delivered.OfType<HostOperationReport>().Select(r => r.State));
     }
 
     [Fact]
     public async Task 上位が止めたあとに人が画面で停止を押したら人が止めたものになる()
     {
         using var site = await HostCellSite.CreateAsync(Token);
-        site.Operation.IsRunning = true;
+        await site.StartOnScreenAsync(Token);
         await site.Link.StopOperationAsync(Token);
 
         await site.Link.NoticeStoppedOnScreenAsync(wasRunning: false, Token);
@@ -417,14 +420,14 @@ public sealed class HostCellLinkServiceTests
 
         Assert.Equal(HostOperationHold.StoppedByPerson, site.Link.Hold);
         Assert.Equal(HostStartResult.StoppedByPerson, await site.Link.StartOperationAsync(Token));
-        Assert.Single(site.Delivered.OfType<HostOperationReport>()); // もう停止だったので、停止の報告は重ねない
+        Assert.Single(site.Delivered.OfType<HostOperationReport>(), r => r.State == HostOperationState.Stopped); // もう停止だったので、停止の報告は重ねない
     }
 
     [Fact]
     public async Task 上位からのスタートも画面のスタートと同じ確かめを通りスタートは配車の知らせで報告する()
     {
         using var site = await HostCellSite.CreateAsync(Token);
-        site.Operation.IsRunning = true;
+        await site.StartOnScreenAsync(Token);
         await site.Link.StopOperationAsync(Token);
 
         site.Operation.NextStart = HostStartResult.MapNotPublished;
@@ -433,9 +436,30 @@ public sealed class HostCellLinkServiceTests
 
         site.Operation.NextStart = HostStartResult.Accepted;
         Assert.Equal(HostStartResult.Accepted, await site.Link.StartOperationAsync(Token));
-        await site.PublishAsync(new OperationStarted(site.Metadata(T1)), Token); // 配車が、スタートを知らせる
+        await site.SettleAsync(Token); // 配車が、スタートを知らせる
 
-        Assert.Equal(new HostOperationReport(HostOperationState.Started), site.Delivered[^1]);
+        Assert.Equal(
+            [HostOperationState.Started, HostOperationState.Stopped, HostOperationState.Started],
+            site.Delivered.OfType<HostOperationReport>().Select(r => r.State));
+    }
+
+    [Fact]
+    public async Task スタートの知らせが届く前に停止になってもスタートと停止を起きた順に1回ずつ報告する()
+    {
+        using var site = await HostCellSite.CreateAsync(Token);
+
+        // 人が画面でスタートした（配車の知らせは、まだ届いていない）すぐあとに、上位が止めた
+        Assert.Equal(HostStartResult.Accepted, await site.Operation.StartAsync(Token));
+        await site.Link.StopOperationAsync(Token);
+        await site.SettleAsync(Token); // 遅れて届いた、スタートの知らせ
+        Assert.Equal([new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped)], site.Delivered);
+
+        // 次のスタートは、知らせが届いたときに報告する
+        Assert.Equal(HostStartResult.Accepted, await site.Link.StartOperationAsync(Token));
+        await site.SettleAsync(Token);
+        Assert.Equal(
+            [new HostOperationReport(HostOperationState.Started), new HostOperationReport(HostOperationState.Stopped), new HostOperationReport(HostOperationState.Started)],
+            site.Delivered);
     }
 
     // ---- 問い合わせ ----

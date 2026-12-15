@@ -12,9 +12,12 @@ namespace FlowHub.Api.Composition;
 /// </summary>
 internal static class SystemEndpoints
 {
-    /// <param name="onStopped">運転状態を、スタートから停止にしたあとに呼ぶ（上位と連携しているなら、上位へ報告する）。</param>
+    /// <param name="onStopped">
+    /// 画面から運転状態を停止にしたあとに呼ぶ（引数は、停止にする前にスタートしていたか）。上位と連携しているなら、スタートから停止に変わったときに上位へ報告し、
+    /// インテグレーテッドで上位とつないでいるなら、人が止めたものとして覚える（もう停止だったときも。上位が止めたあとに人が停止を押したら、人が止めたものにする）。
+    /// </param>
     /// <param name="hostLink">上位システムとの連携の様子（今のモードと、上位との通信が切れているか）を読む。</param>
-    public static RouteGroupBuilder MapSystemEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, Func<CancellationToken, Task> onStopped, Func<HostLinkScreenState> hostLink)
+    public static RouteGroupBuilder MapSystemEndpoints(this IEndpointRouteBuilder endpoints, DispatchingService dispatching, Func<bool, CancellationToken, Task> onStopped, Func<HostLinkScreenState> hostLink)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(dispatching);
@@ -42,12 +45,12 @@ internal static class SystemEndpoints
         });
         commands.MapGroup("").RequireScreenCommand(PermissionName.SystemStop).MapPost("/stop", async (CancellationToken cancellationToken) =>
         {
-            // もう停止なら、何も変わらないので、知らせない
+            // もう停止だったかも添えて伝える（もう停止なら、上位へは報告しない。だれが止めたかは、人が止めたものにする）
             var wasRunning = dispatching.IsRunning;
             await dispatching.StopAsync(cancellationToken).ConfigureAwait(false);
-            if (wasRunning && !dispatching.IsRunning)
+            if (!dispatching.IsRunning)
             {
-                await onStopped(cancellationToken).ConfigureAwait(false);
+                await onStopped(wasRunning, cancellationToken).ConfigureAwait(false);
             }
 
             return Results.NoContent();

@@ -1,4 +1,5 @@
 using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
 using FlowHub.Works.Contracts;
 
 namespace FlowHub.Api.Composition.Screens;
@@ -34,10 +35,16 @@ internal sealed record WorksScreenState(IReadOnlyList<WorkRecord> Works, IReadOn
     /// <summary>入庫したワークに指定するのはだれか（上位システムなら、画面では指定しない）。</summary>
     public DesignationSource DesignationSource { get; init; } = DesignationSource.Screen;
 
+    /// <summary>
+    /// 画面からの入庫の指定を、どう扱うか（画面で指定する、上位が指定するので画面からは指定しない、上位の代わりに画面で指定できる）。
+    /// 入庫の指定をするもとと、上位との通信の様子で決まる（docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
+    /// </summary>
+    public HostScreenDesignation ScreenDesignation { get; init; } = HostScreenDesignation.OnScreen;
+
     public bool Equals(WorksScreenState? other) =>
         other is not null && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
         && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource
-        && WorkContents == other.WorkContents;
+        && ScreenDesignation == other.ScreenDesignation && WorkContents == other.WorkContents;
 
     public override int GetHashCode() => HashCode.Combine(Works.Count, Recipes.Count, Sizes.Count);
 }
@@ -60,6 +67,13 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     public string DesignationSource { get; init; } = "screen";
 
     /// <summary>
+    /// 画面からの入庫の指定を、どう扱うか。<c>onScreen</c>（画面で指定する）、<c>leftToHost</c>（上位システムが指定するので、画面からは指定しない。
+    /// ワークの中身を上位が持つときも）、<c>standingIn</c>（上位システムが指定する現場だが、上位システムとつながっていない・通信が切れているので、
+    /// 上位の代わりに画面で指定できる）。画面は、これで「指定する」を出すかを決める。
+    /// </summary>
+    public string ScreenDesignation { get; init; } = "onScreen";
+
+    /// <summary>
     /// ワークの中身（段階、レシピ、サイズ、優先度、終わった工程の数、装置の上の加工の段階、レシピの一覧、サイズの一覧、入庫の指定をするもと）を、
     /// 上位が持つので、送っていないか。送っていないとき、ワークの stage は <c>leftToHost</c>、装置の上の phase は <c>notTracked</c>（要確認は <c>needsCheck</c> のまま）、
     /// レシピとサイズの一覧は空。
@@ -80,6 +94,13 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
                 Loaders = places.Loaders,
                 Devices = places.Devices,
                 DesignationSource = ConfigurationSnapshot.SourceText(state.DesignationSource),
+                ScreenDesignation = state.ScreenDesignation switch
+                {
+                    HostScreenDesignation.OnScreen => "onScreen",
+                    HostScreenDesignation.LeftToHost => LeftToHost,
+                    HostScreenDesignation.StandingIn => "standingIn",
+                    var unknown => throw new InvalidOperationException($"知らない、画面からの指定の扱いです（{unknown}）。"),
+                },
             },
 
             // 上位が持つ：ID と場所だけを送る（レシピとサイズの一覧、入庫の指定をするもとも、送らない）
@@ -88,6 +109,7 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
                 Loaders = places.Loaders,
                 Devices = places.Devices,
                 DesignationSource = LeftToHost,
+                ScreenDesignation = LeftToHost,
                 ContentsLeftToHost = true,
             },
             _ => throw new InvalidOperationException($"知らない、ワークの中身を持つ相手です（{state.WorkContents}）。"),
@@ -97,7 +119,7 @@ internal sealed record WorksSnapshot(long Version, IReadOnlyList<WorkWire> Works
     public bool Equals(WorksSnapshot? other) =>
         other is not null && Version == other.Version && Works.SequenceEqual(other.Works) && Recipes.SequenceEqual(other.Recipes) && Sizes.SequenceEqual(other.Sizes)
         && Loaders.SequenceEqual(other.Loaders) && Devices.SequenceEqual(other.Devices) && DesignationSource == other.DesignationSource
-        && ContentsLeftToHost == other.ContentsLeftToHost;
+        && ScreenDesignation == other.ScreenDesignation && ContentsLeftToHost == other.ContentsLeftToHost;
 
     public override int GetHashCode() => HashCode.Combine(Version, Works.Count);
 }

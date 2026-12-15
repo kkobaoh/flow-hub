@@ -189,8 +189,10 @@ internal sealed partial class FlowHubSystem : IDisposable
         var logger = loggerFactory.CreateLogger<FlowHubSystem>();
         // 上位システムとの連携のモードが誤っていたら、何も始めずに止める（既定の「インテグレーテッド」では動かさない）
         var hostLink = HostLinkModeCheck.Require(settings.WorkHostLink, settings.ConsumableHostLink, logger);
-        // 上位と連携するのに、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
-        var hostConnection = HostConnectionCheck.Require(hostLink, settings.HostConnection, settings.Simulator.UseHost, logger);
+        // インテグレーテッドで、上位とつなぐか（読めない値なら、同じく止める。スタンダード・コネクテッドでは、読まない）
+        var workHost = WorkHostCheck.Require(hostLink, settings.WorkHost, logger);
+        // 上位と連携するのに（インテグレーテッドで上位とつなぐときも）、報告を送る先の上位の URL か、窓口を守るキーがなければ、同じく何も始めずに止める
+        var hostConnection = HostConnectionCheck.Require(hostLink, workHost, settings.HostConnection, settings.Simulator.UseHost, logger);
         var firstAdministrator = await IdentityDatabase.OpenAsync(b => Configure(b, IdentityDatabase.Schema), Initialize, settings.AdministratorIdleTimeout, cancellationToken).ConfigureAwait(false);
         var setupComplete = await firstAdministrator.IsSetupCompleteAsync(cancellationToken).ConfigureAwait(false);
         if (!setupComplete && !settings.HasSetupPassword)
@@ -251,12 +253,15 @@ internal sealed partial class FlowHubSystem : IDisposable
         var toolPlanning = ToolPlanningPart.For(hostLink.Consumable, () => new ToolPlanningService(consumables, dispatching, events, timeProvider));
         var workPlanning = WorkPlanningPart.For(hostLink.Work, () => new WorkPlanningService(workLedger, workSettings, deviceRegistry, dispatching, events, timeProvider));
         // 上位との連携（ワーク）は、ワークの搬送が上位と連携しているとき（モードがスタンダードかコネクテッドのとき）だけ組み込む（上位の頼みで運び、進み具合と所在の変化を上位へ報告する）
+        // インテグレーテッドで上位とつなぐときは、セルとしての窓口を組み込む（上位から入庫の指定を受け、1台の装置として報告する。何を運ぶかは、このシステムが決めるまま）
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
+            workHost,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
-            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken)).ConfigureAwait(false);
+            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken),
+            sink => HostLinkDatabase.OpenCellAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, new DispatchingOperationSwitch(dispatching), traffic, events, timeProvider, settings.HostReports, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
-        if (workHostLink is WorkHostLinkPart.Linked)
+        if (workHostLink is WorkHostLinkPart.Linked or WorkHostLinkPart.CellLinked)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);
             await WarnRejectedSettingAsync(settings.HostCheck, notices, logger, cancellationToken).ConfigureAwait(false);
@@ -266,6 +271,9 @@ internal sealed partial class FlowHubSystem : IDisposable
                 await WarnRejectedSettingAsync(settings.HostHoldLimit, notices, logger, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        // 上位とつながないインテグレーテッド（スタンドアロン）なのに、入庫の指定をするもとが「上位」：だれも指定できなくなるので、設定の誤りとして知らせ、画面で指定できるようにして動かす
+        await WarnDesignationSourceWithoutHostAsync(hostLink.Work, workHostLink, workSettings.DesignationSource(), notices, logger, cancellationToken).ConfigureAwait(false);
 
         var workTransfers = workHostLink.CreateTransfers(workLedger, transferDesk, partners.WorkProcessing, dispatching, events, timeProvider, settings.ExternalCallTimeout.Timeout);
 
@@ -309,6 +317,7 @@ internal sealed partial class FlowHubSystem : IDisposable
 
         // 仮の上位を使うなら、上位の代わりに頼みを出す入り口を、上位との連携の窓口につなぐ（頼みのあとも、後始末をする）
         (workHostLink as WorkHostLinkPart.Linked)?.AttachSimulatedHost(system.AfterWorkAsync);
+        (workHostLink as WorkHostLinkPart.CellLinked)?.AttachSimulatedHost(system.AfterWorkAsync);
 
         // 交通整理と配車と消耗品の管理のタイマーの処理が失敗したら、ログと画面で知らせる（イベントを受けた処理の失敗と同じ扱い。やり直さない）
         Task ReportTimerFailureAsync(string work, Exception exception) => AfterWorkFailures.ReportTimerFailureAsync(work, exception, notices, logger);
@@ -416,6 +425,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             Loaders = [.. WorkSettings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
             Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
             DesignationSource = WorkSettings.DesignationSource(),
+            ScreenDesignation = WorkHostLink.ScreenDesignation(WorkSettings.DesignationSource()),
             WorkContents = WorkHostLink.WorkContents,
         };
 
@@ -491,7 +501,11 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// 画面の頭に出す、上位システムとの連携の様子を読む：今のモード（ワークと消耗品それぞれ）と、上位との通信が切れているか
     /// （上位との連携を組み込んでいなければ「連携していない」）。
     /// </summary>
-    internal HostLinkScreenState ReadHostLink() => new(_hostLinkModes, WorkHostLink.Connection);
+    internal HostLinkScreenState ReadHostLink() => new(_hostLinkModes, WorkHostLink.Connection)
+    {
+        WorkHostLinked = WorkHostLink.WorkHostLinked,
+        Hold = WorkHostLink.OperationHold(Dispatching.IsRunning),
+    };
 
     /// <summary>公開中のマップの受け渡しパネル（特殊消耗品受け渡しパネルを含む）。まだ公開していなければ空。</summary>
     private IReadOnlySet<PanelId> TransferPanels() =>
@@ -582,7 +596,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         var gatewayAlerts = new GatewayAlerts(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<GatewayAlerts>(), Notices, _timeProvider);
         app.MapAgvEndpoints(new AgvLink(Traffic), _agvEndpoints, _timeProvider, gatewayAlerts);
         // 上位からの窓口（搬送の頼み、取りやめ、外へ出た知らせ、問い合わせ）。設定したキーで守る。ワークの搬送が上位と連携していなければ、「連携していない」と断る
-        app.MapHostEndpoints(WorkHostLink.Window, HostCellWindow.NotLinked, _hostKey, gatewayAlerts);
+        // インテグレーテッドで上位とつないでいれば、セルとしての窓口（/host/cell/…）を開く。選んでいないほうの窓口は、「連携していない」と断る
+        app.MapHostEndpoints(WorkHostLink.Window, WorkHostLink.CellWindow, _hostKey, gatewayAlerts);
         app.MapSystemEndpoints(Dispatching, WorkHostLink.NoticeOperationStoppedAsync, ReadHostLink);
         app.MapMessageEndpoints(SeenMarks);
         app.MapTransportEndpoints(Dispatching, Consumables, WorkHostLink.CancelHeldAsync);
@@ -592,7 +607,8 @@ internal sealed partial class FlowHubSystem : IDisposable
         ToolPlanning.MapEndpoints(app, Consumables, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConsumableOperations"));
         app.MapMapDraftEndpoints(_map, MapPublisher, _timeProvider, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.MapDrafts"));
         app.MapConfigurationEndpoints(Consumables, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"));
-        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen);
+        app.MapWorkEndpoints(WorkLedger, WorkTransfers ?? throw new InvalidOperationException("ワークの受け渡しが組み立てられていません。"), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.WorkOperations"), WorkHostLink.HostRoleOnScreen,
+            (work, recipe, size, priority, token) => WorkHostLink.DesignateOnScreenAsync(WorkLedger, WorkSettings.DesignationSource(), work, recipe, size, priority, token));
         app.MapWorkSettingsEndpoints(WorkSettings, TransferPanels, app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("FlowHub.Api.ConfigurationOperations"), WorkHostLink.HostRoleOnScreen);
     }
 
@@ -717,6 +733,29 @@ internal sealed partial class FlowHubSystem : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Key} の「{Written}」は使えないので、既定の時間で動きます（{Effect}）。0 より長い時間を \"00:00:10\" の形で書いてください。")]
     private static partial void LogRejectedTimeout(ILogger logger, string key, string written, string effect);
+
+    /// <summary>起動のときに、上位とつながないのに入庫の指定をするもとが「上位」になっていることを知らせる、画面のメッセージの文。</summary>
+    internal const string DesignationSourceWithoutHost =
+        "入庫の指定をするもとが「上位システム」になっていますが、上位システムとつなぐ設定（HostLink:WorkHost）になっていません。だれも入庫の指定をできなくなるので、画面で指定できるようにして動いています。上位システムとつなぐか、消耗品の構成の「レシピ」タブで、入庫の指定をするもとを「画面」に直してください。";
+
+    /// <summary>
+    /// 上位とつながないインテグレーテッド（スタンドアロン）なのに、入庫の指定をするもとが「上位」なら、設定の誤りとして、ログと画面で知らせる
+    /// （起動は止めない。画面で指定できるようにして動かす。docs/domain/host-link.md「画面からの指定と、入庫の指定をするもと」）。
+    /// </summary>
+    private static async Task WarnDesignationSourceWithoutHostAsync(
+        HostLinkMode workMode, WorkHostLinkPart workHostLink, DesignationSource source, INoticeBoard notices, ILogger logger, CancellationToken cancellationToken)
+    {
+        if (workMode != HostLinkMode.Integrated || workHostLink.WorkHostLinked || workHostLink.ScreenDesignation(source) != HostScreenDesignation.StandingIn)
+        {
+            return;
+        }
+
+        LogDesignationSourceWithoutHost(logger);
+        await notices.PostAsync("設定の誤り", DesignationSourceWithoutHost, NoticeAudience.Administrators, cancellationToken).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "入庫の指定をするもとが「上位システム」ですが、上位システムとつなぐ設定（HostLink:WorkHost）になっていません。だれも指定できなくなるので、画面で指定できるようにして動きます。")]
+    private static partial void LogDesignationSourceWithoutHost(ILogger logger);
 
     private const string MissingSetupPassword = "初期設定が完了していません。Identity:SetupPassword を設定してから起動してください。";
 

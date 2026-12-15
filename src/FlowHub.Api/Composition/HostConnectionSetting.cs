@@ -66,14 +66,24 @@ internal static partial class HostConnectionCheck
     /// <summary>上位との通信の決めごとを返す。誤りがあれば、すべてログに残してから例外にする。</summary>
     /// <exception cref="InvalidOperationException">上位と連携するモード（スタンダードかコネクテッド）を選んだのに、上位の URL がないか読めない、またはキーがないとき。</exception>
     /// <param name="simulatedHost">上位の代わりに、プロセスの中の仮の上位（シミュレーター）へ報告を送るか（設定の Simulator:UseHost）。</param>
-    public static HostConnection Require(HostLinkModes modes, HostConnectionSetting setting, bool simulatedHost, ILogger logger)
+    public static HostConnection Require(HostLinkModes modes, HostConnectionSetting setting, bool simulatedHost, ILogger logger) =>
+        Require(modes, WorkHostChoice.None, setting, simulatedHost, logger);
+
+    /// <summary>
+    /// 上位との通信の決めごとを返す。ワークのインテグレーテッドで上位とつなぐとき（<paramref name="workHost"/>）も、スタンダードと同じく、
+    /// 上位の URL とキーを確かめる（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。
+    /// </summary>
+    /// <param name="workHost">ワークのインテグレーテッドで、上位とつなぐか（ワークのモードがインテグレーテッドでなければ、つながない）。</param>
+    /// <exception cref="InvalidOperationException">上位とつなぐのに、上位の URL がないか読めない、またはキーがないとき。</exception>
+    public static HostConnection Require(HostLinkModes modes, WorkHostChoice workHost, HostConnectionSetting setting, bool simulatedHost, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(modes);
         ArgumentNullException.ThrowIfNull(setting);
         ArgumentNullException.ThrowIfNull(logger);
 
-        // 上位と連携する種類がなければ、報告は送らない。窓口は、キーがあれば開く（頼みには「連携していない」と答える）
-        if (modes.Work == HostLinkMode.Integrated && modes.Consumable == HostLinkMode.Integrated)
+        // 上位と連携する種類がなく、インテグレーテッドで上位とつなぐのでもなければ、報告は送らない。窓口は、キーがあれば開く（頼みには「連携していない」と答える）
+        var cellLinked = modes.Work == HostLinkMode.Integrated && workHost == WorkHostChoice.Linked;
+        if (modes.Work == HostLinkMode.Integrated && modes.Consumable == HostLinkMode.Integrated && !cellLinked)
         {
             return new HostConnection(new HostReportRoute.NoReports(), setting.Key);
         }

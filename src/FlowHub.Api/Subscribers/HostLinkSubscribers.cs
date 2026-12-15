@@ -100,6 +100,24 @@ internal sealed partial class HostPrepositionChangedLogger(ILogger<HostPrepositi
 }
 
 /// <summary>
+/// セルとしての窓口（上位とつなぐインテグレーテッド）が、判断をした（上位の入庫の指定を受けるか断るか、入庫の前に覚えた指定を当てるか、画面からの指定、
+/// 指定の取り消し、上位からのスタートを受けるか断るか、停止）。判断のわけを、ログに残す（基本の原則5。上位へは、答えと報告で伝えている）。
+/// </summary>
+internal sealed partial class HostCellDecidedLogger(ILogger<HostCellDecidedLogger> logger) : IEventSubscriber<HostCellDecided>
+{
+    public Task HandleAsync(HostCellDecided integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var m = integrationEvent.Metadata;
+        Log(logger, integrationEvent.Kind, integrationEvent.Subject, integrationEvent.Why, m.EventId, m.CorrelationId, m.CausationId);
+        return Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "セルとしての窓口の判断（{Kind}）：{Subject}：{Why} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void Log(ILogger logger, HostCellDecisionKind kind, string subject, string why, Guid eventId, string correlationId, Guid? causationId);
+}
+
+/// <summary>
 /// 待たせていた上位の頼みを、配車へ頼んだ（コネクテッド）。選んだわけをログに残す。待っていた知らせが来ないまま、待たせる期限を過ぎて運ぶときは、
 /// ふつうでない動きなので、画面のメッセージでも知らせる（上位へは、上位との連携が、警報として報告する。docs/domain/host-link.md「待たせる期限」。基本の原則5）。
 /// </summary>

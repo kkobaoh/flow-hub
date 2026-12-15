@@ -102,7 +102,17 @@ internal sealed class HostCellSite : IDisposable
         site.Link = new HostCellLinkService(site.Designations, book, site.Ledger, site.Settings, site.Operation, site.Agvs, site.Bus, site.Time);
         HostCellSubscriptions.Register(site._subscriptions, site.Link);
         await site.Link.LoadAsync(cancellationToken);
+
+        // 本物の配車と同じく、スタートに変わったら、スタートを知らせる（届くのは、たまったイベントを届けるとき）
+        site.Operation.Started = () => site.Bus.PublishAsync(new OperationStarted(EventMetadata.Start("operation", site.Time)), CancellationToken.None);
         return site;
+    }
+
+    /// <summary>人が、画面でスタートした（配車がスタートに変わり、スタートの知らせが届く）。</summary>
+    public async Task StartOnScreenAsync(CancellationToken cancellationToken)
+    {
+        Assert.Equal(HostStartResult.Accepted, await Operation.StartAsync(cancellationToken));
+        await SettleAsync(cancellationToken);
     }
 
     private static RecipeStep StepAt(DeviceSerialNumber device) => new([new RecipeStepDevice(device, new DeviceDataName($"data-{device.Value}"))]);
@@ -177,15 +187,19 @@ internal sealed class FakeOperationSwitch : IHostOperationSwitch
 
     public int Stops { get; private set; }
 
-    public Task<HostStartResult> StartAsync(CancellationToken cancellationToken)
+    /// <summary>停止からスタートに変わったときに呼ぶ（本物の配車は、スタートを知らせる）。</summary>
+    public Func<Task> Started { get; set; } = () => Task.CompletedTask;
+
+    public async Task<HostStartResult> StartAsync(CancellationToken cancellationToken)
     {
         Starts++;
-        if (NextStart == HostStartResult.Accepted)
+        if (NextStart == HostStartResult.Accepted && !IsRunning)
         {
             IsRunning = true;
+            await Started();
         }
 
-        return Task.FromResult(NextStart);
+        return NextStart;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
