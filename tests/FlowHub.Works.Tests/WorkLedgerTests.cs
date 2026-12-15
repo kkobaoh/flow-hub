@@ -59,6 +59,27 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task 上位システムの側からの指定は上位システムが指定する現場でだけ受けて取り消すと指定を待っているに戻る()
+    {
+        var f = await SetupAsync();
+        await f.Ledger.ReportEnteredAsync(Ld1, ReadWorkId.Of(new WorkId("W-1")), Token);
+
+        // 画面で指定する現場（既定）では、上位システムの側からは指定しない
+        Assert.Equal(DesignationResult.DesignatedOnScreen, await f.Ledger.DesignateAsUpstreamAsync(new WorkId("W-1"), new RecipeId("R2"), new WorkSizeId("12インチ"), WorkPriority.None, Token));
+        Assert.Equal(DesignationWithdrawal.NotDesignated, await f.Ledger.WithdrawDesignationAsync(new WorkId("W-1"), Token));
+
+        await f.Settings.SetDesignationSourceAsync(DesignationSource.Upstream, Token);
+        Assert.Equal(DesignationResult.Designated, await f.Ledger.DesignateAsUpstreamAsync(new WorkId("W-1"), new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.Rank(1), Token));
+        Assert.IsType<WorkDesignated>(Assert.Single(f.Ledger.Works()).Stage);
+
+        // まだ運び始めていないので、取り消せる。取り消したら、指定し直せる
+        Assert.Equal(DesignationWithdrawal.Withdrawn, await f.Ledger.WithdrawDesignationAsync(new WorkId("W-1"), Token));
+        Assert.IsType<AwaitingDesignation>(Assert.Single(f.Ledger.Works()).Stage);
+        Assert.Equal(DesignationWithdrawal.WorkNotFound, await f.Ledger.WithdrawDesignationAsync(new WorkId("W-9"), Token));
+        Assert.Equal(DesignationResult.Designated, await f.Ledger.DesignateAsUpstreamAsync(new WorkId("W-1"), new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.None, Token));
+    }
+
+    [Fact]
     public async Task 読めないときと同じIDがあるときは仮のIDを通し番号で付けて知らせる()
     {
         var f = await SetupAsync();

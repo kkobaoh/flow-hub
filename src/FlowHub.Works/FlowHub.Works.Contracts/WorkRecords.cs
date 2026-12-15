@@ -549,6 +549,27 @@ public enum DesignationResult
 
     /// <summary>入庫のもとがローダーでない（上位が、装置の上にあると知らせたワーク）。出庫先が決まらないので、指定できない。</summary>
     EntrySourceNotLoader,
+
+    /// <summary>この現場では、画面で指定する（上位システムの側からは指定しない）。</summary>
+    DesignatedOnScreen,
+}
+
+/// <summary>指定を取り消す頼みの結果（docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）。</summary>
+public enum DesignationWithdrawal
+{
+    /// <summary>取り消した（指定を待っているに戻した）。</summary>
+    Withdrawn,
+
+    /// <summary>そのワークがない。</summary>
+    WorkNotFound,
+
+    /// <summary>まだ指定を待っている（取り消す指定がない）。</summary>
+    NotDesignated,
+
+    /// <summary>
+    /// もう運び始めた（運ぶ先の知らせを予約した、AGV の中、装置の上、工程を終えた、所在不明）。取り消さない。
+    /// </summary>
+    AlreadyMoving,
 }
 
 /// <summary>上位が「この装置の上にある」と知らせたワークを、記録した結果。</summary>
@@ -600,6 +621,19 @@ public interface IWorkLedger
 
     /// <summary>入庫したワークに、レシピ・サイズ・優先度を指定する（レシピは写して持つ）。</summary>
     Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 入庫したワークに、上位システムの側から、レシピ・サイズ・優先度を指定する（確かめは <see cref="DesignateAsync"/> と同じ。
+    /// 入庫の指定をするもとが「画面」の現場では、断る：<see cref="DesignationResult.DesignatedOnScreen"/>）。
+    /// 上位システムの代わりに指定するとき（上位システムとつながっていないあいだの画面）も、この口を使う。だれの代わりかを決めるのは、呼ぶ側。
+    /// </summary>
+    Task<DesignationResult> DesignateAsUpstreamAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// まだ運び始めていないワーク（入庫したローダーの上で、最初の工程へ運ぶのを待っていて、運ぶ先の知らせをまだ予約していない）の指定を取り消し、
+    /// 指定を待っているに戻す。
+    /// </summary>
+    Task<DesignationWithdrawal> WithdrawDesignationAsync(WorkId work, CancellationToken cancellationToken);
 
     /// <summary>指定が済んだワークの優先度を変える（これから頼む搬送から効く）。</summary>
     Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken);

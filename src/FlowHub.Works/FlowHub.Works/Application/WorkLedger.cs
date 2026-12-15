@@ -121,13 +121,25 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             cancellationToken);
     }
 
-    public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)
+    public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
+        DesignateByAsync(DesignationSource.Screen, work, recipe, size, priority, cancellationToken);
+
+    public Task<DesignationResult> DesignateAsUpstreamAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
+        DesignateByAsync(DesignationSource.Upstream, work, recipe, size, priority, cancellationToken);
+
+    private Task<DesignationResult> DesignateByAsync(DesignationSource by, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(recipe);
         ArgumentNullException.ThrowIfNull(size);
         ArgumentNullException.ThrowIfNull(priority);
-        return ChangeAsync(current => WorkDesignations.Designate(current, work, recipe, size, priority, SettingsView(), timeProvider.GetUtcNow()), cancellationToken);
+        return ChangeAsync(current => WorkDesignations.Designate(current, work, recipe, size, priority, SettingsView(), timeProvider.GetUtcNow(), by), cancellationToken);
+    }
+
+    public Task<DesignationWithdrawal> WithdrawDesignationAsync(WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return ChangeAsync(current => WorkDesignations.Withdraw(current, work, timeProvider.GetUtcNow()), cancellationToken);
     }
 
     public Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken)

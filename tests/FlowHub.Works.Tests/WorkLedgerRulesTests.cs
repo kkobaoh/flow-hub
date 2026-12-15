@@ -240,6 +240,50 @@ public class WorkLedgerRulesTests
     }
 
     [Fact]
+    public void 指定をするもとと違う側からの指定は断る()
+    {
+        var current = Ledger(Awaiting(W1));
+        DesignationResult Designate(DesignationSource source, DesignationSource by) =>
+            WorkDesignations.Designate(current, W1, R1.Id, new WorkSizeId("12インチ"), WorkPriority.None, Settings(source), Now, by).Result;
+
+        Assert.Equal(DesignationResult.Designated, Designate(DesignationSource.Screen, DesignationSource.Screen));
+        Assert.Equal(DesignationResult.DesignatedByUpstream, Designate(DesignationSource.Upstream, DesignationSource.Screen));
+        Assert.Equal(DesignationResult.Designated, Designate(DesignationSource.Upstream, DesignationSource.Upstream)); // 上位システムの側からの指定
+        Assert.Equal(DesignationResult.DesignatedOnScreen, Designate(DesignationSource.Screen, DesignationSource.Upstream)); // 画面で指定する現場では、上位からは指定しない
+    }
+
+    [Fact]
+    public void 指定の取り消しはまだ運び始めていないワークを指定を待っているに戻して知らせる()
+    {
+        var current = Ledger(Designated(W1, new OnLoader(Ld1)));
+
+        var decision = WorkDesignations.Withdraw(current, W1, Now);
+
+        Assert.Equal(DesignationWithdrawal.Withdrawn, decision.Result);
+        var withdrawn = Assert.Single(decision.Next.Works);
+        Assert.IsType<AwaitingDesignation>(withdrawn.Stage);
+        Assert.Equal(Now, withdrawn.WaitingSince);
+        Assert.Equal([new LedgerWrite.SaveWork(withdrawn)], decision.Writes);
+        Assert.Equal([new LedgerNotice.WaitingChanged("work:W-1")], decision.Notices);
+    }
+
+    [Fact]
+    public void 指定の取り消しはないワーク指定を待っているワーク運び始めたワークでは断る()
+    {
+        var reserved = Ledger(Designated(W1, new OnLoader(Ld1))) with { Reservations = [new WorkReservation(W1, WorkAcceptor.Device(Fr1))] };
+        DesignationWithdrawal Withdraw(WorkLedgerSnapshot current) => WorkDesignations.Withdraw(current, W1, Now).Result;
+
+        Assert.Equal(DesignationWithdrawal.WorkNotFound, Withdraw(Ledger(Awaiting(W2))));
+        Assert.Equal(DesignationWithdrawal.NotDesignated, Withdraw(Ledger(Awaiting(W1))));
+        Assert.Equal(DesignationWithdrawal.AlreadyMoving, Withdraw(reserved)); // 運ぶ先の知らせを予約した（搬送を頼むところ）
+        Assert.Equal(DesignationWithdrawal.AlreadyMoving, Withdraw(Ledger(Designated(W1, new InAgv(new TransportId(1))))));
+        Assert.Equal(DesignationWithdrawal.AlreadyMoving, Withdraw(Ledger(Designated(W1, new OnDevice(Fr1, DeviceWorkPhase.Processing)))));
+        Assert.Equal(DesignationWithdrawal.AlreadyMoving, Withdraw(Ledger(Designated(W1, new OnLoader(Ld1), completed: 2)))); // すべての工程を終えて、ローダーへ戻った
+        Assert.Equal(DesignationWithdrawal.AlreadyMoving, Withdraw(Ledger(Designated(W1, new WorkLocationUnknown(WorkLostReason.IdMismatch)))));
+        Assert.Same(reserved, WorkDesignations.Withdraw(reserved, W1, Now).Next); // 断ったら、記録は変えない
+    }
+
+    [Fact]
     public void 入庫したローダーの設定がなければ指定は例外にする()
     {
         var current = Ledger(Awaiting(W1));

@@ -31,9 +31,18 @@ internal static class WorkDesignations
     /// 入庫したワークに、レシピ・サイズ・優先度を指定する。断るわけは、ないワーク、もう指定した、上位システムが指定する現場、ないレシピ、ないサイズ、
     /// 入庫のもとがローダーでない、形が合わない（<see cref="FormsFit"/>）の順に確かめる。レシピは写して持ち、待ち始めた時刻は指定した時刻（今）にする。
     /// </summary>
+    /// <param name="by">指定するのは、どちらの側か（画面か、上位システムの側か）。入庫の指定をするもとの設定と違えば、断る。</param>
     /// <exception cref="InvalidOperationException">ワークを入庫したローダーの設定がないとき。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">決めていない値の <paramref name="by"/> のとき。</exception>
     public static LedgerDecision<DesignationResult> Designate(
-        WorkLedgerSnapshot current, WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, WorkSettingsView settings, DateTimeOffset now)
+        WorkLedgerSnapshot current,
+        WorkId work,
+        RecipeId recipe,
+        WorkSizeId size,
+        WorkPriority priority,
+        WorkSettingsView settings,
+        DateTimeOffset now,
+        DesignationSource by = DesignationSource.Screen)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(settings);
@@ -47,10 +56,16 @@ internal static class WorkDesignations
             return LedgerDecision.Unchanged(DesignationResult.AlreadyDesignated, current);
         }
 
-        // 上位システムが指定する現場では、画面からは指定しない（ぶつからないように。docs/domain/works.md「レシピ」）
-        if (settings.Source == DesignationSource.Upstream)
+        // 指定するのは、設定で決めた側だけ（ぶつからないように。docs/domain/works.md「レシピ」）：
+        // 上位システムが指定する現場では、画面からは指定しない。画面で指定する現場では、上位システムの側からは指定しない
+        if (settings.Source != by)
         {
-            return LedgerDecision.Unchanged(DesignationResult.DesignatedByUpstream, current);
+            return by switch
+            {
+                DesignationSource.Screen => LedgerDecision.Unchanged(DesignationResult.DesignatedByUpstream, current),
+                DesignationSource.Upstream => LedgerDecision.Unchanged(DesignationResult.DesignatedOnScreen, current),
+                _ => throw new ArgumentOutOfRangeException(nameof(by), by, "決めていない値の、指定する側です。"),
+            };
         }
 
         if (settings.Recipes.FirstOrDefault(r => r.Id == recipe) is not { } found)
@@ -90,6 +105,32 @@ internal static class WorkDesignations
         // レシピは写して持つ（Recipe は変えられない型なので、そのまま持てば写しになる）
         var designated = record with { Stage = new WorkDesignated(found, size, priority, 0), WaitingSince = now };
         return Saving(current.Replace(designated).Sorted(), designated, DesignationResult.Designated, $"work:{work}");
+    }
+
+    /// <summary>
+    /// まだ運び始めていないワークの指定を取り消して、指定を待っているに戻す（待ち始めた時刻は、今）。
+    /// 「運び始めた」は、運ぶ先の知らせを予約した（搬送を頼むところ）ときから：入庫したローダーの上で、終わった工程がなく、予約がないワークだけを取り消す。
+    /// </summary>
+    public static LedgerDecision<DesignationWithdrawal> Withdraw(WorkLedgerSnapshot current, WorkId work, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (current.Find(work) is not { } record)
+        {
+            return LedgerDecision.Unchanged(DesignationWithdrawal.WorkNotFound, current);
+        }
+
+        if (record.Stage is not WorkDesignated designated)
+        {
+            return LedgerDecision.Unchanged(DesignationWithdrawal.NotDesignated, current);
+        }
+
+        if (record.Location is not OnLoader || designated.CompletedSteps != 0 || current.Reservations.Any(r => r.Work == work))
+        {
+            return LedgerDecision.Unchanged(DesignationWithdrawal.AlreadyMoving, current);
+        }
+
+        var withdrawn = record with { Stage = new AwaitingDesignation(), WaitingSince = now };
+        return Saving(current.Replace(withdrawn).Sorted(), withdrawn, DesignationWithdrawal.Withdrawn, $"work:{work}");
     }
 
     /// <summary>指定が済んだワークの優先度を変える（これから頼む搬送から効く）。</summary>

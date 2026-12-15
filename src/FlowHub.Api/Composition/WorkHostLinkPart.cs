@@ -327,6 +327,11 @@ internal sealed class WorkSignalsLeftToHost(IWorkLedger ledger, IHostEquipmentSi
     public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
         ledger.DesignateAsync(work, recipe, size, priority, cancellationToken);
 
+    public Task<DesignationResult> DesignateAsUpstreamAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken) =>
+        ledger.DesignateAsUpstreamAsync(work, recipe, size, priority, cancellationToken);
+
+    public Task<DesignationWithdrawal> WithdrawDesignationAsync(WorkId work, CancellationToken cancellationToken) => ledger.WithdrawDesignationAsync(work, cancellationToken);
+
     public Task<WorkChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken) => ledger.ChangePriorityAsync(work, priority, cancellationToken);
 
     public Task<WorkChangeResult> ReplaceTemporaryIdAsync(WorkId temporary, WorkId actual, CancellationToken cancellationToken) => ledger.ReplaceTemporaryIdAsync(temporary, actual, cancellationToken);
