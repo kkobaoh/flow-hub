@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelNotice,
+  heldCancelNotice,
   interruptedNotice,
   permissionRetryNotice,
+  sendCancelHeldRequest,
   sendCancelInterruptedTransport,
   sendCancelTransport,
   sendRetryTransferPermission,
@@ -67,6 +69,54 @@ describe('sendCancelTransport', () => {
   it('取りやめの権限が失われた場合は理由を表示する', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 })));
     expect(cancelNotice(await sendCancelTransport('', 12, 10_000))).toBe('搬送を取りやめる権限がありません。');
+  });
+});
+
+describe('待たせている上位の頼みの取りやめ（コネクテッド）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('待たせている頼みの取りやめの窓口へ、コマンド ID を送り、サーバーが返した結果を返す', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'canceled' }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(sendCancelHeldRequest('http://api', 'C-2', 10_000)).resolves.toBe('canceled');
+    expect(fetch).toHaveBeenCalledWith(
+      'http://api/transports/held/cancel',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ commandId: 'C-2' }), headers: expect.objectContaining({ 'X-FlowHub-CSRF': 'csrf' }) }),
+    );
+  });
+
+  it.each(['notHeld', 'unknownCommand'] as const)('サーバーが断った結果（%s）を読む', async (result) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result })));
+
+    await expect(sendCancelHeldRequest('', 'C-2', 10_000)).resolves.toBe(result);
+  });
+
+  it('コマンド ID が読めない（400）・権限がない（403）・応答がない（500）を、それぞれの結果にする（やり直さない）', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reply = (response: Response) => vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(response));
+
+    reply(Response.json({ result: 'invalid' }, { status: 400 }));
+    await expect(sendCancelHeldRequest('', '', 10_000)).resolves.toBe('invalid');
+    reply(new Response(null, { status: 403 }));
+    await expect(sendCancelHeldRequest('', 'C-2', 10_000)).resolves.toBe('forbidden');
+    reply(new Response(null, { status: 500 }));
+    await expect(sendCancelHeldRequest('', 'C-2', 10_000)).resolves.toBe('failed');
+  });
+
+  it.each([
+    ['canceled', '上位の頼み C-2 を取りやめました。上位システムへ報告します。'],
+    ['notHeld', '上位の頼み C-2 は、もう待っていません（運び始めたか、終わりました）。何も変えていません。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。'],
+    ['unknownCommand', '上位の頼み C-2 が見つかりません（何も変えていません）。表示を確かめてください。'],
+    ['notFound', '上位の頼み C-2 が見つかりません（何も変えていません）。表示を確かめてください。'],
+    ['forbidden', '搬送を取りやめる権限がありません。'],
+    ['invalid', '送った内容が正しくないので、サーバーが受け付けませんでした（何も変えていません）。表示を確かめてください。'],
+    ['failed', 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。'],
+  ] as const)('結果の知らせ（%s）', (result, text) => {
+    expect(heldCancelNotice(result, 'C-2')).toBe(text);
   });
 });
 

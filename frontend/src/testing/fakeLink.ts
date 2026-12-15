@@ -9,7 +9,7 @@ import type { MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../fe
 import type { MapDraft } from '../features/routing/mapEdit';
 import { demoMapDraft } from '../app/demo/demo';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../features/fleet/api/fleetSnapshot';
-import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
+import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../features/tool/api/consumableCommands';
 import type { SystemStatusSnapshot } from '../features/system/systemStatus';
 import type { WorkCommand, WorkResult } from '../features/work/api/worksSnapshot';
@@ -95,6 +95,10 @@ export interface FakeLink extends ServerLink, SnapshotEmitters {
   readonly canceledInterruptedTransports: readonly number[];
   /** 中断した搬送のやり直し・取りやめに返す結果を決める。 */
   respondToInterrupted(result: InterruptedTransportResult): void;
+  /** 取りやめを頼まれた、待たせている上位の頼みのコマンド ID（頼まれた順）。 */
+  readonly canceledHeldRequests: readonly string[];
+  /** 待たせている上位の頼みの取りやめに返す結果を決める（既定は canceled）。 */
+  respondToHeldCancel(result: HeldCancelResult): void;
   /** 取りやめの結果を決める（既定は canceled）。holdResponses で止めておける。 */
   respondToCancel(result: TransportCancelResult): void;
   /** 読むよう頼まれた、これまでの動き（消耗品の ID と、読み飛ばす件数）。 */
@@ -126,6 +130,8 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
   const permissionRetriedTransports: number[] = [];
   const canceledInterruptedTransports: number[] = [];
   let interruptedResult: InterruptedTransportResult = 'resumed';
+  const canceledHeldRequests: string[] = [];
+  let heldCancelResult: HeldCancelResult = 'canceled';
   const agvTypeCommands: AgvTypeCommand[] = [];
   let agvTypeResult: AgvTypeCommandResult | null = null;
   const agvRegistrationCommands: AgvRegistrationCommand[] = [];
@@ -239,6 +245,14 @@ export function createFakeLink(initial?: { readonly connection: ConnectionState 
     cancelInterruptedTransport(number) {
       canceledInterruptedTransports.push(number);
       return Promise.resolve(interruptedResult);
+    },
+    canceledHeldRequests,
+    respondToHeldCancel(next) {
+      heldCancelResult = next;
+    },
+    cancelHeldRequest(commandId) {
+      canceledHeldRequests.push(commandId);
+      return Promise.resolve(heldCancelResult);
     },
     respondToConsumables(next) {
       consumableResult = next;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialRoles } from '../auth/permissions';
-import { cancelBlockedReason, initialTransportTab, permissionNote, retryBlockedReason, transportsOf, type Transport } from './transports';
+import { cancelBlockedReason, heldCancelBlockedReason, initialTransportTab, permissionNote, retryBlockedReason, transportsOf, type Transport } from './transports';
 
 const at = (hhmm: string) => new Date(`2026-11-23T${hhmm}:00`);
 
@@ -89,6 +89,12 @@ describe('押せない理由', () => {
     expect(retryBlockedReason(t, initialRoles.運用, false)).toBe('上位システムの頼みなので、やり直せません（取りやめだけ）。');
     expect(retryBlockedReason(t, initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
     expect(cancelBlockedReason(t, initialRoles.運用, false)).toBeNull();
+  });
+
+  it('待たせている上位の頼みの取りやめは、搬送の取りやめと同じパーミッションで、つながっているときだけ押せる', () => {
+    expect(heldCancelBlockedReason(initialRoles.運用, false)).toBeNull();
+    expect(heldCancelBlockedReason(initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
+    expect(heldCancelBlockedReason(initialRoles.運用, true)).toContain('サーバーとつながっていない');
   });
 
   it('サーバーとつながっていなければ、取りやめられない', () => {

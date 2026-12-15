@@ -36,6 +36,7 @@ function setup(overrides: Partial<DispatchPageProps> = {}) {
   const onRetry = vi.fn<DispatchPageProps['onRetry']>().mockResolvedValue(null);
   const onCancelInterrupted = vi.fn<DispatchPageProps['onCancelInterrupted']>().mockResolvedValue(null);
   const onRetryPermission = vi.fn<DispatchPageProps['onRetryPermission']>().mockResolvedValue('許可を出しました。受け渡しを進めます。');
+  const onCancelHeld = vi.fn<DispatchPageProps['onCancelHeld']>().mockResolvedValue('上位の頼み CMD-0031 を取りやめました。上位システムへ報告します。');
   const view = render(
     <DispatchPage
       transports={list}
@@ -45,10 +46,11 @@ function setup(overrides: Partial<DispatchPageProps> = {}) {
       onRetry={onRetry}
       onCancelInterrupted={onCancelInterrupted}
       onRetryPermission={onRetryPermission}
+      onCancelHeld={onCancelHeld}
       {...overrides}
     />,
   );
-  return { ...view, onCancel, onRetry, onCancelInterrupted, onRetryPermission };
+  return { ...view, onCancel, onRetry, onCancelInterrupted, onRetryPermission, onCancelHeld };
 }
 
 /** 取りやめるを押し、確かめる画面で「取りやめる」を選ぶ。 */
@@ -242,7 +244,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     click(tab(container, '走っている'));
     click(button(rowOf(container, 12), '取りやめる'));
     const dialog = () => container.querySelector('[role="alertdialog"]')!;
-    const props = { transports: list, onCancel, onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn() };
+    const props = { transports: list, onCancel, onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn(), onCancelHeld: vi.fn() };
 
     rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline />);
     expect(button(dialog(), '取りやめる').disabled).toBe(true);
@@ -263,7 +265,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     const suspended: Transport = { ...list[1]!, status: { stage: 'suspended', retry: 'allowed', notReady: null }, step: '中断' };
 
     rerender(
-      <DispatchPage transports={[suspended]} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={onCancelInterrupted} onRetryPermission={vi.fn()} />,
+      <DispatchPage transports={[suspended]} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={onCancelInterrupted} onRetryPermission={vi.fn()} onCancelHeld={vi.fn()} />,
     );
     await act(async () => {
       click(button(container.querySelector('[role="alertdialog"]')!, '取りやめる'));
@@ -280,7 +282,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     click(button(rowOf(container, 12), '取りやめる'));
 
     rerender(
-      <DispatchPage transports={list.filter((t) => t.number !== 12)} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} />,
+      <DispatchPage transports={list.filter((t) => t.number !== 12)} permissions={initialRoles.運用} offline={false} onCancel={onCancel} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} onCancelHeld={vi.fn()} />,
     );
 
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
@@ -294,7 +296,7 @@ describe('DispatchPage（搬送の一覧）', () => {
     const notReady: Transport = { ...list[3]!, status: { stage: 'suspended', retry: 'allowed', notReady: 'positionReset' } };
 
     rerender(
-      <DispatchPage transports={[notReady]} permissions={initialRoles.運用} offline={false} onCancel={vi.fn()} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} />,
+      <DispatchPage transports={[notReady]} permissions={initialRoles.運用} offline={false} onCancel={vi.fn()} onRetry={vi.fn()} onCancelInterrupted={vi.fn()} onRetryPermission={vi.fn()} onCancelHeld={vi.fn()} />,
     );
 
     const dialog = container.querySelector('[role="alertdialog"]')!;
@@ -324,8 +326,8 @@ describe('DispatchPage（搬送の一覧）', () => {
 
       expect(held(container)?.querySelector('h2')?.textContent).toBe('上位の頼み（待っている）');
       expect(heldRows(container)).toEqual([
-        ['CMD-0031', 'W-0204', 'ローダー LD0001 から 装置 AA0001', '搬送先が受け入れできない'],
-        ['CMD-0032', 'W-0206', '装置 BB0001 から ローダー LD0001', '搬送元の加工が終わっていない'],
+        ['CMD-0031', 'W-0204', 'ローダー LD0001 から 装置 AA0001', '搬送先が受け入れできない', '取りやめ'],
+        ['CMD-0032', 'W-0206', '装置 BB0001 から ローダー LD0001', '搬送元の加工が終わっていない', '取りやめ'],
       ]);
       // ふつうの搬送の表には、混ぜない
       expect(rows(container).filter((r) => r?.startsWith('#'))).toEqual(['#14']);
@@ -338,12 +340,108 @@ describe('DispatchPage（搬送の一覧）', () => {
       expect(tab(container, '走っている').textContent).toBe('走っている1');
     });
 
-    it('取りやめの操作は出さず、上位システムから取りやめることを添える', () => {
+    const heldRow = (c: HTMLElement, commandId: string) => [...held(c)!.querySelectorAll('tbody tr')].find((r) => r.querySelector('td')?.textContent === commandId)!;
+    const alert = (c: HTMLElement) => c.querySelector('[role="alertdialog"]');
+    /** 行の「取りやめ」を押し、確かめる画面で「取りやめる」を選ぶ。 */
+    async function cancelHeld(c: HTMLElement, commandId: string) {
+      click(button(heldRow(c, commandId), '取りやめ'));
+      await act(async () => {
+        click(button(alert(c)!, '取りやめる'));
+        await Promise.resolve();
+      });
+    }
+
+    it('行に「取りやめ」を出し、取りやめ方と、待たせる期限を説明に添える', () => {
       const { container } = setup({ waiting });
       click(tab(container, '待ち行列'));
 
-      expect(held(container)?.querySelectorAll('button')).toHaveLength(0);
-      expect(held(container)?.textContent).toContain('この画面からは取りやめられません');
+      expect(button(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(false);
+      expect(button(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(false);
+      expect(held(container)?.textContent).not.toContain('この画面からは取りやめられません');
+      expect(held(container)?.querySelector('p')?.textContent).toBe(
+        '上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ運び始めていないものです（AGV の割り当ての前なので、搬送の番号はありません）。待っているわけがなくなると、待ち行列に入ります。取りやめるときは、行の「取りやめ」を使います（取りやめたことは、上位システムへ報告します）。待たせる期限（既定 30分）を過ぎても装置の知らせが来なければ、知らせを待たずに運び始めます。',
+      );
+    });
+
+    it('「取りやめ」は、確かめる画面で「取りやめる」を選んだときだけ、コマンド ID で送り、結果を一覧の上に出す', async () => {
+      const { container, onCancelHeld, onCancel } = setup({ waiting });
+      click(tab(container, '待ち行列'));
+
+      click(button(heldRow(container, 'CMD-0031'), '取りやめ'));
+      expect(alert(container)?.textContent).toContain('上位の頼みを取りやめますか');
+      expect(alert(container)?.textContent).toContain(
+        '上位システムの頼み CMD-0031（ワーク W-0204）は、まだ運び始めていません。取りやめると、ワークは搬送元に置いたままになり、上位システムへ「取りやめた」と報告します。',
+      );
+      click(button(alert(container)!, 'やめる'));
+      expect(onCancelHeld).not.toHaveBeenCalled();
+
+      await cancelHeld(container, 'CMD-0031');
+      expect(onCancelHeld).toHaveBeenCalledWith('CMD-0031');
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(alert(container)).toBeNull();
+      expect(container.querySelector('[role="status"]')?.textContent).toBe('上位の頼み CMD-0031 を取りやめました。上位システムへ報告します。');
+    });
+
+    it('搬送の取りやめのパーミッションがなければ、「取りやめ」を押せず、理由は一覧の上に1つだけ出す', () => {
+      const { container } = setup({ waiting, permissions: initialRoles.閲覧のみ });
+      click(tab(container, '待ち行列'));
+
+      expect(button(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(true);
+      expect(container.textContent).toContain('操作権限が必要です');
+      expect(held(container)?.textContent).not.toContain('操作権限が必要です');
+    });
+
+    it('サーバーとつながっていなければ、「取りやめ」を押せず、理由をそばに出す', () => {
+      const { container } = setup({ waiting, offline: true });
+      click(tab(container, '待ち行列'));
+
+      expect(button(heldRow(container, 'CMD-0031'), '取りやめ').disabled).toBe(true);
+      expect(heldRow(container, 'CMD-0031').textContent).toContain('サーバーとつながっていないので、送れません。');
+    });
+
+    it('確かめる画面を開いたあとに、つながりが切れたら、実行を押せなくし、理由を出す', () => {
+      const { container, rerender, onCancelHeld } = setup({ waiting });
+      click(tab(container, '待ち行列'));
+      click(button(heldRow(container, 'CMD-0031'), '取りやめ'));
+      const props = { transports: list, waiting, onCancel: vi.fn(), onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn(), onCancelHeld };
+
+      rerender(<DispatchPage {...props} permissions={initialRoles.運用} offline />);
+
+      expect(button(alert(container)!, '取りやめる').disabled).toBe(true);
+      expect(alert(container)?.textContent).toContain('サーバーとつながっていないので、送れません。');
+      click(button(alert(container)!, '取りやめる'));
+      expect(onCancelHeld).not.toHaveBeenCalled();
+    });
+
+    it('確かめる画面を開いたあとに、その頼みが待たなくなったら（運び始めた、取りやめられた）、送らずに閉じて知らせる', () => {
+      const { container, rerender, onCancelHeld } = setup({ waiting });
+      click(tab(container, '待ち行列'));
+      click(button(heldRow(container, 'CMD-0031'), '取りやめ'));
+      const props = { transports: list, onCancel: vi.fn(), onRetry: vi.fn(), onCancelInterrupted: vi.fn(), onRetryPermission: vi.fn(), onCancelHeld };
+
+      rerender(<DispatchPage {...props} waiting={waiting.filter((w) => w.commandId !== 'CMD-0031')} permissions={initialRoles.運用} offline={false} />);
+
+      expect(alert(container)).toBeNull();
+      expect(container.querySelector('[role="status"]')?.textContent).toBe(
+        '上位の頼み CMD-0031 は、もう待っていません（運び始めたか、終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。',
+      );
+      expect(onCancelHeld).not.toHaveBeenCalled();
+    });
+
+    it('送って結果を待つあいだは、「取りやめ」を押せない', async () => {
+      let answer: (text: string | null) => void = () => {};
+      const onCancelHeld = vi.fn<DispatchPageProps['onCancelHeld']>(() => new Promise((resolve) => (answer = resolve)));
+      const { container } = setup({ waiting, onCancelHeld });
+      click(tab(container, '待ち行列'));
+
+      await cancelHeld(container, 'CMD-0031');
+      expect(button(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(true);
+
+      await act(async () => {
+        answer(null);
+        await Promise.resolve();
+      });
+      expect(button(heldRow(container, 'CMD-0032'), '取りやめ').disabled).toBe(false);
     });
 
     it('待ち行列に搬送がなくても、待たせている頼みは出す', () => {

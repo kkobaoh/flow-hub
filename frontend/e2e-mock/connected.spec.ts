@@ -42,16 +42,24 @@ test('ワークがコネクテッドのとき、装置の様子・搬送が待�
   await expect(page.getByRole('row', { name: /W-0206/ })).not.toContainText('加工中');
   await expect(page.getByRole('button', { name: '優先度を変える' })).toHaveCount(0);
 
-  // 搬送の一覧：待ち行列のタブに、待たせている上位の頼みと、待っているわけを出す（取りやめの操作は出さない）
+  // 搬送の一覧：待ち行列のタブに、待たせている上位の頼みと、待っているわけを出す
   await page.goto('/?host=connected#/transports');
   await page.getByRole('tab', { name: /待ち行列/ }).click();
   const held = page.getByRole('region', { name: '上位の頼み（待っている）' });
   await expect(held.getByRole('row', { name: /CMD-0031/ })).toContainText('搬送先が受け入れできない');
   await expect(held.getByRole('row', { name: /CMD-0031/ })).toContainText('ローダー LD0001 から 装置 AA0001');
   await expect(held.getByRole('row', { name: /CMD-0032/ })).toContainText('搬送元の加工が終わっていない');
-  await expect(held.getByRole('button')).toHaveCount(0);
   // ふつうの搬送は、今までどおり、その下の表に並ぶ
   await expect(page.getByRole('row', { name: /#12/ }).getByRole('button', { name: '取りやめる' })).toBeVisible();
+  // 待たせている頼みは、行の「取りやめ」で、確かめてから取りやめられる（取りやめたら、待っている一覧から消える）
+  await held.getByRole('row', { name: /CMD-0031/ }).getByRole('button', { name: '取りやめ', exact: true }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('上位の頼みを取りやめますか');
+  await expect(confirm).toContainText('上位システムの頼み CMD-0031（ワーク W-0204）は、まだ運び始めていません。');
+  await confirm.getByRole('button', { name: '取りやめる', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('上位の頼み CMD-0031 を取りやめました。上位システムへ報告します。');
+  await expect(held.getByRole('row', { name: /CMD-0031/ })).toHaveCount(0);
+  await expect(held.getByRole('row', { name: /CMD-0032/ })).toBeVisible();
 
   // 地図：装置に様子の札、先回りの AGV に「どの装置のためか」の札。カードに中身を出す
   await page.goto('/?host=connected#/');

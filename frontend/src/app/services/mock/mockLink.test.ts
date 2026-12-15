@@ -118,6 +118,24 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(await link.operateWorks({ kind: 'priority', work: 'W-0201', priority: 1 })).toBe('leftToHost');
   });
 
+  it('コネクテッドの見本は、待たせている上位の頼みを取りやめられる（取りやめたら、待っている一覧から消え、メッセージに残る）', async () => {
+    const { link, last } = connect(createMockWorld('connected'));
+
+    expect(await link.cancelHeldRequest('CMD-0031')).toBe('canceled');
+    expect(last('onWorkWatch').waiting.map((w) => w.commandId)).toEqual(['CMD-0032']);
+    expect(last('onMessages').messages[0]?.title).toBe('上位の頼み CMD-0031 を取りやめました');
+    // もう待っていない頼みと、受けていない頼みは、見つからない（何も変えない）
+    expect(await link.cancelHeldRequest('CMD-0031')).toBe('unknownCommand');
+    expect(await link.cancelHeldRequest('CMD-9999')).toBe('unknownCommand');
+    expect(last('onWorkWatch').waiting.map((w) => w.commandId)).toEqual(['CMD-0032']);
+  });
+
+  it('コネクテッドでない見本は、待たせている頼みがないので、取りやめは見つからないと答える', async () => {
+    const { link } = connect(createMockWorld('standard'));
+
+    expect(await link.cancelHeldRequest('CMD-0031')).toBe('unknownCommand');
+  });
+
   it('コネクテッドでない見本は、見える化が、どれも空', () => {
     for (const host of ['integrated', 'standard'] as const) {
       expect(connect(createMockWorld(host)).last('onWorkWatch')).toMatchObject({ devices: [], loaders: [], waiting: [], prepositions: [] });

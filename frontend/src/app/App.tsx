@@ -32,7 +32,7 @@ import { toHit, toRecord } from '../features/tool/api/consumablesSnapshot';
 import { agvRegistrationNotice, agvTypeNotice, type AgvRegistrationCommand } from '../features/fleet/api/fleetSnapshot';
 import { configurationNotice, type ConfigurationCommand } from '../features/tool/api/configurationSnapshot';
 import { carrierHeightNotice, mapDraftNotice, mapPublishNotice, type MapDraftLoad } from '../features/routing/api/mapDraft';
-import { cancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
+import { cancelNotice, heldCancelNotice, interruptedNotice, permissionRetryNotice } from '../features/dispatch/api/transportCommands';
 import { consumableNotice, type ConsumableCommand } from '../features/tool/api/consumableCommands';
 import { ConsumablesPage, DevicesPage, DispatchPage, FleetPage, MapEditPage, StationPage, ToolSettingsPage, UserDirectoryPage, WorksPage } from './lazyPages';
 
@@ -321,6 +321,7 @@ function BusinessScreen({ link, route, navigate, access, onConnection }: {
             onCancel={async (n) => cancelNotice(await link.cancelTransport(n))}
             onRetry={async (n) => interruptedNotice(await link.retryTransport(n))}
             onCancelInterrupted={async (n) => interruptedNotice(await link.cancelInterruptedTransport(n))}
+            onCancelHeld={async (commandId) => heldCancelNotice(await link.cancelHeldRequest(commandId), commandId)}
             onRetryPermission={async (n) => permissionRetryNotice(await link.retryTransferPermission(n))}
           />
         );

@@ -3,7 +3,7 @@ import { holdsCarrierHeight } from '../../../features/routing/model';
 import type { ServerHandlers, ServerLink } from '../../realtime/link';
 import type { AgvCommand, AgvCommandResult } from '../../../features/fleet/api/agvCommands';
 import type { ConsumableCommand, ConsumableCommandResult, ManualRecord } from '../../../features/tool/api/consumableCommands';
-import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
+import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../../features/dispatch/api/transportCommands';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../../features/fleet/api/fleetSnapshot';
 import type { ConfigurationCommand, ConfigurationResult } from '../../../features/tool/api/configurationSnapshot';
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../../features/routing/api/mapDraft';
@@ -126,6 +126,20 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           }
           world.transports = world.transports.filter((t) => t !== transport);
           notice(`中断した搬送 ${number} を取りやめました`, '画面の中だけの見本のデータです。');
+          return 'canceled';
+        },
+        (r) => r === 'canceled',
+      ),
+    cancelHeldRequest: (commandId) =>
+      change(
+        (): HeldCancelResult => {
+          // 見本は、搬送を進めないので、「もう待っていない」（notHeld）は起きない。待っている一覧にない頼みは、知らない頼み
+          const request = world.workWatch.waiting.find((w) => w.commandId === commandId);
+          if (request === undefined) {
+            return 'unknownCommand';
+          }
+          world.workWatch = { ...world.workWatch, waiting: world.workWatch.waiting.filter((w) => w !== request) };
+          notice(`上位の頼み ${commandId} を取りやめました`, '画面の中だけの見本のデータです。');
           return 'canceled';
         },
         (r) => r === 'canceled',

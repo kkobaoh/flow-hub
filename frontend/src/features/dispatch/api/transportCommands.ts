@@ -104,6 +104,42 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
 }
 
 /**
+ * 待たせている上位の頼み（コネクテッド。まだ配車へ頼んでいないので、搬送の番号がない）を取りやめた結果
+ * （サーバーの POST /transports/held/cancel と同じ言葉。docs/domain.md「見える化の画面で作ったもの」）。
+ * - canceled：取りやめた（上位へ「取りやめた」と報告する）。
+ * - notHeld：もう待っていない（配車へ頼んだか、終わった）。unknownCommand：その頼みを受けていない。どちらも、何も変えていない。
+ * - forbidden・notFound・invalid：断られた（権限がない、窓口がない、コマンド ID がないか読めない）。
+ * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
+ */
+export type HeldCancelResult = 'canceled' | 'notHeld' | 'unknownCommand' | Rejection | 'failed';
+
+/** 待たせている上位の頼みの取りやめを、コマンド ID で送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
+export async function sendCancelHeldRequest(baseUrl: string, commandId: string, timeoutMs: number): Promise<HeldCancelResult> {
+  return postSessionOperation(baseUrl, '/transports/held/cancel', timeoutMs, { commandId }, ['canceled', 'notHeld', 'unknownCommand']);
+}
+
+/** 画面に出す、待たせている上位の頼みの取りやめの結果の知らせ（取りやめたときも、上位へ報告することを出す）。 */
+export function heldCancelNotice(result: HeldCancelResult, commandId: string): string {
+  switch (result) {
+    case 'canceled':
+      return `上位の頼み ${commandId} を取りやめました。上位システムへ報告します。`;
+    case 'notHeld':
+      return `上位の頼み ${commandId} は、もう待っていません（運び始めたか、終わりました）。何も変えていません。表示を確かめてください。運び始めた搬送は、搬送の行から取りやめてください。`;
+    case 'unknownCommand':
+    case 'notFound':
+      return `上位の頼み ${commandId} が見つかりません（何も変えていません）。表示を確かめてください。`;
+    case 'forbidden':
+      return '搬送を取りやめる権限がありません。';
+    case 'invalid':
+      return invalidText();
+    case 'failed':
+      return 'サーバーから応答がなく、届いたかわかりません。表示を確かめてください。';
+    default:
+      throw new Error(`知らない結果です: ${JSON.stringify(result satisfies never)}`);
+  }
+}
+
+/**
  * 受け渡しの許可を頼み直した結果（サーバーの「許可を頼み直す」の窓口と同じ言葉）。
  * - granted：許可した。notRefused：許可を断った搬送ではなくなっていた（ほかの人が先に頼み直した、取りやめた、など）。
  * - refusedAgain：また断った（わけと、わけにかかわる消耗品）。

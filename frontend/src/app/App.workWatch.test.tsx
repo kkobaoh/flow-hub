@@ -122,6 +122,24 @@ describe('App（ワークのコネクテッドの見える化）', () => {
     expect(tab(container, '待ち行列').textContent).toBe('待ち行列0');
   });
 
+  it('待たせている上位の頼みの「取りやめ」は、確かめてから、コマンド ID でサーバーへ送り、結果の知らせを出す', async () => {
+    window.location.hash = '#/transports';
+    const link = createFakeLink({ connection: 'connected', hostLink: connected, transports: { version: 1, transports: [] }, workWatch: watch() });
+    const { container } = render(<App link={link} />);
+    click(tab(container, '待ち行列'));
+    const pressed = (root: Element, name: string) => click([...root.querySelectorAll('button')].find((b) => b.textContent === name)!);
+
+    pressed(container.querySelector('[data-host-waiting]')!, '取りやめ');
+    expect(link.canceledHeldRequests).toEqual([]);
+    await act(async () => {
+      pressed(container.querySelector('[role="alertdialog"]')!, '取りやめる');
+      await Promise.resolve();
+    });
+
+    expect(link.canceledHeldRequests).toEqual(['CMD-0031']);
+    expect(container.querySelector('main [role="status"]')?.textContent).toBe('上位の頼み CMD-0031 を取りやめました。上位システムへ報告します。');
+  });
+
   it('地図に、装置の様子の札と、先回りの AGV の札を出し、カードに中身を出す', () => {
     const link = createFakeLink({ connection: 'connected', status: { version: 1, state: 'started' }, hostLink: connected, map: serverMap, agvs, workWatch: watch() });
     const { container } = render(<App link={link} />);

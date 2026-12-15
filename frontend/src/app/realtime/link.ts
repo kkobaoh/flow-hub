@@ -6,7 +6,7 @@ import type { ConfigurationCommand, ConfigurationResult } from '../../features/t
 import type { CarrierHeightOutcome, MapDraftLoad, MapDraftSaveOutcome, MapPublishOutcome } from '../../features/routing/api/mapDraft';
 import type { MapDraft } from '../../features/routing/mapEdit';
 import type { AgvRegistrationCommand, AgvRegistrationResult, AgvTypeCommand, AgvTypeCommandResult } from '../../features/fleet/api/fleetSnapshot';
-import type { InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
+import type { HeldCancelResult, InterruptedTransportResult, PermissionRetryResult, TransportCancelResult } from '../../features/dispatch/api/transportCommands';
 import type { ConsumableCommand, ConsumableCommandResult } from '../../features/tool/api/consumableCommands';
 import type { WorkCommand, WorkResult } from '../../features/work/api/worksSnapshot';
 import type { SnapshotReceiver } from './snapshotKinds';
@@ -51,6 +51,8 @@ export interface ServerLink {
   retryTransport(number: number): Promise<InterruptedTransportResult>;
   /** 中断した搬送を取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
   cancelInterruptedTransport(number: number): Promise<InterruptedTransportResult>;
+  /** 待たせている上位の頼み（まだ搬送になっていない）を、コマンド ID で取りやめる（応答がなければ、あきらめて failed。やり直さない）。 */
+  cancelHeldRequest(commandId: string): Promise<HeldCancelResult>;
   /** 受け渡しの許可を断った搬送の、許可を頼み直す（応答がなければ、あきらめて failed。やり直さない）。 */
   retryTransferPermission(number: number): Promise<PermissionRetryResult>;
   /** AGV の種類を加える・変える・消す（応答がなければ、あきらめて failed。やり直さない）。 */

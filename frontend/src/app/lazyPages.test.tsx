@@ -8,7 +8,7 @@ describe('lazyPages', () => {
     const noMessage = () => Promise.resolve(null);
     const { container } = render(
       <Suspense fallback={<p>読み込んでいます</p>}>
-        <DispatchPage transports={[]} permissions={new Set()} offline={false} onCancel={noMessage} onRetry={noMessage} onCancelInterrupted={noMessage} onRetryPermission={noMessage} />
+        <DispatchPage transports={[]} permissions={new Set()} offline={false} onCancel={noMessage} onRetry={noMessage} onCancelInterrupted={noMessage} onRetryPermission={noMessage} onCancelHeld={noMessage} />
       </Suspense>,
     );
     expect(container.textContent).toBe('読み込んでいます');

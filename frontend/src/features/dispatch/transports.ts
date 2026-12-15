@@ -79,6 +79,17 @@ export function cancelBlockedReason(transport: Transport, permissions: Permissio
   return offline ? OFFLINE : null;
 }
 
+/**
+ * 待たせている上位の頼み（まだ搬送になっていない）の「取りやめ」を押せない理由（押せるなら null）。
+ * パーミッションは、搬送の取りやめと同じ。
+ */
+export function heldCancelBlockedReason(permissions: Permissions, offline: boolean): string | null {
+  if (!permissions.has('transportCancel')) {
+    return NO_PERMISSION;
+  }
+  return offline ? OFFLINE : null;
+}
+
 /** 中断した搬送の「やり直す」を押せない理由（押せるなら null）。受け渡しの途中で中断した搬送は、やり直せない。 */
 export function retryBlockedReason(transport: Transport, permissions: Permissions, offline: boolean): string | null {
   if (transport.status.stage !== 'suspended') {

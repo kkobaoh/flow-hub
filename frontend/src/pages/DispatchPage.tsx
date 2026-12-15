@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../shared/components/ConfirmDialog';
 import type { Permissions } from '../features/auth/permissions';
 import {
   cancelBlockedReason,
+  heldCancelBlockedReason,
   initialTransportTab,
   leftToHost,
   permissionNote,
@@ -32,6 +33,8 @@ export interface DispatchPageProps {
   readonly onCancelInterrupted: (number: number) => Promise<string | null>;
   /** 受け渡しの許可を断った搬送の、許可を頼み直す（確かめる画面で選んだあと）。結果の知らせの文を返す。 */
   readonly onRetryPermission: (number: number) => Promise<string | null>;
+  /** 待たせている上位の頼みを、コマンド ID で取りやめる（確かめる画面で選んだあと）。結果の知らせの文を返す。 */
+  readonly onCancelHeld: (commandId: string) => Promise<string | null>;
 }
 
 const TABS: readonly { readonly stage: TransportStage; readonly label: string; readonly note: string; readonly empty: string }[] = [
@@ -95,9 +98,24 @@ const heldHead = 'border-b border-line px-3 py-2.5 text-left font-bold text-ink-
 /**
  * 上位の頼み（待っている）：上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ配車へ頼んでいないもの。
  * 搬送の番号がまだないので、ふつうの搬送の表とは分け、点線の枠と「上位の頼み」の札で見分けられるようにする。
- * この画面から取りやめる口は、サーバーにまだないので、操作は出さない。
+ * 行の「取りやめ」で、コマンド ID で取りやめる（確かめる画面は、呼び出した側が出す。パーミッションは、搬送の取りやめと同じ）。
  */
-function HostWaitingList({ waiting }: { readonly waiting: readonly WaitingRequest[] }) {
+function HostWaitingList({
+  waiting,
+  blocked,
+  showBlocked,
+  sending,
+  onCancel,
+}: {
+  readonly waiting: readonly WaitingRequest[];
+  /** 「取りやめ」を押せない理由（押せるなら null）。 */
+  readonly blocked: string | null;
+  /** 押せない理由を、行に出すか（権限がないことは、一覧の上に1つだけ出すので、行には出さない）。 */
+  readonly showBlocked: boolean;
+  /** 送って、結果を待っている。 */
+  readonly sending: boolean;
+  readonly onCancel: (commandId: string) => void;
+}) {
   return (
     <section data-host-waiting="" aria-labelledby="host-waiting-title" className="flex flex-col gap-2.5 rounded-[10px] border-2 border-dashed border-control-border bg-paper p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -107,7 +125,7 @@ function HostWaitingList({ waiting }: { readonly waiting: readonly WaitingReques
         <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-track px-1.5 font-number text-[15px] font-bold text-graphite">{waiting.length}</span>
       </div>
       <p className="m-0 text-[13px] text-ink-muted">
-        上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ運び始めていないものです（AGV の割り当ての前なので、搬送の番号はありません）。待っているわけがなくなると、待ち行列に入ります。この画面からは取りやめられません（取りやめは、上位システムから行います）。
+        上位システムから受けた搬送の頼みのうち、装置の様子を見て、まだ運び始めていないものです（AGV の割り当ての前なので、搬送の番号はありません）。待っているわけがなくなると、待ち行列に入ります。取りやめるときは、行の「取りやめ」を使います（取りやめたことは、上位システムへ報告します）。待たせる期限（既定 30分）を過ぎても装置の知らせが来なければ、知らせを待たずに運び始めます。
       </p>
       {/* 列が少ないので、狭い幅でも横へ送らず、折り返して、待っているわけまで見えるようにする */}
       <div className="overflow-x-auto">
@@ -126,6 +144,9 @@ function HostWaitingList({ waiting }: { readonly waiting: readonly WaitingReques
               <th scope="col" className={heldHead}>
                 待っているわけ
               </th>
+              <th scope="col" className={heldHead}>
+                <span className="sr-only">操作</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -139,6 +160,19 @@ function HostWaitingList({ waiting }: { readonly waiting: readonly WaitingReques
                 <td data-waiting-reason={w.reason} className="px-3 py-3 align-top font-bold text-attention max-sm:px-1.5">
                   {waitingReasonText(w.reason)}
                 </td>
+                <td className="px-3 py-2 align-top max-sm:px-1.5">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={blocked !== null || sending}
+                      onClick={() => onCancel(w.commandId)}
+                      className={`${actionButton} border border-control-border bg-white text-graphite disabled:border-disabled-border disabled:bg-ground disabled:text-disabled-text`}
+                    >
+                      取りやめ
+                    </button>
+                  </div>
+                  {showBlocked && blocked !== null && <p className="m-0 mt-1.5 ml-auto max-w-60 text-right text-[13px] text-ink-muted">{blocked}</p>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -149,10 +183,12 @@ function HostWaitingList({ waiting }: { readonly waiting: readonly WaitingReques
 }
 
 /** 搬送の一覧（docs/screens.md の「2 搬送の一覧」）。待ち行列、走っている搬送、中断した搬送をタブで分けて見る。 */
-export function DispatchPage({ transports, waiting = [], permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission }: DispatchPageProps) {
+export function DispatchPage({ transports, waiting = [], permissions, offline, onCancel, onRetry, onCancelInterrupted, onRetryPermission, onCancelHeld }: DispatchPageProps) {
   const [stage, setStage] = useState<TransportStage>(() => initialTransportTab(transports));
   // 確かめる画面を出している操作（取りやめるか、中断した搬送のやり直しか）。搬送は番号だけ持ち、描くたびと送るときに今の様子から引き直す
   const [pending, setPending] = useState<{ readonly number: number; readonly action: PendingAction } | null>(null);
+  // 確かめる画面を出している、待たせている上位の頼みの取りやめ（コマンド ID）
+  const [pendingHeld, setPendingHeld] = useState<string | null>(null);
   // 送って結果を待っているあいだは、取りやめを押せなくする。結果の知らせは、一覧の上に出す（次に送ったら消す）
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -166,6 +202,29 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
     setNotice(`搬送 #${pending.number} は、もう一覧にありません（終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`);
   }
   const blocked = pending === null || target === null ? null : pendingBlockedReason(target, pending.action, permissions, offline);
+
+  // 待たせている上位の頼みの取りやめ。頼みはコマンド ID だけ持ち、描くたびと送るときに今の様子から引き直す
+  const heldBlocked = heldCancelBlockedReason(permissions, offline);
+  const heldTarget = pendingHeld === null ? null : (waiting.find((w) => w.commandId === pendingHeld) ?? null);
+  if (pendingHeld !== null && heldTarget === null) {
+    // 確かめているあいだに、待っている一覧から消えた。送らずに閉じて知らせる
+    setPendingHeld(null);
+    setNotice(`上位の頼み ${pendingHeld} は、もう待っていません（運び始めたか、終わったか、ほかの画面で取りやめられたかもしれません）。送りませんでした。`);
+  }
+  const confirmHeld = async () => {
+    if (heldTarget === null || heldBlocked !== null) {
+      return;
+    }
+    const { commandId } = heldTarget;
+    setPendingHeld(null);
+    setSending(true);
+    setNotice(null);
+    try {
+      setNotice(await onCancelHeld(commandId));
+    } finally {
+      setSending(false);
+    }
+  };
 
   const confirm = async () => {
     if (pending === null || target === null || blocked !== null) {
@@ -220,7 +279,9 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
         </p>
       )}
 
-      {stage === 'queued' && waiting.length > 0 && <HostWaitingList waiting={waiting} />}
+      {stage === 'queued' && waiting.length > 0 && (
+        <HostWaitingList waiting={waiting} blocked={heldBlocked} showBlocked={noPermission === null} sending={sending} onCancel={setPendingHeld} />
+      )}
 
       {rows.length === 0 ? (
         <p className="m-0 rounded-[10px] border border-line bg-paper p-5 text-[15px] text-ink-muted">{current.empty}</p>
@@ -333,6 +394,18 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
             </tbody>
           </table>
         </div>
+      )}
+
+      {heldTarget !== null && (
+        <ConfirmDialog
+          title="上位の頼みを取りやめますか"
+          body={`上位システムの頼み ${heldTarget.commandId}（ワーク ${heldTarget.workId}）は、まだ運び始めていません。取りやめると、ワークは搬送元に置いたままになり、上位システムへ「取りやめた」と報告します。`}
+          confirmLabel="取りやめる"
+          tone="danger"
+          blocked={heldBlocked}
+          onConfirm={() => void confirmHeld()}
+          onCancel={() => setPendingHeld(null)}
+        />
       )}
 
       {pending !== null &&

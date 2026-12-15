@@ -14,6 +14,7 @@ const meta = {
     onRetry: () => Promise.resolve(null),
     onCancelInterrupted: () => Promise.resolve(null),
     onRetryPermission: () => Promise.resolve('許可を出しました。受け渡しを進めます。'),
+    onCancelHeld: (commandId) => Promise.resolve(`上位の頼み ${commandId} を取りやめました。上位システムへ報告します。`),
   },
   decorators: [
     (Story) => (
@@ -68,7 +69,7 @@ export const HostRequestedInterrupted: Story = {
 
 /**
  * ワークのコネクテッド：装置の様子を見て待たせている上位の頼みを、「待ち行列」のタブに、ふつうの搬送と分けて並べる
- * （「待ち行列」のタブを開いて確かめる。搬送の番号がまだないので、取りやめの操作は出さない）。
+ * （「待ち行列」のタブを開いて確かめる。搬送の番号がまだないので、行の「取りやめ」は、コマンド ID で取りやめる）。
  */
 export const HostRequestsWaiting: Story = {
   args: {
