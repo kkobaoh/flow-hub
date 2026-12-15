@@ -26,6 +26,9 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
     /// <summary>入庫したワークに指定するのはだれか。</summary>
     public DesignationSource DesignationSource { get; init; } = DesignationSource.Screen;
 
+    /// <summary>ワークの中身を、だれが持つか（上位が持つなら、レシピの一覧と、入庫の指定をするもとを、画面へ送らない）。</summary>
+    public WorkContentsHolder WorkContents { get; init; } = WorkContentsHolder.System;
+
     public bool Equals(ScreenConfiguration? other) =>
         other is not null
         && Consumables.Equals(other.Consumables)
@@ -36,7 +39,8 @@ internal sealed record ScreenConfiguration(ConsumablesConfigurationView Consumab
         && Recipes.SequenceEqual(other.Recipes)
         && FramedCarrier == other.FramedCarrier
         && BareCarrier == other.BareCarrier
-        && DesignationSource == other.DesignationSource;
+        && DesignationSource == other.DesignationSource
+        && WorkContents == other.WorkContents;
 
     public override int GetHashCode() => HashCode.Combine(Consumables, WorkSizes.Count, FrameTypes.Count);
 }
@@ -89,23 +93,36 @@ internal sealed record ConfigurationSnapshot(
     /// <summary>そのまま搬送するワークを運ぶキャリアの種類（まだ決めていなければ null）。</summary>
     public string? BareWorkCarrier { get; init; }
 
-    /// <summary>入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。</summary>
+    /// <summary>
+    /// 入庫したワークに指定するのはだれか（<c>screen</c> か <c>upstream</c>）。ワークの中身を上位が持つので送らないときは <c>leftToHost</c>
+    /// （そのとき、レシピの一覧も空で送る）。
+    /// </summary>
     public string WorkDesignationSource { get; init; } = "screen";
 
     public static ConfigurationSnapshot From(long version, ScreenConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return From(version, configuration.Consumables) with
+        var common = From(version, configuration.Consumables) with
         {
             WorkSizes = [.. configuration.WorkSizes.Select(s => s.Value)],
             FrameTypes = [.. configuration.FrameTypes.Select(f => f.Value)],
             DeviceWorkSettings = [.. configuration.DeviceWorkSettings.Select(d => new DeviceWorkSettingWire(
                 d.Device.Value, WorkSettingsEndpoints.FormText(d.Input), WorkSettingsEndpoints.FormText(d.Output), d.Capacity))],
             Loaders = [.. configuration.Loaders.Select(LoaderWire.From)],
-            Recipes = [.. configuration.Recipes.Select(RecipeWire.From)],
             FramedWorkCarrier = CarrierText(configuration.FramedCarrier),
             BareWorkCarrier = CarrierText(configuration.BareCarrier),
-            WorkDesignationSource = SourceText(configuration.DesignationSource),
+        };
+        return configuration.WorkContents switch
+        {
+            WorkContentsHolder.System => common with
+            {
+                Recipes = [.. configuration.Recipes.Select(RecipeWire.From)],
+                WorkDesignationSource = SourceText(configuration.DesignationSource),
+            },
+
+            // 上位が持つ：レシピの一覧と、入庫の指定をするもとは、送らない（運ぶために要る設定＝装置のワークの設定、ローダー、キャリアの種類は送る）
+            WorkContentsHolder.Host => common with { Recipes = [], WorkDesignationSource = WorksSnapshot.LeftToHost },
+            _ => throw new InvalidOperationException($"知らない、ワークの中身を持つ相手です（{configuration.WorkContents}）。"),
         };
     }
 

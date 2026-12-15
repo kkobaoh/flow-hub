@@ -1,5 +1,6 @@
 using System.Net;
 using FlowHub.Api.Composition;
+using FlowHub.Api.Composition.Screens;
 using FlowHub.Api.Database;
 using FlowHub.BuildingBlocks.Contracts;
 using FlowHub.Consumables.Infrastructure;
@@ -366,6 +367,54 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
         Assert.Same(onTheWayTo, Assert.IsType<WorkUsageCounting.CountingPresence>(WorkHostLinkPart.UsageCountingFor(HostLinkMode.Standard, () => onTheWayTo)).OnTheWayTo());
         Assert.Same(onTheWayTo, Assert.IsType<WorkUsageCounting.CountingPresence>(WorkHostLinkPart.UsageCountingFor(HostLinkMode.Connected, () => onTheWayTo)).OnTheWayTo());
         Assert.Throws<ArgumentOutOfRangeException>(() => WorkHostLinkPart.UsageCountingFor((HostLinkMode)99, () => onTheWayTo));
+    }
+
+    [Theory]
+    [InlineData("Standard")]
+    [InlineData("Connected")]
+    public async Task 上位と連携しているときは画面へワークの中身を送らずIDと場所だけを送る(string workMode)
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync(workMode);
+        var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
+        Assert.IsType<HostRequestAccepted>(await host.RequestTransportAsync(FromLoader(C1), Token));
+
+        // ワークの一覧：段階・レシピ・サイズ・優先度・工程の数を送らない。レシピとサイズの一覧、入庫の指定をするもとも送らない
+        var works = WorksSnapshot.From(1, system.ReadWorks());
+        var work = Assert.Single(works.Works);
+        Assert.Equal(("W-1", new WorkLocationWire("loader", "LD0001"), "leftToHost"), (work.Id, work.Location, work.Stage));
+        Assert.True(works.ContentsLeftToHost);
+        Assert.Equal("leftToHost", works.DesignationSource);
+        Assert.Empty(works.Recipes);
+        Assert.Empty(works.Sizes);
+
+        // 搬送の一覧：運んでいるワークは ID だけ
+        var carried = Assert.Single(system.ReadTransports()).Work;
+        Assert.NotNull(carried);
+        Assert.Equal(("W-1", true), (carried.Id, carried.ContentsLeftToHost));
+
+        // 設定の画面：レシピの一覧と、入庫の指定をするもとを送らない（装置のワークの設定とローダーは送る）
+        var configuration = ConfigurationSnapshot.From(1, system.ReadScreenConfiguration());
+        Assert.Equal("leftToHost", configuration.WorkDesignationSource);
+        Assert.Empty(configuration.Recipes);
+        Assert.Equal("AA0001", Assert.Single(configuration.DeviceWorkSettings).SerialNumber);
+        Assert.Equal("LD0001", Assert.Single(configuration.Loaders).SerialNumber);
+    }
+
+    [Fact]
+    public async Task インテグレーテッドでは画面へワークの中身を今までどおり送る()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync(null);
+        Assert.IsType<WorkEntered>(await system.WorkLedger.ReportEnteredAsync(Ld1, ReadWorkId.Of(W1), Token));
+
+        var works = WorksSnapshot.From(1, system.ReadWorks());
+
+        Assert.Equal("awaiting", Assert.Single(works.Works).Stage);
+        Assert.False(works.ContentsLeftToHost);
+        Assert.Equal("screen", works.DesignationSource);
+        Assert.Equal("screen", ConfigurationSnapshot.From(1, system.ReadScreenConfiguration()).WorkDesignationSource);
+        Assert.Equal(WorkContentsHolder.System, system.WorkHostLink.WorkContents);
     }
 
     [Fact]

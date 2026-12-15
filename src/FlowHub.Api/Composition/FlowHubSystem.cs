@@ -370,8 +370,9 @@ internal sealed partial class FlowHubSystem : IDisposable
     /// 画面へ送る搬送の一覧を読む。配車の搬送に、頼んだ側（搬送計画）から聞いた中身を、搬送の番号で結び付ける（それぞれ別々に読む）。
     /// 中身を先に読むので、読むあいだに頼まれた搬送は、中身がわからないまま送ることがある（そのあとの後始末で読み直す）。
     /// </summary>
-    private IReadOnlyList<TransportSnapshot> ReadTransports()
+    internal IReadOnlyList<TransportSnapshot> ReadTransports()
     {
+        var workContents = WorkHostLink.WorkContents;
         var descriptions = ToolPlanning.DescribeTransports();
         var refused = Consumables.RefusedTransfers().ToDictionary(r => r.Transport);
         var running = Dispatching.IsRunning;
@@ -380,9 +381,23 @@ internal sealed partial class FlowHubSystem : IDisposable
         var removedWorks = WorkLedger.RemovedWorks();
         return [.. Dispatching.ListTransports().Select(t => TransportSnapshot.From(t, descriptions.GetValueOrDefault(t.Transport), TransferEndpointNames.DisplayName, NotReadyOf, refused.GetValueOrDefault(t.Transport), running, WorkOf(t)))];
 
-        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す。記録から外したワークは、外したときの ID で）
-        TransportWorkView? WorkOf(TransportListing listing) =>
-            listing.Requester is WorkTransports.Requester or HostLinkTransports.WorkRequester && listing.CargoRefs is [var cargo] ? TransportWorkView.OfCargo(cargo, works, removedWorks) : null;
+        // ワークの搬送なら、運んでいるワーク（運ぶものの参照は、ワークの変わらない内部の番号。今の ID に引き直して出す。記録から外したワークは、外したときの ID で）。
+        // ワークの中身を上位が持つとき（上位と連携している）は、ID だけを出す
+        TransportWorkView? WorkOf(TransportListing listing)
+        {
+            if (listing.Requester is not (WorkTransports.Requester or HostLinkTransports.WorkRequester) || listing.CargoRefs is not [var cargo])
+            {
+                return null;
+            }
+
+            var work = TransportWorkView.OfCargo(cargo, works, removedWorks);
+            return workContents switch
+            {
+                WorkContentsHolder.System => work,
+                WorkContentsHolder.Host => work.WithoutContents(),
+                _ => throw new InvalidOperationException($"知らない、ワークの中身を持つ相手です（{workContents}）。"),
+            };
+        }
 
         // 中断した搬送のやり直し・取りやめを選べない理由（配車の DispatchingService.RetryInterruptedAsync と同じ決まり）
         string? NotReadyOf(string agv) =>
@@ -390,6 +405,35 @@ internal sealed partial class FlowHubSystem : IDisposable
             : view.Control != ControlStatus.Auto ? "notAuto"
             : null;
     }
+
+    /// <summary>
+    /// 画面へ送る、ワークの一覧のもとを読む。ワークの中身をだれが持つか（上位と連携しているなら、上位）を添える：上位が持つなら、画面へ送る形にするときに、
+    /// 中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階、レシピとサイズの一覧、入庫の指定をするもと）を落とす。
+    /// </summary>
+    internal WorksScreenState ReadWorks() =>
+        new(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())
+        {
+            Loaders = [.. WorkSettings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
+            Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
+            DesignationSource = WorkSettings.DesignationSource(),
+            WorkContents = WorkHostLink.WorkContents,
+        };
+
+    /// <summary>
+    /// 画面へ送る、構成（消耗品の構成と、ワークの設定）のもとを読む。ワークの中身を上位が持つなら、画面へ送る形にするときに、レシピの一覧と、
+    /// 入庫の指定をするもとを落とす。
+    /// </summary>
+    internal ScreenConfiguration ReadScreenConfiguration() =>
+        new(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes())
+        {
+            DeviceWorkSettings = WorkSettings.DeviceSettings(),
+            Loaders = WorkSettings.Loaders(),
+            Recipes = WorkSettings.Recipes(),
+            FramedCarrier = WorkSettings.CarrierFor(WorkForm.Framed),
+            BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare),
+            DesignationSource = WorkSettings.DesignationSource(),
+            WorkContents = WorkHostLink.WorkContents,
+        };
 
     /// <summary>
     /// 画面へ送る、すべての消耗品の記録を読む。予約の付いた消耗品には、入っている搬送の番号と、AGV を割り当て済みかを結び付ける（それぞれ別々に読む）。
@@ -507,13 +551,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(app);
 
         var screen = app.Services.GetRequiredService<ScreenFeed>();
-        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, () => new ScreenConfiguration(Consumables.ReadConfiguration(), WorkSettings.Sizes(), WorkSettings.FrameTypes()) { DeviceWorkSettings = WorkSettings.DeviceSettings(), Loaders = WorkSettings.Loaders(), Recipes = WorkSettings.Recipes(), FramedCarrier = WorkSettings.CarrierFor(WorkForm.Framed), BareCarrier = WorkSettings.CarrierFor(WorkForm.Bare), DesignationSource = WorkSettings.DesignationSource() },
-            () => new WorksScreenState(WorkLedger.Works(), [.. WorkSettings.Recipes().Select(r => r.Id)], WorkSettings.Sizes())
-            {
-                Loaders = [.. WorkSettings.Loaders().Where(l => l.Setting is LoaderConfigured).Select(l => l.Registration.SerialNumber)],
-                Devices = [.. WorkSettings.DeviceSettings().Select(d => d.Device)],
-                DesignationSource = WorkSettings.DesignationSource(),
-            })
+        screen.Attach(new ScreenSources(() => Dispatching.IsRunning, ReadAgvs, () => Notices.Recent, ReadMap, Consumables.ReadStatuses, ReadTransports, ReadConsumables, ReadFleet, ReadScreenConfiguration, ReadWorks)
         {
             HostLink = ReadHostLink,
             WorkWatch = WorkHostLink.Watch,

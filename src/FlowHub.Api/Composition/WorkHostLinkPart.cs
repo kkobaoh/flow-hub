@@ -83,6 +83,12 @@ internal abstract class WorkHostLinkPart : IDisposable
     /// </summary>
     public abstract Task<HostHeldCancelResult> CancelHeldAsync(HostCommandId command, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// ワークの中身（段階、レシピ、サイズ、優先度、工程の数、装置の上の加工の段階）を、だれが持つか。上位と連携しているなら、上位（画面へ送らない。
+    /// 扱うのは、ID と場所だけ。docs/domain.md「モードごとの原則に合わせて決めたこと」の 2）。
+    /// </summary>
+    public abstract WorkContentsHolder WorkContents { get; }
+
     /// <summary>上位の役割の操作（レシピの編集、入庫の指定、優先度の変更、加工のリクエストの出し直し）を、画面から受けるか。</summary>
     public abstract bool HostRoleOnScreen { get; }
 
@@ -128,6 +134,8 @@ internal abstract class WorkHostLinkPart : IDisposable
     public sealed class NotLinked : WorkHostLinkPart
     {
         public override bool HostRoleOnScreen => true;
+
+        public override WorkContentsHolder WorkContents => WorkContentsHolder.System;
 
         public override IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => [];
 
@@ -210,6 +218,8 @@ internal abstract class WorkHostLinkPart : IDisposable
         }
 
         public override bool HostRoleOnScreen => false;
+
+        public override WorkContentsHolder WorkContents => WorkContentsHolder.Host;
 
         public override IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => _service.DestinationsOnTheWay();
 

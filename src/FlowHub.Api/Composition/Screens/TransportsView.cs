@@ -22,6 +22,15 @@ internal sealed record TransportsSnapshot(long Version, IReadOnlyList<TransportS
 /// <param name="TotalSteps">レシピの工程の数（指定を待っているなら 0）。</param>
 internal sealed record TransportWorkView(string Id, string? Recipe, int CompletedSteps, int TotalSteps)
 {
+    /// <summary>
+    /// ワークの中身（レシピ、工程の数）を、上位が持つので、送っていないか（ワークの搬送が上位と連携しているとき。送るのは ID だけ。
+    /// レシピを指定していないワーク＝中身を知っていて、まだない、とは別）。
+    /// </summary>
+    public bool ContentsLeftToHost { get; private init; }
+
+    /// <summary>ワークの中身（レシピ、工程の数）を送らない形にする（上位が持つ。ID だけを送る）。</summary>
+    public TransportWorkView WithoutContents() => this with { Recipe = null, CompletedSteps = 0, TotalSteps = 0, ContentsLeftToHost = true };
+
     /// <summary>ワークの記録から作る。記録になければ（取り除いた、など）、ID だけ。</summary>
     public static TransportWorkView Of(string id, WorkRecord? record) => record?.Stage switch
     {

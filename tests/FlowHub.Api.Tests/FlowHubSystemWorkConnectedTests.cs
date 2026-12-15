@@ -184,7 +184,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
 
         // 期限（0.5 秒）を過ぎたら、スタンダードと同じに、配車へ頼む
         Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListTransports().Count == 2), "期限を過ぎても、配車へ頼んでいません。");
-        Assert.Empty(WatchOf(system).Waiting);
+        Assert.True(await TestWait.EventuallyAsync(() => WatchOf(system).Waiting.Count == 0), "待たせている頼みが、残っています。"); // 頼みの覚えは、配車へ頼んだあとに入れ替わる
         const string title = "待たせる期限を過ぎたので、装置の知らせを待たずに運びます";
         Assert.True(await TestWait.EventuallyAsync(() => system.Notices.Recent.Any(n => n.Title == title)), "画面のメッセージが出ていません。");
         var notice = system.Notices.Recent.Single(n => n.Title == title);
