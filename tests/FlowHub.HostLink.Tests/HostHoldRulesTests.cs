@@ -9,7 +9,7 @@ namespace FlowHub.HostLink.Tests;
 
 /// <summary>
 /// ワークのコネクテッド：装置とローダーの知らせの覚え（<see cref="HostEquipmentBook"/>）と、頼みを待たせるか運ぶかの判断（<see cref="HostHoldRules"/>）。
-/// 副作用のない計算なので、表で確かめる（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」）。
+/// 副作用のない計算なので、表で確かめる（docs/domain/host-link.md「コネクテッドの中身」）。
 /// </summary>
 public class HostHoldRulesTests
 {

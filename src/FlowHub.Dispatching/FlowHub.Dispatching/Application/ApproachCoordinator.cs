@@ -6,7 +6,7 @@ using FlowHub.Traffic.Contracts;
 namespace FlowHub.Dispatching.Application;
 
 /// <summary>
-/// 寄せておく頼みの調整（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「先回り」）。空の AGV を1台、受け渡しパネルの手前のパネルへ寄せ、
+/// 寄せておく頼みの調整（docs/domain/host-link.md「コネクテッドの中身」の「先回り」）。空の AGV を1台、受け渡しパネルの手前のパネルへ寄せ、
 /// 寄せた AGV を使えなくなったら（搬送を割り当てた、充電が要る、異常、オートでなくなった、運転が停止、寄せた先にいなくなった）、頼んだ側へ知らせる。
 /// 寄せる先と寄せる AGV の選び方は <see cref="AgvApproachRules"/>（Domain）が持つ。
 /// </summary>

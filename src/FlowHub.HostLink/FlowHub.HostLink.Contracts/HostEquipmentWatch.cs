@@ -4,7 +4,7 @@ using FlowHub.Works.Contracts;
 
 namespace FlowHub.HostLink.Contracts;
 
-// ワークのコネクテッド：装置とローダーの知らせを、受けるだけ受けて覚える（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」）。
+// ワークのコネクテッド：装置とローダーの知らせを、受けるだけ受けて覚える（docs/domain/host-link.md「コネクテッドの中身」）。
 // 知らせは、見える化と、手前で待たせる判断に使う。知らせだけでは物を運ばず、ワークの記録と所在も変えない。装置には指示を出さない。
 
 /// <summary>装置かローダーの知らせを受けた結果。</summary>

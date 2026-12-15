@@ -3,7 +3,7 @@ import { clockOf, dateTimeOf } from '../../../shared/utils/dateTime';
 import type { WorkLocation } from './worksSnapshot';
 
 /**
- * ワークのコネクテッドの見える化（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」の「見える化」）。
+ * ワークのコネクテッドの見える化（docs/domain/host-link.md「コネクテッドの中身」の「見える化」）。
  * サーバーのハブの `workWatch` と同じ言葉。コネクテッドでなければ、どれも空で届く。
  */
 

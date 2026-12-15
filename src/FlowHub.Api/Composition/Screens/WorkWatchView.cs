@@ -3,7 +3,7 @@ using FlowHub.HostLink.Contracts;
 namespace FlowHub.Api.Composition.Screens;
 
 /// <summary>
-/// ワークのコネクテッドの見える化の読み元（docs/domain/host-link.md「ワークのモード」の「コネクテッドの中身」）：装置とローダーの知らせから覚えた様子と、
+/// ワークのコネクテッドの見える化の読み元（docs/domain/host-link.md「コネクテッドの中身」）：装置とローダーの知らせから覚えた様子と、
 /// 配車へ頼まずに待たせている上位の頼み（搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない）。コネクテッドでなければ、何もない。
 /// </summary>
 /// <param name="Equipment">装置とローダーの様子（シリアルナンバーの順）。</param>

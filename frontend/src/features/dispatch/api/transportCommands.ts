@@ -105,7 +105,7 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
 
 /**
  * 待たせている上位の頼み（コネクテッド。まだ配車へ頼んでいないので、搬送の番号がない）を取りやめた結果
- * （サーバーの POST /transports/held/cancel と同じ言葉。docs/domain/host-link.md「見える化の画面で作ったもの」）。
+ * （サーバーの POST /transports/held/cancel と同じ言葉。docs/domain/host-link.md「上位の頼みの取りやめ」）。
  * - canceled：取りやめた（上位へ「取りやめた」と報告する）。
  * - notHeld：もう待っていない（配車へ頼んだか、終わった）。unknownCommand：その頼みを受けていない。どちらも、何も変えていない。
  * - forbidden・notFound・invalid：断られた（権限がない、窓口がない、コマンド ID がないか読めない）。
