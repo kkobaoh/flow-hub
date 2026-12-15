@@ -5,7 +5,7 @@
 - プロジェクト：本体 `FlowHub.Works`、公開の型 `FlowHub.Works.Contracts`
 - DB：スキーマ `works`（テーブルは、下の「DB のテーブル」）
 - 仕様：[docs/domain/works.md](../../docs/domain/works.md) の「ワーク搬送」（ワークの種類とサイズ、ローダーと入出庫、ワークを運ぶキャリア、レシピ、装置とのやり取り（ワーク））
-- 未決事項：[docs/open-issues.md](../../docs/open-issues.md) の「ワーク搬送」（フレームの種類が増えたとき、上位システムがレシピを指定するやり取りの形、置き場の使い方、装置との通信の形）
+- 未決事項：[docs/open-issues.md](../../docs/open-issues.md) の「ワーク搬送」（フレームの種類が増えたとき、置き場の使い方、装置との通信の形。上位システムがレシピを指定するやり取りの形は、2026-12-15 に決まりました：docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」）
 - 全体の中での位置（コンテキストの間の依存）：[docs/diagrams/README.md](../../docs/diagrams/README.md) と、リポジトリ直下の AGENTS.md
 
 ## システム構成
@@ -14,6 +14,7 @@
 flowchart LR
     Api["FlowHub.Api<br/>（窓口 WorkEndpoints・WorkSettingsEndpoints、<br/>画面へ送る ConfigurationSnapshot・WorksSnapshot、<br/>購読者が知らせを文にする、<br/>装置とローダーの仮の相手 WorkEquipmentSimulator）"]
     Planning["FlowHub.WorkPlanning<br/>（運ぶ先と運ぶワークを選ぶ。<br/>知らせを予約してから搬送を頼む）"]
+    HostLink["FlowHub.HostLink<br/>（上位との連携。セルとしての窓口が、<br/>上位システムの側からの指定、指定の取り消し、<br/>優先度の変更を頼む）"]
 
     subgraph works["FlowHub.Works"]
         Contracts["FlowHub.Works.Contracts<br/>IWorkSettings、IWorkLedger、IWorkTransfers、<br/>IWorkProcessingGateway（ポート）、<br/>WorkTransferContents・WorkTransferred（受け渡しの中身）、<br/>設定・レシピ・ワークの記録の型、イベント"]
@@ -33,6 +34,8 @@ flowchart LR
     Api -->|"WorksDatabase.OpenAsync、OpenLedgerAsync、<br/>InMemoryWorks.CreateTransfers"| Entry
     Api -.実装（仮の相手）.-> Contracts
     Planning -->|"IWorkLedger、IWorkSettings"| Contracts
+    HostLink -->|"IWorkLedger、IWorkSettings"| Contracts
+    Contracts -.イベント（所在が変わった、ワークを外した、<br/>許可を出さなかった・送れなかった など）.-> HostLink
     Service -.実装.-> Contracts
     Entry --> Service
     Entry --> Repo
@@ -49,7 +52,8 @@ flowchart LR
     Contracts -.イベント（仮の ID、所在不明、食い違い、<br/>許可を出さなかった、加工のリクエストの失敗 など）.-> Api
 ```
 
-- 使うのは、組み立て（FlowHub.Api）と、ワークの搬送計画（FlowHub.WorkPlanning）です。ほかのコンテキストは、Contracts だけを見ます。
+- 使うのは、組み立て（FlowHub.Api）と、ワークの搬送計画（FlowHub.WorkPlanning）、上位との連携（[FlowHub.HostLink](../FlowHub.HostLink/README.md)。上位と連携するモードの搬送の頼みの窓口と、インテグレーテッドで上位とつなぐときのセルとしての窓口）です。ほかのコンテキストは、Contracts だけを見ます。
+- **ワークの管理は、モードも上位も知りません。** 上位システムの側からの指定の口（`IWorkLedger.DesignateAsUpstreamAsync`）と、指定の取り消しの口（`WithdrawDesignationAsync`）は、「どちらの側からの指定か」だけを受け取ります。だれの代わりに指定するか（上位の指定か、上位とつながっていないあいだの画面か）を決めるのは、呼ぶ側（上位との連携と、組み立て）です（2026-12-15）。
 - 装置とローダーとの通信の形は未定なので、今は組み立ての仮の相手（`WorkEquipmentSimulator`）が、`IWorkLedger` の「入庫した」「受け入れできる」「加工が終わった」「取り出された」を呼び、`IWorkProcessingGateway` を実装しています。
 - ワークの設定を持つ装置は、装置の登録（Equipment）で「使っている相手」（`works`）になり、消せなくなります。使っている相手と、レシピで同じ工程に並んだ装置の組（同じ種類でなければならない組）は DB に残らないので、起動のたびに付け直します。装置やローダーが登録になければ、起動を止めます。
 - ローダーは、先に Equipment の登録へ書き、ワークの設定を保存できなければ登録を取り消します。取り消せなければ、`LoaderRegistrationDiverged` で知らせます。
@@ -68,6 +72,7 @@ flowchart LR
     PlanningA["ワークの搬送計画"]
     DispatchA["配車・受け渡す相手（イベント）"]
     ApiA["組み立ての購読者"]
+    UpstreamA["上位システムの側<br/>（上位との連携のセルとしての窓口。<br/>上位とつながっていないあいだは、組み立て）"]
 
     subgraph works["FlowHub.Works"]
         U1(["サイズ・フレームの種類を登録する"])
@@ -89,6 +94,8 @@ flowchart LR
         U17(["加工をリクエストする・出し直す"])
         U18(["取りやめで、受け渡しの途中の<br/>ワークを所在不明にする"])
         U19(["食い違いと異常を知らせる"])
+        U20(["上位システムの側から、<br/>レシピ・サイズ・優先度を指定する<br/>（画面で指定する現場では断る）"])
+        U21(["まだ運び始めていないワークの指定を取り消して、<br/>「指定を待っている」に戻す"])
     end
 
     Admin --> U1
@@ -118,10 +125,16 @@ flowchart LR
     U16 -.extend.-> U19
     U17 -.extend.-> U19
     ApiA --> U19
+    UpstreamA --> U20
+    UpstreamA --> U21
+    UpstreamA --> U9
 ```
 
 - 画面の操作は、操作ごとのパーミッションで分けます（構成の画面のワークの設定、「ワーク」の画面の指定・優先度・手直し）。画面の中身は [docs/screens.md](../../docs/screens.md) です。
-- 入庫の指定をするのが上位システムの現場（`DesignationSource.Upstream`）では、画面からの指定を断ります（`DesignatedByUpstream`）。上位システムから指定を受ける口は、まだありません（未決事項）。
+- **指定するのは、設定で決めた側だけ** です（ぶつからないように）。入庫の指定をするのが上位システムの現場（`DesignationSource.Upstream`）では、画面からの指定（`DesignateAsync`）を断ります（`DesignationResult.DesignatedByUpstream`）。画面で指定する現場（`DesignationSource.Screen`）では、上位システムの側からの指定（`DesignateAsUpstreamAsync`。2026-12-15 に追加）を断ります（`DesignationResult.DesignatedOnScreen`）。ほかの確かめ（レシピとサイズがあるか、もう指定してあるか、形が合うか、入庫のもと）は、どちらの口も同じです（判断は `WorkDesignations.Designate` の1つで、どちらの側かを引数 `by` で受ける）。
+  - 上位システムの側からの指定の口を呼ぶのは、上位との連携のセルとしての窓口（上位の指定を当てるとき）と、上位の代わりに画面で指定するとき（上位とつながない設定、上位との通信が切れているあいだ）の組み立てです。仕様は docs/domain/host-link.md「インテグレーテッドで上位と通信する（1台の装置として）」。
+- **指定の取り消し**（`WithdrawDesignationAsync`。2026-12-15 に追加。判断は `WorkDesignations.Withdraw`）：まだ運び始めていないワークの指定を取り消して、「指定を待っている」に戻します（待ち始めた時刻は、今。`WorkWaitingChanged` で知らせる）。結果は `DesignationWithdrawal`（取り消した `Withdrawn`、そのワークがない `WorkNotFound`、まだ指定を待っている `NotDesignated`、もう運び始めた `AlreadyMoving`）。
+  - **「運び始めた」の境目は、運ぶ先の知らせを予約したとき**（搬送を頼むところ）です。取り消せるのは、ローダーの上にあって、終わった工程がなく、知らせの予約がないワークだけです。予約がある、AGV の中、装置の上、工程を終えた、所在不明は、`AlreadyMoving` で断ります。
 - 直せる所在は、ローダーの上か、装置の上で加工中・加工が終わった、だけです。直せるワークは、異常のワーク（所在不明、AGV の中、装置の上で要確認）だけです。
 - 許可を出さない・送れない、約束と違う ID、加工のリクエストの失敗は、どれも推測で直さず、知らせて人の確認を待ちます（基本の原則2・3・5）。
 
@@ -246,6 +259,20 @@ classDiagram
     }
     class WorkDesignations {
         <<判断：形が合うか、仮の ID>>
+        Designate(…, by) 指定（どちらの側からか）
+        Withdraw(current, work, now) 指定の取り消し
+    }
+    class DesignationSource {
+        <<enum。入庫の指定をするもと。指定する側>>
+        Screen 画面
+        Upstream 上位システム
+    }
+    class DesignationWithdrawal {
+        <<enum。指定の取り消しの結果>>
+        Withdrawn
+        WorkNotFound
+        NotDesignated
+        AlreadyMoving
     }
     class WorkCorrections {
         <<判断：所在を直してよいか、直したあとの形>>
@@ -287,6 +314,9 @@ classDiagram
     WorkReservation --> WorkAcceptor
     WorkDesignations ..> Recipe
     WorkDesignations ..> DeviceWorkSetting
+    WorkDesignations ..> DesignationSource : 設定のもとと、指定する側を比べる
+    WorkDesignations ..> DesignationWithdrawal : 返す
+    WorkDesignations ..> WorkReservation : 予約があれば、運び始めた
     WorkCorrections ..> WorkRecord
     WorkLedger ..> WorkSettingsService : 設定を読む
     WorkTransferService ..> WorkLedger : 所在を変える
@@ -296,7 +326,7 @@ classDiagram
 
 - ワークの記録の判断は、すべて Domain の純粋な関数です。今の記録（`WorkLedgerSnapshot`）を受け取り、結果・次の記録・保存すること（`LedgerWrite`）・知らせること（`LedgerNotice`）を `LedgerDecision` で返します。
   - `WorkEntries`：入庫（ID の決め方、仮の ID、置ける数を超えたか）、取り出された、取り除いた、再起動（AGV の中のワークを所在不明に）
-  - `WorkDesignations`：指定（断るわけの順、形が合うか）、優先度、仮の ID を直す、仮の ID の作り方
+  - `WorkDesignations`：指定（断るわけの順、どちらの側からの指定か、形が合うか）、指定の取り消し（まだ運び始めていないか）、優先度、仮の ID を直す、仮の ID の作り方
   - `WorkCorrections`：所在の手直し（直してよいか、直したあとの形、予約を解く）
   - `WorkSignals`：受け入れできる（持てる数との食い違い）、加工が終わった、予約してよいか、予約を解く
   - `WorkMovements`：受け渡しの許可を出してよいか、積んだ・降ろした・要確認・加工中・所在不明、加工のリクエストに使うデバイスデータの名前
@@ -410,13 +440,13 @@ classDiagram
 | `WorksDatabase` | `Infrastructure/DbWorkSettingsRepository.cs` | DB に残す窓口を開く入り口。`OpenAsync`（ワークの設定）、`OpenLedgerAsync`（ワークの記録。設定を開いたあとに呼ぶ） |
 | `InMemoryWorks` | 直下 | DB に残さない窓口を作る（`Create`、`CreateLedger`）。受け渡しの窓口を作る `CreateTransfers` は、DB に残す記録にも使う。`HostDirectedTransports` を受け取るほうは、上位の頼みの搬送の受け渡しも扱う窓口を作る |
 | `WorkSettingsService` | `Application`（3つのファイルに分けた partial） | `IWorkSettings` の実装。サイズ・フレームの種類・装置のワークの設定・キャリアの種類・指定するのはだれか（本体）、ローダー（`.Loaders.cs`）、レシピ（`.Recipes.cs`） |
-| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync`、`InterruptTransferAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
+| `WorkLedger` | `Application/WorkLedger.cs` | `IWorkLedger` の実装。入庫、指定（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`）、指定の取り消し（`WithdrawDesignationAsync`）、優先度、仮の ID、取り除いた、取り出された、所在の手直し、知らせ、加工が終わった、予約。受け渡しの窓口のための口（`CheckTransfer`、`LoadedAsync`、`UnloadedAsync`、`MarkLostAsync`、`InterruptTransferAsync` など。`internal`）も持つ。判断は Domain に任せ、ロックと保存と知らせだけを行う（`ChangeAsync`） |
 | `WorkTransferService` | `Application/WorkTransferService.cs` | `IWorkTransfers` の実装。配車の「許可がほしい」で許可を出し、完了で所在を変えて配車に伝え、装置に加工をリクエストする。取りやめも受ける |
 | `WorksSubscriptions` | `Application/Subscriptions.cs` | 購読の登録（配車の `TransferPermissionRequested`・`TransportCanceled`、Equipment の `TransferReported`） |
 | `RecipeRules` | `Domain` | レシピの合わないところ（`Problems`）、同じ種類でなければならない装置の組（`KindGroups`） |
 | `WorkLedgerSnapshot`、`LedgerDecision`、`LedgerWrite`、`LedgerNotice` | `Domain/WorkLedgerState.cs` | ワークの記録のまとまりと、判断が返す「決めたこと」（結果、次の記録、保存すること、知らせること） |
 | `WorkEntries` | `Domain` | 入庫（`Enter`）、上位が知らせた装置の上のワークの記録（`FoundOnDevice`）とローダーの上のワークの記録（`FoundOnLoader`。置ける数を見ない）、取り出された（`TakeOut`）、取り除いた（`Remove`）、再起動（`Restart`） |
-| `WorkDesignations` | `Domain` | 指定（`Designate`）、指定の形が合うか（`FormsFit`）、優先度（`ChangePriority`）、仮の ID を直す（`ReplaceTemporaryId`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
+| `WorkDesignations` | `Domain` | 指定（`Designate`。どちらの側からの指定かを `by` で受け、設定のもとと違えば断る）、指定の取り消し（`Withdraw`）、指定の形が合うか（`FormsFit`）、優先度（`ChangePriority`）、仮の ID を直す（`ReplaceTemporaryId`）、仮の ID（`TemporaryId`。`TMP-` と6桁の通し番号） |
 | `WorkCorrections` | `Domain` | 所在を直してよいかと、直したあとの形（`Check`）、手直し（`Correct`）。上位の頼みで運ぶワーク（レシピを持たない）の、所在だけの手直し（`CorrectPlace`：異常のワークを、ローダーの上か、装置の上で加工中に直す。形は、装置の出す形・ローダーの入庫する形。進み具合は見ず、変えない。窓口は `IWorkLedger.CorrectPlaceAsync`。2026-12-14） |
 | `WorkSignals` | `Domain` | 受け入れできる（`RecordAcceptance`、`RecordDeviceAcceptance`）、加工が終わった（`FinishProcessing`）、予約（`Reserve`、`Release`） |
 | `WorkMovements` | `Domain` | 受け渡しの許可を出してよいか（`CheckTransfer`）、受け渡しと加工のリクエストで所在を変える（`Loaded`、`Unloaded`、`MarkProcessingNeedsCheck`、`MarkProcessing`、`MarkLost`、受け渡しの途中の取りやめ `InterruptTransfer`）、デバイスデータの名前（`DeviceDataFor`） |
@@ -432,7 +462,7 @@ classDiagram
 | 名前 | 種類 | 中身 |
 |---|---|---|
 | `IWorkSettings` | 窓口 | ワークの設定を読む・変える。結果は `WorkSettingChangeResult`（レシピは `RecipeSaveResult` で、合わないところを返す） |
-| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `DeviceEntryResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `LoaderEntryResult`。置ける数を見ない）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
+| `IWorkLedger` | 窓口 | ワークの記録を読む・変える、ローダーと装置の知らせを受ける（`ReportEnteredAsync`、`ReportTakenOutAsync`、`ReportDeviceAcceptingAsync`、`ReportLoaderAcceptingAsync`、`ReportProcessingFinishedAsync`）、上位が知らせた装置の上のワークを記録する（`ReportFoundOnDeviceAsync`。結果は `DeviceEntryResult`）、上位が知らせたローダーの上のワークを記録する（`ReportFoundOnLoaderAsync`。結果は `LoaderEntryResult`。置ける数を見ない）、入庫したワークに指定する（画面から `DesignateAsync`、上位システムの側から `DesignateAsUpstreamAsync`。結果は `DesignationResult`。指定する側が設定のもとと違えば `DesignatedByUpstream`・`DesignatedOnScreen`）、まだ運び始めていないワークの指定を取り消す（`WithdrawDesignationAsync`。結果は `DesignationWithdrawal`）、知らせを予約する・解く（`ReserveAsync`、`ReleaseAsync`。ワークは変わらない内部の番号で指す）、記録から外したワークの外したときの ID（`RemovedWorks`。搬送の一覧に「（記録から外した）」を添えて出すため。名前の作り方は `WorkDisplayNames.Removed`） |
 | `IWorkTransfers` | 窓口 | 受け渡しの完了を受ける（`ReportTransferCompletedAsync`）、加工のリクエストを出し直す（`RetryProcessingAsync`） |
 | `IWorkProcessingGateway` | ポート | 装置に加工をリクエストする（ワークの ID と、その工程のデバイスデータの名前）。返事は `ProcessingAnswer`（受けた、断った）。本物は未定で、今は組み立ての仮の相手が実装する |
 | `HostDirectedTransports` | 決まりごと | 上位の頼みで運ぶ搬送の要求元（上位との連携が決め、組み立てが受け渡しの窓口に渡す）。その搬送では、加工のリクエストを出さず、加工中の装置からも積ませる |
@@ -522,10 +552,10 @@ classDiagram
 | `DeviceWorkSettingTests.cs` | 装置のワークの設定と、使っている相手 |
 | `LoaderTests.cs` | ローダーの登録と設定、ずれたまま残ったときの知らせ |
 | `RecipeTests.cs` | レシピの値の決まり、合わないところ、同じ種類の組 |
-| `WorkLedgerTests.cs` | 入庫、仮の ID、指定、優先度、ID の手直し、取り除いた |
+| `WorkLedgerTests.cs` | 入庫、仮の ID、指定、優先度、ID の手直し、取り除いた、上位システムの側からの指定（上位システムが指定する現場でだけ受ける）と指定の取り消し |
 | `WorkSignalTests.cs` | 受け入れできる、加工が終わった、運ぶ先の候補、予約、再起動 |
 | `WorkDomainRulesTests.cs` | レシピの合わないところ、指定の形が合うか、所在を直してよいか（純粋な関数を、表で直に呼ぶ） |
-| `WorkLedgerRulesTests.cs` | ワークの記録の判断（入出庫、指定、手直し、知らせと予約、受け渡しで所在を変える）と、受け入れる相手の種類ごとの扱い（純粋な関数を、直に呼ぶ。結果・次の記録・保存すること・知らせること） |
+| `WorkLedgerRulesTests.cs` | ワークの記録の判断（入出庫、指定、指定をするもとと違う側からの指定を断る、指定の取り消し（まだ運び始めていないワークだけ）、手直し、知らせと予約、受け渡しで所在を変える）と、受け入れる相手の種類ごとの扱い（純粋な関数を、直に呼ぶ。結果・次の記録・保存すること・知らせること） |
 | `WorkTransferTests.cs` | 受け渡しの許可と完了、加工のリクエスト（出し直しの重なりも）、所在の手直し、取り出された、取りやめ、再起動 |
 | `WorksInUseTests.cs` | ワークを使っているローダーと装置の設定（消す・形を変える・ワークの設定を外すを断る。確かめてから変え終えるまでの入庫と指定） |
 | `WorksDatabaseTests.cs` | 開き直しても残ること（SQLite） |

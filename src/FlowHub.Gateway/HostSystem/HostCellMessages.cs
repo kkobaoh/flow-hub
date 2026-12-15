@@ -124,8 +124,6 @@ internal static class HostCellMessages
     /// <summary>指定を断るわけの、通信の言葉（答えと、「指定を断った」の報告で使う）。</summary>
     public static string RefusalText(HostDesignationRefusal reason) => reason switch
     {
-        HostDesignationRefusal.Unreadable => "unreadable",
-        HostDesignationRefusal.NotLinked => "notLinked",
         HostDesignationRefusal.CommandIdReused => "commandIdReused",
         HostDesignationRefusal.DesignatedOnScreen => "designatedOnScreen",
         HostDesignationRefusal.RecipeNotFound => "recipeNotFound",

@@ -18,15 +18,16 @@ flowchart LR
         Sim["EquipmentSimulator<br/>ITransferGateway（Equipment）・<br/>IStationGateway・IUpstreamGateway（Consumables）を実装"]
         Target["ISimulationTarget<br/>（通知を返す先）"]
         Options["SimulatorOptions<br/>（待ち時間、補充を入れるステーション、仮の上位を使うか）"]
-        Host["HostSimulator（仮の上位）<br/>IHostReportSink（HostLink）を実装。<br/>届いた報告を覚える。上位の代わりに頼みを出す"]
+        Host["HostSimulator（仮の上位）<br/>IHostReportSink（HostLink）を実装。<br/>届いた報告を覚える。上位の代わりに頼みを出す<br/>（搬送の頼みの窓口か、セルとしての窓口の、どちらか片方へ）"]
     end
 
     Api["FlowHub.Api<br/>（TransferGatewayRouter で消耗品の受け渡しを振り分け、<br/>ConsumablesSimulationTarget で消耗品の管理につなぎ、<br/>通知のあとに後始末を呼ぶ。<br/>Simulator:UseHost なら、仮の上位を組み込む）"]
     Clock["TimeProvider"]
-    HostLink["FlowHub.HostLink<br/>（報告の帳面、窓口 IHostWorkLink）"]
+    HostLink["FlowHub.HostLink<br/>（報告の帳面、搬送の頼みの窓口 IHostWorkLink、<br/>セルとしての窓口 IHostCellLink）"]
 
     HostLink -->|"報告と確かめ（IHostReportSink）"| Host
-    Host -->|"搬送の頼み、取りやめ、外へ出た知らせ<br/>（IHostWorkLink）"| HostLink
+    Host -->|"搬送の頼み、取りやめ、外へ出た知らせ<br/>（IHostWorkLink。スタンダード・コネクテッド）"| HostLink
+    Host -->|"入庫の指定、指定の取り消し、優先度の変更、<br/>運転のスタートと停止<br/>（IHostCellLink。インテグレーテッドで上位とつなぐ）"| HostLink
     Api --> Host
 
     Desk -->|"受け渡しの許可<br/>（Api の振り分けを通って届く）"| Sim
@@ -43,7 +44,8 @@ flowchart LR
 - 受け渡しの許可は、Equipment の受け渡しの窓口が出します。組み立ての `TransferGatewayRouter` が、ワークの受け渡しでないものを、このシミュレーターへ渡します。
 - 受け渡しの完了は、`ISimulationTarget` を通って、受け渡しの窓口へ返します（窓口が、許可を出した要求元へイベントで届けます）。
 - 時刻は `TimeProvider` から取るので、テストでは時間を進めて動かせます。
-- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークのスタンダードかコネクテッド）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（URL が書いてあっても使いません。キーがなければ、上位からの窓口はすべて 401 で断ります。docs/domain/host-link.md「上位との通信の方式」）。
+- 仮の上位（`HostSimulator`）は、上位と連携するモード（ワークのスタンダードかコネクテッド）か、ワークのインテグレーテッドで上位とつなぐ設定（`HostLink:WorkHost=Linked`）で、設定の `Simulator:UseHost` が `true` のときだけ、組み立てが、上位の URL へ送る本物（Gateway の `HttpHostReportSink`）の代わりに組み込みます。このときは、上位の URL とキーがなくても起動できます（URL が書いてあっても使いません。キーがなければ、上位からの窓口はすべて 401 で断ります。docs/domain/host-link.md「上位との通信の方式」）。
+- 仮の上位が頼みを渡す先は、役割ごとの窓口の **どちらか片方だけ** です（2026-12-15）：搬送の頼みの窓口（`Attach`。スタンダード・コネクテッド）か、セルとしての窓口（`AttachCell`。インテグレーテッドで上位とつなぐ）。組み立てが、組み込んだほうをつなぎます。つないでいないほうの頼みを出したら、契約違反（`InvalidOperationException`）です。
 
 ## ユースケース
 
@@ -60,6 +62,7 @@ flowchart LR
         H2(["中身のない確かめを受ける（回数を数える）"])
         H3(["届かない上位の代わりをする（Fail）"])
         H4(["上位の代わりに、搬送の頼み・取りやめ・<br/>外へ出た知らせを出す（そのあと、後始末を呼ぶ）"])
+        H5(["上位の代わりに、セルとしての頼み<br/>（入庫の指定、指定の取り消し、優先度の変更、<br/>運転のスタートと停止）を出す<br/>（そのあと、後始末を呼ぶ）"])
         U1(["装置への受け渡しの許可を受け、<br/>待ち時間のあとに受け渡しの完了を知らせる<br/>（降ろしたら、ストッカーに入れたと知らせる）"])
         U2(["ステーションへの受け渡しの許可を受け、<br/>完了を知らせる"])
         U3(["出庫を受け、ステーションから出したと知らせる"])
@@ -86,6 +89,7 @@ flowchart LR
     BookA --> H2
     Dev --> H3
     Dev --> H4
+    Dev --> H5
 ```
 
 ## ドメインモデル
@@ -122,12 +126,18 @@ classDiagram
         Received 届いた報告（届いた順）
         int Attempts 報告を送ろうとした回数
         int Checks 確かめを送ろうとした回数
-        Attach(link, afterWork)
+        Attach(link, afterWork) 搬送の頼みの窓口をつなぐ
+        AttachCell(link, afterWork) セルとしての窓口をつなぐ
         SendAsync(report)
         CheckAsync()
         RequestTransportAsync(request)
         CancelAsync(command)
         ReportTakenOutAsync(work)
+        DesignateAsync(request)
+        CancelDesignationAsync(work)
+        ChangePriorityAsync(work, priority)
+        StartOperationAsync()
+        StopOperationAsync()
     }
     class IHostReportSink {
         <<interface：HostLink>>
@@ -136,6 +146,9 @@ classDiagram
     }
     class IHostWorkLink {
         <<interface：HostLink。頼みを渡す先>>
+    }
+    class IHostCellLink {
+        <<interface：HostLink。セルとしての頼みを渡す先>>
     }
     class ISimulationTarget {
         <<interface：通知を返す先>>
@@ -173,7 +186,8 @@ classDiagram
     EquipmentSimulator --> SimulatorOptions
     EquipmentSimulator --> ISimulationTarget
     HostSimulator ..|> IHostReportSink
-    HostSimulator --> IHostWorkLink
+    HostSimulator --> IHostWorkLink : どちらか片方だけ
+    HostSimulator --> IHostCellLink : どちらか片方だけ
 ```
 
 - `SimulatorOptions` のワークの3つ（加工、取り出す、入庫の間隔）は、このプロジェクトでは使いません。組み立ての `WorkEquipmentSimulator` が、同じ設定から読みます。
@@ -234,6 +248,30 @@ classDiagram
     host *-- r2
 ```
 
+インテグレーテッドで上位とつないでいて、仮の上位が、入庫した W-1 に指定 D-1 を出して、報告を2件受けたところです（値は例）。
+
+```mermaid
+classDiagram
+    direction LR
+
+    class cellHost["仮の上位 : HostSimulator"] {
+        Fail = false
+        Attempts = 2
+        Checks = 0
+    }
+    class c1["1 : HostReport"] {
+        Content = 入庫した（W-1：LD0001、指定を待っている）
+    }
+    class c2["2 : HostReport"] {
+        Content = 指定を受けた（W-1：R1、上位）
+    }
+    class cellDesk["窓口 : IHostCellLink"]
+
+    cellHost --> cellDesk : 指定を渡す（D-1：W-1 にレシピ R1）
+    cellHost *-- c1 : 届いた報告
+    cellHost *-- c2
+```
+
 ## 主な型と入り口
 
 | ファイル | 型 | 受け持ち |
@@ -241,13 +279,15 @@ classDiagram
 | `EquipmentSimulator.cs` | `EquipmentSimulator`（`public`） | 3つのポートの仮の実装。頼みを受けて、待ち時間のあとに通知する |
 | `EquipmentSimulator.cs` | `ISimulationTarget`（`public`） | 通知を返す先と、在庫などを読む口。実装は FlowHub.Api の `ConsumablesSimulationTarget`。テストでは記録する偽物に差し替える |
 | `SimulatorOptions.cs` | `SimulatorOptions`（`public`） | 待ち時間の設定と、仮の上位を使うか |
-| `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口 |
+| `HostSimulator.cs` | `HostSimulator`（`public`） | 仮の上位。上位へ報告を送るポート（`IHostReportSink`）の仮の実装と、上位の代わりに頼みを出す入り口（搬送の頼みと、セルとしての頼み） |
 
 仮の上位（`HostSimulator`）の入り口です。
 
 - `new HostSimulator()`：組み立てが作り、上位へ報告を送るポートとして、上位との連携に渡します。
-- `Attach(link, afterWork)`：頼みを渡す先（上位との連携の窓口）と、頼みのあとの後始末（ためたイベントを届ける）をつなぎます。窓口は、このポートを受け取って作るので、あとからつなぎます（1回だけ）。
-- `RequestTransportAsync`・`CancelAsync`・`ReportTakenOutAsync`：上位の代わりに頼みを出します（窓口へそのまま渡し、答えを返します）。頼みのあとは、本物の HTTP の窓口と同じく、後始末を呼びます。
+- `Attach(link, afterWork)`：頼みを渡す先（上位との連携の、搬送の頼みの窓口 `IHostWorkLink`）と、頼みのあとの後始末（ためたイベントを届ける）をつなぎます。窓口は、このポートを受け取って作るので、あとからつなぎます（1回だけ）。
+- `AttachCell(link, afterWork)`：指定を渡す先（セルとしての窓口 `IHostCellLink`。インテグレーテッドで上位とつなぐ）と、後始末をつなぎます（2026-12-15）。`Attach` とは、どちらか片方だけを、1回だけつなげます（もうつないであれば、契約違反）。
+- `RequestTransportAsync`・`CancelAsync`・`ReportTakenOutAsync`：上位の代わりに頼みを出します（窓口へそのまま渡し、答えを返します）。頼みのあとは、本物の HTTP の窓口と同じく、後始末を呼びます。搬送の頼みの窓口につないでいなければ、契約違反です。
+- `DesignateAsync`・`CancelDesignationAsync`・`ChangePriorityAsync`・`StartOperationAsync`・`StopOperationAsync`：上位の代わりに、セルとしての頼み（入庫の指定、指定の取り消し、優先度の変更、運転のスタートと停止）を出します（セルとしての窓口へそのまま渡し、答えを返して、後始末を呼びます）。セルとしての窓口につないでいなければ、契約違反です。
 - `Received`・`Attempts`・`Checks`・`Fail`：届いた報告と回数を読み、届かない上位の代わりをさせます（テストと、開発のときの確かめ）。
 
 装置・ステーション・上位システムの代わり（`EquipmentSimulator`）の入り口は3つです。
@@ -294,7 +334,7 @@ classDiagram
 | `Simulator:WorkProcessingDelay` | ワークの加工をリクエストしてから、「加工が終わった」まで（`WorkEquipmentSimulator` が使う） | 60秒 |
 | `Simulator:WorkTakeOutDelay` | ローダーに出庫してから、「取り出した」まで（`WorkEquipmentSimulator` が使う） | 30秒 |
 | `Simulator:WorkEntryInterval` | ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない。ワークの搬送が上位と連携しているとき（`HostLink:WorkMode` が `Standard` か `Connected`）は、この間隔を書いてあっても入庫しない | 0（入庫しない） |
-| `Simulator:UseHost` | 上位と連携するモードで、上位の代わりに仮の上位（`HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
+| `Simulator:UseHost` | 上位と連携するモードと、インテグレーテッドで上位とつなぐ設定で、上位の代わりに仮の上位（`HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
 
 ## テスト
 
@@ -305,5 +345,5 @@ dotnet test --project tests/FlowHub.Simulator.Tests
 ```
 
 - 通知を記録する偽物（`RecordingTarget`。`ISimulationTarget`）につなぎ、公式の `FakeTimeProvider` で時刻を進めてから `WhenIdleAsync` を待って、通知の中身と順番を確かめます。実時間は待ちません。
-- 仮の上位は、届いた報告を覚えること、届かないことにできること、頼みを窓口へ渡して後始末を呼ぶことを確かめます。仮の上位から頼んで、運び終えるまでの報告が順に届くことは、組み立てのテスト（`tests/FlowHub.Api.Tests/FlowHubSystemWorkStandardTests.cs`）で確かめます。
+- 仮の上位は、届いた報告を覚えること、届かないことにできること、頼みを窓口へ渡して後始末を呼ぶこと、セルとしての頼み（指定、取り消し、優先度の変更、スタート、停止）をセルとしての窓口へ渡して後始末を呼ぶこと、窓口はどちらか一つだけつなげること（つなぐ前の頼みは契約違反）を確かめます。仮の上位から頼んで、運び終えるまでの報告が順に届くことは、組み立てのテスト（`tests/FlowHub.Api.Tests/FlowHubSystemWorkStandardTests.cs`。セルとしての指定と報告は `FlowHubSystemWorkCellTests.cs`）で確かめます。
 - ワークの仮の相手（`WorkEquipmentSimulator`）のテストは、`tests/FlowHub.Api.Tests/WorkEquipmentSimulatorTests.cs` にあります。

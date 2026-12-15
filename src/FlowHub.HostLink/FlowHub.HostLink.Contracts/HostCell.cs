@@ -41,15 +41,12 @@ public enum HostDesignationState
     AwaitingEntry,
 }
 
-/// <summary>入庫の指定を断るわけ（画面の指定の断りと同じ確かめを、通信の言葉にしたもの）。</summary>
+/// <summary>
+/// 入庫の指定を断るわけ（画面の指定の断りと同じ確かめを、通信の言葉にしたもの）。読めない指定と、上位とつないでいない（セルとしての窓口がない）ことは、
+/// 通信の形の側（外部との窓口）が、搬送の頼みの窓口と同じ言葉（<see cref="HostRequestRefusal.Unreadable"/>・<see cref="HostRequestRefusal.NotLinked"/>）で断る。
+/// </summary>
 public enum HostDesignationRefusal
 {
-    /// <summary>読めない指定（通信の形の側で断る）。</summary>
-    Unreadable,
-
-    /// <summary>上位とつないでいない（セルとしての窓口がない。通信の形の側で断る）。</summary>
-    NotLinked,
-
     /// <summary>同じコマンド ID で、中身が違う。</summary>
     CommandIdReused,
 
