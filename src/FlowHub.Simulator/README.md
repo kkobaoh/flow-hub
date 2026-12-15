@@ -293,7 +293,7 @@ classDiagram
 | `Simulator:PlateUseDuration` | 装置にプレートを降ろしてから、回収を指示するまで | 5分 |
 | `Simulator:WorkProcessingDelay` | ワークの加工をリクエストしてから、「加工が終わった」まで（`WorkEquipmentSimulator` が使う） | 60秒 |
 | `Simulator:WorkTakeOutDelay` | ローダーに出庫してから、「取り出した」まで（`WorkEquipmentSimulator` が使う） | 30秒 |
-| `Simulator:WorkEntryInterval` | ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない | 0（入庫しない） |
+| `Simulator:WorkEntryInterval` | ローダーにワークを入庫する間隔（`WorkEquipmentSimulator` が使う）。0 以下なら入庫しない。ワークの搬送が上位と連携しているとき（`HostLink:WorkMode` が `Standard` か `Connected`）は、この間隔を書いてあっても入庫しない | 0（入庫しない） |
 | `Simulator:UseHost` | 上位と連携するモードで、上位の代わりに仮の上位（`HostSimulator`）を使うか。使うと、報告を上位の URL へ送らずに、プロセスの中で受ける（上位の URL とキーは、なくてよい） | `false`（使わない） |
 
 ## テスト

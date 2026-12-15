@@ -4,6 +4,7 @@ using FlowHub.Consumables.Contracts;
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
 using FlowHub.Map.Contracts;
 using FlowHub.Simulator;
 using FlowHub.Works;
@@ -98,6 +99,56 @@ public class WorkEquipmentSimulatorTests
     public void 入庫の間隔の既定は入庫しない()
     {
         Assert.Equal(TimeSpan.Zero, new SimulatorOptions().WorkEntryInterval);
+    }
+
+    /// <summary>ローダー LD0001（置ける数 2）の現場で、入庫の間隔を 10秒にした仮の相手を、そのモードで作る。</summary>
+    private static async Task<(WorkEquipmentSimulator Simulator, IWorkLedger Ledger, FakeTimeProvider Clock)> SetupEntriesAsync(HostLinkMode workMode)
+    {
+        var clock = new FakeTimeProvider(Start);
+        var equipment = InMemoryEquipment.Create();
+        var settings = InMemoryWorks.Create(equipment);
+        await settings.AddLoaderAsync(new LoaderRegistration(Ld1, new PanelId("L1")), new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 2), new HashSet<PanelId> { new("L1") }, Token);
+        var ledger = InMemoryWorks.CreateLedger(settings, new IgnoringPublisher(), clock);
+        var simulator = new WorkEquipmentSimulator(new SimulatorOptions { WorkEntryInterval = TimeSpan.FromSeconds(10) }, clock, NullLogger<WorkEquipmentSimulator>.Instance) { WorkMode = workMode };
+        simulator.Attach(new NoDesk(), ledger, settings, _ => Task.CompletedTask);
+        return (simulator, ledger, clock);
+    }
+
+    [Fact]
+    public async Task インテグレーテッドでは設定の間隔ごとに入庫したを知らせる()
+    {
+        var (simulator, ledger, clock) = await SetupEntriesAsync(HostLinkMode.Integrated);
+        using var _ = simulator;
+
+        Assert.True(simulator.StartEntries());
+        clock.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.True(await TestWait.EventuallyAsync(() => ledger.Works().Count == 1), "間隔がたっても、入庫していません。");
+    }
+
+    [Theory]
+    [InlineData(HostLinkMode.Standard)]
+    [InlineData(HostLinkMode.Connected)]
+    public async Task 上位と連携しているときは間隔ごとの入庫したを出さない(HostLinkMode workMode)
+    {
+        var (simulator, ledger, clock) = await SetupEntriesAsync(workMode);
+        using var _ = simulator;
+
+        // スタンダードでは捨てられ、コネクテッドでは覚えがたまり続けるので、出さない（入庫は、上位が受ける）
+        Assert.False(simulator.StartEntries());
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Task.Delay(100, Token);
+
+        Assert.Empty(ledger.Works());
+    }
+
+    [Fact]
+    public async Task 入庫の間隔が0以下ならインテグレーテッドでも入庫を始めない()
+    {
+        var (simulator, _) = await SetupAsync();
+        using var _d = simulator;
+
+        Assert.False(simulator.StartEntries());
     }
 
     // ---- 受け渡しの許可と、起動の知らせ ----
@@ -271,14 +322,14 @@ public class WorkEquipmentSimulatorTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task 上位が加工を頼む現場では降ろし終えた装置が加工の時間のあとに加工が終わったを知らせる(bool hostDirectsProcessing)
+    [InlineData(HostLinkMode.Integrated)]
+    [InlineData(HostLinkMode.Connected)]
+    public async Task 上位が加工を頼む現場では降ろし終えた装置が加工の時間のあとに加工が終わったを知らせる(HostLinkMode workMode)
     {
         var (_, ledger, desk, clock, _) = await SetupTransfersAsync();
         var settings = InMemoryWorks.Create(InMemoryEquipment.Create());
         var signals = new RecordingSignals();
-        using var simulator = new WorkEquipmentSimulator(Options, clock, NullLogger<WorkEquipmentSimulator>.Instance) { HostDirectsProcessing = hostDirectsProcessing };
+        using var simulator = new WorkEquipmentSimulator(Options, clock, NullLogger<WorkEquipmentSimulator>.Instance) { WorkMode = workMode };
         simulator.Attach(desk, new WorkSignalsLeftToHost(ledger, signals), settings, _ => Task.CompletedTask);
 
         await simulator.GrantTransferAsync(TransferPartner.Device(Fr1), Transport, TransferSide.Unload, new WorkTransferContents(W1), Token);
@@ -289,7 +340,7 @@ public class WorkEquipmentSimulatorTests
         await AdvanceAsync(simulator, clock, TimeSpan.FromSeconds(1));
 
         // このシステムが加工を頼む現場（インテグレーテッド）では、加工のリクエストを受けるまで、加工を始めない
-        string[] expected = hostDirectsProcessing ? ["finished FR0001 W-1"] : [];
+        string[] expected = workMode == HostLinkMode.Connected ? ["finished FR0001 W-1"] : [];
         Assert.Equal(expected, signals.Received);
         Assert.Empty(ledger.Works()); // 上位と連携する現場では、装置の知らせで、ワークの記録を変えない
     }

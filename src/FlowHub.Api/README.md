@@ -394,7 +394,7 @@ classDiagram
   - ワークのコネクテッドでは（`HostDirectsProcessing`。組み立てが、設定のモードから決めて渡す）、このシステムは加工のリクエストを出さないので、装置に降ろし終えたら、上位が加工を頼んだものとして、加工の待ち時間のあとに「加工が終わった」を知らせます（仮の上位は、装置に加工を頼まないため）。知らせは、ワークの記録ではなく、上位との連携へ渡ります。
   - ローダーに出庫したワークは、取り出す待ち時間のあとに「取り出された」と「出庫を受け入れできる」を知らせます。
   - 起動したときは、装置の「受け入れできる」とローダーの「出庫を受け入れできる」を知らせます。
-  - 設定の間隔（`Simulator:WorkEntryInterval`）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせます（ID は `SIM-000001` からの通し番号）。
+  - 設定の間隔（`Simulator:WorkEntryInterval`）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせます（ID は `SIM-000001` からの通し番号）。ワークの搬送が上位と連携しているとき（`WorkMode` がスタンダードかコネクテッド）は、出しません（入庫は上位が受ける。2026-12-15 に決定）。
 - 振り分け：`TransferGatewayRouter`。
 
 組み立ては、外の相手を「組」（`IExternalPartners`）としてだけ扱います。組が持つのは、ポートの実装（`Transfers`：`ITransferGateway`、`Stations`：`IStationGateway`、`Upstream`：`IUpstreamGateway`、`WorkProcessing`：`IWorkProcessingGateway`）、知らせる先をつなぐこと（`Attach`）、起動したときの知らせ（`StartAsync`）、知らせ終えるまで待つこと（`WhenIdleAsync`）です。

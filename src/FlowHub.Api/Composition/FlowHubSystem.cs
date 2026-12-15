@@ -163,9 +163,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
-        // ワークのコネクテッドでは、上位が装置に加工を頼む。仮の上位は頼まないので、仮の装置が、降ろし終えたら加工を始めたものとして「加工が終わった」を知らせる
-        var hostDirectsWorkProcessing = settings.WorkHostLink is HostLinkModeSetting.Accepted { Mode: HostLinkMode.Connected };
-        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory, hostDirectsWorkProcessing), timeProvider, loggerFactory, cancellationToken);
+        // 仮のワークの装置とローダーは、ワークの搬送のモードに合わせて動く：上位と連携しているときは、間隔ごとの「入庫した」を出さない（入庫は上位が受ける）。
+        // コネクテッドでは、上位が装置に加工を頼む。仮の上位は頼まないので、仮の装置が、降ろし終えたら加工を始めたものとして「加工が終わった」を知らせる。
+        // モードの設定が誤っているときは、このあとの確かめで起動を止めるので、仮の相手は作られない（ここでは、既定のインテグレーテッドを渡しておく）
+        var workMode = settings.WorkHostLink is HostLinkModeSetting.Accepted { Mode: var accepted } ? accepted : HostLinkMode.Integrated;
+        return StartAsync(settings, () => SimulatedPartners.Create(settings.Simulator, timeProvider, loggerFactory, workMode), timeProvider, loggerFactory, cancellationToken);
     }
 
     /// <summary>

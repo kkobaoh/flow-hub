@@ -1,5 +1,6 @@
 using FlowHub.Dispatching.Contracts;
 using FlowHub.Equipment.Contracts;
+using FlowHub.HostLink.Contracts;
 using FlowHub.Simulator;
 using FlowHub.Works.Contracts;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,7 @@ namespace FlowHub.Api.Composition;
 /// <item>加工のリクエストは受け、加工の待ち時間のあとに「加工が終わった」を知らせる。</item>
 /// <item>ローダーに出庫したワークは、取り出す待ち時間のあとに「取り出された」を知らせ、そのローダーは「出庫を受け入れできる」を知らせる。</item>
 /// <item>起動したときは、ワークを扱う装置が「受け入れできる」、ローダーが「出庫を受け入れできる」を知らせる（重なっても1回とみなされる）。</item>
-/// <item>設定の間隔（<see cref="SimulatorOptions.WorkEntryInterval"/>）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせる（ID は記録にない通し番号。既定は入庫しない）。</item>
+/// <item>設定の間隔（<see cref="SimulatorOptions.WorkEntryInterval"/>）ごとに、設定のあるローダーへ、置ける数に空きがあれば「入庫した」を知らせる（ID は記録にない通し番号。既定は入庫しない。ワークの搬送が上位と連携しているときは、出さない）。</item>
 /// </list>
 /// 知らせたあとは、組み立ての後始末（ためたイベントを届ける）を呼ぶ。知らせに失敗したら、ログに残して続ける。
 /// 消耗品のシミュレーター（FlowHub.Simulator）は、ワークの管理を参照しない決まり（ContextRules）なので、組み立ての中に置く。
@@ -46,10 +47,33 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
     private sealed record Targets(ITransferDesk Transfers, IWorkLedger Ledger, IWorkSettings Settings);
 
     /// <summary>
-    /// 上位が加工を頼む現場か（ワークのコネクテッド。このシステムは、加工のリクエストを出さない）。そうなら、装置は、ワークを降ろし終えたら、
+    /// ワークの搬送のモード（既定はインテグレーテッド）。仮の相手の動きを、現場の回し方に合わせる：
+    /// 上位と連携しているとき（スタンダード・コネクテッド）は、入庫を上位が受けるので、間隔ごとの「入庫した」を出さない（<see cref="EntersWorks"/>）。
+    /// コネクテッドでは、上位が加工を頼むので、装置が、降ろし終えたら「加工が終わった」を知らせる（<see cref="HostDirectsProcessing"/>）。
+    /// </summary>
+    public HostLinkMode WorkMode { get; init; } = HostLinkMode.Integrated;
+
+    /// <summary>
+    /// 間隔ごとの「入庫した」を出す現場か（このシステムが入庫を受ける、インテグレーテッドだけ）。上位と連携しているときは、出さない
+    /// （スタンダードでは捨てられ、コネクテッドでは、だれも運ばないワークの覚えがたまり続けるため。ワークの記録を作るのは、上位の頼み）。
+    /// </summary>
+    private bool EntersWorks => WorkMode switch
+    {
+        HostLinkMode.Integrated => true,
+        HostLinkMode.Standard or HostLinkMode.Connected => false,
+        _ => throw new InvalidOperationException($"決めていない値のモードです（{WorkMode}）。"),
+    };
+
+    /// <summary>
+    /// 上位が加工を頼み、装置の知らせをこのシステムも受ける現場か（ワークのコネクテッド。このシステムは、加工のリクエストを出さない）。そうなら、装置は、ワークを降ろし終えたら、
     /// 上位が加工を頼んだものとして、加工の時間のあとに「加工が終わった」を知らせる（仮の上位は、装置に加工を頼まないので、仮の装置が代わりをする）。
     /// </summary>
-    public bool HostDirectsProcessing { get; init; }
+    private bool HostDirectsProcessing => WorkMode switch
+    {
+        HostLinkMode.Connected => true,
+        HostLinkMode.Integrated or HostLinkMode.Standard => false,
+        _ => throw new InvalidOperationException($"決めていない値のモードです（{WorkMode}）。"),
+    };
 
     /// <summary>知らせる先と、知らせたあとの後始末をつなぐ（受け渡しの窓口は、この相手を受け取って作るので、あとからつなぐ）。</summary>
     public void Attach(ITransferDesk transfers, IWorkLedger ledger, IWorkSettings settings, Func<CancellationToken, Task> afterNotified)
@@ -108,13 +132,19 @@ internal sealed partial class WorkEquipmentSimulator(SimulatorOptions options, T
         _stopping.Dispose();
     }
 
-    /// <summary>設定の間隔ごとの入庫を始める（間隔が 0 以下なら、何もしない）。</summary>
-    public void StartEntries()
+    /// <summary>
+    /// 設定の間隔ごとの入庫を始める（間隔が 0 以下なら、何もしない。上位と連携しているときも、何もしない：入庫は、上位が受ける）。
+    /// </summary>
+    /// <returns>入庫を始めたか。</returns>
+    public bool StartEntries()
     {
-        if (options.WorkEntryInterval > TimeSpan.Zero)
+        if (!EntersWorks || options.WorkEntryInterval <= TimeSpan.Zero)
         {
-            _ = RunEntriesAsync(_stopping.Token);
+            return false;
         }
+
+        _ = RunEntriesAsync(_stopping.Token);
+        return true;
     }
 
     /// <summary>
