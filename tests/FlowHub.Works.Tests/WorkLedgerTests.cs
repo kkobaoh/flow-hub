@@ -113,6 +113,26 @@ public class WorkLedgerTests
     }
 
     [Fact]
+    public async Task 上位が知らせたローダーの上のワークは置ける数を超えても記録して知らせず同じIDと設定のないローダーは断る()
+    {
+        var f = await SetupAsync();
+        Assert.Equal(LoaderEntryResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-1"), Token));
+        Assert.Equal(LoaderEntryResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-2"), Token));
+
+        // 置ける数（2）を超える
+        Assert.Equal(LoaderEntryResult.Recorded, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-3"), Token));
+
+        Assert.Equal(3, f.Ledger.Works().Count);
+        var work = f.Ledger.Works().Single(w => w.Id == new WorkId("W-3"));
+        Assert.Equal((WorkForm.Bare, WorkEntrySource.Loader(Ld1), new OnLoader(Ld1), Start), (work.Form, work.EntrySource, work.Location, work.EnteredAt));
+        Assert.Empty(f.Events.Published.OfType<LoaderOverfilled>());
+        Assert.Equal(LoaderEntryResult.AlreadyRegistered, await f.Ledger.ReportFoundOnLoaderAsync(Ld1, new WorkId("W-1"), Token));
+        Assert.Equal(LoaderEntryResult.LoaderNotHandlingWorks, await f.Ledger.ReportFoundOnLoaderAsync(new LoaderSerialNumber("LD0009"), new WorkId("W-4"), Token));
+        Assert.Equal(3, f.Ledger.Works().Count);
+        Assert.Empty(f.Events.Published.OfType<WorkGivenTemporaryId>());
+    }
+
+    [Fact]
     public async Task 上位が知らせた装置の上のワークは装置の出す形で記録し同じIDとワークの設定のない装置は断る()
     {
         var f = await SetupAsync();

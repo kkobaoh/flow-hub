@@ -277,6 +277,37 @@ public class WorkLedgerRulesTests
         Assert.Empty(decision.Writes);
     }
 
+    // ---- 上位が、ローダーの上にあると知らせたワーク（置ける数を見ない） ----
+
+    [Fact]
+    public void 上位が知らせたローダーの上のワークは入庫する形で記録し置ける数を超えても知らせない()
+    {
+        // LD0001 の置ける数は 1。もう1個ある
+        var current = Ledger(Awaiting(W2));
+
+        var decision = WorkEntries.FoundOnLoader(current, Ld1, W1, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), Now);
+
+        Assert.Equal(LoaderEntryResult.Recorded, decision.Result);
+        var found = new WorkRecord(new WorkNumber(1), W1, WorkForm.Bare, new OnLoader(Ld1), WorkEntrySource.Loader(Ld1), Now, Now, new AwaitingDesignation());
+        Assert.Equal([found, Awaiting(W2)], decision.Next.Works);
+        Assert.Equal(1, decision.Next.LastWorkNumber);
+        Assert.Equal([new LedgerWrite.SaveWork(found), new LedgerWrite.SaveWorkNumber(1)], decision.Writes);
+        Assert.Empty(decision.Notices);
+    }
+
+    [Fact]
+    public void 同じIDのワークがあれば上位が知らせたローダーの上のワークを記録せず仮のIDも付けない()
+    {
+        var current = Ledger(Awaiting(W1));
+
+        var decision = WorkEntries.FoundOnLoader(current, Ld1, W1, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Framed, 1), Now);
+
+        Assert.Equal(LoaderEntryResult.AlreadyRegistered, decision.Result);
+        Assert.Same(current, decision.Next);
+        Assert.Empty(decision.Writes);
+        Assert.Empty(decision.Notices);
+    }
+
     [Fact]
     public void 入庫のもとが装置のワークは出庫先が決まらないので指定を断る()
     {

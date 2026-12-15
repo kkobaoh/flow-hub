@@ -103,6 +103,19 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
             cancellationToken);
     }
 
+    public Task<LoaderEntryResult> ReportFoundOnLoaderAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(work);
+
+        // ローダーの設定は、ロックの中で読む（ローダーを消すときは、このロックを取ったまま確かめて消すので、消したあとの設定を読む）
+        return ChangeAsync(
+            current => settings.Loaders().FirstOrDefault(l => l.Registration.SerialNumber == loader) is { Setting: LoaderConfigured { Setting: var loaderSetting } }
+                ? WorkEntries.FoundOnLoader(current, loader, work, loaderSetting, timeProvider.GetUtcNow())
+                : LedgerDecision.Unchanged(LoaderEntryResult.LoaderNotHandlingWorks, current),
+            cancellationToken);
+    }
+
     public Task<DesignationResult> DesignateAsync(WorkId work, RecipeId recipe, WorkSizeId size, WorkPriority priority, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);

@@ -73,6 +73,28 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task 上位の頼みでローダーに記録を作るときは置ける数を見ず超えても知らせない()
+    {
+        using var site = await HostLinkSite.CreateAsync(Token);
+
+        // LD0001 の置ける数は 2。3個めの記録を、上位の頼みで作る
+        foreach (var (command, work) in new[] { ("C-1", "W-1"), ("C-2", "W-2"), ("C-3", "W-3") })
+        {
+            var request = new HostWorkTransportRequest(new HostCommandId(command), new WorkId(work), WorkAcceptor.Device(Fr1)) { Source = HostRequestedSource.At(Loader) };
+            Assert.Equal(new HostRequestAccepted(HostWaitingReason.NotWaiting), await site.Link.RequestTransportAsync(request, Token));
+        }
+
+        await site.SettleAsync(Token);
+
+        Assert.Equal(3, site.Ledger.Works().Count(w => w.Location == new OnLoader(Ld1)));
+        Assert.All(site.Ledger.Works(), w => Assert.Equal(WorkEntrySource.Loader(Ld1), w.EntrySource));
+        lock (site.Bus.Published)
+        {
+            Assert.Empty(site.Bus.Published.OfType<LoaderOverfilled>());
+        }
+    }
+
+    [Fact]
     public async Task 知らないIDは添えた装置にある記録も作り装置の出す形で装置から積んで運ぶ()
     {
         using var site = await HostLinkSite.CreateAsync(Token);

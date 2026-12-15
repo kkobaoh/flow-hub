@@ -410,7 +410,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         [.. _active.Values.Select(id => _commands[id]).Where(c => c.Dispatch is HostDispatch.Requested { HoldsAcceptance: true }).Select(c => c.Request.Destination)];
 
     /// <summary>
-    /// 知らない ID のワークを、添えた搬送元にあるものとして記録する。ローダーなら、ワークの管理の「入庫した」と同じ記録（形は、ローダーの入庫する形）。
+    /// 知らない ID のワークを、添えた搬送元にあるものとして記録する。ローダーなら、ワークの管理の「入庫した」と同じ記録（形は、ローダーの入庫する形）を、
+    /// 置ける数を見ない入り口で作る（運ぶものと置く場所は、上位が決める。超えても知らせない）。
     /// 装置なら、上位が知らせた装置の上のワークの記録（形は、装置の出す形。入庫のもとは、その装置）。
     /// </summary>
     private async Task<WorkRecord> RegisterAsync(WorkId work, WorkAcceptor source, CancellationToken cancellationToken)
@@ -418,7 +419,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         var recorded = source switch
         {
             LoaderAcceptor { SerialNumber: var loader } =>
-                await _ledger.ReportEnteredAsync(loader, ReadWorkId.Of(work), cancellationToken).ConfigureAwait(false) is WorkEntered { Work: var entered } && entered == work,
+                await _ledger.ReportFoundOnLoaderAsync(loader, work, cancellationToken).ConfigureAwait(false) == LoaderEntryResult.Recorded,
             DeviceAcceptor { SerialNumber: var device } =>
                 await _ledger.ReportFoundOnDeviceAsync(device, work, cancellationToken).ConfigureAwait(false) == DeviceEntryResult.Recorded,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "知らない、受け入れる相手です。"),

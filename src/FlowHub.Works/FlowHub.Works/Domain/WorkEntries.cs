@@ -112,6 +112,32 @@ internal static class WorkEntries
     }
 
     /// <summary>
+    /// 上位が「このローダーの上にある」と知らせた、まだ知らないワークを記録する（上位と連携しているとき。docs/domain.md「モードごとの原則に合わせて決めたこと」）。
+    /// 形はローダーの入庫する形、所在はローダーの上、入庫のもとはそのローダー、入庫した時刻と待ち始めた時刻は今（ローダーの「入庫した」と同じ記録）。
+    /// 同じ ID のワークがあれば、仮の ID は付けずに断る（上位が ID を添えて頼んだものなので、別の名前では運ばない）。
+    /// 置ける数は見ず、超えても知らせない（運ぶものと置く場所は、上位が決める）。
+    /// </summary>
+    /// <param name="setting">そのローダーの、ワークの設定。</param>
+    public static LedgerDecision<LoaderEntryResult> FoundOnLoader(WorkLedgerSnapshot current, LoaderSerialNumber loader, WorkId work, LoaderWorkSetting setting, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(setting);
+        if (current.Works.Any(w => w.Id == work))
+        {
+            return LedgerDecision.Unchanged(LoaderEntryResult.AlreadyRegistered, current);
+        }
+
+        var number = new WorkNumber(current.LastWorkNumber + 1);
+        var found = new WorkRecord(number, work, setting.Input, new OnLoader(loader), WorkEntrySource.Loader(loader), now, now, new AwaitingDesignation());
+        return new LedgerDecision<LoaderEntryResult>(LoaderEntryResult.Recorded, (current with { Works = [.. current.Works, found], LastWorkNumber = number.Value }).Sorted())
+        {
+            Writes = [new LedgerWrite.SaveWork(found), new LedgerWrite.SaveWorkNumber(number.Value)],
+        };
+    }
+
+    /// <summary>
     /// ローダーの「取り出された」：そのローダーの上のワークなら記録から外し、予約も解く。
     /// ローダーの上にない（AGV が積んだあと、など）なら、推測で直さず、記録は変えずに知らせる（基本の原則2・5）。
     /// </summary>
