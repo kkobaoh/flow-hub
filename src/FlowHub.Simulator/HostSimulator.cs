@@ -50,7 +50,21 @@ public sealed class HostSimulator : IHostReportSink
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(afterWork);
-        if (Interlocked.CompareExchange(ref _attached, new Attached(link, afterWork), null) is not null)
+        if (Interlocked.CompareExchange(ref _attached, new Attached.ToTransports(link, afterWork), null) is not null)
+        {
+            throw new InvalidOperationException("仮の上位は、もう上位との連携の窓口につないであります。");
+        }
+    }
+
+    /// <summary>
+    /// 指定を渡す先（セルとしての窓口：上位とつなぐインテグレーテッド）と、頼みのあとの後始末をつなぐ。搬送の頼みの窓口とは、どちらか片方だけをつなぐ。
+    /// </summary>
+    /// <exception cref="InvalidOperationException">もうつないであるとき。</exception>
+    public void AttachCell(IHostCellLink link, Func<CancellationToken, Task> afterWork)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(afterWork);
+        if (Interlocked.CompareExchange(ref _attached, new Attached.ToCell(link, afterWork), null) is not null)
         {
             throw new InvalidOperationException("仮の上位は、もう上位との連携の窓口につないであります。");
         }
@@ -95,17 +109,69 @@ public sealed class HostSimulator : IHostReportSink
     public Task<HostTakenOutResult> ReportTakenOutAsync(WorkId work, CancellationToken cancellationToken) =>
         AskAsync(link => link.ReportTakenOutAsync(work, cancellationToken), cancellationToken);
 
+    /// <summary>上位の代わりに、入庫の指定（ワークごとのレシピ・サイズ・優先度）を出す（セルとしての窓口）。</summary>
+    /// <exception cref="InvalidOperationException">セルとしての窓口につないでいないとき。</exception>
+    public Task<HostDesignationAnswer> DesignateAsync(HostDesignationRequest request, CancellationToken cancellationToken) =>
+        AskCellAsync(cell => cell.DesignateAsync(request, cancellationToken));
+
+    /// <summary>上位の代わりに、指定の取り消しを頼む（セルとしての窓口）。</summary>
+    /// <exception cref="InvalidOperationException">セルとしての窓口につないでいないとき。</exception>
+    public Task<HostDesignationCancelResult> CancelDesignationAsync(WorkId work, CancellationToken cancellationToken) =>
+        AskCellAsync(cell => cell.CancelDesignationAsync(work, cancellationToken));
+
+    /// <summary>上位の代わりに、優先度の変更を頼む（セルとしての窓口）。</summary>
+    /// <exception cref="InvalidOperationException">セルとしての窓口につないでいないとき。</exception>
+    public Task<HostPriorityChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken) =>
+        AskCellAsync(cell => cell.ChangePriorityAsync(work, priority, cancellationToken));
+
+    /// <summary>上位の代わりに、運転のスタートを頼む（セルとしての窓口）。</summary>
+    /// <exception cref="InvalidOperationException">セルとしての窓口につないでいないとき。</exception>
+    public Task<HostStartResult> StartOperationAsync(CancellationToken cancellationToken) =>
+        AskCellAsync(cell => cell.StartOperationAsync(cancellationToken));
+
+    /// <summary>上位の代わりに、運転の停止を頼む（セルとしての窓口）。</summary>
+    /// <exception cref="InvalidOperationException">セルとしての窓口につないでいないとき。</exception>
+    public Task StopOperationAsync(CancellationToken cancellationToken) =>
+        AskCellAsync(async cell =>
+        {
+            await cell.StopOperationAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        });
+
     private async Task<T> AskAsync<T>(Func<IHostWorkLink, Task<T>> ask, CancellationToken cancellationToken)
     {
-        var attached = Volatile.Read(ref _attached) ?? throw new InvalidOperationException("仮の上位を、まだ上位との連携の窓口につないでいません。");
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref _attached) is not Attached.ToTransports { Link: var link, AfterWork: var afterWork })
+        {
+            throw new InvalidOperationException("仮の上位を、まだ上位との連携の窓口（搬送の頼みの窓口）につないでいません。");
+        }
+
         try
         {
-            return await ask(attached.Link).ConfigureAwait(false);
+            return await ask(link).ConfigureAwait(false);
         }
         finally
         {
             // 頼みが途中で切れても、受け付けた処理のイベントは届ける（HTTP の窓口と同じ）
-            await attached.AfterWork(CancellationToken.None).ConfigureAwait(false);
+            await afterWork(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<T> AskCellAsync<T>(Func<IHostCellLink, Task<T>> ask)
+    {
+        if (Volatile.Read(ref _attached) is not Attached.ToCell { Link: var link, AfterWork: var afterWork })
+        {
+            throw new InvalidOperationException("仮の上位を、まだセルとしての窓口につないでいません。");
+        }
+
+        try
+        {
+            return await ask(link).ConfigureAwait(false);
+        }
+        finally
+        {
+            // 頼みが途中で切れても、受け付けた処理のイベントは届ける（HTTP の窓口と同じ）
+            await afterWork(CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -117,5 +183,13 @@ public sealed class HostSimulator : IHostReportSink
         }
     }
 
-    private sealed record Attached(IHostWorkLink Link, Func<CancellationToken, Task> AfterWork);
+    /// <summary>つないだ窓口（役割ごとに、どちらか片方）と、頼みのあとの後始末。</summary>
+    private abstract record Attached
+    {
+        /// <summary>搬送の頼みの窓口（スタンダード・コネクテッド）。</summary>
+        public sealed record ToTransports(IHostWorkLink Link, Func<CancellationToken, Task> AfterWork) : Attached;
+
+        /// <summary>セルとしての窓口（上位とつなぐインテグレーテッド）。</summary>
+        public sealed record ToCell(IHostCellLink Link, Func<CancellationToken, Task> AfterWork) : Attached;
+    }
 }

@@ -138,4 +138,87 @@ public sealed class HostSimulatorTests
 
         Assert.Throws<InvalidOperationException>(() => host.Attach(new RecordingLink(), _ => Task.CompletedTask));
     }
+
+    /// <summary>セルとしての窓口の代わり：渡された頼みを覚える。</summary>
+    private sealed class RecordingCell : IHostCellLink
+    {
+        public List<string> Calls { get; } = [];
+
+        public Task<HostDesignationAnswer> DesignateAsync(HostDesignationRequest request, CancellationToken cancellationToken)
+        {
+            Calls.Add($"designate {request.Command} {request.Work} {request.Recipe.Value}");
+            return Task.FromResult<HostDesignationAnswer>(new HostDesignationAccepted(HostDesignationState.AwaitingEntry));
+        }
+
+        public Task<HostDesignationCancelResult> CancelDesignationAsync(WorkId work, CancellationToken cancellationToken)
+        {
+            Calls.Add($"cancel {work}");
+            return Task.FromResult(HostDesignationCancelResult.AlreadyMoving);
+        }
+
+        public Task<HostPriorityChangeResult> ChangePriorityAsync(WorkId work, WorkPriority priority, CancellationToken cancellationToken)
+        {
+            Calls.Add($"priority {work}");
+            return Task.FromResult(HostPriorityChangeResult.NotDesignated);
+        }
+
+        public Task<HostStartResult> StartOperationAsync(CancellationToken cancellationToken)
+        {
+            Calls.Add("start");
+            return Task.FromResult(HostStartResult.StoppedByPerson);
+        }
+
+        public Task StopOperationAsync(CancellationToken cancellationToken)
+        {
+            Calls.Add("stop");
+            return Task.CompletedTask;
+        }
+
+        public IReadOnlyList<HostCellWork> Works() => [];
+
+        public IReadOnlyList<HostCellPendingDesignation> PendingDesignations() => [];
+
+        public IReadOnlyList<HostCellDevice> Devices() => [];
+
+        public IReadOnlyList<HostAgvStatus> Agvs() => [];
+
+        public HostCellStatus Status() => new(HostOperationHold.StoppedByPerson);
+    }
+
+    [Fact]
+    public async Task セルとしての頼みを窓口へ渡し答えを返して後始末を呼ぶ()
+    {
+        var host = new HostSimulator();
+        var cell = new RecordingCell();
+        var afterWork = 0;
+        host.AttachCell(cell, _ =>
+        {
+            afterWork++;
+            return Task.CompletedTask;
+        });
+
+        var designated = await host.DesignateAsync(new HostDesignationRequest(C1, W1, new RecipeId("R1"), new WorkSizeId("12インチ"), WorkPriority.None), Token);
+        var canceled = await host.CancelDesignationAsync(W1, Token);
+        var priority = await host.ChangePriorityAsync(W1, WorkPriority.Rank(1), Token);
+        var started = await host.StartOperationAsync(Token);
+        await host.StopOperationAsync(Token);
+
+        Assert.Equal(new HostDesignationAccepted(HostDesignationState.AwaitingEntry), designated);
+        Assert.Equal((HostDesignationCancelResult.AlreadyMoving, HostPriorityChangeResult.NotDesignated, HostStartResult.StoppedByPerson), (canceled, priority, started));
+        Assert.Equal(["designate C-1 W-1 R1", "cancel W-1", "priority W-1", "start", "stop"], cell.Calls);
+        Assert.Equal(5, afterWork);
+    }
+
+    [Fact]
+    public async Task セルとしての窓口をつなぐ前の頼みは契約違反で窓口はどちらか一つだけつなぐ()
+    {
+        var host = new HostSimulator();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.StopOperationAsync(Token));
+
+        host.AttachCell(new RecordingCell(), _ => Task.CompletedTask);
+
+        Assert.Throws<InvalidOperationException>(() => host.AttachCell(new RecordingCell(), _ => Task.CompletedTask));
+        Assert.Throws<InvalidOperationException>(() => host.Attach(new RecordingLink(), _ => Task.CompletedTask)); // 搬送の頼みの窓口とは、どちらか片方だけ
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.CancelAsync(C1, Token)); // 搬送の頼みは、出せない
+    }
 }
