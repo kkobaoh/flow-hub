@@ -207,7 +207,11 @@ internal sealed partial class FlowHubSystem : IDisposable
         var subscriptions = new EventSubscriptions();
         var events = new InProcessEventBus(subscriptions);
         var workSettings = await WorksDatabase.OpenAsync(b => Configure(b, WorksDatabase.Schema), Initialize, deviceRegistry, events, timeProvider, cancellationToken).ConfigureAwait(false);
-        var workLedger = await WorksDatabase.OpenLedgerAsync(b => Configure(b, WorksDatabase.Schema), workSettings, events, timeProvider, cancellationToken).ConfigureAwait(false);
+        // ローダーと装置を「ワークが使っている」の数え方は、ワークの搬送のモードで決めて渡す（ワークの管理は、モードを知らない）。
+        // 上位と連携しているときに数える「運んでいる途中の搬送先」は、あとで開く上位との連携の窓口から読む（開くまでは、ない）
+        WorkHostLinkPart? openedWorkHostLink = null;
+        var workUsage = WorkHostLinkPart.UsageCountingFor(hostLink.Work, () => Volatile.Read(ref openedWorkHostLink)?.DestinationsOnTheWay() ?? []);
+        var workLedger = await WorksDatabase.OpenLedgerAsync(b => Configure(b, WorksDatabase.Schema), workSettings, events, timeProvider, workUsage, cancellationToken).ConfigureAwait(false);
         var notices = await NotificationsDatabase.OpenAsync(b => Configure(b, NotificationsDatabase.Schema), Initialize, timeProvider, settings.NoticeCapacity, cancellationToken).ConfigureAwait(false);
         var seenMarks = NotificationsDatabase.OpenSeenMarks(b => Configure(b, NotificationsDatabase.Schema), notices);
         if (settings.InitialDataPath is { } initialData)
@@ -249,6 +253,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             hostLink.Work,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
             sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, hostLink.Work, cancellationToken)).ConfigureAwait(false);
+        Volatile.Write(ref openedWorkHostLink, workHostLink);
         if (workHostLink is WorkHostLinkPart.Linked)
         {
             await WarnRejectedSettingAsync(settings.HostReportRetry, notices, logger, cancellationToken).ConfigureAwait(false);

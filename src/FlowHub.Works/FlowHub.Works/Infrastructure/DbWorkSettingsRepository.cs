@@ -59,22 +59,37 @@ public static class WorksDatabase
     /// <param name="configure">DB の設定（ワークの設定と同じもの）。</param>
     /// <param name="settings">ワークの設定（ローダー、レシピ、サイズ、装置のワークの設定を読む）。</param>
     /// <param name="publisher">仮の ID を付けたこと、ローダーに置ける数を超えたことを知らせる。</param>
+    /// <remarks>「ワークが使っている」は、予定も数える（このシステムが運ぶ先を決めるとき）。</remarks>
+    public static Task<IWorkLedger> OpenLedgerAsync(
+        Action<DbContextOptionsBuilder> configure,
+        IWorkSettings settings,
+        IEventPublisher publisher,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken) =>
+        OpenLedgerAsync(configure, settings, publisher, timeProvider, WorkUsageCounting.PresentAndPlanned, cancellationToken);
+
+    /// <summary>
+    /// DB に残す、ワークの記録の窓口を、「ワークが使っている」の数え方を渡して開く（数え方は、組み立てが決める）。
+    /// </summary>
+    /// <param name="counting">ローダーと装置を「ワークが使っている」の数え方。</param>
     public static async Task<IWorkLedger> OpenLedgerAsync(
         Action<DbContextOptionsBuilder> configure,
         IWorkSettings settings,
         IEventPublisher publisher,
         TimeProvider timeProvider,
+        WorkUsageCounting counting,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(counting);
 
         var builder = new DbContextOptionsBuilder<WorksDbContext>();
         configure(builder);
         var options = builder.Options;
-        var ledger = new WorkLedger(new DbWorkLedgerRepository(() => new WorksDbContext(options)), settings, publisher, timeProvider);
+        var ledger = new WorkLedger(new DbWorkLedgerRepository(() => new WorksDbContext(options)), settings, publisher, timeProvider) { Counting = counting };
         await ledger.LoadAsync(cancellationToken).ConfigureAwait(false);
         ledger.AttachToSettings();
         return ledger;

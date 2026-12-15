@@ -46,11 +46,21 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
     /// <summary>そのワークの記録を外す。</summary>
     public WorkLedgerSnapshot Without(WorkId work) => this with { Works = [.. Works.Where(w => w.Id != work)] };
 
-    /// <summary>その相手（ローダーか装置）を使うワーク（いる、戻る予定、行く予定）があるか（<see cref="AcceptorKind.IsUsedBy"/>）。</summary>
-    public bool Uses(WorkAcceptor place)
+    /// <summary>
+    /// その相手（ローダーか装置）を使うワークがあるか（<see cref="AcceptorKind.IsUsedBy"/>）。予定も数える数え方なら、いる・戻る予定・行く予定。
+    /// 今あるものと運んでいる途中だけの数え方なら、いるワークと、そこへ運んでいる途中の搬送（予約した運ぶ先と、頼んだ側から読んだ搬送先）。
+    /// </summary>
+    public bool Uses(WorkAcceptor place, WorkUsageCounting counting)
     {
+        ArgumentNullException.ThrowIfNull(counting);
         var kind = AcceptorKind.Of(place);
-        return Works.Any(w => kind.IsUsedBy(w, Reservations.FirstOrDefault(r => r.Work == w.Id)?.Acceptor));
+        return Works.Any(w => kind.IsUsedBy(w, Reservations.FirstOrDefault(r => r.Work == w.Id)?.Acceptor, counting))
+            || counting switch
+            {
+                WorkUsageCounting.CountingPlans => false,
+                WorkUsageCounting.CountingPresence { OnTheWayTo: var onTheWayTo } => onTheWayTo().Contains(place),
+                _ => throw new ArgumentOutOfRangeException(nameof(counting), counting, "知らない、使っているの数え方です。"),
+            };
     }
 
     /// <summary>記録から外したワークの、外したときの ID を覚える（新しいほうから <see cref="RemovedWorksKept"/> 件まで。古いものから忘れる）。</summary>
@@ -62,6 +72,21 @@ internal sealed record WorkLedgerSnapshot(IReadOnlyList<WorkRecord> Works, int L
 
     /// <summary>そのワークの予約を解く（知らせは、ほかのワークが使える）。</summary>
     public WorkLedgerSnapshot ReleasingReservationOf(WorkId work) => this with { Reservations = [.. Reservations.Where(r => r.Work != work)] };
+}
+
+/// <summary>
+/// ワークの設定を変えてよいかを確かめるための、今のワークの記録と、「使っている」の数え方（ワークの記録のロックの中で渡す）。
+/// </summary>
+internal sealed record WorksInUse(WorkLedgerSnapshot Ledger, WorkUsageCounting Counting)
+{
+    /// <summary>ワークがない（ワークの記録をつなぐ前）。</summary>
+    public static WorksInUse None { get; } = new(WorkLedgerSnapshot.Empty, WorkUsageCounting.PresentAndPlanned);
+
+    /// <summary>その相手（ローダーか装置）を、ワークが使っているか。</summary>
+    public bool Uses(WorkAcceptor place) => Ledger.Uses(place, Counting);
+
+    /// <summary>そのサイズを指定したワークがあるか。</summary>
+    public bool UsesSize(WorkSizeId size) => Ledger.UsesSize(size);
 }
 
 /// <summary>記録から外したワークの、変わらない内部の番号と、外したときの ID。</summary>

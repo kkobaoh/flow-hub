@@ -90,6 +90,56 @@ public class WorksInUseTests
         Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveDeviceSettingAsync(Fr1, Token));
     }
 
+    // ---- 上位と連携しているときの数え方：「今そこにワークがある」と「そこへ運んでいる途中」だけ ----
+
+    /// <summary>いつもの現場に、そのワークを置いたワークの記録を、「今ある・運んでいる途中だけ」の数え方で開く。</summary>
+    /// <param name="onTheWayTo">運んでいる途中の搬送の、搬送先（組み立てが、上位との連携から読んで渡す）。</param>
+    private static async Task<(WorkSite Site, WorkLedger Ledger)> SetupCountingPresenceAsync(Func<IReadOnlyCollection<WorkAcceptor>> onTheWayTo, params WorkRecord[] works)
+    {
+        var site = await WorkSite.StandardAsync(Token);
+        var ledger = new WorkLedger(new RememberingRepository(new(works, 0)), site.Settings, new RecordingPublisher(), new FakeTimeProvider(Start))
+        {
+            Counting = WorkUsageCounting.PresentAndOnTheWay(onTheWayTo),
+        };
+        await ledger.LoadAsync(Token);
+        ledger.AttachToSettings();
+        return (site, ledger);
+    }
+
+    [Fact]
+    public async Task 上位と連携しているときは戻る予定のローダーと行く予定の装置を数えず今ワークがあるところだけを数える()
+    {
+        // W-1 は LD0001 から入庫して、いまは FR0001 の上（レシピが残っていて、次は DC0001。インテグレーテッドなら、LD0001 も DC0001 も使っている）
+        var (site, ledger) = await SetupCountingPresenceAsync(
+            () => [],
+            new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Bare, new OnDevice(Fr1, DeviceWorkPhase.Processing), WorkEntrySource.Loader(Ld1), Start, Start, WorkSite.Stage(0)));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Framed, WorkForm.Framed, 1), Token)); // 今ある
+        Assert.Equal(WorkSettingChangeResult.Saved, await UpdateLoaderAsync(site, new LoaderWorkSetting(WorkForm.Bare, WorkForm.Bare, 2))); // 戻る予定は数えない
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveLoaderAsync(Ld1, Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Bare, WorkForm.Framed, 1), Token)); // 行く予定は数えない
+
+        await ledger.RemoveAsync(new WorkId("W-1"), Token);
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Fr1, WorkForm.Framed, WorkForm.Framed, 1), Token));
+    }
+
+    [Fact]
+    public async Task 上位と連携しているときはそこへ運んでいる途中の搬送先も使っていると数える()
+    {
+        // W-1 は AGV の中で、DC0001 へ運んでいる途中（LD0001 から入庫した）
+        List<WorkAcceptor> onTheWayTo = [WorkAcceptor.Device(Dc1)];
+        var (site, _) = await SetupCountingPresenceAsync(
+            () => onTheWayTo,
+            new WorkRecord(TestWorkNumbers.Of(new WorkId("W-1")), new WorkId("W-1"), WorkForm.Framed, new InAgv(new FlowHub.Dispatching.Contracts.TransportId(1)), WorkEntrySource.Loader(Ld1), Start, Start, new AwaitingDesignation()));
+
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.RemoveDeviceSettingAsync(Dc1, Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await site.Settings.UpdateDeviceSettingAsync(new DeviceWorkSetting(Dc1, WorkForm.Bare, WorkForm.Framed, 1), Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveLoaderAsync(Ld1, Token)); // 入庫したローダーは、数えない
+
+        onTheWayTo.Clear(); // 搬送が終わった
+        Assert.Equal(WorkSettingChangeResult.Saved, await site.Settings.RemoveDeviceSettingAsync(Dc1, Token));
+    }
+
     /// <summary>
     /// いつもの現場（装置 FR0001・DC0001、ローダー LD0001、レシピ R1、サイズ 12インチ）を、ローダーの設定とサイズを消すときに待たせられる保存先で組み、
     /// ワークの記録をつなぐ。

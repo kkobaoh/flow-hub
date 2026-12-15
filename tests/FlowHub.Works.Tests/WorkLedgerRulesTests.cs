@@ -337,10 +337,46 @@ public class WorkLedgerRulesTests
         var onDevice = Awaiting(W1) with { Location = new OnDevice(Fr1, DeviceWorkPhase.Processing), EntrySource = WorkEntrySource.Device(Fr1) };
         var moved = onDevice with { Location = new OnDevice(Dc1, DeviceWorkPhase.Processing) };
 
-        Assert.True(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).IsUsedBy(onDevice, null));
-        Assert.False(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).IsUsedBy(moved, null));
-        Assert.False(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).IsUsedBy(onDevice, null));
-        Assert.True(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).IsUsedBy(Awaiting(W1) with { Location = new InAgv(new TransportId(1)) }, null)); // ローダーから入庫したワークは、戻る予定
+        var plans = WorkUsageCounting.PresentAndPlanned;
+        Assert.True(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).IsUsedBy(onDevice, null, plans));
+        Assert.False(AcceptorKind.Of(WorkAcceptor.Device(Fr1)).IsUsedBy(moved, null, plans));
+        Assert.False(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).IsUsedBy(onDevice, null, plans));
+        Assert.True(AcceptorKind.Of(WorkAcceptor.Loader(Ld1)).IsUsedBy(Awaiting(W1) with { Location = new InAgv(new TransportId(1)) }, null, plans)); // ローダーから入庫したワークは、戻る予定
+    }
+
+    [Fact]
+    public void 今あると運んでいる途中だけの数え方では戻る予定のローダーと行く予定の装置を数えない()
+    {
+        var presence = WorkUsageCounting.PresentAndOnTheWay(() => []);
+        var plans = WorkUsageCounting.PresentAndPlanned;
+        var onFr1 = Designated(W1, new OnDevice(Fr1, DeviceWorkPhase.Processing)); // LD0001 から入庫。レシピ R1 の次は DC0001
+        var loader = AcceptorKind.Of(WorkAcceptor.Loader(Ld1));
+        var fr1 = AcceptorKind.Of(WorkAcceptor.Device(Fr1));
+        var dc1 = AcceptorKind.Of(WorkAcceptor.Device(Dc1));
+
+        Assert.True(fr1.IsUsedBy(onFr1, null, presence)); // 今ある
+        Assert.False(loader.IsUsedBy(onFr1, null, presence)); // 戻る予定
+        Assert.False(dc1.IsUsedBy(onFr1, null, presence)); // 行く予定
+        Assert.True(loader.IsUsedBy(Awaiting(W1), null, presence)); // ローダーの上に今ある
+        Assert.True(dc1.IsUsedBy(onFr1, WorkAcceptor.Device(Dc1), presence)); // 予約した運ぶ先（運んでいる途中）
+
+        // 予定も数える数え方（このシステムが運ぶ先を決めるとき）では、どれも使っている
+        Assert.True(loader.IsUsedBy(onFr1, null, plans));
+        Assert.True(dc1.IsUsedBy(onFr1, null, plans));
+    }
+
+    [Fact]
+    public void 今あると運んでいる途中だけの数え方では組み立てが渡した運んでいる途中の搬送先も使っていると数える()
+    {
+        List<WorkAcceptor> onTheWayTo = [WorkAcceptor.Device(Dc1)];
+        var presence = WorkUsageCounting.PresentAndOnTheWay(() => onTheWayTo);
+        var ledger = Ledger(Awaiting(W1) with { Location = new InAgv(new TransportId(1)) });
+
+        Assert.True(ledger.Uses(WorkAcceptor.Device(Dc1), presence));
+        Assert.False(ledger.Uses(WorkAcceptor.Device(Fr1), presence));
+        Assert.False(ledger.Uses(WorkAcceptor.Loader(Ld1), presence));
+        Assert.True(ledger.Uses(WorkAcceptor.Loader(Ld1), WorkUsageCounting.PresentAndPlanned));
+        Assert.False(ledger.Uses(WorkAcceptor.Device(Dc1), WorkUsageCounting.PresentAndPlanned)); // 予定も数える数え方では、組み立ての搬送先は見ない（予約で数える）
     }
 
     [Fact]

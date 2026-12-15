@@ -160,7 +160,7 @@ internal sealed partial class WorkSettingsService
     /// （確かめてから変え終えるまでの入庫を見落とさない）。ロックを取る順番は、ワークの設定 → ワークの記録 → Equipment。
     /// </summary>
     private async Task<WorkSettingChangeResult> ChangeLoaderCheckingWorksAsync(
-        LoaderSerialNumber loader, Func<WorkSettingsSnapshot, WorkLedgerSnapshot, Task<LoaderOutcome>> change, CancellationToken cancellationToken) =>
+        LoaderSerialNumber loader, Func<WorkSettingsSnapshot, WorksInUse, Task<LoaderOutcome>> change, CancellationToken cancellationToken) =>
         await FinishLoaderAsync(
             loader,
             await LockedAsync(

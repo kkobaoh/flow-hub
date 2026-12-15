@@ -51,24 +51,40 @@ internal abstract record AcceptorKind
     /// ワークの設定を外したりしない（docs/domain.md「ワークを使っているローダーと装置の設定」）。
     /// </summary>
     /// <param name="reserved">そのワークが予約した運ぶ先（なければ null）。</param>
-    public bool IsUsedBy(WorkRecord work, WorkAcceptor? reserved)
+    /// <param name="counting">
+    /// 数え方。予定も数える（このシステムが運ぶ先を決めるとき）なら、戻る予定と行く予定も数える。今あるものと運んでいる途中だけ（上位が運ぶ先を決めるとき）なら、
+    /// この相手のところにいるワークと、予約した運ぶ先だけを数える（運んでいる途中の搬送先は、<see cref="WorkLedgerSnapshot.Uses"/> が、記録ぜんたいで数える）。
+    /// </param>
+    public bool IsUsedBy(WorkRecord work, WorkAcceptor? reserved, WorkUsageCounting counting)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return (reserved is not null && Of(reserved) == this) || IsUsedByRecord(work);
+        ArgumentNullException.ThrowIfNull(counting);
+        return (reserved is not null && Of(reserved) == this)
+            || IsAt(work.Location)
+            || counting switch
+            {
+                WorkUsageCounting.CountingPlans => IsPlannedFor(work),
+                WorkUsageCounting.CountingPresence => false,
+                _ => throw new ArgumentOutOfRangeException(nameof(counting), counting, "知らない、使っているの数え方です。"),
+            };
     }
 
-    /// <summary>ワークの記録（所在と、入庫したローダー、写したレシピ）から見て、この相手を使うか。</summary>
-    private protected abstract bool IsUsedByRecord(WorkRecord work);
+    /// <summary>その所在のワークが、この相手のところにいるか（加工の段階によらない）。</summary>
+    private protected abstract bool IsAt(WorkLocation location);
+
+    /// <summary>ワークの記録（入庫したローダー、写したレシピ）から見て、そのワークが、これからこの相手を使う予定か（戻る予定、行く予定）。</summary>
+    private protected abstract bool IsPlannedFor(WorkRecord work);
 
     /// <summary>装置：降ろしたら加工中。積めるのは、加工が終わったワーク。</summary>
     private sealed record DeviceAcceptorKind(DeviceSerialNumber Device) : AcceptorKind
     {
         public override string Correlation => $"device:{Device}";
 
-        /// <summary>この装置の上にいるか、レシピのまだ終わっていない工程に、この装置があるか（行く予定）。</summary>
-        private protected override bool IsUsedByRecord(WorkRecord work) =>
-            (work.Location is OnDevice { Device: var at } && at == Device)
-            || (work.Stage is WorkDesignated designated && designated.Recipe.Steps.Skip(designated.CompletedSteps).Any(step => step.Devices.Any(d => d.Device == Device)));
+        private protected override bool IsAt(WorkLocation location) => location is OnDevice { Device: var at } && at == Device;
+
+        /// <summary>レシピのまだ終わっていない工程に、この装置があるか（行く予定）。</summary>
+        private protected override bool IsPlannedFor(WorkRecord work) =>
+            work.Stage is WorkDesignated designated && designated.Recipe.Steps.Skip(designated.CompletedSteps).Any(step => step.Devices.Any(d => d.Device == Device));
 
         public override WorkLocation Delivered() => new OnDevice(Device, DeviceWorkPhase.Processing);
 
@@ -85,13 +101,14 @@ internal abstract record AcceptorKind
     {
         public override string Correlation => $"loader:{Loader}";
 
+        private protected override bool IsAt(WorkLocation location) => location is OnLoader { Loader: var at } && at == Loader;
+
         /// <summary>
-        /// このローダーの上にいるか、このローダーから入庫した（出庫は入庫したローダーへ戻す。戻る予定）か。
+        /// このローダーから入庫した（出庫は入庫したローダーへ戻す。戻る予定）か。
         /// 入庫のもとが装置のワークは、戻るローダーを持たない。
         /// </summary>
-        private protected override bool IsUsedByRecord(WorkRecord work) =>
-            (work.Location is OnLoader { Loader: var at } && at == Loader)
-            || work.EntrySource switch
+        private protected override bool IsPlannedFor(WorkRecord work) =>
+            work.EntrySource switch
             {
                 EnteredAtLoader { SerialNumber: var entered } => entered == Loader,
                 ReportedOnDevice => false,

@@ -335,6 +335,40 @@ public sealed class FlowHubSystemWorkStandardTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task スタンダードではワークが使っているを今あるところと運んでいる途中だけで数える()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync("Standard");
+        var host = Assert.IsType<WorkHostLinkPart.Linked>(system.WorkHostLink).SimulatedHost;
+        Assert.IsType<HostRequestAccepted>(await host.RequestTransportAsync(FromLoader(C1), Token));
+        var transport = Assert.Single(system.Dispatching.ListTransports()).Transport;
+        var number = Assert.Single(system.WorkLedger.Works()).Number;
+
+        // 搬送先の装置 AA0001 は、そこへ運んでいる途中。ローダー LD0001 には、今ワークがある
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await system.WorkSettings.RemoveDeviceSettingAsync(Aa1, Token));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await system.WorkSettings.RemoveLoaderAsync(Ld1, Token));
+
+        // 積んだ（AGV の中）：入庫のもとのローダー（インテグレーテッドなら「戻る予定」）は、もう数えない。搬送先は、まだ運んでいる途中
+        await system.Events.PublishAsync(
+            new TransferPermissionRequested(EventMetadata.Start($"transport:{transport}", TimeProvider.System), transport, HostLinkTransports.WorkRequester, [number.CargoRef], "loader:LD0001", TransferSide.Load), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.WorkLedger.Works().Single().Location is InAgv));
+        Assert.Equal(WorkSettingChangeResult.UsedByWorks, await system.WorkSettings.RemoveDeviceSettingAsync(Aa1, Token));
+        Assert.Equal(WorkSettingChangeResult.Saved, await system.WorkSettings.UpdateLoaderAsync(new LoaderRegistration(Ld1, L), new LoaderWorkSetting(WorkForm.Framed, WorkForm.Framed, 2), new HashSet<PanelId> { L, D }, Token));
+    }
+
+    [Fact]
+    public void ワークが使っているの数え方はインテグレーテッドなら予定も数え上位と連携しているなら今あるものと運んでいる途中だけにする()
+    {
+        IReadOnlyCollection<WorkAcceptor> onTheWayTo = [WorkAcceptor.Device(Aa1)];
+
+        Assert.Same(WorkUsageCounting.PresentAndPlanned, WorkHostLinkPart.UsageCountingFor(HostLinkMode.Integrated, () => onTheWayTo));
+        Assert.Same(onTheWayTo, Assert.IsType<WorkUsageCounting.CountingPresence>(WorkHostLinkPart.UsageCountingFor(HostLinkMode.Standard, () => onTheWayTo)).OnTheWayTo());
+        Assert.Same(onTheWayTo, Assert.IsType<WorkUsageCounting.CountingPresence>(WorkHostLinkPart.UsageCountingFor(HostLinkMode.Connected, () => onTheWayTo)).OnTheWayTo());
+        Assert.Throws<ArgumentOutOfRangeException>(() => WorkHostLinkPart.UsageCountingFor((HostLinkMode)99, () => onTheWayTo));
+    }
+
+    [Fact]
     public async Task スタンダードのワークも画面から所在を手直しでき所在の変化を上位へ報告する()
     {
         await SeedSiteAsync();

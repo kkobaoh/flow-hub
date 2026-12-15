@@ -508,6 +508,12 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         _activeSnapshot.Where(c => c.Dispatch is HostDispatch.Requested).ToDictionary(c => ((HostDispatch.Requested)c.Dispatch).Transport, c => c.Work);
 
     /// <summary>
+    /// まだ終わっていない頼みの、搬送先（重ねない。待たせている頼みのものも）。ワークの管理が、ローダーと装置を「ワークが使っている」と数えるのに使う
+    /// （そこへ運んでいる途中。組み立てが渡す。ロックを取らずに、写しを読む）。
+    /// </summary>
+    public IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => [.. _activeSnapshot.Select(c => c.Request.Destination).Distinct()];
+
+    /// <summary>
     /// 待たせている頼み（コネクテッド：搬送先の装置が受け入れできない、搬送元の装置の加工が終わっていない。まだ配車へ頼んでいないので、配車の搬送の一覧にはない）。
     /// 受けた順。画面の搬送の一覧に、待っているわけを出すのに使う。
     /// </summary>

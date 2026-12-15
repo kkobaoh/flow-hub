@@ -32,6 +32,11 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     private volatile WorkLedgerSnapshot _ledger = WorkLedgerSnapshot.Empty;
 
     /// <summary>
+    /// ローダーと装置を「ワークが使っている」の数え方（組み立てが決めて渡す。既定は、予定も数える＝このシステムが運ぶ先を決めるとき）。
+    /// </summary>
+    public WorkUsageCounting Counting { get; init; } = WorkUsageCounting.PresentAndPlanned;
+
+    /// <summary>
     /// ワークの設定に、この記録をつなぐ（組み立てのとき。使っているサイズを消させず、使っているローダー・装置を消させない、形を変えさせない、
     /// ワークの設定を外させない）。使っているかは、この記録のロックの中で確かめる（<see cref="IWorkLedgerLock"/>）。
     /// </summary>
@@ -47,12 +52,12 @@ internal sealed class WorkLedger(IWorkLedgerRepository repository, IWorkSettings
     /// ロックを取ったまま、今の記録を渡して行う（ワークの設定が、使っているかを確かめてから変え終えるまで、記録を変えさせない）。
     /// 記録の判断は、ワークの設定をロックの中で読むので、変え終えたあとの設定で判断する。
     /// </summary>
-    async Task<TResult> IWorkLedgerLock.WhileLockedAsync<TResult>(Func<WorkLedgerSnapshot, Task<TResult>> action, CancellationToken cancellationToken)
+    async Task<TResult> IWorkLedgerLock.WhileLockedAsync<TResult>(Func<WorksInUse, Task<TResult>> action, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await action(_ledger).ConfigureAwait(false);
+            return await action(new WorksInUse(_ledger, Counting)).ConfigureAwait(false);
         }
         finally
         {

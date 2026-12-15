@@ -94,7 +94,7 @@ internal interface IWorkSettingsUsage
 internal interface IWorkLedgerLock
 {
     /// <summary>ワークの記録のロックを取り、今の記録を渡して <paramref name="action"/> を行う（記録は変えない）。</summary>
-    Task<TResult> WhileLockedAsync<TResult>(Func<WorkLedgerSnapshot, Task<TResult>> action, CancellationToken cancellationToken);
+    Task<TResult> WhileLockedAsync<TResult>(Func<WorksInUse, Task<TResult>> action, CancellationToken cancellationToken);
 }
 
 internal sealed partial class WorkSettingsService(IWorkSettingsRepository repository, IEquipmentRegistry devices, IEventPublisher publisher, TimeProvider timeProvider)
@@ -114,7 +114,7 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     {
         public static readonly NoWorks Instance = new();
 
-        public Task<TResult> WhileLockedAsync<TResult>(Func<WorkLedgerSnapshot, Task<TResult>> action, CancellationToken cancellationToken) => action(WorkLedgerSnapshot.Empty);
+        public Task<TResult> WhileLockedAsync<TResult>(Func<WorksInUse, Task<TResult>> action, CancellationToken cancellationToken) => action(WorksInUse.None);
     }
 
     /// <summary>装置の登録で、装置を使っている相手としての名前。</summary>
@@ -393,7 +393,7 @@ internal sealed partial class WorkSettingsService(IWorkSettingsRepository reposi
     /// （確かめてから変え終えるまでの入庫や指定を見落とさない。ワークの記録は、設定をロックを取らずに読むので、入れ替えたあとの設定で判断する）。
     /// </summary>
     private Task<WorkSettingChangeResult> ChangeCheckingWorksAsync(
-        Func<WorkSettingsSnapshot, WorkLedgerSnapshot, Task<(WorkSettingChangeResult Result, WorkSettingsSnapshot Next)>> change,
+        Func<WorkSettingsSnapshot, WorksInUse, Task<(WorkSettingChangeResult Result, WorkSettingsSnapshot Next)>> change,
         CancellationToken cancellationToken) =>
         LockedAsync(
             () => _works.WhileLockedAsync(async works => Apply(await change(_settings, works).ConfigureAwait(false)), cancellationToken),

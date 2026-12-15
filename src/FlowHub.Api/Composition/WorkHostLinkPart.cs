@@ -54,6 +54,29 @@ internal abstract class WorkHostLinkPart : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(route), route, "上位へ報告を送る先がありません。"),
     };
 
+    /// <summary>
+    /// ローダーと装置を「ワークが使っている」の数え方を、ワークの搬送のモードから決める（ワークの管理は、モードを知らない。docs/domain.md「モードごとの原則に合わせて決めたこと」）。
+    /// インテグレーテッドは、予定も数える（戻る予定、行く予定）。上位と連携しているとき（スタンダード・コネクテッド）は、今そこにワークがあるものと、
+    /// そこへ運んでいる途中だけを数える。
+    /// </summary>
+    /// <param name="onTheWayTo">上位の頼みの、まだ終わっていない搬送の搬送先（上位との連携の窓口から読む）。</param>
+    /// <exception cref="ArgumentOutOfRangeException">決めていない値のモードのとき。</exception>
+    public static WorkUsageCounting UsageCountingFor(HostLinkMode workMode, Func<IReadOnlyCollection<WorkAcceptor>> onTheWayTo)
+    {
+        ArgumentNullException.ThrowIfNull(onTheWayTo);
+        return workMode switch
+        {
+            HostLinkMode.Integrated => WorkUsageCounting.PresentAndPlanned,
+            HostLinkMode.Standard or HostLinkMode.Connected => WorkUsageCounting.PresentAndOnTheWay(onTheWayTo),
+            _ => throw new ArgumentOutOfRangeException(nameof(workMode), workMode, "決めていない値のモードです。"),
+        };
+    }
+
+    /// <summary>
+    /// 上位の頼みの、まだ終わっていない搬送の搬送先（待たせている頼みのものも。ワークの管理が「そこへ運んでいる途中」と数える）。組み込まなければ、ない。
+    /// </summary>
+    public abstract IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay();
+
     /// <summary>上位の役割の操作（レシピの編集、入庫の指定、優先度の変更、加工のリクエストの出し直し）を、画面から受けるか。</summary>
     public abstract bool HostRoleOnScreen { get; }
 
@@ -99,6 +122,8 @@ internal abstract class WorkHostLinkPart : IDisposable
     public sealed class NotLinked : WorkHostLinkPart
     {
         public override bool HostRoleOnScreen => true;
+
+        public override IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => [];
 
         public override HostWorkWindow Window => HostWorkWindow.NotLinked;
 
@@ -176,6 +201,8 @@ internal abstract class WorkHostLinkPart : IDisposable
         }
 
         public override bool HostRoleOnScreen => false;
+
+        public override IReadOnlyCollection<WorkAcceptor> DestinationsOnTheWay() => _service.DestinationsOnTheWay();
 
         public override HostWorkWindow Window => HostWorkWindow.LinkedTo(_service);
 

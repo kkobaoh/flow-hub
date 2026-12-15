@@ -73,6 +73,18 @@ public class HostWorkLinkServiceTests
     }
 
     [Fact]
+    public async Task まだ終わっていない頼みの搬送先を運んでいる途中の搬送先として答え終わったら答えない()
+    {
+        using var site = await AcceptedAsync();
+
+        Assert.Equal([WorkAcceptor.Device(Fr1)], site.Link.DestinationsOnTheWay());
+
+        await site.PublishAsync(new TransportCompleted(site.Metadata(T1), T1, HostLinkTransports.WorkRequester), Token);
+
+        Assert.Empty(site.Link.DestinationsOnTheWay());
+    }
+
+    [Fact]
     public async Task 上位の頼みでローダーに記録を作るときは置ける数を見ず超えても知らせない()
     {
         using var site = await HostLinkSite.CreateAsync(Token);
