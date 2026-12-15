@@ -96,6 +96,12 @@ internal sealed record FlowHubSettings(
             ? new HostPrepositionSettings(HostPrepositionGiveUp.Timeout, HostPrepositionSettings.DefaultRetryInterval, TimeSpan.FromDays(HostPickupWaitRetentionDays))
             : throw new ArgumentOutOfRangeException(nameof(HostPickupWaitRetentionDays), HostPickupWaitRetentionDays, $"{HostPickupWaitRetentionDaysKey} は1以上にしてください。");
 
+    /// <summary>コネクテッドで、頼みを待たせる期限（頼みを受けた時刻から数える。過ぎたら、スタンダードと同じに運ぶ）。</summary>
+    public TimeoutSetting HostHoldLimit { get; init; } = TimeoutSetting.HostHoldLimit(null);
+
+    /// <summary>頼みを待たせる決めごと（待たせる期限）。</summary>
+    public HostHoldSettings HostHold => new(HostHoldLimit.Timeout);
+
     /// <summary>消耗品のこれまでの動きを残す日数の既定値（1年）。</summary>
     public const int DefaultHistoryRetentionDays = 365;
 
@@ -129,6 +135,7 @@ internal sealed record FlowHubSettings(
             HostReportRetry = TimeoutSetting.HostReportRetry(configuration[TimeoutSetting.HostReportRetryKey]),
             HostCheck = TimeoutSetting.HostCheck(configuration[TimeoutSetting.HostCheckKey]),
             HostPrepositionGiveUp = TimeoutSetting.HostPrepositionGiveUp(configuration[TimeoutSetting.HostPrepositionGiveUpKey]),
+            HostHoldLimit = TimeoutSetting.HostHoldLimit(configuration[TimeoutSetting.HostHoldLimitKey]),
             HostPickupWaitRetentionDays = configuration.GetValue(HostPickupWaitRetentionDaysKey, HostPrepositionSettings.DefaultPickupWaitRetentionDays),
             HostConnection = HostConnectionSetting.Read(configuration[HostConnectionSetting.HostUrlKey], configuration[HostConnectionSetting.ApiKeyKey]),
         };

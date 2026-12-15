@@ -1921,7 +1921,7 @@ flowchart TB
 
 上位との連携（`FlowHub.HostLink`）に、ワークのコネクテッドの **「知らせを受けて待たせる」のサーバー側** を作りました（作業計画の M2d-1）。スタンダードの動き（上位の頼みで運ぶ、報告、窓口、キー、URL、画面の出し分け）に上乗せします。**先回り** のサーバー側も作りました（M2d-2。下の「先回りで作ったもの」）。**画面（M2d-3）も作りました**（2026-12-15。下の「見える化の画面で作ったもの」）。
 
-- **設定**：`HostLink:WorkMode=Connected` を選べます（消耗品の `Connected` は、今までどおり起動を止めます）。「知らせを受けて待たせる」で足した設定のキーはありません（先回りの設定は、下の「先回りで作ったもの」）。
+- **設定**：`HostLink:WorkMode=Connected` を選べます（消耗品の `Connected` は、今までどおり起動を止めます）。「知らせを受けて待たせる」の設定のキーは、待たせる期限の `HostLink:HoldLimit`（既定 30分。2026-12-15 に足しました。上の「待たせる期限」）です（先回りの設定は、下の「先回りで作ったもの」）。
 - **コードでの名前**
   - 装置とローダーの知らせを受ける口は `IHostEquipmentSignals`（装置の「受け入れできる」`ReportDeviceAcceptingAsync`、「加工が終わった」`ReportProcessingFinishedAsync`、ローダーの「出庫を受け入れできる」`ReportLoaderAcceptingAsync`、「入庫した」`ReportEnteredAsync`、「取り出された」`ReportTakenOutAsync`）。結果は `HostSignalResult`。上位との連携の窓口（`HostWorkLinkService`）が実装します。
   - 知らせの覚えは `HostEquipmentBook`（知らせを受けたことのある相手 `HostHeardEquipment`、まだ使っていない「受け入れできる」の知らせ `HostAcceptance`）。
@@ -1929,7 +1929,8 @@ flowchart TB
   - 受けた頼みの、配車への頼み方は `HostDispatch`（待たせている `Held`、配車へ頼んだ `Requested`、頼まないまま終わった `NeverRequested`）。
   - 待っているわけ（`HostWaitingReason`）に、搬送先の装置が受け入れできない `DestinationNotAccepting`、搬送元の装置の加工が終わっていない `SourceNotFinished` を足しました（上位への答え・報告・問い合わせでは `destinationNotAccepting`・`sourceNotFinished`。[host-protocol.md](host-protocol.md)）。
   - 見える化に出す形は `HostEquipmentWatch`（装置ごとの `HostDeviceWatch`、ローダーごとの `HostLoaderWatch`）。装置の様子 `HostDeviceCondition` は、知らせをまだ一度も受けていない `HostDeviceNeverHeard` か、受けたことがある `HostDeviceHeard`（受け入れできるか、加工中のワーク、加工が終わって取りに来るのを待っているワーク）。
-  - 待たせたこと・待たせていた頼みを配車へ頼んだことのイベントは `HostTransportHeldBack`・`HostTransportReleased`（判断のわけを添える。組み立てがログに残す）。
+  - 待たせたこと・待たせていた頼みを配車へ頼んだことのイベントは `HostTransportHeldBack`・`HostTransportReleased`（判断のわけを添える。組み立てがログに残す）。`HostTransportReleased` には、配車へ頼むことにしたもと `HostReleaseBasis`（待っていた知らせが来た `SignalsReady`、待たせる期限を過ぎた `HoldLimitPassed`）を添えます。
+  - 頼みを待たせる決めごとは `HostHoldSettings`（待たせる期限 `HoldLimit`）。期限を過ぎて運ぶことの警報は `HostAlarm.HoldLimitPassed`（上位への報告では `holdLimitPassed`）。
   - 画面の口は、SignalR の `workWatch`（組み立ての `WorkWatchSnapshot`）。
 - **知らせの流れ**：組み立ては、装置とローダーの知らせを、ワークの記録へ渡さず（`WorkSignalsLeftToHost`）、上位との連携へ渡します。スタンダードでは受けずに捨て、コネクテッドでは受けるだけ受けて覚えます。**知らせだけでは物を運ばず、ワークの記録と所在も変えません。装置には指示を出しません**（加工のリクエストは出しません）。
 - **装置の様子の変わり方**（インテグレーテッドの決まりに合わせました）
@@ -1942,6 +1943,9 @@ flowchart TB
   - 待たせた頼みは、受けたと答えて（待っているわけを添える）、配車へ頼みません。ワークは搬送元に置いたままです（知らない ID の記録は、上位が言うとおりに作ります）。待っているわけは、上位へ報告し、問い合わせ（搬送の一覧）にも出します。
   - 知らせを受けるたび（重なった知らせでも）と、押さえていた知らせが空いたときに、待たせている頼みを見直し、待っていた知らせが来た頼みを配車へ頼みます。
   - 知らせを一度も受けていない装置と、ローダーについては、待たせません。
+  - **待たせる期限を過ぎたら**（2026-12-15 に決定。判断は `HostHoldRules.Decide`。期限の時刻には、タイマーが見直します）：頼みを受けた時刻 ＋ 期限（`HostLink:HoldLimit`）になったら、知らせを待たずに、配車へ頼みます。上位へは、警報（`holdLimitPassed`。コマンド ID と、待っていた知らせを文に入れる）を報告し、続けて、待ちが解けたときと同じ進み具合（「受けた」。運転が停止なら「待っている（運転が停止）」）を報告します。画面には、メッセージ「待たせる期限を過ぎたので、装置の知らせを待たずに運びます」を出し、わけはログにも残します。
+    - 期限で運ぶ搬送は、搬送先の「受け入れできる」の知らせが空いていれば押さえ、なければ（まだ知らせていない、ほかの搬送が押さえている）**押さえずに** 運びます。押さえていない搬送が降ろし終えたとき・運ばずに終わったときの知らせの覚えの扱いは、知らせより前に頼んだ搬送と同じです（降ろし終えたら、だれも押さえていない知らせがあれば使い切る。運ばずに終わっても、ほかの搬送が押さえた知らせは手放さない）。搬送元の「加工が終わった」の覚えは、積んで装置を離れたら外します（今までどおり）。
+    - 再起動で、待たせていた頼みを「中断した」にする決まりは、変わりません（期限にかかわらず）。
 - **ローダーの知らせ**（入庫した、取り出された、出庫を受け入れできる）は、覚えて見える化に使うだけです。ワークの記録を作るのは上位の頼み、外すのは上位の「外へ出た」の知らせです。
 - **再起動**：知らせの覚えは DB（スキーマ `hostlink` の `heard_equipment`・`signaled_works`）に残して戻します。待たせていた頼みは、スタンダードの決まりと同じく「中断した」と報告して終わりにします。
 - **仮の相手**：仮の装置（`WorkEquipmentSimulator`）は、コネクテッドでは、降ろし終えたら、上位が加工を頼んだものとして、加工の待ち時間（`Simulator:WorkProcessingDelay`）のあとに「加工が終わった」を知らせます（仮の上位は、装置に加工を頼まないため）。

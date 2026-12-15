@@ -44,6 +44,7 @@ public static class HostLinkDatabase
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
         HostPrepositionSettings prepositionSettings,
+        HostHoldSettings holdSettings,
         HostLinkMode workMode,
         CancellationToken cancellationToken)
     {
@@ -76,6 +77,7 @@ public static class HostLinkDatabase
             timeProvider,
             reportSettings,
             prepositionSettings,
+            holdSettings,
             workMode,
             cancellationToken).ConfigureAwait(false);
     }

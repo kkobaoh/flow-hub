@@ -400,4 +400,209 @@ public class HostWorkLinkConnectedTests
         Assert.Single(site.Dispatching.Orders);
         Assert.Empty(site.Link.HeldBack());
     }
+
+    // ---- 待たせる期限（頼みを受けた時刻から数える。過ぎたら、スタンダードと同じに運ぶ） ----
+
+    private static readonly TimeSpan HoldLimit = HostLinkSite.HoldSettings.HoldLimit;
+
+    /// <summary>FR0001 の「受け入れできる」を C-1（W-1）が押さえて運び、C-2（W-2）は、次の知らせを待っている。</summary>
+    private static async Task<HostLinkSite> OneCarriedOneHeldAsync()
+    {
+        var site = await ConnectedAsync();
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
+        Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token));
+        await site.SettleAsync(Token);
+        return site;
+    }
+
+    private static IReadOnlyList<HostTransportReleased> ReleasedOf(HostLinkSite site)
+    {
+        lock (site.Bus.Published)
+        {
+            return [.. site.Bus.Published.OfType<HostTransportReleased>()];
+        }
+    }
+
+    [Fact]
+    public async Task 待たせる期限を過ぎたら知らせを待たずに配車へ頼み上位へ警報と進み具合を報告してわけを知らせる()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+
+        // 期限の前は、待ち続ける
+        site.Time.Advance(HoldLimit - TimeSpan.FromSeconds(1));
+        await site.SettleAsync(Token);
+        Assert.Single(site.Dispatching.Orders);
+        Assert.Single(site.Link.HeldBack());
+
+        // 期限ちょうど：スタンダードと同じに、配車へ頼む
+        site.Time.Advance(TimeSpan.FromSeconds(1));
+        await site.SettleAsync(Token);
+
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Equal("device:FR0001", site.Dispatching.Orders[1].Order.DestinationEndpoint);
+        Assert.Empty(site.Link.HeldBack());
+        Assert.Equal(
+            [Progress(C2, HostTransportProgress.Accepted), Progress(C2, HostTransportProgress.Waiting, HostWaitingReason.DestinationNotAccepting), Progress(C2, HostTransportProgress.Accepted)],
+            ProgressOf(site, C2));
+        var alarm = Assert.Single(site.Delivered.OfType<HostAlarmReport>());
+        Assert.Equal(HostAlarm.HoldLimitPassed, alarm.Alarm);
+        Assert.Contains("C-2", alarm.Detail, StringComparison.Ordinal);
+        Assert.Contains("FR0001", alarm.Detail, StringComparison.Ordinal);
+
+        // 警報は、待ちが解けた進み具合より先に届く
+        var contents = site.Delivered.ToList();
+        Assert.True(contents.IndexOf(alarm) < contents.LastIndexOf(Progress(C2, HostTransportProgress.Accepted)));
+
+        // 判断のわけ（期限を過ぎた）を、イベントで知らせる（組み立てが、ログと画面のメッセージに出す）
+        var released = Assert.Single(ReleasedOf(site));
+        Assert.Equal((C2, W2, HostReleaseBasis.HoldLimitPassed), (released.Command, released.Work, released.Basis));
+        Assert.Contains("期限", released.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 知らせが来て運ぶことにした頼みは知らせで運んだと知らせ警報は報告しない()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
+
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
+        await site.SettleAsync(Token);
+
+        Assert.Equal(HostReleaseBasis.SignalsReady, Assert.Single(ReleasedOf(site)).Basis);
+        Assert.Empty(site.Delivered.OfType<HostAlarmReport>());
+
+        // 期限の時刻が来ても、もう運んでいるので、何も起きない（古いタイマーが鳴っても崩れない）
+        site.Time.Advance(HoldLimit);
+        await site.SettleAsync(Token);
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Empty(site.Delivered.OfType<HostAlarmReport>());
+    }
+
+    [Fact]
+    public async Task 期限の前に取りやめた頼みは期限が来ても運ばない()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        Assert.Equal(HostCancelResult.Canceled, await site.Link.CancelAsync(C2, Token));
+
+        site.Time.Advance(HoldLimit + TimeSpan.FromMinutes(1));
+        await site.SettleAsync(Token);
+
+        Assert.Single(site.Dispatching.Orders);
+        Assert.Empty(site.Delivered.OfType<HostAlarmReport>());
+        Assert.Empty(ReleasedOf(site));
+    }
+
+    [Fact]
+    public async Task 期限はそれぞれの頼みを受けた時刻から数え先に受けた頼みから運ぶ()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        site.Time.Advance(TimeSpan.FromMinutes(10));
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C3, W9), Token)); // 10 分あとに受けた
+        await site.SettleAsync(Token);
+
+        site.Time.Advance(HoldLimit - TimeSpan.FromMinutes(10)); // C-2 の期限
+        await site.SettleAsync(Token);
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Equal(C3, Assert.Single(site.Link.HeldBack()).Command);
+
+        site.Time.Advance(TimeSpan.FromMinutes(10)); // C-3 の期限
+        await site.SettleAsync(Token);
+        Assert.Equal(3, site.Dispatching.Orders.Count);
+        Assert.Empty(site.Link.HeldBack());
+        Assert.Equal([C2, C3], ReleasedOf(site).Select(r => r.Command));
+    }
+
+    [Fact]
+    public async Task 期限で運んだ搬送は知らせを押さえず降ろし終えたらだれも押さえていない知らせを使い切る()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        site.Time.Advance(HoldLimit);
+        await site.SettleAsync(Token);
+        var overdue = site.Dispatching.Orders[1].Id; // 期限で運んだ C-2 の搬送
+
+        // C-1 が降ろし終えた：C-1 が押さえていた知らせを使い切る
+        await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
+        Assert.Equal(HostDeviceCondition.Heard(false, [W1], []), ConditionOf(site, Fr1));
+
+        // 装置が、また「受け入れできる」と知らせた（だれも押さえていない）。期限で運んだ C-2 が降ろし終えたら、その知らせを使い切る
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
+        await CarryAsync(site, overdue, W2, "loader:LD0001", "device:FR0001");
+
+        Assert.Equal(HostDeviceCondition.Heard(false, [W1, W2], []), ConditionOf(site, Fr1));
+    }
+
+    [Fact]
+    public async Task 期限で運んだ搬送が運ばずに終わってもほかの搬送が押さえた知らせは手放さない()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        site.Time.Advance(HoldLimit);
+        await site.SettleAsync(Token);
+        var overdue = site.Dispatching.Orders[1].Id;
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C3, W9), Token)); // 次の知らせを待つ
+
+        await site.PublishAsync(new TransportCanceled(site.Metadata(overdue), overdue, HostLinkTransports.WorkRequester, Agv1, Loaded: false), Token);
+
+        // 知らせは、C-1 が押さえたまま。C-3 は、待ち続ける
+        Assert.Equal(C3, Assert.Single(site.Link.HeldBack()).Command);
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+    }
+
+    [Fact]
+    public async Task 運転が停止のあいだに期限を過ぎたら配車へ頼んで停止で待っていると報告する()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        site.Dispatching.IsRunning = false;
+
+        site.Time.Advance(HoldLimit);
+        await site.SettleAsync(Token);
+
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Equal(Progress(C2, HostTransportProgress.Waiting, HostWaitingReason.OperationStopped), ProgressOf(site, C2)[^1]);
+        Assert.Equal(HostAlarm.HoldLimitPassed, Assert.Single(site.Delivered.OfType<HostAlarmReport>()).Alarm);
+    }
+
+    [Fact]
+    public async Task 期限を過ぎた頼みを配車へ頼めなければ待たせたままにして失敗を伝え次の見直しでやり直す()
+    {
+        using var site = await OneCarriedOneHeldAsync();
+        List<string> failures = [];
+        site.Link.AttachTimerFailures((work, _) =>
+        {
+            failures.Add(work);
+            return Task.CompletedTask;
+        });
+        site.Dispatching.FailRequests = true;
+
+        site.Time.Advance(HoldLimit);
+        await site.SettleAsync(Token);
+
+        Assert.Single(site.Link.HeldBack()); // 待たせたまま
+        Assert.Single(failures);
+        Assert.Empty(site.Delivered.OfType<HostAlarmReport>()); // 運んでいないので、まだ報告しない
+
+        site.Dispatching.FailRequests = false;
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportLoaderAcceptingAsync(Ld1, Token)); // 次の見直し（どの知らせでも）
+        await site.SettleAsync(Token);
+
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Empty(site.Link.HeldBack());
+        Assert.Equal(HostAlarm.HoldLimitPassed, Assert.Single(site.Delivered.OfType<HostAlarmReport>()).Alarm);
+    }
+
+    [Fact]
+    public async Task 再起動で待たせていた頼みは期限にかかわらず中断したと報告して終わりにする()
+    {
+        var before = await OneCarriedOneHeldAsync();
+        before.Time.Advance(HoldLimit - TimeSpan.FromMinutes(1));
+        before.Dispose();
+
+        using var site = await HostLinkSite.RestartAsync(before, Token);
+        site.Time.Advance(TimeSpan.FromMinutes(5));
+        await site.SettleAsync(Token);
+
+        Assert.Equal(Progress(C2, HostTransportProgress.Interrupted), ProgressOf(site, C2)[^1]);
+        Assert.Empty(site.Dispatching.Orders); // 再起動のあとは、運ばない
+        Assert.Empty(site.Delivered.OfType<HostAlarmReport>());
+    }
 }

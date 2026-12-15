@@ -379,7 +379,7 @@ classDiagram
 - ログだけに残すものは `…Logger` です（`AgvDetouredLogger`、`PlanningDecidedLogger`、`WorkTransportRequestedLogger`。選んだ理由を残す）。
 - `AgvAutoRegisteredNotifier` だけは、知らせたあとに AGV の登録の様子を読み直します（`FleetCatalog.ReloadAsync`）。
 - 購読者は、状態を変えず、別のイベントも出しません。画面へ送るのは、イベントを届け終えたあとの後始末です。
-- 上位との連携のイベント（報告を捨てた `HostReportsDropped`、上位へ送れなくなった・送れるようになった `HostConnectionChanged`）の購読は、同じファイルの `ApiSubscriptions.RegisterHostLink` に書いてあります（上位と連携するときだけ、イベントが出ます）。コネクテッドの、頼みを待たせた `HostTransportHeldBack` と、待たせていた頼みを配車へ頼んだ `HostTransportReleased` は、判断のわけをログにだけ残します（`HostTransportHeldBackLogger`・`HostTransportReleasedLogger`。待っているわけは、上位への報告と、画面の `workWatch` に出ます）。コネクテッドの、先回りの判断をした `HostPrepositionChanged`（見積もった、寄せ始めた、寄せられずに待っている、やめた）も、判断のわけをログにだけ残します（`HostPrepositionChangedLogger`。寄せている AGV と、加工が終わる見込みは、画面の `workWatch` に出ます）。先回りを見直すタイマーの処理が失敗したら、交通整理や配車のタイマーと同じく、ログと画面で知らせます（`WorkHostLinkPart.AttachTimerFailures`）。
+- 上位との連携のイベント（報告を捨てた `HostReportsDropped`、上位へ送れなくなった・送れるようになった `HostConnectionChanged`）の購読は、同じファイルの `ApiSubscriptions.RegisterHostLink` に書いてあります（上位と連携するときだけ、イベントが出ます）。コネクテッドの、頼みを待たせた `HostTransportHeldBack` と、待たせていた頼みを配車へ頼んだ `HostTransportReleased` は、判断のわけをログに残します（`HostTransportHeldBackLogger`・`HostTransportReleasedNotifier`。待っているわけは、上位への報告と、画面の `workWatch` に出ます）。待たせる期限（`HostLink:HoldLimit`）を過ぎて、知らせを待たずに配車へ頼んだとき（`HostReleaseBasis.HoldLimitPassed`）だけは、ふつうでない動きなので、`HostTransportReleasedNotifier` が、画面のメッセージ「待たせる期限を過ぎたので、装置の知らせを待たずに運びます」も出します（搬送の閲覧の人へ。2026-12-15）。コネクテッドの、先回りの判断をした `HostPrepositionChanged`（見積もった、寄せ始めた、寄せられずに待っている、やめた）も、判断のわけをログにだけ残します（`HostPrepositionChangedLogger`。寄せている AGV と、加工が終わる見込みは、画面の `workWatch` に出ます）。先回りを見直すタイマーの処理が失敗したら、交通整理や配車のタイマーと同じく、ログと画面で知らせます（`WorkHostLinkPart.AttachTimerFailures`）。
 - イベントを足したら、公開する側のコンテキストの Contracts にイベントを足し、`Subscribers/` のそのコンテキストのファイルに購読者のクラスを、`Register` に1行を足し、`tests/FlowHub.Api.Tests/WarningSubscriptionsTests.cs` にテストを足します。
 
 ## 仮の相手（本物の通信ができるまで）
@@ -428,6 +428,7 @@ classDiagram
 | `HostLink:ReportRetryAfter` | 上位へ届かなかった報告を、送り直すまでの間隔（上位の返事を待つ時間は `External:CallTimeout`） | 10秒 |
 | `HostLink:CheckInterval` | 送る報告がないあいだ、中身のない確かめを上位へ送る間隔（届いたかで、上位との通信が切れているかを決める） | 30秒 |
 | `HostLink:PrepositionGiveUpAfter` | ワークのコネクテッドの先回りで、加工が終わる見込みの時刻を過ぎてから、その装置から積む頼みが来ないまま、先回りをやめるまでの時間。0 以下か読めない値なら、既定で動き、起動のときにログと画面で知らせる（コネクテッドのときだけ） | 5分 |
+| `HostLink:HoldLimit` | ワークのコネクテッドで、装置の知らせを待たせている頼みの期限（頼みを受けた時刻から数える）。過ぎたら、知らせを待たずに、スタンダードと同じに運び、画面のメッセージ（`HostTransportReleasedNotifier`）と上位への警報で知らせる。0 以下か読めない値なら、既定で動き、起動のときにログと画面で知らせる（コネクテッドのときだけ） | 30分 |
 | `HostLink:PickupWaitRetentionDays` | ワークのコネクテッドで、装置から取りに来るまで待った時間の記録を残す日数。1 より小さければ、ワークが上位と連携するモードのときに、起動を止める | 365日 |
 | `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。上位と連携するモードで、ないか読めなければ、起動を止める（仮の上位を使うときを除く） | なし |
 | `HostLink:ApiKey` | 上位からの窓口（`/host/…`）を守るキー。上位は、ヘッダー `X-FlowHub-Key` に付ける。上位と連携するモードで、なければ、起動を止める（仮の上位を使うときを除く）。なければ、窓口はすべて 401。ログには出さない | なし |

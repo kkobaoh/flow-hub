@@ -119,6 +119,7 @@ POST /host/works/transports
 - **コネクテッド**（`HostLink:WorkMode=Connected`）では、このシステムも、装置とローダーの知らせを受けるだけ受けます。搬送先の装置が「受け入れできる」と知らせていない頼みと、搬送元の装置から「加工が終わった」がまだ来ていない頼みは、受け付けて、**積まずに待たせます**（`waiting` が `destinationNotAccepting`、`sourceNotFinished`。ワークは搬送元に置いたまま）。知らせが来たら運びます。知らせを一度も送ってこない装置と、ローダーについては、待たせません（スタンダードと同じ）。
   - 両方に当たるときは、`sourceNotFinished` を先に答えます。運転状態が停止でも、この2つを先に答えます。
   - 待っているあいだの頼みも、取りやめられます（結果は `canceled`）。
+  - **待たせる時間には、期限があります**（`HostLink:HoldLimit`。既定 30分。**頼みを受けた時刻から** 数えます。2026-12-15 に決定）。期限を過ぎても知らせが来なければ、知らせを待たずに、**スタンダードと同じに運びます**（受け渡しの許可を装置が出さなければ、そこで待ちます）。このとき、警報 `holdLimitPassed` を報告し、続けて、待ちが解けたときと同じ進み具合（`accepted`。運転状態が停止なら `waiting` の `operationStopped`）を報告します。
 
 #### 待っているわけ（`waiting`）
 
@@ -316,7 +317,7 @@ POST {HostLink:HostUrl}
 
 | `progress` | 進み具合 |
 |---|---|
-| `accepted` | 受けた。コネクテッドで、装置の知らせを待っていた頼み（`destinationNotAccepting`、`sourceNotFinished`）の **待ちが解けて運びはじめるとき** にも、もう一度送る（そのとき運転状態が停止なら、代わりに `waiting` の `operationStopped` を送る） |
+| `accepted` | 受けた。コネクテッドで、装置の知らせを待っていた頼み（`destinationNotAccepting`、`sourceNotFinished`）の **待ちが解けて運びはじめるとき**（知らせが来た、または、待たせる期限を過ぎた）にも、もう一度送る（そのとき運転状態が停止なら、代わりに `waiting` の `operationStopped` を送る）。期限を過ぎて運ぶときは、その前に、警報 `holdLimitPassed` を送る |
 | `waiting` | 待っている（`waiting` に、わけを添える。値は、頼みの答えの「待っているわけ」と同じ）。待っているわけが変わったら、新しいわけで、もう一度送る |
 | `agvAssigned` | AGV を割り当てた（AGV の ID は添えない。急ぎの搬送への付け替えで AGV を外されても、報告しない） |
 | `loaded` | 積んだ |
@@ -338,6 +339,7 @@ POST {HostLink:HostUrl}
 | `agvError` | AGV が「異常」になった（位置リセットが必要） |
 | `agvEmergencyStopped` | AGV が緊急停止中になった |
 | `agvContactLost` | AGV との通信が切れているおそれがある |
+| `holdLimitPassed` | コネクテッドだけ。装置の知らせを待たせていた頼みが、待たせる期限（`HostLink:HoldLimit`）を過ぎたので、知らせを待たずに、スタンダードと同じに運ぶ。`detail` に、コマンド ID と、待っていた知らせを入れる（別の項目にはしていない） |
 
 - 警報は、起きたときに1回報告します。消えたことは報告しません（今の様子は、AGV の一覧の問い合わせで答えます）。
 
@@ -367,6 +369,7 @@ POST {HostLink:HostUrl}
 | `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔 | 10秒 |
 | `HostLink:CheckInterval` | 送る報告がないあいだ、確かめを送る間隔。0 以下か読めない値なら、既定で動き、起動したときにログと画面で知らせる | 30秒 |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数） | 10,000 |
+| `HostLink:HoldLimit` | コネクテッドで、装置の知らせを待たせる期限（頼みを受けた時刻から数える）。過ぎたら、知らせを待たずに運び、警報 `holdLimitPassed` を報告する。0 以下か読めない値なら、既定で動き、起動したときにログと画面で知らせる | 30分 |
 | `External:CallTimeout` | 上位の返事を待つ時間（外部との通信の決まりと同じ） | 10秒 |
 | `Simulator:UseHost` | 上位の代わりに、プロセスの中の仮の上位（`FlowHub.Simulator` の `HostSimulator`）へ報告を送る（開発用）。`true` なら、上位の URL は使わず、キーもなくてよい | `false` |
 

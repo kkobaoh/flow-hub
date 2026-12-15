@@ -84,6 +84,9 @@ internal sealed class HostLinkSite : IDisposable
     /// <summary>先回りの決めごと（5 分過ぎたらやめる、10 秒ごとに見直す、待った時間の記録は 30 日残す）。</summary>
     public static HostPrepositionSettings PrepositionSettings { get; } = new(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(10), TimeSpan.FromDays(30));
 
+    /// <summary>頼みを待たせる決めごと（待たせる期限は、頼みを受けてから 30 分）。</summary>
+    public static HostHoldSettings HoldSettings { get; } = new(TimeSpan.FromMinutes(30));
+
     /// <summary>ワークの搬送のモード（スタンダードかコネクテッド）。</summary>
     public HostLinkMode Mode { get; }
 
@@ -122,7 +125,7 @@ internal sealed class HostLinkSite : IDisposable
     private async Task OpenLinkAsync(CancellationToken cancellationToken)
     {
         var book = new HostReportBook(Reports, Sink, Bus, Time, ReportSettings);
-        Link = new HostWorkLinkService(Commands, Heard, Processes, book, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, Mode);
+        Link = new HostWorkLinkService(Commands, Heard, Processes, book, Ledger, Settings, Equipment, Dispatching, Approaches, Agvs, Bus, Time, PrepositionSettings, HoldSettings, Mode);
         HostLinkSubscriptions.Register(_subscriptions, Link);
         await Link.LoadAsync(cancellationToken);
     }

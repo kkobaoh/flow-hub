@@ -20,6 +20,9 @@ public class HostHoldRulesTests
     private static readonly WorkId W2 = new("W-2");
     private static readonly DateTimeOffset Now = new(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
 
+    /// <summary>待たせる期限（頼みを受けた時刻から 30 分）。</summary>
+    private static readonly TimeSpan Limit = TimeSpan.FromMinutes(30);
+
     private static WorkAcceptor Loader => WorkAcceptor.Loader(Ld1);
 
     private static WorkAcceptor Device(DeviceSerialNumber device) => WorkAcceptor.Device(device);
@@ -121,7 +124,7 @@ public class HostHoldRulesTests
     [Fact]
     public void 知らせを一度も受けていない装置へは待たせずに運ぶ()
     {
-        var decisions = HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1)), Held("C-2", W2, Device(Dc1), Loader)], HostEquipmentBook.Empty, []);
+        var decisions = HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1)), Held("C-2", W2, Device(Dc1), Loader)], HostEquipmentBook.Empty, [], Now, Limit);
 
         Assert.Equal([("C-1", "release"), ("C-2", "release")], Summary(decisions));
     }
@@ -131,11 +134,11 @@ public class HostHoldRulesTests
     {
         var command = Held("C-1", W1, Loader, Device(Fr1));
 
-        Assert.Equal([("C-1", "DestinationNotAccepting")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false)), [])));
-        Assert.Equal([("C-1", "release+acceptance")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [])));
+        Assert.Equal([("C-1", "DestinationNotAccepting")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false)), [], Now, Limit)));
+        Assert.Equal([("C-1", "release+acceptance")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [], Now, Limit)));
 
         // 知らせは、もう運ぶ途中の搬送が押さえている：次の知らせを待つ
-        Assert.Equal([("C-1", "DestinationNotAccepting")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [Device(Fr1)])));
+        Assert.Equal([("C-1", "DestinationNotAccepting")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [Device(Fr1)], Now, Limit)));
     }
 
     [Fact]
@@ -143,9 +146,9 @@ public class HostHoldRulesTests
     {
         var command = Held("C-1", W1, Device(Fr1), Loader);
 
-        Assert.Equal([("C-1", "SourceNotFinished")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [])));
-        Assert.Equal([("C-1", "SourceNotFinished")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false, W2)), []))); // ほかのワークの知らせ
-        Assert.Equal([("C-1", "release")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false, W1)), [])));
+        Assert.Equal([("C-1", "SourceNotFinished")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [], Now, Limit)));
+        Assert.Equal([("C-1", "SourceNotFinished")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false, W2)), [], Now, Limit))); // ほかのワークの知らせ
+        Assert.Equal([("C-1", "release")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false, W1)), [], Now, Limit)));
     }
 
     [Fact]
@@ -153,7 +156,7 @@ public class HostHoldRulesTests
     {
         var book = Book(Heard(Loader, accepting: false));
 
-        var decisions = HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1)), Held("C-2", W2, Device(Dc1), Loader)], book, []);
+        var decisions = HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1)), Held("C-2", W2, Device(Dc1), Loader)], book, [], Now, Limit);
 
         Assert.Equal([("C-1", "release"), ("C-2", "release")], Summary(decisions));
     }
@@ -165,7 +168,7 @@ public class HostHoldRulesTests
         var other = Held("C-2", W2, Loader, Device(Dc1), acceptedAt: Now.AddMinutes(1));
         var book = Book(Heard(Device(Fr1), accepting: false), Heard(Device(Dc1), accepting: true));
 
-        var decisions = HostHoldRules.Decide([both, other], book, []);
+        var decisions = HostHoldRules.Decide([both, other], book, [], Now, Limit);
 
         // C-1 は加工が終わるのを待つので、DC0001 の知らせは、あとから来た C-2 が使う
         Assert.Equal([("C-1", "SourceNotFinished"), ("C-2", "release+acceptance")], Summary(decisions));
@@ -180,8 +183,8 @@ public class HostHoldRulesTests
         var sameAsEarly = Held("C-4", W1, Loader, Device(Fr1), neededBy: Now.AddMinutes(10), acceptedAt: Now.AddMinutes(3));
         var book = Book(Heard(Device(Fr1), accepting: true));
 
-        var all = HostHoldRules.Decide([late, early, ranked, sameAsEarly], book, []);
-        var unranked = HostHoldRules.Decide([late, sameAsEarly, early], book, []);
+        var all = HostHoldRules.Decide([late, early, ranked, sameAsEarly], book, [], Now, Limit);
+        var unranked = HostHoldRules.Decide([late, sameAsEarly, early], book, [], Now, Limit);
 
         Assert.Equal(
             [("C-3", "release+acceptance"), ("C-2", "DestinationNotAccepting"), ("C-4", "DestinationNotAccepting"), ("C-1", "DestinationNotAccepting")],
@@ -194,7 +197,7 @@ public class HostHoldRulesTests
     {
         var book = Book(Heard(Device(Fr1), accepting: false), Heard(Device(Dc1), accepting: true));
 
-        var decisions = HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1)), Held("C-2", W2, Loader, Device(Dc1))], book, []);
+        var decisions = HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1)), Held("C-2", W2, Loader, Device(Dc1))], book, [], Now, Limit);
 
         Assert.All(decisions, d => Assert.False(string.IsNullOrWhiteSpace(d.Why)));
         Assert.Contains("FR0001", decisions[0].Why, StringComparison.Ordinal);
@@ -206,7 +209,94 @@ public class HostHoldRulesTests
     {
         var requested = Held("C-1", W1, Loader, Device(Fr1)).Requested(new TransportId(1), holdsAcceptance: false);
 
-        Assert.Throws<ArgumentException>(() => HostHoldRules.Decide([requested], HostEquipmentBook.Empty, []));
+        Assert.Throws<ArgumentException>(() => HostHoldRules.Decide([requested], HostEquipmentBook.Empty, [], Now, Limit));
+    }
+
+    // ---- 待たせる期限（頼みを受けた時刻から数える。過ぎたら、スタンダードと同じに運ぶ） ----
+
+    private static (string Command, string Decision, HostReleaseBasis? Basis)[] SummaryWithBasis(IEnumerable<HostHoldDecision> decisions) =>
+    [
+        .. decisions.Select(d => (d.Command.Request.Command.Value, d switch
+        {
+            HostHoldDecision.Release { TakesAcceptance: true } => "release+acceptance",
+            HostHoldDecision.Release => "release",
+            HostHoldDecision.Wait { Reason: var reason } => reason.ToString(),
+            _ => throw new InvalidOperationException(),
+        }, d is HostHoldDecision.Release { Basis: var basis } ? basis : (HostReleaseBasis?)null)),
+    ];
+
+    [Fact]
+    public void 搬送先の知らせを待つ頼みは期限の前は待ち期限ちょうどから知らせを押さえずに運ぶ()
+    {
+        var command = Held("C-1", W1, Loader, Device(Fr1), acceptedAt: Now);
+        var book = Book(Heard(Device(Fr1), accepting: false));
+
+        var before = HostHoldRules.Decide([command], book, [], Now + Limit - TimeSpan.FromSeconds(1), Limit);
+        var at = HostHoldRules.Decide([command], book, [], Now + Limit, Limit);
+
+        Assert.Equal([("C-1", "DestinationNotAccepting", null)], SummaryWithBasis(before));
+        Assert.Equal([("C-1", "release", HostReleaseBasis.HoldLimitPassed)], SummaryWithBasis(at));
+        Assert.Contains("期限", at[0].Why, StringComparison.Ordinal);
+        Assert.Contains("FR0001", at[0].Why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 搬送元の加工の終わりを待つ頼みも期限を過ぎたら運び搬送先の知らせが空いていれば押さえる()
+    {
+        var toLoader = Held("C-1", W1, Device(Fr1), Loader, acceptedAt: Now);
+        var toDevice = Held("C-2", W2, Device(Fr1), Device(Dc1), acceptedAt: Now);
+        var notFinished = Heard(Device(Fr1), accepting: false);
+        var late = Now + Limit + TimeSpan.FromMinutes(1);
+
+        Assert.Equal([("C-1", "release", HostReleaseBasis.HoldLimitPassed)], SummaryWithBasis(HostHoldRules.Decide([toLoader], Book(notFinished), [], late, Limit)));
+        Assert.Equal(
+            [("C-2", "release+acceptance", HostReleaseBasis.HoldLimitPassed)],
+            SummaryWithBasis(HostHoldRules.Decide([toDevice], Book(notFinished, Heard(Device(Dc1), accepting: true)), [], late, Limit)));
+        Assert.Equal(
+            [("C-2", "release", HostReleaseBasis.HoldLimitPassed)],
+            SummaryWithBasis(HostHoldRules.Decide([toDevice], Book(notFinished, Heard(Device(Dc1), accepting: false)), [], late, Limit)));
+    }
+
+    [Fact]
+    public void 期限を過ぎた頼みはほかの搬送が押さえた知らせを使わずに運び期限の前の頼みは待ち続ける()
+    {
+        // どちらも FR0001 へ。知らせは、運ぶ途中の搬送が押さえている。C-1 は期限を過ぎ、C-2 はまだ
+        var overdue = Held("C-1", W1, Loader, Device(Fr1), acceptedAt: Now - Limit);
+        var fresh = Held("C-2", W2, Loader, Device(Fr1), acceptedAt: Now);
+        var book = Book(Heard(Device(Fr1), accepting: true));
+
+        var decisions = HostHoldRules.Decide([fresh, overdue], book, [Device(Fr1)], Now, Limit);
+
+        Assert.Equal(
+            [("C-1", "release", HostReleaseBasis.HoldLimitPassed), ("C-2", "DestinationNotAccepting", null)],
+            SummaryWithBasis(decisions));
+    }
+
+    [Fact]
+    public void 知らせが来て運ぶ頼みは期限を過ぎていても知らせで運ぶ()
+    {
+        var command = Held("C-1", W1, Loader, Device(Fr1), acceptedAt: Now - Limit);
+
+        var decisions = HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [], Now, Limit);
+
+        Assert.Equal([("C-1", "release+acceptance", HostReleaseBasis.SignalsReady)], SummaryWithBasis(decisions));
+    }
+
+    [Fact]
+    public void 次に期限が来る時刻は待たせている頼みのうち一番早く受けたものの期限で待たせていなければない()
+    {
+        var first = Held("C-1", W1, Loader, Device(Fr1), acceptedAt: Now.AddMinutes(5));
+        var second = Held("C-2", W2, Loader, Device(Fr1), acceptedAt: Now.AddMinutes(2));
+
+        Assert.Equal(Now.AddMinutes(2) + Limit, HostHoldRules.NextDeadline([first, second], Limit, Now));
+        Assert.Equal(Now.AddMinutes(2) + Limit, HostHoldRules.NextDeadline([first, second], Limit, Now.AddMinutes(2) + Limit - TimeSpan.FromSeconds(1)));
+
+        // もう来た期限（ちょうども）は数えない（その頼みは、次の見直しでやり直す。過ぎた時刻にタイマーを掛け直し続けない）
+        Assert.Equal(Now.AddMinutes(5) + Limit, HostHoldRules.NextDeadline([first, second], Limit, Now.AddMinutes(2) + Limit));
+        Assert.Null(HostHoldRules.NextDeadline([first, second], Limit, Now.AddMinutes(5) + Limit));
+        Assert.Null(HostHoldRules.NextDeadline([], Limit, Now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HostHoldRules.NextDeadline([first], TimeSpan.Zero, Now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HostHoldRules.Decide([first], HostEquipmentBook.Empty, [], Now, TimeSpan.Zero));
     }
 
     // ---- 頼みの、配車への頼み方の移り変わり ----

@@ -189,6 +189,43 @@ public sealed record HostEquipmentWatch
 /// <param name="Detail">判断のわけ（どの装置の、どの知らせを待っているか）。</param>
 public sealed record HostTransportHeldBack(EventMetadata Metadata, HostCommandId Command, WorkId Work, HostWaitingReason Reason, string Detail) : IIntegrationEvent;
 
-/// <summary>待たせていた上位の頼みを、配車へ頼んだ（待っていた知らせが来た）。選んだわけをログに残すために知らせる。</summary>
+/// <summary>
+/// 待たせていた上位の頼みを、配車へ頼んだ（待っていた知らせが来た。または、待たせる期限を過ぎた）。選んだわけをログに残すために知らせる。
+/// 期限を過ぎて運ぶときは、画面のメッセージでも知らせる（docs/domain.md「待たせる期限」）。
+/// </summary>
+/// <param name="Basis">配車へ頼むことにしたもと（知らせが来た、待たせる期限を過ぎた）。</param>
 /// <param name="Detail">選んだわけ。</param>
-public sealed record HostTransportReleased(EventMetadata Metadata, HostCommandId Command, WorkId Work, string Detail) : IIntegrationEvent;
+public sealed record HostTransportReleased(EventMetadata Metadata, HostCommandId Command, WorkId Work, HostReleaseBasis Basis, string Detail) : IIntegrationEvent;
+
+/// <summary>待たせていた頼みを、配車へ頼むことにしたもと。</summary>
+public enum HostReleaseBasis
+{
+    /// <summary>待っていた知らせが来た（知らせを待たなくてよい相手だった、を含む）。</summary>
+    SignalsReady,
+
+    /// <summary>待たせる期限を過ぎた（知らせは来ていないが、スタンダードと同じに運ぶ）。</summary>
+    HoldLimitPassed,
+}
+
+/// <summary>
+/// 頼みを待たせる決めごと（設定で決める。ワークのコネクテッド。docs/domain.md「待たせる期限」）。
+/// </summary>
+public sealed record HostHoldSettings
+{
+    /// <param name="holdLimit">待たせる期限（頼みを受けた時刻から数える）。過ぎたら、知らせを待たずに、スタンダードと同じに運ぶ。</param>
+    /// <exception cref="ArgumentOutOfRangeException">時間が 0 以下のとき。</exception>
+    public HostHoldSettings(TimeSpan holdLimit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(holdLimit, TimeSpan.Zero);
+        HoldLimit = holdLimit;
+    }
+
+    /// <summary>待たせる期限の既定値（30 分）。</summary>
+    public static TimeSpan DefaultHoldLimit => TimeSpan.FromMinutes(30);
+
+    /// <summary>既定：30 分待たせたら、運ぶ。</summary>
+    public static HostHoldSettings Default => new(DefaultHoldLimit);
+
+    /// <summary>待たせる期限（頼みを受けた時刻から数える）。</summary>
+    public TimeSpan HoldLimit { get; }
+}

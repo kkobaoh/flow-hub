@@ -82,6 +82,12 @@ public enum HostAlarm
 
     /// <summary>AGV との通信が切れているおそれがある（決めた時間、AGV から何も来ない）。</summary>
     AgvContactLost,
+
+    /// <summary>
+    /// 待たせる期限を過ぎたので、装置の知らせを待たずに、スタンダードと同じに運ぶ（コネクテッド。搬送先の装置が受け入れできない、
+    /// 搬送元の装置の加工が終わっていない、で待たせていた頼み。docs/domain.md「待たせる期限」）。
+    /// </summary>
+    HoldLimitPassed,
 }
 
 /// <summary>全体の状態（運転のスタートと停止）。</summary>

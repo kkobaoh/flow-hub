@@ -22,7 +22,7 @@ internal static class ApiSubscriptions
         subscriptions.Subscribe(() => new HostReportsDroppedNotifier(loggerFactory.CreateLogger<HostReportsDroppedNotifier>(), notices));
         subscriptions.Subscribe(() => new HostConnectionChangedNotifier(loggerFactory.CreateLogger<HostConnectionChangedNotifier>(), notices));
         subscriptions.Subscribe(() => new HostTransportHeldBackLogger(loggerFactory.CreateLogger<HostTransportHeldBackLogger>()));
-        subscriptions.Subscribe(() => new HostTransportReleasedLogger(loggerFactory.CreateLogger<HostTransportReleasedLogger>()));
+        subscriptions.Subscribe(() => new HostTransportReleasedNotifier(loggerFactory.CreateLogger<HostTransportReleasedNotifier>(), notices));
         subscriptions.Subscribe(() => new HostPrepositionChangedLogger(loggerFactory.CreateLogger<HostPrepositionChangedLogger>()));
     }
 

@@ -45,6 +45,7 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
         "location" => new HostWorkLocationReport(W1, HostWorkPlace.Of(HostWorkPlaceKind.Loader, "LD0001"), HostWorkPlace.Agv),
         "mismatch" => new HostIdMismatchReport(C1, W1, new WorkId("W-9")),
         "alarm" => new HostAlarmReport(HostAlarm.AgvContactLost, "AG0001 から 60 秒、何も来ません。"),
+        "holdLimit" => new HostAlarmReport(HostAlarm.HoldLimitPassed, "コマンド C-1：待たせる期限を過ぎたので、運びます。"),
         "operation" => new HostOperationReport(HostOperationState.Stopped),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "知らない報告です。"),
     };
@@ -55,6 +56,7 @@ public sealed class HttpHostReportSinkTests : IAsyncDisposable
     [InlineData("location", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "workLocation", "workId": "W-1", "before": { "kind": "loader", "serialNumber": "LD0001" }, "after": { "kind": "agv" } }""")]
     [InlineData("mismatch", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "idMismatch", "commandId": "C-1", "expectedWorkId": "W-1", "reportedWorkId": "W-9" }""")]
     [InlineData("alarm", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "alarm", "alarm": "agvContactLost", "detail": "AG0001 から 60 秒、何も来ません。" }""")]
+    [InlineData("holdLimit", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "alarm", "alarm": "holdLimitPassed", "detail": "コマンド C-1：待たせる期限を過ぎたので、運びます。" }""")]
     [InlineData("operation", """{ "sequence": 7, "at": "2026-12-14T09:00:05.0000000+00:00", "type": "operation", "state": "stopped" }""")]
     public async Task 報告を連番と時刻つきのJSONにして上位のURLへPOSTする(string kind, string expected)
     {

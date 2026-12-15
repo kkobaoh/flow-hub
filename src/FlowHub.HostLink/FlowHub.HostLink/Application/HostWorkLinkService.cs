@@ -89,7 +89,13 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>先回りと、時間の実績（コネクテッド。ロックの中から呼ぶ）。</summary>
     private readonly HostPrepositioning _prepositioning;
 
-    /// <summary>先回りを見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる）。</summary>
+    /// <summary>待たせる期限（頼みを受けた時刻から数える。過ぎた頼みは、知らせを待たずに配車へ頼む。コネクテッド）。</summary>
+    private readonly TimeSpan _holdLimit;
+
+    /// <summary>
+    /// 先回りと、待たせている頼みの期限を見直すタイマー（1本だけ。掛け直すたびに番号を進め、古いタイマーが遅れて鳴っても、番号で見分けて捨てる。
+    /// 見直しは、今の時刻と今の様子から判断し直すので、遅れて鳴っても、2度鳴っても、結果は変わらない）。
+    /// </summary>
     private ITimer? _prepositionTimer;
     private long _prepositionTimerNumber;
     private DateTimeOffset? _prepositionWakeAt;
@@ -114,8 +120,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         IEventPublisher publisher,
         TimeProvider timeProvider,
         HostPrepositionSettings prepositionSettings,
+        HostHoldSettings holdSettings,
         HostLinkMode workMode)
     {
+        ArgumentNullException.ThrowIfNull(holdSettings);
+        _holdLimit = holdSettings.HoldLimit;
         _prepositioning = new HostPrepositioning(
             processRepository, approaches, publisher, timeProvider, prepositionSettings, () => dispatching.IsRunning, PickupRequested, ApproachOrderFor);
         _repository = repository;
@@ -290,7 +299,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         var candidate = new HostCommand(request, number, plan.Source, new HostDispatch.Held(plan), new HostRequestAccepted(plan.Waiting), now);
 
         // もう待たせている頼みと並べて判断する（先に運ぶ頼みが待っている知らせを、あとから来た頼みが先に使わない）
-        var decision = HostHoldRules.Decide([.. HeldCommands(), candidate], _book, PromisedPlaces()).Single(d => ReferenceEquals(d.Command, candidate));
+        var decision = HostHoldRules.Decide([.. HeldCommands(), candidate], _book, PromisedPlaces(), now, _holdLimit).Single(d => ReferenceEquals(d.Command, candidate));
         if (decision is HostHoldDecision.Wait { Reason: var reason, Why: var why })
         {
             return await HoldBackAsync(candidate, reason, why, reports, cancellationToken).ConfigureAwait(false);
@@ -336,6 +345,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     /// <summary>
     /// 待たせている頼みを見直す（ロックの中で。知らせを受けたあと、押さえていた知らせが空いたあと）：待っていた知らせが来た頼みを、先に運ぶ順に配車へ頼む。
     /// 待つわけが変わった頼みは、新しいわけを報告する。配車へ頼めなかった頼みは、待たせたままにして失敗を伝える（次の見直しでやり直す）。
+    /// 待たせる期限を過ぎた頼みは、知らせを待たずに配車へ頼み（スタンダードと同じに運ぶ）、そのことを、警報として上位へ報告する
+    /// （画面のメッセージとログは、イベントを受けた組み立てが出す）。期限の時刻には、タイマーが、この見直しを呼ぶ。
     /// </summary>
     private async Task ReviewHeldAsync(List<HostReportContent> reports, CancellationToken cancellationToken)
     {
@@ -344,11 +355,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
             return;
         }
 
-        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces()))
+        foreach (var decision in HostHoldRules.Decide(HeldCommands(), _book, PromisedPlaces(), _timeProvider.GetUtcNow(), _holdLimit))
         {
             switch (decision)
             {
-                case HostHoldDecision.Release { Command: var command, TakesAcceptance: var takesAcceptance, Why: var why }:
+                case HostHoldDecision.Release { Command: var command, TakesAcceptance: var takesAcceptance, Basis: var basis, Why: var why }:
                     var plan = ((HostDispatch.Held)command.Dispatch).Plan;
                     var transport = await _dispatching.RequestTransportAsync(OrderOf(command.Work, plan), cancellationToken).ConfigureAwait(false);
 
@@ -358,9 +369,21 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                         : command.Requested(transport, takesAcceptance).Advance(HostTransportProgress.Waiting, HostWaitingReason.OperationStopped);
                     await SaveOrCancelAsync(requested, transport, cancellationToken).ConfigureAwait(false);
                     Remember(requested);
+                    switch (basis)
+                    {
+                        case HostReleaseBasis.SignalsReady:
+                            break;
+                        case HostReleaseBasis.HoldLimitPassed:
+                            // 期限を過ぎて運ぶことを、進み具合より先に、警報として報告する
+                            reports.Add(new HostAlarmReport(HostAlarm.HoldLimitPassed, $"コマンド {requested.Request.Command}：{why}"));
+                            break;
+                        default:
+                            throw new InvalidOperationException($"知らない、配車へ頼むことにしたもとです（{basis}）。");
+                    }
+
                     reports.Add(new HostTransportProgressReport(requested.Request.Command, requested.Progress, requested.Waiting));
                     await _publisher.PublishAsync(
-                        new HostTransportReleased(MetadataOf(requested), requested.Request.Command, requested.Request.Work, why), CancellationToken.None).ConfigureAwait(false);
+                        new HostTransportReleased(MetadataOf(requested), requested.Request.Command, requested.Request.Work, basis, why), CancellationToken.None).ConfigureAwait(false);
                     break;
                 case HostHoldDecision.Wait { Command: var command, Reason: var reason, Why: var why }:
                     var waiting = command.Advance(HostTransportProgress.Waiting, reason);
@@ -1079,8 +1102,10 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                 await action(reports).ConfigureAwait(false);
                 if (_watching)
                 {
-                    // 先回りの予定を、変わったことに合わせて見直す（ロックを取る入り口は、すべてここを通る）
-                    SchedulePreposition(await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false));
+                    // 先回りの予定を、変わったことに合わせて見直す（ロックを取る入り口は、すべてここを通る）。
+                    // タイマーは、先回りを次に見直す時刻と、待たせている頼みの次の期限の、早いほうに掛ける
+                    var prepositionWakeAt = await _prepositioning.ReviewAsync(CancellationToken.None).ConfigureAwait(false);
+                    SchedulePreposition(Earlier(prepositionWakeAt, HostHoldRules.NextDeadline(HeldCommands(), _holdLimit, _timeProvider.GetUtcNow())));
                 }
             }
             finally
@@ -1094,7 +1119,11 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         }
     }
 
-    // ---- 先回り（コネクテッド） ----
+    /// <summary>2つの時刻の早いほう（片方がなければ、もう片方。どちらもなければ null）。</summary>
+    private static DateTimeOffset? Earlier(DateTimeOffset? first, DateTimeOffset? second) =>
+        first is { } a && second is { } b ? (a <= b ? a : b) : first ?? second;
+
+    // ---- 先回りと、待たせる期限のタイマー（コネクテッド） ----
 
     /// <summary>
     /// その装置から積む上位の頼みが、もうあるか（待たせているものも。あれば、先回りしない）。もう積み終えた頼み（運んでいる途中）は、数えない。
@@ -1158,7 +1187,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
         {
             var current = false;
             await LockedAsync(
-                _ =>
+                reports =>
                 {
                     lock (_prepositionSync)
                     {
@@ -1172,7 +1201,8 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                         }
                     }
 
-                    return Task.CompletedTask;
+                    // 待たせる期限を過ぎた頼みを、配車へ頼む（先回りは、ロックの後始末が見直す）
+                    return current ? ReviewHeldAsync(reports, CancellationToken.None) : Task.CompletedTask;
                 },
                 CancellationToken.None).ConfigureAwait(false);
             if (current)

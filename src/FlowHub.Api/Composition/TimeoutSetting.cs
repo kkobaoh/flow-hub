@@ -82,6 +82,14 @@ internal abstract record TimeoutSetting(string Key, TimeSpan DefaultTimeout, str
     public static TimeoutSetting HostPrepositionGiveUp(string? written) =>
         Parse(HostPrepositionGiveUpKey, HostPrepositionSettings.DefaultGiveUpAfter, "加工が終わる見込みの時刻を {0} 秒過ぎても、その装置から積む頼みが来なければ、先回りをやめます", written);
 
+    /// <summary>コネクテッドで、頼みを待たせる期限の設定のキー（既定 30分。頼みを受けた時刻から数える）。</summary>
+    public const string HostHoldLimitKey = "HostLink:HoldLimit";
+
+    /// <summary>コネクテッドで、頼みを待たせる期限（過ぎたら、装置の知らせを待たずに、スタンダードと同じに運ぶ。docs/domain.md「待たせる期限」）。</summary>
+    /// <param name="written">設定に書いた値。書いていなければ null。</param>
+    public static TimeoutSetting HostHoldLimit(string? written) =>
+        Parse(HostHoldLimitKey, HostHoldSettings.DefaultHoldLimit, "装置の知らせを待たせている頼みは、受けてから {0} 秒過ぎたら、知らせを待たずに運びます", written);
+
     /// <summary>誤りを知らせる文の、何を何秒待つか。</summary>
     public string EffectText() => string.Format(CultureInfo.InvariantCulture, Effect, Timeout.TotalSeconds);
 

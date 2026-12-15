@@ -99,17 +99,36 @@ internal sealed partial class HostPrepositionChangedLogger(ILogger<HostPrepositi
     private static partial void Log(ILogger logger, string device, string work, HostPrepositionStep step, string detail, Guid eventId, string correlationId, Guid? causationId);
 }
 
-/// <summary>待たせていた上位の頼みを、配車へ頼んだ（コネクテッド）。選んだわけをログに残す。</summary>
-internal sealed partial class HostTransportReleasedLogger(ILogger<HostTransportReleasedLogger> logger) : IEventSubscriber<HostTransportReleased>
+/// <summary>
+/// 待たせていた上位の頼みを、配車へ頼んだ（コネクテッド）。選んだわけをログに残す。待っていた知らせが来ないまま、待たせる期限を過ぎて運ぶときは、
+/// ふつうでない動きなので、画面のメッセージでも知らせる（上位へは、上位との連携が、警報として報告する。docs/domain.md「待たせる期限」。基本の原則5）。
+/// </summary>
+internal sealed partial class HostTransportReleasedNotifier(ILogger<HostTransportReleasedNotifier> logger, INoticeBoard notices) : IEventSubscriber<HostTransportReleased>
 {
     public Task HandleAsync(HostTransportReleased integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
         var m = integrationEvent.Metadata;
-        Log(logger, integrationEvent.Command.Value, integrationEvent.Work.Value, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
-        return Task.CompletedTask;
+        switch (integrationEvent.Basis)
+        {
+            case HostReleaseBasis.SignalsReady:
+                Log(logger, integrationEvent.Command.Value, integrationEvent.Work.Value, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+                return Task.CompletedTask;
+            case HostReleaseBasis.HoldLimitPassed:
+                LogHoldLimitPassed(logger, integrationEvent.Command.Value, integrationEvent.Work.Value, integrationEvent.Detail, m.EventId, m.CorrelationId, m.CausationId);
+                return notices.PostAsync(
+                    "待たせる期限を過ぎたので、装置の知らせを待たずに運びます",
+                    $"上位システムの頼み {integrationEvent.Command}（ワーク {integrationEvent.Work}）は、装置の知らせを待っていましたが、待たせる期限（設定の {TimeoutSetting.HostHoldLimitKey}）を過ぎたので、知らせを待たずに運びます。受け渡しの許可を装置が出さなければ、そこで待ちます。装置の知らせが届いているか、確かめてください。わけ：{integrationEvent.Detail}",
+                    NoticeAudience.WithPermission(PermissionName.ViewTransports),
+                    cancellationToken);
+            default:
+                throw new InvalidOperationException($"知らない、配車へ頼むことにしたもとです（{integrationEvent.Basis}）。");
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "待たせていた上位の頼み {Command}（ワーク {Work}）を、配車へ頼みました。わけ：{Detail} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
     private static partial void Log(ILogger logger, string command, string work, string detail, Guid eventId, string correlationId, Guid? causationId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "待たせていた上位の頼み {Command}（ワーク {Work}）を、待たせる期限を過ぎたので、装置の知らせを待たずに配車へ頼みました。わけ：{Detail} EventId={EventId} CorrelationId={CorrelationId} CausationId={CausationId}")]
+    private static partial void LogHoldLimitPassed(ILogger logger, string command, string work, string detail, Guid eventId, string correlationId, Guid? causationId);
 }

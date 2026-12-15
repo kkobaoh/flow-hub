@@ -376,6 +376,7 @@ internal static class HostMessages
         HostAlarm.AgvError => "agvError",
         HostAlarm.AgvEmergencyStopped => "agvEmergencyStopped",
         HostAlarm.AgvContactLost => "agvContactLost",
+        HostAlarm.HoldLimitPassed => "holdLimitPassed",
         _ => throw new ArgumentOutOfRangeException(nameof(alarm), alarm, "知らない警報です。"),
     };
 

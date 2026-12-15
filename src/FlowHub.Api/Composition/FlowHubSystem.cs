@@ -254,7 +254,7 @@ internal sealed partial class FlowHubSystem : IDisposable
         var workHostLink = await WorkHostLinkPart.OpenAsync(
             hostLink.Work,
             () => WorkHostLinkPart.CreateReports(hostConnection.Reports, settings.ExternalCallTimeout.Timeout, timeProvider),
-            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, hostLink.Work, cancellationToken)).ConfigureAwait(false);
+            sink => HostLinkDatabase.OpenAsync(b => Configure(b, HostLinkDatabase.Schema), Initialize, sink, workLedger, workSettings, deviceRegistry, dispatching, dispatching, traffic, events, timeProvider, settings.HostReports, settings.HostPreposition, settings.HostHold, hostLink.Work, cancellationToken)).ConfigureAwait(false);
         Volatile.Write(ref openedWorkHostLink, workHostLink);
         if (workHostLink is WorkHostLinkPart.Linked)
         {
@@ -263,6 +263,7 @@ internal sealed partial class FlowHubSystem : IDisposable
             if (hostLink.Work == HostLinkMode.Connected)
             {
                 await WarnRejectedSettingAsync(settings.HostPrepositionGiveUp, notices, logger, cancellationToken).ConfigureAwait(false);
+                await WarnRejectedSettingAsync(settings.HostHoldLimit, notices, logger, cancellationToken).ConfigureAwait(false);
             }
         }
 

@@ -128,6 +128,35 @@ public sealed class HostConnectionSettingTests
     }
 
     [Fact]
+    public void 待たせる期限は書いていなければ30分で誤っていれば既定で動く()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(30), TimeoutSetting.HostHoldLimit(null).Timeout);
+        Assert.Equal(TimeSpan.FromMinutes(10), TimeoutSetting.HostHoldLimit("00:10:00").Timeout);
+        Assert.IsType<TimeoutSetting.Rejected>(TimeoutSetting.HostHoldLimit("00:00:00"));
+        Assert.IsType<TimeoutSetting.Rejected>(TimeoutSetting.HostHoldLimit("-00:30:00"));
+        Assert.IsType<TimeoutSetting.Rejected>(TimeoutSetting.HostHoldLimit("三十分"));
+        Assert.Equal(TimeSpan.FromMinutes(30), TimeoutSetting.HostHoldLimit("0").Timeout);
+        Assert.Equal("HostLink:HoldLimit", TimeoutSetting.HostHoldLimitKey);
+        Assert.Contains("1800 秒", TimeoutSetting.HostHoldLimit("0").EffectText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 頼みを待たせる決めごとを設定から読む()
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        var defaults = FlowHubSettings.Read(configuration, ".").HostHold;
+        configuration["HostLink:HoldLimit"] = "00:05:00";
+        var written = FlowHubSettings.Read(configuration, ".").HostHold;
+        configuration["HostLink:HoldLimit"] = "なし";
+        var rejected = FlowHubSettings.Read(configuration, ".");
+
+        Assert.Equal(TimeSpan.FromMinutes(30), defaults.HoldLimit);
+        Assert.Equal(TimeSpan.FromMinutes(5), written.HoldLimit);
+        Assert.Equal(TimeSpan.FromMinutes(30), rejected.HostHold.HoldLimit);
+        Assert.IsType<TimeoutSetting.Rejected>(rejected.HostHoldLimit);
+    }
+
+    [Fact]
     public void 先回りの決めごとを設定から読み待った時間の記録を残す日数は1以上でなければ設定の誤りにする()
     {
         var configuration = new Microsoft.Extensions.Configuration.ConfigurationManager();

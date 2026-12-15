@@ -25,6 +25,7 @@ public static class InMemoryHostLink
     /// <param name="agvs">交通整理（AGV の一覧を読む）。</param>
     /// <param name="publisher">報告を捨てたこと、上位へ送れなくなったこと、頼みを待たせたわけ、先回りの判断のわけを知らせる。</param>
     /// <param name="prepositionSettings">先回りの決めごと（コネクテッド）。</param>
+    /// <param name="holdSettings">頼みを待たせる決めごと（待たせる期限。コネクテッド）。</param>
     /// <param name="workMode">ワークの搬送のモード（スタンダードかコネクテッド。コネクテッドなら、装置とローダーの知らせを受けて覚え、先回りする）。</param>
     public static Task<HostWorkLinkService> CreateAsync(
         IHostReportSink sink,
@@ -38,11 +39,12 @@ public static class InMemoryHostLink
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
         HostPrepositionSettings prepositionSettings,
+        HostHoldSettings holdSettings,
         HostLinkMode workMode,
         CancellationToken cancellationToken) =>
         OpenAsync(
             new HostLinkStores(new InMemoryCommandRepository(), new InMemoryReportRepository(), new InMemoryEquipmentRepository(), new InMemoryProcessRepository()),
-            sink, ledger, settings, equipment, dispatching, approaches, agvs, publisher, timeProvider, reportSettings, prepositionSettings, workMode, cancellationToken);
+            sink, ledger, settings, equipment, dispatching, approaches, agvs, publisher, timeProvider, reportSettings, prepositionSettings, holdSettings, workMode, cancellationToken);
 
     /// <summary>保存先を渡して、上位との連携の窓口を開く（残してあるものを読む）。</summary>
     internal static async Task<HostWorkLinkService> OpenAsync(
@@ -58,6 +60,7 @@ public static class InMemoryHostLink
         TimeProvider timeProvider,
         HostReportSettings reportSettings,
         HostPrepositionSettings prepositionSettings,
+        HostHoldSettings holdSettings,
         HostLinkMode workMode,
         CancellationToken cancellationToken)
     {
@@ -73,6 +76,7 @@ public static class InMemoryHostLink
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(reportSettings);
         ArgumentNullException.ThrowIfNull(prepositionSettings);
+        ArgumentNullException.ThrowIfNull(holdSettings);
 
         var service = new HostWorkLinkService(
             stores.Commands,
@@ -88,6 +92,7 @@ public static class InMemoryHostLink
             publisher,
             timeProvider,
             prepositionSettings,
+            holdSettings,
             workMode);
         await service.LoadAsync(cancellationToken).ConfigureAwait(false);
         return service;

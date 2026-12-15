@@ -165,6 +165,7 @@ flowchart LR
   - 知らせを受けたあと（重なった知らせでも）と、押さえていた知らせが空いたあとに、待たせている頼みを見直します。先に運ぶ順は、優先度、必要時刻、受けた順、コマンド ID です。
   - 待たせたとき・待つわけが変わったときは「待っている」（わけを添える）を、待ちが解けて配車へ頼んだときは「受けた」（運転が停止なら「待っている（運転が停止）」）を報告します。判断のわけは、イベント（`HostTransportHeldBack`・`HostTransportReleased`）に添え、組み立てがログに残します。
   - 待たせている頼みの取りやめは、配車へ頼んでいないので、窓口が、その場で取りやめたと報告します。
+  - **待たせる期限**（2026-12-15 に決定。`HostHoldSettings.HoldLimit`。設定は `HostLink:HoldLimit`、既定 30分）：頼みを受けた時刻 ＋ 期限になった頼みは、知らせを待たずに配車へ頼みます（`HostHoldDecision.Release` の `Basis` が `HostReleaseBasis.HoldLimitPassed`。知らせが空いていれば押さえ、なければ押さえない）。上位へは、警報 `HostAlarm.HoldLimitPassed` を先に、続けて、待ちが解けたときと同じ進み具合を報告します。イベント `HostTransportReleased` に `Basis` を添えるので、組み立てが、ログと画面のメッセージで知らせます。期限の時刻には、先回りと同じ1本のタイマーが鳴って、待たせている頼みを見直します（次に期限が来る時刻は `HostHoldRules.NextDeadline`。掛け直すたびに番号を進めるので、古いタイマーが遅れて鳴っても、何もしません。見直しは、今の時刻と今の様子から判断し直すので、2度鳴っても崩れません）。配車へ頼めなかったら、待たせたままにして、次の見直しでやり直します。
 - **コネクテッドの先回りと、時間の実績**（判断は `HostPrepositionRules` と `HostProcessBook`、実行は `HostPrepositioning`。仕様と、仮に決めたものは docs/domain.md「先回りで作ったもの」）
   - 加工の始まりは、ワークの所在が「AGV の中」から「装置の上」に変わったとき（`WorkLocationChanged`）、終わりは、初めて受けた「加工が終わった」です。始まりを知っている加工だけを、実績に数えます（装置ごとに直近 5回。DB に残す）。
   - 「加工が終わった」から、AGV が積み終える（所在が「AGV の中」になる）までを、待ち時間の実績に数えます（DB に残し、決めた日数より古い記録は、足すときに消す）。
@@ -236,11 +237,12 @@ classDiagram
     }
     class HostHoldRules {
         <<判断。コネクテッド>>
-        Decide(held, book, promised) 頼みごとに、配車へ頼むか待たせるか
+        Decide(held, book, promised, now, holdLimit) 頼みごとに、配車へ頼むか待たせるか
+        NextDeadline(held, holdLimit, now) 次に期限が来る時刻
     }
     class HostHoldDecision {
         <<abstract>>
-        Release 配車へ頼む（知らせを押さえるか）
+        Release 配車へ頼む（知らせを押さえるか。もとは、知らせが来たか、期限を過ぎたか）
         Wait 待たせる（わけ）
         string Why 判断のわけ
     }
@@ -435,6 +437,7 @@ classDiagram
 | `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔。 | 10秒 |
 | `HostLink:CheckInterval` | 送る報告がないあいだ、中身のない確かめを上位へ送る間隔。 | 30秒 |
 | `HostLink:PrepositionGiveUpAfter` | 加工が終わる見込みの時刻を過ぎてから、その装置から積む頼みが来ないまま、先回りをやめるまでの時間（コネクテッド）。0 以下か読めない値なら、既定で動きます。 | 5分 |
+| `HostLink:HoldLimit` | 装置の知らせを待たせている頼みの期限（コネクテッド。頼みを受けた時刻から数える。`HostHoldSettings`）。過ぎたら、知らせを待たずに配車へ頼みます。0 以下か読めない値なら、既定で動きます。 | 30分 |
 | `HostLink:PickupWaitRetentionDays` | 装置から取りに来るまで待った時間の記録を残す日数（コネクテッド）。1 より小さければ、起動を止めます。 | 365日 |
 
 - 上位の返事を待つ時間は、外部との通信を待つ時間（`External:CallTimeout`）と同じです。設定を読むのは、組み立て（[FlowHub.Api](../FlowHub.Api/README.md)）です。
