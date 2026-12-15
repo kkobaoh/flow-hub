@@ -17,6 +17,7 @@ const wire = {
   paused: false,
   notReady: null,
   plate: null,
+  hostRequested: false,
 };
 
 describe('parseTransports', () => {
@@ -41,6 +42,7 @@ describe('parseTransports', () => {
     ['割り当て待ちなのに AGV がある', { version: 1, transports: [{ ...wire, stage: 'waiting' }] }],
     ['割り当てたのに AGV がない', { version: 1, transports: [{ ...wire, agvSerialNumber: null }] }],
     ['知らない、まだ動かせない理由', { version: 1, transports: [{ ...wire, notReady: 'sleeping' }] }],
+    ['上位の頼みの搬送かが、真偽でない', { version: 1, transports: [{ ...wire, hostRequested: 'yes' }] }],
     ['プレートの置き場所が 0', { version: 1, transports: [{ ...wire, plate: { plateType: 'PL', deviceSerialNumber: 'AA0001', place: 0 } }] }],
   ])('形が正しくなければ、例外にする（%s）', (_, value) => {
     expect(() => parseTransports(value)).toThrow();
@@ -60,6 +62,7 @@ const data = (more: Partial<TransportData>): TransportData => ({
   paused: false,
   notReady: null,
   plate: null,
+  hostRequested: false,
   ...more,
 });
 
@@ -89,6 +92,27 @@ describe('toTransports（搬送の一覧の画面に出す形にする）', () =
     const [t] = toTransports([data({ stage: 'interruptedDuringTransfer', agv: 'AG0002', notReady: 'positionReset' })]);
 
     expect(t).toMatchObject({ status: { stage: 'suspended', retry: 'duringTransfer', notReady: 'positionReset' }, step: '中断（受け渡しの途中）' });
+  });
+
+  it('中断した上位の頼みの搬送は、やり直せない中断（上位に返す）にする。受け渡しの途中で中断していても同じ', () => {
+    const [plain, during, running, own] = toTransports([
+      data({ id: 1, stage: 'interrupted', agv: 'AG0001', hostRequested: true }),
+      data({ id: 2, stage: 'interruptedDuringTransfer', agv: 'AG0002', hostRequested: true, notReady: 'notAuto' }),
+      data({ id: 3, stage: 'movingToSource', agv: 'AG0003', hostRequested: true }),
+      data({ id: 4, stage: 'interrupted', agv: 'AG0004' }),
+    ]);
+
+    expect(plain?.status).toEqual({ stage: 'suspended', retry: 'leftToHost', notReady: null });
+    expect(during?.status).toEqual({ stage: 'suspended', retry: 'leftToHost', notReady: 'notAuto' });
+    expect(running?.status).toEqual({ stage: 'running' });
+    expect(own?.status).toEqual({ stage: 'suspended', retry: 'allowed', notReady: null }); // 上位の頼みでなければ、今までどおり
+  });
+
+  it('上位の頼みの搬送か（hostRequested）を読む。項目がない古いサーバーでは、上位の頼みでないとみなす', () => {
+    const { hostRequested: _, ...old } = wire;
+
+    expect(parseTransports({ version: 1, transports: [{ ...wire, hostRequested: true }] }).transports[0]?.hostRequested).toBe(true);
+    expect(parseTransports({ version: 1, transports: [old] }).transports[0]?.hostRequested).toBe(false);
   });
 
   it('古いサーバーで、まだ動かせない理由の項目がなければ null とみなす', () => {

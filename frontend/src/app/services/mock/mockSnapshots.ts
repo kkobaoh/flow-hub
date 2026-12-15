@@ -221,6 +221,7 @@ function transportJson(t: TransportData, running: boolean) {
     plate: t.plate === null ? null : { plateType: t.plate.plateType, deviceSerialNumber: t.plate.device, place: t.plate.place },
     refusal: t.refusal == null ? null : { reason: t.refusal.reason, consumables: [...t.refusal.consumables], retry: !running ? 'systemStopped' : t.paused ? 'paused' : 'ready' },
     work: t.work === undefined ? null : { ...t.work },
+    hostRequested: t.hostRequested,
   };
 }
 

@@ -149,6 +149,39 @@ describe('DispatchPage（搬送の一覧）', () => {
     expect(rowOf(container, 9).textContent).toContain('受け渡しの途中で中断したので、やり直せません');
   });
 
+  describe('中断した上位の頼みの搬送（やり直さず、上位に返す）', () => {
+    const NOTE = 'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
+    const host: Transport = { ...base, number: 8, status: { stage: 'suspended', retry: 'leftToHost', notReady: null }, neededBy: at('09:30'), agv: agvId('AG0005'), step: '中断' };
+
+    it('「やり直す」を出さず、取りやめだけを出し、上位システムの次の頼みを待つことを出す', async () => {
+      const { container, onCancelInterrupted, onRetry } = setup({ transports: [...list, host] });
+
+      expect(button(rowOf(container, 8), 'やり直す')).toBeUndefined();
+      expect(button(rowOf(container, 8), '取りやめる').disabled).toBe(false);
+      expect(rowOf(container, 8).querySelector('[data-left-to-host]')?.textContent).toBe(NOTE);
+
+      await cancel(container, 8);
+      expect(onCancelInterrupted).toHaveBeenCalledWith(8);
+      expect(onRetry).not.toHaveBeenCalled();
+    });
+
+    it('上位の頼みでない中断した搬送には、その文を出さず、今までどおり「やり直す」を出す', () => {
+      const { container } = setup({ transports: [...list, host] });
+
+      expect(rowOf(container, 10).querySelector('[data-left-to-host]')).toBeNull();
+      expect(button(rowOf(container, 10), 'やり直す').disabled).toBe(false);
+    });
+
+    it('AGV がまだ動かせなければ、取りやめも押せず、その理由も出す', () => {
+      const { container } = setup({ transports: [{ ...host, status: { stage: 'suspended', retry: 'leftToHost', notReady: 'positionReset' } }] });
+
+      expect(button(rowOf(container, 8), 'やり直す')).toBeUndefined();
+      expect(button(rowOf(container, 8), '取りやめる').disabled).toBe(true);
+      expect(rowOf(container, 8).textContent).toContain('位置リセットのあとに選べます。');
+      expect(rowOf(container, 8).textContent).toContain(NOTE);
+    });
+  });
+
   it('サーバーとつながっていないときは、取りやめを押せない', () => {
     const { container } = setup({ offline: true });
     click(tab(container, '走っている'));

@@ -50,6 +50,15 @@ test('ワークがスタンダードのとき、頭に今のモードを出し�
   await expect(lost).toContainText('ローダー LD0001');
   await expect(lost.getByRole('button', { name: '所在を直す' })).toHaveCount(0);
 
+  // 搬送の一覧：中断した上位の頼みの搬送は、「やり直す」を出さず、取りやめだけ（上位の次の頼みを待つ）
+  await page.goto('/?host=standard#/transports');
+  const interrupted = page.getByRole('row', { name: /#21/ });
+  await expect(interrupted).toContainText('やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。');
+  await expect(interrupted.getByRole('button', { name: 'やり直す' })).toHaveCount(0);
+  await interrupted.getByRole('button', { name: '取りやめる' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '取りやめる' }).click();
+  await expect(interrupted).toHaveCount(0);
+
   // 設定の画面：レシピのタブ（レシピと、入庫の指定をするもとの設定）を出さない。ローダーのタブは残す
   await page.goto('/?host=standard#/consumableConfig');
   await expect(page.getByRole('tab', { name: 'ローダー' })).toBeVisible();

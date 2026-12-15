@@ -137,6 +137,7 @@ describe('App', () => {
             cargo: [{ variety: 'DR-5', count: 2 }],
             stage: 'movingToSource',
             agv: 'AG0001',
+            hostRequested: false,
             paused: false,
             notReady: null,
             plate: null,

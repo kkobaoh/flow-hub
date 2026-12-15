@@ -5,12 +5,20 @@ import type { Permissions } from '../auth/permissions';
 export type SuspensionNotReady = 'positionReset' | 'notAuto' | null;
 
 /**
- * 搬送の段階（タブ）。中断した搬送は、やり直せるか（受け渡しの途中で中断したら取りやめだけ）と、AGV がまだ動かせない理由を持つ。
+ * 中断した搬送をやり直せるか。
+ * - allowed：やり直せる。duringTransfer：受け渡しの途中で中断したので、取りやめだけ。
+ * - leftToHost：上位の頼みの搬送なので、やり直さず、取りやめだけ（中断は上位へ報告してあり、上位の次の頼みを待つ。
+ *   docs/domain.md「中断した搬送のやり直しと取りやめ」）。「やり直す」は出さない。受け渡しの途中で中断していても、こちらにする。
+ */
+export type SuspensionRetry = 'allowed' | 'duringTransfer' | 'leftToHost';
+
+/**
+ * 搬送の段階（タブ）。中断した搬送は、やり直せるか（受け渡しの途中で中断したか、上位の頼みなら取りやめだけ）と、AGV がまだ動かせない理由を持つ。
  */
 export type TransportStatus =
   | { readonly stage: 'queued' }
   | { readonly stage: 'running' }
-  | { readonly stage: 'suspended'; readonly retry: 'allowed' | 'duringTransfer'; readonly notReady: SuspensionNotReady };
+  | { readonly stage: 'suspended'; readonly retry: SuspensionRetry; readonly notReady: SuspensionNotReady };
 
 export type TransportStage = TransportStatus['stage'];
 
@@ -58,6 +66,7 @@ const NOT_READY: Record<'positionReset' | 'notAuto', string> = {
   notAuto: 'コントロールステータスをオートにすると選べます。',
 };
 const DURING_TRANSFER = '受け渡しの途中で中断したので、やり直せません（取りやめだけ）。';
+const LEFT_TO_HOST = '上位システムの頼みなので、やり直せません（取りやめだけ）。';
 
 /** 取りやめを押せない理由（押せるなら null）。中断した搬送は、AGV が動かせるようになってから取りやめられる。 */
 export function cancelBlockedReason(transport: Transport, permissions: Permissions, offline: boolean): string | null {
@@ -75,10 +84,21 @@ export function retryBlockedReason(transport: Transport, permissions: Permission
   if (transport.status.stage !== 'suspended') {
     throw new Error(`中断した搬送ではありません: #${transport.number}`);
   }
-  if (transport.status.retry === 'duringTransfer') {
-    return permissions.has('transportCancel') ? DURING_TRANSFER : NO_PERMISSION;
+  switch (transport.status.retry) {
+    case 'duringTransfer':
+      return permissions.has('transportCancel') ? DURING_TRANSFER : NO_PERMISSION;
+    case 'leftToHost':
+      return permissions.has('transportCancel') ? LEFT_TO_HOST : NO_PERMISSION;
+    case 'allowed':
+      return cancelBlockedReason(transport, permissions, offline);
+    default:
+      throw new Error(`知らない、やり直せるかです: ${JSON.stringify(transport.status.retry satisfies never)}`);
   }
-  return cancelBlockedReason(transport, permissions, offline);
+}
+
+/** 中断した上位の頼みの搬送か（「やり直す」を出さず、取りやめだけにする）。 */
+export function leftToHost(transport: Transport): boolean {
+  return transport.status.stage === 'suspended' && transport.status.retry === 'leftToHost';
 }
 
 /** 権限がないことの理由（画面の上に1つだけ出す）。権限があれば null。 */

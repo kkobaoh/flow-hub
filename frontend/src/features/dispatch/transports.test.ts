@@ -83,6 +83,14 @@ describe('押せない理由', () => {
     expect(cancelBlockedReason(t, initialRoles.運用, false)).toBeNull();
   });
 
+  it('中断した上位の頼みの搬送は、やり直せず、取りやめだけ押せる', () => {
+    const t = transport(1, { status: { ...suspended, retry: 'leftToHost' } });
+
+    expect(retryBlockedReason(t, initialRoles.運用, false)).toBe('上位システムの頼みなので、やり直せません（取りやめだけ）。');
+    expect(retryBlockedReason(t, initialRoles.閲覧のみ, false)).toContain('操作権限が必要です');
+    expect(cancelBlockedReason(t, initialRoles.運用, false)).toBeNull();
+  });
+
   it('サーバーとつながっていなければ、取りやめられない', () => {
     expect(cancelBlockedReason(transport(1), initialRoles.運用, true)).toContain('サーバーとつながっていない');
   });

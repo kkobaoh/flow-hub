@@ -74,6 +74,20 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onWorks').works.find((w) => w.id === 'W-0202')?.location).toEqual({ kind: 'device', device: 'BB0001', phase: 'processing' }); // 装置の上は「加工中」
   });
 
+  it('スタンダードの見本の、中断した上位の頼みの搬送は、やり直しを断り（leftToHost）、取りやめは受ける', async () => {
+    const { link, last } = connect(createMockWorld('standard'));
+    const interrupted = () => last('onTransports').transports.filter((t) => t.stage === 'interrupted');
+    expect(interrupted().map((t) => [t.id, t.hostRequested])).toEqual([[21, true]]);
+    // 上位の頼みでない搬送（消耗品）は、今までどおり
+    expect(last('onTransports').transports.filter((t) => t.id !== 21).every((t) => !t.hostRequested)).toBe(true);
+
+    expect(await link.retryTransport(21)).toBe('leftToHost');
+    expect(interrupted()).toHaveLength(1); // 何も変えていない
+
+    expect(await link.cancelInterruptedTransport(21)).toBe('canceled');
+    expect(interrupted()).toHaveLength(0);
+  });
+
   it('上位との通信が切れている見本は、そのことを様子に出す', () => {
     const { last } = connect(createMockWorld('standardDisconnected'));
 

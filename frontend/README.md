@@ -61,7 +61,7 @@ React + TypeScript で作り、Vite でビルドします。見た目は Tailwin
   - `npm run dev:mock`・`npm run e2e:mock`：モック（`.env.mock` の `VITE_SERVICES=mock`。`src/app/services/mock/`）
 - モックは、画面の中だけの見本の世界（`mockWorld.ts`）を持ち、操作を受け付けるとその世界を変えて、サーバーと同じ形の様子を送り直します。管理者としてログインしたことになり、ログインの画面は通りません。読み込み直すと、はじめの見本に戻ります。
   - AGV が走る、搬送が進む、不足を判断する、といったサーバーの判断は真似ません（行き先を指定すると、すぐ着いたことにする）。
-  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
+  - はじめの見本は、インテグレーテッドの現場です。URL に `?host=standard` を付けると、ワークの搬送が上位と連携している現場（スタンダード。ワークはレシピを持たず、上位の役割の操作は `leftToHost` で断る。中断した上位の頼みの搬送 #21 があり、やり直しは `leftToHost` で断って、取りやめは受ける）、`?host=standardDisconnected` を付けると、そのうえで上位との通信が切れている見本で動きます（`mockWorld.ts` の `MockHost`。例：`http://localhost:5173/?host=standard#/works`）。`?host=connected` を付けると、ワークの搬送がコネクテッドの現場です（加工中で、終わる見込みのある装置。加工が終わって取りに来るのを待っているワーク。待たせている上位の頼み。先回りで寄せている AGV。待ち時間の実績。様子 `workWatch`）。
   - 本物の窓口や様子の形を変えたら、モックも合わせて直します（`src/app/services/mock/*.test.ts` と `e2e-mock/` で確かめる）。
 - モックは本番のビルドには入りません（ビルドのときに `VITE_SERVICES` が決まり、読み込みが消えるため）。
 - `npm run e2e:mock` は、モックの画面をポート 5191 で起こし、`e2e-mock/*.spec.ts` を流します。テストごとにページを開き直すので、はじめの見本から始まります。
@@ -288,6 +288,7 @@ flowchart LR
   - ワークの搬送が上位と連携しているとき（スタンダード・コネクテッド。`workLeftToHost`）は、上位の役割の画面と操作を出しません。ワークの画面（`WorksPage` の `leftToHost`）は、レシピ・進み具合・サイズ・優先度の列と、指定・優先度の変更・加工のリクエストの出し直しを出さず、所在の手直しは所在だけを選んで送ります（`WorkCommand` の `place`）。消耗品の構成の画面（`ToolSettingsPage` の `workLeftToHost`）は、レシピのタブを出しません（`tabs.ts` の `shownTabs`）。
   - 今のモードが届くまでは、出す操作が決まらないので、ワークの画面と消耗品の構成の画面は「読み込んでいます」のままにします。
   - サーバーが、上位の役割の操作を断った結果（`leftToHost`）は、`workNotice` と `configurationNotice` が文にします（古い画面や競合のため）。
+  - **中断した上位の頼みの搬送**（サーバーが送る搬送の `hostRequested`）は、やり直せない中断（`TransportStatus` の `retry: 'leftToHost'`。`transportsSnapshot.ts` の `statusOf`）にします。搬送の一覧（`DispatchPage`）は、その行に「やり直す」を出さず（`transports.ts` の `leftToHost`）、取りやめだけを出して、上位システムの次の頼みを待つ旨を出します。サーバーがやり直しを断った結果（`leftToHost`）は、`interruptedNotice` が文にします。
   - 消耗品の画面の出し分けは、まだありません（消耗品のスタンダードを作るとき）。
 - **ワークのコネクテッドの見える化**（docs/domain.md「コネクテッドの中身」の「見える化」。様子 `workWatch`。読み方と文の作り方は `features/work/api/workWatch.ts`。2026-12-15）
   - `workWatchOf` は、届く前も、空のものとして返します。どの画面も、中身がなければ何も足しません（スタンダード・インテグレーテッドの見た目を変えない）。

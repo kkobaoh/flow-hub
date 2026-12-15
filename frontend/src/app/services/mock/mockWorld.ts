@@ -68,6 +68,7 @@ const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
  * 見本の世界の、上位システムとの連携。
  * - integrated：ワークも消耗品もインテグレーテッド（ふだんの見本）。
  * - standard：ワークの搬送が上位と連携している（スタンダード）。ワークはレシピを持たず、上位の役割の操作は断る。
+ *   中断した上位の頼みの搬送（#21）があり、やり直せず、取りやめだけできる。
  * - standardDisconnected：スタンダードで、上位との通信が切れている。
  * - connected：ワークの搬送がコネクテッド。スタンダードに、装置の様子、待たせている上位の頼み、先回りの AGV、待ち時間の実績を加える。
  */
@@ -98,6 +99,26 @@ export function createMockWorld(host: MockHost = 'integrated'): MockWorld {
       // 上位が、装置の上にあると知らせたワーク（加工中のまま持つ）と、受け渡しの途中で所在がわからなくなったワーク
       { id: 'W-0201', temporary: false, location: { kind: 'device', device: 'AA0001', phase: 'processing' }, form: 'framed', entrySource: { kind: 'device', serialNumber: 'AA0001' }, designation: null, enteredAt: at(40), waitingSince: at(40) },
       { id: 'W-0202', temporary: false, location: { kind: 'unknown', reason: 'transferInterrupted' }, form: 'bare', entrySource: { kind: 'loader', serialNumber: 'LD0001' }, designation: null, enteredAt: at(70), waitingSince: at(15) },
+    ],
+    transports: [
+      ...world.transports,
+      // 中断した上位の頼みの搬送（搬送元へ向かう途中で、経路が見つからずに止まった）。やり直せず、取りやめだけ
+      {
+        id: 21,
+        source: 'AA0001',
+        destination: 'LD0001',
+        neededBy: at(-20),
+        purpose: 'work',
+        method: null,
+        cargo: [],
+        stage: 'interrupted',
+        agv: 'AG0001',
+        paused: false,
+        notReady: null,
+        plate: null,
+        hostRequested: true,
+        work: { id: 'W-0201', recipe: null, completedSteps: 0, totalSteps: 0 },
+      },
     ],
   };
 }
@@ -253,6 +274,7 @@ function createIntegratedWorld(): MockWorld {
         paused: false,
         notReady: null,
         plate: null,
+        hostRequested: false,
       },
       {
         // 受け渡しの許可を断った見本（ストッカーに空きが足りない。「許可を頼み直す」で許可する）
@@ -268,6 +290,7 @@ function createIntegratedWorld(): MockWorld {
         paused: false,
         notReady: null,
         plate: null,
+        hostRequested: false,
         refusal: { reason: 'notEnoughFreeSlots', consumables: ['T-0903'], retry: 'ready' },
       },
     ],

@@ -55,6 +55,15 @@ describe('sendCancelTransport', () => {
     reply(403);
     expect(interruptedNotice(await sendRetryTransport('', 12, 10_000))).toBe('中断した搬送をやり直す・取りやめる権限がありません。');
   });
+  it('上位の頼みの搬送のやり直しをサーバーが断ったら（leftToHost）、やり直せないことと、取りやめて次の頼みを待つことを知らせる', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(Response.json({ result: 'leftToHost' })));
+
+    const result = await sendRetryTransport('', 12, 10_000);
+
+    expect(result).toBe('leftToHost');
+    expect(interruptedNotice(result)).toBe('この搬送は、上位システムの頼みなので、やり直せません（何も変えていません）。取りやめて、上位システムの次の頼みを待ってください。');
+  });
+
   it('取りやめの権限が失われた場合は理由を表示する', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ requestToken: 'csrf' })).mockResolvedValueOnce(new Response(null, { status: 403 })));
     expect(cancelNotice(await sendCancelTransport('', 12, 10_000))).toBe('搬送を取りやめる権限がありません。');

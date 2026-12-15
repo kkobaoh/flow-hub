@@ -5,6 +5,7 @@ import type { Permissions } from '../features/auth/permissions';
 import {
   cancelBlockedReason,
   initialTransportTab,
+  leftToHost,
   permissionNote,
   retryBlockedReason,
   transportsOf,
@@ -49,7 +50,7 @@ const TABS: readonly { readonly stage: TransportStage; readonly label: string; r
   {
     stage: 'suspended',
     label: '中断した',
-    note: 'AGV が異常になったか、経路が見つからずに止まった搬送です。AGV が動かせるようになったら、やり直すか取りやめるかを選びます。',
+    note: 'AGV が異常になったか、経路が見つからずに止まった搬送です。AGV が動かせるようになったら、やり直すか取りやめるかを選びます（上位システムの頼みの搬送は、取りやめだけです）。',
     empty: '中断した搬送はありません。',
   },
 ];
@@ -65,7 +66,11 @@ const RETRY_PERMISSION_BODY =
 
 const RETRY_BODY = '積んでいなければ搬送元へ、積んでいれば搬送先へ向かうところからやり直します。キャリアが下がっていれば、先に上げます。';
 
-type PendingAction = 'cancel' | 'retry' | 'retryPermission';
+/** 中断した上位の頼みの搬送の行に出す文（「やり直す」の代わり。docs/domain.md「中断した搬送のやり直しと取りやめ」）。 */
+const LEFT_TO_HOST_NOTE =
+  'この搬送は、上位システムの頼みです。中断したことは、上位システムへ報告してあります。やり直しはできません。取りやめて、上位システムの次の頼みを待ちます。';
+
+type PendingAction ='cancel' | 'retry' | 'retryPermission';
 
 /** 確かめる画面で、今の様子では実行を押せない理由（押せるなら null）。一覧のボタンと同じ決まりで、今の搬送から引き直す。 */
 function pendingBlockedReason(transport: Transport, action: PendingAction, permissions: Permissions, offline: boolean): string | null {
@@ -251,7 +256,9 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
               {rows.map((t) => {
                 const suspended = t.status.stage === 'suspended';
                 const cancelBlocked = cancelBlockedReason(t, permissions, offline);
-                const retryBlocked = suspended ? retryBlockedReason(t, permissions, offline) : null;
+                // 中断した上位の頼みの搬送は、「やり直す」を出さず、取りやめだけにする（上位の次の頼みを待つ）
+                const hostOwned = leftToHost(t);
+                const retryBlocked = suspended && !hostOwned ? retryBlockedReason(t, permissions, offline) : null;
                 // 権限がないことは、一覧の上に1つだけ出す。中断した搬送は、やり直せない理由を優先して出す
                 const reason = noPermission === null ? (retryBlocked ?? t.refusalBlocked ?? cancelBlocked) : null;
                 return (
@@ -281,6 +288,11 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                           {t.refusal}
                         </div>
                       )}
+                      {hostOwned && (
+                        <div data-left-to-host="" className="mt-1 max-w-80 text-[13px] text-ink-muted">
+                          {LEFT_TO_HOST_NOTE}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 align-top">
                       <div className="flex justify-end gap-2">
@@ -294,7 +306,7 @@ export function DispatchPage({ transports, waiting = [], permissions, offline, o
                             許可を頼み直す
                           </button>
                         )}
-                        {suspended && (
+                        {suspended && !hostOwned && (
                           <button
                             type="button"
                             disabled={retryBlocked !== null || sending}

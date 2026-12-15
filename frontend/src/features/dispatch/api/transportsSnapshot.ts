@@ -79,6 +79,11 @@ export interface TransportData {
   readonly notReady: SuspensionNotReady;
   /** プレートごと運ぶなら、プレートの種類と置き場所（届けるなら届ける先、回収するなら回収する元）。プレートで運ばなければ null。 */
   readonly plate: TransportPlate | null;
+  /**
+   * 上位の頼みの搬送か（要求元が上位との連携）。中断しても、やり直さず、取りやめだけにする
+   * （docs/domain.md「中断した搬送のやり直しと取りやめ」）。
+   */
+  readonly hostRequested: boolean;
   /** 受け渡しの許可を断ったまま止まっていれば、そのわけ。なければ null（項目がなければ、断っていない）。 */
   readonly refusal?: TransferRefusal | null;
   /** ワークの搬送なら、運んでいるワーク（ワークの搬送でなければ、項目を置かない）。 */
@@ -162,6 +167,7 @@ function parseTransport(value: unknown): TransportData {
     paused: value.paused,
     notReady: parseNotReady(value.notReady, what),
     plate: parsePlate(value.plate, what),
+    hostRequested: parseHostRequested(value.hostRequested, what),
     ...workOf(parseWork(value.work, what)),
     // 断っていなければ、項目を置かない（断っていないことは、項目がないことで表す）
     ...refusalOf(parseRefusal(value.refusal, what)),
@@ -186,6 +192,17 @@ function parseRefusal(value: unknown, what: string): TransferRefusal | null {
     throw new TypeError(`${what}許可を頼み直せるかがわかりません（${String(retry)}）。`);
   }
   return { reason: value.reason, consumables: value.consumables.map((id: unknown) => text(id, `${what}断ったわけの消耗品`)), retry: retry as PermissionRetryReadiness };
+}
+
+/** 上位の頼みの搬送かの項目がなければ（項目を足す前のサーバー）、上位の頼みでないものとみなす（やり直しは、押せばサーバーが判断する）。 */
+function parseHostRequested(value: unknown, what: string): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`${what}上位の頼みの搬送かが正しくありません（${String(value)}）。`);
+  }
+  return value;
 }
 
 /** ワークの項目がなければ（ワークを扱う前のサーバー）、ワークの搬送でないものとみなす。 */
@@ -237,14 +254,15 @@ const METHOD_LABELS: Record<TransportMethodWire, string> = {
   abnormalRecovery: '異常の復旧',
 };
 
-function statusOf(stage: TransportListStage, notReady: SuspensionNotReady): TransportStatus {
+function statusOf(stage: TransportListStage, notReady: SuspensionNotReady, hostRequested: boolean): TransportStatus {
   switch (stage) {
     case 'waiting':
       return { stage: 'queued' };
+    // 上位の頼みの搬送は、受け渡しの途中で中断したかによらず、やり直さない（取りやめて、上位の次の頼みを待つ）
     case 'interrupted':
-      return { stage: 'suspended', retry: 'allowed', notReady };
+      return { stage: 'suspended', retry: hostRequested ? 'leftToHost' : 'allowed', notReady };
     case 'interruptedDuringTransfer':
-      return { stage: 'suspended', retry: 'duringTransfer', notReady };
+      return { stage: 'suspended', retry: hostRequested ? 'leftToHost' : 'duringTransfer', notReady };
     default:
       return { stage: 'running' };
   }
@@ -277,7 +295,7 @@ function cargoText(t: TransportData): string {
 export function toTransports(transports: readonly TransportData[]): Transport[] {
   return transports.map((t) => ({
     number: t.id,
-    status: statusOf(t.stage, t.notReady),
+    status: statusOf(t.stage, t.notReady, t.hostRequested),
     kind: t.purpose === null ? '－' : KIND_LABELS[t.purpose],
     method: t.method === null ? null : METHOD_LABELS[t.method],
     from: t.source,

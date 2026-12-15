@@ -47,6 +47,7 @@ export function cancelNotice(result: TransportCancelResult): string | null {
  * - resumed：やり直した。canceled：取りやめた。completed：搬送先で降ろし終えていたので完了にした。
  * - notInterrupted：中断した搬送ではない（ほかの人が先に選んだ、など）。cannotRetryDuringTransfer：受け渡しの途中で中断したので、やり直せない。
  * - agvNotReady：AGV がまだ動かせない（位置リセットの前、コントロールステータスがオートでない）。
+ * - leftToHost：上位の頼みの搬送なので、やり直しを断った（何も変えていない。画面は「やり直す」を出さないので、古い画面か競合のとき）。
  * - forbidden・notFound・invalid：断られた（権限がない、知らない搬送、送った内容の誤り）。
  * - failed：応答がない、または思わない応答（届いたかわからない。やり直さない）。
  */
@@ -57,10 +58,11 @@ export type InterruptedTransportResult =
   | 'notInterrupted'
   | 'cannotRetryDuringTransfer'
   | 'agvNotReady'
+  | 'leftToHost'
   | Rejection
   | 'failed';
 
-const INTERRUPTED_RESULTS = ['resumed', 'canceled', 'completed', 'notInterrupted', 'cannotRetryDuringTransfer', 'agvNotReady'] as const;
+const INTERRUPTED_RESULTS = ['resumed', 'canceled', 'completed', 'notInterrupted', 'cannotRetryDuringTransfer', 'agvNotReady', 'leftToHost'] as const;
 
 /** 中断した搬送のやり直しを送る。timeoutMs を過ぎても応答がなければ、あきらめて failed にする（やり直さない）。 */
 export async function sendRetryTransport(baseUrl: string, number: number, timeoutMs: number): Promise<InterruptedTransportResult> {
@@ -86,6 +88,8 @@ export function interruptedNotice(result: InterruptedTransportResult): string | 
       return '受け渡しの途中で中断したので、やり直せません。取りやめてください。';
     case 'agvNotReady':
       return 'AGV がまだ動かせません。位置リセットのあと、コントロールステータスをオートにしてから選んでください。';
+    case 'leftToHost':
+      return 'この搬送は、上位システムの頼みなので、やり直せません（何も変えていません）。取りやめて、上位システムの次の頼みを待ってください。';
     case 'forbidden':
       return '中断した搬送をやり直す・取りやめる権限がありません。';
     case 'notFound':

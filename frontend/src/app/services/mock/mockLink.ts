@@ -83,6 +83,10 @@ export function createMockLink(world: MockWorld = createMockWorld()): ServerLink
           if (transport === undefined || (transport.stage !== 'interrupted' && transport.stage !== 'interruptedDuringTransfer')) {
             return 'notInterrupted';
           }
+          // 上位の頼みの搬送は、サーバーと同じく、やり直しを断る（何も変えない。取りやめは受ける）
+          if (transport.hostRequested) {
+            return 'leftToHost';
+          }
           if (transport.notReady !== null) {
             return 'agvNotReady';
           }
