@@ -101,13 +101,18 @@ internal sealed record WatchedPickupWaitsWire(int TodayCount, double? TodayAvera
 }
 
 /// <summary>装置の様子（知らせから覚えたもの）。</summary>
-/// <param name="Signals">
-/// <c>neverHeard</c>（知らせを、まだ一度も受けていない。ほかの項目は、空）か、<c>heard</c>（受けたことがある）。
+/// <param name="AcceptSignals">
+/// 「受け入れできる」の知らせを、<c>neverHeard</c>（まだ一度も受けていない。この装置へ運ぶ頼みは、待たせない）か、<c>heard</c>（受けたことがある）。
+/// </param>
+/// <param name="FinishSignals">
+/// 「加工が終わった」の知らせを、<c>neverHeard</c>（まだ一度も受けていない。この装置から積む頼みは、待たせない）か、<c>heard</c>（受けたことがある）。
+/// どちらも <c>neverHeard</c> なら、知らせをまだ一度も受けていない装置（ほかの項目は、空）。
 /// </param>
 /// <param name="Accepting">まだ使っていない「受け入れできる」の知らせがあるか（運ぶ途中の搬送が押さえているものも含む）。</param>
 /// <param name="Processing">加工中のワークの ID（装置の上にあって、「加工が終わった」がまだ来ていないもの）。</param>
 /// <param name="Finished">加工が終わって、取りに来るのを待っているワークの ID。</param>
-internal sealed record WatchedDeviceWire(string SerialNumber, string Signals, bool Accepting, IReadOnlyList<string> Processing, IReadOnlyList<string> Finished)
+internal sealed record WatchedDeviceWire(
+    string SerialNumber, string AcceptSignals, string FinishSignals, bool Accepting, IReadOnlyList<string> Processing, IReadOnlyList<string> Finished)
 {
     /// <summary>知らせを、まだ一度も受けていない。</summary>
     public const string NeverHeard = "neverHeard";
@@ -121,8 +126,14 @@ internal sealed record WatchedDeviceWire(string SerialNumber, string Signals, bo
         ArgumentNullException.ThrowIfNull(watch);
         return watch.Condition switch
         {
-            HostDeviceNeverHeard => new(watch.Device.Value, NeverHeard, false, [], []),
-            HostDeviceHeard heard => new(watch.Device.Value, Heard, heard.Accepting, [.. heard.Processing.Select(w => w.Value)], [.. heard.Finished.Select(w => w.Value)]),
+            HostDeviceNeverHeard => new(watch.Device.Value, NeverHeard, NeverHeard, false, [], []),
+            HostDeviceHeard heard => new(
+                watch.Device.Value,
+                heard.Signals.IncludesAcceptance() ? Heard : NeverHeard,
+                heard.Signals.IncludesWork() ? Heard : NeverHeard,
+                heard.Accepting,
+                [.. heard.Processing.Select(w => w.Value)],
+                [.. heard.Finished.Select(w => w.Value)]),
             var other => throw new ArgumentOutOfRangeException(nameof(watch), other, "知らない、装置の様子です。"),
         };
     }
@@ -152,15 +163,15 @@ internal sealed record WatchedDeviceWire(string SerialNumber, string Signals, bo
         };
 
     public bool Equals(WatchedDeviceWire? other) =>
-        other is not null && SerialNumber == other.SerialNumber && Signals == other.Signals && Accepting == other.Accepting
+        other is not null && SerialNumber == other.SerialNumber && AcceptSignals == other.AcceptSignals && FinishSignals == other.FinishSignals && Accepting == other.Accepting
         && Processing.SequenceEqual(other.Processing) && Finished.SequenceEqual(other.Finished)
         && ExpectedFinishAt == other.ExpectedFinishAt && PickupWaits == other.PickupWaits;
 
-    public override int GetHashCode() => HashCode.Combine(SerialNumber, Signals, Accepting, Processing.Count, Finished.Count);
+    public override int GetHashCode() => HashCode.Combine(SerialNumber, AcceptSignals, FinishSignals, Accepting, Processing.Count, Finished.Count);
 }
 
 /// <summary>ローダーの様子（知らせから覚えたもの。見える化だけ）。</summary>
-/// <param name="Signals"><c>neverHeard</c> か <c>heard</c>（装置と同じ）。</param>
+/// <param name="Signals"><c>neverHeard</c>（知らせを、まだ一度も受けていない）か <c>heard</c>（受けたことがある。ローダーは搬送を待たせないので、種類ごとには分けない）。</param>
 /// <param name="Accepting">まだ使っていない「出庫を受け入れできる」の知らせがあるか。</param>
 /// <param name="Entered">「入庫した」と知らせてきて、まだ運び出されても取り出されてもいないワークの ID。</param>
 internal sealed record WatchedLoaderWire(string SerialNumber, string Signals, bool Accepting, IReadOnlyList<string> Entered)

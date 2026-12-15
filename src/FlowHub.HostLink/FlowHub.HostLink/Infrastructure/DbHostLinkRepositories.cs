@@ -188,6 +188,7 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
         [
             .. equipment.Select(row => new HostHeardEquipment(
                 DbHostCommandRepository.Place(row.Kind, row.SerialNumber),
+                SignalsOf(row.HeardSignals),
                 row.AcceptingSince is { } since ? HostAcceptance.OpenSince(since) : HostAcceptance.NotOpen,
                 [.. works.Where(w => w.Kind == row.Kind && w.SerialNumber == row.SerialNumber).OrderBy(w => w.Position).Select(w => new WorkId(w.WorkId))])),
         ];
@@ -206,6 +207,7 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
             context.HeardEquipment.Add(row);
         }
 
+        row.HeardSignals = TextOf(heard.Signals);
         row.AcceptingSince = heard.Acceptance switch
         {
             HostAcceptance.Open { Since: var since } => since.ToUniversalTime(),
@@ -219,6 +221,31 @@ internal sealed class DbHostEquipmentRepository(Func<HostLinkDbContext> createCo
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>「受け入れできる」だけを受けたことがある。</summary>
+    internal const string AcceptanceOnly = "acceptance";
+
+    /// <summary>ワークの知らせだけを受けたことがある。</summary>
+    internal const string WorkOnly = "work";
+
+    /// <summary>どちらも受けたことがある。</summary>
+    internal const string Both = "both";
+
+    private static string TextOf(HostHeardSignals signals) => signals switch
+    {
+        HostHeardSignals.AcceptanceOnly => AcceptanceOnly,
+        HostHeardSignals.WorkOnly => WorkOnly,
+        HostHeardSignals.Both => Both,
+        _ => throw new ArgumentOutOfRangeException(nameof(signals), signals, "知らない、知らせの種類です。"),
+    };
+
+    private static HostHeardSignals SignalsOf(string text) => text switch
+    {
+        AcceptanceOnly => HostHeardSignals.AcceptanceOnly,
+        WorkOnly => HostHeardSignals.WorkOnly,
+        Both => HostHeardSignals.Both,
+        _ => throw new InvalidOperationException($"DB に、知らない、知らせの種類があります（{text}）。"),
+    };
 }
 
 /// <summary>加工の時間と、取りに来るまで待った時間の実績を残す先（DB。コネクテッド）。</summary>

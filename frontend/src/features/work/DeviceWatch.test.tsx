@@ -9,7 +9,8 @@ const at = (hour: number, minute: number, second = 0) => new Date(2026, 11, 15, 
 
 const processing: WatchedDevice = {
   serialNumber: 'AA0001',
-  signals: 'heard',
+  acceptSignals: 'heard',
+  finishSignals: 'heard',
   accepting: false,
   processing: ['W-0201'],
   finished: [],
@@ -17,7 +18,7 @@ const processing: WatchedDevice = {
   pickupWaits: { todayCount: 4, todayAverageSeconds: 95, latest: { seconds: 70, at: at(10, 5) } },
 };
 const finished: WatchedDevice = { ...processing, serialNumber: 'BB0001', accepting: true, processing: [], finished: ['W-0203', 'W-0207'], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } };
-const neverHeard: WatchedDevice = { ...finished, serialNumber: 'CC0001', signals: 'neverHeard', accepting: false, finished: [] };
+const neverHeard: WatchedDevice = { ...finished, serialNumber: 'CC0001', acceptSignals: 'neverHeard', finishSignals: 'neverHeard', accepting: false, finished: [] };
 const byForecast: Preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(10, 30) } };
 
 /** 時計を 10:27 に決めて描く。 */
@@ -101,6 +102,23 @@ describe('DeviceWatchSummary（装置の様子1台ぶん）', () => {
 
     expect(conditions(container)).toEqual(['知らせをまだ受けていない']);
     expect(container.textContent).toContain('この装置へは、待たせずに運びます');
+  });
+});
+
+describe('DeviceWatchSummary（知らせの種類ごとに、まだ受けていないことを出す）', () => {
+  it('「受け入れできる」だけを送る装置は、加工の知らせがないことと、その装置から待たせずに積むことを出す', () => {
+    const { container } = renderAt(<DeviceWatchSummary device={{ ...finished, finishSignals: 'neverHeard', finished: [] }} preposition={null} />);
+
+    expect(conditions(container)).toEqual(['受け入れできる', '加工の知らせをまだ受けていない']);
+    expect(container.textContent).toContain('「加工が終わった」の知らせが、まだ届いていません。この装置から積む頼みは、待たせずに運びます。');
+    expect(container.textContent).not.toContain('「受け入れできる」の知らせが、まだ届いていません');
+  });
+
+  it('「加工が終わった」だけを送る装置は、受け入れの知らせがないことと、その装置へ待たせずに運ぶことを出す', () => {
+    const { container } = renderAt(<DeviceWatchSummary device={{ ...finished, acceptSignals: 'neverHeard', accepting: false }} preposition={null} />);
+
+    expect(conditions(container)).toEqual(['加工が終わって、取りに来るのを待っている', '受け入れの知らせをまだ受けていない']);
+    expect(container.textContent).toContain('「受け入れできる」の知らせが、まだ届いていません。この装置へ運ぶ頼みは、待たせずに運びます。');
   });
 });
 

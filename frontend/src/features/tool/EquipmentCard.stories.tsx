@@ -54,7 +54,8 @@ export const WorkWatched: Story = {
             work: {
               device: {
                 serialNumber: 'CC0001',
-                signals: 'heard',
+                acceptSignals: 'heard',
+                finishSignals: 'heard',
                 accepting: false,
                 processing: ['W-0201'],
                 finished: [],

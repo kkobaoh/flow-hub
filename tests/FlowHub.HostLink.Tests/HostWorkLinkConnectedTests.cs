@@ -32,7 +32,8 @@ public class HostWorkLinkConnectedTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static Task<HostLinkSite> ConnectedAsync() => HostLinkSite.CreateAsync(Token, mode: HostLinkMode.Connected);
+    /// <param name="sendsBoth">「受け入れできる」も「加工が終わった」も送る装置（どちらの知らせも、前に受けたことがある）。</param>
+    private static Task<HostLinkSite> ConnectedAsync(params DeviceSerialNumber[] sendsBoth) => HostLinkSite.CreateConnectedAsync(Token, sendsBoth);
 
     /// <summary>ワークを、ローダー LD0001 から装置 FR0001 へ（知らない ID なので、搬送元を添える）。</summary>
     private static HostWorkTransportRequest ToFr1(HostCommandId command, WorkId work) =>
@@ -83,12 +84,12 @@ public class HostWorkLinkConnectedTests
     [Fact]
     public async Task 搬送先が受け入れできなければ積まずに待ち加工が終わっていなければ終わるまで待ち知らせが来たら配車へ頼む()
     {
-        using var site = await ConnectedAsync();
+        using var site = await ConnectedAsync(Fr1); // FR0001 は、「受け入れできる」も「加工が終わった」も送る装置
 
         // 装置が「受け入れできる」と知らせた：1個めは、その知らせを押さえて運ぶ
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
         Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
-        Assert.Equal(HostDeviceCondition.Heard(true, [], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, true, [], []), ConditionOf(site, Fr1));
 
         // 2個め：知らせは1回で1個なので、受けるが、積まずに待つ（配車へ頼まない）
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token));
@@ -104,7 +105,7 @@ public class HostWorkLinkConnectedTests
 
         // 1個めを降ろし終えたら、知らせを使い切り、装置は加工中
         await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
-        Assert.Equal(HostDeviceCondition.Heard(false, [W1], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, false, [W1], []), ConditionOf(site, Fr1));
         Assert.Single(site.Dispatching.Orders); // 2個めは、まだ待つ
 
         // 加工が終わっていないのに、装置から積む頼みが来た：受けるが、終わるまで待つ
@@ -116,7 +117,7 @@ public class HostWorkLinkConnectedTests
         // 「加工が終わった」が来たら、配車へ頼む（待ちが解けたことを、進み具合「受けた」で報告する）
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportProcessingFinishedAsync(Fr1, W1, Token));
         await site.SettleAsync(Token);
-        Assert.Equal(HostDeviceCondition.Heard(false, [], [W1]), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, false, [], [W1]), ConditionOf(site, Fr1));
         Assert.Equal(2, site.Dispatching.Orders.Count);
         Assert.Equal(("device:FR0001", "device:DC0001"), (site.Dispatching.Orders[1].Order.SourceEndpoint, site.Dispatching.Orders[1].Order.DestinationEndpoint));
         Assert.Equal(Progress(C3, HostTransportProgress.Accepted), ProgressOf(site, C3)[^1]);
@@ -124,7 +125,7 @@ public class HostWorkLinkConnectedTests
 
         // 積み終えたら、装置は空（まだ「受け入れできる」と知らせていない）。2個めは、まだ待つ
         await site.TransferAsync(T2, W1, "device:FR0001", TransferSide.Load, Token);
-        Assert.Equal(HostDeviceCondition.Heard(false, [], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, false, [], []), ConditionOf(site, Fr1));
         Assert.Equal(2, site.Dispatching.Orders.Count);
 
         // 装置がまた「受け入れできる」と知らせたら、2個めを配車へ頼む
@@ -134,6 +135,77 @@ public class HostWorkLinkConnectedTests
         Assert.Equal("device:FR0001", site.Dispatching.Orders[2].Order.DestinationEndpoint);
         Assert.Equal(Progress(C2, HostTransportProgress.Accepted), ProgressOf(site, C2)[^1]);
         Assert.Empty(site.Link.HeldBack());
+    }
+
+    // ---- 待たせるかは、知らせの種類ごとに見る（送ってくる種類の知らせだけを待つ） ----
+
+    [Fact]
+    public async Task 受け入れできるだけを送る装置から積む頼みは待たせずに配車へ頼む()
+    {
+        using var site = await ConnectedAsync();
+
+        // FR0001 は「受け入れできる」だけを送る装置：その知らせで、1個めを運んで降ろす
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
+        Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
+        await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, false, [W1], []), ConditionOf(site, Fr1));
+
+        // 「加工が終わった」は一度も来ていない：その装置から積む頼みは、待たせない（待たせる期限まで待たない）
+        Assert.Equal(Carried, await site.Link.RequestTransportAsync(Fr1ToDc1(C2, W1), Token));
+        await site.SettleAsync(Token);
+
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+        Assert.Equal(("device:FR0001", "device:DC0001"), (site.Dispatching.Orders[1].Order.SourceEndpoint, site.Dispatching.Orders[1].Order.DestinationEndpoint));
+        Assert.Empty(site.Link.HeldBack());
+        Assert.Equal([Progress(C2, HostTransportProgress.Accepted)], ProgressOf(site, C2));
+        Assert.Empty(site.Delivered.OfType<HostAlarmReport>());
+
+        // 送ってくる種類の知らせ（受け入れできる）は、今までどおり待つ
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C3, W2), Token));
+    }
+
+    [Fact]
+    public async Task 加工が終わっただけを送る装置へ運ぶ頼みは待たせずに配車へ頼む()
+    {
+        using var site = await ConnectedAsync();
+
+        // FR0001 は「加工が終わった」だけを送る装置（受け入れできるとは、一度も知らせていない）
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.WorkOnly, false, [], [new WorkId("W-0")]), ConditionOf(site, Fr1));
+
+        // その装置へ運ぶ頼みは、待たせない
+        Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
+        await site.SettleAsync(Token);
+        Assert.Single(site.Dispatching.Orders);
+        Assert.Empty(site.Link.HeldBack());
+
+        // 送ってくる種類の知らせ（加工が終わった）は、今までどおり待つ
+        await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
+        Assert.Equal(WaitingForSource, await site.Link.RequestTransportAsync(Fr1ToDc1(C2, W1), Token));
+        Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportProcessingFinishedAsync(Fr1, W1, Token));
+        await site.SettleAsync(Token);
+        Assert.Equal(2, site.Dispatching.Orders.Count);
+    }
+
+    [Fact]
+    public async Task 両方の知らせを送る装置は今までどおりどちらの知らせも待つ()
+    {
+        using var site = await ConnectedAsync();
+
+        // FR0001 から、「加工が終わった」と「受け入れできる」の両方を受けた。「受け入れできる」は、1個めが押さえて、降ろし終えたら使い切る
+        await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
+        await site.Link.ReportDeviceAcceptingAsync(Fr1, Token);
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, true, [], [new WorkId("W-0")]), ConditionOf(site, Fr1));
+        Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
+        await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
+
+        // 降ろす側：次の「受け入れできる」を待つ。積む側：「加工が終わった」を待つ
+        Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token));
+        Assert.Equal(WaitingForSource, await site.Link.RequestTransportAsync(Fr1ToDc1(C3, W1), Token));
+        await site.SettleAsync(Token);
+
+        Assert.Single(site.Dispatching.Orders);
+        Assert.Equal([C2, C3], site.Link.HeldBack().Select(h => h.Command));
     }
 
     [Fact]
@@ -160,7 +232,7 @@ public class HostWorkLinkConnectedTests
     [Fact]
     public async Task 待っているあいだに同じコマンドIDの頼みが届いたら前の答えを返し2つめは作らない()
     {
-        using var site = await ConnectedAsync();
+        using var site = await ConnectedAsync(Fr1);
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token); // FR0001 は、知らせを送る装置（受け入れできるとは、知らせていない）
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token));
 
@@ -177,7 +249,7 @@ public class HostWorkLinkConnectedTests
     [Fact]
     public async Task 待っている頼みは取りやめられ取りやめたあとに知らせが来ても運ばない()
     {
-        using var site = await ConnectedAsync();
+        using var site = await ConnectedAsync(Fr1);
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
 
@@ -191,7 +263,7 @@ public class HostWorkLinkConnectedTests
         Assert.Empty(site.Dispatching.Orders);
         Assert.Empty(site.Dispatching.Canceled); // 配車には頼んでいないので、配車の取りやめも頼まない
         Assert.Empty(site.Link.Transports());
-        Assert.Equal(HostDeviceCondition.Heard(true, [], [new WorkId("W-0")]), ConditionOf(site, Fr1)); // 知らせは、使わないまま残る
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, true, [], [new WorkId("W-0")]), ConditionOf(site, Fr1)); // 知らせは、使わないまま残る
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token)); // 同じコマンド ID には、前の答え
         Assert.Empty(site.Dispatching.Orders);
     }
@@ -238,7 +310,7 @@ public class HostWorkLinkConnectedTests
     [Fact]
     public async Task 待っているワークが外へ出たら頼みを取りやめたと報告する()
     {
-        using var site = await ConnectedAsync();
+        using var site = await ConnectedAsync(Fr1);
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
 
@@ -253,7 +325,7 @@ public class HostWorkLinkConnectedTests
     [Fact]
     public async Task 運転が停止でも装置を待つわけを先に知らせ知らせが来たら配車へ頼んで停止で待っていると報告する()
     {
-        using var site = await ConnectedAsync();
+        using var site = await ConnectedAsync(Fr1);
         site.Dispatching.IsRunning = false;
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
 
@@ -292,7 +364,7 @@ public class HostWorkLinkConnectedTests
 
         Assert.Equal(2, site.Dispatching.Orders.Count);
         Assert.Equal(Progress(C2, HostTransportProgress.Accepted), ProgressOf(site, C2)[^1]);
-        Assert.Equal(HostDeviceCondition.Heard(true, [], []), ConditionOf(site, Fr1)); // 知らせは、2個めが押さえている
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, true, [], []), ConditionOf(site, Fr1)); // 知らせは、2個めが押さえている
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C3, new WorkId("W-3")), Token)); // 3個めは、次の知らせを待つ
     }
 
@@ -305,7 +377,7 @@ public class HostWorkLinkConnectedTests
 
         await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
 
-        Assert.Equal(HostDeviceCondition.Heard(false, [W1], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, false, [W1], []), ConditionOf(site, Fr1));
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(C2, W2), Token));
     }
 
@@ -331,11 +403,11 @@ public class HostWorkLinkConnectedTests
 
         // 運び出したあとに遅れて届いた「加工が終わった」は、覚えない（記録では、その装置の上にない）
         Assert.Equal(HostSignalResult.WorkNotThere, await site.Link.ReportProcessingFinishedAsync(Fr1, W1, Token));
-        Assert.Equal(HostDeviceCondition.Heard(false, [], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, false, [], []), ConditionOf(site, Fr1));
 
         // このシステムがまだ知らないワークの「加工が終わった」は、覚えておく（上位が、あとから、その装置から運ぶ頼みを出す）
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportProcessingFinishedAsync(Fr1, W2, Token));
-        Assert.Equal(HostDeviceCondition.Heard(false, [], [W2]), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, false, [], [W2]), ConditionOf(site, Fr1));
         var request = new HostWorkTransportRequest(C3, W2, WorkAcceptor.Device(Dc1)) { Source = HostRequestedSource.At(WorkAcceptor.Device(Fr1)) };
         Assert.Equal(Carried, await site.Link.RequestTransportAsync(request, Token));
     }
@@ -395,8 +467,8 @@ public class HostWorkLinkConnectedTests
         Assert.Empty(site.Dispatching.Orders);
 
         // 覚えは残る。押さえていた知らせは、まだ使っていないに戻る
-        Assert.Equal(HostDeviceCondition.Heard(true, [], []), ConditionOf(site, Fr1));
-        Assert.Equal(HostDeviceCondition.Heard(false, [], [W9]), ConditionOf(site, Dc1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, true, [], []), ConditionOf(site, Fr1)); // 受けたことのある知らせの種類も、残る
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.WorkOnly, false, [], [W9]), ConditionOf(site, Dc1));
         Assert.Equal(Carried, await site.Link.RequestTransportAsync(ToFr1(C3, W1), Token));
         Assert.Equal(WaitingForDestination, await site.Link.RequestTransportAsync(ToFr1(new HostCommandId("C-4"), new WorkId("W-4")), Token));
     }
@@ -423,7 +495,7 @@ public class HostWorkLinkConnectedTests
     [Fact]
     public async Task 待たせていた頼みを配車へ頼めなければ待たせたままにして次の知らせでやり直す()
     {
-        using var site = await ConnectedAsync();
+        using var site = await ConnectedAsync(Fr1);
         await site.Link.ReportProcessingFinishedAsync(Fr1, new WorkId("W-0"), Token);
         await site.Link.RequestTransportAsync(ToFr1(C1, W1), Token);
         site.Dispatching.FailRequests = true;
@@ -432,7 +504,7 @@ public class HostWorkLinkConnectedTests
         await site.SettleAsync(Token);
 
         Assert.Single(site.Link.HeldBack()); // 待たせたまま
-        Assert.Equal(HostDeviceCondition.Heard(true, [], [new WorkId("W-0")]), ConditionOf(site, Fr1)); // 知らせは覚えた
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.Both, true, [], [new WorkId("W-0")]), ConditionOf(site, Fr1)); // 知らせは覚えた
 
         site.Dispatching.FailRequests = false;
         Assert.Equal(HostSignalResult.AlreadyRecorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token)); // 重なった知らせでも、待たせている頼みを見直す
@@ -562,13 +634,13 @@ public class HostWorkLinkConnectedTests
 
         // C-1 が降ろし終えた：C-1 が押さえていた知らせを使い切る
         await CarryAsync(site, T1, W1, "loader:LD0001", "device:FR0001");
-        Assert.Equal(HostDeviceCondition.Heard(false, [W1], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, false, [W1], []), ConditionOf(site, Fr1));
 
         // 装置が、また「受け入れできる」と知らせた（だれも押さえていない）。期限で運んだ C-2 が降ろし終えたら、その知らせを使い切る
         Assert.Equal(HostSignalResult.Recorded, await site.Link.ReportDeviceAcceptingAsync(Fr1, Token));
         await CarryAsync(site, overdue, W2, "loader:LD0001", "device:FR0001");
 
-        Assert.Equal(HostDeviceCondition.Heard(false, [W1, W2], []), ConditionOf(site, Fr1));
+        Assert.Equal(HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, false, [W1, W2], []), ConditionOf(site, Fr1));
     }
 
     [Fact]

@@ -134,6 +134,32 @@ public class HostWorkLinkPrepositionTests
     }
 
     [Fact]
+    public async Task 加工が終わったを送らない装置では実績がたまらないので何回運んでも先回りしない()
+    {
+        using var site = await ConnectedAsync();
+
+        // FR0001 は「受け入れできる」だけを送る装置：降ろして、10 分たってから積む（積む頼みは、待たせない）を、4 回くり返す
+        for (var i = 1; i <= 4; i++)
+        {
+            var work = new WorkId($"W-{i}");
+            await UnloadAtFr1Async(site, work);
+            await AdvanceAsync(site, Processing);
+            await PickUpAsync(site, work);
+        }
+
+        var last = new WorkId("W-5");
+        await UnloadAtFr1Async(site, last);
+        await AdvanceAsync(site, Processing + TimeSpan.FromMinutes(10));
+
+        // 加工の終わりを知らないので、加工の時間の実績はたまらず、見積もりでも、「加工が終わった」の知らせでも、寄せない
+        Assert.Empty(site.Approaches.Requests);
+        Assert.Equal(0, site.Approaches.Estimates);
+        Assert.Empty(site.Processes.Runs);
+        Assert.Empty(site.Link.TimingWatch().Prepositions);
+        Assert.All(site.Link.TimingWatch().Devices, d => Assert.IsType<HostFinishNotForecast>(d.Forecast));
+    }
+
+    [Fact]
     public async Task 加工が終わった知らせで寄せたAGVは積む頼みが来たら役目を終える()
     {
         using var site = await ConnectedAsync();
@@ -154,7 +180,7 @@ public class HostWorkLinkPrepositionTests
     [Fact]
     public async Task 加工が終わったときその装置から積む頼みがもうあれば寄せない()
     {
-        using var site = await ConnectedAsync();
+        using var site = await HostLinkSite.CreateConnectedAsync(Token, Fr1); // FR0001 は、「加工が終わった」も送る装置（積む頼みは、加工が終わるまで待つ）
         var w1 = new WorkId("W-1");
         await UnloadAtFr1Async(site, w1);
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.SourceNotFinished), await RequestPickupAsync(site, w1)); // 加工が終わる前に、上位が積む頼みを出した

@@ -164,7 +164,8 @@ function createConnectedWorld(world: MockWorld): MockWorld {
       devices: [
         {
           serialNumber: 'AA0001',
-          signals: 'heard',
+          acceptSignals: 'heard',
+          finishSignals: 'heard',
           accepting: false,
           processing: ['W-0201'],
           finished: [],
@@ -173,7 +174,8 @@ function createConnectedWorld(world: MockWorld): MockWorld {
         },
         {
           serialNumber: 'BB0001',
-          signals: 'heard',
+          acceptSignals: 'heard',
+          finishSignals: 'heard',
           accepting: false,
           processing: ['W-0206'],
           finished: ['W-0203'],

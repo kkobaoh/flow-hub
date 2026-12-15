@@ -73,7 +73,8 @@ describe('equipmentDetails（マップに描き、カードに出す装置とス
   describe('ワークのコネクテッドの見える化', () => {
     const watched = {
       serialNumber: 'AA0001',
-      signals: 'heard',
+      acceptSignals: 'heard',
+      finishSignals: 'heard',
       accepting: true,
       processing: ['W-1'],
       finished: ['W-2', 'W-3'],

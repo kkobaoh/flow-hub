@@ -335,17 +335,18 @@ public sealed class FlowHubSystemWorkPrepositionTests : FlowHubSystemTestBase
         await SeedSiteAsync();
         var system = await StartConnectedAsync(processingDelay: "00:00:03");
 
-        var w1 = await StartNextAfterAsync(system, runs: 0);
+        // 1回めの加工で、装置が「加工が終わった」も送る装置だとわかる（待たせるかは、知らせの種類ごとに見る）。実績は 1回なので、見積もりでは寄せない
+        var w2 = await StartNextAfterAsync(system, runs: 1);
 
         // 加工が終わる前に、上位が、その装置から積む頼みを出した（終わるまで待たせる）
-        var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-1"), w1, WorkAcceptor.Loader(Ld1)), Token);
+        var answer = await LinkedOf(system).SimulatedHost.RequestTransportAsync(new HostWorkTransportRequest(new HostCommandId("OUT-AGAIN"), w2, WorkAcceptor.Loader(Ld1)), Token);
         Assert.Equal(new HostRequestAccepted(HostWaitingReason.SourceNotFinished), answer);
 
         // 加工が終わったら、待たせていた頼みを配車へ頼む。積む頼みがもうあるので、先回りでは寄せない
         Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListAssignments().Count == 1), "待たせていた頼みが、割り当たりません。");
         await system.AfterWorkAsync(Token);
         Assert.Empty(WatchOf(system).Prepositions);
-        Assert.True(Logged("AA0001", "W-1", "NotPlanned", "積む頼みがもうある"));
+        Assert.True(Logged("AA0001", "W-2", "NotPlanned", "積む頼みがもうある"));
         Assert.DoesNotContain(_logs.Entries, e => e.Message.Contains("Approaching", StringComparison.Ordinal));
     }
 

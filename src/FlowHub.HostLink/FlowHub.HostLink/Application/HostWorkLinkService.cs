@@ -645,7 +645,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                 (true, WorkIdRead { Id: var work }) => RecordSignaledWorkAsync(WorkAcceptor.Loader(loader), work, cancellationToken),
 
                 // 読めなかった ID は覚えない（仮の ID を付けるのは、ワークの記録を作るとき。コネクテッドでは、記録を作るのは上位の頼み）
-                (true, WorkIdUnreadable) => ApplyAsync(_book.Hear(WorkAcceptor.Loader(loader)), cancellationToken),
+                (true, WorkIdUnreadable) => ApplyAsync(_book.HearWork(WorkAcceptor.Loader(loader)), cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(read), read, "知らない、読んだ ID です。"),
             },
             cancellationToken);
@@ -664,7 +664,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
                 }
 
                 var place = WorkAcceptor.Loader(loader);
-                await ApplyAsync(_book.Hear(place), cancellationToken).ConfigureAwait(false);
+                await ApplyAsync(_book.HearWork(place), cancellationToken).ConfigureAwait(false);
                 return await ApplyAsync(_book.ForgetWork(place, work), cancellationToken).ConfigureAwait(false);
             },
             cancellationToken);
@@ -678,7 +678,7 @@ public sealed class HostWorkLinkService : IHostWorkLink, IHostEquipmentSignals, 
     {
         if (_ledger.Works().FirstOrDefault(w => w.Id == work) is { } record && AcceptorOf(record.Location) != place)
         {
-            await ApplyAsync(_book.Hear(place), cancellationToken).ConfigureAwait(false);
+            await ApplyAsync(_book.HearWork(place), cancellationToken).ConfigureAwait(false);
             return HostSignalResult.WorkNotThere;
         }
 

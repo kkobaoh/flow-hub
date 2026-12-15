@@ -112,7 +112,8 @@ describe('EquipmentCard', () => {
   it('ワークのコネクテッドの装置は、装置の様子（加工が終わる見込み、先回りの AGV、待ち時間の実績）を出す', () => {
     const watched = {
       serialNumber: 'AA0001',
-      signals: 'heard',
+      acceptSignals: 'heard',
+      finishSignals: 'heard',
       accepting: false,
       processing: ['W-0201'],
       finished: [],

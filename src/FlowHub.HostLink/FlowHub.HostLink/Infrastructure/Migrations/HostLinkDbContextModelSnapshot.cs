@@ -113,6 +113,11 @@ namespace FlowHub.HostLink.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("AcceptingSince")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("HeardSignals")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.HasKey("Kind", "SerialNumber");
 
                     b.ToTable("heard_equipment", "hostlink");

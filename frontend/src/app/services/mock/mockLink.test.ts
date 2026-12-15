@@ -100,9 +100,9 @@ describe('createMockLink（サーバーなしの見本のつながり）', () =>
     expect(last('onHostLink')).toEqual({ version: 1, workMode: 'connected', consumableMode: 'integrated', hostConnection: 'connected' });
     const watch = last('onWorkWatch');
     // 加工中で見込みのある装置と、加工が終わって取りに来るのを待っている装置。どちらにも、待ち時間の実績がある
-    expect(watch.devices.map((d) => [d.serialNumber, d.signals, d.processing, d.finished])).toEqual([
-      ['AA0001', 'heard', ['W-0201'], []],
-      ['BB0001', 'heard', ['W-0206'], ['W-0203']],
+    expect(watch.devices.map((d) => [d.serialNumber, d.acceptSignals, d.finishSignals, d.processing, d.finished])).toEqual([
+      ['AA0001', 'heard', 'heard', ['W-0201'], []],
+      ['BB0001', 'heard', 'heard', ['W-0206'], ['W-0203']],
     ]);
     expect(watch.devices.every((d) => d.expectedFinishAt !== null && d.pickupWaits.todayCount > 0 && d.pickupWaits.latest !== null)).toBe(true);
     expect(watch.loaders.map((l) => [l.serialNumber, l.entered])).toEqual([['LD0001', ['W-0204']]]);

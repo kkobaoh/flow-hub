@@ -155,7 +155,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         // 仮の装置とローダーの、起動したときの「受け入れできる」は、ワークの記録へは渡さず、上位との連携が覚える
         Assert.Empty(system.WorkLedger.Acceptances());
         Assert.Equal(
-            new WorkWatchSnapshot(1, [new WatchedDeviceWire("AA0001", "heard", true, [], [])], [new WatchedLoaderWire("LD0001", "heard", true, [])], []),
+            new WorkWatchSnapshot(1, [new WatchedDeviceWire("AA0001", "heard", "neverHeard", true, [], [])], [new WatchedLoaderWire("LD0001", "heard", true, [])], []), // 「加工が終わった」は、まだ一度も来ていない
             WatchOf(system));
     }
 
@@ -310,11 +310,16 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
             [new WaitingTransportWire("C-2", "W-2", new WatchedPlaceWire("loader", "LD0001"), new WatchedPlaceWire("device", "AA0001"), "destinationNotAccepting")],
             WatchOf(system).Waiting);
 
+        // 装置 AA0001 は、「加工が終わった」も送る装置（前に、知らせを受けたことがある。待たせるかは、知らせの種類ごとに見る）。
+        // ローダーにある W-2 の「加工が終わった」は、記録と合わないので覚えないが、その種類の知らせを送る装置だということは覚える
+        await system.WorkHostLink.EquipmentSignalsTo(system.WorkLedger).ReportProcessingFinishedAsync(Aa1, W2, Token);
+        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", "heard", true, [], []), WatchOf(system).Devices.Single());
+
         // 1個めを運ぶ。降ろし終えたら、装置は加工中（仮の装置は、上位が加工を頼んだものとして、加工を始める）
         await TransferAsync(system, first, W1, "loader:LD0001", TransferSide.Load);
         await TransferAsync(system, first, W1, "device:AA0001", TransferSide.Unload);
         await CompleteAsync(system, first, C1);
-        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", false, ["W-1"], []), WatchOf(system).Devices.Single());
+        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", "heard", false, ["W-1"], []), WatchOf(system).Devices.Single());
         Assert.Equal(new OnDevice(Aa1, DeviceWorkPhase.Processing), system.WorkLedger.Works().Single(w => w.Id == W1).Location);
 
         // 加工が終わっていないのに、装置から積む頼みが来た：受けるが、終わるまで待つ
@@ -328,7 +333,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
         Assert.True(
             await TestWait.EventuallyAsync(() => StatusOf(system, C3)?.Waiting == HostWaitingReason.OperationStopped),
             $"加工が終わったあとも、C-3 を配車へ頼んでいません（{StatusOf(system, C3)}）。");
-        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", false, [], ["W-1"]), WatchOf(system).Devices.Single());
+        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", "heard", false, [], ["W-1"]), WatchOf(system).Devices.Single());
         Assert.Equal(HostWaitingReason.DestinationNotAccepting, StatusOf(system, C2)?.Waiting); // 2個めは、まだ待つ
         Assert.Equal(new OnDevice(Aa1, DeviceWorkPhase.Processing), system.WorkLedger.Works().Single(w => w.Id == W1).Location); // 装置の知らせで、ワークの記録は変えない
 
@@ -339,7 +344,7 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
             await TestWait.EventuallyAsync(() => StatusOf(system, C2)?.Waiting == HostWaitingReason.OperationStopped),
             $"装置が受け入れできると知らせたあとも、C-2 を配車へ頼んでいません（{StatusOf(system, C2)}）。");
         Assert.Empty(WatchOf(system).Waiting);
-        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", true, [], []), WatchOf(system).Devices.Single() with { PickupWaits = WatchedPickupWaitsWire.None });
+        Assert.Equal(new WatchedDeviceWire("AA0001", "heard", "heard", true, [], []), WatchOf(system).Devices.Single() with { PickupWaits = WatchedPickupWaitsWire.None });
 
         // 加工が終わってから AGV が積み終えるまでを、装置の待ち時間の実績に数える（M2d-2）
         Assert.Equal(1, WatchOf(system).Devices.Single().PickupWaits.TodayCount);

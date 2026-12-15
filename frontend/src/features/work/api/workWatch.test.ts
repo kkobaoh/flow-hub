@@ -22,14 +22,15 @@ const wire = {
   devices: [
     {
       serialNumber: 'AA0001',
-      signals: 'heard',
+      acceptSignals: 'heard',
+      finishSignals: 'heard',
       accepting: false,
       processing: ['W-0201'],
       finished: [],
       expectedFinishAt: '2026-12-15T10:30:00+09:00',
       pickupWaits: { todayCount: 2, todayAverageSeconds: 125.4, latestSeconds: 100, latestAt: '2026-12-15T09:40:00+09:00' },
     },
-    { serialNumber: 'BB0001', signals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latestSeconds: null, latestAt: null } },
+    { serialNumber: 'BB0001', acceptSignals: 'neverHeard', finishSignals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latestSeconds: null, latestAt: null } },
   ],
   loaders: [{ serialNumber: 'LD0001', signals: 'heard', accepting: true, entered: ['W-0301'] }],
   waiting: [
@@ -43,7 +44,8 @@ const wire = {
 
 const device = (over: Partial<WatchedDevice>): WatchedDevice => ({
   serialNumber: 'AA0001',
-  signals: 'heard',
+  acceptSignals: 'heard',
+  finishSignals: 'heard',
   accepting: false,
   processing: [],
   finished: [],
@@ -59,7 +61,8 @@ describe('ワークのコネクテッドの見える化（workWatch）の様子�
     expect(snapshot.version).toBe(3);
     expect(snapshot.devices[0]).toEqual({
       serialNumber: 'AA0001',
-      signals: 'heard',
+      acceptSignals: 'heard',
+      finishSignals: 'heard',
       accepting: false,
       processing: ['W-0201'],
       finished: [],
@@ -84,7 +87,10 @@ describe('ワークのコネクテッドの見える化（workWatch）の様子�
   it.each([
     ['番号がない', { ...wire, version: 0 }],
     ['装置の一覧がない', { ...wire, devices: undefined }],
-    ['知らない知らせの様子', { ...wire, devices: [{ ...wire.devices[0], signals: 'maybe' }] }],
+    ['知らない知らせの様子', { ...wire, devices: [{ ...wire.devices[0], acceptSignals: 'maybe' }] }],
+    ['「加工が終わった」の知らせの様子がない', { ...wire, devices: [{ ...wire.devices[0], finishSignals: undefined }] }],
+    ['「受け入れできる」を受けていないのに、受け入れできる', { ...wire, devices: [{ ...wire.devices[0], acceptSignals: 'neverHeard', accepting: true }] }],
+    ['「加工が終わった」を受けていないのに、加工が終わったワークがある', { ...wire, devices: [{ ...wire.devices[0], finishSignals: 'neverHeard', finished: ['W-9'] }] }],
     ['読めない見込みの時刻', { ...wire, devices: [{ ...wire.devices[0], expectedFinishAt: 'あとで' }] }],
     ['待ち時間の実績がない', { ...wire, devices: [{ ...wire.devices[0], pickupWaits: undefined }] }],
     ['直近の値だけあって、時刻がない', { ...wire, devices: [{ ...wire.devices[0], pickupWaits: { todayCount: 1, todayAverageSeconds: 10, latestSeconds: 10, latestAt: null } }] }],
@@ -108,7 +114,7 @@ describe('ワークのコネクテッドの見える化（workWatch）の様子�
 
 describe('装置の様子', () => {
   it('知らせをまだ受けていない装置は、それだけを出す', () => {
-    expect(deviceConditions(device({ signals: 'neverHeard' }))).toEqual([{ kind: 'neverHeard' }]);
+    expect(deviceConditions(device({ acceptSignals: 'neverHeard', finishSignals: 'neverHeard' }))).toEqual([{ kind: 'neverHeard' }]);
   });
 
   it('受け入れできる、加工中、加工が終わって取りに来るのを待っている、は同時に成り立つので、それぞれ出す', () => {
@@ -126,6 +132,17 @@ describe('装置の様子', () => {
     expect(deviceConditions(device({}))).toEqual([{ kind: 'notAccepting' }]);
   });
 
+  it('知らせをまだ受けていないことは、知らせの種類ごとに出す（受けたことのある種類の様子は、そのまま出す）', () => {
+    // 「受け入れできる」だけを送る装置：加工の知らせがないことを添える
+    expect(deviceConditions(device({ finishSignals: 'neverHeard', accepting: true }))).toEqual([{ kind: 'accepting' }, { kind: 'finishNeverHeard' }]);
+    expect(deviceConditions(device({ finishSignals: 'neverHeard' }))).toEqual([{ kind: 'notAccepting' }, { kind: 'finishNeverHeard' }]);
+    expect(deviceConditions(device({ finishSignals: 'neverHeard', processing: ['W-1'] }))).toEqual([{ kind: 'processing', works: ['W-1'] }, { kind: 'finishNeverHeard' }]);
+
+    // 「加工が終わった」だけを送る装置：受け入れの知らせがないことを添える（「受け入れできない」とは言わない）
+    expect(deviceConditions(device({ acceptSignals: 'neverHeard' }))).toEqual([{ kind: 'acceptNeverHeard' }]);
+    expect(deviceConditions(device({ acceptSignals: 'neverHeard', finished: ['W-2'] }))).toEqual([{ kind: 'finished', works: ['W-2'] }, { kind: 'acceptNeverHeard' }]);
+  });
+
   it('様子の文と、地図に出す短い札', () => {
     expect(conditionText({ kind: 'neverHeard' })).toBe('知らせをまだ受けていない');
     expect(conditionText({ kind: 'accepting' })).toBe('受け入れできる');
@@ -133,7 +150,12 @@ describe('装置の様子', () => {
     expect(conditionText({ kind: 'processing', works: ['W-1'] })).toBe('加工中');
     expect(conditionText({ kind: 'finished', works: ['W-2'] })).toBe('加工が終わって、取りに来るのを待っている');
 
+    expect(conditionText({ kind: 'acceptNeverHeard' })).toBe('受け入れの知らせをまだ受けていない');
+    expect(conditionText({ kind: 'finishNeverHeard' })).toBe('加工の知らせをまだ受けていない');
+
     expect(conditionTag({ kind: 'neverHeard' })).toBe('知らせなし');
+    expect(conditionTag({ kind: 'acceptNeverHeard' })).toBe('受け入れの知らせなし');
+    expect(conditionTag({ kind: 'finishNeverHeard' })).toBe('加工の知らせなし');
     expect(conditionTag({ kind: 'accepting' })).toBe('受け入れできる');
     expect(conditionTag({ kind: 'notAccepting' })).toBe('受け入れできない');
     expect(conditionTag({ kind: 'processing', works: ['W-1'] })).toBe('加工中');

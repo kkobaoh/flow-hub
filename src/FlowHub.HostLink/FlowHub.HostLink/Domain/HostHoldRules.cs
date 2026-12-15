@@ -23,7 +23,8 @@ internal abstract record HostHoldDecision(HostCommand Command, string Why)
 /// <summary>
 /// ワークのコネクテッドの「手前で待たせる」判断（副作用のない計算。docs/domain/host-link.md「コネクテッドの中身」）。
 /// 装置の知らせを正にして、搬送元の装置の加工が終わっていない頼みと、搬送先の装置が受け入れできない頼みを、配車へ頼まずに待たせる。
-/// 知らせを一度も受けていない装置と、ローダーについては、待たせない（スタンダードと同じに運ぶ）。
+/// 待たせるかは、知らせの種類ごとに見る：「加工が終わった」を一度も受けていない装置から積む頼みと、「受け入れできる」を一度も受けていない装置へ運ぶ頼みは、
+/// 待たせない（送ってくる種類の知らせだけを待つ。知らせがなければ、スタンダードと同じに動く）。ローダーについても、待たせない。
 /// 待たせる時間には期限があり（頼みを受けた時刻から数える）、期限を過ぎた頼みは、知らせを待たずに、スタンダードと同じに運ぶ
 /// （知らせがなければ、スタンダードと同じに動く。docs/domain/host-link.md「待たせる期限」）。
 /// </summary>
@@ -102,8 +103,9 @@ internal static class HostHoldRules
         // 期限を過ぎて、待たずに運ぶことにした知らせ（なければ、待っていた知らせは、どれも来ている）
         List<string> passedOver = [];
 
-        // 積む側：装置の知らせを正にして、加工が終わるまで待つ
-        if (command.Source is DeviceAcceptor { SerialNumber: var source } && book.TryFind(command.Source, out var from) && !from.Works.Contains(work))
+        // 積む側：装置の知らせを正にして、加工が終わるまで待つ（「加工が終わった」を一度も受けていない装置は、待たない）
+        if (command.Source is DeviceAcceptor { SerialNumber: var source }
+            && book.TryFind(command.Source, out var from) && from.Signals.IncludesWork() && !from.Works.Contains(work))
         {
             var notFinished = $"搬送元の装置 {source} から、ワーク {work} の「加工が終わった」がまだ来ていません。";
             if (!overdue)
@@ -121,9 +123,9 @@ internal static class HostHoldRules
             return Release(command, false, passedOver, "搬送先がローダーなので、待たせません。", holdLimit);
         }
 
-        if (!book.TryFind(destination, out var to))
+        if (!book.TryFind(destination, out var to) || !to.Signals.IncludesAcceptance())
         {
-            return Release(command, false, passedOver, $"搬送先の装置 {device} からは、知らせを一度も受けていないので、待たせません。", holdLimit);
+            return Release(command, false, passedOver, $"搬送先の装置 {device} からは、「受け入れできる」の知らせを一度も受けていないので、待たせません。", holdLimit);
         }
 
         if (to.Acceptance is not HostAcceptance.Open { Since: var since })

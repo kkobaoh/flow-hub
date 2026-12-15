@@ -244,7 +244,7 @@ public class ScreenAccessTests
     {
         var watch = new WorkWatchSnapshot(
             3,
-            [new WatchedDeviceWire("FR0001", "heard", true, ["W-1"], ["W-2"])],
+            [new WatchedDeviceWire("FR0001", "heard", "heard", true, ["W-1"], ["W-2"])],
             [new WatchedLoaderWire("LD0001", "neverHeard", false, [])],
             [new WaitingTransportWire("C-1", "W-3", new WatchedPlaceWire("loader", "LD0001"), new WatchedPlaceWire("device", "FR0001"), "destinationNotAccepting")]);
         WorkWatchSnapshot? Visible(params string[] permissions) => (WorkWatchSnapshot?)ScreenAccess.Project(new(ScreenFeed.WorkWatchMethod, watch), permissions);
@@ -267,7 +267,7 @@ public class ScreenAccessTests
         var state = new HostWorkWatchState(
             new FlowHub.HostLink.Contracts.HostEquipmentWatch(
                 [
-                    new(fr1, FlowHub.HostLink.Contracts.HostDeviceCondition.Heard(true, [w1], [w2])),
+                    new(fr1, FlowHub.HostLink.Contracts.HostDeviceCondition.Heard(FlowHub.HostLink.Contracts.HostHeardSignals.Both, true, [w1], [w2])),
                     new(dc1, FlowHub.HostLink.Contracts.HostDeviceCondition.NeverHeard),
                 ],
                 [new(ld1, FlowHub.HostLink.Contracts.HostLoaderCondition.Heard(false, [w3]))]),
@@ -284,7 +284,7 @@ public class ScreenAccessTests
         Assert.Equal(
             new WorkWatchSnapshot(
                 5,
-                [new WatchedDeviceWire("DC0001", "neverHeard", false, [], []), new WatchedDeviceWire("FR0001", "heard", true, ["W-1"], ["W-2"])],
+                [new WatchedDeviceWire("DC0001", "neverHeard", "neverHeard", false, [], []), new WatchedDeviceWire("FR0001", "heard", "heard", true, ["W-1"], ["W-2"])],
                 [new WatchedLoaderWire("LD0001", "heard", false, ["W-3"])],
                 [new WaitingTransportWire("C-1", "W-3", new WatchedPlaceWire("device", "FR0001"), new WatchedPlaceWire("loader", "LD0001"), "sourceNotFinished")]),
             state.ToSnapshot(5));
@@ -302,7 +302,7 @@ public class ScreenAccessTests
         var loadedAt = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
         var equipment = new FlowHub.HostLink.Contracts.HostEquipmentWatch(
             [
-                new(fr1, FlowHub.HostLink.Contracts.HostDeviceCondition.Heard(false, [w1], [])),
+                new(fr1, FlowHub.HostLink.Contracts.HostDeviceCondition.Heard(FlowHub.HostLink.Contracts.HostHeardSignals.AcceptanceOnly, false, [w1], [])),
                 new(dc1, FlowHub.HostLink.Contracts.HostDeviceCondition.NeverHeard),
             ],
             []);
@@ -328,8 +328,8 @@ public class ScreenAccessTests
             new WorkWatchSnapshot(
                 2,
                 [
-                    new WatchedDeviceWire("DC0001", "neverHeard", false, [], []),
-                    new WatchedDeviceWire("FR0001", "heard", false, ["W-1"], []) { ExpectedFinishAt = expected, PickupWaits = new(2, 90, 120, loadedAt) },
+                    new WatchedDeviceWire("DC0001", "neverHeard", "neverHeard", false, [], []),
+                    new WatchedDeviceWire("FR0001", "heard", "neverHeard", false, ["W-1"], []) { ExpectedFinishAt = expected, PickupWaits = new(2, 90, 120, loadedAt) },
                 ],
                 [],
                 [])

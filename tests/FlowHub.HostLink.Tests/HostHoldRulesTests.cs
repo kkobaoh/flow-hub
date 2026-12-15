@@ -47,8 +47,11 @@ public class HostHoldRulesTests
 
     private static HostEquipmentBook Book(params HostHeardEquipment[] heard) => HostEquipmentBook.Of(heard);
 
-    private static HostHeardEquipment Heard(WorkAcceptor place, bool accepting, params WorkId[] works) =>
-        new(place, accepting ? HostAcceptance.OpenSince(Now) : HostAcceptance.NotOpen, works);
+    /// <summary>「受け入れできる」も「加工が終わった」も、受けたことのある相手。</summary>
+    private static HostHeardEquipment Heard(WorkAcceptor place, bool accepting, params WorkId[] works) => Heard(place, HostHeardSignals.Both, accepting, works);
+
+    private static HostHeardEquipment Heard(WorkAcceptor place, HostHeardSignals signals, bool accepting, params WorkId[] works) =>
+        new(place, signals, accepting ? HostAcceptance.OpenSince(Now) : HostAcceptance.NotOpen, works);
 
     private static (string Command, string Decision)[] Summary(IEnumerable<HostHoldDecision> decisions) =>
     [
@@ -110,13 +113,42 @@ public class HostHoldRulesTests
     }
 
     [Fact]
-    public void 知らせを送る相手だということだけを覚えられる()
+    public void ワークの知らせを送る相手だということだけを覚えられる()
     {
-        var heard = HostEquipmentBook.Empty.Hear(Device(Fr1));
-        var again = heard.Book.Hear(Device(Fr1));
+        var heard = HostEquipmentBook.Empty.HearWork(Device(Fr1));
+        var again = heard.Book.HearWork(Device(Fr1));
 
-        Assert.Equal((HostAcceptance.NotOpen, 0), (Assert.Single(heard.Writes).Acceptance, Assert.Single(heard.Writes).Works.Count));
+        Assert.Equal((HostHeardSignals.WorkOnly, HostAcceptance.NotOpen, 0), (Assert.Single(heard.Writes).Signals, Assert.Single(heard.Writes).Acceptance, Assert.Single(heard.Writes).Works.Count));
         Assert.Empty(again.Writes);
+    }
+
+    [Fact]
+    public void 受けたことのある知らせは種類ごとに覚え使い切っても忘れても戻さない()
+    {
+        var accepting = HostEquipmentBook.Empty.RecordAccepting(Device(Fr1), Now);
+        var finished = HostEquipmentBook.Empty.RecordWork(Device(Dc1), W1);
+
+        // 受けた種類だけを「受けたことがある」にする
+        Assert.Equal(HostHeardSignals.AcceptanceOnly, Assert.Single(accepting.Writes).Signals);
+        Assert.Equal(HostHeardSignals.WorkOnly, Assert.Single(finished.Writes).Signals);
+
+        // 知らせを使い切っても、ワークを忘れても、「受けたことがある」は戻さない
+        Assert.Equal(HostHeardSignals.AcceptanceOnly, Assert.Single(accepting.Book.UseAcceptance(Device(Fr1)).Writes).Signals);
+        Assert.Equal(HostHeardSignals.WorkOnly, Assert.Single(finished.Book.ForgetWork(Device(Dc1), W1).Writes).Signals);
+
+        // もう片方の種類を受けたら、どちらも「受けたことがある」になる（中身を覚えないワークの知らせでも）
+        Assert.Equal(HostHeardSignals.Both, Assert.Single(accepting.Book.RecordWork(Device(Fr1), W1).Writes).Signals);
+        Assert.Equal(HostHeardSignals.Both, Assert.Single(accepting.Book.HearWork(Device(Fr1)).Writes).Signals);
+        Assert.Equal(HostHeardSignals.Both, Assert.Single(finished.Book.RecordAccepting(Device(Dc1), Now).Writes).Signals);
+    }
+
+    [Fact]
+    public void 受けたことのない種類の知らせを覚えている相手は作れない()
+    {
+        Assert.Throws<ArgumentException>(() => new HostHeardEquipment(Device(Fr1), HostHeardSignals.WorkOnly, HostAcceptance.OpenSince(Now), []));
+        Assert.Throws<ArgumentException>(() => new HostHeardEquipment(Device(Fr1), HostHeardSignals.AcceptanceOnly, HostAcceptance.NotOpen, [W1]));
+        Assert.Throws<ArgumentException>(() => HostDeviceCondition.Heard(HostHeardSignals.WorkOnly, true, [], []));
+        Assert.Throws<ArgumentException>(() => HostDeviceCondition.Heard(HostHeardSignals.AcceptanceOnly, false, [], [W1]));
     }
 
     // ---- 待たせるか、運ぶか ----
@@ -149,6 +181,49 @@ public class HostHoldRulesTests
         Assert.Equal([("C-1", "SourceNotFinished")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: true)), [], Now, Limit)));
         Assert.Equal([("C-1", "SourceNotFinished")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false, W2)), [], Now, Limit))); // ほかのワークの知らせ
         Assert.Equal([("C-1", "release")], Summary(HostHoldRules.Decide([command], Book(Heard(Device(Fr1), accepting: false, W1)), [], Now, Limit)));
+    }
+
+    /// <summary>
+    /// 待たせるかは、知らせの種類ごとに見る：送ってくる種類の知らせだけを待つ（知らせがなければ、スタンダードと同じに動く）。
+    /// FR0001 は搬送元（積む側。待つのは「加工が終わった」）、DC0001 は搬送先（降ろす側。待つのは「受け入れできる」）。どちらの知らせも、まだ来ていない。
+    /// </summary>
+    [Theory]
+    [InlineData(HostHeardSignals.AcceptanceOnly, HostHeardSignals.AcceptanceOnly, "DestinationNotAccepting")] // 搬送元は「加工が終わった」を送らない：積む側は待たない
+    [InlineData(HostHeardSignals.AcceptanceOnly, HostHeardSignals.WorkOnly, "release")] // どちらも、待つ種類の知らせを送らない
+    [InlineData(HostHeardSignals.WorkOnly, HostHeardSignals.WorkOnly, "SourceNotFinished")] // 搬送先は「受け入れできる」を送らないが、搬送元の加工の終わりは待つ
+    [InlineData(HostHeardSignals.WorkOnly, HostHeardSignals.AcceptanceOnly, "SourceNotFinished")]
+    [InlineData(HostHeardSignals.Both, HostHeardSignals.Both, "SourceNotFinished")] // 両方送る装置は、今までどおり待つ
+    [InlineData(HostHeardSignals.Both, HostHeardSignals.WorkOnly, "SourceNotFinished")]
+    [InlineData(HostHeardSignals.AcceptanceOnly, HostHeardSignals.Both, "DestinationNotAccepting")]
+    public void 受けたことのある種類の知らせだけを待つ(HostHeardSignals source, HostHeardSignals destination, string expected)
+    {
+        var command = Held("C-1", W1, Device(Fr1), Device(Dc1));
+        var book = Book(Heard(Device(Fr1), source, accepting: false), Heard(Device(Dc1), destination, accepting: false));
+
+        Assert.Equal([("C-1", expected)], Summary(HostHoldRules.Decide([command], book, [], Now, Limit)));
+    }
+
+    [Fact]
+    public void 加工が終わったを一度も受けていない装置から積む頼みは待たせない()
+    {
+        // FR0001 は「受け入れできる」だけを送る装置
+        var book = Book(Heard(Device(Fr1), HostHeardSignals.AcceptanceOnly, accepting: false));
+
+        var decision = Assert.IsType<HostHoldDecision.Release>(Assert.Single(HostHoldRules.Decide([Held("C-1", W1, Device(Fr1), Loader)], book, [], Now, Limit)));
+
+        Assert.Equal((false, HostReleaseBasis.SignalsReady), (decision.TakesAcceptance, decision.Basis)); // 期限を待たずに、すぐ運ぶ
+    }
+
+    [Fact]
+    public void 受け入れできるを一度も受けていない装置へ運ぶ頼みは待たせず知らせも押さえない()
+    {
+        // FR0001 は「加工が終わった」だけを送る装置
+        var book = Book(Heard(Device(Fr1), HostHeardSignals.WorkOnly, accepting: false, W2));
+
+        var decision = Assert.IsType<HostHoldDecision.Release>(Assert.Single(HostHoldRules.Decide([Held("C-1", W1, Loader, Device(Fr1))], book, [], Now, Limit)));
+
+        Assert.Equal((false, HostReleaseBasis.SignalsReady), (decision.TakesAcceptance, decision.Basis));
+        Assert.Contains("FR0001", decision.Why, StringComparison.Ordinal);
     }
 
     [Fact]

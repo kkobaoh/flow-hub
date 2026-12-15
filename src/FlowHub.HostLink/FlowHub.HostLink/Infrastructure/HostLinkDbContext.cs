@@ -107,6 +107,12 @@ internal sealed class HostHeardEquipmentRow
 
     /// <summary>まだ使っていない「受け入れできる」の知らせを受けた時刻（UTC。知らせがなければ null）。</summary>
     public DateTimeOffset? AcceptingSince { get; set; }
+
+    /// <summary>
+    /// 受けたことのある知らせの種類（acceptance：「受け入れできる」だけ、work：ワークの知らせだけ、both：どちらも）。
+    /// 装置では、種類ごとに、待たせるかを決める。
+    /// </summary>
+    public string HeardSignals { get; set; } = string.Empty;
 }
 
 /// <summary>相手が知らせてきたワーク（装置では「加工が終わった」、ローダーでは「入庫した」。コネクテッド）。</summary>
@@ -230,6 +236,7 @@ internal sealed class HostLinkDbContext(DbContextOptions<HostLinkDbContext> opti
             entity.HasKey(e => new { e.Kind, e.SerialNumber });
             entity.Property(e => e.Kind).HasMaxLength(CodeLength);
             entity.Property(e => e.SerialNumber).HasMaxLength(NameLength);
+            entity.Property(e => e.HeardSignals).HasMaxLength(CodeLength);
         });
 
         modelBuilder.Entity<HostSignaledWorkRow>(entity =>

@@ -153,27 +153,43 @@ public sealed class HostLinkDatabaseTests : IDisposable
     public async Task 装置とローダーの知らせの覚えは相手ごとに残り書き換えられる()
     {
         HostEquipmentRepositoryView View(IReadOnlyList<HostHeardEquipment> loaded) =>
-            new([.. loaded.OrderBy(h => h.Place.ToString(), StringComparer.Ordinal).Select(h => (h.Place, h.Acceptance, string.Join(",", h.Works.Select(w => w.Value))))]);
+            new([.. loaded.OrderBy(h => h.Place.ToString(), StringComparer.Ordinal).Select(h => (h.Place, h.Signals, h.Acceptance, string.Join(",", h.Works.Select(w => w.Value))))]);
         var repository = new DbHostEquipmentRepository(() => new HostLinkDbContext(_options));
         var device = WorkAcceptor.Device(Fr1);
         var loader = WorkAcceptor.Loader(Ld1);
         Assert.Empty(await repository.LoadAsync(Token));
 
-        await repository.SaveAsync(new HostHeardEquipment(device, HostAcceptance.OpenSince(Now), [new WorkId("W-2"), W1]), Token);
-        await repository.SaveAsync(new HostHeardEquipment(loader, HostAcceptance.NotOpen, []), Token);
+        await repository.SaveAsync(new HostHeardEquipment(device, HostHeardSignals.Both, HostAcceptance.OpenSince(Now), [new WorkId("W-2"), W1]), Token);
+        await repository.SaveAsync(new HostHeardEquipment(loader, HostHeardSignals.AcceptanceOnly, HostAcceptance.NotOpen, []), Token);
 
         Assert.Equal(
-            [(device, HostAcceptance.OpenSince(Now), "W-2,W-1"), (loader, HostAcceptance.NotOpen, string.Empty)],
+            [(device, HostHeardSignals.Both, HostAcceptance.OpenSince(Now), "W-2,W-1"), (loader, HostHeardSignals.AcceptanceOnly, HostAcceptance.NotOpen, string.Empty)],
             View(await repository.LoadAsync(Token)).Rows); // ワークは、知らせの順
 
-        await repository.SaveAsync(new HostHeardEquipment(device, HostAcceptance.NotOpen, [W1]), Token);
+        await repository.SaveAsync(new HostHeardEquipment(device, HostHeardSignals.Both, HostAcceptance.NotOpen, [W1]), Token);
 
         Assert.Equal(
-            [(device, HostAcceptance.NotOpen, "W-1"), (loader, HostAcceptance.NotOpen, string.Empty)],
+            [(device, HostHeardSignals.Both, HostAcceptance.NotOpen, "W-1"), (loader, HostHeardSignals.AcceptanceOnly, HostAcceptance.NotOpen, string.Empty)],
             View(await repository.LoadAsync(Token)).Rows);
     }
 
-    private sealed record HostEquipmentRepositoryView(IReadOnlyList<(WorkAcceptor Place, HostAcceptance Acceptance, string Works)> Rows);
+    [Theory]
+    [InlineData(HostHeardSignals.AcceptanceOnly)]
+    [InlineData(HostHeardSignals.WorkOnly)]
+    [InlineData(HostHeardSignals.Both)]
+    public async Task 受けたことのある知らせの種類は相手ごとに残り増えたら書き換わる(HostHeardSignals signals)
+    {
+        var repository = new DbHostEquipmentRepository(() => new HostLinkDbContext(_options));
+        var device = WorkAcceptor.Device(Fr1);
+
+        await repository.SaveAsync(new HostHeardEquipment(device, signals, HostAcceptance.NotOpen, []), Token);
+        Assert.Equal(signals, Assert.Single(await repository.LoadAsync(Token)).Signals);
+
+        await repository.SaveAsync(new HostHeardEquipment(device, HostHeardSignals.Both, HostAcceptance.NotOpen, []), Token);
+        Assert.Equal(HostHeardSignals.Both, Assert.Single(await repository.LoadAsync(Token)).Signals);
+    }
+
+    private sealed record HostEquipmentRepositoryView(IReadOnlyList<(WorkAcceptor Place, HostHeardSignals Signals, HostAcceptance Acceptance, string Works)> Rows);
 
     public static TheoryData<string> Contents => new("progress", "waiting", "location", "mismatch", "alarm", "operation");
 

@@ -140,13 +140,16 @@ public class HostLinkDatabaseTests
         Assert.Equal([neverRequested], await new DbHostCommandRepository(open).LoadAsync(Token));
 
         var repository = new DbHostEquipmentRepository(open);
-        await repository.SaveAsync(new HostHeardEquipment(WorkAcceptor.Device(Device), HostAcceptance.OpenSince(Now), [new WorkId("W-2"), Work]), Token);
-        await repository.SaveAsync(new HostHeardEquipment(WorkAcceptor.Loader(Loader), HostAcceptance.NotOpen, []), Token);
-        await repository.SaveAsync(new HostHeardEquipment(WorkAcceptor.Device(Device), HostAcceptance.OpenSince(Now), [Work]), Token); // 書き換える
+        await repository.SaveAsync(new HostHeardEquipment(WorkAcceptor.Device(Device), HostHeardSignals.Both, HostAcceptance.OpenSince(Now), [new WorkId("W-2"), Work]), Token);
+        await repository.SaveAsync(new HostHeardEquipment(WorkAcceptor.Loader(Loader), HostHeardSignals.AcceptanceOnly, HostAcceptance.NotOpen, []), Token);
+        await repository.SaveAsync(new HostHeardEquipment(WorkAcceptor.Device(Device), HostHeardSignals.Both, HostAcceptance.OpenSince(Now), [Work]), Token); // 書き換える
 
         var loaded = (await repository.LoadAsync(Token)).OrderBy(h => h.Place is DeviceAcceptor ? 0 : 1).ToArray();
         Assert.Equal(
-            [(WorkAcceptor.Device(Device), HostAcceptance.OpenSince(Now), "W-1"), (WorkAcceptor.Loader(Loader), HostAcceptance.NotOpen, string.Empty)],
-            loaded.Select(h => (h.Place, h.Acceptance, string.Join(",", h.Works.Select(w => w.Value)))));
+            [
+                (WorkAcceptor.Device(Device), HostHeardSignals.Both, HostAcceptance.OpenSince(Now), "W-1"),
+                (WorkAcceptor.Loader(Loader), HostHeardSignals.AcceptanceOnly, HostAcceptance.NotOpen, string.Empty),
+            ],
+            loaded.Select(h => (h.Place, h.Signals, h.Acceptance, string.Join(",", h.Works.Select(w => w.Value)))));
     }
 }

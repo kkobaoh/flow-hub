@@ -51,7 +51,8 @@ function workWatchJson(watch: WorkWatch, version: number) {
     version,
     devices: watch.devices.map((d) => ({
       serialNumber: d.serialNumber,
-      signals: d.signals,
+      acceptSignals: d.acceptSignals,
+      finishSignals: d.finishSignals,
       accepting: d.accepting,
       processing: [...d.processing],
       finished: [...d.finished],

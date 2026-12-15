@@ -23,7 +23,10 @@ export interface PickupWaits {
 /** 装置の様子（装置の知らせから覚えたもの）。 */
 export interface WatchedDevice {
   readonly serialNumber: string;
-  readonly signals: WatchSignals;
+  /** 「受け入れできる」の知らせを、受けたことがあるか（まだなら、この装置へ運ぶ頼みは、待たせない）。 */
+  readonly acceptSignals: WatchSignals;
+  /** 「加工が終わった」の知らせを、受けたことがあるか（まだなら、この装置から積む頼みは、待たせない）。 */
+  readonly finishSignals: WatchSignals;
   /** まだ使っていない「受け入れできる」の知らせがあるか。 */
   readonly accepting: boolean;
   /** 加工中のワークの ID。 */
@@ -161,12 +164,24 @@ function pickupWaits(value: unknown): PickupWaits {
 
 function device(value: unknown): WatchedDevice {
   const d = record(value, '装置の様子');
+  const acceptSignals = signals(d.acceptSignals, '装置の「受け入れできる」');
+  const finishSignals = signals(d.finishSignals, '装置の「加工が終わった」');
+  const accepting = flag(d.accepting, '受け入れできるか');
+  const finished = list(d.finished, '加工が終わったワーク').map((w) => text(w, 'ワークの ID'));
+  // 受けたことのない種類の知らせを、覚えていることはない
+  if (accepting && acceptSignals === 'neverHeard') {
+    throw new TypeError('「受け入れできる」を受けたことのない装置が、受け入れできる、になっています。');
+  }
+  if (finished.length > 0 && finishSignals === 'neverHeard') {
+    throw new TypeError('「加工が終わった」を受けたことのない装置に、加工が終わったワークがあります。');
+  }
   return {
     serialNumber: text(d.serialNumber, '装置のシリアルナンバー'),
-    signals: signals(d.signals, '装置'),
-    accepting: flag(d.accepting, '受け入れできるか'),
+    acceptSignals,
+    finishSignals,
+    accepting,
     processing: list(d.processing, '加工中のワーク').map((w) => text(w, 'ワークの ID')),
-    finished: list(d.finished, '加工が終わったワーク').map((w) => text(w, 'ワークの ID')),
+    finished,
     expectedFinishAt: d.expectedFinishAt === null ? null : date(d.expectedFinishAt, '加工が終わる見込みの時刻'),
     pickupWaits: pickupWaits(d.pickupWaits),
   };
@@ -251,10 +266,14 @@ export function workWatchOf(view: SnapshotView<WorkWatchSnapshot>): WorkWatch {
 
 /**
  * 装置の様子1つ。知らせをまだ受けていない、受け入れできる、加工中、加工が終わって取りに来るのを待っている、
- * 受け入れできない（知らせを受けたことがあって、ほかのどれでもない）。
+ * 受け入れできない（「受け入れできる」を受けたことがあって、ほかのどれでもない）。
+ * 知らせをまだ受けていないことは、知らせの種類ごとに出す（待たせるかを、種類ごとに見るため）：
+ * 受け入れの知らせをまだ受けていない（acceptNeverHeard）、加工の知らせをまだ受けていない（finishNeverHeard）。どちらもなら、neverHeard の1つ。
  */
 export type DeviceCondition =
   | { readonly kind: 'neverHeard' }
+  | { readonly kind: 'acceptNeverHeard' }
+  | { readonly kind: 'finishNeverHeard' }
   | { readonly kind: 'accepting' }
   | { readonly kind: 'notAccepting' }
   | { readonly kind: 'processing'; readonly works: readonly string[] }
@@ -264,7 +283,7 @@ export type DeviceCondition =
  * 装置の様子を、出す順に並べる。持てる数が 2 以上の装置では、受け入れできる・加工中・加工が終わった、が同時に成り立つので、それぞれ出す。
  */
 export function deviceConditions(d: WatchedDevice): readonly DeviceCondition[] {
-  if (d.signals === 'neverHeard') {
+  if (d.acceptSignals === 'neverHeard' && d.finishSignals === 'neverHeard') {
     return [{ kind: 'neverHeard' }];
   }
   const conditions: DeviceCondition[] = [
@@ -272,7 +291,25 @@ export function deviceConditions(d: WatchedDevice): readonly DeviceCondition[] {
     ...(d.processing.length > 0 ? [{ kind: 'processing', works: d.processing } as const] : []),
     ...(d.finished.length > 0 ? [{ kind: 'finished', works: d.finished } as const] : []),
   ];
-  return conditions.length > 0 ? conditions : [{ kind: 'notAccepting' }];
+  return [
+    // 「受け入れできない」と言えるのは、「受け入れできる」を受けたことのある装置だけ
+    ...(conditions.length === 0 && d.acceptSignals === 'heard' ? [{ kind: 'notAccepting' } as const] : conditions),
+    ...(d.acceptSignals === 'neverHeard' ? [{ kind: 'acceptNeverHeard' } as const] : []),
+    ...(d.finishSignals === 'neverHeard' ? [{ kind: 'finishNeverHeard' } as const] : []),
+  ];
+}
+
+/**
+ * 知らせをまだ受けていないことの説明（どの知らせがまだで、搬送をどうするか）。知らせの種類ごとに1文。どちらも受けていれば、空。
+ */
+export function neverHeardNotes(d: WatchedDevice): readonly string[] {
+  if (d.acceptSignals === 'neverHeard' && d.finishSignals === 'neverHeard') {
+    return ['装置からの知らせが、まだ届いていません。この装置へは、待たせずに運びます。'];
+  }
+  return [
+    ...(d.acceptSignals === 'neverHeard' ? ['「受け入れできる」の知らせが、まだ届いていません。この装置へ運ぶ頼みは、待たせずに運びます。'] : []),
+    ...(d.finishSignals === 'neverHeard' ? ['「加工が終わった」の知らせが、まだ届いていません。この装置から積む頼みは、待たせずに運びます。'] : []),
+  ];
 }
 
 /** 装置の様子の文（ワークの画面と、地図の装置のカード）。 */
@@ -280,6 +317,10 @@ export function conditionText(condition: DeviceCondition): string {
   switch (condition.kind) {
     case 'neverHeard':
       return '知らせをまだ受けていない';
+    case 'acceptNeverHeard':
+      return '受け入れの知らせをまだ受けていない';
+    case 'finishNeverHeard':
+      return '加工の知らせをまだ受けていない';
     case 'accepting':
       return '受け入れできる';
     case 'notAccepting':
@@ -298,6 +339,10 @@ export function conditionTag(condition: DeviceCondition): string {
   switch (condition.kind) {
     case 'neverHeard':
       return '知らせなし';
+    case 'acceptNeverHeard':
+      return '受け入れの知らせなし';
+    case 'finishNeverHeard':
+      return '加工の知らせなし';
     case 'accepting':
     case 'notAccepting':
     case 'processing':

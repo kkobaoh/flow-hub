@@ -51,6 +51,50 @@ public interface IHostEquipmentSignals
     Task<HostSignalResult> ReportTakenOutAsync(LoaderSerialNumber loader, WorkId work, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// 相手（装置かローダー）から受けたことのある、知らせの種類（docs/domain/host-link.md「待たせ方」）。知らせを受けたことのある相手は、どちらかは受けているので、
+/// 「どちらも受けていない」はない（そのときは、知らせをまだ一度も受けていない相手）。
+/// </summary>
+public enum HostHeardSignals
+{
+    /// <summary>「受け入れできる」（ローダーは「出庫を受け入れできる」）だけを、受けたことがある。</summary>
+    AcceptanceOnly,
+
+    /// <summary>ワークの知らせ（装置は「加工が終わった」、ローダーは「入庫した」「取り出された」）だけを、受けたことがある。</summary>
+    WorkOnly,
+
+    /// <summary>どちらも、受けたことがある。</summary>
+    Both,
+}
+
+/// <summary>受けたことのある知らせの種類の読み方。</summary>
+public static class HostHeardSignalsReading
+{
+    /// <summary>「受け入れできる」を、受けたことがあるか。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない値のとき。</exception>
+    public static bool IncludesAcceptance(this HostHeardSignals signals) => signals switch
+    {
+        HostHeardSignals.AcceptanceOnly or HostHeardSignals.Both => true,
+        HostHeardSignals.WorkOnly => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(signals), signals, "知らない、知らせの種類です。"),
+    };
+
+    /// <summary>ワークの知らせ（装置の「加工が終わった」）を、受けたことがあるか。</summary>
+    /// <exception cref="ArgumentOutOfRangeException">知らない値のとき。</exception>
+    public static bool IncludesWork(this HostHeardSignals signals) => signals switch
+    {
+        HostHeardSignals.WorkOnly or HostHeardSignals.Both => true,
+        HostHeardSignals.AcceptanceOnly => false,
+        _ => throw new ArgumentOutOfRangeException(nameof(signals), signals, "知らない、知らせの種類です。"),
+    };
+
+    /// <summary>「受け入れできる」も受けた、にする。</summary>
+    public static HostHeardSignals WithAcceptance(this HostHeardSignals signals) => signals.IncludesWork() ? HostHeardSignals.Both : HostHeardSignals.AcceptanceOnly;
+
+    /// <summary>ワークの知らせも受けた、にする。</summary>
+    public static HostHeardSignals WithWork(this HostHeardSignals signals) => signals.IncludesAcceptance() ? HostHeardSignals.Both : HostHeardSignals.WorkOnly;
+}
+
 /// <summary>装置の様子（知らせから覚えたもの）。成り立たない組み合わせを作れないよう、型で分ける。</summary>
 public abstract record HostDeviceCondition
 {
@@ -62,10 +106,15 @@ public abstract record HostDeviceCondition
     public static HostDeviceCondition NeverHeard { get; } = new HostDeviceNeverHeard();
 
     /// <summary>知らせを受けたことがある。</summary>
+    /// <param name="signals">
+    /// 受けたことのある知らせの種類（「受け入れできる」と「加工が終わった」）。受けたことのない種類の知らせは、待たない（スタンダードと同じに運ぶ）。
+    /// </param>
     /// <param name="accepting">まだ使っていない「受け入れできる」の知らせがあるか。</param>
     /// <param name="processing">加工中のワーク（装置の上にあって、「加工が終わった」がまだ来ていないもの。ID の順）。</param>
     /// <param name="finished">加工が終わって、取りに来るのを待っているワーク（ID の順）。</param>
-    public static HostDeviceCondition Heard(bool accepting, IEnumerable<WorkId> processing, IEnumerable<WorkId> finished) => new HostDeviceHeard(accepting, processing, finished);
+    /// <exception cref="ArgumentException">受けたことのない種類の知らせを、覚えているとき。</exception>
+    public static HostDeviceCondition Heard(HostHeardSignals signals, bool accepting, IEnumerable<WorkId> processing, IEnumerable<WorkId> finished) =>
+        new HostDeviceHeard(signals, accepting, processing, finished);
 }
 
 /// <summary>知らせを、まだ一度も受けていない装置。</summary>
@@ -77,19 +126,32 @@ public sealed record HostDeviceNeverHeard : HostDeviceCondition
 }
 
 /// <summary>
-/// 知らせを受けたことがある装置の様子。持てる数が 2 以上の装置では、「受け入れできる」「加工中」「加工が終わった」が同時に成り立つので、それぞれを持つ。
+/// 知らせを受けたことがある装置の様子。受けたことのある知らせの種類（<see cref="Signals"/>）ごとに、待たせるかが決まる。持てる数が 2 以上の装置では、「受け入れできる」「加工中」「加工が終わった」が同時に成り立つので、それぞれを持つ。
 /// どれもなければ、空で、まだ「受け入れできる」と知らせていない（受け入れできない）。
 /// </summary>
 public sealed record HostDeviceHeard : HostDeviceCondition
 {
-    internal HostDeviceHeard(bool accepting, IEnumerable<WorkId> processing, IEnumerable<WorkId> finished)
+    internal HostDeviceHeard(HostHeardSignals signals, bool accepting, IEnumerable<WorkId> processing, IEnumerable<WorkId> finished)
     {
         ArgumentNullException.ThrowIfNull(processing);
         ArgumentNullException.ThrowIfNull(finished);
+        Signals = signals;
         Accepting = accepting;
         Processing = [.. processing.OrderBy(w => w.Value, StringComparer.Ordinal)];
         Finished = [.. finished.OrderBy(w => w.Value, StringComparer.Ordinal)];
+        if (accepting && !signals.IncludesAcceptance())
+        {
+            throw new ArgumentException("「受け入れできる」を受けたことのない装置が、「受け入れできる」の知らせを持つことはありません。", nameof(accepting));
+        }
+
+        if (Finished.Count > 0 && !signals.IncludesWork())
+        {
+            throw new ArgumentException("「加工が終わった」を受けたことのない装置が、加工が終わったワークを持つことはありません。", nameof(finished));
+        }
     }
+
+    /// <summary>受けたことのある知らせの種類。</summary>
+    public HostHeardSignals Signals { get; }
 
     /// <summary>まだ使っていない「受け入れできる」の知らせがあるか（運ぶ途中の搬送が押さえているものも含む）。</summary>
     public bool Accepting { get; }
@@ -101,9 +163,9 @@ public sealed record HostDeviceHeard : HostDeviceCondition
     public IReadOnlyList<WorkId> Finished { get; }
 
     public bool Equals(HostDeviceHeard? other) =>
-        other is not null && Accepting == other.Accepting && Processing.SequenceEqual(other.Processing) && Finished.SequenceEqual(other.Finished);
+        other is not null && Signals == other.Signals && Accepting == other.Accepting && Processing.SequenceEqual(other.Processing) && Finished.SequenceEqual(other.Finished);
 
-    public override int GetHashCode() => HashCode.Combine(Accepting, Processing.Count, Finished.Count);
+    public override int GetHashCode() => HashCode.Combine(Signals, Accepting, Processing.Count, Finished.Count);
 }
 
 /// <summary>装置ごとの様子（画面の見える化に使う）。</summary>

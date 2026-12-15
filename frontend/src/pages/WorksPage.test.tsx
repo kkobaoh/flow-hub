@@ -203,7 +203,8 @@ describe('WorksPage（ワークの搬送が上位と連携している。スタ�
     const place = (c: HTMLElement, id: string) => row(c, id).querySelectorAll('td')[1]?.textContent;
     const device = (finished: readonly string[]) => ({
       serialNumber: 'FR0001',
-      signals: 'heard' as const,
+      acceptSignals: 'heard' as const,
+      finishSignals: 'heard' as const,
       accepting: false,
       processing: ['W-D'],
       finished,
@@ -328,14 +329,15 @@ describe('WorksPage（異常のワークの手直し）', () => {
       devices: [
         {
           serialNumber: 'FR0001',
-          signals: 'heard',
+          acceptSignals: 'heard',
+          finishSignals: 'heard',
           accepting: false,
           processing: ['W-1'],
           finished: [],
           expectedFinishAt: new Date(2026, 11, 15, 10, 30),
           pickupWaits: { todayCount: 3, todayAverageSeconds: 90, latest: { seconds: 45, at: new Date(2026, 11, 15, 9, 50) } },
         },
-        { serialNumber: 'DC0001', signals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } },
+        { serialNumber: 'DC0001', acceptSignals: 'neverHeard', finishSignals: 'neverHeard', accepting: false, processing: [], finished: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } },
       ],
       prepositions: [{ deviceSerialNumber: 'FR0001', agv: 'AG0002', workId: 'W-1', basis: { kind: 'forecast', expectedFinishAt: new Date(2026, 11, 15, 10, 30) } }],
     };

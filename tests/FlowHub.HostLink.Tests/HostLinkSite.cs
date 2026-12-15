@@ -5,6 +5,7 @@ using FlowHub.Equipment;
 using FlowHub.Equipment.Contracts;
 using FlowHub.HostLink.Application;
 using FlowHub.HostLink.Contracts;
+using FlowHub.HostLink.Domain;
 using FlowHub.Map.Contracts;
 using FlowHub.Works;
 using FlowHub.Works.Application;
@@ -94,16 +95,24 @@ internal sealed class HostLinkSite : IDisposable
     public HostWorkLinkService Link { get; private set; } = null!;
 
     public static Task<HostLinkSite> CreateAsync(CancellationToken cancellationToken, bool carriers = true, HostLinkMode mode = HostLinkMode.Standard) =>
-        CreateAsync(previous: null, carriers, mode, cancellationToken);
+        CreateAsync(previous: null, carriers, mode, [], cancellationToken);
+
+    /// <summary>
+    /// コネクテッドの現場。<paramref name="sendsBoth"/> の装置は、「受け入れできる」も「加工が終わった」も送る装置
+    /// （どちらの知らせも、前に受けたことがある。今は、受け入れできるとは知らせておらず、加工が終わったワークもない）。
+    /// </summary>
+    public static Task<HostLinkSite> CreateConnectedAsync(CancellationToken cancellationToken, params DeviceSerialNumber[] sendsBoth) =>
+        CreateAsync(previous: null, carriers: true, HostLinkMode.Connected, sendsBoth, cancellationToken);
 
     /// <summary>
     /// 再起動したあとの現場：受けた頼みと報告の保存先、上位の代わりは前のものを使い、ほか（ワークの記録、配車、窓口）は作り直す
     /// （配車の搬送は、再起動で残らない）。時刻は、前の現場の続きから。
     /// </summary>
     public static Task<HostLinkSite> RestartAsync(HostLinkSite previous, CancellationToken cancellationToken, HostLinkMode? mode = null) =>
-        CreateAsync(previous, carriers: true, mode ?? previous.Mode, cancellationToken);
+        CreateAsync(previous, carriers: true, mode ?? previous.Mode, [], cancellationToken);
 
-    private static async Task<HostLinkSite> CreateAsync(HostLinkSite? previous, bool carriers, HostLinkMode mode, CancellationToken cancellationToken)
+    private static async Task<HostLinkSite> CreateAsync(
+        HostLinkSite? previous, bool carriers, HostLinkMode mode, IReadOnlyList<DeviceSerialNumber> sendsBoth, CancellationToken cancellationToken)
     {
         var site = new HostLinkSite(new FakeTimeProvider(previous?.Time.GetUtcNow() ?? Start), previous, mode) { ReportSettings = previous?.ReportSettings ?? DefaultReportSettings };
         await site.AddDeviceAsync(Fr1, "P1", WorkForm.Bare, WorkForm.Framed, cancellationToken);
@@ -115,6 +124,11 @@ internal sealed class HostLinkSite : IDisposable
         {
             await site.Settings.SetCarrierAsync(WorkForm.Bare, new CarrierTypeId("bare-carrier"), cancellationToken);
             await site.Settings.SetCarrierAsync(WorkForm.Framed, new CarrierTypeId("frame-carrier"), cancellationToken);
+        }
+
+        foreach (var device in sendsBoth)
+        {
+            await site.Heard.SaveAsync(new HostHeardEquipment(WorkAcceptor.Device(device), HostHeardSignals.Both, HostAcceptance.NotOpen, []), cancellationToken);
         }
 
         await site.OpenLinkAsync(cancellationToken);

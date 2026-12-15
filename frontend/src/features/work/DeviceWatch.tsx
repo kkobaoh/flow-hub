@@ -3,6 +3,7 @@ import {
   conditionText,
   deviceConditions,
   forecastOf,
+  neverHeardNotes,
   pickupWaitTexts,
   prepositionNote,
   type DeviceCondition,
@@ -18,6 +19,8 @@ import {
 /** 様子の札の色。色だけに頼らず、文字でも見分けられるようにする。 */
 const CONDITION_STYLE: Readonly<Record<DeviceCondition['kind'], string>> = {
   neverHeard: 'border border-dashed border-control-border bg-paper text-ink-muted',
+  acceptNeverHeard: 'border border-dashed border-control-border bg-paper text-ink-muted',
+  finishNeverHeard: 'border border-dashed border-control-border bg-paper text-ink-muted',
   accepting: 'border border-running bg-white text-running',
   notAccepting: 'border border-control-border bg-track text-graphite',
   processing: 'border border-graphite bg-graphite text-white',
@@ -51,7 +54,11 @@ export function DeviceWatchSummary({ device, preposition }: { readonly device: W
           </li>
         ))}
       </ul>
-      {device.signals === 'neverHeard' && <p className="m-0 text-[13px] text-ink-muted">装置からの知らせが、まだ届いていません。この装置へは、待たせずに運びます。</p>}
+      {neverHeardNotes(device).map((note) => (
+        <p key={note} data-never-heard-note="" className="m-0 text-[13px] text-ink-muted">
+          {note}
+        </p>
+      ))}
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1.5 text-sm">
         {device.processing.length > 0 && (
           <>

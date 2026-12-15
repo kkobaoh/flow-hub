@@ -19,7 +19,7 @@ describe('snapshotsOf（見本の世界から、サーバーと同じ形の様�
   it('コネクテッドの見える化は、サーバーと同じ項目の名前で作る', () => {
     const wire = snapshotsOf(createMockWorld('connected'), 1);
 
-    expect(Object.keys(at(wire.workWatch, 'devices', 0) as object)).toEqual(['serialNumber', 'signals', 'accepting', 'processing', 'finished', 'expectedFinishAt', 'pickupWaits']);
+    expect(Object.keys(at(wire.workWatch, 'devices', 0) as object)).toEqual(['serialNumber', 'acceptSignals', 'finishSignals', 'accepting', 'processing', 'finished', 'expectedFinishAt', 'pickupWaits']);
     expect(Object.keys(at(wire.workWatch, 'devices', 0, 'pickupWaits') as object)).toEqual(['todayCount', 'todayAverageSeconds', 'latestSeconds', 'latestAt']);
     expect(Object.keys(at(wire.workWatch, 'waiting', 0) as object)).toEqual(['commandId', 'workId', 'source', 'destination', 'reason']);
     expect(Object.keys(at(wire.workWatch, 'prepositions', 0) as object)).toEqual(['deviceSerialNumber', 'agv', 'workId', 'expectedFinishAt', 'finishedAt']);

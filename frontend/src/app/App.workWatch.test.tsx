@@ -48,8 +48,8 @@ const works: WorksSnapshot = {
 const watch = (): WorkWatchSnapshot => ({
   version: 1,
   devices: [
-    { serialNumber: 'AA0001', signals: 'heard', accepting: false, processing: ['W-0201'], finished: [], expectedFinishAt: soon(), pickupWaits: { todayCount: 4, todayAverageSeconds: 95, latest: { seconds: 70, at: entered } } },
-    { serialNumber: 'BB0001', signals: 'heard', accepting: false, processing: [], finished: ['W-0203'], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } },
+    { serialNumber: 'AA0001', acceptSignals: 'heard', finishSignals: 'heard', accepting: false, processing: ['W-0201'], finished: [], expectedFinishAt: soon(), pickupWaits: { todayCount: 4, todayAverageSeconds: 95, latest: { seconds: 70, at: entered } } },
+    { serialNumber: 'BB0001', acceptSignals: 'heard', finishSignals: 'heard', accepting: false, processing: [], finished: ['W-0203'], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } },
   ],
   loaders: [],
   waiting: [{ commandId: 'CMD-0031', workId: 'W-0204', source: { kind: 'loader', serialNumber: 'LD0001' }, destination: { kind: 'device', serialNumber: 'AA0001' }, reason: 'destinationNotAccepting' }],

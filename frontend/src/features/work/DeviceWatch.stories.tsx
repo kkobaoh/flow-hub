@@ -9,7 +9,8 @@ const now = () => at(10, 27);
 
 const processing: WatchedDevice = {
   serialNumber: 'AA0001',
-  signals: 'heard',
+  acceptSignals: 'heard',
+  finishSignals: 'heard',
   accepting: false,
   processing: ['W-0201'],
   finished: [],
@@ -19,7 +20,10 @@ const processing: WatchedDevice = {
 const overdue: WatchedDevice = { ...processing, serialNumber: 'BB0001', processing: ['W-0206'], finished: ['W-0203'], expectedFinishAt: at(10, 25), pickupWaits: { todayCount: 2, todayAverageSeconds: 210, latest: { seconds: 260, at: at(9, 40) } } };
 const accepting: WatchedDevice = { ...processing, serialNumber: 'CC0001', accepting: true, processing: [], expectedFinishAt: null, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: { seconds: 30, at: new Date(2026, 11, 14, 17, 5) } } };
 const notAccepting: WatchedDevice = { ...accepting, serialNumber: 'DD0001', accepting: false, pickupWaits: { todayCount: 0, todayAverageSeconds: null, latest: null } };
-const neverHeard: WatchedDevice = { ...notAccepting, serialNumber: 'EE0001', signals: 'neverHeard' };
+const neverHeard: WatchedDevice = { ...notAccepting, serialNumber: 'EE0001', acceptSignals: 'neverHeard', finishSignals: 'neverHeard' };
+/** 「受け入れできる」だけを送る装置と、「加工が終わった」だけを送る装置（送ってくる種類の知らせだけを待つ）。 */
+const acceptOnly: WatchedDevice = { ...accepting, serialNumber: 'FF0001', finishSignals: 'neverHeard', processing: ['W-0210'] };
+const finishOnly: WatchedDevice = { ...notAccepting, serialNumber: 'GG0001', acceptSignals: 'neverHeard', finished: ['W-0211'] };
 
 const byForecast: Preposition = { deviceSerialNumber: 'AA0001', agv: 'AG0002', workId: 'W-0201', basis: { kind: 'forecast', expectedFinishAt: at(10, 30) } };
 const byFinished: Preposition = { deviceSerialNumber: 'BB0001', agv: 'AG0003', workId: 'W-0203', basis: { kind: 'finished', finishedAt: at(10, 20) } };
@@ -27,7 +31,7 @@ const byFinished: Preposition = { deviceSerialNumber: 'BB0001', agv: 'AG0003', w
 const meta = {
   title: 'ワーク/DeviceWatchSection',
   component: DeviceWatchSection,
-  args: { devices: [processing, overdue, accepting, notAccepting, neverHeard], prepositions: [byForecast, byFinished] },
+  args: { devices: [processing, overdue, accepting, notAccepting, neverHeard, acceptOnly, finishOnly], prepositions: [byForecast, byFinished] },
   decorators: [
     (Story) => (
       <ClockContext.Provider value={now}>
