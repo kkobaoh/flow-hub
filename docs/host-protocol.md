@@ -2,7 +2,7 @@
 
 システム（サーバー）と上位システム（MES など）の間の、搬送の頼みと報告のやり取りの形式です。考え方は [domain/host-link.md](domain/host-link.md) の「上位システムとの連携のモード（スタンダード、コネクテッド、インテグレーテッド）」（「上位からの搬送の頼み」「上位への報告」「上位との通信の方式」）に従います。
 
-半導体の上位システムと搬送システムの間の規格（SEMI E82）の考え方を参考に、**このシステムの言葉で決めた形式** です（規格どおりではありません）。今あるのは、**ワークの搬送（スタンダードと、コネクテッドの「知らせを受けて待たせる」）** のぶんです。コネクテッドは、スタンダードと同じ URL と形に、待っているわけを2つ足しただけです。消耗品の搬送のぶんは、まだありません（作業計画の M2c）。
+半導体の上位システムと搬送システムの間の規格（SEMI E82）の考え方を参考に、**このシステムの言葉で決めた形式** です（規格どおりではありません）。今あるのは、**ワークの搬送（スタンダードと、コネクテッドの「知らせを受けて待たせる」）** のぶんと、**ワークのインテグレーテッドで上位とつなぐときの、セルとしての窓口**（下の「セルとしての窓口（インテグレーテッドで上位とつなぐ）」。2026-12-15）です。コネクテッドは、スタンダードと同じ URL と形に、待っているわけを2つ足しただけです。消耗品の搬送のぶんは、まだありません（作業計画の M2c）。
 
 通信の形は、外部との窓口（`FlowHub.Gateway` の `HostSystem/`）に閉じ込めています。上位との連携（`FlowHub.HostLink`）は、この形式を知りません。
 
@@ -361,13 +361,224 @@ POST {HostLink:HostUrl}
 - 切れているあいだも、もう受けた搬送は最後まで運び、報告はためておいて、つながったら順に送ります。勝手にスタンドアロンへは切り替えません。
 - 上位からの頼みが届くかどうかは、判断に使いません（上位の窓口が動いていても、報告の先が止まっていれば「切れている」です）。
 
+## セルとしての窓口（インテグレーテッドで上位とつなぐ）
+
+ワークのモードがインテグレーテッドで、上位とつなぐ設定（`HostLink:WorkHost` が `Linked`）のときの口です（2026-12-15。作業計画の M7。考え方は [domain/host-link.md](domain/host-link.md)「インテグレーテッドで上位と通信する（1台の装置として）」）。このシステムを **1台の大きな装置（製造セル）** に見立てます。上位は、ワークごとのレシピ・サイズ・優先度を指定し、システムは、ワークの入りと出、工程の進み具合、セルの中の搬送の様子、警報、全体の状態を報告します。
+
+- 共通の決めごと（JSON、キー、状態コード、報告の連番と送り直し、確かめ、切れたかの判断）は、搬送の頼みの窓口と同じです。上の「共通」「連番と重なりの扱い」「確かめ」「上位との通信が切れているかの判断」が、そのまま当てはまります。
+- **窓口は、役割ごとに分けています。** 搬送の頼みの窓口（上の `/host/works/…`、`/host/agvs`、`/host/status`。スタンダード・コネクテッド）と、セルとしての窓口（`/host/cell/…`。上位とつなぐインテグレーテッド）です。**選んでいないほうの窓口は、どの URL も 409（`{ "result": "refused", "reason": "notLinked" }`）** で断ります（上位とつながないインテグレーテッドのときは、両方）。
+- 名前（ワークの ID、レシピの名前、サイズ）は、前後の空白を落として 100 文字までです。超えたら、読めない頼み（400）です。
+- この節の、URL と項目の名前、結果の言葉は、確認の前に仮に決めたものです（[open-issues.md](open-issues.md) の確認待ち C13）。
+
+### やり取りの流れ（例）
+
+```mermaid
+sequenceDiagram
+    participant Host as 上位システム
+    participant System as システム（1台の装置として）
+    participant Cell as セルの中（ローダー、装置、AGV）
+
+    Cell->>System: 入庫した（W-1）
+    System->>Host: 報告 workEntered（awaitingDesignation）
+    Host->>System: POST /host/cell/designations（D-1、W-1、レシピ R1）
+    System-->>Host: accepted（designated）
+    System->>Host: 報告 workDesignated（by host）
+    Note over System,Cell: 運ぶ先と順番は、システムが決める
+    System->>Host: 報告 cellTransport（loaded）、workLocation
+    System->>Host: 報告 cellTransport（unloaded）、workLocation、processStep（1 started）
+    System->>Host: 報告 cellTransport（completed）
+    Cell->>System: 加工が終わった
+    System->>Host: 報告 processStep（1 finished）
+    Note over System,Cell: 次の工程も、同じ流れ
+    System->>Host: 報告 workReadyToExit（ローダーへ戻した）
+    Cell->>System: 取り出された
+    System->>Host: 報告 workLocation（外へ）、workTakenOut
+```
+
+### C1. 入庫の指定をする
+
+```
+POST /host/cell/designations
+```
+
+```json
+{ "commandId": "D-1", "workId": "W-1", "recipe": "R1", "size": "12インチ", "priority": 2 }
+```
+
+| 項目 | 必須 | 内容 |
+|---|---|---|
+| `commandId` | ○ | コマンド ID（同じ ID・同じ中身の指定がもう一度届いたら、前の答えを返す。2度は当てない） |
+| `workId` | ○ | ワークの ID。**まだ入庫していない ID でもよい**（覚えておき、入庫したら当てる） |
+| `recipe` | ○ | レシピの名前（レシピそのものは、システムの画面で登録しておく） |
+| `size` | ○ | サイズ（システムの画面で登録してあるサイズ） |
+| `priority` | | 優先度（1 以上の整数）。省いたら順位なし |
+
+答え（受けた）：
+
+```json
+{ "result": "accepted", "state": "designated" }
+```
+
+| `state` | 内容 |
+|---|---|
+| `designated` | 入庫しているワークに、その場で当てた（報告 `workDesignated` も届く） |
+| `awaitingEntry` | まだ入庫していない ID なので、覚えた（DB に残す。入庫したら当てて、`workEntered` の `designated` と `workDesignated` を報告する。当てられなかったら、`designationRefused` を報告する） |
+
+答え（断った。状態コードは 200）：
+
+```json
+{ "result": "refused", "reason": "recipeNotFound" }
+```
+
+| `reason` | 断るわけ |
+|---|---|
+| `unreadable` | 読めない指定（状態コードは 400） |
+| `notLinked` | セルとしての窓口がない（状態コードは 409） |
+| `commandIdReused` | 同じコマンド ID で、中身が違う |
+| `designatedOnScreen` | この現場では、画面で指定する（入庫の指定をするもとが「画面」） |
+| `recipeNotFound` | 知らないレシピ |
+| `sizeNotFound` | 知らないサイズ |
+| `alreadyDesignated` | もう指定してある（指定の済んだワーク。入庫の前に覚えた、ほかのコマンド ID の指定がもうあるワークも） |
+| `inputFormMismatch` | レシピの最初の工程の装置が受け取る形が、ワークの形と合わない |
+| `outputFormMismatch` | レシピの最後の工程の装置が出す形が、入庫したローダーの出庫する形と合わない |
+| `entrySourceNotLoader` | 入庫のもとがローダーでない（出庫先が決まらない） |
+
+- 断った指定は、覚えません。原因を直してから、同じコマンド ID で指定し直せます。
+- 取り消した指定（下の C2）と、入庫のときに当てられなかった指定のコマンド ID には、同じ中身なら、前の答えを返します（もう一度は当てません）。指定し直すときは、新しいコマンド ID を使います。
+
+### C2. 指定を取り消す
+
+```
+POST /host/cell/designations/cancellations
+```
+
+```json
+{ "workId": "W-1" }
+```
+
+```json
+{ "result": "canceled" }
+```
+
+| `result` | 内容 |
+|---|---|
+| `canceled` | 取り消した（入庫の前に覚えた指定は捨てた。入庫しているワークは「指定を待っている」に戻した。指定し直せる） |
+| `notDesignated` | 取り消す指定がない（知らないワークで、覚えた指定もない。まだ指定を待っている） |
+| `alreadyMoving` | もう運び始めたので、取り消さない（運ぶ先の装置の「受け入れできる」の知らせを予約して、搬送を頼むところから） |
+| `designatedOnScreen` | この現場では、画面で指定する（上位からは、取り消さない） |
+
+### C3. 優先度を変える
+
+```
+POST /host/cell/works/priority
+```
+
+```json
+{ "workId": "W-1", "priority": 1 }
+```
+
+- `priority` を省くか `null` にすると、順位なしに変えます。これから頼む搬送から効きます（画面の操作と同じ決まり）。
+- 答えの `result` は、`saved`、`workNotFound`（そのワークがない）、`notDesignated`（まだ指定を待っている）です。入庫の指定をするもとが「画面」の現場でも、受けます。
+
+### C4. 運転をスタート・停止にする
+
+```
+POST /host/cell/operation/start
+POST /host/cell/operation/stop
+```
+
+- 中身は要りません（読みません）。
+- **停止** は、いつでも受けます。答えは `{ "result": "accepted" }` です（もう停止でも）。
+- **スタート** の答えの `result`：
+
+| `result` | 内容 |
+|---|---|
+| `accepted` | スタートにした（もうスタートなら、そのまま） |
+| `stoppedOnScreen` | **人が画面で止めた（起動のときの停止も）ので、上位からはスタートできない**。画面からスタートする |
+| `mapPublishing` | マップを公開している途中 |
+| `mapNeedsRepublish` | 公開中のマップが、今の決まりに合わない（公開し直してから） |
+| `mapNotPublished` | マップが、まだ公開されていない |
+
+- 上位が止めたものは、上位からも画面からもスタートできます。上位が止めたあとに、人が画面で停止を押したら、人が止めたものになります。
+
+### C5. 問い合わせる
+
+```
+GET /host/cell/works
+```
+
+```json
+{
+  "works": [
+    { "workId": "W-1", "place": { "kind": "device", "serialNumber": "FR0001" }, "state": "processing", "recipe": "R1", "size": "12インチ", "priority": 3, "completedSteps": 0, "totalSteps": 2 },
+    { "workId": "W-2", "place": { "kind": "loader", "serialNumber": "LD0001" }, "state": "awaitingDesignation" }
+  ],
+  "pendingDesignations": [
+    { "commandId": "D-9", "workId": "W-9", "recipe": "R1", "size": "12インチ", "priority": 1 }
+  ]
+}
+```
+
+- `works` は、ワークの一覧（ID の順）です。`place` は、物の所在の一覧と同じ形です。`recipe`・`size`・`priority`（順位なしなら付かない）・`completedSteps`（終わった工程の数）・`totalSteps`（レシピの工程の数）は、指定の済んだワークにだけ付きます。
+- `pendingDesignations` は、入庫の前に覚えた指定（まだ当てていないもの。受けた順）です。
+
+| `state` | ワークの様子 |
+|---|---|
+| `awaitingDesignation` | 入庫して、指定を待っている |
+| `waitingForTransport` | ローダーの上で、最初の工程へ運ばれるのを待っている |
+| `inTransport` | AGV が運んでいる |
+| `processing` | 装置の上で、加工している |
+| `processingFinished` | 装置の上で、加工が終わって、取りに来るのを待っている |
+| `needsCheck` | 装置の上で、要確認（加工のリクエストを断られたか、返事がなかった） |
+| `readyToExit` | すべての工程が終わって、ローダーへ戻した（取り出されるのを待っている） |
+| `lost` | 所在不明 |
+
+```
+GET /host/cell/devices
+```
+
+```json
+{ "devices": [{ "serialNumber": "DC0001", "accepting": true, "works": [] }, { "serialNumber": "FR0001", "accepting": false, "works": ["W-1"] }] }
+```
+
+- ワークの設定のある装置（シリアルナンバーの順）です。`accepting` は、まだ使っていない「受け入れできる」の知らせがあるか、`works` は、装置の上のワークの ID です（加工の段階は、ワークの一覧の `state`）。
+
+```
+GET /host/cell/agvs
+GET /host/cell/status
+```
+
+- `agvs` は、搬送の頼みの窓口の「AGV の一覧」と同じ形です。
+- `status` は、運転状態と、だれが止めたかです：`{ "operation": "started" }`、`{ "operation": "stopped", "stoppedBy": "screen" }`（人が画面で止めた。起動のときの停止も）、`{ "operation": "stopped", "stoppedBy": "host" }`（上位が止めた）。
+
+### セルとしての報告（システム → 上位）
+
+送り方（URL、連番、時刻、送り直し、確かめ）は、上の「システム → 上位」と同じです。`type` は、次のものです。
+
+| `type` | 項目 | 内容 |
+|---|---|---|
+| `workEntered` | `workId`、`loader`、`designation`（`awaitingDesignation` か `designated`） | 入庫した。`designated` は、入庫の前に覚えた指定を当てたとき。仮の ID を付けたワークは、仮の ID で報告する |
+| `workDesignated` | `workId`、`recipe`、`by`（`host` か `screen`） | 指定を受けた（ワークに当てた）。`screen` は、画面で人が指定した（画面で指定する現場。または、上位との通信が切れているあいだ） |
+| `designationRefused` | `commandId`、`workId`、`reason` | 指定を断った：入庫の前に覚えた指定を、入庫したときに当てられなかった（`reason` は、C1 の断るわけ）。ワークは、指定を待っている |
+| `processStep` | `workId`、`step`（何番めの工程か。1 から）、`device`、`state`（`started` か `finished`） | 工程の進み具合。始まったのは、AGV が装置に降ろし終えたとき。終わったのは、装置が「加工が終わった」と知らせたとき |
+| `workReadyToExit` | `workId`、`loader` | 出庫できる：すべての工程が終わって、入庫したローダーへ戻した |
+| `workTakenOut` | `workId` | 取り出された：ローダーから取り出された・人が画面で取り除いた（システムの外へ出た）。直前に、`workLocation`（今の所在が `outside`）も届く |
+| `cellTransport` | `transportId`（このシステムの搬送の番号）、`workId`、`progress` | セルの中の搬送の様子。`progress` は、`loaded`・`unloaded`・`completed`・`interrupted`・`canceled`（言葉は、搬送の進み具合と同じ）。**積んだ搬送から報告する**（積む前に取りやめた・中断した搬送は、報告しない） |
+| `workLocation` | `workId`、`before`、`after` | 所在の変化（搬送の頼みの窓口と同じ形） |
+| `alarm` | `alarm`、`detail` | 警報。搬送の頼みの窓口と同じもの（`transferOverdue`、`transferNotGranted`、`transferGrantFailed`、`agvError`、`agvEmergencyStopped`、`agvContactLost`。`detail` には、コマンド ID の代わりに、搬送の番号を入れる）と、`workNeedsCheck`（ワークが、装置の上で要確認になった）、`workLost`（ワークが、所在不明になった） |
+| `operation` | `state`（`started` か `stopped`） | 全体の状態（運転のスタートと停止。だれが止めたかは、C5 の全体の状態の問い合わせで答える） |
+
+- 1つの出来事で、いくつかの報告が続けて届きます。たとえば、装置に降ろし終えたら、`cellTransport`（`unloaded`）、`workLocation`、`processStep`（`started`）の順です。
+- 優先度の変更と、指定の取り消しは、報告しません（答えで返します）。
+
 ## 設定（appsettings の項目）
 
 | 項目 | 中身 | 既定 |
 |---|---|---|
-| `HostLink:WorkMode` | ワークの搬送のモード。`Standard` か `Connected` で、この通信を使う（`Connected` は、装置とローダーの知らせも受けて、頼みを待たせる） | `Integrated` |
-| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。スタンダード・コネクテッドで、ないか読めなければ、起動を止める | なし |
-| `HostLink:ApiKey` | 上位からの窓口を守るキー。スタンダード・コネクテッドで、なければ、起動を止める。なければ、窓口はすべて 401 | なし |
+| `HostLink:WorkMode` | ワークの搬送のモード。`Standard` か `Connected` で、搬送の頼みの窓口を使う（`Connected` は、装置とローダーの知らせも受けて、頼みを待たせる）。`Integrated` は、下の `HostLink:WorkHost` で、上位とつなぐかを選ぶ | `Integrated` |
+| `HostLink:WorkHost` | ワークのインテグレーテッドで、上位とつなぐか。`None`（つながない。スタンドアロン）か `Linked`（つなぐ。セルとしての窓口を使う）。大文字と小文字は区別しない。読めない値なら、起動を止める。スタンダード・コネクテッドでは、書いてあっても読まない | `None` |
+| `HostLink:HostUrl` | 報告と確かめを送る先の、上位の URL（http か https の、絶対の URL）。スタンダード・コネクテッドと、上位とつなぐインテグレーテッドで、ないか読めなければ、起動を止める | なし |
+| `HostLink:ApiKey` | 上位からの窓口を守るキー。スタンダード・コネクテッドと、上位とつなぐインテグレーテッドで、なければ、起動を止める。なければ、窓口はすべて 401 | なし |
 | `HostLink:ReportRetryAfter` | 届かなかった報告を、送り直すまでの間隔 | 10秒 |
 | `HostLink:CheckInterval` | 送る報告がないあいだ、確かめを送る間隔。0 以下か読めない値なら、既定で動き、起動したときにログと画面で知らせる | 30秒 |
 | `HostLink:ReportCapacity` | 上位へ届く前の報告を、ためておく上限（件数） | 10,000 |
@@ -378,3 +589,4 @@ POST {HostLink:HostUrl}
 ## まだ決めていないこと
 
 - 消耗品の搬送の頼みと報告（作業計画の M2c）。
+- インテグレーテッドの消耗品が、1台の装置として、上位へ補充を頼む・在庫の様子を知らせる口（未決事項 #16）。
