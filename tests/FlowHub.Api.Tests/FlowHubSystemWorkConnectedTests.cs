@@ -197,6 +197,38 @@ public sealed class FlowHubSystemWorkConnectedTests : FlowHubSystemTestBase
     }
 
     [Fact]
+    public async Task 中断した上位の頼みの搬送はやり直しを断るので1回の知らせで2個が同じ装置へ向かわない()
+    {
+        await SeedSiteAsync();
+        var system = await StartAsync();
+        var host = LinkedOf(system).SimulatedHost;
+        var client = await ServeSignedInScreenAsync(system);
+        client.DefaultRequestHeaders.Add("X-FlowHub-CSRF", await FormToken("/identity/user/session"));
+
+        // 1個めが、装置の「受け入れできる」の知らせ（1回）を押さえる。2個めは、次の知らせを待つ
+        Assert.IsType<HostRequestAccepted>(await host.RequestTransportAsync(ToAa1(C1, W1), Token));
+        Assert.Equal(new HostRequestAccepted(HostWaitingReason.DestinationNotAccepting), await host.RequestTransportAsync(ToAa1(C2, W2), Token));
+        var first = TripOf(system, W1);
+
+        // 1個めの搬送が中断した：押さえていた知らせを手放し、待っていた2個めが、その知らせで運ばれる
+        await system.Events.PublishAsync(new TransportInterrupted(EventMetadata.Start($"transport:{first}", TimeProvider.System), first, HostLinkTransports.WorkRequester), Token);
+        await system.AfterWorkAsync(Token);
+        Assert.True(await TestWait.EventuallyAsync(() => system.Dispatching.ListTransports().Count == 2), "待っていた頼みを、配車へ頼んでいません。");
+        Assert.Equal(HostTransportProgress.Interrupted, StatusOf(system, C1)!.Progress); // 中断は、上位へ報告する
+
+        // 画面から、1個めを「やり直す」：上位の頼みの搬送なので、サーバーが断る（配車へは頼まない。上位の次の頼みを待つ）
+        var retried = await OperateAsync(client, $"/transports/{first.Value}/retry", "{}");
+
+        Assert.Equal((System.Net.HttpStatusCode.OK, "leftToHost"), retried);
+        Assert.Equal(HostTransportProgress.Interrupted, StatusOf(system, C1)!.Progress); // やり直していない
+        var listed = system.Dispatching.ListTransports().Single(t => t.Transport == first);
+        Assert.True(TransportSnapshot.From(listed, null, n => n).HostRequested); // 画面は「やり直す」を出さない
+
+        // 知らない搬送のやり直しは、今までどおり 404
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await OperateAsync(client, "/transports/999/retry", "{}")).Status);
+    }
+
+    [Fact]
     public async Task 待たせる期限の設定が誤っていたら既定の30分で動きログと画面で知らせる()
     {
         await SeedSiteAsync();

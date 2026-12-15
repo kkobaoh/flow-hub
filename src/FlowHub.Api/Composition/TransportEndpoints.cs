@@ -32,9 +32,13 @@ internal static class TransportEndpoints
                 : Results.Json(new { result = ToText(result) });
         });
 
-        // 中断した搬送をやり直す・取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）
+        // 中断した搬送をやり直す・取りやめる（docs/domain.md「中断した搬送のやり直しと取りやめ」）。
+        // 上位の頼みの搬送（要求元が上位との連携）は、やり直しを断る（leftToHost。配車へは頼まない）：中断は上位へ報告してあり、上位の次の頼みを待つ。
+        // 取りやめは受ける（取りやめたことは、配車の知らせで、上位へ報告する）。搬送の要求元は変わらないので、ここで読んで判断してよい
         group.MapPost("/{id:long}/retry", (long id, CancellationToken cancellationToken) =>
-            OnInterruptedAsync(() => dispatching.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
+            HostRequestedTransports.Includes(new TransportId(id), dispatching.ListTransports())
+                ? Task.FromResult(Results.Json(new { result = "leftToHost" }))
+                : OnInterruptedAsync(() => dispatching.RetryInterruptedAsync(new TransportId(id), cancellationToken)));
         group.MapPost("/{id:long}/cancel-interrupted", (long id, CancellationToken cancellationToken) =>
             OnInterruptedAsync(() => dispatching.CancelInterruptedAsync(new TransportId(id), cancellationToken)));
 

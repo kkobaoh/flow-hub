@@ -426,6 +426,17 @@ public sealed class ScreenFeedTests : IDisposable
     }
 
     [Fact]
+    public void 上位の頼みの搬送かどうかを送る()
+    {
+        var hostRequested = Listing(7, new WaitingForAgv()) with { Requester = FlowHub.HostLink.Contracts.HostLinkTransports.WorkRequester };
+
+        // 上位の頼みの搬送は、中断しても、画面から「やり直す」を出さない（取りやめだけ。困ったら上位に返す）
+        Assert.True(TransportSnapshot.From(hostRequested, null, n => n).HostRequested);
+        Assert.False(TransportSnapshot.From(Listing(8, new WaitingForAgv()), null, n => n).HostRequested);
+        Assert.False(TransportSnapshot.From(Listing(9, new WaitingForAgv()) with { Requester = FlowHub.WorkPlanning.Contracts.WorkTransports.Requester }, null, n => n).HostRequested);
+    }
+
+    [Fact]
     public void ワークの搬送の運ぶものの参照は変わらない内部の番号なので今のIDに引き直して送る()
     {
         var device = new DeviceSerialNumber("FR0001");
